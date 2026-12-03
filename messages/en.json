@@ -1215,6 +1215,71 @@
   "meter_too_high": "Too high",
   "meter_touch_low": "A touch low",
   "meter_too_low": "Too low",
+  "parts_everyone": "Everyone",
+  "parts_named": "{name}'s part",
+  "parts_letter": "Part {letter}",
+  "parts_everyone_only": "Everyone lines only",
+  "parts_part": "Part",
+  "parts_all": "All parts",
+  "parts_option_named": "Part {letter} · {name}'s lines",
+  "parts_editor_title": "Parts for this song",
+  "parts_source_saved": "Saved for this song",
+  "parts_source_rule": "From the quick rules",
+  "parts_source_none": "Everyone sings every line",
+  "parts_to_check": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} line to check",
+        "countPlural=*": "{count} lines to check"
+      }
+    }
+  ],
+  "parts_rule_verse": "Take turns by verse",
+  "parts_rule_line": "Take turns by line",
+  "parts_rule_chorus": "Everyone on the chorus",
+  "parts_add": "Add a part",
+  "parts_tag_all": "All",
+  "parts_tag_label": "Line {line}: {who}. Tap to change who sings it.",
+  "parts_tag_rest_label": "Rest of line {line}: {who}. Tap to change who sings it.",
+  "parts_unsure": "Not sure, check",
+  "parts_tip": "Tap a tag to change who sings the line. Use Split mid-line to give the rest of a line to another part.",
+  "parts_split_tip": "Tap the word where the next part comes in. Tap it again to join the line back up.",
+  "parts_split": "Split mid-line",
+  "parts_undo": "Undo",
+  "parts_forget": "Use the quick rules again",
+  "parts_save": "Save for this song",
+  "parts_save_failed": "Couldn’t save the parts. Try again in a moment.",
+  "parts_view_label": "Duets and groups show who sings with",
+  "parts_view_tags": "Name tags on each line",
+  "parts_view_sides": "Two sides, for two singers",
+  "phone_parts_pick": "Which part will you sing?",
+  "phone_parts_lines": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} line",
+        "countPlural=*": "{count} lines"
+      }
+    }
+  ],
+  "phone_parts_free": "Free",
+  "phone_parts_you": "You",
+  "phone_parts_first_lines": "Your first lines",
+  "phone_parts_host_can_change": "The host can change parts at any time.",
+  "phone_parts_your_line_in": "Your line in {seconds}",
   "pad_hint_select": "Select",
   "pad_hint_back": "Back",
   "pad_hint_sections": "Sections",

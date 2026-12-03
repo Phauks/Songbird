@@ -3,7 +3,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import { REACTIONS } from '#lib/core/protocol.ts';
-	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf } from '#lib/core/queue.ts';
+	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
@@ -20,6 +20,7 @@
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
+	import PhoneParts from '#lib/ui/PhoneParts.svelte';
 	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import MicIcon from '@lucide/svelte/icons/mic';
@@ -131,6 +132,14 @@
 	const singing = $derived(live?.nowPlaying ?? null);
 	// The singer's own view of intros and breaks (trim Phone mockup, approved 2026-12-03).
 	const onStage = $derived(!!singing && !!name && singersOf(singing).some((n) => sameSinger(n, name)));
+	// Duets and groups (approved duet mockups, 2026-12-03): the song this singer shares with others,
+	// on stage now or the next one they are in, for picking a part and following their lines.
+	const myDuet = $derived.by(() => {
+		if (!live || !name) return null;
+		const withMe = (entry: QueueEntry) => singersOf(entry).length > 1 && singersOf(entry).some((n) => sameSinger(n, name));
+		if (singing && withMe(singing)) return singing;
+		return live.queue.find(withMe) ?? null;
+	});
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(onStage ? singing?.song.id : null));
 	const songTime = $derived(room?.songTime ?? 0);
@@ -267,6 +276,17 @@
 						<span class="hint">{m.phone_skip_hint()}</span>
 					{/if}
 				</section>
+			{/if}
+
+			{#if myDuet && live}
+				<PhoneParts
+					{room}
+					entry={myDuet}
+					{name}
+					partsRev={live.partsRev}
+					playing={myDuet.id === singing?.id && !!live.playback && songTime > 0}
+					{songTime}
+				/>
 			{/if}
 
 			{#if !room?.connected}

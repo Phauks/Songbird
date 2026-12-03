@@ -27,6 +27,11 @@ export interface QueueEntry {
 	 * it never changes, so favorites and history can show who added a song.
 	 */
 	addedBy?: string;
+	/**
+	 * Which song parts each singer takes, by position in singersOf(entry); null or missing means
+	 * the default split (see parts.ts). Follows people when the singers change (carryCast).
+	 */
+	cast?: (string[] | null)[];
 }
 
 export const MAX_PARTNERS = 3;
@@ -83,7 +88,12 @@ export interface DisplaySettings extends LookSettings {
 	/** How the notes lane draws pitch; every style stays available (Trevor, 2026-12-03). */
 	laneStyle: LaneStyle;
 	video: boolean;
+	/** How a duet or group shows who sings each line (duet mockups A and B, 2026-12-03); sides is for two singers. */
+	partsView: PartsView;
 }
+
+export const PARTS_VIEWS = ['tags', 'sides'] as const;
+export type PartsView = (typeof PARTS_VIEWS)[number];
 
 export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
 export type LaneStyle = (typeof LANE_STYLES)[number];
@@ -127,6 +137,11 @@ export interface RoomState {
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;
+	/**
+	 * Goes up each time someone saves a song's parts, so screens fetch them again. Set by the room
+	 * server (parts are kept with the song, not in the room).
+	 */
+	partsRev: number;
 }
 
 export interface JoinAddresses {
@@ -143,6 +158,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	notesLane: true,
 	laneStyle: 'bars',
 	video: false,
+	partsView: 'tags',
 	...DEFAULT_LOOK,
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
@@ -185,7 +201,8 @@ export function emptyRoom(code: string): RoomState {
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
 		hiddenFacts: [],
 		sound: { ...DEFAULT_SOUND },
-		trim: { ...DEFAULT_TRIM }
+		trim: { ...DEFAULT_TRIM },
+		partsRev: 0
 	};
 }
 

@@ -119,6 +119,19 @@ export interface PartGuesser {
 	guess(lines: import('./parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./parts.ts').SongParts>;
 }
 
+/**
+ * Lyrics with section labels that say who sings, such as "[Verse 1: Danny]" or
+ * "[Pre-Chorus: Danny, Sandy & Both]" (parts.ts reads them with labelledLines and applyLabels).
+ * Planned adapter: Genius, opt-in, on the host's computer. Genius pages label duet sections this
+ * way (Trevor's example, 2026-12-03), but its API returns no lyrics, so the adapter has to read the
+ * song's page (https://lyricsgenius.readthedocs.io); Trevor to confirm Genius's terms allow that.
+ */
+export interface PartLabelSource {
+	readonly id: string;
+	/** The labelled lyrics as plain text, one line per line, or null when the song is not found. */
+	labelledLyrics(song: Song): Promise<string | null>;
+}
+
 /** A short fact shown between songs, always with where it came from. */
 export interface Fact {
 	text: string;

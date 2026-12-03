@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+	applyLabels,
 	attachParts,
+	labelledLines,
+	labelTurns,
+	namesIn,
+	partsFromLabels,
 	blocks,
 	carryCast,
 	castFor,
@@ -76,6 +81,43 @@ describe('parts', () => {
 		expect(partsNamedIn('Verse 1: Someone else', parts)).toBeNull();
 		const lines = [at('first', 0, 'Verse 1: Theo'), at('second', 3, 'Verse 1: Theo')];
 		expect(takeTurnsByVerse(lines, parts).lines.map((l) => l.parts)).toEqual([['B'], ['B']]);
+	});
+
+	it('reads lyrics-page labels with character names, turns and Both', () => {
+		// Header shapes as on Genius for a Grease duet (Trevor's example, 2026-12-03); the lines are invented.
+		const page = [
+			'[Verse 1: Danny]',
+			'first line of his',
+			'second line of his',
+			'[Pre-Chorus: Danny, Sandy & Both]',
+			'turn one',
+			'turn two',
+			'turn three',
+			'turn four',
+			'all together now',
+			'[Chorus: Danny & Sandy]',
+			'the big chorus line',
+			'[Verse 2: Sandy]',
+			'her verse line'
+		].join('\n');
+		const labelled = labelledLines(page);
+		expect(labelled[2]).toEqual({ text: 'turn one', section: 'Pre-Chorus: Danny, Sandy & Both' });
+		const timed = labelled.map((l, i) => at(l.text, i * 3.5));
+		const lines = applyLabels(timed, labelled);
+		const parts = partsFromLabels(lines);
+		expect(parts.map((p) => p.label)).toEqual(["Danny's part", "Sandy's part"]);
+		const result = takeTurnsByVerse(lines, parts, { everyoneOnChorus: false });
+		expect(result.lines.map((l) => l.parts.join('') || 'all')).toEqual(['A', 'A', 'A', 'B', 'A', 'B', 'all', 'AB', 'B']);
+		expect(result.lines.map((l) => !!l.unsure)).toEqual([false, false, true, true, true, true, true, false, false]);
+		expect(labelTurns('Bridge: Both', parts)).toEqual({ together: [] });
+		expect(labelTurns('Verse 3: Kenickie', parts)).toBeNull();
+		expect(namesIn('Outro: Danny and Sandy (Both)')).toEqual(['Danny', 'Sandy', 'Both']);
+	});
+
+	it('copies labels onto timed lines that differ a little, skipping extra lines', () => {
+		const labelled = labelledLines('[Verse 1: Sandy]\nHello, there!\nSecond one\n[Chorus: Both]\nThird one');
+		const timed = [at('hello there', 0), at('an ad-lib the page left out', 3), at('Second one', 6), at('Third one', 9)];
+		expect(applyLabels(timed, labelled).map((l) => l.section)).toEqual(['Verse 1: Sandy', undefined, 'Verse 1: Sandy', 'Chorus: Both']);
 	});
 
 	it('keeps saved parts when lyrics are re-timed or a line is added', () => {

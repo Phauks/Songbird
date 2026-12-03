@@ -128,19 +128,103 @@ export function blocks(lines: readonly PartLine[]): number[] {
 	return out;
 }
 
-/** Finds the parts a section label names, such as "Verse 2: Theo" or "Chorus: Ivy & Theo". */
-export function partsNamedIn(section: string | undefined, parts: readonly SongPart[]): PartId[] | null {
-	if (!section) return null;
+const EVERYONE_WORDS = /^(all|both|everyone|together|tutti|group|chorus)$/;
+
+/**
+ * The singers a section label names, in order, as written after the colon: "Verse 1: Danny"
+ * gives ["Danny"], "Pre-Chorus: Danny, Sandy & Both" gives ["Danny", "Sandy", "Both"]. Lyrics sites
+ * label sections this way (Genius does on duets, as Trevor's example from "You're the One That
+ * I Want" shows, using the characters' names); LRCLIB does not.
+ */
+export function namesIn(section: string | undefined): string[] {
+	if (!section) return [];
 	const colon = section.indexOf(':');
-	if (colon === -1) return null;
-	const who = fold(section.slice(colon + 1));
-	if (!who) return null;
-	if (/\b(all|both|everyone|together)\b/.test(who)) return [];
-	const named = parts.filter((p) => {
-		const name = fold(p.label.replace(/'s part$/, ''));
-		return name && !name.startsWith('part ') && new RegExp(`\\b${name}\\b`).test(who);
+	if (colon === -1) return [];
+	return section
+		.slice(colon + 1)
+		.split(/\s*(?:,|&|\+|\/|\(|\band\b|\bwith\b)\s*/i)
+		.map((name) => name.replace(/[[\]()]/g, '').trim())
+		.filter(Boolean);
+}
+
+/**
+ * Parts named after the singers the section labels mention, in order of first appearance
+ * ("Danny's part", "Sandy's part"). Empty when no label names a singer.
+ */
+export function partsFromLabels(lines: readonly PartLine[]): SongPart[] {
+	const names: string[] = [];
+	for (const line of lines)
+		for (const name of namesIn(line.section))
+			if (!EVERYONE_WORDS.test(fold(name)) && !names.some((other) => fold(other) === fold(name))) names.push(name);
+	return makeParts(names.length, names);
+}
+
+function partNamed(name: string, parts: readonly SongPart[]): PartId | null {
+	const key = fold(name);
+	const part = parts.find((p) => fold(p.label.replace(/'s part$/, '')) === key);
+	return part ? part.id : null;
+}
+
+/**
+ * What a section label says about who sings: one part ("Verse 1: Danny"), several together
+ * ("Chorus: Danny & Sandy", which `together` returns as all of them), or a list to take turns in
+ * ("Pre-Chorus: Danny, Sandy & Both": three or more names, or names plus "Both"). Null when the
+ * label names nobody we know.
+ */
+export function labelTurns(section: string | undefined, parts: readonly SongPart[]): { together: PartId[] } | { turns: PartId[][] } | null {
+	const names = namesIn(section);
+	if (names.length === 0) return null;
+	const seq = names.map((name) => (EVERYONE_WORDS.test(fold(name)) ? [] : partNamed(name, parts) === null ? null : [partNamed(name, parts)!]));
+	if (seq.some((ids) => ids === null)) return null;
+	const ids = seq as PartId[][];
+	if (ids.length === 1) return { together: ids[0] };
+	const everyoneListed = ids.some((list) => list.length === 0);
+	if (ids.length === 2 && !everyoneListed) return { together: ids.flat() };
+	return { turns: ids };
+}
+
+/** Finds the parts a section label names for all its lines, or null (kept for simple labels). */
+export function partsNamedIn(section: string | undefined, parts: readonly SongPart[]): PartId[] | null {
+	const said = labelTurns(section, parts);
+	if (!said) return null;
+	if ('together' in said) return said.together;
+	return null;
+}
+
+/**
+ * Splits lyrics copied from a lyrics page into section labels and lines: "[Verse 1: Danny]"
+ * lines become the `section` of the lines after them.
+ */
+export function labelledLines(text: string): { text: string; section?: string }[] {
+	const out: { text: string; section?: string }[] = [];
+	let section: string | undefined;
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw.trim();
+		if (!line) continue;
+		const header = /^\[([^\]]+)\]$/.exec(line);
+		if (header) section = header[1].trim();
+		else out.push({ text: line, section });
+	}
+	return out;
+}
+
+/**
+ * Copies section labels from a labelled copy of the lyrics onto our timed lines, matching lines
+ * by their words in order (our own simple matching: each timed line takes the next labelled line
+ * with the same text, looking a few lines ahead). Lines that match nothing keep their section.
+ */
+export function applyLabels<T extends PartLine>(lines: readonly T[], labelled: readonly { text: string; section?: string }[], lookahead = 6): T[] {
+	let next = 0;
+	return lines.map((line) => {
+		const key = fold(line.text);
+		for (let j = next; j < Math.min(labelled.length, next + lookahead); j++) {
+			if (fold(labelled[j].text) === key) {
+				next = j + 1;
+				return labelled[j].section ? { ...line, section: labelled[j].section } : line;
+			}
+		}
+		return line;
 	});
-	return named.length ? named.map((p) => p.id) : null;
 }
 
 export interface RuleOptions {
@@ -155,6 +239,7 @@ function byRule(
 	options: RuleOptions
 ): SongParts {
 	const repeated = repeatedLines(lines);
+	const block = blocks(lines);
 	const ids = parts.map((p) => p.id);
 	const turn = new Map<number, number>();
 	return {
@@ -162,8 +247,21 @@ function byRule(
 		parts,
 		source: 'rule',
 		lines: lines.map((line, i) => {
-			const named = partsNamedIn(line.section, parts);
-			if (named) return { text: line.text, parts: named };
+			const said = labelTurns(line.section, parts);
+			if (said && 'together' in said) return { text: line.text, parts: said.together };
+			if (said && 'turns' in said) {
+				// Take turns in the order the label lists; when it lists Both or All, that comes last,
+				// so the section's last line goes to everyone. Our own reading of such labels: unsure.
+				let first = i;
+				while (first > 0 && lines[first - 1].section === line.section && block[first - 1] === block[i]) first--;
+				let last = i;
+				while (last < lines.length - 1 && lines[last + 1].section === line.section && block[last + 1] === block[i]) last++;
+				const k = i - first;
+				const everyoneLast = said.turns[said.turns.length - 1].length === 0;
+				const cycle = everyoneLast ? said.turns.slice(0, -1) : said.turns;
+				const parts = everyoneLast && i === last && last > first ? [] : cycle[k % cycle.length];
+				return { text: line.text, parts, unsure: true };
+			}
 			if (ids.length === 0 || (options.everyoneOnChorus && repeated[i])) return { text: line.text, parts: [] };
 			const u = unit(i);
 			if (!turn.has(u)) turn.set(u, turn.size);

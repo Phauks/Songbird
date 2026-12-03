@@ -24,13 +24,25 @@ import { QuickTunnel } from './remote-access.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
 import { createPrep } from './prep-setup.ts';
-import { applyPrepToPlayback, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
+import {
+	applyPrepToPlayback,
+	DEFAULT_PREP_SETTINGS,
+	parsePrepSettings,
+	songsToPrepare,
+	withRecordingLength,
+	type PrepSettings
+} from '../src/lib/core/prep.ts';
+import { basename } from 'node:path';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
 const STEMS_DIR = process.env.SONGBIRD_STEMS ?? join(DATA_DIR, 'stems');
 const ROOM_FILE = join(DATA_DIR, 'room.json');
+const PREP_SETTINGS_FILE = join(DATA_DIR, 'prep-settings.json');
+const DOWNLOADS_DIR = join(DATA_DIR, 'downloads');
+/** Downloaded originals, played as they are when vocal removal is off: /api/downloads/<file> */
+const DOWNLOAD_PATH = /^\/api\/downloads\/([A-Za-z0-9_-]{11}\.m4a)$/;
 const MODE: VersionInfo['mode'] = process.env.SONGBIRD_MODE === 'desktop' ? 'desktop' : 'box';
 /** Only the desktop app (or whoever reads this server's output) knows it. */
 const HOST_KEY = process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url');
@@ -65,9 +77,15 @@ let listeners = 0;
  * Gets tonight's songs ready: find the recording, download, separate stems, melody, lyrics
  * (box/prep.ts). The song on stage waits, held, until its stems exist.
  */
+let prepSettings: PrepSettings = loadPrepSettings();
 const prep = createPrep({
 	dataDir: DATA_DIR,
 	stemsDir: STEMS_DIR,
+	settings: () => prepSettings,
+	downloadUrl: (path) => {
+		const file = basename(path);
+		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;
+	},
 	videoMode: () => room.display.video,
 	onChange: (songs) => {
 		publish({ type: 'prep', songs });
@@ -89,6 +107,15 @@ function loadRoom(): RoomState {
 		}
 	}
 	return upgradeRoom({ code: newRoomCode() });
+}
+
+/** Which processing steps run (Trevor, 2026-12-03: every audio step can be switched off). */
+function loadPrepSettings(): PrepSettings {
+	try {
+		return { ...DEFAULT_PREP_SETTINGS, ...parsePrepSettings(JSON.parse(readFileSync(PREP_SETTINGS_FILE, 'utf8'))) };
+	} catch {
+		return { ...DEFAULT_PREP_SETTINGS };
+	}
 }
 
 function saveRoom() {
@@ -155,6 +182,22 @@ function serve(port: number) {
 				if (typeof songId !== 'string' || !prep.retry(songId)) return new Response('Nothing to retry', { status: 409 });
 				return Response.json({ ok: true });
 			}
+			if (url.pathname === '/api/prep/settings') {
+				if (request.method === 'GET') return Response.json(prepSettings);
+				if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const change = parsePrepSettings(await request.json().catch(() => null));
+				if (!change) return new Response('Bad settings', { status: 400 });
+				prepSettings = { ...prepSettings, ...change };
+				mkdirSync(DATA_DIR, { recursive: true });
+				writeFileSync(PREP_SETTINGS_FILE, JSON.stringify(prepSettings));
+				return Response.json(prepSettings);
+			}
+			const download = DOWNLOAD_PATH.exec(url.pathname);
+			if (download) {
+				const file = Bun.file(join(DOWNLOADS_DIR, download[1]));
+				return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
+			}
 			const stem = STEM_PATH.exec(url.pathname);
 			if (stem) {
 				const file = Bun.file(join(STEMS_DIR, stem[1], stem[2], stem[3]));
@@ -199,7 +242,10 @@ function serve(port: number) {
 					followPrep();
 				}
 				if (result.reply) ws.send(JSON.stringify(result.reply));
-				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
+				// followPrep may have changed the room again (holding a song that is not ready), so
+				// screens get the room as it is now.
+				for (const message of result.broadcast)
+					server.publish('room', JSON.stringify(message.type === 'state' ? { ...message, state: room } : message));
 			},
 			close(ws) {
 				const { admission } = ws.data;

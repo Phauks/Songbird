@@ -6,6 +6,7 @@ import {
 	minutesLeft,
 	nextToPrepare,
 	noMatchReason,
+	parsePrepSettings,
 	prepBadge,
 	prepLine,
 	releaseHold,
@@ -180,5 +181,13 @@ describe('noMatchReason', () => {
 		expect(text).toBe("Couldn't find the original recording. 3 uploads checked: 2 another version, 1 the wrong length.");
 		expect(noMatchReason([], ['youtube: blocked'])).toBe("Couldn't search for the recording: youtube: blocked");
 		expect(noMatchReason([])).toBe("Couldn't find the recording on YouTube.");
+	});
+});
+
+describe('parsePrepSettings', () => {
+	it('keeps known switches and refuses bad values', () => {
+		expect(parsePrepSettings({ melody: false, other: 1 })).toEqual({ melody: false });
+		expect(parsePrepSettings({ separation: 'no' })).toBeNull();
+		expect(parsePrepSettings(null)).toBeNull();
 	});
 });

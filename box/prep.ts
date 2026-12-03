@@ -19,6 +19,8 @@ import type { AudioSource, MelodyExtractor, RawAudio } from '../src/lib/core/por
 import {
 	nextToPrepare,
 	noMatchReason,
+	ORIGINAL_STEM,
+	type PrepSettings,
 	separationEstimate,
 	updateSpeed,
 	waiting,
@@ -51,6 +53,10 @@ export interface PrepOptions {
 	separator: ProcessorSeparator;
 	melody?: MelodyExtractor;
 	lyrics?: LyricsStep;
+	/** Which processing steps run, read at the start of each job. */
+	settings: () => PrepSettings;
+	/** URL path the stage fetches a downloaded original from, for songs played unseparated. */
+	downloadUrl: (path: string) => string | null;
 	/** True when the stage shows music videos (Admin, TV display, video). */
 	videoMode: () => boolean;
 	/** Called whenever any song's status changes. */
@@ -195,6 +201,23 @@ export class SongPrep {
 			return this.#fail(id, `Couldn't download the recording: ${message(error)}`);
 		}
 
+		if (!this.#o.settings().separation) {
+			// Vocal removal is off: the stage plays the recording as it is, one track.
+			const url = this.#o.downloadUrl(raw.path);
+			if (!url) return this.#fail(id, 'Vocal removal is off and this download cannot be played as it is.');
+			this.#update(id, {
+				step: 'ready',
+				progress: null,
+				secondsLeft: null,
+				playable: true,
+				audio: { stems: { [ORIGINAL_STEM]: url } },
+				seconds: candidate.duration,
+				warnings: ['Vocal removal is off, so the original vocals play.']
+			});
+			this.#o.onPlayable?.(id, candidate.duration);
+			return;
+		}
+
 		// Separation reports no percentage, so progress is estimated from this computer's speed.
 		const started = this.#now;
 		const tick = setInterval(() => {
@@ -242,7 +265,8 @@ export class SongPrep {
 		if (!pointer) return;
 		const dir = this.#packageDir(pointer);
 		const warnings: string[] = [];
-		if (this.#o.melody && !existsSync(join(dir, 'melody.json'))) {
+		const settings = this.#o.settings();
+		if (this.#o.melody && settings.melody && !existsSync(join(dir, 'melody.json'))) {
 			this.#update(id, { step: 'melody', progress: null, secondsLeft: null });
 			try {
 				await this.#o.melody.melodyFor(dir);
@@ -251,7 +275,7 @@ export class SongPrep {
 				this.#o.log?.('melody failed', { song: id, error: message(error) });
 			}
 		}
-		if (this.#o.lyrics && !existsSync(join(dir, 'lyrics.json'))) {
+		if (this.#o.lyrics && settings.lyrics && !existsSync(join(dir, 'lyrics.json'))) {
 			this.#update(id, { step: 'lyrics', progress: null, secondsLeft: null });
 			try {
 				const lyrics = await this.#o.lyrics(song, dir);
@@ -317,7 +341,10 @@ export class SongPrep {
 			return null;
 		}
 		if (!Object.values(pkg.stems).every((file) => existsSync(join(dir, file)))) return null;
-		const done = (!this.#o.melody || existsSync(join(dir, 'melody.json'))) && (!this.#o.lyrics || existsSync(join(dir, 'lyrics.json')));
+		const settings = this.#o.settings();
+		const done =
+			(!this.#o.melody || !settings.melody || existsSync(join(dir, 'melody.json'))) &&
+			(!this.#o.lyrics || !settings.lyrics || existsSync(join(dir, 'lyrics.json')));
 		return {
 			...waiting(songId, this.#now),
 			step: done ? 'ready' : 'melody',

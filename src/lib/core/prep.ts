@@ -262,3 +262,32 @@ export function noMatchReason(rejected: readonly { reason: string }[], errors: r
 export function songEndSeconds(entry: QueueEntry, prep: SongPrep | undefined): number {
 	return prep?.seconds && prep.seconds > 0 ? prep.seconds : entry.song.duration;
 }
+
+/**
+ * Which processing steps run (Trevor, 2026-12-03: "all our processing of audio should be able to
+ * be configured or enabled and disabled"). With vocal removal off a song plays as the original
+ * recording, one track, and melody and lyric timing (which read the vocal stem) are skipped.
+ */
+export interface PrepSettings {
+	separation: boolean;
+	melody: boolean;
+	lyrics: boolean;
+}
+
+export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true };
+
+/** Checks a settings change from the host; unknown keys are dropped, a bad value refuses all. */
+export function parsePrepSettings(value: unknown): Partial<PrepSettings> | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const input = value as Record<string, unknown>;
+	const out: Partial<PrepSettings> = {};
+	for (const key of Object.keys(DEFAULT_PREP_SETTINGS) as (keyof PrepSettings)[])
+		if (key in input) {
+			if (typeof input[key] !== 'boolean') return null;
+			out[key] = input[key] as boolean;
+		}
+	return out;
+}
+
+/** The stem name a song gets when it plays unseparated. Mixer faders leave it at full level. */
+export const ORIGINAL_STEM = 'original';

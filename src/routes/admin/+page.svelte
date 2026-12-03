@@ -2,12 +2,13 @@
 	// Host view, built from the approved Admin mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
-	import { secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
+	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
-	import { ICON } from '#lib/ui/icons.ts';
+	import { ChevronUp, GripVertical, X } from '#lib/ui/icons.ts';
 	import Qr from '#lib/ui/Qr.svelte';
-	import SingerEditor from '#lib/ui/SingerEditor.svelte';
+	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import WhoSings from '#lib/ui/WhoSings.svelte';
 
 	let room = $state<RoomConnection | null>(null);
 	let key = $state('');
@@ -36,8 +37,10 @@
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? (typeof location === 'undefined' ? '' : location.origin));
 
 	const MIX: { key: keyof MixSettings; label: string; min: number; max: number }[] = [
-		{ key: 'music', label: 'Music', min: 0, max: 100 },
-		{ key: 'guide', label: 'Guide vocal', min: 0, max: 100 },
+		{ key: 'vocals', label: 'Original vocals', min: 0, max: 100 },
+		{ key: 'drums', label: 'Drums', min: 0, max: 100 },
+		{ key: 'bass', label: 'Bass', min: 0, max: 100 },
+		{ key: 'other', label: 'Other instruments', min: 0, max: 100 },
 		{ key: 'mic1', label: 'Mic 1 volume', min: 0, max: 100 },
 		{ key: 'mic2', label: 'Mic 2 volume', min: 0, max: 100 },
 		{ key: 'key', label: 'Key', min: -6, max: 6 }
@@ -48,8 +51,19 @@
 
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
-		editing = null;
 	}
+
+	/** Everyone on a mic or singing now, for "Who sings into what". */
+	const micRows = $derived.by(() => {
+		if (!live) return [];
+		const singing = live.nowPlaying ? singersOf(live.nowPlaying) : [];
+		const names = [...singing];
+		for (const mic of live.mics) if (mic.singer && !names.some((name) => sameSinger(name, mic.singer!))) names.push(mic.singer);
+		return names.map((name, index) => {
+			const mic = live.mics.find((item) => item.singer !== null && sameSinger(item.singer, name));
+			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic) };
+		});
+	});
 
 	/** Everyone who has sung or queued tonight, for the mic menus. */
 	const knownSingers = $derived.by(() => {
@@ -146,10 +160,7 @@
 									{paused ? 'Paused' : 'Now singing'} · {formatDuration(room?.elapsed ?? 0)} of {formatDuration(entry.song.duration)}
 								</span>
 								<strong>{entry.song.title}</strong>
-								<span class="sub">
-									{entry.song.artist} · {singerNames(entry)}
-									<button class="change" onclick={() => (editing = editing === entry.id ? null : entry.id)} aria-expanded={editing === entry.id}>Change singers</button>
-								</span>
+								<span class="sub">{entry.song.artist} · {singerNames(entry)}</span>
 							</div>
 							<div class="controls">
 								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? 'Resume' : 'Pause'}</button>
@@ -158,9 +169,6 @@
 									{live.queue.length ? 'Next singer' : 'End song'}
 								</button>
 							</div>
-							{#if editing === entry.id}
-								<SingerEditor {entry} onsave={(singer, partners) => saveSingers(entry, singer, partners)} oncancel={() => (editing = null)} />
-							{/if}
 						{:else}
 							<div class="np">
 								<span class="eyebrow">Nobody singing</span>
@@ -173,6 +181,41 @@
 						{/if}
 					</section>
 
+					{#if live?.nowPlaying}
+						{@const entry = live.nowPlaying}
+						<section class="card">
+							<WhoSings
+								{entry}
+								known={knownSingers}
+								mics={live.mics}
+								onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
+								onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
+								onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
+							/>
+						</section>
+					{/if}
+
+					<section class="card laptop" aria-labelledby="laptop-title">
+						<h2 id="laptop-title">Mics on this laptop</h2>
+						{#if live}
+							<div class="micgrid">
+								{#each live.mics.filter((mic) => mic.kind === 'wired') as mic (mic.id)}
+									<div class="miccard">
+										<div class="micname"><strong>{mic.label}</strong><span>Audio input {(mic.channel ?? 0) + 1}</span></div>
+										<div class="meter" role="img" aria-label="Level meter, shown once mic input is set up">
+											{#each { length: 20 } as _, bar (bar)}<span></span>{/each}
+										</div>
+										<div class="micfoot">
+											<span>{delayText(mic)}</span>
+											<button class="btn ghost" disabled title="Comes with the mic input work">Check delay</button>
+										</div>
+									</div>
+								{/each}
+							</div>
+						{/if}
+						<p class="note">Phones can join as mics too, from the guest page. Each mic only listens for pitch; nothing is recorded or sent anywhere.</p>
+					</section>
+
 					<section class="card queue" aria-labelledby="queue-title">
 						<div class="qhead">
 							<h2 id="queue-title">Queue</h2>
@@ -182,9 +225,7 @@
 							<ol>
 								{#each live.queue as entry, index (entry.id)}
 									<li>
-										<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" stroke-width="2" aria-hidden="true"
-											><path d={ICON.grip}></path></svg
-										>
+										<GripVertical size={20} color="var(--faint)" aria-hidden="true" />
 										<span class="n">{index + 1}</span>
 										<SongArt song={entry.song} size={40} radius={8} />
 										<div class="qtext">
@@ -204,21 +245,19 @@
 											disabled={index === 0}
 											onclick={() => room?.send({ type: 'move', entryId: entry.id, toIndex: index - 1 })}
 										>
-											<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
-												><path d={ICON.up}></path></svg
-											>
+											<ChevronUp size={18} aria-hidden="true" />
 										</button>
 										<button
 											class="btn ghost icon remove"
 											aria-label="Remove {entry.song.title}"
 											onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
 										>
-											<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
-												><path d={ICON.close}></path></svg
-											>
+											<X size={18} aria-hidden="true" />
 										</button>
 										{#if editing === entry.id}
-											<SingerEditor {entry} onsave={(singer, partners) => saveSingers(entry, singer, partners)} oncancel={() => (editing = null)} />
+											<div class="editor">
+												<WhoSings {entry} known={knownSingers} onsingers={(singer, partners) => saveSingers(entry, singer, partners)} />
+											</div>
 										{/if}
 									</li>
 								{:else}
@@ -251,22 +290,20 @@
 					</section>
 
 					<section class="card mics" aria-labelledby="mics-title">
-						<h2 id="mics-title">Microphones</h2>
-						<p class="note">Each song gives mic 1 to its singer and mic 2 to a duet partner. Change them here any time.</p>
-						{#if live}
-							{#each live.mics as mic (mic.id)}
-								<label class="microw">
-									<span>{mic.label}{mic.kind === 'phone' ? ' (phone)' : ''}</span>
-									<select
-										value={mic.singer ?? ''}
-										onchange={(event) => room?.send({ type: 'assignMic', micId: mic.id, singer: event.currentTarget.value || null })}
-									>
-										<option value="">Nobody</option>
-										{#each knownSingers as name (name)}<option value={name}>{name}</option>{/each}
-									</select>
-								</label>
+						<h2 id="mics-title">Who sings into what</h2>
+						<p class="note">Pitch is worked out on the phone or this laptop; no sound is sent anywhere.</p>
+						<ul class="microws">
+							{#each micRows as row (row.name)}
+								<li>
+									<span class="dot" style:background={row.color} aria-hidden="true"></span>
+									<strong>{row.name}</strong>
+									<span class="micdesc">{row.mic ? `${micTitle(row.mic)}${row.mic.delay !== null ? ` · ${delayText(row.mic).toLowerCase()}` : ''}` : 'No mic'}</span>
+									<span class="micstatus" style:color={row.status.color}>{row.status.text}</span>
+								</li>
+							{:else}
+								<li class="empty">Nobody is on a mic yet. Start a song and its singers get the mics.</li>
 							{/each}
-						{/if}
+						</ul>
 					</section>
 
 					<section class="card display" aria-labelledby="display-title">
@@ -496,20 +533,95 @@
 	.remove {
 		color: var(--danger);
 	}
-	.change {
-		margin-left: 0.4rem;
-		min-height: var(--tap);
-		padding: 0 0.4rem;
-		background: none;
-		border: none;
-		color: var(--pink);
-		text-decoration: underline;
+	.laptop {
+		display: flex;
+		flex-direction: column;
+		gap: 0.8rem;
 	}
-	.microw {
-		display: grid;
-		grid-template-columns: 7rem minmax(0, 1fr);
-		align-items: center;
+	.micgrid {
+		display: flex;
+		flex-wrap: wrap;
 		gap: 0.75rem;
+	}
+	.miccard {
+		flex: 1 1 18rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 0.85rem;
+		border-radius: 1rem;
+		background: var(--surface-3);
+	}
+	.micname,
+	.micfoot {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.micname span,
+	.micfoot span {
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.meter {
+		display: flex;
+		align-items: flex-end;
+		gap: 3px;
+		height: 20px;
+	}
+	.meter span {
+		flex: 1;
+		height: 20%;
+		border-radius: 2px;
+		background: var(--border-strong);
+	}
+	.microws {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.microws li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.7rem 0.85rem;
+		border-radius: 0.9rem;
+		background: var(--surface-3);
+	}
+	.microws strong {
+		flex: 1 1 5rem;
+	}
+	.micdesc {
+		flex: 1 1 9rem;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.micstatus {
+		font-weight: 700;
+		font-size: 0.9rem;
+	}
+	.microws li.empty {
+		background: none;
+		color: var(--muted);
+	}
+	.dot {
+		width: 0.75rem;
+		height: 0.75rem;
+		border-radius: 50%;
+		flex: none;
+	}
+	.editor {
+		flex-basis: 100%;
+		padding: 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface);
+		border: 1px solid var(--border-strong);
 	}
 	.mix,
 	.mics,

@@ -46,9 +46,9 @@ describe('room messages', () => {
 
 	it('lets only the host change the mix and the TV display', () => {
 		const room = emptyRoom('ABCD');
-		expect(applyMessage(room, { type: 'mix', mix: { guide: 0 } }, 'guest', context()).kind).toBe('error');
-		const mixed = applyMessage(room, { type: 'mix', mix: { guide: 0 } }, 'admin', context());
-		expect(mixed.kind === 'state' && mixed.state.mix).toEqual({ ...room.mix, guide: 0 });
+		expect(applyMessage(room, { type: 'mix', mix: { vocals: 0 } }, 'guest', context()).kind).toBe('error');
+		const mixed = applyMessage(room, { type: 'mix', mix: { vocals: 0 } }, 'admin', context());
+		expect(mixed.kind === 'state' && mixed.state.mix).toEqual({ ...room.mix, vocals: 0 });
 		const shown = applyMessage(room, { type: 'display', display: { video: true } }, 'admin', context());
 		expect(shown.kind === 'state' && shown.state.display.video).toBe(true);
 	});
@@ -128,6 +128,22 @@ describe('choosing who sings', () => {
 		expect(applyMessage(room, { type: 'assignMic', micId: 'mic9', singer: 'Lee' }, 'admin', context()).kind).toBe('error');
 	});
 
+	it('gives each singer one mic: handing someone a mic frees the one they had', () => {
+		const room = { ...emptyRoom('ABCD'), mics: emptyRoom('ABCD').mics.map((mic, index) => ({ ...mic, singer: ['Maya', 'Jonah'][index] })) };
+		const moved = applyMessage(room, { type: 'assignMic', micId: 'mic2', singer: 'maya' }, 'admin', context());
+		expect(moved.kind === 'state' && moved.state.mics.map((mic) => mic.singer)).toEqual([null, 'maya']);
+	});
+
+	it('swaps two mics between their singers', () => {
+		const room = { ...emptyRoom('ABCD'), mics: emptyRoom('ABCD').mics.map((mic, index) => ({ ...mic, singer: ['Maya', 'Jonah'][index] })) };
+		const swapped = applyMessage(room, { type: 'swapMics', a: 'mic1', b: 'mic2' }, 'admin', context());
+		expect(swapped.kind === 'state' && swapped.state.mics.map((mic) => mic.singer)).toEqual(['Jonah', 'Maya']);
+		expect(applyMessage(room, { type: 'swapMics', a: 'mic1', b: 'mic1' }, 'admin', context()).kind).toBe('error');
+		expect(applyMessage(room, { type: 'swapMics', a: 'mic1', b: 'mic2' }, 'guest', context()).kind).toBe('error');
+		expect(parseClientMessage(JSON.stringify({ type: 'swapMics', a: 'mic1', b: 'mic2' }))).toEqual({ type: 'swapMics', a: 'mic1', b: 'mic2' });
+		expect(parseClientMessage(JSON.stringify({ type: 'swapMics', a: 'mic1' }))).toBeNull();
+	});
+
 	it('stores the measured mic delay from the beep check', () => {
 		const room = emptyRoom('ABCD');
 		const checked = applyMessage(room, { type: 'setMicDelay', micId: 'mic1', delay: 0.085 }, 'admin', context());
@@ -135,12 +151,28 @@ describe('choosing who sings', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'setMicDelay', micId: 'mic1', delay: 5 }))).toBeNull();
 	});
 
-	it('changes the mics when the host changes who sings the current song', () => {
+	it('keeps the singer on their mic and gives a new duet partner the free one', () => {
 		const room = start();
 		const started = applyMessage(room, { type: 'next' }, 'admin', context());
 		if (started.kind !== 'state') throw new Error('expected state');
 		const id = started.state.nowPlaying!.id;
 		const changed = applyMessage(started.state, { type: 'setSingers', entryId: id, singer: 'Lee', partners: ['Maya'] }, 'admin', context());
-		expect(changed.kind === 'state' && changed.state.mics.map((mic) => mic.singer)).toEqual(['Lee', 'Maya']);
+		expect(started.state.mics.map((mic) => mic.singer)).toEqual(['Maya', null]);
+		expect(changed.kind === 'state' && changed.state.mics.map((mic) => mic.singer)).toEqual(['Maya', 'Lee']);
+	});
+
+	it('keeps mic choices the host made when the singers of the current song change', () => {
+		const room = start();
+		const started = applyMessage(room, { type: 'next' }, 'admin', context());
+		if (started.kind !== 'state') throw new Error('expected state');
+		const id = started.state.nowPlaying!.id;
+		const duet = applyMessage(started.state, { type: 'setSingers', entryId: id, singer: 'Lee', partners: ['Maya'] }, 'admin', context());
+		if (duet.kind !== 'state') throw new Error('expected state');
+		const swapped = applyMessage(duet.state, { type: 'swapMics', a: 'mic1', b: 'mic2' }, 'admin', context());
+		if (swapped.kind !== 'state') throw new Error('expected state');
+		expect(swapped.state.mics.map((mic) => mic.singer)).toEqual(['Lee', 'Maya']);
+		// Adding a third singer leaves Lee and Maya on the mics they swapped to; Sam has none free.
+		const trio = applyMessage(swapped.state, { type: 'setSingers', entryId: id, singer: 'Lee', partners: ['Maya', 'Sam'] }, 'admin', context());
+		expect(trio.kind === 'state' && trio.state.mics.map((mic) => mic.singer)).toEqual(['Lee', 'Maya']);
 	});
 });

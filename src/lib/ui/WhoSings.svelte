@@ -1,0 +1,226 @@
+<script lang="ts">
+	// "Who's singing", built from the approved WhoSings board (pitch and scoring mockups, 2026-12-03).
+	// For the song that is playing it also picks each singer's mic; for a queued song, only names.
+	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
+	import { micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
+
+	let {
+		entry,
+		known,
+		mics = null,
+		onsingers,
+		onassign,
+		onswap
+	}: {
+		entry: QueueEntry;
+		/** Everyone who has sung or queued tonight, offered in the name menus. */
+		known: readonly string[];
+		/** The room's mics, for the song that is playing; null for a queued song. */
+		mics?: readonly Mic[] | null;
+		onsingers: (singer: string, partners: string[]) => void;
+		onassign?: (micId: string, singer: string | null) => void;
+		onswap?: (a: string, b: string) => void;
+	} = $props();
+
+	const ROLES = ['Lead singer', 'Second singer', 'Third singer', 'Fourth singer'];
+	const NEW = '\u0000new';
+	const REMOVE = '\u0000remove';
+
+	const names = $derived(singersOf(entry));
+	/** The slot whose name is being typed: an existing slot, or names.length for "Add a singer". */
+	let typing = $state<number | null>(null);
+	let draft = $state('');
+
+	function micOf(name: string): Mic | undefined {
+		return mics?.find((mic) => mic.singer !== null && sameSinger(mic.singer, name));
+	}
+
+	function save(list: string[]) {
+		const [singer, ...partners] = list;
+		if (singer) onsingers(singer, partners);
+	}
+
+	function pickName(slot: number, value: string) {
+		if (value === NEW) {
+			typing = slot;
+			draft = '';
+			return;
+		}
+		if (value === REMOVE) return save(names.filter((_, index) => index !== slot));
+		const list = [...names];
+		list[slot] = value;
+		save(list);
+	}
+
+	function submitDraft(event: SubmitEvent) {
+		event.preventDefault();
+		const name = normalizeName(draft);
+		if (!name || typing === null) return;
+		const list = [...names];
+		list[typing] = name;
+		save(list);
+		typing = null;
+	}
+
+	function pickMic(name: string, micId: string) {
+		if (micId) onassign?.(micId, name);
+		else {
+			const current = micOf(name);
+			if (current) onassign?.(current.id, null);
+		}
+	}
+
+	/** The mics of the first two singers who have one; "Swap mics" trades them. */
+	const swapPair = $derived.by(() => {
+		const held = names.map(micOf).filter((mic): mic is Mic => !!mic);
+		return held.length >= 2 ? ([held[0].id, held[1].id] as const) : null;
+	});
+
+	/** Names for a slot's menu: tonight's singers, with the slot's own name kept first. */
+	function choices(current: string): string[] {
+		return [current, ...known.filter((name) => !sameSinger(name, current))];
+	}
+</script>
+
+<section class="who" aria-labelledby="who-{entry.id}">
+	<div class="head">
+		<h2 id="who-{entry.id}">{mics ? "Who's singing" : `Who sings ${entry.song.title}`}</h2>
+		<span class="note">
+			{mics ? 'Change it any time, even mid-song. Scores go to whoever is on the mic.' : 'Mics are handed out when the song starts.'}
+		</span>
+	</div>
+
+	{#each [...names, ...(typing === names.length ? [''] : [])] as name, slot (slot)}
+		{@const mic = name ? micOf(name) : undefined}
+		{@const status = micStatus(mic)}
+		<div class="slot">
+			<span class="dot" style:background={SLOT_COLORS[slot % SLOT_COLORS.length]} aria-hidden="true"></span>
+			{#if typing === slot}
+				<form class="field grow" onsubmit={submitDraft}>
+					<label for="name-{entry.id}-{slot}">{ROLES[slot] ?? 'Singer'}</label>
+					<div class="row">
+						<!-- svelte-ignore a11y_autofocus -->
+						<input id="name-{entry.id}-{slot}" bind:value={draft} maxlength={MAX_NAME_LENGTH} placeholder="Their name" autofocus />
+						<button class="btn primary" type="submit" disabled={!normalizeName(draft)}>Save</button>
+						<button class="btn ghost" type="button" onclick={() => (typing = null)}>Cancel</button>
+					</div>
+				</form>
+			{:else}
+				<label class="field grow">
+					<span>{ROLES[slot] ?? 'Singer'}</span>
+					<select value={name} onchange={(event) => pickName(slot, event.currentTarget.value)}>
+						{#each choices(name) as option (option)}<option value={option}>{option}</option>{/each}
+						<option value={NEW}>Someone new…</option>
+						{#if slot > 0}<option value={REMOVE}>Take off this song</option>{/if}
+					</select>
+				</label>
+				{#if mics}
+					<label class="field grow">
+						<span>Mic</span>
+						<select value={mic?.id ?? ''} onchange={(event) => pickMic(name, event.currentTarget.value)}>
+							{#each mics as option (option.id)}<option value={option.id}>{micTitle(option)}</option>{/each}
+							<option value="">No mic, not scored</option>
+						</select>
+					</label>
+					<span class="status" style:color={status.color}>{status.text}</span>
+				{/if}
+			{/if}
+		</div>
+	{/each}
+
+	<div class="actions">
+		<button
+			class="btn ghost dashed"
+			disabled={names.length > MAX_PARTNERS || typing !== null}
+			onclick={() => {
+				typing = names.length;
+				draft = '';
+			}}>Add a singer</button
+		>
+		{#if mics}
+			<button class="btn ghost" disabled={!swapPair} onclick={() => swapPair && onswap?.(swapPair[0], swapPair[1])}>Swap mics</button>
+		{/if}
+	</div>
+</section>
+
+<style>
+	.who {
+		flex-basis: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 0.8rem;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.5rem;
+	}
+	h2 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 1.3rem;
+	}
+	.note {
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.slot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.85rem;
+		border-radius: 1rem;
+		background: var(--surface-3);
+	}
+	.dot {
+		width: 1rem;
+		height: 1rem;
+		border-radius: 50%;
+		flex: none;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.grow {
+		flex: 1 1 13rem;
+		min-width: 0;
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	select,
+	input {
+		min-height: 48px;
+		padding: 0 0.75rem;
+		border-radius: 0.75rem;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		color: var(--text);
+		font-size: 1.05rem;
+	}
+	input {
+		flex: 1 1 10rem;
+		min-width: 0;
+	}
+	.status {
+		flex: none;
+		font-weight: 700;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+	}
+	.dashed {
+		border-style: dashed;
+	}
+</style>

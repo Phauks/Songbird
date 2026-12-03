@@ -1,19 +1,23 @@
 <script lang="ts">
 	// Admin "Favorites and past nights" card, from the approved mockup (Trevor, 2026-12-03).
 	import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
+	import type { SongPrep } from '#lib/core/prep.ts';
 	import { songKey } from '#lib/core/library.ts';
 	import type { Song } from '#lib/core/songs.ts';
-	import { Check, ChevronDown, ChevronUp, Clock, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
+	import { Check, ChevronDown, ChevronUp, Clock, LoaderCircle, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel, plural } from '#lib/ui/library-format.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 
 	let {
 		library,
+		prep = {},
 		now,
 		send,
 		onqueue
 	}: {
 		library: LibraryView | null;
+		/** Song preparation status by song id, to show "Preparing" and "Could not prepare". */
+		prep?: Record<string, SongPrep>;
 		now: number;
 		send: (message: LibraryMessage) => void;
 		/** Queues a favorite, sung by whoever added it; the host can change singers in the queue. */
@@ -57,14 +61,19 @@
 		</label>
 		<ul>
 			{#each library.favorites as favorite (songKey(favorite.song))}
+				{@const status = prep[favorite.song.id]}
 				<li>
 					<SongArt song={favorite.song} size={40} radius={8} />
 					<div class="ftext">
 						<strong>{favorite.song.title}</strong>
 						<span>{favorite.song.artist} · added by {favorite.by[0]}{favorite.by.length > 1 ? `, liked by ${joinNames(favorite.by.slice(1))}` : ''}</span>
 					</div>
-					{#if favorite.ready}
+					{#if favorite.ready || status?.step === 'ready'}
 						<span class="status ready"><Check size={16} aria-hidden="true" />Ready</span>
+					{:else if status?.step === 'failed'}
+						<span class="status failed" title={status.error}><X size={16} aria-hidden="true" />Could not prepare</span>
+					{:else if status && status.step !== 'waiting'}
+						<span class="status busy"><LoaderCircle size={16} aria-hidden="true" />Preparing</span>
 					{:else}
 						<span class="status"><Clock size={16} aria-hidden="true" />{library.prepareAhead ? 'Waiting' : 'Not ready'}</span>
 					{/if}
@@ -237,6 +246,12 @@
 	}
 	.status.ready {
 		color: #7bffb0;
+	}
+	.status.busy {
+		color: var(--gold);
+	}
+	.status.failed {
+		color: var(--danger);
 	}
 	.remove {
 		color: var(--danger);

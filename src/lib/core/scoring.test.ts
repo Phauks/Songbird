@@ -93,6 +93,19 @@ describe('ScoreSession', () => {
 		expect(s.result().pitch).toBeCloseTo(1, 2);
 	});
 
+	it('leaves out the parts the host turned off, and the rest share their weight', () => {
+		const all = new ScoreSession(melody);
+		all.push(perfect(0.2));
+		const noTiming = new ScoreSession(melody, { parts: { timing: false, steadiness: true, bonus: true } });
+		noTiming.push(perfect(0.2));
+		expect(noTiming.result().total).toBeGreaterThan(all.result().total);
+		const pitchOnly = new ScoreSession(melody, { parts: { timing: false, steadiness: false, bonus: false } });
+		pitchOnly.push(perfect());
+		const r = pitchOnly.result();
+		expect(r.bonus).toBe(0);
+		expect(r.total).toBeGreaterThan(99);
+	});
+
 	it('takes timing off for coming in late', () => {
 		const s = new ScoreSession(melody);
 		s.push(perfect(0.2));

@@ -1,7 +1,8 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
-import { STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
+import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 
@@ -47,6 +48,8 @@ export type ServerMessage =
 	| { type: 'reaction'; reaction: Reaction; from: string }
 	/** Favorites and past nights (library.ts), sent on joining and after each change. */
 	| { type: 'library'; library: import('./library.ts').LibraryView }
+	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
+	| { type: 'prep'; songs: SongPrep[] }
 	| { type: 'error'; message: string }
 	| { type: 'reload' }
 	| ScoreMessage
@@ -140,7 +143,7 @@ function parseScoring(value: unknown): Partial<ScoringSettings> | null {
 		if (!STRICTNESS_NAMES.includes(input.strictness as ScoringSettings['strictness'])) return null;
 		out.strictness = input.strictness as ScoringSettings['strictness'];
 	}
-	for (const key of ['enabled', 'octaveFree'] as const)
+	for (const key of SCORING_SWITCHES)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
 			out[key] = input[key] as boolean;

@@ -4,6 +4,7 @@ import type { TracePoint } from '#lib/core/lane.ts';
 import type { LiveScore } from '#lib/core/live-score.ts';
 import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
 import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
+import type { SongPrep } from '#lib/core/prep.ts';
 import { elapsedSeconds, type RoomState } from '#lib/core/queue.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
 
@@ -49,6 +50,8 @@ export class RoomConnection {
 	reactions = $state<FloatingReaction[]>([]);
 	/** Favorites and past nights, kept by the room server between nights. */
 	library = $state<LibraryView | null>(null);
+	/** How each song is getting ready, by song id (src/lib/core/prep.ts). */
+	prep = $state<Record<string, SongPrep>>({});
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
 	now = $state(Date.now());
 	/** Live scores for the song on stage, by mic id. */
@@ -171,6 +174,9 @@ export class RoomConnection {
 				break;
 			case 'library':
 				this.library = message.library;
+				break;
+			case 'prep':
+				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));
 				break;
 			case 'error':
 				this.#showError(message.message);

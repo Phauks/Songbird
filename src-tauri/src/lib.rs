@@ -16,6 +16,7 @@ use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_shell::{ShellExt, process::CommandChild, process::CommandEvent};
 
 mod monitor;
+mod updates;
 
 /// What the room server prints once it is listening: `SONGBIRD_READY {"port":…,"key":…,"code":…}`.
 #[derive(Deserialize)]
@@ -153,9 +154,18 @@ pub fn run() {
             monitor::monitor_apply,
             monitor::monitor_status,
             monitor::monitor_devices,
-            monitor::monitor_test_delay
+            monitor::monitor_test_delay,
+            updates::update_check,
+            updates::update_install,
+            updates::update_prepare
         ])
         .setup(|app| {
+            // Only signed release builds carry the updater's settings (docs/releasing.md).
+            let can_update = updates::configured(app.handle());
+            if can_update {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
+            app.manage(updates::Updates::new(can_update));
             start_room(app.handle(), 0)?;
             Ok(())
         })
@@ -164,17 +174,23 @@ pub fn run() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            let server = handle.state::<RoomServer>();
-            server.quitting.store(true, Ordering::SeqCst);
-            if let Some(mut child) = server.child.lock().unwrap().take() {
-                // Ask for a clean stop, so the next start knows nothing crashed and the tunnel
-                // closes; then make sure it is gone.
-                let _ = child.write(b"quit\n");
-                std::thread::sleep(Duration::from_millis(500));
-                let _ = child.kill();
-            }
+            stop_room(handle);
+            updates::install_on_exit(handle);
         }
     });
+}
+
+/// Stops the room server for good (quitting, or installing an update).
+pub(crate) fn stop_room(app: &AppHandle) {
+    let server = app.state::<RoomServer>();
+    server.quitting.store(true, Ordering::SeqCst);
+    if let Some(mut child) = server.child.lock().unwrap().take() {
+        // Ask for a clean stop, so the next start knows nothing crashed and the tunnel
+        // closes; then make sure it is gone.
+        let _ = child.write(b"quit\n");
+        std::thread::sleep(Duration::from_millis(500));
+        let _ = child.kill();
+    }
 }
 
 #[cfg(test)]

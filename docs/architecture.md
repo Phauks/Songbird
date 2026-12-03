@@ -75,7 +75,7 @@ The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), 
 
 The song on stage is held (`Playback.held`) until its stems exist; the stage shows "Getting this song ready" and starts it with a fresh 8-second countdown when they do. Separation gives no percentage, so progress is estimated from how fast this computer was before (seconds of work per second of song, starting at 2 from the measured 1.85 on a 4-core CPU).
 
-Tools are found through `SONGBIRD_PROCESSOR`, `SONGBIRD_YTDLP`, `SONGBIRD_DENO`, `SONGBIRD_AUDIOCPP` and `SONGBIRD_MODELS`, else next to the room server's program, else this repository's `target/release`, else the PATH (`box/prep-setup.ts`). Bundling them into the desktop app is still to do.
+Tools are found through `SONGBIRD_PROCESSOR`, `SONGBIRD_YTDLP`, `SONGBIRD_DENO`, `SONGBIRD_AUDIOCPP` and `SONGBIRD_MODELS`, else next to the room server's program, else this repository's `target/release`, else the PATH (`box/prep-setup.ts`). Release builds bundle `songbird-processor` and `songbird-lyrics` next to the app, so they are found there and update with it; fetching yt-dlp, Deno and audio.cpp into the data folder is still to do (`docs/releasing.md`).
 
 The Rust processing worker (stems, pitch) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `StemSeparator`, started by the room server. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript. Word timing is its own crate, `lyrics/` (binary `songbird-lyrics`), behind `LyricsSource` and `LyricsAligner`; it reuses the processor's decoder, resampler and engine runner.
 
@@ -109,7 +109,7 @@ Romanization is made in Rust (`processor/src/roman.rs`) from the timed lyrics, o
 
 Three things update, each with a version.
 
-1. **The desktop app.** Releases go on GitHub Releases; Tauri's updater plugin checks for a newer signed build and installs it (planned, https://v2.tauri.app/plugin/updater/). It only restarts between songs.
+1. **The desktop app.** A version tag builds Windows, Mac and Linux on GitHub and publishes a signed GitHub Release; Tauri's updater plugin finds it and installs it when the host presses Update, only between songs, or when Songbird closes if "Install updates by itself" is on (https://v2.tauri.app/plugin/updater/). `docs/releasing.md` has the details and the one-time key setup.
 2. **Phones.** Their page comes from the room server, so an app update updates them. A phone left open on an older build gets `reload` when it reconnects (`PROTOCOL_VERSION` in `src/lib/core/version.ts`), so it never talks an old protocol to a new room.
 3. **Processing models.** Each song package records the `ModelSet` it was made with (`src/lib/core/version.ts`). When a new separation, pitch or alignment model is installed, `staleSongs` lists the packages made with older ones, and the app can re-process them in the background, most-sung first.
 

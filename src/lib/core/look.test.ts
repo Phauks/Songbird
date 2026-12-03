@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest';
+import {
+	chooseRenderer,
+	DEFAULT_LOOK,
+	FlashGuard,
+	levelsAt,
+	LOOK_ROTATION,
+	lookForSong,
+	lyricWindow,
+	mergeLook,
+	palette,
+	parseEnvelopes,
+	parseLookSettings,
+	QualityGovernor,
+	READING_PRESETS,
+	reducedMotion,
+	upgradeLook,
+	wordProgress,
+	videoLayout,
+	inLongBreak,
+	fitSize
+} from './look.ts';
+import { parseClientMessage } from './protocol.ts';
+import { DEFAULT_DISPLAY, emptyRoom, upgradeRoom } from './queue.ts';
+import type { TimedLyrics } from './ports.ts';
+
+describe('look settings', () => {
+	it('accepts known values and drops a message with any bad one', () => {
+		expect(parseLookSettings({ look: 'visualizer', lines: 3, dim: 40 })).toEqual({ look: 'visualizer', lines: 3, dim: 40 });
+		expect(parseLookSettings({ look: 'lava lamp' })).toBeNull();
+		expect(parseLookSettings({ lines: 4 })).toBeNull();
+		expect(parseLookSettings({ dim: 101 })).toBeNull();
+		expect(parseLookSettings({ dim: 12.5 })).toBeNull();
+		expect(parseLookSettings({ customSung: 'red' })).toBeNull();
+		expect(parseLookSettings({ customSung: '#FFAA00' })).toEqual({ customSung: '#ffaa00' });
+		expect(parseLookSettings({ reactTo: { bass: false } })).toEqual({ reactTo: { bass: false } });
+		expect(parseLookSettings({ reactTo: { cowbell: true } })).toBeNull();
+		expect(parseLookSettings({ reactTo: { bass: 'yes' } })).toBeNull();
+		expect(parseLookSettings({ font: 'Lexend' })).toEqual({});
+	});
+
+	it('travels in display messages with the older fields', () => {
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { videoMode: 'corner', size: 'giant' } }))).toEqual({
+			type: 'display',
+			display: { videoMode: 'corner', size: 'giant' }
+		});
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { highlight: 'underline' } }))).not.toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { videoMode: 'sideways' } }))).toBeNull();
+	});
+
+	it('merges stem switches one by one', () => {
+		const merged = mergeLook(DEFAULT_LOOK, { reactTo: { vocals: false }, look: 'shader' });
+		expect(merged.reactTo).toEqual({ ...DEFAULT_LOOK.reactTo, vocals: false });
+		expect(merged.look).toBe('shader');
+	});
+
+	it('upgrades a room saved before looks existed, keeping its old display choices', () => {
+		const saved = { ...emptyRoom('KMBT') } as Record<string, unknown>;
+		saved.display = { font: 'Lexend', size: 'huge', highlight: 'ball', notesLane: false, laneStyle: 'bars', video: true };
+		const room = upgradeRoom(saved as never);
+		expect(room.display.font).toBe('Lexend');
+		expect(room.display.video).toBe(true);
+		expect(room.display.look).toBe('glow');
+		expect(room.display.videoMode).toBe('full');
+		expect(room.display.reactTo).toEqual(DEFAULT_LOOK.reactTo);
+	});
+
+	it('keeps valid saved look fields and replaces broken ones', () => {
+		const look = upgradeLook({ look: 'shader', lines: 9, reactTo: { drums: false } });
+		expect(look.look).toBe('shader');
+		expect(look.lines).toBe(DEFAULT_LOOK.lines);
+		expect(look.reactTo.drums).toBe(false);
+		expect(look.reactTo.bass).toBe(true);
+	});
+
+	it('has presets that only use allowed values', () => {
+		for (const preset of Object.values(READING_PRESETS)) {
+			const { font, size, highlight, ...look } = preset as Record<string, unknown>;
+			expect(parseLookSettings(look)).not.toBeNull();
+			expect(parseClientMessage(JSON.stringify({ type: 'display', display: preset }))).not.toBeNull();
+			void font, size, highlight;
+		}
+		expect(DEFAULT_DISPLAY.look).toBe('glow');
+	});
+});
+
+describe('colours and motion', () => {
+	it('uses Okabe and Ito colours for colorblind-safe, and differs from the normal look', () => {
+		const safe = palette({ ...DEFAULT_LOOK, colors: 'colorblind' });
+		expect(safe.laneTarget).toBe('#56b4e9');
+		expect(safe.laneVoice).toBe('#e69f00');
+		expect(safe.singers?.length).toBeGreaterThanOrEqual(4);
+		expect(palette(DEFAULT_LOOK).laneVoice).toBeNull();
+		expect(palette({ ...DEFAULT_LOOK, colors: 'contrast' }).ground).toBe('#000000');
+		expect(palette({ ...DEFAULT_LOOK, colors: 'custom', customSung: '#123456' }).sung).toBe('#123456');
+	});
+
+	it('follows the laptop setting unless the host chose', () => {
+		expect(reducedMotion('system', true)).toBe(true);
+		expect(reducedMotion('system', false)).toBe(false);
+		expect(reducedMotion('full', true)).toBe(false);
+		expect(reducedMotion('reduce', false)).toBe(true);
+	});
+});
+
+describe('renderer choice', () => {
+	it('falls back from shaders without WebGL 2, and holds still for reduced motion', () => {
+		expect(chooseRenderer('shader', 'shader', false, true)).toBe('shader');
+		expect(chooseRenderer('shader', 'shader', false, false)).toBe('visualizer');
+		expect(chooseRenderer('shader', 'canvas', false, true)).toBe('visualizer');
+		expect(chooseRenderer('visualizer', 'still', false, true)).toBe('still');
+		expect(chooseRenderer('glow', 'shader', true, true)).toBe('still');
+		expect(chooseRenderer('plain', 'shader', false, true)).toBe('plain');
+	});
+
+	it('steps down after slow frames and never on a stall', () => {
+		const governor = new QualityGovernor('auto');
+		for (let i = 0; i < 200; i++) governor.frame(16);
+		expect(governor.tier).toBe('shader');
+		governor.frame(5000);
+		expect(governor.tier).toBe('shader');
+		for (let i = 0; i < 50; i++) governor.frame(50);
+		expect(governor.tier).toBe('canvas');
+		for (let i = 0; i < 100; i++) governor.frame(50);
+		expect(governor.tier).toBe('still');
+		governor.reset();
+		expect(governor.tier).toBe('shader');
+	});
+
+	it('stays put on high and starts below shaders on low', () => {
+		const high = new QualityGovernor('high');
+		for (let i = 0; i < 300; i++) high.frame(80);
+		expect(high.tier).toBe('shader');
+		expect(new QualityGovernor('low').tier).toBe('canvas');
+	});
+
+	it('rotates looks song by song when asked', () => {
+		const settings = { ...DEFAULT_LOOK, cycleLooks: true };
+		const seen = new Set(LOOK_ROTATION.map((_, n) => JSON.stringify(lookForSong(settings, n))));
+		expect(seen.size).toBe(LOOK_ROTATION.length);
+		expect(lookForSong(settings, LOOK_ROTATION.length)).toEqual(lookForSong(settings, 0));
+		expect(lookForSong(DEFAULT_LOOK, 3).look).toBe('glow');
+	});
+});
+
+describe('flash guard', () => {
+	/** Counts flashes as WCAG does: pairs of opposing changes of 10% or more. */
+	function flashesPerSecond(values: number[], fps: number): number {
+		let worst = 0;
+		for (let start = 0; start + fps <= values.length; start++) {
+			const part = values.slice(start, start + fps);
+			let turns = 0;
+			let dir = 0;
+			let from = part[0];
+			for (let i = 1; i < part.length; i++) {
+				const d = Math.sign(part[i] - part[i - 1]);
+				if (d !== 0 && d !== dir) {
+					if (dir !== 0 && Math.abs(part[i - 1] - from) >= 0.1) turns++;
+					dir = d;
+					from = part[i - 1];
+				}
+			}
+			worst = Math.max(worst, Math.floor(turns / 2));
+		}
+		return worst;
+	}
+
+	it('keeps a 10 Hz strobe to at most three flashes a second', () => {
+		const fps = 60;
+		const guard = new FlashGuard();
+		const out: number[] = [];
+		for (let i = 0; i < fps * 4; i++) out.push(guard.next(Math.floor((i / fps) * 20) % 2 ? 1 : 0, i / fps));
+		expect(flashesPerSecond(out, fps)).toBeLessThanOrEqual(3);
+	});
+
+	it('lets slow changes through untouched', () => {
+		const guard = new FlashGuard();
+		for (let i = 0; i < 120; i++) {
+			const wanted = 0.5 + 0.4 * Math.sin((2 * Math.PI * i) / 120);
+			expect(guard.next(wanted, i / 60)).toBe(wanted);
+		}
+	});
+});
+
+describe('stem envelopes', () => {
+	const env = parseEnvelopes({ version: 1, fps: 10, stems: { bass: [0, 255, 0], drums: [255, 255, 255], vocals: [51] } })!;
+
+	it('reads levels between frames and skips switched-off stems', () => {
+		const on = { bass: true, drums: false, vocals: true, other: true };
+		const levels = levelsAt(env, 0.05, on);
+		expect(levels.bass).toBeCloseTo(0.5, 2);
+		expect(levels.drums).toBe(0);
+		expect(levels.vocals).toBeCloseTo(0.2, 2);
+		expect(levelsAt(env, 99, on).bass).toBe(0);
+		expect(levelsAt(null, 1, on).energy).toBe(0);
+	});
+
+	it('refuses malformed files', () => {
+		expect(parseEnvelopes({ version: 2, fps: 10, stems: {} })).toBeNull();
+		expect(parseEnvelopes({ version: 1, fps: 0, stems: {} })).toBeNull();
+		expect(parseEnvelopes({ version: 1, fps: 10, stems: { bass: [300] } })).toBeNull();
+		expect(parseEnvelopes({ version: 1, fps: 10, stems: { kazoo: [1] } })?.stems).toEqual({});
+	});
+});
+
+describe('lyric window', () => {
+	const lyrics: TimedLyrics = {
+		source: 'test',
+		lines: [
+			{ words: [{ text: 'one', start: 1, end: 2 }, { text: 'two', start: 2, end: 3 }] },
+			{ words: [{ text: 'three', start: 4, end: 5 }] },
+			{ words: [{ text: 'four', start: 6, end: 7 }] }
+		]
+	};
+
+	it('shows the current line and the next ones', () => {
+		const shown = lyricWindow(lyrics, 1.5, 2);
+		expect(shown.map((l) => l.index)).toEqual([0, 1]);
+		expect(shown[0].current).toBe(true);
+		expect(shown[0].words[0].progress).toBeCloseTo(0.5);
+		expect(shown[0].words[1].progress).toBe(0);
+		expect(lyricWindow(lyrics, 3.5, 3).map((l) => l.index)).toEqual([1, 2]);
+		expect(lyricWindow(lyrics, 99, 1).map((l) => l.index)).toEqual([2]);
+		expect(lyricWindow(null, 1, 2)).toEqual([]);
+	});
+
+	it('steps whole words for reduced motion', () => {
+		expect(lyricWindow(lyrics, 1.1, 1, true)[0].words[0].progress).toBe(1);
+		expect(wordProgress(5, 6, 4, true)).toBe(0);
+	});
+
+	it('adds romanization when it still matches the line', () => {
+		const roman = [{ line: 'one two', words: ['wan', 'tu'] }, { line: 'changed', text: 'x' }, { line: 'four', text: 'fo' }];
+		const shown = lyricWindow(lyrics, 0, 3, false, roman);
+		expect(shown[0].words.map((w) => w.roman)).toEqual(['wan', 'tu']);
+		expect(shown[1].roman).toBeUndefined();
+		expect(shown[2].roman).toBe('fo');
+	});
+});
+
+describe('video and breaks', () => {
+	it('puts the video where the host chose, only when there is one', () => {
+		expect(videoLayout({ video: true, videoMode: 'corner' }, true)).toBe('corner');
+		expect(videoLayout({ video: true, videoMode: 'full' }, false)).toBe('none');
+		expect(videoLayout({ video: false, videoMode: 'full' }, true)).toBe('none');
+		expect(videoLayout({ video: true, videoMode: 'skip' }, true)).toBe('none');
+	});
+
+	it('finds long gaps between sung lines', () => {
+		const lyrics: TimedLyrics = {
+			source: 'test',
+			lines: [{ words: [{ text: 'a', start: 1, end: 2 }] }, { words: [{ text: 'b', start: 20, end: 21 }] }]
+		};
+		expect(inLongBreak(lyrics, 0.5)).toBe(false);
+		expect(inLongBreak(lyrics, 1.5)).toBe(false);
+		expect(inLongBreak(lyrics, 5)).toBe(true);
+		expect(inLongBreak(lyrics, 16)).toBe(false);
+		expect(inLongBreak(null, 5)).toBe(false);
+	});
+});
+
+describe('fitting long lines', () => {
+	it('keeps short lines at the chosen size and shrinks long ones', () => {
+		expect(fitSize(96, 20)).toBe(96);
+		expect(fitSize(96, 60)).toBeLessThan(96);
+		expect(fitSize(96, 500)).toBe(28);
+	});
+});

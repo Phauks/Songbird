@@ -2,6 +2,7 @@ import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type 
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import { parseLookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -96,13 +97,15 @@ export function isRole(value: string | null): value is Role {
 }
 
 const FONTS: DisplaySettings['font'][] = ['Space Grotesk', 'Atkinson Hyperlegible', 'Lexend'];
-const SIZES: DisplaySettings['size'][] = ['medium', 'large', 'huge'];
-const HIGHLIGHTS: DisplaySettings['highlight'][] = ['wipe', 'word', 'ball'];
+const SIZES: DisplaySettings['size'][] = ['medium', 'large', 'huge', 'giant'];
+const HIGHLIGHTS: DisplaySettings['highlight'][] = ['wipe', 'word', 'ball', 'underline'];
 
 function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
-	const out: Partial<DisplaySettings> = {};
+	const look = parseLookSettings(input);
+	if (!look) return null;
+	const out: Partial<DisplaySettings> = { ...look };
 	if ('font' in input) {
 		if (!FONTS.includes(input.font as DisplaySettings['font'])) return null;
 		out.font = input.font as DisplaySettings['font'];

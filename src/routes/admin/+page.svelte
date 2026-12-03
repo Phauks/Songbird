@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Host view, built from the approved Admin mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
@@ -9,6 +10,9 @@
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
+	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
+	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
@@ -76,6 +80,13 @@
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
 	}
 
+	/** The latest pitch heard on a mic during the current song; undefined when it is not being scored. */
+	function pitchOf(micId: string): number | null | undefined {
+		const scores = room?.live;
+		if (!scores || scores.entryId !== live?.nowPlaying?.id) return undefined;
+		return scores.mics[micId]?.midi;
+	}
+
 	/** Everyone on a mic or singing now, for "Who sings into what". */
 	const micRows = $derived.by(() => {
 		if (!live) return [];
@@ -84,7 +95,7 @@
 		for (const mic of live.mics) if (mic.singer && !names.some((name) => sameSinger(name, mic.singer!))) names.push(mic.singer);
 		return names.map((name, index) => {
 			const mic = live.mics.find((item) => item.singer !== null && sameSinger(item.singer, name));
-			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic) };
+			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic, mic ? pitchOf(mic.id) : undefined) };
 		});
 	});
 
@@ -154,7 +165,7 @@
 		<div class="wrap">
 			<header>
 				<div class="title">
-					<span class="brand">Songbird</span>
+					<span class="brand"><Logo size={26} /></span>
 					{#if live}<span class="pill strong">ROOM {live.code}</span>{/if}
 					<span class="pill">{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
 				</div>
@@ -218,30 +229,12 @@
 								onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
 								onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
 								onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
+								{pitchOf}
 							/>
 						</section>
 					{/if}
 
-					<section class="card laptop" aria-labelledby="laptop-title">
-						<h2 id="laptop-title">Mics on this laptop</h2>
-						{#if live}
-							<div class="micgrid">
-								{#each live.mics.filter((mic) => mic.kind === 'wired') as mic (mic.id)}
-									<div class="miccard">
-										<div class="micname"><strong>{mic.label}</strong><span>Audio input {(mic.channel ?? 0) + 1}</span></div>
-										<div class="meter" role="img" aria-label="Level meter, shown once mic input is set up">
-											{#each { length: 20 } as _, bar (bar)}<span></span>{/each}
-										</div>
-										<div class="micfoot">
-											<span>{delayText(mic)}</span>
-											<button class="btn ghost" disabled title="Comes with the mic input work">Check delay</button>
-										</div>
-									</div>
-								{/each}
-							</div>
-						{/if}
-						<p class="note">Phones can join as mics too, from the guest page. Each mic only listens for pitch; nothing is recorded or sent anywhere.</p>
-					</section>
+					{#if room && live}<LaptopMics {room} mics={live.mics} />{/if}
 
 					<section class="card queue" aria-labelledby="queue-title">
 						<div class="qhead">
@@ -336,24 +329,6 @@
 					<section class="card display" aria-labelledby="display-title">
 						<h2 id="display-title">TV display</h2>
 						{#if live}
-							<label class="field">
-								<span>Font</span>
-								<select value={live.display.font} onchange={(event) => setDisplay({ font: event.currentTarget.value as DisplaySettings['font'] })}>
-									<option>Space Grotesk</option>
-									<option>Atkinson Hyperlegible</option>
-									<option>Lexend</option>
-								</select>
-							</label>
-							<div class="group" role="group" aria-label="Text size">
-								{#each [['medium', 'Medium'], ['large', 'Large'], ['huge', 'Huge']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.size === value} aria-pressed={live.display.size === value} onclick={() => setDisplay({ size: value })}>{label}</button>
-								{/each}
-							</div>
-							<div class="group" role="group" aria-label="Highlight style">
-								{#each [['wipe', 'Colour wipe'], ['word', 'Word by word'], ['ball', 'Bouncing ball']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.highlight === value} aria-pressed={live.display.highlight === value} onclick={() => setDisplay({ highlight: value })}>{label}</button>
-								{/each}
-							</div>
 							<label class="check"><input type="checkbox" checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
 							{#if !live.scoring.tune}
 								<span class="note">Needs "Find each song's tune" in Pitch and scoring.</span>
@@ -365,10 +340,12 @@
 									</select>
 								</label>
 							{/if}
-							<label class="check"><input type="checkbox" checked={live.display.video} onchange={(event) => setDisplay({ video: event.currentTarget.checked })} /> Play the music video behind the lyrics</label>
-							<span class="note">Songs with no video use the album look.</span>
+							<span class="note">Lyrics, colours and the background are in Stage look and Lyrics and reading.</span>
 						{/if}
 					</section>
+
+					{#if live}<StageLookPanel {room} {live} />{/if}
+					{#if live}<ReadingPanel {room} {live} />{/if}
 
 					<section class="card scoring" aria-labelledby="scoring-title">
 						<h2 id="scoring-title">Pitch and scoring</h2>
@@ -469,9 +446,7 @@
 		gap: 0.5rem;
 	}
 	.brand {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 1.5rem;
+		display: flex;
 	}
 	.pill {
 		padding: 0.3rem 0.75rem;
@@ -613,50 +588,6 @@
 	}
 	.remove {
 		color: var(--danger);
-	}
-	.laptop {
-		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
-	}
-	.micgrid {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-	}
-	.miccard {
-		flex: 1 1 18rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding: 0.85rem;
-		border-radius: 1rem;
-		background: var(--surface-3);
-	}
-	.micname,
-	.micfoot {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.micname span,
-	.micfoot span {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.meter {
-		display: flex;
-		align-items: flex-end;
-		gap: 3px;
-		height: 20px;
-	}
-	.meter span {
-		flex: 1;
-		height: 20%;
-		border-radius: 2px;
-		background: var(--border-strong);
 	}
 	.microws {
 		list-style: none;

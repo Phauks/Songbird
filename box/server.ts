@@ -8,8 +8,8 @@
  * It prints the stage and admin addresses (with the host key) and the address phones use.
  */
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { networkInterfaces } from 'node:os';
+import { existsSync, statfsSync } from 'node:fs';
+import { arch, cpus, networkInterfaces, platform, release, totalmem } from 'node:os';
 import { join, normalize } from 'node:path';
 import { admit, handleSocketText, isHostKey, type Admission, type Peer } from '../src/lib/core/hub.ts';
 import { firstWorking } from '../src/lib/core/catalog.ts';
@@ -20,21 +20,27 @@ import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
-import { QuickTunnel } from './remote-access.ts';
+import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
+import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
 import { LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
 import { packageDirFor } from './song-packages.ts';
+import { StageApi } from './stage-api.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
+import { Log } from './log.ts';
+import { RoomFile } from './room-file.ts';
+import { resumeAfterCrash } from '../src/lib/core/recovery.ts';
+import { addProblem, classifyToolFailure, type Problem, type ProblemCode } from '../src/lib/core/problems.ts';
+import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/diagnostics.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
 const STEMS_DIR = process.env.SONGBIRD_STEMS ?? join(DATA_DIR, 'stems');
-const ROOM_FILE = join(DATA_DIR, 'room.json');
 const MODE: VersionInfo['mode'] = process.env.SONGBIRD_MODE === 'desktop' ? 'desktop' : 'box';
 /** Only the desktop app (or whoever reads this server's output) knows it. */
 const HOST_KEY = process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url');
@@ -48,9 +54,37 @@ const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
 
 type SocketData = { admission: Admission };
 
-/** One room per server. It survives a restart: it is written to a file after every change. */
+/** Stem loudness for the stage visuals (box/stage-api.ts). */
+const stageApi = new StageApi({ dataDir: DATA_DIR, stemsDir: STEMS_DIR, processor: PROCESSOR_BIN });
+
+/** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
+const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
+/**
+ * Problems the room has now, newest first, in the shared model (src/lib/core/problems.ts).
+ * Kept in memory for diagnostics; screens get them once the admin Problems panel is built.
+ */
+let problems: Problem[] = [];
+function report(code: ProblemCode, area: string, extra: Partial<Problem> = {}): Problem {
+	const problem: Problem = { id: crypto.randomUUID(), code, at: Date.now(), ...extra };
+	problems = addProblem(problems, problem);
+	log.problem(problem, area);
+	return problem;
+}
+
+const roomFile = new RoomFile(DATA_DIR);
+/** One room per server. It survives a restart or a crash: it is saved after every change. */
 let room: RoomState = loadRoom();
-const remote: RemoteAccess = new QuickTunnel();
+/**
+ * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
+ * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
+ * this process; only the public address reaches the screens.
+ */
+const tunnel = tunnelSettings(DATA_DIR);
+const remote: RemoteAccess = tunnel
+	? firstThatOpens([new NamedTunnel(tunnel), new QuickTunnel()], (skipped, error) =>
+			console.warn(`${skipped.name} did not open, using a Quick Tunnel instead: ${error instanceof Error ? error.message : error}`)
+		)
+	: new QuickTunnel();
 /**
  * Song search: Deezer first (no key needed), then MusicBrainz if Deezer fails (Trevor,
  * 2026-12-03), then the sample list, which keeps the app usable offline. YouTube Music search
@@ -112,21 +146,30 @@ async function followSong() {
 	if (room.nowPlaying?.id === entry.id) scoring.setSong(entry.id, melody);
 }
 
+/** The saved room, or the copy from before the last save, or a fresh room (src/lib/core/recovery.ts). */
 function loadRoom(): RoomState {
-	if (existsSync(ROOM_FILE)) {
-		try {
-			const saved = JSON.parse(readFileSync(ROOM_FILE, 'utf8'));
-			if (saved && isRoomCode(saved.code)) return upgradeRoom(saved);
-		} catch {
-			// A damaged file starts a fresh room.
-		}
-	}
-	return upgradeRoom({ code: newRoomCode() });
+	const loaded = roomFile.load((text) => {
+		const saved = JSON.parse(text);
+		return saved && isRoomCode(saved.code) ? upgradeRoom(saved) : null;
+	});
+	if (loaded.damaged) report('room-reset', 'room', { detail: `The room file could not be read; loaded: ${loaded.from}.` });
+	if (!loaded.state) return upgradeRoom({ code: newRoomCode() });
+	if (!loaded.uncleanExit) return loaded.state;
+	// The desktop app counts its restarts of this server (src-tauri/src/lib.rs).
+	const restartedByApp = Number(process.env.SONGBIRD_RESTARTS ?? 0) > 0;
+	report(restartedByApp ? 'server-restarted' : 'room-restored', 'room', {
+		detail: `The last run did not stop cleanly; loaded: ${loaded.from}.`
+	});
+	return resumeAfterCrash(loaded.state, Date.now());
 }
 
 function saveRoom() {
-	mkdirSync(DATA_DIR, { recursive: true });
-	writeFileSync(ROOM_FILE, JSON.stringify(room));
+	try {
+		roomFile.save(room);
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'room', { detail: `Saving the room failed: ${detail}` });
+	}
 }
 
 async function serveFile(pathname: string): Promise<Response> {
@@ -163,8 +206,9 @@ function serve(port: number) {
 				const query = (url.searchParams.get('q') ?? '').slice(0, 100);
 				try {
 					return Response.json({ songs: await catalog.search(query) });
-				} catch {
-					return Response.json({ songs: [], error: 'Song search is not available right now.' }, { status: 502 });
+				} catch (error) {
+					report('search-down', 'search', { detail: error instanceof Error ? error.message : String(error) });
+					return Response.json({ songs: [], error: 'Song search is not available right now.', code: 'search-down' }, { status: 502 });
 				}
 			}
 			if (url.pathname.startsWith('/api/facts')) return handleFacts(request, url, room, facts, isHost(request));
@@ -177,7 +221,10 @@ function serve(port: number) {
 					if (on) await remote.open(`http://localhost:${server.port}`);
 					else await remote.close();
 				} catch (error) {
-					return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+					const detail = error instanceof Error ? error.message : String(error);
+					const code = classifyToolFailure('cloudflared', 1, detail);
+					report(code, 'tunnel', { detail });
+					return Response.json({ error: detail, code }, { status: 502 });
 				}
 				updateJoin();
 				return Response.json({ remote: remote.current() });
@@ -189,6 +236,15 @@ function serve(port: number) {
 				if (!room.scoring.tune) return new Response('Finding the tune is turned off', { status: 404 });
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
+			}
+			const stageFile = await stageApi.handle(url, room);
+			if (stageFile) return stageFile;
+			if (url.pathname === '/api/diagnostics') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+				return Response.json(diagnostics(url.searchParams.get('names') === '1'), {
+					headers: { 'content-disposition': `attachment; filename="songbird-diagnostics-${stamp}.json"` }
+				});
 			}
 			const stem = STEM_PATH.exec(url.pathname);
 			if (stem) {
@@ -281,22 +337,80 @@ setInterval(() => {
 	if (update) server.publish('room', JSON.stringify(update));
 }, 250);
 const local = `http://localhost:${server.port}`;
-console.log(`Songbird room ${room.code} is running (${MODE}).`);
+log.info('room', `Songbird room ${room.code} is running (${MODE}, app ${APP_VERSION}).`);
 console.log(`  Stage: ${local}/stage#key=${HOST_KEY}`);
 console.log(`  Admin: ${local}/admin#key=${HOST_KEY}`);
 console.log(`  Phones join at: ${room.join.local ?? local}`);
 // The desktop app reads this line to open its windows.
 console.log(`SONGBIRD_READY ${JSON.stringify({ port: server.port, key: HOST_KEY, code: room.code })}`);
 
-async function shutDown() {
+/**
+ * The bundle the host can export from Help: versions, system, the room without names (unless
+ * asked), current problems and the redacted log. It is only made when the host asks, and it
+ * stays on this computer until they choose to share it.
+ */
+function diagnostics(includeNames: boolean): DiagnosticsBundle {
+	let freeDiskGb: number | null = null;
+	try {
+		const disk = statfsSync(DATA_DIR);
+		freeDiskGb = Math.round(((disk.bavail * disk.bsize) / 1e9) * 10) / 10;
+	} catch {
+		// Not every system reports it.
+	}
+	return {
+		createdAt: new Date().toISOString(),
+		app: { version: APP_VERSION, protocol: PROTOCOL_VERSION, mode: MODE },
+		system: { os: `${platform()} ${release()}`, arch: arch(), cpus: cpus().length, memoryGb: Math.round(totalmem() / 1e9), freeDiskGb },
+		tools: {
+			'yt-dlp': toolVersion(process.env.SONGBIRD_YTDLP ?? 'yt-dlp', ['--version']),
+			cloudflared: toolVersion(process.env.CLOUDFLARED ?? 'cloudflared', ['--version']),
+			processor: toolVersion(process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor', ['--version'])
+		},
+		room: summarizeRoom(room, includeNames),
+		problems,
+		log: log.tail(500)
+	};
+}
+
+function toolVersion(bin: string, args: string[]): string {
+	try {
+		const result = Bun.spawnSync([bin, ...args], { stdout: 'pipe', stderr: 'pipe', timeout: 3000 });
+		const text = (result.stdout.toString() || result.stderr.toString()).trim().split('\n')[0] ?? '';
+		return result.success ? text : `not working (exit ${result.exitCode})`;
+	} catch {
+		return 'not found';
+	}
+}
+
+process.on('uncaughtException', (error) => {
+	log.error('room', 'The room server hit an unexpected error and will restart.', { detail: error.stack ?? String(error) });
+	// Exit without the clean-exit mark: the desktop app restarts the server and the room resumes.
+	process.exit(1);
+});
+process.on('unhandledRejection', (reason) => {
+	log.error('room', 'An unexpected error was ignored.', {
+		detail: reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)
+	});
+});
+
+/**
+ * `clean` is false when the desktop app vanished without saying goodbye (it crashed or was
+ * killed): the room is still saved, and the next start resumes it with the song paused.
+ */
+async function shutDown(clean = true) {
 	await remote.close();
+	if (clean) roomFile.markCleanExit();
+	log.info('room', clean ? 'Stopped cleanly.' : 'The desktop app went away; stopping.');
 	process.exit(0);
 }
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, shutDown);
-// In the desktop app, stop when the app goes away, even if it was killed and could not say so:
-// its end of our input pipe closes.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => shutDown(true));
+// In the desktop app: it writes "quit" when the host closes it. If its end of our input pipe
+// closes without that, the app was killed or crashed, so stop without the clean-exit mark.
 if (MODE === 'desktop') {
-	process.stdin.on('end', shutDown);
-	process.stdin.on('close', shutDown);
+	process.stdin.on('data', (chunk) => {
+		if (String(chunk).includes('quit')) shutDown(true);
+	});
+	process.stdin.on('end', () => shutDown(false));
+	process.stdin.on('close', () => shutDown(false));
 	process.stdin.resume();
 }

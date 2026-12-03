@@ -146,3 +146,31 @@ export interface RemoteAccess {
 	/** The public address while open, or null. */
 	current(): string | null;
 }
+
+/**
+ * Reads the sung melody from a song package's separated vocal stem, for the notes lane and for
+ * scoring. First adapter: `ProcessorMelody` (box/melody.ts), the Rust processor's own pYIN tracker
+ * (`songbird-processor melody`). A neural tracker such as RMVPE could replace it later.
+ */
+export interface MelodyExtractor {
+	readonly id: string;
+	/** Tracker name and version, stored as ModelSet.pitch (version.ts). */
+	readonly version: string;
+	/** `packageDir` is the folder `separate` made: <cache>/<recording sha256>/<model>/. */
+	melodyFor(packageDir: string): Promise<import('./melody.ts').Melody>;
+}
+
+/**
+ * A singing mic, live. Wired mics on the host laptop and guests' phones both implement it; each
+ * works out pitch where the mic is and hands over only numbers (Trevor, 2026-12-03: no audio
+ * leaves the device). See live-pitch.ts, mic-sync.ts and mic-protocol.ts.
+ */
+export interface PitchInput {
+	/** The room's Mic id this input feeds. */
+	readonly micId: string;
+	/** Start listening; frames arrive about every 10 ms, in the device's own clock. */
+	start(onFrames: (frames: import('./live-pitch.ts').LivePitchFrame[]) => void): Promise<void>;
+	stop(): void;
+	/** Delay check: listen for the planned beeps and return when each was heard, in device seconds. */
+	listenForBeeps(plan: import('./mic-sync.ts').BeepPlan, toDeviceSeconds: (serverSeconds: number) => number): Promise<number[]>;
+}

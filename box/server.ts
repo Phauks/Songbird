@@ -19,6 +19,7 @@ import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/pro
 import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
+import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { QuickTunnel } from './remote-access.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
 import { LiveScoring } from '../src/lib/core/live-score.ts';
@@ -49,12 +50,20 @@ type SocketData = { admission: Admission };
 let room: RoomState = loadRoom();
 const remote: RemoteAccess = new QuickTunnel();
 /**
- * Song search: Deezer first (no key needed). YouTube Music search is the planned fallback;
- * until it exists, the sample list keeps the app usable offline. SONGBIRD_CATALOG=demo uses
- * only the sample list.
+ * Song search: Deezer first (no key needed), then MusicBrainz if Deezer fails (Trevor,
+ * 2026-12-03), then the sample list, which keeps the app usable offline. YouTube Music search
+ * is still planned. SONGBIRD_CATALOG=demo uses only the sample list; =musicbrainz skips Deezer.
  */
-const catalog: CatalogProvider =
-	process.env.SONGBIRD_CATALOG === 'demo' ? demoCatalog : firstWorking([new DeezerCatalog(), demoCatalog]);
+const catalog: CatalogProvider = (() => {
+	switch (process.env.SONGBIRD_CATALOG) {
+		case 'demo':
+			return demoCatalog;
+		case 'musicbrainz':
+			return firstWorking([new MusicBrainzCatalog(), demoCatalog]);
+		default:
+			return firstWorking([new DeezerCatalog(), new MusicBrainzCatalog(), demoCatalog]);
+	}
+})();
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 /** Scoring during the song on stage (src/lib/core/live-score.ts). */

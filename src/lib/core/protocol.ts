@@ -20,6 +20,8 @@ export type ClientMessage =
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
 	| { type: 'assignMic'; micId: string; singer: string | null }
+	/** Two mics trade singers, for "Swap mics" when a duet picks up the wrong ones. */
+	| { type: 'swapMics'; a: string; b: string }
 	| { type: 'setMicDelay'; micId: string; delay: number | null }
 	| { type: 'react'; reaction: Reaction; from: string };
 
@@ -46,6 +48,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'mix',
 		'setSingers',
 		'assignMic',
+		'swapMics',
 		'setMicDelay',
 		'react'
 	],
@@ -103,7 +106,7 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: Partial<MixSettings> = {};
-	for (const key of ['music', 'guide', 'mic1', 'mic2'] as const)
+	for (const key of ['vocals', 'drums', 'bass', 'other', 'mic1', 'mic2'] as const)
 		if (key in input) {
 			const level = input[key];
 			if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100) return null;
@@ -175,6 +178,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.micId, 32) && (message.singer === null || isText(message.singer, MAX_NAME_LENGTH * 2))
 				? { type: 'assignMic', micId: message.micId as string, singer: message.singer as string | null }
 				: null;
+		case 'swapMics':
+			return isText(message.a, 32) && isText(message.b, 32) ? { type: 'swapMics', a: message.a as string, b: message.b as string } : null;
 		case 'setMicDelay':
 			return isText(message.micId, 32) &&
 				(message.delay === null || (typeof message.delay === 'number' && message.delay >= 0 && message.delay <= 2))

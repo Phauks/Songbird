@@ -4,6 +4,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { secondsUntil, singerNames } from '#lib/core/queue.ts';
+	import Bird from '@lucide/svelte/icons/bird';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import Qr from '#lib/ui/Qr.svelte';
@@ -61,11 +62,8 @@
 		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})">
 			<header>
 				<div class="brand">
-					<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff6fae" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-						><path d="M16 7h.01"></path><path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20"></path><path d="m20 7 2 .5-2 .5"></path><path d="M10 18v3"></path><path
-							d="M14 17.75V21"
-						></path></svg
-					>
+					<!-- Lucide's bird until the logo thread delivers the Songbird logo. -->
+					<Bird size={34} color="#ff6fae" aria-hidden="true" />
 					<span>Songbird</span>
 				</div>
 				<div class="meta">

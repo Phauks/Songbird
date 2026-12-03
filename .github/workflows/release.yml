@@ -42,6 +42,7 @@ jobs:
       contents: write
     outputs:
       release_id: ${{ steps.release.outputs.id }}
+      notes: ${{ steps.release.outputs.notes }}
     steps:
       # The repository uses SHA-256 object names, so it is cloned with plain git (as in ci.yml).
       - name: Check out
@@ -78,10 +79,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
+          gh api "repos/${GITHUB_REPOSITORY}/releases" \
             -f tag_name="${GITHUB_REF_NAME}" -f name="Songbird ${GITHUB_REF_NAME#v}" \
-            -F draft=true -F generate_release_notes=true --jq .id)
-          echo "id=${id}" >> "$GITHUB_OUTPUT"
+            -F draft=true -F generate_release_notes=true > release.json
+          echo "id=$(jq -r .id release.json)" >> "$GITHUB_OUTPUT"
+          # The notes GitHub wrote from the merged pull requests also go in latest.json, which is
+          # what the app's Updates card shows as "what's new".
+          {
+            echo "notes<<SONGBIRD_NOTES_END"
+            jq -r .body release.json
+            echo "SONGBIRD_NOTES_END"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.name }}
@@ -163,6 +171,7 @@ jobs:
         with:
           tauriScript: bun tauri
           releaseId: ${{ needs.prepare.outputs.release_id }}
+          releaseBody: ${{ needs.prepare.outputs.notes }}
           args: >-
             --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
             --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.updater.conf.json

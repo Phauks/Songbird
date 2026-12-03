@@ -34,6 +34,13 @@ describe('mic messages', () => {
 		expect(songFrames(msg, { startedAt: 0, pausedAt: 1020 }, 0).length).toBe(2);
 	});
 
+	it('places frames in original song time after a skipped intro', () => {
+		const msg = { type: 'pitchFrames' as const, micId: 'p', t0: 1000, hop: 1000, cents: [6000, 6000] };
+		const plan = { segments: [{ from: 20, to: 100 }], fade: 0 };
+		const frames = songFrames(msg, { startedAt: 0, pausedAt: null, plan }, 0);
+		expect(frames.map((f) => f.t)).toEqual([21, 22]);
+	});
+
 	it('refuses malformed messages', () => {
 		const good = { type: 'pitchFrames', micId: 'mic1', t0: 1, hop: 10, cents: [6000] };
 		expect(parseMicMessage(good)).not.toBeNull();

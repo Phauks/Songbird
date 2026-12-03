@@ -159,11 +159,16 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, delay: message.delay } : mic));
 			return { kind: 'state', state: { ...state, mics } };
 		}
-		case 'scoring':
-			return { kind: 'state', state: { ...state, scoring: { ...state.scoring, ...message.scoring } } };
+		case 'scoring': {
+			const scoring = { ...state.scoring, ...message.scoring };
+			// Turning phone mics off takes the phones out of the room's mics.
+			const mics = scoring.phoneMics ? state.mics : state.mics.filter((mic) => mic.kind !== 'phone');
+			return { kind: 'state', state: { ...state, scoring, mics } };
+		}
 		case 'micOn': {
 			// A guest's phone becomes a scoring mic for the guest, keeping a delay it measured before.
 			if (!context.deviceId) return { kind: 'error', message: 'This phone has no id. Reload the page.' };
+			if (!state.scoring.phoneMics) return { kind: 'error', message: 'The host has turned phone mics off.' };
 			const singer = normalizeName(context.sender ?? '');
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			const id = phoneMicId(context.deviceId);

@@ -57,6 +57,11 @@ export interface Playback {
 	plan?: PlayPlan;
 	/** The last skip or early ending, so the stage can say what happened. `at` is server ms. */
 	lastSkip?: { kind: 'intro' | 'break' | 'end'; saved: number; at: number };
+	/**
+	 * The song's stems are not ready yet, so it waits at the start like a pause (prep.ts,
+	 * holdForPrep). The room server releases it once they are.
+	 */
+	held?: boolean;
 }
 
 /**

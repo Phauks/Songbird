@@ -4,6 +4,7 @@ import type { LiveScore } from '#lib/core/live-score.ts';
 import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
 import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
 import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/queue.ts';
+import type { SongPrep } from '#lib/core/prep.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
 
 export interface FloatingReaction {
@@ -46,6 +47,8 @@ export class RoomConnection {
 	connected = $state(false);
 	error = $state<string | null>(null);
 	reactions = $state<FloatingReaction[]>([]);
+	/** How each song is getting ready, by song id (src/lib/core/prep.ts). */
+	prep = $state<Record<string, SongPrep>>({});
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
 	now = $state(Date.now());
 	/** Live scores for the song on stage, by mic id. */
@@ -175,6 +178,9 @@ export class RoomConnection {
 				break;
 			case 'delayCheck':
 				for (const listener of this.#delayChecks) listener(message);
+				break;
+			case 'prep':
+				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));
 				break;
 			case 'error':
 				this.#showError(message.message);

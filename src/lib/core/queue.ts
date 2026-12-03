@@ -18,6 +18,11 @@ export interface QueueEntry {
 	deviceId?: string;
 	/** Others singing with the main singer, for duets and groups. Rotation counts only `singer`. */
 	partners?: string[];
+	/**
+	 * Who put it in the queue: the guest's name, or "Host" from the admin screen. Unlike `singer`
+	 * it never changes, so favorites and history can show who added a song.
+	 */
+	addedBy?: string;
 }
 
 export const MAX_PARTNERS = 3;

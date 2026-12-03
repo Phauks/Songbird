@@ -159,6 +159,15 @@ export interface RoomStore {
 	save(state: RoomState): Promise<void>;
 }
 
+/**
+ * Where favorites and song history are kept between nights: a JSON file next to the room's
+ * (box/library-store.ts). Kept apart from RoomStore so a new room never loses them.
+ */
+export interface LibraryStore {
+	load(): Promise<import('./library.ts').Library>;
+	save(library: import('./library.ts').Library): Promise<void>;
+}
+
 /** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
 export interface RoomTransportUrl {
 	socketUrl(code: string, params: URLSearchParams): string;

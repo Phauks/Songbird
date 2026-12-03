@@ -18,6 +18,7 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
@@ -376,6 +377,8 @@
 							<div class="bar"><div style:width="{progress}%"></div></div>
 							<span>{formatDuration(songEnd)}</span>
 						</div>
+					{:else if room?.library?.recap}
+						<RecapStage recap={room.library.recap} />
 					{:else if idleItem}
 						<section class="channel" aria-label="Facts channel">
 							<span class="badge">FACTS CHANNEL</span>

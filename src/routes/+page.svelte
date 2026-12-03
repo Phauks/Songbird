@@ -275,13 +275,13 @@
 			{/if}
 
 			{#if live?.display.guestPhotos}
-				<section class="micbox" aria-label="Guest photos">
+				<section class="micbox" aria-label={m.phone_photos_label()}>
 					<ImagePlus size={22} aria-hidden="true" />
 					<div class="text">
-						<strong>Send a photo to the TV</strong>
-						<span>The host sees it first and chooses what goes on the stage.</span>
+						<strong>{m.phone_photos_title()}</strong>
+						<span>{m.phone_photos_note()}</span>
 					</div>
-					<button class="btn primary" onclick={() => (photoOpen = true)}>Send</button>
+					<button class="btn primary" onclick={() => (photoOpen = true)}>{m.phone_photos_send()}</button>
 				</section>
 			{/if}
 

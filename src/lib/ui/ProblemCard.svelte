@@ -5,6 +5,7 @@
 	import type { HelpTopicId } from '#lib/core/problems.ts';
 	import { timeOfDay } from '#lib/client/problems.ts';
 	import { CircleAlert, Info, RotateCw, TriangleAlert } from '#lib/ui/icons.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		problem,
@@ -39,18 +40,18 @@
 		{/if}
 		<p>{words.fix}</p>
 		{#if !compact}
-			<span class="when">{problem.attempts && problem.attempts > 1 ? `${problem.attempts} tries · ` : ''}{timeOfDay(problem.at)}</span>
+			<span class="when">{problem.attempts && problem.attempts > 1 ? m.problems_tries({ count: problem.attempts, time: timeOfDay(problem.at) }) : timeOfDay(problem.at)}</span>
 		{/if}
 		<div class="buttons">
 			{#if info.retry === 'button' && onretry}
-				<button class="btn" disabled={busy} onclick={onretry}><RotateCw size={16} aria-hidden="true" />Try again</button>
+				<button class="btn" disabled={busy} onclick={onretry}><RotateCw size={16} aria-hidden="true" />{m.common_try_again()}</button>
 			{/if}
 			{#if info.help && onhelp}
 				{@const topic = info.help}
-				<button class="btn ghost" onclick={() => onhelp(topic)}>What can I do?</button>
+				<button class="btn ghost" onclick={() => onhelp(topic)}>{m.problems_what_can_i_do()}</button>
 			{/if}
 			{#if info.severity !== 'error' && ondismiss}
-				<button class="btn ghost" disabled={busy} onclick={ondismiss}>{info.severity === 'info' ? 'OK' : 'Dismiss'}</button>
+				<button class="btn ghost" disabled={busy} onclick={ondismiss}>{info.severity === 'info' ? m.problems_ok() : m.problems_dismiss()}</button>
 			{/if}
 		</div>
 	</div>

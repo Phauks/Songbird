@@ -32,11 +32,20 @@
 	} from '#lib/core/mic-fx.ts';
 	import { micTitle } from '#lib/ui/mics.ts';
 	import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 
-	const COMPRESSION_LABELS: Record<MicFx['compressor'], string> = { off: 'Off', light: 'Light', strong: 'Strong' };
-	const SPEED_LABELS: Record<MicFx['echoSpeed'], string> = { quick: 'Quick', medium: 'Medium', slow: 'Slow' };
+	const COMPRESSION_LABELS: Record<MicFx['compressor'], () => string> = {
+		off: m.monitor_compression_off,
+		light: m.monitor_compression_light,
+		strong: m.monitor_compression_strong
+	};
+	const SPEED_LABELS: Record<MicFx['echoSpeed'], () => string> = {
+		quick: m.monitor_speed_quick,
+		medium: m.monitor_speed_medium,
+		slow: m.monitor_speed_slow
+	};
 
 	/**
 	 * Only the computer the wired mics plug into may play them: the desktop app's own engine, or a
@@ -181,7 +190,7 @@
 	const delay = $derived(measured ?? status?.latencyMs ?? null);
 	const slow = $derived(slowText(delay));
 	const micName = (id: string) => {
-		const mic = live.mics.find((m) => m.id === id);
+		const mic = live.mics.find((item) => item.id === id);
 		return mic ? mic.label : id;
 	};
 </script>
@@ -189,8 +198,8 @@
 <div class="mics">
 	<div class="row">
 		<div class="text">
-			<strong id="mics-title">Play mics through speakers</strong>
-			<span class="note">Wired mics only. Leave off if your mixer or interface already does this.</span>
+			<strong id="mics-title">{m.monitor_title()}</strong>
+			<span class="note">{m.monitor_note()}</span>
 		</div>
 		<button class="switch" role="switch" aria-checked={settings.on} aria-labelledby="mics-title" onclick={toggle}>
 			<span></span>
@@ -199,37 +208,35 @@
 
 	{#if tipOpen}
 		<div class="tip" role="dialog" aria-labelledby="tip-title">
-			<strong id="tip-title">Before mics play through the speakers</strong>
+			<strong id="tip-title">{m.monitor_tip_title()}</strong>
 			<ul>
-				<li>Keep singers behind or beside the speakers, not in front of them, so the mics don't squeal.</li>
-				<li>If your mixer or audio interface already plays the mics, leave this off, or voices are heard twice.</li>
-				<li>Phone mics are scored but can't be heard.</li>
+				<li>{m.monitor_tip_placement()}</li>
+				<li>{m.monitor_tip_mixer()}</li>
+				<li>{m.monitor_tip_phones()}</li>
 			</ul>
 			<div class="actions">
-				<button class="button" onclick={() => (tipOpen = false)}>Not now</button>
-				<button class="button primary" onclick={acceptTip}>Turn on mics</button>
+				<button class="button" onclick={() => (tipOpen = false)}>{m.monitor_not_now()}</button>
+				<button class="button primary" onclick={acceptTip}>{m.monitor_turn_on()}</button>
 			</div>
 		</div>
 	{/if}
 
 	{#if settings.on}
 		{#if !monitor}
-			<p class="note warn">
-				This screen can't play the mics. Open the admin in the Songbird app on the computer the mics plug into.
-			</p>
+			<p class="note warn">{m.monitor_unavailable()}</p>
 		{:else}
 			{#if monitor.id !== 'native'}
-				<p class="note">Playing through the browser, which adds delay. The Songbird app is faster.</p>
+				<p class="note">{m.monitor_browser()}</p>
 			{/if}
 
 			{#each howling as id (id)}
 				<div class="banner" role="alert">
 					<TriangleAlert size={20} aria-hidden="true" />
 					<div class="text">
-						<strong>{micName(id)} started to squeal</strong>
-						<span class="note">Howl guard turned it down for 3 seconds. Try moving it away from the speaker.</span>
+						<strong>{m.monitor_squeal({ mic: micName(id) })}</strong>
+						<span class="note">{m.monitor_squeal_note()}</span>
 					</div>
-					<button class="button" onclick={() => (howling = howling.filter((x) => x !== id))}>OK</button>
+					<button class="button" onclick={() => (howling = howling.filter((x) => x !== id))}>{m.monitor_ok()}</button>
 				</div>
 			{/each}
 
@@ -237,38 +244,38 @@
 				<div class="banner" role="status">
 					<TriangleAlert size={20} aria-hidden="true" />
 					<div class="text">
-						<strong>Mics are reaching the speakers late</strong>
+						<strong>{m.monitor_late()}</strong>
 						<span class="note">{slow}</span>
 					</div>
-					<button class="button" onclick={() => outputSelect?.focus()}>Change</button>
+					<button class="button" onclick={() => outputSelect?.focus()}>{m.monitor_change()}</button>
 				</div>
 			{/if}
 
 			{#if problem || status?.error}
-				<p class="note warn" role="alert">The mics couldn't play: {problem ?? status?.error}</p>
+				<p class="note warn" role="alert">{m.monitor_failed({ error: problem ?? status?.error ?? '' })}</p>
 			{/if}
 
 			<label class="choice">
-				<span class="label">Mics come out of</span>
+				<span class="label">{m.monitor_output()}</span>
 				<select
 					bind:this={outputSelect}
 					value={settings.output ?? ''}
 					onchange={(event) => change({ output: event.currentTarget.value || null })}
 				>
-					<option value="">Same as the music</option>
+					<option value="">{m.monitor_same_as_music()}</option>
 					{#each outputs as name (name)}
 						<option value={name}>{name}</option>
 					{/each}
 					{#if settings.output && !outputs.includes(settings.output)}
-						<option value={settings.output}>{settings.output} (not connected)</option>
+						<option value={settings.output}>{m.monitor_output_missing({ name: settings.output })}</option>
 					{/if}
 				</select>
 			</label>
 
 			<div class="row">
 				<div class="text">
-					<strong id="howl-title">Howl guard</strong>
-					<span class="note">Turns a mic down for a moment if it starts to squeal</span>
+					<strong id="howl-title">{m.monitor_howl_guard()}</strong>
+					<span class="note">{m.monitor_howl_guard_note()}</span>
 				</div>
 				<button
 					class="switch"
@@ -283,23 +290,23 @@
 
 			<div class="row">
 				<span class="text">{delayText(delay)}</span>
-				<button class="button" disabled={testing} onclick={testDelay}>{testing ? 'Testing' : 'Test delay'}</button>
+				<button class="button" disabled={testing} onclick={testDelay}>{testing ? m.monitor_testing() : m.monitor_test_delay()}</button>
 			</div>
 		{/if}
 
-		<h3><SlidersHorizontal size={20} aria-hidden="true" /> Mic effects</h3>
+		<h3><SlidersHorizontal size={20} aria-hidden="true" /> {m.monitor_effects()}</h3>
 		{#each wired as mic (mic.id)}
 			{@const fx = fxFor(settings, mic.id)}
-			{@const level = status?.mics.find((m) => m.id === mic.id)?.levelDb ?? null}
+			{@const level = status?.mics.find((item) => item.id === mic.id)?.levelDb ?? null}
 			<div class="mic">
 				<div class="mic-head">
 					<Mic size={18} aria-hidden="true" />
 					<strong>{micTitle(mic)}</strong>
-					{#if mic.singer}<span dir="auto">· {mic.singer}</span>{/if}
-					{#if level !== null && level > -50}<span class="hearing">Hearing them</span>{/if}
+					{#if mic.singer}<span dir="auto">{m.monitor_singer({ singer: mic.singer })}</span>{/if}
+					{#if level !== null && level > -50}<span class="hearing">{m.mic_status_hearing()}</span>{/if}
 				</div>
 				<label class="slider">
-					<span>Volume</span>
+					<span>{m.monitor_volume()}</span>
 					<input
 						type="range"
 						min="0"
@@ -310,7 +317,7 @@
 					<span class="value">{micVolume(mic, live.mix, settings)}</span>
 				</label>
 				<div class="choice">
-					<span class="label" id="effect-{mic.id}">Effect</span>
+					<span class="label" id="effect-{mic.id}">{m.monitor_effect()}</span>
 					<div class="chips" role="group" aria-labelledby="effect-{mic.id}">
 						{#each PRESETS as preset (preset)}
 							<button
@@ -327,12 +334,12 @@
 					aria-expanded={!!open[mic.id]}
 					onclick={() => (open = { ...open, [mic.id]: !open[mic.id] })}
 				>
-					Fine tune <ChevronDown size={18} aria-hidden="true" />
+					{m.monitor_fine_tune()} <ChevronDown size={18} aria-hidden="true" />
 				</button>
 				{#if open[mic.id]}
 					<div class="fine">
 						<label class="slider">
-							<span>Reverb</span>
+							<span>{m.monitor_reverb()}</span>
 							<input
 								type="range"
 								min="0"
@@ -343,7 +350,7 @@
 							<span class="value">{fx.reverb}</span>
 						</label>
 						<label class="slider">
-							<span>Echo</span>
+							<span>{m.monitor_echo()}</span>
 							<input
 								type="range"
 								min="0"
@@ -354,35 +361,35 @@
 							<span class="value">{fx.echo}</span>
 						</label>
 						<div class="choice">
-							<span class="label" id="speed-{mic.id}">Echo speed</span>
+							<span class="label" id="speed-{mic.id}">{m.monitor_echo_speed()}</span>
 							<div class="chips" role="group" aria-labelledby="speed-{mic.id}">
 								{#each ECHO_SPEEDS as speed (speed)}
 									<button
 										class="chip"
 										class:selected={fx.echoSpeed === speed}
 										aria-pressed={fx.echoSpeed === speed}
-										onclick={() => fineTune(mic.id, { echoSpeed: speed })}>{SPEED_LABELS[speed]}</button
+										onclick={() => fineTune(mic.id, { echoSpeed: speed })}>{SPEED_LABELS[speed]()}</button
 									>
 								{/each}
 							</div>
 						</div>
 						<div class="choice">
-							<span class="label" id="comp-{mic.id}">Evening out</span>
+							<span class="label" id="comp-{mic.id}">{m.monitor_evening_out()}</span>
 							<div class="chips" role="group" aria-labelledby="comp-{mic.id}">
 								{#each COMPRESSION as level (level)}
 									<button
 										class="chip"
 										class:selected={fx.compressor === level}
 										aria-pressed={fx.compressor === level}
-										onclick={() => setFx(mic.id, { compressor: level })}>{COMPRESSION_LABELS[level]}</button
+										onclick={() => setFx(mic.id, { compressor: level })}>{COMPRESSION_LABELS[level]()}</button
 									>
 								{/each}
 							</div>
 						</div>
 						<div class="row">
 							<div class="text">
-								<strong id="rumble-{mic.id}">Cut rumble</strong>
-								<span class="note">Helps stop howling</span>
+								<strong id="rumble-{mic.id}">{m.monitor_cut_rumble()}</strong>
+								<span class="note">{m.monitor_cut_rumble_note()}</span>
 							</div>
 							<button
 								class="switch"
@@ -396,8 +403,8 @@
 						</div>
 						<div class="row">
 							<div class="text">
-								<strong id="presence-{mic.id}">Clearer voice</strong>
-								<span class="note">Lifts the presence range</span>
+								<strong id="presence-{mic.id}">{m.monitor_clearer()}</strong>
+								<span class="note">{m.monitor_clearer_note()}</span>
 							</div>
 							<button
 								class="switch"
@@ -411,23 +418,23 @@
 						</div>
 						{#if wired.length > 1}
 							<button class="button" onclick={() => copyToAll(mic.id)}>
-								<Copy size={18} aria-hidden="true" /> Use these on every mic
+								<Copy size={18} aria-hidden="true" /> {m.monitor_copy_all()}
 							</button>
 						{/if}
 					</div>
 				{/if}
 			</div>
 		{:else}
-			<p class="note">No wired mics yet. Add one under Who sings.</p>
+			<p class="note">{m.monitor_no_wired()}</p>
 		{/each}
 		{#each phones as mic (mic.id)}
 			<div class="mic phone">
 				<div class="mic-head">
 					<Smartphone size={18} aria-hidden="true" />
 					<strong>{micTitle(mic)}</strong>
-					{#if mic.singer}<span dir="auto">· {mic.singer}</span>{/if}
+					{#if mic.singer}<span dir="auto">{m.monitor_singer({ singer: mic.singer })}</span>{/if}
 				</div>
-				<p class="note">Scored only. Phone mics can't be heard through the speakers.</p>
+				<p class="note">{m.monitor_phone_note()}</p>
 			</div>
 		{/each}
 	{/if}

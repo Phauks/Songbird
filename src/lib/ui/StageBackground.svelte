@@ -26,6 +26,7 @@
 		type CanvasVisualizer,
 		type ShaderScene
 	} from '#lib/client/visuals.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		look,
@@ -167,7 +168,7 @@
 						<img src={urls[file.name]} alt="" style:opacity={layer === 0 ? 1 : slide.fade} />
 					{/if}
 					{#if showNames && file.from}
-						<span class="from" style:opacity={layer === 0 ? 1 - slide.fade : slide.fade}>From {file.from}</span>
+						<span class="from" dir="auto" style:opacity={layer === 0 ? 1 - slide.fade : slide.fade}>{m.stagebg_photo_from({ name: file.from })}</span>
 					{/if}
 				{/if}
 			{/each}

@@ -263,10 +263,12 @@ export function singerNames(entry: QueueEntry): string {
 /**
  * When a song starts, the wired mics go to its singers in order (mic 1 to the main singer,
  * mic 2 to the first partner); a wired mic with no singer left is cleared. Phone mics stay
- * with whoever owns them. The host can change any of this afterwards.
+ * with whoever owns them, and a singer with their phone as their mic gets no wired one. The
+ * host can change any of this afterwards.
  */
 export function micsFor(mics: readonly Mic[], entry: QueueEntry): Mic[] {
-	const names = singersOf(entry);
+	const onPhone = (name: string) => mics.some((mic) => mic.kind === 'phone' && mic.singer !== null && sameSinger(mic.singer, name));
+	const names = singersOf(entry).filter((name) => !onPhone(name));
 	let next = 0;
 	return mics.map((mic) => (mic.kind === 'wired' ? { ...mic, singer: names[next++] ?? null } : mic));
 }

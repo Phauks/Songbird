@@ -195,6 +195,12 @@ export interface PhraseLayout {
 	startsIn: number;
 }
 
+/** The time span a phrase fills across the lane: the phrase with a little room either side. */
+export function phraseSpan(phrase: Pick<Phrase, 'start' | 'end'>): { from: number; span: number } {
+	const pad = Math.max(0.2, (phrase.end - phrase.start) * 0.04);
+	return { from: phrase.start - pad, span: phrase.end - phrase.start + 2 * pad };
+}
+
 /** Option B and C: one phrase across the whole lane, with a little room either side. */
 export function phraseLayout(
 	melody: Pick<Melody, 'notes' | 'tuningCents'>,
@@ -204,9 +210,7 @@ export function phraseLayout(
 	shares: ReadonlyMap<number, number> = new Map(),
 	keyShift = 0
 ): PhraseLayout {
-	const pad = Math.max(0.2, (phrase.end - phrase.start) * 0.04);
-	const from = phrase.start - pad;
-	const span = phrase.end + pad - from;
+	const { from, span } = phraseSpan(phrase);
 	const notes: LaneNote[] = [];
 	for (let i = phrase.first; i < phrase.last; i++)
 		notes.push(layNote(melody, melody.notes[i], i, t, from, span, range, shares, keyShift));

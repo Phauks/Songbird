@@ -265,3 +265,8 @@ function meanOnset(notes: readonly { onset: number | null }[]): number | null {
 	const on = notes.filter((n) => n.onset !== null).map((n) => n.onset as number);
 	return on.length ? Math.round((on.reduce((a, b) => a + b, 0) / on.length) * 1000) / 1000 : null;
 }
+
+/** The score a finished queue entry got (its best singer's, the one the score card shows big), if scored. */
+export function finalScore(scores: readonly SongScore[], entryId: string): number | undefined {
+	return scores.find((s) => s.entryId === entryId)?.singers[0]?.total;
+}

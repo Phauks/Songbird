@@ -144,7 +144,9 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			if (!existing && state.mics.filter((mic) => mic.kind === 'phone').length >= MAX_PHONE_MICS)
 				return { kind: 'error', message: 'There are already enough phone mics in the room.' };
 			const mic = { id, label: `${singer}'s phone`, kind: 'phone' as const, singer, deviceId: context.deviceId, delay: existing?.delay ?? null };
-			const mics = existing ? state.mics.map((m) => (m.id === id ? mic : m)) : [...state.mics, mic];
+			// One mic per singer: their phone takes over from any other mic they had.
+			const others = state.mics.map((m) => (m.id !== id && m.singer !== null && sameSinger(m.singer, singer) ? { ...m, singer: null } : m));
+			const mics = existing ? others.map((m) => (m.id === id ? mic : m)) : [...others, mic];
 			return { kind: 'state', state: { ...state, mics } };
 		}
 		case 'micOff': {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handleSocketText } from './hub.ts';
-import { bestTonight, earlierBest, LiveScoring, timingWords, type SongScore } from './live-score.ts';
+import { bestTonight, earlierBest, finalScore, LiveScoring, timingWords, type SongScore } from './live-score.ts';
 import type { Melody } from './melody.ts';
 import type { PitchFramesMessage } from './mic-protocol.ts';
 import { emptyRoom, type RoomState } from './queue.ts';
@@ -151,6 +151,8 @@ describe('score words and bests', () => {
 		expect(bestTonight(scores)).toBe(91);
 		expect(earlierBest(scores, now, 'Maya', 'Neon Harbor')).toBe(84.9);
 		expect(earlierBest(scores, now, 'Jonah', 'Neon Harbor')).toBeNull();
+		expect(finalScore(scores, 'b')).toBe(84.9);
+		expect(finalScore(scores, 'zz')).toBeUndefined();
 	});
 });
 

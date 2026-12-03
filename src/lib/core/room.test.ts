@@ -204,6 +204,10 @@ describe('scoring and phone mics', () => {
 		const off = applyMessage(measured, { type: 'micOff' }, 'guest', context('Maya', 'abcdef123456'));
 		expect(off.kind === 'state' && off.state.mics.some((m) => m.kind === 'phone')).toBe(false);
 		expect(applyMessage(emptyRoom('ABCD'), { type: 'micOn' }, 'guest', context(undefined, 'abcdef123456')).kind).toBe('error');
+		// One mic per singer: the phone frees the wired mic Maya had.
+		const wired = { ...emptyRoom('ABCD'), mics: emptyRoom('ABCD').mics.map((m, i) => (i === 0 ? { ...m, singer: 'Maya' } : m)) };
+		const swapped = applyMessage(wired, { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'));
+		expect(swapped.kind === 'state' && swapped.state.mics.filter((m) => m.singer === 'Maya').map((m) => m.kind)).toEqual(['phone']);
 		expect(applyMessage(emptyRoom('ABCD'), { type: 'micOn' }, 'admin', context('Host', 'abcdef123456')).kind).toBe('error');
 	});
 

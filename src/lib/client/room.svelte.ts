@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
 import type { Problem } from '#lib/core/problems.ts';
@@ -309,12 +310,5 @@ export function formatDuration(seconds: number): string {
 
 /** "about 2 min", rounding up so nobody is caught out. */
 export function formatWait(seconds: number): string {
-	const minutes = Math.ceil(seconds / 60);
-	return minutes <= 1 ? 'about 1 min' : `about ${minutes} min`;
-}
-
-export function ordinal(n: number): string {
-	const tens = n % 100;
-	if (tens >= 11 && tens <= 13) return `${n}th`;
-	return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`;
+	return m.wait_minutes({ minutes: Math.max(1, Math.ceil(seconds / 60)) });
 }

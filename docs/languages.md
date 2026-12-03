@@ -33,4 +33,8 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 
 ## Still English-only (to move over)
 
-The three route pages (`src/routes`), `LaptopMics`, `FactsPanel`, `FactStrip`, `AboutSong`, `ReadingPanel`, `StageLookPanel`, `PhoneMic`, `NotesLane`, the wording in `src/lib/core` (`problems.ts`, `help.ts`, `live-score.ts` `timingWords`, `look.ts`, `facts.ts`) and the room server's messages. They move once the open pull requests that edit them have merged. `normalizeName` in `queue.ts` still cuts names by UTF-16 units.
+The stage and admin pages (`src/routes/stage`, `src/routes/admin`) and their panels (`LaptopMics`, `FactsPanel`, `FactStrip`, `ReadingPanel`, `StageLookPanel`, `MicMonitorPanel`, `SoundPanel`, `NotesLane`, `HelpView`, the Problems components, `PrepStatus`, `StageNotice`, `LyricsView`), the wording in `src/lib/core` (`problems.ts`, `help.ts`, `live-score.ts` `timingWords`, `lane.ts` pitch words, `facts.ts` fact text and kind labels, `look.ts`, `queue.ts` `singerNames`) and the room server's error messages (`hub.ts`), which should become codes. `normalizeName` in `queue.ts` still cuts names by UTF-16 units.
+
+## Inline markup
+
+For bold words or a link inside a sentence, put markup in the message (`"{#strong}{seconds} s{/strong} until you sing"`) and render it with `ParaglideMessage` from `@inlang/paraglide-js-svelte`, giving a snippet per tag ([Paraglide markup](https://paraglidejs.com/markup)). Example: `phone_until_you_sing` in `src/routes/+page.svelte`.

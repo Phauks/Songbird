@@ -4,7 +4,8 @@
 	import { sameSinger } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
 	import { Heart } from '#lib/ui/icons.ts';
-	import { formatScore, joinNames, plural, shortDate } from '#lib/ui/library-format.ts';
+	import { formatScore, joinNames, shortDate } from '#lib/ui/library-format.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		recap,
@@ -27,36 +28,37 @@
 
 	function line(entry: Recap['sung'][number]): string {
 		const who = joinNames(entry.singers);
-		if (typeof entry.score === 'number') return `${who} · ${formatScore(entry.score)}`;
-		if (entry.cheers) return `${who} · ${plural(entry.cheers, 'cheer')}`;
+		if (typeof entry.score === 'number') return m.recap_line({ who, detail: formatScore(entry.score) });
+		if (entry.cheers) return m.recap_line({ who, detail: m.library_cheer_count({ count: entry.cheers }) });
 		return who;
 	}
 
 	const awards = $derived(
 		[
-			recap.bestScore && { label: 'Best score', who: joinNames(recap.bestScore.entry.singers), color: 'var(--gold)' },
-			recap.mostCheers && { label: 'Most cheers', who: joinNames(recap.mostCheers.entry.singers), color: 'var(--pink)' },
-			recap.mostSongs && { label: 'Most songs', who: recap.mostSongs.singer, color: 'var(--blue)' }
+			recap.bestScore && { label: m.recap_best_score(), who: joinNames(recap.bestScore.entry.singers), color: 'var(--gold)' },
+			recap.mostCheers && { label: m.recap_most_cheers(), who: joinNames(recap.mostCheers.entry.singers), color: 'var(--pink)' },
+			recap.mostSongs && { label: m.recap_most_songs(), who: recap.mostSongs.singer, color: 'var(--blue)' }
 		].filter((award) => !!award)
 	);
 </script>
 
 <section class="recap" aria-labelledby="recap-title">
 	<div class="hero">
-		<span class="eyebrow">That's a wrap · {shortDate(recap.startedAt)}</span>
+		<span class="eyebrow">{m.recap_wrap({ date: shortDate(recap.startedAt) })}</span>
 		<h2 id="recap-title">
 			{#if youSang}
-				Your night: {plural(mine.songs, 'song')}{mine.cheers ? `, ${plural(mine.cheers, 'cheer')}` : ''}
+				{mine.cheers
+					? m.recap_your_night_cheers({ songs: m.library_song_count({ count: mine.songs }), cheers: m.library_cheer_count({ count: mine.cheers }) })
+					: m.recap_your_night({ songs: m.library_song_count({ count: mine.songs }) })}
 			{:else}
-				Tonight: {plural(recap.songs, 'song')}, {plural(recap.singers.length, 'singer')}
+				{m.recap_tonight_totals({ songs: m.library_song_count({ count: recap.songs }), singers: m.library_singer_count({ count: recap.singers.length }) })}
 			{/if}
 		</h2>
 		{#if youSang && mine.best}
-			<p>
-				Best: {mine.best.song.title}{mine.best.singers.length > 1
-					? ` with ${joinNames(mine.best.singers.filter((singer) => !sameSinger(singer, name)))}`
-					: ''}{typeof mine.best.score === 'number' ? ` · ${formatScore(mine.best.score)}` : ''}
-			</p>
+			{@const best = mine.best}
+			{@const others = best.singers.filter((singer) => !sameSinger(singer, name))}
+			{@const text = others.length ? m.recap_best_with({ title: best.song.title, names: joinNames(others) }) : m.recap_best({ title: best.song.title })}
+			<p dir="auto">{typeof best.score === 'number' ? m.recap_best_score_suffix({ text, score: formatScore(best.score) }) : text}</p>
 		{/if}
 	</div>
 
@@ -71,20 +73,20 @@
 		</div>
 	{/if}
 
-	<span class="label">Every song tonight · tap a heart to keep one</span>
+	<span class="label">{m.recap_every_song_phone()}</span>
 	<ul>
 		{#each recap.sung as entry, index (`${entry.at}-${index}`)}
 			{@const on = liked(entry.song)}
 			<li>
 				<div class="text">
-					<strong>{entry.song.title}</strong>
-					<span>{line(entry)}</span>
+					<strong dir="auto">{entry.song.title}</strong>
+					<span dir="auto">{line(entry)}</span>
 				</div>
 				<button
 					class="heart"
 					class:on
 					aria-pressed={on}
-					aria-label={on ? `Remove ${entry.song.title} from your favorites` : `Add ${entry.song.title} to your favorites`}
+					aria-label={on ? m.library_remove_favorite({ title: entry.song.title }) : m.library_add_favorite({ title: entry.song.title })}
 					onclick={() => onheart(entry.song, !on)}
 				>
 					<Heart size={20} fill={on ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -92,7 +94,7 @@
 			</li>
 		{/each}
 	</ul>
-	<button class="btn primary done" onclick={onclose}>Done</button>
+	<button class="btn primary done" onclick={onclose}>{m.recap_done()}</button>
 </section>
 
 <style>

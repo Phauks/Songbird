@@ -388,3 +388,21 @@ export interface VoicePriorProvider {
 	readonly id: string;
 	priorFor(song: Song): Promise<import('./suggest/song-profile.ts').SongVocalProfile | null>;
 }
+
+/** A controller button going down or up, or a controller arriving or leaving (src/lib/core/pad.ts). */
+export type PadEvent =
+	| { kind: 'down' | 'up'; button: import('./pad.ts').PadButton; pad: import('./pad.ts').PadInfo }
+	| { kind: 'connected' | 'disconnected'; pad: import('./pad.ts').PadInfo };
+
+/**
+ * Game controllers (docs/controllers.md). Adapters in src/lib/client/pad-sources.ts: the desktop
+ * app reads controllers natively (gilrs, src-tauri/src/gamepad.rs); a page in a plain browser
+ * reads the browser's Gamepad API.
+ */
+export interface ControllerSource {
+	readonly id: string;
+	/** Starts listening; returns a function that stops. */
+	start(listener: (event: PadEvent) => void): () => void;
+	/** A short buzz on a pad, where the system allows it. */
+	rumble?(padId: string): void;
+}

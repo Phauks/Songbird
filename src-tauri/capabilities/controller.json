@@ -1,0 +1,8 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "controller",
+	"description": "Game controllers (docs/controllers.md): the host and stage windows hear controller presses from the app and can ask for a buzz or Steam's keyboard. Only the app's own windows, on the room server it started, get these.",
+	"windows": ["admin", "stage"],
+	"remote": { "urls": ["http://localhost:*/*"] },
+	"permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-pad-status", "allow-pad-rumble", "allow-pad-steam-keyboard"]
+}

@@ -25,6 +25,9 @@
 	import { CircleHelp } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
+	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
+	import { pad } from '#lib/client/pad-nav.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
@@ -76,6 +79,61 @@
 		room.connect();
 	});
 	onDestroy(() => room?.close());
+
+	/** The queued song picked up with a controller, if any (docs/controllers.md). */
+	let heldEntry = $state<string | null>(null);
+
+	/** Picks up the focused queued song: up and down move it, the grab button drops it, back puts it back. */
+	function grabSong() {
+		const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-pad-entry]');
+		const id = row?.dataset.padEntry;
+		if (!id || !live) return;
+		const start = live.queue.findIndex((entry) => entry.id === id);
+		const indexNow = () => live?.queue.findIndex((entry) => entry.id === id) ?? -1;
+		heldEntry = id;
+		pad.grab = {
+			move(direction) {
+				const index = indexNow();
+				const to = index + (direction === 'up' ? -1 : 1);
+				if (index < 0 || to < 0 || to >= (live?.queue.length ?? 0)) return;
+				room?.send({ type: 'move', entryId: id, toIndex: to });
+				setTimeout(() => document.querySelector(`[data-pad-entry="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
+			},
+			drop: () => (heldEntry = null),
+			cancel() {
+				const index = indexNow();
+				if (index >= 0 && index !== start) room?.send({ type: 'move', entryId: id, toIndex: start });
+				heldEntry = null;
+			}
+		};
+	}
+
+	// What the controller's extra buttons do on this screen (approved controller mockup, 2026-12-03).
+	// The host screen has no song search, so the extra button shows the join code for guests.
+	onMount(() =>
+		pad.layer({
+			handlers: {
+				extra: () => (showJoin = !showJoin),
+				grab: grabSong,
+				pause: () => {
+					if (playback) room?.send({ type: paused ? 'resume' : 'pause' });
+				},
+				help: () => (helpTopic = helpTopic ? null : 'youtube')
+			},
+			hints: () => {
+				const inQueue = !!(document.activeElement as HTMLElement | null)?.closest('[data-pad-entry]');
+				return [
+					{ action: 'select', label: m.pad_hint_select() },
+					{ action: 'back', label: m.pad_hint_back() },
+					...(inQueue ? [{ action: 'grab' as const, label: m.pad_hint_move_song() }] : []),
+					{ action: 'extra', label: m.pad_hint_join_code() },
+					{ action: 'nextSection', label: m.pad_hint_sections() },
+					{ action: 'pause', label: m.pad_hint_pause() },
+					{ action: 'help', label: m.pad_hint_help() }
+				];
+			}
+		})
+	);
 
 	const live = $derived(room?.state ?? null);
 	const playback = $derived(live?.playback ?? null);
@@ -306,7 +364,7 @@
 						{#if live}
 							<ol>
 								{#each live.queue as entry, index (entry.id)}
-									<li>
+									<li data-pad-entry={entry.id} class:held={heldEntry === entry.id}>
 										<GripVertical size={20} color="var(--faint)" aria-hidden="true" />
 										<span class="n">{index + 1}</span>
 										<SongArt song={entry.song} size={40} radius={8} />
@@ -537,6 +595,8 @@
 
 					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 
+					<ControllerPanel />
+
 					<section class="card guests" aria-labelledby="guests-title">
 						<h2 id="guests-title">Guests joining</h2>
 						{#if live}
@@ -718,6 +778,10 @@
 		padding: 0.6rem;
 		border-radius: var(--radius);
 		background: var(--surface-2);
+	}
+	ol li.held {
+		outline: 2px dashed var(--gold);
+		outline-offset: 2px;
 	}
 	ol li.empty {
 		color: var(--muted);

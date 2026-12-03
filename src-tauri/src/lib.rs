@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_shell::{ShellExt, process::CommandChild, process::CommandEvent};
 
+mod gamepad;
 mod monitor;
 
 /// What the room server prints once it is listening: `SONGBIRD_READY {"port":…,"key":…,"code":…}`.
@@ -149,13 +150,18 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .manage(RoomServer { child: Mutex::new(None), quitting: AtomicBool::new(false), key: new_host_key() })
         .manage(monitor::MicMonitor::new())
+        .manage(gamepad::Pads::new())
         .invoke_handler(tauri::generate_handler![
             monitor::monitor_apply,
             monitor::monitor_status,
             monitor::monitor_devices,
-            monitor::monitor_test_delay
+            monitor::monitor_test_delay,
+            gamepad::pad_status,
+            gamepad::pad_rumble,
+            gamepad::pad_steam_keyboard
         ])
         .setup(|app| {
+            gamepad::start(app.handle());
             start_room(app.handle(), 0)?;
             Ok(())
         })

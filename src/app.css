@@ -61,6 +61,18 @@ button:disabled {
 	outline-offset: 2px;
 }
 
+/* While a controller is in use, the focused control always shows its ring, larger, so it can be
+   seen from the couch (approved controller mockup, 2026-12-03; src/lib/client/pad-nav.svelte.ts). */
+html[data-pad] :focus {
+	outline: 3px solid var(--blue);
+	outline-offset: 2px;
+	box-shadow: 0 0 0 7px rgb(73 182 255 / 0.22);
+}
+
+html[data-pad] body {
+	padding-bottom: 3.6rem;
+}
+
 a {
 	color: var(--pink);
 }

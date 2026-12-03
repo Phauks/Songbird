@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRoom } from './queue.ts';
+import { emptyRoom, upgradeRoom } from './queue.ts';
 import { newRoomCode, isRoomCode, parseClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
 import { DEMO_SONGS } from './songs.ts';
@@ -224,5 +224,29 @@ describe('scoring and phone mics', () => {
 		};
 		const second = applyMessage(scored, { type: 'next' }, 'admin', context(undefined, undefined, 100_000));
 		expect(second.kind === 'state' && second.state.playback?.startedAt).toBe(118_000);
+	});
+});
+
+describe('song facts settings', () => {
+	it('lets the host change where facts show and hide one, but not guests', () => {
+		const room = emptyRoom('ABCD');
+		const message = parseClientMessage(JSON.stringify({ type: 'factSettings', facts: { strip: 'always', sources: { wikipedia: false } } }));
+		if (!message) throw new Error('expected a message');
+		expect(applyMessage(room, message, 'guest', context('Ana')).kind).toBe('error');
+		const changed = applyMessage(room, message, 'admin', context());
+		if (changed.kind !== 'state') throw new Error('expected state');
+		expect(changed.state.facts.strip).toBe('always');
+		expect(changed.state.facts.sources).toEqual({ musicbrainz: true, wikidata: true, wikipedia: false });
+		const hidden = applyMessage(changed.state, { type: 'hideFact', factId: 'wikipedia:abc', hidden: true }, 'admin', context());
+		if (hidden.kind !== 'state') throw new Error('expected state');
+		expect(hidden.state.hiddenFacts).toEqual(['wikipedia:abc']);
+		expect(parseClientMessage(JSON.stringify({ type: 'hideFact', factId: 'x', hidden: 'yes' }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'factSettings', facts: { interval: 7 } }))).toBeNull();
+	});
+
+	it('gives an older saved room the default fact settings', () => {
+		const upgraded = upgradeRoom({ code: 'ABCD' } as never);
+		expect(upgraded.facts.strip).toBe('intro');
+		expect(upgraded.hiddenFacts).toEqual([]);
 	});
 });

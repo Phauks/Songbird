@@ -1,6 +1,7 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
+import { parseFactSettings, type FactSettings } from './facts.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -35,7 +36,9 @@ export type ClientMessage =
 	/** Clock check: the server answers with its time (mic-sync.ts clockOffset). */
 	| { type: 'ping'; sent: number }
 	| PitchFramesMessage
-	| DelayHeardMessage;
+	| DelayHeardMessage
+	| { type: 'factSettings'; facts: Partial<FactSettings> }
+	| { type: 'hideFact'; factId: string; hidden: boolean };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -70,7 +73,9 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'checkDelay',
 		'ping',
 		'pitchFrames',
-		'delayHeard'
+		'delayHeard',
+		'factSettings',
+		'hideFact'
 	],
 	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard']
 };
@@ -239,6 +244,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
 		case 'pitchFrames':
 		case 'delayHeard':
 			return parseMicMessage(message);
+		case 'factSettings': {
+			const facts = parseFactSettings(message.facts);
+			return facts ? { type: 'factSettings', facts } : null;
+		}
+		case 'hideFact':
+			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
+				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }
+				: null;
 		default:
 			return null;
 	}

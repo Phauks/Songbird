@@ -12,11 +12,10 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { songFolder } from './facts.ts';
 
-/** A song id as a folder name: "deezer:123" becomes "deezer_123" (no colons on Windows). */
-export function songFolder(songId: string): string {
-	return songId.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 128);
-}
+/** One folder name rule for every per-song file (box/facts.ts): "deezer:123" becomes "deezer_123". */
+export { songFolder };
 
 export interface PackagePointer {
 	sha256: string;

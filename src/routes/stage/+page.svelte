@@ -17,6 +17,9 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import FactStrip from '#lib/ui/FactStrip.svelte';
+	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
+	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	let missingKey = $state(false);
@@ -98,6 +101,44 @@
 			.catch(() => {});
 	});
 
+	// Song facts (approved mockup 2026-12-03): a strip while someone sings, a card while the next
+	// singer gets ready, and a facts channel from the library when nobody is queued.
+	const nowFacts = new SongFacts();
+	const nextFacts = new SongFacts();
+	let library = $state<LibraryFact[]>([]);
+	let idleSince = $state(0);
+	const factSettings = $derived(live?.facts ?? null);
+	const hidden = $derived(live?.hiddenFacts ?? []);
+	const nextEntry = $derived(!entry ? (live?.queue[0] ?? null) : null);
+	$effect(() => void nowFacts.load(entry?.song.id ?? null));
+	$effect(() => void nextFacts.load(nextEntry?.song.id ?? null));
+	const nowList = $derived(visibleFacts(nowFacts.facts, hidden));
+	const stripFact = $derived(
+		factSettings && entry && stripShowing(factSettings, elapsed) ? factAt(nowList, elapsed, factSettings.interval) : null
+	);
+	const stripIndex = $derived(factSettings ? Math.floor(elapsed / factSettings.interval) : 0);
+	const betweenFacts = $derived(factSettings?.betweenSongs ? visibleFacts(nextFacts.facts, hidden).slice(0, 3) : []);
+	const idle = $derived(!!live && !entry && live.queue.length === 0 && !!factSettings?.idleChannel);
+	$effect(() => {
+		if (!idle) {
+			library = [];
+			return;
+		}
+		idleSince = Date.now();
+		let stopped = false;
+		const load = () => libraryFacts(30).then((items) => !stopped && (library = items));
+		void load();
+		// New songs get saved through the night, so the channel picks them up now and then.
+		const timer = setInterval(load, 15 * 60_000);
+		return () => {
+			stopped = true;
+			clearInterval(timer);
+		};
+	});
+	const idleSeconds = $derived(((room?.now ?? idleSince) - idleSince) / 1000);
+	const idleItem = $derived(idle && factSettings ? factAt(library, idleSeconds, factSettings.interval) : null);
+	const idleIndex = $derived(factSettings ? Math.floor(idleSeconds / factSettings.interval) : 0);
+
 	// When the song's time is up, the stage moves on by itself, once per song.
 	$effect(() => {
 		if (!entry || !live?.playback || live.playback.pausedAt !== null) return;
@@ -142,6 +183,18 @@
 						/>
 					{:else if entry && countdown > 0 && live}
 						<GetReady {entry} mics={live.mics} seconds={countdown} />
+						{#if factSettings?.betweenSongs && nowList.length}
+							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
+							<div class="cards" aria-label="Song facts">
+								{#each nowList.slice(0, 3) as fact (fact.id)}
+									<article>
+										<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
+										<p>{fact.text}</p>
+										<span class="via">via {fact.sourceName}</span>
+									</article>
+								{/each}
+							</div>
+						{/if}
 					{:else if entry}
 						<section class="now" class:compact={laneOn}>
 							<SongArt song={entry.song} size={laneOn ? 92 : 168} radius={laneOn ? 16 : 22} glow />
@@ -190,16 +243,43 @@
 							{/if}
 						</div>
 
+						{#if stripFact}<FactStrip fact={stripFact} index={stripIndex} count={nowList.length} />{/if}
+
 						<div class="progress">
 							<span>{formatDuration(elapsed)}</span>
 							<div class="bar"><div style:width="{progress}%"></div></div>
 							<span>{formatDuration(entry.song.duration)}</span>
 						</div>
+					{:else if idleItem}
+						<section class="channel" aria-label="Facts channel">
+							<span class="badge">FACTS CHANNEL</span>
+							<div class="channel-body">
+								<SongArt song={idleItem.song} size={300} radius={28} glow />
+								<div>
+									<strong>{idleItem.song.title}</strong>
+									<span class="artist">{idleItem.song.artist}</span>
+									{#key idleItem.fact.id}<p>{idleItem.fact.text}</p>{/key}
+									<span class="via">via {idleItem.fact.sourceName} · nobody's singing yet, scan the code to pick the first song</span>
+								</div>
+							</div>
+							<span class="visually-hidden">Fact {(idleIndex % library.length) + 1} of {library.length}</span>
+						</section>
 					{:else}
 						<section class="idle">
 							<span class="label">{live?.queue.length ? 'GET READY' : 'NOBODY IN THE QUEUE YET'}</span>
 							<h1>{live?.queue.length ? `${singerNames(live.queue[0])}, you're up next` : 'Scan the code to pick a song'}</h1>
 							{#if live?.queue.length}<span class="artist">{live.queue[0].song.title} · {live.queue[0].song.artist}</span>{/if}
+							{#if betweenFacts.length}
+								<div class="cards" aria-label="Song facts">
+									{#each betweenFacts as fact (fact.id)}
+										<article>
+											<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
+											<p>{fact.text}</p>
+											<span class="via">via {fact.sourceName}</span>
+										</article>
+									{/each}
+								</div>
+							{/if}
 						</section>
 					{/if}
 				</main>
@@ -413,6 +493,83 @@
 	}
 	.idle h1 {
 		font-size: 72px;
+	}
+	.cards {
+		margin-top: 24px;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 20px;
+	}
+	.cards article {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 20px;
+		border-radius: 20px;
+		background: rgba(29, 18, 48, 0.9);
+		border: 1px solid var(--border);
+	}
+	.kind {
+		font-size: 15px;
+		letter-spacing: 0.16em;
+		color: var(--gold);
+		font-weight: 700;
+	}
+	.cards p {
+		margin: 0;
+		font-size: 22px;
+		line-height: 1.3;
+	}
+	.via {
+		margin-top: auto;
+		font-size: 17px;
+		color: var(--muted);
+	}
+	.channel {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 28px;
+	}
+	.badge {
+		align-self: flex-start;
+		padding: 6px 14px;
+		border-radius: 8px;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-weight: 700;
+		font-size: 18px;
+		letter-spacing: 0.12em;
+	}
+	.channel-body {
+		display: flex;
+		align-items: center;
+		gap: 48px;
+	}
+	.channel-body > div {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.channel strong {
+		font-family: var(--font-display);
+		font-size: 40px;
+	}
+	.channel p {
+		margin: 10px 0 0;
+		font-family: var(--font-display);
+		font-size: 40px;
+		font-weight: 500;
+		line-height: 1.2;
+		animation: fade 0.8s ease-out;
+	}
+	@keyframes fade {
+		from {
+			opacity: 0;
+		}
 	}
 	.progress {
 		display: flex;

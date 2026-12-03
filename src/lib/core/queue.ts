@@ -1,4 +1,5 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
+import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import type { Song } from './songs.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -91,6 +92,10 @@ export interface RoomState {
 	scoring: ScoringSettings;
 	/** Song scores tonight, newest first (at most MAX_SCORES). */
 	scores: SongScore[];
+	/** Where song facts show and which sources fill them (src/lib/core/facts.ts). */
+	facts: FactSettings;
+	/** Ids of facts the host hid from Admin. */
+	hiddenFacts: string[];
 }
 
 export interface JoinAddresses {
@@ -143,7 +148,9 @@ export function emptyRoom(code: string): RoomState {
 		join: { local: null, remote: null },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
 		scoring: { ...DEFAULT_SCORING_SETTINGS },
-		scores: []
+		scores: [],
+		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
+		hiddenFacts: []
 	};
 }
 
@@ -158,7 +165,9 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		join: { ...fresh.join, ...saved.join },
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
 		scoring: { ...fresh.scoring, ...saved.scoring },
-		scores: Array.isArray(saved.scores) ? saved.scores : []
+		scores: Array.isArray(saved.scores) ? saved.scores : [],
+		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
+		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : []
 	};
 }
 

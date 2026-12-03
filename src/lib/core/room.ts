@@ -1,6 +1,7 @@
 import type { ClientMessage, Role } from './protocol.ts';
 import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from './live-score.ts';
+import { changeFactSettings, setHidden } from './facts.ts';
 import {
 	advance,
 	fairInsert,
@@ -162,6 +163,13 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 		case 'ping':
 			// Handled by the hub with the room's live scoring (hub.ts); they never change state here.
 			return { kind: 'broadcast-only' };
+		case 'factSettings':
+			return { kind: 'state', state: { ...state, facts: changeFactSettings(state.facts, message.facts) } };
+		case 'hideFact':
+			return {
+				kind: 'state',
+				state: { ...state, hiddenFacts: setHidden(state.hiddenFacts, message.factId, message.hidden) }
+			};
 	}
 }
 

@@ -27,6 +27,8 @@ import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
 import { packageDirFor } from './song-packages.ts';
+import { FactStore } from './facts.ts';
+import { handleFacts, prefetchFacts } from './facts-api.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
@@ -64,6 +66,8 @@ const catalog: CatalogProvider = (() => {
 			return firstWorking([new DeezerCatalog(), new MusicBrainzCatalog(), demoCatalog]);
 	}
 })();
+/** Song facts, saved per song so they work offline (docs/facts.md). */
+const facts = new FactStore(join(DATA_DIR, 'songs'));
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 /** Scoring during the song on stage (src/lib/core/live-score.ts). */
@@ -162,6 +166,7 @@ function serve(port: number) {
 					return Response.json({ songs: [], error: 'Song search is not available right now.' }, { status: 502 });
 				}
 			}
+			if (url.pathname.startsWith('/api/facts')) return handleFacts(request, url, room, facts, isHost(request));
 			if (url.pathname === '/api/version')
 				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
 			if (url.pathname === '/api/remote' && request.method === 'POST') {
@@ -224,6 +229,7 @@ function serve(port: number) {
 					room = result.state;
 					saveRoom();
 					void followSong();
+					prefetchFacts(room, facts);
 				}
 				if (result.reply) ws.send(JSON.stringify(result.reply));
 				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));

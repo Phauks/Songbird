@@ -8,6 +8,7 @@
 	import Qr from '#lib/ui/Qr.svelte';
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 
@@ -380,6 +381,8 @@
 							<span class="note">Pitch is worked out on each phone or this computer. No sound is sent anywhere. Changes apply from the next song.</span>
 						{/if}
 					</section>
+
+					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 
 					<section class="card guests" aria-labelledby="guests-title">
 						<h2 id="guests-title">Guests joining</h2>

@@ -219,8 +219,8 @@ fn is_hangul(c: char) -> bool {
     matches!(c, '\u{ac00}'..='\u{d7a3}')
 }
 
-// Revised Romanization of Korean (National Institute of Korean Language, 2000:
-// https://www.korean.go.kr/front_eng/roman/roman_01.do). Letters only, plus the two sound rules
+// Revised Romanization of Korean (South Korea, Ministry of Culture and Tourism, 2000; see
+// https://en.wikipedia.org/wiki/Revised_Romanization_of_Korean). Letters only, plus the two sound rules
 // a singer hears most: a final consonant carries over to a following vowel (사랑을 "sarangeul"),
 // and ㄹㄹ is "ll". Other sound changes (such as 국물 "gungmul") are left out, our own choice to
 // keep the table small; the spelling stays readable.

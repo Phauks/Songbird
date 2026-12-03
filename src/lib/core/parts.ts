@@ -25,7 +25,10 @@ export const MAX_PARTS = 8;
 
 export interface SongPart {
 	id: PartId;
-	/** "Ivy's part" when the catalogue names the singers, else "Part A". */
+	/**
+	 * Who the part belongs to in the song, such as "Ivy" or a character's name, or empty. Screens
+	 * show "Ivy's part" or "Part A" in their own language (messages parts_named and parts_letter).
+	 */
 	label: string;
 }
 
@@ -71,7 +74,7 @@ export function partIds(count: number): PartId[] {
  * with role "Main", for example both on a duet), used to name the parts.
  */
 export function makeParts(count: number, singers: readonly string[] = []): SongPart[] {
-	return partIds(count).map((id, i) => ({ id, label: singers[i] ? `${singers[i]}'s part` : `Part ${id}` }));
+	return partIds(count).map((id, i) => ({ id, label: singers[i] ?? '' }));
 }
 
 /** Everyone sings every line: the starting point for a solo song or before any rule runs. */
@@ -144,7 +147,7 @@ export function namesIn(section: string | undefined): string[] {
 
 /**
  * Parts named after the singers the section labels mention, in order of first appearance
- * ("Danny's part", "Sandy's part"). Empty when no label names a singer.
+ * (labels "Danny", "Sandy"). Empty when no label names a singer.
  */
 export function partsFromLabels(lines: readonly PartLine[]): SongPart[] {
 	const names: string[] = [];
@@ -156,7 +159,7 @@ export function partsFromLabels(lines: readonly PartLine[]): SongPart[] {
 
 function partNamed(name: string, parts: readonly SongPart[]): PartId | null {
 	const key = fold(name);
-	const part = parts.find((p) => fold(p.label.replace(/'s part$/, '')) === key);
+	const part = parts.find((p) => p.label !== '' && fold(p.label) === key);
 	return part ? part.id : null;
 }
 
@@ -499,4 +502,24 @@ export function singerRanges(
 		const slot = singers.findIndex((name) => sameSinger(name, singer));
 		return slot < 0 ? undefined : bySlot[slot];
 	};
+}
+
+/** Who sings a line, for tagging it on screens. */
+export interface LineWho {
+	/** Singer slots singing the line's first word. */
+	slots: number[];
+	/** Everyone sings it (an everyone line, or every singer's part is on it). */
+	everyone: boolean;
+	/** For a line that switches part mid-line: the slots singing each word. */
+	words?: number[][];
+}
+
+/** Who sings line `line` (with `words` words) of a song, given each singer's parts. */
+export function whoSings(song: SongParts, cast: PartId[][], line: number, words: number): LineWho | null {
+	const parts = song.lines[line];
+	if (!parts) return null;
+	const slots = cast.flatMap((_, slot) => (sings(cast, slot, parts) ? [slot] : []));
+	const switches = parts.switchAt !== undefined && parts.switchAt < words;
+	const everyone = !switches && (parts.parts.length === 0 || slots.length === cast.length);
+	return switches ? { slots, everyone, words: wordSlots(song, cast, line, words) } : { slots, everyone };
 }

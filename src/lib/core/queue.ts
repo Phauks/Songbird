@@ -88,11 +88,11 @@ export interface DisplaySettings extends LookSettings {
 	/** How the notes lane draws pitch; every style stays available (Trevor, 2026-12-03). */
 	laneStyle: LaneStyle;
 	video: boolean;
-	/** How a duet or group shows who sings each line (duet mockups, options A to C, 2026-12-03). */
+	/** How a duet or group shows who sings each line (duet mockups A and B, 2026-12-03); sides is for two singers. */
 	partsView: PartsView;
 }
 
-export const PARTS_VIEWS = ['tags', 'sides', 'rows'] as const;
+export const PARTS_VIEWS = ['tags', 'sides'] as const;
 export type PartsView = (typeof PARTS_VIEWS)[number];
 
 export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;

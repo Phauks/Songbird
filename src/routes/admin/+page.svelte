@@ -18,6 +18,11 @@
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import PartsEditor from '#lib/ui/PartsEditor.svelte';
+	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
+	import { castFor, partsFor } from '#lib/core/parts.ts';
+	import { PARTS_VIEWS } from '#lib/core/queue.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import QueueProblem from '#lib/ui/QueueProblem.svelte';
@@ -141,6 +146,19 @@
 			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic, mic ? pitchOf(mic.id) : undefined) };
 		});
 	});
+
+	// Duets and groups (approved duet mockups, 2026-12-03): the song on stage's parts, for the Part
+	// menu in Who's singing and the parts editor.
+	const songParts = new SongPartsFetch();
+	const duetEntry = $derived(live?.nowPlaying && singersOf(live.nowPlaying).length > 1 ? live.nowPlaying : null);
+	$effect(() => songParts.follow(duetEntry?.song.id, live?.partsRev ?? 0));
+	const duet = $derived.by(() => {
+		if (!duetEntry || !songParts.lines.length) return null;
+		const count = singersOf(duetEntry).length;
+		const song = partsFor(songParts.lines, songParts.saved, count);
+		return { song, cast: castFor(count, song.parts, duetEntry.cast) };
+	});
+	const PARTS_VIEW_NAMES: Record<DisplaySettings['partsView'], () => string> = { tags: m.parts_view_tags, sides: m.parts_view_sides };
 
 	/** Everyone who has sung or queued tonight, for the mic menus. */
 	const knownSingers = $derived.by(() => {
@@ -292,8 +310,23 @@
 								onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
 								onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
 								{pitchOf}
+								parts={duet?.song ?? null}
+								cast={duet?.cast ?? []}
+								onpart={(singer, parts) => room?.send({ type: 'setPart', entryId: entry.id, singer, parts })}
 							/>
 						</section>
+						{#if duet && duetEntry}
+							<section class="card">
+								<PartsEditor
+									songId={duetEntry.song.id}
+									song={duet.song}
+									lines={songParts.lines}
+									cast={duet.cast}
+									colors={SLOT_COLORS}
+									hostKey={key}
+								/>
+							</section>
+						{/if}
 					{/if}
 
 					{#if room && live}<LaptopMics {room} mics={live.mics} />{/if}
@@ -485,6 +518,12 @@
 									</select>
 								</label>
 							{/if}
+							<label class="field">
+								<span>{m.parts_view_label()}</span>
+								<select value={live.display.partsView} onchange={(event) => setDisplay({ partsView: event.currentTarget.value as DisplaySettings['partsView'] })}>
+									{#each PARTS_VIEWS as value (value)}<option {value}>{PARTS_VIEW_NAMES[value]()}</option>{/each}
+								</select>
+							</label>
 							<span class="note">Lyrics, colours and the background are in Stage look and Lyrics and reading.</span>
 						{/if}
 					</section>

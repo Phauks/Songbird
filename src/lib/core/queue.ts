@@ -1,5 +1,6 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
+import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -52,11 +53,15 @@ export interface Playback {
 	pausedAt: number | null;
 }
 
-/** How the TV shows lyrics (Admin, "TV display"). */
-export interface DisplaySettings {
+/**
+ * How the TV shows lyrics and what fills the stage (Admin, "TV display", "Stage look" and
+ * "Lyrics and reading"). The look and reading fields are in src/lib/core/look.ts.
+ */
+export interface DisplaySettings extends LookSettings {
 	font: 'Space Grotesk' | 'Atkinson Hyperlegible' | 'Lexend';
-	size: 'medium' | 'large' | 'huge';
-	highlight: 'wipe' | 'word' | 'ball';
+	size: 'medium' | 'large' | 'huge' | 'giant';
+	/** "underline" marks sung words without relying on colour. */
+	highlight: 'wipe' | 'word' | 'ball' | 'underline';
 	notesLane: boolean;
 	/** How the notes lane draws pitch; every style stays available (Trevor, 2026-12-03). */
 	laneStyle: LaneStyle;
@@ -116,7 +121,9 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	highlight: 'wipe',
 	notesLane: true,
 	laneStyle: 'bars',
-	video: false
+	video: false,
+	...DEFAULT_LOOK,
+	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
 export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0 };
@@ -148,7 +155,7 @@ export function emptyRoom(code: string): RoomState {
 		playback: null,
 		queue: [],
 		history: [],
-		display: { ...DEFAULT_DISPLAY },
+		display: { ...DEFAULT_DISPLAY, reactTo: { ...DEFAULT_DISPLAY.reactTo } },
 		mix: { ...DEFAULT_MIX },
 		join: { local: null, remote: null },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
@@ -165,7 +172,7 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 	return {
 		...fresh,
 		...saved,
-		display: { ...fresh.display, ...saved.display },
+		display: { ...fresh.display, ...saved.display, ...upgradeLook(saved.display) },
 		mix: upgradeMix(saved.mix),
 		join: { ...fresh.join, ...saved.join },
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,

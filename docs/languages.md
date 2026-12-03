@@ -10,6 +10,7 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 - `bun run messages` compiles them by hand; `bun run check`, `bun run dev`, `bun run build` and the tests do it themselves.
 - Each screen keeps its own language: the one picked on that device, else the device's own languages, else English (`scripts/paraglide-options.ts`). A guest's phone can be in Korean while the TV is in English.
 - `src/lib/client/language.svelte.ts` holds the screen's language as Svelte state, so changing it updates every message in place: the stage never reloads mid-song. It also sets `<html lang dir>` and formats numbers (`formatPercent`, `formatDecimal`) for the language.
+- `src/lib/core` returns codes (a problem code, `timing()`, a meter word, a prep step); `src/lib/client/words.ts` and `problem-words.ts` turn them into words. Put new wording for a core code there.
 
 ## Rules for new text
 
@@ -33,7 +34,7 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 
 ## Still English-only (to move over)
 
-Every screen and panel now takes its text from `messages/en.json`. What is left is the wording in `src/lib/core` (`problems.ts`, `help.ts`, `live-score.ts` `timingWords`, `lane.ts` pitch words, `facts.ts` fact text and kind labels, `look.ts`, `queue.ts` `singerNames`, `prep.ts` `prepLine`, `sound.ts` `songLevelText`, `mic-fx.ts` `PRESET_LABELS`, `delayText` and `slowText`) and the room server's error messages (`hub.ts`), which should become codes. `normalizeName` in `queue.ts` still cuts names by UTF-16 units.
+Every screen and panel now takes its text from `messages/en.json`. Problem and help words are in `src/lib/client/problem-words.ts`, and the words for core codes (timing, prep, song level, mic monitor, pitch meter, singer lists) are in `src/lib/client/words.ts`. What is left: the room rule errors in `room.ts`, `library.ts` and `hub.ts` (they should send error codes), generated fact text and kind labels in `facts.ts`, `prep.ts` `noMatchReason` and the prep errors made in `box/`, and the default mic labels in `queue.ts`. `normalizeName` in `queue.ts` still cuts names by UTF-16 units.
 
 ## Inline markup
 

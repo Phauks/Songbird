@@ -24,6 +24,9 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/remote` (host key in `x-songbird-key`) turns "Let guests join from anywhere" on or off.
   - `/api/search?q=` searches songs through the catalogue (an empty search gives Deezer's chart).
   - `/api/stems/<sha256>/<model>/<file>.wav` serves stems from the processor's cache.
+  - `/api/songs/<song id>/envelopes` gives each stem's loudness 30 times a second for the stage visuals (`box/stage-api.ts`, made by `songbird-processor envelopes` and kept as `envelopes.json` in the stem package).
+  - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
+- **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
 - **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
 Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/hub.ts` and only stores the state and sends what they return.
@@ -42,8 +45,8 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 | `LyricsSource` | The words of a song, with line times when the source has them | `LrclibSource` (`box/lyrics.ts`): LRCLIB, only title, artist, album and length are sent | A folder of .lrc files, other lyrics sites |
 | `LyricsAligner` | Time every word against the song's own vocal stem | `SongbirdAligner` (`box/lyrics.ts`): the Rust `songbird-lyrics` binary runs audio.cpp's Qwen3 forced aligner | Other aligners in audio.cpp, or one tuned for singing |
 | `FactsProvider` | Song facts on the TV and phones | `MusicBrainzFacts`, `WikipediaFacts`, `WikidataFacts` (`box/facts.ts`), no keys, chained and saved per song (docs/facts.md) | Genius lyric notes, Last.fm, TheAudioDB (keys needed, later phases) |
-| `RoomStore` | Keep room state | A JSON file in the app's data folder | |
-| `RemoteAccess` | Let guests off the home Wi-Fi join | `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) | A laptop hotspot, a named tunnel on Trevor's own domain, or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
+| `RoomStore` | Keep room state | A JSON file in the app's data folder, saved atomically with a backup (`box/room-file.ts`) | |
+| `RemoteAccess` | Let guests off the home Wi-Fi join | `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee, up to 200 in-flight requests, no Server-Sent Events, "for testing and development" (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). The room's live updates use WebSockets, not SSE. `NamedTunnel`: a Cloudflare Tunnel on the host's own domain, run with the dashboard token in `TUNNEL_TOKEN`; on when `remote-access.json` exists in the data folder (`{"hostname","token"}`) or `SONGBIRD_TUNNEL_HOSTNAME` with `SONGBIRD_TUNNEL_TOKEN(_FILE)` is set, and falls back to a Quick Tunnel if it fails (`firstThatOpens`, `src/lib/core/remote.ts`). Needs a Cloudflare account and a domain on Cloudflare (https://developers.cloudflare.com/tunnel/get-started/) | A laptop hotspot or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better"; named tunnel once he has a domain, Quick Tunnel for now) |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
 
 Choosing the recording is pure logic in `src/lib/core/audio-match.ts`: sources are asked in order, an ISRC match wins, official audio beats music videos, and a length more than 3 seconds off or a live, remix, cover or karaoke version is rejected with a reason the admin screen can show.
@@ -69,6 +72,10 @@ Lyrics today (`lyrics/README.md` has the commands, `docs/lyrics.md` the measurem
 2. `songbird-lyrics align` places each line on our recording: the line times shifted by the offset that best matches when the vocal stem is singing (a music video's intro moves everything), or, for plain lyrics, spread over the singing time. An optional transcript from Qwen3-ASR can pin lines too.
 3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started, re-places them and aligns each line again in its own window.
 4. `box/lyrics.ts` writes `lyrics.json` next to the stems. It records the aligner's tag, which becomes `ModelSet.alignment`, so a model update shows up in `staleSongs`.
+
+## Stage looks and lyric reading
+
+The stage draws a look behind everything (album glow, Canvas 2D stem visualizers, WebGL 2 shader scenes, or plain dark) and the lyrics with the host's reading settings. Rules are in `src/lib/core/look.ts`; drawing is in `src/lib/client/visuals.ts`, `src/lib/ui/StageBackground.svelte` and `src/lib/ui/LyricsView.svelte`. All visualizers and shaders are our own. Visuals read precomputed stem envelopes instead of analysing audio live, so they stay in step with the lyrics and cost little. A `QualityGovernor` steps down (shader, canvas, still picture) when frames are slow, because WebKitGTK on Linux can fall back to software WebGL without an error (https://v2.tauri.app/develop/debug/linux-graphics/), and a `FlashGuard` keeps brightness changes within WCAG 2.3.1's three flashes a second (https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
 
 ## Updates
 

@@ -15,11 +15,13 @@ export function delayText(mic: Mic): string {
 }
 
 /**
- * What a singer's row says. "Hearing them" and "Quiet" from the board need live mic levels,
- * which come with the mic input work; until then this says whether the mic is ready to score.
+ * What a singer's row says, as on the WhoSings board. During a song, `pitch` is the singer's
+ * latest pitch reading from the live score (null when silent or between notes), so the row
+ * says "Hearing them" or "Quiet"; otherwise it says whether the mic is ready to score.
  */
-export function micStatus(mic: Mic | undefined): { text: string; color: string } {
+export function micStatus(mic: Mic | undefined, pitch?: number | null): { text: string; color: string } {
 	if (!mic) return { text: 'Not scored', color: 'var(--muted)' };
 	if (mic.delay === null) return { text: 'Needs delay check', color: 'var(--gold)' };
-	return { text: 'Ready', color: '#7bffb0' };
+	if (pitch === undefined) return { text: 'Ready', color: '#7bffb0' };
+	return pitch === null ? { text: 'Quiet', color: 'var(--gold)' } : { text: 'Hearing them', color: '#7bffb0' };
 }

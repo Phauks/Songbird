@@ -1,4 +1,6 @@
+import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
+import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -46,11 +48,15 @@ export interface Playback {
 	pausedAt: number | null;
 }
 
-/** How the TV shows lyrics (Admin, "TV display"). */
-export interface DisplaySettings {
+/**
+ * How the TV shows lyrics and what fills the stage (Admin, "TV display", "Stage look" and
+ * "Lyrics and reading"). The look and reading fields are in src/lib/core/look.ts.
+ */
+export interface DisplaySettings extends LookSettings {
 	font: 'Space Grotesk' | 'Atkinson Hyperlegible' | 'Lexend';
-	size: 'medium' | 'large' | 'huge';
-	highlight: 'wipe' | 'word' | 'ball';
+	size: 'medium' | 'large' | 'huge' | 'giant';
+	/** "underline" marks sung words without relying on colour. */
+	highlight: 'wipe' | 'word' | 'ball' | 'underline';
 	notesLane: boolean;
 	/** How the notes lane draws pitch; every style stays available (Trevor, 2026-12-03). */
 	laneStyle: LaneStyle;
@@ -87,6 +93,10 @@ export interface RoomState {
 	/** Addresses phones can open to join, set by the room server, not by messages. */
 	join: JoinAddresses;
 	mics: Mic[];
+	/** How singing is scored (Admin, Scoring card). */
+	scoring: ScoringSettings;
+	/** Song scores tonight, newest first (at most MAX_SCORES). */
+	scores: SongScore[];
 	/** Where song facts show and which sources fill them (src/lib/core/facts.ts). */
 	facts: FactSettings;
 	/** Ids of facts the host hid from Admin. */
@@ -106,7 +116,9 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	highlight: 'wipe',
 	notesLane: true,
 	laneStyle: 'bars',
-	video: false
+	video: false,
+	...DEFAULT_LOOK,
+	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
 export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0 };
@@ -138,10 +150,12 @@ export function emptyRoom(code: string): RoomState {
 		playback: null,
 		queue: [],
 		history: [],
-		display: { ...DEFAULT_DISPLAY },
+		display: { ...DEFAULT_DISPLAY, reactTo: { ...DEFAULT_DISPLAY.reactTo } },
 		mix: { ...DEFAULT_MIX },
 		join: { local: null, remote: null },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
+		scoring: { ...DEFAULT_SCORING_SETTINGS },
+		scores: [],
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
 		hiddenFacts: []
 	};
@@ -153,10 +167,12 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 	return {
 		...fresh,
 		...saved,
-		display: { ...fresh.display, ...saved.display },
+		display: { ...fresh.display, ...saved.display, ...upgradeLook(saved.display) },
 		mix: upgradeMix(saved.mix),
 		join: { ...fresh.join, ...saved.join },
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
+		scoring: { ...fresh.scoring, ...saved.scoring },
+		scores: Array.isArray(saved.scores) ? saved.scores : [],
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
 		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : []
 	};
@@ -219,18 +235,30 @@ export function sungTonight(state: RoomState): QueueEntry[] {
 	return state.nowPlaying ? [state.nowPlaying, ...state.history] : state.history;
 }
 
+/** Seconds the stage shows "get ready" before the next song starts (StageReady mockup). */
+export const READY_SECONDS = 8;
+/** Extra seconds before that when the song that just ended has a score to show. */
+export const SCORE_SECONDS = 10;
+
+/** How long to wait before starting the next song, in ms: get ready, plus the score card if any. */
+export function leadBeforeNext(state: RoomState): number {
+	const scored = !!state.nowPlaying && state.scores[0]?.entryId === state.nowPlaying.id;
+	return (READY_SECONDS + (scored ? SCORE_SECONDS : 0)) * 1000;
+}
+
 /**
- * Starts the next song at `now`: the current one goes to history. Rounds stay as they are,
- * because a song that was sung still counts towards its singer's turns tonight.
+ * Starts the next song `lead` ms after `now` (the stage counts down meanwhile): the current one
+ * goes to history. Rounds stay as they are, because a song that was sung still counts towards
+ * its singer's turns tonight.
  */
-export function advance(state: RoomState, now = 0): RoomState {
+export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const history = sungTonight(state).slice(0, MAX_HISTORY);
 	const [next, ...queue] = state.queue;
 	if (!next) return { ...state, nowPlaying: null, playback: null, history };
 	return {
 		...state,
 		nowPlaying: next,
-		playback: { startedAt: now, pausedAt: null },
+		playback: { startedAt: now + lead, pausedAt: null },
 		queue,
 		history,
 		mics: micsFor(state.mics, next)
@@ -251,10 +279,12 @@ export function singerNames(entry: QueueEntry): string {
 /**
  * When a song starts, the wired mics go to its singers in order (mic 1 to the main singer,
  * mic 2 to the first partner); a wired mic with no singer left is cleared. Phone mics stay
- * with whoever owns them. The host can change any of this afterwards.
+ * with whoever owns them, and a singer with their phone as their mic gets no wired one. The
+ * host can change any of this afterwards.
  */
 export function micsFor(mics: readonly Mic[], entry: QueueEntry): Mic[] {
-	const names = singersOf(entry);
+	const onPhone = (name: string) => mics.some((mic) => mic.kind === 'phone' && mic.singer !== null && sameSinger(mic.singer, name));
+	const names = singersOf(entry).filter((name) => !onPhone(name));
 	let next = 0;
 	return mics.map((mic) => (mic.kind === 'wired' ? { ...mic, singer: names[next++] ?? null } : mic));
 }

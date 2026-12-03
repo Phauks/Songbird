@@ -110,12 +110,13 @@ export interface SongScore {
 /** Scores kept for the night, newest first. */
 export const MAX_SCORES = 50;
 
-/** Words for timing, from the mean onset in seconds. Our own thresholds. */
-export function timingWords(onset: number | null): string {
-	if (onset === null) return 'No notes caught yet';
-	if (onset < -0.06) return 'A little early';
-	if (onset > 0.06) return 'A little late';
-	return 'On the beat';
+/** How a singer's timing went, from the mean onset in seconds. Our own thresholds. The screen words it. */
+export type Timing = 'none' | 'early' | 'late' | 'on-beat';
+export function timing(onset: number | null): Timing {
+	if (onset === null) return 'none';
+	if (onset < -0.06) return 'early';
+	if (onset > 0.06) return 'late';
+	return 'on-beat';
 }
 
 /** The best score tonight on any song, and a singer's best earlier tonight on one song. */

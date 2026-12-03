@@ -53,41 +53,12 @@ export function waiting(songId: string, now: number): SongPrep {
 	return { songId, step: 'waiting', progress: null, secondsLeft: null, playable: false, updatedAt: now };
 }
 
-const STEP_WORDS: Record<PrepStep, string> = {
-	waiting: 'Waiting',
-	finding: 'Finding the recording',
-	downloading: 'Downloading',
-	separating: 'Removing the vocals',
-	melody: 'Reading the melody',
-	lyrics: 'Timing the lyrics',
-	ready: 'Ready',
-	failed: 'Not ready'
-};
-
 /** The badge on a queue row: Waiting, Getting ready, Ready or Not ready. */
 export function prepBadge(prep: SongPrep | undefined): 'waiting' | 'working' | 'ready' | 'failed' {
 	if (!prep || prep.step === 'waiting') return 'waiting';
 	if (prep.step === 'failed') return 'failed';
 	if (prep.playable) return 'ready';
 	return 'working';
-}
-
-/** "1 min", "about 3 min", "under a minute". */
-export function minutesLeft(seconds: number): string {
-	if (seconds < 60) return 'under a minute';
-	const minutes = Math.round(seconds / 60);
-	return `about ${minutes} min`;
-}
-
-/** One line for the admin row and the stage: "Removing the vocals · 63% · about 3 min left". */
-export function prepLine(prep: SongPrep | undefined): string {
-	if (!prep) return STEP_WORDS.waiting;
-	if (prep.step === 'failed') return prep.error ?? STEP_WORDS.failed;
-	const parts = [STEP_WORDS[prep.step]];
-	if (prep.progress !== null && prep.step !== 'ready' && prep.step !== 'waiting')
-		parts.push(`${Math.round(prep.progress * 100)}%`);
-	if (prep.secondsLeft !== null && prep.step !== 'ready') parts.push(`${minutesLeft(prep.secondsLeft)} left`);
-	return parts.join(' · ');
 }
 
 /** Songs tonight's room needs, in the order to prepare them: on stage first, then the queue. */

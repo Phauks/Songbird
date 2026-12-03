@@ -3,12 +3,10 @@ import { pickCandidate } from './audio-match.ts';
 import {
 	applyPrepToPlayback,
 	holdForPrep,
-	minutesLeft,
 	nextToPrepare,
 	noMatchReason,
 	parsePrepSettings,
 	prepBadge,
-	prepLine,
 	releaseHold,
 	separationEstimate,
 	songEndSeconds,
@@ -79,15 +77,6 @@ describe('words', () => {
 		expect(prepBadge(prep('a', 'downloading'))).toBe('working');
 		expect(prepBadge(prep('a', 'melody'))).toBe('ready');
 		expect(prepBadge(prep('a', 'failed'))).toBe('failed');
-	});
-	it('writes one line with progress and time left', () => {
-		expect(prepLine(prep('a', 'separating', { progress: 0.634, secondsLeft: 170 }))).toBe(
-			'Removing the vocals · 63% · about 3 min left'
-		);
-		expect(prepLine(prep('a', 'ready', { progress: 1 }))).toBe('Ready');
-		expect(prepLine(prep('a', 'failed', { error: 'No luck.' }))).toBe('No luck.');
-		expect(prepLine(undefined)).toBe('Waiting');
-		expect(minutesLeft(20)).toBe('under a minute');
 	});
 });
 

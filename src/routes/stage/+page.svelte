@@ -1,12 +1,15 @@
 <script lang="ts">
 	// TV stage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
 	// canvas, scaled to fit whatever screen the window is on.
+	import { m } from '#lib/paraglide/messages.js';
+	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
+	import { listRows } from '#lib/client/language.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
 	import type { Melody } from '#lib/core/melody.ts';
-	import { READY_SECONDS, sameSinger, secondsUntil, singerNames, singersOf, songSecondsAt } from '#lib/core/queue.ts';
+	import { READY_SECONDS, sameSinger, secondsUntil, singersOf, songSecondsAt } from '#lib/core/queue.ts';
 	import { STRICTNESS } from '#lib/core/scoring.ts';
 	import { scoringOn } from '#lib/core/live-score.ts';
 	import GetReady from '#lib/ui/GetReady.svelte';
@@ -23,7 +26,8 @@
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
-	import { prepLine, songEndSeconds } from '#lib/core/prep.ts';
+	import { songEndSeconds } from '#lib/core/prep.ts';
+	import { prepLine, singerNames } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
@@ -111,7 +115,7 @@
 		if (!player) return;
 		audioError = null;
 		if (!audio) return player.unload();
-		player.load(audio).catch((error) => (audioError = `Couldn't play the song: ${error instanceof Error ? error.message : error}`));
+		player.load(audio).catch((error) => (audioError = m.stage_song_failed_play({ error: error instanceof Error ? error.message : String(error) })));
 	});
 	$effect(() => {
 		// Runs on every clock tick too, so drift from the room's clock gets corrected.
@@ -147,8 +151,8 @@
 	const singers = $derived(
 		entry
 			? singersOf(entry).map((name, i) => {
-					const mics = live?.mics.filter((m) => m.singer !== null && sameSinger(m.singer, name)) ?? [];
-					const heard = mics.map((m) => room?.live?.mics[m.id]).find((x) => x && sameSinger(x.score.singer, name));
+					const mics = live?.mics.filter((mic) => mic.singer !== null && sameSinger(mic.singer, name)) ?? [];
+					const heard = mics.map((mic) => room?.live?.mics[mic.id]).find((x) => x && sameSinger(x.score.singer, name));
 					const colors = (live?.display && palette(live.display).singers) || SLOT_COLORS;
 					return { name, color: colors[i % colors.length], live: heard };
 				})
@@ -321,21 +325,23 @@
 	const skipNotice = $derived(
 		lastSkip && serverNow - lastSkip.at < SKIP_NOTICE_SECONDS * 1000
 			? lastSkip.kind === 'end'
-				? 'Ending early'
-				: `${lastSkip.kind === 'intro' ? 'Intro' : 'Break'} skipped · ${Math.round(lastSkip.saved)} s saved`
+				? m.stage_ending_early()
+				: lastSkip.kind === 'intro'
+					? m.stage_intro_skipped({ seconds: Math.round(lastSkip.saved) })
+					: m.stage_break_skipped({ seconds: Math.round(lastSkip.saved) })
 			: ''
 	);
 	const laneVars = $derived(colorsNow ? `--lane-target: ${colorsNow.laneTarget}; --lane-gold: ${colorsNow.laneGold};` : '');
 </script>
 
-<svelte:head><title>Songbird stage</title></svelte:head>
+<svelte:head><title>{m.stage_page_title()}</title></svelte:head>
 <!-- Browsers only play sound after a tap; the desktop app's window can play straight away. -->
 <svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
 
 {#if missingKey}
 	<main class="locked">
-		<h1>Stage</h1>
-		<p>Open the stage from the Songbird app on the host's computer.</p>
+		<h1>{m.stage_locked_title()}</h1>
+		<p>{m.stage_locked_note()}</p>
 	</main>
 {:else}
 	<div class="viewport">
@@ -364,8 +370,8 @@
 					<Logo size={30} neon="flicker" />
 				</div>
 				<div class="meta">
-					<span>{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
-					{#if live}<span class="code">ROOM {live.code}</span>{/if}
+					<span>{room?.connected ? m.stage_phones_connected({ count: room.listeners }) : m.stage_connecting()}</span>
+					{#if live}<span class="code">{m.stage_room_code({ code: live.code })}</span>{/if}
 				</div>
 			</header>
 
@@ -376,18 +382,18 @@
 						<ScoreCard
 							score={lastScore}
 							scores={live.scores}
-							nextUp={entry ? `Next up: ${singerNames(entry)} in ${Math.ceil(countdown)} s` : null}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
 						/>
 					{:else if entry && countdown > 0 && live}
 						<GetReady {entry} mics={live.mics} seconds={countdown} />
 						{#if factSettings?.betweenSongs && nowList.length}
 							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
-							<div class="cards" aria-label="Song facts">
+							<div class="cards" aria-label={m.stage_song_facts()}>
 								{#each nowList.slice(0, 3) as fact (fact.id)}
 									<article>
 										<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
 										<p>{fact.text}</p>
-										<span class="via">via {fact.sourceName}</span>
+										<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
 									</article>
 								{/each}
 							</div>
@@ -396,24 +402,29 @@
 						<section class="now" class:compact={laneOn}>
 							<SongArt song={entry.song} size={laneOn ? 92 : 168} radius={laneOn ? 16 : 22} glow />
 							<div>
-								<span class="label">{held ? 'GETTING THIS SONG READY' : live?.playback?.pausedAt != null ? 'PAUSED' : 'NOW SINGING'}</span>
-								<h1>{entry.song.title}</h1>
-								{#if !laneOn}<span class="artist">{entry.song.artist}</span>{/if}
+								<span class="label">{held ? m.stage_getting_ready() : live?.playback?.pausedAt != null ? m.stage_paused() : m.stage_now_singing()}</span>
+								<h1 dir="auto">{entry.song.title}</h1>
+								{#if !laneOn}<span class="artist" dir="auto">{entry.song.artist}</span>{/if}
 								<span class="singer">
-									{#each singers as s, i (s.name)}{#if i > 0}<span class="and">and</span>{/if}<span class="dot" style:background={s.color}></span>{s.name}{/each}
+									<!-- Names joined the way the screen's language joins lists, each with its singer's dot. -->
+									{#each listRows(singers.map((s) => s.name)) as row, i (i)}
+										{#if row.before}<span class="and">{row.before}</span>{/if}<span class="dot" style:background={singers[i]?.color}></span><span
+											dir="auto">{row.name}{row.after}</span
+										>
+									{/each}
 								</span>
 							</div>
 							{#if live && scoringOn(live.scoring)}<div class="scores"><LiveScore {singers} /></div>{/if}
 						</section>
 
 						{#if held}
-							<section class="preparing" aria-label="Getting the song ready">
+							<section class="preparing" aria-label={m.stage_getting_ready()}>
 								{#if prep?.step === 'failed'}
-									<span class="line">This song couldn't be got ready. The host can skip to the next one.</span>
+									<span class="line">{m.stage_prep_failed()}</span>
 								{:else}
 									<div class="bar"><div style:width="{Math.round((prep?.progress ?? 0) * 100)}%"></div></div>
 									<span class="line">{prepLine(prep)}</span>
-									<span class="hint">The song starts on its own as soon as it's ready.</span>
+									<span class="hint">{m.stage_prep_hint()}</span>
 								{/if}
 							</section>
 						{:else if laneOn && melody && live && live.display.laneStyle !== 'meter'}
@@ -427,17 +438,17 @@
 								tolerance={STRICTNESS[live.scoring.strictness]}
 							/>
 						{:else if live?.display.notesLane && live.scoring.tune && !laneOn}
-							<section class="lane" aria-label="Upcoming notes">
+							<section class="lane" aria-label={m.stage_upcoming_notes()}>
 								<div class="playhead"></div>
-								<span>Notes appear here once the song has been prepared</span>
+								<span>{m.stage_notes_after_prep()}</span>
 							</section>
 						{/if}
 
 						<div class="words">
 							<!-- One row over the top of the words, so the lyrics keep their room. -->
 							{#if countNow}
-								<div class="cue" style:--count-color={countColor} role="timer" aria-label="Singing starts soon">
-									<span class="label">SINGING STARTS IN</span>
+								<div class="cue" style:--count-color={countColor} role="timer" aria-label={m.stage_singing_soon()}>
+									<span class="label">{m.stage_singing_starts_in()}</span>
 									<div class="beats" class:numbers={countStyle === 'numbers'}>
 										{#each Array.from({ length: countNow.count }, (_, i) => i) as i (i)}
 											<span class:lit={i < countNow.lit}>{countStyle === 'numbers' ? countNow.count - i : ''}</span>
@@ -445,14 +456,18 @@
 									</div>
 								</div>
 							{:else if breakNow && breakNow.remaining >= 2}
-								<div class="cue" role="timer" aria-label="Instrumental, {Math.ceil(breakNow.remaining)} seconds left">
-									<span class="label">{breakNow.kind === 'intro' ? 'INTRO' : 'INSTRUMENTAL'}</span>
-									<strong>{formatDuration(Math.ceil(breakNow.remaining))} <small>left</small></strong>
+								<div class="cue" role="timer" aria-label={m.stage_break_label({ seconds: Math.ceil(breakNow.remaining) })}>
+									<span class="label">{breakNow.kind === 'intro' ? m.stage_intro() : m.stage_instrumental()}</span>
+									<strong
+										><ParaglideMessage message={m.stage_time_left} inputs={{ time: formatDuration(Math.ceil(breakNow.remaining)) }}
+											>{#snippet small({ children })}<small>{@render children?.()}</small>{/snippet}</ParaglideMessage
+										></strong
+									>
 									<div class="bar"><div style:width="{breakNow.progress * 100}%" style:transition={reduced ? 'none' : null}></div></div>
-									{#if nextLineText && !shownLines.length}<span class="label">NEXT</span><span class="line">{nextLineText}</span>{/if}
+									{#if nextLineText && !shownLines.length}<span class="label">{m.stage_next_line()}</span><span class="line" dir="auto">{nextLineText}</span>{/if}
 								</div>
 							{/if}
-							<section class="lyrics {display?.position ?? 'middle'}" aria-label="Lyrics">
+							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()}>
 								{#if shownLines.length && display && colorsNow}
 									<LyricsView
 										lines={shownLines}
@@ -466,7 +481,7 @@
 										{reduced}
 									/>
 								{:else}
-									<p class="waiting">Lyrics appear here once the song has been prepared</p>
+									<p class="waiting">{m.stage_lyrics_after_prep()}</p>
 								{/if}
 							</section>
 							{#if laneOn && melody && live?.display.laneStyle === 'meter'}
@@ -492,31 +507,31 @@
 					{:else if room?.library?.recap}
 						<RecapStage recap={room.library.recap} />
 					{:else if idleItem}
-						<section class="channel" aria-label="Facts channel">
-							<span class="badge">FACTS CHANNEL</span>
+						<section class="channel" aria-label={m.stage_facts_channel()}>
+							<span class="badge">{m.stage_facts_channel()}</span>
 							<div class="channel-body">
 								<SongArt song={idleItem.song} size={300} radius={28} glow />
 								<div>
-									<strong>{idleItem.song.title}</strong>
-									<span class="artist">{idleItem.song.artist}</span>
+									<strong dir="auto">{idleItem.song.title}</strong>
+									<span class="artist" dir="auto">{idleItem.song.artist}</span>
 									{#key idleItem.fact.id}<p>{idleItem.fact.text}</p>{/key}
-									<span class="via">via {idleItem.fact.sourceName} · nobody's singing yet, scan the code to pick the first song</span>
+									<span class="via">{m.stage_channel_via({ source: idleItem.fact.sourceName })}</span>
 								</div>
 							</div>
-							<span class="visually-hidden">Fact {(idleIndex % library.length) + 1} of {library.length}</span>
+							<span class="visually-hidden">{m.stage_fact_position({ index: (idleIndex % library.length) + 1, total: library.length })}</span>
 						</section>
 					{:else}
 						<section class="idle">
-							<span class="label">{live?.queue.length ? 'GET READY' : 'NOBODY IN THE QUEUE YET'}</span>
-							<h1>{live?.queue.length ? `${singerNames(live.queue[0])}, you're up next` : 'Scan the code to pick a song'}</h1>
-							{#if live?.queue.length}<span class="artist">{live.queue[0].song.title} · {live.queue[0].song.artist}</span>{/if}
+							<span class="label">{live?.queue.length ? m.stage_get_ready() : m.stage_queue_empty()}</span>
+							<h1 dir="auto">{live?.queue.length ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : m.stage_scan_to_pick()}</h1>
+							{#if live?.queue.length}<span class="artist" dir="auto">{m.stage_title_artist({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span>{/if}
 							{#if betweenFacts.length}
-								<div class="cards" aria-label="Song facts">
+								<div class="cards" aria-label={m.stage_song_facts()}>
 									{#each betweenFacts as fact (fact.id)}
 										<article>
 											<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
 											<p>{fact.text}</p>
-											<span class="via">via {fact.sourceName}</span>
+											<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
 										</article>
 									{/each}
 								</div>
@@ -527,27 +542,30 @@
 
 				<aside>
 					<section class="next">
-						<h2>Up next</h2>
+						<h2>{m.stage_up_next()}</h2>
 						{#each upNext as item, index (item.id)}
+							{@const wait = live ? formatWait(secondsUntil(live, item.id, room?.now) ?? 0) : ''}
 							<div class="item" class:first={index === 0}>
 								<SongArt song={item.song} size={52} radius={12} />
 								<div>
-									<strong>{item.song.title}</strong>
-									<span>{singerNames(item)} · {index === 0 && entry ? 'in ' : ''}{live ? formatWait(secondsUntil(live, item.id, room?.now) ?? 0) : ''}</span>
+									<strong dir="auto">{item.song.title}</strong>
+									<span dir="auto"
+										>{index === 0 && entry ? m.stage_wait_soon({ singers: singerNames(item), wait }) : m.stage_wait({ singers: singerNames(item), wait })}</span
+									>
 								</div>
 							</div>
 						{:else}
-							<p class="empty">Nobody yet. Be the first.</p>
+							<p class="empty">{m.stage_nobody_yet()}</p>
 						{/each}
-						{#if more}<span class="more">and {more} more</span>{/if}
+						{#if more}<span class="more">{m.stage_and_more({ count: more })}</span>{/if}
 					</section>
 
 					{#if joinUrl && live}
 						<section class="join">
-							<Qr text={joinUrl} size={112} label="QR code to join room {live.code}" />
+							<Qr text={joinUrl} size={112} label={m.stage_qr_label({ code: live.code })} />
 							<div>
-								<strong>Scan to sing</strong>
-								<span>or open</span>
+								<strong>{m.stage_scan_to_sing()}</strong>
+								<span>{m.stage_or_open()}</span>
 								<span class="addr">{joinUrl.replace(/^https?:\/\//, '')}</span>
 							</div>
 						</section>
@@ -557,7 +575,7 @@
 
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
 			{#if soundBlocked && entry}
-				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />Turn on sound</button>
+				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
 			{/if}
 			{#if audioError}<p class="audio-error" role="alert">{audioError}</p>{/if}
 
@@ -618,6 +636,7 @@
 		color: var(--muted);
 	}
 	.code {
+		text-transform: uppercase;
 		padding: 8px 16px;
 		border-radius: 999px;
 		background: var(--surface-3);
@@ -653,6 +672,7 @@
 		min-width: 0;
 	}
 	.label {
+		text-transform: uppercase;
 		font-size: 18px;
 		letter-spacing: 0.16em;
 		color: var(--pink);
@@ -870,6 +890,7 @@
 		gap: 28px;
 	}
 	.badge {
+		text-transform: uppercase;
 		align-self: flex-start;
 		padding: 6px 14px;
 		border-radius: 8px;

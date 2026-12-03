@@ -9,18 +9,20 @@
 	import type { RoomState } from '#lib/core/queue.ts';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
+	import { language } from '#lib/client/language.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState; hostKey: string } = $props();
 
-	const SOURCES: { id: FactSource; name: string; detail: string }[] = [
-		{ id: 'musicbrainz', name: 'MusicBrainz', detail: 'Finds the song, writers and first release · no key' },
-		{ id: 'wikipedia', name: 'Wikipedia', detail: 'The story behind the song · no key' },
-		{ id: 'wikidata', name: 'Wikidata', detail: 'Release, producers, chart peaks, awards · no key' }
+	const SOURCES: { id: FactSource; name: string; detail: () => string }[] = [
+		{ id: 'musicbrainz', name: 'MusicBrainz', detail: m.facts_source_musicbrainz },
+		{ id: 'wikipedia', name: 'Wikipedia', detail: m.facts_source_wikipedia },
+		{ id: 'wikidata', name: 'Wikidata', detail: m.facts_source_wikidata }
 	];
-	const STRIP: [FactSettings['strip'], string][] = [
-		['off', 'Off'],
-		['intro', 'Song intros'],
-		['always', 'Whole song']
+	const STRIP: [FactSettings['strip'], () => string][] = [
+		['off', m.facts_strip_off],
+		['intro', m.facts_strip_intro],
+		['always', m.facts_strip_always]
 	];
 
 	const settings = $derived(live.facts);
@@ -34,61 +36,60 @@
 	}
 
 	function fetchedText(at: number | null): string {
-		if (!at) return 'not saved yet';
-		const date = new Date(at);
-		return `saved ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · works offline`;
+		if (!at) return m.facts_not_saved();
+		return m.facts_saved_on({ date: new Date(at).toLocaleDateString(language(), { month: 'short', day: 'numeric' }) });
 	}
 </script>
 
 <section class="card facts" aria-labelledby="facts-title">
-	<h2 id="facts-title">Song facts</h2>
+	<h2 id="facts-title">{m.facts_title()}</h2>
 
 	<div class="part">
-		<span class="note">Fact strip on the TV</span>
-		<div class="group" role="group" aria-label="When the fact strip shows">
+		<span class="note">{m.facts_strip_title()}</span>
+		<div class="group" role="group" aria-label={m.facts_strip_label()}>
 			{#each STRIP as [value, label] (value)}
-				<button class="btn ghost" class:selected={settings.strip === value} aria-pressed={settings.strip === value} onclick={() => set({ strip: value })}>{label}</button>
+				<button class="btn ghost" class:selected={settings.strip === value} aria-pressed={settings.strip === value} onclick={() => set({ strip: value })}>{label()}</button>
 			{/each}
 		</div>
-		<span class="note">Song intros means the first 30 seconds, until lyric timing can find the instrumental breaks.</span>
+		<span class="note">{m.facts_strip_note()}</span>
 	</div>
 
-	<label class="check"><input type="checkbox" checked={settings.betweenSongs} onchange={(event) => set({ betweenSongs: event.currentTarget.checked })} /> Fact cards between songs</label>
-	<label class="check"><input type="checkbox" checked={settings.idleChannel} onchange={(event) => set({ idleChannel: event.currentTarget.checked })} /> Facts channel when the queue is empty</label>
-	<label class="check"><input type="checkbox" checked={settings.phone} onchange={(event) => set({ phone: event.currentTarget.checked })} /> About this song on phones</label>
-	<label class="check muted"><input type="checkbox" disabled checked={false} /> Lyric notes beside the line (needs Genius and lyric timing, coming later)</label>
+	<label class="check"><input type="checkbox" checked={settings.betweenSongs} onchange={(event) => set({ betweenSongs: event.currentTarget.checked })} /> {m.facts_between_songs()}</label>
+	<label class="check"><input type="checkbox" checked={settings.idleChannel} onchange={(event) => set({ idleChannel: event.currentTarget.checked })} /> {m.facts_idle_channel()}</label>
+	<label class="check"><input type="checkbox" checked={settings.phone} onchange={(event) => set({ phone: event.currentTarget.checked })} /> {m.facts_on_phones()}</label>
+	<label class="check muted"><input type="checkbox" disabled checked={false} /> {m.facts_lyric_notes()}</label>
 
 	<div class="part">
-		<span class="note">New fact every</span>
-		<div class="group" role="group" aria-label="New fact every">
+		<span class="note">{m.facts_interval()}</span>
+		<div class="group" role="group" aria-label={m.facts_interval()}>
 			{#each FACT_INTERVALS as seconds (seconds)}
 				<button class="btn ghost" class:selected={settings.interval === seconds} aria-pressed={settings.interval === seconds} onclick={() => set({ interval: seconds })}>
-					{seconds < 120 ? `${seconds} s` : '2 min'}
+					{seconds < 120 ? m.facts_seconds({ seconds }) : m.facts_minutes({ minutes: Math.round(seconds / 60) })}
 				</button>
 			{/each}
 		</div>
 	</div>
 
 	<div class="part">
-		<h3>Sources</h3>
+		<h3>{m.facts_sources()}</h3>
 		{#each SOURCES as source (source.id)}
 			<label class="source">
 				<input type="checkbox" checked={settings.sources[source.id]} onchange={(event) => set({ sources: { [source.id]: event.currentTarget.checked } as FactSettings['sources'] })} />
-				<span><strong>{source.name}</strong><span class="note">{source.detail}</span></span>
+				<span><strong>{source.name}</strong><span class="note">{source.detail()}</span></span>
 			</label>
 		{/each}
-		<span class="note">Genius, Last.fm and TheAudioDB come later. Facts already saved stay until you refresh them.</span>
+		<span class="note">{m.facts_sources_note()}</span>
 	</div>
 
 	{#if target}
 		<div class="part">
 			<div class="songhead">
 				<div>
-					<h3>Facts for {target.song.title}</h3>
-					<span class="note">{songFacts.facts.length} facts · {fetchedText(songFacts.fetchedAt)}</span>
+					<h3 dir="auto">{m.facts_for_song({ title: target.song.title })}</h3>
+					<span class="note">{m.facts_count({ count: songFacts.facts.length, saved: fetchedText(songFacts.fetchedAt) })}</span>
 				</div>
 				<button class="btn" disabled={songFacts.loading} onclick={() => songFacts.refresh(hostKey)}>
-					<RefreshCw size={16} aria-hidden="true" />{songFacts.loading ? 'Looking up…' : 'Refresh facts'}
+					<RefreshCw size={16} aria-hidden="true" />{songFacts.loading ? m.facts_looking_up() : m.facts_refresh()}
 				</button>
 			</div>
 			<ul>
@@ -96,17 +97,17 @@
 					{@const isHidden = hidden.has(fact.id)}
 					<li class:hidden={isHidden}>
 						<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-						<span class="text">{fact.text}<span class="note">{fact.sourceName}{fact.license ? ` · ${fact.license}` : ''}</span></span>
+						<span class="text">{fact.text}<span class="note">{fact.license ? m.facts_source_license({ source: fact.sourceName, license: fact.license }) : fact.sourceName}</span></span>
 						<button
 							class="btn ghost"
 							aria-pressed={isHidden}
 							onclick={() => room?.send({ type: 'hideFact', factId: fact.id, hidden: !isHidden })}
 						>
-							{#if isHidden}<Eye size={16} aria-hidden="true" />Show{:else}<EyeOff size={16} aria-hidden="true" />Hide{/if}
+							{#if isHidden}<Eye size={16} aria-hidden="true" />{m.facts_show()}{:else}<EyeOff size={16} aria-hidden="true" />{m.facts_hide()}{/if}
 						</button>
 					</li>
 				{:else}
-					<li class="empty note">{songFacts.loading ? 'Looking up facts…' : 'No facts found for this song.'}</li>
+					<li class="empty note">{songFacts.loading ? m.facts_looking_up_facts() : m.facts_none()}</li>
 				{/each}
 			</ul>
 		</div>

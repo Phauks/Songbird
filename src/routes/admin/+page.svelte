@@ -9,6 +9,7 @@
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 
@@ -69,6 +70,13 @@
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
 	}
 
+	/** The latest pitch heard on a mic during the current song; undefined when it is not being scored. */
+	function pitchOf(micId: string): number | null | undefined {
+		const scores = room?.live;
+		if (!scores || scores.entryId !== live?.nowPlaying?.id) return undefined;
+		return scores.mics[micId]?.midi;
+	}
+
 	/** Everyone on a mic or singing now, for "Who sings into what". */
 	const micRows = $derived.by(() => {
 		if (!live) return [];
@@ -77,7 +85,7 @@
 		for (const mic of live.mics) if (mic.singer && !names.some((name) => sameSinger(name, mic.singer!))) names.push(mic.singer);
 		return names.map((name, index) => {
 			const mic = live.mics.find((item) => item.singer !== null && sameSinger(item.singer, name));
-			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic) };
+			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic, mic ? pitchOf(mic.id) : undefined) };
 		});
 	});
 
@@ -207,30 +215,12 @@
 								onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
 								onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
 								onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
+								{pitchOf}
 							/>
 						</section>
 					{/if}
 
-					<section class="card laptop" aria-labelledby="laptop-title">
-						<h2 id="laptop-title">Mics on this laptop</h2>
-						{#if live}
-							<div class="micgrid">
-								{#each live.mics.filter((mic) => mic.kind === 'wired') as mic (mic.id)}
-									<div class="miccard">
-										<div class="micname"><strong>{mic.label}</strong><span>Audio input {(mic.channel ?? 0) + 1}</span></div>
-										<div class="meter" role="img" aria-label="Level meter, shown once mic input is set up">
-											{#each { length: 20 } as _, bar (bar)}<span></span>{/each}
-										</div>
-										<div class="micfoot">
-											<span>{delayText(mic)}</span>
-											<button class="btn ghost" disabled title="Comes with the mic input work">Check delay</button>
-										</div>
-									</div>
-								{/each}
-							</div>
-						{/if}
-						<p class="note">Phones can join as mics too, from the guest page. Each mic only listens for pitch; nothing is recorded or sent anywhere.</p>
-					</section>
+					{#if room && live}<LaptopMics {room} mics={live.mics} />{/if}
 
 					<section class="card queue" aria-labelledby="queue-title">
 						<div class="qhead">
@@ -583,50 +573,6 @@
 	}
 	.remove {
 		color: var(--danger);
-	}
-	.laptop {
-		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
-	}
-	.micgrid {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-	}
-	.miccard {
-		flex: 1 1 18rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding: 0.85rem;
-		border-radius: 1rem;
-		background: var(--surface-3);
-	}
-	.micname,
-	.micfoot {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.micname span,
-	.micfoot span {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.meter {
-		display: flex;
-		align-items: flex-end;
-		gap: 3px;
-		height: 20px;
-	}
-	.meter span {
-		flex: 1;
-		height: 20%;
-		border-radius: 2px;
-		background: var(--border-strong);
 	}
 	.microws {
 		list-style: none;

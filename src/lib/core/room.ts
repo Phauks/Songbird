@@ -3,6 +3,7 @@ import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from './live-score.ts';
 import { changeFactSettings, setHidden } from './facts.ts';
 import { endEarly, fullPlan, gapAt, planEnd, planPlayback, plainMap, playedLength, skip, type SongMap } from './trim.ts';
+import { mergeLook } from './look.ts';
 import {
 	advance,
 	fairInsert,
@@ -110,7 +111,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (!state.nowPlaying) return { kind: 'error', message: 'Nothing is playing.' };
 			return { kind: 'state', state: { ...state, playback: { startedAt: context.now, pausedAt: null } } };
 		case 'display':
-			return { kind: 'state', state: { ...state, display: { ...state.display, ...message.display } } };
+			return { kind: 'state', state: { ...state, display: mergeLook(state.display, message.display) } };
 		case 'mix':
 			return { kind: 'state', state: { ...state, mix: { ...state.mix, ...message.mix } } };
 		case 'setSingers': {

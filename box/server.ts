@@ -30,6 +30,7 @@ import { ProcessorMelody } from './melody.ts';
 import { linesFromNotes, parseSongMap, plainMap, type SongMap } from '../src/lib/core/trim.ts';
 import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
+import { StageApi } from './stage-api.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
 import { Log } from './log.ts';
@@ -56,6 +57,9 @@ const SONG_MAP = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/songmap$/;
 const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
 
 type SocketData = { admission: Admission };
+
+/** Stem loudness for the stage visuals (box/stage-api.ts). */
+const stageApi = new StageApi({ dataDir: DATA_DIR, stemsDir: STEMS_DIR, processor: PROCESSOR_BIN });
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
 const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
@@ -289,6 +293,8 @@ function serve(port: number) {
 				if (song && map) songMaps.set(id, map);
 				return map ? Response.json(map) : new Response('Not prepared yet', { status: 404 });
 			}
+			const stageFile = await stageApi.handle(url, room);
+			if (stageFile) return stageFile;
 			if (url.pathname === '/api/diagnostics') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');

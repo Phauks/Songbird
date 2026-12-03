@@ -3,7 +3,8 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
-	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
+	import { sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/queue.ts';
+	import { singerNames } from '#lib/client/words.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { ChevronUp, FastForward, GripVertical, Scissors, SkipForward, Square, X } from '#lib/ui/icons.ts';

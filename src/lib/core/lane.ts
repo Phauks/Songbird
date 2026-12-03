@@ -317,7 +317,8 @@ export function traceLines(
 	return lines;
 }
 
-export type MeterWord = 'In tune' | 'A touch high' | 'Too high' | 'A touch low' | 'Too low';
+/** How far off the singer is; the screen words it (meterWords in src/lib/client/words.ts). */
+export type MeterWord = 'in-tune' | 'touch-high' | 'too-high' | 'touch-low' | 'too-low';
 
 export interface MeterReading {
 	/** Where the dot sits: -1 at the bottom (low) to 1 at the top (high), 0 dead on. */
@@ -334,14 +335,14 @@ export function meterReading(sung: number, target: number, octaveFree: boolean, 
 	const off = centsOff(sung, target, octaveFree);
 	const inTune = Math.abs(off) <= tolerance;
 	const word: MeterWord = inTune
-		? 'In tune'
+		? 'in-tune'
 		: off > 0
 			? off <= 2 * tolerance
-				? 'A touch high'
-				: 'Too high'
+				? 'touch-high'
+				: 'too-high'
 			: off >= -2 * tolerance
-				? 'A touch low'
-				: 'Too low';
+				? 'touch-low'
+				: 'too-low';
 	return { position: Math.max(-1, Math.min(1, off / 300)), word, inTune };
 }
 

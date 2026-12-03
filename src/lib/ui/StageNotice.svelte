@@ -4,7 +4,7 @@
 	// presses play (src/lib/core/recovery.ts resumeAfterCrash).
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomState } from '#lib/core/queue.ts';
-	import { singerNames } from '#lib/core/queue.ts';
+	import { singerNames } from '#lib/client/words.ts';
 	import { RotateCw } from '#lib/ui/icons.ts';
 
 	let { connected, everConnected, live }: { connected: boolean; everConnected: boolean; live: RoomState | null } = $props();
@@ -29,7 +29,7 @@
 	<div class="notice next" role="status">
 		<span class="eyebrow">{m.notice_next_up()}</span>
 		<strong dir="auto">{live.nowPlaying.song.title}</strong>
-		<span>{singerNames(live.nowPlaying)}</span>
+		<span dir="auto">{singerNames(live.nowPlaying)}</span>
 		<span class="pill">{m.notice_starts_on_play()}</span>
 	</div>
 {/if}

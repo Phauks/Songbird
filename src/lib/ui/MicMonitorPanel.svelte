@@ -17,21 +17,19 @@
 		COMPRESSION,
 		ECHO_SPEEDS,
 		PRESETS,
-		PRESET_LABELS,
-		delayText,
 		fineTuneChange,
 		fxFor,
 		micVolume,
 		monitorPlan,
 		newHowls,
 		presetChange,
-		slowText,
 		type MicFx,
 		type MicMonitorChange,
 		type MonitorStatus
 	} from '#lib/core/mic-fx.ts';
 	import { micTitle } from '#lib/ui/mics.ts';
 	import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
+	import { monitorDelayText, PRESET_LABELS, slowText } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
@@ -289,7 +287,7 @@
 			</div>
 
 			<div class="row">
-				<span class="text">{delayText(delay)}</span>
+				<span class="text">{monitorDelayText(delay)}</span>
 				<button class="button" disabled={testing} onclick={testDelay}>{testing ? m.monitor_testing() : m.monitor_test_delay()}</button>
 			</div>
 		{/if}
@@ -324,7 +322,7 @@
 								class="chip"
 								class:selected={fx.preset === preset}
 								aria-pressed={fx.preset === preset}
-								onclick={() => setFx(mic.id, presetChange(preset))}>{PRESET_LABELS[preset]}</button
+								onclick={() => setFx(mic.id, presetChange(preset))}>{PRESET_LABELS[preset]()}</button
 							>
 						{/each}
 					</div>

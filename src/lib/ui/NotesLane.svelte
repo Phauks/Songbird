@@ -3,6 +3,7 @@
 	// B one line at a time, C words on the melody, D the singer's real line plus breaks, E a small
 	// meter beside the lyrics. Positions come from src/lib/core/lane.ts; this only draws them.
 	import { m } from '#lib/paraglide/messages.js';
+	import { meterWords } from '#lib/client/words.ts';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
 	import {
 		barsLayout,
@@ -136,7 +137,7 @@
 			{/if}
 		</div>
 		<span>{m.lane_lower()}</span>
-		<strong class:good={meter?.inTune}>{meter?.word ?? (target === null ? m.lane_wait() : m.lane_sing_along())}</strong>
+		<strong class:good={meter?.inTune}>{meter ? meterWords(meter.word) : (target === null ? m.lane_wait() : m.lane_sing_along())}</strong>
 	</section>
 {:else}
 	<section class="lane" aria-label={m.lane_label()}>

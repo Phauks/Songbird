@@ -44,14 +44,17 @@ export function logLine(entry: LogEntry, secrets: readonly string[] = []): strin
 	return JSON.stringify(clean);
 }
 
-/** A log entry for a problem, so every failure lands in the log the same way. */
+/**
+ * A log entry for a problem, so every failure lands in the log the same way. The log keeps the
+ * code and subject rather than a sentence: the words belong to each screen and its language.
+ */
 export function problemEntry(problem: Problem, area: string): LogEntry {
 	const info = describe(problem.code);
 	return {
 		t: new Date(problem.at).toISOString(),
 		level: info.severity === 'error' ? 'error' : info.severity === 'warning' ? 'warn' : 'info',
 		area,
-		msg: info.title.replaceAll('{subject}', problem.subject ?? 'this song'),
+		msg: problem.subject ? `${problem.code}: ${problem.subject}` : problem.code,
 		code: problem.code,
 		songId: problem.songId,
 		detail: problem.detail

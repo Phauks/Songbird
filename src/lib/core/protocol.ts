@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -86,6 +86,10 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 	if ('highlight' in input) {
 		if (!HIGHLIGHTS.includes(input.highlight as DisplaySettings['highlight'])) return null;
 		out.highlight = input.highlight as DisplaySettings['highlight'];
+	}
+	if ('laneStyle' in input) {
+		if (!LANE_STYLES.includes(input.laneStyle as DisplaySettings['laneStyle'])) return null;
+		out.laneStyle = input.laneStyle as DisplaySettings['laneStyle'];
 	}
 	for (const key of ['notesLane', 'video'] as const)
 		if (key in input) {

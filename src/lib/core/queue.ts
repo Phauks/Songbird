@@ -51,8 +51,13 @@ export interface DisplaySettings {
 	size: 'medium' | 'large' | 'huge';
 	highlight: 'wipe' | 'word' | 'ball';
 	notesLane: boolean;
+	/** How the notes lane draws pitch; every style stays available (Trevor, 2026-12-03). */
+	laneStyle: LaneStyle;
 	video: boolean;
 }
+
+export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
+export type LaneStyle = (typeof LANE_STYLES)[number];
 
 /** Mixer levels from 0 to 100, and the key change in semitones. */
 export interface MixSettings {
@@ -89,6 +94,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	size: 'large',
 	highlight: 'wipe',
 	notesLane: true,
+	laneStyle: 'bars',
 	video: false
 };
 

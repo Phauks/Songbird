@@ -72,6 +72,11 @@ describe('protocol', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { music: 101 } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { key: -2 } }))).toEqual({ type: 'mix', mix: { key: -2 } });
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { size: 'tiny' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'ribbon' } }))).toEqual({
+			type: 'display',
+			display: { laneStyle: 'ribbon' }
+		});
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'confetti' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
 	});
 

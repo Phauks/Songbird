@@ -2,32 +2,33 @@
 	// The countdown before a song, with who sings on which mic (approved StageReady board, 2026-12-03).
 	import { sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
 	import { micStatus, SLOT_COLORS } from '#lib/ui/mics.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { entry, mics, seconds }: { entry: QueueEntry; mics: Mic[]; seconds: number } = $props();
 
 	const rows = $derived(
 		singersOf(entry).map((name, i) => {
-			const mic = mics.find((m) => m.singer !== null && sameSinger(m.singer, name));
-			return { name, color: SLOT_COLORS[i % SLOT_COLORS.length], mic: mic ? (mic.kind === 'phone' ? 'Own phone' : mic.label) : 'No mic', status: micStatus(mic) };
+			const mic = mics.find((x) => x.singer !== null && sameSinger(x.singer, name));
+			return { name, color: SLOT_COLORS[i % SLOT_COLORS.length], mic: mic ? (mic.kind === 'phone' ? m.mic_own_phone() : mic.label) : m.mic_none(), status: micStatus(mic) };
 		})
 	);
 </script>
 
-<section class="ready" aria-label="Get ready">
-	<span class="label">GET READY · STARTS IN {Math.max(1, Math.ceil(seconds))}</span>
-	<h1>{entry.song.title}</h1>
-	<span class="artist">{entry.song.artist}</span>
+<section class="ready" aria-label={m.getready_title()}>
+	<span class="label">{m.getready_countdown({ seconds: Math.max(1, Math.ceil(seconds)) })}</span>
+	<h1 dir="auto">{entry.song.title}</h1>
+	<span class="artist" dir="auto">{entry.song.artist}</span>
 	<div class="singers">
 		{#each rows as row (row.name)}
 			<div class="singer">
 				<span class="dot" style:background={row.color}></span>
-				<strong>{row.name}</strong>
+				<strong dir="auto">{row.name}</strong>
 				<span class="mic">{row.mic}</span>
 				<span class="status" style:color={row.status.color}>{row.status.text}</span>
 			</div>
 		{/each}
 	</div>
-	<p>Wrong singer? Change it on the host screen or from your phone.</p>
+	<p>{m.getready_wrong_singer()}</p>
 </section>
 
 <style>
@@ -39,6 +40,7 @@
 		gap: 12px;
 	}
 	.label {
+		text-transform: uppercase;
 		font-size: 20px;
 		letter-spacing: 0.16em;
 		color: var(--pink);

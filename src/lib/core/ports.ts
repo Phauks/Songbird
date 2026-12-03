@@ -242,4 +242,6 @@ export interface StemTransport {
 	setRate(rate: number): boolean;
 	/** Seconds into the original song now, or null when stopped. Lyrics and scoring read this. */
 	songTime(): number | null;
+	/** Lets go of anything the adapter holds beyond its sources (a worklet, copies of the stems). */
+	dispose?(): void;
 }

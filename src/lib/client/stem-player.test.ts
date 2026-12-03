@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlainTransport, positionOf, schedule } from './stem-player.ts';
 
 describe('schedule', () => {
@@ -10,6 +10,10 @@ describe('schedule', () => {
 		expect(at.contextTime).toBeCloseTo(100.05);
 		expect(at.songSeconds).toBeCloseTo(30.05);
 	});
+	it('counts song seconds at the tempo', () => {
+		const at = schedule(10_000, 40_000, 100, 0.05, 0.5);
+		expect(at.songSeconds).toBeCloseTo(15.025);
+	});
 });
 
 describe('positionOf', () => {
@@ -17,22 +21,24 @@ describe('positionOf', () => {
 		expect(positionOf(null)).toEqual({ playing: false });
 		expect(positionOf({ startedAt: 1, pausedAt: 5 })).toEqual({ playing: false });
 		expect(positionOf({ startedAt: 1, pausedAt: 1, held: true })).toEqual({ playing: false });
-		expect(positionOf({ startedAt: 1, pausedAt: null })).toEqual({ playing: true, startedAt: 1 });
+		expect(positionOf({ startedAt: 1, pausedAt: null })).toEqual({ playing: true, startedAt: 1, rate: 1 });
+		expect(positionOf({ startedAt: 1, pausedAt: null, rate: 0.9 })).toEqual({ playing: true, startedAt: 1, rate: 0.9 });
 	});
 });
 
 /** Just enough of Web Audio to see what the transport schedules. */
 function fakeContext(now: number) {
-	const started: { stem: string; when: number; offset: number }[] = [];
+	const started: { stem: string; when: number; offset: number; rate: number }[] = [];
 	const context = {
 		currentTime: now,
 		createBufferSource() {
 			const source = {
 				buffer: null as { duration: number; stem: string } | null,
+				playbackRate: { value: 1 },
 				connect() {},
 				disconnect() {},
 				start(when: number, offset: number) {
-					started.push({ stem: source.buffer!.stem, when, offset });
+					started.push({ stem: source.buffer!.stem, when, offset, rate: source.playbackRate.value });
 				},
 				stop() {}
 			};
@@ -59,7 +65,24 @@ describe('PlainTransport', () => {
 	it('moves the offset forward when asked to start in the past', () => {
 		const { context, started } = fakeContext(50);
 		new PlainTransport(context as never, buffers as never, outputs as never).start(48, 10);
-		expect(started[0]).toEqual({ stem: 'vocals', when: 50, offset: 12 });
+		expect(started[0]).toEqual({ stem: 'vocals', when: 50, offset: 12, rate: 1 });
+	});
+	it('falls back to a plain speed change for tempo, carrying on from the same point', () => {
+		const { context, started } = fakeContext(50);
+		const transport = new PlainTransport(context as never, buffers as never, outputs as never);
+		transport.start(40, 0);
+		expect(transport.setRate(0.5)).toBe(true);
+		expect(started.at(-1)).toEqual({ stem: 'other', when: 50, offset: 10, rate: 0.5 });
+		context.currentTime = 52;
+		expect(transport.songTime()).toBe(11);
+	});
+	it('starts a countdown later, from the top', () => {
+		const { context, started } = fakeContext(50);
+		const transport = new PlainTransport(context as never, buffers as never, outputs as never);
+		transport.setRate(0.5);
+		transport.start(50, -2);
+		expect(started[0]).toEqual({ stem: 'vocals', when: 54, offset: 0, rate: 0.5 });
+		expect(transport.songTime()).toBe(-2);
 	});
 	it('reports nothing once stopped and cannot change key', () => {
 		const { context } = fakeContext(50);
@@ -111,5 +134,64 @@ describe('StemPlayer level and limiter', () => {
 		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
 		player.setLimiter(false);
 		expect([...edges]).toEqual(['gain0>speakers']);
+	});
+});
+
+describe('StemPlayer key and tempo', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	/** A context good enough to load two stems and play them, plain or stretched. */
+	function stage() {
+		const node = () => ({ connect() {}, disconnect() {}, gain: { value: 1, setTargetAtTime() {} } });
+		const context = {
+			currentTime: 0,
+			destination: node(),
+			createGain: node,
+			createChannelSplitter: node,
+			createChannelMerger: node,
+			createDynamicsCompressor: () => ({ ...node(), threshold: {}, knee: {}, ratio: {}, attack: {}, release: {} }),
+			createBufferSource: () => ({ ...node(), playbackRate: { value: 1 }, start() {}, stop() {} }),
+			decodeAudioData: async () => ({ duration: 100, numberOfChannels: 1, getChannelData: () => new Float32Array(1) })
+		};
+		vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(4)));
+		return context;
+	}
+	const audio = { stems: { vocals: 'v.wav', drums: 'd.wav' } } as never;
+	const stretcher = async () =>
+		({
+			connect() {},
+			disconnect() {},
+			async configure() {},
+			async addBuffers() {
+				return 0;
+			},
+			async dropBuffers() {},
+			async schedule() {}
+		}) as never;
+
+	it('plays plain until the room asks for key and tempo, then switches engine', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/key-tempo.ts');
+		const player = new StemPlayer(() => 0, stage() as never, stretcher);
+		await player.load(audio);
+		expect(player.engine).toBe('plain');
+		player.setKeyTempo({ ...DEFAULT_KEY_TEMPO, engine: 'live-light' }, 2);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(player.engine).toBe('live-light');
+		player.setKeyTempo({ ...DEFAULT_KEY_TEMPO, enabled: false }, 0);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(player.engine).toBe('plain');
+	});
+
+	it('falls back to plain playback when the stretcher will not load', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/key-tempo.ts');
+		const broken = async () => {
+			throw new Error('no AudioWorklet');
+		};
+		const player = new StemPlayer(() => 0, stage() as never, broken as never);
+		player.setKeyTempo(DEFAULT_KEY_TEMPO, 0);
+		await player.load(audio);
+		expect(player.engine).toBe('plain');
+		expect(player.fallback).toBe('no AudioWorklet');
 	});
 });

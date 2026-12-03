@@ -23,6 +23,7 @@
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 	import { prepLine, songEndSeconds } from '#lib/core/prep.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
+	import { playedSecondsAt } from '#lib/core/key-tempo.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
@@ -102,9 +103,13 @@
 	$effect(() => {
 		if (live) player?.setMix(live.mix);
 	});
+	$effect(() => {
+		// Key and tempo engine and key; the tempo comes with the playback (positionOf).
+		if (live) player?.setKeyTempo(live.keyTempo, live.mix.key);
+	});
 
 	/** Song time in seconds, smooth for the lane (negative during the get ready countdown). */
-	const songTime = $derived(live?.playback ? ((live.playback.pausedAt ?? serverNow) - live.playback.startedAt) / 1000 : 0);
+	const songTime = $derived(live?.playback ? playedSecondsAt(live.playback, serverNow) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	const lastScore = $derived(live?.scores[0] ?? null);
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */

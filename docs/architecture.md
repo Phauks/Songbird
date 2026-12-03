@@ -87,6 +87,8 @@ Key and tempo change on the stage, live, with Signalsmith Stretch (MIT, https://
 - Vocals, bass and other are shifted; the drum stem is never pitch-shifted, only stretched when the tempo changes (our own test: drum transients kept at 35.0 of 39.3, against 17.7 when the whole mix is shifted).
 - Nothing on disk is rescaled. `RoomState.playback.rate` runs the song clock at that many song seconds per real second, and `playedSecondsAt` is the one place that turns server time into played seconds (the trim plan then maps those to original song time). A tempo change moves `startedAt` so the song carries on from the same point (`changeRate`).
 - `RoomState.keyTempo` holds the host's settings, and every step can be switched off (Trevor, 2026-12-03): the whole feature (plain playback, no stretcher), key, tempo, leaving drums unshifted, the engine (`live`, `live-light`, `rendered`), formant compensation, the ranges and the mix-bus limiter.
+- On the stage, `StemPlayer` (`src/lib/client/stem-player.ts`) picks the transport from the settings: `SignalsmithTransport` (`signalsmith-transport.ts`, npm `signalsmith-stretch` 1.3.2) runs one stretcher for vocals, bass and other and plays the drums as they are at 1.00x, or through a second stretcher at 0 semitones at any other tempo. Changes are scheduled 0.2 s ahead, so the stretcher's 120 ms latency is covered and the drums line up. If the worklet will not load, or the engine is `rendered` (not built yet), it plays with `PlainTransport`, which keeps the tempo with `playbackRate` (the pitch moves too) so lyrics and scoring stay in time.
+- Scoring follows a key change mid-song: sung pitch is moved back by the change since the singer's session began (`live-score.ts`).
 
 ## Stage looks and lyric reading
 

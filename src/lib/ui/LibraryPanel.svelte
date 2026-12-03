@@ -5,7 +5,8 @@
 	import { songKey } from '#lib/core/library.ts';
 	import type { Song } from '#lib/core/songs.ts';
 	import { Check, ChevronDown, ChevronUp, Clock, LoaderCircle, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
-	import { joinNames, nightLabel, plural } from '#lib/ui/library-format.ts';
+	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import SongArt from '#lib/ui/SongArt.svelte';
 
 	let {
@@ -39,23 +40,23 @@
 
 <section class="card library" aria-labelledby="library-title">
 	<div class="head">
-		<h2 id="library-title">Favorites and past nights</h2>
-		<div class="tabs" role="group" aria-label="Show">
-			<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>Favorites</button>
-			<button class:selected={tab === 'nights'} aria-pressed={tab === 'nights'} onclick={() => (tab = 'nights')}>Past nights</button>
+		<h2 id="library-title">{m.libpanel_title()}</h2>
+		<div class="tabs" role="group" aria-label={m.libpanel_show()}>
+			<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>{m.libpanel_tab_favorites()}</button>
+			<button class:selected={tab === 'nights'} aria-pressed={tab === 'nights'} onclick={() => (tab = 'nights')}>{m.libpanel_tab_nights()}</button>
 		</div>
 	</div>
 
 	{#if !library}
-		<p class="note">Loading…</p>
+		<p class="note">{m.library_loading()}</p>
 	{:else if tab === 'favorites'}
 		<label class="prepare">
 			<input type="checkbox" checked={library.prepareAhead} onchange={(event) => send({ type: 'prepareAhead', on: event.currentTarget.checked })} />
 			<span class="text">
-				<strong>Get favorites ready ahead of time</strong>
-				<span>Songbird prepares them while it is open and nobody is singing, so they start right away at the party. About 7 minutes a song on a 4-core laptop.</span>
+				<strong>{m.libpanel_prepare_title()}</strong>
+				<span>{m.libpanel_prepare_note()}</span>
 				{#if library.favorites.length}
-					<span class="progress">{ready} of {library.favorites.length} ready</span>
+					<span class="progress">{m.libpanel_ready_count({ ready, total: library.favorites.length })}</span>
 				{/if}
 			</span>
 		</label>
@@ -65,42 +66,46 @@
 				<li>
 					<SongArt song={favorite.song} size={40} radius={8} />
 					<div class="ftext">
-						<strong>{favorite.song.title}</strong>
-						<span>{favorite.song.artist} · added by {favorite.by[0]}{favorite.by.length > 1 ? `, liked by ${joinNames(favorite.by.slice(1))}` : ''}</span>
+						<strong dir="auto">{favorite.song.title}</strong>
+						<span dir="auto"
+							>{favorite.by.length > 1
+								? m.libpanel_added_liked({ artist: favorite.song.artist, name: favorite.by[0], names: joinNames(favorite.by.slice(1)) })
+								: m.libpanel_added_by({ artist: favorite.song.artist, name: favorite.by[0] })}</span
+						>
 					</div>
 					{#if favorite.ready || status?.step === 'ready'}
-						<span class="status ready"><Check size={16} aria-hidden="true" />Ready</span>
+						<span class="status ready"><Check size={16} aria-hidden="true" />{m.libpanel_ready()}</span>
 					{:else if status?.step === 'failed'}
-						<span class="status failed" title={status.error}><X size={16} aria-hidden="true" />Could not prepare</span>
+						<span class="status failed" title={status.error}><X size={16} aria-hidden="true" />{m.libpanel_failed()}</span>
 					{:else if status && status.step !== 'waiting'}
-						<span class="status busy"><LoaderCircle size={16} aria-hidden="true" />Preparing</span>
+						<span class="status busy"><LoaderCircle size={16} aria-hidden="true" />{m.libpanel_preparing()}</span>
 					{:else}
-						<span class="status"><Clock size={16} aria-hidden="true" />{library.prepareAhead ? 'Waiting' : 'Not ready'}</span>
+						<span class="status"><Clock size={16} aria-hidden="true" />{library.prepareAhead ? m.libpanel_waiting() : m.libpanel_not_ready()}</span>
 					{/if}
-					<button class="btn ghost" onclick={() => onqueue(favorite.song, favorite.by[0])} aria-label="Queue {favorite.song.title}">
-						<Plus size={16} aria-hidden="true" />Queue
+					<button class="btn ghost" onclick={() => onqueue(favorite.song, favorite.by[0])} aria-label={m.libpanel_queue_label({ title: favorite.song.title })}>
+						<Plus size={16} aria-hidden="true" />{m.libpanel_queue()}
 					</button>
 					<button
 						class="btn ghost icon remove"
-						aria-label="Remove {favorite.song.title} from favorites for everyone"
+						aria-label={m.libpanel_remove_label({ title: favorite.song.title })}
 						onclick={() => send({ type: 'unfavorite', key: songKey(favorite.song) })}
 					>
 						<X size={16} aria-hidden="true" />
 					</button>
 				</li>
 			{:else}
-				<li class="empty">No favorites yet. Guests tap the heart on a song to add it.</li>
+				<li class="empty">{m.libpanel_no_favorites()}</li>
 			{/each}
 		</ul>
 	{:else}
 		<div class="recapbar">
 			{#if library.recap}
-				<span>The night's recap is on the TV and phones.</span>
-				<button class="btn" onclick={() => send({ type: 'recap', on: false })}>Hide recap</button>
+				<span>{m.libpanel_recap_showing()}</span>
+				<button class="btn" onclick={() => send({ type: 'recap', on: false })}>{m.libpanel_hide_recap()}</button>
 			{:else}
-				<span>Show the recap on the TV and phones now, or it shows by itself after a quiet hour.</span>
+				<span>{m.libpanel_recap_hint()}</span>
 				<button class="btn" disabled={!library.nights.length} onclick={() => send({ type: 'recap', on: true })}>
-					<Moon size={16} aria-hidden="true" />End the night
+					<Moon size={16} aria-hidden="true" />{m.libpanel_end_night()}
 				</button>
 			{/if}
 		</div>
@@ -111,15 +116,15 @@
 					<div class="nhead">
 						<div class="ftext">
 							<strong>{nightLabel(night, now)}</strong>
-							<span>{plural(night.sung.length, 'song')} · {joinNames(singersOfNight(night))}</span>
+							<span>{m.libpanel_night_summary({ songs: m.library_song_count({ count: night.sung.length }), names: joinNames(singersOfNight(night)) })}</span>
 						</div>
 						<button class="btn primary" onclick={() => send({ type: 'queueNight', nightId: night.id })}>
-							<Repeat size={16} aria-hidden="true" />Queue this night again
+							<Repeat size={16} aria-hidden="true" />{m.libpanel_queue_night()}
 						</button>
 						<button
 							class="btn ghost icon"
 							aria-expanded={expanded}
-							aria-label={expanded ? 'Hide songs' : 'Show songs'}
+							aria-label={expanded ? m.libpanel_hide_songs() : m.libpanel_show_songs()}
 							onclick={() => (open = expanded ? null : night.id)}
 						>
 							{#if expanded}<ChevronUp size={18} aria-hidden="true" />{:else}<ChevronDown size={18} aria-hidden="true" />{/if}
@@ -128,13 +133,13 @@
 					{#if expanded}
 						<ol class="sung">
 							{#each [...night.sung].reverse() as entry, index (`${entry.at}-${index}`)}
-								<li>{entry.song.title} · {entry.song.artist} · {joinNames(entry.singers)}</li>
+								<li dir="auto">{m.libpanel_sung_line({ title: entry.song.title, artist: entry.song.artist, names: joinNames(entry.singers) })}</li>
 							{/each}
 						</ol>
 					{/if}
 				</li>
 			{:else}
-				<li class="empty">Nights show up here once songs have been sung.</li>
+				<li class="empty">{m.libpanel_no_nights()}</li>
 			{/each}
 		</ul>
 	{/if}

@@ -9,6 +9,7 @@
 	import { singerNames } from '#lib/core/queue.ts';
 	import type { SongFacts } from '#lib/client/facts.svelte.ts';
 	import SongArt from './SongArt.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		entry,
@@ -18,21 +19,21 @@
 	}: { entry: QueueEntry; facts: SongFacts; hidden: readonly string[]; onclose: () => void } = $props();
 
 	const list = $derived(visibleFacts(facts.facts, hidden));
-	const licensed = $derived([...new Set(list.flatMap((fact) => (fact.license ? [`${fact.sourceName} text is ${fact.license}`] : [])))]);
+	const licensed = $derived([...new Set(list.flatMap((fact) => (fact.license ? [m.about_license({ source: fact.sourceName, license: fact.license })] : [])))]);
 </script>
 
 <section class="about" aria-labelledby="about-title">
 	<header>
-		<button class="btn ghost icon" aria-label="Back to songs" onclick={onclose}><ChevronLeft size={20} aria-hidden="true" /></button>
-		<h1 id="about-title">About this song</h1>
+		<button class="btn ghost icon" aria-label={m.about_back()} onclick={onclose}><ChevronLeft size={20} aria-hidden="true" /></button>
+		<h1 id="about-title">{m.about_title()}</h1>
 	</header>
 
 	<div class="now">
 		<SongArt song={entry.song} size={64} radius={12} />
 		<div>
-			<span class="eyebrow">Now playing</span>
-			<strong>{entry.song.title}</strong>
-			<span>{entry.song.artist} · {singerNames(entry)} singing</span>
+			<span class="eyebrow">{m.about_now_playing()}</span>
+			<strong dir="auto">{entry.song.title}</strong>
+			<span dir="auto">{m.about_singing({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
 		</div>
 	</div>
 
@@ -42,18 +43,18 @@
 				<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
 				<p>{fact.text}</p>
 				<a href={fact.sourceUrl} target="_blank" rel="noopener noreferrer">
-					{fact.sourceName}<ExternalLink size={13} aria-hidden="true" /><span class="visually-hidden">(opens a new tab)</span>
+					{fact.sourceName}<ExternalLink size={13} aria-hidden="true" /><span class="visually-hidden">{m.about_opens_new_tab()}</span>
 				</a>
 			</li>
 		{:else}
-			<li class="empty">{facts.loading ? 'Looking up facts…' : 'No facts for this song yet.'}</li>
+			<li class="empty">{facts.loading ? m.about_looking_up() : m.about_no_facts()}</li>
 		{/each}
 	</ul>
 
 	{#if list.length}
 		<footer>
-			{#each licensed as line (line)}<span>{line}.</span>{/each}
-			<span>MusicBrainz and Wikidata data are CC0.</span>
+			{#each licensed as line (line)}<span>{line}</span>{/each}
+			<span>{m.about_cc0()}</span>
 		</footer>
 	{/if}
 </section>

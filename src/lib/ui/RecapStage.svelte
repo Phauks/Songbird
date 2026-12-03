@@ -2,7 +2,9 @@
 	// End-of-night recap on the TV, from the approved mockup (Trevor, 2026-12-03).
 	import type { Recap } from '#lib/core/library.ts';
 	import { Flame, ListMusic, Trophy } from '#lib/ui/icons.ts';
-	import { formatScore, joinNames, plural } from '#lib/ui/library-format.ts';
+	import { formatScore, joinNames } from '#lib/ui/library-format.ts';
+	import { language } from '#lib/client/language.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { recap }: { recap: Recap } = $props();
 
@@ -10,30 +12,32 @@
 	const SHOWN = 12;
 	const list = $derived(recap.sung.length > SHOWN ? recap.sung.slice(0, SHOWN - 1) : recap.sung);
 	const hidden = $derived(recap.sung.length - list.length);
-	const day = $derived(new Date(recap.startedAt).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
+	const day = $derived(new Date(recap.startedAt).toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long' }));
 
 	const awards = $derived(
 		[
 			recap.bestScore && {
-				label: 'Best score',
+				label: m.recap_best_score(),
 				icon: Trophy,
 				color: 'var(--gold)',
-				who: `${joinNames(recap.bestScore.entry.singers)} · ${formatScore(recap.bestScore.score)}`,
-				what: `${recap.bestScore.entry.song.title}, ${recap.bestScore.entry.song.artist}`
+				who: m.recap_line({ who: joinNames(recap.bestScore.entry.singers), detail: formatScore(recap.bestScore.score) }),
+				what: m.recap_song_by({ title: recap.bestScore.entry.song.title, artist: recap.bestScore.entry.song.artist })
 			},
 			recap.mostCheers && {
-				label: 'Most cheers',
+				label: m.recap_most_cheers(),
 				icon: Flame,
 				color: 'var(--pink)',
 				who: joinNames(recap.mostCheers.entry.singers),
-				what: `${recap.mostCheers.entry.song.title} · ${plural(recap.mostCheers.cheers, 'cheer')}`
+				what: m.recap_title_detail({ title: recap.mostCheers.entry.song.title, detail: m.library_cheer_count({ count: recap.mostCheers.cheers }) })
 			},
 			recap.mostSongs && {
-				label: 'Most songs',
+				label: m.recap_most_songs(),
 				icon: ListMusic,
 				color: 'var(--blue)',
 				who: recap.mostSongs.singer,
-				what: `${plural(recap.mostSongs.songs, 'song')}${recap.mostSongs.duets ? `, ${recap.mostSongs.duets} with others` : ''}`
+				what: recap.mostSongs.duets
+					? m.recap_songs_with_duets({ songs: m.library_song_count({ count: recap.mostSongs.songs }), duets: recap.mostSongs.duets })
+					: m.library_song_count({ count: recap.mostSongs.songs })
 			}
 		].filter((award) => !!award)
 	);
@@ -42,13 +46,13 @@
 <section class="recap" aria-labelledby="recap-title">
 	<div class="top">
 		<div class="title">
-			<span class="label">That's a wrap · {day}</span>
-			<h1 id="recap-title">Tonight at Songbird</h1>
+			<span class="label">{m.recap_wrap({ date: day })}</span>
+			<h1 id="recap-title">{m.recap_title_stage()}</h1>
 		</div>
 		<div class="stats">
-			<div><strong>{recap.songs}</strong><span>{recap.songs === 1 ? 'song' : 'songs'}</span></div>
-			<div><strong>{recap.singers.length}</strong><span>{recap.singers.length === 1 ? 'singer' : 'singers'}</span></div>
-			<div><strong>{recap.cheers}</strong><span>{recap.cheers === 1 ? 'cheer' : 'cheers'}</span></div>
+			<div><strong>{recap.songs}</strong><span>{m.recap_stat_songs({ count: recap.songs })}</span></div>
+			<div><strong>{recap.singers.length}</strong><span>{m.recap_stat_singers({ count: recap.singers.length })}</span></div>
+			<div><strong>{recap.cheers}</strong><span>{m.recap_stat_cheers({ count: recap.cheers })}</span></div>
 		</div>
 	</div>
 
@@ -65,17 +69,17 @@
 	{/if}
 
 	<div class="songs">
-		<span class="label soft">Every song tonight</span>
+		<span class="label soft">{m.recap_every_song_stage()}</span>
 		<ol>
 			{#each list as entry, index (`${entry.at}-${index}`)}
 				<li>
 					<span class="n">{index + 1}</span>
-					<span class="what"><strong>{entry.song.title}</strong> <span>· {joinNames(entry.singers)}</span></span>
+					<span class="what" dir="auto"><strong>{entry.song.title}</strong> <span>· {joinNames(entry.singers)}</span></span>
 					{#if typeof entry.score === 'number'}<span class="score">{formatScore(entry.score)}</span>{/if}
 				</li>
 			{/each}
 			{#if hidden}
-				<li class="more"><span class="n"></span><span class="what">and {hidden} more on your phones</span></li>
+				<li class="more"><span class="n"></span><span class="what">{m.recap_more_on_phones({ count: hidden })}</span></li>
 			{/if}
 		</ol>
 	</div>

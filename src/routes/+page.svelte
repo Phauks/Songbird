@@ -5,7 +5,10 @@
 	import { REACTIONS } from '#lib/core/protocol.ts';
 	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
-	import { deviceId, formatWait, ordinal, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
+	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
+	import { typing } from '#lib/client/keyboard.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import { wordsFor } from '#lib/core/problems.ts';
@@ -38,6 +41,8 @@
 	let device = $state('');
 	let room = $state<RoomConnection | null>(null);
 	let query = $state('');
+	/** The query once typing has settled: Japanese, Chinese or Korean input only counts once the characters are picked. */
+	let settledQuery = $state('');
 	let browse = $state<Browse>('popular');
 	let results = $state<Song[]>([]);
 	let searching = $state(false);
@@ -71,9 +76,10 @@
 		join();
 	}
 
-	// Searches on the room server (Deezer, with sample songs as a fallback), a moment after typing stops.
+	// Searches on the room server (Deezer, with sample songs as a fallback), a moment after typing stops
+	// and after any input method has finished (docs/languages.md).
 	$effect(() => {
-		const text = query.trim();
+		const text = settledQuery.trim();
 		void searchTry;
 		if (!name) return;
 		searching = true;
@@ -81,13 +87,13 @@
 			try {
 				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
 				const body = (await response.json()) as { songs: Song[]; error?: string };
-				if (text !== query.trim()) return;
+				if (text !== settledQuery.trim()) return;
 				results = body.songs;
 				searchError = body.error ?? null;
 			} catch {
-				if (text === query.trim()) searchError = 'Could not reach the room. Trying again soon.';
+				if (text === settledQuery.trim()) searchError = m.phone_search_failed();
 			} finally {
-				if (text === query.trim()) searching = false;
+				if (text === settledQuery.trim()) searching = false;
 			}
 		}, text ? 300 : 0);
 		return () => clearTimeout(timer);
@@ -123,7 +129,7 @@
 	/** Phones may only use a mic on a secure page: the room's https address from the tunnel. */
 	let micAllowed = $state(false);
 	onMount(() => (micAllowed = MicInput.available()));
-	const hasMic = $derived(!!live?.mics.some((m) => m.id === phoneMicId(device || 'none')));
+	const hasMic = $derived(!!live?.mics.some((x) => x.id === phoneMicId(device || 'none')));
 
 	// "About this song" (approved song facts mockup, 2026-12-03), when the host allows it.
 	const songFacts = new SongFacts();
@@ -137,8 +143,8 @@
 	function waitText(index: number, id: string): string {
 		if (!live || !room) return '';
 		const seconds = secondsUntil(live, id, room.now) ?? 0;
-		const place = index === 0 ? "You're next" : `${ordinal(index + 1)} in line`;
-		return `${place} · ${formatWait(seconds)}`;
+		const place = index === 0 ? m.phone_you_are_next() : m.phone_place_in_line({ place: index + 1 });
+		return m.phone_wait_line({ place, wait: formatWait(seconds) });
 	}
 
 	function flash(text: string) {
@@ -149,7 +155,7 @@
 
 	function sing(song: Song) {
 		room?.send({ type: 'enqueue', song, singer: name });
-		flash(`Added ${song.title}.`);
+		flash(m.phone_added({ title: song.title }));
 	}
 
 	const library = $derived(room?.library ?? null);
@@ -165,7 +171,7 @@
 
 	function heart(song: Song, on: boolean) {
 		room?.send({ type: 'favorite', song, on });
-		flash(on ? `Added ${song.title} to favorites.` : `Removed ${song.title} from your favorites.`);
+		flash(on ? m.phone_favorite_added({ title: song.title }) : m.phone_favorite_removed({ title: song.title }));
 	}
 </script>
 
@@ -176,18 +182,25 @@
 		<span class="brand"><Logo size={22} /></span>
 		{#if name && live}
 			<span class="who">
-				Room {live.code} · singing as
-				<button class="link" onclick={() => (name = '')} aria-label="Change your name, now {name}"><strong>{name}</strong></button>
+				{m.phone_header_room({ code: live.code })}
+				<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
 			</span>
 		{/if}
 	</header>
 
 	{#if !name}
 		<form class="join card" onsubmit={submitName}>
-			<span class="eyebrow">Join the room</span>
-			<label for="name">What should the screen call you?</label>
-			<input id="name" bind:value={draftName} maxlength={MAX_NAME_LENGTH} autocomplete="nickname" placeholder="Your name" />
-			<button class="btn primary" type="submit" disabled={!normalizeName(draftName)}>Join</button>
+			<span class="eyebrow">{m.phone_join_eyebrow()}</span>
+			<label for="name">{m.phone_join_question()}</label>
+			<input
+				id="name"
+				bind:value={draftName}
+				{@attach typing({ maxGraphemes: MAX_NAME_LENGTH })}
+				autocomplete="nickname"
+				enterkeyhint="go"
+				placeholder={m.phone_name_placeholder()}
+			/>
+			<button class="btn primary" type="submit" disabled={!normalizeName(draftName)}>{m.phone_join()}</button>
 		</form>
 	{:else if recap && library}
 		<main>
@@ -201,54 +214,63 @@
 				<button class="playing" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />
 					<span class="text">
-						<span class="eyebrow">Now playing</span>
-						<strong>{singing.song.title}</strong>
+						<span class="eyebrow">{m.phone_now_playing()}</span>
+						<strong dir="auto">{singing.song.title}</strong>
 					</span>
-					<span class="about-link"><Info size={18} aria-hidden="true" />About this song</span>
+					<span class="about-link"><Info size={18} aria-hidden="true" />{m.phone_about_song()}</span>
 				</button>
 			{/if}
 
 			{#if onStage && singing && (myBreak || myCount || myOffer)}
-				<section class="yours" aria-label="Your song">
-					<span class="eyebrow">You're singing</span>
-					<strong>{singing.song.title}</strong>
+				<section class="yours" aria-label={m.phone_your_song()}>
+					<span class="eyebrow">{m.phone_you_are_singing()}</span>
+					<strong dir="auto">{singing.song.title}</strong>
 					{#if myCount}
-						<span class="gap">Get ready</span>
-						<div class="dots" aria-label="Singing starts in {myCount.count - myCount.lit + 1} beats">
+						<span class="gap">{m.phone_get_ready()}</span>
+						<div class="dots" aria-label={m.phone_count_in({ beats: myCount.count - myCount.lit + 1 })}>
 							{#each Array.from({ length: myCount.count }, (_, i) => i) as i (i)}<span class:lit={i < myCount.lit}></span>{/each}
 						</div>
 					{:else if myBreak}
-						<span class="gap">{myBreak.kind === 'intro' ? 'Intro' : 'Instrumental'}</span>
-						<span class="until"><strong>{Math.ceil(myBreak.remaining)} s</strong> until you sing</span>
+						<span class="gap">{myBreak.kind === 'intro' ? m.phone_intro() : m.phone_instrumental()}</span>
+						<span class="until"
+							><ParaglideMessage message={m.phone_until_you_sing} inputs={{ seconds: Math.ceil(myBreak.remaining) }}
+								>{#snippet strong({ children })}<strong>{@render children?.()}</strong>{/snippet}</ParaglideMessage
+							></span
+						>
 					{/if}
 					{#if myOffer}
 						<button class="btn primary" onclick={() => room?.send({ type: 'skip' })}>
 							<FastForward size={20} aria-hidden="true" />
-							{myOffer.kind === 'intro' ? 'Skip intro' : 'Skip break'}
+							{myOffer.kind === 'intro' ? m.phone_skip_intro() : m.phone_skip_break()}
 						</button>
-						<span class="hint">Jumps to just before your next line.</span>
+						<span class="hint">{m.phone_skip_hint()}</span>
 					{/if}
 				</section>
 			{/if}
 
 			{#if !room?.connected}
-				<p class="status" role="status">{room?.everConnected ? 'Reconnecting to the room…' : 'Connecting to the room…'}</p>
+				<p class="status" role="status">{room?.everConnected ? m.phone_reconnecting() : m.phone_connecting()}</p>
 			{/if}
 
 			{#if live && phonesOn}
-				<section class="micbox" aria-label="Scoring mic">
+				<section class="micbox" aria-label={m.phone_scoring_mic()}>
 					<MicIcon size={22} aria-hidden="true" />
 					<div class="text">
-						<strong>{hasMic ? 'This phone is your mic' : 'Sing into this phone'}</strong>
+						<strong>{hasMic ? m.phone_is_your_mic() : m.phone_sing_into()}</strong>
 						{#if micAllowed}
-							<span>Your pitch is scored on the TV. Only numbers are sent, never your voice.</span>
+							<span>{m.phone_mic_privacy()}</span>
 						{:else if live.join.remote}
-							<span>Open <a href={live.join.remote}>{live.join.remote.replace(/^https:\/\//, '')}</a> on this phone to use it as a mic.</span>
+							{@const remote = live.join.remote}
+							<span
+								><ParaglideMessage message={m.phone_mic_open_address} inputs={{ address: remote.replace(/^https:\/\//, '') }}
+									>{#snippet link({ children })}<a href={remote}>{@render children?.()}</a>{/snippet}</ParaglideMessage
+								></span
+							>
 						{:else}
-							<span>Phones can be mics once the host turns on "Let guests join from anywhere", which gives the secure address phones need.</span>
+							<span>{m.phone_mic_needs_remote()}</span>
 						{/if}
 					</div>
-					{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? 'Open' : 'Use'}</button>{/if}
+					{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? m.common_open() : m.common_use()}</button>{/if}
 				</section>
 			{/if}
 
@@ -273,17 +295,17 @@
 
 			{#if mine.length}
 				<section class="mine" aria-labelledby="mine-title">
-					<span id="mine-title" class="eyebrow">Your songs</span>
+					<span id="mine-title" class="eyebrow">{m.phone_your_songs()}</span>
 					{#each mine as { entry, index } (entry.id)}
 						<div class="row">
 							<SongArt song={entry.song} />
 							<div class="text">
-								<strong>{entry.song.title}</strong>
+								<strong dir="auto">{entry.song.title}</strong>
 								<span class:next={index === 0}>{waitText(index, entry.id)}</span>
 							</div>
 							<button
 								class="btn ghost icon"
-								aria-label="Remove {entry.song.title}"
+								aria-label={m.phone_remove_song({ title: entry.song.title })}
 								onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
 							>
 								<X size={18} aria-hidden="true" />
@@ -293,15 +315,15 @@
 				</section>
 			{/if}
 
-			<div class="tabs" role="group" aria-label="Find a song">
+			<div class="tabs" role="group" aria-label={m.phone_find_song()}>
 				<button class:selected={tab === 'search'} aria-pressed={tab === 'search'} onclick={() => (tab = 'search')}>
-					<Search size={18} aria-hidden="true" />Search
+					<Search size={18} aria-hidden="true" />{m.phone_tab_search()}
 				</button>
 				<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>
-					<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />Favorites
+					<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />{m.phone_tab_favorites()}
 				</button>
 				<button class:selected={tab === 'sung'} aria-pressed={tab === 'sung'} onclick={() => (tab = 'sung')}>
-					<History size={18} aria-hidden="true" />Sung before
+					<History size={18} aria-hidden="true" />{m.phone_tab_sung()}
 				</button>
 			</div>
 
@@ -310,22 +332,22 @@
 			{:else}
 			<label class="search">
 				<Search size={20} color="var(--muted)" aria-hidden="true" />
-				<span class="visually-hidden">Search songs</span>
-				<input type="search" bind:value={query} placeholder="Search songs or artists" />
+				<span class="visually-hidden">{m.phone_search_label()}</span>
+				<input type="search" bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
 			</label>
 
-			<div class="chips" role="group" aria-label="Browse">
-				<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{query.trim() ? 'Results' : 'Popular now'}</button>
-				<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>Duets</button>
+			<div class="chips" role="group" aria-label={m.phone_browse()}>
+				<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{query.trim() ? m.phone_results() : m.phone_popular()}</button>
+				<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>{m.phone_duets()}</button>
 			</div>
 
 			{#if browse === 'duets'}
-				<p class="empty">Duet picks are coming. To sing one now, queue the song and the host can add your partner.</p>
+				<p class="empty">{m.phone_duets_coming()}</p>
 			{:else if searchError}
 				<div class="problem" role="status">
 					<strong><TriangleAlert size={18} color="#f5c06b" aria-hidden="true" />{searchDown?.title}</strong>
 					<span>{searchDown?.fix}</span>
-					<button class="btn" onclick={() => searchTry++}>Try again</button>
+					<button class="btn" onclick={() => searchTry++}>{m.common_try_again()}</button>
 				</div>
 			{:else}
 				<ul class="songs">
@@ -333,34 +355,34 @@
 						<li>
 							<SongArt {song} />
 							<div class="text">
-								<strong>{song.title}</strong>
-								<span>{song.artist}</span>
+								<strong dir="auto">{song.title}</strong>
+								<span dir="auto">{song.artist}</span>
 							</div>
 							<button
 								class="heart"
 								class:on={hearted(song)}
 								aria-pressed={hearted(song)}
-								aria-label={hearted(song) ? `Remove ${song.title} from your favorites` : `Add ${song.title} to favorites`}
+								aria-label={hearted(song) ? m.phone_favorite_remove_label({ title: song.title }) : m.phone_favorite_add_label({ title: song.title })}
 								onclick={() => heart(song, !hearted(song))}
 							>
 								<Heart size={22} fill={hearted(song) ? 'currentColor' : 'none'} aria-hidden="true" />
 							</button>
-							<button class="btn primary" onclick={() => sing(song)} aria-label="Sing {song.title}">Sing</button>
+							<button class="btn primary" onclick={() => sing(song)} aria-label={m.phone_sing_label({ title: song.title })}>{m.phone_sing()}</button>
 						</li>
 					{:else}
-						<li class="empty">{searching ? 'Searching…' : `No songs match "${query}".`}</li>
+						<li class="empty">{searching ? m.phone_searching() : m.phone_no_match({ query })}</li>
 					{/each}
 				</ul>
 			{/if}
 			{/if}
 		</main>
 
-		<nav class="cheer" aria-label="Cheer for the singer">
-			<span>{singing ? `Cheer for ${singing.singer}` : 'Cheers show on the TV during a song'}</span>
+		<nav class="cheer" aria-label={m.phone_cheer_label()}>
+			<span>{singing ? m.phone_cheer_for({ singer: singing.singer }) : m.phone_cheers_idle()}</span>
 			<div>
 				{#each REACTIONS as reaction (reaction)}
 					<button
-						aria-label={CHEERS[reaction].label}
+						aria-label={CHEERS[reaction].label()}
 						style:color={CHEERS[reaction].color}
 						disabled={!singing}
 						onclick={() => room?.send({ type: 'react', reaction, from: name })}

@@ -161,7 +161,7 @@
 			</div>
 
 			{#if browse === 'duets'}
-				<p class="empty">Duet picks are coming. For now, search for a duet and sing it together.</p>
+				<p class="empty">Duet picks are coming. To sing one now, queue the song and the host can add your partner.</p>
 			{:else if searchError}
 				<p class="empty" role="status">{searchError}</p>
 			{:else}

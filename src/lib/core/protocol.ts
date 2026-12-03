@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -18,6 +18,9 @@ export type ClientMessage =
 	| { type: 'restart' }
 	| { type: 'display'; display: Partial<DisplaySettings> }
 	| { type: 'mix'; mix: Partial<MixSettings> }
+	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	| { type: 'assignMic'; micId: string; singer: string | null }
+	| { type: 'setMicDelay'; micId: string; delay: number | null }
 	| { type: 'react'; reaction: Reaction; from: string };
 
 export type ServerMessage =
@@ -30,7 +33,22 @@ export type ServerMessage =
 /** Which messages each role may send. Guests can queue, remove their own songs and cheer. */
 export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 	stage: ['next', 'stop'],
-	admin: ['enqueue', 'remove', 'move', 'next', 'stop', 'pause', 'resume', 'restart', 'display', 'mix', 'react'],
+	admin: [
+		'enqueue',
+		'remove',
+		'move',
+		'next',
+		'stop',
+		'pause',
+		'resume',
+		'restart',
+		'display',
+		'mix',
+		'setSingers',
+		'assignMic',
+		'setMicDelay',
+		'react'
+	],
 	guest: ['enqueue', 'remove', 'react']
 };
 
@@ -134,6 +152,30 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const mix = parseMix(message.mix);
 			return mix ? { type: 'mix', mix } : null;
 		}
+		case 'setSingers': {
+			const partners = message.partners ?? [];
+			return isText(message.entryId, 64) &&
+				isText(message.singer, MAX_NAME_LENGTH * 2) &&
+				Array.isArray(partners) &&
+				partners.length <= MAX_PARTNERS &&
+				partners.every((name) => isText(name, MAX_NAME_LENGTH * 2))
+				? {
+						type: 'setSingers',
+						entryId: message.entryId as string,
+						singer: message.singer as string,
+						partners: partners as string[]
+					}
+				: null;
+		}
+		case 'assignMic':
+			return isText(message.micId, 32) && (message.singer === null || isText(message.singer, MAX_NAME_LENGTH * 2))
+				? { type: 'assignMic', micId: message.micId as string, singer: message.singer as string | null }
+				: null;
+		case 'setMicDelay':
+			return isText(message.micId, 32) &&
+				(message.delay === null || (typeof message.delay === 'number' && message.delay >= 0 && message.delay <= 2))
+				? { type: 'setMicDelay', micId: message.micId as string, delay: message.delay as number | null }
+				: null;
 		case 'react':
 			return REACTIONS.includes(message.reaction as Reaction) && isText(message.from, MAX_NAME_LENGTH * 2)
 				? { type: 'react', reaction: message.reaction as Reaction, from: message.from as string }

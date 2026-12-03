@@ -13,7 +13,31 @@ export interface QueueEntry {
 	addedAt: number;
 	/** The phone that queued it, so only that phone (or the host) can remove it. */
 	deviceId?: string;
+	/** Others singing with the main singer, for duets and groups. Rotation counts only `singer`. */
+	partners?: string[];
 }
+
+export const MAX_PARTNERS = 3;
+
+/** A microphone and who is singing on it, so scoring knows whose voice it hears. */
+export interface Mic {
+	id: string;
+	label: string;
+	/** A wired or wireless mic on the host computer, or a guest's phone. */
+	kind: 'wired' | 'phone';
+	singer: string | null;
+	/** The audio input it comes from; for a phone mic, the phone's device id in the room. */
+	deviceId?: string;
+	/** The input channel on that device, so one two-input interface can be mic 1 and mic 2. */
+	channel?: number;
+	/** Measured delay from the stage's sound to this mic, in seconds; null until checked. */
+	delay: number | null;
+}
+
+export const DEFAULT_MICS: readonly Mic[] = [
+	{ id: 'mic1', label: 'Mic 1', kind: 'wired', singer: null, channel: 0, delay: null },
+	{ id: 'mic2', label: 'Mic 2', kind: 'wired', singer: null, channel: 1, delay: null }
+];
 
 /** Where the current song is: started at a time, possibly paused. Times are milliseconds. */
 export interface Playback {
@@ -50,6 +74,7 @@ export interface RoomState {
 	mix: MixSettings;
 	/** Addresses phones can open to join, set by the room server, not by messages. */
 	join: JoinAddresses;
+	mics: Mic[];
 }
 
 export interface JoinAddresses {
@@ -82,7 +107,8 @@ export function emptyRoom(code: string): RoomState {
 		history: [],
 		display: { ...DEFAULT_DISPLAY },
 		mix: { ...DEFAULT_MIX },
-		join: { local: null, remote: null }
+		join: { local: null, remote: null },
+		mics: DEFAULT_MICS.map((mic) => ({ ...mic }))
 	};
 }
 
@@ -94,7 +120,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		...saved,
 		display: { ...fresh.display, ...saved.display },
 		mix: { ...fresh.mix, ...saved.mix },
-		join: { ...fresh.join, ...saved.join }
+		join: { ...fresh.join, ...saved.join },
+		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics
 	};
 }
 
@@ -163,7 +190,36 @@ export function advance(state: RoomState, now = 0): RoomState {
 	const history = sungTonight(state).slice(0, MAX_HISTORY);
 	const [next, ...queue] = state.queue;
 	if (!next) return { ...state, nowPlaying: null, playback: null, history };
-	return { ...state, nowPlaying: next, playback: { startedAt: now, pausedAt: null }, queue, history };
+	return {
+		...state,
+		nowPlaying: next,
+		playback: { startedAt: now, pausedAt: null },
+		queue,
+		history,
+		mics: micsFor(state.mics, next)
+	};
+}
+
+/** Everyone singing an entry: the main singer first, then partners. */
+export function singersOf(entry: QueueEntry): string[] {
+	return [entry.singer, ...(entry.partners ?? [])];
+}
+
+/** "Maya", "Priya and Sam", "Ana, Ben and Cy". */
+export function singerNames(entry: QueueEntry): string {
+	const names = singersOf(entry);
+	return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * When a song starts, the wired mics go to its singers in order (mic 1 to the main singer,
+ * mic 2 to the first partner); a wired mic with no singer left is cleared. Phone mics stay
+ * with whoever owns them. The host can change any of this afterwards.
+ */
+export function micsFor(mics: readonly Mic[], entry: QueueEntry): Mic[] {
+	const names = singersOf(entry);
+	let next = 0;
+	return mics.map((mic) => (mic.kind === 'wired' ? { ...mic, singer: names[next++] ?? null } : mic));
 }
 
 /** Seconds into the current song at `now`, or 0 when nothing is playing. */

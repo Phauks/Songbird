@@ -3,7 +3,7 @@
 	// canvas, scaled to fit whatever screen the window is on.
 	import { onDestroy, onMount } from 'svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
-	import { secondsUntil } from '#lib/core/queue.ts';
+	import { secondsUntil, singerNames } from '#lib/core/queue.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import Qr from '#lib/ui/Qr.svelte';
@@ -83,7 +83,7 @@
 								<span class="label">{live?.playback?.pausedAt != null ? 'PAUSED' : 'NOW SINGING'}</span>
 								<h1>{entry.song.title}</h1>
 								<span class="artist">{entry.song.artist}</span>
-								<span class="singer"><span class="dot"></span>{entry.singer}</span>
+								<span class="singer"><span class="dot"></span>{singerNames(entry)}</span>
 							</div>
 						</section>
 
@@ -106,7 +106,7 @@
 					{:else}
 						<section class="idle">
 							<span class="label">{live?.queue.length ? 'GET READY' : 'NOBODY IN THE QUEUE YET'}</span>
-							<h1>{live?.queue.length ? `${live.queue[0].singer}, you're up next` : 'Scan the code to pick a song'}</h1>
+							<h1>{live?.queue.length ? `${singerNames(live.queue[0])}, you're up next` : 'Scan the code to pick a song'}</h1>
 							{#if live?.queue.length}<span class="artist">{live.queue[0].song.title} · {live.queue[0].song.artist}</span>{/if}
 						</section>
 					{/if}
@@ -120,7 +120,7 @@
 								<SongArt song={item.song} size={52} radius={12} />
 								<div>
 									<strong>{item.song.title}</strong>
-									<span>{item.singer} · {index === 0 && entry ? 'in ' : ''}{live ? formatWait(secondsUntil(live, item.id, room?.now) ?? 0) : ''}</span>
+									<span>{singerNames(item)} · {index === 0 && entry ? 'in ' : ''}{live ? formatWait(secondsUntil(live, item.id, room?.now) ?? 0) : ''}</span>
 								</div>
 							</div>
 						{:else}

@@ -80,3 +80,62 @@ describe('protocol', () => {
 		expect(isRoomCode('ABCI')).toBe(false);
 	});
 });
+
+describe('choosing who sings', () => {
+	const start = () => {
+		let room = emptyRoom('ABCD');
+		for (const singer of ['Maya', 'Jonah']) {
+			const result = applyMessage(room, { type: 'enqueue', song, singer }, 'admin', context());
+			if (result.kind !== 'state') throw new Error('expected state');
+			room = result.state;
+		}
+		return room;
+	};
+
+	it('lets the host change the singers of a queued song, keeping its place', () => {
+		const room = start();
+		const id = room.queue[1].id;
+		const result = applyMessage(room, { type: 'setSingers', entryId: id, singer: 'Priya', partners: ['Sam', 'priya', ''] }, 'admin', context());
+		if (result.kind !== 'state') throw new Error('expected state');
+		expect(result.state.queue[1]).toMatchObject({ id, singer: 'Priya', partners: ['Sam'] });
+		expect(applyMessage(room, { type: 'setSingers', entryId: id, singer: 'X', partners: [] }, 'guest', context()).kind).toBe('error');
+	});
+
+	it('gives the mics to the singers when a song starts', () => {
+		let room = start();
+		const set = applyMessage(room, { type: 'setSingers', entryId: room.queue[0].id, singer: 'Maya', partners: ['Sam'] }, 'admin', context());
+		if (set.kind !== 'state') throw new Error('expected state');
+		const started = applyMessage(set.state, { type: 'next' }, 'admin', context());
+		if (started.kind !== 'state') throw new Error('expected state');
+		expect(started.state.mics.map((mic) => mic.singer)).toEqual(['Maya', 'Sam']);
+		room = started.state;
+		const solo = applyMessage(room, { type: 'next' }, 'admin', context());
+		if (solo.kind !== 'state') throw new Error('expected state');
+		expect(solo.state.mics.map((mic) => mic.singer)).toEqual(['Jonah', null]);
+	});
+
+	it('lets the host move a mic to someone else, or to nobody', () => {
+		const room = emptyRoom('ABCD');
+		const given = applyMessage(room, { type: 'assignMic', micId: 'mic2', singer: 'Lee' }, 'admin', context());
+		expect(given.kind === 'state' && given.state.mics[1].singer).toBe('Lee');
+		const cleared = applyMessage(room, { type: 'assignMic', micId: 'mic2', singer: null }, 'admin', context());
+		expect(cleared.kind === 'state' && cleared.state.mics[1].singer).toBeNull();
+		expect(applyMessage(room, { type: 'assignMic', micId: 'mic9', singer: 'Lee' }, 'admin', context()).kind).toBe('error');
+	});
+
+	it('stores the measured mic delay from the beep check', () => {
+		const room = emptyRoom('ABCD');
+		const checked = applyMessage(room, { type: 'setMicDelay', micId: 'mic1', delay: 0.085 }, 'admin', context());
+		expect(checked.kind === 'state' && checked.state.mics[0].delay).toBe(0.085);
+		expect(parseClientMessage(JSON.stringify({ type: 'setMicDelay', micId: 'mic1', delay: 5 }))).toBeNull();
+	});
+
+	it('changes the mics when the host changes who sings the current song', () => {
+		const room = start();
+		const started = applyMessage(room, { type: 'next' }, 'admin', context());
+		if (started.kind !== 'state') throw new Error('expected state');
+		const id = started.state.nowPlaying!.id;
+		const changed = applyMessage(started.state, { type: 'setSingers', entryId: id, singer: 'Lee', partners: ['Maya'] }, 'admin', context());
+		expect(changed.kind === 'state' && changed.state.mics.map((mic) => mic.singer)).toEqual(['Lee', 'Maya']);
+	});
+});

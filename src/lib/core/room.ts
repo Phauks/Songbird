@@ -5,11 +5,13 @@ import {
 	fairInsert,
 	MAX_HISTORY,
 	MAX_QUEUE,
+	micsFor,
 	moveEntry,
 	normalizeName,
 	removeEntry,
 	sameSinger,
 	sungTonight,
+	type QueueEntry,
 	type RoomState
 } from './queue.ts';
 
@@ -82,6 +84,34 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			return { kind: 'state', state: { ...state, display: { ...state.display, ...message.display } } };
 		case 'mix':
 			return { kind: 'state', state: { ...state, mix: { ...state.mix, ...message.mix } } };
+		case 'setSingers': {
+			const singer = normalizeName(message.singer);
+			if (!singer) return { kind: 'error', message: 'Every song needs a singer.' };
+			const partners = message.partners
+				.map(normalizeName)
+				.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
+			const change = (entry: QueueEntry): QueueEntry => ({ ...entry, singer, partners });
+			if (state.nowPlaying?.id === message.entryId) {
+				const nowPlaying = change(state.nowPlaying);
+				return { kind: 'state', state: { ...state, nowPlaying, mics: micsFor(state.mics, nowPlaying) } };
+			}
+			if (!state.queue.some((entry) => entry.id === message.entryId))
+				return { kind: 'error', message: 'That song is no longer in the queue.' };
+			// The song keeps its place: changing who sings it is the host's call, like a move.
+			const queue = state.queue.map((entry) => (entry.id === message.entryId ? change(entry) : entry));
+			return { kind: 'state', state: { ...state, queue } };
+		}
+		case 'assignMic': {
+			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', message: 'No such microphone.' };
+			const singer = message.singer === null ? null : normalizeName(message.singer) || null;
+			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, singer } : mic));
+			return { kind: 'state', state: { ...state, mics } };
+		}
+		case 'setMicDelay': {
+			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', message: 'No such microphone.' };
+			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, delay: message.delay } : mic));
+			return { kind: 'state', state: { ...state, mics } };
+		}
 		case 'react':
 			return { kind: 'broadcast-only' };
 	}

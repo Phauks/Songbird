@@ -2,10 +2,11 @@
 	// Host view, built from the approved Admin mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
-	import { secondsUntil } from '#lib/core/queue.ts';
+	import { secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { ICON } from '#lib/ui/icons.ts';
 	import Qr from '#lib/ui/Qr.svelte';
+	import SingerEditor from '#lib/ui/SingerEditor.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 
 	let room = $state<RoomConnection | null>(null);
@@ -37,10 +38,28 @@
 	const MIX: { key: keyof MixSettings; label: string; min: number; max: number }[] = [
 		{ key: 'music', label: 'Music', min: 0, max: 100 },
 		{ key: 'guide', label: 'Guide vocal', min: 0, max: 100 },
-		{ key: 'mic1', label: 'Mic 1', min: 0, max: 100 },
-		{ key: 'mic2', label: 'Mic 2', min: 0, max: 100 },
+		{ key: 'mic1', label: 'Mic 1 volume', min: 0, max: 100 },
+		{ key: 'mic2', label: 'Mic 2 volume', min: 0, max: 100 },
 		{ key: 'key', label: 'Key', min: -6, max: 6 }
 	];
+
+	/** The entry whose singers are being changed, if any. */
+	let editing = $state<string | null>(null);
+
+	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
+		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
+		editing = null;
+	}
+
+	/** Everyone who has sung or queued tonight, for the mic menus. */
+	const knownSingers = $derived.by(() => {
+		if (!live) return [];
+		const entries = [...(live.nowPlaying ? [live.nowPlaying] : []), ...live.queue, ...live.history];
+		const names = new Map<string, string>();
+		for (const entry of entries) for (const name of singersOf(entry)) names.set(name.toLowerCase(), name);
+		for (const mic of live.mics) if (mic.singer) names.set(mic.singer.toLowerCase(), mic.singer);
+		return [...names.values()];
+	});
 
 	function mixLabel(name: keyof MixSettings, value: number): string {
 		if (name === 'key') return value > 0 ? `+${value}` : String(value);
@@ -127,7 +146,10 @@
 									{paused ? 'Paused' : 'Now singing'} · {formatDuration(room?.elapsed ?? 0)} of {formatDuration(entry.song.duration)}
 								</span>
 								<strong>{entry.song.title}</strong>
-								<span class="sub">{entry.song.artist} · {entry.singer}</span>
+								<span class="sub">
+									{entry.song.artist} · {singerNames(entry)}
+									<button class="change" onclick={() => (editing = editing === entry.id ? null : entry.id)} aria-expanded={editing === entry.id}>Change singers</button>
+								</span>
 							</div>
 							<div class="controls">
 								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? 'Resume' : 'Pause'}</button>
@@ -136,6 +158,9 @@
 									{live.queue.length ? 'Next singer' : 'End song'}
 								</button>
 							</div>
+							{#if editing === entry.id}
+								<SingerEditor {entry} onsave={(singer, partners) => saveSingers(entry, singer, partners)} oncancel={() => (editing = null)} />
+							{/if}
 						{:else}
 							<div class="np">
 								<span class="eyebrow">Nobody singing</span>
@@ -164,8 +189,14 @@
 										<SongArt song={entry.song} size={40} radius={8} />
 										<div class="qtext">
 											<strong>{entry.song.title}</strong>
-											<span>{entry.song.artist} · {entry.singer}{entry.round > 0 ? `, song ${entry.round + 1}` : ''}</span>
+											<span>{entry.song.artist} · {singerNames(entry)}{entry.round > 0 ? `, song ${entry.round + 1}` : ''}</span>
 										</div>
+										<button
+											class="btn ghost"
+											aria-label="Change who sings {entry.song.title}"
+											aria-expanded={editing === entry.id}
+											onclick={() => (editing = editing === entry.id ? null : entry.id)}
+										>Singers</button>
 										<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
 										<button
 											class="btn ghost icon"
@@ -186,6 +217,9 @@
 												><path d={ICON.close}></path></svg
 											>
 										</button>
+										{#if editing === entry.id}
+											<SingerEditor {entry} onsave={(singer, partners) => saveSingers(entry, singer, partners)} oncancel={() => (editing = null)} />
+										{/if}
 									</li>
 								{:else}
 									<li class="empty">No songs yet. Show the join code so guests can add some.</li>
@@ -211,6 +245,25 @@
 										oninput={(event) => setMix(item.key, Number(event.currentTarget.value))}
 									/>
 									<span class="val">{mixLabel(item.key, live.mix[item.key])}</span>
+								</label>
+							{/each}
+						{/if}
+					</section>
+
+					<section class="card mics" aria-labelledby="mics-title">
+						<h2 id="mics-title">Microphones</h2>
+						<p class="note">Each song gives mic 1 to its singer and mic 2 to a duet partner. Change them here any time.</p>
+						{#if live}
+							{#each live.mics as mic (mic.id)}
+								<label class="microw">
+									<span>{mic.label}{mic.kind === 'phone' ? ' (phone)' : ''}</span>
+									<select
+										value={mic.singer ?? ''}
+										onchange={(event) => room?.send({ type: 'assignMic', micId: mic.id, singer: event.currentTarget.value || null })}
+									>
+										<option value="">Nobody</option>
+										{#each knownSingers as name (name)}<option value={name}>{name}</option>{/each}
+									</select>
 								</label>
 							{/each}
 						{/if}
@@ -408,6 +461,7 @@
 	}
 	ol li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.75rem;
 		padding: 0.6rem;
@@ -442,7 +496,23 @@
 	.remove {
 		color: var(--danger);
 	}
+	.change {
+		margin-left: 0.4rem;
+		min-height: var(--tap);
+		padding: 0 0.4rem;
+		background: none;
+		border: none;
+		color: var(--pink);
+		text-decoration: underline;
+	}
+	.microw {
+		display: grid;
+		grid-template-columns: 7rem minmax(0, 1fr);
+		align-items: center;
+		gap: 0.75rem;
+	}
 	.mix,
+	.mics,
 	.display,
 	.guests {
 		display: flex;

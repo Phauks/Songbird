@@ -412,5 +412,26 @@
   "parts_save_failed": "Couldn’t save the parts. Try again in a moment.",
   "parts_view_label": "Duets and groups show who sings with",
   "parts_view_tags": "Name tags on each line",
-  "parts_view_sides": "Two sides, for two singers"
+  "parts_view_sides": "Two sides, for two singers",
+  "phone_parts_pick": "Which part will you sing?",
+  "phone_parts_lines": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} line",
+        "countPlural=*": "{count} lines"
+      }
+    }
+  ],
+  "phone_parts_free": "Free",
+  "phone_parts_you": "You",
+  "phone_parts_first_lines": "Your first lines",
+  "phone_parts_host_can_change": "The host can change parts at any time.",
+  "phone_parts_your_line_in": "Your line in {seconds}"
 }

@@ -2,6 +2,7 @@
 	// What the TV shows around a crash (approved mockup, 2026-12-03). No error words on the TV:
 	// "Back in a moment" while the room restarts, then the song waits at its start until the host
 	// presses play (src/lib/core/recovery.ts resumeAfterCrash).
+	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import { singerNames } from '#lib/core/queue.ts';
 	import { RotateCw } from '#lib/ui/icons.ts';
@@ -21,15 +22,15 @@
 {#if everConnected && !connected}
 	<div class="notice" role="status">
 		<RotateCw size={56} color="#ff7ab3" aria-hidden="true" />
-		<strong>Back in a moment</strong>
-		<span>The queue is safe</span>
+		<strong>{m.notice_back_soon()}</strong>
+		<span>{m.notice_queue_safe()}</span>
 	</div>
 {:else if waitingAtStart && live?.nowPlaying}
 	<div class="notice next" role="status">
-		<span class="eyebrow">NEXT UP</span>
-		<strong>{live.nowPlaying.song.title}</strong>
+		<span class="eyebrow">{m.notice_next_up()}</span>
+		<strong dir="auto">{live.nowPlaying.song.title}</strong>
 		<span>{singerNames(live.nowPlaying)}</span>
-		<span class="pill">Starts when the host presses play</span>
+		<span class="pill">{m.notice_starts_on_play()}</span>
 	</div>
 {/if}
 

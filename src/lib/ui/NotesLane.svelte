@@ -2,6 +2,7 @@
 	// The notes lane on the stage, in every style from the approved mockups (2026-12-03): A bars,
 	// B one line at a time, C words on the melody, D the singer's real line plus breaks, E a small
 	// meter beside the lyrics. Positions come from src/lib/core/lane.ts; this only draws them.
+	import { m } from '#lib/paraglide/messages.js';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
 	import {
 		barsLayout,
@@ -110,7 +111,7 @@
 	const nextPhrase = $derived(current >= 0 ? (list[current + 1] ?? null) : null);
 	const preview = $derived(nextPhrase ? phraseLayout(melody, nextPhrase, t, range) : null);
 	const words = $derived(phrase && current >= 0 ? list[current].words : []);
-	const wordYs = $derived(words.length ? wordPitches(words, melody, keyShift).map((m) => (m === null ? null : pitchY(m, range))) : []);
+	const wordYs = $derived(words.length ? wordPitches(words, melody, keyShift).map((midi) => (midi === null ? null : pitchY(midi, range))) : []);
 	const gold = $derived(goldAhead(melody.notes, t));
 	const pause = $derived(style === 'ribbon' ? nextBreak(melody.notes, t) : null);
 	const target = $derived.by(() => {
@@ -126,19 +127,19 @@
 </script>
 
 {#if style === 'meter'}
-	<section class="meter" aria-label="Pitch meter">
-		<span>Higher</span>
+	<section class="meter" aria-label={m.lane_pitch_meter()}>
+		<span>{m.lane_higher()}</span>
 		<div class="tube">
 			<div class="zone" style:height="{(tolerance / 300) * 50}%"></div>
 			{#if meter}
 				<div class="ball" style:top="{50 - meter.position * 50}%" style:background={leadColor} style:box-shadow="0 0 18px {leadColor}"></div>
 			{/if}
 		</div>
-		<span>Lower</span>
-		<strong class:good={meter?.inTune}>{meter?.word ?? (target === null ? 'Wait for it' : 'Sing along')}</strong>
+		<span>{m.lane_lower()}</span>
+		<strong class:good={meter?.inTune}>{meter?.word ?? (target === null ? m.lane_wait() : m.lane_sing_along())}</strong>
 	</section>
 {:else}
-	<section class="lane" aria-label="Notes lane">
+	<section class="lane" aria-label={m.lane_label()}>
 		{#if style === 'bars'}
 			{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}
 			{#each bars as n (n.index)}
@@ -159,10 +160,10 @@
 				{@const y = dotY(s)}
 				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
 			{/each}
-			<span class="tag high">Higher</span>
-			<span class="tag low">Lower</span>
-			{#if gold}<span class="chip">Gold note ahead · hold it</span>{/if}
-			{#if octaveFree}<span class="tag hint" style:left="calc({head * 100}% + 20px)">Singing an octave lower counts too</span>{/if}
+			<span class="tag high">{m.lane_higher()}</span>
+			<span class="tag low">{m.lane_lower()}</span>
+			{#if gold}<span class="chip">{m.lane_gold_ahead()}</span>{/if}
+			{#if octaveFree}<span class="tag hint" style:left="calc({head * 100}% + 20px)">{m.lane_octave_ok()}</span>{/if}
 		{:else if style === 'phrase' || style === 'words'}
 			{#if phrase}
 				{#each phrase.notes as n (n.index)}
@@ -180,15 +181,19 @@
 						style:top={style === 'words' ? `calc(${y * 100}% - 50px)` : `calc(${y * 100}% + 16px)`}>{word.text}</span
 					>
 				{/each}
-				{#if style === 'words' && !words.length}<span class="tag hint" style:left="16px">Words sit on their notes once this song's lyrics are synced</span>{/if}
+				{#if style === 'words' && !words.length}<span class="tag hint" style:left="16px">{m.lane_words_unsynced()}</span>{/if}
 				<div class="playhead" style:left="{phrase.playhead * 100}%"></div>
 				{#each singers as s}
 					{@const y = dotY(s)}
 					{#if y !== null}<div class="dot" style:left="{phrase.playhead * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
 				{/each}
-				<span class="chip plain">Line {current + 1} of {list.length}{phrase.startsIn > 0 ? ` · starts in ${Math.ceil(phrase.startsIn)} s` : ''}</span>
+				<span class="chip plain"
+					>{phrase.startsIn > 0
+						? m.lane_line_of_starts({ line: current + 1, total: list.length, seconds: Math.ceil(phrase.startsIn) })
+						: m.lane_line_of({ line: current + 1, total: list.length })}</span
+				>
 			{:else}
-				<span class="empty">That was the last line</span>
+				<span class="empty">{m.lane_last_line()}</span>
 			{/if}
 		{:else if style === 'ribbon'}
 			<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
@@ -207,13 +212,15 @@
 				{@const y = dotY(s)}
 				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
 			{/each}
-			<span class="tag low right">White ribbon: how the original singer sang it. Coloured line: you.</span>
-			{#if pause}<span class="chip">{pause.startsIn > 0 ? `Break in ${Math.ceil(pause.startsIn)} s · ${Math.round(pause.length)} s long` : `Break · singing again in ${Math.ceil(pause.length)} s`}</span>{/if}
+			<span class="tag low right">{m.lane_ribbon_key()}</span>
+			{#if pause}<span class="chip">{pause.startsIn > 0
+					? m.lane_break_ahead({ seconds: Math.ceil(pause.startsIn), length: Math.round(pause.length) })
+					: m.lane_break_now({ seconds: Math.ceil(pause.length) })}</span>{/if}
 		{/if}
 	</section>
 	{#if (style === 'phrase' || style === 'words') && preview}
 		<div class="next">
-			<span>NEXT LINE</span>
+			<span>{m.lane_next_line()}</span>
 			<div class="mini">
 				{#each preview.notes as n (n.index)}<div style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>{/each}
 			</div>
@@ -359,6 +366,7 @@
 		gap: 8px;
 	}
 	.next span {
+		text-transform: uppercase;
 		font-size: 16px;
 		letter-spacing: 0.14em;
 		color: var(--faint);

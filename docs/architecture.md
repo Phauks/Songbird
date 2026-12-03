@@ -85,7 +85,7 @@ HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to
 Key and tempo change on the stage, live, with Signalsmith Stretch (MIT, https://github.com/Signalsmith-Audio/signalsmith-stretch), behind the stage's stem transport. The rules are in `src/lib/core/key-tempo.ts`; the research and listening tests are in the report "Key and tempo change for Songbird" (https://claude.ai/artifact/TNQfcbpWuY5gLC7eZSamHv).
 
 - Vocals, bass and other are shifted; the drum stem is never pitch-shifted, only stretched when the tempo changes (our own test: drum transients kept at 35.0 of 39.3, against 17.7 when the whole mix is shifted).
-- Nothing on disk is rescaled. `RoomState.playback.rate` runs the song clock at that many song seconds per real second, and `songSecondsAt` is the one place that turns server time into song time. A tempo change moves `startedAt` so the song carries on from the same point (`changeRate`).
+- Nothing on disk is rescaled. `RoomState.playback.rate` runs the song clock at that many song seconds per real second, and `playedSecondsAt` is the one place that turns server time into played seconds (the trim plan then maps those to original song time). A tempo change moves `startedAt` so the song carries on from the same point (`changeRate`).
 - `RoomState.keyTempo` holds the host's settings, and every step can be switched off (Trevor, 2026-12-03): the whole feature (plain playback, no stretcher), key, tempo, leaving drums unshifted, the engine (`live`, `live-light`, `rendered`), formant compensation, the ranges and the mix-bus limiter.
 
 ## Stage looks and lyric reading

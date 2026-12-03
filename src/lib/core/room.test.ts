@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyRoom, upgradeRoom, type RoomState } from './queue.ts';
 import { newRoomCode, isRoomCode, parseClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
-import { songSecondsAt } from './key-tempo.ts';
+import { playedSecondsAt } from './key-tempo.ts';
 import { DEFAULT_SCORING_SETTINGS } from './live-score.ts';
 import { DEMO_SONGS } from './songs.ts';
 
@@ -286,8 +286,8 @@ describe('key and tempo', () => {
 	it('slows the song without jumping', () => {
 		const room = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 0.9 } }, 'admin', ctx(30_000)));
 		expect(room.mix.tempo).toBe(0.9);
-		expect(songSecondsAt(room.playback!, 30_000)).toBeCloseTo(30);
-		expect(songSecondsAt(room.playback!, 40_000)).toBeCloseTo(39);
+		expect(playedSecondsAt(room.playback!, 30_000)).toBeCloseTo(30);
+		expect(playedSecondsAt(room.playback!, 40_000)).toBeCloseTo(39);
 	});
 
 	it('keeps key and tempo inside what the host allows', () => {
@@ -301,8 +301,8 @@ describe('key and tempo', () => {
 		room = state(applyMessage(room, { type: 'keyTempo', keyTempo: { enabled: false } }, 'admin', ctx(20_000)));
 		expect(room.mix.key).toBe(0);
 		expect(room.mix.tempo).toBe(1);
-		expect(songSecondsAt(room.playback!, 20_000)).toBeCloseTo(19);
-		expect(songSecondsAt(room.playback!, 30_000)).toBeCloseTo(29);
+		expect(playedSecondsAt(room.playback!, 20_000)).toBeCloseTo(19);
+		expect(playedSecondsAt(room.playback!, 30_000)).toBeCloseTo(29);
 	});
 
 	it('keeps the tempo through a pause and starts the next song at it', () => {
@@ -310,7 +310,7 @@ describe('key and tempo', () => {
 		room = state(applyMessage(room, { type: 'pause' }, 'admin', ctx(10_000)));
 		room = state(applyMessage(room, { type: 'resume' }, 'admin', ctx(15_000)));
 		expect(room.playback!.rate).toBe(0.9);
-		expect(songSecondsAt(room.playback!, 15_000)).toBeCloseTo(9);
+		expect(playedSecondsAt(room.playback!, 15_000)).toBeCloseTo(9);
 		room = state(applyMessage(room, { type: 'restart' }, 'admin', ctx(20_000)));
 		expect(room.playback!.rate).toBe(0.9);
 	});

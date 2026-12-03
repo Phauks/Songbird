@@ -6,7 +6,7 @@ import {
 	DEFAULT_KEY_TEMPO,
 	parseKeyTempoSettings,
 	realSeconds,
-	songSecondsAt,
+	playedSecondsAt,
 	stemRoute,
 	transportKind,
 	withKeyTempo
@@ -68,24 +68,24 @@ describe('drums', () => {
 
 describe('the song clock', () => {
 	it('runs at the rate, and stands still while paused', () => {
-		expect(songSecondsAt({ startedAt: 1000, pausedAt: null }, 11_000)).toBe(10);
-		expect(songSecondsAt({ startedAt: 1000, pausedAt: null, rate: 0.8 }, 11_000)).toBeCloseTo(8);
-		expect(songSecondsAt({ startedAt: 1000, pausedAt: 6000, rate: 0.8 }, 11_000)).toBeCloseTo(4);
-		expect(songSecondsAt({ startedAt: 5000, pausedAt: null }, 3000)).toBe(-2);
+		expect(playedSecondsAt({ startedAt: 1000, pausedAt: null }, 11_000)).toBe(10);
+		expect(playedSecondsAt({ startedAt: 1000, pausedAt: null, rate: 0.8 }, 11_000)).toBeCloseTo(8);
+		expect(playedSecondsAt({ startedAt: 1000, pausedAt: 6000, rate: 0.8 }, 11_000)).toBeCloseTo(4);
+		expect(playedSecondsAt({ startedAt: 5000, pausedAt: null }, 3000)).toBe(-2);
 	});
 	it('carries on from the same point after a tempo change', () => {
 		const before = { startedAt: 0, pausedAt: null };
 		const after = changeRate(before, 0.8, 20_000);
-		expect(songSecondsAt(after, 20_000)).toBeCloseTo(20);
-		expect(songSecondsAt(after, 30_000)).toBeCloseTo(28);
+		expect(playedSecondsAt(after, 20_000)).toBeCloseTo(20);
+		expect(playedSecondsAt(after, 30_000)).toBeCloseTo(28);
 		const back = changeRate(after, 1, 30_000);
-		expect(songSecondsAt(back, 30_000)).toBeCloseTo(28);
+		expect(playedSecondsAt(back, 30_000)).toBeCloseTo(28);
 		expect(changeRate(after, 0.8, 99)).toBe(after);
 	});
 	it('keeps a paused song at the same point when the tempo changes', () => {
 		const paused = { startedAt: 0, pausedAt: 10_000 };
 		const slowed = changeRate(paused, 0.5, 50_000);
-		expect(songSecondsAt(slowed, 50_000)).toBeCloseTo(10);
+		expect(playedSecondsAt(slowed, 50_000)).toBeCloseTo(10);
 		expect(slowed.pausedAt).toBe(10_000);
 	});
 	it('turns song seconds into real seconds', () => {

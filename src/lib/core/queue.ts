@@ -1,6 +1,6 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
-import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, songSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
+import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 
@@ -342,7 +342,7 @@ export function carryMics(mics: readonly Mic[], before: readonly string[], after
 /** Seconds into the current song at `now`, or 0 when nothing is playing. */
 export function elapsedSeconds(state: RoomState, now: number): number {
 	if (!state.nowPlaying || !state.playback) return 0;
-	return Math.max(0, Math.min(state.nowPlaying.song.duration, songSecondsAt(state.playback, now)));
+	return Math.max(0, Math.min(state.nowPlaying.song.duration, playedSecondsAt(state.playback, now)));
 }
 
 /**

@@ -9,7 +9,7 @@
  * and disabled").
  *
  * Nothing on disk is rescaled for tempo. Lyrics, melody notes and scoring stay in song seconds;
- * playback runs the song clock at `rate` song seconds per real second (songSecondsAt).
+ * playback runs the song clock at `rate` song seconds per real second (playedSecondsAt).
  */
 
 /** How the stage changes key and tempo. */
@@ -142,11 +142,12 @@ export interface RatedPlayback {
 }
 
 /**
- * Seconds into the song at server time `now` (milliseconds), with the tempo applied: the song
- * clock runs `rate` song seconds per real second from `startedAt`, and stands still while paused.
- * Can be negative during a countdown.
+ * Seconds of the song played by server time `now` (milliseconds), with the tempo applied: it runs
+ * `rate` seconds per real second from `startedAt`, and stands still while paused. Can be negative
+ * during a countdown. With no trim plan this is the song time; with one, the trim rules map it to
+ * original song time (queue.ts songSecondsAt, "Trim long intros" thread).
  */
-export function songSecondsAt(playback: RatedPlayback, now: number): number {
+export function playedSecondsAt(playback: RatedPlayback, now: number): number {
 	const until = playback.pausedAt === null ? now : Math.min(now, playback.pausedAt);
 	return ((until - playback.startedAt) / 1000) * (playback.rate ?? 1);
 }

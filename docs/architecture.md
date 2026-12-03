@@ -84,6 +84,8 @@ Separation today (`processor/README.md` has the commands):
 3. It checks every stem is exactly the input's length at 44.1 kHz (only end-padding of up to 50 ms is fixed; more is refused), then stores the package under `<cache>/<recording sha256>/<model>/` with a `package.json`. A second request for the same file and model comes straight from the cache.
 4. `package.json` records `model_tag` (engine version, model and hash), which becomes `ModelSet.separation`, so an engine or model update shows up in `staleSongs`.
 
+Even volume (Trevor, 2026-12-03): after separation, `songbird-processor loudness --package DIR` measures the sum of the stems with the `ebur128` crate (ITU-R BS.1770 / EBU R128 integrated loudness, loudness range and true peak) and stores `loudness.json` beside them; `box/loudness.ts` runs it behind the `LoudnessMeter` port, and song prep (`box/prep.ts`) calls it before a song becomes playable (or measures the original file when vocal removal is off; a failure only means the song plays at its own level). The measurement rides along in the song's prep status. The rule in `src/lib/core/sound.ts` turns that into one gain for the whole song (default -18 LUFS, never pushing true peaks past -1 dBTP unless the host picks the limiter), applied by the stage's `StemPlayer.setSongLevel` after the stem faders, with `setLimiter` when needed. Every step can be switched off in the admin Sound card.
+
 HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU with no GPU it took 7 min 28 s for a 4 min 3 s song (`processor/README.md`, "Measured").
 
 ## Stage looks and lyric reading

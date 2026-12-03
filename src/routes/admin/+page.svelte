@@ -12,6 +12,7 @@
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import SoundPanel from '#lib/ui/SoundPanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
@@ -370,6 +371,8 @@
 							{/each}
 						{/if}
 					</section>
+
+					{#if live}<SoundPanel {room} {live} />{/if}
 
 					<section class="card mics" aria-labelledby="mics-title">
 						<h2 id="mics-title">Who sings into what</h2>

@@ -2,6 +2,7 @@ import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type 
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import { parseSoundSettings, type SoundSettings } from './sound.ts';
 import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import type { Song } from './songs.ts';
@@ -42,6 +43,7 @@ export type ClientMessage =
 	| DelayHeardMessage
 	| { type: 'factSettings'; facts: Partial<FactSettings> }
 	| { type: 'hideFact'; factId: string; hidden: boolean }
+	| { type: 'sound'; sound: Partial<SoundSettings> }
 	| { type: 'trim'; trim: Partial<TrimSettings> }
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }
@@ -87,6 +89,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'delayHeard',
 		'factSettings',
 		'hideFact',
+		'sound',
 		'trim',
 		'setLength',
 		'skip',
@@ -270,6 +273,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
 				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }
 				: null;
+		case 'sound': {
+			const sound = parseSoundSettings(message.sound);
+			return sound ? { type: 'sound', sound } : null;
+		}
 		case 'trim': {
 			const trim = parseTrimSettings(message.trim);
 			return trim ? { type: 'trim', trim } : null;

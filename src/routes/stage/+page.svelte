@@ -24,6 +24,7 @@
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 	import { prepLine, songEndSeconds } from '#lib/core/prep.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
+	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
@@ -118,6 +119,13 @@
 	});
 	$effect(() => {
 		if (live) player?.setMix(live.mix);
+	});
+	// Even volume: one gain for the whole song from its measured loudness (sound.ts), under the faders.
+	$effect(() => {
+		if (!live || !player) return;
+		const level = songLevel(prep?.loudness ?? null, live.sound);
+		player.setSongLevel(level.gain);
+		player.setLimiter(level.limiter);
 	});
 
 	/**

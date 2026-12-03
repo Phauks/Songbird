@@ -1,0 +1,73 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "common_save": "Save",
+  "common_cancel": "Cancel",
+
+  "mic_title_phone": "{label} (phone)",
+  "mic_title_input": "{label} (input {number})",
+  "mic_delay_unchecked": "Delay not checked yet",
+  "mic_delay": "Delay {ms} ms",
+  "mic_status_not_scored": "Not scored",
+  "mic_status_needs_delay": "Needs delay check",
+  "mic_status_ready": "Ready",
+  "mic_status_quiet": "Quiet",
+  "mic_status_hearing": "Hearing them",
+  "mic_own_phone": "Own phone",
+  "mic_none": "No mic",
+
+  "getready_title": "Get ready",
+  "getready_countdown": "Get ready · starts in {seconds}",
+  "getready_wrong_singer": "Wrong singer? Change it on the host screen or from your phone.",
+
+  "score_pitch": "Pitch",
+  "score_timing": "Timing",
+  "score_streak": "Streak",
+  "score_streak_notes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} note",
+        "countPlural=*": "{count} notes"
+      }
+    }
+  ],
+  "score_steady": "Steady notes",
+  "score_bonus": "Vibrato and gold notes",
+  "score_pitch_note": "{inTune} of {total} notes in tune",
+  "score_steady_note": "Long notes held without wobble",
+  "score_bonus_note": "{seconds} s of vibrato · {held} of {total} gold notes held",
+
+  "livescore_label": "Live score for {name}",
+  "livescore_so_far": "Score so far",
+
+  "scorecard_title": "Song score",
+  "scorecard_heading": "{singer} · {title}",
+  "scorecard_total": "Total",
+  "scorecard_best_tonight": "Best tonight",
+  "scorecard_personal_best": "{singer}'s best on this song: {score}",
+  "scorecard_other_singer": "{singer}: {score}",
+  "scorecard_parts": "Parts of the score",
+  "scorecard_lines_label": "Pitch through the song",
+  "scorecard_lines_title": "Through the song",
+  "scorecard_lines_note": "Share of each line sung in tune",
+  "scorecard_start": "Start",
+  "scorecard_end": "End",
+
+  "whosings_title_live": "Who's singing",
+  "whosings_title_queued": "Who sings {title}",
+  "whosings_note_live": "Change it any time, even mid-song. Scores go to whoever is on the mic.",
+  "whosings_note_queued": "Mics are handed out when the song starts.",
+  "whosings_role_1": "Lead singer",
+  "whosings_role_2": "Second singer",
+  "whosings_role_3": "Third singer",
+  "whosings_role_4": "Fourth singer",
+  "whosings_role_other": "Singer",
+  "whosings_name_placeholder": "Their name",
+  "whosings_someone_new": "Someone new…",
+  "whosings_take_off": "Take off this song",
+  "whosings_mic": "Mic",
+  "whosings_no_mic": "No mic, not scored",
+  "whosings_add": "Add a singer",
+  "whosings_swap": "Swap mics"
+}

@@ -1,6 +1,8 @@
 <script lang="ts">
 	// The score after a song (approved Results board, 2026-12-03).
 	import { bestTonight, earlierBest, timingWords, type SongScore } from '#lib/core/live-score.ts';
+	import { formatDecimal, formatPercent } from '#lib/client/language.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { score, scores, nextUp }: { score: SongScore; scores: SongScore[]; nextUp: string | null } = $props();
 
@@ -10,17 +12,17 @@
 	const before = $derived(earlierBest(scores, score, top.singer, score.title));
 	const whole = $derived(Math.floor(top.total));
 	const decimals = $derived(String(Math.round((top.total - whole) * 1000)).padStart(3, '0'));
-	const pct = (x: number) => `${Math.round(x * 100)}%`;
+	const pct = formatPercent;
 	const parts = $derived([
-		{ name: 'Pitch', value: pct(top.pitch), bar: top.pitch, color: '#49b6ff', note: `${top.notesInTune} of ${top.noteCount} notes in tune` },
-		{ name: 'Timing', value: pct(top.timing), bar: top.timing, color: '#7c5cff', note: timingWords(top.onset) },
-		{ name: 'Steady notes', value: pct(top.steadiness), bar: top.steadiness, color: '#3ad1c6', note: 'Long notes held without wobble' },
+		{ name: m.score_pitch(), value: pct(top.pitch), bar: top.pitch, color: '#49b6ff', note: m.score_pitch_note({ inTune: top.notesInTune, total: top.noteCount }) },
+		{ name: m.score_timing(), value: pct(top.timing), bar: top.timing, color: '#7c5cff', note: timingWords(top.onset) },
+		{ name: m.score_steady(), value: pct(top.steadiness), bar: top.steadiness, color: '#3ad1c6', note: m.score_steady_note() },
 		{
-			name: 'Vibrato and gold notes',
-			value: `+${top.bonus.toFixed(1)}`,
+			name: m.score_bonus(),
+			value: `+${formatDecimal(top.bonus, 1)}`,
 			bar: Math.min(1, top.bonus / 3),
 			color: '#ffd166',
-			note: `${top.vibratoSeconds} s of vibrato · ${top.longNotesHeld} of ${top.longNotes} gold notes held`
+			note: m.score_bonus_note({ seconds: top.vibratoSeconds, held: top.longNotesHeld, total: top.longNotes })
 		}
 	]);
 </script>
@@ -28,22 +30,22 @@
 <div class="card">
 	<header>
 		<div>
-			<span class="label">SONG SCORE</span>
-			<h1>{top.singer} · {score.title}</h1>
+			<span class="label">{m.scorecard_title()}</span>
+			<h1 dir="auto">{m.scorecard_heading({ singer: top.singer, title: score.title })}</h1>
 		</div>
-		{#if nextUp}<span class="next">{nextUp}</span>{/if}
+		{#if nextUp}<span class="next" dir="auto">{nextUp}</span>{/if}
 	</header>
 
 	<div class="grid">
-		<section class="total" aria-label="Total">
+		<section class="total" aria-label={m.scorecard_total()}>
 			<span class="big">{whole}<small>.{decimals}</small></span>
-			{#if top.total >= best && scores.length > 1}<span class="badge">Best tonight</span>{/if}
-			{#if before !== null}<span class="muted">{top.singer}'s best on this song: {before.toFixed(3)}</span>{/if}
-			{#each others as other (other.singer)}<span class="muted">{other.singer}: {other.total.toFixed(3)}</span>{/each}
+			{#if top.total >= best && scores.length > 1}<span class="badge">{m.scorecard_best_tonight()}</span>{/if}
+			{#if before !== null}<span class="muted" dir="auto">{m.scorecard_personal_best({ singer: top.singer, score: formatDecimal(before, 3) })}</span>{/if}
+			{#each others as other (other.singer)}<span class="muted" dir="auto">{m.scorecard_other_singer({ singer: other.singer, score: formatDecimal(other.total, 3) })}</span>{/each}
 		</section>
 
 		<div class="right">
-			<section class="parts" aria-label="Parts of the score">
+			<section class="parts" aria-label={m.scorecard_parts()}>
 				{#each parts as p (p.name)}
 					<div class="part">
 						<div class="head"><strong>{p.name}</strong><span>{p.value}</span></div>
@@ -53,14 +55,14 @@
 				{/each}
 			</section>
 
-			<section class="lines" aria-label="Pitch through the song">
-				<div class="head"><strong>Through the song</strong><span class="muted">Share of each line sung in tune</span></div>
+			<section class="lines" aria-label={m.scorecard_lines_label()}>
+				<div class="head"><strong>{m.scorecard_lines_title()}</strong><span class="muted">{m.scorecard_lines_note()}</span></div>
 				<div class="bars">
 					{#each top.lines as share, i (i)}
 						<div style:height="{Math.max(4, share * 100)}%" style:background={share >= 0.9 ? '#ffd166' : share >= 0.75 ? '#49b6ff' : '#5a4a80'}></div>
 					{/each}
 				</div>
-				<div class="ends muted"><span>Start</span><span>End</span></div>
+				<div class="ends muted"><span>{m.scorecard_start()}</span><span>{m.scorecard_end()}</span></div>
 			</section>
 		</div>
 	</div>
@@ -86,6 +88,7 @@
 		gap: 4px;
 	}
 	.label {
+		text-transform: uppercase;
 		font-size: 18px;
 		letter-spacing: 0.16em;
 		color: var(--pink);

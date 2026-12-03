@@ -258,6 +258,12 @@ describe('merging and showing facts', () => {
 		expect(merged[0].sourceName).toBe('MusicBrainz');
 	});
 
+	it('keeps different facts written in other scripts', () => {
+		const a = { ...fact('a', 'story'), text: '港の灯りは2009年に作られた。' };
+		const b = { ...fact('b', 'story'), text: '이 노래는 항구에서 녹음되었다.' };
+		expect(mergeFacts([[a], [b, { ...a, id: 'a2' }]]).map((item) => item.id)).toEqual(['a', 'b']);
+	});
+
 	it('shows stories first, hides what the host hid, and cycles on the clock', () => {
 		const facts = [fact('a', 'release'), fact('b', 'story'), fact('c', 'chart'), fact('d', 'story', 'artist')];
 		expect(visibleFacts(facts).map((item) => item.id)).toEqual(['b', 'c', 'a', 'd']);
@@ -315,6 +321,11 @@ describe('finding the article and item', () => {
 			'Neon Harbor (The Midnight Ferries song)'
 		);
 		expect(pickWikipediaTitle(answer(['Neon Harbor (film)']), { ...song, title: 'Neon Harbor' })).toBeNull();
+		// Titles in other scripts: invented examples, not real songs.
+		const jp = { ...song, title: '港の灯り', artist: '夜行フェリーズ' };
+		expect(pickWikipediaTitle(answer(['夜明けの歌', '港の灯り (song)']), jp)).toBe('港の灯り (song)');
+		expect(pickWikipediaTitle(answer(['夜明けの歌']), jp)).toBeNull();
+		expect(summaryIsAbout({ extract: '「港の灯り」は夜行フェリーズの楽曲。' }, jp)).toBe(true);
 		expect(baseTitle('Song (feat. X) [Live]')).toBe('Song');
 		expect(baseTitle('Song feat. X')).toBe('Song');
 	});

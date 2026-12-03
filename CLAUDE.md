@@ -7,6 +7,7 @@
 - Anything swappable goes behind a port in `src/lib/core/ports.ts`, never a direct call to a service (Trevor, 2026-12-03: "ports and seams so we can swap things in and out").
 - UI: mockups are approved before any new screen is built (Trevor, 2026-12-03). Stage, admin and phone were approved on 2026-12-03.
 - No em dash or pipe in text people see; use words or a middle dot.
+- Text people see goes in `messages/en.json` and is used as `m.name()`; name and search boxes use the `typing()` attachment. Read `docs/languages.md` before adding text or a text box (Trevor, 2026-12-03: "multilanguage ... and support for different kinds of keyboards").
 - Touch first: tap targets of at least 44px (`var(--tap)` once styles exist).
 - Claims in docs and research cite their source; reasoning of our own says so.
 - Bun is the package manager and runs the room server; `bun run box:compile` makes the sidecar the desktop app bundles.

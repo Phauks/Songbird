@@ -1,3 +1,5 @@
+import { foldForSearch, matchesAllWords } from './text.ts';
+
 /**
  * A song as Songbird sees it, whatever catalogue it came from. Until song sourcing is decided,
  * the catalogue is the placeholder list below; later providers (Spotify, a local library) fill
@@ -38,14 +40,8 @@ export function findSong(id: string): Song | undefined {
 	return DEMO_SONGS.find((song) => song.id === id);
 }
 
-/** Case- and accent-insensitive search on title and artist. */
+/** Case- and accent-insensitive search on title and artist, in any script (text.ts). */
 export function searchSongs(query: string, songs: readonly Song[] = DEMO_SONGS): Song[] {
-	const fold = (text: string) =>
-		text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-	const words = fold(query).split(/\s+/).filter(Boolean);
-	if (words.length === 0) return [...songs];
-	return songs.filter((song) => {
-		const haystack = fold(`${song.title} ${song.artist}`);
-		return words.every((word) => haystack.includes(word));
-	});
+	if (!foldForSearch(query)) return [...songs];
+	return songs.filter((song) => matchesAllWords(`${song.title} ${song.artist}`, query));
 }

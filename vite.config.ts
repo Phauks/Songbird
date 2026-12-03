@@ -1,9 +1,14 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
+import { PARAGLIDE } from './scripts/paraglide-options.ts';
 
 export default defineConfig({
 	plugins: [
+		// Screen text lives in messages/{locale}.json and compiles to typed m.name() functions
+		// in src/lib/paraglide (docs/languages.md).
+		paraglideVitePlugin(PARAGLIDE),
 		sveltekit({
 			compilerOptions: {
 				runes: ({ filename }) =>

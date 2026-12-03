@@ -250,11 +250,15 @@ fn line_spans(est: &[f64], words: &[Vec<String>], duration: f64, pad: f64) -> Ve
         .map(|i| {
             let natural = est[i] + 1.0 + chars(&words[i]) as f64 * 0.2;
             let end = est.get(i + 1).map_or(natural, |n| n.max(est[i] + 1.0));
-            let from = (est[i] - pad).clamp(0.0, duration);
+            let mut from = (est[i] - pad).clamp(0.0, duration);
             let to = (end + pad).clamp(from, duration);
+            // A line placed past the end still gets a window (the last few seconds), so no line
+            // is ever dropped.
+            if to - from < 1.0 {
+                from = (to - 1.0 - pad).max(0.0);
+            }
             (from, to, vec![i])
         })
-        .filter(|s| s.1 - s.0 > 0.2)
         .collect()
 }
 
@@ -393,6 +397,13 @@ mod tests {
         let est = spread_by_activity(&act, &[w(&["aaaa"]), w(&["bbbb"])]);
         assert!((est[0] - 10.0).abs() < 0.05);
         assert!((est[1] - 15.0).abs() < 0.05);
+    }
+
+    #[test]
+    fn line_past_the_end_keeps_a_window() {
+        let spans = line_spans(&[10.0, 99.5], &[w(&["a"]), w(&["b"])], 100.0, 1.0);
+        assert_eq!(spans.len(), 2);
+        assert!(spans[1].1 - spans[1].0 >= 1.0);
     }
 
     #[test]

@@ -103,10 +103,14 @@ pub fn line_offset(
     for (i, &a) in act.iter().enumerate() {
         prefix[i + 1] = prefix[i] + if a { 1.0 - mean } else { -mean };
     }
+    // Singing placed before the recording starts or after it ends is impossible, so those
+    // frames count fully against a shift.
     let sum = |a: i64, b: i64| -> f64 {
+        let outside = (b.min(0) - a.min(0)).max(0) + (b.max(n as i64) - a.max(n as i64)).max(0);
         let a = a.clamp(0, n as i64) as usize;
         let b = b.clamp(0, n as i64) as usize;
-        if b > a { prefix[b] - prefix[a] } else { 0.0 }
+        let inside = if b > a { prefix[b] - prefix[a] } else { 0.0 };
+        inside - outside as f64
     };
     let lo = -(max_early / FRAME_SECONDS) as i64;
     let hi = (max_late / FRAME_SECONDS) as i64;
@@ -115,7 +119,22 @@ pub fn line_offset(
         let s: f64 = spans.iter().map(|&(a, b)| sum(a + lag, b + lag)).sum();
         scores.push((lag, s));
     }
-    let best = scores.iter().cloned().fold((0, f64::MIN), |m, x| if x.1 > m.1 { x } else { m });
+    let top = scores.iter().cloned().fold((0, f64::MIN), |m, x| if x.1 > m.1 { x } else { m });
+    // Songs repeat, so other shifts can score almost as well. Prefer the smallest shift within 3%
+    // of the best: official uploads usually line up with the album, and a video's intro is the
+    // exception (our own rule, from the JamendoLyrics runs in docs/lyrics.md).
+    let close = top.1 - 0.03 * top.1.abs();
+    let win = (1.0 / FRAME_SECONDS) as usize;
+    let is_peak = |i: usize| {
+        let a = i.saturating_sub(win);
+        let b = (i + win + 1).min(scores.len());
+        scores[a..b].iter().all(|x| x.1 <= scores[i].1)
+    };
+    let best = (0..scores.len())
+        .filter(|&i| scores[i].1 >= close && is_peak(i))
+        .map(|i| scores[i])
+        .min_by(|a, b| a.0.abs().cmp(&b.0.abs()))
+        .unwrap_or(top);
     let away = (2.0 / FRAME_SECONDS) as i64;
     let second = scores
         .iter()
@@ -151,6 +170,17 @@ mod tests {
         assert!(!a[140]);
         let gaps = quiet_gaps(&a, 0.5);
         assert_eq!(gaps, vec![(0.0, 1.0), (2.4, 3.2)]);
+    }
+
+    #[test]
+    fn prefers_no_shift_when_a_repeat_scores_the_same() {
+        // Identical phrases every 10 s: shifts of 0 and 10 s fit equally well inside the song,
+        // but a 10 s shift pushes the last phrase past the end.
+        let lines: Vec<(f64, Option<f64>, usize)> = (0..6).map(|k| (5.0 + 10.0 * k as f64, None, 30)).collect();
+        let sung: Vec<(f64, f64)> = lines.iter().map(|l| (l.0, l.0 + 0.5 + 30.0 * 0.07)).collect();
+        let act = act_from(&sung, 62.0);
+        let (off, _) = line_offset(&act, &lines, 15.0, 30.0);
+        assert!(off.abs() < 0.05, "{off}");
     }
 
     #[test]

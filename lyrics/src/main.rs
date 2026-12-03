@@ -15,7 +15,7 @@ use songbird_lyrics::align::AlignedWord;
 use songbird_lyrics::anchor;
 use songbird_lyrics::pipeline::{Options, Placement, time_lyrics};
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
-use songbird_lyrics::{language, lrclib};
+use songbird_lyrics::{language, lrclib, voice};
 use songbird_processor::{audio, engine};
 
 #[derive(Parser)]
@@ -52,6 +52,13 @@ enum Cmd {
         duration: Option<f64>,
         #[arg(long, default_value = lrclib::BASE_URL)]
         base_url: String,
+    },
+    /// Only estimate how far the lyrics' line times are from the recording (quick, no model).
+    Offset {
+        #[arg(long)]
+        vocals: PathBuf,
+        #[arg(long)]
+        lyrics: PathBuf,
     },
     /// Time every word of a lyrics file against a vocal stem.
     Align {
@@ -193,6 +200,21 @@ fn run(cli: Cli) -> Result<()> {
                     }));
                 }
             }
+        }
+        Cmd::Offset { vocals, lyrics } => {
+            let src = load_lyrics(&lyrics)?;
+            if !src.is_synced() {
+                return Err(anyhow!("these lyrics have no line times"));
+            }
+            let mono = audio::resample(&downmix(&audio::decode(&vocals)?), ALIGN_RATE);
+            let act = voice::activity(&voice::envelope_db(&mono.channels[0], ALIGN_RATE));
+            let lines: Vec<(f64, Option<f64>, usize)> = src
+                .lines
+                .iter()
+                .map(|l| (l.start.unwrap(), l.end, songbird_lyrics::text::matching_key(&l.text).len()))
+                .collect();
+            let (offset, confidence) = voice::line_offset(&act, &lines, 15.0, 95.0);
+            emit(json!({ "event": "done", "offset": offset, "confidence": confidence }));
         }
         Cmd::Align {
             vocals,

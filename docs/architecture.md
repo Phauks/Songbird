@@ -24,6 +24,8 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/remote` (host key in `x-songbird-key`) turns "Let guests join from anywhere" on or off.
   - `/api/search?q=` searches songs through the catalogue (an empty search gives Deezer's chart).
   - `/api/stems/<sha256>/<model>/<file>.wav` serves stems from the processor's cache.
+  - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
+- **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
 - **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
 Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/hub.ts` and only stores the state and sends what they return.
@@ -41,7 +43,7 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 | `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default (deferred, Trevor 2026-12-03) |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Song facts on the TV and phones | `MusicBrainzFacts`, `WikipediaFacts`, `WikidataFacts` (`box/facts.ts`), no keys, chained and saved per song (docs/facts.md) | Genius lyric notes, Last.fm, TheAudioDB (keys needed, later phases) |
-| `RoomStore` | Keep room state | A JSON file in the app's data folder | |
+| `RoomStore` | Keep room state | A JSON file in the app's data folder, saved atomically with a backup (`box/room-file.ts`) | |
 | `RemoteAccess` | Let guests off the home Wi-Fi join | `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) | A laptop hotspot, a named tunnel on Trevor's own domain, or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
 

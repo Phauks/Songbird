@@ -82,7 +82,7 @@
 			class:current={line.current}
 			style:--edge={edge}
 			style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
-			<p class="text" style:color={line.current ? palette.unsung : palette.next}>
+			<p class="text" dir="auto" style:color={line.current ? palette.unsung : palette.next}>
 				{#if tag && !sides}<span class="tag" class:everyone={tag.everyone} style:background={tag.everyone ? null : tag.color}
 						>{#if tag.everyone}{#each tag.dots as dot, d (d)}<span class="dot" style:background={dot}></span>{/each}{/if}<span
 							dir="auto">{tag.label}</span
@@ -108,7 +108,7 @@
 				{#if romanOnly && line.roman}<span class="roman-line">{line.roman}</span>{/if}
 			</p>
 			{#if hasRoman && !romanOnly}
-				<p class="roman" style:color={line.current ? palette.next : palette.next}>
+				<p class="roman" dir="auto" style:color={line.current ? palette.next : palette.next}>
 					{#if line.roman}
 						{line.roman}
 					{:else}

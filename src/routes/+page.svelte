@@ -11,7 +11,7 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import { wordsFor } from '#lib/core/problems.ts';
+	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
 	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
@@ -50,7 +50,7 @@
 	let searchError = $state<string | null>(null);
 	/** Bumped by "Try again" so the search runs again (errors mockup, 2026-12-03). */
 	let searchTry = $state(0);
-	const searchDown = wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest');
+	const searchDown = $derived(wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest'));
 	let notice = $state<string | null>(null);
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -295,13 +295,13 @@
 			{/if}
 
 			{#if live?.display.guestPhotos}
-				<section class="micbox" aria-label="Guest photos">
+				<section class="micbox" aria-label={m.phone_photos_label()}>
 					<ImagePlus size={22} aria-hidden="true" />
 					<div class="text">
-						<strong>Send a photo to the TV</strong>
-						<span>The host sees it first and chooses what goes on the stage.</span>
+						<strong>{m.phone_photos_title()}</strong>
+						<span>{m.phone_photos_note()}</span>
 					</div>
-					<button class="btn primary" onclick={() => (photoOpen = true)}>Send</button>
+					<button class="btn primary" onclick={() => (photoOpen = true)}>{m.phone_photos_send()}</button>
 				</section>
 			{/if}
 

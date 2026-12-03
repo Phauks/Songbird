@@ -44,14 +44,6 @@ export const PRESET_FX: Record<Preset, Pick<MicFx, 'reverb' | 'space' | 'echo' |
 	echo: { reverb: 10, space: 'room', echo: 35, echoSpeed: 'medium' }
 };
 
-export const PRESET_LABELS: Record<Preset, string> = {
-	dry: 'Dry',
-	room: 'Room',
-	hall: 'Hall',
-	stadium: 'Stadium',
-	echo: 'Echo'
-};
-
 export const DEFAULT_MIC_FX: MicFx = {
 	preset: 'room',
 	volume: 70,
@@ -273,10 +265,6 @@ export function newHowls(before: MonitorStatus | null, after: MonitorStatus): st
 		.map((mic) => mic.id);
 }
 
-export function delayText(ms: number | null): string {
-	return ms === null ? 'Mic to speaker delay not known yet' : `Mic to speaker delay ${Math.round(ms)} ms`;
-}
-
 /** The mic fader as a gain, the same curve as `volume_gain` in monitor/src/fx.rs: 0 silent, 70 unity, 100 about +6 dB. */
 export function volumeGain(volume: number): number {
 	const v = Math.min(100, Math.max(0, volume));
@@ -287,9 +275,3 @@ export function volumeGain(volume: number): number {
 
 /** Echo repeat times in seconds, the same as `EchoSpeed::seconds` in monitor/src/fx.rs. */
 export const ECHO_SECONDS: Record<EchoSpeed, number> = { quick: 0.12, medium: 0.25, slow: 0.4 };
-
-/** What the admin shows for a slow monitor, or null when the delay is fine or unknown. */
-export function slowText(ms: number | null): string | null {
-	if (ms === null || ms <= SLOW_MONITOR_MS) return null;
-	return `The delay is ${Math.round(ms)} ms, which singers may notice. Try playing the mics from the laptop speakers, or turn on your TV's game mode.`;
-}

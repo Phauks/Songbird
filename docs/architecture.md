@@ -24,6 +24,7 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/remote` (host key in `x-songbird-key`) turns "Let guests join from anywhere" on or off.
   - `/api/search?q=` searches songs through the catalogue (an empty search gives Deezer's chart).
   - `/api/stems/<sha256>/<model>/<file>.wav` serves stems from the processor's cache.
+  - `/api/songs/<song id>/envelopes` gives each stem's loudness 30 times a second for the stage visuals (`box/stage-api.ts`, made by `songbird-processor envelopes` and kept as `envelopes.json` in the stem package).
   - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
 - **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
 - **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
@@ -63,6 +64,10 @@ Separation today (`processor/README.md` has the commands):
 4. `package.json` records `model_tag` (engine version, model and hash), which becomes `ModelSet.separation`, so an engine or model update shows up in `staleSongs`.
 
 HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU with no GPU it took 7 min 28 s for a 4 min 3 s song (`processor/README.md`, "Measured").
+
+## Stage looks and lyric reading
+
+The stage draws a look behind everything (album glow, Canvas 2D stem visualizers, WebGL 2 shader scenes, or plain dark) and the lyrics with the host's reading settings. Rules are in `src/lib/core/look.ts`; drawing is in `src/lib/client/visuals.ts`, `src/lib/ui/StageBackground.svelte` and `src/lib/ui/LyricsView.svelte`. All visualizers and shaders are our own. Visuals read precomputed stem envelopes instead of analysing audio live, so they stay in step with the lyrics and cost little. A `QualityGovernor` steps down (shader, canvas, still picture) when frames are slow, because WebKitGTK on Linux can fall back to software WebGL without an error (https://v2.tauri.app/develop/debug/linux-graphics/), and a `FlashGuard` keeps brightness changes within WCAG 2.3.1's three flashes a second (https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
 
 ## Updates
 

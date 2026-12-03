@@ -76,17 +76,17 @@
 			case 'hit':
 				return `background:${leadColor};box-shadow:0 0 14px ${leadColor}99`;
 			case 'part':
-				return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(n.share * 100)}%, rgba(255,255,255,0.85) ${Math.round(n.share * 100)}%)`;
+				return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(n.share * 100)}%, var(--lane-target, rgba(255,255,255,0.85)) ${Math.round(n.share * 100)}%)`;
 			case 'miss':
 				return 'background:rgba(201,188,227,0.28)';
 			case 'past':
 				return 'background:rgba(201,188,227,0.4)';
 			case 'gold':
-				return 'background:#ffd166;box-shadow:0 0 16px rgba(255,209,102,0.55)';
+				return 'background:var(--lane-gold, #ffd166);box-shadow:0 0 16px rgba(255,209,102,0.55)';
 			case 'now':
-				return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(Math.min(1, n.share) * 100)}%, rgba(255,255,255,0.9) ${Math.round(Math.min(1, n.share) * 100)}%)`;
+				return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(Math.min(1, n.share) * 100)}%, var(--lane-target, rgba(255,255,255,0.9)) ${Math.round(Math.min(1, n.share) * 100)}%)`;
 			default:
-				return 'background:rgba(255,255,255,0.85)';
+				return 'background:var(--lane-target, rgba(255,255,255,0.85))';
 		}
 	}
 
@@ -261,7 +261,7 @@
 		opacity: 0.9;
 	}
 	svg path.ribbon {
-		stroke: rgba(255, 255, 255, 0.85);
+		stroke: var(--lane-target, rgba(255, 255, 255, 0.85));
 		stroke-width: 12;
 		opacity: 1;
 	}

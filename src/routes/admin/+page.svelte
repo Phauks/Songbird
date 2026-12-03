@@ -10,6 +10,8 @@
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
+	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
@@ -316,24 +318,6 @@
 					<section class="card display" aria-labelledby="display-title">
 						<h2 id="display-title">TV display</h2>
 						{#if live}
-							<label class="field">
-								<span>Font</span>
-								<select value={live.display.font} onchange={(event) => setDisplay({ font: event.currentTarget.value as DisplaySettings['font'] })}>
-									<option>Space Grotesk</option>
-									<option>Atkinson Hyperlegible</option>
-									<option>Lexend</option>
-								</select>
-							</label>
-							<div class="group" role="group" aria-label="Text size">
-								{#each [['medium', 'Medium'], ['large', 'Large'], ['huge', 'Huge']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.size === value} aria-pressed={live.display.size === value} onclick={() => setDisplay({ size: value })}>{label}</button>
-								{/each}
-							</div>
-							<div class="group" role="group" aria-label="Highlight style">
-								{#each [['wipe', 'Colour wipe'], ['word', 'Word by word'], ['ball', 'Bouncing ball']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.highlight === value} aria-pressed={live.display.highlight === value} onclick={() => setDisplay({ highlight: value })}>{label}</button>
-								{/each}
-							</div>
 							<label class="check"><input type="checkbox" checked={live.display.notesLane} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
 							{#if live.display.notesLane}
 								<label class="field">
@@ -343,10 +327,12 @@
 									</select>
 								</label>
 							{/if}
-							<label class="check"><input type="checkbox" checked={live.display.video} onchange={(event) => setDisplay({ video: event.currentTarget.checked })} /> Play the music video behind the lyrics</label>
-							<span class="note">Songs with no video use the album look.</span>
+							<span class="note">Lyrics, colours and the background are in Stage look and Lyrics and reading.</span>
 						{/if}
 					</section>
+
+					{#if live}<StageLookPanel {room} {live} />{/if}
+					{#if live}<ReadingPanel {room} {live} />{/if}
 
 					<section class="card scoring" aria-labelledby="scoring-title">
 						<h2 id="scoring-title">Scoring</h2>

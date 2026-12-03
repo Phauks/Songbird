@@ -146,13 +146,15 @@ export function updateSpeed(previous: number | null, songSeconds: number, second
 /**
  * Holds the song on stage while its stems are not ready: playback is paused at the start and
  * marked `held`, so the stage shows "Getting this song ready" instead of playing silence. A song
- * still in its get-ready countdown keeps its start time, so the last song's score card is not cut
- * short. Returns the same object when nothing changes.
+ * still in its get-ready countdown is left alone until the countdown ends, so the last song's
+ * score card and the countdown play out as usual (the room server checks every second). Returns
+ * the same object when nothing changes.
  */
 export function holdForPrep(state: RoomState, playable: boolean, now: number): RoomState {
 	const playback = state.playback;
 	if (!state.nowPlaying || !playback || playable || playback.held) return state;
-	return { ...state, playback: { startedAt: Math.max(playback.startedAt, now), pausedAt: now, held: true } };
+	if (playback.pausedAt === null && playback.startedAt > now) return state;
+	return { ...state, playback: { startedAt: now, pausedAt: now, held: true } };
 }
 
 /** Seconds of "get ready" countdown after a held song becomes playable. */

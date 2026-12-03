@@ -104,11 +104,12 @@ describe('separation estimate', () => {
 });
 
 describe('holding a song that is not ready', () => {
-	it('holds at the start without cutting a countdown short', () => {
+	it('lets a countdown run out, then holds at the start', () => {
 		const state = room(entry('a'), [], { startedAt: 5000, pausedAt: null });
-		const held = holdForPrep(state, false, 2000);
-		expect(held.playback).toEqual({ startedAt: 5000, pausedAt: 2000, held: true });
-		expect(holdForPrep(held, false, 3000)).toBe(held);
+		expect(holdForPrep(state, false, 2000)).toBe(state);
+		const held = holdForPrep(state, false, 5400);
+		expect(held.playback).toEqual({ startedAt: 5400, pausedAt: 5400, held: true });
+		expect(holdForPrep(held, false, 6000)).toBe(held);
 	});
 	it('does nothing when the song is playable', () => {
 		const state = room(entry('a'), []);
@@ -122,6 +123,7 @@ describe('holding a song that is not ready', () => {
 	it('applies both rules for the song on stage', () => {
 		const state = room(entry('a'), [], { startedAt: 2000, pausedAt: null });
 		const held = applyPrepToPlayback(state, () => false, 2000);
+		expect(held.playback?.startedAt).toBe(2000);
 		expect(held.playback?.held).toBe(true);
 		expect(applyPrepToPlayback(held, () => true, 4000).playback).toEqual({ startedAt: 12000, pausedAt: null });
 		expect(applyPrepToPlayback(room(null, []), () => false, 0).playback).toBeNull();

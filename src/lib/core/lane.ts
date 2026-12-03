@@ -1,0 +1,375 @@
+/**
+ * Where things go on the notes lane, for every lane style (Trevor, 2026-12-03: all styles stay
+ * available as settings). The screens only draw what these functions return. Positions are
+ * shares of the lane: x from 0 (left) to 1 (right), y from 0 (top, higher notes) to 1 (bottom).
+ *
+ * The look follows the approved mockups (2026-12-03): A scrolling bars, B one line at a time,
+ * C words on the melody, D the singer's real line plus the band, E lyrics first with a small meter.
+ * Every number below (seconds shown, padding, thresholds) is our own choice, not from a source.
+ * Pure TypeScript.
+ */
+import { notePitch, noteRange, type Melody, type MelodyNote } from './melody.ts';
+import type { TimedLyrics, TimedWord } from './ports.ts';
+import { centsOff } from './scoring.ts';
+
+/** Seconds shown behind and ahead of the playhead on the scrolling styles. */
+export const LANE_VIEW = { before: 2.5, after: 5.5 };
+
+export interface LaneView {
+	before: number;
+	after: number;
+}
+
+/** Where the playhead sits, as a share of the lane's width. */
+export function playheadX(view: LaneView = LANE_VIEW): number {
+	return view.before / (view.before + view.after);
+}
+
+export interface PitchRange {
+	/** Lowest and highest MIDI pitch the lane shows (A = 440 Hz). */
+	low: number;
+	high: number;
+}
+
+/** The song's notes with two semitones spare each side, and at least 18 semitones tall. */
+export function laneRange(melody: Pick<Melody, 'notes' | 'tuningCents'>, keyShift = 0): PitchRange {
+	const r = noteRange(melody.notes);
+	if (!r) return { low: 55, high: 79 };
+	const shift = melody.tuningCents / 100 + keyShift;
+	let low = r.low + shift - 2;
+	let high = r.high + shift + 2;
+	const short = 18 - (high - low);
+	if (short > 0) {
+		low -= short / 2;
+		high += short / 2;
+	}
+	return { low, high };
+}
+
+/** Height of a pitch on the lane: 0 at the top (high), 1 at the bottom (low). */
+export function pitchY(midi: number, range: PitchRange): number {
+	return Math.max(0, Math.min(1, (range.high - midi) / (range.high - range.low)));
+}
+
+/**
+ * Moves a sung pitch by whole octaves so it shows next to the note it is aimed at: someone
+ * singing an octave down still lands on the bar (when octave-free scoring is on).
+ */
+export function foldToward(sung: number, target: number): number {
+	return sung + 12 * Math.round((target - sung) / 12);
+}
+
+/** How a note looks: still to come, a gold (long) note to come, being sung, or how it went. */
+export type NoteLook = 'next' | 'gold' | 'now' | 'hit' | 'part' | 'miss' | 'past';
+
+/** Share of a note sung in tune that counts as a hit, and as partly sung. Our own picks. */
+export const HIT_SHARE = 0.7;
+export const PART_SHARE = 0.25;
+
+/** `share` is the part of the note sung in tune so far, or undefined when nobody is scored. */
+export function noteLook(note: MelodyNote, t: number, share: number | undefined): NoteLook {
+	if (note.start > t) return note.long ? 'gold' : 'next';
+	if (note.end > t) return 'now';
+	if (share === undefined) return 'past';
+	return share >= HIT_SHARE ? 'hit' : share >= PART_SHARE ? 'part' : 'miss';
+}
+
+export interface LaneNote {
+	index: number;
+	note: MelodyNote;
+	/** Left edge and width, as shares of the lane. */
+	x: number;
+	w: number;
+	/** Centre height, as a share of the lane. */
+	y: number;
+	look: NoteLook;
+	/** Share sung in tune so far, 0 when unknown. */
+	share: number;
+}
+
+/** Index of the first note that ends after `t`. Notes are sorted by start and do not overlap. */
+export function firstNoteAfter(notes: readonly MelodyNote[], t: number): number {
+	let lo = 0;
+	let hi = notes.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (notes[mid].end <= t) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+
+function layNote(
+	melody: Pick<Melody, 'tuningCents'>,
+	note: MelodyNote,
+	index: number,
+	t: number,
+	from: number,
+	span: number,
+	range: PitchRange,
+	shares: ReadonlyMap<number, number>,
+	keyShift: number
+): LaneNote {
+	return {
+		index,
+		note,
+		x: (note.start - from) / span,
+		w: (note.end - note.start) / span,
+		y: pitchY(notePitch(melody, note, keyShift), range),
+		look: noteLook(note, t, shares.get(index)),
+		share: shares.get(index) ?? 0
+	};
+}
+
+/** Option A: the notes inside the scrolling window around song time `t`. */
+export function barsLayout(
+	melody: Pick<Melody, 'notes' | 'tuningCents'>,
+	t: number,
+	range: PitchRange,
+	shares: ReadonlyMap<number, number> = new Map(),
+	keyShift = 0,
+	view: LaneView = LANE_VIEW
+): LaneNote[] {
+	const from = t - view.before;
+	const to = t + view.after;
+	const span = view.before + view.after;
+	const out: LaneNote[] = [];
+	for (let i = firstNoteAfter(melody.notes, from); i < melody.notes.length && melody.notes[i].start < to; i++)
+		out.push(layNote(melody, melody.notes[i], i, t, from, span, range, shares, keyShift));
+	return out;
+}
+
+/** A sung line: a lyric line when the song has timed lyrics, otherwise a run of notes. */
+export interface Phrase {
+	start: number;
+	end: number;
+	/** Indices of its first note and one past its last; equal when it has no notes. */
+	first: number;
+	last: number;
+	words: TimedWord[];
+}
+
+/** A gap this long between notes starts a new phrase, when there are no lyrics. */
+export const PHRASE_GAP = 0.8;
+/** A phrase without lyrics is cut after this many seconds, so a line fits the screen. */
+export const PHRASE_MAX = 8;
+
+/** The song's phrases, in order: its lyric lines, or groups of notes split at pauses. */
+export function phrases(melody: Pick<Melody, 'notes'>, lyrics?: TimedLyrics | null): Phrase[] {
+	const notes = melody.notes;
+	const lines = lyrics?.lines.filter((line) => line.words.length > 0) ?? [];
+	if (lines.length) {
+		return lines.map((line) => {
+			const start = line.words[0].start;
+			const end = line.words[line.words.length - 1].end;
+			const first = firstNoteAfter(notes, start);
+			let last = first;
+			while (last < notes.length && notes[last].start < end) last++;
+			return { start, end, first, last, words: line.words };
+		});
+	}
+	const out: Phrase[] = [];
+	let first = 0;
+	for (let i = 1; i <= notes.length; i++) {
+		const split =
+			i === notes.length || notes[i].start - notes[i - 1].end >= PHRASE_GAP || notes[i].end - notes[first].start > PHRASE_MAX;
+		if (split) {
+			out.push({ start: notes[first].start, end: notes[i - 1].end, first, last: i, words: [] });
+			first = i;
+		}
+	}
+	return notes.length ? out : [];
+}
+
+/** The phrase being sung at `t`, or the next one during a pause; -1 after the last. */
+export function phraseAt(list: readonly Phrase[], t: number): number {
+	for (let i = 0; i < list.length; i++) if (list[i].end > t) return i;
+	return -1;
+}
+
+export interface PhraseLayout {
+	notes: LaneNote[];
+	/** Playhead position across the phrase, 0 to 1. */
+	playhead: number;
+	/** Seconds until this phrase starts (0 once it has). */
+	startsIn: number;
+}
+
+/** The time span a phrase fills across the lane: the phrase with a little room either side. */
+export function phraseSpan(phrase: Pick<Phrase, 'start' | 'end'>): { from: number; span: number } {
+	const pad = Math.max(0.2, (phrase.end - phrase.start) * 0.04);
+	return { from: phrase.start - pad, span: phrase.end - phrase.start + 2 * pad };
+}
+
+/** Option B and C: one phrase across the whole lane, with a little room either side. */
+export function phraseLayout(
+	melody: Pick<Melody, 'notes' | 'tuningCents'>,
+	phrase: Phrase,
+	t: number,
+	range: PitchRange,
+	shares: ReadonlyMap<number, number> = new Map(),
+	keyShift = 0
+): PhraseLayout {
+	const { from, span } = phraseSpan(phrase);
+	const notes: LaneNote[] = [];
+	for (let i = phrase.first; i < phrase.last; i++)
+		notes.push(layNote(melody, melody.notes[i], i, t, from, span, range, shares, keyShift));
+	return {
+		notes,
+		playhead: Math.max(0, Math.min(1, (t - from) / span)),
+		startsIn: Math.max(0, phrase.start - t)
+	};
+}
+
+/**
+ * Option C: the pitch each word sits at, the note it overlaps most (null when it overlaps none,
+ * such as a spoken word).
+ */
+export function wordPitches(words: readonly TimedWord[], melody: Pick<Melody, 'notes' | 'tuningCents'>, keyShift = 0): (number | null)[] {
+	return words.map((word) => {
+		let best: MelodyNote | null = null;
+		let bestOverlap = 0;
+		for (let i = firstNoteAfter(melody.notes, word.start); i < melody.notes.length && melody.notes[i].start < word.end; i++) {
+			const n = melody.notes[i];
+			const overlap = Math.min(n.end, word.end) - Math.max(n.start, word.start);
+			if (overlap > bestOverlap) {
+				best = n;
+				bestOverlap = overlap;
+			}
+		}
+		return best ? notePitch(melody, best, keyShift) : null;
+	});
+}
+
+/** A line to draw as points [x, y]; a gap where nobody sings starts a new line. */
+export type Polyline = [number, number][];
+
+/**
+ * Option D: the original singer's pitch from the melody contour between two song times, at most
+ * `points` samples, broken where the contour is silent.
+ */
+export function contourLines(
+	melody: Pick<Melody, 'contour' | 'hopSeconds'>,
+	from: number,
+	to: number,
+	range: PitchRange,
+	keyShift = 0,
+	points = 400
+): Polyline[] {
+	const hop = melody.hopSeconds;
+	const a = Math.max(0, Math.floor(from / hop));
+	const b = Math.min(melody.contour.length, Math.ceil(to / hop));
+	const step = Math.max(1, Math.ceil((b - a) / points));
+	const lines: Polyline[] = [];
+	let line: Polyline = [];
+	for (let i = a; i < b; i += step) {
+		const c = melody.contour[i];
+		if (c === 0) {
+			if (line.length > 1) lines.push(line);
+			line = [];
+			continue;
+		}
+		line.push([(i * hop - from) / (to - from), pitchY(c / 100 + keyShift, range)]);
+	}
+	if (line.length > 1) lines.push(line);
+	return lines;
+}
+
+/** One sung reading as the screens keep it: song time and MIDI pitch (null when silent). */
+export interface TracePoint {
+	t: number;
+	midi: number | null;
+}
+
+/**
+ * The singer's own line between two song times, folded by octaves toward the note being sung
+ * when `octaveFree`, broken at silences and at jumps of more than 50 ms between readings.
+ */
+export function traceLines(
+	points: readonly TracePoint[],
+	melody: Pick<Melody, 'notes' | 'tuningCents'>,
+	from: number,
+	to: number,
+	range: PitchRange,
+	octaveFree: boolean,
+	keyShift = 0
+): Polyline[] {
+	const lines: Polyline[] = [];
+	let line: Polyline = [];
+	let lastT = -Infinity;
+	for (const p of points) {
+		if (p.t < from || p.t > to) continue;
+		if (p.midi === null || p.t - lastT > 0.05) {
+			if (line.length > 1) lines.push(line);
+			line = [];
+		}
+		lastT = p.t;
+		if (p.midi === null) continue;
+		let midi = p.midi;
+		if (octaveFree) {
+			const i = firstNoteAfter(melody.notes, p.t);
+			const n = melody.notes[i] ?? melody.notes[melody.notes.length - 1];
+			if (n) midi = foldToward(midi, notePitch(melody, n, keyShift));
+		}
+		line.push([(p.t - from) / (to - from), pitchY(midi, range)]);
+	}
+	if (line.length > 1) lines.push(line);
+	return lines;
+}
+
+export type MeterWord = 'In tune' | 'A touch high' | 'Too high' | 'A touch low' | 'Too low';
+
+export interface MeterReading {
+	/** Where the dot sits: -1 at the bottom (low) to 1 at the top (high), 0 dead on. */
+	position: number;
+	word: MeterWord;
+	inTune: boolean;
+}
+
+/**
+ * Option E: how far the singer is from the note, for the small higher or lower meter. The
+ * meter's ends are three semitones off. `tolerance` is the scoring strictness in cents.
+ */
+export function meterReading(sung: number, target: number, octaveFree: boolean, tolerance: number): MeterReading {
+	const off = centsOff(sung, target, octaveFree);
+	const inTune = Math.abs(off) <= tolerance;
+	const word: MeterWord = inTune
+		? 'In tune'
+		: off > 0
+			? off <= 2 * tolerance
+				? 'A touch high'
+				: 'Too high'
+			: off >= -2 * tolerance
+				? 'A touch low'
+				: 'Too low';
+	return { position: Math.max(-1, Math.min(1, off / 300)), word, inTune };
+}
+
+/** A stretch with no singing: an intro, a solo or a break, for the band strip under option D. */
+export interface Break {
+	/** Seconds from `t` until it starts (0 when already in it). */
+	startsIn: number;
+	/** How long it lasts, in seconds. */
+	length: number;
+}
+
+/** The next pause in the singing of at least `min` seconds that starts within `within` seconds. */
+export function nextBreak(notes: readonly MelodyNote[], t: number, min = 8, within = 30): Break | null {
+	let prevEnd = 0;
+	for (const n of notes) {
+		if (n.start - prevEnd >= min && n.start > t) {
+			const startsIn = Math.max(0, prevEnd - t);
+			if (startsIn > within) return null;
+			return { startsIn, length: n.start - Math.max(prevEnd, t) };
+		}
+		prevEnd = Math.max(prevEnd, n.end);
+	}
+	return null;
+}
+
+/** Whether a long (gold) note starts within `within` seconds: the lane says "hold it". */
+export function goldAhead(notes: readonly MelodyNote[], t: number, within = 4): boolean {
+	for (let i = firstNoteAfter(notes, t); i < notes.length && notes[i].start < t + within; i++)
+		if (notes[i].long && notes[i].start > t) return true;
+	return false;
+}

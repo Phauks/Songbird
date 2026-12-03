@@ -216,8 +216,9 @@ export class StemPlayer {
 		return this.#transport?.songTime() ?? null;
 	}
 
+	/** Stops and lets go of the audio; the AudioContext stays, since the stage shares it. */
 	close(): void {
 		this.unload();
-		void this.context.close();
+		this.songLevel.disconnect();
 	}
 }

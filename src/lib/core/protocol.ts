@@ -1,4 +1,5 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { parseFactSettings, type FactSettings } from './facts.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -21,7 +22,9 @@ export type ClientMessage =
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
 	| { type: 'assignMic'; micId: string; singer: string | null }
 	| { type: 'setMicDelay'; micId: string; delay: number | null }
-	| { type: 'react'; reaction: Reaction; from: string };
+	| { type: 'react'; reaction: Reaction; from: string }
+	| { type: 'factSettings'; facts: Partial<FactSettings> }
+	| { type: 'hideFact'; factId: string; hidden: boolean };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -47,7 +50,9 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'setSingers',
 		'assignMic',
 		'setMicDelay',
-		'react'
+		'react',
+		'factSettings',
+		'hideFact'
 	],
 	guest: ['enqueue', 'remove', 'react']
 };
@@ -183,6 +188,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
 		case 'react':
 			return REACTIONS.includes(message.reaction as Reaction) && isText(message.from, MAX_NAME_LENGTH * 2)
 				? { type: 'react', reaction: message.reaction as Reaction, from: message.from as string }
+				: null;
+		case 'factSettings': {
+			const facts = parseFactSettings(message.facts);
+			return facts ? { type: 'factSettings', facts } : null;
+		}
+		case 'hideFact':
+			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
+				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }
 				: null;
 		default:
 			return null;

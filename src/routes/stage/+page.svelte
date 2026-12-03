@@ -23,7 +23,17 @@
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
 	import { demoLyrics, isDemoSong } from '#lib/core/demo-stage.ts';
-	import { inLongBreak, lookForSong, lyricWindow, palette, parseEnvelopes, reducedMotion, type StemEnvelopes } from '#lib/core/look.ts';
+	import {
+		inLongBreak,
+		lookForSong,
+		lyricWindow,
+		palette,
+		parseEnvelopes,
+		parseRoman,
+		reducedMotion,
+		type RomanLine,
+		type StemEnvelopes
+	} from '#lib/core/look.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -188,10 +198,28 @@
 				.catch(() => {});
 	});
 	const display = $derived(live?.display ?? null);
+	// Romanized lyrics, asked for only while romanization is on: making them can download the
+	// Japanese dictionary the first time.
+	let roman = $state<(RomanLine | null)[]>([]);
+	let romanFor = '';
+	$effect(() => {
+		const song = entry?.song;
+		const wanted = song && display && display.romanization !== 'off' ? song.id : '';
+		if (wanted === romanFor) return;
+		romanFor = wanted;
+		roman = [];
+		if (!wanted) return;
+		fetch(`/api/songs/${encodeURIComponent(wanted)}/roman`)
+			.then((response) => (response.ok ? response.json() : null))
+			.then((found) => {
+				if (romanFor === wanted) roman = parseRoman(found);
+			})
+			.catch(() => {});
+	});
 	const reduced = $derived(display ? reducedMotion(display.motion, systemReduced) : systemReduced);
 	const colorsNow = $derived(display ? palette(display) : null);
 	const lookNow = $derived(display ? lookForSong(display, live?.history.length ?? 0) : null);
-	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced) : []);
+	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman) : []);
 	/** During a long instrumental gap the look comes forward. */
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
 	const laneVars = $derived(colorsNow ? `--lane-target: ${colorsNow.laneTarget}; --lane-gold: ${colorsNow.laneGold};` : '');

@@ -11,6 +11,7 @@ import {
 	palette,
 	parseEnvelopes,
 	parseLookSettings,
+	parseRoman,
 	QualityGovernor,
 	READING_PRESETS,
 	reducedMotion,
@@ -235,6 +236,13 @@ describe('lyric window', () => {
 		expect(shown[0].words.map((w) => w.roman)).toEqual(['wan', 'tu']);
 		expect(shown[1].roman).toBeUndefined();
 		expect(shown[2].roman).toBe('fo');
+	});
+
+	it('reads roman.json from the processor and drops what it cannot use', () => {
+		const lines = [{ line: '夜の 港', words: ['yoru no', 'minato'] }, null, { line: 'x', words: [3] }, { line: 'y', text: 'why' }];
+		expect(parseRoman({ version: 1, tag: 'roman-1', japaneseDictionary: true, lines })).toEqual([lines[0], null, null, lines[3]]);
+		expect(parseRoman({ version: 2, lines: [] })).toEqual([]);
+		expect(parseRoman('nope')).toEqual([]);
 	});
 });
 

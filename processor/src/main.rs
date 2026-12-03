@@ -4,7 +4,7 @@
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
 //! All audio stays on this machine (Trevor, 2026-12-03).
 
-use songbird_processor::{engine, envelope, melody, package};
+use songbird_processor::{engine, envelope, melody, package, roman};
 
 use std::path::PathBuf;
 
@@ -87,6 +87,18 @@ enum Cmd {
         #[arg(long)]
         package: PathBuf,
         /// Measure again even if envelopes.json is already there for this version.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Write roman.json beside the package's lyrics.json: Latin letters for non-Latin lyrics.
+    /// With --models-dir, Japanese kanji get dictionary readings (downloaded once).
+    Romanize {
+        /// A song package folder holding lyrics.json.
+        #[arg(long)]
+        package: PathBuf,
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+        /// Romanize again even if roman.json is already there for this version.
         #[arg(long)]
         force: bool,
     },
@@ -210,6 +222,17 @@ fn run(cli: Cli) -> Result<()> {
             let (e, path) = envelope::envelopes_for_package(&package, force)?;
             emit(
                 json!({ "event": "done", "path": path, "tag": e.tag, "stems": e.stems.keys().collect::<Vec<_>>() }),
+            );
+        }
+        Cmd::Romanize {
+            package,
+            models_dir,
+            force,
+        } => {
+            let (r, path) = roman::roman_for_package(&package, models_dir.as_deref(), force)?;
+            let romanized = r.lines.iter().filter(|l| l.is_some()).count();
+            emit(
+                json!({ "event": "done", "path": path, "tag": r.tag, "lines": r.lines.len(), "romanized": romanized, "japaneseDictionary": r.japanese_dictionary }),
             );
         }
     }

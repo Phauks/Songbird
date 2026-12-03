@@ -1,11 +1,11 @@
 /**
  * Invented lyrics and stem loudness for the invented demo songs (songs.ts DEMO_SONGS), so the
  * stage looks and lyric settings can be tried before real songs are prepared. Both follow the
- * invented demo melody (demo-melody.ts), so words land on its notes. They stand for no real
- * recording. Pure TypeScript.
+ * invented demo melody (demo-melody.ts), so words land on its notes. One song is in invented
+ * Japanese, with romaji, to try romanization. They stand for no real recording. Pure TypeScript.
  */
 import { demoMelody } from './demo-melody.ts';
-import type { StemEnvelopes } from './look.ts';
+import type { RomanLine, StemEnvelopes } from './look.ts';
 import type { TimedLyrics, TimedWord } from './ports.ts';
 
 const WORDS = (
@@ -13,6 +13,24 @@ const WORDS = (
 	'and the city hums along under paper skies running through the static glow ' +
 	'hold on a little longer sing it like you mean it all the way down'
 ).split(' ');
+
+/**
+ * One demo song is sung in invented Japanese, so romanization can be tried: each word with the
+ * romaji the processor would write for it (processor/src/roman.rs).
+ */
+const JAPANESE_DEMO = 'demo-05';
+const JAPANESE_WORDS: [string, string][] = [
+	['夜の', 'yoru no'],
+	['港で', 'minato de'],
+	['名前を', 'namae o'],
+	['呼んで', 'yon de'],
+	['光が', 'hikari ga'],
+	['揺れる', 'yureru'],
+	['空に', 'sora ni'],
+	['歌う', 'utau'],
+	['君と', 'kimi to'],
+	['いつまでも', 'itsumademo']
+];
 
 export function isDemoSong(id: string): boolean {
 	return /^demo-\d+$/.test(id);
@@ -24,8 +42,10 @@ export function demoLyrics(id: string, duration: number): TimedLyrics {
 	const lines: TimedLyrics['lines'] = [];
 	let words: TimedWord[] = [];
 	let pick = id.length;
+	const japanese = id === JAPANESE_DEMO;
 	notes.forEach((note, i) => {
-		words.push({ text: WORDS[pick++ % WORDS.length], start: note.start, end: note.end });
+		const text = japanese ? JAPANESE_WORDS[pick++ % JAPANESE_WORDS.length][0] : WORDS[pick++ % WORDS.length];
+		words.push({ text, start: note.start, end: note.end });
 		const next = notes[i + 1];
 		if (!next || next.start - note.end > 0.6) {
 			lines.push({ words });
@@ -33,6 +53,16 @@ export function demoLyrics(id: string, duration: number): TimedLyrics {
 		}
 	});
 	return { lines, source: 'demo' };
+}
+
+/** The demo songs' `roman.json` lines: romaji for the Japanese demo, nothing for the rest. */
+export function demoRoman(id: string, duration: number): (RomanLine | null)[] {
+	const reading = new Map(JAPANESE_WORDS);
+	return demoLyrics(id, duration).lines.map((line) => {
+		const words = line.words.map((word) => reading.get(word.text));
+		if (!words.every((w) => w !== undefined)) return null;
+		return { line: line.words.map((w) => w.text).join(' '), words: words as string[] };
+	});
 }
 
 /**

@@ -26,6 +26,18 @@ bun run tauri build            # installers for this computer
 
 The desktop build needs Tauri's system packages (https://v2.tauri.app/start/prerequisites/).
 
+## Guests joining from anywhere
+
+"Let guests join from anywhere" on the admin screen uses a Cloudflare Quick Tunnel by default: no account, but a new address every time (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+For a fixed address on your own domain, create a Cloudflare Tunnel in the Cloudflare dashboard, route a hostname (for example `sing.example.com`) to `http://localhost:8080`, and put its token on the host computer only, in `remote-access.json` in the app's data folder:
+
+```json
+{ "hostname": "sing.example.com", "token": "the token from the dashboard" }
+```
+
+Never commit that file. If the named tunnel does not start, Songbird falls back to a Quick Tunnel.
+
 ## Layout
 
 ```

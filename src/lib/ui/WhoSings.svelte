@@ -10,7 +10,8 @@
 		mics = null,
 		onsingers,
 		onassign,
-		onswap
+		onswap,
+		pitchOf = () => undefined
 	}: {
 		entry: QueueEntry;
 		/** Everyone who has sung or queued tonight, offered in the name menus. */
@@ -20,6 +21,8 @@
 		onsingers: (singer: string, partners: string[]) => void;
 		onassign?: (micId: string, singer: string | null) => void;
 		onswap?: (a: string, b: string) => void;
+		/** The latest pitch heard on a mic this song, for "Hearing them" or "Quiet". */
+		pitchOf?: (micId: string) => number | null | undefined;
 	} = $props();
 
 	const ROLES = ['Lead singer', 'Second singer', 'Third singer', 'Fourth singer'];
@@ -92,7 +95,7 @@
 
 	{#each [...names, ...(typing === names.length ? [''] : [])] as name, slot (slot)}
 		{@const mic = name ? micOf(name) : undefined}
-		{@const status = micStatus(mic)}
+		{@const status = micStatus(mic, mic ? pitchOf(mic.id) : undefined)}
 		<div class="slot">
 			<span class="dot" style:background={SLOT_COLORS[slot % SLOT_COLORS.length]} aria-hidden="true"></span>
 			{#if typing === slot}

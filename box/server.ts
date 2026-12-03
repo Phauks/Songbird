@@ -33,6 +33,7 @@ import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
 import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
+import { PartsApi } from './parts-api.ts';
 import { Pictures } from './pictures.ts';
 import { GuestPhotos } from './photos.ts';
 import { FactStore } from './facts.ts';
@@ -123,6 +124,16 @@ const stageApi = new StageApi({
 	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
 	processor: PROCESSOR_BIN,
 	measure: () => prepSettings.visuals
+});
+/** Song parts for duets and groups, saved per song (box/parts-api.ts). */
+const partsApi = new PartsApi({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	isHost: (request) => isHost(request),
+	changed: () => {
+		setRoom({ ...room, partsRev: room.partsRev + 1 });
+		void followParts();
+	}
 });
 /** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
 const pictures = new Pictures(DATA_DIR, (request) => isHost(request));
@@ -336,6 +347,17 @@ async function followSong() {
 	if (scoring.entryId === entry.id) return;
 	const melody = await melodyFor(entry.song);
 	if (room.nowPlaying?.id === entry.id) scoring.setSong(entry.id, melody);
+}
+
+/**
+ * Scores each singer of the song on stage on their own lines (duets and groups). Run after any
+ * change, since the singers, their parts or the song's lyrics may have changed.
+ */
+let partsAsked = 0;
+async function followParts() {
+	const asked = ++partsAsked;
+	const ranges = await partsApi.rangesFor(room.nowPlaying).catch(() => () => undefined);
+	if (asked === partsAsked) scoring.setRanges(ranges);
 }
 
 /** The saved room, or the copy from before the last save, or a fresh room (src/lib/core/recovery.ts). */
@@ -682,6 +704,8 @@ function serve(port: number) {
 				if (song && map) songMaps.set(id, map);
 				return map ? Response.json(map) : new Response('Not prepared yet', { status: 404 });
 			}
+			const partsFile = await partsApi.handle(request, url, room);
+			if (partsFile) return partsFile;
 			const stageFile = await stageApi.handle(url, room);
 			if (stageFile) return stageFile;
 			if (url.pathname.startsWith('/api/photos')) {
@@ -756,6 +780,7 @@ function serve(port: number) {
 					room = result.state;
 					saveRoom();
 					void followSong();
+					void followParts();
 					followSongMaps();
 					prefetchFacts(room, facts);
 					followPrep();
@@ -843,6 +868,7 @@ setInterval(() => {
 	if (next !== room) setRoom(next);
 }, 1000);
 void followSong();
+void followParts();
 followSongMaps();
 // At start: clear work left by a stop part way, then song files from a night that is over (the
 // app may have closed before the recap), else only what the size limit needs.

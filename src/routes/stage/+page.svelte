@@ -47,6 +47,9 @@
 	} from '#lib/core/look.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
+	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
+	import { castFor, partsFor } from '#lib/core/parts.ts';
+	import { lineTags } from '#lib/ui/parts-format.ts';
 	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
@@ -297,6 +300,19 @@
 	const colorsNow = $derived(display ? palette(display) : null);
 	const lookNow = $derived(display ? lookForSong(display, live?.history.length ?? 0) : null);
 	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman) : []);
+	// Duets and groups (approved duet mockups, 2026-12-03): each line tagged with who sings it, in
+	// their colour, or (two singers) placed on their side. Parts come from the room server.
+	const songParts = new SongPartsFetch();
+	$effect(() => songParts.follow(singers.length > 1 ? entry?.song.id : null, live?.partsRev ?? 0));
+	const duet = $derived.by(() => {
+		if (!entry || singers.length < 2 || !songParts.lines.length) return null;
+		const song = partsFor(songParts.lines, songParts.saved, singers.length);
+		return { song, cast: castFor(singers.length, song.parts, entry.cast) };
+	});
+	const tags = $derived(
+		duet ? lineTags(duet.song, duet.cast, singers, shownLines.map((line) => ({ index: line.index, words: line.words.length }))) : undefined
+	);
+	const sides = $derived(!!duet && singers.length === 2 && display?.partsView === 'sides');
 	/** During a long instrumental gap the look comes forward. */
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
 	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/trim.ts).
@@ -479,6 +495,9 @@
 										backdrop={display.backdrop}
 										romanization={display.romanization}
 										{reduced}
+										{tags}
+										{sides}
+										heads={singers}
 									/>
 								{:else}
 									<p class="waiting">{m.stage_lyrics_after_prep()}</p>

@@ -4,8 +4,8 @@ import type { TracePoint } from '#lib/core/lane.ts';
 import type { LiveScore } from '#lib/core/live-score.ts';
 import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
 import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
+import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/queue.ts';
 import type { SongPrep } from '#lib/core/prep.ts';
-import { elapsedSeconds, type RoomState } from '#lib/core/queue.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
 
 export interface FloatingReaction {
@@ -136,9 +136,19 @@ export class RoomConnection {
 		return () => this.#delayChecks.delete(listener);
 	}
 
-	/** Seconds into the current song, on the server's clock. */
+	/** Seconds played of the current song, on the server's clock. */
 	get elapsed(): number {
 		return this.state ? elapsedSeconds(this.state, this.now) : 0;
+	}
+
+	/** Where in the song it is (original song time, so skips need no re-timing); negative before it starts. */
+	get songTime(): number {
+		return this.state ? songSecondsAt(this.state, this.now) : 0;
+	}
+
+	/** How long the current song plays, after any skips and trims. */
+	get playLength(): number {
+		return this.state ? playSeconds(this.state) : 0;
 	}
 
 	#showError(message: string): void {

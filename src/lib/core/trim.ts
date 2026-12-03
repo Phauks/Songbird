@@ -59,6 +59,8 @@ export interface TrimSettings {
 	leadInBars: number;
 	/** Seconds a faded ending or "Fade out now" takes; 0 stops at once. */
 	fadeOut: number;
+	/** How long songs play unless the host picks a length for one (QueueEntry.length). */
+	length: SongLength;
 }
 
 /** Our own starting guesses, to be tuned on real songs. */
@@ -73,7 +75,8 @@ export const DEFAULT_TRIM: TrimSettings = {
 	crossfade: 'beat',
 	snapToBars: true,
 	leadInBars: 2,
-	fadeOut: 2
+	fadeOut: 2,
+	length: 'full'
 };
 
 /** How cuts are placed and joined; the parts of TrimSettings the plan rules read. */
@@ -220,8 +223,38 @@ export function endAt(plan: PlayPlan, end: number, fadeOut = FADE_OUT): PlayPlan
 	return { ...plan, segments, fadeOut };
 }
 
-/** The plan a song starts with, from the room's settings: automatic skips and a faded ending. */
-export function planPlayback(song: SongMap, settings: TrimSettings): PlayPlan {
+/**
+ * How long a song plays: all of it, shorter (long intros, breaks and endings trimmed, and repeated
+ * sections dropped once the map knows them), or up to a number of seconds.
+ */
+export type SongLength = 'full' | 'shorter' | number;
+
+/** The "Up to" choices the host is offered, in seconds. */
+export const LENGTH_CAPS = [120, 150, 180] as const;
+
+/** Checks a length sent by a screen. */
+export function isSongLength(value: unknown): value is SongLength {
+	return value === 'full' || value === 'shorter' || (typeof value === 'number' && (LENGTH_CAPS as readonly number[]).includes(value));
+}
+
+/**
+ * The plan a song starts with, from the room's settings and the song's length: automatic skips,
+ * a faded ending, and for a shorter song trims of every long gap. "Up to" a length then ends the
+ * song after the line that reaches it, on a bar line, with the usual fade.
+ */
+export function planPlayback(song: SongMap, settings: TrimSettings, length: SongLength = 'full'): PlayPlan {
+	if (length === 'full') return planGaps(song, settings);
+	const shorter: TrimSettings = { ...settings, intro: 'auto', breaks: 'auto', outroFade: true };
+	let plan = planGaps(song, shorter);
+	if (typeof length === 'number' && playedLength(plan) > length) {
+		const map = cutMap(song, settings);
+		const t = songTimeAt(plan, length - settings.fadeOut);
+		plan = endEarly(map, plan, t - SCHEDULE_AHEAD, 'after-line', settings);
+	}
+	return plan;
+}
+
+function planGaps(song: SongMap, settings: TrimSettings): PlayPlan {
 	const map = cutMap(song, settings);
 	let plan = fullPlan(map, settings);
 	for (const gap of gapsOf(map, settings.longGap)) {
@@ -358,4 +391,126 @@ export function linesFromLyrics(lines: readonly { words: readonly { start: numbe
 		.filter((l) => l.words.length > 0)
 		.map((l) => ({ from: l.words[0].start, to: l.words[l.words.length - 1].end }))
 		.sort((a, b) => a.from - b.from);
+}
+
+/**
+ * Sung lines from a melody, for songs with no lyric timings yet: notes closer together than
+ * `join` seconds belong to one line. Our own rule; the vocal stem's notes stand in for the words.
+ */
+export function linesFromNotes(notes: readonly Span[] | readonly { start: number; end: number }[], join = 0.8): Span[] {
+	const sorted = [...notes]
+		.map((n) => ('start' in n ? { from: n.start, to: n.end } : { from: n.from, to: n.to }))
+		.sort((a, b) => a.from - b.from);
+	const lines: Span[] = [];
+	for (const note of sorted) {
+		const last = lines[lines.length - 1];
+		if (last && note.from - last.to < join) last.to = Math.max(last.to, note.to);
+		else lines.push({ ...note });
+	}
+	return lines;
+}
+
+/** A song map with no beats, from lines alone: every cut then uses plain fades. */
+export function plainMap(duration: number, lines: Span[]): SongMap {
+	return { duration, lines, beats: [], downbeats: [] };
+}
+
+/** Reads a saved songmap.json; anything malformed gives null. */
+export function parseSongMap(value: unknown): SongMap | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const v = value as Record<string, unknown>;
+	const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+	const times = (x: unknown): number[] | null =>
+		Array.isArray(x) && x.every(num) && x.every((t, i) => i === 0 || t >= x[i - 1]) ? (x as number[]) : null;
+	if (!num(v.duration) || !Array.isArray(v.lines)) return null;
+	const lines: Span[] = [];
+	for (const line of v.lines) {
+		if (typeof line !== 'object' || line === null) return null;
+		const { from, to } = line as Record<string, unknown>;
+		if (!num(from) || !num(to) || (to as number) < (from as number)) return null;
+		lines.push({ from: from as number, to: to as number });
+	}
+	const beats = times(v.beats ?? []);
+	const downbeats = times(v.downbeats ?? []);
+	if (!beats || !downbeats) return null;
+	return { duration: v.duration as number, lines, beats, downbeats };
+}
+
+/** Checks trim settings sent by a screen; returns only the valid fields, or null if none. */
+export function parseTrimSettings(input: unknown): Partial<TrimSettings> | null {
+	if (typeof input !== 'object' || input === null) return null;
+	const v = input as Record<string, unknown>;
+	const out: Partial<TrimSettings> = {};
+	const choice = (x: unknown): x is TrimChoice => x === 'off' || x === 'button' || x === 'auto';
+	const between = (x: unknown, lo: number, hi: number) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi;
+	if ('intro' in v) { if (!choice(v.intro)) return null; out.intro = v.intro; }
+	if ('breaks' in v) { if (!choice(v.breaks)) return null; out.breaks = v.breaks; }
+	if ('outroFade' in v) { if (typeof v.outroFade !== 'boolean') return null; out.outroFade = v.outroFade; }
+	if ('countIn' in v) {
+		if (v.countIn !== 'off' && v.countIn !== 'dots' && v.countIn !== 'numbers') return null;
+		out.countIn = v.countIn;
+	}
+	if ('phoneSkips' in v) { if (typeof v.phoneSkips !== 'boolean') return null; out.phoneSkips = v.phoneSkips; }
+	if ('snapToBars' in v) { if (typeof v.snapToBars !== 'boolean') return null; out.snapToBars = v.snapToBars; }
+	if ('longGap' in v) { if (!between(v.longGap, 5, 120)) return null; out.longGap = v.longGap as number; }
+	if ('countInGap' in v) { if (!between(v.countInGap, 1, 30)) return null; out.countInGap = v.countInGap as number; }
+	if ('leadInBars' in v) {
+		if (!between(v.leadInBars, 0, 8) || !Number.isInteger(v.leadInBars)) return null;
+		out.leadInBars = v.leadInBars as number;
+	}
+	if ('fadeOut' in v) { if (!between(v.fadeOut, 0, 10)) return null; out.fadeOut = v.fadeOut as number; }
+	if ('length' in v) { if (!isSongLength(v.length)) return null; out.length = v.length; }
+	if ('crossfade' in v) {
+		if (v.crossfade !== 'beat' && v.crossfade !== 'off' && !between(v.crossfade, 0.05, 4)) return null;
+		out.crossfade = v.crossfade as TrimSettings['crossfade'];
+	}
+	return Object.keys(out).length ? out : null;
+}
+
+/** Seconds the screens show a skip notice for. */
+export const SKIP_NOTICE_SECONDS = 4;
+
+/**
+ * Whether to offer Skip intro or Skip break at song time `t`, and how many seconds it would
+ * save. Null while singing, in the ending, when that kind of skip is off, or when too little is
+ * left to be worth a jump.
+ */
+export function skipOffer(song: SongMap, settings: TrimSettings, t: number): { kind: SkipKind; seconds: number } | null {
+	const map = cutMap(song, settings);
+	const gap = gapAt(map, Math.max(0, t), settings.longGap);
+	if (!gap || gap.next === null || gap.kind === 'outro') return null;
+	if ((gap.kind === 'intro' ? settings.intro : settings.breaks) === 'off') return null;
+	const from = leavingAt(map, Math.max(0, t) + SCHEDULE_AHEAD);
+	const to = landingBefore(map, gap.next, settings.leadInBars);
+	return to - from >= MIN_CUT ? { kind: gap.kind, seconds: to - from } : null;
+}
+
+/**
+ * What the stage shows in a gap of `countInGap` seconds or more before a line: the kind of gap,
+ * seconds until singing, how far through the gap it is (0 to 1), and the line that comes next.
+ * The stage visuals read this too, to lift their dimming during breaks.
+ */
+export function breakAt(
+	map: SongMap,
+	settings: Pick<TrimSettings, 'countInGap'>,
+	t: number
+): { kind: 'intro' | 'break'; remaining: number; progress: number; next: number } | null {
+	const gap = gapAt(map, t, settings.countInGap);
+	if (!gap || gap.kind === 'outro' || gap.next === null) return null;
+	return { kind: gap.kind, remaining: gap.to - t, progress: (t - gap.from) / (gap.to - gap.from), next: gap.next };
+}
+
+/**
+ * The count-in at song time `t`: how many of its beats have passed (1 to `count`), or null
+ * outside a count-in. Lines after a gap of `countInGap` seconds or more (and the first line) get one.
+ */
+export function countInAt(map: SongMap, settings: Pick<TrimSettings, 'countIn' | 'countInGap'>, t: number, count = 4): { lit: number; count: number; line: number } | null {
+	if (settings.countIn === 'off') return null;
+	const line = map.lines.findIndex((l) => l.from > t);
+	if (line === -1) return null;
+	const gapBefore = map.lines[line].from - (line > 0 ? map.lines[line - 1].to : 0);
+	if (gapBefore < settings.countInGap) return null;
+	const beats = countInBeats(map, map.lines[line].from, count);
+	if (t < beats[0]) return null;
+	return { lit: beats.filter((b) => b <= t).length, count, line };
 }

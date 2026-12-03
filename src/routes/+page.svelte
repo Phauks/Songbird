@@ -3,12 +3,14 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import { REACTIONS } from '#lib/core/protocol.ts';
-	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil } from '#lib/core/queue.ts';
+	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
 	import { deviceId, formatWait, ordinal, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import { Heart, History, Search, X } from '#lib/ui/icons.ts';
+	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
+	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
+	import { FastForward, Heart, History, Search, X } from '#lib/ui/icons.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -93,6 +95,17 @@
 			: []
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
+	// The singer's own view of intros and breaks (trim Phone mockup, approved 2026-12-03).
+	const onStage = $derived(!!singing && !!name && singersOf(singing).some((n) => sameSinger(n, name)));
+	const songMap = new SongMapFetch();
+	$effect(() => songMap.follow(onStage ? singing?.song.id : null));
+	const songTime = $derived(room?.songTime ?? 0);
+	const running = $derived(onStage && !!live?.playback && live.playback.pausedAt === null && songTime >= 0);
+	const myCount = $derived(running && songMap.map && live ? countInAt(songMap.map, live.trim, songTime) : null);
+	const myBreak = $derived(running && songMap.map && live ? breakAt(songMap.map, live.trim, songTime) : null);
+	const myOffer = $derived(
+		running && songMap.map && live?.trim.phoneSkips ? skipOffer(songMap.map, live.trim, songTime) : null
+	);
 	let micOpen = $state(false);
 	/** Phones can be scoring mics only while the host has scoring and phone mics on. */
 	const phonesOn = $derived(!!live && scoringOn(live.scoring) && live.scoring.phoneMics);
@@ -185,6 +198,29 @@
 					</span>
 					<span class="about-link"><Info size={18} aria-hidden="true" />About this song</span>
 				</button>
+			{/if}
+
+			{#if onStage && singing && (myBreak || myCount || myOffer)}
+				<section class="yours" aria-label="Your song">
+					<span class="eyebrow">You're singing</span>
+					<strong>{singing.song.title}</strong>
+					{#if myCount}
+						<span class="gap">Get ready</span>
+						<div class="dots" aria-label="Singing starts in {myCount.count - myCount.lit + 1} beats">
+							{#each Array.from({ length: myCount.count }, (_, i) => i) as i (i)}<span class:lit={i < myCount.lit}></span>{/each}
+						</div>
+					{:else if myBreak}
+						<span class="gap">{myBreak.kind === 'intro' ? 'Intro' : 'Instrumental'}</span>
+						<span class="until"><strong>{Math.ceil(myBreak.remaining)} s</strong> until you sing</span>
+					{/if}
+					{#if myOffer}
+						<button class="btn primary" onclick={() => room?.send({ type: 'skip' })}>
+							<FastForward size={20} aria-hidden="true" />
+							{myOffer.kind === 'intro' ? 'Skip intro' : 'Skip break'}
+						</button>
+						<span class="hint">Jumps to just before your next line.</span>
+					{/if}
+				</section>
 			{/if}
 
 			{#if !room?.connected}
@@ -315,6 +351,56 @@
 </div>
 
 <style>
+	.yours {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 16px;
+		border-radius: 16px;
+		background: linear-gradient(135deg, #2b1d55, #1b1236);
+		border: 1px solid #4b3575;
+	}
+	.yours .gap {
+		font-size: 14px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.yours .until {
+		font-size: 16px;
+		color: var(--muted);
+	}
+	.yours .until strong {
+		font-size: 28px;
+		color: var(--text);
+	}
+	.yours .dots {
+		display: flex;
+		gap: 14px;
+	}
+	/* Dots only light, never pulse, so they suit Reduce motion. */
+	.yours .dots span {
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		border: 2px solid #49b6ff;
+		opacity: 0.35;
+	}
+	.yours .dots span.lit {
+		opacity: 1;
+		background: #49b6ff;
+	}
+	.yours .btn {
+		min-height: var(--tap);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+	}
+	.yours .hint {
+		font-size: 13px;
+		color: var(--muted);
+	}
 	.micbox {
 		display: flex;
 		align-items: center;

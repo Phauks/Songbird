@@ -5,7 +5,9 @@
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
-	import { ChevronUp, GripVertical, X } from '#lib/ui/icons.ts';
+	import { ChevronUp, FastForward, GripVertical, Scissors, SkipForward, Square, X } from '#lib/ui/icons.ts';
+	import { LENGTH_CAPS, skipOffer, type SongLength, type TrimChoice, type TrimSettings } from '#lib/core/trim.ts';
+	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -73,6 +75,30 @@
 		{ key: 'mic1', label: 'Mic 1 volume', min: 0, max: 100 },
 		{ key: 'mic2', label: 'Mic 2 volume', min: 0, max: 100 },
 		{ key: 'key', label: 'Key', min: -6, max: 6 }
+	];
+
+	/** The song on stage's map, for the Skip button (trim.ts). */
+	const songMap = new SongMapFetch();
+	$effect(() => songMap.follow(live?.nowPlaying?.song.id));
+	const offer = $derived(live && songMap.map && !paused ? skipOffer(songMap.map, live.trim, room?.songTime ?? 0) : null);
+	let endChoices = $state(false);
+
+	function setTrim(trim: Partial<TrimSettings>) {
+		room?.send({ type: 'trim', trim });
+	}
+
+	/** Length choices for a song, in the words the approved mockup uses. */
+	const LENGTHS: [string, SongLength][] = [
+		['Full', 'full'],
+		['Shorter', 'shorter'],
+		...LENGTH_CAPS.map((cap): [string, SongLength] => [`Up to ${formatDuration(cap)}`, cap])
+	];
+	const lengthKey = (length: SongLength) => String(length);
+	const lengthFrom = (key: string): SongLength => (key === 'full' || key === 'shorter' ? key : Number(key));
+	const CHOICES: [TrimChoice, string][] = [
+		['off', 'Off'],
+		['button', 'Show button'],
+		['auto', 'Automatic']
 	];
 
 	/** The entry whose singers are being changed, if any. */
@@ -197,7 +223,7 @@
 							<SongArt song={entry.song} size={84} radius={14} />
 							<div class="np">
 								<span class="eyebrow">
-									{paused ? 'Paused' : 'Now singing'} · {formatDuration(room?.elapsed ?? 0)} of {formatDuration(entry.song.duration)}
+									{paused ? 'Paused' : 'Now singing'} · {formatDuration(room?.elapsed ?? 0)} of {formatDuration(room?.playLength ?? entry.song.duration)}
 								</span>
 								<strong>{entry.song.title}</strong>
 								<span class="sub">{entry.song.artist} · {singerNames(entry)}</span>
@@ -206,10 +232,25 @@
 							<div class="controls">
 								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? 'Resume' : 'Pause'}</button>
 								<button class="btn" onclick={() => room?.send({ type: 'restart' })}>Restart</button>
+								<button class="btn skip" disabled={!offer} onclick={() => room?.send({ type: 'skip' })}>
+									{#if offer?.kind === 'break'}<FastForward size={18} aria-hidden="true" />{:else}<SkipForward size={18} aria-hidden="true" />{/if}
+									{offer ? `Skip ${offer.kind} (${Math.round(offer.seconds)} s)` : 'Skip intro'}
+								</button>
+								<button class="btn" aria-expanded={endChoices} onclick={() => (endChoices = !endChoices)}>
+									<Square size={16} aria-hidden="true" />End early
+								</button>
 								<button class="btn primary" onclick={() => room?.send({ type: 'next' })}>
 									{live.queue.length ? 'Next singer' : 'End song'}
 								</button>
 							</div>
+							{#if endChoices}
+								<div class="endrow">
+									<span>End early:</span>
+									<button class="btn" onclick={() => { room?.send({ type: 'endEarly', mode: 'after-line' }); endChoices = false; }}>End after this line</button>
+									<button class="btn" onclick={() => { room?.send({ type: 'endEarly', mode: 'now' }); endChoices = false; }}>Fade out now</button>
+									<span class="note">Only notes sung so far are scored.</span>
+								</div>
+							{/if}
 						{:else}
 							<div class="np">
 								<span class="eyebrow">Nobody singing</span>
@@ -262,6 +303,15 @@
 											aria-expanded={editing === entry.id}
 											onclick={() => (editing = editing === entry.id ? null : entry.id)}
 										>Singers</button>
+										<label class="length">
+											<span class="visually-hidden">Length of {entry.song.title}</span>
+											<select
+												value={lengthKey(entry.length ?? live.trim.length)}
+												onchange={(event) => room?.send({ type: 'setLength', entryId: entry.id, length: lengthFrom(event.currentTarget.value) })}
+											>
+												{#each LENGTHS as [label, value] (label)}<option value={lengthKey(value)}>{label}</option>{/each}
+											</select>
+										</label>
 										<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
 										<button
 											class="btn ghost icon"
@@ -336,6 +386,67 @@
 								<li class="empty">Nobody is on a mic yet. Start a song and its singers get the mics.</li>
 							{/each}
 						</ul>
+					</section>
+
+					<section class="card trim" aria-labelledby="trim-title">
+						<h2 id="trim-title"><Scissors size={20} aria-hidden="true" />Intros, breaks and length</h2>
+						{#if live}
+							{@const trim = live.trim}
+							<div class="setting">
+								<span>Long intros (over {trim.longGap} s)</span>
+								<div class="group" role="group" aria-label="Long intros">
+									{#each CHOICES as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.intro === value} aria-pressed={trim.intro === value} onclick={() => setTrim({ intro: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<div class="setting">
+								<span>Long breaks (over {trim.longGap} s)</span>
+								<div class="group" role="group" aria-label="Long breaks">
+									{#each CHOICES as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.breaks === value} aria-pressed={trim.breaks === value} onclick={() => setTrim({ breaks: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<label class="field">
+								<span>Song length for new songs</span>
+								<select value={lengthKey(trim.length)} onchange={(event) => setTrim({ length: lengthFrom(event.currentTarget.value) })}>
+									{#each LENGTHS as [label, value] (label)}<option value={lengthKey(value)}>{label}</option>{/each}
+								</select>
+							</label>
+							<div class="setting">
+								<span>Count-in before lines</span>
+								<div class="group" role="group" aria-label="Count-in">
+									{#each [['off', 'Off'], ['dots', 'Dots'], ['numbers', '3-2-1']] as const as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.countIn === value} aria-pressed={trim.countIn === value} onclick={() => setTrim({ countIn: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<div class="setting">
+								<span>Crossfade at each cut</span>
+								<div class="group" role="group" aria-label="Crossfade at each cut">
+									{#each [['beat', 'One beat'], [1, '1 s'], ['off', 'Off']] as const as [value, label] (label)}
+										<button class="btn ghost" class:selected={trim.crossfade === value} aria-pressed={trim.crossfade === value} onclick={() => setTrim({ crossfade: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<label class="field">
+								<span>Music kept before singing</span>
+								<select value={String(trim.leadInBars)} onchange={(event) => setTrim({ leadInBars: Number(event.currentTarget.value) })}>
+									{#each [0, 1, 2, 4, 8] as bars (bars)}<option value={String(bars)}>{bars === 1 ? '1 bar' : `${bars} bars`}</option>{/each}
+								</select>
+							</label>
+							<label class="field">
+								<span>Fade-out length</span>
+								<select value={String(trim.fadeOut)} onchange={(event) => setTrim({ fadeOut: Number(event.currentTarget.value) })}>
+									{#each [0, 1, 2, 4] as seconds (seconds)}<option value={String(seconds)}>{seconds === 0 ? 'Stop at once' : `${seconds} s`}</option>{/each}
+								</select>
+							</label>
+							<label class="check"><input type="checkbox" checked={trim.outroFade} onchange={(event) => setTrim({ outroFade: event.currentTarget.checked })} />Fade out long endings after the last line</label>
+							<label class="check"><input type="checkbox" checked={trim.snapToBars} onchange={(event) => setTrim({ snapToBars: event.currentTarget.checked })} />Land cuts on bar lines</label>
+							<label class="check"><input type="checkbox" checked={trim.phoneSkips} onchange={(event) => setTrim({ phoneSkips: event.currentTarget.checked })} />Singers can skip intros and breaks from their phone</label>
+							<p class="note">Changes apply from the next song. Cuts keep music before singing so the count-in has a beat under it.</p>
+						{/if}
 					</section>
 
 					<section class="card display" aria-labelledby="display-title">
@@ -695,6 +806,42 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
+	}
+	.btn.skip,
+	.controls .btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.endrow {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+	}
+	.trim h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.setting {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		margin-bottom: 0.9rem;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: var(--tap, 44px);
+	}
+	.length select {
+		min-height: var(--tap, 44px);
 	}
 	.btn.stacked {
 		display: flex;

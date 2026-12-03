@@ -5,6 +5,7 @@ import { parseFactSettings, type FactSettings } from './facts.ts';
 import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import type { Song } from './songs.ts';
+import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from './trim.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -40,7 +41,11 @@ export type ClientMessage =
 	| PitchFramesMessage
 	| DelayHeardMessage
 	| { type: 'factSettings'; facts: Partial<FactSettings> }
-	| { type: 'hideFact'; factId: string; hidden: boolean };
+	| { type: 'hideFact'; factId: string; hidden: boolean }
+	| { type: 'trim'; trim: Partial<TrimSettings> }
+	| { type: 'setLength'; entryId: string; length: SongLength }
+	| { type: 'skip' }
+	| { type: 'endEarly'; mode: EndMode };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -81,9 +86,14 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'pitchFrames',
 		'delayHeard',
 		'factSettings',
-		'hideFact'
+		'hideFact',
+		'trim',
+		'setLength',
+		'skip',
+		'endEarly'
 	],
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard']
+	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -260,6 +270,18 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
 				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }
 				: null;
+		case 'trim': {
+			const trim = parseTrimSettings(message.trim);
+			return trim ? { type: 'trim', trim } : null;
+		}
+		case 'setLength':
+			return isText(message.entryId, 64) && isSongLength(message.length)
+				? { type: 'setLength', entryId: message.entryId as string, length: message.length }
+				: null;
+		case 'skip':
+			return { type: 'skip' };
+		case 'endEarly':
+			return message.mode === 'after-line' || message.mode === 'now' ? { type: 'endEarly', mode: message.mode } : null;
 		default:
 			return null;
 	}

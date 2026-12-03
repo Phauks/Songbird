@@ -6,6 +6,10 @@ export { default as ChevronUp } from '@lucide/svelte/icons/chevron-up';
 export { default as GripVertical } from '@lucide/svelte/icons/grip-vertical';
 export { default as Search } from '@lucide/svelte/icons/search';
 export { default as X } from '@lucide/svelte/icons/x';
+export { default as FastForward } from '@lucide/svelte/icons/fast-forward';
+export { default as Scissors } from '@lucide/svelte/icons/scissors';
+export { default as SkipForward } from '@lucide/svelte/icons/skip-forward';
+export { default as Square } from '@lucide/svelte/icons/square';
 export { default as ChevronDown } from '@lucide/svelte/icons/chevron-down';
 export { default as Heart } from '@lucide/svelte/icons/heart';
 /** For song history: Lucide's rotate-ccw-clock (this Lucide version has no icon named "history"). */

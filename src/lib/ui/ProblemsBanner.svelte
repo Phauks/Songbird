@@ -1,0 +1,53 @@
+<script lang="ts">
+	// The "needs you" banner at the top of the admin screen (approved mockup, 2026-12-03). Only
+	// problems that need the host count; warnings and things Songbird fixed stay in the card.
+	import { needsHost, wordsFor, type Problem } from '#lib/core/problems.ts';
+	import { CircleAlert } from '#lib/ui/icons.ts';
+
+	let { problems, songTitle }: { problems: Problem[]; songTitle: (songId: string) => string | null } = $props();
+
+	const urgent = $derived(needsHost(problems));
+	const songs = $derived(urgent.filter((problem) => problem.songId));
+	const headline = $derived(
+		songs.length === urgent.length
+			? `${songs.length} ${songs.length === 1 ? 'song needs' : 'songs need'} you`
+			: `${urgent.length} ${urgent.length === 1 ? 'thing needs' : 'things need'} you`
+	);
+	const first = $derived(urgent[0]);
+	const detail = $derived.by(() => {
+		if (!first) return '';
+		const title = first.songId ? songTitle(first.songId) : null;
+		const words = wordsFor({ ...first, subject: first.subject ?? title ?? undefined }, 'admin');
+		return words?.title ?? '';
+	});
+
+	function show() {
+		document.getElementById('problems')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+</script>
+
+{#if urgent.length}
+	<div class="banner" role="alert">
+		<CircleAlert size={22} color="#ff8a8a" aria-hidden="true" />
+		<strong>{headline}</strong>
+		<span>{detail}{urgent.length > 1 ? `, and ${urgent.length - 1} more` : ''}</span>
+		<button class="btn primary" onclick={show}>Show</button>
+	</div>
+{/if}
+
+<style>
+	.banner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.75rem 1rem;
+		border-radius: var(--radius);
+		background: #3a1726;
+		border: 1px solid #7a2e4a;
+	}
+	span {
+		flex: 1 1 16rem;
+		color: #e6c9d4;
+	}
+</style>

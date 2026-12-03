@@ -32,8 +32,19 @@ import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
 import { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
-import { resumeAfterCrash } from '../src/lib/core/recovery.ts';
-import { addProblem, classifyToolFailure, type Problem, type ProblemCode } from '../src/lib/core/problems.ts';
+import { afterTunnelTry, newTunnelWatch, resumeAfterCrash, tunnelStep } from '../src/lib/core/recovery.ts';
+import {
+	addProblem,
+	classifyToolFailure,
+	clearProblems,
+	describe,
+	forAudience,
+	retryTarget,
+	type Audience,
+	type Problem,
+	type ProblemCode
+} from '../src/lib/core/problems.ts';
+import type { HelpAction } from '../src/lib/core/help.ts';
 import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/diagnostics.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -60,16 +71,37 @@ const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
  * Kept in memory for diagnostics; screens get them once the admin Problems panel is built.
  */
 let problems: Problem[] = [];
+/** Sends each screen the problems it may see; set once the server is listening. */
+let sendProblems: () => void = () => {};
 function report(code: ProblemCode, area: string, extra: Partial<Problem> = {}): Problem {
 	const problem: Problem = { id: crypto.randomUUID(), code, at: Date.now(), ...extra };
 	problems = addProblem(problems, problem);
 	log.problem(problem, area);
+	sendProblems();
 	return problem;
 }
 
 const roomFile = new RoomFile(DATA_DIR);
 /** One room per server. It survives a restart or a crash: it is saved after every change. */
 let room: RoomState = loadRoom();
+function clearAndSend(match: Parameters<typeof clearProblems>[1]) {
+	const before = problems.length;
+	problems = clearProblems(problems, match);
+	if (problems.length !== before) sendProblems();
+}
+/**
+ * "Try again" for a song's problem gets the song ready again. Song prep (box/prep.ts, the "Play
+ * queued songs" work) sets this when it starts; until then song retries answer 409.
+ */
+const songRetry: { run: ((songId: string) => Promise<void>) | null } = { run: null };
+/**
+ * Updates the downloader (yt-dlp) from Help. Song prep sets this too, since it owns yt-dlp; until
+ * then Help does not offer the button.
+ */
+const downloaderUpdate: { run: (() => Promise<string>) | null } = { run: null };
+/** Keeps "Let guests join from anywhere" up, also after a crash (src/lib/core/recovery.ts). */
+let tunnelWatch = newTunnelWatch(room.join.remote !== null, room.join.remote);
+let tunnelBusy = false;
 /**
  * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
  * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
@@ -213,12 +245,19 @@ function serve(port: number) {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
 				try {
-					if (on) await remote.open(`http://localhost:${server.port}`);
-					else await remote.close();
+					if (on) {
+						const { publicUrl } = await remote.open(`http://localhost:${server.port}`);
+						tunnelWatch = newTunnelWatch(true, publicUrl);
+					} else {
+						tunnelWatch = newTunnelWatch(false);
+						await remote.close();
+					}
+					clearAndSend({ code: 'tunnel-failed' });
 				} catch (error) {
 					const detail = error instanceof Error ? error.message : String(error);
 					const code = classifyToolFailure('cloudflared', 1, detail);
 					report(code, 'tunnel', { detail });
+					tunnelWatch = newTunnelWatch(false);
 					return Response.json({ error: detail, code }, { status: 502 });
 				}
 				updateJoin();
@@ -230,6 +269,29 @@ function serve(port: number) {
 				const song = [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
+			}
+			if (url.pathname === '/api/problems' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const body = (await request.json().catch(() => ({}))) as { action?: string; id?: string };
+				return handleProblemAction(body.action, body.id);
+			}
+			if (url.pathname === '/api/help') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				return Response.json(helpStatus());
+			}
+			if (url.pathname === '/api/help/update-downloader' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				if (!downloaderUpdate.run) return Response.json({ error: 'Not available yet.' }, { status: 409 });
+				try {
+					const version = await downloaderUpdate.run();
+					log.info('yt-dlp', `Updated the downloader to ${version}.`);
+					clearAndSend({ code: 'ytdlp-outdated' });
+					return Response.json({ version });
+				} catch (error) {
+					const detail = error instanceof Error ? error.message : String(error);
+					report(classifyToolFailure('yt-dlp', 1, detail), 'yt-dlp', { detail: `Update failed: ${detail}` });
+					return Response.json({ error: 'The update did not work. Check the internet connection.' }, { status: 502 });
+				}
 			}
 			if (url.pathname === '/api/diagnostics') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
@@ -262,6 +324,9 @@ function serve(port: number) {
 					return;
 				}
 				ws.subscribe('room');
+				const audience: Audience = admission.peer.role;
+				ws.subscribe(`problems:${audience}`);
+				ws.send(JSON.stringify({ type: 'problems', problems: forAudience(problems, audience) } satisfies ServerMessage));
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
 			},
@@ -321,7 +386,14 @@ function updateJoin() {
 	announce();
 }
 
+sendProblems = () => {
+	for (const audience of ['admin', 'stage', 'guest'] as const)
+		server.publish(`problems:${audience}`, JSON.stringify({ type: 'problems', problems: forAudience(problems, audience) } satisfies ServerMessage));
+};
 updateJoin();
+// Reopen "join from anywhere" if cloudflared stopped while it was on, or after a crash.
+setInterval(() => void watchTunnel(), 5_000);
+void watchTunnel();
 void followSong();
 // Live scores go out four times a second while someone sings.
 setInterval(() => {
@@ -335,6 +407,90 @@ console.log(`  Admin: ${local}/admin#key=${HOST_KEY}`);
 console.log(`  Phones join at: ${room.join.local ?? local}`);
 // The desktop app reads this line to open its windows.
 console.log(`SONGBIRD_READY ${JSON.stringify({ port: server.port, key: HOST_KEY, code: room.code })}`);
+
+async function watchTunnel() {
+	if (tunnelBusy || tunnelStep(tunnelWatch, remote.current(), Date.now()) !== 'reopen') return;
+	tunnelBusy = true;
+	let result: { publicUrl: string } | { error: unknown };
+	try {
+		result = await remote.open(`http://localhost:${server.port}`);
+	} catch (error) {
+		result = { error };
+	}
+	tunnelBusy = false;
+	// The host may have turned it off while this try was running.
+	if (!tunnelWatch.wanted) return void (await remote.close());
+	const next = afterTunnelTry(tunnelWatch, result, Date.now());
+	tunnelWatch = next.watch;
+	if (next.tell === 'tunnel-failed') {
+		const detail = 'error' in result ? (result.error instanceof Error ? result.error.message : String(result.error)) : undefined;
+		report('tunnel-failed', 'tunnel', { detail });
+	} else if (next.tell) {
+		clearAndSend({ code: 'tunnel-failed' });
+		report(next.tell, 'tunnel', { subject: 'Join from anywhere', detail: `Reopened at ${'publicUrl' in result ? result.publicUrl : ''}` });
+	}
+	updateJoin();
+}
+
+/** Dismiss, Try again, or Try all failed songs again, from the admin Problems card and Help. */
+async function handleProblemAction(action: string | undefined, id: string | undefined): Promise<Response> {
+	if (action === 'retry-failed') {
+		const songs = problems.filter((item) => item.songId && describe(item.code).retry !== 'none');
+		if (!songRetry.run) return Response.json({ error: 'Songs cannot be retried yet.' }, { status: 409 });
+		for (const item of songs) {
+			clearAndSend({ id: item.id });
+			void songRetry.run(item.songId!);
+		}
+		return Response.json({ retried: songs.length });
+	}
+	const problem = problems.find((item) => item.id === id);
+	if (!problem) return Response.json({ error: 'That problem is already gone.' }, { status: 404 });
+	if (action === 'dismiss') {
+		clearAndSend({ id: problem.id });
+		return Response.json({ ok: true });
+	}
+	if (action !== 'retry') return Response.json({ error: 'Unknown action.' }, { status: 400 });
+	switch (retryTarget(problem)) {
+		case 'tunnel':
+			tunnelWatch = { ...newTunnelWatch(true, tunnelWatch.lastUrl) };
+			clearAndSend({ id: problem.id });
+			void watchTunnel();
+			return Response.json({ ok: true });
+		case 'song':
+			if (!songRetry.run) return Response.json({ error: 'Songs cannot be retried yet.' }, { status: 409 });
+			clearAndSend({ id: problem.id });
+			void songRetry.run(problem.songId!);
+			return Response.json({ ok: true });
+		case 'clear':
+			clearAndSend({ id: problem.id });
+			return Response.json({ ok: true });
+	}
+}
+
+/** What the Help page shows: each helper program's state, and which help buttons work here. */
+function helpStatus() {
+	const version = (name: string, bin: string) => {
+		const text = toolVersion(bin, ['--version']);
+		const missing = text === 'not found' || text.startsWith('not working');
+		return { id: name, state: missing ? 'missing' : 'ready', detail: missing ? text : text.slice(0, 60) };
+	};
+	const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'restart-tunnel'];
+	if (songRetry.run) actions.push('retry-failed');
+	if (downloaderUpdate.run) actions.push('update-downloader');
+	return {
+		helpers: [
+			{ id: 'room', state: 'ready', detail: `Room ${room.code}` },
+			version('downloader', process.env.SONGBIRD_YTDLP ?? 'yt-dlp'),
+			version('separator', process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor'),
+			{
+				id: 'tunnel',
+				state: remote.current() ? 'ready' : tunnelWatch.wanted ? 'reconnecting' : 'off',
+				detail: remote.current() ?? ''
+			}
+		],
+		actions
+	};
+}
 
 /**
  * The bundle the host can export from Help: versions, system, the room without names (unless

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseSavedRoom, resumeAfterCrash } from './recovery.ts';
+import { afterTunnelTry, chooseSavedRoom, newTunnelWatch, resumeAfterCrash, tunnelStep } from './recovery.ts';
 import { emptyRoom, type QueueEntry, type RoomState } from './queue.ts';
 
 const parse = (text: string): RoomState | null => {
@@ -59,5 +59,38 @@ describe('resuming after a crash', () => {
 		expect(resumeAfterCrash(room, 5).playback).toBeNull();
 		const idle = emptyRoom('KMBT');
 		expect(resumeAfterCrash(idle, 5)).toBe(idle);
+	});
+});
+
+describe('keeping join-from-anywhere up', () => {
+	it('reopens only when wanted, down, and the wait has passed', () => {
+		const watch = newTunnelWatch(true, 'https://a.trycloudflare.com');
+		expect(tunnelStep(watch, null, 0)).toBe('reopen');
+		expect(tunnelStep(watch, 'https://a.trycloudflare.com', 0)).toBe('none');
+		expect(tunnelStep(newTunnelWatch(false), null, 0)).toBe('none');
+		expect(tunnelStep({ ...watch, nextTryAt: 10 }, null, 5)).toBe('none');
+	});
+
+	it('says the address changed when a Quick Tunnel comes back with a new one', () => {
+		const watch = newTunnelWatch(true, 'https://a.trycloudflare.com');
+		expect(afterTunnelTry(watch, { publicUrl: 'https://b.trycloudflare.com' }, 0)).toMatchObject({
+			tell: 'tunnel-changed',
+			watch: { lastUrl: 'https://b.trycloudflare.com', failures: 0 }
+		});
+		expect(afterTunnelTry(watch, { publicUrl: 'https://a.trycloudflare.com' }, 0).tell).toBe('tool-restarted');
+	});
+
+	it('waits longer after each failure and tells the host on the second', () => {
+		let watch = newTunnelWatch(true, 'https://a.trycloudflare.com');
+		const tells: (string | null)[] = [];
+		const waits: number[] = [];
+		for (let index = 0; index < 5; index++) {
+			const next = afterTunnelTry(watch, { error: new Error('offline') }, 1000);
+			tells.push(next.tell);
+			waits.push(next.watch.nextTryAt - 1000);
+			watch = next.watch;
+		}
+		expect(tells).toEqual([null, 'tunnel-failed', null, null, null]);
+		expect(waits).toEqual([5_000, 15_000, 45_000, 120_000, 120_000]);
 	});
 });

@@ -1,3 +1,4 @@
+import type { Problem, ProblemCode } from './problems.ts';
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
@@ -44,7 +45,10 @@ export type ServerMessage =
 	/** `listeners` counts guest phones only. */
 	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
 	| { type: 'reaction'; reaction: Reaction; from: string }
-	| { type: 'error'; message: string }
+	/** `code`, when set, is a ProblemCode, so the screen can show the shared wording (problems.ts). */
+	| { type: 'error'; message: string; code?: ProblemCode }
+	/** The room's current problems for this screen: all for admin, only their own for the stage and phones. */
+	| { type: 'problems'; problems: Problem[] }
 	| { type: 'reload' }
 	| ScoreMessage
 	| DelayCheckMessage

@@ -17,6 +17,7 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
@@ -313,6 +314,8 @@
 					{/if}
 				</aside>
 			</div>
+
+			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
 
 			{#each room?.reactions ?? [] as cheer (cheer.id)}
 				<div class="float" style:left="{cheer.left}%" style:color={CHEERS[cheer.reaction].color} aria-hidden="true">

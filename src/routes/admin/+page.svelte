@@ -11,6 +11,12 @@
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
+	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
+	import QueueProblem from '#lib/ui/QueueProblem.svelte';
+	import HelpView from '#lib/ui/HelpView.svelte';
+	import { CircleHelp } from '#lib/ui/icons.ts';
+	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import type { Strictness } from '#lib/core/scoring.ts';
 
 	/** Every notes lane style from the approved mockups stays a choice (Trevor, 2026-12-03). */
@@ -35,6 +41,13 @@
 	let showJoin = $state(false);
 	let remoteBusy = $state(false);
 	let remoteError = $state<string | null>(null);
+	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
+	let helpTopic = $state<HelpTopicId | null>(null);
+	const problems = $derived(room?.problems ?? []);
+	function songTitle(songId: string): string | null {
+		const entries = [live?.nowPlaying, ...(live?.queue ?? [])];
+		return entries.find((entry) => entry?.song.id === songId)?.song.title ?? null;
+	}
 
 	onMount(() => {
 		inApp = '__TAURI_INTERNALS__' in window;
@@ -156,6 +169,7 @@
 					<span class="pill">{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
 				</div>
 				<div class="actions">
+					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />Help</button>
 					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">Open stage</a>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
 						{showJoin ? 'Hide join code' : 'Show join code'}
@@ -172,6 +186,8 @@
 					</div>
 				</section>
 			{/if}
+
+			<ProblemsBanner {problems} {songTitle} />
 
 			<div class="columns">
 				<div class="main">
@@ -260,6 +276,7 @@
 										>
 											<X size={18} aria-hidden="true" />
 										</button>
+										<QueueProblem songId={entry.song.id} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 										{#if editing === entry.id}
 											<div class="editor">
 												<WhoSings {entry} known={knownSingers} onsingers={(singer, partners) => saveSingers(entry, singer, partners)} />
@@ -275,6 +292,7 @@
 				</div>
 
 				<div class="side">
+					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 					<section class="card mix" aria-labelledby="mix-title">
 						<h2 id="mix-title">Mix</h2>
 						<p class="note">Levels are saved now and take effect once song audio is playing.</p>
@@ -391,6 +409,18 @@
 			</div>
 		</div>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
+		{#if helpTopic}
+			<HelpView
+				hostKey={key}
+				bind:topic={helpTopic}
+				failedSongs={problems.filter((item) => item.songId && describeProblem(item.code).retry !== 'none').length}
+				onclose={() => (helpTopic = null)}
+				ontestmics={() => {
+					helpTopic = null;
+					setTimeout(() => document.querySelector('[aria-labelledby="laptop-title"]')?.scrollIntoView({ behavior: 'smooth' }), 50);
+				}}
+			/>
+		{/if}
 	</div>
 {/if}
 

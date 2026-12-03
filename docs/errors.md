@@ -44,9 +44,19 @@ Song prep (the "Play queued songs end to end" work, `box/prep.ts`) reports its f
 
 `src/lib/core/help.ts` holds short pages for the common problems: a song will not download (YouTube or yt-dlp), songs take long to get ready, a mic is not heard, guests cannot join, Songbird restarted, out of space. Steps that Songbird can do itself carry an action (update the downloader, retry failed songs, export diagnostics, test mics, restart the tunnel, clear old songs), which the admin screen shows as buttons.
 
+## On screen (approved mockups, 2026-12-03)
+
+- The server sends each screen a `problems` message: admin gets every problem, the stage and phones only those meant for them, without `detail` (`forAudience`). Screens subscribe on connect and get updates when the list changes.
+- Admin: a "needs you" banner (`ProblemsBanner`), the reason and buttons under a queue row whose song is not ready (`QueueProblem`), and a Problems card (`ProblemsPanel`), all built from `ProblemCard`. Help opens a full-screen page (`HelpView`) with the topics, diagnostics export and the helpers' state.
+- TV (`StageNotice`): no error words. "Back in a moment" while the room is unreachable; after a crash the song waits at its start with "Starts when the host presses play".
+- Phone: "Reconnecting to the room" after a drop, and the shared search-down wording with Try again.
+- Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`), `GET /api/help` (helpers and which help buttons work), `POST /api/help/update-downloader`.
+- "Join from anywhere" reopens by itself if cloudflared stops, and after a crash if it was on (`tunnelStep`, `afterTunnelTry`): waits 5 s, 15 s, 45 s, then every 2 minutes; the host hears about it on the second failure in a row, and when a Quick Tunnel comes back on a new address.
+
+## Hooks for song prep
+
+`box/server.ts` has two hooks that song prep (`box/prep.ts`) fills in when it lands: `songRetry.run(songId)` (Try again on a song's problem, and "Try N songs again" in Help) and `downloaderUpdate.run()` (Update downloader in Help). Until then those buttons do not show, or answer that it is not available yet.
+
 ## Still to build
 
-- Admin Problems panel and Help page, the stage and phone messages (mockups first).
-- Sending problems to screens: admin gets everything, the stage and phones only their own, without `detail`.
-- Updating yt-dlp from Help (the standalone release updates itself with `yt-dlp -U`, https://github.com/yt-dlp/yt-dlp#update).
-- Restarting cloudflared when it stops while "Let guests join from anywhere" is on, and telling the host the address changed.
+- Clearing old songs from Help (needs the song cache's size limit).

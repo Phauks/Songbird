@@ -7,7 +7,8 @@
 	import { deviceId, formatWait, ordinal, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import { Search, X } from '#lib/ui/icons.ts';
+	import { Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import { wordsFor } from '#lib/core/problems.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import MicIcon from '@lucide/svelte/icons/mic';
@@ -28,6 +29,9 @@
 	let results = $state<Song[]>([]);
 	let searching = $state(false);
 	let searchError = $state<string | null>(null);
+	/** Bumped by "Try again" so the search runs again (errors mockup, 2026-12-03). */
+	let searchTry = $state(0);
+	const searchDown = wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest');
 	let notice = $state<string | null>(null);
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -57,6 +61,7 @@
 	// Searches on the room server (Deezer, with sample songs as a fallback), a moment after typing stops.
 	$effect(() => {
 		const text = query.trim();
+		void searchTry;
 		if (!name) return;
 		searching = true;
 		const timer = setTimeout(async () => {
@@ -154,7 +159,7 @@
 			{/if}
 
 			{#if !room?.connected}
-				<p class="status" role="status">Connecting to the room…</p>
+				<p class="status" role="status">{room?.everConnected ? 'Reconnecting to the room…' : 'Connecting to the room…'}</p>
 			{/if}
 
 			{#if live?.scoring.enabled}
@@ -214,7 +219,11 @@
 			{#if browse === 'duets'}
 				<p class="empty">Duet picks are coming. To sing one now, queue the song and the host can add your partner.</p>
 			{:else if searchError}
-				<p class="empty" role="status">{searchError}</p>
+				<div class="problem" role="status">
+					<strong><TriangleAlert size={18} color="#f5c06b" aria-hidden="true" />{searchDown?.title}</strong>
+					<span>{searchDown?.fix}</span>
+					<button class="btn" onclick={() => searchTry++}>Try again</button>
+				</div>
 			{:else}
 				<ul class="songs">
 					{#each results as song (song.id)}
@@ -494,5 +503,23 @@
 		border: 1px solid var(--border-strong);
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 		max-width: calc(100% - 32px);
+	}
+	.problem {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.6rem;
+		padding: 1rem;
+		border-radius: var(--radius);
+		background: var(--surface);
+		border: 1px solid var(--border);
+	}
+	.problem strong {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.problem span {
+		color: var(--text-soft);
 	}
 </style>

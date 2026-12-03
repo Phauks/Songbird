@@ -8,6 +8,7 @@
 	import type { Melody } from '#lib/core/melody.ts';
 	import { READY_SECONDS, sameSinger, secondsUntil, singerNames, singersOf } from '#lib/core/queue.ts';
 	import { STRICTNESS } from '#lib/core/scoring.ts';
+	import { scoringOn } from '#lib/core/live-score.ts';
 	import GetReady from '#lib/ui/GetReady.svelte';
 	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -77,7 +78,8 @@
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */
 	const showScore = $derived(
 		!!lastScore &&
-			!!live?.scoring.enabled &&
+			!!live &&
+			scoringOn(live.scoring) &&
 			lastScore.entryId === live.history[0]?.id &&
 			(entry ? countdown > READY_SECONDS : serverNow - lastScore.at < 30_000)
 	);
@@ -95,8 +97,14 @@
 
 	// Each song's melody, from the room server once the song is prepared.
 	$effect(() => {
-		const id = entry?.song.id;
-		if (!id || id === melodyFor) return;
+		// Nothing to fetch while finding the tune is off (Admin, Pitch and scoring).
+		const id = live?.scoring.tune ? entry?.song.id : undefined;
+		if (!id) {
+			melodyFor = '';
+			melody = null;
+			return;
+		}
+		if (id === melodyFor) return;
 		melodyFor = id;
 		melody = null;
 		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
@@ -268,7 +276,7 @@
 									{#each singers as s, i (s.name)}{#if i > 0}<span class="and">and</span>{/if}<span class="dot" style:background={s.color}></span>{s.name}{/each}
 								</span>
 							</div>
-							{#if live?.scoring.enabled}<div class="scores"><LiveScore {singers} /></div>{/if}
+							{#if live && scoringOn(live.scoring)}<div class="scores"><LiveScore {singers} /></div>{/if}
 						</section>
 
 						{#if laneOn && melody && live && live.display.laneStyle !== 'meter'}
@@ -281,7 +289,7 @@
 								octaveFree={live.scoring.octaveFree}
 								tolerance={STRICTNESS[live.scoring.strictness]}
 							/>
-						{:else if live?.display.notesLane && !laneOn}
+						{:else if live?.display.notesLane && live.scoring.tune && !laneOn}
 							<section class="lane" aria-label="Upcoming notes">
 								<div class="playhead"></div>
 								<span>Notes appear here once the song has been prepared</span>

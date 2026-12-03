@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handleSocketText } from './hub.ts';
-import { bestTonight, earlierBest, finalScore, LiveScoring, timingWords, type SongScore } from './live-score.ts';
+import { bestTonight, earlierBest, finalScore, LiveScoring, scoringOn, timingWords, type SongScore } from './live-score.ts';
 import type { Melody } from './melody.ts';
 import type { PitchFramesMessage } from './mic-protocol.ts';
 import { emptyRoom, type RoomState } from './queue.ts';
@@ -99,6 +99,15 @@ describe('LiveScoring', () => {
 		for (const m of sung('mic1', 0, 3)) scoring.frames(nobody, m);
 		const other = { ...playing(), nowPlaying: { ...entry, id: 'e2' } };
 		for (const m of sung('mic1', 0, 3)) scoring.frames(other, m);
+		expect(scoring.flush()).toBeNull();
+	});
+
+	it('scores nothing while finding the tune is off', () => {
+		const scoring = new LiveScoring();
+		scoring.setSong('e1', melody);
+		const noTune = { ...playing(), scoring: { ...playing().scoring, tune: false } };
+		expect(scoringOn(noTune.scoring)).toBe(false);
+		for (const m of sung('mic1', 0, 3)) scoring.frames(noTune, m);
 		expect(scoring.flush()).toBeNull();
 	});
 

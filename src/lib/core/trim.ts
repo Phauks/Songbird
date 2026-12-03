@@ -34,7 +34,11 @@ export interface SongMap {
 export type TrimChoice = 'off' | 'button' | 'auto';
 export type CountInStyle = 'off' | 'dots' | 'numbers';
 
-/** The room's choices; every behavior can be off (Trevor prefers options to one fixed rule). */
+/**
+ * The room's choices. Every step that changes the audio can be configured or turned off
+ * (Trevor, 2026-12-03: "all our processing of audio should be able to be configured or enabled
+ * and disabled").
+ */
 export interface TrimSettings {
 	intro: TrimChoice;
 	breaks: TrimChoice;
@@ -47,6 +51,14 @@ export interface TrimSettings {
 	longGap: number;
 	/** A gap between lines at least this long (seconds) gets the break display and a count-in. */
 	countInGap: number;
+	/** Joints: one beat ('beat'), a set number of seconds, or a hard cut ('off'). */
+	crossfade: 'beat' | 'off' | number;
+	/** Land cuts on bar lines when the song has them; off uses plain times. */
+	snapToBars: boolean;
+	/** Bars of music kept before the line a cut lands on (0 to 8). */
+	leadInBars: number;
+	/** Seconds a faded ending or "Fade out now" takes; 0 stops at once. */
+	fadeOut: number;
 }
 
 /** Our own starting guesses, to be tuned on real songs. */
@@ -57,8 +69,15 @@ export const DEFAULT_TRIM: TrimSettings = {
 	countIn: 'dots',
 	phoneSkips: true,
 	longGap: 15,
-	countInGap: 4
+	countInGap: 4,
+	crossfade: 'beat',
+	snapToBars: true,
+	leadInBars: 2,
+	fadeOut: 2
 };
+
+/** How cuts are placed and joined; the parts of TrimSettings the plan rules read. */
+export type CutSettings = Pick<TrimSettings, 'crossfade' | 'snapToBars' | 'leadInBars' | 'fadeOut'>;
 
 /**
  * How a song plays: kept pieces in song time, in order, each joined to the next with a
@@ -95,8 +114,20 @@ export const SCHEDULE_AHEAD = 0.25;
 const EPSILON = 1e-6;
 
 /** The plan that plays the whole song. */
-export function fullPlan(map: Pick<SongMap, 'duration' | 'beats'>): PlayPlan {
-	return { segments: [{ from: 0, to: map.duration }], fade: crossfadeFor(map) };
+export function fullPlan(map: Pick<SongMap, 'duration' | 'beats'>, settings: CutSettings = DEFAULT_TRIM): PlayPlan {
+	return { segments: [{ from: 0, to: map.duration }], fade: fadeFor(map, settings) };
+}
+
+/** The crossfade a plan uses: one beat, the chosen seconds, or 0 for a hard cut. */
+export function fadeFor(map: Pick<SongMap, 'beats'>, settings: CutSettings): number {
+	if (settings.crossfade === 'off') return 0;
+	if (typeof settings.crossfade === 'number') return Math.max(0, settings.crossfade);
+	return crossfadeFor(map);
+}
+
+/** The map cuts are placed on: without bar lines when snapping is off. */
+function cutMap(map: SongMap, settings: CutSettings): SongMap {
+	return settings.snapToBars ? map : { ...map, downbeats: [] };
 }
 
 /** One beat at the song's typical tempo, kept between 0.25 and 0.6 s; plain fades without beats. */
@@ -140,13 +171,13 @@ export function gapAt(map: SongMap, t: number, minimum: number): (Gap & { remain
 }
 
 /** Where a jump into the gap before line `index` lands: a bar line 2 bars before it is sung. */
-export function landingBefore(map: SongMap, index: number): number {
+export function landingBefore(map: SongMap, index: number, leadInBars = LEAD_IN_BARS): number {
 	const line = map.lines[index];
 	const floor = index > 0 ? map.lines[index - 1].to : 0;
 	let landing: number;
 	const bar = lastAtOrBefore(map.downbeats, line.from + EPSILON);
-	if (bar === -1) landing = line.from - LEAD_IN_SECONDS;
-	else landing = map.downbeats[Math.max(0, bar - LEAD_IN_BARS)];
+	if (bar === -1) landing = line.from - (leadInBars * LEAD_IN_SECONDS) / LEAD_IN_BARS;
+	else landing = map.downbeats[Math.max(0, bar - leadInBars)];
 	return Math.max(floor, 0, Math.min(landing, line.from));
 }
 
@@ -190,37 +221,38 @@ export function endAt(plan: PlayPlan, end: number, fadeOut = FADE_OUT): PlayPlan
 }
 
 /** The plan a song starts with, from the room's settings: automatic skips and a faded ending. */
-export function planPlayback(map: SongMap, settings: TrimSettings): PlayPlan {
-	let plan = fullPlan(map);
+export function planPlayback(song: SongMap, settings: TrimSettings): PlayPlan {
+	const map = cutMap(song, settings);
+	let plan = fullPlan(map, settings);
 	for (const gap of gapsOf(map, settings.longGap)) {
 		if (gap.kind === 'intro' && settings.intro === 'auto') {
-			const to = landingBefore(map, 0);
+			const to = landingBefore(map, 0, settings.leadInBars);
 			if (to >= MIN_CUT) plan = cut(plan, { from: 0, to });
 		} else if (gap.kind === 'break' && settings.breaks === 'auto' && gap.next !== null) {
-			const span = breakCut(map, gap);
+			const span = breakCut(map, gap, settings.leadInBars);
 			if (span) plan = cut(plan, span);
 		} else if (gap.kind === 'outro' && settings.outroFade) {
-			const end = outroEnd(map, gap.from);
-			if (map.duration - end >= MIN_CUT) plan = endAt(plan, end);
+			const end = outroEnd(map, gap.from, settings);
+			if (map.duration - end >= MIN_CUT) plan = endAt(plan, end, settings.fadeOut);
 		}
 	}
 	return plan;
 }
 
 /** The part of a break that a trim removes: from a bar line just after the last word to the lead-in. */
-function breakCut(map: SongMap, gap: Gap): Span | null {
+function breakCut(map: SongMap, gap: Gap, leadInBars: number): Span | null {
 	if (gap.next === null) return null;
 	const bar = medianStep(map.downbeats);
 	const from = leavingAt(map, gap.from + (bar === null ? 1 : bar / 2));
-	const to = landingBefore(map, gap.next);
+	const to = landingBefore(map, gap.next, leadInBars);
 	return to - from >= MIN_CUT ? { from, to } : null;
 }
 
 /** Where a faded ending stops: 2 bars after the last line, or a few seconds without bars. */
-function outroEnd(map: SongMap, lastLineEnd: number): number {
+function outroEnd(map: SongMap, lastLineEnd: number, settings: CutSettings): number {
 	const bars = map.downbeats.filter((d) => d >= lastLineEnd - EPSILON);
 	const end = bars.length > LEAD_IN_BARS ? bars[LEAD_IN_BARS] : lastLineEnd + LEAD_IN_SECONDS;
-	return Math.min(map.duration, end + FADE_OUT);
+	return Math.min(map.duration, end + settings.fadeOut);
 }
 
 /** Total seconds the plan plays (each joint overlaps by the crossfade). */
@@ -272,11 +304,17 @@ export type SkipKind = 'intro' | 'break';
  * A live Skip intro or Skip break at song time `now`: the new plan, or null when there is
  * nothing worth skipping. The jump leaves at the next bar line and lands 2 bars before singing.
  */
-export function skip(map: SongMap, plan: PlayPlan, now: number, minimum: number): { kind: SkipKind; plan: PlayPlan } | null {
-	const gap = gapAt(map, now, minimum);
+export function skip(
+	song: SongMap,
+	plan: PlayPlan,
+	now: number,
+	settings: Pick<TrimSettings, 'longGap'> & CutSettings
+): { kind: SkipKind; plan: PlayPlan } | null {
+	const map = cutMap(song, settings);
+	const gap = gapAt(map, now, settings.longGap);
 	if (!gap || gap.kind === 'outro' || gap.next === null) return null;
 	const from = leavingAt(map, now + SCHEDULE_AHEAD);
-	const to = landingBefore(map, gap.next);
+	const to = landingBefore(map, gap.next, settings.leadInBars);
 	if (to - from < MIN_CUT) return null;
 	return { kind: gap.kind, plan: cut(plan, { from, to }) };
 }
@@ -288,12 +326,14 @@ export type EndMode = 'after-line' | 'now';
  * the next one, in a gap) finish and fades out on the following bar line; "now" fades out at
  * once.
  */
-export function endEarly(map: SongMap, plan: PlayPlan, now: number, mode: EndMode): PlayPlan {
-	if (mode === 'now') return endAt(plan, now + SCHEDULE_AHEAD + FADE_OUT);
+export function endEarly(song: SongMap, plan: PlayPlan, now: number, mode: EndMode, settings: CutSettings = DEFAULT_TRIM): PlayPlan {
+	const map = cutMap(song, settings);
+	const fade = settings.fadeOut;
+	if (mode === 'now') return endAt(plan, now + SCHEDULE_AHEAD + fade, fade);
 	const line = map.lines.find((l) => l.to > now);
-	if (!line) return endAt(plan, now + SCHEDULE_AHEAD + FADE_OUT);
+	if (!line) return endAt(plan, now + SCHEDULE_AHEAD + fade, fade);
 	const end = leavingAt(map, line.to);
-	return endAt(plan, end + FADE_OUT);
+	return endAt(plan, end + fade, fade);
 }
 
 /** Song time when the plan finishes. */

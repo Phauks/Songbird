@@ -124,7 +124,7 @@ describe('the play plan', () => {
 
 describe('live presses', () => {
 	it('Skip intro leaves on the next bar line and lands 2 bars before singing', () => {
-		const result = skip(song, fullPlan(song), 10, 15);
+		const result = skip(song, fullPlan(song), 10, DEFAULT_TRIM);
 		expect(result?.kind).toBe('intro');
 		expect(result?.plan.segments).toEqual([
 			{ from: 0, to: 12 },
@@ -133,7 +133,7 @@ describe('live presses', () => {
 	});
 
 	it('Skip break works the same way in a break', () => {
-		const result = skip(song, fullPlan(song), 40, 15);
+		const result = skip(song, fullPlan(song), 40, DEFAULT_TRIM);
 		expect(result?.kind).toBe('break');
 		expect(result?.plan.segments).toEqual([
 			{ from: 0, to: 42 },
@@ -142,9 +142,9 @@ describe('live presses', () => {
 	});
 
 	it('does nothing while singing, in the ending, or when too little is left', () => {
-		expect(skip(song, fullPlan(song), 26, 15)).toBeNull();
-		expect(skip(song, fullPlan(song), 80, 15)).toBeNull();
-		expect(skip(song, fullPlan(song), 18, 15)).toBeNull();
+		expect(skip(song, fullPlan(song), 26, DEFAULT_TRIM)).toBeNull();
+		expect(skip(song, fullPlan(song), 80, DEFAULT_TRIM)).toBeNull();
+		expect(skip(song, fullPlan(song), 18, DEFAULT_TRIM)).toBeNull();
 	});
 
 	it('End after this line fades out on the bar after the line', () => {
@@ -178,5 +178,33 @@ describe('count-in and lyrics', () => {
 			{ from: 1, to: 2 },
 			{ from: 5, to: 6 }
 		]);
+	});
+});
+
+describe('every audio step can be configured or turned off', () => {
+	it('a hard cut has no crossfade; a set crossfade is used as given', () => {
+		expect(fullPlan(song, { ...DEFAULT_TRIM, crossfade: 'off' }).fade).toBe(0);
+		expect(fullPlan(song, { ...DEFAULT_TRIM, crossfade: 1 }).fade).toBe(1);
+		const plan = planPlayback(song, { ...DEFAULT_TRIM, intro: 'auto', breaks: 'auto', crossfade: 'off' });
+		expect(playedLength(plan)).toBeCloseTo(40);
+	});
+
+	it('cuts ignore bar lines when snapping is off', () => {
+		const result = skip(song, fullPlan(song), 9.1, { ...DEFAULT_TRIM, snapToBars: false });
+		expect(result?.plan.segments[0]).toEqual({ from: 0, to: 9.35 });
+		expect(result?.plan.segments[1].from).toBe(20);
+	});
+
+	it('the lead-in can be longer, shorter or none', () => {
+		expect(landingBefore(song, 0, 4)).toBe(16);
+		expect(landingBefore(song, 0, 0)).toBe(24);
+		expect(landingBefore(noBeats, 0, 1)).toBe(22);
+		const plan = planPlayback(song, { ...DEFAULT_TRIM, intro: 'auto', leadInBars: 1 });
+		expect(plan.segments[0].from).toBe(22);
+	});
+
+	it('fades take the chosen length, and 0 stops at once', () => {
+		expect(endEarly(song, fullPlan(song), 32, 'now', { ...DEFAULT_TRIM, fadeOut: 0 }).segments).toEqual([{ from: 0, to: 32.25 }]);
+		expect(planPlayback(song, { ...DEFAULT_TRIM, fadeOut: 4 }).fadeOut).toBe(4);
 	});
 });

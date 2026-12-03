@@ -197,6 +197,8 @@ export class ScoreSession {
 	readonly options: ScoringOptions;
 	private readonly notes: readonly MelodyNote[];
 	private readonly targets: number[];
+	/** Whether each melody note counts for this singer (all of them unless `ranges` is set). */
+	private readonly counted: boolean[];
 	private readonly tolerance: number;
 	/** Frames sorted by time. */
 	private frames: SungFrame[] = [];
@@ -208,9 +210,11 @@ export class ScoreSession {
 		private readonly rules = SCORING_RULES
 	) {
 		this.options = { ...DEFAULT_SCORING, ...options };
+		this.notes = melody.notes;
 		const ranges = this.options.ranges;
-		this.notes = ranges ? melody.notes.filter((n) => ranges.some(([from, to]) => n.start >= from - 0.15 && n.start < to)) : melody.notes;
-		this.targets = this.notes.map((n) => notePitch(melody, n, this.options.keyShift));
+		// Note indices stay those of the full melody; notes outside the singer's ranges are skipped.
+		this.counted = melody.notes.map((n) => !ranges || ranges.some(([from, to]) => n.start >= from - 0.15 && n.start < to));
+		this.targets = melody.notes.map((n) => notePitch(melody, n, this.options.keyShift));
 		this.tolerance = STRICTNESS[this.options.strictness];
 	}
 
@@ -221,7 +225,8 @@ export class ScoreSession {
 			const last = this.frames[this.frames.length - 1];
 			if (last && f.t < last.t) this.sorted = false;
 			this.frames.push({ t: f.t, midi: f.midi });
-			const i = noteAt(this.notes, f.t);
+			const found = noteAt(this.notes, f.t);
+			const i = found >= 0 && this.counted[found] ? found : -1;
 			out.push({
 				t: f.t,
 				midi: f.midi,
@@ -292,8 +297,8 @@ export class ScoreSession {
 	/** The score over the notes that have finished by song time `upTo` (all notes when omitted). */
 	result(upTo = Infinity): ScoreBreakdown {
 		const rules = this.rules;
-		const done = this.notes.filter((n) => n.end <= upTo).length;
-		const notes = Array.from({ length: done }, (_, i) => this.noteResult(i));
+		const kept = this.notes.flatMap((n, i) => (this.counted[i] && n.end <= upTo ? [i] : []));
+		const notes = kept.map((i) => this.noteResult(i));
 		const frames = notes.reduce((a, n) => a + n.frames, 0);
 		const hits = notes.reduce((a, n) => a + n.hits, 0);
 		const pitch = frames ? hits / frames : 0;
@@ -309,7 +314,7 @@ export class ScoreSession {
 		const steadiness = held.length ? held.reduce((a, n) => a + steadyOf(n.drift as number), 0) / held.length : pitch;
 
 		const vibrato = notes.reduce((a, n) => a + n.vibratoSeconds, 0);
-		const longIdx = this.notes.slice(0, done).flatMap((n, i) => (n.long ? [i] : []));
+		const longIdx = kept.flatMap((noteIndex, k) => (this.notes[noteIndex].long ? [k] : []));
 		const longHeld = longIdx.filter((i) => notes[i].hits >= rules.longHeldShare * notes[i].frames).length;
 		const bonus =
 			Math.min(rules.vibratoBonusMax, vibrato * rules.vibratoBonusPerSecond) +
@@ -336,7 +341,7 @@ export class ScoreSession {
 	streak(upTo: number): number {
 		let n = 0;
 		for (let i = this.notes.length - 1; i >= 0; i--) {
-			if (this.notes[i].end > upTo) continue;
+			if (this.notes[i].end > upTo || !this.counted[i]) continue;
 			const r = this.noteResult(i);
 			if (r.hits < this.rules.streakShare * r.frames) break;
 			n++;
@@ -349,7 +354,7 @@ export class ScoreSession {
 		let frames = 0;
 		let hits = 0;
 		this.notes.forEach((n, i) => {
-			if (n.start >= from && n.start < to) {
+			if (this.counted[i] && n.start >= from && n.start < to) {
 				const r = this.noteResult(i);
 				frames += r.frames;
 				hits += r.hits;

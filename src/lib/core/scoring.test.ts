@@ -175,6 +175,9 @@ describe('duets', () => {
 		const solo = new ScoreSession(melody);
 		solo.push(sing(0, 5, (t) => (t >= 1 && t < 2.5 ? notes[noteAt(notes, t)].midi : null)));
 		expect(solo.result().total).toBeLessThan(result.total);
+		// Frames over someone else's note keep the full melody's numbering: no note, no judgement.
+		const judged = new ScoreSession(melody, { ranges: [[2, 5]] }).push([{ t: 1.5, midi: 60 }, { t: 3.5, midi: 64 }]);
+		expect(judged.map((j) => [j.note, j.hit])).toEqual([[null, null], [2, true]]);
 		// A note that starts just before the line's first word still counts.
 		expect(new ScoreSession(melody, { ranges: [[2.9, 5]] }).result().notes).toHaveLength(1);
 		expect(new ScoreSession(melody, { ranges: [[2.9, 5]] }).result().longNotes).toBe(1);

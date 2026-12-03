@@ -73,7 +73,8 @@ const stageApi = new StageApi({
 	dataDir: DATA_DIR,
 	stemsDir: STEMS_DIR,
 	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
-	processor: PROCESSOR_BIN
+	processor: PROCESSOR_BIN,
+	measure: () => prepSettings.visuals
 });
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */

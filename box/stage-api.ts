@@ -28,6 +28,8 @@ export interface StageApiOptions {
 	modelsDir: string;
 	/** The Rust processor binary, or empty when there is none. */
 	processor: string;
+	/** The host's switch for measuring stem loudness (PrepSettings.visuals). */
+	measure: () => boolean;
 }
 
 type Roman = (RomanLine | null)[];
@@ -77,7 +79,7 @@ export class StageApi {
 		const dir = await packageDirFor(this.options.dataDir, this.options.stemsDir, song.id);
 		if (dir) {
 			const file = Bun.file(join(dir, 'envelopes.json'));
-			if (!(await file.exists()) && this.options.processor)
+			if (!(await file.exists()) && this.options.processor && this.options.measure())
 				await runProcessor(this.options.processor, ['envelopes', '--package', dir]);
 			if (await file.exists()) return parseEnvelopes(await file.json());
 		}

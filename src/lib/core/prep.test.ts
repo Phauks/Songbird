@@ -189,6 +189,7 @@ describe('noMatchReason', () => {
 describe('parsePrepSettings', () => {
 	it('keeps known switches and refuses bad values', () => {
 		expect(parsePrepSettings({ melody: false, other: 1 })).toEqual({ melody: false });
+		expect(parsePrepSettings({ visuals: false })).toEqual({ visuals: false });
 		expect(parsePrepSettings({ separation: 'no' })).toBeNull();
 		expect(parsePrepSettings(null)).toBeNull();
 	});

@@ -24,6 +24,7 @@ import {
 	libraryView,
 	parseLibraryMessage,
 	recordChange,
+	songsToPrepare,
 	type Library,
 	type LibraryMessage
 } from '../src/lib/core/library.ts';
@@ -123,6 +124,17 @@ function changeLibrary(next: Library) {
 	library = next;
 	void libraryStore.save(library);
 	server.publish('room', JSON.stringify(libraryMessage()));
+	prepareFavoritesAhead();
+}
+
+/**
+ * "Get favorites ready ahead of time": hands favorites that are not prepared yet to song
+ * preparation as background work, which runs only while nothing queued for tonight is waiting.
+ * TODO(song preparation): once box/prep.ts lands, call songPrep.prepare(song, { priority: 'background' })
+ * for each song and use songPrep.isPrepared in isPrepared above.
+ */
+function prepareFavoritesAhead() {
+	for (const song of songsToPrepare(library, isPrepared)) void song;
 }
 
 function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {

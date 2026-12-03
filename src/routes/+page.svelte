@@ -16,6 +16,8 @@
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
+	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
+	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import { MicInput } from '#lib/client/mic-input.ts';
 	import { phoneMicId } from '#lib/core/room.ts';
@@ -33,7 +35,7 @@
 
 	let name = $state('');
 	let draftName = $state('');
-	let device = '';
+	let device = $state('');
 	let room = $state<RoomConnection | null>(null);
 	let query = $state('');
 	let browse = $state<Browse>('popular');
@@ -112,6 +114,7 @@
 		running && songMap.map && live?.trim.phoneSkips ? skipOffer(songMap.map, live.trim, songTime) : null
 	);
 	let micOpen = $state(false);
+	let photoOpen = $state(false);
 	/** Phones can be scoring mics only while the host has scoring and phone mics on. */
 	const phonesOn = $derived(!!live && scoringOn(live.scoring) && live.scoring.phoneMics);
 	$effect(() => {
@@ -247,6 +250,21 @@
 					</div>
 					{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? 'Open' : 'Use'}</button>{/if}
 				</section>
+			{/if}
+
+			{#if live?.display.guestPhotos}
+				<section class="micbox" aria-label="Guest photos">
+					<ImagePlus size={22} aria-hidden="true" />
+					<div class="text">
+						<strong>Send a photo to the TV</strong>
+						<span>The host sees it first and chooses what goes on the stage.</span>
+					</div>
+					<button class="btn primary" onclick={() => (photoOpen = true)}>Send</button>
+				</section>
+			{/if}
+
+			{#if photoOpen && live?.display.guestPhotos}
+				<PhonePhoto {name} {device} onclose={() => (photoOpen = false)} />
 			{/if}
 
 			{#if micOpen && phonesOn && room}

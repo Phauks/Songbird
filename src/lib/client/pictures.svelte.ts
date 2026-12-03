@@ -1,13 +1,34 @@
 /**
- * The stage's side of the pictures look: reads the host's folder listing and loads each picture
- * with the host key (box/pictures.ts), keeping only the few around the one showing in memory.
+ * The stage's side of the pictures and guest photos looks: reads the host's folder listing
+ * (box/pictures.ts) or the guest photos the host chose (box/photos.ts), and loads each picture
+ * with the host key, keeping only the few around the one showing in memory.
  */
 import type { PictureKind } from '#lib/core/pictures.ts';
+import { photosOnStage, type GuestPhoto } from '#lib/core/photos.ts';
 
 export interface PictureEntry {
 	name: string;
 	kind: PictureKind;
+	/** Who sent a guest photo, when they gave their name. */
+	from?: string | null;
 }
+
+const SOURCES = {
+	pictures: {
+		list: '/api/pictures',
+		file: (name: string) => `/api/pictures/file/${encodeURIComponent(name)}`,
+		entries: (body: unknown) => {
+			const files = (body as { files?: PictureEntry[] }).files;
+			return Array.isArray(files) ? files : [];
+		}
+	},
+	photos: {
+		list: '/api/photos',
+		file: (name: string) => `/api/photos/file/${encodeURIComponent(name)}`,
+		entries: (body: unknown) =>
+			Array.isArray(body) ? photosOnStage(body as GuestPhoto[]).map((p): PictureEntry => ({ name: p.id, kind: 'image', from: p.from })) : []
+	}
+} as const;
 
 const KEEP = 4;
 
@@ -16,12 +37,15 @@ export class PictureSource {
 	private readonly urls = new Map<string, Promise<string | null>>();
 	private timer: ReturnType<typeof setInterval> | null = null;
 
-	constructor(private readonly key: string) {}
+	constructor(
+		private readonly key: string,
+		private readonly source: keyof typeof SOURCES = 'pictures'
+	) {}
 
-	/** Reads the listing now and every 30 seconds, so new pictures in the folder turn up. */
+	/** Reads the listing now and every so often, so new pictures and chosen photos turn up. */
 	start() {
 		void this.refresh();
-		this.timer = setInterval(() => void this.refresh(), 30_000);
+		this.timer = setInterval(() => void this.refresh(), this.source === 'photos' ? 5_000 : 30_000);
 	}
 
 	stop() {
@@ -32,10 +56,9 @@ export class PictureSource {
 
 	async refresh() {
 		try {
-			const response = await fetch('/api/pictures', { headers: { 'x-songbird-key': this.key } });
+			const response = await fetch(SOURCES[this.source].list, { headers: { 'x-songbird-key': this.key } });
 			if (!response.ok) return;
-			const list = (await response.json()) as { files?: PictureEntry[] };
-			const files = Array.isArray(list.files) ? list.files : [];
+			const files = SOURCES[this.source].entries(await response.json());
 			if (JSON.stringify(files) !== JSON.stringify(this.files)) this.files = files;
 		} catch {
 			// The stage keeps what it has; the look falls back to album glow with no pictures.
@@ -46,7 +69,7 @@ export class PictureSource {
 	url(name: string): Promise<string | null> {
 		let found = this.urls.get(name);
 		if (!found) {
-			found = fetch(`/api/pictures/file/${encodeURIComponent(name)}`, { headers: { 'x-songbird-key': this.key } })
+			found = fetch(SOURCES[this.source].file(name), { headers: { 'x-songbird-key': this.key } })
 				.then((response) => (response.ok ? response.blob() : null))
 				.then((blob) => (blob ? URL.createObjectURL(blob) : null))
 				.catch(() => null);

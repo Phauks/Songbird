@@ -88,10 +88,10 @@
 			swatch: 'linear-gradient(135deg, #3a2a1a, #6b4a2a 40%, #1a2a3a)'
 		},
 		{
-			id: null,
+			id: 'photos',
 			name: 'Guest photos',
-			text: 'Photos guests send from their phones, approved by you first. Coming in the next update.',
-			cost: 'Coming soon',
+			text: 'Photos guests send from their phones, once you choose to show them. See Guest photos below.',
+			cost: 'Light on the laptop',
 			swatch: 'repeating-linear-gradient(90deg, #2a1b45 0 120px, #3b2a5c 120px 124px)'
 		}
 	];

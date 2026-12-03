@@ -2,6 +2,7 @@ import type { ClientMessage, Role } from './protocol.ts';
 import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from './live-score.ts';
 import { changeFactSettings, setHidden } from './facts.ts';
+import { endEarly, fullPlan, gapAt, planEnd, planPlayback, plainMap, playedLength, skip, type SongMap } from './trim.ts';
 import { mergeLook } from './look.ts';
 import {
 	advance,
@@ -16,6 +17,7 @@ import {
 	sameSinger,
 	singersOf,
 	sungTonight,
+	songSecondsAt,
 	type QueueEntry,
 	type RoomState
 } from './queue.ts';
@@ -32,12 +34,35 @@ export interface MessageContext {
 	sender?: string;
 	/** A random id the phone keeps, so a guest can remove the songs that phone queued. */
 	deviceId?: string;
+	/**
+	 * A prepared song's map (sung lines, beats, bars) for skips and trims (trim.ts), or null when
+	 * the room server has none yet. Without it, songs play whole and skips are refused.
+	 */
+	songMap?: (songId: string) => SongMap | null;
 }
 
 /**
- * Applies one message to the room. Pure, so both servers and the tests share it.
+ * Applies one message to the room. Pure, so both servers and the tests share it. When a new
+ * song starts or restarts, its play plan is made from the room's trim settings.
  */
 export function applyMessage(state: RoomState, message: ClientMessage, role: Role, context: MessageContext): Outcome {
+	const outcome = applyRule(state, message, role, context);
+	if (outcome.kind !== 'state') return outcome;
+	const started = !!outcome.state.nowPlaying && (outcome.state.nowPlaying.id !== state.nowPlaying?.id || message.type === 'restart');
+	return { kind: 'state', state: started ? withPlan(outcome.state, context) : outcome.state };
+}
+
+/** Gives the song now starting its play plan, or none (the whole song) without a song map. */
+export function withPlan(state: RoomState, context: Pick<MessageContext, 'songMap'>): RoomState {
+	const entry = state.nowPlaying;
+	if (!entry || !state.playback) return state;
+	const map = context.songMap?.(entry.song.id) ?? null;
+	const { plan: _plan, lastSkip: _skip, ...playback } = state.playback;
+	if (!map) return { ...state, playback };
+	return { ...state, playback: { ...playback, plan: planPlayback(map, state.trim, entry.length ?? state.trim.length) } };
+}
+
+function applyRule(state: RoomState, message: ClientMessage, role: Role, context: MessageContext): Outcome {
 	if (!ALLOWED[role].includes(message.type)) return { kind: 'error', message: 'Not allowed from this screen.' };
 	switch (message.type) {
 		case 'enqueue': {
@@ -45,7 +70,8 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const singer = normalizeName(message.singer);
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', message: 'The queue is full.' };
-			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId };
+			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
+			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
 			const queue = fairInsert(state.queue, entry, sungTonight(state));
 			return { kind: 'state', state: { ...state, queue } };
 		}
@@ -80,7 +106,7 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			if (!playback || playback.pausedAt === null) return { kind: 'error', message: 'Nothing is paused.' };
 			// Shift the start forward by the pause, so elapsed time carries on where it stopped.
 			const startedAt = playback.startedAt + (context.now - playback.pausedAt);
-			return { kind: 'state', state: { ...state, playback: { startedAt, pausedAt: null } } };
+			return { kind: 'state', state: { ...state, playback: { ...playback, startedAt, pausedAt: null } } };
 		}
 		case 'restart':
 			if (!state.nowPlaying) return { kind: 'error', message: 'Nothing is playing.' };
@@ -134,11 +160,16 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, delay: message.delay } : mic));
 			return { kind: 'state', state: { ...state, mics } };
 		}
-		case 'scoring':
-			return { kind: 'state', state: { ...state, scoring: { ...state.scoring, ...message.scoring } } };
+		case 'scoring': {
+			const scoring = { ...state.scoring, ...message.scoring };
+			// Turning phone mics off takes the phones out of the room's mics.
+			const mics = scoring.phoneMics ? state.mics : state.mics.filter((mic) => mic.kind !== 'phone');
+			return { kind: 'state', state: { ...state, scoring, mics } };
+		}
 		case 'micOn': {
 			// A guest's phone becomes a scoring mic for the guest, keeping a delay it measured before.
 			if (!context.deviceId) return { kind: 'error', message: 'This phone has no id. Reload the page.' };
+			if (!state.scoring.phoneMics) return { kind: 'error', message: 'The host has turned phone mics off.' };
 			const singer = normalizeName(context.sender ?? '');
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			const id = phoneMicId(context.deviceId);
@@ -171,7 +202,63 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 				kind: 'state',
 				state: { ...state, hiddenFacts: setHidden(state.hiddenFacts, message.factId, message.hidden) }
 			};
+		case 'trim':
+			return { kind: 'state', state: { ...state, trim: { ...state.trim, ...message.trim } } };
+		case 'setLength': {
+			if (state.nowPlaying?.id === message.entryId) {
+				if (songSecondsAt(state, context.now) > 0)
+					return { kind: 'error', message: 'This song has started. Use End early instead.' };
+				return { kind: 'state', state: withPlan({ ...state, nowPlaying: { ...state.nowPlaying, length: message.length } }, context) };
+			}
+			if (!state.queue.some((entry) => entry.id === message.entryId))
+				return { kind: 'error', message: 'That song is no longer in the queue.' };
+			const queue = state.queue.map((entry) => (entry.id === message.entryId ? { ...entry, length: message.length } : entry));
+			return { kind: 'state', state: { ...state, queue } };
+		}
+		case 'skip':
+			return skipRule(state, role, context);
+		case 'endEarly': {
+			const entry = state.nowPlaying;
+			const playback = state.playback;
+			if (!entry || !playback) return { kind: 'error', message: 'Nothing is playing.' };
+			const map = context.songMap?.(entry.song.id) ?? plainMap(entry.song.duration, []);
+			const plan = playback.plan ?? fullPlan(map, state.trim);
+			const now = Math.max(0, songSecondsAt(state, context.now));
+			const ended = endEarly(map, plan, now, message.mode, state.trim);
+			if (planEnd(ended) >= planEnd(plan) || ended.segments.length === 0)
+				return { kind: 'error', message: 'The song is already about to end.' };
+			const saved = playedLength(plan) - playedLength(ended);
+			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, lastSkip: { kind: 'end', saved, at: context.now } } } };
+		}
 	}
+}
+
+/** Skip intro or Skip break, from the host or (when allowed) the singers' own phones. */
+function skipRule(state: RoomState, role: Role, context: MessageContext): Outcome {
+	const entry = state.nowPlaying;
+	const playback = state.playback;
+	if (!entry || !playback) return { kind: 'error', message: 'Nothing is playing.' };
+	if (role === 'guest') {
+		if (!state.trim.phoneSkips) return { kind: 'error', message: 'Only the host can skip right now.' };
+		const sender = normalizeName(context.sender ?? '');
+		if (!sender || !singersOf(entry).some((name) => sameSinger(name, sender)))
+			return { kind: 'error', message: 'Only the singers on stage can skip.' };
+	}
+	if (playback.pausedAt !== null) return { kind: 'error', message: 'Resume the song first.' };
+	const map = context.songMap?.(entry.song.id) ?? null;
+	if (!map) return { kind: 'error', message: "This song isn't ready for skipping yet." };
+	const now = Math.max(0, songSecondsAt(state, context.now));
+	const gap = gapAt(map, now, state.trim.longGap);
+	if (gap?.kind === 'intro' && state.trim.intro === 'off') return { kind: 'error', message: 'Skipping intros is turned off.' };
+	if (gap?.kind === 'break' && state.trim.breaks === 'off') return { kind: 'error', message: 'Skipping breaks is turned off.' };
+	const plan = playback.plan ?? fullPlan(map, state.trim);
+	const result = skip(map, plan, now, state.trim);
+	if (!result) return { kind: 'error', message: 'Nothing to skip right now.' };
+	const saved = playedLength(plan) - playedLength(result.plan);
+	return {
+		kind: 'state',
+		state: { ...state, playback: { ...playback, plan: result.plan, lastSkip: { kind: result.kind, saved, at: context.now } } }
+	};
 }
 
 /** Phone mics in a room at once: plenty for a party, and it keeps the update traffic small. */

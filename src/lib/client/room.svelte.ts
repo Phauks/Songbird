@@ -1,9 +1,11 @@
+import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
 import type { TracePoint } from '#lib/core/lane.ts';
 import type { LiveScore } from '#lib/core/live-score.ts';
 import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
 import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
-import { elapsedSeconds, type RoomState } from '#lib/core/queue.ts';
+import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/queue.ts';
+import type { SongPrep } from '#lib/core/prep.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
 
 export interface FloatingReaction {
@@ -46,6 +48,10 @@ export class RoomConnection {
 	connected = $state(false);
 	error = $state<string | null>(null);
 	reactions = $state<FloatingReaction[]>([]);
+	/** Favorites and past nights, kept by the room server between nights. */
+	library = $state<LibraryView | null>(null);
+	/** How each song is getting ready, by song id (src/lib/core/prep.ts). */
+	prep = $state<Record<string, SongPrep>>({});
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
 	now = $state(Date.now());
 	/** Live scores for the song on stage, by mic id. */
@@ -93,7 +99,7 @@ export class RoomConnection {
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
 	}
 
-	send(message: ClientMessage): void {
+	send(message: ClientMessage | LibraryMessage): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
 		else this.#showError('Not connected yet. Trying again.');
 	}
@@ -130,9 +136,19 @@ export class RoomConnection {
 		return () => this.#delayChecks.delete(listener);
 	}
 
-	/** Seconds into the current song, on the server's clock. */
+	/** Seconds played of the current song, on the server's clock. */
 	get elapsed(): number {
 		return this.state ? elapsedSeconds(this.state, this.now) : 0;
+	}
+
+	/** Where in the song it is (original song time, so skips need no re-timing); negative before it starts. */
+	get songTime(): number {
+		return this.state ? songSecondsAt(this.state, this.now) : 0;
+	}
+
+	/** How long the current song plays, after any skips and trims. */
+	get playLength(): number {
+		return this.state ? playSeconds(this.state) : 0;
 	}
 
 	#showError(message: string): void {
@@ -165,6 +181,12 @@ export class RoomConnection {
 				break;
 			case 'delayCheck':
 				for (const listener of this.#delayChecks) listener(message);
+				break;
+			case 'library':
+				this.library = message.library;
+				break;
+			case 'prep':
+				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));
 				break;
 			case 'error':
 				this.#showError(message.message);

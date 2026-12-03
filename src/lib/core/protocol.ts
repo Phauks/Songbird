@@ -1,9 +1,11 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
-import { STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
+import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import type { Song } from './songs.ts';
+import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from './trim.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -39,12 +41,20 @@ export type ClientMessage =
 	| PitchFramesMessage
 	| DelayHeardMessage
 	| { type: 'factSettings'; facts: Partial<FactSettings> }
-	| { type: 'hideFact'; factId: string; hidden: boolean };
+	| { type: 'hideFact'; factId: string; hidden: boolean }
+	| { type: 'trim'; trim: Partial<TrimSettings> }
+	| { type: 'setLength'; entryId: string; length: SongLength }
+	| { type: 'skip' }
+	| { type: 'endEarly'; mode: EndMode };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
 	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
 	| { type: 'reaction'; reaction: Reaction; from: string }
+	/** Favorites and past nights (library.ts), sent on joining and after each change. */
+	| { type: 'library'; library: import('./library.ts').LibraryView }
+	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
+	| { type: 'prep'; songs: SongPrep[] }
 	| { type: 'error'; message: string }
 	| { type: 'reload' }
 	| ScoreMessage
@@ -76,9 +86,14 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'pitchFrames',
 		'delayHeard',
 		'factSettings',
-		'hideFact'
+		'hideFact',
+		'trim',
+		'setLength',
+		'skip',
+		'endEarly'
 	],
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard']
+	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -138,7 +153,7 @@ function parseScoring(value: unknown): Partial<ScoringSettings> | null {
 		if (!STRICTNESS_NAMES.includes(input.strictness as ScoringSettings['strictness'])) return null;
 		out.strictness = input.strictness as ScoringSettings['strictness'];
 	}
-	for (const key of ['enabled', 'octaveFree'] as const)
+	for (const key of SCORING_SWITCHES)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
 			out[key] = input[key] as boolean;
@@ -255,6 +270,18 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
 				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }
 				: null;
+		case 'trim': {
+			const trim = parseTrimSettings(message.trim);
+			return trim ? { type: 'trim', trim } : null;
+		}
+		case 'setLength':
+			return isText(message.entryId, 64) && isSongLength(message.length)
+				? { type: 'setLength', entryId: message.entryId as string, length: message.length }
+				: null;
+		case 'skip':
+			return { type: 'skip' };
+		case 'endEarly':
+			return message.mode === 'after-line' || message.mode === 'now' ? { type: 'endEarly', mode: message.mode } : null;
 		default:
 			return null;
 	}

@@ -71,6 +71,10 @@ export interface Library {
 	nights: Night[];
 	/** "Get favorites ready ahead of time" on the admin screen. */
 	prepareAhead: boolean;
+	/** The night whose recap the TV and phones show now, or null. */
+	recap: string | null;
+	/** The last night that got a recap, so the automatic one shows only once. */
+	recapped: string | null;
 }
 
 export const NIGHT_GAP_MS = 6 * 60 * 60 * 1000;
@@ -79,11 +83,13 @@ export const MIN_SUNG_SECONDS = 30;
 export const MAX_FAVORITES = 500;
 export const MAX_NIGHTS = 200;
 export const MAX_SUNG_PER_NIGHT = 200;
+/** The recap shows by itself after this long with nothing playing or queued. */
+export const AUTO_RECAP_MS = 60 * 60 * 1000;
 /** How many past nights the screens are sent; older ones stay in the file. */
 export const NIGHTS_SHOWN = 30;
 
 export function emptyLibrary(): Library {
-	return { v: 1, songs: {}, favorites: [], nights: [], prepareAhead: false };
+	return { v: 1, songs: {}, favorites: [], nights: [], prepareAhead: false, recap: null, recapped: null };
 }
 
 export function songKey(song: Pick<Song, 'id' | 'isrc'>): string {
@@ -239,6 +245,7 @@ export interface SungView {
 export interface NightView {
 	id: string;
 	startedAt: number;
+	lastAt: number;
 	/** Newest first. */
 	sung: SungView[];
 }
@@ -247,6 +254,8 @@ export interface LibraryView {
 	favorites: FavoriteView[];
 	nights: NightView[];
 	prepareAhead: boolean;
+	/** The end-of-night recap to show now, or null. */
+	recap: Recap | null;
 }
 
 export function libraryView(library: Library, isPrepared: (song: Song) => boolean = () => false): LibraryView {
@@ -254,7 +263,7 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 		const saved = library.songs[key];
 		return saved ? songOf(saved) : null;
 	};
-	return {
+	const view: LibraryView = {
 		favorites: library.favorites.flatMap((favorite) => {
 			const found = song(favorite.key);
 			return found ? [{ song: found, by: favorite.by, at: favorite.at, ready: isPrepared(found) }] : [];
@@ -262,6 +271,7 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 		nights: library.nights.slice(0, NIGHTS_SHOWN).map((night) => ({
 			id: night.id,
 			startedAt: night.startedAt,
+			lastAt: night.lastAt,
 			sung: night.sung.flatMap((entry) => {
 				const found = song(entry.key);
 				if (!found) return [];
@@ -272,8 +282,12 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 				return [view];
 			})
 		})),
-		prepareAhead: library.prepareAhead
+		prepareAhead: library.prepareAhead,
+		recap: null
 	};
+	const night = library.recap ? view.nights.find((item) => item.id === library.recap) : undefined;
+	if (night) view.recap = nightRecap(night);
+	return view;
 }
 
 /** Favorites one person added or liked. */
@@ -303,7 +317,7 @@ export interface Recap {
 	bestScore: { entry: SungView; score: number } | null;
 	/** The song with the most cheers, when anyone cheered. */
 	mostCheers: { entry: SungView; cheers: number } | null;
-	/** Who sang the most songs; ties go to whoever sang first. */
+	/** Who sang the most songs, when someone sang at least two; ties go to whoever sang first. */
 	mostSongs: { singer: string; songs: number; duets: number } | null;
 	/** Oldest first, the order they were sung. */
 	sung: SungView[];
@@ -332,8 +346,28 @@ export function nightRecap(night: NightView): Recap {
 		}
 	}
 	let mostSongs: Recap['mostSongs'] = null;
-	for (const count of counts.values()) if (!mostSongs || count.songs > mostSongs.songs) mostSongs = count;
+	for (const count of counts.values()) if (count.songs >= 2 && (!mostSongs || count.songs > mostSongs.songs)) mostSongs = count;
 	return { nightId: night.id, startedAt: night.startedAt, songs: sung.length, singers, cheers, bestScore, mostCheers, mostSongs, sung };
+}
+
+/**
+ * Keeps the recap in step with the room: it goes away once a new song starts, and shows by
+ * itself after AUTO_RECAP_MS with nothing playing or queued, once per night. The room server
+ * calls this after each change and once a minute.
+ */
+export function updateRecap(library: Library, room: RoomState, now: number): Library {
+	if (library.recap && room.nowPlaying) return { ...library, recap: null };
+	const latest = library.nights[0];
+	if (
+		!library.recap &&
+		latest &&
+		library.recapped !== latest.id &&
+		!room.nowPlaying &&
+		room.queue.length === 0 &&
+		now - latest.lastAt >= AUTO_RECAP_MS
+	)
+		return { ...library, recap: latest.id, recapped: latest.id };
+	return library;
 }
 
 /** One person's part of a recap: how many songs they sang, their cheers and their best song. */
@@ -353,11 +387,13 @@ export type LibraryMessage =
 	| { type: 'favorite'; song: Song; on: boolean }
 	| { type: 'unfavorite'; key: string }
 	| { type: 'queueNight'; nightId: string }
-	| { type: 'prepareAhead'; on: boolean };
+	| { type: 'prepareAhead'; on: boolean }
+	/** Show the latest night's recap on the TV and phones (on), or put it away (off). */
+	| { type: 'recap'; on: boolean };
 
 export const LIBRARY_ALLOWED: Record<Role, readonly LibraryMessage['type'][]> = {
 	stage: [],
-	admin: ['favorite', 'unfavorite', 'queueNight', 'prepareAhead'],
+	admin: ['favorite', 'unfavorite', 'queueNight', 'prepareAhead', 'recap'],
 	guest: ['favorite']
 };
 
@@ -382,7 +418,8 @@ export function parseLibraryMessage(text: string): LibraryMessage | null {
 		case 'queueNight':
 			return isId(message.nightId, 64) ? { type: 'queueNight', nightId: message.nightId as string } : null;
 		case 'prepareAhead':
-			return typeof message.on === 'boolean' ? { type: 'prepareAhead', on: message.on } : null;
+		case 'recap':
+			return typeof message.on === 'boolean' ? { type: message.type, on: message.on } : null;
 		default:
 			return null;
 	}
@@ -417,6 +454,12 @@ export function applyLibraryMessage(
 			return { kind: 'changed', library: removeFavorite(library, message.key) };
 		case 'prepareAhead':
 			return { kind: 'changed', library: { ...library, prepareAhead: message.on } };
+		case 'recap': {
+			if (!message.on) return { kind: 'changed', library: { ...library, recap: null } };
+			const latest = library.nights[0];
+			if (!latest) return { kind: 'error', message: 'Nothing has been sung yet.' };
+			return { kind: 'changed', library: { ...library, recap: latest.id, recapped: latest.id } };
+		}
 		case 'queueNight': {
 			const night = library.nights.find((item) => item.id === message.nightId);
 			if (!night) return { kind: 'error', message: 'That night is no longer in the history.' };
@@ -459,7 +502,9 @@ export function upgradeLibrary(saved: unknown): Library {
 		songs: typeof input.songs === 'object' && input.songs !== null ? input.songs : {},
 		favorites: Array.isArray(input.favorites) ? input.favorites : [],
 		nights: Array.isArray(input.nights) ? input.nights : [],
-		prepareAhead: input.prepareAhead === true
+		prepareAhead: input.prepareAhead === true,
+		recap: typeof input.recap === 'string' ? input.recap : null,
+		recapped: typeof input.recapped === 'string' ? input.recapped : null
 	};
 }
 

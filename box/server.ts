@@ -36,6 +36,7 @@ import {
 	parseLibraryMessage,
 	recordChange,
 	songsToPrepare,
+	updateRecap,
 	type Library,
 	type LibraryMessage
 } from '../src/lib/core/library.ts';
@@ -340,12 +341,11 @@ function serve(port: number) {
 				});
 				if (result.state) {
 					const after = result.state;
-					changeLibrary(
-						recordChange(library, room, after, now, (entry) => ({
-							cheers: cheersBySong.get(entry.id),
-							score: finalScore(after.scores, entry.id)
-						}))
-					);
+					const recorded = recordChange(library, room, after, now, (entry) => ({
+						cheers: cheersBySong.get(entry.id),
+						score: finalScore(after.scores, entry.id)
+					}));
+					changeLibrary(updateRecap(recorded, after, now));
 					for (const id of cheersBySong.keys()) if (id !== result.state.nowPlaying?.id) cheersBySong.delete(id);
 					room = result.state;
 					saveRoom();
@@ -397,6 +397,8 @@ function updateJoin() {
 
 updateJoin();
 void followSong();
+// The night's recap shows by itself after a quiet hour (library.ts updateRecap).
+setInterval(() => changeLibrary(updateRecap(library, room, Date.now())), 60_000);
 // Live scores go out four times a second while someone sings.
 setInterval(() => {
 	const update = scoring.flush();

@@ -10,6 +10,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 
 	/** Every notes lane style from the approved mockups stays a choice (Trevor, 2026-12-03). */
@@ -282,6 +283,13 @@
 							</ol>
 						{/if}
 					</section>
+
+					<LibraryPanel
+						library={room?.library ?? null}
+						now={room?.now ?? Date.now()}
+						send={(message) => room?.send(message)}
+						onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
+					/>
 				</div>
 
 				<div class="side">

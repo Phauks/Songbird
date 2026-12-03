@@ -8,6 +8,8 @@ import {
 	MIN_SUNG_SECONDS,
 	nightRecap,
 	recapFor,
+	updateRecap,
+	AUTO_RECAP_MS,
 	NIGHT_GAP_MS,
 	parseLibraryMessage,
 	recordChange,
@@ -153,10 +155,33 @@ describe('end-of-night recap', () => {
 		expect(recapFor(recap, 'JONAH')).toMatchObject({ songs: 3, cheers: 58, best: { score: 8_710 } });
 	});
 
+	it('shows when the host ends the night, and goes away when the next song starts', () => {
+		const library = recordSung(emptyLibrary(), entry(a, 'Ana'), 1_000);
+		const shown = applyLibraryMessage(library, emptyRoom('ABCD'), { type: 'recap', on: true }, { now: 2_000, newId, role: 'admin' });
+		if (shown.kind !== 'changed' || !shown.library) throw new Error('expected a change');
+		expect(libraryView(shown.library).recap?.songs).toBe(1);
+		const playing: RoomState = { ...emptyRoom('ABCD'), nowPlaying: entry(b, 'Ben') };
+		expect(updateRecap(shown.library, playing, 3_000).recap).toBeNull();
+		expect(applyLibraryMessage(emptyLibrary(), emptyRoom('ABCD'), { type: 'recap', on: true }, { now: 1, newId, role: 'admin' }).kind).toBe('error');
+	});
+
+	it('shows by itself after an hour of quiet, once per night', () => {
+		const library = recordSung(emptyLibrary(), entry(a, 'Ana'), 1_000);
+		const room = emptyRoom('ABCD');
+		expect(updateRecap(library, room, 1_000 + AUTO_RECAP_MS - 1).recap).toBeNull();
+		const shown = updateRecap(library, room, 1_000 + AUTO_RECAP_MS);
+		expect(shown.recap).toBe(library.nights[0].id);
+		const dismissed = { ...shown, recap: null };
+		expect(updateRecap(dismissed, room, 1_000 + 3 * AUTO_RECAP_MS).recap).toBeNull();
+		const waiting: RoomState = { ...room, queue: [entry(b, 'Ben')] };
+		expect(updateRecap(library, waiting, 1_000 + AUTO_RECAP_MS).recap).toBeNull();
+	});
+
 	it('leaves out awards nobody earned', () => {
 		const recap = nightRecap(libraryView(recordSung(emptyLibrary(), entry(a, 'Ana'), 1)).nights[0]);
 		expect(recap.bestScore).toBeNull();
 		expect(recap.mostCheers).toBeNull();
+		expect(recap.mostSongs).toBeNull();
 	});
 });
 

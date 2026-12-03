@@ -29,7 +29,6 @@
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
-	import { m } from '#lib/paraglide/messages.js';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';

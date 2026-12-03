@@ -1,8 +1,10 @@
 import type { ClientMessage, Role } from './protocol.ts';
 import { ALLOWED } from './protocol.ts';
+import { MAX_SCORES, type SongScore } from './live-score.ts';
 import {
 	advance,
 	fairInsert,
+	leadBeforeNext,
 	MAX_HISTORY,
 	MAX_QUEUE,
 	micsFor,
@@ -54,7 +56,7 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 		case 'move':
 			return { kind: 'state', state: { ...state, queue: moveEntry(state.queue, message.entryId, message.toIndex) } };
 		case 'next':
-			return { kind: 'state', state: advance(state, context.now) };
+			return { kind: 'state', state: advance(state, context.now, leadBeforeNext(state)) };
 		case 'stop':
 			return {
 				kind: 'state',
@@ -112,9 +114,48 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, delay: message.delay } : mic));
 			return { kind: 'state', state: { ...state, mics } };
 		}
+		case 'scoring':
+			return { kind: 'state', state: { ...state, scoring: { ...state.scoring, ...message.scoring } } };
+		case 'micOn': {
+			// A guest's phone becomes a scoring mic for the guest, keeping a delay it measured before.
+			if (!context.deviceId) return { kind: 'error', message: 'This phone has no id. Reload the page.' };
+			const singer = normalizeName(context.sender ?? '');
+			if (!singer) return { kind: 'error', message: 'Add your name first.' };
+			const id = phoneMicId(context.deviceId);
+			const existing = state.mics.find((mic) => mic.id === id);
+			if (!existing && state.mics.filter((mic) => mic.kind === 'phone').length >= MAX_PHONE_MICS)
+				return { kind: 'error', message: 'There are already enough phone mics in the room.' };
+			const mic = { id, label: `${singer}'s phone`, kind: 'phone' as const, singer, deviceId: context.deviceId, delay: existing?.delay ?? null };
+			const mics = existing ? state.mics.map((m) => (m.id === id ? mic : m)) : [...state.mics, mic];
+			return { kind: 'state', state: { ...state, mics } };
+		}
+		case 'micOff': {
+			if (!context.deviceId) return { kind: 'error', message: 'This phone has no id. Reload the page.' };
+			const id = phoneMicId(context.deviceId);
+			return { kind: 'state', state: { ...state, mics: state.mics.filter((mic) => mic.id !== id) } };
+		}
 		case 'react':
 			return { kind: 'broadcast-only' };
+		case 'pitchFrames':
+		case 'delayHeard':
+		case 'checkDelay':
+		case 'ping':
+			// Handled by the hub with the room's live scoring (hub.ts); they never change state here.
+			return { kind: 'broadcast-only' };
 	}
+}
+
+/** Phone mics in a room at once: plenty for a party, and it keeps the update traffic small. */
+export const MAX_PHONE_MICS = 8;
+
+/** A guest phone's mic id, from the phone's device id. */
+export function phoneMicId(deviceId: string): string {
+	return `phone-${deviceId.slice(0, 24)}`;
+}
+
+/** Adds a finished song's score to the room, newest first. */
+export function withScore(state: RoomState, score: SongScore | null): RoomState {
+	return score ? { ...state, scores: [score, ...state.scores].slice(0, MAX_SCORES) } : state;
 }
 
 /** A phone owns an entry it queued; an entry from before device ids falls back to the name. */

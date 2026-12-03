@@ -1,3 +1,4 @@
+import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import type { Song } from './songs.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -80,6 +81,10 @@ export interface RoomState {
 	/** Addresses phones can open to join, set by the room server, not by messages. */
 	join: JoinAddresses;
 	mics: Mic[];
+	/** How singing is scored (Admin, Scoring card). */
+	scoring: ScoringSettings;
+	/** Song scores tonight, newest first (at most MAX_SCORES). */
+	scores: SongScore[];
 }
 
 export interface JoinAddresses {
@@ -114,7 +119,9 @@ export function emptyRoom(code: string): RoomState {
 		display: { ...DEFAULT_DISPLAY },
 		mix: { ...DEFAULT_MIX },
 		join: { local: null, remote: null },
-		mics: DEFAULT_MICS.map((mic) => ({ ...mic }))
+		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
+		scoring: { ...DEFAULT_SCORING_SETTINGS },
+		scores: []
 	};
 }
 
@@ -127,7 +134,9 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		display: { ...fresh.display, ...saved.display },
 		mix: { ...fresh.mix, ...saved.mix },
 		join: { ...fresh.join, ...saved.join },
-		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics
+		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
+		scoring: { ...fresh.scoring, ...saved.scoring },
+		scores: Array.isArray(saved.scores) ? saved.scores : []
 	};
 }
 
@@ -188,18 +197,30 @@ export function sungTonight(state: RoomState): QueueEntry[] {
 	return state.nowPlaying ? [state.nowPlaying, ...state.history] : state.history;
 }
 
+/** Seconds the stage shows "get ready" before the next song starts (StageReady mockup). */
+export const READY_SECONDS = 8;
+/** Extra seconds before that when the song that just ended has a score to show. */
+export const SCORE_SECONDS = 10;
+
+/** How long to wait before starting the next song, in ms: get ready, plus the score card if any. */
+export function leadBeforeNext(state: RoomState): number {
+	const scored = !!state.nowPlaying && state.scores[0]?.entryId === state.nowPlaying.id;
+	return (READY_SECONDS + (scored ? SCORE_SECONDS : 0)) * 1000;
+}
+
 /**
- * Starts the next song at `now`: the current one goes to history. Rounds stay as they are,
- * because a song that was sung still counts towards its singer's turns tonight.
+ * Starts the next song `lead` ms after `now` (the stage counts down meanwhile): the current one
+ * goes to history. Rounds stay as they are, because a song that was sung still counts towards
+ * its singer's turns tonight.
  */
-export function advance(state: RoomState, now = 0): RoomState {
+export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const history = sungTonight(state).slice(0, MAX_HISTORY);
 	const [next, ...queue] = state.queue;
 	if (!next) return { ...state, nowPlaying: null, playback: null, history };
 	return {
 		...state,
 		nowPlaying: next,
-		playback: { startedAt: now, pausedAt: null },
+		playback: { startedAt: now + lead, pausedAt: null },
 		queue,
 		history,
 		mics: micsFor(state.mics, next)

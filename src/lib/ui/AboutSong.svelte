@@ -6,7 +6,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { FACT_KIND_LABELS, visibleFacts } from '#lib/core/facts.ts';
 	import type { QueueEntry } from '#lib/core/queue.ts';
-	import { singerNames } from '#lib/core/queue.ts';
+	import { singerNames } from '#lib/client/words.ts';
 	import type { SongFacts } from '#lib/client/facts.svelte.ts';
 	import SongArt from './SongArt.svelte';
 	import { m } from '#lib/paraglide/messages.js';

@@ -300,12 +300,6 @@ export function singersOf(entry: QueueEntry): string[] {
 	return [entry.singer, ...(entry.partners ?? [])];
 }
 
-/** "Maya", "Priya and Sam", "Ana, Ben and Cy". */
-export function singerNames(entry: QueueEntry): string {
-	const names = singersOf(entry);
-	return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
 /**
  * When a song starts, the wired mics go to its singers in order (mic 1 to the main singer,
  * mic 2 to the first partner); a wired mic with no singer left is cleared. Phone mics stay

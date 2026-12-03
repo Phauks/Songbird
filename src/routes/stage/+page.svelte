@@ -9,7 +9,7 @@
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
 	import type { Melody } from '#lib/core/melody.ts';
-	import { READY_SECONDS, sameSinger, secondsUntil, singerNames, singersOf, songSecondsAt } from '#lib/core/queue.ts';
+	import { READY_SECONDS, sameSinger, secondsUntil, singersOf, songSecondsAt } from '#lib/core/queue.ts';
 	import { STRICTNESS } from '#lib/core/scoring.ts';
 	import { scoringOn } from '#lib/core/live-score.ts';
 	import GetReady from '#lib/ui/GetReady.svelte';
@@ -27,7 +27,7 @@
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 	import { songEndSeconds } from '#lib/core/prep.ts';
-	import { prepLine } from '#lib/client/words.ts';
+	import { prepLine, singerNames } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';

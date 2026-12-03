@@ -3,11 +3,14 @@
  * level and the mic monitor. Core decides; this file says it in the screen's language
  * (docs/languages.md, rule 5).
  */
+import type { MeterWord } from '#lib/core/lane.ts';
 import { timing } from '#lib/core/live-score.ts';
+import type { QueueEntry } from '#lib/core/queue.ts';
+import { singersOf } from '#lib/core/queue.ts';
 import { SLOW_MONITOR_MS, type Preset } from '#lib/core/mic-fx.ts';
 import type { PrepStep, SongPrep } from '#lib/core/prep.ts';
 import type { Loudness, SongLevel } from '#lib/core/sound.ts';
-import { formatDecimal, formatPercent } from '#lib/client/language.svelte.ts';
+import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 const TIMING = { none: m.timing_none, early: m.timing_early, late: m.timing_late, 'on-beat': m.timing_on_beat };
@@ -15,6 +18,24 @@ const TIMING = { none: m.timing_none, early: m.timing_early, late: m.timing_late
 /** "A little early", "On the beat", from the mean onset in seconds. */
 export function timingWords(onset: number | null): string {
 	return TIMING[timing(onset)]();
+}
+
+const METER: Record<MeterWord, () => string> = {
+	'in-tune': m.meter_in_tune,
+	'touch-high': m.meter_touch_high,
+	'too-high': m.meter_too_high,
+	'touch-low': m.meter_touch_low,
+	'too-low': m.meter_too_low
+};
+
+/** "A touch high", "In tune", for the pitch meter. */
+export function meterWords(word: MeterWord): string {
+	return METER[word]();
+}
+
+/** "Ana", "Ana and Bo", "Ana, Bo, and Cy" in the screen's language. */
+export function singerNames(entry: QueueEntry): string {
+	return new Intl.ListFormat(language(), { style: 'long', type: 'conjunction' }).format(singersOf(entry));
 }
 
 const STEP_WORDS: Record<PrepStep, () => string> = {

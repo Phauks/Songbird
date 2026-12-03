@@ -1209,5 +1209,10 @@
   "monitor_preset_echo": "Echo",
   "monitor_delay_unknown": "Mic to speaker delay not known yet",
   "monitor_delay": "Mic to speaker delay {ms} ms",
-  "monitor_slow": "The delay is {ms} ms, which singers may notice. Try playing the mics from the laptop speakers, or turn on your TV's game mode."
+  "monitor_slow": "The delay is {ms} ms, which singers may notice. Try playing the mics from the laptop speakers, or turn on your TV's game mode.",
+  "meter_in_tune": "In tune",
+  "meter_touch_high": "A touch high",
+  "meter_too_high": "Too high",
+  "meter_touch_low": "A touch low",
+  "meter_too_low": "Too low"
 }

@@ -14,6 +14,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Mic from '@lucide/svelte/icons/mic';
 	import { m } from '#lib/paraglide/messages.js';
+	import { meterWords } from '#lib/client/words.ts';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 
@@ -226,7 +227,7 @@
 				<div class="playhead" style:left="{(view.before / (view.before + view.after)) * 100}%"></div>
 				{#if dotY !== null}<div class="dot" style:left="{(view.before / (view.before + view.after)) * 100}%" style:top="{dotY * 100}%"></div>{/if}
 				<div class="foot">
-					<span class:good={reading?.inTune}>{reading?.word ?? (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
+					<span class:good={reading?.inTune}>{reading ? meterWords(reading.word) : (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
 					{#if myScore}<span class="muted">{m.phonemic_score({ score: formatDecimal(myScore.total, 1) })}</span>{/if}
 				</div>
 			</section>

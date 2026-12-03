@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { waiting, type SongPrep } from '#lib/core/prep.ts';
 import { DEFAULT_SOUND, LOUDNESS_TAG, songLevel, type Loudness, type SoundSettings } from '#lib/core/sound.ts';
-import { monitorDelayText, prepLine, slowText, songLevelText, timeLeft, timingWords } from './words.ts';
+import { meterWords, monitorDelayText, prepLine, singerNames, slowText, songLevelText, timeLeft, timingWords } from './words.ts';
 
 const song = (integratedLufs: number | null, truePeakDbtp: number | null): Loudness => ({
 	loudnessTag: LOUDNESS_TAG,
@@ -60,5 +60,20 @@ describe('mic monitor delay', () => {
 	it('says the delay', () => {
 		expect(monitorDelayText(14.2)).toBe('Mic to speaker delay 14 ms');
 		expect(monitorDelayText(null)).toMatch(/not known/);
+	});
+});
+
+describe('singer names', () => {
+	it('joins names the way the language does', () => {
+		const entry = { singer: 'Ana', partners: ['Bo', 'Cy'] } as unknown as Parameters<typeof singerNames>[0];
+		expect(singerNames(entry)).toBe('Ana, Bo, and Cy');
+		expect(singerNames({ ...entry, partners: [] })).toBe('Ana');
+	});
+});
+
+describe('meter words', () => {
+	it('words every reading', () => {
+		expect(meterWords('touch-high')).toBe('A touch high');
+		expect(meterWords('in-tune')).toBe('In tune');
 	});
 });

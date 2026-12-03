@@ -189,9 +189,9 @@
 				body: JSON.stringify({ on })
 			});
 			const body = (await response.json()) as { error?: string };
-			if (!response.ok) remoteError = body.error ?? m.admin_remote_failed();
+			if (!response.ok) remoteError = body.error ?? m.common_did_not_work();
 		} catch {
-			remoteError = m.admin_remote_unreachable();
+			remoteError = m.common_server_unreachable();
 		} finally {
 			remoteBusy = false;
 		}

@@ -15,6 +15,7 @@
 		type HelpStatus
 	} from '#lib/client/problems.ts';
 	import { ChevronLeft, Download, RotateCw } from '#lib/ui/icons.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		hostKey,
@@ -48,18 +49,18 @@
 		status = await helpStatus(hostKey);
 	}
 
-	const HELPER_NAMES: Record<HelperStatus['id'], string> = {
-		room: 'Room',
-		downloader: 'Downloader (yt-dlp)',
-		separator: 'Vocal remover',
-		tunnel: 'Join from anywhere'
+	const HELPER_NAMES: Record<HelperStatus['id'], () => string> = {
+		room: m.help_helper_room,
+		downloader: m.help_helper_downloader,
+		separator: m.help_helper_separator,
+		tunnel: m.help_helper_tunnel
 	};
-	const STATE_WORDS: Record<HelperStatus['state'], string> = {
-		ready: 'Running',
-		missing: 'Not found',
-		off: 'Off',
-		reconnecting: 'Reconnecting',
-		update: 'Update available'
+	const STATE_WORDS: Record<HelperStatus['state'], () => string> = {
+		ready: m.help_state_ready,
+		missing: m.help_state_missing,
+		off: m.help_state_off,
+		reconnecting: m.help_state_reconnecting,
+		update: m.help_state_update
 	};
 
 	function canDo(action: HelpAction | undefined): action is HelpAction {
@@ -71,17 +72,17 @@
 	function label(action: HelpAction): string {
 		switch (action) {
 			case 'update-downloader':
-				return 'Update downloader';
+				return m.help_update_downloader();
 			case 'retry-failed':
-				return failedSongs === 1 ? 'Try 1 song again' : `Try ${failedSongs} songs again`;
+				return m.help_retry_songs({ count: failedSongs });
 			case 'export-diagnostics':
-				return 'Export diagnostics';
+				return m.help_export_diagnostics();
 			case 'test-mics':
-				return 'Open Microphones';
+				return m.help_open_mics();
 			case 'restart-tunnel':
-				return 'Turn on join from anywhere';
+				return m.help_restart_tunnel();
 			case 'clear-old-songs':
-				return 'Clear old songs';
+				return m.help_clear_old_songs();
 		}
 	}
 
@@ -92,27 +93,27 @@
 		switch (action) {
 			case 'update-downloader':
 				result = await updateDownloader(hostKey);
-				if (result.ok) message = { text: 'The downloader is up to date.', error: false };
+				if (result.ok) message = { text: m.help_downloader_updated(), error: false };
 				break;
 			case 'retry-failed':
 				result = await problemAction(hostKey, 'retry-failed');
-				if (result.ok) message = { text: 'Trying the songs again.', error: false };
+				if (result.ok) message = { text: m.help_retrying(), error: false };
 				break;
 			case 'export-diagnostics':
 				result = await exportDiagnostics(hostKey, includeNames);
-				if (result.ok) message = { text: 'Saved to your Downloads folder.', error: false };
+				if (result.ok) message = { text: m.help_diagnostics_saved(), error: false };
 				break;
 			case 'test-mics':
 				ontestmics();
 				break;
 			case 'restart-tunnel':
 				result = await reopenTunnel(hostKey);
-				if (result.ok) message = { text: 'Guests can join from anywhere again.', error: false };
+				if (result.ok) message = { text: m.help_tunnel_back(), error: false };
 				break;
 			case 'clear-old-songs':
 				break;
 		}
-		if (!result.ok) message = { text: result.error ?? 'That did not work.', error: true };
+		if (!result.ok) message = { text: result.error ?? m.common_did_not_work(), error: true };
 		busy = null;
 		void refresh();
 	}
@@ -123,12 +124,12 @@
 <div class="help" role="dialog" aria-modal="true" aria-labelledby="help-title">
 	<div class="wrap">
 		<header>
-			<button class="btn ghost icon" aria-label="Back to the room" onclick={onclose}><ChevronLeft size={20} aria-hidden="true" /></button>
-			<h1 id="help-title">Help</h1>
+			<button class="btn ghost icon" aria-label={m.help_back()} onclick={onclose}><ChevronLeft size={20} aria-hidden="true" /></button>
+			<h1 id="help-title">{m.help_title()}</h1>
 		</header>
 
 		<div class="grid">
-			<nav class="card topics" aria-label="Help topics">
+			<nav class="card topics" aria-label={m.help_topics()}>
 				{#each HELP_TOPICS as id (id)}
 					<button class="topic" class:selected={topic === id} aria-current={topic === id ? 'page' : undefined} onclick={() => (topic = id)}>
 						{HELP[id].title}
@@ -162,32 +163,29 @@
 
 			<div class="side">
 				<section class="card" aria-labelledby="diag-title">
-					<h2 id="diag-title">Diagnostics</h2>
-					<p class="note">
-						A file with versions, recent problems and the log, to share when asking for help. It is saved on this computer; nothing
-						is sent anywhere. The host key and cookies are removed.
-					</p>
-					<label class="check"><input type="checkbox" bind:checked={includeNames} /> Include singers' names</label>
+					<h2 id="diag-title">{m.help_diagnostics_title()}</h2>
+					<p class="note">{m.help_diagnostics_note()}</p>
+					<label class="check"><input type="checkbox" bind:checked={includeNames} /> {m.help_include_names()}</label>
 					<button class="btn primary" disabled={busy !== null} onclick={() => run('export-diagnostics')}>
-						<Download size={18} aria-hidden="true" />Export diagnostics
+						<Download size={18} aria-hidden="true" />{m.help_export_diagnostics()}
 					</button>
 				</section>
 
 				<section class="card" aria-labelledby="helpers-title">
-					<h2 id="helpers-title">Helpers</h2>
+					<h2 id="helpers-title">{m.help_helpers_title()}</h2>
 					{#if status}
 						<ul class="helpers">
 							{#each status.helpers as helper (helper.id)}
 								<li>
-									<span>{HELPER_NAMES[helper.id]}</span>
-									<span class="state {helper.state}" title={helper.detail}>{STATE_WORDS[helper.state]}</span>
+									<span>{HELPER_NAMES[helper.id]()}</span>
+									<span class="state {helper.state}" title={helper.detail}>{STATE_WORDS[helper.state]()}</span>
 								</li>
 							{/each}
 						</ul>
 					{:else}
-						<p class="note">Checking…</p>
+						<p class="note">{m.help_checking()}</p>
 					{/if}
-					<span class="note">If one stops, Songbird starts it again by itself and notes it under Problems.</span>
+					<span class="note">{m.help_helpers_note()}</span>
 				</section>
 			</div>
 		</div>
@@ -256,7 +254,7 @@
 		border-radius: 0.6rem;
 		background: transparent;
 		color: var(--text-soft);
-		text-align: left;
+		text-align: start;
 	}
 	.topic.selected {
 		background: var(--accent-soft);

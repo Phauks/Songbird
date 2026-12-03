@@ -482,8 +482,8 @@
   "admin_choice_off": "Off",
   "admin_choice_button": "Show button",
   "admin_choice_auto": "Automatic",
-  "admin_remote_failed": "That did not work.",
-  "admin_remote_unreachable": "Could not reach the room server.",
+  "common_did_not_work": "That did not work.",
+  "common_server_unreachable": "Could not reach the room server.",
   "admin_page_title": "Songbird host",
   "admin_locked_title": "Host screen",
   "admin_locked_note": "Open this screen from the Songbird app on the host's computer.",
@@ -608,5 +608,300 @@
   "admin_no_network": "no network found",
   "admin_join_anywhere": "Let guests join from anywhere",
   "admin_starting": "Starting…",
-  "admin_from_anywhere": "From anywhere: {#addr}{address}{/addr}"
+  "admin_from_anywhere": "From anywhere: {#addr}{address}{/addr}",
+  "problems_diagnostics_failed": "The room server would not make the file.",
+  "prep_badge_waiting": "Waiting",
+  "prep_badge_working": "Getting ready",
+  "prep_badge_ready": "Ready",
+  "prep_badge_failed": "Not ready",
+  "prep_retry_failed": "Could not try again. Reload the host view.",
+  "problems_title": "Problems",
+  "problems_newest_first": "Newest first",
+  "problems_note": "Fixed problems leave the list by themselves. Everything here is also in the log, which stays on this computer.",
+  "problems_songs_need_you": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} song needs you",
+        "countPlural=*": "{count} songs need you"
+      }
+    }
+  ],
+  "problems_things_need_you": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} thing needs you",
+        "countPlural=*": "{count} things need you"
+      }
+    }
+  ],
+  "problems_and_more": "{detail}, and {count} more",
+  "problems_show": "Show",
+  "problems_tries": [
+    {
+      "declarations": [
+        "input count",
+        "input time",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} try · {time}",
+        "countPlural=*": "{count} tries · {time}"
+      }
+    }
+  ],
+  "problems_what_can_i_do": "What can I do?",
+  "problems_ok": "OK",
+  "problems_dismiss": "Dismiss",
+  "help_helper_room": "Room",
+  "help_helper_downloader": "Downloader (yt-dlp)",
+  "help_helper_separator": "Vocal remover",
+  "help_helper_tunnel": "Join from anywhere",
+  "help_state_ready": "Running",
+  "help_state_missing": "Not found",
+  "help_state_off": "Off",
+  "help_state_reconnecting": "Reconnecting",
+  "help_state_update": "Update available",
+  "help_update_downloader": "Update downloader",
+  "help_retry_songs": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Try {count} song again",
+        "countPlural=*": "Try {count} songs again"
+      }
+    }
+  ],
+  "help_export_diagnostics": "Export diagnostics",
+  "help_open_mics": "Open Microphones",
+  "help_restart_tunnel": "Turn on join from anywhere",
+  "help_clear_old_songs": "Clear old songs",
+  "help_downloader_updated": "The downloader is up to date.",
+  "help_retrying": "Trying the songs again.",
+  "help_diagnostics_saved": "Saved to your Downloads folder.",
+  "help_tunnel_back": "Guests can join from anywhere again.",
+  "help_back": "Back to the room",
+  "help_title": "Help",
+  "help_topics": "Help topics",
+  "help_diagnostics_title": "Diagnostics",
+  "help_diagnostics_note": "A file with versions, recent problems and the log, to share when asking for help. It is saved on this computer; nothing is sent anywhere. The host key and cookies are removed.",
+  "help_include_names": "Include singers' names",
+  "help_helpers_title": "Helpers",
+  "help_checking": "Checking…",
+  "help_helpers_note": "If one stops, Songbird starts it again by itself and notes it under Problems.",
+  "laptop_open_failed": "{mic} could not be opened.",
+  "laptop_permission": "Songbird needs the mics to score singers. Allow them and try again.",
+  "laptop_open_error": "The mics could not be opened. Check they are plugged in.",
+  "laptop_listening_beeps": "Listening for the beeps…",
+  "laptop_heard_beeps": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Heard {count} beep",
+        "countPlural=*": "Heard {count} beeps"
+      }
+    }
+  ],
+  "laptop_no_beeps": "No beeps heard. Turn the TV up and try again.",
+  "laptop_title": "Mics on this laptop",
+  "laptop_stop": "Stop listening",
+  "laptop_opening": "Opening the mics…",
+  "laptop_listen": "Listen to the mics",
+  "laptop_unavailable": "This window cannot use mics. Open the host screen from the Songbird app on this computer.",
+  "laptop_input_for": "Input for {mic}",
+  "laptop_default_input": "Default input",
+  "laptop_audio_input": "Audio input",
+  "laptop_input_number": "Input {number}",
+  "laptop_level": "{mic} level",
+  "laptop_level_idle": "Level meter, shown while listening",
+  "laptop_checking": "Checking…",
+  "laptop_check_delay": "Check delay",
+  "laptop_note": "Phones can join as mics too, from the guest page. Each mic only listens for pitch; nothing is recorded or sent anywhere.",
+  "sound_target_quieter": "Quieter",
+  "sound_target_standard": "Standard",
+  "sound_target_louder": "Louder",
+  "sound_target_loudest": "Loudest",
+  "sound_quiet_clip_safe": "Never distort",
+  "sound_quiet_clip_safe_detail": "May stay a little quiet",
+  "sound_quiet_limiter": "Bring all the way up",
+  "sound_quiet_limiter_detail": "A limiter catches the peaks",
+  "sound_title": "Sound",
+  "sound_even_title": "Even out song volume",
+  "sound_even_note": "Quiet songs come up, loud songs come down. Your faders still work on top.",
+  "sound_how_loud": "How loud",
+  "sound_lufs": "{value} LUFS",
+  "sound_very_quiet": "Very quiet songs",
+  "sound_now_playing": "Now playing",
+  "sound_measured_note": "Each song is measured once while it is prepared.",
+  "monitor_compression_off": "Off",
+  "monitor_compression_light": "Light",
+  "monitor_compression_strong": "Strong",
+  "monitor_speed_quick": "Quick",
+  "monitor_speed_medium": "Medium",
+  "monitor_speed_slow": "Slow",
+  "monitor_title": "Play mics through speakers",
+  "monitor_note": "Wired mics only. Leave off if your mixer or interface already does this.",
+  "monitor_tip_title": "Before mics play through the speakers",
+  "monitor_tip_placement": "Keep singers behind or beside the speakers, not in front of them, so the mics don't squeal.",
+  "monitor_tip_mixer": "If your mixer or audio interface already plays the mics, leave this off, or voices are heard twice.",
+  "monitor_tip_phones": "Phone mics are scored but can't be heard.",
+  "monitor_not_now": "Not now",
+  "monitor_turn_on": "Turn on mics",
+  "monitor_unavailable": "This screen can't play the mics. Open the admin in the Songbird app on the computer the mics plug into.",
+  "monitor_browser": "Playing through the browser, which adds delay. The Songbird app is faster.",
+  "monitor_squeal": "{mic} started to squeal",
+  "monitor_squeal_note": "Howl guard turned it down for 3 seconds. Try moving it away from the speaker.",
+  "monitor_ok": "OK",
+  "monitor_late": "Mics are reaching the speakers late",
+  "monitor_change": "Change",
+  "monitor_failed": "The mics couldn't play: {error}",
+  "monitor_output": "Mics come out of",
+  "monitor_same_as_music": "Same as the music",
+  "monitor_output_missing": "{name} (not connected)",
+  "monitor_howl_guard": "Howl guard",
+  "monitor_howl_guard_note": "Turns a mic down for a moment if it starts to squeal",
+  "monitor_testing": "Testing",
+  "monitor_test_delay": "Test delay",
+  "monitor_effects": "Mic effects",
+  "monitor_singer": "· {singer}",
+  "monitor_volume": "Volume",
+  "monitor_effect": "Effect",
+  "monitor_fine_tune": "Fine tune",
+  "monitor_reverb": "Reverb",
+  "monitor_echo": "Echo",
+  "monitor_echo_speed": "Echo speed",
+  "monitor_evening_out": "Evening out",
+  "monitor_cut_rumble": "Cut rumble",
+  "monitor_cut_rumble_note": "Helps stop howling",
+  "monitor_clearer": "Clearer voice",
+  "monitor_clearer_note": "Lifts the presence range",
+  "monitor_copy_all": "Use these on every mic",
+  "monitor_no_wired": "No wired mics yet. Add one under Who sings.",
+  "monitor_phone_note": "Scored only. Phone mics can't be heard through the speakers.",
+  "facts_source_musicbrainz": "Finds the song, writers and first release · no key",
+  "facts_source_wikipedia": "The story behind the song · no key",
+  "facts_source_wikidata": "Release, producers, chart peaks, awards · no key",
+  "facts_strip_off": "Off",
+  "facts_strip_intro": "Song intros",
+  "facts_strip_always": "Whole song",
+  "facts_not_saved": "not saved yet",
+  "facts_saved_on": "saved {date} · works offline",
+  "facts_title": "Song facts",
+  "facts_strip_title": "Fact strip on the TV",
+  "facts_strip_label": "When the fact strip shows",
+  "facts_strip_note": "Song intros means the first 30 seconds, until lyric timing can find the instrumental breaks.",
+  "facts_between_songs": "Fact cards between songs",
+  "facts_idle_channel": "Facts channel when the queue is empty",
+  "facts_on_phones": "About this song on phones",
+  "facts_lyric_notes": "Lyric notes beside the line (needs Genius and lyric timing, coming later)",
+  "facts_interval": "New fact every",
+  "facts_seconds": "{seconds} s",
+  "facts_minutes": "{minutes} min",
+  "facts_sources": "Sources",
+  "facts_sources_note": "Genius, Last.fm and TheAudioDB come later. Facts already saved stay until you refresh them.",
+  "facts_for_song": "Facts for {title}",
+  "facts_count": [
+    {
+      "declarations": [
+        "input count",
+        "input saved",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} fact · {saved}",
+        "countPlural=*": "{count} facts · {saved}"
+      }
+    }
+  ],
+  "facts_looking_up": "Looking up…",
+  "facts_refresh": "Refresh facts",
+  "facts_source_license": "{source} · {license}",
+  "facts_show": "Show",
+  "facts_hide": "Hide",
+  "facts_looking_up_facts": "Looking up facts…",
+  "facts_none": "No facts found for this song.",
+  "reading_preset_standard": "Standard",
+  "reading_preset_easy": "Easy reading",
+  "reading_preset_party": "Party",
+  "reading_preset_low_power": "Low power",
+  "reading_size": "Text size",
+  "reading_size_note": "Giant fits about 18 letters a line on the TV.",
+  "reading_size_medium": "Medium",
+  "reading_size_large": "Large",
+  "reading_size_huge": "Huge",
+  "reading_size_giant": "Giant",
+  "reading_lines": "Lines on screen",
+  "reading_lines_note": "Fewer lines leave room for bigger text.",
+  "reading_lines_1": "Current only",
+  "reading_lines_2": "Current and next",
+  "reading_lines_3": "Three lines",
+  "reading_position": "Where the lyrics sit",
+  "reading_position_note": "Lower third keeps a music video clear.",
+  "reading_position_middle": "Middle",
+  "reading_position_lower": "Lower third",
+  "reading_position_top": "Top",
+  "reading_highlight": "Highlight",
+  "reading_highlight_note": "Underline works without telling colours apart.",
+  "reading_highlight_wipe": "Colour wipe",
+  "reading_highlight_word": "Word by word",
+  "reading_highlight_ball": "Bouncing ball",
+  "reading_highlight_underline": "Underline",
+  "reading_colors": "Colours",
+  "reading_colors_note": "Colorblind-safe uses blue and orange (the Okabe and Ito palette), for the lyrics, singers and notes lane.",
+  "reading_colors_songbird": "Songbird",
+  "reading_colors_colorblind": "Colorblind-safe",
+  "reading_colors_contrast": "High contrast",
+  "reading_colors_custom": "Custom",
+  "reading_backdrop": "Backdrop behind lyrics",
+  "reading_backdrop_note": "Solid puts the words on black, best over busy visuals.",
+  "reading_backdrop_none": "None",
+  "reading_backdrop_soft": "Soft",
+  "reading_backdrop_solid": "Solid",
+  "reading_motion": "Motion",
+  "reading_motion_note": "Reduce motion: words light up whole instead of wiping, and visuals hold still.",
+  "reading_motion_system": "Follow the laptop",
+  "reading_motion_reduce": "Reduce motion",
+  "reading_motion_full": "Full motion",
+  "reading_romanization": "Romanization",
+  "reading_romanization_note": "For Japanese, Korean, Chinese, Russian, Greek and other non-Latin lyrics, once songs are prepared with it.",
+  "reading_romanization_off": "Off",
+  "reading_romanization_under": "Under the lyrics",
+  "reading_romanization_instead": "Instead of the lyrics",
+  "reading_title": "Lyrics and reading",
+  "reading_presets": "Quick presets",
+  "reading_presets_note": "A preset sets several options at once. Change any of them after.",
+  "reading_font": "Font",
+  "reading_custom_sung": "Sung words",
+  "reading_custom_unsung": "Words to come"
 }

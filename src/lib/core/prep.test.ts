@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { pickCandidate } from './audio-match.ts';
+import {
+	applyPrepToPlayback,
+	holdForPrep,
+	minutesLeft,
+	nextToPrepare,
+	noMatchReason,
+	prepBadge,
+	prepLine,
+	releaseHold,
+	separationEstimate,
+	songEndSeconds,
+	songsToPrepare,
+	updateSpeed,
+	waiting,
+	withRecordingLength,
+	youtubeCandidates,
+	type SongPrep
+} from './prep.ts';
+import { emptyRoom, type QueueEntry, type RoomState } from './queue.ts';
+import type { Song } from './songs.ts';
+
+const song = (id: string, duration = 200): Song => ({
+	id,
+	title: `Song ${id}`,
+	artist: 'Band',
+	duration,
+	colors: ['#000000', '#ffffff']
+});
+const entry = (id: string, songId = id): QueueEntry => ({ id, song: song(songId), singer: 'Ana', round: 0, addedAt: 0 });
+
+function room(nowPlaying: QueueEntry | null, queue: QueueEntry[], playback = nowPlaying ? { startedAt: 1000, pausedAt: null } : null): RoomState {
+	return { ...emptyRoom('ABCD'), nowPlaying, queue, playback };
+}
+
+const prep = (songId: string, step: SongPrep['step'], extra: Partial<SongPrep> = {}): SongPrep => ({
+	...waiting(songId, 0),
+	step,
+	playable: step === 'melody' || step === 'lyrics' || step === 'ready',
+	...extra
+});
+
+describe('songsToPrepare', () => {
+	it('puts the song on stage first, then the queue, once each', () => {
+		const state = room(entry('a'), [entry('b'), entry('c', 'b'), entry('d')]);
+		expect(songsToPrepare(state).map((s) => s.id)).toEqual(['a', 'b', 'd']);
+	});
+});
+
+describe('nextToPrepare', () => {
+	it('takes the first tonight song with no status or waiting', () => {
+		const statuses = new Map([
+			['a', prep('a', 'ready')],
+			['b', prep('b', 'failed')],
+			['c', waiting('c', 0)]
+		]);
+		const next = nextToPrepare([song('a'), song('b'), song('c')], statuses);
+		expect(next).toEqual({ song: song('c'), priority: 'tonight' });
+	});
+	it('leaves failed songs alone', () => {
+		expect(nextToPrepare([song('b')], new Map([['b', prep('b', 'failed')]]))).toBeNull();
+	});
+	it('only reaches background songs when tonight is done', () => {
+		const statuses = new Map([['a', prep('a', 'separating')]]);
+		expect(nextToPrepare([song('a')], statuses, [song('f')])).toEqual({ song: song('f'), priority: 'background' });
+		expect(nextToPrepare([song('a'), song('b')], statuses, [song('f')])?.song.id).toBe('b');
+	});
+});
+
+describe('words', () => {
+	it('gives the badge', () => {
+		expect(prepBadge(undefined)).toBe('waiting');
+		expect(prepBadge(prep('a', 'downloading'))).toBe('working');
+		expect(prepBadge(prep('a', 'melody'))).toBe('ready');
+		expect(prepBadge(prep('a', 'failed'))).toBe('failed');
+	});
+	it('writes one line with progress and time left', () => {
+		expect(prepLine(prep('a', 'separating', { progress: 0.634, secondsLeft: 170 }))).toBe(
+			'Removing the vocals · 63% · about 3 min left'
+		);
+		expect(prepLine(prep('a', 'ready', { progress: 1 }))).toBe('Ready');
+		expect(prepLine(prep('a', 'failed', { error: 'No luck.' }))).toBe('No luck.');
+		expect(prepLine(undefined)).toBe('Waiting');
+		expect(minutesLeft(20)).toBe('under a minute');
+	});
+});
+
+describe('separation estimate', () => {
+	it('grows with time and never reaches 100% on its own', () => {
+		expect(separationEstimate(200, 100, 2)).toEqual({ progress: 0.25, secondsLeft: 300 });
+		expect(separationEstimate(200, 1000, 2).progress).toBe(0.95);
+	});
+	it('learns the speed', () => {
+		expect(updateSpeed(null, 200, 370)).toBeCloseTo(1.85);
+		expect(updateSpeed(2, 200, 200)).toBeCloseTo(1.6);
+		expect(updateSpeed(2, 0, 10)).toBe(2);
+	});
+});
+
+describe('holding a song that is not ready', () => {
+	it('holds at the start without cutting a countdown short', () => {
+		const state = room(entry('a'), [], { startedAt: 5000, pausedAt: null });
+		const held = holdForPrep(state, false, 2000);
+		expect(held.playback).toEqual({ startedAt: 5000, pausedAt: 2000, held: true });
+		expect(holdForPrep(held, false, 3000)).toBe(held);
+	});
+	it('does nothing when the song is playable', () => {
+		const state = room(entry('a'), []);
+		expect(holdForPrep(state, true, 2000)).toBe(state);
+	});
+	it('releases with a fresh countdown once the stems are ready', () => {
+		const held = room(entry('a'), [], { startedAt: 2000, pausedAt: 2000, held: true });
+		expect(releaseHold(held, false, 9000)).toBe(held);
+		expect(releaseHold(held, true, 9000, 8).playback).toEqual({ startedAt: 17000, pausedAt: null });
+	});
+	it('applies both rules for the song on stage', () => {
+		const state = room(entry('a'), [], { startedAt: 2000, pausedAt: null });
+		const held = applyPrepToPlayback(state, () => false, 2000);
+		expect(held.playback?.held).toBe(true);
+		expect(applyPrepToPlayback(held, () => true, 4000).playback).toEqual({ startedAt: 12000, pausedAt: null });
+		expect(applyPrepToPlayback(room(null, []), () => false, 0).playback).toBeNull();
+	});
+});
+
+describe('withRecordingLength', () => {
+	it('updates every copy of the song and nothing else', () => {
+		const state = room(entry('a'), [entry('b'), entry('c', 'a')]);
+		const next = withRecordingLength(state, 'a', 243.27);
+		expect(next.nowPlaying?.song.duration).toBe(243.3);
+		expect(next.queue[1].song.duration).toBe(243.3);
+		expect(next.queue[0]).toBe(state.queue[0]);
+		expect(withRecordingLength(next, 'a', 243.27)).toBe(next);
+		expect(withRecordingLength(state, 'a', 0)).toBe(state);
+	});
+	it('ends the song at the recording length when known', () => {
+		expect(songEndSeconds(entry('a'), undefined)).toBe(200);
+		expect(songEndSeconds(entry('a'), prep('a', 'ready', { seconds: 243.3 }))).toBe(243.3);
+	});
+});
+
+describe('youtubeCandidates', () => {
+	const found = [
+		{ id: 'xxxxxxxxxx1', title: 'Bohemian Rhapsody (Remastered 2011)', channel: 'Queen - Topic', duration: 355 },
+		{ id: 'xxxxxxxxxx2', title: 'Queen – Bohemian Rhapsody (Official Video Remastered)', channel: 'Queen Official', duration: 360 },
+		{ id: 'xxxxxxxxxx3', title: 'Queen - Bohemian Rhapsody (Lyrics)', channel: '7clouds Rock', duration: 355 },
+		{ id: 'xxxxxxxxxx4', title: 'Queen - Bohemian Rhapsody (Live Aid 1985)', channel: 'Queen Official', duration: 165 },
+		{ id: 'xxxxxxxxxx5', title: 'Bohemian Rhapsody', channel: 'QueenVEVO', duration: 358 },
+		{ id: 'no-length-0', title: 'Bohemian Rhapsody', channel: 'Queen - Topic', duration: null },
+		{ id: 'UCEPMVbUzImPl4p8k4LkGevA', title: 'Queen', channel: 'Queen', duration: 1 }
+	];
+	const candidates = youtubeCandidates(found);
+	it('sorts uploads into kinds and drops ones it cannot check', () => {
+		expect(candidates.map((c) => [c.ref, c.kind])).toEqual([
+			['xxxxxxxxxx1', 'official-audio'],
+			['xxxxxxxxxx2', 'music-video'],
+			['xxxxxxxxxx3', 'other'],
+			['xxxxxxxxxx4', 'other'],
+			['xxxxxxxxxx5', 'music-video']
+		]);
+	});
+	it('lets the matcher pick the Topic upload for audio and the video for video mode', () => {
+		const target: Song = { ...song('q', 354), title: 'Bohemian Rhapsody', artist: 'Queen' };
+		expect(pickCandidate(target, candidates, 'audio').match?.candidate.ref).toBe('xxxxxxxxxx1');
+		expect(pickCandidate(target, candidates, 'video').match?.candidate.kind).toBe('music-video');
+	});
+});
+
+describe('noMatchReason', () => {
+	it('counts why uploads were turned down', () => {
+		const text = noMatchReason([
+			{ reason: 'Looks like a different version ("live").' },
+			{ reason: 'Looks like a different version ("karaoke").' },
+			{ reason: 'Length differs by 41 seconds.' }
+		]);
+		expect(text).toBe("Couldn't find the original recording. 3 uploads checked: 2 another version, 1 the wrong length.");
+		expect(noMatchReason([], ['youtube: blocked'])).toBe("Couldn't search for the recording: youtube: blocked");
+		expect(noMatchReason([])).toBe("Couldn't find the recording on YouTube.");
+	});
+});

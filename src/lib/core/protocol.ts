@@ -1,4 +1,5 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import type { SongPrep } from './prep.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -29,6 +30,8 @@ export type ServerMessage =
 	/** `listeners` counts guest phones only. */
 	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
 	| { type: 'reaction'; reaction: Reaction; from: string }
+	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
+	| { type: 'prep'; songs: SongPrep[] }
 	| { type: 'error'; message: string }
 	| { type: 'reload' };
 

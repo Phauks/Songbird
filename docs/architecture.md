@@ -46,7 +46,8 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 | `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | `YouTubeSource` (`box/youtube-source.ts`): `songbird-processor search` and `fetch`, which use the `yt-dlp` crate (https://crates.io/crates/yt-dlp) to drive the standalone yt-dlp binary, with Deno for YouTube's JavaScript challenges (https://github.com/yt-dlp/yt-dlp/wiki/EJS). Audio is downloaded as YouTube serves it (M4A), never re-encoded (Trevor, 2026-12-03) | `LocalFolderSource` (watched folder of owned files) |
 | `StemTransport` | Play a song's stems in sync on the stage | `PlainTransport` (`src/lib/client/stem-player.ts`): one Web Audio buffer source per stem, all started on one clock time | A key and tempo adapter ("Research key and tempo change") |
 | `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default (deferred, Trevor 2026-12-03) |
-| `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
+| `LyricsSource` | The words of a song, with line times when the source has them | `LrclibSource` (`box/lyrics.ts`): LRCLIB, only title, artist, album and length are sent | A folder of .lrc files, other lyrics sites |
+| `LyricsAligner` | Time every word against the song's own vocal stem | `SongbirdAligner` (`box/lyrics.ts`): the Rust `songbird-lyrics` binary runs audio.cpp's Qwen3 forced aligner | Other aligners in audio.cpp, or one tuned for singing |
 | `FactsProvider` | Song facts on the TV and phones | `MusicBrainzFacts`, `WikipediaFacts`, `WikidataFacts` (`box/facts.ts`), no keys, chained and saved per song (docs/facts.md) | Genius lyric notes, Last.fm, TheAudioDB (keys needed, later phases) |
 | `SongSuggester` | Song suggestions on shelves: voice fit and taste kept separate | none yet; the voice-fit core is `src/lib/core/suggest/` (docs/suggestions.md) | |
 | `SimilarityProvider`, `PopularityProvider` | Similar artists, tags and popular songs for taste suggestions | none yet | ListenBrainz (no key), Last.fm with a key later |
@@ -75,7 +76,7 @@ The song on stage is held (`Playback.held`) until its stems exist; the stage sho
 
 Tools are found through `SONGBIRD_PROCESSOR`, `SONGBIRD_YTDLP`, `SONGBIRD_DENO`, `SONGBIRD_AUDIOCPP` and `SONGBIRD_MODELS`, else next to the room server's program, else this repository's `target/release`, else the PATH (`box/prep-setup.ts`). Bundling them into the desktop app is still to do.
 
-The Rust processing worker (stems, pitch, word timing) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `LyricsProvider`, started by the room server. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
+The Rust processing worker (stems, pitch) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `StemSeparator`, started by the room server. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript. Word timing is its own crate, `lyrics/` (binary `songbird-lyrics`), behind `LyricsSource` and `LyricsAligner`; it reuses the processor's decoder, resampler and engine runner.
 
 Separation today (`processor/README.md` has the commands):
 
@@ -89,6 +90,13 @@ Even volume (Trevor, 2026-12-03): after separation, `songbird-processor loudness
 Mics through the speakers (Trevor, 2026-12-03, from the approved Sound controls mockups): the host can play the wired mics through the speakers with reverb, echo, evening out (a compressor), a rumble cut and a presence lift, all per mic and all switchable. The room keeps the settings (`sound.mics`, rules in `src/lib/core/mic-fx.ts`), and the admin page turns them into a plan (`monitorPlan`) for the `MicMonitor` port. In the desktop app the adapter is `NativeMicMonitor`, which calls the app's own Rust engine (`monitor/`, cpal with our own effects and a howl guard) through Tauri commands only the admin window may use (`src-tauri/capabilities/monitor.json`); it aims for 10 to 20 ms from mic to speaker and can measure that with a click test. In a plain browser on the same computer, `WebAudioMicMonitor` builds the same chain from Web Audio nodes and says it is slower. Phone mics are never played: they only send pitch numbers. Mic monitoring opens the inputs separately from the scoring capture (`mic-input.ts`), so effects never reach scoring.
 
 HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU with no GPU it took 7 min 28 s for a 4 min 3 s song (`processor/README.md`, "Measured").
+
+Lyrics today (`lyrics/README.md` has the commands, `docs/lyrics.md` the measurements):
+
+1. `songbird-lyrics fetch` looks the song up on LRCLIB by the catalogue's title, artist, album and length. It keeps line times when the entry is line-synced, and section labels such as "Chorus".
+2. `songbird-lyrics align` places each line on our recording: the line times shifted by the offset that best matches when the vocal stem is singing (a music video's intro moves everything), or, for plain lyrics, spread over the singing time. An optional transcript from Qwen3-ASR can pin lines too.
+3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started, re-places them and aligns each line again in its own window.
+4. `box/lyrics.ts` writes `lyrics.json` next to the stems. It records the aligner's tag, which becomes `ModelSet.alignment`, so a model update shows up in `staleSongs`.
 
 ## Stage looks and lyric reading
 

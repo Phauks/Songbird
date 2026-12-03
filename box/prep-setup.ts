@@ -5,6 +5,8 @@
  * app bundles them), then in this repository's build folders, then on the PATH:
  *
  * - SONGBIRD_PROCESSOR: songbird-processor (processor/, `cargo build --release`)
+ * - SONGBIRD_LYRICS: songbird-lyrics (lyrics/, `cargo build --release -p songbird-lyrics`); its aligner model
+ *   goes in the same models folder (`songbird-lyrics install --models-dir ...`)
  * - SONGBIRD_YTDLP: the standalone yt-dlp binary (https://github.com/yt-dlp/yt-dlp/releases)
  * - SONGBIRD_DENO: Deno, which yt-dlp needs for YouTube (https://github.com/yt-dlp/yt-dlp/wiki/EJS)
  * - SONGBIRD_AUDIOCPP: audio.cpp's audiocpp_cli (processor/README.md, Setup)
@@ -14,6 +16,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ProcessorLoudness } from './loudness.ts';
+import { lyricsFor } from './lyrics.ts';
 import { ProcessorMelody } from './melody.ts';
 import { SongPrep, type LyricsStep, type PrepOptions } from './prep.ts';
 import { ProcessorSeparator, runProcessor } from './separator.ts';
@@ -67,7 +70,7 @@ export function createPrep(
 		}),
 		melody: new ProcessorMelody(bin),
 		loudness: new ProcessorLoudness(bin),
-		lyrics: options.lyrics,
+		lyrics: options.lyrics ?? defaultLyrics(modelsDir, engine),
 		envelopes: (dir) => runProcessor(bin, ['envelopes', '--package', dir]),
 		videoMode: options.videoMode,
 		settings: options.settings,
@@ -76,4 +79,11 @@ export function createPrep(
 		onPlayable: options.onPlayable,
 		log: (message, detail) => console.error(`[prep] ${message}`, detail ?? '')
 	});
+}
+
+/** Words from LRCLIB, timed on this machine against the vocal stem by songbird-lyrics. */
+function defaultLyrics(modelsDir: string, engine: string | undefined): LyricsStep {
+	const bin = findTool('SONGBIRD_LYRICS', ['songbird-lyrics']);
+	return (song, packageDir) =>
+		lyricsFor(song, packageDir, { bin, modelsDir, engine, backend: process.env.SONGBIRD_BACKEND });
 }

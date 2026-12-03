@@ -66,7 +66,11 @@ impl AlignModel {
         engine::installed_model(models_dir, &self.as_model_info())
     }
 
-    pub fn install(&self, models_dir: &Path, progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf> {
+    pub fn install(
+        &self,
+        models_dir: &Path,
+        progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<PathBuf> {
         engine::install_model(models_dir, &self.as_model_info(), progress)
     }
 }

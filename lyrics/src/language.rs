@@ -8,17 +8,62 @@
 
 /// Languages the aligner takes, as the labels audio.cpp's `--language` accepts.
 pub const SUPPORTED: &[&str] = &[
-    "Chinese", "Cantonese", "English", "German", "Spanish", "French", "Italian", "Portuguese",
-    "Russian", "Korean", "Japanese",
+    "Chinese",
+    "Cantonese",
+    "English",
+    "German",
+    "Spanish",
+    "French",
+    "Italian",
+    "Portuguese",
+    "Russian",
+    "Korean",
+    "Japanese",
 ];
 
 const STOPWORDS: &[(&str, &[&str])] = &[
-    ("English", &["the", "and", "you", "i", "to", "me", "my", "it", "is", "in", "of", "a", "that", "we", "your", "don't", "i'm", "on", "be"]),
-    ("Spanish", &["el", "la", "que", "de", "y", "yo", "tu", "te", "mi", "es", "en", "no", "me", "por", "los", "las", "un", "una", "con", "para"]),
-    ("French", &["le", "la", "les", "et", "je", "tu", "de", "un", "une", "est", "pas", "que", "qui", "dans", "mon", "ma", "moi", "toi", "nous", "vous"]),
-    ("German", &["der", "die", "das", "und", "ich", "du", "nicht", "ist", "ein", "eine", "mich", "dich", "mein", "wir", "sie", "es", "zu", "mit", "auf", "was"]),
-    ("Italian", &["il", "la", "che", "di", "e", "io", "tu", "non", "un", "una", "mi", "ti", "per", "sono", "come", "con", "del", "della", "ma", "se"]),
-    ("Portuguese", &["o", "a", "que", "de", "e", "eu", "você", "não", "um", "uma", "meu", "minha", "com", "para", "se", "do", "da", "em", "os", "as"]),
+    (
+        "English",
+        &[
+            "the", "and", "you", "i", "to", "me", "my", "it", "is", "in", "of", "a", "that", "we",
+            "your", "don't", "i'm", "on", "be",
+        ],
+    ),
+    (
+        "Spanish",
+        &[
+            "el", "la", "que", "de", "y", "yo", "tu", "te", "mi", "es", "en", "no", "me", "por",
+            "los", "las", "un", "una", "con", "para",
+        ],
+    ),
+    (
+        "French",
+        &[
+            "le", "la", "les", "et", "je", "tu", "de", "un", "une", "est", "pas", "que", "qui",
+            "dans", "mon", "ma", "moi", "toi", "nous", "vous",
+        ],
+    ),
+    (
+        "German",
+        &[
+            "der", "die", "das", "und", "ich", "du", "nicht", "ist", "ein", "eine", "mich", "dich",
+            "mein", "wir", "sie", "es", "zu", "mit", "auf", "was",
+        ],
+    ),
+    (
+        "Italian",
+        &[
+            "il", "la", "che", "di", "e", "io", "tu", "non", "un", "una", "mi", "ti", "per",
+            "sono", "come", "con", "del", "della", "ma", "se",
+        ],
+    ),
+    (
+        "Portuguese",
+        &[
+            "o", "a", "que", "de", "e", "eu", "você", "não", "um", "uma", "meu", "minha", "com",
+            "para", "se", "do", "da", "em", "os", "as",
+        ],
+    ),
 ];
 
 /// Best guess, or `None` when the words do not look like a supported language.
@@ -56,7 +101,10 @@ pub fn guess(text: &str) -> Option<&'static str> {
     }
     let words: Vec<String> = text
         .split_whitespace()
-        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'').to_lowercase())
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+                .to_lowercase()
+        })
         .collect();
     let mut best: Option<(&str, usize)> = None;
     for (lang, list) in STOPWORDS {
@@ -95,9 +143,18 @@ mod tests {
 
     #[test]
     fn guesses() {
-        assert_eq!(guess("I took all the blame while you cursed my last name"), Some("English"));
-        assert_eq!(guess("que bueno que swipeaste a la derecha mamá"), Some("Spanish"));
-        assert_eq!(guess("Ich kann dich nicht vergessen und du"), Some("German"));
+        assert_eq!(
+            guess("I took all the blame while you cursed my last name"),
+            Some("English")
+        );
+        assert_eq!(
+            guess("que bueno que swipeaste a la derecha mamá"),
+            Some("Spanish")
+        );
+        assert_eq!(
+            guess("Ich kann dich nicht vergessen und du"),
+            Some("German")
+        );
         assert_eq!(guess("きみの名は"), Some("Japanese"));
         assert_eq!(guess("사랑해요"), Some("Korean"));
         assert_eq!(guess("我爱你"), Some("Chinese"));

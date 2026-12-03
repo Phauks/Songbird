@@ -6,6 +6,7 @@
 </script>
 
 <div class="qr" role="img" aria-label={label} style:width="{size}px" style:height="{size}px">
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- uqr draws this SVG here from our own join address -->
 	{@html svg}
 </div>
 

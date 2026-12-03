@@ -33,16 +33,32 @@ pub fn transcribe(
     let json = work_dir.join("asr-words.json");
     let txt = work_dir.join("asr.txt");
     let _ = std::fs::remove_file(&json);
-    write_wav(&wav, &Pcm { rate: ALIGN_RATE, channels: vec![audio.to_vec()] })?;
+    write_wav(
+        &wav,
+        &Pcm {
+            rate: ALIGN_RATE,
+            channels: vec![audio.to_vec()],
+        },
+    )?;
     let args: Vec<String> = [
-        "--task", "asr", "--family", "qwen3_asr",
-        "--model", &asr_model.display().to_string(),
-        "--backend", backend,
-        "--audio", &wav.display().to_string(),
-        "--text", "",
-        "--language", language,
-        "--text-out", &txt.display().to_string(),
-        "--words-out", &json.display().to_string(),
+        "--task",
+        "asr",
+        "--family",
+        "qwen3_asr",
+        "--model",
+        &asr_model.display().to_string(),
+        "--backend",
+        backend,
+        "--audio",
+        &wav.display().to_string(),
+        "--text",
+        "",
+        "--language",
+        language,
+        "--text-out",
+        &txt.display().to_string(),
+        "--words-out",
+        &json.display().to_string(),
         "--session-option",
         &format!("qwen3_asr.forced_aligner_path={}", aligner_model.display()),
     ]
@@ -137,10 +153,7 @@ pub fn match_words(lyric: &[String], heard: &[AlignedWord]) -> Vec<(usize, usize
 /// Estimated start of each line from the matches: a line with matched words starts at its first
 /// matched word's time, less about 0.07 s for each character sung before that word in the line
 /// (our rough singing rate). Lines with no match get `None`.
-pub fn line_starts(
-    line_words: &[Vec<String>],
-    heard: &[AlignedWord],
-) -> Vec<Option<f64>> {
+pub fn line_starts(line_words: &[Vec<String>], heard: &[AlignedWord]) -> Vec<Option<f64>> {
     let mut flat: Vec<String> = Vec::new();
     let mut owner: Vec<(usize, usize)> = Vec::new(); // (line, chars before this word in its line)
     for (li, words) in line_words.iter().enumerate() {
@@ -181,7 +194,13 @@ mod tests {
     }
 
     fn heard(v: &[(&str, f64)]) -> Vec<AlignedWord> {
-        v.iter().map(|&(t, a)| AlignedWord { text: t.into(), start: a, end: a + 0.3 }).collect()
+        v.iter()
+            .map(|&(t, a)| AlignedWord {
+                text: t.into(),
+                start: a,
+                end: a + 0.3,
+            })
+            .collect()
     }
 
     #[test]
@@ -194,8 +213,17 @@ mod tests {
 
     #[test]
     fn matches_through_misheard_and_missing_words() {
-        let lyric = s(&["through", "days", "of", "thunders", "we", "are", "going", "on"]);
-        let h = heard(&[("her", 1.0), ("bed", 1.3), ("of", 1.6), ("thunders", 1.8), ("going", 5.0), ("on", 5.4)]);
+        let lyric = s(&[
+            "through", "days", "of", "thunders", "we", "are", "going", "on",
+        ]);
+        let h = heard(&[
+            ("her", 1.0),
+            ("bed", 1.3),
+            ("of", 1.6),
+            ("thunders", 1.8),
+            ("going", 5.0),
+            ("on", 5.4),
+        ]);
         let pairs = match_words(&lyric, &h);
         assert!(pairs.contains(&(2, 2)));
         assert!(pairs.contains(&(3, 3)));
@@ -205,7 +233,11 @@ mod tests {
 
     #[test]
     fn line_starts_back_off_from_first_match() {
-        let lines = vec![s(&["through", "days", "of", "thunders"]), s(&["la", "la"]), s(&["going", "on"])];
+        let lines = vec![
+            s(&["through", "days", "of", "thunders"]),
+            s(&["la", "la"]),
+            s(&["going", "on"]),
+        ];
         let h = heard(&[("of", 10.0), ("thunders", 10.3), ("going", 20.0)]);
         let st = line_starts(&lines, &h);
         // "throughdays" is 11 characters before "of".

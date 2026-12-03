@@ -33,7 +33,7 @@ Audio never goes through Cloudflare. On the website, a song's audio stays in the
 
 The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), so the queue never depends on which catalogue a song came from.
 
-The Rust processing worker (stems, pitch, word timing) will be another adapter: a separate binary behind `AudioSource` and `LyricsProvider`, started by the Box.
+The Rust processing worker (stems, pitch, word timing) will be another adapter: a separate binary behind `AudioSource` and `LyricsProvider`, started by the Box. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
 
 ## Updates
 

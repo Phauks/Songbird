@@ -1,5 +1,6 @@
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import type { Song } from './songs.ts';
+import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from './sound.ts';
 
 /** One request in the queue: a song and who will sing it. */
 export interface QueueEntry {
@@ -91,6 +92,8 @@ export interface RoomState {
 	facts: FactSettings;
 	/** Ids of facts the host hid from Admin. */
 	hiddenFacts: string[];
+	/** Even volume and, later, mic monitoring (src/lib/core/sound.ts). Every step can be switched off. */
+	sound: SoundSettings;
 }
 
 export interface JoinAddresses {
@@ -143,7 +146,8 @@ export function emptyRoom(code: string): RoomState {
 		join: { local: null, remote: null },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
-		hiddenFacts: []
+		hiddenFacts: [],
+		sound: { ...DEFAULT_SOUND }
 	};
 }
 
@@ -158,7 +162,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		join: { ...fresh.join, ...saved.join },
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
-		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : []
+		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
+		sound: upgradeSound(saved.sound)
 	};
 }
 

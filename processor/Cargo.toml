@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+ebur128 = "0.1.11"
 hex = "0.4"
 hound = "3.5"
 realfft = "3"

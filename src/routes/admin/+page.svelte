@@ -9,6 +9,7 @@
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import SoundPanel from '#lib/ui/SoundPanel.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 
 	let room = $state<RoomConnection | null>(null);
@@ -289,6 +290,8 @@
 							{/each}
 						{/if}
 					</section>
+
+					{#if live}<SoundPanel {room} {live} />{/if}
 
 					<section class="card mics" aria-labelledby="mics-title">
 						<h2 id="mics-title">Who sings into what</h2>

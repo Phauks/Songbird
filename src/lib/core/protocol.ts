@@ -1,5 +1,6 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import { parseSoundSettings, type SoundSettings } from './sound.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -26,7 +27,8 @@ export type ClientMessage =
 	| { type: 'setMicDelay'; micId: string; delay: number | null }
 	| { type: 'react'; reaction: Reaction; from: string }
 	| { type: 'factSettings'; facts: Partial<FactSettings> }
-	| { type: 'hideFact'; factId: string; hidden: boolean };
+	| { type: 'hideFact'; factId: string; hidden: boolean }
+	| { type: 'sound'; sound: Partial<SoundSettings> };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -55,7 +57,8 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'setMicDelay',
 		'react',
 		'factSettings',
-		'hideFact'
+		'hideFact',
+		'sound'
 	],
 	guest: ['enqueue', 'remove', 'react']
 };
@@ -202,6 +205,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
 				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }
 				: null;
+		case 'sound': {
+			const sound = parseSoundSettings(message.sound);
+			return sound ? { type: 'sound', sound } : null;
+		}
 		default:
 			return null;
 	}

@@ -140,6 +140,8 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 				kind: 'state',
 				state: { ...state, hiddenFacts: setHidden(state.hiddenFacts, message.factId, message.hidden) }
 			};
+		case 'sound':
+			return { kind: 'state', state: { ...state, sound: { ...state.sound, ...message.sound } } };
 	}
 }
 

@@ -86,11 +86,39 @@ by up to 0.3 s in a fixed pattern, because hand-made LRC is rarely exact (our as
 words within 0.3 s (the dataset paper's tolerance) and within 1 s. Scorer:
 `lyrics/examples/jamendo.rs`. All runs on a 4-core cloud CPU, no GPU.
 
-RESULTS_TABLE
+Median error / share within 0.3 s / share within 1 s, per song. "All" pools every word.
+
+| Song (words) | Line times | Rough line times | Plain lyrics only | Line times, full mix (no separation) |
+| --- | --- | --- | --- | --- |
+| Give Me the Same (322) | 0.056 s · 85% · 94% | 0.057 s · 83% · 94% | 0.085 s · 69% · 77% | 0.091 s · 68% · 80% |
+| Embers (189) | 0.227 s · 53% · 74% | 0.208 s · 55% · 74% | 5.9 s · 19% · 27% | not run |
+| Crowd Pleaser (521) | 0.049 s · 88% · 99% | 0.046 s · 88% · 99% | 0.051 s · 84% · 95% | 0.045 s · 90% · 100% |
+| Peyote (147) | 0.065 s · 92% · 96% | 0.058 s · 93% · 95% | 0.088 s · 76% · 83% | not run |
+| Baila (282) | 0.068 s · 87% · 96% | 0.060 s · 88% · 97% | 6.6 s · 33% · 37% | not run |
+| **All (1461)** | **83% within 0.3 s** | **83% within 0.3 s** | **61% within 0.3 s** | |
+
+Mean errors with line times: 0.20, 1.40, 0.12, 0.15 and 0.16 s (Embers' mean is pulled up by a
+few lines the aligner placed seconds late).
 
 What this shows (our reading of the table):
 
-READING
+- **With line times, 4 of 5 songs are good**: half the words start within 0.07 s of the hand
+  marks, and 85 to 92% within 0.3 s. The 7.3 s shift was found on every song, to within 0.2 s
+  after refining. For comparison only, the dataset paper reports an average error under 0.2 s for
+  its own system (arxiv.org/abs/2306.07744). That system gets no line times, so the numbers are
+  not like for like.
+- **Rough line times cost almost nothing** (83% either way), because refining measures the shift
+  from the aligned words, not from the line times themselves.
+- **Plain lyrics only works on some songs.** Fine on hip-hop and pop with steady singing; on
+  "Embers" and "Baila" whole sections land in the wrong place. Songs without LRCLIB line times
+  need the transcript option or a host nudge.
+- **The rock song "Embers" is the weak one** even with line times: the aligner squeezes some lines
+  into a few hundred milliseconds, seconds away from where they are sung. Qwen describes it as an
+  aligner for speech (huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B), and loud, held, distorted
+  singing is far from speech (our reading).
+- **Separation helps where the band is loud.** On "Give Me the Same", the full mix put 68% of
+  words within 0.3 s against 85% on the vocal stem. On the sparse hip-hop track it made no
+  difference.
 
 **Speed.** On the 4-core CPU, alignment with refining took 1 to 5 minutes per song (72 s to
 278 s for 3 to 4 minute songs, with other jobs sharing the CPU). Separation of the same songs

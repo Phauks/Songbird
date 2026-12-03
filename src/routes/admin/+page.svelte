@@ -467,7 +467,7 @@
 						{/if}
 					</section>
 
-					{#if live}<StageLookPanel {room} {live} />{/if}
+					{#if live}<StageLookPanel {room} {live} hostKey={key} />{/if}
 					{#if live}<ReadingPanel {room} {live} />{/if}
 
 					<section class="card scoring" aria-labelledby="scoring-title">

@@ -32,6 +32,7 @@ import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
 import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
+import { Pictures } from './pictures.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
 import {
@@ -92,6 +93,8 @@ const stageApi = new StageApi({
 	processor: PROCESSOR_BIN,
 	measure: () => prepSettings.visuals
 });
+/** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
+const pictures = new Pictures(DATA_DIR, (request) => isHost(request));
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
 const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
@@ -488,6 +491,10 @@ function serve(port: number) {
 			}
 			const stageFile = await stageApi.handle(url, room);
 			if (stageFile) return stageFile;
+			if (url.pathname.startsWith('/api/pictures')) {
+				const answer = await pictures.handle(request, url);
+				if (answer) return answer;
+			}
 			if (url.pathname === '/api/diagnostics') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');

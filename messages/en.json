@@ -903,5 +903,92 @@
   "reading_presets_note": "A preset sets several options at once. Change any of them after.",
   "reading_font": "Font",
   "reading_custom_sung": "Sung words",
-  "reading_custom_unsung": "Words to come"
+  "reading_custom_unsung": "Words to come",
+  "look_folder_missing": "Can’t find that folder on this laptop. Check the path and try again.",
+  "look_folder_not_absolute": "Use the folder’s full path, for example /home/sam/Pictures/party or C:\\Users\\Sam\\Pictures.",
+  "look_folder_failed": "Couldn’t reach Songbird on this laptop. Try again in a moment.",
+  "look_video_full": "Video full screen",
+  "look_video_corner": "Video in a corner, look behind",
+  "look_video_skip": "Skip the video, use the look",
+  "look_glow": "Album glow",
+  "look_glow_text": "Soft moving light in the colours of the song’s cover art. The default.",
+  "look_visualizer": "Stem visualizer",
+  "look_visualizer_text": "Rings, bars, a ribbon or stars that move with the bass, drums and voice of this song.",
+  "look_shader": "Shader scenes",
+  "look_shader_text": "Slow flowing scenes: aurora, nebula, liquid light. Tinted by the cover art.",
+  "look_plain": "Plain dark",
+  "look_plain_text": "No movement at all. Best for reading and for older laptops.",
+  "look_pictures": "My pictures and loops",
+  "look_pictures_text": "Pictures and short video loops from a folder on this laptop, one after another.",
+  "look_photos": "Guest photos",
+  "look_photos_text": "Photos guests send from their phones, once you choose to show them. See Guest photos below.",
+  "look_cost_light": "Light on the laptop",
+  "look_cost_medium": "Medium",
+  "look_cost_gpu": "Needs a graphics chip",
+  "look_cost_lightest": "Lightest",
+  "look_viz_pulse": "Pulse rings",
+  "look_viz_bars": "Spectrum bars",
+  "look_viz_ribbon": "Voice ribbon",
+  "look_viz_starfield": "Starfield",
+  "look_shader_aurora": "Aurora",
+  "look_shader_nebula": "Nebula",
+  "look_shader_liquid": "Liquid light",
+  "look_quality_auto": "Auto (steps down if the laptop struggles)",
+  "look_quality_high": "High",
+  "look_quality_low": "Low power",
+  "look_stem_bass": "Bass",
+  "look_stem_drums": "Drums",
+  "look_stem_vocals": "Vocals",
+  "look_stem_other": "Other",
+  "look_title": "Stage look",
+  "look_use_videos": "Use music videos when a song has one",
+  "look_video_label": "When a song has a music video",
+  "look_video_note": "Songs without a video always use the look below.",
+  "look_background": "Background look",
+  "look_folder_title": "Pictures folder",
+  "look_folder_field": "Folder on this laptop",
+  "look_use_folder": "Use this folder",
+  "look_folder_hint": "Pictures (JPEG, PNG, WebP, GIF) and video loops (MP4, WebM) are shown in name order. Loops play without sound.",
+  "look_folder_empty": "No pictures or loops in that folder yet. Album glow shows until there are.",
+  "look_folder_found": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} picture or loop found. New ones turn up within a minute.",
+        "countPlural=*": "{count} pictures and loops found. New ones turn up within a minute."
+      }
+    }
+  ],
+  "look_picture_stays": "Each picture stays",
+  "look_seconds": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} second",
+        "countPlural=*": "{count} seconds"
+      }
+    }
+  ],
+  "look_folder_private": "Only the stage can open these files. Phones and the join link can’t.",
+  "look_viz_title": "Visualizer and stems",
+  "look_viz_field": "Visualizer",
+  "look_shader_field": "Shader scene",
+  "look_moves_with": "Moves with",
+  "look_readability": "Readability and speed",
+  "look_dim": "Dim the look behind the lyrics: {percent}",
+  "look_quality": "Quality",
+  "look_cycle": "Change the look every song",
+  "look_flash_note": "Visuals never flash more than three times a second, and lift during long instrumental breaks."
 }

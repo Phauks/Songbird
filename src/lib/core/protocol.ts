@@ -2,6 +2,7 @@ import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type 
 import { STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import { MAX_KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSettings } from './key-tempo.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -21,6 +22,8 @@ export type ClientMessage =
 	| { type: 'restart' }
 	| { type: 'display'; display: Partial<DisplaySettings> }
 	| { type: 'mix'; mix: Partial<MixSettings> }
+	/** Host settings for key and tempo change (key-tempo.ts). */
+	| { type: 'keyTempo'; keyTempo: Partial<KeyTempoSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
 	| { type: 'assignMic'; micId: string; singer: string | null }
 	/** Two mics trade singers, for "Swap mics" when a duet picks up the wrong ones. */
@@ -64,6 +67,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'restart',
 		'display',
 		'mix',
+		'keyTempo',
 		'setSingers',
 		'assignMic',
 		'swapMics',
@@ -155,8 +159,13 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 		}
 	if ('key' in input) {
 		const key = input.key;
-		if (typeof key !== 'number' || !Number.isInteger(key) || key < -6 || key > 6) return null;
+		if (typeof key !== 'number' || !Number.isInteger(key) || Math.abs(key) > MAX_KEY_RANGE) return null;
 		out.key = key;
+	}
+	if ('tempo' in input) {
+		const tempo = input.tempo;
+		if (typeof tempo !== 'number' || !Number.isFinite(tempo) || tempo < RATE_LIMITS.min || tempo > RATE_LIMITS.max) return null;
+		out.tempo = Math.round(tempo * 100) / 100;
 	}
 	return Object.keys(out).length ? out : null;
 }
@@ -199,6 +208,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 		case 'mix': {
 			const mix = parseMix(message.mix);
 			return mix ? { type: 'mix', mix } : null;
+		}
+		case 'keyTempo': {
+			const keyTempo = parseKeyTempoSettings(message.keyTempo);
+			return keyTempo ? { type: 'keyTempo', keyTempo } : null;
 		}
 		case 'setSingers': {
 			const partners = message.partners ?? [];

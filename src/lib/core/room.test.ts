@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRoom, upgradeRoom } from './queue.ts';
+import { emptyRoom, upgradeRoom, type RoomState } from './queue.ts';
 import { newRoomCode, isRoomCode, parseClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
+import { songSecondsAt } from './key-tempo.ts';
 import { DEMO_SONGS } from './songs.ts';
 
 const song = DEMO_SONGS[0];
@@ -248,5 +249,53 @@ describe('song facts settings', () => {
 		const upgraded = upgradeRoom({ code: 'ABCD' } as never);
 		expect(upgraded.facts.strip).toBe('intro');
 		expect(upgraded.hiddenFacts).toEqual([]);
+	});
+});
+
+describe('key and tempo', () => {
+	const ctx = (now: number) => ({ now, newId: () => 'id', deviceId: undefined });
+	const playing = (): RoomState => {
+		const room = emptyRoom('ABCD');
+		return { ...room, nowPlaying: { id: 'e', song: { duration: 200 } as never, singer: 'Ana', addedAt: 0, round: 0 }, playback: { startedAt: 0, pausedAt: null } };
+	};
+	const state = (o: ReturnType<typeof applyMessage>) => {
+		if (o.kind !== 'state') throw new Error(o.kind);
+		return o.state;
+	};
+
+	it('slows the song without jumping', () => {
+		const room = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 0.9 } }, 'admin', ctx(30_000)));
+		expect(room.mix.tempo).toBe(0.9);
+		expect(songSecondsAt(room.playback!, 30_000)).toBeCloseTo(30);
+		expect(songSecondsAt(room.playback!, 40_000)).toBeCloseTo(39);
+	});
+
+	it('keeps key and tempo inside what the host allows', () => {
+		const room = state(applyMessage(playing(), { type: 'mix', mix: { key: 9, tempo: 0.6 } }, 'admin', ctx(0)));
+		expect(room.mix.key).toBe(6);
+		expect(room.mix.tempo).toBe(0.8);
+	});
+
+	it('turning key and tempo off resets both and the song plays at its own speed', () => {
+		let room = state(applyMessage(playing(), { type: 'mix', mix: { key: 2, tempo: 0.9 } }, 'admin', ctx(10_000)));
+		room = state(applyMessage(room, { type: 'keyTempo', keyTempo: { enabled: false } }, 'admin', ctx(20_000)));
+		expect(room.mix.key).toBe(0);
+		expect(room.mix.tempo).toBe(1);
+		expect(songSecondsAt(room.playback!, 20_000)).toBeCloseTo(19);
+		expect(songSecondsAt(room.playback!, 30_000)).toBeCloseTo(29);
+	});
+
+	it('keeps the tempo through a pause and starts the next song at it', () => {
+		let room = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 0.9 } }, 'admin', ctx(0)));
+		room = state(applyMessage(room, { type: 'pause' }, 'admin', ctx(10_000)));
+		room = state(applyMessage(room, { type: 'resume' }, 'admin', ctx(15_000)));
+		expect(room.playback!.rate).toBe(0.9);
+		expect(songSecondsAt(room.playback!, 15_000)).toBeCloseTo(9);
+		room = state(applyMessage(room, { type: 'restart' }, 'admin', ctx(20_000)));
+		expect(room.playback!.rate).toBe(0.9);
+	});
+
+	it('is a host setting only', () => {
+		expect(applyMessage(playing(), { type: 'keyTempo', keyTempo: { enabled: false } }, 'guest', ctx(0)).kind).toBe('error');
 	});
 });

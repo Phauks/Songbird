@@ -1,5 +1,6 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
+import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, songSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import type { Song } from './songs.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -45,6 +46,11 @@ export const DEFAULT_MICS: readonly Mic[] = [
 export interface Playback {
 	startedAt: number;
 	pausedAt: number | null;
+	/**
+	 * Song seconds per real second (key-tempo.ts): 0.9 plays 10% slower. Absent means 1. A tempo
+	 * change moves `startedAt` so the song carries on from the same point (changeRate).
+	 */
+	rate?: number;
 }
 
 /** How the TV shows lyrics (Admin, "TV display"). */
@@ -73,7 +79,9 @@ export interface MixSettings {
 	other: number;
 	mic1: number;
 	mic2: number;
+	/** Key change in semitones, and tempo as a playback rate (1 = as recorded); key-tempo.ts checks both. */
 	key: number;
+	tempo: number;
 }
 
 export interface RoomState {
@@ -96,6 +104,8 @@ export interface RoomState {
 	facts: FactSettings;
 	/** Ids of facts the host hid from Admin. */
 	hiddenFacts: string[];
+	/** Whether and how key and tempo can change (Admin, key-tempo.ts). */
+	keyTempo: KeyTempoSettings;
 }
 
 export interface JoinAddresses {
@@ -114,7 +124,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	video: false
 };
 
-export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0 };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1 };
 
 /** The four stem levels, in the order the mixer shows them. */
 export const STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
@@ -150,7 +160,8 @@ export function emptyRoom(code: string): RoomState {
 		scoring: { ...DEFAULT_SCORING_SETTINGS },
 		scores: [],
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
-		hiddenFacts: []
+		hiddenFacts: [],
+		keyTempo: { ...DEFAULT_KEY_TEMPO }
 	};
 }
 
@@ -167,7 +178,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		scoring: { ...fresh.scoring, ...saved.scoring },
 		scores: Array.isArray(saved.scores) ? saved.scores : [],
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
-		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : []
+		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
+		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {})
 	};
 }
 
@@ -251,11 +263,17 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	return {
 		...state,
 		nowPlaying: next,
-		playback: { startedAt: now + lead, pausedAt: null },
+		playback: startPlayback(state, now + lead),
 		queue,
 		history,
 		mics: micsFor(state.mics, next)
 	};
+}
+
+/** A fresh playback starting at `at`, at the room's tempo when tempo change is on. */
+export function startPlayback(state: Pick<RoomState, 'mix' | 'keyTempo'>, at: number): Playback {
+	const rate = allowedRate(state.keyTempo, state.mix.tempo);
+	return rate === 1 ? { startedAt: at, pausedAt: null } : { startedAt: at, pausedAt: null, rate };
 }
 
 /** Everyone singing an entry: the main singer first, then partners. */
@@ -312,8 +330,7 @@ export function carryMics(mics: readonly Mic[], before: readonly string[], after
 /** Seconds into the current song at `now`, or 0 when nothing is playing. */
 export function elapsedSeconds(state: RoomState, now: number): number {
 	if (!state.nowPlaying || !state.playback) return 0;
-	const until = state.playback.pausedAt ?? now;
-	return Math.max(0, Math.min(state.nowPlaying.song.duration, (until - state.playback.startedAt) / 1000));
+	return Math.max(0, Math.min(state.nowPlaying.song.duration, songSecondsAt(state.playback, now)));
 }
 
 /**
@@ -324,6 +341,8 @@ export function secondsUntil(state: RoomState, id: string, now?: number): number
 	const index = state.queue.findIndex((entry) => entry.id === id);
 	if (index === -1) return null;
 	const playing = state.nowPlaying?.song.duration ?? 0;
-	const current = now === undefined ? playing / 2 : playing - elapsedSeconds(state, now);
+	const left = now === undefined ? playing / 2 : playing - elapsedSeconds(state, now);
+	// The song playing now runs at its tempo; the queued ones will play at the room's tempo.
+	const current = realSeconds(left, state.playback?.rate);
 	return state.queue.slice(0, index).reduce((total, entry) => total + entry.song.duration, current);
 }

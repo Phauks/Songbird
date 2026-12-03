@@ -81,6 +81,15 @@ describe('LiveScoring', () => {
 		expect(scoring.entryId).toBeNull();
 	});
 
+	it('counts only the notes played when a song ends early', () => {
+		const scoring = new LiveScoring();
+		scoring.setSong('e1', melody);
+		for (const m of sung('mic1', 0, 3)) scoring.frames(playing(), m);
+		const score = scoring.finish(entry, 0, 3);
+		expect(score!.singers[0].noteCount).toBe(2);
+		expect(score!.singers[0].total).toBeGreaterThan(95);
+	});
+
 	it('scores nothing when scoring is off, the mic has nobody, or another song plays', () => {
 		const scoring = new LiveScoring();
 		scoring.setSong('e1', melody);

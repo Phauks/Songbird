@@ -210,17 +210,19 @@ export class LiveScoring {
 	}
 
 	/**
-	 * The final score for the song on stage, when it ends. Singers who barely sang (under a
-	 * second of voice) are left out. Clears the song's sessions.
+	 * The final score for the song on stage, when it ends. Only notes finished by `upTo` (song
+	 * seconds, when the host ends a song early) count. Singers who barely sang (under a second of
+	 * voice) are left out. Clears the song's sessions.
 	 */
-	finish(entry: QueueEntry, now: number): SongScore | null {
+	finish(entry: QueueEntry, now: number, upTo = Infinity): SongScore | null {
 		const song = this.song;
 		if (!song || song.entryId !== entry.id) return null;
-		const lines = phrases(song.melody);
+		const lines = phrases(song.melody).filter((p) => p.end <= upTo);
 		const singers: SingerScore[] = [];
 		for (const track of this.tracks.values()) {
 			if (track.voiced * track.session.options.hop < 1) continue;
-			const r = track.session.result();
+			const r = track.session.result(upTo);
+			if (r.notes.length === 0) continue;
 			singers.push({
 				singer: track.singer,
 				micId: track.micId,
@@ -234,7 +236,7 @@ export class LiveScoring {
 				longNotes: r.longNotes,
 				longNotesHeld: r.longNotesHeld,
 				notesInTune: r.notesInTune,
-				noteCount: song.melody.notes.length,
+				noteCount: r.notes.length,
 				lines: lines.map((p) => Math.round(track.session.shareBetween(p.start, p.end + 0.001) * 100) / 100)
 			});
 		}

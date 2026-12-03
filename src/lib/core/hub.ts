@@ -1,6 +1,6 @@
 import type { LiveScoring } from './live-score.ts';
 import { ALLOWED, parseClientMessage, type ClientMessage, type Role, type ServerMessage } from './protocol.ts';
-import type { RoomState } from './queue.ts';
+import { elapsedSeconds, type RoomState } from './queue.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from './version.ts';
 
@@ -40,7 +40,7 @@ export function handleSocketText(
 	if (mic) return mic;
 	// A song that ends is scored before it goes to history, so the stage can show the score.
 	if ((message.type === 'next' || message.type === 'stop') && state.nowPlaying && context.scoring)
-		state = withScore(state, context.scoring.finish(state.nowPlaying, context.now));
+		state = withScore(state, context.scoring.finish(state.nowPlaying, context.now, elapsedSeconds(state, context.now)));
 	const outcome = applyMessage(state, message, peer.role, {
 		now: context.now,
 		newId: context.newId,

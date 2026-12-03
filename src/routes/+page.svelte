@@ -9,6 +9,10 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import { Search, X } from '#lib/ui/icons.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import PhoneMic from '#lib/ui/PhoneMic.svelte';
+	import MicIcon from '@lucide/svelte/icons/mic';
+	import { MicInput } from '#lib/client/mic-input.ts';
+	import { phoneMicId } from '#lib/core/room.ts';
 
 	type Browse = 'popular' | 'duets';
 
@@ -77,6 +81,11 @@
 			: []
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
+	let micOpen = $state(false);
+	/** Phones may only use a mic on a secure page: the room's https address from the tunnel. */
+	let micAllowed = $state(false);
+	onMount(() => (micAllowed = MicInput.available()));
+	const hasMic = $derived(!!live?.mics.some((m) => m.id === phoneMicId(device || 'none')));
 
 	function waitText(index: number, id: string): string {
 		if (!live || !room) return '';
@@ -121,6 +130,27 @@
 		<main>
 			{#if !room?.connected}
 				<p class="status" role="status">Connecting to the room…</p>
+			{/if}
+
+			{#if live?.scoring.enabled}
+				<section class="micbox" aria-label="Scoring mic">
+					<MicIcon size={22} aria-hidden="true" />
+					<div class="text">
+						<strong>{hasMic ? 'This phone is your mic' : 'Sing into this phone'}</strong>
+						{#if micAllowed}
+							<span>Your pitch is scored on the TV. Only numbers are sent, never your voice.</span>
+						{:else if live.join.remote}
+							<span>Open <a href={live.join.remote}>{live.join.remote.replace(/^https:\/\//, '')}</a> on this phone to use it as a mic.</span>
+						{:else}
+							<span>Phones can be mics once the host turns on "Let guests join from anywhere", which gives the secure address phones need.</span>
+						{/if}
+					</div>
+					{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? 'Open' : 'Use'}</button>{/if}
+				</section>
+			{/if}
+
+			{#if micOpen && room}
+				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
 			{/if}
 
 			{#if mine.length}
@@ -201,6 +231,27 @@
 </div>
 
 <style>
+	.micbox {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px;
+		border-radius: 16px;
+		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		border: 1px solid #4b3575;
+	}
+	.micbox .text {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+	.micbox span {
+		font-size: 14px;
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
 	.phone {
 		min-height: 100dvh;
 		max-width: 520px;

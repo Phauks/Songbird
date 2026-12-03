@@ -56,6 +56,43 @@ describe('picking the original recording', () => {
 	});
 });
 
+describe('picking a music video to show on the stage', () => {
+	const video = (over: Partial<AudioCandidate> = {}) =>
+		candidate({
+			ref: 'video',
+			kind: 'music-video',
+			title: 'The Midnight Ferries - Neon Harbor (Official Video)',
+			artist: 'MidnightFerriesVEVO',
+			duration: 262,
+			...over
+		});
+
+	it('prefers the music video over the Topic upload', () => {
+		const { match } = pickCandidate(song, [candidate({ ref: 'topic' }), video()], 'video');
+		expect(match?.candidate.ref).toBe('video');
+	});
+
+	it('accepts a video with a long intro that audio mode would reject', () => {
+		expect('reason' in scoreCandidate(song, video())).toBe(true);
+		expect('score' in scoreCandidate(song, video(), 'video')).toBe(true);
+	});
+
+	it('still rejects a video far longer or shorter than the track', () => {
+		expect('reason' in scoreCandidate(song, video({ duration: 214 + 91 }), 'video')).toBe(true);
+		expect('reason' in scoreCandidate(song, video({ duration: 214 - 11 }), 'video')).toBe(true);
+	});
+
+	it('falls back to the Topic upload when there is no video', () => {
+		const { match } = pickCandidate(song, [candidate({ ref: 'topic' })], 'video');
+		expect(match?.candidate.ref).toBe('topic');
+	});
+
+	it('still rejects live versions and other songs', () => {
+		expect('reason' in scoreCandidate(song, video({ title: 'Neon Harbor (Live Video)' }), 'video')).toBe(true);
+		expect('reason' in scoreCandidate(song, video({ title: 'Paper Planets (Official Video)' }), 'video')).toBe(true);
+	});
+});
+
 describe('asking sources in order', () => {
 	const source = (id: string, found: AudioCandidate[] | Error): AudioSource => ({
 		id,

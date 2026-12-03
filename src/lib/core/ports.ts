@@ -20,6 +20,11 @@ export interface SongAudio {
 	/** Stem name to a URL the stage can fetch: "instrumental", "vocals", "drums" and so on. */
 	stems: Record<string, string>;
 	sampleRate?: number;
+	/**
+	 * The untouched music video, when the room shows video. It comes from the same YouTube
+	 * upload as the stems, so both start at 0 seconds on one timeline and play in sync.
+	 */
+	video?: string;
 }
 
 /** What kind of upload a candidate is. Only the original recording is wanted. */
@@ -46,6 +51,17 @@ export interface RawAudio {
 	path: string;
 	codec: string;
 	bitrateKbps?: number;
+	/**
+	 * The video track of the same upload, kept as its own file and never processed. Only set
+	 * when the fetch asked for video. Separation must keep the audio's exact length and start so
+	 * this file stays in sync with the stems.
+	 */
+	videoPath?: string;
+}
+
+export interface FetchOptions {
+	/** Also download the video track (capped at 1080p to keep the cache small). */
+	video?: boolean;
 }
 
 /**
@@ -56,7 +72,7 @@ export interface RawAudio {
 export interface AudioSource {
 	readonly id: string;
 	find(song: Song): Promise<AudioCandidate[]>;
-	fetch(candidate: AudioCandidate): Promise<RawAudio>;
+	fetch(candidate: AudioCandidate, options?: FetchOptions): Promise<RawAudio>;
 }
 
 /** Splits a recording into stems: audio.cpp's prebuilt CLI or server, called by the Rust worker. */

@@ -45,7 +45,13 @@ function room(code: string): RoomState {
 
 async function serveFile(pathname: string): Promise<Response> {
 	if (!existsSync(BUILD_DIR)) return new Response('Run `bun run build` first.', { status: 503 });
-	const safe = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
+	let decoded: string;
+	try {
+		decoded = decodeURIComponent(pathname);
+	} catch {
+		return new Response('Bad path', { status: 400 });
+	}
+	const safe = normalize(decoded).replace(/^(\.\.[/\\])+/, '');
 	const file = Bun.file(join(BUILD_DIR, safe));
 	if (safe !== '/' && (await file.exists())) return new Response(file);
 	// Single-page app: every other path is the app shell, like the Worker's assets setting.
@@ -75,8 +81,7 @@ const server = Bun.serve<SocketData>({
 			const { code } = ws.data;
 			ws.subscribe(code);
 			listeners.set(code, (listeners.get(code) ?? 0) + 1);
-			const message: ServerMessage = { type: 'state', state: room(code), listeners: listeners.get(code) ?? 1 };
-			ws.send(JSON.stringify(message));
+			announce(code);
 		},
 		message(ws, text) {
 			if (typeof text !== 'string') return;
@@ -96,9 +101,16 @@ const server = Bun.serve<SocketData>({
 		close(ws) {
 			const { code } = ws.data;
 			listeners.set(code, Math.max(0, (listeners.get(code) ?? 1) - 1));
+			announce(code);
 		}
 	}
 });
+
+/** Sends the room to everyone in it, so the screens' "phones connected" count stays right. */
+function announce(code: string) {
+	const message: ServerMessage = { type: 'state', state: room(code), listeners: listeners.get(code) ?? 0 };
+	server.publish(code, JSON.stringify(message));
+}
 
 function lanAddresses(): string[] {
 	return Object.values(networkInterfaces())

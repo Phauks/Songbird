@@ -18,8 +18,8 @@ export class Room extends DurableObject<Env> {
 		const pair = new WebSocketPair();
 		this.ctx.acceptWebSocket(pair[1]);
 		pair[1].serializeAttachment(peer);
-		const state = await this.load(code);
-		this.send(pair[1], { type: 'state', state, listeners: this.ctx.getWebSockets().length });
+		await this.load(code);
+		await this.announce();
 		return new Response(null, { status: 101, webSocket: pair[0] });
 	}
 
@@ -29,7 +29,7 @@ export class Room extends DurableObject<Env> {
 		const result = handleSocketText(await this.load(), text, peer, {
 			now: Date.now(),
 			newId: () => crypto.randomUUID(),
-			listeners: this.ctx.getWebSockets().length
+			listeners: this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).length
 		});
 		if (result.state) await this.ctx.storage.put('state', result.state);
 		if (result.reply) this.send(ws, result.reply);
@@ -38,6 +38,14 @@ export class Room extends DurableObject<Env> {
 
 	async webSocketClose(ws: WebSocket, code: number): Promise<void> {
 		ws.close(code === 1005 ? 1000 : code);
+		await this.announce();
+	}
+
+	/** Sends the room to every open socket, so the "phones connected" count stays right. */
+	private async announce(): Promise<void> {
+		const sockets = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
+		const message: ServerMessage = { type: 'state', state: await this.load(), listeners: sockets.length };
+		for (const ws of sockets) this.send(ws, message);
 	}
 
 	private async load(code = ''): Promise<RoomState> {

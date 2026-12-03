@@ -3,6 +3,7 @@ import { ALLOWED } from './protocol.ts';
 import {
 	advance,
 	fairInsert,
+	MAX_HISTORY,
 	MAX_QUEUE,
 	moveEntry,
 	normalizeName,
@@ -51,7 +52,7 @@ export function applyMessage(
 			return {
 				kind: 'state',
 				state: state.nowPlaying
-					? { ...state, nowPlaying: null, history: [state.nowPlaying, ...state.history] }
+					? { ...state, nowPlaying: null, history: [state.nowPlaying, ...state.history].slice(0, MAX_HISTORY) }
 					: state
 			};
 		case 'react':

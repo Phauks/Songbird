@@ -2,13 +2,35 @@ import type { AudioCandidate, AudioSource } from './ports.ts';
 import type { Song } from './songs.ts';
 
 /**
- * Picks the original recording of a song from what an AudioSource found. The rules come from
- * the music sourcing decision (Trevor, 2026-12-03): prefer YouTube Music's official audio
- * ("Topic" uploads) over music videos, and reject anything whose length differs by more than a
- * few seconds, since a music video's intro or a live take would put the lyrics out of sync.
+ * Picks the recording of a song to sing over from what an AudioSource found. Two modes:
+ *
+ * - Audio (the default, music sourcing decision, Trevor 2026-12-03): prefer YouTube Music's
+ *   official audio ("Topic" uploads) and keep its length within a few seconds of the catalogue
+ *   track, so the album recording is what gets processed.
+ * - Video (Trevor, 2026-12-03): the stage shows the official music video, and the audio comes
+ *   from that same upload so video and stems share one timeline. A video's intro, outro or
+ *   skit makes it longer than the album track; that is fine, because lyrics are aligned to the
+ *   downloaded audio itself, not to the catalogue's timings. A looser bound still rejects a
+ *   different song that happens to share words with the title.
  */
 
+export type MatchMode = 'audio' | 'video';
+
 export const MAX_DURATION_GAP_SECONDS = 3;
+
+/**
+ * How far a music video's length may stray from the catalogue track. Our own estimate (not a
+ * measured figure): intros and skits add up to a minute or so; videos are rarely shorter
+ * than the track except for a trimmed fade.
+ */
+export const VIDEO_MAX_LONGER_SECONDS = 90;
+export const VIDEO_MAX_SHORTER_SECONDS = 10;
+
+const KIND_SCORES: Record<MatchMode, Record<AudioCandidate['kind'], number>> = {
+	audio: { 'local-file': 50, 'official-audio': 40, other: 0, 'music-video': -20 },
+	// A Topic upload is a still image of the album art, so it is only a fallback for video.
+	video: { 'music-video': 50, 'local-file': 20, 'official-audio': 10, other: 0 }
+};
 
 /** Words that mark a different recording, unless the song's own title has them too. */
 const OTHER_VERSIONS = [
@@ -72,12 +94,26 @@ function hasPhrase(text: string, phrase: string): boolean {
 	return ` ${fold(text)} `.includes(` ${phrase} `);
 }
 
-/** Scores one candidate, or says why it cannot be the original recording. */
-export function scoreCandidate(song: Song, candidate: AudioCandidate): Match | Rejection {
+/** How well the length fits, from 1 (exact) to 0 (at the limit), or null when out of bounds. */
+function lengthFit(song: Song, candidate: AudioCandidate, mode: MatchMode): number | null {
+	const difference = candidate.duration - song.duration;
+	if (mode === 'audio') {
+		const gap = Math.abs(difference);
+		return gap > MAX_DURATION_GAP_SECONDS ? null : 1 - gap / MAX_DURATION_GAP_SECONDS;
+	}
+	if (difference > VIDEO_MAX_LONGER_SECONDS || -difference > VIDEO_MAX_SHORTER_SECONDS) return null;
+	return 1 - Math.abs(difference) / (difference >= 0 ? VIDEO_MAX_LONGER_SECONDS : VIDEO_MAX_SHORTER_SECONDS);
+}
+
+/** Scores one candidate, or says why it cannot be the recording to use. */
+export function scoreCandidate(song: Song, candidate: AudioCandidate, mode: MatchMode = 'audio'): Match | Rejection {
 	const isrcMatch = !!song.isrc && !!candidate.isrc && song.isrc.toUpperCase() === candidate.isrc.toUpperCase();
-	const gap = Math.abs(candidate.duration - song.duration);
-	if (gap > MAX_DURATION_GAP_SECONDS && !isrcMatch)
-		return { candidate, reason: `Length differs by ${Math.round(gap)} seconds.` };
+	const fit = lengthFit(song, candidate, mode);
+	if (fit === null && !isrcMatch)
+		return {
+			candidate,
+			reason: `Length differs by ${Math.round(Math.abs(candidate.duration - song.duration))} seconds.`
+		};
 	for (const phrase of OTHER_VERSIONS)
 		if (hasPhrase(candidate.title, phrase) && !hasPhrase(song.title, phrase))
 			return { candidate, reason: `Looks like a different version ("${phrase}").` };
@@ -88,26 +124,26 @@ export function scoreCandidate(song: Song, candidate: AudioCandidate): Match | R
 		score += 100;
 		reasons.push('Same ISRC');
 	}
-	const kindScore = { 'local-file': 50, 'official-audio': 40, other: 0, 'music-video': -20 }[candidate.kind];
-	score += kindScore;
+	score += KIND_SCORES[mode][candidate.kind];
 	reasons.push(`Kind: ${candidate.kind}`);
 	const titleScore = overlap(song.title, candidate.title);
 	const artistScore = overlap(song.artist, `${channelArtist(candidate.artist)} ${candidate.title}`);
 	if (!isrcMatch && (titleScore < 0.5 || artistScore < 0.5))
 		return { candidate, reason: 'Title or artist does not match.' };
-	score += titleScore * 30 + artistScore * 20 + (1 - gap / MAX_DURATION_GAP_SECONDS) * 10;
+	score += titleScore * 30 + artistScore * 20 + (fit ?? 0) * 10;
 	return { candidate, score, reasons };
 }
 
 /** The best candidate, or null with every rejection so the admin screen can say why. */
 export function pickCandidate(
 	song: Song,
-	candidates: readonly AudioCandidate[]
+	candidates: readonly AudioCandidate[],
+	mode: MatchMode = 'audio'
 ): { match: Match | null; rejected: Rejection[] } {
 	const matches: Match[] = [];
 	const rejected: Rejection[] = [];
 	for (const candidate of candidates) {
-		const result = scoreCandidate(song, candidate);
+		const result = scoreCandidate(song, candidate, mode);
 		if ('score' in result) matches.push(result);
 		else rejected.push(result);
 	}
@@ -121,7 +157,8 @@ export function pickCandidate(
  */
 export async function findOriginal(
 	song: Song,
-	sources: readonly AudioSource[]
+	sources: readonly AudioSource[],
+	mode: MatchMode = 'audio'
 ): Promise<{ source: AudioSource; match: Match } | { source: null; rejected: Rejection[]; errors: string[] }> {
 	const rejected: Rejection[] = [];
 	const errors: string[] = [];
@@ -133,7 +170,7 @@ export async function findOriginal(
 			errors.push(`${source.id}: ${error instanceof Error ? error.message : String(error)}`);
 			continue;
 		}
-		const result = pickCandidate(song, candidates);
+		const result = pickCandidate(song, candidates, mode);
 		if (result.match) return { source, match: result.match };
 		rejected.push(...result.rejected);
 	}

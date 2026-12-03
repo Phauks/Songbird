@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import { REACTIONS } from '#lib/core/protocol.ts';
 	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
@@ -122,7 +123,7 @@
 
 <div class="phone">
 	<header>
-		<span class="brand">Songbird</span>
+		<span class="brand"><Logo size={22} /></span>
 		{#if name && live}
 			<span class="who">
 				Room {live.code} · singing as
@@ -326,9 +327,7 @@
 		gap: 12px;
 	}
 	.brand {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 22px;
+		display: flex;
 	}
 	.who {
 		font-size: 14px;

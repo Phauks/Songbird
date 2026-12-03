@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Host view, built from the approved Admin mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
@@ -151,7 +152,7 @@
 		<div class="wrap">
 			<header>
 				<div class="title">
-					<span class="brand">Songbird</span>
+					<span class="brand"><Logo size={26} /></span>
 					{#if live}<span class="pill strong">ROOM {live.code}</span>{/if}
 					<span class="pill">{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
 				</div>
@@ -429,9 +430,7 @@
 		gap: 0.5rem;
 	}
 	.brand {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 1.5rem;
+		display: flex;
 	}
 	.pill {
 		padding: 0.3rem 0.75rem;

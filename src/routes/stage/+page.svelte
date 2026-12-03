@@ -2,6 +2,7 @@
 	// TV stage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
 	// canvas, scaled to fit whatever screen the window is on.
 	import { onDestroy, onMount } from 'svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
 	import type { Melody } from '#lib/core/melody.ts';
@@ -12,7 +13,6 @@
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
-	import Bird from '@lucide/svelte/icons/bird';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import Qr from '#lib/ui/Qr.svelte';
@@ -163,9 +163,7 @@
 		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})">
 			<header>
 				<div class="brand">
-					<!-- Lucide's bird until the logo thread delivers the Songbird logo. -->
-					<Bird size={34} color="#ff6fae" aria-hidden="true" />
-					<span>Songbird</span>
+					<Logo size={30} neon="flicker" />
 				</div>
 				<div class="meta">
 					<span>{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
@@ -357,10 +355,6 @@
 	.brand {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 28px;
 	}
 	.meta {
 		display: flex;

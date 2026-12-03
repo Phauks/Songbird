@@ -43,9 +43,15 @@ songbird-processor separate --input song.m4a --cache DIR --models-dir DIR \
 
 ## Measured
 
-On a 4-core cloud CPU (no GPU), audio.cpp's HT-Demucs took 56 s for a 30 s clip. Its stems
-agreed with the Python Demucs reference at 17 to 21 dB SDR per stem; the gap includes the 8-bit
-model weights and the reference's two-shift averaging.
+On a 4-core cloud CPU with no GPU (2026-12-03, audio.cpp v0.9.7 built CPU-only):
+
+- A 4 min 3 s song took 7 min 28 s (about 1.85 times the song's length). A 30 s clip took 56 s.
+  A GPU build should be far faster, but that has not been measured here.
+- The stems agreed with the Python Demucs reference at 17 to 21 dB SDR per stem. The gap includes
+  the 8-bit model weights and the reference's two-shift averaging.
+- Sync: for a 48 kHz AAC M4A (the format YouTube serves), the sum of the four stems lined up
+  with ffmpeg's decode of the same file at 0 frames of lag. The mix minus the stems was 29 dB
+  below the mix. Before the edit-list fix, the stems were 21 ms late.
 
 ## Not handled yet
 

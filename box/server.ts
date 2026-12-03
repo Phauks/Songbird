@@ -34,6 +34,7 @@ import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
 import { Pictures } from './pictures.ts';
+import { GuestPhotos } from './photos.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
 import {
@@ -109,6 +110,8 @@ const stageApi = new StageApi({
 });
 /** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
 const pictures = new Pictures(DATA_DIR, (request) => isHost(request));
+/** Photos guests send for the stage, shown only once the host chooses (box/photos.ts). */
+const photos = new GuestPhotos(DATA_DIR, (request) => isHost(request), () => room.display.guestPhotos);
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
 const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
@@ -371,6 +374,8 @@ function announceLibrarySoon() {
 
 function changeLibrary(next: Library) {
 	if (next === library) return;
+	// The recap means the night is over: guest photos are deleted (src/lib/core/photos.ts).
+	if (next.recap && next.recap !== library.recap) photos.clear();
 	library = next;
 	libraryStore.save(library).catch((error) => {
 		const detail = error instanceof Error ? error.message : String(error);
@@ -570,6 +575,10 @@ function serve(port: number) {
 			}
 			const stageFile = await stageApi.handle(url, room);
 			if (stageFile) return stageFile;
+			if (url.pathname.startsWith('/api/photos')) {
+				const answer = await photos.handle(request, url);
+				if (answer) return answer;
+			}
 			if (url.pathname.startsWith('/api/pictures')) {
 				const answer = await pictures.handle(request, url);
 				if (answer) return answer;

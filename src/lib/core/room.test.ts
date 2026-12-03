@@ -80,6 +80,8 @@ describe('protocol', () => {
 			display: { laneStyle: 'ribbon' }
 		});
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'confetti' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'sides' } }))).toEqual({ type: 'display', display: { partsView: 'sides' } });
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'circle' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
 	});
 

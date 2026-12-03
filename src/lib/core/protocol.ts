@@ -1,5 +1,5 @@
 import type { Problem, ProblemCode } from './problems.ts';
-import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
@@ -147,6 +147,10 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 	if ('laneStyle' in input) {
 		if (!LANE_STYLES.includes(input.laneStyle as DisplaySettings['laneStyle'])) return null;
 		out.laneStyle = input.laneStyle as DisplaySettings['laneStyle'];
+	}
+	if ('partsView' in input) {
+		if (!PARTS_VIEWS.includes(input.partsView as DisplaySettings['partsView'])) return null;
+		out.partsView = input.partsView as DisplaySettings['partsView'];
 	}
 	for (const key of ['notesLane', 'video'] as const)
 		if (key in input) {

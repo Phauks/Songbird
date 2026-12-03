@@ -3,6 +3,11 @@ import {
 	applyLabels,
 	attachParts,
 	labelledLines,
+	lineSlots,
+	nextTag,
+	partLines,
+	partsFor,
+	wordSlots,
 	labelTurns,
 	namesIn,
 	partsFromLabels,
@@ -174,6 +179,33 @@ describe('parts', () => {
 		expect(sings(cast, 0, parts.lines[1])).toBe(false);
 		expect(singingRanges(parts, timed, cast, 0)).toEqual([[10, 12], [24, 25]]);
 		expect(singingRanges(parts, timed, cast, 1)).toEqual([[14, 16], [24, 26]]);
+	});
+
+	it('picks saved parts, then labels, then turns per singer, and leaves solos to everyone', () => {
+		const lines = song.slice(0, 4);
+		const saved = setLineParts(takeTurnsByLine(lines, makeParts(2)), 0, ['B']);
+		expect(partsFor(lines, saved, 2).lines[0].parts).toEqual(['B']);
+		expect(partsFor(lines, null, 1).lines.every((l) => l.parts.length === 0)).toBe(true);
+		expect(partsFor(lines, null, 3).parts).toHaveLength(3);
+		const labelled = [at('x', 0, 'Verse 1: Danny'), at('y', 3, 'Verse 2: Sandy')];
+		expect(partsFor(labelled, null, 1).parts.map((p) => p.label)).toEqual(["Danny's part", "Sandy's part"]);
+	});
+
+	it('turns timed lyrics into part lines', () => {
+		expect(partLines([{ section: 'Chorus', words: [{ text: 'Hi', start: 1, end: 1.5 }, { text: 'there', start: 1.5, end: 2 }] }])).toEqual([
+			{ text: 'Hi there', start: 1, end: 2, section: 'Chorus' }
+		]);
+	});
+
+	it('cycles a line tag and tags lines with the singers on them', () => {
+		const parts = takeTurnsByLine(song.slice(0, 3), makeParts(2), { everyoneOnChorus: false });
+		expect(nextTag(parts, ['A'])).toEqual(['B']);
+		expect(nextTag(parts, ['B'])).toEqual([]);
+		expect(nextTag(parts, [])).toEqual(['A']);
+		const cast = [['A'], ['B'], ['A']];
+		expect(lineSlots(parts, cast)).toEqual([[0, 2], [1], [0, 2]]);
+		const split = setLineParts(parts, 1, ['A'], 2, ['B']);
+		expect(wordSlots(split, cast, 1, 3)).toEqual([[0, 2], [0, 2], [1]]);
 	});
 
 	it('reads only well-formed parts files', () => {

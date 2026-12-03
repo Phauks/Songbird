@@ -16,6 +16,7 @@
  * The rules and thresholds below are our own first design. Pure TypeScript.
  */
 import { sameSinger } from './queue.ts';
+import { foldForSearch } from './text.ts';
 
 export type PartId = string;
 
@@ -78,13 +79,7 @@ export function everyoneParts(lines: readonly PartLine[], parts: SongPart[] = []
 	return { version: 1, parts, lines: lines.map((l) => ({ text: l.text, parts: [] })), source: 'none' };
 }
 
-const fold = (text: string) =>
-	text
-		.normalize('NFD')
-		.replace(/\p{Diacritic}/gu, '')
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-		.trim();
+const fold = foldForSearch;
 
 /** A label naming a chorus, hook or refrain. */
 export function isChorus(section: string | undefined): boolean {
@@ -427,4 +422,60 @@ export function parseSongParts(value: unknown): SongParts | null {
 	}
 	const source = ['saved', 'rule', 'guess', 'none'].includes(v.source as string) ? (v.source as PartsSource) : 'saved';
 	return { version: 1, parts, lines, source };
+}
+
+/** A timed lyric line as the song package keeps it (lyrics.json), enough to work out parts. */
+export interface PartSourceLine {
+	text?: string;
+	section?: string;
+	words: { text: string; start: number; end: number }[];
+}
+
+/** The lines the part rules need, from timed lyrics: text, start, end and section label. */
+export function partLines(lines: readonly PartSourceLine[]): PartLine[] {
+	return lines.map((line) => {
+		const words = line.words;
+		return {
+			text: line.text ?? words.map((w) => w.text).join(' '),
+			start: words[0]?.start ?? 0,
+			end: words[words.length - 1]?.end ?? 0,
+			section: line.section
+		};
+	});
+}
+
+/**
+ * The parts to use for a song, best source first: parts saved for this song, then section labels
+ * that name singers, then taking turns by verse with everyone on the chorus, one part per singer.
+ * A solo song (one singer, nothing saved) is everyone's.
+ */
+export function partsFor(lines: readonly PartLine[], saved: SongParts | null, singers: number): SongParts {
+	if (saved) return attachParts(saved, lines);
+	const named = partsFromLabels(lines);
+	if (named.length > 1) return takeTurnsByVerse(lines, named);
+	if (singers < 2) return everyoneParts(lines);
+	return takeTurnsByVerse(lines, makeParts(singers));
+}
+
+/** How the parts editor cycles a line's tag: A, B, ..., everyone together, then back to A. */
+export function nextTag(song: SongParts, current: readonly PartId[]): PartId[] {
+	const ids = song.parts.map((p) => p.id);
+	if (current.length === 0) return ids.slice(0, 1);
+	if (current.length === 1) {
+		const i = ids.indexOf(current[0]);
+		return i >= 0 && i + 1 < ids.length ? [ids[i + 1]] : [];
+	}
+	return ids.slice(0, 1);
+}
+
+/** For each line, the singer slots singing it (from word 0), so screens can tag lines. */
+export function lineSlots(song: SongParts, cast: PartId[][]): number[][] {
+	return song.lines.map((line) => cast.flatMap((_, slot) => (sings(cast, slot, line) ? [slot] : [])));
+}
+
+/** For each line, the singer slots singing each word, for lines that switch part mid-line. */
+export function wordSlots(song: SongParts, cast: PartId[][], line: number, words: number): number[][] {
+	const parts = song.lines[line];
+	if (!parts) return [];
+	return Array.from({ length: words }, (_, k) => cast.flatMap((_, slot) => (sings(cast, slot, parts, k) ? [slot] : [])));
 }

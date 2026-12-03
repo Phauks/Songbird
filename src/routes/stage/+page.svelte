@@ -20,6 +20,11 @@
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
+	import StageBackground from '#lib/ui/StageBackground.svelte';
+	import LyricsView from '#lib/ui/LyricsView.svelte';
+	import { demoLyrics, isDemoSong } from '#lib/core/demo-stage.ts';
+	import { inLongBreak, lookForSong, lyricWindow, palette, parseEnvelopes, reducedMotion, type StemEnvelopes } from '#lib/core/look.ts';
+	import type { TimedLyrics } from '#lib/core/ports.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	let missingKey = $state(false);
@@ -81,7 +86,8 @@
 			? singersOf(entry).map((name, i) => {
 					const mics = live?.mics.filter((m) => m.singer !== null && sameSinger(m.singer, name)) ?? [];
 					const heard = mics.map((m) => room?.live?.mics[m.id]).find((x) => x && sameSinger(x.score.singer, name));
-					return { name, color: SLOT_COLORS[i % SLOT_COLORS.length], live: heard };
+					const colors = (live?.display && palette(live.display).singers) || SLOT_COLORS;
+					return { name, color: colors[i % colors.length], live: heard };
 				})
 			: []
 	);
@@ -147,6 +153,48 @@
 			room?.send({ type: 'next' });
 		}
 	});
+	// Stage look and lyric reading (approved mockups 2026-12-03, src/lib/core/look.ts).
+	let envelopes = $state<StemEnvelopes | null>(null);
+	let lyrics = $state<TimedLyrics | null>(null);
+	let stageFilesFor = '';
+	let systemReduced = $state(false);
+	onMount(() => {
+		const query = matchMedia('(prefers-reduced-motion: reduce)');
+		systemReduced = query.matches;
+		const change = () => (systemReduced = query.matches);
+		query.addEventListener('change', change);
+		return () => query.removeEventListener('change', change);
+	});
+	$effect(() => {
+		const song = entry?.song;
+		if (!song || song.id === stageFilesFor) return;
+		stageFilesFor = song.id;
+		envelopes = null;
+		lyrics = isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null;
+		const id = encodeURIComponent(song.id);
+		fetch(`/api/songs/${id}/envelopes`)
+			.then((response) => (response.ok ? response.json() : null))
+			.then((found) => {
+				if (stageFilesFor === song.id) envelopes = parseEnvelopes(found);
+			})
+			.catch(() => {});
+		// Timed lyrics come from the lyrics work once it serves them; until then only demo songs have any.
+		if (!lyrics)
+			fetch(`/api/songs/${id}/lyrics`)
+				.then((response) => (response.ok ? response.json() : null))
+				.then((found: TimedLyrics | null) => {
+					if (stageFilesFor === song.id && found && Array.isArray(found.lines)) lyrics = found;
+				})
+				.catch(() => {});
+	});
+	const display = $derived(live?.display ?? null);
+	const reduced = $derived(display ? reducedMotion(display.motion, systemReduced) : systemReduced);
+	const colorsNow = $derived(display ? palette(display) : null);
+	const lookNow = $derived(display ? lookForSong(display, live?.history.length ?? 0) : null);
+	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced) : []);
+	/** During a long instrumental gap the look comes forward. */
+	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
+	const laneVars = $derived(colorsNow ? `--lane-target: ${colorsNow.laneTarget}; --lane-gold: ${colorsNow.laneGold};` : '');
 </script>
 
 <svelte:head><title>Songbird stage</title></svelte:head>
@@ -160,7 +208,23 @@
 	</main>
 {:else}
 	<div class="viewport">
-		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})">
+		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})" style={laneVars}>
+			{#if display && lookNow}
+				<StageBackground
+					look={entry ? lookNow.look : display.look === 'plain' ? 'plain' : 'glow'}
+					visualizer={lookNow.visualizer}
+					shader={lookNow.shader}
+					quality={display.quality}
+					reactTo={display.reactTo}
+					colors={entry?.song.colors ?? ['#7c5cff', '#2a1650']}
+					art={entry?.song.art}
+					t={entry ? songTime : serverNow / 1000}
+					{envelopes}
+					{reduced}
+					dim={dimNow}
+					songKey={entry?.id ?? ''}
+				/>
+			{/if}
 			<header>
 				<div class="brand">
 					<!-- Lucide's bird until the logo thread delivers the Songbird logo. -->
@@ -227,8 +291,22 @@
 						{/if}
 
 						<div class="words">
-							<section class="lyrics" aria-label="Lyrics">
-								<p class="waiting">Lyrics appear here once the song has been prepared</p>
+							<section class="lyrics {display?.position ?? 'middle'}" aria-label="Lyrics">
+								{#if shownLines.length && display && colorsNow}
+									<LyricsView
+										lines={shownLines}
+										size={display.size}
+										font={display.font}
+										highlight={display.highlight}
+										palette={colorsNow}
+										singerColor={singers[0]?.color ?? '#49b6ff'}
+										backdrop={display.backdrop}
+										romanization={display.romanization}
+										{reduced}
+									/>
+								{:else}
+									<p class="waiting">Lyrics appear here once the song has been prepared</p>
+								{/if}
 							</section>
 							{#if laneOn && melody && live?.display.laneStyle === 'meter'}
 								<NotesLane
@@ -343,11 +421,16 @@
 		width: 1600px;
 		height: 900px;
 		padding: 36px 40px;
-		background: radial-gradient(ellipse at 30% 0%, #2a1650 0%, #0f0a1c 60%);
+		background: #0f0a1c;
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
 		overflow: hidden;
+	}
+	/* Everything sits above the stage look (StageBackground). */
+	header,
+	.grid {
+		position: relative;
 	}
 	header {
 		display: flex;
@@ -390,6 +473,7 @@
 		flex-direction: column;
 		gap: 24px;
 		min-width: 0;
+		min-height: 0;
 	}
 	.now {
 		display: flex;
@@ -481,6 +565,14 @@
 		flex-direction: column;
 		justify-content: center;
 		text-align: center;
+		min-height: 0;
+		overflow: hidden;
+	}
+	.lyrics.lower {
+		justify-content: flex-end;
+	}
+	.lyrics.top {
+		justify-content: flex-start;
 	}
 	.lyrics .waiting {
 		margin: 0;

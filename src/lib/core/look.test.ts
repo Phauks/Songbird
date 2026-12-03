@@ -15,7 +15,10 @@ import {
 	READING_PRESETS,
 	reducedMotion,
 	upgradeLook,
-	wordProgress
+	wordProgress,
+	videoLayout,
+	inLongBreak,
+	fitSize
 } from './look.ts';
 import { parseClientMessage } from './protocol.ts';
 import { DEFAULT_DISPLAY, emptyRoom, upgradeRoom } from './queue.ts';
@@ -232,5 +235,34 @@ describe('lyric window', () => {
 		expect(shown[0].words.map((w) => w.roman)).toEqual(['wan', 'tu']);
 		expect(shown[1].roman).toBeUndefined();
 		expect(shown[2].roman).toBe('fo');
+	});
+});
+
+describe('video and breaks', () => {
+	it('puts the video where the host chose, only when there is one', () => {
+		expect(videoLayout({ video: true, videoMode: 'corner' }, true)).toBe('corner');
+		expect(videoLayout({ video: true, videoMode: 'full' }, false)).toBe('none');
+		expect(videoLayout({ video: false, videoMode: 'full' }, true)).toBe('none');
+		expect(videoLayout({ video: true, videoMode: 'skip' }, true)).toBe('none');
+	});
+
+	it('finds long gaps between sung lines', () => {
+		const lyrics: TimedLyrics = {
+			source: 'test',
+			lines: [{ words: [{ text: 'a', start: 1, end: 2 }] }, { words: [{ text: 'b', start: 20, end: 21 }] }]
+		};
+		expect(inLongBreak(lyrics, 0.5)).toBe(false);
+		expect(inLongBreak(lyrics, 1.5)).toBe(false);
+		expect(inLongBreak(lyrics, 5)).toBe(true);
+		expect(inLongBreak(lyrics, 16)).toBe(false);
+		expect(inLongBreak(null, 5)).toBe(false);
+	});
+});
+
+describe('fitting long lines', () => {
+	it('keeps short lines at the chosen size and shrinks long ones', () => {
+		expect(fitSize(96, 20)).toBe(96);
+		expect(fitSize(96, 60)).toBeLessThan(96);
+		expect(fitSize(96, 500)).toBe(28);
 	});
 });

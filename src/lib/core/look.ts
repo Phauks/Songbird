@@ -517,3 +517,38 @@ export function wordProgress(start: number, end: number, t: number, step: boolea
 
 /** Text sizes for the lyric line being sung, in stage pixels (the stage is 1600 by 900). */
 export const LYRIC_SIZES = { medium: 46, large: 58, huge: 76, giant: 96 } as const;
+
+/**
+ * Shrinks a long line so it fits in `rows` rows of a box `width` stage pixels wide. Letters
+ * average about 0.55 of the font size across (our own estimate for the three stage fonts).
+ */
+export function fitSize(px: number, letters: number, width = 1020, rows = 2): number {
+	const perRow = width / (px * 0.55);
+	return letters <= perRow * rows ? px : Math.max(28, Math.floor((width * rows) / (letters * 0.55)));
+}
+
+/**
+ * Where a song's music video goes: filling the stage, in a corner window with the look behind,
+ * or nowhere. Only when the room shows videos and this song has one (Trevor, 2026-12-03:
+ * "Even if there is a video, let there be a choice").
+ */
+export function videoLayout(settings: { video: boolean; videoMode: VideoMode }, hasVideo: boolean): 'full' | 'corner' | 'none' {
+	if (!settings.video || !hasVideo || settings.videoMode === 'skip') return 'none';
+	return settings.videoMode;
+}
+
+/**
+ * Whether song time `t` is in a long gap between sung lines, so the look can come forward.
+ * True when the last word ended at least a second ago and the next starts `minGap` or more away.
+ */
+export function inLongBreak(lyrics: TimedLyrics | null, t: number, minGap = 6): boolean {
+	if (!lyrics?.lines.length) return false;
+	let lastEnd = -Infinity;
+	let nextStart = Infinity;
+	for (const line of lyrics.lines)
+		for (const word of line.words) {
+			if (word.start <= t) lastEnd = Math.max(lastEnd, word.end);
+			else nextStart = Math.min(nextStart, word.start);
+		}
+	return t - lastEnd >= 1 && nextStart - t >= minGap - 1 && nextStart - lastEnd >= minGap;
+}

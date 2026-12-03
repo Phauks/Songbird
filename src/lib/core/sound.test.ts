@@ -145,7 +145,8 @@ describe('settings', () => {
 	});
 
 	it('defaults to on, standard and clip-safe', () => {
-		expect(DEFAULT_SOUND).toEqual({ evenVolume: true, target: -18, quietSongs: 'clip-safe' });
+		expect(DEFAULT_SOUND).toMatchObject({ evenVolume: true, target: -18, quietSongs: 'clip-safe' });
+		expect(DEFAULT_SOUND.mics.on).toBe(false);
 		expect(dbToGain(0)).toBe(1);
 	});
 });

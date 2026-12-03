@@ -1,9 +1,10 @@
 <script lang="ts">
 	// Admin's "Sound" card, from the approved Sound controls mockups (2026-12-03,
 	// https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8): even out song volume, how loud, and what
-	// happens to very quiet songs. Every step can be switched off (Trevor, 2026-12-03). Mic
-	// monitoring joins this card in its own change.
+	// happens to very quiet songs, then mics through the speakers (MicMonitorPanel). Every step can be
+	// switched off (Trevor, 2026-12-03).
 	import Volume2 from '@lucide/svelte/icons/volume-2';
+	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { songLevel, songLevelText, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound.ts';
@@ -93,6 +94,8 @@
 		</div>
 	{/if}
 	<p class="note">Each song is measured once while it is prepared.</p>
+
+	<MicMonitorPanel {room} {live} />
 </section>
 
 <style>

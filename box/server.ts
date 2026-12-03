@@ -16,21 +16,35 @@ import { firstWorking } from '../src/lib/core/catalog.ts';
 import { demoCatalog } from '../src/lib/core/demo-catalog.ts';
 import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
 import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/protocol.ts';
-import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
+import { songSecondsAt, upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
-import { LiveScoring } from '../src/lib/core/live-score.ts';
+import { finalScore, LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
+import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, type SongMap } from '../src/lib/core/trim.ts';
+import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
+import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
+import {
+	applyLibraryMessage,
+	libraryView,
+	parseLibraryMessage,
+	recordChange,
+	songsToPrepare as favoritesToPrepare,
+	updateRecap,
+	type Library,
+	type LibraryMessage
+} from '../src/lib/core/library.ts';
+import { JsonLibraryStore } from './library-store.ts';
 import { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
 import { resumeAfterCrash } from '../src/lib/core/recovery.ts';
@@ -63,13 +77,21 @@ const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za
 
 /** Song melodies at /api/songs/<song id>/melody. */
 const SONG_MELODY = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/melody$/;
+/** Song maps (sung lines, beats, bars) at /api/songs/<song id>/songmap, for skips and count-ins. */
+const SONG_MAP = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/songmap$/;
 /** The Rust processor, for making a melody a prepared song does not have yet. */
 const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
 
 type SocketData = { admission: Admission };
 
-/** Stem loudness for the stage visuals (box/stage-api.ts). */
-const stageApi = new StageApi({ dataDir: DATA_DIR, stemsDir: STEMS_DIR, processor: PROCESSOR_BIN });
+/** Stem loudness and romanized lyrics for the stage (box/stage-api.ts). */
+const stageApi = new StageApi({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
+	processor: PROCESSOR_BIN,
+	measure: () => prepSettings.visuals
+});
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
 const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
@@ -116,6 +138,17 @@ const catalog: CatalogProvider = (() => {
 })();
 /** Song facts, saved per song so they work offline (docs/facts.md). */
 const facts = new FactStore(join(DATA_DIR, 'songs'));
+/** Favorites and song history, kept between nights in their own file (library.ts). */
+const libraryStore = new JsonLibraryStore(join(DATA_DIR, 'library.json'));
+let library: Library = await libraryStore.load();
+/**
+ * Album art for saved songs, looked up again from the catalogue when shown and kept in memory
+ * only, so no Deezer art addresses are written to disk (Deezer's developer terms, 27 Oct 2026).
+ */
+const artCache = new Map<string, string | null>();
+let artLookups: Promise<void> = Promise.resolve();
+/** Cheers sent during each song on stage, by queue entry id, for history and the night's recap. */
+const cheersBySong = new Map<string, number>();
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 /**
@@ -135,6 +168,7 @@ const prep = createPrep({
 	onChange: (songs) => {
 		publish({ type: 'prep', songs });
 		followPrep();
+		announceIfFavoritesReady();
 	},
 	onPlayable: (songId, seconds) => {
 		const next = withRecordingLength(room, songId, seconds);
@@ -173,6 +207,54 @@ function melodyFor(song: Song): Promise<Melody | null> {
 	return found;
 }
 
+/** Song maps already read, by song id; the room rules look them up without waiting. */
+const songMaps = new Map<string, SongMap | null>();
+const loadingMaps = new Set<string>();
+
+/**
+ * A song's map: songmap.json in its package when song prep made one (beats and bars from the
+ * SongMapper port), else sung lines from its melody with no beats, so skips use plain fades.
+ */
+async function loadSongMap(song: Song): Promise<SongMap | null> {
+	const dir = await packageDirFor(DATA_DIR, STEMS_DIR, song.id);
+	if (dir) {
+		const file = Bun.file(join(dir, 'songmap.json'));
+		if (await file.exists()) {
+			const map = parseSongMap(await file.json());
+			if (map) return map;
+		}
+	}
+	const melody = await melodyFor(song);
+	if (melody) return plainMap(song.duration, linesFromNotes(melody.notes));
+	// The invented demo songs have invented lyrics, so skips can be tried before any song is prepared.
+	return isDemoSong(song.id) ? plainMap(song.duration, linesFromLyrics(demoLyrics(song.id, song.duration).lines)) : null;
+}
+
+/** Reads the maps of the song on stage and the next few, and plans the song on stage once its map arrives. */
+function followSongMaps() {
+	const songs = [room.nowPlaying, ...room.queue.slice(0, 3)].filter((entry) => !!entry).map((entry) => entry!.song);
+	for (const song of songs) {
+		if (songMaps.get(song.id) || loadingMaps.has(song.id)) continue;
+		loadingMaps.add(song.id);
+		loadSongMap(song)
+			.catch((error) => {
+				console.error(`No song map for ${song.id}: ${error instanceof Error ? error.message : error}`);
+				return null;
+			})
+			.then((map) => {
+				loadingMaps.delete(song.id);
+				songMaps.set(song.id, map);
+				// A song that started before its map was read gets its plan, if it has not begun yet.
+				const playback = room.playback;
+				if (map && room.nowPlaying?.song.id === song.id && playback && !playback.plan && songSecondsAt(room, Date.now()) <= 0) {
+					room = withPlan(room, { songMap: (id) => songMaps.get(id) ?? null });
+					saveRoom();
+					announce();
+				}
+			});
+	}
+}
+
 /** Points live scoring at the song now on stage, once its melody is read. */
 async function followSong() {
 	const entry = room.nowPlaying;
@@ -198,6 +280,97 @@ function loadRoom(): RoomState {
 		detail: `The last run did not stop cleanly; loaded: ${loaded.from}.`
 	});
 	return resumeAfterCrash(loaded.state, Date.now());
+}
+
+/** Whether a song's package (stems) is ready, from song preparation (box/prep.ts). */
+function isPrepared(song: Song): boolean {
+	return prep.isPrepared(song.id);
+}
+
+function withArt(song: Song): Song {
+	const art = artCache.get(song.id);
+	if (art) return { ...song, art };
+	if (art === undefined) {
+		artCache.set(song.id, null);
+		artLookups = artLookups.then(async () => {
+			try {
+				const found = (await catalog.get(song.id))?.art ?? null;
+				artCache.set(song.id, found);
+				if (found) announceLibrarySoon();
+			} catch {
+				artCache.delete(song.id);
+			}
+		});
+	}
+	return song;
+}
+
+function libraryMessage(): ServerMessage {
+	const view = libraryView(library, isPrepared);
+	for (const favorite of view.favorites) favorite.song = withArt(favorite.song);
+	for (const night of view.nights) for (const sung of night.sung) sung.song = withArt(sung.song);
+	return { type: 'library', library: view };
+}
+
+/** Which favorites were ready when the screens last heard, so "Ready" updates as songs finish. */
+let readyFavorites = '';
+function announceIfFavoritesReady() {
+	const ready = library.favorites
+		.filter((favorite) => library.songs[favorite.key] && prep.isPrepared(library.songs[favorite.key].catalogId))
+		.map((favorite) => favorite.key)
+		.join(',');
+	if (ready === readyFavorites) return;
+	readyFavorites = ready;
+	announceLibrarySoon();
+}
+
+let libraryTimer: ReturnType<typeof setTimeout> | undefined;
+/** Art arrives one song at a time; screens get one update for a batch of them. */
+function announceLibrarySoon() {
+	clearTimeout(libraryTimer);
+	libraryTimer = setTimeout(() => server.publish('room', JSON.stringify(libraryMessage())), 300);
+}
+
+function changeLibrary(next: Library) {
+	if (next === library) return;
+	library = next;
+	libraryStore.save(library).catch((error) => {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'library', {
+			detail: `Saving favorites and history failed: ${detail}`
+		});
+	});
+	server.publish('room', JSON.stringify(libraryMessage()));
+	prepareFavoritesAhead();
+}
+
+/**
+ * "Get favorites ready ahead of time": hands favorites that are not prepared yet to song
+ * preparation as background work, which runs only while nothing queued for tonight is waiting.
+ * With the switch off the list is empty, which also stops any background work.
+ */
+function prepareFavoritesAhead() {
+	prep.prepareInBackground(favoritesToPrepare(library, isPrepared));
+}
+
+function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {
+	const now = Date.now();
+	const outcome = applyLibraryMessage(library, room, message, {
+		now,
+		newId: () => crypto.randomUUID(),
+		role: peer.role,
+		sender: peer.name
+	});
+	if (outcome.kind === 'error') {
+		ws.send(JSON.stringify({ type: 'error', message: outcome.message } satisfies ServerMessage));
+		return;
+	}
+	if (outcome.room) {
+		room = outcome.room;
+		saveRoom();
+		announce();
+	}
+	if (outcome.library) changeLibrary(outcome.library);
 }
 
 /** Which processing steps run (Trevor, 2026-12-03: every audio step can be switched off). */
@@ -305,6 +478,14 @@ function serve(port: number) {
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
 			}
+			const mapPath = SONG_MAP.exec(url.pathname);
+			if (mapPath) {
+				const id = decodeURIComponent(mapPath[1]);
+				const song = [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
+				const map = song ? (songMaps.get(id) ?? (await loadSongMap(song))) : null;
+				if (song && map) songMaps.set(id, map);
+				return map ? Response.json(map) : new Response('Not prepared yet', { status: 404 });
+			}
 			const stageFile = await stageApi.handle(url, room);
 			if (stageFile) return stageFile;
 			if (url.pathname === '/api/diagnostics') {
@@ -340,25 +521,40 @@ function serve(port: number) {
 				ws.subscribe('room');
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
+				ws.send(JSON.stringify(libraryMessage()));
 				ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
 				if (typeof text !== 'string' || !('peer' in admission)) return;
+				const libraryRequest = parseLibraryMessage(text);
+				if (libraryRequest) return handleLibrary(ws, libraryRequest, admission.peer as Peer);
 				const now = Date.now();
 				const result = handleSocketText(room, text, admission.peer as Peer, {
 					now,
 					newId: () => crypto.randomUUID(),
 					listeners,
-					scoring
+					scoring,
+					songMap: (id) => songMaps.get(id) ?? null
 				});
 				if (result.state) {
+					const after = result.state;
+					const recorded = recordChange(library, room, after, now, (entry) => ({
+						cheers: cheersBySong.get(entry.id),
+						score: finalScore(after.scores, entry.id)
+					}));
+					changeLibrary(updateRecap(recorded, after, now));
+					for (const id of cheersBySong.keys()) if (id !== result.state.nowPlaying?.id) cheersBySong.delete(id);
 					room = result.state;
 					saveRoom();
 					void followSong();
+					followSongMaps();
 					prefetchFacts(room, facts);
 					followPrep();
 				}
+				const playing = room.nowPlaying;
+				if (playing && result.broadcast.some((message) => message.type === 'reaction'))
+					cheersBySong.set(playing.id, (cheersBySong.get(playing.id) ?? 0) + 1);
 				if (result.reply) ws.send(JSON.stringify(result.reply));
 				// followPrep may have changed the room again (holding a song that is not ready), so
 				// screens get the room as it is now.
@@ -431,6 +627,10 @@ setInterval(() => {
 	if (next !== room) setRoom(next);
 }, 1000);
 void followSong();
+followSongMaps();
+prepareFavoritesAhead();
+// The night's recap shows by itself after a quiet hour (library.ts updateRecap).
+setInterval(() => changeLibrary(updateRecap(library, room, Date.now())), 60_000);
 // Live scores go out four times a second while someone sings.
 setInterval(() => {
 	const update = scoring.flush();

@@ -3,6 +3,7 @@
  *
  *   find the recording (AudioSource) -> download it -> separate stems (StemSeparator)
  *   -> write the song's package pointer -> read the melody (MelodyExtractor) -> time the lyrics
+ *   -> measure stem loudness for the stage visuals
  *
  * The song on stage comes first, then the queue in order, then favorites made ready ahead of
  * time. A song is playable once its stems exist; melody and lyrics failures are warnings only.
@@ -56,6 +57,8 @@ export interface PrepOptions {
 	/** Measures each song for even volume. A failure only means the song plays at its own level. */
 	loudness?: LoudnessMeter;
 	lyrics?: LyricsStep;
+	/** Measures each stem's loudness into envelopes.json for the stage visuals (box/stage-api.ts). */
+	envelopes?: (packageDir: string) => Promise<unknown>;
 	/** Which processing steps run, read at the start of each job. */
 	settings: () => PrepSettings;
 	/** URL path the stage fetches a downloaded original from, for songs played unseparated. */
@@ -265,7 +268,7 @@ export class SongPrep {
 		this.#extrasDue.add(id);
 	}
 
-	/** Melody, then lyrics. Each may fail without stopping the song. */
+	/** Melody, then lyrics, then stem loudness. Each may fail without stopping the song. */
 	async #extras(song: Song): Promise<void> {
 		const id = song.id;
 		this.#extrasDue.delete(id);
@@ -295,6 +298,15 @@ export class SongPrep {
 			} catch (error) {
 				warnings.push(`No timed lyrics: ${message(error)}`);
 				this.#o.log?.('lyrics failed', { song: id, error: message(error) });
+			}
+		}
+		// Quick (a second or two), so it has no step of its own on the status card.
+		if (this.#o.envelopes && settings.visuals && !existsSync(join(dir, 'envelopes.json'))) {
+			try {
+				await this.#o.envelopes(dir);
+			} catch (error) {
+				warnings.push(`Visuals won't move with this song: ${message(error)}`);
+				this.#o.log?.('envelopes failed', { song: id, error: message(error) });
 			}
 		}
 		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, warnings: warnings.length ? warnings : undefined });

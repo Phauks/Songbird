@@ -1,6 +1,7 @@
 import type { ClientMessage, Role } from './protocol.ts';
 import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from './live-score.ts';
+import { changeSound } from './sound.ts';
 import { changeFactSettings, setHidden } from './facts.ts';
 import { endEarly, fullPlan, gapAt, planEnd, planPlayback, plainMap, playedLength, skip, type SongMap } from './trim.ts';
 import { mergeLook } from './look.ts';
@@ -203,7 +204,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 				state: { ...state, hiddenFacts: setHidden(state.hiddenFacts, message.factId, message.hidden) }
 			};
 		case 'sound':
-			return { kind: 'state', state: { ...state, sound: { ...state.sound, ...message.sound } } };
+			return { kind: 'state', state: { ...state, sound: changeSound(state.sound, message.sound) } };
 		case 'trim':
 			return { kind: 'state', state: { ...state, trim: { ...state.trim, ...message.trim } } };
 		case 'setLength': {

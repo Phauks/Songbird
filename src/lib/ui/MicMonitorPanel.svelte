@@ -1,0 +1,646 @@
+<script lang="ts">
+	// Mics through the speakers, inside the admin's Sound card. From the approved Sound controls
+	// mockups (2026-12-03, https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8): the switch with its
+	// first-time tip, where mics come out, the howl guard, the delay test, the warnings, and each
+	// wired mic's effects. Phone mics are scored only. Every step can be switched off (Trevor, 2026-12-03).
+	import { onDestroy } from 'svelte';
+	import Mic from '@lucide/svelte/icons/mic';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Copy from '@lucide/svelte/icons/copy';
+	import type { RoomState, Mic as RoomMic } from '#lib/core/queue.ts';
+	import type { RoomConnection } from '#lib/client/room.svelte.ts';
+	import type { MicMonitor } from '#lib/core/ports.ts';
+	import {
+		COMPRESSION,
+		ECHO_SPEEDS,
+		PRESETS,
+		PRESET_LABELS,
+		delayText,
+		fineTuneChange,
+		fxFor,
+		micVolume,
+		monitorPlan,
+		newHowls,
+		presetChange,
+		slowText,
+		type MicFx,
+		type MicMonitorChange,
+		type MonitorStatus
+	} from '#lib/core/mic-fx.ts';
+	import { micTitle } from '#lib/ui/mics.ts';
+	import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
+
+	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
+
+	const COMPRESSION_LABELS: Record<MicFx['compressor'], string> = { off: 'Off', light: 'Light', strong: 'Strong' };
+	const SPEED_LABELS: Record<MicFx['echoSpeed'], string> = { quick: 'Quick', medium: 'Medium', slow: 'Slow' };
+
+	/**
+	 * Only the computer the wired mics plug into may play them: the desktop app's own engine, or a
+	 * browser on that same computer (a localhost page). A phone opening the admin page never plays them.
+	 */
+	function chooseMonitor(): MicMonitor | null {
+		if (typeof window === 'undefined') return null;
+		const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+		const monitor = pickMicMonitor();
+		return monitor && (monitor.id === 'native' || local) ? monitor : null;
+	}
+
+	const monitor = chooseMonitor();
+	const settings = $derived(live.sound.mics);
+	const wired = $derived(live.mics.filter((mic) => mic.kind === 'wired'));
+	const phones = $derived(live.mics.filter((mic) => mic.kind === 'phone'));
+
+	let tipOpen = $state(false);
+	let outputs = $state<string[]>([]);
+	let labels = $state<Record<string, string>>({});
+	let status = $state<MonitorStatus | null>(null);
+	let howling = $state<string[]>([]);
+	let testing = $state(false);
+	let measured = $state<number | null>(null);
+	let problem = $state<string | null>(null);
+	let open = $state<Record<string, boolean>>({});
+	let outputSelect = $state<HTMLSelectElement | null>(null);
+
+	function change(mics: MicMonitorChange) {
+		room?.send({ type: 'sound', sound: { mics } });
+	}
+
+	function toggle() {
+		if (settings.on) change({ on: false });
+		else if (!settings.tipSeen) tipOpen = true;
+		else change({ on: true });
+	}
+
+	function acceptTip() {
+		tipOpen = false;
+		change({ on: true, tipSeen: true });
+	}
+
+	function setFx(micId: string, partial: Partial<MicFx>) {
+		change({ fx: { [micId]: partial } });
+	}
+
+	function fineTune(micId: string, partial: Partial<MicFx>) {
+		setFx(micId, fineTuneChange(fxFor(settings, micId), partial));
+	}
+
+	function setVolume(mic: RoomMic, volume: number) {
+		if (mic.id === 'mic1' || mic.id === 'mic2') room?.send({ type: 'mix', mix: { [mic.id]: volume } });
+		else setFx(mic.id, { volume });
+	}
+
+	function copyToAll(micId: string) {
+		const { volume: _volume, ...fx } = fxFor(settings, micId);
+		change({ fx: Object.fromEntries(wired.filter((mic) => mic.id !== micId).map((mic) => [mic.id, fx])) });
+	}
+
+	/** The input each wired mic uses: the one picked under "Mics on this laptop", else the room's. */
+	function chosenInput(mic: RoomMic): string | undefined {
+		try {
+			return localStorage.getItem(`songbird:input:${mic.id}`) || mic.deviceId;
+		} catch {
+			return mic.deviceId;
+		}
+	}
+
+	async function readDevices() {
+		if (!monitor) return;
+		try {
+			outputs = await monitor.outputs();
+			const devices = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+			labels = Object.fromEntries(devices.filter((d) => d.kind === 'audioinput' && d.label).map((d) => [d.deviceId, d.label]));
+		} catch {
+			// Device names are a nicety: without them the mics use the default input.
+		}
+	}
+
+	// Keep the monitor in step with the room's settings, the mic list and the mixer faders.
+	const plan = $derived(
+		monitorPlan(
+			live.mics.map((mic) => (mic.kind === 'wired' ? { ...mic, deviceId: chosenInput(mic) } : mic)),
+			live.mix,
+			settings,
+			labels
+		)
+	);
+	let applyTimer: ReturnType<typeof setTimeout> | null = null;
+	$effect(() => {
+		const next = $state.snapshot(plan);
+		if (!monitor) return;
+		if (applyTimer) clearTimeout(applyTimer);
+		applyTimer = setTimeout(() => {
+			monitor.apply(next).then(
+				() => (problem = null),
+				(error) => (problem = error instanceof Error ? error.message : String(error))
+			);
+		}, 80);
+	});
+
+	$effect(() => {
+		if (settings.on) void readDevices();
+	});
+
+	const poll = setInterval(async () => {
+		if (!monitor || !settings.on) {
+			status = null;
+			return;
+		}
+		try {
+			const next = await monitor.status();
+			const fresh = newHowls(status, next);
+			if (fresh.length) howling = [...new Set([...howling, ...fresh])];
+			status = next;
+		} catch {
+			// The next poll tries again.
+		}
+	}, 1000);
+
+	onDestroy(() => {
+		clearInterval(poll);
+		if (applyTimer) clearTimeout(applyTimer);
+		void monitor?.apply({ enabled: false, output: null, howlGuard: true, mics: [] });
+	});
+
+	async function testDelay() {
+		if (!monitor) return;
+		testing = true;
+		try {
+			measured = await monitor.testDelay();
+			problem = null;
+		} catch (error) {
+			problem = error instanceof Error ? error.message : String(error);
+		} finally {
+			testing = false;
+		}
+	}
+
+	const delay = $derived(measured ?? status?.latencyMs ?? null);
+	const slow = $derived(slowText(delay));
+	const micName = (id: string) => {
+		const mic = live.mics.find((m) => m.id === id);
+		return mic ? mic.label : id;
+	};
+</script>
+
+<div class="mics">
+	<div class="row">
+		<div class="text">
+			<strong id="mics-title">Play mics through speakers</strong>
+			<span class="note">Wired mics only. Leave off if your mixer or interface already does this.</span>
+		</div>
+		<button class="switch" role="switch" aria-checked={settings.on} aria-labelledby="mics-title" onclick={toggle}>
+			<span></span>
+		</button>
+	</div>
+
+	{#if tipOpen}
+		<div class="tip" role="dialog" aria-labelledby="tip-title">
+			<strong id="tip-title">Before mics play through the speakers</strong>
+			<ul>
+				<li>Keep singers behind or beside the speakers, not in front of them, so the mics don't squeal.</li>
+				<li>If your mixer or audio interface already plays the mics, leave this off, or voices are heard twice.</li>
+				<li>Phone mics are scored but can't be heard.</li>
+			</ul>
+			<div class="actions">
+				<button class="button" onclick={() => (tipOpen = false)}>Not now</button>
+				<button class="button primary" onclick={acceptTip}>Turn on mics</button>
+			</div>
+		</div>
+	{/if}
+
+	{#if settings.on}
+		{#if !monitor}
+			<p class="note warn">
+				This screen can't play the mics. Open the admin in the Songbird app on the computer the mics plug into.
+			</p>
+		{:else}
+			{#if monitor.id !== 'native'}
+				<p class="note">Playing through the browser, which adds delay. The Songbird app is faster.</p>
+			{/if}
+
+			{#each howling as id (id)}
+				<div class="banner" role="alert">
+					<TriangleAlert size={20} aria-hidden="true" />
+					<div class="text">
+						<strong>{micName(id)} started to squeal</strong>
+						<span class="note">Howl guard turned it down for 3 seconds. Try moving it away from the speaker.</span>
+					</div>
+					<button class="button" onclick={() => (howling = howling.filter((x) => x !== id))}>OK</button>
+				</div>
+			{/each}
+
+			{#if slow}
+				<div class="banner" role="status">
+					<TriangleAlert size={20} aria-hidden="true" />
+					<div class="text">
+						<strong>Mics are reaching the speakers late</strong>
+						<span class="note">{slow}</span>
+					</div>
+					<button class="button" onclick={() => outputSelect?.focus()}>Change</button>
+				</div>
+			{/if}
+
+			{#if problem || status?.error}
+				<p class="note warn" role="alert">The mics couldn't play: {problem ?? status?.error}</p>
+			{/if}
+
+			<label class="choice">
+				<span class="label">Mics come out of</span>
+				<select
+					bind:this={outputSelect}
+					value={settings.output ?? ''}
+					onchange={(event) => change({ output: event.currentTarget.value || null })}
+				>
+					<option value="">Same as the music</option>
+					{#each outputs as name (name)}
+						<option value={name}>{name}</option>
+					{/each}
+					{#if settings.output && !outputs.includes(settings.output)}
+						<option value={settings.output}>{settings.output} (not connected)</option>
+					{/if}
+				</select>
+			</label>
+
+			<div class="row">
+				<div class="text">
+					<strong id="howl-title">Howl guard</strong>
+					<span class="note">Turns a mic down for a moment if it starts to squeal</span>
+				</div>
+				<button
+					class="switch"
+					role="switch"
+					aria-checked={settings.howlGuard}
+					aria-labelledby="howl-title"
+					onclick={() => change({ howlGuard: !settings.howlGuard })}
+				>
+					<span></span>
+				</button>
+			</div>
+
+			<div class="row">
+				<span class="text">{delayText(delay)}</span>
+				<button class="button" disabled={testing} onclick={testDelay}>{testing ? 'Testing' : 'Test delay'}</button>
+			</div>
+		{/if}
+
+		<h3><SlidersHorizontal size={20} aria-hidden="true" /> Mic effects</h3>
+		{#each wired as mic (mic.id)}
+			{@const fx = fxFor(settings, mic.id)}
+			{@const level = status?.mics.find((m) => m.id === mic.id)?.levelDb ?? null}
+			<div class="mic">
+				<div class="mic-head">
+					<Mic size={18} aria-hidden="true" />
+					<strong>{micTitle(mic)}</strong>
+					{#if mic.singer}<span dir="auto">· {mic.singer}</span>{/if}
+					{#if level !== null && level > -50}<span class="hearing">Hearing them</span>{/if}
+				</div>
+				<label class="slider">
+					<span>Volume</span>
+					<input
+						type="range"
+						min="0"
+						max="100"
+						value={micVolume(mic, live.mix, settings)}
+						onchange={(event) => setVolume(mic, Number(event.currentTarget.value))}
+					/>
+					<span class="value">{micVolume(mic, live.mix, settings)}</span>
+				</label>
+				<div class="choice">
+					<span class="label" id="effect-{mic.id}">Effect</span>
+					<div class="chips" role="group" aria-labelledby="effect-{mic.id}">
+						{#each PRESETS as preset (preset)}
+							<button
+								class="chip"
+								class:selected={fx.preset === preset}
+								aria-pressed={fx.preset === preset}
+								onclick={() => setFx(mic.id, presetChange(preset))}>{PRESET_LABELS[preset]}</button
+							>
+						{/each}
+					</div>
+				</div>
+				<button
+					class="more"
+					aria-expanded={!!open[mic.id]}
+					onclick={() => (open = { ...open, [mic.id]: !open[mic.id] })}
+				>
+					Fine tune <ChevronDown size={18} aria-hidden="true" />
+				</button>
+				{#if open[mic.id]}
+					<div class="fine">
+						<label class="slider">
+							<span>Reverb</span>
+							<input
+								type="range"
+								min="0"
+								max="100"
+								value={fx.reverb}
+								onchange={(event) => fineTune(mic.id, { reverb: Number(event.currentTarget.value) })}
+							/>
+							<span class="value">{fx.reverb}</span>
+						</label>
+						<label class="slider">
+							<span>Echo</span>
+							<input
+								type="range"
+								min="0"
+								max="100"
+								value={fx.echo}
+								onchange={(event) => fineTune(mic.id, { echo: Number(event.currentTarget.value) })}
+							/>
+							<span class="value">{fx.echo}</span>
+						</label>
+						<div class="choice">
+							<span class="label" id="speed-{mic.id}">Echo speed</span>
+							<div class="chips" role="group" aria-labelledby="speed-{mic.id}">
+								{#each ECHO_SPEEDS as speed (speed)}
+									<button
+										class="chip"
+										class:selected={fx.echoSpeed === speed}
+										aria-pressed={fx.echoSpeed === speed}
+										onclick={() => fineTune(mic.id, { echoSpeed: speed })}>{SPEED_LABELS[speed]}</button
+									>
+								{/each}
+							</div>
+						</div>
+						<div class="choice">
+							<span class="label" id="comp-{mic.id}">Evening out</span>
+							<div class="chips" role="group" aria-labelledby="comp-{mic.id}">
+								{#each COMPRESSION as level (level)}
+									<button
+										class="chip"
+										class:selected={fx.compressor === level}
+										aria-pressed={fx.compressor === level}
+										onclick={() => setFx(mic.id, { compressor: level })}>{COMPRESSION_LABELS[level]}</button
+									>
+								{/each}
+							</div>
+						</div>
+						<div class="row">
+							<div class="text">
+								<strong id="rumble-{mic.id}">Cut rumble</strong>
+								<span class="note">Helps stop howling</span>
+							</div>
+							<button
+								class="switch"
+								role="switch"
+								aria-checked={fx.lowCut}
+								aria-labelledby="rumble-{mic.id}"
+								onclick={() => setFx(mic.id, { lowCut: !fx.lowCut })}
+							>
+								<span></span>
+							</button>
+						</div>
+						<div class="row">
+							<div class="text">
+								<strong id="presence-{mic.id}">Clearer voice</strong>
+								<span class="note">Lifts the presence range</span>
+							</div>
+							<button
+								class="switch"
+								role="switch"
+								aria-checked={fx.presence}
+								aria-labelledby="presence-{mic.id}"
+								onclick={() => setFx(mic.id, { presence: !fx.presence })}
+							>
+								<span></span>
+							</button>
+						</div>
+						{#if wired.length > 1}
+							<button class="button" onclick={() => copyToAll(mic.id)}>
+								<Copy size={18} aria-hidden="true" /> Use these on every mic
+							</button>
+						{/if}
+					</div>
+				{/if}
+			</div>
+		{:else}
+			<p class="note">No wired mics yet. Add one under Who sings.</p>
+		{/each}
+		{#each phones as mic (mic.id)}
+			<div class="mic phone">
+				<div class="mic-head">
+					<Smartphone size={18} aria-hidden="true" />
+					<strong>{micTitle(mic)}</strong>
+					{#if mic.singer}<span dir="auto">· {mic.singer}</span>{/if}
+				</div>
+				<p class="note">Scored only. Phone mics can't be heard through the speakers.</p>
+			</div>
+		{/each}
+	{/if}
+</div>
+
+<style>
+	.mics {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		padding-block-start: 0.9rem;
+		border-block-start: 1px solid var(--border);
+	}
+	h3 {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		margin: 0.3rem 0 0;
+		font-size: 1rem;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.text {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+	.note {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.warn {
+		color: var(--gold);
+	}
+	.switch {
+		flex: none;
+		position: relative;
+		width: 56px;
+		height: 32px;
+		min-height: var(--tap);
+		border: none;
+		background: transparent;
+		padding: 0;
+	}
+	.switch::before {
+		content: '';
+		position: absolute;
+		inset: 6px 0;
+		border-radius: 16px;
+		background: var(--surface-3);
+		border: 1px solid var(--border-strong);
+	}
+	.switch span {
+		position: absolute;
+		top: 50%;
+		inset-inline-start: 4px;
+		width: 24px;
+		height: 24px;
+		margin-top: -12px;
+		border-radius: 50%;
+		background: var(--faint);
+		transition: inset-inline-start 0.15s;
+	}
+	.switch[aria-checked='true']::before {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.switch[aria-checked='true'] span {
+		inset-inline-start: 28px;
+		background: var(--accent-ink);
+	}
+	.button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.4rem;
+		min-height: var(--tap);
+		padding: 0 1rem;
+		border-radius: var(--radius);
+		border: 1px solid var(--border-strong);
+		background: var(--surface-2);
+	}
+	.button.primary {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--accent-ink);
+		font-weight: 700;
+	}
+	.tip,
+	.banner {
+		display: flex;
+		gap: 0.6rem;
+		padding: 0.75rem 0.9rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+		border: 1px solid var(--border-strong);
+	}
+	.tip {
+		flex-direction: column;
+	}
+	.tip ul {
+		margin: 0;
+		padding-inline-start: 1.2rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+	.actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+	}
+	.banner {
+		align-items: center;
+		border-color: var(--gold);
+	}
+	.banner :global(svg) {
+		color: var(--gold);
+		flex: none;
+	}
+	.choice {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.label {
+		font-weight: 700;
+		color: var(--text-soft);
+		font-size: 0.9rem;
+	}
+	select {
+		min-height: var(--tap);
+		border-radius: var(--radius);
+		border: 1px solid var(--border-strong);
+		background: var(--surface-2);
+		color: inherit;
+		padding: 0 0.6rem;
+	}
+	.mic {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 0.75rem 0.9rem;
+		border-radius: var(--radius);
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+	}
+	.mic-head {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+	.hearing {
+		margin-inline-start: auto;
+		font-size: 0.8rem;
+		color: #7bffb0;
+	}
+	.slider {
+		display: grid;
+		grid-template-columns: 5.5rem 1fr 2.5rem;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: var(--tap);
+	}
+	.slider input {
+		width: 100%;
+		accent-color: var(--accent);
+	}
+	.value {
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+		color: var(--text-soft);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.chip {
+		min-height: var(--tap);
+		padding: 0 0.9rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-3);
+	}
+	.chip.selected {
+		border: 2px solid var(--accent);
+		background: var(--accent-soft);
+	}
+	.more {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		align-self: flex-start;
+		min-height: var(--tap);
+		padding: 0;
+		border: none;
+		background: transparent;
+		color: var(--text-soft);
+		font-weight: 700;
+	}
+	.more[aria-expanded='true'] :global(svg) {
+		transform: rotate(180deg);
+	}
+	.fine {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+</style>

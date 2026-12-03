@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_shell::{ShellExt, process::CommandChild, process::CommandEvent};
 
+mod monitor;
+
 /// What the room server prints once it is listening: `SONGBIRD_READY {"port":…,"key":…,"code":…}`.
 #[derive(Deserialize)]
 struct Ready {
@@ -146,6 +148,13 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(RoomServer { child: Mutex::new(None), quitting: AtomicBool::new(false), key: new_host_key() })
+        .manage(monitor::MicMonitor::new())
+        .invoke_handler(tauri::generate_handler![
+            monitor::monitor_apply,
+            monitor::monitor_status,
+            monitor::monitor_devices,
+            monitor::monitor_test_delay
+        ])
         .setup(|app| {
             start_room(app.handle(), 0)?;
             Ok(())

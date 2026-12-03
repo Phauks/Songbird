@@ -233,6 +233,27 @@ export interface SongMapper {
 	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
 }
 
+/**
+ * Plays the wired mics through the speakers with their effects (mic-fx.ts). First adapter:
+ * `NativeMicMonitor`, the desktop app's own Rust engine (`monitor/`, cpal), which reaches the
+ * speakers in about 10 to 20 ms. Fallback: `WebAudioMicMonitor` for an admin page in a plain
+ * browser, which is slower (Web Audio round trips of about 55 to 67 ms have been reported; sources in
+ * the approved proposal, https://claude.ai/artifact/4GNLW8qEECBHpCZvXg6njv) and says so.
+ * Phone mics are never played.
+ */
+export interface MicMonitor {
+	readonly id: string;
+	/** Shown to the host, for example "Songbird's own audio engine". */
+	readonly name: string;
+	/** Starts, changes or stops monitoring to match the plan. */
+	apply(plan: import('./mic-fx.ts').MonitorPlan): Promise<void>;
+	status(): Promise<import('./mic-fx.ts').MonitorStatus>;
+	/** Speaker and output device names the host can pick for the mics. */
+	outputs(): Promise<string[]>;
+	/** Measures mic to speaker delay in ms (the native engine plays a click and listens for it). */
+	testDelay(): Promise<number>;
+}
+
 /** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
 export type PlayPlan = import('./trim.ts').PlayPlan;
 

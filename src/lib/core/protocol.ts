@@ -2,9 +2,9 @@ import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type 
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
-import { parseSoundSettings, type SoundSettings } from './sound.ts';
 import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
+import { parseSoundSettings, type SoundChange } from './sound.ts';
 import type { Song } from './songs.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from './trim.ts';
 
@@ -43,7 +43,7 @@ export type ClientMessage =
 	| DelayHeardMessage
 	| { type: 'factSettings'; facts: Partial<FactSettings> }
 	| { type: 'hideFact'; factId: string; hidden: boolean }
-	| { type: 'sound'; sound: Partial<SoundSettings> }
+	| { type: 'sound'; sound: SoundChange }
 	| { type: 'trim'; trim: Partial<TrimSettings> }
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }

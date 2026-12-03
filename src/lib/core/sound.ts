@@ -13,6 +13,15 @@
  * (https://github.com/Moonbase59/loudgain).
  */
 
+import {
+	DEFAULT_MIC_MONITOR,
+	changeMicMonitor,
+	parseMicMonitorChange,
+	upgradeMicMonitor,
+	type MicMonitorChange,
+	type MicMonitorSettings
+} from './mic-fx.ts';
+
 /** Loudness targets the admin offers, in LUFS: Quieter, Standard, Louder, Loudest. */
 export const LOUDNESS_TARGETS = [-20, -18, -16, -14] as const;
 export type LoudnessTarget = (typeof LOUDNESS_TARGETS)[number];
@@ -30,9 +39,19 @@ export interface SoundSettings {
 	evenVolume: boolean;
 	target: LoudnessTarget;
 	quietSongs: QuietSongMode;
+	/** Wired mics through the speakers, with effects (src/lib/core/mic-fx.ts). */
+	mics: MicMonitorSettings;
 }
 
-export const DEFAULT_SOUND: SoundSettings = { evenVolume: true, target: -18, quietSongs: 'clip-safe' };
+/** A change from the admin: any of the settings, and a partial change to the mics. */
+export type SoundChange = Partial<Omit<SoundSettings, 'mics'>> & { mics?: MicMonitorChange };
+
+export const DEFAULT_SOUND: SoundSettings = {
+	evenVolume: true,
+	target: -18,
+	quietSongs: 'clip-safe',
+	mics: DEFAULT_MIC_MONITOR
+};
 
 /** Highest true peak a song may reach after its gain, in dBTP. */
 export const PEAK_CEILING_DBTP = -1;
@@ -147,10 +166,16 @@ export function songLevelText(loudness: Loudness | null, level: SongLevel): stri
 
 /** Reads saved settings, filling in anything missing or out of range with the defaults. */
 export function upgradeSound(saved: unknown): SoundSettings {
-	const sound: SoundSettings = { ...DEFAULT_SOUND };
+	const sound: SoundSettings = { ...DEFAULT_SOUND, mics: upgradeMicMonitor(undefined) };
 	if (typeof saved !== 'object' || saved === null) return sound;
 	// One key at a time, so one bad value does not throw away the others.
-	for (const [key, value] of Object.entries(saved)) Object.assign(sound, parseSoundSettings({ [key]: value }) ?? {});
+	for (const [key, value] of Object.entries(saved)) {
+		if (key === 'mics') sound.mics = upgradeMicMonitor(value);
+		else {
+			const { mics: _ignored, ...plain } = parseSoundSettings({ [key]: value }) ?? {};
+			Object.assign(sound, plain);
+		}
+	}
 	return sound;
 }
 
@@ -158,10 +183,10 @@ export function upgradeSound(saved: unknown): SoundSettings {
  * Checks a change from the admin. Unknown keys are ignored; a known key with a bad value refuses
  * the whole change. Returns null when nothing valid is left.
  */
-export function parseSoundSettings(value: unknown): Partial<SoundSettings> | null {
+export function parseSoundSettings(value: unknown): SoundChange | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
-	const out: Partial<SoundSettings> = {};
+	const out: SoundChange = {};
 	if ('evenVolume' in input) {
 		if (typeof input.evenVolume !== 'boolean') return null;
 		out.evenVolume = input.evenVolume;
@@ -174,5 +199,16 @@ export function parseSoundSettings(value: unknown): Partial<SoundSettings> | nul
 		if (!QUIET_SONG_MODES.includes(input.quietSongs as QuietSongMode)) return null;
 		out.quietSongs = input.quietSongs as QuietSongMode;
 	}
+	if ('mics' in input) {
+		const mics = parseMicMonitorChange(input.mics);
+		if (!mics) return null;
+		out.mics = mics;
+	}
 	return Object.keys(out).length ? out : null;
+}
+
+/** Applies an admin change to the room's sound settings. */
+export function changeSound(sound: SoundSettings, change: SoundChange): SoundSettings {
+	const { mics, ...rest } = change;
+	return { ...sound, ...rest, mics: mics ? changeMicMonitor(sound.mics, mics) : sound.mics };
 }

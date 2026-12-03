@@ -25,7 +25,7 @@ Audio never goes through Cloudflare. On the website, a song's audio stays in the
 | Port | Job | First adapter | Later adapters |
 | --- | --- | --- | --- |
 | `CatalogProvider` | Search and look up songs | `demoCatalog` (sample songs) | Spotify, local library |
-| `AudioSource` | Backing audio as stems | none yet | Processed local files, stem packs (decided in the music sourcing thread) |
+| `AudioSource` | Backing audio as stems | none yet | YouTube Music official uploads matched from Spotify picks, fetched with the standalone yt-dlp binary, then split by audio.cpp (Trevor, 2026-12-03); local files later |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Facts between songs | none yet | Genius, MusicBrainz, Wikipedia |
 | `RoomStore` | Keep room state | Durable Object storage, Box file | |

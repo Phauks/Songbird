@@ -20,7 +20,8 @@ import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
-import { QuickTunnel } from './remote-access.ts';
+import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
+import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
 import { LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
@@ -50,7 +51,17 @@ type SocketData = { admission: Admission };
 
 /** One room per server. It survives a restart: it is written to a file after every change. */
 let room: RoomState = loadRoom();
-const remote: RemoteAccess = new QuickTunnel();
+/**
+ * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
+ * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
+ * this process; only the public address reaches the screens.
+ */
+const tunnel = tunnelSettings(DATA_DIR);
+const remote: RemoteAccess = tunnel
+	? firstThatOpens([new NamedTunnel(tunnel), new QuickTunnel()], (skipped, error) =>
+			console.warn(`${skipped.name} did not open, using a Quick Tunnel instead: ${error instanceof Error ? error.message : error}`)
+		)
+	: new QuickTunnel();
 /**
  * Song search: Deezer first (no key needed), then MusicBrainz if Deezer fails (Trevor,
  * 2026-12-03), then the sample list, which keeps the app usable offline. YouTube Music search

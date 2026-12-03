@@ -41,6 +41,9 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 | `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default (deferred, Trevor 2026-12-03) |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Song facts on the TV and phones | `MusicBrainzFacts`, `WikipediaFacts`, `WikidataFacts` (`box/facts.ts`), no keys, chained and saved per song (docs/facts.md) | Genius lyric notes, Last.fm, TheAudioDB (keys needed, later phases) |
+| `SongSuggester` | Song suggestions on shelves: voice fit and taste kept separate | none yet; the voice-fit core is `src/lib/core/suggest/` (docs/suggestions.md) | |
+| `SimilarityProvider`, `PopularityProvider` | Similar artists, tags and popular songs for taste suggestions | none yet | ListenBrainz (no key), Last.fm with a key later |
+| `VoicePriorProvider` | A rough vocal range for a song nobody has processed | none yet | Same-artist songs in the library, then Wikidata voice type (P412) |
 | `RoomStore` | Keep room state | A JSON file in the app's data folder | |
 | `RemoteAccess` | Let guests off the home Wi-Fi join | `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) | A laptop hotspot, a named tunnel on Trevor's own domain, or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |

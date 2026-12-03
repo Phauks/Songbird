@@ -9,6 +9,9 @@ export interface Song {
 	artist: string;
 	/** Length in seconds, used for "about N minutes until you" estimates. */
 	duration: number;
+	/** International Standard Recording Code, when the catalogue gives one (Spotify does). */
+	isrc?: string;
+	album?: string;
 	/** Two colours for the placeholder art gradient until real album art is loaded. */
 	colors: readonly [string, string];
 }

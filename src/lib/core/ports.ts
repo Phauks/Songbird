@@ -22,10 +22,49 @@ export interface SongAudio {
 	sampleRate?: number;
 }
 
-/** Where backing audio comes from: a processed local file, a purchased stem pack. */
+/** What kind of upload a candidate is. Only the original recording is wanted. */
+export type CandidateKind = 'official-audio' | 'music-video' | 'local-file' | 'other';
+
+/**
+ * One recording an AudioSource found for a song, before anything is downloaded.
+ * For YouTube Music, `ref` is the video id and `artist` the channel ("Artist - Topic").
+ */
+export interface AudioCandidate {
+	sourceId: string;
+	ref: string;
+	title: string;
+	artist: string;
+	/** Length in seconds. */
+	duration: number;
+	kind: CandidateKind;
+	isrc?: string;
+}
+
+/** The original recording, fetched and cached on the hub; it never leaves the home network. */
+export interface RawAudio {
+	/** Path on the hub (or Box) where the file is cached. */
+	path: string;
+	codec: string;
+	bitrateKbps?: number;
+}
+
+/**
+ * Where the original recording comes from (Trevor, 2026-12-03): YouTube Music official
+ * uploads matched from a Spotify pick, or a watched local folder of owned files. Adapters run
+ * on the hub or Box, never in the Worker. `find` is cheap (search only); `fetch` downloads.
+ */
 export interface AudioSource {
 	readonly id: string;
-	resolve(song: Song): Promise<SongAudio | null>;
+	find(song: Song): Promise<AudioCandidate[]>;
+	fetch(candidate: AudioCandidate): Promise<RawAudio>;
+}
+
+/** Splits a recording into stems: audio.cpp's prebuilt CLI or server, called by the Rust worker. */
+export interface StemSeparator {
+	readonly id: string;
+	/** Model name and version, recorded in each song package (see version.ts ModelSet). */
+	readonly model: string;
+	separate(audio: RawAudio): Promise<SongAudio>;
 }
 
 /** One sung word or syllable with its start and end in seconds. */

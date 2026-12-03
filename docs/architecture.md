@@ -25,11 +25,14 @@ Audio never goes through Cloudflare. On the website, a song's audio stays in the
 | Port | Job | First adapter | Later adapters |
 | --- | --- | --- | --- |
 | `CatalogProvider` | Search and look up songs | `demoCatalog` (sample songs) | Spotify, local library |
-| `AudioSource` | Backing audio as stems | none yet | YouTube Music official uploads matched from Spotify picks, fetched with the standalone yt-dlp binary, then split by audio.cpp (Trevor, 2026-12-03); local files later |
+| `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | none yet | `LocalFolderSource` (watched folder of owned files), then `YouTubeAudioSource`: YouTube Music official "Topic" uploads, fetched by the Rust worker with the `yt-dlp` crate (Trevor, 2026-12-03) |
+| `StemSeparator` | Split a recording into stems | none yet | audio.cpp's prebuilt CLI or server, called by the Rust worker |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Facts between songs | none yet | Genius, MusicBrainz, Wikipedia |
 | `RoomStore` | Keep room state | Durable Object storage, Box file | |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
+
+Choosing the recording is pure logic in `src/lib/core/audio-match.ts`: sources are asked in order, an ISRC match wins, official audio beats music videos, and a length more than 3 seconds off or a live, remix, cover or karaoke version is rejected with a reason the admin screen can show.
 
 The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), so the queue never depends on which catalogue a song came from.
 

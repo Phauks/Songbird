@@ -1,0 +1,28 @@
+# Pinned word-alignment model. Like processor/engine.toml, changing a pin here is how a machine
+# gets a new model, and the model tag recorded with each song's timings changes with it.
+#
+# Runs on audio.cpp's prebuilt `audiocpp_cli` (the same engine and version pinned in
+# processor/engine.toml), family `qwen3_forced_aligner`.
+[model]
+id = "qwen3-forced-aligner-0.6b"
+label = "Qwen3-ForcedAligner 0.6B"
+family = "qwen3_forced_aligner"
+file = "qwen3-forced-aligner-0.6b-q8_0.gguf"
+# audio.cpp's GGUF repository, same revision as the separation model. sha256 is the Hugging Face
+# LFS id, re-checked after download.
+url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/Qwen3-ForcedAligner-0.6B-GGUF/qwen3-forced-aligner-0.6b-q8_0.gguf"
+sha256 = "d37d7be5f34ee71a495fe7f391267f1cab88e91b7b7b257df07061eecdea936e"
+# Upstream: huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B (audio.cpp docs/model_licenses.md).
+license = "Apache-2.0"
+
+# Optional speech recogniser used to find where lines are sung when the lyrics have no line
+# times (or to check them). Same engine, family `qwen3_asr`.
+[asr]
+id = "qwen3-asr-0.6b"
+label = "Qwen3-ASR 0.6B"
+family = "qwen3_asr"
+file = "qwen3-asr-0.6b-q8_0.gguf"
+url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/Qwen3-ASR-0.6B-GGUF/qwen3-asr-0.6b-q8_0.gguf"
+sha256 = "5c53bbb9a6b2ade85c16c290c560658ca18b78a23c323378528f1f945683fcbe"
+# Upstream: huggingface.co/Qwen/Qwen3-ASR-0.6B (audio.cpp docs/model_licenses.md).
+license = "Apache-2.0"

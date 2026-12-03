@@ -65,9 +65,11 @@ export interface FetchOptions {
 }
 
 /**
- * Where the original recording comes from (Trevor, 2026-12-03): YouTube Music official
- * uploads matched from a Spotify pick, or a watched local folder of owned files. Adapters run
- * on the hub or Box, never in the Worker. `find` is cheap (search only); `fetch` downloads.
+ * Where the original recording comes from (Trevor, 2026-12-03): YouTube official uploads, or
+ * later a watched local folder of owned files. Adapters run on the host computer. `find` is cheap
+ * (search only); `fetch` downloads. First adapter: `YouTubeSource` (box/youtube-source.ts), which
+ * runs `songbird-processor search` and `fetch` (the `yt-dlp` crate driving the standalone yt-dlp
+ * binary, with Deno for YouTube's challenges).
  */
 export interface AudioSource {
 	readonly id: string;
@@ -91,18 +93,18 @@ export interface TimedWord {
 }
 
 export interface TimedLine {
+	/** The line as the lyrics source wrote it; with the line index, what duet parts attach to. */
+	text?: string;
+	/** The section label this line follows in the source ("Chorus", "Verse 2: Theo"). */
+	section?: string;
 	words: TimedWord[];
 }
 
 export interface TimedLyrics {
 	lines: TimedLine[];
 	source: string;
-}
-
-/** Where lyrics come from: LRCLIB, Musixmatch, our own alignment. */
-export interface LyricsProvider {
-	readonly id: string;
-	find(song: Song): Promise<TimedLyrics | null>;
+	/** Alignment model tag (engine, model and hash prefix), stored as ModelSet.alignment. */
+	aligner?: string;
 }
 
 /**
@@ -132,23 +134,109 @@ export interface PartLabelSource {
 	labelledLyrics(song: Song): Promise<string | null>;
 }
 
-/** A short fact shown between songs, always with where it came from. */
-export interface Fact {
+/**
+ * One line of lyrics as a lyrics database gives it. `start` and `end` are seconds on the
+ * database's own timeline (the album track), only when it is line-synced. They are hints for
+ * alignment, never shown as they are: a music video's audio can start earlier or later.
+ */
+export interface LyricsLine {
 	text: string;
-	sourceName: string;
-	sourceUrl: string;
+	start?: number;
+	end?: number;
+	section?: string;
 }
 
-/** Where between-song facts come from: Genius, MusicBrainz, Wikipedia. */
+/** The words of a song, before they are timed. */
+export interface LyricsText {
+	lines: LyricsLine[];
+	/** Every line has a start time. */
+	synced: boolean;
+	/** The database says the song has no words. */
+	instrumental: boolean;
+	/** Aligner language label guessed from the words ("English", "Spanish", ...), if any. */
+	language?: string;
+	/** Where the words came from, e.g. "lrclib:12345". */
+	source: string;
+}
+
+/**
+ * Where the words come from: LRCLIB first. Only song metadata (title, artist, album, length) is
+ * sent; audio never leaves the hub (Trevor, 2026-12-03).
+ */
+export interface LyricsSource {
+	readonly id: string;
+	find(song: Song): Promise<LyricsText | null>;
+}
+
+/**
+ * Times every word against the song's own separated vocal stem, on the hub, so the timings
+ * follow the exact upload being played (music video intros included). First adapter: the Rust
+ * `songbird-lyrics` binary running audio.cpp's Qwen3 forced aligner.
+ */
+export interface LyricsAligner {
+	readonly id: string;
+	/** Model tag, recorded in each song package (version.ts ModelSet.alignment). */
+	readonly model: string;
+	align(text: LyricsText, vocalsPath: string): Promise<TimedLyrics>;
+}
+
+/** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */
+export type FactKind = 'story' | 'credit' | 'release' | 'chart' | 'award' | 'stat' | 'lyric-note';
+
+/** A short fact about a song, always with where it came from (docs/facts.md). */
+export interface Fact {
+	/** Stable for the same song, source and words, so a fact the host hides stays hidden. */
+	id: string;
+	/** One or two sentences, at most FACT_MAX_LENGTH characters. */
+	text: string;
+	kind: FactKind;
+	about: 'song' | 'artist' | 'album';
+	/** Shown on the TV: "via Wikipedia". */
+	sourceName: string;
+	/** Shown on phones as a link. */
+	sourceUrl: string;
+	/** Set when the text carries a license, such as "CC BY-SA 4.0" for Wikipedia text. */
+	license?: string;
+	/** A Genius note tied to a lyric fragment; `at` is filled in once lyrics are aligned. */
+	lyric?: { fragment: string; at?: number };
+}
+
+/** The IDs one source finds for a song, handed to the next so it need not guess by title. */
+export interface SongIds {
+	isrc?: string;
+	/** MusicBrainz recording id. */
+	musicbrainz?: string;
+	/** Wikidata item, such as "Q123". */
+	wikidata?: string;
+	/** English Wikipedia article title. */
+	wikipedia?: string;
+	genius?: string;
+}
+
+/**
+ * Where song facts come from: MusicBrainz, Wikidata and Wikipedia first, Genius and others
+ * later. Providers run in order when a song is queued; each gets the IDs found so far.
+ */
 export interface FactsProvider {
 	readonly id: string;
-	factsFor(song: Song): Promise<Fact[]>;
+	readonly name: string;
+	readonly needsKey: boolean;
+	factsFor(song: Song, known: SongIds): Promise<{ facts: Fact[]; ids: SongIds }>;
 }
 
 /** Where a room's state is kept: a file next to the room server. */
 export interface RoomStore {
 	load(code: string): Promise<RoomState | null>;
 	save(state: RoomState): Promise<void>;
+}
+
+/**
+ * Where favorites and song history are kept between nights: a JSON file next to the room's
+ * (box/library-store.ts). Kept apart from RoomStore so a new room never loses them.
+ */
+export interface LibraryStore {
+	load(): Promise<import('./library.ts').Library>;
+	save(library: import('./library.ts').Library): Promise<void>;
 }
 
 /** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
@@ -198,4 +286,130 @@ export interface PitchInput {
 	stop(): void;
 	/** Delay check: listen for the planned beeps and return when each was heard, in device seconds. */
 	listenForBeeps(plan: import('./mic-sync.ts').BeepPlan, toDeviceSeconds: (serverSeconds: number) => number): Promise<number[]>;
+}
+
+/**
+ * Builds a song's map when it is prepared: sung lines, beats and bar starts (trim.ts), for
+ * skipping intros, trimming breaks and counting singers in. Planned first adapter: Beat This!
+ * through its MIT-licensed pure-Rust port, the `beat-this` crate (https://crates.io/crates/beat-this;
+ * Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658), with Ellis's dynamic-programming
+ * beat tracker as the fallback for songs without a clear beat. A song with no map still plays;
+ * trims then use plain fades.
+ */
+export interface SongMapper {
+	readonly id: string;
+	/** Tracker name and version, so maps made with an older one can be redone. */
+	readonly version: string;
+	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
+	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
+}
+
+/**
+ * Plays the wired mics through the speakers with their effects (mic-fx.ts). First adapter:
+ * `NativeMicMonitor`, the desktop app's own Rust engine (`monitor/`, cpal), which reaches the
+ * speakers in about 10 to 20 ms. Fallback: `WebAudioMicMonitor` for an admin page in a plain
+ * browser, which is slower (Web Audio round trips of about 55 to 67 ms have been reported; sources in
+ * the approved proposal, https://claude.ai/artifact/4GNLW8qEECBHpCZvXg6njv) and says so.
+ * Phone mics are never played.
+ */
+export interface MicMonitor {
+	readonly id: string;
+	/** Shown to the host, for example "Songbird's own audio engine". */
+	readonly name: string;
+	/** Starts, changes or stops monitoring to match the plan. */
+	apply(plan: import('./mic-fx.ts').MonitorPlan): Promise<void>;
+	status(): Promise<import('./mic-fx.ts').MonitorStatus>;
+	/** Speaker and output device names the host can pick for the mics. */
+	outputs(): Promise<string[]>;
+	/** Measures mic to speaker delay in ms (the native engine plays a click and listens for it). */
+	testDelay(): Promise<number>;
+}
+
+/** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
+export type PlayPlan = import('./trim.ts').PlayPlan;
+
+/**
+ * Plays a song's stems together on the stage, sample-locked to one audio clock. The first adapter
+ * (`PlainTransport`, src/lib/client/stem-player.ts) starts one Web Audio buffer source per stem;
+ * a key and tempo adapter can replace it without the stage changing ("Research key and tempo
+ * change" thread). Per-stem volume stays outside the transport, so faders move instantly.
+ */
+export interface StemTransport {
+	/** Starts every stem at `contextTime` on the audio clock, `songSeconds` into the song. */
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void;
+	stop(): void;
+	/** False when this adapter cannot change key or tempo. */
+	setKey(semitones: number): boolean;
+	setRate(rate: number): boolean;
+	/** Seconds into the original song now, or null when stopped. Lyrics and scoring read this. */
+	songTime(): number | null;
+}
+
+/**
+ * Measures how loud a song is for even volume (sound.ts). First adapter: `ProcessorLoudness`
+ * (box/loudness.ts), the Rust processor's EBU R128 meter (`songbird-processor loudness`).
+ */
+export interface LoudnessMeter {
+	readonly id: string;
+	/** Measures a stem package (its stems added up) and stores loudness.json beside them. */
+	ofPackage(packageDir: string): Promise<import('./sound.ts').Loudness>;
+	/** Measures one audio file, such as the original when vocal removal is off. Nothing is stored. */
+	ofFile(path: string): Promise<import('./sound.ts').Loudness>;
+}
+
+/**
+ * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
+ * would sing well and what you might like "could be separate things"): voice fit, worked out
+ * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.
+ * A suggester puts them on shelves; either half can run without the other.
+ */
+export interface SongSuggester {
+	readonly id: string;
+	suggest(request: SuggestRequest): Promise<Suggestion[]>;
+}
+
+export interface SuggestRequest {
+	/** Singer ids: one, or two for a duet. Empty means the whole room. */
+	singers: string[];
+	shelf: 'fits' | 'hits' | 'like-favorites' | 'room';
+	limit: number;
+}
+
+export interface Suggestion {
+	song: Song;
+	/** Voice fit, with the key to pre-set when queued; null when the song's range is not known yet. */
+	fit: import('./suggest/fit.ts').FitResult | null;
+	reasons: SuggestionReason[];
+}
+
+export type SuggestionReason =
+	| { kind: 'fits'; keyShift: number }
+	| { kind: 'sung-before'; bestScore: number }
+	| { kind: 'like'; artist: string }
+	| { kind: 'popular'; source: string }
+	| { kind: 'tonight'; tag: string };
+
+/** Similar artists and tags, for the taste half. First adapter planned: ListenBrainz (no key). */
+export interface SimilarityProvider {
+	readonly id: string;
+	similarArtists(song: Song, limit: number): Promise<{ name: string; mbid?: string; score: number }[]>;
+	tags(song: Song): Promise<string[]>;
+}
+
+/** How well known songs are. First adapter planned: ListenBrainz popularity (no key, 1 call a second). */
+export interface PopularityProvider {
+	readonly id: string;
+	/** Listeners per song id; songs it does not know are left out. */
+	popularity(songs: readonly Song[]): Promise<Map<string, number>>;
+	topSongs(range: 'month' | 'year' | 'all_time', limit: number): Promise<Song[]>;
+}
+
+/**
+ * A rough vocal profile for a song nobody has processed yet. Adapters planned: same-artist songs
+ * in the library (`profileFromArtist`), then the lead singer's voice type on Wikidata
+ * (P412, `profileFromVoiceType`).
+ */
+export interface VoicePriorProvider {
+	readonly id: string;
+	priorFor(song: Song): Promise<import('./suggest/song-profile.ts').SongVocalProfile | null>;
 }

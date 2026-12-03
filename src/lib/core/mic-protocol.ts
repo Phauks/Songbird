@@ -12,9 +12,10 @@
  *
  * Pure TypeScript.
  */
-import { measureDelay, type BeepPlan, type DelayResult } from './mic-sync.ts';
+import { delayFromTaps, measureDelay, type BeepPlan, type DelayResult } from './mic-sync.ts';
 import type { LivePitchFrame } from './live-pitch.ts';
 import type { SungFrame } from './scoring.ts';
+import { songTimeAt, type PlayPlan } from './trim.ts';
 
 /** Most frames in one message: one second of singing. Devices send every 100 ms or so. */
 export const MAX_FRAMES_PER_MESSAGE = 100;
@@ -44,6 +45,10 @@ export interface DelayHeardMessage {
 	type: 'delayHeard';
 	micId: string;
 	heard: number[];
+	/** True when the singer tapped along instead (too loud to hear the beeps). */
+	taps?: boolean;
+	/** For taps: the browser's reported mic input delay in seconds, when it gives one. */
+	micLatency?: number;
 }
 
 export type MicMessage = PitchFramesMessage | DelayCheckMessage | DelayHeardMessage;
@@ -64,7 +69,10 @@ export function parseMicMessage(data: unknown): PitchFramesMessage | DelayHeardM
 	}
 	if (m.type === 'delayHeard') {
 		if (!Array.isArray(m.heard) || m.heard.length > 16 || !m.heard.every(isNum)) return null;
-		return { type: 'delayHeard', micId: m.micId as string, heard: m.heard as number[] };
+		const out: DelayHeardMessage = { type: 'delayHeard', micId: m.micId as string, heard: m.heard as number[] };
+		if (m.taps === true) out.taps = true;
+		if (isNum(m.micLatency) && (m.micLatency as number) >= 0 && (m.micLatency as number) < 0.5) out.micLatency = m.micLatency as number;
+		return out;
 	}
 	return null;
 }
@@ -97,6 +105,8 @@ export function framesToMessage(
 export interface PlaybackClock {
 	startedAt: number;
 	pausedAt: number | null;
+	/** Skipped intros and breaks (trim.ts): frames are placed in original song time. */
+	plan?: PlayPlan;
 }
 
 /**
@@ -108,8 +118,9 @@ export function songFrames(message: PitchFramesMessage, playback: PlaybackClock,
 	message.cents.forEach((c, i) => {
 		const server = message.t0 + i * message.hop;
 		if (playback.pausedAt !== null && server >= playback.pausedAt) return;
-		const t = (server - playback.startedAt) / 1000 - delaySeconds;
-		if (t < 0) return;
+		const played = (server - playback.startedAt) / 1000 - delaySeconds;
+		if (played < 0) return;
+		const t = playback.plan ? songTimeAt(playback.plan, played) : played;
 		out.push({ t, midi: c === 0 ? null : c / 100 });
 	});
 	return out;
@@ -117,5 +128,5 @@ export function songFrames(message: PitchFramesMessage, playback: PlaybackClock,
 
 /** Room side: the delay to store for a mic, from its report against the beeps it was sent. */
 export function delayFromReport(plan: BeepPlan, report: DelayHeardMessage): DelayResult {
-	return measureDelay(plan, report.heard);
+	return report.taps ? delayFromTaps(plan, report.heard, report.micLatency) : measureDelay(plan, report.heard);
 }

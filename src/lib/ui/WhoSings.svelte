@@ -3,6 +3,8 @@
 	// For the song that is playing it also picks each singer's mic; for a queued song, only names.
 	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
 	import { micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
+	import { typing as typedText } from '#lib/client/keyboard.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		entry,
@@ -10,7 +12,8 @@
 		mics = null,
 		onsingers,
 		onassign,
-		onswap
+		onswap,
+		pitchOf = () => undefined
 	}: {
 		entry: QueueEntry;
 		/** Everyone who has sung or queued tonight, offered in the name menus. */
@@ -20,9 +23,12 @@
 		onsingers: (singer: string, partners: string[]) => void;
 		onassign?: (micId: string, singer: string | null) => void;
 		onswap?: (a: string, b: string) => void;
+		/** The latest pitch heard on a mic this song, for "Hearing them" or "Quiet". */
+		pitchOf?: (micId: string) => number | null | undefined;
 	} = $props();
 
-	const ROLES = ['Lead singer', 'Second singer', 'Third singer', 'Fourth singer'];
+	const ROLES = [m.whosings_role_1, m.whosings_role_2, m.whosings_role_3, m.whosings_role_4];
+	const role = (slot: number) => (ROLES[slot] ?? m.whosings_role_other)();
 	const NEW = '\u0000new';
 	const REMOVE = '\u0000remove';
 
@@ -84,42 +90,50 @@
 
 <section class="who" aria-labelledby="who-{entry.id}">
 	<div class="head">
-		<h2 id="who-{entry.id}">{mics ? "Who's singing" : `Who sings ${entry.song.title}`}</h2>
+		<h2 id="who-{entry.id}">{mics ? m.whosings_title_live() : m.whosings_title_queued({ title: entry.song.title })}</h2>
 		<span class="note">
-			{mics ? 'Change it any time, even mid-song. Scores go to whoever is on the mic.' : 'Mics are handed out when the song starts.'}
+			{mics ? m.whosings_note_live() : m.whosings_note_queued()}
 		</span>
 	</div>
 
 	{#each [...names, ...(typing === names.length ? [''] : [])] as name, slot (slot)}
 		{@const mic = name ? micOf(name) : undefined}
-		{@const status = micStatus(mic)}
+		{@const status = micStatus(mic, mic ? pitchOf(mic.id) : undefined)}
 		<div class="slot">
 			<span class="dot" style:background={SLOT_COLORS[slot % SLOT_COLORS.length]} aria-hidden="true"></span>
 			{#if typing === slot}
 				<form class="field grow" onsubmit={submitDraft}>
-					<label for="name-{entry.id}-{slot}">{ROLES[slot] ?? 'Singer'}</label>
+					<label for="name-{entry.id}-{slot}">{role(slot)}</label>
 					<div class="row">
 						<!-- svelte-ignore a11y_autofocus -->
-						<input id="name-{entry.id}-{slot}" bind:value={draft} maxlength={MAX_NAME_LENGTH} placeholder="Their name" autofocus />
-						<button class="btn primary" type="submit" disabled={!normalizeName(draft)}>Save</button>
-						<button class="btn ghost" type="button" onclick={() => (typing = null)}>Cancel</button>
+						<input
+							id="name-{entry.id}-{slot}"
+							bind:value={draft}
+							{@attach typedText({ maxGraphemes: MAX_NAME_LENGTH })}
+							autocomplete="off"
+							enterkeyhint="done"
+							placeholder={m.whosings_name_placeholder()}
+							autofocus
+						/>
+						<button class="btn primary" type="submit" disabled={!normalizeName(draft)}>{m.common_save()}</button>
+						<button class="btn ghost" type="button" onclick={() => (typing = null)}>{m.common_cancel()}</button>
 					</div>
 				</form>
 			{:else}
 				<label class="field grow">
-					<span>{ROLES[slot] ?? 'Singer'}</span>
+					<span>{role(slot)}</span>
 					<select value={name} onchange={(event) => pickName(slot, event.currentTarget.value)}>
 						{#each choices(name) as option (option)}<option value={option}>{option}</option>{/each}
-						<option value={NEW}>Someone new…</option>
-						{#if slot > 0}<option value={REMOVE}>Take off this song</option>{/if}
+						<option value={NEW}>{m.whosings_someone_new()}</option>
+						{#if slot > 0}<option value={REMOVE}>{m.whosings_take_off()}</option>{/if}
 					</select>
 				</label>
 				{#if mics}
 					<label class="field grow">
-						<span>Mic</span>
+						<span>{m.whosings_mic()}</span>
 						<select value={mic?.id ?? ''} onchange={(event) => pickMic(name, event.currentTarget.value)}>
 							{#each mics as option (option.id)}<option value={option.id}>{micTitle(option)}</option>{/each}
-							<option value="">No mic, not scored</option>
+							<option value="">{m.whosings_no_mic()}</option>
 						</select>
 					</label>
 					<span class="status" style:color={status.color}>{status.text}</span>
@@ -135,10 +149,10 @@
 			onclick={() => {
 				typing = names.length;
 				draft = '';
-			}}>Add a singer</button
+			}}>{m.whosings_add()}</button
 		>
 		{#if mics}
-			<button class="btn ghost" disabled={!swapPair} onclick={() => swapPair && onswap?.(swapPair[0], swapPair[1])}>Swap mics</button>
+			<button class="btn ghost" disabled={!swapPair} onclick={() => swapPair && onswap?.(swapPair[0], swapPair[1])}>{m.whosings_swap()}</button>
 		{/if}
 	</div>
 </section>

@@ -1,0 +1,117 @@
+<script lang="ts">
+	// One problem, as in the approved Problems mockup (2026-12-03): red needs the host, amber still
+	// works but worse, blue fixed itself. The words come from the shared model (problems.ts).
+	import { describe, wordsFor, type Problem } from '#lib/core/problems.ts';
+	import type { HelpTopicId } from '#lib/core/problems.ts';
+	import { timeOfDay } from '#lib/client/problems.ts';
+	import { CircleAlert, Info, RotateCw, TriangleAlert } from '#lib/ui/icons.ts';
+
+	let {
+		problem,
+		busy = false,
+		compact = false,
+		onretry,
+		ondismiss,
+		onhelp
+	}: {
+		problem: Problem;
+		busy?: boolean;
+		/** On a queue row: only the fix and the buttons, since the row already names the song. */
+		compact?: boolean;
+		onretry?: () => void;
+		ondismiss?: () => void;
+		onhelp?: (topic: HelpTopicId) => void;
+	} = $props();
+
+	const info = $derived(describe(problem.code));
+	const words = $derived(wordsFor(problem, 'admin'));
+</script>
+
+{#if words}
+	<div class="problem {info.severity}" class:compact role={info.severity === 'error' ? 'alert' : undefined}>
+		{#if !compact}
+			<div class="head">
+				{#if info.severity === 'error'}<CircleAlert size={18} aria-hidden="true" />
+				{:else if info.severity === 'warning'}<TriangleAlert size={18} aria-hidden="true" />
+				{:else}<Info size={18} aria-hidden="true" />{/if}
+				<strong>{words.title}</strong>
+			</div>
+		{/if}
+		<p>{words.fix}</p>
+		{#if !compact}
+			<span class="when">{problem.attempts && problem.attempts > 1 ? `${problem.attempts} tries · ` : ''}{timeOfDay(problem.at)}</span>
+		{/if}
+		<div class="buttons">
+			{#if info.retry === 'button' && onretry}
+				<button class="btn" disabled={busy} onclick={onretry}><RotateCw size={16} aria-hidden="true" />Try again</button>
+			{/if}
+			{#if info.help && onhelp}
+				{@const topic = info.help}
+				<button class="btn ghost" onclick={() => onhelp(topic)}>What can I do?</button>
+			{/if}
+			{#if info.severity !== 'error' && ondismiss}
+				<button class="btn ghost" disabled={busy} onclick={ondismiss}>{info.severity === 'info' ? 'OK' : 'Dismiss'}</button>
+			{/if}
+		</div>
+	</div>
+{/if}
+
+<style>
+	.problem {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		padding: 0.85rem;
+		border-radius: var(--radius);
+		border: 1px solid;
+	}
+	.problem.compact {
+		padding: 0;
+		border: 0;
+		background: transparent;
+	}
+	.error {
+		background: #2c1530;
+		border-color: #7a2e4a;
+		--icon: #ff8a8a;
+	}
+	.warning {
+		background: #2a2218;
+		border-color: #6b5326;
+		--icon: #f5c06b;
+	}
+	.info {
+		background: #17203a;
+		border-color: #2d4470;
+		--icon: #8cc0ff;
+	}
+	.head {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
+		color: var(--icon);
+	}
+	.head strong {
+		color: var(--text);
+	}
+	p {
+		margin: 0;
+		color: var(--text-soft);
+		font-size: 0.95rem;
+	}
+	.compact p {
+		color: #e6c9d4;
+	}
+	.when {
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.buttons:empty {
+		display: none;
+	}
+</style>

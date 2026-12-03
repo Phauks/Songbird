@@ -1,0 +1,372 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "common_save": "Save",
+  "common_cancel": "Cancel",
+  "mic_title_phone": "{label} (phone)",
+  "mic_title_input": "{label} (input {number})",
+  "mic_delay_unchecked": "Delay not checked yet",
+  "mic_delay": "Delay {ms} ms",
+  "mic_status_not_scored": "Not scored",
+  "mic_status_needs_delay": "Needs delay check",
+  "mic_status_ready": "Ready",
+  "mic_status_quiet": "Quiet",
+  "mic_status_hearing": "Hearing them",
+  "mic_own_phone": "Own phone",
+  "mic_none": "No mic",
+  "getready_title": "Get ready",
+  "getready_countdown": "Get ready · starts in {seconds}",
+  "getready_wrong_singer": "Wrong singer? Change it on the host screen or from your phone.",
+  "score_pitch": "Pitch",
+  "score_timing": "Timing",
+  "score_streak": "Streak",
+  "score_streak_notes": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} note",
+        "countPlural=*": "{count} notes"
+      }
+    }
+  ],
+  "score_steady": "Steady notes",
+  "score_bonus": "Vibrato and gold notes",
+  "score_pitch_note": "{inTune} of {total} notes in tune",
+  "score_steady_note": "Long notes held without wobble",
+  "score_bonus_note": "{seconds} s of vibrato · {held} of {total} gold notes held",
+  "livescore_label": "Live score for {name}",
+  "livescore_so_far": "Score so far",
+  "scorecard_title": "Song score",
+  "scorecard_heading": "{singer} · {title}",
+  "scorecard_total": "Total",
+  "scorecard_best_tonight": "Best tonight",
+  "scorecard_personal_best": "{singer}'s best on this song: {score}",
+  "scorecard_other_singer": "{singer}: {score}",
+  "scorecard_parts": "Parts of the score",
+  "scorecard_lines_label": "Pitch through the song",
+  "scorecard_lines_title": "Through the song",
+  "scorecard_lines_note": "Share of each line sung in tune",
+  "scorecard_start": "Start",
+  "scorecard_end": "End",
+  "whosings_title_live": "Who's singing",
+  "whosings_title_queued": "Who sings {title}",
+  "whosings_note_live": "Change it any time, even mid-song. Scores go to whoever is on the mic.",
+  "whosings_note_queued": "Mics are handed out when the song starts.",
+  "whosings_role_1": "Lead singer",
+  "whosings_role_2": "Second singer",
+  "whosings_role_3": "Third singer",
+  "whosings_role_4": "Fourth singer",
+  "whosings_role_other": "Singer",
+  "whosings_name_placeholder": "Their name",
+  "whosings_someone_new": "Someone new…",
+  "whosings_take_off": "Take off this song",
+  "whosings_mic": "Mic",
+  "whosings_no_mic": "No mic, not scored",
+  "whosings_add": "Add a singer",
+  "whosings_swap": "Swap mics",
+  "common_try_again": "Try again",
+  "common_open": "Open",
+  "common_use": "Use",
+  "common_close": "Close",
+  "phone_search_failed": "Could not reach the room. Trying again soon.",
+  "phone_you_are_next": "You're next",
+  "phone_place_in_line": [
+    {
+      "declarations": [
+        "input place",
+        "local placeOrdinal = place: plural type=ordinal"
+      ],
+      "selectors": [
+        "placeOrdinal"
+      ],
+      "match": {
+        "placeOrdinal=one": "{place}st in line",
+        "placeOrdinal=two": "{place}nd in line",
+        "placeOrdinal=few": "{place}rd in line",
+        "placeOrdinal=*": "{place}th in line"
+      }
+    }
+  ],
+  "phone_wait_line": "{place} · {wait}",
+  "wait_minutes": [
+    {
+      "declarations": [
+        "input minutes",
+        "local minutesPlural = minutes: plural"
+      ],
+      "selectors": [
+        "minutesPlural"
+      ],
+      "match": {
+        "minutesPlural=*": "about {minutes} min"
+      }
+    }
+  ],
+  "phone_added": "Added {title}.",
+  "phone_favorite_added": "Added {title} to favorites.",
+  "phone_favorite_removed": "Removed {title} from your favorites.",
+  "phone_header_room": "Room {code} · singing as",
+  "phone_change_name": "Change your name, now {name}",
+  "phone_join_eyebrow": "Join the room",
+  "phone_join_question": "What should the screen call you?",
+  "phone_name_placeholder": "Your name",
+  "phone_join": "Join",
+  "phone_now_playing": "Now playing",
+  "phone_about_song": "About this song",
+  "phone_your_song": "Your song",
+  "phone_you_are_singing": "You're singing",
+  "phone_get_ready": "Get ready",
+  "phone_count_in": "Singing starts in {beats} beats",
+  "phone_intro": "Intro",
+  "phone_instrumental": "Instrumental",
+  "phone_until_you_sing": "{#strong}{seconds} s{/strong} until you sing",
+  "phone_skip_intro": "Skip intro",
+  "phone_skip_break": "Skip break",
+  "phone_skip_hint": "Jumps to just before your next line.",
+  "phone_reconnecting": "Reconnecting to the room…",
+  "phone_connecting": "Connecting to the room…",
+  "phone_scoring_mic": "Scoring mic",
+  "phone_is_your_mic": "This phone is your mic",
+  "phone_sing_into": "Sing into this phone",
+  "phone_mic_privacy": "Your pitch is scored on the TV. Only numbers are sent, never your voice.",
+  "phone_mic_open_address": "Open {#link}{address}{/link} on this phone to use it as a mic.",
+  "phone_mic_needs_remote": "Phones can be mics once the host turns on \"Let guests join from anywhere\", which gives the secure address phones need.",
+  "phone_your_songs": "Your songs",
+  "phone_remove_song": "Remove {title}",
+  "phone_find_song": "Find a song",
+  "phone_tab_search": "Search",
+  "phone_tab_favorites": "Favorites",
+  "phone_tab_sung": "Sung before",
+  "phone_search_label": "Search songs",
+  "phone_search_placeholder": "Search songs or artists",
+  "phone_browse": "Browse",
+  "phone_results": "Results",
+  "phone_popular": "Popular now",
+  "phone_duets": "Duets",
+  "phone_duets_coming": "Duet picks are coming. To sing one now, queue the song and the host can add your partner.",
+  "phone_favorite_remove_label": "Remove {title} from your favorites",
+  "phone_favorite_add_label": "Add {title} to favorites",
+  "phone_sing_label": "Sing {title}",
+  "phone_sing": "Sing",
+  "phone_searching": "Searching…",
+  "phone_no_match": "No songs match \"{query}\".",
+  "phone_cheer_label": "Cheer for the singer",
+  "phone_cheer_for": "Cheer for {singer}",
+  "phone_cheers_idle": "Cheers show on the TV during a song",
+  "cheer_applause": "Applause",
+  "cheer_fire": "Fire",
+  "cheer_love": "Love",
+  "cheer_tambourine": "Tambourine",
+  "cheer_party": "Party",
+  "library_tonight": "Tonight",
+  "library_you": "you",
+  "library_added_by_you": "Added by you",
+  "library_added_by": "Added by {name}",
+  "library_likes_too": "{name} likes it too",
+  "library_like_too": "{names} like it too",
+  "library_added_and_liked": "{added} · {liked}",
+  "library_you_sang": "You sang it",
+  "library_you_and_others_sang": "You and {names} sang it",
+  "library_they_sang": "{names} sang it",
+  "library_song_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} song",
+        "countPlural=*": "{count} songs"
+      }
+    }
+  ],
+  "library_cheer_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} cheer",
+        "countPlural=*": "{count} cheers"
+      }
+    }
+  ],
+  "library_singer_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} singer",
+        "countPlural=*": "{count} singers"
+      }
+    }
+  ],
+  "library_whose": "Whose songs",
+  "library_everyone": "Everyone",
+  "library_mine": "Mine",
+  "library_loading": "Loading…",
+  "library_ready_suffix": " · Ready",
+  "library_remove_favorite": "Remove {title} from your favorites",
+  "library_add_favorite": "Add {title} to your favorites",
+  "library_mine_empty_favorites": "Tap the heart on any song to keep it here.",
+  "library_no_favorites": "No favorites yet. Tap the heart on any song to add it.",
+  "library_who_and_time": "{who} · {time}",
+  "library_sing_again_label": "Sing {title} again",
+  "library_sing_again": "Sing again",
+  "library_mine_empty_sung": "Songs you sing show up here.",
+  "library_no_sung": "Songs show up here once someone has sung them.",
+  "recap_line": "{who} · {detail}",
+  "recap_best_score": "Best score",
+  "recap_most_cheers": "Most cheers",
+  "recap_most_songs": "Most songs",
+  "recap_wrap": "That's a wrap · {date}",
+  "recap_your_night": "Your night: {songs}",
+  "recap_your_night_cheers": "Your night: {songs}, {cheers}",
+  "recap_tonight_totals": "Tonight: {songs}, {singers}",
+  "recap_best": "Best: {title}",
+  "recap_best_with": "Best: {title} with {names}",
+  "recap_best_score_suffix": "{text} · {score}",
+  "recap_every_song_phone": "Every song tonight · tap a heart to keep one",
+  "recap_done": "Done",
+  "recap_title_stage": "Tonight at Songbird",
+  "recap_song_by": "{title}, {artist}",
+  "recap_title_detail": "{title} · {detail}",
+  "recap_songs_with_duets": "{songs}, {duets} with others",
+  "recap_every_song_stage": "Every song tonight",
+  "recap_more_on_phones": "and {count} more on your phones",
+  "about_back": "Back to songs",
+  "about_title": "About this song",
+  "about_now_playing": "Now playing",
+  "about_singing": "{artist} · {singers} singing",
+  "about_opens_new_tab": "(opens a new tab)",
+  "about_looking_up": "Looking up facts…",
+  "about_no_facts": "No facts for this song yet.",
+  "about_license": "{source} text is {license}.",
+  "about_cc0": "MusicBrainz and Wikidata data are CC0.",
+  "recap_stat_songs": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "song",
+        "countPlural=*": "songs"
+      }
+    }
+  ],
+  "recap_stat_singers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "singer",
+        "countPlural=*": "singers"
+      }
+    }
+  ],
+  "recap_stat_cheers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "cheer",
+        "countPlural=*": "cheers"
+      }
+    }
+  ],
+  "libpanel_title": "Favorites and past nights",
+  "libpanel_show": "Show",
+  "libpanel_tab_favorites": "Favorites",
+  "libpanel_tab_nights": "Past nights",
+  "libpanel_prepare_title": "Get favorites ready ahead of time",
+  "libpanel_prepare_note": "Songbird prepares them while it is open and nobody is singing, so they start right away at the party. About 7 minutes a song on a 4-core laptop.",
+  "libpanel_ready_count": "{ready} of {total} ready",
+  "libpanel_added_by": "{artist} · added by {name}",
+  "libpanel_added_liked": "{artist} · added by {name}, liked by {names}",
+  "libpanel_ready": "Ready",
+  "libpanel_failed": "Could not prepare",
+  "libpanel_preparing": "Preparing",
+  "libpanel_waiting": "Waiting",
+  "libpanel_not_ready": "Not ready",
+  "libpanel_queue_label": "Queue {title}",
+  "libpanel_queue": "Queue",
+  "libpanel_remove_label": "Remove {title} from favorites for everyone",
+  "libpanel_no_favorites": "No favorites yet. Guests tap the heart on a song to add it.",
+  "libpanel_recap_showing": "The night's recap is on the TV and phones.",
+  "libpanel_hide_recap": "Hide recap",
+  "libpanel_recap_hint": "Show the recap on the TV and phones now, or it shows by itself after a quiet hour.",
+  "libpanel_end_night": "End the night",
+  "libpanel_night_summary": "{songs} · {names}",
+  "libpanel_queue_night": "Queue this night again",
+  "libpanel_hide_songs": "Hide songs",
+  "libpanel_show_songs": "Show songs",
+  "libpanel_sung_line": "{title} · {artist} · {names}",
+  "libpanel_no_nights": "Nights show up here once songs have been sung.",
+  "phonemic_blocked": "Songbird needs your mic to score you. Allow it in the browser and try again.",
+  "phonemic_failed": "This phone’s mic could not be opened.",
+  "phonemic_too_loud": "Too loud",
+  "phonemic_good": "Good",
+  "phonemic_quiet": "Quiet",
+  "phonemic_dialog": "Your scoring mic",
+  "phonemic_off": "Mic is off",
+  "phonemic_back": "Back",
+  "phonemic_opening": "Opening this phone’s mic…",
+  "phonemic_check_title": "Quick delay check",
+  "phonemic_check_intro": "The TV will play four beeps. Stay where you will sing and keep quiet for 5 seconds. This lines up your phone with the music so on-time notes count as on time.",
+  "phonemic_taps_intro": "The TV will play four beeps. Tap the big button each time you hear one.",
+  "phonemic_beeps_heard": "Beeps heard",
+  "phonemic_heard_count": "Heard {heard} of 4 beeps",
+  "phonemic_last_result": "Last result",
+  "phonemic_delay_result": "Your phone hears the TV {#strong}{ms} ms{/strong} late. Songbird will allow for that.",
+  "phonemic_listening": "Listening…",
+  "phonemic_play_beeps": "Play the beeps",
+  "phonemic_start_singing": "Start singing",
+  "phonemic_tap_instead": "Too loud here? Tap along instead",
+  "phonemic_tap_each": "Tap on each beep",
+  "phonemic_stop": "Stop mic",
+  "phonemic_you_are_singing": "You're singing",
+  "phonemic_ready": "Mic ready",
+  "phonemic_waiting_song": "Waiting for the next song",
+  "phonemic_whose_mic": "This phone is {name}'s scoring mic",
+  "phonemic_your_pitch": "Your pitch",
+  "phonemic_now": "Now",
+  "phonemic_notes_when_song": "Notes show when a song starts",
+  "phonemic_sing_along": "Sing along",
+  "phonemic_notes_when_prepared": "Notes show once the song is prepared",
+  "phonemic_score": "Score {score}",
+  "phonemic_level_label": "Mic level",
+  "phonemic_level": "Level",
+  "phonemic_hold_tip": "Hold the phone about a hand's width from your mouth. Only your pitch is sent to the room, never your voice. Keep this screen open.",
+  "phonemic_check_again": "Check delay again"
+}

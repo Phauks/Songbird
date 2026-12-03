@@ -1,14 +1,53 @@
 <script lang="ts">
 	// Host view, built from the approved Admin mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
-	import { ChevronUp, GripVertical, X } from '#lib/ui/icons.ts';
+	import { ChevronUp, FastForward, GripVertical, Scissors, SkipForward, Square, X } from '#lib/ui/icons.ts';
+	import { LENGTH_CAPS, skipOffer, type SongLength, type TrimChoice, type TrimSettings } from '#lib/core/trim.ts';
+	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import SoundPanel from '#lib/ui/SoundPanel.svelte';
+	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
+	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
+	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
+	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
+	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
+	import QueueProblem from '#lib/ui/QueueProblem.svelte';
+	import HelpView from '#lib/ui/HelpView.svelte';
+	import { CircleHelp } from '#lib/ui/icons.ts';
+	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
+	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
+	import PrepStatus from '#lib/ui/PrepStatus.svelte';
+	import type { Strictness } from '#lib/core/scoring.ts';
+	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
+
+	/** Every notes lane style from the approved mockups stays a choice (Trevor, 2026-12-03). */
+	const LANE_STYLE_NAMES: [DisplaySettings['laneStyle'], string][] = [
+		['bars', 'Scrolling bars'],
+		['phrase', 'One line at a time'],
+		['words', 'Words on the melody'],
+		['ribbon', "The singer's real line"],
+		['meter', 'Lyrics first, small meter']
+	];
+	const STRICTNESS_CHOICES: [Strictness, string, string][] = [
+		['party', 'Party', 'within a semitone'],
+		['normal', 'Normal', 'within half a semitone'],
+		['strict', 'Strict', 'within a quarter']
+	];
+	/** The parts of the score beside pitch, each of which the host can leave out. */
+	const SCORE_PARTS: ['timing' | 'steadiness' | 'bonus', string, string][] = [
+		['timing', 'Timing', 'Coming in on time'],
+		['steadiness', 'Steadiness', 'Holding long notes steady'],
+		['bonus', 'Bonus points', 'Vibrato and long notes held']
+	];
 
 	let room = $state<RoomConnection | null>(null);
 	let key = $state('');
@@ -18,6 +57,13 @@
 	let showJoin = $state(false);
 	let remoteBusy = $state(false);
 	let remoteError = $state<string | null>(null);
+	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
+	let helpTopic = $state<HelpTopicId | null>(null);
+	const problems = $derived(room?.problems ?? []);
+	function songTitle(songId: string): string | null {
+		const entries = [live?.nowPlaying, ...(live?.queue ?? [])];
+		return entries.find((entry) => entry?.song.id === songId)?.song.title ?? null;
+	}
 
 	onMount(() => {
 		inApp = '__TAURI_INTERNALS__' in window;
@@ -46,11 +92,42 @@
 		{ key: 'key', label: 'Key', min: -6, max: 6 }
 	];
 
+	/** The song on stage's map, for the Skip button (trim.ts). */
+	const songMap = new SongMapFetch();
+	$effect(() => songMap.follow(live?.nowPlaying?.song.id));
+	const offer = $derived(live && songMap.map && !paused ? skipOffer(songMap.map, live.trim, room?.songTime ?? 0) : null);
+	let endChoices = $state(false);
+
+	function setTrim(trim: Partial<TrimSettings>) {
+		room?.send({ type: 'trim', trim });
+	}
+
+	/** Length choices for a song, in the words the approved mockup uses. */
+	const LENGTHS: [string, SongLength][] = [
+		['Full', 'full'],
+		['Shorter', 'shorter'],
+		...LENGTH_CAPS.map((cap): [string, SongLength] => [`Up to ${formatDuration(cap)}`, cap])
+	];
+	const lengthKey = (length: SongLength) => String(length);
+	const lengthFrom = (key: string): SongLength => (key === 'full' || key === 'shorter' ? key : Number(key));
+	const CHOICES: [TrimChoice, string][] = [
+		['off', 'Off'],
+		['button', 'Show button'],
+		['auto', 'Automatic']
+	];
+
 	/** The entry whose singers are being changed, if any. */
 	let editing = $state<string | null>(null);
 
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
+	}
+
+	/** The latest pitch heard on a mic during the current song; undefined when it is not being scored. */
+	function pitchOf(micId: string): number | null | undefined {
+		const scores = room?.live;
+		if (!scores || scores.entryId !== live?.nowPlaying?.id) return undefined;
+		return scores.mics[micId]?.midi;
 	}
 
 	/** Everyone on a mic or singing now, for "Who sings into what". */
@@ -61,7 +138,7 @@
 		for (const mic of live.mics) if (mic.singer && !names.some((name) => sameSinger(name, mic.singer!))) names.push(mic.singer);
 		return names.map((name, index) => {
 			const mic = live.mics.find((item) => item.singer !== null && sameSinger(item.singer, name));
-			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic) };
+			return { name, mic, color: SLOT_COLORS[index % SLOT_COLORS.length], status: micStatus(mic, mic ? pitchOf(mic.id) : undefined) };
 		});
 	});
 
@@ -96,6 +173,10 @@
 		room?.send({ type: 'display', display });
 	}
 
+	function setScoring(scoring: Partial<ScoringSettings>) {
+		room?.send({ type: 'scoring', scoring });
+	}
+
 	async function setRemote(on: boolean) {
 		remoteBusy = true;
 		remoteError = null;
@@ -127,11 +208,12 @@
 		<div class="wrap">
 			<header>
 				<div class="title">
-					<span class="brand">Songbird</span>
+					<span class="brand"><Logo size={26} /></span>
 					{#if live}<span class="pill strong">ROOM {live.code}</span>{/if}
 					<span class="pill">{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
 				</div>
 				<div class="actions">
+					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />Help</button>
 					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">Open stage</a>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
 						{showJoin ? 'Hide join code' : 'Show join code'}
@@ -149,6 +231,8 @@
 				</section>
 			{/if}
 
+			<ProblemsBanner {problems} {songTitle} />
+
 			<div class="columns">
 				<div class="main">
 					<section class="card now">
@@ -157,18 +241,34 @@
 							<SongArt song={entry.song} size={84} radius={14} />
 							<div class="np">
 								<span class="eyebrow">
-									{paused ? 'Paused' : 'Now singing'} · {formatDuration(room?.elapsed ?? 0)} of {formatDuration(entry.song.duration)}
+									{paused ? 'Paused' : 'Now singing'} · {formatDuration(room?.elapsed ?? 0)} of {formatDuration(room?.playLength ?? entry.song.duration)}
 								</span>
 								<strong>{entry.song.title}</strong>
 								<span class="sub">{entry.song.artist} · {singerNames(entry)}</span>
+								<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 							</div>
 							<div class="controls">
 								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? 'Resume' : 'Pause'}</button>
 								<button class="btn" onclick={() => room?.send({ type: 'restart' })}>Restart</button>
+								<button class="btn skip" disabled={!offer} onclick={() => room?.send({ type: 'skip' })}>
+									{#if offer?.kind === 'break'}<FastForward size={18} aria-hidden="true" />{:else}<SkipForward size={18} aria-hidden="true" />{/if}
+									{offer ? `Skip ${offer.kind} (${Math.round(offer.seconds)} s)` : 'Skip intro'}
+								</button>
+								<button class="btn" aria-expanded={endChoices} onclick={() => (endChoices = !endChoices)}>
+									<Square size={16} aria-hidden="true" />End early
+								</button>
 								<button class="btn primary" onclick={() => room?.send({ type: 'next' })}>
 									{live.queue.length ? 'Next singer' : 'End song'}
 								</button>
 							</div>
+							{#if endChoices}
+								<div class="endrow">
+									<span>End early:</span>
+									<button class="btn" onclick={() => { room?.send({ type: 'endEarly', mode: 'after-line' }); endChoices = false; }}>End after this line</button>
+									<button class="btn" onclick={() => { room?.send({ type: 'endEarly', mode: 'now' }); endChoices = false; }}>Fade out now</button>
+									<span class="note">Only notes sung so far are scored.</span>
+								</div>
+							{/if}
 						{:else}
 							<div class="np">
 								<span class="eyebrow">Nobody singing</span>
@@ -191,30 +291,12 @@
 								onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
 								onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
 								onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
+								{pitchOf}
 							/>
 						</section>
 					{/if}
 
-					<section class="card laptop" aria-labelledby="laptop-title">
-						<h2 id="laptop-title">Mics on this laptop</h2>
-						{#if live}
-							<div class="micgrid">
-								{#each live.mics.filter((mic) => mic.kind === 'wired') as mic (mic.id)}
-									<div class="miccard">
-										<div class="micname"><strong>{mic.label}</strong><span>Audio input {(mic.channel ?? 0) + 1}</span></div>
-										<div class="meter" role="img" aria-label="Level meter, shown once mic input is set up">
-											{#each { length: 20 } as _, bar (bar)}<span></span>{/each}
-										</div>
-										<div class="micfoot">
-											<span>{delayText(mic)}</span>
-											<button class="btn ghost" disabled title="Comes with the mic input work">Check delay</button>
-										</div>
-									</div>
-								{/each}
-							</div>
-						{/if}
-						<p class="note">Phones can join as mics too, from the guest page. Each mic only listens for pitch; nothing is recorded or sent anywhere.</p>
-					</section>
+					{#if room && live}<LaptopMics {room} mics={live.mics} />{/if}
 
 					<section class="card queue" aria-labelledby="queue-title">
 						<div class="qhead">
@@ -231,6 +313,7 @@
 										<div class="qtext">
 											<strong>{entry.song.title}</strong>
 											<span>{entry.song.artist} · {singerNames(entry)}{entry.round > 0 ? `, song ${entry.round + 1}` : ''}</span>
+											<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 										</div>
 										<button
 											class="btn ghost"
@@ -238,6 +321,15 @@
 											aria-expanded={editing === entry.id}
 											onclick={() => (editing = editing === entry.id ? null : entry.id)}
 										>Singers</button>
+										<label class="length">
+											<span class="visually-hidden">Length of {entry.song.title}</span>
+											<select
+												value={lengthKey(entry.length ?? live.trim.length)}
+												onchange={(event) => room?.send({ type: 'setLength', entryId: entry.id, length: lengthFrom(event.currentTarget.value) })}
+											>
+												{#each LENGTHS as [label, value] (label)}<option value={lengthKey(value)}>{label}</option>{/each}
+											</select>
+										</label>
 										<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
 										<button
 											class="btn ghost icon"
@@ -254,6 +346,7 @@
 										>
 											<X size={18} aria-hidden="true" />
 										</button>
+										<QueueProblem songId={entry.song.id} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 										{#if editing === entry.id}
 											<div class="editor">
 												<WhoSings {entry} known={knownSingers} onsingers={(singer, partners) => saveSingers(entry, singer, partners)} />
@@ -266,9 +359,18 @@
 							</ol>
 						{/if}
 					</section>
+
+					<LibraryPanel
+						library={room?.library ?? null}
+						prep={room?.prep ?? {}}
+						now={room?.now ?? Date.now()}
+						send={(message) => room?.send(message)}
+						onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
+					/>
 				</div>
 
 				<div class="side">
+					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 					<section class="card mix" aria-labelledby="mix-title">
 						<h2 id="mix-title">Mix</h2>
 						<p class="note">Levels are saved now and take effect once song audio is playing.</p>
@@ -289,6 +391,8 @@
 						{/if}
 					</section>
 
+					{#if live}<SoundPanel {room} {live} />{/if}
+
 					<section class="card mics" aria-labelledby="mics-title">
 						<h2 id="mics-title">Who sings into what</h2>
 						<p class="note">Pitch is worked out on the phone or this laptop; no sound is sent anywhere.</p>
@@ -306,32 +410,132 @@
 						</ul>
 					</section>
 
+					<section class="card trim" aria-labelledby="trim-title">
+						<h2 id="trim-title"><Scissors size={20} aria-hidden="true" />Intros, breaks and length</h2>
+						{#if live}
+							{@const trim = live.trim}
+							<div class="setting">
+								<span>Long intros (over {trim.longGap} s)</span>
+								<div class="group" role="group" aria-label="Long intros">
+									{#each CHOICES as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.intro === value} aria-pressed={trim.intro === value} onclick={() => setTrim({ intro: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<div class="setting">
+								<span>Long breaks (over {trim.longGap} s)</span>
+								<div class="group" role="group" aria-label="Long breaks">
+									{#each CHOICES as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.breaks === value} aria-pressed={trim.breaks === value} onclick={() => setTrim({ breaks: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<label class="field">
+								<span>Song length for new songs</span>
+								<select value={lengthKey(trim.length)} onchange={(event) => setTrim({ length: lengthFrom(event.currentTarget.value) })}>
+									{#each LENGTHS as [label, value] (label)}<option value={lengthKey(value)}>{label}</option>{/each}
+								</select>
+							</label>
+							<div class="setting">
+								<span>Count-in before lines</span>
+								<div class="group" role="group" aria-label="Count-in">
+									{#each [['off', 'Off'], ['dots', 'Dots'], ['numbers', '3-2-1']] as const as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.countIn === value} aria-pressed={trim.countIn === value} onclick={() => setTrim({ countIn: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<div class="setting">
+								<span>Crossfade at each cut</span>
+								<div class="group" role="group" aria-label="Crossfade at each cut">
+									{#each [['beat', 'One beat'], [1, '1 s'], ['off', 'Off']] as const as [value, label] (label)}
+										<button class="btn ghost" class:selected={trim.crossfade === value} aria-pressed={trim.crossfade === value} onclick={() => setTrim({ crossfade: value })}>{label}</button>
+									{/each}
+								</div>
+							</div>
+							<label class="field">
+								<span>Music kept before singing</span>
+								<select value={String(trim.leadInBars)} onchange={(event) => setTrim({ leadInBars: Number(event.currentTarget.value) })}>
+									{#each [0, 1, 2, 4, 8] as bars (bars)}<option value={String(bars)}>{bars === 1 ? '1 bar' : `${bars} bars`}</option>{/each}
+								</select>
+							</label>
+							<label class="field">
+								<span>Fade-out length</span>
+								<select value={String(trim.fadeOut)} onchange={(event) => setTrim({ fadeOut: Number(event.currentTarget.value) })}>
+									{#each [0, 1, 2, 4] as seconds (seconds)}<option value={String(seconds)}>{seconds === 0 ? 'Stop at once' : `${seconds} s`}</option>{/each}
+								</select>
+							</label>
+							<label class="check"><input type="checkbox" checked={trim.outroFade} onchange={(event) => setTrim({ outroFade: event.currentTarget.checked })} />Fade out long endings after the last line</label>
+							<label class="check"><input type="checkbox" checked={trim.snapToBars} onchange={(event) => setTrim({ snapToBars: event.currentTarget.checked })} />Land cuts on bar lines</label>
+							<label class="check"><input type="checkbox" checked={trim.phoneSkips} onchange={(event) => setTrim({ phoneSkips: event.currentTarget.checked })} />Singers can skip intros and breaks from their phone</label>
+							<p class="note">Changes apply from the next song. Cuts keep music before singing so the count-in has a beat under it.</p>
+						{/if}
+					</section>
+
 					<section class="card display" aria-labelledby="display-title">
 						<h2 id="display-title">TV display</h2>
 						{#if live}
-							<label class="field">
-								<span>Font</span>
-								<select value={live.display.font} onchange={(event) => setDisplay({ font: event.currentTarget.value as DisplaySettings['font'] })}>
-									<option>Space Grotesk</option>
-									<option>Atkinson Hyperlegible</option>
-									<option>Lexend</option>
-								</select>
-							</label>
-							<div class="group" role="group" aria-label="Text size">
-								{#each [['medium', 'Medium'], ['large', 'Large'], ['huge', 'Huge']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.size === value} aria-pressed={live.display.size === value} onclick={() => setDisplay({ size: value })}>{label}</button>
-								{/each}
-							</div>
-							<div class="group" role="group" aria-label="Highlight style">
-								{#each [['wipe', 'Colour wipe'], ['word', 'Word by word'], ['ball', 'Bouncing ball']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.highlight === value} aria-pressed={live.display.highlight === value} onclick={() => setDisplay({ highlight: value })}>{label}</button>
-								{/each}
-							</div>
-							<label class="check"><input type="checkbox" checked={live.display.notesLane} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
-							<label class="check"><input type="checkbox" checked={live.display.video} onchange={(event) => setDisplay({ video: event.currentTarget.checked })} /> Play the music video behind the lyrics</label>
-							<span class="note">Songs with no video use the album look.</span>
+							<label class="check"><input type="checkbox" checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
+							{#if !live.scoring.tune}
+								<span class="note">Needs "Find each song's tune" in Pitch and scoring.</span>
+							{:else if live.display.notesLane}
+								<label class="field">
+									<span>Notes lane style</span>
+									<select value={live.display.laneStyle} onchange={(event) => setDisplay({ laneStyle: event.currentTarget.value as DisplaySettings['laneStyle'] })}>
+										{#each LANE_STYLE_NAMES as [value, label] (value)}<option {value}>{label}</option>{/each}
+									</select>
+								</label>
+							{/if}
+							<span class="note">Lyrics, colours and the background are in Stage look and Lyrics and reading.</span>
 						{/if}
 					</section>
+
+					{#if live}<StageLookPanel {room} {live} hostKey={key} />{/if}
+					{#if live}<GuestPhotosPanel {room} {live} hostKey={key} />{/if}
+					{#if live}<ReadingPanel {room} {live} />{/if}
+
+					<section class="card scoring" aria-labelledby="scoring-title">
+						<h2 id="scoring-title">Pitch and scoring</h2>
+						{#if live}
+							<label class="check">
+								<input type="checkbox" checked={live.scoring.tune} onchange={(event) => setScoring({ tune: event.currentTarget.checked })} />
+								<span>Find each song's tune <span class="note">Reads the notes from the singer's voice in the song. The notes lane and scoring need it.</span></span>
+							</label>
+							<label class="check">
+								<input type="checkbox" checked={live.scoring.enabled} disabled={!live.scoring.tune} onchange={(event) => setScoring({ enabled: event.currentTarget.checked })} />
+								<span>Score songs <span class="note">Listen to the mics and show a score on the TV after each song</span></span>
+							</label>
+							{#if scoringOn(live.scoring)}
+								<label class="check">
+									<input type="checkbox" checked={live.scoring.phoneMics} onchange={(event) => setScoring({ phoneMics: event.currentTarget.checked })} />
+									<span>Let phones be mics <span class="note">Guests can sing into their phone. Pitch is found on the phone.</span></span>
+								</label>
+								<div class="group" role="group" aria-label="How strict">
+									{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
+										<button
+											class="btn ghost stacked"
+											class:selected={live.scoring.strictness === value}
+											aria-pressed={live.scoring.strictness === value}
+											onclick={() => setScoring({ strictness: value })}>{label}<span class="note">{hint}</span></button
+										>
+									{/each}
+								</div>
+								<label class="check">
+									<input type="checkbox" checked={live.scoring.octaveFree} onchange={(event) => setScoring({ octaveFree: event.currentTarget.checked })} />
+									<span>Count singing an octave off <span class="note">So anyone can sing any song</span></span>
+								</label>
+								<span class="note">Parts of the score beside pitch:</span>
+								{#each SCORE_PARTS as [part, label, hint] (part)}
+									<label class="check">
+										<input type="checkbox" checked={live.scoring[part]} onchange={(event) => setScoring({ [part]: event.currentTarget.checked })} />
+										<span>{label} <span class="note">{hint}</span></span>
+									</label>
+								{/each}
+							{/if}
+							<span class="note">Pitch is worked out on each phone or this computer. No sound is sent anywhere. Changes apply from the next song.</span>
+						{/if}
+					</section>
+
+					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 
 					<section class="card guests" aria-labelledby="guests-title">
 						<h2 id="guests-title">Guests joining</h2>
@@ -350,6 +554,18 @@
 			</div>
 		</div>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
+		{#if helpTopic}
+			<HelpView
+				hostKey={key}
+				bind:topic={helpTopic}
+				failedSongs={problems.filter((item) => item.songId && describeProblem(item.code).retry !== 'none').length}
+				onclose={() => (helpTopic = null)}
+				ontestmics={() => {
+					helpTopic = null;
+					setTimeout(() => document.querySelector('[aria-labelledby="laptop-title"]')?.scrollIntoView({ behavior: 'smooth' }), 50);
+				}}
+			/>
+		{/if}
 	</div>
 {/if}
 
@@ -388,9 +604,7 @@
 		gap: 0.5rem;
 	}
 	.brand {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 1.5rem;
+		display: flex;
 	}
 	.pill {
 		padding: 0.3rem 0.75rem;
@@ -533,50 +747,6 @@
 	.remove {
 		color: var(--danger);
 	}
-	.laptop {
-		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
-	}
-	.micgrid {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-	}
-	.miccard {
-		flex: 1 1 18rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding: 0.85rem;
-		border-radius: 1rem;
-		background: var(--surface-3);
-	}
-	.micname,
-	.micfoot {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.micname span,
-	.micfoot span {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.meter {
-		display: flex;
-		align-items: flex-end;
-		gap: 3px;
-		height: 20px;
-	}
-	.meter span {
-		flex: 1;
-		height: 20%;
-		border-radius: 2px;
-		background: var(--border-strong);
-	}
 	.microws {
 		list-style: none;
 		margin: 0;
@@ -672,6 +842,49 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
+	.btn.skip,
+	.controls .btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.endrow {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+	}
+	.trim h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.setting {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		margin-bottom: 0.9rem;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: var(--tap, 44px);
+	}
+	.length select {
+		min-height: var(--tap, 44px);
+	}
+	.btn.stacked {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		text-align: left;
+	}
 	.check {
 		display: flex;
 		align-items: center;
@@ -681,6 +894,7 @@
 	.check input {
 		width: 1.25rem;
 		height: 1.25rem;
+		flex: none;
 		accent-color: var(--accent);
 	}
 	.error {

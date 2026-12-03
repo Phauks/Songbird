@@ -35,6 +35,11 @@ export interface ScoringOptions {
 	/** Seconds between the singer's frames. */
 	hop: number;
 	/**
+	 * Which parts beside pitch count. A part left out drops from the total and the others share
+	 * its weight; pitch always counts (Trevor, 2026-12-03: every step can be turned on and off).
+	 */
+	parts: ScoreParts;
+	/**
 	 * In a duet or group, the stretches of song time this singer sings (parts.ts singingRanges).
 	 * Only notes that start inside one (or up to 0.15 s before, our allowance for word timing) count,
 	 * so nobody loses points for someone else's lines.
@@ -42,7 +47,16 @@ export interface ScoringOptions {
 	ranges?: readonly (readonly [number, number])[];
 }
 
-export const DEFAULT_SCORING: ScoringOptions = { strictness: 'normal', octaveFree: true, keyShift: 0, hop: 0.01 };
+export interface ScoreParts {
+	timing: boolean;
+	steadiness: boolean;
+	/** Vibrato and long notes held. */
+	bonus: boolean;
+}
+
+export const ALL_PARTS: ScoreParts = { timing: true, steadiness: true, bonus: true };
+
+export const DEFAULT_SCORING: ScoringOptions = { strictness: 'normal', octaveFree: true, keyShift: 0, hop: 0.01, parts: ALL_PARTS };
 
 /** Score weights and limits. Our own first guesses (see the header); tune with real singing. */
 export const SCORING_RULES = {
@@ -316,12 +330,15 @@ export class ScoreSession {
 		const vibrato = notes.reduce((a, n) => a + n.vibratoSeconds, 0);
 		const longIdx = kept.flatMap((noteIndex, k) => (this.notes[noteIndex].long ? [k] : []));
 		const longHeld = longIdx.filter((i) => notes[i].hits >= rules.longHeldShare * notes[i].frames).length;
-		const bonus =
-			Math.min(rules.vibratoBonusMax, vibrato * rules.vibratoBonusPerSecond) +
-			Math.min(rules.longNoteBonusMax, longHeld * rules.longNoteBonus);
+		const parts = this.options.parts;
+		const bonus = parts.bonus
+			? Math.min(rules.vibratoBonusMax, vibrato * rules.vibratoBonusPerSecond) +
+				Math.min(rules.longNoteBonusMax, longHeld * rules.longNoteBonus)
+			: 0;
 
-		const w = rules.weights;
-		const raw = w.pitch * pitch + w.timing * timing + w.steadiness * steadiness;
+		// Parts left out give their weight to the rest, so a perfect singer still reaches 100.
+		const w = { pitch: rules.weights.pitch, timing: parts.timing ? rules.weights.timing : 0, steadiness: parts.steadiness ? rules.weights.steadiness : 0 };
+		const raw = (w.pitch * pitch + w.timing * timing + w.steadiness * steadiness) / (w.pitch + w.timing + w.steadiness);
 		const total = notes.length ? Math.min(100, Math.max(0, 100 * raw ** rules.curve + bonus)) : 0;
 		return {
 			total: Math.round(total * 1000) / 1000,

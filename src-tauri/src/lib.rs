@@ -1,11 +1,21 @@
 //! Songbird's desktop app. It starts the room server (`box/server.ts`, compiled with Bun into
 //! the `songbird-room` sidecar), waits for it to print its address and host key, then opens the
 //! host window and the stage window on it. Phones join the same server over Wi-Fi.
+//!
+//! Crash recovery (Trevor, 2026-12-03): Tauri starts sidecars but does not watch them, so this
+//! file does. If the room server stops on its own, it is started again with growing waits
+//! (1 s, 2 s, 4 s, up to 30 s), and the windows are pointed at it once it is ready. The room
+//! itself is saved by the server after every change (box/room-file.ts), so nothing is lost.
+//! The host key is made here once per app run, so a restarted server keeps the same key.
 
 use serde::Deserialize;
 use std::sync::Mutex;
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_shell::{process::CommandChild, process::CommandEvent, ShellExt};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_shell::{ShellExt, process::CommandChild, process::CommandEvent};
+
+mod monitor;
 
 /// What the room server prints once it is listening: `SONGBIRD_READY {"port":…,"key":…,"code":…}`.
 #[derive(Deserialize)]
@@ -14,8 +24,12 @@ struct Ready {
     key: String,
 }
 
-/// The running room server, so it can be stopped when the app quits.
-struct RoomServer(Mutex<Option<CommandChild>>);
+/// The running room server and whether the app is on its way out.
+struct RoomServer {
+    child: Mutex<Option<CommandChild>>,
+    quitting: AtomicBool,
+    key: String,
+}
 
 /// Reads one line of the room server's output; returns the address details once it is ready.
 fn parse_ready(line: &str) -> Option<Ready> {
@@ -23,16 +37,38 @@ fn parse_ready(line: &str) -> Option<Ready> {
     serde_json::from_str(json).ok()
 }
 
-fn open_windows(app: &tauri::AppHandle, ready: &Ready) -> tauri::Result<()> {
-    let base = format!("http://localhost:{}", ready.port);
-    let url = |path: &str| -> WebviewUrl {
-        WebviewUrl::External(format!("{base}{path}#key={}", ready.key).parse().expect("valid local URL"))
-    };
-    WebviewWindowBuilder::new(app, "admin", url("/admin"))
+/// How long to wait before restart number `restarts` (1 for the first): 1 s, 2 s, 4 s, ... 30 s.
+fn restart_delay(restarts: u32) -> Duration {
+    let seconds = 1u64 << restarts.saturating_sub(1).min(5);
+    Duration::from_secs(seconds.min(30))
+}
+
+/// A server that ran this long before stopping counts as healthy: the waits start over.
+const HEALTHY_RUN: Duration = Duration::from_secs(60);
+
+/// A random host key, as hex. Only this app's windows get it.
+fn new_host_key() -> String {
+    let mut bytes = [0u8; 18];
+    getrandom::fill(&mut bytes).expect("the system random number source works");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn page_url(ready: &Ready, path: &str) -> tauri::Url {
+    format!("http://localhost:{}{path}#key={}", ready.port, ready.key).parse().expect("valid local URL")
+}
+
+/// Opens the windows the first time; after a restart, points the open ones at the new address.
+fn show_windows(app: &AppHandle, ready: &Ready) -> tauri::Result<()> {
+    if let (Some(admin), Some(stage)) = (app.get_webview_window("admin"), app.get_webview_window("stage")) {
+        admin.navigate(page_url(ready, "/admin"))?;
+        stage.navigate(page_url(ready, "/stage"))?;
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "admin", WebviewUrl::External(page_url(ready, "/admin")))
         .title("Songbird")
         .inner_size(1280.0, 860.0)
         .build()?;
-    let stage = WebviewWindowBuilder::new(app, "stage", url("/stage"))
+    let stage = WebviewWindowBuilder::new(app, "stage", WebviewUrl::External(page_url(ready, "/stage")))
         .title("Songbird stage")
         .inner_size(1600.0, 900.0)
         .build()?;
@@ -46,45 +82,81 @@ fn open_windows(app: &tauri::AppHandle, ready: &Ready) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Starts the room server and watches it. `restarts` counts restarts in a row.
+fn start_room(app: &AppHandle, restarts: u32) -> Result<(), Box<dyn std::error::Error>> {
+    let server = app.state::<RoomServer>();
+    let data = app.path().app_data_dir()?;
+    let web = app.path().resource_dir()?.join("web");
+    let (mut events, child) = app
+        .shell()
+        .sidecar("songbird-room")?
+        .env("SONGBIRD_MODE", "desktop")
+        .env("SONGBIRD_DATA", data.to_string_lossy().to_string())
+        .env("SONGBIRD_BUILD", web.to_string_lossy().to_string())
+        .env("SONGBIRD_HOST_KEY", server.key.clone())
+        .env("SONGBIRD_RESTARTS", restarts.to_string())
+        .spawn()?;
+    *server.child.lock().unwrap() = Some(child);
+
+    let handle = app.clone();
+    let started = Instant::now();
+    tauri::async_runtime::spawn(async move {
+        let mut ready_seen = false;
+        while let Some(event) = events.recv().await {
+            match event {
+                CommandEvent::Stdout(bytes) if !ready_seen => {
+                    let text = String::from_utf8_lossy(&bytes).to_string();
+                    if let Some(ready) = text.lines().find_map(parse_ready) {
+                        ready_seen = true;
+                        if let Err(error) = show_windows(&handle, &ready) {
+                            eprintln!("Songbird could not open its windows: {error}");
+                        }
+                    }
+                }
+                CommandEvent::Terminated(status) => {
+                    let server = handle.state::<RoomServer>();
+                    server.child.lock().unwrap().take();
+                    if server.quitting.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    eprintln!("The room server stopped ({status:?}); starting it again.");
+                    let next = if started.elapsed() >= HEALTHY_RUN { 1 } else { restarts + 1 };
+                    tokio_sleep(restart_delay(next)).await;
+                    if server.quitting.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if let Err(error) = start_room(&handle, next) {
+                        eprintln!("Songbird could not restart the room server: {error}");
+                        handle.exit(1);
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+    });
+    Ok(())
+}
+
+async fn tokio_sleep(duration: Duration) {
+    // tauri's async runtime is tokio; a blocking sleep on a worker thread would stall it.
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(duration)).await;
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .manage(RoomServer(Mutex::new(None)))
+        .manage(RoomServer { child: Mutex::new(None), quitting: AtomicBool::new(false), key: new_host_key() })
+        .manage(monitor::MicMonitor::new())
+        .invoke_handler(tauri::generate_handler![
+            monitor::monitor_apply,
+            monitor::monitor_status,
+            monitor::monitor_devices,
+            monitor::monitor_test_delay
+        ])
         .setup(|app| {
-            let data = app.path().app_data_dir()?;
-            let web = app.path().resource_dir()?.join("web");
-            let (mut events, child) = app
-                .shell()
-                .sidecar("songbird-room")?
-                .env("SONGBIRD_MODE", "desktop")
-                .env("SONGBIRD_DATA", data.to_string_lossy().to_string())
-                .env("SONGBIRD_BUILD", web.to_string_lossy().to_string())
-                .spawn()?;
-            *app.state::<RoomServer>().0.lock().unwrap() = Some(child);
-
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let mut opened = false;
-                while let Some(event) = events.recv().await {
-                    match event {
-                        CommandEvent::Stdout(bytes) if !opened => {
-                            let text = String::from_utf8_lossy(&bytes).to_string();
-                            if let Some(ready) = text.lines().find_map(parse_ready) {
-                                opened = true;
-                                if let Err(error) = open_windows(&handle, &ready) {
-                                    eprintln!("Songbird could not open its windows: {error}");
-                                }
-                            }
-                        }
-                        CommandEvent::Terminated(status) => {
-                            eprintln!("The room server stopped: {status:?}");
-                            handle.exit(1);
-                        }
-                        _ => {}
-                    }
-                }
-            });
+            start_room(app.handle(), 0)?;
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -92,7 +164,13 @@ pub fn run() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            if let Some(child) = handle.state::<RoomServer>().0.lock().unwrap().take() {
+            let server = handle.state::<RoomServer>();
+            server.quitting.store(true, Ordering::SeqCst);
+            if let Some(mut child) = server.child.lock().unwrap().take() {
+                // Ask for a clean stop, so the next start knows nothing crashed and the tunnel
+                // closes; then make sure it is gone.
+                let _ = child.write(b"quit\n");
+                std::thread::sleep(Duration::from_millis(500));
                 let _ = child.kill();
             }
         }
@@ -101,7 +179,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_ready;
+    use super::{new_host_key, parse_ready, restart_delay};
+    use std::time::Duration;
 
     #[test]
     fn reads_the_ready_line() {
@@ -114,5 +193,19 @@ mod tests {
     fn ignores_other_lines() {
         assert!(parse_ready("  Stage: http://localhost:8080/stage").is_none());
         assert!(parse_ready("SONGBIRD_READY not json").is_none());
+    }
+
+    #[test]
+    fn restart_waits_grow_and_stop_at_thirty_seconds() {
+        let waits: Vec<u64> = (1..=8).map(|n| restart_delay(n).as_secs()).collect();
+        assert_eq!(waits, vec![1, 2, 4, 8, 16, 30, 30, 30]);
+        assert_eq!(restart_delay(0), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn host_keys_are_long_and_different() {
+        let (a, b) = (new_host_key(), new_host_key());
+        assert_eq!(a.len(), 36);
+        assert_ne!(a, b);
     }
 }

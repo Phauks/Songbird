@@ -24,7 +24,19 @@ songbird-processor models   --models-dir DIR
 songbird-processor install  --models-dir DIR [--model htdemucs]
 songbird-processor separate --input song.m4a --cache DIR --models-dir DIR \
                             [--model htdemucs] [--backend best] [--engine PATH] [--force]
+songbird-processor search   --title T --artist A [--video] [--ytdlp PATH] [--deno PATH]
+songbird-processor fetch    --id VIDEO_ID --out DIR [--video] [--ytdlp PATH] [--deno PATH]
 ```
+
+`search` lists YouTube uploads for a song (flat results: id, title, channel, length), from the
+queries "artist title" and "artist - Topic title" (plus "official music video" with `--video`).
+The room server decides which one is the original (`src/lib/core/audio-match.ts`). `fetch`
+downloads the audio stream exactly as served (M4A, AAC) to `<out>/<id>.m4a`, and with `--video`
+the H.264 video (up to 1080p) to `<out>/<id>.video.mp4`; files already there are reused.
+Both use the [`yt-dlp` crate](https://crates.io/crates/yt-dlp) with the standalone
+[yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) binary and [Deno](https://deno.com), which
+yt-dlp needs for YouTube since 2025.11.12 (https://github.com/yt-dlp/yt-dlp/wiki/EJS). ffmpeg is
+not needed.
 
 `separate` writes `<cache>/<sha256 of the input file>/<model>/` with one float WAV per stem
 (`vocals`, `drums`, `bass`, `other`) and a `package.json`.

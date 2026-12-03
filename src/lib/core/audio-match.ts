@@ -1,5 +1,6 @@
 import type { AudioCandidate, AudioSource } from './ports.ts';
 import type { Song } from './songs.ts';
+import { foldForSearch } from './text.ts';
 
 /**
  * Picks the recording of a song to sing over from what an AudioSource found. Two modes:
@@ -61,14 +62,9 @@ export interface Rejection {
 	reason: string;
 }
 
+/** Loose form for comparing titles and channel names; keeps every script's letters (text.ts). */
 function fold(text: string): string {
-	return text
-		.normalize('NFD')
-		.replace(/\p{Diacritic}/gu, '')
-		.toLowerCase()
-		.replace(/&/g, ' and ')
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-		.trim();
+	return foldForSearch(text.replace(/&/g, ' and '));
 }
 
 /** "Artist - Topic" is how YouTube Music names an artist's official audio channel. */

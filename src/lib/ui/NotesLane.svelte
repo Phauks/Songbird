@@ -1,0 +1,425 @@
+<script lang="ts">
+	// The notes lane on the stage, in every style from the approved mockups (2026-12-03): A bars,
+	// B one line at a time, C words on the melody, D the singer's real line plus breaks, E a small
+	// meter beside the lyrics. Positions come from src/lib/core/lane.ts; this only draws them.
+	import type { SingerLive } from '#lib/client/room.svelte.ts';
+	import {
+		barsLayout,
+		contourLines,
+		foldToward,
+		goldAhead,
+		LANE_VIEW,
+		laneRange,
+		meterReading,
+		nextBreak,
+		phraseAt,
+		phraseLayout,
+		phrases,
+		phraseSpan,
+		pitchY,
+		playheadX,
+		traceLines,
+		wordPitches,
+		type LaneNote,
+		type Polyline
+	} from '#lib/core/lane.ts';
+	import { notePitch, type Melody } from '#lib/core/melody.ts';
+	import type { TimedLyrics } from '#lib/core/ports.ts';
+	import type { LaneStyle } from '#lib/core/queue.ts';
+	import { noteAt } from '#lib/core/scoring.ts';
+
+	interface Singer {
+		name: string;
+		color: string;
+		live?: SingerLive;
+	}
+
+	let {
+		melody,
+		style,
+		t,
+		singers,
+		keyShift = 0,
+		octaveFree = true,
+		tolerance = 50,
+		lyrics = null
+	}: {
+		melody: Melody;
+		style: LaneStyle;
+		/** Song time in seconds. */
+		t: number;
+		singers: Singer[];
+		keyShift?: number;
+		octaveFree?: boolean;
+		tolerance?: number;
+		lyrics?: TimedLyrics | null;
+	} = $props();
+
+	const range = $derived(laneRange(melody, keyShift));
+	/** Note colours come from the first singer being scored; the others show as their own lines. */
+	const lead = $derived(singers.find((s) => s.live) ?? singers[0]);
+	const shares = $derived(lead?.live?.shares ?? new Map<number, number>());
+	const leadColor = $derived(lead?.color ?? '#49b6ff');
+	const list = $derived(phrases(melody, lyrics));
+	const current = $derived(phraseAt(list, t));
+	const head = $derived(playheadX());
+
+	/** Pitch rows: a faint line per semitone step of two, a stronger one each octave of C. */
+	const rows = $derived.by(() => {
+		const out: { y: number; strong: boolean }[] = [];
+		for (let m = Math.ceil(range.low); m <= range.high; m += 2) out.push({ y: pitchY(m, range), strong: m % 12 === 0 });
+		return out;
+	});
+
+	function look(n: LaneNote): string {
+		switch (n.look) {
+			case 'hit':
+				return `background:${leadColor};box-shadow:0 0 14px ${leadColor}99`;
+			case 'part':
+				return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(n.share * 100)}%, var(--lane-target, rgba(255,255,255,0.85)) ${Math.round(n.share * 100)}%)`;
+			case 'miss':
+				return 'background:rgba(201,188,227,0.28)';
+			case 'past':
+				return 'background:rgba(201,188,227,0.4)';
+			case 'gold':
+				return 'background:var(--lane-gold, #ffd166);box-shadow:0 0 16px rgba(255,209,102,0.55)';
+			case 'now':
+				return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(Math.min(1, n.share) * 100)}%, var(--lane-target, rgba(255,255,255,0.9)) ${Math.round(Math.min(1, n.share) * 100)}%)`;
+			default:
+				return 'background:var(--lane-target, rgba(255,255,255,0.85))';
+		}
+	}
+
+	function path(lines: Polyline[], width: number, height: number): string {
+		return lines.map((line) => 'M' + line.map(([x, y]) => `${(x * width).toFixed(1)} ${(y * height).toFixed(1)}`).join(' L')).join(' ');
+	}
+
+	/** The singer's dot: their latest pitch at the playhead, folded toward the note being sung. */
+	function dotY(s: Singer): number | null {
+		const midi = s.live?.midi;
+		if (midi === null || midi === undefined) return null;
+		const i = noteAt(melody.notes, t);
+		const target = i >= 0 ? notePitch(melody, melody.notes[i], keyShift) : null;
+		return pitchY(octaveFree && target !== null ? foldToward(midi, target) : midi, range);
+	}
+
+	const bars = $derived(style === 'bars' ? barsLayout(melody, t, range, shares, keyShift) : []);
+	const phrase = $derived(
+		(style === 'phrase' || style === 'words') && current >= 0 ? phraseLayout(melody, list[current], t, range, shares, keyShift) : null
+	);
+	const nextPhrase = $derived(current >= 0 ? (list[current + 1] ?? null) : null);
+	const preview = $derived(nextPhrase ? phraseLayout(melody, nextPhrase, t, range) : null);
+	const words = $derived(phrase && current >= 0 ? list[current].words : []);
+	const wordYs = $derived(words.length ? wordPitches(words, melody, keyShift).map((m) => (m === null ? null : pitchY(m, range))) : []);
+	const gold = $derived(goldAhead(melody.notes, t));
+	const pause = $derived(style === 'ribbon' ? nextBreak(melody.notes, t) : null);
+	const target = $derived.by(() => {
+		const i = noteAt(melody.notes, t);
+		return i >= 0 ? notePitch(melody, melody.notes[i], keyShift) : null;
+	});
+	const meter = $derived(
+		style === 'meter' && lead?.live?.midi != null && target !== null ? meterReading(lead.live.midi, target, octaveFree, tolerance) : null
+	);
+
+	const W = 1000;
+	const H = 300;
+</script>
+
+{#if style === 'meter'}
+	<section class="meter" aria-label="Pitch meter">
+		<span>Higher</span>
+		<div class="tube">
+			<div class="zone" style:height="{(tolerance / 300) * 50}%"></div>
+			{#if meter}
+				<div class="ball" style:top="{50 - meter.position * 50}%" style:background={leadColor} style:box-shadow="0 0 18px {leadColor}"></div>
+			{/if}
+		</div>
+		<span>Lower</span>
+		<strong class:good={meter?.inTune}>{meter?.word ?? (target === null ? 'Wait for it' : 'Sing along')}</strong>
+	</section>
+{:else}
+	<section class="lane" aria-label="Notes lane">
+		{#if style === 'bars'}
+			{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}
+			{#each bars as n (n.index)}
+				<div class="note" style="left:{n.x * 100}%;width:{n.w * 100}%;top:calc({n.y * 100}% - 9px);{look(n)}"></div>
+			{/each}
+			<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
+				{#each singers as s}
+					{#if s.live}
+						<path
+							d={path(traceLines(s.live.trace, melody, t - LANE_VIEW.before, t + LANE_VIEW.after, range, octaveFree, keyShift), W, H)}
+							stroke={s.color}
+						/>
+					{/if}
+				{/each}
+			</svg>
+			<div class="playhead" style:left="{head * 100}%"></div>
+			{#each singers as s}
+				{@const y = dotY(s)}
+				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+			{/each}
+			<span class="tag high">Higher</span>
+			<span class="tag low">Lower</span>
+			{#if gold}<span class="chip">Gold note ahead · hold it</span>{/if}
+			{#if octaveFree}<span class="tag hint" style:left="calc({head * 100}% + 20px)">Singing an octave lower counts too</span>{/if}
+		{:else if style === 'phrase' || style === 'words'}
+			{#if phrase}
+				{#each phrase.notes as n (n.index)}
+					<div class="bar" class:thin={style === 'words'} style="left:{n.x * 100}%;width:{n.w * 100}%;top:calc({n.y * 100}% - {style === 'words' ? 3 : 11}px);{look(n)}"></div>
+				{/each}
+				{#each words as word, i}
+					{@const span = phraseSpan(list[current])}
+					{@const y = wordYs[i] ?? 0.5}
+					<span
+						class="word"
+						class:big={style === 'words'}
+						class:now={word.start <= t && t < word.end}
+						class:done={word.end <= t}
+						style:left="{((word.start - span.from) / span.span) * 100}%"
+						style:top={style === 'words' ? `calc(${y * 100}% - 50px)` : `calc(${y * 100}% + 16px)`}>{word.text}</span
+					>
+				{/each}
+				{#if style === 'words' && !words.length}<span class="tag hint" style:left="16px">Words sit on their notes once this song's lyrics are synced</span>{/if}
+				<div class="playhead" style:left="{phrase.playhead * 100}%"></div>
+				{#each singers as s}
+					{@const y = dotY(s)}
+					{#if y !== null}<div class="dot" style:left="{phrase.playhead * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+				{/each}
+				<span class="chip plain">Line {current + 1} of {list.length}{phrase.startsIn > 0 ? ` · starts in ${Math.ceil(phrase.startsIn)} s` : ''}</span>
+			{:else}
+				<span class="empty">That was the last line</span>
+			{/if}
+		{:else if style === 'ribbon'}
+			<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
+				<path class="ribbon" d={path(contourLines(melody, t - LANE_VIEW.before, t + LANE_VIEW.after, range, keyShift), W, H)} />
+				{#each singers as s}
+					{#if s.live}
+						<path
+							d={path(traceLines(s.live.trace, melody, t - LANE_VIEW.before, t + LANE_VIEW.after, range, octaveFree, keyShift), W, H)}
+							stroke={s.color}
+						/>
+					{/if}
+				{/each}
+			</svg>
+			<div class="playhead" style:left="{head * 100}%"></div>
+			{#each singers as s}
+				{@const y = dotY(s)}
+				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+			{/each}
+			<span class="tag low right">White ribbon: how the original singer sang it. Coloured line: you.</span>
+			{#if pause}<span class="chip">{pause.startsIn > 0 ? `Break in ${Math.ceil(pause.startsIn)} s · ${Math.round(pause.length)} s long` : `Break · singing again in ${Math.ceil(pause.length)} s`}</span>{/if}
+		{/if}
+	</section>
+	{#if (style === 'phrase' || style === 'words') && preview}
+		<div class="next">
+			<span>NEXT LINE</span>
+			<div class="mini">
+				{#each preview.notes as n (n.index)}<div style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>{/each}
+			</div>
+		</div>
+	{/if}
+{/if}
+
+<style>
+	.lane {
+		position: relative;
+		flex: none;
+		height: 300px;
+		border-radius: 20px;
+		background: rgba(255, 255, 255, 0.035);
+		border: 1px solid var(--border);
+		overflow: hidden;
+	}
+	.row {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 1px;
+		background: rgba(201, 188, 227, 0.06);
+	}
+	.row.strong {
+		background: rgba(201, 188, 227, 0.16);
+	}
+	.note {
+		position: absolute;
+		height: 18px;
+		border-radius: 9px;
+	}
+	svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+	svg path {
+		fill: none;
+		stroke-width: 4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		vector-effect: non-scaling-stroke;
+		opacity: 0.9;
+	}
+	svg path.ribbon {
+		stroke: var(--lane-target, rgba(255, 255, 255, 0.85));
+		stroke-width: 12;
+		opacity: 1;
+	}
+	.playhead {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 3px;
+		margin-left: -1px;
+		background: var(--pink);
+	}
+	.dot {
+		position: absolute;
+		width: 28px;
+		height: 28px;
+		margin: -14px 0 0 -13px;
+		border-radius: 50%;
+		transition: top 0.08s linear;
+	}
+	.tag {
+		position: absolute;
+		font-size: 15px;
+		color: var(--muted);
+	}
+	.tag.high {
+		left: 16px;
+		top: 12px;
+	}
+	.tag.low {
+		left: 16px;
+		bottom: 12px;
+	}
+	.tag.right {
+		left: auto;
+		right: 18px;
+	}
+	.tag.hint {
+		bottom: 12px;
+	}
+	.chip {
+		position: absolute;
+		right: 18px;
+		top: 12px;
+		padding: 4px 12px;
+		border-radius: 999px;
+		background: #3a2a10;
+		color: #ffd166;
+		font-size: 15px;
+		font-weight: 700;
+	}
+	.chip.plain {
+		background: transparent;
+		color: var(--muted);
+		font-weight: 400;
+	}
+	.bar {
+		position: absolute;
+		height: 22px;
+		border-radius: 11px;
+	}
+	.bar.thin {
+		height: 6px;
+		border-radius: 3px;
+	}
+	.word {
+		position: absolute;
+		font-size: 22px;
+		white-space: nowrap;
+		color: var(--text);
+	}
+	.word.done {
+		color: var(--blue);
+	}
+	.word.big {
+		font-family: var(--font-display);
+		font-size: 40px;
+		font-weight: 700;
+		line-height: 1;
+	}
+	.word.big.now {
+		font-size: 50px;
+	}
+	.empty {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: var(--faint);
+		font-size: 20px;
+	}
+	.next {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+	}
+	.next span {
+		font-size: 16px;
+		letter-spacing: 0.14em;
+		color: var(--faint);
+		font-weight: 700;
+	}
+	.mini {
+		position: relative;
+		width: 60%;
+		height: 46px;
+	}
+	.mini div {
+		position: absolute;
+		height: 8px;
+		margin-top: -4px;
+		border-radius: 4px;
+		background: rgba(201, 188, 227, 0.45);
+	}
+	.meter {
+		width: 150px;
+		height: 100%;
+		min-height: 300px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		font-size: 15px;
+		color: var(--muted);
+	}
+	.tube {
+		position: relative;
+		flex: 1;
+		width: 64px;
+		border-radius: 32px;
+		background: #1d1230;
+		border: 1px solid var(--border);
+	}
+	.zone {
+		position: absolute;
+		left: 6px;
+		right: 6px;
+		top: 50%;
+		transform: translateY(-50%);
+		min-height: 24px;
+		border-radius: 22px;
+		background: rgba(123, 255, 176, 0.18);
+		border: 1px solid #7bffb0;
+	}
+	.ball {
+		position: absolute;
+		left: 50%;
+		width: 36px;
+		height: 36px;
+		margin: -18px 0 0 -18px;
+		border-radius: 50%;
+		transition: top 0.08s linear;
+	}
+	.meter strong {
+		font-size: 18px;
+		color: var(--text);
+	}
+	.meter strong.good {
+		color: #7bffb0;
+	}
+</style>

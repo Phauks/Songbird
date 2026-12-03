@@ -6,8 +6,12 @@
 	import '@fontsource/lexend/500.css';
 	import '@fontsource/lexend/700.css';
 	import '../app.css';
+	import { applyLanguage } from '#lib/client/language.svelte.ts';
 
 	let { children } = $props();
+
+	// <html lang dir> follow this screen's language (docs/languages.md).
+	$effect(() => applyLanguage());
 </script>
 
 {@render children()}

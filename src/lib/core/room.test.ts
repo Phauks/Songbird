@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRoom } from './queue.ts';
+import { emptyRoom, upgradeRoom } from './queue.ts';
 import { newRoomCode, isRoomCode, parseClientMessage, type ClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
+import { DEFAULT_SCORING_SETTINGS } from './live-score.ts';
 import { DEMO_SONGS } from './songs.ts';
 
 const song = DEMO_SONGS[0];
@@ -32,15 +33,17 @@ describe('room messages', () => {
 		if (queued.kind !== 'state') throw new Error('expected state');
 		const started = applyMessage(queued.state, { type: 'next' }, 'admin', context(undefined, undefined, 1_000));
 		if (started.kind !== 'state') throw new Error('expected state');
-		const paused = applyMessage(started.state, { type: 'pause' }, 'admin', context(undefined, undefined, 5_000));
+		// The next song starts after the get ready countdown.
+		expect(started.state.playback).toEqual({ startedAt: 9_000, pausedAt: null });
+		const paused = applyMessage(started.state, { type: 'pause' }, 'admin', context(undefined, undefined, 15_000));
 		if (paused.kind !== 'state') throw new Error('expected state');
-		expect(paused.state.playback).toEqual({ startedAt: 1_000, pausedAt: 5_000 });
-		const resumed = applyMessage(paused.state, { type: 'resume' }, 'admin', context(undefined, undefined, 9_000));
+		expect(paused.state.playback).toEqual({ startedAt: 9_000, pausedAt: 15_000 });
+		const resumed = applyMessage(paused.state, { type: 'resume' }, 'admin', context(undefined, undefined, 19_000));
 		if (resumed.kind !== 'state') throw new Error('expected state');
-		expect(resumed.state.playback).toEqual({ startedAt: 5_000, pausedAt: null });
-		const restarted = applyMessage(resumed.state, { type: 'restart' }, 'admin', context(undefined, undefined, 20_000));
+		expect(resumed.state.playback).toEqual({ startedAt: 13_000, pausedAt: null });
+		const restarted = applyMessage(resumed.state, { type: 'restart' }, 'admin', context(undefined, undefined, 30_000));
 		if (restarted.kind !== 'state') throw new Error('expected state');
-		expect(restarted.state.playback).toEqual({ startedAt: 20_000, pausedAt: null });
+		expect(restarted.state.playback).toEqual({ startedAt: 30_000, pausedAt: null });
 		expect(applyMessage(resumed.state, { type: 'resume' }, 'admin', context()).kind).toBe('error');
 	});
 
@@ -209,5 +212,96 @@ describe('choosing who sings', () => {
 			state = result.state;
 		}
 		expect(state.nowPlaying!.cast).toEqual([null, ['B'], []]);
+	});
+});
+
+describe('scoring and phone mics', () => {
+	it('lets the host change scoring settings, and checks them', () => {
+		const room = emptyRoom('ABCD');
+		expect(room.scoring).toEqual(DEFAULT_SCORING_SETTINGS);
+		expect(applyMessage(room, { type: 'scoring', scoring: { strictness: 'strict' } }, 'guest', context()).kind).toBe('error');
+		const set = applyMessage(room, { type: 'scoring', scoring: { strictness: 'strict', enabled: false } }, 'admin', context());
+		expect(set.kind === 'state' && set.state.scoring).toEqual({ ...DEFAULT_SCORING_SETTINGS, enabled: false, strictness: 'strict' });
+		expect(parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { strictness: 'harsh' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { octaveFree: false } }))).toEqual({
+			type: 'scoring',
+			scoring: { octaveFree: false }
+		});
+		// Every step can be switched off (Trevor, 2026-12-03).
+		expect(
+			parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { tune: false, phoneMics: false, timing: false, steadiness: false, bonus: false } }))
+		).toEqual({ type: 'scoring', scoring: { tune: false, phoneMics: false, timing: false, steadiness: false, bonus: false } });
+		expect(parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { tune: 'no' } }))).toBeNull();
+	});
+
+	it('takes phones out and refuses new ones while phone mics are off', () => {
+		const on = applyMessage(emptyRoom('ABCD'), { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'));
+		if (on.kind !== 'state') throw new Error('expected state');
+		const off = applyMessage(on.state, { type: 'scoring', scoring: { phoneMics: false } }, 'admin', context());
+		if (off.kind !== 'state') throw new Error('expected state');
+		expect(off.state.mics.map((m) => m.kind)).toEqual(['wired', 'wired']);
+		expect(applyMessage(off.state, { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'))).toMatchObject({ kind: 'error' });
+	});
+
+	it('fills new scoring settings into a room saved before they existed', () => {
+		const saved = { ...emptyRoom('ABCD'), scoring: { enabled: false, strictness: 'strict', octaveFree: true } };
+		expect(upgradeRoom(saved as unknown as Parameters<typeof upgradeRoom>[0]).scoring).toEqual({ ...DEFAULT_SCORING_SETTINGS, enabled: false, strictness: 'strict' });
+	});
+
+	it('turns a guest phone into their mic and back, keeping its delay', () => {
+		const on = applyMessage(emptyRoom('ABCD'), { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'));
+		if (on.kind !== 'state') throw new Error('expected state');
+		const mic = on.state.mics.find((m) => m.kind === 'phone');
+		expect(mic).toMatchObject({ id: 'phone-abcdef123456', singer: 'Maya', deviceId: 'abcdef123456', delay: null });
+		const measured = { ...on.state, mics: on.state.mics.map((m) => (m.kind === 'phone' ? { ...m, delay: 0.18 } : m)) };
+		const again = applyMessage(measured, { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'));
+		expect(again.kind === 'state' && again.state.mics.filter((m) => m.kind === 'phone')).toEqual([{ ...mic, delay: 0.18 }]);
+		const off = applyMessage(measured, { type: 'micOff' }, 'guest', context('Maya', 'abcdef123456'));
+		expect(off.kind === 'state' && off.state.mics.some((m) => m.kind === 'phone')).toBe(false);
+		expect(applyMessage(emptyRoom('ABCD'), { type: 'micOn' }, 'guest', context(undefined, 'abcdef123456')).kind).toBe('error');
+		// One mic per singer: the phone frees the wired mic Maya had.
+		const wired = { ...emptyRoom('ABCD'), mics: emptyRoom('ABCD').mics.map((m, i) => (i === 0 ? { ...m, singer: 'Maya' } : m)) };
+		const swapped = applyMessage(wired, { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'));
+		expect(swapped.kind === 'state' && swapped.state.mics.filter((m) => m.singer === 'Maya').map((m) => m.kind)).toEqual(['phone']);
+		expect(applyMessage(emptyRoom('ABCD'), { type: 'micOn' }, 'admin', context('Host', 'abcdef123456')).kind).toBe('error');
+	});
+
+	it('waits longer before the next song when the last one has a score to show', () => {
+		const queued = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana' }, 'admin', context());
+		if (queued.kind !== 'state') throw new Error('expected state');
+		const twice = applyMessage(queued.state, { type: 'enqueue', song, singer: 'Ben' }, 'admin', context());
+		if (twice.kind !== 'state') throw new Error('expected state');
+		const first = applyMessage(twice.state, { type: 'next' }, 'admin', context(undefined, undefined, 0));
+		if (first.kind !== 'state') throw new Error('expected state');
+		const scored = {
+			...first.state,
+			scores: [{ entryId: first.state.nowPlaying!.id, title: song.title, artist: song.artist, at: 0, singers: [] }]
+		};
+		const second = applyMessage(scored, { type: 'next' }, 'admin', context(undefined, undefined, 100_000));
+		expect(second.kind === 'state' && second.state.playback?.startedAt).toBe(118_000);
+	});
+});
+
+describe('song facts settings', () => {
+	it('lets the host change where facts show and hide one, but not guests', () => {
+		const room = emptyRoom('ABCD');
+		const message = parseClientMessage(JSON.stringify({ type: 'factSettings', facts: { strip: 'always', sources: { wikipedia: false } } }));
+		if (!message) throw new Error('expected a message');
+		expect(applyMessage(room, message, 'guest', context('Ana')).kind).toBe('error');
+		const changed = applyMessage(room, message, 'admin', context());
+		if (changed.kind !== 'state') throw new Error('expected state');
+		expect(changed.state.facts.strip).toBe('always');
+		expect(changed.state.facts.sources).toEqual({ musicbrainz: true, wikidata: true, wikipedia: false });
+		const hidden = applyMessage(changed.state, { type: 'hideFact', factId: 'wikipedia:abc', hidden: true }, 'admin', context());
+		if (hidden.kind !== 'state') throw new Error('expected state');
+		expect(hidden.state.hiddenFacts).toEqual(['wikipedia:abc']);
+		expect(parseClientMessage(JSON.stringify({ type: 'hideFact', factId: 'x', hidden: 'yes' }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'factSettings', facts: { interval: 7 } }))).toBeNull();
+	});
+
+	it('gives an older saved room the default fact settings', () => {
+		const upgraded = upgradeRoom({ code: 'ABCD' } as never);
+		expect(upgraded.facts.strip).toBe('intro');
+		expect(upgraded.hiddenFacts).toEqual([]);
 	});
 });

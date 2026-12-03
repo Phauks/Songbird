@@ -2,6 +2,7 @@ import type { ClientMessage, Role } from './protocol.ts';
 import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from './live-score.ts';
 import { changeFactSettings, setHidden } from './facts.ts';
+import { mergeLook } from './look.ts';
 import {
 	advance,
 	fairInsert,
@@ -44,7 +45,8 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const singer = normalizeName(message.singer);
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', message: 'The queue is full.' };
-			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId };
+			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
+			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
 			const queue = fairInsert(state.queue, entry, sungTonight(state));
 			return { kind: 'state', state: { ...state, queue } };
 		}
@@ -85,7 +87,7 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			if (!state.nowPlaying) return { kind: 'error', message: 'Nothing is playing.' };
 			return { kind: 'state', state: { ...state, playback: { startedAt: context.now, pausedAt: null } } };
 		case 'display':
-			return { kind: 'state', state: { ...state, display: { ...state.display, ...message.display } } };
+			return { kind: 'state', state: { ...state, display: mergeLook(state.display, message.display) } };
 		case 'mix':
 			return { kind: 'state', state: { ...state, mix: { ...state.mix, ...message.mix } } };
 		case 'setSingers': {
@@ -133,11 +135,16 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, delay: message.delay } : mic));
 			return { kind: 'state', state: { ...state, mics } };
 		}
-		case 'scoring':
-			return { kind: 'state', state: { ...state, scoring: { ...state.scoring, ...message.scoring } } };
+		case 'scoring': {
+			const scoring = { ...state.scoring, ...message.scoring };
+			// Turning phone mics off takes the phones out of the room's mics.
+			const mics = scoring.phoneMics ? state.mics : state.mics.filter((mic) => mic.kind !== 'phone');
+			return { kind: 'state', state: { ...state, scoring, mics } };
+		}
 		case 'micOn': {
 			// A guest's phone becomes a scoring mic for the guest, keeping a delay it measured before.
 			if (!context.deviceId) return { kind: 'error', message: 'This phone has no id. Reload the page.' };
+			if (!state.scoring.phoneMics) return { kind: 'error', message: 'The host has turned phone mics off.' };
 			const singer = normalizeName(context.sender ?? '');
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			const id = phoneMicId(context.deviceId);

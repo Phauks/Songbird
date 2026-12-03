@@ -1,23 +1,32 @@
 <script lang="ts">
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import { REACTIONS } from '#lib/core/protocol.ts';
 	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
 	import { deviceId, formatWait, ordinal, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import { Search, X } from '#lib/ui/icons.ts';
+	import { Heart, History, Search, X } from '#lib/ui/icons.ts';
+	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
+	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import { MicInput } from '#lib/client/mic-input.ts';
 	import { phoneMicId } from '#lib/core/room.ts';
+	import { scoringOn } from '#lib/core/live-score.ts';
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 
 	type Browse = 'popular' | 'duets';
+	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
+	type Tab = 'search' | 'favorites' | 'sung';
+	let tab = $state<Tab>('search');
+	/** The recap this phone has closed, so Done keeps it away until the next night's. */
+	let closedRecap = $state<string | null>(null);
 
 	let name = $state('');
 	let draftName = $state('');
@@ -85,6 +94,11 @@
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
 	let micOpen = $state(false);
+	/** Phones can be scoring mics only while the host has scoring and phone mics on. */
+	const phonesOn = $derived(!!live && scoringOn(live.scoring) && live.scoring.phoneMics);
+	$effect(() => {
+		if (!phonesOn) micOpen = false;
+	});
 	/** Phones may only use a mic on a secure page: the room's https address from the tunnel. */
 	let micAllowed = $state(false);
 	onMount(() => (micAllowed = MicInput.available()));
@@ -116,13 +130,29 @@
 		room?.send({ type: 'enqueue', song, singer: name });
 		flash(`Added ${song.title}.`);
 	}
+
+	const library = $derived(room?.library ?? null);
+	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
+	/** Whether this person has hearted a song (favorites are shared, each heart has a name). */
+	function hearted(song: Song): boolean {
+		return !!library?.favorites.some(
+			(favorite) =>
+				(favorite.song.id === song.id || (!!song.isrc && favorite.song.isrc === song.isrc)) &&
+				favorite.by.some((other) => sameSinger(other, name))
+		);
+	}
+
+	function heart(song: Song, on: boolean) {
+		room?.send({ type: 'favorite', song, on });
+		flash(on ? `Added ${song.title} to favorites.` : `Removed ${song.title} from your favorites.`);
+	}
 </script>
 
 <svelte:head><title>Songbird</title></svelte:head>
 
 <div class="phone">
 	<header>
-		<span class="brand">Songbird</span>
+		<span class="brand"><Logo size={22} /></span>
 		{#if name && live}
 			<span class="who">
 				Room {live.code} · singing as
@@ -138,6 +168,10 @@
 			<input id="name" bind:value={draftName} maxlength={MAX_NAME_LENGTH} autocomplete="nickname" placeholder="Your name" />
 			<button class="btn primary" type="submit" disabled={!normalizeName(draftName)}>Join</button>
 		</form>
+	{:else if recap && library}
+		<main>
+			<RecapPhone {recap} {library} {name} onheart={heart} onclose={() => (closedRecap = recap.nightId)} />
+		</main>
 	{:else if showAbout && singing && live}
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
@@ -157,7 +191,7 @@
 				<p class="status" role="status">Connecting to the room…</p>
 			{/if}
 
-			{#if live?.scoring.enabled}
+			{#if live && phonesOn}
 				<section class="micbox" aria-label="Scoring mic">
 					<MicIcon size={22} aria-hidden="true" />
 					<div class="text">
@@ -174,7 +208,7 @@
 				</section>
 			{/if}
 
-			{#if micOpen && room}
+			{#if micOpen && phonesOn && room}
 				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
 			{/if}
 
@@ -200,6 +234,21 @@
 				</section>
 			{/if}
 
+			<div class="tabs" role="group" aria-label="Find a song">
+				<button class:selected={tab === 'search'} aria-pressed={tab === 'search'} onclick={() => (tab = 'search')}>
+					<Search size={18} aria-hidden="true" />Search
+				</button>
+				<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>
+					<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />Favorites
+				</button>
+				<button class:selected={tab === 'sung'} aria-pressed={tab === 'sung'} onclick={() => (tab = 'sung')}>
+					<History size={18} aria-hidden="true" />Sung before
+				</button>
+			</div>
+
+			{#if tab !== 'search'}
+				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
+			{:else}
 			<label class="search">
 				<Search size={20} color="var(--muted)" aria-hidden="true" />
 				<span class="visually-hidden">Search songs</span>
@@ -224,12 +273,22 @@
 								<strong>{song.title}</strong>
 								<span>{song.artist}</span>
 							</div>
+							<button
+								class="heart"
+								class:on={hearted(song)}
+								aria-pressed={hearted(song)}
+								aria-label={hearted(song) ? `Remove ${song.title} from your favorites` : `Add ${song.title} to favorites`}
+								onclick={() => heart(song, !hearted(song))}
+							>
+								<Heart size={22} fill={hearted(song) ? 'currentColor' : 'none'} aria-hidden="true" />
+							</button>
 							<button class="btn primary" onclick={() => sing(song)} aria-label="Sing {song.title}">Sing</button>
 						</li>
 					{:else}
 						<li class="empty">{searching ? 'Searching…' : `No songs match "${query}".`}</li>
 					{/each}
 				</ul>
+			{/if}
 			{/if}
 		</main>
 
@@ -326,9 +385,7 @@
 		gap: 12px;
 	}
 	.brand {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 22px;
+		display: flex;
 	}
 	.who {
 		font-size: 14px;
@@ -419,6 +476,48 @@
 		background: transparent;
 		font-size: 16px;
 		outline: none;
+	}
+	.tabs {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 6px;
+		padding: 4px;
+		border-radius: 14px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+	}
+	.tabs button {
+		min-height: var(--tap);
+		padding: 0 4px;
+		border: none;
+		border-radius: 10px;
+		background: transparent;
+		color: var(--muted);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+		font-size: 13px;
+		white-space: nowrap;
+	}
+	.tabs button.selected {
+		background: var(--accent-soft);
+		color: var(--pink);
+		font-weight: 700;
+	}
+	.heart {
+		flex: none;
+		width: var(--tap);
+		height: var(--tap);
+		border: none;
+		border-radius: 10px;
+		background: transparent;
+		color: var(--muted);
+		display: grid;
+		place-items: center;
+	}
+	.heart.on {
+		color: var(--accent);
 	}
 	.chips {
 		display: flex;

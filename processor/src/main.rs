@@ -4,7 +4,7 @@
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
 //! All audio stays on this machine (Trevor, 2026-12-03).
 
-use songbird_processor::{engine, melody, package};
+use songbird_processor::{engine, envelope, melody, package, youtube};
 
 use std::path::PathBuf;
 
@@ -80,6 +80,81 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Measure each stem's loudness 30 times a second for the stage visuals, stored as
+    /// envelopes.json in the package folder.
+    Envelopes {
+        /// A stem package folder made by `separate`.
+        #[arg(long)]
+        package: PathBuf,
+        /// Measure again even if envelopes.json is already there for this version.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Search YouTube for a song's uploads (flat results; nothing is downloaded).
+    Search {
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        artist: String,
+        /// Also look for the official music video (the stage's video mode).
+        #[arg(long)]
+        video: bool,
+        #[command(flatten)]
+        tools: ToolArgs,
+    },
+    /// Download one YouTube upload's audio stream as served (M4A), and its video with --video.
+    Fetch {
+        /// The YouTube video id.
+        #[arg(long)]
+        id: String,
+        /// Download folder; files are named <id>.m4a and <id>.video.mp4 and kept as a cache.
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        video: bool,
+        #[command(flatten)]
+        tools: ToolArgs,
+    },
+}
+
+/// Where yt-dlp and Deno are: flags, then $SONGBIRD_YTDLP and $SONGBIRD_DENO, then the PATH.
+#[derive(clap::Args)]
+struct ToolArgs {
+    #[arg(long)]
+    ytdlp: Option<PathBuf>,
+    #[arg(long)]
+    deno: Option<PathBuf>,
+}
+
+impl ToolArgs {
+    fn resolve(self) -> Result<youtube::Tools> {
+        let ytdlp = self
+            .ytdlp
+            .or_else(|| std::env::var_os("SONGBIRD_YTDLP").map(PathBuf::from))
+            .or_else(|| {
+                on_path(if cfg!(windows) {
+                    "yt-dlp.exe"
+                } else {
+                    "yt-dlp"
+                })
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!("yt-dlp not found: pass --ytdlp or set SONGBIRD_YTDLP")
+            })?;
+        let deno = self
+            .deno
+            .or_else(|| std::env::var_os("SONGBIRD_DENO").map(PathBuf::from));
+        if let Some(deno) = &deno {
+            youtube::use_deno(deno)?;
+        }
+        Ok(youtube::Tools { ytdlp, deno })
+    }
+}
+
+fn on_path(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file())
 }
 
 fn emit(v: serde_json::Value) {
@@ -196,6 +271,32 @@ fn run(cli: Cli) -> Result<()> {
             }
             (None, None) => anyhow::bail!("give --package DIR or --input FILE"),
         },
+        Cmd::Search {
+            title,
+            artist,
+            video,
+            tools,
+        } => {
+            let tools = tools.resolve()?;
+            let found = youtube::search(&tools, &title, &artist, video)?;
+            emit(youtube::search_event(&found));
+        }
+        Cmd::Fetch {
+            id,
+            out,
+            video,
+            tools,
+        } => {
+            let tools = tools.resolve()?;
+            let fetched = youtube::fetch(&tools, &id, &out, video, youtube::throttle(emit))?;
+            emit(json!({ "event": "done", "fetched": fetched }));
+        }
+        Cmd::Envelopes { package, force } => {
+            let (e, path) = envelope::envelopes_for_package(&package, force)?;
+            emit(
+                json!({ "event": "done", "path": path, "tag": e.tag, "stems": e.stems.keys().collect::<Vec<_>>() }),
+            );
+        }
     }
     Ok(())
 }

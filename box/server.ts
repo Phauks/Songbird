@@ -23,6 +23,8 @@ import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { QuickTunnel } from './remote-access.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
+import { createPrep } from './prep-setup.ts';
+import { applyPrepToPlayback, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
@@ -59,6 +61,23 @@ const catalog: CatalogProvider = (() => {
 const facts = new FactStore(join(DATA_DIR, 'songs'));
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
+/**
+ * Gets tonight's songs ready: find the recording, download, separate stems, melody, lyrics
+ * (box/prep.ts). The song on stage waits, held, until its stems exist.
+ */
+const prep = createPrep({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	videoMode: () => room.display.video,
+	onChange: (songs) => {
+		publish({ type: 'prep', songs });
+		followPrep();
+	},
+	onPlayable: (songId, seconds) => {
+		const next = withRecordingLength(room, songId, seconds);
+		if (next !== room) setRoom(next);
+	}
+});
 
 function loadRoom(): RoomState {
 	if (existsSync(ROOM_FILE)) {
@@ -130,6 +149,12 @@ function serve(port: number) {
 				updateJoin();
 				return Response.json({ remote: remote.current() });
 			}
+			if (url.pathname === '/api/prep/retry' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const { songId } = (await request.json().catch(() => ({}))) as { songId?: unknown };
+				if (typeof songId !== 'string' || !prep.retry(songId)) return new Response('Nothing to retry', { status: 409 });
+				return Response.json({ ok: true });
+			}
 			const stem = STEM_PATH.exec(url.pathname);
 			if (stem) {
 				const file = Bun.file(join(STEMS_DIR, stem[1], stem[2], stem[3]));
@@ -156,6 +181,7 @@ function serve(port: number) {
 				ws.subscribe('room');
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
+				ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
@@ -170,6 +196,7 @@ function serve(port: number) {
 					room = result.state;
 					saveRoom();
 					prefetchFacts(room, facts);
+					followPrep();
 				}
 				if (result.reply) ws.send(JSON.stringify(result.reply));
 				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
@@ -194,8 +221,29 @@ try {
 
 /** Sends the room to every screen, so counts and addresses stay right. */
 function announce() {
-	const message: ServerMessage = { type: 'state', state: room, listeners, serverTime: Date.now() };
-	server.publish('room', JSON.stringify(message));
+	publish({ type: 'state', state: room, listeners, serverTime: Date.now() });
+}
+
+function publish(message: ServerMessage) {
+	// Prep can report before the server is listening (songs already prepared on disk).
+	if (typeof server !== 'undefined') server.publish('room', JSON.stringify(message));
+}
+
+/** Changes the room from the server's side (not from a message), saves it and tells everyone. */
+function setRoom(next: RoomState) {
+	room = next;
+	saveRoom();
+	announce();
+}
+
+/**
+ * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
+ * until its stems exist (src/lib/core/prep.ts).
+ */
+function followPrep() {
+	prep.want(songsToPrepare(room));
+	const next = applyPrepToPlayback(room, (songId) => prep.isPlayable(songId), Date.now());
+	if (next !== room) setRoom(next);
 }
 
 function lanAddresses(): string[] {
@@ -212,6 +260,7 @@ function updateJoin() {
 }
 
 updateJoin();
+followPrep();
 const local = `http://localhost:${server.port}`;
 console.log(`Songbird room ${room.code} is running (${MODE}).`);
 console.log(`  Stage: ${local}/stage#key=${HOST_KEY}`);

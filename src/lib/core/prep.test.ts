@@ -30,7 +30,11 @@ const song = (id: string, duration = 200): Song => ({
 });
 const entry = (id: string, songId = id): QueueEntry => ({ id, song: song(songId), singer: 'Ana', round: 0, addedAt: 0 });
 
-function room(nowPlaying: QueueEntry | null, queue: QueueEntry[], playback = nowPlaying ? { startedAt: 1000, pausedAt: null } : null): RoomState {
+function room(
+	nowPlaying: QueueEntry | null,
+	queue: QueueEntry[],
+	playback: RoomState['playback'] = nowPlaying ? { startedAt: 1000, pausedAt: null } : null
+): RoomState {
 	return { ...emptyRoom('ABCD'), nowPlaying, queue, playback };
 }
 

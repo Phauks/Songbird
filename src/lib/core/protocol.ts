@@ -1,0 +1,222 @@
+import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import type { Song } from './songs.ts';
+
+export type Role = 'stage' | 'admin' | 'guest';
+
+/** The cheers guests can send to the stage, shown as icons (Phone mockup, cheer bar). */
+export const REACTIONS = ['applause', 'fire', 'love', 'tambourine', 'party'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+export type ClientMessage =
+	| { type: 'enqueue'; song: Song; singer: string }
+	| { type: 'remove'; entryId: string }
+	| { type: 'move'; entryId: string; toIndex: number }
+	| { type: 'next' }
+	| { type: 'stop' }
+	| { type: 'pause' }
+	| { type: 'resume' }
+	| { type: 'restart' }
+	| { type: 'display'; display: Partial<DisplaySettings> }
+	| { type: 'mix'; mix: Partial<MixSettings> }
+	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	| { type: 'assignMic'; micId: string; singer: string | null }
+	| { type: 'setMicDelay'; micId: string; delay: number | null }
+	| { type: 'react'; reaction: Reaction; from: string };
+
+export type ServerMessage =
+	/** `listeners` counts guest phones only. */
+	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
+	| { type: 'reaction'; reaction: Reaction; from: string }
+	| { type: 'error'; message: string }
+	| { type: 'reload' };
+
+/** Which messages each role may send. Guests can queue, remove their own songs and cheer. */
+export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
+	stage: ['next', 'stop'],
+	admin: [
+		'enqueue',
+		'remove',
+		'move',
+		'next',
+		'stop',
+		'pause',
+		'resume',
+		'restart',
+		'display',
+		'mix',
+		'setSingers',
+		'assignMic',
+		'setMicDelay',
+		'react'
+	],
+	guest: ['enqueue', 'remove', 'react']
+};
+
+/** Room codes: four letters with no easily confused ones (no I, O, L). */
+const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+
+export function isRoomCode(code: string): boolean {
+	return new RegExp(`^[${CODE_LETTERS}]{4}$`).test(code);
+}
+
+export function newRoomCode(random: () => number = Math.random): string {
+	return Array.from({ length: 4 }, () => CODE_LETTERS[Math.floor(random() * CODE_LETTERS.length)]).join('');
+}
+
+export function isRole(value: string | null): value is Role {
+	return value === 'stage' || value === 'admin' || value === 'guest';
+}
+
+const FONTS: DisplaySettings['font'][] = ['Space Grotesk', 'Atkinson Hyperlegible', 'Lexend'];
+const SIZES: DisplaySettings['size'][] = ['medium', 'large', 'huge'];
+const HIGHLIGHTS: DisplaySettings['highlight'][] = ['wipe', 'word', 'ball'];
+
+function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const input = value as Record<string, unknown>;
+	const out: Partial<DisplaySettings> = {};
+	if ('font' in input) {
+		if (!FONTS.includes(input.font as DisplaySettings['font'])) return null;
+		out.font = input.font as DisplaySettings['font'];
+	}
+	if ('size' in input) {
+		if (!SIZES.includes(input.size as DisplaySettings['size'])) return null;
+		out.size = input.size as DisplaySettings['size'];
+	}
+	if ('highlight' in input) {
+		if (!HIGHLIGHTS.includes(input.highlight as DisplaySettings['highlight'])) return null;
+		out.highlight = input.highlight as DisplaySettings['highlight'];
+	}
+	if ('laneStyle' in input) {
+		if (!LANE_STYLES.includes(input.laneStyle as DisplaySettings['laneStyle'])) return null;
+		out.laneStyle = input.laneStyle as DisplaySettings['laneStyle'];
+	}
+	for (const key of ['notesLane', 'video'] as const)
+		if (key in input) {
+			if (typeof input[key] !== 'boolean') return null;
+			out[key] = input[key] as boolean;
+		}
+	return Object.keys(out).length ? out : null;
+}
+
+function parseMix(value: unknown): Partial<MixSettings> | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const input = value as Record<string, unknown>;
+	const out: Partial<MixSettings> = {};
+	for (const key of ['music', 'guide', 'mic1', 'mic2'] as const)
+		if (key in input) {
+			const level = input[key];
+			if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100) return null;
+			out[key] = level;
+		}
+	if ('key' in input) {
+		const key = input.key;
+		if (typeof key !== 'number' || !Number.isInteger(key) || key < -6 || key > 6) return null;
+		out.key = key;
+	}
+	return Object.keys(out).length ? out : null;
+}
+
+/** Parses and checks a message from a socket; anything malformed is dropped. */
+export function parseClientMessage(text: string): ClientMessage | null {
+	let data: unknown;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (typeof data !== 'object' || data === null) return null;
+	const message = data as Record<string, unknown>;
+	const isText = (value: unknown, max: number) =>
+		typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+	switch (message.type) {
+		case 'enqueue': {
+			const song = parseSong(message.song);
+			return song && isText(message.singer, MAX_NAME_LENGTH * 2)
+				? { type: 'enqueue', song, singer: message.singer as string }
+				: null;
+		}
+		case 'remove':
+			return isText(message.entryId, 64) ? { type: 'remove', entryId: message.entryId as string } : null;
+		case 'move':
+			return isText(message.entryId, 64) && Number.isInteger(message.toIndex)
+				? { type: 'move', entryId: message.entryId as string, toIndex: message.toIndex as number }
+				: null;
+		case 'next':
+		case 'stop':
+		case 'pause':
+		case 'resume':
+		case 'restart':
+			return { type: message.type };
+		case 'display': {
+			const display = parseDisplay(message.display);
+			return display ? { type: 'display', display } : null;
+		}
+		case 'mix': {
+			const mix = parseMix(message.mix);
+			return mix ? { type: 'mix', mix } : null;
+		}
+		case 'setSingers': {
+			const partners = message.partners ?? [];
+			return isText(message.entryId, 64) &&
+				isText(message.singer, MAX_NAME_LENGTH * 2) &&
+				Array.isArray(partners) &&
+				partners.length <= MAX_PARTNERS &&
+				partners.every((name) => isText(name, MAX_NAME_LENGTH * 2))
+				? {
+						type: 'setSingers',
+						entryId: message.entryId as string,
+						singer: message.singer as string,
+						partners: partners as string[]
+					}
+				: null;
+		}
+		case 'assignMic':
+			return isText(message.micId, 32) && (message.singer === null || isText(message.singer, MAX_NAME_LENGTH * 2))
+				? { type: 'assignMic', micId: message.micId as string, singer: message.singer as string | null }
+				: null;
+		case 'setMicDelay':
+			return isText(message.micId, 32) &&
+				(message.delay === null || (typeof message.delay === 'number' && message.delay >= 0 && message.delay <= 2))
+				? { type: 'setMicDelay', micId: message.micId as string, delay: message.delay as number | null }
+				: null;
+		case 'react':
+			return REACTIONS.includes(message.reaction as Reaction) && isText(message.from, MAX_NAME_LENGTH * 2)
+				? { type: 'react', reaction: message.reaction as Reaction, from: message.from as string }
+				: null;
+		default:
+			return null;
+	}
+}
+
+/**
+ * The room keeps a copy of each queued song, so it never needs to ask a catalogue: any
+ * CatalogProvider can feed the queue. This checks the copy's shape and keeps only known fields.
+ */
+export function parseSong(value: unknown): Song | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const song = value as Record<string, unknown>;
+	const text = (field: unknown, max: number) => typeof field === 'string' && field.length > 0 && field.length <= max;
+	const colors = song.colors;
+	if (
+		!text(song.id, 128) ||
+		!text(song.title, 200) ||
+		!text(song.artist, 200) ||
+		typeof song.duration !== 'number' ||
+		!(song.duration > 0 && song.duration < 3600) ||
+		!Array.isArray(colors) ||
+		colors.length !== 2 ||
+		!colors.every((color) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
+	)
+		return null;
+	const parsed: Song = {
+		id: song.id as string,
+		title: song.title as string,
+		artist: song.artist as string,
+		duration: song.duration,
+		colors: [colors[0], colors[1]]
+	};
+	if (typeof song.art === 'string' && song.art.length <= 500 && /^https:\/\//.test(song.art)) parsed.art = song.art;
+	if (typeof song.isrc === 'string' && /^[A-Z0-9]{12}$/i.test(song.isrc)) parsed.isrc = song.isrc;
+	return parsed;
+}

@@ -1,0 +1,148 @@
+/**
+ * The ports: every part of Songbird that could be swapped talks through one of these
+ * interfaces, never to a concrete service. An adapter implements a port; the app picks
+ * adapters at start-up (desktop app or Songbird Box, Spotify or a local library, and so on).
+ * See docs/architecture.md for the map of ports and their adapters.
+ */
+import type { RoomState } from './queue.ts';
+import type { Song } from './songs.ts';
+
+/** Where songs are found: Spotify, a local library, the demo list. */
+export interface CatalogProvider {
+	readonly id: string;
+	readonly name: string;
+	search(query: string): Promise<Song[]>;
+	get(id: string): Promise<Song | undefined>;
+}
+
+/** Playable audio for a song, split into parts so each can have its own volume. */
+export interface SongAudio {
+	/** Stem name to a URL the stage can fetch: "instrumental", "vocals", "drums" and so on. */
+	stems: Record<string, string>;
+	sampleRate?: number;
+	/**
+	 * The untouched music video, when the room shows video. It comes from the same YouTube
+	 * upload as the stems, so both start at 0 seconds on one timeline and play in sync.
+	 */
+	video?: string;
+}
+
+/** What kind of upload a candidate is. Only the original recording is wanted. */
+export type CandidateKind = 'official-audio' | 'music-video' | 'local-file' | 'other';
+
+/**
+ * One recording an AudioSource found for a song, before anything is downloaded.
+ * For YouTube Music, `ref` is the video id and `artist` the channel ("Artist - Topic").
+ */
+export interface AudioCandidate {
+	sourceId: string;
+	ref: string;
+	title: string;
+	artist: string;
+	/** Length in seconds. */
+	duration: number;
+	kind: CandidateKind;
+	isrc?: string;
+}
+
+/** The original recording, fetched and cached on the hub; it never leaves the home network. */
+export interface RawAudio {
+	/** Path on the hub (or Box) where the file is cached. */
+	path: string;
+	codec: string;
+	bitrateKbps?: number;
+	/**
+	 * The video track of the same upload, kept as its own file and never processed. Only set
+	 * when the fetch asked for video. Separation must keep the audio's exact length and start so
+	 * this file stays in sync with the stems.
+	 */
+	videoPath?: string;
+}
+
+export interface FetchOptions {
+	/** Also download the video track (capped at 1080p to keep the cache small). */
+	video?: boolean;
+}
+
+/**
+ * Where the original recording comes from (Trevor, 2026-12-03): YouTube Music official
+ * uploads matched from a Spotify pick, or a watched local folder of owned files. Adapters run
+ * on the hub or Box, never in the Worker. `find` is cheap (search only); `fetch` downloads.
+ */
+export interface AudioSource {
+	readonly id: string;
+	find(song: Song): Promise<AudioCandidate[]>;
+	fetch(candidate: AudioCandidate, options?: FetchOptions): Promise<RawAudio>;
+}
+
+/** Splits a recording into stems: audio.cpp's prebuilt CLI or server, called by the Rust worker. */
+export interface StemSeparator {
+	readonly id: string;
+	/** Model name and version, recorded in each song package (see version.ts ModelSet). */
+	readonly model: string;
+	separate(audio: RawAudio): Promise<SongAudio>;
+}
+
+/** One sung word or syllable with its start and end in seconds. */
+export interface TimedWord {
+	text: string;
+	start: number;
+	end: number;
+}
+
+export interface TimedLine {
+	words: TimedWord[];
+	/** Which singer part sings it in a duet: 0, 1, or "both". */
+	part?: 0 | 1 | 'both';
+}
+
+export interface TimedLyrics {
+	lines: TimedLine[];
+	source: string;
+}
+
+/** Where lyrics come from: LRCLIB, Musixmatch, our own alignment. */
+export interface LyricsProvider {
+	readonly id: string;
+	find(song: Song): Promise<TimedLyrics | null>;
+}
+
+/** A short fact shown between songs, always with where it came from. */
+export interface Fact {
+	text: string;
+	sourceName: string;
+	sourceUrl: string;
+}
+
+/** Where between-song facts come from: Genius, MusicBrainz, Wikipedia. */
+export interface FactsProvider {
+	readonly id: string;
+	factsFor(song: Song): Promise<Fact[]>;
+}
+
+/** Where a room's state is kept: a file next to the room server. */
+export interface RoomStore {
+	load(code: string): Promise<RoomState | null>;
+	save(state: RoomState): Promise<void>;
+}
+
+/** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
+export interface RoomTransportUrl {
+	socketUrl(code: string, params: URLSearchParams): string;
+}
+
+/**
+ * How guests off the home Wi-Fi reach the room (Trevor, 2026-12-03: Quick Tunnel for now, behind
+ * a port so it can be swapped). The first adapter runs Cloudflare's `cloudflared` Quick Tunnel,
+ * which gives a temporary https address; a hotspot, a named tunnel or a WebRTC relay could
+ * replace it. Only the room's pages and messages pass through it, never processing.
+ */
+export interface RemoteAccess {
+	readonly id: string;
+	readonly name: string;
+	/** Starts sharing the local room server; resolves with the public https address. */
+	open(localUrl: string): Promise<{ publicUrl: string }>;
+	close(): Promise<void>;
+	/** The public address while open, or null. */
+	current(): string | null;
+}

@@ -1,0 +1,316 @@
+//! A song package: the stems for one recording and one model, with the facts the stage needs to
+//! keep them in sync with the original (and with the untouched video, when one is shown).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::audio;
+use crate::engine::{self, Manifest};
+
+/// HT-Demucs: four stems, fastest of the pinned models (Trevor, 2026-12-03: "HT-Demucs is
+/// sufficient and really good").
+pub const DEFAULT_MODEL: &str = "htdemucs";
+
+/// Largest end-length difference we silently fix. audio.cpp should return the input length; a
+/// larger gap means something is wrong and the package is refused rather than drifting.
+const MAX_FIX_SECONDS: f64 = 0.05;
+
+pub struct Request {
+    pub input: PathBuf,
+    pub cache: PathBuf,
+    pub models_dir: PathBuf,
+    pub model: String,
+    pub backend: String,
+    pub overlap: Option<u32>,
+    pub engine: Option<PathBuf>,
+    pub force: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct Package {
+    /// sha256 of the original recording file: the cache key.
+    pub input_sha256: String,
+    /// Model id from engine.toml and the full tag stored as ModelSet.separation.
+    pub model: String,
+    pub model_tag: String,
+    /// The original's rate and length, as decoded.
+    pub input_rate: u32,
+    pub input_frames: usize,
+    /// Stem rate and length. `frames` equals `input_frames` converted to `rate`, exactly.
+    pub rate: u32,
+    pub frames: usize,
+    pub seconds: f64,
+    /// Stems start at the same instant as the original; always 0 today, kept so a later engine
+    /// that does shift audio has somewhere to say so.
+    pub start_offset_seconds: f64,
+    /// Stem name to file name inside the package folder.
+    pub stems: BTreeMap<String, String>,
+    /// Frames added (+) or cut (-) at the end of each stem to match the input exactly.
+    pub length_fix_frames: BTreeMap<String, i64>,
+    pub backend: String,
+    pub seconds_taken: f64,
+}
+
+pub fn package_dir(cache: &Path, input_sha256: &str, model: &str) -> PathBuf {
+    cache.join(input_sha256).join(model)
+}
+
+pub fn separate(
+    manifest: &Manifest,
+    req: &Request,
+    mut progress: impl FnMut(&str, Value),
+) -> Result<Package> {
+    let started = Instant::now();
+    let model = manifest.model(&req.model)?.clone();
+    let model_tag = manifest.model_tag(&req.model)?;
+
+    progress("hash", json!({}));
+    let input_sha256 = engine::sha256_file(&req.input)?;
+    let dir = package_dir(&req.cache, &input_sha256, &req.model);
+    let meta_path = dir.join("package.json");
+    if !req.force && meta_path.exists() {
+        let pkg: Package = serde_json::from_str(&fs::read_to_string(&meta_path)?)?;
+        if pkg.model_tag == model_tag {
+            progress("cached", json!({ "dir": dir }));
+            return Ok(pkg);
+        }
+    }
+
+    let model_path = engine::installed_model(&req.models_dir, &model)?.with_context(|| {
+        format!(
+            "model {} is not installed; run `songbird-processor install --model {}`",
+            req.model, req.model
+        )
+    })?;
+    let cli = engine::find_cli(req.engine.as_deref())?;
+
+    progress("decode", json!({}));
+    let original = audio::decode(&req.input)?;
+    let rate = manifest.engine.sample_rate;
+    let frames = audio::converted_len(original.frames(), original.rate, rate);
+    let mut mix = audio::resample(&original, rate);
+    // audio.cpp wants mono or stereo; fold anything wider to stereo by taking the front pair.
+    mix.channels.truncate(2);
+
+    let work = req
+        .cache
+        .join(format!(".work-{input_sha256}-{}", req.model));
+    if work.exists() {
+        fs::remove_dir_all(&work)?;
+    }
+    fs::create_dir_all(work.join("out"))?;
+    let mix_path = work.join("mix.wav");
+    audio::write_wav(&mix_path, &mix)?;
+    drop(mix);
+
+    progress(
+        "separate",
+        json!({ "model": req.model, "backend": req.backend, "seconds": original.seconds() }),
+    );
+    let args = engine::sep_args(
+        &model,
+        &model_path,
+        &mix_path,
+        &work.join("out"),
+        &req.backend,
+        req.overlap,
+    );
+    engine::run_cli(&cli, &args)?;
+
+    progress("check", json!({}));
+    let found = engine::collect_stems(&work.join("out"), &model.stems)?;
+    let tmp_dir = work.join("package");
+    fs::create_dir_all(&tmp_dir)?;
+    let mut stems = BTreeMap::new();
+    let mut fixes = BTreeMap::new();
+    for (name, path) in &found {
+        let mut pcm = audio::read_wav(path)?;
+        if pcm.rate != rate {
+            bail!("stem {name} came back at {} Hz, expected {rate}", pcm.rate);
+        }
+        let diff = audio::fit_length(&mut pcm, frames);
+        if (diff.unsigned_abs() as f64) > MAX_FIX_SECONDS * f64::from(rate) {
+            bail!(
+                "stem {name} is {diff} frames off the input length; refusing a package that would drift"
+            );
+        }
+        let file = format!("{name}.wav");
+        audio::write_wav(&tmp_dir.join(&file), &pcm)?;
+        stems.insert(name.clone(), file);
+        fixes.insert(name.clone(), diff);
+    }
+
+    let pkg = Package {
+        input_sha256,
+        model: req.model.clone(),
+        model_tag,
+        input_rate: original.rate,
+        input_frames: original.frames(),
+        rate,
+        frames,
+        seconds: frames as f64 / f64::from(rate),
+        start_offset_seconds: 0.0,
+        stems,
+        length_fix_frames: fixes,
+        backend: req.backend.clone(),
+        seconds_taken: started.elapsed().as_secs_f64(),
+    };
+    fs::write(
+        tmp_dir.join("package.json"),
+        serde_json::to_string_pretty(&pkg)?,
+    )?;
+    // Swap the finished package in whole, so a reader never sees half of one.
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(dir.parent().unwrap())?;
+    fs::rename(&tmp_dir, &dir)?;
+    fs::remove_dir_all(&work)?;
+    progress("stored", json!({ "dir": dir }));
+    Ok(pkg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use audio::Pcm;
+
+    /// A stand-in for audiocpp_cli: a shell script that writes the stems the way audio.cpp does,
+    /// optionally a few frames short, so the whole pipeline runs without the real engine.
+    #[cfg(unix)]
+    fn fake_engine(dir: &Path, stems: &[&str], short_by: usize) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = std::env::current_exe().unwrap();
+        let script = dir.join("audiocpp_cli");
+        let names = stems.join(" ");
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nwhile [ $# -gt 0 ]; do case $1 in --audio) A=$2;; --out-dir) O=$2;; esac; shift; done\n\
+                 for s in {names}; do FAKE_IN=$A FAKE_OUT=$O/mix_$s.wav FAKE_SHORT={short_by} {bin} --exact --ignored package::tests::fake_stem_writer >/dev/null || exit 1; done\n",
+                bin = bin.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    /// Run only by the fake engine above: copies its input WAV to its output, minus FAKE_SHORT frames.
+    #[test]
+    #[ignore]
+    fn fake_stem_writer() {
+        let (Ok(i), Ok(o)) = (std::env::var("FAKE_IN"), std::env::var("FAKE_OUT")) else {
+            return;
+        };
+        let short: usize = std::env::var("FAKE_SHORT").unwrap().parse().unwrap();
+        let mut pcm = audio::read_wav(Path::new(&i)).unwrap();
+        let n = pcm.frames() - short;
+        audio::fit_length(&mut pcm, n);
+        audio::write_wav(Path::new(&o), &pcm).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn setup(short_by: usize) -> (tempfile::TempDir, Manifest, Request, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = Manifest::parse(crate::engine::BUILTIN_MANIFEST).unwrap();
+        // Pretend the model is installed: point the manifest hash at a small file we write.
+        let models_dir = dir.path().join("models");
+        fs::create_dir_all(&models_dir).unwrap();
+        let mut manifest = manifest;
+        let model = manifest.models.get_mut(DEFAULT_MODEL).unwrap();
+        fs::write(models_dir.join(&model.file), b"weights").unwrap();
+        model.sha256 = engine::sha256_file(&models_dir.join(&model.file)).unwrap();
+        let stems: Vec<&str> = model.stems.iter().map(String::as_str).collect();
+        let engine = fake_engine(dir.path(), &stems, short_by);
+
+        // 2.5 s of 48 kHz stereo, as YouTube serves, with a click at 1.0 s.
+        let frames = 120_000;
+        let mut ch = vec![0.0f32; frames];
+        ch[48_000] = 0.9;
+        let input = dir.path().join("song.wav");
+        audio::write_wav(
+            &input,
+            &Pcm {
+                rate: 48_000,
+                channels: vec![ch.clone(), ch],
+            },
+        )
+        .unwrap();
+        let req = Request {
+            input,
+            cache: dir.path().join("cache"),
+            models_dir,
+            model: DEFAULT_MODEL.into(),
+            backend: "cpu".into(),
+            overlap: None,
+            engine: Some(engine),
+            force: false,
+        };
+        (dir, manifest, req, frames)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stems_keep_the_input_length_and_start() {
+        let (_dir, manifest, req, in_frames) = setup(7);
+        let pkg = separate(&manifest, &req, |_, _| {}).unwrap();
+        assert_eq!(pkg.input_frames, in_frames);
+        assert_eq!(pkg.frames, audio::converted_len(in_frames, 48_000, 44_100));
+        assert_eq!(pkg.start_offset_seconds, 0.0);
+        let dir = package_dir(&req.cache, &pkg.input_sha256, DEFAULT_MODEL);
+        assert_eq!(pkg.stems.len(), 4);
+        for (name, file) in &pkg.stems {
+            let stem = audio::read_wav(&dir.join(file)).unwrap();
+            assert_eq!(
+                stem.frames(),
+                pkg.frames,
+                "{name}: stem length must equal input length at 44.1 kHz"
+            );
+            assert_eq!(pkg.length_fix_frames[name], 7);
+            let peak = stem.channels[0]
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+                .unwrap()
+                .0;
+            assert!(
+                (peak as i64 - 44_100).abs() <= 1,
+                "{name}: click moved to frame {peak}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn second_run_comes_from_the_cache() {
+        let (_dir, manifest, req, _) = setup(0);
+        let first = separate(&manifest, &req, |_, _| {}).unwrap();
+        let mut stages = Vec::new();
+        let again = separate(&manifest, &req, |s, _| stages.push(s.to_string())).unwrap();
+        assert_eq!(first, again);
+        assert_eq!(stages, ["hash", "cached"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stem_far_off_the_input_length_is_refused() {
+        let (_dir, manifest, req, _) = setup(44_100);
+        let err = separate(&manifest, &req, |_, _| {}).unwrap_err();
+        assert!(format!("{err:#}").contains("drift"), "{err:#}");
+        assert!(
+            !package_dir(
+                &req.cache,
+                &engine::sha256_file(&req.input).unwrap(),
+                DEFAULT_MODEL
+            )
+            .exists()
+        );
+    }
+}

@@ -72,6 +72,11 @@ export class MicInput implements PitchInput {
 	#listeners = new Set<(block: Block) => void>();
 	/** Device ms of the detector's time zero. */
 	#zero = 0;
+	/**
+	 * Whether pitch is worked out. Off while the room is not scoring, so the meter and delay
+	 * check still work but no pitch detection runs (Trevor, 2026-12-03: every step can be off).
+	 */
+	pitchOn = true;
 
 	constructor(options: MicInputOptions) {
 		this.micId = options.micId;
@@ -165,6 +170,7 @@ export class MicInput implements PitchInput {
 		for (const s of samples) sum += s * s;
 		this.#options.onLevel?.(Math.min(1, Math.sqrt(sum / samples.length) * 4));
 		for (const listener of this.#listeners) listener({ at, samples });
+		if (!this.pitchOn) return;
 		const frames = detector.push(samples);
 		if (frames.length && this.#onFrames) this.#onFrames(frames.map((f) => ({ ...f, time: (this.#zero + f.time * 1000) / 1000 })));
 	}

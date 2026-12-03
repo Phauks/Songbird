@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProcessorEvent } from '../src/lib/core/separation.ts';
 import { parseLoudness, type Loudness } from '../src/lib/core/sound.ts';
+import type { LoudnessMeter } from '../src/lib/core/ports.ts';
 import { runProcessor } from './separator.ts';
 
 export async function loudnessFor(
@@ -31,5 +32,31 @@ export async function readLoudness(packageDir: string): Promise<Loudness | null>
 		return parseLoudness(JSON.parse(await readFile(join(packageDir, 'loudness.json'), 'utf8')));
 	} catch {
 		return null;
+	}
+}
+
+/** Measures one audio file (`songbird-processor loudness --input FILE`); nothing is stored. */
+export async function loudnessOfFile(bin: string, path: string): Promise<Loudness> {
+	const done = await runProcessor(bin, ['loudness', '--input', path]);
+	const loudness = parseLoudness((done as { loudness?: unknown }).loudness);
+	if (!loudness) throw new Error(`the loudness of ${path} came back in a form this app cannot read`);
+	return loudness;
+}
+
+/** The LoudnessMeter port on the Rust processor. */
+export class ProcessorLoudness implements LoudnessMeter {
+	readonly id = 'processor-ebur128';
+	readonly #bin: string;
+
+	constructor(bin: string) {
+		this.#bin = bin;
+	}
+
+	ofPackage(packageDir: string): Promise<Loudness> {
+		return loudnessFor(this.#bin, packageDir);
+	}
+
+	ofFile(path: string): Promise<Loudness> {
+		return loudnessOfFile(this.#bin, path);
 	}
 }

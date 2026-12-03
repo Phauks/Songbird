@@ -47,6 +47,11 @@ export const DEFAULT_MICS: readonly Mic[] = [
 export interface Playback {
 	startedAt: number;
 	pausedAt: number | null;
+	/**
+	 * The song's stems are not ready yet, so it waits at the start like a pause (prep.ts,
+	 * holdForPrep). The room server releases it once they are.
+	 */
+	held?: boolean;
 }
 
 /**

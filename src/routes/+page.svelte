@@ -14,6 +14,7 @@
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import { MicInput } from '#lib/client/mic-input.ts';
 	import { phoneMicId } from '#lib/core/room.ts';
+	import { scoringOn } from '#lib/core/live-score.ts';
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
@@ -86,6 +87,11 @@
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
 	let micOpen = $state(false);
+	/** Phones can be scoring mics only while the host has scoring and phone mics on. */
+	const phonesOn = $derived(!!live && scoringOn(live.scoring) && live.scoring.phoneMics);
+	$effect(() => {
+		if (!phonesOn) micOpen = false;
+	});
 	/** Phones may only use a mic on a secure page: the room's https address from the tunnel. */
 	let micAllowed = $state(false);
 	onMount(() => (micAllowed = MicInput.available()));
@@ -158,7 +164,7 @@
 				<p class="status" role="status">Connecting to the room…</p>
 			{/if}
 
-			{#if live?.scoring.enabled}
+			{#if live && phonesOn}
 				<section class="micbox" aria-label="Scoring mic">
 					<MicIcon size={22} aria-hidden="true" />
 					<div class="text">
@@ -175,7 +181,7 @@
 				</section>
 			{/if}
 
-			{#if micOpen && room}
+			{#if micOpen && phonesOn && room}
 				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
 			{/if}
 

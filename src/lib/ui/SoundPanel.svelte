@@ -6,7 +6,7 @@
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import type { LoudnessTarget, QuietSongMode, SoundSettings } from '#lib/core/sound.ts';
+	import { songLevel, songLevelText, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound.ts';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 
@@ -22,6 +22,9 @@
 	];
 
 	const sound = $derived(live.sound);
+	const playing = $derived(live.nowPlaying);
+	const prep = $derived(playing ? room?.prep[playing.song.id] : undefined);
+	const nowLine = $derived(playing && prep?.playable ? songLevelText(prep.loudness ?? null, songLevel(prep.loudness ?? null, sound)) : null);
 
 	function set(change: Partial<SoundSettings>) {
 		room?.send({ type: 'sound', sound: change });
@@ -80,6 +83,13 @@
 					</button>
 				{/each}
 			</div>
+		</div>
+	{/if}
+	{#if playing && nowLine}
+		<div class="now">
+			<span class="label">Now playing</span>
+			<span>{playing.song.title} · {playing.song.artist}</span>
+			<span class="note">{nowLine}</span>
 		</div>
 	{/if}
 	<p class="note">Each song is measured once while it is prepared.</p>
@@ -149,6 +159,14 @@
 	.switch[aria-checked='true'] span {
 		left: 28px;
 		background: var(--accent-ink);
+	}
+	.now {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
 	}
 	.choice {
 		display: flex;

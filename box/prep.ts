@@ -16,7 +16,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findOriginal, type MatchMode } from '../src/lib/core/audio-match.ts';
-import type { AudioSource, MelodyExtractor, RawAudio } from '../src/lib/core/ports.ts';
+import type { AudioSource, LoudnessMeter, MelodyExtractor, RawAudio } from '../src/lib/core/ports.ts';
+import { parseLoudness, type Loudness } from '../src/lib/core/sound.ts';
 import {
 	nextToPrepare,
 	noMatchReason,
@@ -53,6 +54,8 @@ export interface PrepOptions {
 	sources: AudioSource[];
 	separator: ProcessorSeparator;
 	melody?: MelodyExtractor;
+	/** Measures each song for even volume. A failure only means the song plays at its own level. */
+	loudness?: LoudnessMeter;
 	lyrics?: LyricsStep;
 	/** Measures each stem's loudness into envelopes.json for the stage visuals (box/stage-api.ts). */
 	envelopes?: (packageDir: string) => Promise<unknown>;
@@ -208,7 +211,9 @@ export class SongPrep {
 			// Vocal removal is off: the stage plays the recording as it is, one track.
 			const url = this.#o.downloadUrl(raw.path);
 			if (!url) return this.#fail(id, 'Vocal removal is off and this download cannot be played as it is.');
+			const loudness = await this.#measure(id, () => this.#o.loudness?.ofFile(raw.path));
 			this.#update(id, {
+				loudness,
 				step: 'ready',
 				progress: null,
 				secondsLeft: null,
@@ -248,7 +253,10 @@ export class SongPrep {
 			preparedAt: this.#now
 		};
 		this.#savePointer(id, pointer);
+		// Measured before the song is playable, so it starts at its even level. Takes seconds.
+		const loudness = await this.#measure(id, () => this.#o.loudness?.ofPackage(this.#packageDir(pointer)));
 		this.#update(id, {
+			loudness,
 			step: 'melody',
 			progress: null,
 			secondsLeft: null,
@@ -269,6 +277,10 @@ export class SongPrep {
 		const dir = this.#packageDir(pointer);
 		const warnings: string[] = [];
 		const settings = this.#o.settings();
+		if (this.#o.loudness && !this.#statuses.get(id)?.loudness) {
+			const loudness = await this.#measure(id, () => this.#o.loudness?.ofPackage(dir));
+			if (loudness) this.#update(id, { loudness });
+		}
 		if (this.#o.melody && settings.melody && !existsSync(join(dir, 'melody.json'))) {
 			this.#update(id, { step: 'melody', progress: null, secondsLeft: null });
 			try {
@@ -299,6 +311,16 @@ export class SongPrep {
 			}
 		}
 		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, warnings: warnings.length ? warnings : undefined });
+	}
+
+	/** Runs a loudness measurement; a failure is logged and the song plays at its own level. */
+	async #measure(songId: string, run: () => Promise<Loudness> | undefined): Promise<Loudness | undefined> {
+		try {
+			return (await run()) ?? undefined;
+		} catch (error) {
+			this.#o.log?.('loudness failed', { song: songId, error: message(error) });
+			return undefined;
+		}
 	}
 
 	#fail(songId: string, error: string): void {
@@ -355,7 +377,9 @@ export class SongPrep {
 		}
 		if (!Object.values(pkg.stems).every((file) => existsSync(join(dir, file)))) return null;
 		const settings = this.#o.settings();
+		const loudness = readLoudnessSync(dir);
 		const done =
+			(!this.#o.loudness || loudness !== undefined) &&
 			(!this.#o.melody || !settings.melody || existsSync(join(dir, 'melody.json'))) &&
 			(!this.#o.lyrics || !settings.lyrics || existsSync(join(dir, 'lyrics.json')));
 		return {
@@ -364,7 +388,8 @@ export class SongPrep {
 			playable: true,
 			audio: songAudioFromPackage(pkg, stemPath),
 			seconds: pkg.seconds,
-			source: pointer.source
+			source: pointer.source,
+			loudness
 		};
 	}
 
@@ -395,4 +420,13 @@ function message(error: unknown): string {
 	const text = error instanceof Error ? error.message : String(error);
 	// The admin sees this; keep the first line of a tool's output and not a page of it.
 	return text.split('\n')[0].slice(0, 300);
+}
+
+/** A package's stored loudness.json, or undefined when it has none or cannot be read. */
+function readLoudnessSync(dir: string): Loudness | undefined {
+	try {
+		return parseLoudness(JSON.parse(readFileSync(join(dir, 'loudness.json'), 'utf8'))) ?? undefined;
+	} catch {
+		return undefined;
+	}
 }

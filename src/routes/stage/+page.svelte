@@ -24,6 +24,7 @@
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 	import { prepLine, songEndSeconds } from '#lib/core/prep.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
+	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
@@ -42,6 +43,7 @@
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/trim.ts';
+	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	let missingKey = $state(false);
@@ -59,6 +61,7 @@
 			missingKey = true;
 			return;
 		}
+		stageKey = key;
 		room = new RoomConnection('stage', { hostKey: key });
 		room.connect();
 		// Delay checks: the stage plays the beeps the mics listen for.
@@ -116,6 +119,13 @@
 	});
 	$effect(() => {
 		if (live) player?.setMix(live.mix);
+	});
+	// Even volume: one gain for the whole song from its measured loudness (sound.ts), under the faders.
+	$effect(() => {
+		if (!live || !player) return;
+		const level = songLevel(prep?.loudness ?? null, live.sound);
+		player.setSongLevel(level.gain);
+		player.setLimiter(level.limiter);
 	});
 
 	/**
@@ -246,6 +256,19 @@
 				.catch(() => {});
 	});
 	const display = $derived(live?.display ?? null);
+	// The host's pictures folder, read only while the pictures look is chosen.
+	let stageKey = $state('');
+	let pictures = $state<PictureSource | null>(null);
+	$effect(() => {
+		if (!stageKey || display?.look !== 'pictures') return;
+		const source = new PictureSource(stageKey);
+		source.start();
+		pictures = source;
+		return () => {
+			source.stop();
+			pictures = null;
+		};
+	});
 	// Romanized lyrics, asked for only while romanization is on: making them can download the
 	// Japanese dictionary the first time.
 	let roman = $state<(RomanLine | null)[]>([]);
@@ -317,7 +340,7 @@
 		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})" style={laneVars}>
 			{#if display && lookNow}
 				<StageBackground
-					look={entry ? lookNow.look : display.look === 'plain' ? 'plain' : 'glow'}
+					look={entry ? lookNow.look : display.look === 'plain' || display.look === 'pictures' ? display.look : 'glow'}
 					visualizer={lookNow.visualizer}
 					shader={lookNow.shader}
 					quality={display.quality}
@@ -329,6 +352,8 @@
 					{reduced}
 					dim={dimNow}
 					songKey={entry?.id ?? ''}
+					{pictures}
+					pictureSeconds={display.pictureSeconds}
 				/>
 			{/if}
 			<header>

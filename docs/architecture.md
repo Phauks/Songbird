@@ -26,6 +26,7 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/stems/<sha256>/<model>/<file>.wav` serves stems from the processor's cache.
   - `/api/prep/retry` (host key) tries a failed song again. Prep status reaches every screen as a `prep` socket message.
   - `/api/songs/<song id>/envelopes` gives each stem's loudness 30 times a second for the stage visuals (`box/stage-api.ts`, made by `songbird-processor envelopes` and kept as `envelopes.json` in the stem package, during song prep when the host's `visuals` prep switch is on).
+  - `/api/pictures` (host key only) holds the folder for the stage's "My pictures and loops" look and lists its pictures and video loops; `/api/pictures/file/<name>` serves one by its name in that listing, never by a path (`box/pictures.ts`, rules in `src/lib/core/pictures.ts`). The folder is kept in `<data>/pictures.json`, not in the room state phones receive.
   - `/api/songs/<song id>/roman` gives Latin letters for non-Latin lyrics (`songbird-processor romanize`, kept as `roman.json` beside `lyrics.json`). The stage asks for it only while romanization is on.
   - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
 - **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
@@ -83,6 +84,8 @@ Separation today (`processor/README.md` has the commands):
 2. It runs the pinned `audiocpp_cli` (audio.cpp v0.9.7) with the pinned HT-Demucs GGUF (hash-checked) and reads the four stems back.
 3. It checks every stem is exactly the input's length at 44.1 kHz (only end-padding of up to 50 ms is fixed; more is refused), then stores the package under `<cache>/<recording sha256>/<model>/` with a `package.json`. A second request for the same file and model comes straight from the cache.
 4. `package.json` records `model_tag` (engine version, model and hash), which becomes `ModelSet.separation`, so an engine or model update shows up in `staleSongs`.
+
+Even volume (Trevor, 2026-12-03): after separation, `songbird-processor loudness --package DIR` measures the sum of the stems with the `ebur128` crate (ITU-R BS.1770 / EBU R128 integrated loudness, loudness range and true peak) and stores `loudness.json` beside them; `box/loudness.ts` runs it behind the `LoudnessMeter` port, and song prep (`box/prep.ts`) calls it before a song becomes playable (or measures the original file when vocal removal is off; a failure only means the song plays at its own level). The measurement rides along in the song's prep status. The rule in `src/lib/core/sound.ts` turns that into one gain for the whole song (default -18 LUFS, never pushing true peaks past -1 dBTP unless the host picks the limiter), applied by the stage's `StemPlayer.setSongLevel` after the stem faders, with `setLimiter` when needed. Every step can be switched off in the admin Sound card.
 
 HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU with no GPU it took 7 min 28 s for a 4 min 3 s song (`processor/README.md`, "Measured").
 

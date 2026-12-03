@@ -1,7 +1,7 @@
 <script lang="ts">
 	// What fills the stage behind everything else (approved Stage look mockups, 2026-12-03):
-	// album glow, a stem visualizer, a shader scene or plain dark. It steps down by itself when
-	// the laptop cannot keep up, and holds still for reduced motion.
+	// album glow, a stem visualizer, a shader scene, plain dark or the host's own pictures. It
+	// steps down by itself when the laptop cannot keep up, and holds still for reduced motion.
 	import { onMount } from 'svelte';
 	import {
 		chooseRenderer,
@@ -15,6 +15,8 @@
 		type StemSwitches,
 		type Visualizer
 	} from '#lib/core/look.ts';
+	import { slideAt } from '#lib/core/pictures.ts';
+	import type { PictureSource } from '#lib/client/pictures.svelte.ts';
 	import {
 		DRAW_HEIGHT,
 		DRAW_WIDTH,
@@ -37,7 +39,9 @@
 		envelopes,
 		reduced,
 		dim,
-		songKey
+		songKey,
+		pictures = null,
+		pictureSeconds = 15
 	}: {
 		look: Look;
 		visualizer: Visualizer;
@@ -54,6 +58,9 @@
 		dim: number;
 		/** Changes with each song, so quality is tried afresh. */
 		songKey: string;
+		/** The host's pictures folder, for the pictures look. */
+		pictures?: PictureSource | null;
+		pictureSeconds?: number;
 	} = $props();
 
 	const governor = new QualityGovernor('auto');
@@ -67,7 +74,33 @@
 		tier = governor.tier;
 	});
 
-	const renderer = $derived(chooseRenderer(look, tier, reduced, webgl2));
+	const chosen = $derived(chooseRenderer(look, tier, reduced, webgl2));
+	// The pictures look with an empty or unreadable folder shows album glow instead.
+	const files = $derived(pictures?.files ?? []);
+	const renderer = $derived(chosen === 'slides' && files.length === 0 ? (reduced ? 'still' : 'glow') : chosen);
+
+	// Pictures: which one shows by the wall clock, so every stage screen agrees.
+	let now = $state(Date.now() / 1000);
+	$effect(() => {
+		if (renderer !== 'slides') return;
+		let frame = requestAnimationFrame(function tick() {
+			now = Date.now() / 1000;
+			frame = requestAnimationFrame(tick);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+	const slide = $derived(renderer === 'slides' ? slideAt(files.length, now, pictureSeconds, reduced) : null);
+	const layers = $derived(slide ? (slide.next === slide.index ? [slide.index] : [slide.index, slide.next]) : []);
+	let urls = $state<Record<string, string>>({});
+	$effect(() => {
+		const source = pictures;
+		const names = layers.map((i) => files[i]?.name).filter((name): name is string => !!name);
+		for (const name of names)
+			if (source && !(name in urls))
+				void source.url(name).then((url) => {
+					if (url) urls = { ...Object.fromEntries(Object.entries(urls).slice(-3)), [name]: url };
+				});
+	});
 
 	onMount(() => {
 		webgl2 = hasWebGL2();
@@ -119,6 +152,19 @@
 			<span class="blob a" style:background={colors[0]}></span>
 			<span class="blob b" style:background={colors[1]}></span>
 			<span class="blob c" style:background={colors[0]}></span>
+		</div>
+	{:else if renderer === 'slides' && slide}
+		<div class="slides">
+			{#each layers as i, layer (files[i].name)}
+				{@const file = files[i]}
+				{#if urls[file.name]}
+					{#if file.kind === 'video'}
+						<video src={urls[file.name]} autoplay muted loop playsinline style:opacity={layer === 0 ? 1 : slide.fade}></video>
+					{:else}
+						<img src={urls[file.name]} alt="" style:opacity={layer === 0 ? 1 : slide.fade} />
+					{/if}
+				{/if}
+			{/each}
 		</div>
 	{:else if renderer === 'visualizer' || renderer === 'shader'}
 		{#key `${renderer}-${renderer === 'shader' ? shader : visualizer}`}
@@ -195,6 +241,19 @@
 		to {
 			transform: translate(6%, 8%) scale(1.15);
 		}
+	}
+	.slides {
+		position: absolute;
+		inset: 0;
+		background: #000;
+	}
+	.slides img,
+	.slides video {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	.dim {
 		position: absolute;

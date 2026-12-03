@@ -300,6 +300,18 @@ export interface StemTransport {
 }
 
 /**
+ * Measures how loud a song is for even volume (sound.ts). First adapter: `ProcessorLoudness`
+ * (box/loudness.ts), the Rust processor's EBU R128 meter (`songbird-processor loudness`).
+ */
+export interface LoudnessMeter {
+	readonly id: string;
+	/** Measures a stem package (its stems added up) and stores loudness.json beside them. */
+	ofPackage(packageDir: string): Promise<import('./sound.ts').Loudness>;
+	/** Measures one audio file, such as the original when vocal removal is off. Nothing is stored. */
+	ofFile(path: string): Promise<import('./sound.ts').Loudness>;
+}
+
+/**
  * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
  * would sing well and what you might like "could be separate things"): voice fit, worked out
  * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.

@@ -202,6 +202,8 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 				kind: 'state',
 				state: { ...state, hiddenFacts: setHidden(state.hiddenFacts, message.factId, message.hidden) }
 			};
+		case 'sound':
+			return { kind: 'state', state: { ...state, sound: { ...state.sound, ...message.sound } } };
 		case 'trim':
 			return { kind: 'state', state: { ...state, trim: { ...state.trim, ...message.trim } } };
 		case 'setLength': {

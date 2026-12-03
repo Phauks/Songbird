@@ -10,6 +10,7 @@
 import type { AudioCandidate, SongAudio } from './ports.ts';
 import type { QueueEntry, RoomState } from './queue.ts';
 import type { Song } from './songs.ts';
+import type { Loudness } from './sound.ts';
 
 export const PREP_STEPS = [
 	'waiting',
@@ -40,6 +41,8 @@ export interface SongPrep {
 	/** Stem URLs and the recording's real length, once playable. */
 	audio?: SongAudio;
 	seconds?: number;
+	/** How loud the song measured, for even volume (sound.ts). Absent until measured. */
+	loudness?: Loudness;
 	/** The upload that was chosen, for "why this one". */
 	source?: { sourceId: string; ref: string; title: string; kind: AudioCandidate['kind'] };
 	/** When this status was last changed, in server milliseconds. */

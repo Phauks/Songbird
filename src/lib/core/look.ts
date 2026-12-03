@@ -8,8 +8,8 @@
  */
 import type { TimedLyrics } from './ports.ts';
 
-/** What fills the stage behind everything else. */
-export const LOOKS = ['glow', 'visualizer', 'shader', 'plain'] as const;
+/** What fills the stage behind everything else. `pictures` shows the host's own folder (pictures.ts). */
+export const LOOKS = ['glow', 'visualizer', 'shader', 'plain', 'pictures'] as const;
 export type Look = (typeof LOOKS)[number];
 
 /** What a song's music video does when it has one: fill the stage, sit in a corner, or not show. */
@@ -40,6 +40,10 @@ export const MOTIONS = ['system', 'reduce', 'full'] as const;
 export type Motion = (typeof MOTIONS)[number];
 
 export const ROMANIZATIONS = ['off', 'under', 'instead'] as const;
+
+/** How long each picture of the pictures look stays up, in seconds. */
+export const PICTURE_SECONDS = [8, 15, 30, 60] as const;
+export type PictureSeconds = (typeof PICTURE_SECONDS)[number];
 export type Romanization = (typeof ROMANIZATIONS)[number];
 
 /** The four stems the separator makes, which the visuals can follow. */
@@ -60,6 +64,7 @@ export interface LookSettings {
 	quality: Quality;
 	/** A different look for each song, in turn. */
 	cycleLooks: boolean;
+	pictureSeconds: PictureSeconds;
 	/** Lines of lyrics on screen: the current one and the next ones. */
 	lines: 1 | 2 | 3;
 	position: LyricPosition;
@@ -81,6 +86,7 @@ export const DEFAULT_LOOK: LookSettings = {
 	dim: 55,
 	quality: 'auto',
 	cycleLooks: false,
+	pictureSeconds: 15,
 	lines: 2,
 	position: 'middle',
 	colors: 'songbird',
@@ -99,6 +105,7 @@ const CHOICES: { [K in keyof LookSettings]?: readonly unknown[] } = {
 	visualizer: VISUALIZERS,
 	shader: SHADERS,
 	quality: QUALITIES,
+	pictureSeconds: PICTURE_SECONDS,
 	lines: [1, 2, 3],
 	position: LYRIC_POSITIONS,
 	colors: COLOR_SCHEMES,
@@ -282,7 +289,7 @@ export function reducedMotion(motion: Motion, systemPrefersReduced: boolean): bo
 }
 
 /** What the stage actually draws, after quality, motion and graphics support are weighed. */
-export type Renderer = 'glow' | 'still' | 'visualizer' | 'shader' | 'plain';
+export type Renderer = 'glow' | 'still' | 'visualizer' | 'shader' | 'plain' | 'slides';
 
 /**
  * Quality tiers, best first. `auto` starts at the top and steps down when frames are slow
@@ -297,6 +304,9 @@ export function startTier(quality: Quality): Tier {
 
 export function chooseRenderer(look: Look, tier: Tier, reduced: boolean, webgl2: boolean): Renderer {
 	if (look === 'plain') return 'plain';
+	// Pictures cost little and are not motion, so they stay at every tier and with reduce motion
+	// (which only drops the fade between them).
+	if (look === 'pictures') return 'slides';
 	// Reduce motion holds the picture still, whatever the look.
 	if (reduced || tier === 'still') return 'still';
 	if (look === 'shader') return webgl2 && tier === 'shader' ? 'shader' : 'visualizer';
@@ -314,7 +324,8 @@ export const LOOK_ROTATION: readonly Pick<LookSettings, 'look' | 'visualizer' | 
 ];
 
 export function lookForSong(settings: LookSettings, songNumber: number): Pick<LookSettings, 'look' | 'visualizer' | 'shader'> {
-	if (!settings.cycleLooks || settings.look === 'plain') return settings;
+	// Plain dark and the host's own pictures are deliberate choices: they stay all night.
+	if (!settings.cycleLooks || settings.look === 'plain' || settings.look === 'pictures') return settings;
 	const n = ((songNumber % LOOK_ROTATION.length) + LOOK_ROTATION.length) % LOOK_ROTATION.length;
 	return LOOK_ROTATION[n];
 }

@@ -1,3 +1,5 @@
+import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
+import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import type { Song } from './songs.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -64,10 +66,16 @@ export interface DisplaySettings {
 export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
 export type LaneStyle = (typeof LANE_STYLES)[number];
 
-/** Mixer levels from 0 to 100, and the key change in semitones. */
+/**
+ * Mixer levels from 0 to 100, and the key change in semitones. Each of the four stems the
+ * separator makes has its own level, so a singer can leave some of the original voice in
+ * (Trevor, 2026-12-03: "give full control of the audio to people").
+ */
 export interface MixSettings {
-	music: number;
-	guide: number;
+	vocals: number;
+	drums: number;
+	bass: number;
+	other: number;
 	mic1: number;
 	mic2: number;
 	key: number;
@@ -85,6 +93,14 @@ export interface RoomState {
 	/** Addresses phones can open to join, set by the room server, not by messages. */
 	join: JoinAddresses;
 	mics: Mic[];
+	/** How singing is scored (Admin, Scoring card). */
+	scoring: ScoringSettings;
+	/** Song scores tonight, newest first (at most MAX_SCORES). */
+	scores: SongScore[];
+	/** Where song facts show and which sources fill them (src/lib/core/facts.ts). */
+	facts: FactSettings;
+	/** Ids of facts the host hid from Admin. */
+	hiddenFacts: string[];
 }
 
 export interface JoinAddresses {
@@ -103,7 +119,23 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	video: false
 };
 
-export const DEFAULT_MIX: MixSettings = { music: 85, guide: 15, mic1: 70, mic2: 0, key: 0 };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0 };
+
+/** The four stem levels, in the order the mixer shows them. */
+export const STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
+
+/** Reads saved levels, turning the older two faders (music, guide vocal) into the four stems. */
+function upgradeMix(saved: unknown): MixSettings {
+	const mix: MixSettings = { ...DEFAULT_MIX };
+	if (typeof saved !== 'object' || saved === null) return mix;
+	const old = saved as Record<string, unknown>;
+	const level = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+	const music = level(old.music);
+	if (music !== undefined) mix.drums = mix.bass = mix.other = music;
+	mix.vocals = level(old.guide) ?? mix.vocals;
+	for (const key of Object.keys(DEFAULT_MIX) as (keyof MixSettings)[]) mix[key] = level(old[key]) ?? mix[key];
+	return mix;
+}
 
 export const MAX_QUEUE = 100;
 export const MAX_HISTORY = 50;
@@ -119,7 +151,11 @@ export function emptyRoom(code: string): RoomState {
 		display: { ...DEFAULT_DISPLAY },
 		mix: { ...DEFAULT_MIX },
 		join: { local: null, remote: null },
-		mics: DEFAULT_MICS.map((mic) => ({ ...mic }))
+		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
+		scoring: { ...DEFAULT_SCORING_SETTINGS },
+		scores: [],
+		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
+		hiddenFacts: []
 	};
 }
 
@@ -130,9 +166,13 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		...fresh,
 		...saved,
 		display: { ...fresh.display, ...saved.display },
-		mix: { ...fresh.mix, ...saved.mix },
+		mix: upgradeMix(saved.mix),
 		join: { ...fresh.join, ...saved.join },
-		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics
+		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
+		scoring: { ...fresh.scoring, ...saved.scoring },
+		scores: Array.isArray(saved.scores) ? saved.scores : [],
+		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
+		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : []
 	};
 }
 
@@ -193,18 +233,30 @@ export function sungTonight(state: RoomState): QueueEntry[] {
 	return state.nowPlaying ? [state.nowPlaying, ...state.history] : state.history;
 }
 
+/** Seconds the stage shows "get ready" before the next song starts (StageReady mockup). */
+export const READY_SECONDS = 8;
+/** Extra seconds before that when the song that just ended has a score to show. */
+export const SCORE_SECONDS = 10;
+
+/** How long to wait before starting the next song, in ms: get ready, plus the score card if any. */
+export function leadBeforeNext(state: RoomState): number {
+	const scored = !!state.nowPlaying && state.scores[0]?.entryId === state.nowPlaying.id;
+	return (READY_SECONDS + (scored ? SCORE_SECONDS : 0)) * 1000;
+}
+
 /**
- * Starts the next song at `now`: the current one goes to history. Rounds stay as they are,
- * because a song that was sung still counts towards its singer's turns tonight.
+ * Starts the next song `lead` ms after `now` (the stage counts down meanwhile): the current one
+ * goes to history. Rounds stay as they are, because a song that was sung still counts towards
+ * its singer's turns tonight.
  */
-export function advance(state: RoomState, now = 0): RoomState {
+export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const history = sungTonight(state).slice(0, MAX_HISTORY);
 	const [next, ...queue] = state.queue;
 	if (!next) return { ...state, nowPlaying: null, playback: null, history };
 	return {
 		...state,
 		nowPlaying: next,
-		playback: { startedAt: now, pausedAt: null },
+		playback: { startedAt: now + lead, pausedAt: null },
 		queue,
 		history,
 		mics: micsFor(state.mics, next)
@@ -225,12 +277,41 @@ export function singerNames(entry: QueueEntry): string {
 /**
  * When a song starts, the wired mics go to its singers in order (mic 1 to the main singer,
  * mic 2 to the first partner); a wired mic with no singer left is cleared. Phone mics stay
- * with whoever owns them. The host can change any of this afterwards.
+ * with whoever owns them, and a singer with their phone as their mic gets no wired one. The
+ * host can change any of this afterwards.
  */
 export function micsFor(mics: readonly Mic[], entry: QueueEntry): Mic[] {
-	const names = singersOf(entry);
+	const onPhone = (name: string) => mics.some((mic) => mic.kind === 'phone' && mic.singer !== null && sameSinger(mic.singer, name));
+	const names = singersOf(entry).filter((name) => !onPhone(name));
 	let next = 0;
 	return mics.map((mic) => (mic.kind === 'wired' ? { ...mic, singer: names[next++] ?? null } : mic));
+}
+
+/**
+ * When the host changes who sings the song that is playing, mics follow the people:
+ * - a singer still in the song keeps their mic;
+ * - a removed singer's mic goes to the new singer who took their place, if that person has
+ *   none, or else to nobody;
+ * - a singer new to the song with no mic yet gets the first free wired mic, if there is one.
+ * Anyone the host deliberately left without a mic stays without one.
+ */
+export function carryMics(mics: readonly Mic[], before: readonly string[], after: readonly string[]): Mic[] {
+	const isIn = (names: readonly string[], name: string) => names.some((other) => sameSinger(other, name));
+	const hasMic = (list: readonly Mic[], name: string) => list.some((mic) => mic.singer !== null && sameSinger(mic.singer, name));
+	let result = mics.map((mic) => ({ ...mic }));
+	for (const mic of result) {
+		if (mic.singer === null || !isIn(before, mic.singer) || isIn(after, mic.singer)) continue;
+		const slot = before.findIndex((name) => sameSinger(name, mic.singer!));
+		const heir = after[slot];
+		mic.singer = heir && !isIn(before, heir) && !hasMic(result, heir) ? heir : null;
+	}
+	for (const name of after) {
+		if (isIn(before, name) || hasMic(result, name)) continue;
+		const free = result.findIndex((mic) => mic.kind === 'wired' && mic.singer === null);
+		if (free === -1) break;
+		result = result.map((mic, index) => (index === free ? { ...mic, singer: name } : mic));
+	}
+	return result;
 }
 
 /** Seconds into the current song at `now`, or 0 when nothing is playing. */

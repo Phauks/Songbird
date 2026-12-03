@@ -7,8 +7,15 @@
 	import { deviceId, formatWait, ordinal, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import { ICON } from '#lib/ui/icons.ts';
+	import { Search, X } from '#lib/ui/icons.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import PhoneMic from '#lib/ui/PhoneMic.svelte';
+	import MicIcon from '@lucide/svelte/icons/mic';
+	import { MicInput } from '#lib/client/mic-input.ts';
+	import { phoneMicId } from '#lib/core/room.ts';
+	import AboutSong from '#lib/ui/AboutSong.svelte';
+	import Info from '@lucide/svelte/icons/info';
+	import { SongFacts } from '#lib/client/facts.svelte.ts';
 
 	type Browse = 'popular' | 'duets';
 
@@ -77,6 +84,20 @@
 			: []
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
+	let micOpen = $state(false);
+	/** Phones may only use a mic on a secure page: the room's https address from the tunnel. */
+	let micAllowed = $state(false);
+	onMount(() => (micAllowed = MicInput.available()));
+	const hasMic = $derived(!!live?.mics.some((m) => m.id === phoneMicId(device || 'none')));
+
+	// "About this song" (approved song facts mockup, 2026-12-03), when the host allows it.
+	const songFacts = new SongFacts();
+	let showAbout = $state(false);
+	const aboutOn = $derived(!!singing && !!live?.facts.phone);
+	$effect(() => void songFacts.load(aboutOn ? (singing?.song.id ?? null) : null));
+	$effect(() => {
+		if (!aboutOn) showAbout = false;
+	});
 
 	function waitText(index: number, id: string): string {
 		if (!live || !room) return '';
@@ -117,10 +138,44 @@
 			<input id="name" bind:value={draftName} maxlength={MAX_NAME_LENGTH} autocomplete="nickname" placeholder="Your name" />
 			<button class="btn primary" type="submit" disabled={!normalizeName(draftName)}>Join</button>
 		</form>
+	{:else if showAbout && singing && live}
+		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
 		<main>
+			{#if aboutOn && singing}
+				<button class="playing" onclick={() => (showAbout = true)}>
+					<SongArt song={singing.song} />
+					<span class="text">
+						<span class="eyebrow">Now playing</span>
+						<strong>{singing.song.title}</strong>
+					</span>
+					<span class="about-link"><Info size={18} aria-hidden="true" />About this song</span>
+				</button>
+			{/if}
+
 			{#if !room?.connected}
 				<p class="status" role="status">Connecting to the room…</p>
+			{/if}
+
+			{#if live?.scoring.enabled}
+				<section class="micbox" aria-label="Scoring mic">
+					<MicIcon size={22} aria-hidden="true" />
+					<div class="text">
+						<strong>{hasMic ? 'This phone is your mic' : 'Sing into this phone'}</strong>
+						{#if micAllowed}
+							<span>Your pitch is scored on the TV. Only numbers are sent, never your voice.</span>
+						{:else if live.join.remote}
+							<span>Open <a href={live.join.remote}>{live.join.remote.replace(/^https:\/\//, '')}</a> on this phone to use it as a mic.</span>
+						{:else}
+							<span>Phones can be mics once the host turns on "Let guests join from anywhere", which gives the secure address phones need.</span>
+						{/if}
+					</div>
+					{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? 'Open' : 'Use'}</button>{/if}
+				</section>
+			{/if}
+
+			{#if micOpen && room}
+				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
 			{/if}
 
 			{#if mine.length}
@@ -138,9 +193,7 @@
 								aria-label="Remove {entry.song.title}"
 								onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
 							>
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
-									><path d={ICON.close}></path></svg
-								>
+								<X size={18} aria-hidden="true" />
 							</button>
 						</div>
 					{/each}
@@ -148,9 +201,7 @@
 			{/if}
 
 			<label class="search">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" aria-hidden="true"
-					><path d={ICON.search}></path></svg
-				>
+				<Search size={20} color="var(--muted)" aria-hidden="true" />
 				<span class="visually-hidden">Search songs</span>
 				<input type="search" bind:value={query} placeholder="Search songs or artists" />
 			</label>
@@ -205,6 +256,61 @@
 </div>
 
 <style>
+	.micbox {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px;
+		border-radius: 16px;
+		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		border: 1px solid #4b3575;
+	}
+	.micbox .text {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+	.micbox span {
+		font-size: 14px;
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+	.playing {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		min-height: var(--tap);
+		padding: 10px 12px;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.playing .text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.playing strong {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.about-link {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 14px;
+		color: var(--pink);
+	}
 	.phone {
 		min-height: 100dvh;
 		max-width: 520px;

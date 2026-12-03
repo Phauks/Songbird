@@ -3,11 +3,23 @@
 	// canvas, scaled to fit whatever screen the window is on.
 	import { onDestroy, onMount } from 'svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
-	import { secondsUntil, singerNames } from '#lib/core/queue.ts';
+	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
+	import type { Melody } from '#lib/core/melody.ts';
+	import { READY_SECONDS, sameSinger, secondsUntil, singerNames, singersOf } from '#lib/core/queue.ts';
+	import { STRICTNESS } from '#lib/core/scoring.ts';
+	import GetReady from '#lib/ui/GetReady.svelte';
+	import LiveScore from '#lib/ui/LiveScore.svelte';
+	import { SLOT_COLORS } from '#lib/ui/mics.ts';
+	import NotesLane from '#lib/ui/NotesLane.svelte';
+	import ScoreCard from '#lib/ui/ScoreCard.svelte';
+	import Bird from '@lucide/svelte/icons/bird';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import FactStrip from '#lib/ui/FactStrip.svelte';
+	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
+	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	let missingKey = $state(false);
@@ -27,8 +39,23 @@
 		}
 		room = new RoomConnection('stage', { hostKey: key });
 		room.connect();
+		// Delay checks: the stage plays the beeps the mics listen for.
+		const connection = room;
+		connection.onDelayCheck((check) => playBeeps(check.plan, () => connection.serverNow()));
+		// The song clock for the lane moves every frame, not only on the quarter-second tick.
+		const tick = () => {
+			serverNow = connection.serverNow();
+			frame = requestAnimationFrame(tick);
+		};
+		let frame = requestAnimationFrame(tick);
+		return () => cancelAnimationFrame(frame);
 	});
 	onDestroy(() => room?.close());
+
+	/** The server's clock in ms, every animation frame. */
+	let serverNow = $state(Date.now());
+	let melody = $state<Melody | null>(null);
+	let melodyFor = '';
 
 	const live = $derived(room?.state ?? null);
 	const entry = $derived(live?.nowPlaying ?? null);
@@ -37,6 +64,80 @@
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
 	const progress = $derived(entry ? Math.min(100, (elapsed / entry.song.duration) * 100) : 0);
+
+	/** Song time in seconds, smooth for the lane (negative during the get ready countdown). */
+	const songTime = $derived(live?.playback ? ((live.playback.pausedAt ?? serverNow) - live.playback.startedAt) / 1000 : 0);
+	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
+	const lastScore = $derived(live?.scores[0] ?? null);
+	/** The score card shows during the first part of the countdown, or for a while after the last song. */
+	const showScore = $derived(
+		!!lastScore &&
+			!!live?.scoring.enabled &&
+			lastScore.entryId === live.history[0]?.id &&
+			(entry ? countdown > READY_SECONDS : serverNow - lastScore.at < 30_000)
+	);
+	const singers = $derived(
+		entry
+			? singersOf(entry).map((name, i) => {
+					const mics = live?.mics.filter((m) => m.singer !== null && sameSinger(m.singer, name)) ?? [];
+					const heard = mics.map((m) => room?.live?.mics[m.id]).find((x) => x && sameSinger(x.score.singer, name));
+					return { name, color: SLOT_COLORS[i % SLOT_COLORS.length], live: heard };
+				})
+			: []
+	);
+	const laneOn = $derived(!!live?.display.notesLane && !!melody && melodyFor === entry?.song.id);
+
+	// Each song's melody, from the room server once the song is prepared.
+	$effect(() => {
+		const id = entry?.song.id;
+		if (!id || id === melodyFor) return;
+		melodyFor = id;
+		melody = null;
+		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
+			.then((response) => (response.ok ? response.json() : null))
+			.then((found: Melody | null) => {
+				if (melodyFor === id) melody = found;
+			})
+			.catch(() => {});
+	});
+
+	// Song facts (approved mockup 2026-12-03): a strip while someone sings, a card while the next
+	// singer gets ready, and a facts channel from the library when nobody is queued.
+	const nowFacts = new SongFacts();
+	const nextFacts = new SongFacts();
+	let library = $state<LibraryFact[]>([]);
+	let idleSince = $state(0);
+	const factSettings = $derived(live?.facts ?? null);
+	const hidden = $derived(live?.hiddenFacts ?? []);
+	const nextEntry = $derived(!entry ? (live?.queue[0] ?? null) : null);
+	$effect(() => void nowFacts.load(entry?.song.id ?? null));
+	$effect(() => void nextFacts.load(nextEntry?.song.id ?? null));
+	const nowList = $derived(visibleFacts(nowFacts.facts, hidden));
+	const stripFact = $derived(
+		factSettings && entry && stripShowing(factSettings, elapsed) ? factAt(nowList, elapsed, factSettings.interval) : null
+	);
+	const stripIndex = $derived(factSettings ? Math.floor(elapsed / factSettings.interval) : 0);
+	const betweenFacts = $derived(factSettings?.betweenSongs ? visibleFacts(nextFacts.facts, hidden).slice(0, 3) : []);
+	const idle = $derived(!!live && !entry && live.queue.length === 0 && !!factSettings?.idleChannel);
+	$effect(() => {
+		if (!idle) {
+			library = [];
+			return;
+		}
+		idleSince = Date.now();
+		let stopped = false;
+		const load = () => libraryFacts(30).then((items) => !stopped && (library = items));
+		void load();
+		// New songs get saved through the night, so the channel picks them up now and then.
+		const timer = setInterval(load, 15 * 60_000);
+		return () => {
+			stopped = true;
+			clearInterval(timer);
+		};
+	});
+	const idleSeconds = $derived(((room?.now ?? idleSince) - idleSince) / 1000);
+	const idleItem = $derived(idle && factSettings ? factAt(library, idleSeconds, factSettings.interval) : null);
+	const idleIndex = $derived(factSettings ? Math.floor(idleSeconds / factSettings.interval) : 0);
 
 	// When the song's time is up, the stage moves on by itself, once per song.
 	$effect(() => {
@@ -49,7 +150,8 @@
 </script>
 
 <svelte:head><title>Songbird stage</title></svelte:head>
-<svelte:window onresize={fit} />
+<!-- Browsers only play sound after a tap; the desktop app's window can play straight away. -->
+<svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
 
 {#if missingKey}
 	<main class="locked">
@@ -61,11 +163,8 @@
 		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})">
 			<header>
 				<div class="brand">
-					<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff6fae" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-						><path d="M16 7h.01"></path><path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20"></path><path d="m20 7 2 .5-2 .5"></path><path d="M10 18v3"></path><path
-							d="M14 17.75V21"
-						></path></svg
-					>
+					<!-- Lucide's bird until the logo thread delivers the Songbird logo. -->
+					<Bird size={34} color="#ff6fae" aria-hidden="true" />
 					<span>Songbird</span>
 				</div>
 				<div class="meta">
@@ -76,38 +175,111 @@
 
 			<div class="grid">
 				<main>
-					{#if entry}
-						<section class="now">
-							<SongArt song={entry.song} size={168} radius={22} glow />
+					{#if showScore && lastScore && live}
+						<ScoreCard
+							score={lastScore}
+							scores={live.scores}
+							nextUp={entry ? `Next up: ${singerNames(entry)} in ${Math.ceil(countdown)} s` : null}
+						/>
+					{:else if entry && countdown > 0 && live}
+						<GetReady {entry} mics={live.mics} seconds={countdown} />
+						{#if factSettings?.betweenSongs && nowList.length}
+							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
+							<div class="cards" aria-label="Song facts">
+								{#each nowList.slice(0, 3) as fact (fact.id)}
+									<article>
+										<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
+										<p>{fact.text}</p>
+										<span class="via">via {fact.sourceName}</span>
+									</article>
+								{/each}
+							</div>
+						{/if}
+					{:else if entry}
+						<section class="now" class:compact={laneOn}>
+							<SongArt song={entry.song} size={laneOn ? 92 : 168} radius={laneOn ? 16 : 22} glow />
 							<div>
 								<span class="label">{live?.playback?.pausedAt != null ? 'PAUSED' : 'NOW SINGING'}</span>
 								<h1>{entry.song.title}</h1>
-								<span class="artist">{entry.song.artist}</span>
-								<span class="singer"><span class="dot"></span>{singerNames(entry)}</span>
+								{#if !laneOn}<span class="artist">{entry.song.artist}</span>{/if}
+								<span class="singer">
+									{#each singers as s, i (s.name)}{#if i > 0}<span class="and">and</span>{/if}<span class="dot" style:background={s.color}></span>{s.name}{/each}
+								</span>
 							</div>
+							{#if live?.scoring.enabled}<div class="scores"><LiveScore {singers} /></div>{/if}
 						</section>
 
-						{#if live?.display.notesLane}
+						{#if laneOn && melody && live && live.display.laneStyle !== 'meter'}
+							<NotesLane
+								{melody}
+								style={live.display.laneStyle}
+								t={songTime}
+								{singers}
+								keyShift={live.mix.key}
+								octaveFree={live.scoring.octaveFree}
+								tolerance={STRICTNESS[live.scoring.strictness]}
+							/>
+						{:else if live?.display.notesLane && !laneOn}
 							<section class="lane" aria-label="Upcoming notes">
 								<div class="playhead"></div>
 								<span>Notes appear here once the song has been prepared</span>
 							</section>
 						{/if}
 
-						<section class="lyrics" aria-label="Lyrics">
-							<p class="waiting">Lyrics appear here once the song has been prepared</p>
-						</section>
+						<div class="words">
+							<section class="lyrics" aria-label="Lyrics">
+								<p class="waiting">Lyrics appear here once the song has been prepared</p>
+							</section>
+							{#if laneOn && melody && live?.display.laneStyle === 'meter'}
+								<NotesLane
+									{melody}
+									style="meter"
+									t={songTime}
+									{singers}
+									keyShift={live.mix.key}
+									octaveFree={live.scoring.octaveFree}
+									tolerance={STRICTNESS[live.scoring.strictness]}
+								/>
+							{/if}
+						</div>
+
+						{#if stripFact}<FactStrip fact={stripFact} index={stripIndex} count={nowList.length} />{/if}
 
 						<div class="progress">
 							<span>{formatDuration(elapsed)}</span>
 							<div class="bar"><div style:width="{progress}%"></div></div>
 							<span>{formatDuration(entry.song.duration)}</span>
 						</div>
+					{:else if idleItem}
+						<section class="channel" aria-label="Facts channel">
+							<span class="badge">FACTS CHANNEL</span>
+							<div class="channel-body">
+								<SongArt song={idleItem.song} size={300} radius={28} glow />
+								<div>
+									<strong>{idleItem.song.title}</strong>
+									<span class="artist">{idleItem.song.artist}</span>
+									{#key idleItem.fact.id}<p>{idleItem.fact.text}</p>{/key}
+									<span class="via">via {idleItem.fact.sourceName} · nobody's singing yet, scan the code to pick the first song</span>
+								</div>
+							</div>
+							<span class="visually-hidden">Fact {(idleIndex % library.length) + 1} of {library.length}</span>
+						</section>
 					{:else}
 						<section class="idle">
 							<span class="label">{live?.queue.length ? 'GET READY' : 'NOBODY IN THE QUEUE YET'}</span>
 							<h1>{live?.queue.length ? `${singerNames(live.queue[0])}, you're up next` : 'Scan the code to pick a song'}</h1>
 							{#if live?.queue.length}<span class="artist">{live.queue[0].song.title} · {live.queue[0].song.artist}</span>{/if}
+							{#if betweenFacts.length}
+								<div class="cards" aria-label="Song facts">
+									{#each betweenFacts as fact (fact.id)}
+										<article>
+											<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
+											<p>{fact.text}</p>
+											<span class="via">via {fact.sourceName}</span>
+										</article>
+									{/each}
+								</div>
+							{/if}
 						</section>
 					{/if}
 				</main>
@@ -262,6 +434,28 @@
 		border-radius: 50%;
 		background: var(--blue);
 	}
+	.now.compact {
+		gap: 22px;
+	}
+	.now.compact h1 {
+		font-size: 40px;
+	}
+	.now .scores {
+		margin-left: auto;
+		display: flex;
+		gap: 12px;
+	}
+	.and {
+		margin: 0 4px;
+		color: var(--muted);
+		font-weight: 400;
+	}
+	.words {
+		flex: 1;
+		display: flex;
+		gap: 32px;
+		min-height: 0;
+	}
 	.lane {
 		position: relative;
 		height: 150px;
@@ -299,6 +493,83 @@
 	}
 	.idle h1 {
 		font-size: 72px;
+	}
+	.cards {
+		margin-top: 24px;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 20px;
+	}
+	.cards article {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 20px;
+		border-radius: 20px;
+		background: rgba(29, 18, 48, 0.9);
+		border: 1px solid var(--border);
+	}
+	.kind {
+		font-size: 15px;
+		letter-spacing: 0.16em;
+		color: var(--gold);
+		font-weight: 700;
+	}
+	.cards p {
+		margin: 0;
+		font-size: 22px;
+		line-height: 1.3;
+	}
+	.via {
+		margin-top: auto;
+		font-size: 17px;
+		color: var(--muted);
+	}
+	.channel {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 28px;
+	}
+	.badge {
+		align-self: flex-start;
+		padding: 6px 14px;
+		border-radius: 8px;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-weight: 700;
+		font-size: 18px;
+		letter-spacing: 0.12em;
+	}
+	.channel-body {
+		display: flex;
+		align-items: center;
+		gap: 48px;
+	}
+	.channel-body > div {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.channel strong {
+		font-family: var(--font-display);
+		font-size: 40px;
+	}
+	.channel p {
+		margin: 10px 0 0;
+		font-family: var(--font-display);
+		font-size: 40px;
+		font-weight: 500;
+		line-height: 1.2;
+		animation: fade 0.8s ease-out;
+	}
+	@keyframes fade {
+		from {
+			opacity: 0;
+		}
 	}
 	.progress {
 		display: flex;

@@ -3,6 +3,8 @@
 
 	let { song, size = 44, radius = 10, glow = false }: { song: Song; size?: number; radius?: number; glow?: boolean } =
 		$props();
+	/** Art that failed to load (Cover Art Archive has no cover for some albums); the colours show instead. */
+	let broken = $state('');
 </script>
 
 <div
@@ -15,7 +17,14 @@
 	role="img"
 	aria-label="Album art for {song.title}"
 >
-	{#if song.art}<img src={song.art} alt="" width={size} height={size} style:border-radius="{radius}px" />{/if}
+	{#if song.art && song.art !== broken}<img
+			src={song.art}
+			alt=""
+			width={size}
+			height={size}
+			style:border-radius="{radius}px"
+			onerror={() => (broken = song.art ?? '')}
+		/>{/if}
 </div>
 
 <style>

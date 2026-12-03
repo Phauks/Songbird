@@ -1,4 +1,7 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
+import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
+import { parseFactSettings, type FactSettings } from './facts.ts';
 import type { Song } from './songs.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
@@ -20,8 +23,22 @@ export type ClientMessage =
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
 	| { type: 'assignMic'; micId: string; singer: string | null }
+	/** Two mics trade singers, for "Swap mics" when a duet picks up the wrong ones. */
+	| { type: 'swapMics'; a: string; b: string }
 	| { type: 'setMicDelay'; micId: string; delay: number | null }
-	| { type: 'react'; reaction: Reaction; from: string };
+	| { type: 'react'; reaction: Reaction; from: string }
+	| { type: 'scoring'; scoring: Partial<ScoringSettings> }
+	/** A guest's phone starts or stops being their scoring mic. */
+	| { type: 'micOn' }
+	| { type: 'micOff' }
+	/** Ask the stage to play beeps so a mic can measure its delay. */
+	| { type: 'checkDelay'; micId: string }
+	/** Clock check: the server answers with its time (mic-sync.ts clockOffset). */
+	| { type: 'ping'; sent: number }
+	| PitchFramesMessage
+	| DelayHeardMessage
+	| { type: 'factSettings'; facts: Partial<FactSettings> }
+	| { type: 'hideFact'; factId: string; hidden: boolean };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -30,11 +47,14 @@ export type ServerMessage =
 	/** Favorites and past nights (library.ts), sent on joining and after each change. */
 	| { type: 'library'; library: import('./library.ts').LibraryView }
 	| { type: 'error'; message: string }
-	| { type: 'reload' };
+	| { type: 'reload' }
+	| ScoreMessage
+	| DelayCheckMessage
+	| { type: 'pong'; sent: number; server: number };
 
 /** Which messages each role may send. Guests can queue, remove their own songs and cheer. */
 export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
-	stage: ['next', 'stop'],
+	stage: ['next', 'stop', 'ping'],
 	admin: [
 		'enqueue',
 		'remove',
@@ -48,10 +68,18 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'mix',
 		'setSingers',
 		'assignMic',
+		'swapMics',
 		'setMicDelay',
-		'react'
+		'react',
+		'scoring',
+		'checkDelay',
+		'ping',
+		'pitchFrames',
+		'delayHeard',
+		'factSettings',
+		'hideFact'
 	],
-	guest: ['enqueue', 'remove', 'react']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -101,11 +129,27 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 	return Object.keys(out).length ? out : null;
 }
 
+function parseScoring(value: unknown): Partial<ScoringSettings> | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const input = value as Record<string, unknown>;
+	const out: Partial<ScoringSettings> = {};
+	if ('strictness' in input) {
+		if (!STRICTNESS_NAMES.includes(input.strictness as ScoringSettings['strictness'])) return null;
+		out.strictness = input.strictness as ScoringSettings['strictness'];
+	}
+	for (const key of ['enabled', 'octaveFree'] as const)
+		if (key in input) {
+			if (typeof input[key] !== 'boolean') return null;
+			out[key] = input[key] as boolean;
+		}
+	return Object.keys(out).length ? out : null;
+}
+
 function parseMix(value: unknown): Partial<MixSettings> | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: Partial<MixSettings> = {};
-	for (const key of ['music', 'guide', 'mic1', 'mic2'] as const)
+	for (const key of ['vocals', 'drums', 'bass', 'other', 'mic1', 'mic2'] as const)
 		if (key in input) {
 			const level = input[key];
 			if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100) return null;
@@ -177,6 +221,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.micId, 32) && (message.singer === null || isText(message.singer, MAX_NAME_LENGTH * 2))
 				? { type: 'assignMic', micId: message.micId as string, singer: message.singer as string | null }
 				: null;
+		case 'swapMics':
+			return isText(message.a, 32) && isText(message.b, 32) ? { type: 'swapMics', a: message.a as string, b: message.b as string } : null;
 		case 'setMicDelay':
 			return isText(message.micId, 32) &&
 				(message.delay === null || (typeof message.delay === 'number' && message.delay >= 0 && message.delay <= 2))
@@ -185,6 +231,28 @@ export function parseClientMessage(text: string): ClientMessage | null {
 		case 'react':
 			return REACTIONS.includes(message.reaction as Reaction) && isText(message.from, MAX_NAME_LENGTH * 2)
 				? { type: 'react', reaction: message.reaction as Reaction, from: message.from as string }
+				: null;
+		case 'scoring': {
+			const scoring = parseScoring(message.scoring);
+			return scoring ? { type: 'scoring', scoring } : null;
+		}
+		case 'micOn':
+		case 'micOff':
+			return { type: message.type };
+		case 'checkDelay':
+			return isText(message.micId, 64) ? { type: 'checkDelay', micId: message.micId as string } : null;
+		case 'ping':
+			return typeof message.sent === 'number' && Number.isFinite(message.sent) ? { type: 'ping', sent: message.sent } : null;
+		case 'pitchFrames':
+		case 'delayHeard':
+			return parseMicMessage(message);
+		case 'factSettings': {
+			const facts = parseFactSettings(message.facts);
+			return facts ? { type: 'factSettings', facts } : null;
+		}
+		case 'hideFact':
+			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
+				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }
 				: null;
 		default:
 			return null;

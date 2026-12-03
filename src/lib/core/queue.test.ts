@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	advance,
+	carryMics,
+	DEFAULT_MICS,
 	elapsedSeconds,
 	emptyRoom,
 	fairInsert,
@@ -86,7 +88,7 @@ describe('playback', () => {
 	it('fills in fields an older saved room lacks', () => {
 		const old = { code: 'ABCD', nowPlaying: null, queue: [], history: [] };
 		const room = upgradeRoom(old);
-		expect(room.mix.music).toBe(85);
+		expect(room.mix.drums).toBe(85);
 		expect(room.display.video).toBe(false);
 		expect(room.join).toEqual({ local: null, remote: null });
 	});
@@ -122,5 +124,51 @@ describe('search', () => {
 	it('matches every word in title or artist, ignoring case', () => {
 		expect(searchSongs('neon ferries').map((s) => s.id)).toEqual(['demo-01']);
 		expect(searchSongs('')).toHaveLength(DEMO_SONGS.length);
+	});
+});
+
+describe('mics when the singers change mid-song', () => {
+	const mics = (...singers: (string | null)[]) => DEFAULT_MICS.map((mic, index) => ({ ...mic, singer: singers[index] ?? null }));
+	const names = (list: { singer: string | null }[]) => list.map((mic) => mic.singer);
+
+	it("hands a replaced singer's mic to the person who took their place", () => {
+		expect(names(carryMics(mics('Maya', 'Jonah'), ['Maya', 'Jonah'], ['Priya', 'Jonah']))).toEqual(['Priya', 'Jonah']);
+	});
+
+	it('keeps everyone still singing on their own mic', () => {
+		expect(names(carryMics(mics('Maya', 'Jonah'), ['Maya', 'Jonah'], ['Jonah']))).toEqual([null, 'Jonah']);
+		expect(names(carryMics(mics('Jonah', 'Maya'), ['Maya', 'Jonah'], ['Jonah', 'Maya']))).toEqual(['Jonah', 'Maya']);
+	});
+
+	it('gives a new singer a free wired mic, and nobody a second one', () => {
+		expect(names(carryMics(mics('Maya', null), ['Maya'], ['Maya', 'Sam']))).toEqual(['Maya', 'Sam']);
+		expect(names(carryMics(mics('Maya', 'Jonah'), ['Maya', 'Jonah'], ['Maya', 'Jonah', 'Sam']))).toEqual(['Maya', 'Jonah']);
+	});
+
+	it('leaves someone the host took off the mics without one', () => {
+		expect(names(carryMics(mics('Maya', null), ['Maya', 'Jonah'], ['Maya', 'Jonah']))).toEqual(['Maya', null]);
+	});
+});
+
+describe('saved mixer levels', () => {
+	it('turn the old music and guide faders into the four stems', () => {
+		const room = upgradeRoom({ code: 'ABCD', mix: { music: 60, guide: 5, mic1: 40 } as never });
+		expect(room.mix).toEqual({ vocals: 5, drums: 60, bass: 60, other: 60, mic1: 40, mic2: 0, key: 0 });
+	});
+
+	it('keep stem levels saved by this version', () => {
+		const room = upgradeRoom({ code: 'ABCD', mix: { vocals: 30, drums: 100, bass: 0, other: 50, mic1: 70, mic2: 70, key: -2 } });
+		expect(room.mix).toEqual({ vocals: 30, drums: 100, bass: 0, other: 50, mic1: 70, mic2: 70, key: -2 });
+	});
+});
+
+describe('micsFor', () => {
+	it('gives wired mics to the singers in order, skipping anyone singing into their phone', async () => {
+		const { micsFor, emptyRoom } = await import('./queue.ts');
+		const room = emptyRoom('ABCD');
+		const mics = [...room.mics, { id: 'phone-x', label: "Ana's phone", kind: 'phone' as const, singer: 'Ana', deviceId: 'x', delay: null }];
+		const entry = { id: 'e', song: room.history[0]?.song ?? ({} as never), singer: 'Ana', partners: ['Ben'], round: 0, addedAt: 0 };
+		const result = micsFor(mics, entry);
+		expect(result.map((m) => m.singer)).toEqual(['Ben', null, 'Ana']);
 	});
 });

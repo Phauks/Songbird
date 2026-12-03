@@ -1,5 +1,9 @@
 import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
+import type { TracePoint } from '#lib/core/lane.ts';
+import type { LiveScore } from '#lib/core/live-score.ts';
+import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
+import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
 import { elapsedSeconds, type RoomState } from '#lib/core/queue.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
 
@@ -9,6 +13,21 @@ export interface FloatingReaction {
 	from: string;
 	left: number;
 }
+
+/** What a screen keeps of one singer's live score: the latest numbers, their line, note colours. */
+export interface SingerLive {
+	score: Omit<LiveScore, 'frames' | 'notes'>;
+	/** The singer's pitch readings, last 12 seconds. */
+	trace: TracePoint[];
+	/** In-tune share by note index. */
+	shares: Map<number, number>;
+	/** Latest reading: was it in tune (null between notes or silent). */
+	hit: boolean | null;
+	midi: number | null;
+}
+
+/** Seconds of the singer's line kept for drawing. */
+const TRACE_SECONDS = 12;
 
 export interface ConnectionOptions {
 	name?: string;
@@ -32,6 +51,10 @@ export class RoomConnection {
 	library = $state<LibraryView | null>(null);
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
 	now = $state(Date.now());
+	/** Live scores for the song on stage, by mic id. */
+	live = $state<{ entryId: string; mics: Record<string, SingerLive> } | null>(null);
+	/** Round trip of the best clock ping, in ms; null before any. */
+	roundTrip = $state<number | null>(null);
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
@@ -40,6 +63,8 @@ export class RoomConnection {
 	#clockOffset = 0;
 	#ticker: ReturnType<typeof setInterval> | null = null;
 	#errorTimer: ReturnType<typeof setTimeout> | null = null;
+	#pings: ClockSample[] = [];
+	#delayChecks = new Set<(check: DelayCheckMessage) => void>();
 
 	constructor(
 		readonly role: Role,
@@ -58,6 +83,7 @@ export class RoomConnection {
 		socket.onopen = () => {
 			this.connected = true;
 			this.#retry = 0;
+			this.syncClock();
 		};
 		socket.onmessage = (event) => this.#receive(JSON.parse(event.data) as ServerMessage);
 		socket.onclose = (event) => {
@@ -82,6 +108,31 @@ export class RoomConnection {
 		this.#ticker = null;
 	}
 
+	/** The server's clock now, in ms. */
+	serverNow(): number {
+		return Date.now() + this.#clockOffset;
+	}
+
+	/** Server ms for a time on this device's Date.now() clock. */
+	toServer(deviceMs: number): number {
+		return deviceMs + this.#clockOffset;
+	}
+
+	/**
+	 * Measures this device's clock against the server's with a few pings, keeping the quickest
+	 * (mic-sync.ts clockOffset). Mics need it to put readings on the song's timeline.
+	 */
+	syncClock(count = 6): void {
+		this.#pings = [];
+		for (let i = 0; i < count; i++) setTimeout(() => this.send({ type: 'ping', sent: Date.now() }), i * 150);
+	}
+
+	/** Calls `listener` for every delay check the room starts; returns a function that stops it. */
+	onDelayCheck(listener: (check: DelayCheckMessage) => void): () => void {
+		this.#delayChecks.add(listener);
+		return () => this.#delayChecks.delete(listener);
+	}
+
 	/** Seconds into the current song, on the server's clock. */
 	get elapsed(): number {
 		return this.state ? elapsedSeconds(this.state, this.now) : 0;
@@ -98,8 +149,25 @@ export class RoomConnection {
 			case 'state':
 				this.state = message.state;
 				this.listeners = message.listeners;
-				this.#clockOffset = message.serverTime - Date.now();
-				this.now = message.serverTime;
+				// Until a ping has measured the clock, the state's time is a fair first guess.
+				if (this.roundTrip === null) this.#clockOffset = message.serverTime - Date.now();
+				this.now = this.serverNow();
+				if (this.live && this.live.entryId !== message.state.nowPlaying?.id) this.live = null;
+				break;
+			case 'pong': {
+				this.#pings.push({ sent: message.sent / 1000, server: message.server / 1000, received: Date.now() / 1000 });
+				const best = clockOffset(this.#pings);
+				if (best) {
+					this.#clockOffset = best.offset * 1000;
+					this.roundTrip = best.roundTrip * 1000;
+				}
+				break;
+			}
+			case 'score':
+				this.#takeScore(message.entryId, message.scores);
+				break;
+			case 'delayCheck':
+				for (const listener of this.#delayChecks) listener(message);
 				break;
 			case 'library':
 				this.library = message.library;
@@ -120,6 +188,29 @@ export class RoomConnection {
 				break;
 			}
 		}
+	}
+
+	#takeScore(entryId: string, scores: LiveScore[]): void {
+		const live = this.live?.entryId === entryId ? this.live : { entryId, mics: {} };
+		const mics = { ...live.mics };
+		for (const { frames, notes, ...score } of scores) {
+			const before = mics[score.micId];
+			const keep = before && before.score.singer === score.singer;
+			const trace = keep ? [...before.trace] : [];
+			const shares = keep ? new Map(before.shares) : new Map<number, number>();
+			let hit: boolean | null = keep ? before.hit : null;
+			let midi: number | null = keep ? before.midi : null;
+			for (let i = 0; i + 2 < frames.length; i += 3) {
+				midi = frames[i + 1] === 0 ? null : frames[i + 1] / 100;
+				hit = frames[i + 2] === -1 ? null : frames[i + 2] === 1;
+				trace.push({ t: frames[i], midi });
+			}
+			const last = trace.length ? trace[trace.length - 1].t : 0;
+			const from = trace.findIndex((p) => p.t >= last - TRACE_SECONDS);
+			for (const [index, share] of notes) shares.set(index, share);
+			mics[score.micId] = { score, trace: from > 0 ? trace.slice(from) : trace, shares, hit, midi };
+		}
+		this.live = { entryId, mics };
 	}
 }
 

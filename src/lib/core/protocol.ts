@@ -2,6 +2,7 @@ import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type 
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 
@@ -45,6 +46,8 @@ export type ServerMessage =
 	/** `listeners` counts guest phones only. */
 	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
 	| { type: 'reaction'; reaction: Reaction; from: string }
+	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
+	| { type: 'prep'; songs: SongPrep[] }
 	| { type: 'error'; message: string }
 	| { type: 'reload' }
 	| ScoreMessage

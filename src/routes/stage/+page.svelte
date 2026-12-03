@@ -3,7 +3,15 @@
 	// canvas, scaled to fit whatever screen the window is on.
 	import { onDestroy, onMount } from 'svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
-	import { secondsUntil, singerNames } from '#lib/core/queue.ts';
+	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
+	import type { Melody } from '#lib/core/melody.ts';
+	import { READY_SECONDS, sameSinger, secondsUntil, singerNames, singersOf } from '#lib/core/queue.ts';
+	import { STRICTNESS } from '#lib/core/scoring.ts';
+	import GetReady from '#lib/ui/GetReady.svelte';
+	import LiveScore from '#lib/ui/LiveScore.svelte';
+	import { SLOT_COLORS } from '#lib/ui/mics.ts';
+	import NotesLane from '#lib/ui/NotesLane.svelte';
+	import ScoreCard from '#lib/ui/ScoreCard.svelte';
 	import Bird from '@lucide/svelte/icons/bird';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
@@ -31,8 +39,23 @@
 		}
 		room = new RoomConnection('stage', { hostKey: key });
 		room.connect();
+		// Delay checks: the stage plays the beeps the mics listen for.
+		const connection = room;
+		connection.onDelayCheck((check) => playBeeps(check.plan, () => connection.serverNow()));
+		// The song clock for the lane moves every frame, not only on the quarter-second tick.
+		const tick = () => {
+			serverNow = connection.serverNow();
+			frame = requestAnimationFrame(tick);
+		};
+		let frame = requestAnimationFrame(tick);
+		return () => cancelAnimationFrame(frame);
 	});
 	onDestroy(() => room?.close());
+
+	/** The server's clock in ms, every animation frame. */
+	let serverNow = $state(Date.now());
+	let melody = $state<Melody | null>(null);
+	let melodyFor = '';
 
 	const live = $derived(room?.state ?? null);
 	const entry = $derived(live?.nowPlaying ?? null);
@@ -41,6 +64,42 @@
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
 	const progress = $derived(entry ? Math.min(100, (elapsed / entry.song.duration) * 100) : 0);
+
+	/** Song time in seconds, smooth for the lane (negative during the get ready countdown). */
+	const songTime = $derived(live?.playback ? ((live.playback.pausedAt ?? serverNow) - live.playback.startedAt) / 1000 : 0);
+	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
+	const lastScore = $derived(live?.scores[0] ?? null);
+	/** The score card shows during the first part of the countdown, or for a while after the last song. */
+	const showScore = $derived(
+		!!lastScore &&
+			!!live?.scoring.enabled &&
+			lastScore.entryId === live.history[0]?.id &&
+			(entry ? countdown > READY_SECONDS : serverNow - lastScore.at < 30_000)
+	);
+	const singers = $derived(
+		entry
+			? singersOf(entry).map((name, i) => {
+					const mics = live?.mics.filter((m) => m.singer !== null && sameSinger(m.singer, name)) ?? [];
+					const heard = mics.map((m) => room?.live?.mics[m.id]).find((x) => x && sameSinger(x.score.singer, name));
+					return { name, color: SLOT_COLORS[i % SLOT_COLORS.length], live: heard };
+				})
+			: []
+	);
+	const laneOn = $derived(!!live?.display.notesLane && !!melody && melodyFor === entry?.song.id);
+
+	// Each song's melody, from the room server once the song is prepared.
+	$effect(() => {
+		const id = entry?.song.id;
+		if (!id || id === melodyFor) return;
+		melodyFor = id;
+		melody = null;
+		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
+			.then((response) => (response.ok ? response.json() : null))
+			.then((found: Melody | null) => {
+				if (melodyFor === id) melody = found;
+			})
+			.catch(() => {});
+	});
 
 	// Song facts (approved mockup 2026-12-03): a strip while someone sings, a card while the next
 	// singer gets ready, and a facts channel from the library when nobody is queued.
@@ -91,7 +150,8 @@
 </script>
 
 <svelte:head><title>Songbird stage</title></svelte:head>
-<svelte:window onresize={fit} />
+<!-- Browsers only play sound after a tap; the desktop app's window can play straight away. -->
+<svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
 
 {#if missingKey}
 	<main class="locked">
@@ -115,27 +175,73 @@
 
 			<div class="grid">
 				<main>
-					{#if entry}
-						<section class="now">
-							<SongArt song={entry.song} size={168} radius={22} glow />
+					{#if showScore && lastScore && live}
+						<ScoreCard
+							score={lastScore}
+							scores={live.scores}
+							nextUp={entry ? `Next up: ${singerNames(entry)} in ${Math.ceil(countdown)} s` : null}
+						/>
+					{:else if entry && countdown > 0 && live}
+						<GetReady {entry} mics={live.mics} seconds={countdown} />
+						{#if factSettings?.betweenSongs && nowList.length}
+							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
+							<div class="cards" aria-label="Song facts">
+								{#each nowList.slice(0, 3) as fact (fact.id)}
+									<article>
+										<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
+										<p>{fact.text}</p>
+										<span class="via">via {fact.sourceName}</span>
+									</article>
+								{/each}
+							</div>
+						{/if}
+					{:else if entry}
+						<section class="now" class:compact={laneOn}>
+							<SongArt song={entry.song} size={laneOn ? 92 : 168} radius={laneOn ? 16 : 22} glow />
 							<div>
 								<span class="label">{live?.playback?.pausedAt != null ? 'PAUSED' : 'NOW SINGING'}</span>
 								<h1>{entry.song.title}</h1>
-								<span class="artist">{entry.song.artist}</span>
-								<span class="singer"><span class="dot"></span>{singerNames(entry)}</span>
+								{#if !laneOn}<span class="artist">{entry.song.artist}</span>{/if}
+								<span class="singer">
+									{#each singers as s, i (s.name)}{#if i > 0}<span class="and">and</span>{/if}<span class="dot" style:background={s.color}></span>{s.name}{/each}
+								</span>
 							</div>
+							{#if live?.scoring.enabled}<div class="scores"><LiveScore {singers} /></div>{/if}
 						</section>
 
-						{#if live?.display.notesLane}
+						{#if laneOn && melody && live && live.display.laneStyle !== 'meter'}
+							<NotesLane
+								{melody}
+								style={live.display.laneStyle}
+								t={songTime}
+								{singers}
+								keyShift={live.mix.key}
+								octaveFree={live.scoring.octaveFree}
+								tolerance={STRICTNESS[live.scoring.strictness]}
+							/>
+						{:else if live?.display.notesLane && !laneOn}
 							<section class="lane" aria-label="Upcoming notes">
 								<div class="playhead"></div>
 								<span>Notes appear here once the song has been prepared</span>
 							</section>
 						{/if}
 
-						<section class="lyrics" aria-label="Lyrics">
-							<p class="waiting">Lyrics appear here once the song has been prepared</p>
-						</section>
+						<div class="words">
+							<section class="lyrics" aria-label="Lyrics">
+								<p class="waiting">Lyrics appear here once the song has been prepared</p>
+							</section>
+							{#if laneOn && melody && live?.display.laneStyle === 'meter'}
+								<NotesLane
+									{melody}
+									style="meter"
+									t={songTime}
+									{singers}
+									keyShift={live.mix.key}
+									octaveFree={live.scoring.octaveFree}
+									tolerance={STRICTNESS[live.scoring.strictness]}
+								/>
+							{/if}
+						</div>
 
 						{#if stripFact}<FactStrip fact={stripFact} index={stripIndex} count={nowList.length} />{/if}
 
@@ -327,6 +433,28 @@
 		height: 14px;
 		border-radius: 50%;
 		background: var(--blue);
+	}
+	.now.compact {
+		gap: 22px;
+	}
+	.now.compact h1 {
+		font-size: 40px;
+	}
+	.now .scores {
+		margin-left: auto;
+		display: flex;
+		gap: 12px;
+	}
+	.and {
+		margin: 0 4px;
+		color: var(--muted);
+		font-weight: 400;
+	}
+	.words {
+		flex: 1;
+		display: flex;
+		gap: 32px;
+		min-height: 0;
 	}
 	.lane {
 		position: relative;

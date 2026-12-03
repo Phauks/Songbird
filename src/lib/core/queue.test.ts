@@ -161,3 +161,14 @@ describe('saved mixer levels', () => {
 		expect(room.mix).toEqual({ vocals: 30, drums: 100, bass: 0, other: 50, mic1: 70, mic2: 70, key: -2 });
 	});
 });
+
+describe('micsFor', () => {
+	it('gives wired mics to the singers in order, skipping anyone singing into their phone', async () => {
+		const { micsFor, emptyRoom } = await import('./queue.ts');
+		const room = emptyRoom('ABCD');
+		const mics = [...room.mics, { id: 'phone-x', label: "Ana's phone", kind: 'phone' as const, singer: 'Ana', deviceId: 'x', delay: null }];
+		const entry = { id: 'e', song: room.history[0]?.song ?? ({} as never), singer: 'Ana', partners: ['Ben'], round: 0, addedAt: 0 };
+		const result = micsFor(mics, entry);
+		expect(result.map((m) => m.singer)).toEqual(['Ben', null, 'Ana']);
+	});
+});

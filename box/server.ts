@@ -20,7 +20,14 @@ import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
-import { QuickTunnel } from './remote-access.ts';
+import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
+import { firstThatOpens } from '../src/lib/core/remote.ts';
+import { demoMelody } from '../src/lib/core/demo-melody.ts';
+import { LiveScoring } from '../src/lib/core/live-score.ts';
+import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
+import type { Song } from '../src/lib/core/songs.ts';
+import { ProcessorMelody } from './melody.ts';
+import { packageDirFor } from './song-packages.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
 
@@ -35,11 +42,26 @@ const HOST_KEY = process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base
 /** Stem files from the processor: /api/stems/<sha256>/<model>/<file>.wav */
 const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za-z0-9_-]{1,64}\.wav)$/;
 
+/** Song melodies at /api/songs/<song id>/melody. */
+const SONG_MELODY = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/melody$/;
+/** The Rust processor, for making a melody a prepared song does not have yet. */
+const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
+
 type SocketData = { admission: Admission };
 
 /** One room per server. It survives a restart: it is written to a file after every change. */
 let room: RoomState = loadRoom();
-const remote: RemoteAccess = new QuickTunnel();
+/**
+ * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
+ * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
+ * this process; only the public address reaches the screens.
+ */
+const tunnel = tunnelSettings(DATA_DIR);
+const remote: RemoteAccess = tunnel
+	? firstThatOpens([new NamedTunnel(tunnel), new QuickTunnel()], (skipped, error) =>
+			console.warn(`${skipped.name} did not open, using a Quick Tunnel instead: ${error instanceof Error ? error.message : error}`)
+		)
+	: new QuickTunnel();
 /**
  * Song search: Deezer first (no key needed), then MusicBrainz if Deezer fails (Trevor,
  * 2026-12-03), then the sample list, which keeps the app usable offline. YouTube Music search
@@ -59,6 +81,46 @@ const catalog: CatalogProvider = (() => {
 const facts = new FactStore(join(DATA_DIR, 'songs'));
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
+/** Scoring during the song on stage (src/lib/core/live-score.ts). */
+const scoring = new LiveScoring();
+/** Melodies already read, by song id (null: the song has none yet). */
+const melodies = new Map<string, Promise<Melody | null>>();
+
+/**
+ * A song's melody: from its prepared package (making melody.json with the processor if it is
+ * missing), or an invented one for the invented demo songs. Null until the song is prepared.
+ */
+function melodyFor(song: Song): Promise<Melody | null> {
+	let found = melodies.get(song.id);
+	if (!found) {
+		found = (async () => {
+			const dir = await packageDirFor(DATA_DIR, STEMS_DIR, song.id);
+			if (dir) {
+				const file = Bun.file(join(dir, 'melody.json'));
+				if (await file.exists()) return parseMelody(await file.json());
+				if (PROCESSOR_BIN) return new ProcessorMelody(PROCESSOR_BIN).melodyFor(dir);
+			}
+			if (/^demo-\d+$/.test(song.id)) return demoMelody(song.id, song.duration);
+			return null;
+		})().catch((error) => {
+			console.error(`No melody for ${song.id}: ${error instanceof Error ? error.message : error}`);
+			return null;
+		});
+		melodies.set(song.id, found);
+		// A song prepared later is looked up again.
+		found.then((melody) => melody ?? setTimeout(() => melodies.delete(song.id), 30_000));
+	}
+	return found;
+}
+
+/** Points live scoring at the song now on stage, once its melody is read. */
+async function followSong() {
+	const entry = room.nowPlaying;
+	if (!entry) return scoring.setSong(null, null);
+	if (scoring.entryId === entry.id) return;
+	const melody = await melodyFor(entry.song);
+	if (room.nowPlaying?.id === entry.id) scoring.setSong(entry.id, melody);
+}
 
 function loadRoom(): RoomState {
 	if (existsSync(ROOM_FILE)) {
@@ -130,6 +192,13 @@ function serve(port: number) {
 				updateJoin();
 				return Response.json({ remote: remote.current() });
 			}
+			const melodyPath = SONG_MELODY.exec(url.pathname);
+			if (melodyPath) {
+				const id = decodeURIComponent(melodyPath[1]);
+				const song = [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
+				const melody = song ? await melodyFor(song) : null;
+				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
+			}
 			const stem = STEM_PATH.exec(url.pathname);
 			if (stem) {
 				const file = Bun.file(join(STEMS_DIR, stem[1], stem[2], stem[3]));
@@ -164,11 +233,13 @@ function serve(port: number) {
 				const result = handleSocketText(room, text, admission.peer as Peer, {
 					now,
 					newId: () => crypto.randomUUID(),
-					listeners
+					listeners,
+					scoring
 				});
 				if (result.state) {
 					room = result.state;
 					saveRoom();
+					void followSong();
 					prefetchFacts(room, facts);
 				}
 				if (result.reply) ws.send(JSON.stringify(result.reply));
@@ -212,6 +283,12 @@ function updateJoin() {
 }
 
 updateJoin();
+void followSong();
+// Live scores go out four times a second while someone sings.
+setInterval(() => {
+	const update = scoring.flush();
+	if (update) server.publish('room', JSON.stringify(update));
+}, 250);
 const local = `http://localhost:${server.port}`;
 console.log(`Songbird room ${room.code} is running (${MODE}).`);
 console.log(`  Stage: ${local}/stage#key=${HOST_KEY}`);

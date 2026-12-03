@@ -207,6 +207,22 @@ export interface PitchInput {
 }
 
 /**
+ * Builds a song's map when it is prepared: sung lines, beats and bar starts (trim.ts), for
+ * skipping intros, trimming breaks and counting singers in. Planned first adapter: Beat This!
+ * through its MIT-licensed pure-Rust port, the `beat-this` crate (https://crates.io/crates/beat-this;
+ * Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658), with Ellis's dynamic-programming
+ * beat tracker as the fallback for songs without a clear beat. A song with no map still plays;
+ * trims then use plain fades.
+ */
+export interface SongMapper {
+	readonly id: string;
+	/** Tracker name and version, so maps made with an older one can be redone. */
+	readonly version: string;
+	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
+	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
+}
+
+/**
  * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
  * would sing well and what you might like "could be separate things"): voice fit, worked out
  * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.

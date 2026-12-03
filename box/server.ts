@@ -8,7 +8,7 @@
  * It prints the stage and admin addresses (with the host key) and the address phones use.
  */
 import { randomBytes } from 'node:crypto';
-import { existsSync, statfsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { arch, cpus, networkInterfaces, platform, release, totalmem } from 'node:os';
 import { join, normalize } from 'node:path';
 import { admit, handleSocketText, isHostKey, type Admission, type Peer } from '../src/lib/core/hub.ts';
@@ -23,13 +23,25 @@ import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
-import { LiveScoring } from '../src/lib/core/live-score.ts';
+import { finalScore, LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
 import { packageDirFor } from './song-packages.ts';
+import { StageApi } from './stage-api.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
+import {
+	applyLibraryMessage,
+	libraryView,
+	parseLibraryMessage,
+	recordChange,
+	songsToPrepare as favoritesToPrepare,
+	updateRecap,
+	type Library,
+	type LibraryMessage
+} from '../src/lib/core/library.ts';
+import { JsonLibraryStore } from './library-store.ts';
 import { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
 import { afterTunnelTry, newTunnelWatch, resumeAfterCrash, tunnelStep } from '../src/lib/core/recovery.ts';
@@ -46,11 +58,25 @@ import {
 } from '../src/lib/core/problems.ts';
 import type { HelpAction } from '../src/lib/core/help.ts';
 import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/diagnostics.ts';
+import { createPrep } from './prep-setup.ts';
+import {
+	applyPrepToPlayback,
+	DEFAULT_PREP_SETTINGS,
+	parsePrepSettings,
+	songsToPrepare,
+	withRecordingLength,
+	type PrepSettings
+} from '../src/lib/core/prep.ts';
+import { basename } from 'node:path';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
 const STEMS_DIR = process.env.SONGBIRD_STEMS ?? join(DATA_DIR, 'stems');
+const PREP_SETTINGS_FILE = join(DATA_DIR, 'prep-settings.json');
+const DOWNLOADS_DIR = join(DATA_DIR, 'downloads');
+/** Downloaded originals, played as they are when vocal removal is off: /api/downloads/<file> */
+const DOWNLOAD_PATH = /^\/api\/downloads\/([A-Za-z0-9_-]{11}\.m4a)$/;
 const MODE: VersionInfo['mode'] = process.env.SONGBIRD_MODE === 'desktop' ? 'desktop' : 'box';
 /** Only the desktop app (or whoever reads this server's output) knows it. */
 const HOST_KEY = process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url');
@@ -63,6 +89,9 @@ const SONG_MELODY = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/melody$/;
 const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
 
 type SocketData = { admission: Admission };
+
+/** Stem loudness for the stage visuals (box/stage-api.ts). */
+const stageApi = new StageApi({ dataDir: DATA_DIR, stemsDir: STEMS_DIR, processor: PROCESSOR_BIN });
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
 const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
@@ -130,8 +159,43 @@ const catalog: CatalogProvider = (() => {
 })();
 /** Song facts, saved per song so they work offline (docs/facts.md). */
 const facts = new FactStore(join(DATA_DIR, 'songs'));
+/** Favorites and song history, kept between nights in their own file (library.ts). */
+const libraryStore = new JsonLibraryStore(join(DATA_DIR, 'library.json'));
+let library: Library = await libraryStore.load();
+/**
+ * Album art for saved songs, looked up again from the catalogue when shown and kept in memory
+ * only, so no Deezer art addresses are written to disk (Deezer's developer terms, 27 Oct 2026).
+ */
+const artCache = new Map<string, string | null>();
+let artLookups: Promise<void> = Promise.resolve();
+/** Cheers sent during each song on stage, by queue entry id, for history and the night's recap. */
+const cheersBySong = new Map<string, number>();
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
+/**
+ * Gets tonight's songs ready: find the recording, download, separate stems, melody, lyrics
+ * (box/prep.ts). The song on stage waits, held, until its stems exist.
+ */
+let prepSettings: PrepSettings = loadPrepSettings();
+const prep = createPrep({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	settings: () => prepSettings,
+	downloadUrl: (path) => {
+		const file = basename(path);
+		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;
+	},
+	videoMode: () => room.display.video,
+	onChange: (songs) => {
+		publish({ type: 'prep', songs });
+		followPrep();
+		announceIfFavoritesReady();
+	},
+	onPlayable: (songId, seconds) => {
+		const next = withRecordingLength(room, songId, seconds);
+		if (next !== room) setRoom(next);
+	}
+});
 /** Scoring during the song on stage (src/lib/core/live-score.ts). */
 const scoring = new LiveScoring();
 /** Melodies already read, by song id (null: the song has none yet). */
@@ -149,7 +213,7 @@ function melodyFor(song: Song): Promise<Melody | null> {
 			if (dir) {
 				const file = Bun.file(join(dir, 'melody.json'));
 				if (await file.exists()) return parseMelody(await file.json());
-				if (PROCESSOR_BIN) return new ProcessorMelody(PROCESSOR_BIN).melodyFor(dir);
+				if (PROCESSOR_BIN && prepSettings.melody) return new ProcessorMelody(PROCESSOR_BIN).melodyFor(dir);
 			}
 			if (/^demo-\d+$/.test(song.id)) return demoMelody(song.id, song.duration);
 			return null;
@@ -167,7 +231,8 @@ function melodyFor(song: Song): Promise<Melody | null> {
 /** Points live scoring at the song now on stage, once its melody is read. */
 async function followSong() {
 	const entry = room.nowPlaying;
-	if (!entry) return scoring.setSong(null, null);
+	// With the tune finder off (Admin, Pitch and scoring) no melody is read or made.
+	if (!entry || !room.scoring.tune) return scoring.setSong(null, null);
 	if (scoring.entryId === entry.id) return;
 	const melody = await melodyFor(entry.song);
 	if (room.nowPlaying?.id === entry.id) scoring.setSong(entry.id, melody);
@@ -188,6 +253,106 @@ function loadRoom(): RoomState {
 		detail: `The last run did not stop cleanly; loaded: ${loaded.from}.`
 	});
 	return resumeAfterCrash(loaded.state, Date.now());
+}
+
+/** Whether a song's package (stems) is ready, from song preparation (box/prep.ts). */
+function isPrepared(song: Song): boolean {
+	return prep.isPrepared(song.id);
+}
+
+function withArt(song: Song): Song {
+	const art = artCache.get(song.id);
+	if (art) return { ...song, art };
+	if (art === undefined) {
+		artCache.set(song.id, null);
+		artLookups = artLookups.then(async () => {
+			try {
+				const found = (await catalog.get(song.id))?.art ?? null;
+				artCache.set(song.id, found);
+				if (found) announceLibrarySoon();
+			} catch {
+				artCache.delete(song.id);
+			}
+		});
+	}
+	return song;
+}
+
+function libraryMessage(): ServerMessage {
+	const view = libraryView(library, isPrepared);
+	for (const favorite of view.favorites) favorite.song = withArt(favorite.song);
+	for (const night of view.nights) for (const sung of night.sung) sung.song = withArt(sung.song);
+	return { type: 'library', library: view };
+}
+
+/** Which favorites were ready when the screens last heard, so "Ready" updates as songs finish. */
+let readyFavorites = '';
+function announceIfFavoritesReady() {
+	const ready = library.favorites
+		.filter((favorite) => library.songs[favorite.key] && prep.isPrepared(library.songs[favorite.key].catalogId))
+		.map((favorite) => favorite.key)
+		.join(',');
+	if (ready === readyFavorites) return;
+	readyFavorites = ready;
+	announceLibrarySoon();
+}
+
+let libraryTimer: ReturnType<typeof setTimeout> | undefined;
+/** Art arrives one song at a time; screens get one update for a batch of them. */
+function announceLibrarySoon() {
+	clearTimeout(libraryTimer);
+	libraryTimer = setTimeout(() => server.publish('room', JSON.stringify(libraryMessage())), 300);
+}
+
+function changeLibrary(next: Library) {
+	if (next === library) return;
+	library = next;
+	libraryStore.save(library).catch((error) => {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'library', {
+			detail: `Saving favorites and history failed: ${detail}`
+		});
+	});
+	server.publish('room', JSON.stringify(libraryMessage()));
+	prepareFavoritesAhead();
+}
+
+/**
+ * "Get favorites ready ahead of time": hands favorites that are not prepared yet to song
+ * preparation as background work, which runs only while nothing queued for tonight is waiting.
+ * With the switch off the list is empty, which also stops any background work.
+ */
+function prepareFavoritesAhead() {
+	prep.prepareInBackground(favoritesToPrepare(library, isPrepared));
+}
+
+function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {
+	const now = Date.now();
+	const outcome = applyLibraryMessage(library, room, message, {
+		now,
+		newId: () => crypto.randomUUID(),
+		role: peer.role,
+		sender: peer.name
+	});
+	if (outcome.kind === 'error') {
+		ws.send(JSON.stringify({ type: 'error', message: outcome.message } satisfies ServerMessage));
+		return;
+	}
+	if (outcome.room) {
+		room = outcome.room;
+		saveRoom();
+		announce();
+	}
+	if (outcome.library) changeLibrary(outcome.library);
+}
+
+/** Which processing steps run (Trevor, 2026-12-03: every audio step can be switched off). */
+function loadPrepSettings(): PrepSettings {
+	try {
+		return { ...DEFAULT_PREP_SETTINGS, ...parsePrepSettings(JSON.parse(readFileSync(PREP_SETTINGS_FILE, 'utf8'))) };
+	} catch {
+		return { ...DEFAULT_PREP_SETTINGS };
+	}
 }
 
 function saveRoom() {
@@ -263,10 +428,33 @@ function serve(port: number) {
 				updateJoin();
 				return Response.json({ remote: remote.current() });
 			}
+			if (url.pathname === '/api/prep/retry' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const { songId } = (await request.json().catch(() => ({}))) as { songId?: unknown };
+				if (typeof songId !== 'string' || !prep.retry(songId)) return new Response('Nothing to retry', { status: 409 });
+				return Response.json({ ok: true });
+			}
+			if (url.pathname === '/api/prep/settings') {
+				if (request.method === 'GET') return Response.json(prepSettings);
+				if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const change = parsePrepSettings(await request.json().catch(() => null));
+				if (!change) return new Response('Bad settings', { status: 400 });
+				prepSettings = { ...prepSettings, ...change };
+				mkdirSync(DATA_DIR, { recursive: true });
+				writeFileSync(PREP_SETTINGS_FILE, JSON.stringify(prepSettings));
+				return Response.json(prepSettings);
+			}
+			const download = DOWNLOAD_PATH.exec(url.pathname);
+			if (download) {
+				const file = Bun.file(join(DOWNLOADS_DIR, download[1]));
+				return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
+			}
 			const melodyPath = SONG_MELODY.exec(url.pathname);
 			if (melodyPath) {
 				const id = decodeURIComponent(melodyPath[1]);
 				const song = [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
+				if (!room.scoring.tune) return new Response('Finding the tune is turned off', { status: 404 });
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
 			}
@@ -293,6 +481,8 @@ function serve(port: number) {
 					return Response.json({ error: 'The update did not work. Check the internet connection.' }, { status: 502 });
 				}
 			}
+			const stageFile = await stageApi.handle(url, room);
+			if (stageFile) return stageFile;
 			if (url.pathname === '/api/diagnostics') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
@@ -329,10 +519,14 @@ function serve(port: number) {
 				ws.send(JSON.stringify({ type: 'problems', problems: forAudience(problems, audience) } satisfies ServerMessage));
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
+				ws.send(JSON.stringify(libraryMessage()));
+				ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
 				if (typeof text !== 'string' || !('peer' in admission)) return;
+				const libraryRequest = parseLibraryMessage(text);
+				if (libraryRequest) return handleLibrary(ws, libraryRequest, admission.peer as Peer);
 				const now = Date.now();
 				const result = handleSocketText(room, text, admission.peer as Peer, {
 					now,
@@ -341,13 +535,27 @@ function serve(port: number) {
 					scoring
 				});
 				if (result.state) {
+					const after = result.state;
+					const recorded = recordChange(library, room, after, now, (entry) => ({
+						cheers: cheersBySong.get(entry.id),
+						score: finalScore(after.scores, entry.id)
+					}));
+					changeLibrary(updateRecap(recorded, after, now));
+					for (const id of cheersBySong.keys()) if (id !== result.state.nowPlaying?.id) cheersBySong.delete(id);
 					room = result.state;
 					saveRoom();
 					void followSong();
 					prefetchFacts(room, facts);
+					followPrep();
 				}
+				const playing = room.nowPlaying;
+				if (playing && result.broadcast.some((message) => message.type === 'reaction'))
+					cheersBySong.set(playing.id, (cheersBySong.get(playing.id) ?? 0) + 1);
 				if (result.reply) ws.send(JSON.stringify(result.reply));
-				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
+				// followPrep may have changed the room again (holding a song that is not ready), so
+				// screens get the room as it is now.
+				for (const message of result.broadcast)
+					server.publish('room', JSON.stringify(message.type === 'state' ? { ...message, state: room } : message));
 			},
 			close(ws) {
 				const { admission } = ws.data;
@@ -369,8 +577,29 @@ try {
 
 /** Sends the room to every screen, so counts and addresses stay right. */
 function announce() {
-	const message: ServerMessage = { type: 'state', state: room, listeners, serverTime: Date.now() };
-	server.publish('room', JSON.stringify(message));
+	publish({ type: 'state', state: room, listeners, serverTime: Date.now() });
+}
+
+function publish(message: ServerMessage) {
+	// Prep can report before the server is listening (songs already prepared on disk).
+	if (typeof server !== 'undefined') server.publish('room', JSON.stringify(message));
+}
+
+/** Changes the room from the server's side (not from a message), saves it and tells everyone. */
+function setRoom(next: RoomState) {
+	room = next;
+	saveRoom();
+	announce();
+}
+
+/**
+ * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
+ * until its stems exist (src/lib/core/prep.ts).
+ */
+function followPrep() {
+	prep.want(songsToPrepare(room));
+	const next = applyPrepToPlayback(room, (songId) => prep.isPlayable(songId), Date.now());
+	if (next !== room) setRoom(next);
 }
 
 function lanAddresses(): string[] {
@@ -394,7 +623,16 @@ updateJoin();
 // Reopen "join from anywhere" if cloudflared stopped while it was on, or after a crash.
 setInterval(() => void watchTunnel(), 5_000);
 void watchTunnel();
+followPrep();
+// A song whose countdown runs out before its stems are ready is held at that moment.
+setInterval(() => {
+	const next = applyPrepToPlayback(room, (songId) => prep.isPlayable(songId), Date.now());
+	if (next !== room) setRoom(next);
+}, 1000);
 void followSong();
+prepareFavoritesAhead();
+// The night's recap shows by itself after a quiet hour (library.ts updateRecap).
+setInterval(() => changeLibrary(updateRecap(library, room, Date.now())), 60_000);
 // Live scores go out four times a second while someone sings.
 setInterval(() => {
 	const update = scoring.flush();

@@ -8,8 +8,13 @@
 
 	let { connected, everConnected, live }: { connected: boolean; everConnected: boolean; live: RoomState | null } = $props();
 
+	// A song held by song prep (playback.held) has its own "Getting this song ready" screen.
 	const waitingAtStart = $derived(
-		!!live?.nowPlaying && !!live.playback && live.playback.pausedAt !== null && live.playback.pausedAt - live.playback.startedAt < 500
+		!!live?.nowPlaying &&
+			!!live.playback &&
+			!live.playback.held &&
+			live.playback.pausedAt !== null &&
+			live.playback.pausedAt - live.playback.startedAt < 500
 	);
 </script>
 

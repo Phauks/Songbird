@@ -13,16 +13,45 @@ import type { QueueEntry, RoomState } from './queue.ts';
 import { phrases } from './lane.ts';
 import { ScoreSession, STRICTNESS, type Strictness } from './scoring.ts';
 
-/** The room's scoring settings (Admin, Scoring card). */
+/**
+ * The room's pitch and scoring settings (Admin, Pitch and scoring card). Every step that works on
+ * sound can be turned off (Trevor, 2026-12-03: "all our processing of audio should be able to be
+ * configured or enabled and disabled").
+ */
 export interface ScoringSettings {
-	/** Show a score on the TV after each song. */
+	/** Find each song's tune from its vocal stem. The notes lane and scoring both need it. */
+	tune: boolean;
+	/** Score singing, and show a score on the TV after each song. */
 	enabled: boolean;
+	/** Let guests use their phones as scoring mics (pitch is found on the phone). */
+	phoneMics: boolean;
 	strictness: Strictness;
 	/** Count singing an octave off, so anyone can sing any song. */
 	octaveFree: boolean;
+	/** The parts of the score beside pitch (scoring.ts ScoreParts). */
+	timing: boolean;
+	steadiness: boolean;
+	bonus: boolean;
 }
 
-export const DEFAULT_SCORING_SETTINGS: ScoringSettings = { enabled: true, strictness: 'normal', octaveFree: true };
+export const DEFAULT_SCORING_SETTINGS: ScoringSettings = {
+	tune: true,
+	enabled: true,
+	phoneMics: true,
+	strictness: 'normal',
+	octaveFree: true,
+	timing: true,
+	steadiness: true,
+	bonus: true
+};
+
+/** The on and off settings, for checking messages. */
+export const SCORING_SWITCHES = ['tune', 'enabled', 'phoneMics', 'octaveFree', 'timing', 'steadiness', 'bonus'] as const;
+
+/** Whether singing is scored at all: it needs the song's tune as well as scoring on. */
+export function scoringOn(settings: ScoringSettings): boolean {
+	return settings.tune && settings.enabled;
+}
 
 export const STRICTNESS_NAMES = Object.keys(STRICTNESS) as Strictness[];
 
@@ -145,7 +174,7 @@ export class LiveScoring {
 	frames(state: RoomState, message: PitchFramesMessage): void {
 		const song = this.song;
 		const settings = state.scoring;
-		if (!song || !settings.enabled || state.nowPlaying?.id !== song.entryId || !state.playback) return;
+		if (!song || !scoringOn(settings) || state.nowPlaying?.id !== song.entryId || !state.playback) return;
 		const mic = state.mics.find((m) => m.id === message.micId);
 		if (!mic?.singer) return;
 		const key = `${mic.id}\u0000${mic.singer}`;
@@ -158,7 +187,8 @@ export class LiveScoring {
 					strictness: settings.strictness,
 					octaveFree: settings.octaveFree,
 					keyShift: state.mix.key,
-					hop: message.hop / 1000
+					hop: message.hop / 1000,
+					parts: { timing: settings.timing, steadiness: settings.steadiness, bonus: settings.bonus }
 				}),
 				hits: new Map(),
 				frames: [],

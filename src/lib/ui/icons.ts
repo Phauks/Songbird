@@ -13,3 +13,16 @@ export { default as RotateCw } from '@lucide/svelte/icons/rotate-cw';
 export { default as CircleHelp } from '@lucide/svelte/icons/circle-question-mark';
 export { default as Download } from '@lucide/svelte/icons/download';
 export { default as ChevronLeft } from '@lucide/svelte/icons/chevron-left';
+export { default as ChevronDown } from '@lucide/svelte/icons/chevron-down';
+export { default as Heart } from '@lucide/svelte/icons/heart';
+/** For song history: Lucide's rotate-ccw-clock (this Lucide version has no icon named "history"). */
+export { default as History } from '@lucide/svelte/icons/rotate-ccw-clock';
+export { default as Repeat } from '@lucide/svelte/icons/repeat';
+export { default as Check } from '@lucide/svelte/icons/check';
+export { default as LoaderCircle } from '@lucide/svelte/icons/loader-circle';
+export { default as Clock } from '@lucide/svelte/icons/clock';
+export { default as Plus } from '@lucide/svelte/icons/plus';
+export { default as Trophy } from '@lucide/svelte/icons/trophy';
+export { default as Flame } from '@lucide/svelte/icons/flame';
+export { default as ListMusic } from '@lucide/svelte/icons/list-music';
+export { default as Moon } from '@lucide/svelte/icons/moon';

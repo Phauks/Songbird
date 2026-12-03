@@ -1,0 +1,134 @@
+<script lang="ts">
+	// A queue row's song prep (Song prep mockup, 2026-12-03): a badge, a progress line while it
+	// gets ready, and the reason plus "Try again" when it could not.
+	import Check from '@lucide/svelte/icons/check';
+	import CircleAlert from '@lucide/svelte/icons/circle-exclamation-point';
+	import Clock from '@lucide/svelte/icons/clock';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import { prepBadge, prepLine, type SongPrep } from '#lib/core/prep.ts';
+
+	let { prep, hostKey }: { prep: SongPrep | undefined; hostKey: string } = $props();
+
+	const badge = $derived(prepBadge(prep));
+	const LABELS = { waiting: 'Waiting', working: 'Getting ready', ready: 'Ready', failed: 'Not ready' } as const;
+	let retrying = $state(false);
+	let retryError = $state<string | null>(null);
+
+	async function retry() {
+		if (!prep) return;
+		retrying = true;
+		retryError = null;
+		try {
+			const response = await fetch('/api/prep/retry', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
+				body: JSON.stringify({ songId: prep.songId })
+			});
+			if (!response.ok) retryError = 'Could not try again. Reload the host view.';
+		} finally {
+			retrying = false;
+		}
+	}
+</script>
+
+<div class="prep">
+	<span class="badge {badge}">
+		{#if badge === 'ready'}<Check size={16} aria-hidden="true" />
+		{:else if badge === 'working'}<LoaderCircle size={16} aria-hidden="true" />
+		{:else if badge === 'failed'}<CircleAlert size={16} aria-hidden="true" />
+		{:else}<Clock size={16} aria-hidden="true" />{/if}
+		{LABELS[badge]}
+	</span>
+	{#if badge === 'working'}
+		<div class="progress">
+			<div class="bar"><div style:width="{Math.round((prep?.progress ?? 0) * 100)}%"></div></div>
+			<span>{prepLine(prep)}</span>
+		</div>
+	{:else if badge === 'failed'}
+		<span class="why">{prepLine(prep)}</span>
+		<button class="retry" onclick={retry} disabled={retrying}><RefreshCw size={16} aria-hidden="true" />Try again</button>
+		{#if retryError}<span class="why">{retryError}</span>{/if}
+	{:else if badge === 'ready' && prep?.step !== 'ready'}
+		<span class="note">{prepLine(prep)}</span>
+	{:else if prep?.warnings?.length}
+		<span class="note">{prep.warnings.join(' · ')}</span>
+	{/if}
+</div>
+
+<style>
+	.prep {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+		min-width: 0;
+	}
+	.badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.3rem 0.75rem;
+		border-radius: 999px;
+		font-size: 0.85rem;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	.waiting {
+		background: var(--surface-3);
+		color: var(--text-soft);
+	}
+	.working {
+		background: #12304a;
+		color: #9bd6ff;
+	}
+	.ready {
+		background: #173a2c;
+		color: #7bffb0;
+	}
+	.failed {
+		background: #3f1a22;
+		color: var(--danger);
+	}
+	.progress {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		flex: 1 1 14rem;
+		min-width: 0;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.bar {
+		flex: 1;
+		min-width: 4rem;
+		height: 6px;
+		border-radius: 3px;
+		background: var(--border);
+		overflow: hidden;
+	}
+	.bar div {
+		height: 6px;
+		background: var(--blue);
+		transition: width 0.5s linear;
+	}
+	.why {
+		flex: 1 1 100%;
+		font-size: 0.85rem;
+		color: var(--danger);
+	}
+	.note {
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.retry {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-height: var(--tap);
+		padding: 0 0.9rem;
+		border-radius: 0.6rem;
+		border: 1px solid var(--accent);
+		background: var(--accent-soft);
+	}
+</style>

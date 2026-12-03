@@ -24,6 +24,8 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/remote` (host key in `x-songbird-key`) turns "Let guests join from anywhere" on or off.
   - `/api/search?q=` searches songs through the catalogue (an empty search gives Deezer's chart).
   - `/api/stems/<sha256>/<model>/<file>.wav` serves stems from the processor's cache.
+  - `/api/prep/retry` (host key) tries a failed song again. Prep status reaches every screen as a `prep` socket message.
+  - `/api/songs/<song id>/envelopes` gives each stem's loudness 30 times a second for the stage visuals (`box/stage-api.ts`, made by `songbird-processor envelopes` and kept as `envelopes.json` in the stem package).
   - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
 - **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
 - **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
@@ -39,11 +41,13 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 | Port | Job | First adapter | Later adapters |
 | --- | --- | --- | --- |
 | `CatalogProvider` | Search and look up songs | `DeezerCatalog` (`box/catalog-deezer.ts`): Deezer's public API, no key, ISRC and art included (https://developers.deezer.com/api), then `MusicBrainzCatalog` (`box/catalog-musicbrainz.ts`): open data, no key, results ordered by ListenBrainz listen counts so originals beat covers (https://musicbrainz.org/doc/MusicBrainz_API, https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html), then the sample songs, chained by `firstWorking`. MusicBrainz was added because Deezer's terms of 27 Oct 2026 reserve API access to developers Deezer approves (https://developers.deezer.com/termsofuse; Trevor, 2026-12-03: keep Deezer, add MusicBrainz) | YouTube Music search through yt-dlp as the fallback; a host-only Spotify playlist import later (Trevor, 2026-12-03: "skip spotify") |
-| `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | none yet | `LocalFolderSource` (watched folder of owned files), then `YouTubeAudioSource`: YouTube Music official "Topic" uploads, fetched by the Rust worker with the `yt-dlp` crate (Trevor, 2026-12-03) |
+| `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | `YouTubeSource` (`box/youtube-source.ts`): `songbird-processor search` and `fetch`, which use the `yt-dlp` crate (https://crates.io/crates/yt-dlp) to drive the standalone yt-dlp binary, with Deno for YouTube's JavaScript challenges (https://github.com/yt-dlp/yt-dlp/wiki/EJS). Audio is downloaded as YouTube serves it (M4A), never re-encoded (Trevor, 2026-12-03) | `LocalFolderSource` (watched folder of owned files) |
+| `StemTransport` | Play a song's stems in sync on the stage | `PlainTransport` (`src/lib/client/stem-player.ts`): one Web Audio buffer source per stem, all started on one clock time | A key and tempo adapter ("Research key and tempo change") |
 | `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default (deferred, Trevor 2026-12-03) |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Song facts on the TV and phones | `MusicBrainzFacts`, `WikipediaFacts`, `WikidataFacts` (`box/facts.ts`), no keys, chained and saved per song (docs/facts.md) | Genius lyric notes, Last.fm, TheAudioDB (keys needed, later phases) |
 | `RoomStore` | Keep room state | A JSON file in the app's data folder, saved atomically with a backup (`box/room-file.ts`) | |
+| `LibraryStore` | Keep favorites and song history between nights | `JsonLibraryStore` (`box/library-store.ts`): `library.json` in the app's data folder, apart from the room so a new room never loses it. It keeps title, artist, length, ISRC and catalogue id, never album art or other Deezer fields (Trevor's choice after Deezer's developer terms of 27 Oct 2026); art is looked up again in memory when shown | |
 | `RemoteAccess` | Let guests off the home Wi-Fi join | `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee, up to 200 in-flight requests, no Server-Sent Events, "for testing and development" (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). The room's live updates use WebSockets, not SSE. `NamedTunnel`: a Cloudflare Tunnel on the host's own domain, run with the dashboard token in `TUNNEL_TOKEN`; on when `remote-access.json` exists in the data folder (`{"hostname","token"}`) or `SONGBIRD_TUNNEL_HOSTNAME` with `SONGBIRD_TUNNEL_TOKEN(_FILE)` is set, and falls back to a Quick Tunnel if it fails (`firstThatOpens`, `src/lib/core/remote.ts`). Needs a Cloudflare account and a domain on Cloudflare (https://developers.cloudflare.com/tunnel/get-started/) | A laptop hotspot or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better"; named tunnel once he has a domain, Quick Tunnel for now) |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
 
@@ -52,6 +56,19 @@ Choosing the recording is pure logic in `src/lib/core/audio-match.ts`: sources a
 Video mode (Trevor, 2026-12-03): the host can have the stage play the official music video behind the lyrics. The matcher then prefers music videos (`findOriginal(song, sources, 'video')`), falls back to the Topic upload when there is none, and allows the video to run up to 90 s longer or 10 s shorter than the catalogue track (our own estimate for intros and skits). The audio comes from that same upload, so the untouched video file (`RawAudio.videoPath`, `SongAudio.video`) and the stems share one timeline starting at 0 seconds. Two consequences: separation must keep the input's exact length and start, and lyric timings must come from our own alignment on that audio, since LRCLIB's synced lyrics are matched to the album track's duration (within about 2 s) and would be off by the length of a video's intro. Video files are far larger than audio, so the Box cache needs a size limit.
 
 The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), so the queue never depends on which catalogue a song came from.
+
+## Getting songs ready
+
+`box/prep.ts` prepares tonight's songs one job at a time, the song on stage first, then the queue in order, then favorites marked to get ready ahead (rules in `src/lib/core/prep.ts`):
+
+1. Find the recording: YouTube search, then `findOriginal` picks the upload (or says why none fits).
+2. Download it to `DATA_DIR/downloads/<video id>.m4a` (and the video, in video mode).
+3. Separate stems into the cache, then write the song's pointer `DATA_DIR/songs/<song folder>/package.json` (`{sha256, model, seconds, source}`), which the melody, lyrics and facts code use to find the package.
+4. Read the melody (`melody.json`), then time the lyrics (`lyrics.json`). Failures here are warnings; the song still plays.
+
+The song on stage is held (`Playback.held`) until its stems exist; the stage shows "Getting this song ready" and starts it with a fresh 8-second countdown when they do. Separation gives no percentage, so progress is estimated from how fast this computer was before (seconds of work per second of song, starting at 2 from the measured 1.85 on a 4-core CPU).
+
+Tools are found through `SONGBIRD_PROCESSOR`, `SONGBIRD_YTDLP`, `SONGBIRD_DENO`, `SONGBIRD_AUDIOCPP` and `SONGBIRD_MODELS`, else next to the room server's program, else this repository's `target/release`, else the PATH (`box/prep-setup.ts`). Bundling them into the desktop app is still to do.
 
 The Rust processing worker (stems, pitch, word timing) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `LyricsProvider`, started by the room server. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
 
@@ -63,6 +80,10 @@ Separation today (`processor/README.md` has the commands):
 4. `package.json` records `model_tag` (engine version, model and hash), which becomes `ModelSet.separation`, so an engine or model update shows up in `staleSongs`.
 
 HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU with no GPU it took 7 min 28 s for a 4 min 3 s song (`processor/README.md`, "Measured").
+
+## Stage looks and lyric reading
+
+The stage draws a look behind everything (album glow, Canvas 2D stem visualizers, WebGL 2 shader scenes, or plain dark) and the lyrics with the host's reading settings. Rules are in `src/lib/core/look.ts`; drawing is in `src/lib/client/visuals.ts`, `src/lib/ui/StageBackground.svelte` and `src/lib/ui/LyricsView.svelte`. All visualizers and shaders are our own. Visuals read precomputed stem envelopes instead of analysing audio live, so they stay in step with the lyrics and cost little. A `QualityGovernor` steps down (shader, canvas, still picture) when frames are slow, because WebKitGTK on Linux can fall back to software WebGL without an error (https://v2.tauri.app/develop/debug/linux-graphics/), and a `FlashGuard` keeps brightness changes within WCAG 2.3.1's three flashes a second (https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
 
 ## Updates
 

@@ -26,6 +26,11 @@ sha2 = "0.11"
 symphonia = { version = "0.6", features = ["all-codecs", "all-formats"] }
 toml = "1"
 ureq = "3"
+lindera = { version = "7.3", default-features = false }
+wana_kana = "5"
+pinyin = "0.11"
+any_ascii = "0.3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # YouTube search and download through the standalone yt-dlp binary (Trevor, 2026-12-03).
 # rustls instead of the system TLS library, so no OpenSSL is needed on any platform. 2.10.1 does
 # not build without a cache feature, so the in-memory one stays on.

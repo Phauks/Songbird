@@ -472,6 +472,21 @@ export interface RomanLine {
 	text?: string;
 }
 
+/** Reads `roman.json` as the processor writes it (processor/src/roman.rs), or [] when it is not usable. */
+export function parseRoman(value: unknown): (RomanLine | null)[] {
+	if (typeof value !== 'object' || value === null) return [];
+	const input = value as Record<string, unknown>;
+	if (input.version !== 1 || !Array.isArray(input.lines)) return [];
+	return input.lines.map((entry): RomanLine | null => {
+		if (typeof entry !== 'object' || entry === null) return null;
+		const { line, words, text } = entry as Record<string, unknown>;
+		if (typeof line !== 'string') return null;
+		if (Array.isArray(words) && words.every((w) => typeof w === 'string')) return { line, words };
+		if (typeof text === 'string') return { line, text };
+		return null;
+	});
+}
+
 /**
  * The lines on screen at song time `t`: the line being sung (or the next one coming) and the
  * `count - 1` lines after it. With `stepWords` (reduce motion) a word lights up whole when it

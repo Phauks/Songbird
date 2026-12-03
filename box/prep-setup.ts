@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ProcessorMelody } from './melody.ts';
 import { SongPrep, type LyricsStep, type PrepOptions } from './prep.ts';
-import { ProcessorSeparator } from './separator.ts';
+import { ProcessorSeparator, runProcessor } from './separator.ts';
 import { YouTubeSource } from './youtube-source.ts';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
@@ -66,6 +66,7 @@ export function createPrep(
 		}),
 		melody: new ProcessorMelody(bin),
 		lyrics: options.lyrics,
+		envelopes: (dir) => runProcessor(bin, ['envelopes', '--package', dir]),
 		videoMode: options.videoMode,
 		settings: options.settings,
 		downloadUrl: options.downloadUrl,

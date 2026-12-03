@@ -84,8 +84,14 @@ const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
 
 type SocketData = { admission: Admission };
 
-/** Stem loudness for the stage visuals (box/stage-api.ts). */
-const stageApi = new StageApi({ dataDir: DATA_DIR, stemsDir: STEMS_DIR, processor: PROCESSOR_BIN });
+/** Stem loudness and romanized lyrics for the stage (box/stage-api.ts). */
+const stageApi = new StageApi({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
+	processor: PROCESSOR_BIN,
+	measure: () => prepSettings.visuals
+});
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
 const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);

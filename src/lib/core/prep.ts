@@ -276,9 +276,11 @@ export interface PrepSettings {
 	separation: boolean;
 	melody: boolean;
 	lyrics: boolean;
+	/** Measure each stem's loudness so the stage visuals move with the song (envelopes.json). */
+	visuals: boolean;
 }
 
-export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true };
+export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true, visuals: true };
 
 /** Checks a settings change from the host; unknown keys are dropped, a bad value refuses all. */
 export function parsePrepSettings(value: unknown): Partial<PrepSettings> | null {

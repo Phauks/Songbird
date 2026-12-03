@@ -5,3 +5,4 @@ build
 .dev.vars
 worker/worker-configuration.d.ts
 .box-data
+processor/target

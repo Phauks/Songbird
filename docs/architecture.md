@@ -26,7 +26,7 @@ Audio never goes through Cloudflare. On the website, a song's audio stays in the
 | --- | --- | --- | --- |
 | `CatalogProvider` | Search and look up songs | `demoCatalog` (sample songs) | Spotify, local library |
 | `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | none yet | `LocalFolderSource` (watched folder of owned files), then `YouTubeAudioSource`: YouTube Music official "Topic" uploads, fetched by the Rust worker with the `yt-dlp` crate (Trevor, 2026-12-03) |
-| `StemSeparator` | Split a recording into stems | none yet | audio.cpp's prebuilt CLI or server, called by the Rust worker |
+| `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`) |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Facts between songs | none yet | Genius, MusicBrainz, Wikipedia |
 | `RoomStore` | Keep room state | Durable Object storage, Box file | |
@@ -38,7 +38,16 @@ Video mode (Trevor, 2026-12-03): the host can have the stage play the official m
 
 The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), so the queue never depends on which catalogue a song came from.
 
-The Rust processing worker (stems, pitch, word timing) will be another adapter: a separate binary behind `AudioSource` and `LyricsProvider`, started by the Box. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
+The Rust processing worker (stems, pitch, word timing) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `LyricsProvider`, started by the Box. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
+
+Separation today (`processor/README.md` has the commands):
+
+1. The Box hands the processor the cached recording. It decodes M4A, MP3, FLAC, WAV or Ogg Vorbis in Rust (symphonia), honours an M4A's edit list so AAC encoder priming is dropped exactly as a browser drops it, and resamples to the 44.1 kHz audio.cpp expects with a zero-phase resampler.
+2. It runs the pinned `audiocpp_cli` (audio.cpp v0.9.7) with the pinned HT-Demucs GGUF (hash-checked) and reads the four stems back.
+3. It checks every stem is exactly the input's length at 44.1 kHz (only end-padding of up to 50 ms is fixed; more is refused), then stores the package under `<cache>/<recording sha256>/<model>/` with a `package.json`. A second request for the same file and model comes straight from the cache.
+4. `package.json` records `model_tag` (engine version, model and hash), which becomes `ModelSet.separation`, so an engine or model update shows up in `staleSongs`.
+
+HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU it took 56 s for a 30 s clip.
 
 ## Updates
 

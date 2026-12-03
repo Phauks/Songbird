@@ -8,6 +8,7 @@
 	import Qr from '#lib/ui/Qr.svelte';
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 
 	let room = $state<RoomConnection | null>(null);
@@ -332,6 +333,8 @@
 							<span class="note">Songs with no video use the album look.</span>
 						{/if}
 					</section>
+
+					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 
 					<section class="card guests" aria-labelledby="guests-title">
 						<h2 id="guests-title">Guests joining</h2>

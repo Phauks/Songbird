@@ -125,10 +125,12 @@ describe('history', () => {
 			room = queued.state;
 		}
 		const first = start(room, 0);
-		const second = start(first, MIN_SUNG_SECONDS * 1000);
-		expect(songsThatLeftStage(first, second, MIN_SUNG_SECONDS * 1000).map((item) => item.song.id)).toEqual([a.id]);
-		const third = start(second, MIN_SUNG_SECONDS * 1000 + 5_000);
-		expect(songsThatLeftStage(second, third, MIN_SUNG_SECONDS * 1000 + 5_000)).toEqual([]);
+		// Leave room for any count-in the room adds before a song starts.
+		const later = 2 * MIN_SUNG_SECONDS * 1000;
+		const second = start(first, later);
+		expect(songsThatLeftStage(first, second, later).map((item) => item.song.id)).toEqual([a.id]);
+		const third = start(second, later + 5_000);
+		expect(songsThatLeftStage(second, third, later + 5_000)).toEqual([]);
 		const library = recordChange(emptyLibrary(), first, second, 40_000);
 		expect(library.nights[0].sung[0]).toMatchObject({ key: a.id, singers: ['Ana'], addedBy: 'Ana' });
 	});

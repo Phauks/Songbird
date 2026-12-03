@@ -10,11 +10,16 @@
  * Pausing stops the sources; resuming starts new ones at the right offset (a buffer source can
  * only be started once, same page).
  *
+ * Skipped intros and breaks (trim.ts PlayPlan): each kept piece gets its own sources, started
+ * ahead on the same clock and joined to the next with an equal-power crossfade, so a cut lands
+ * on time with no gap.
+ *
  * Seams: the transport is a `StemTransport` (ports.ts) so a key and tempo adapter can replace
  * `PlainTransport`; `songLevel` is where per-song loudness evening plugs in.
  */
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
 import type { MixSettings, Playback } from '#lib/core/queue.ts';
+import { playedTimeAt, songTimeAt } from '#lib/core/trim.ts';
 
 /** The stems the mixer has faders for. A package with others plays them at full level. */
 export const MIXER_STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
@@ -22,11 +27,66 @@ export const MIXER_STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
 /** How far playback may drift from the room's clock before it is started again, in seconds. */
 export const MAX_DRIFT_SECONDS = 0.08;
 
-/** A transport with no key or tempo change: one AudioBufferSourceNode per stem. */
+/**
+ * One kept piece of the song: its sources start at `at` on the audio clock, `offset` seconds
+ * into the song, and stop at `stop` (null: play to the end). `fadeIn` seconds fade in from
+ * `at`; `fadeOut` seconds fade out up to `stop`.
+ */
+export interface Voice {
+	at: number;
+	offset: number;
+	stop: number | null;
+	fadeIn: number;
+	fadeOut: number;
+	/** A plain linear fade in, for taking over from the same audio. */
+	smooth?: boolean;
+}
+
+/** Seconds an old voice takes to fade when playback is started again (no click on a resync). */
+export const RESTART_FADE = 0.03;
+
+/**
+ * The pieces to start at audio time `when`, `song` seconds into the original song. Each next
+ * piece starts one crossfade before the last one stops, so their middles meet at the joint where
+ * trim.ts songTimeAt jumps. Pure, so it is tested without Web Audio.
+ */
+export function voicesFor(plan: PlayPlan | undefined, when: number, song: number): Voice[] {
+	if (!plan || plan.segments.length === 0) return [{ at: when, offset: song, stop: null, fadeIn: 0, fadeOut: 0 }];
+	const { segments, fade } = plan;
+	const half = fade / 2;
+	const last = segments.length - 1;
+	const first = segments.findIndex((s, k) => song < s.to - (k === last ? 0 : half));
+	if (first === -1) return [];
+	const voices: Voice[] = [];
+	let at = when;
+	for (let k = first; k <= last; k++) {
+		const s = segments[k];
+		// Starting inside a skipped part moves on to where the next piece is heard on its own.
+		const offset = k === first ? Math.max(song, s.from + (k === 0 ? 0 : half)) : s.from;
+		const stop = at + (s.to - offset);
+		voices.push({ at, offset, stop, fadeIn: k === first ? 0 : fade, fadeOut: k === last ? (plan.fadeOut ?? 0) : fade });
+		at = stop - fade;
+	}
+	return voices;
+}
+
+/** Equal-power fade curves, so a crossfade keeps the same loudness through the joint. */
+function curve(up: boolean): Float32Array {
+	const points = new Float32Array(32);
+	for (let i = 0; i < points.length; i++) {
+		const x = i / (points.length - 1);
+		points[i] = up ? Math.sin((x * Math.PI) / 2) : Math.cos((x * Math.PI) / 2);
+	}
+	return points;
+}
+
+/** A transport with no key or tempo change: buffer sources per stem, one set per kept piece. */
 export class PlainTransport implements StemTransport {
-	#sources: AudioBufferSourceNode[] = [];
+	#sources: { source: AudioBufferSourceNode; gain: GainNode }[] = [];
 	#startedAt = 0;
 	#offset = 0;
+	#plan: PlayPlan | undefined;
+	#playedAtStart = 0;
 	#playing = false;
 
 	constructor(
@@ -35,33 +95,79 @@ export class PlainTransport implements StemTransport {
 		private readonly outputs: ReadonlyMap<string, AudioNode>
 	) {}
 
-	start(contextTime: number, songSeconds: number, _plan?: PlayPlan): void {
-		this.stop();
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void {
 		// A time already past would start late with no offset change: move both forward together.
 		const now = this.context.currentTime;
 		const when = Math.max(contextTime, now);
+		const restart = this.#release(when);
 		const offset = Math.max(0, songSeconds + (when - contextTime));
-		for (const [stem, buffer] of this.buffers) {
-			if (offset >= buffer.duration) continue;
-			const source = this.context.createBufferSource();
-			source.buffer = buffer;
-			source.connect(this.outputs.get(stem)!);
-			source.start(when, offset);
-			this.#sources.push(source);
-		}
+		const voices = voicesFor(plan, when, offset);
+		// The old sources fade out as the new ones fade in at the same point, so a resync or a
+		// new plan (a skip pressed) is not heard.
+		if (restart && voices[0] && voices[0].fadeIn === 0) voices[0] = { ...voices[0], fadeIn: RESTART_FADE, smooth: true };
+		for (const voice of voices)
+			for (const [stem, buffer] of this.buffers) {
+				if (voice.offset >= buffer.duration) continue;
+				const gain = this.context.createGain();
+				gain.connect(this.outputs.get(stem)!);
+				this.#shape(gain, voice);
+				const source = this.context.createBufferSource();
+				source.buffer = buffer;
+				source.connect(gain);
+				source.start(voice.at, voice.offset);
+				if (voice.stop !== null) source.stop(voice.stop);
+				this.#sources.push({ source, gain });
+			}
 		this.#startedAt = when;
-		this.#offset = offset;
-		this.#playing = true;
+		this.#offset = voices[0]?.offset ?? offset;
+		this.#plan = plan;
+		this.#playedAtStart = plan ? (playedTimeAt(plan, this.#offset) ?? 0) : 0;
+		this.#playing = voices.length > 0;
+	}
+
+	#shape(gain: GainNode, voice: Voice): void {
+		const param = gain.gain;
+		param.setValueAtTime(voice.fadeIn > 0 ? 0 : 1, voice.at);
+		if (voice.smooth) param.linearRampToValueAtTime(1, voice.at + voice.fadeIn);
+		else if (voice.fadeIn > 0) param.setValueCurveAtTime(curve(true), voice.at, voice.fadeIn);
+		if (voice.stop === null || voice.fadeOut <= 0) return;
+		const from = voice.stop - voice.fadeOut;
+		if (from >= voice.at + voice.fadeIn) param.setValueCurveAtTime(curve(false), from, voice.fadeOut);
+		else param.linearRampToValueAtTime(0, voice.stop);
+	}
+
+	/** Fades out what is playing over a moment from `when`; true when something was playing. */
+	#release(when: number): boolean {
+		const had = this.#sources.length > 0;
+		const end = when + RESTART_FADE;
+		for (const { source, gain } of this.#sources) {
+			const param = gain.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
+			if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(when);
+			else param.cancelScheduledValues(when);
+			param.linearRampToValueAtTime(0, end);
+			try {
+				source.stop(end);
+			} catch {
+				// Already stopped.
+			}
+			source.onended = () => {
+				source.disconnect();
+				gain.disconnect();
+			};
+		}
+		this.#sources = [];
+		return had;
 	}
 
 	stop(): void {
-		for (const source of this.#sources) {
+		for (const { source, gain } of this.#sources) {
 			try {
 				source.stop();
 			} catch {
 				// Already stopped.
 			}
 			source.disconnect();
+			gain.disconnect();
 		}
 		this.#sources = [];
 		this.#playing = false;
@@ -75,19 +181,28 @@ export class PlainTransport implements StemTransport {
 		return false;
 	}
 
-	/** Seconds into the song; negative during a scheduled start's lead-in. */
+	/** Seconds into the original song; negative during a scheduled start's lead-in. */
 	songTime(): number | null {
 		if (!this.#playing) return null;
-		return this.#offset + (this.context.currentTime - this.#startedAt);
+		const played = this.context.currentTime - this.#startedAt;
+		if (!this.#plan || played < 0) return this.#offset + played;
+		return songTimeAt(this.#plan, this.#playedAtStart + played);
 	}
 }
 
 /** Where the stage is in the song, from the room: playing from a time, or stopped at a point. */
-export type Position = { playing: true; startedAt: number } | { playing: false };
+export type Position = { playing: true; startedAt: number; plan?: PlayPlan } | { playing: false };
 
 export function positionOf(playback: Playback | null): Position {
 	if (!playback || playback.pausedAt !== null || playback.held) return { playing: false };
-	return { playing: true, startedAt: playback.startedAt };
+	return playback.plan
+		? { playing: true, startedAt: playback.startedAt, plan: playback.plan }
+		: { playing: true, startedAt: playback.startedAt };
+}
+
+/** Whether two plans are the same cuts (room state arrives as new objects each time). */
+function samePlan(a: PlayPlan | undefined, b: PlayPlan | undefined): boolean {
+	return a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 }
 
 /**
@@ -229,7 +344,8 @@ export class StemPlayer {
 		const transport = this.#transport;
 		const same =
 			position.playing === this.#position.playing &&
-			(!position.playing || (this.#position.playing && position.startedAt === this.#position.startedAt));
+			(!position.playing ||
+				(this.#position.playing && position.startedAt === this.#position.startedAt && samePlan(position.plan, this.#position.plan)));
 		this.#position = position;
 		if (!transport) return;
 		if (!position.playing) {
@@ -239,11 +355,14 @@ export class StemPlayer {
 		const serverNow = this.serverNow();
 		if (same) {
 			const at = transport.songTime();
-			const expected = (serverNow - position.startedAt) / 1000;
+			const played = (serverNow - position.startedAt) / 1000;
+			const expected = position.plan && played >= 0 ? songTimeAt(position.plan, played) : played;
 			if (at !== null && Math.abs(at - expected) <= MAX_DRIFT_SECONDS) return;
 		}
 		const want = schedule(position.startedAt, serverNow, this.context.currentTime);
-		transport.start(want.contextTime, want.songSeconds);
+		// schedule() counts seconds played; the transport takes original song time.
+		const songSeconds = position.plan ? songTimeAt(position.plan, want.songSeconds) : want.songSeconds;
+		transport.start(want.contextTime, songSeconds, position.plan);
 	}
 
 	/** Seconds into the song as heard, for lyrics, the notes lane and scoring; null when silent. */

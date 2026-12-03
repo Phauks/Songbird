@@ -10,6 +10,7 @@
 import type { AudioCandidate, SongAudio } from './ports.ts';
 import type { QueueEntry, RoomState } from './queue.ts';
 import type { Song } from './songs.ts';
+import type { Loudness } from './sound.ts';
 
 export const PREP_STEPS = [
 	'waiting',
@@ -40,6 +41,8 @@ export interface SongPrep {
 	/** Stem URLs and the recording's real length, once playable. */
 	audio?: SongAudio;
 	seconds?: number;
+	/** How loud the song measured, for even volume (sound.ts). Absent until measured. */
+	loudness?: Loudness;
 	/** The upload that was chosen, for "why this one". */
 	source?: { sourceId: string; ref: string; title: string; kind: AudioCandidate['kind'] };
 	/** When this status was last changed, in server milliseconds. */
@@ -187,7 +190,8 @@ export function applyPrepToPlayback(state: RoomState, isPlayable: (songId: strin
  */
 export function withRecordingLength(state: RoomState, songId: string, seconds: number): RoomState {
 	if (!(seconds > 0 && seconds < 3600)) return state;
-	const duration = Math.round(seconds * 10) / 10;
+	// Rounded up, so the room's elapsed time (capped at the duration) can reach the recording's end.
+	const duration = Math.ceil(seconds * 10 - 1e-9) / 10;
 	let changed = false;
 	const fix = (entry: QueueEntry): QueueEntry => {
 		if (entry.song.id !== songId || entry.song.duration === duration) return entry;
@@ -261,7 +265,9 @@ export function noMatchReason(rejected: readonly { reason: string }[], errors: r
  * the catalogue's. The stage moves on at this point.
  */
 export function songEndSeconds(entry: QueueEntry, prep: SongPrep | undefined): number {
-	return prep?.seconds && prep.seconds > 0 ? prep.seconds : entry.song.duration;
+	// Never past the entry's duration: the room's elapsed time stops there (elapsedSeconds), so a
+	// later end would never be reached and the song would not move on.
+	return prep?.seconds && prep.seconds > 0 ? Math.min(prep.seconds, entry.song.duration) : entry.song.duration;
 }
 
 /**
@@ -273,9 +279,11 @@ export interface PrepSettings {
 	separation: boolean;
 	melody: boolean;
 	lyrics: boolean;
+	/** Measure each stem's loudness so the stage visuals move with the song (envelopes.json). */
+	visuals: boolean;
 }
 
-export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true };
+export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true, visuals: true };
 
 /** Checks a settings change from the host; unknown keys are dropped, a bad value refuses all. */
 export function parsePrepSettings(value: unknown): Partial<PrepSettings> | null {

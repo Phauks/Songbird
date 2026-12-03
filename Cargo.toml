@@ -1,4 +1,4 @@
 # One Rust build for the desktop app and the audio processor.
 [workspace]
-members = ["processor", "src-tauri"]
+members = ["processor", "monitor", "src-tauri"]
 resolver = "3"

@@ -1,13 +1,52 @@
 <script lang="ts">
 	// Admin's "Stage look" card, from the approved mockup (2026-12-03): what the music video does,
-	// the background look, the visualizer and its stems, dimming and quality.
+	// the background look, the visualizer and its stems, dimming and quality, and the folder for
+	// the pictures look.
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { VISUAL_STEMS, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/look.ts';
+	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/look.ts';
 	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
 
-	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
+	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState; hostKey: string } = $props();
 	const d = $derived(live.display);
+
+	// The pictures folder lives on the room server, not in the room state phones see.
+	let folder = $state('');
+	let found = $state<number | null>(null);
+	let folderProblem = $state<'' | 'missing' | 'not-absolute' | 'failed'>('');
+	let saving = $state(false);
+	async function pictures(change?: string) {
+		if (!hostKey) return;
+		saving = change !== undefined;
+		try {
+			const response = await fetch('/api/pictures', {
+				method: change === undefined ? 'GET' : 'POST',
+				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
+				body: change === undefined ? undefined : JSON.stringify({ folder: change })
+			});
+			const answer = (await response.json()) as { folder?: string; files?: unknown[]; problem?: typeof folderProblem };
+			if (!response.ok) {
+				folderProblem = answer.problem ?? 'failed';
+				return;
+			}
+			folder = answer.folder ?? '';
+			found = answer.folder ? (answer.files?.length ?? 0) : null;
+			folderProblem = answer.problem ?? '';
+		} catch {
+			folderProblem = 'failed';
+		} finally {
+			saving = false;
+		}
+	}
+	$effect(() => {
+		if (d.look === 'pictures') void pictures();
+	});
+	const FOLDER_PROBLEMS = {
+		missing: 'Can’t find that folder on this laptop. Check the path and try again.',
+		'not-absolute': 'Use the folder’s full path, for example /home/sam/Pictures/party or C:\\Users\\Sam\\Pictures.',
+		failed: 'Couldn’t reach Songbird on this laptop. Try again in a moment.'
+	} as const;
 
 	function set(display: Partial<DisplaySettings> | { reactTo: Partial<LookSettings['reactTo']> }) {
 		room?.send({ type: 'display', display: display as Partial<DisplaySettings> });
@@ -42,10 +81,10 @@
 		},
 		{ id: 'plain', name: 'Plain dark', text: 'No movement at all. Best for reading and for older laptops.', cost: 'Lightest', swatch: '#0f0a1c' },
 		{
-			id: null,
+			id: 'pictures',
 			name: 'My pictures and loops',
-			text: 'Images or video loops from a folder on this laptop. Coming in the next update.',
-			cost: 'Coming soon',
+			text: 'Pictures and short video loops from a folder on this laptop, one after another.',
+			cost: 'Light on the laptop',
 			swatch: 'linear-gradient(135deg, #3a2a1a, #6b4a2a 40%, #1a2a3a)'
 		},
 		{
@@ -104,6 +143,43 @@
 			{/each}
 		</div>
 	</fieldset>
+
+	{#if d.look === 'pictures'}
+		<fieldset>
+			<legend>Pictures folder</legend>
+			<form
+				class="folder"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void pictures(folder);
+				}}
+			>
+				<label class="field grow">
+					<span>Folder on this laptop</span>
+					<input type="text" bind:value={folder} placeholder="/home/sam/Pictures/party" autocomplete="off" spellcheck="false" />
+				</label>
+				<button class="btn" type="submit" disabled={saving}><FolderOpen size={18} aria-hidden="true" /> Use this folder</button>
+			</form>
+			<span class="note" role="status">
+				{#if folderProblem}
+					{FOLDER_PROBLEMS[folderProblem]}
+				{:else if found === null}
+					Pictures (JPEG, PNG, WebP, GIF) and video loops (MP4, WebM) are shown in name order. Loops play without sound.
+				{:else if found === 0}
+					No pictures or loops in that folder yet. Album glow shows until there are.
+				{:else}
+					{found === 1 ? '1 picture or loop' : `${found} pictures and loops`} found. New ones turn up within a minute.
+				{/if}
+			</span>
+			<label class="field">
+				<span>Each picture stays</span>
+				<select value={d.pictureSeconds} onchange={(event) => set({ pictureSeconds: Number(event.currentTarget.value) as PictureSeconds })}>
+					{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{seconds} seconds</option>{/each}
+				</select>
+			</label>
+			<span class="note">Only the stage can open these files. Phones and the join link can’t.</span>
+		</fieldset>
+	{/if}
 
 	<div class="row">
 		<fieldset>
@@ -255,6 +331,24 @@
 	.field input[type='range'] {
 		min-height: var(--tap);
 		accent-color: var(--accent);
+	}
+	.folder {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0.6rem;
+	}
+	.grow {
+		flex: 1 1 260px;
+	}
+	.folder input {
+		min-height: var(--tap);
+	}
+	.folder .btn {
+		min-height: var(--tap);
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.check {
 		display: flex;

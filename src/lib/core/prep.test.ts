@@ -140,9 +140,17 @@ describe('withRecordingLength', () => {
 		expect(withRecordingLength(next, 'a', 243.27)).toBe(next);
 		expect(withRecordingLength(state, 'a', 0)).toBe(state);
 	});
-	it('ends the song at the recording length when known', () => {
+	it('rounds up, so the room clock can reach the end of the recording', () => {
+		const next = withRecordingLength(room(entry('a'), []), 'a', 215.33);
+		expect(next.nowPlaying?.song.duration).toBe(215.4);
+		expect(withRecordingLength(room(entry('a'), []), 'a', 215.3).nowPlaying?.song.duration).toBe(215.3);
+	});
+	it('ends the song at the recording length when known, never past the room duration', () => {
+		const long = { ...entry('a'), song: { ...entry('a').song, duration: 243.3 } };
 		expect(songEndSeconds(entry('a'), undefined)).toBe(200);
-		expect(songEndSeconds(entry('a'), prep('a', 'ready', { seconds: 243.3 }))).toBe(243.3);
+		expect(songEndSeconds(long, prep('a', 'ready', { seconds: 243.27 }))).toBe(243.27);
+		// The room has not taken the recording length yet: elapsed stops at 200, so end there.
+		expect(songEndSeconds(entry('a'), prep('a', 'ready', { seconds: 243.3 }))).toBe(200);
 	});
 });
 
@@ -189,6 +197,7 @@ describe('noMatchReason', () => {
 describe('parsePrepSettings', () => {
 	it('keeps known switches and refuses bad values', () => {
 		expect(parsePrepSettings({ melody: false, other: 1 })).toEqual({ melody: false });
+		expect(parsePrepSettings({ visuals: false })).toEqual({ visuals: false });
 		expect(parsePrepSettings({ separation: 'no' })).toBeNull();
 		expect(parsePrepSettings(null)).toBeNull();
 	});

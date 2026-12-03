@@ -13,9 +13,10 @@
  */
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { ProcessorLoudness } from './loudness.ts';
 import { ProcessorMelody } from './melody.ts';
 import { SongPrep, type LyricsStep, type PrepOptions } from './prep.ts';
-import { ProcessorSeparator } from './separator.ts';
+import { ProcessorSeparator, runProcessor } from './separator.ts';
 import { YouTubeSource } from './youtube-source.ts';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
@@ -65,7 +66,9 @@ export function createPrep(
 			backend: process.env.SONGBIRD_BACKEND
 		}),
 		melody: new ProcessorMelody(bin),
+		loudness: new ProcessorLoudness(bin),
 		lyrics: options.lyrics,
+		envelopes: (dir) => runProcessor(bin, ['envelopes', '--package', dir]),
 		videoMode: options.videoMode,
 		settings: options.settings,
 		downloadUrl: options.downloadUrl,

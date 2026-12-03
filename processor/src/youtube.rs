@@ -24,7 +24,9 @@ use serde_json::{Value, json};
 use yt_dlp::Downloader;
 use yt_dlp::client::deps::Libraries;
 use yt_dlp::client::streams::selection::VideoSelection;
-use yt_dlp::model::selector::{AudioCodecPreference, AudioQuality, VideoCodecPreference, VideoQuality};
+use yt_dlp::model::selector::{
+    AudioCodecPreference, AudioQuality, VideoCodecPreference, VideoQuality,
+};
 
 /// Results asked for per query. Flat search is one request per query, so this is cheap.
 pub const RESULTS_PER_QUERY: usize = 10;
@@ -65,7 +67,10 @@ pub struct Fetched {
 /// and many Topic uploads; naming the Topic channel pulls official audio up when the first query
 /// is crowded with lyric videos and covers.
 pub fn queries(title: &str, artist: &str, video: bool) -> Vec<String> {
-    let mut list = vec![format!("{artist} {title}"), format!("{artist} - Topic {title}")];
+    let mut list = vec![
+        format!("{artist} {title}"),
+        format!("{artist} - Topic {title}"),
+    ];
     if video {
         list.insert(0, format!("{artist} {title} official music video"));
     }
@@ -74,7 +79,10 @@ pub fn queries(title: &str, artist: &str, video: bool) -> Vec<String> {
 
 /// A YouTube video id: 11 characters of letters, digits, `-` and `_`.
 pub fn is_video_id(id: &str) -> bool {
-    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// Put Deno's folder first on PATH, so yt-dlp (started by the crate) finds it.
@@ -108,7 +116,10 @@ async fn downloader(tools: &Tools, out_dir: &Path) -> Result<Downloader> {
         );
     }
     // ffmpeg is never started: only raw streams are downloaded. The crate wants a path anyway.
-    let libraries = Libraries::new(tools.ytdlp.clone(), tools.ytdlp.with_file_name("ffmpeg-unused"));
+    let libraries = Libraries::new(
+        tools.ytdlp.clone(),
+        tools.ytdlp.with_file_name("ffmpeg-unused"),
+    );
     Downloader::builder(libraries, out_dir)
         .build()
         .await
@@ -124,7 +135,11 @@ pub fn search(tools: &Tools, title: &str, artist: &str, video: bool) -> Result<V
         let mut found = Vec::new();
         let mut errors = Vec::new();
         for query in queries(title, artist, video) {
-            match dl.youtube_extractor().search(&query, RESULTS_PER_QUERY).await {
+            match dl
+                .youtube_extractor()
+                .search(&query, RESULTS_PER_QUERY)
+                .await
+            {
                 Ok(list) => {
                     for entry in list.entries {
                         if !is_video_id(&entry.id) || !seen.insert(entry.id.clone()) {
@@ -166,13 +181,20 @@ pub fn fetch(
     runtime()?.block_on(async {
         let dl = downloader(tools, out_dir).await?;
         let url = format!("https://www.youtube.com/watch?v={id}");
-        let video = dl.fetch_video_infos(&url).await.map_err(|e| anyhow!("{e}"))?;
+        let video = dl
+            .fetch_video_infos(&url)
+            .await
+            .map_err(|e| anyhow!("{e}"))?;
         // Prefer AAC in M4A: symphonia has no Opus decoder (processor/README.md).
         let format = video
             .select_audio_format(AudioQuality::Best, AudioCodecPreference::AAC)
             .ok_or_else(|| anyhow!("YouTube offers no audio stream for {id}"))?;
         let ext = format.download_info.ext.to_string();
-        let codec = format.codec_info.audio_codec.clone().unwrap_or_else(|| ext.clone());
+        let codec = format
+            .codec_info
+            .audio_codec
+            .clone()
+            .unwrap_or_else(|| ext.clone());
         let bitrate_kbps = format.rates_info.audio_rate.map(|r| r.into_inner());
         if ext != "m4a" && ext != "mp4" {
             bail!("YouTube only offers {ext} audio for {id}, which Songbird cannot decode yet");
@@ -214,7 +236,11 @@ pub fn fetch(
             bitrate_kbps,
             video_path,
             title: video.title.clone(),
-            channel: video.channel.clone().or(video.uploader.clone()).unwrap_or_default(),
+            channel: video
+                .channel
+                .clone()
+                .or(video.uploader.clone())
+                .unwrap_or_default(),
             duration: video.duration.map(|d| d as f64),
         })
     })
@@ -226,7 +252,9 @@ pub fn search_event(found: &[Found]) -> Value {
 }
 
 /// Shared progress throttle: one event per whole percent per stream.
-pub fn throttle(emit: impl Fn(Value) + Send + Sync + 'static) -> impl Fn(&str, f64) + Send + Sync + 'static {
+pub fn throttle(
+    emit: impl Fn(Value) + Send + Sync + 'static,
+) -> impl Fn(&str, f64) + Send + Sync + 'static {
     let last = Mutex::new((String::new(), -1i64));
     move |stream: &str, fraction: f64| {
         let percent = (fraction * 100.0).floor() as i64;
@@ -235,7 +263,9 @@ pub fn throttle(emit: impl Fn(Value) + Send + Sync + 'static) -> impl Fn(&str, f
             return;
         }
         *last = (stream.to_string(), percent);
-        emit(json!({ "event": "progress", "stage": "download", "stream": stream, "fraction": fraction }));
+        emit(
+            json!({ "event": "progress", "stage": "download", "stream": stream, "fraction": fraction }),
+        );
     }
 }
 
@@ -255,7 +285,10 @@ mod tests {
     #[test]
     fn queries_name_the_topic_channel() {
         let q = queries("Bohemian Rhapsody", "Queen", false);
-        assert_eq!(q, vec!["Queen Bohemian Rhapsody", "Queen - Topic Bohemian Rhapsody"]);
+        assert_eq!(
+            q,
+            vec!["Queen Bohemian Rhapsody", "Queen - Topic Bohemian Rhapsody"]
+        );
         let v = queries("Bohemian Rhapsody", "Queen", true);
         assert_eq!(v[0], "Queen Bohemian Rhapsody official music video");
         assert_eq!(v.len(), 3);

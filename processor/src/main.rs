@@ -4,7 +4,7 @@
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
 //! All audio stays on this machine (Trevor, 2026-12-03).
 
-use songbird_processor::{engine, melody, package, youtube};
+use songbird_processor::{engine, envelope, melody, package, youtube};
 
 use std::path::PathBuf;
 
@@ -80,6 +80,16 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Measure each stem's loudness 30 times a second for the stage visuals, stored as
+    /// envelopes.json in the package folder.
+    Envelopes {
+        /// A stem package folder made by `separate`.
+        #[arg(long)]
+        package: PathBuf,
+        /// Measure again even if envelopes.json is already there for this version.
+        #[arg(long)]
+        force: bool,
+    },
     /// Search YouTube for a song's uploads (flat results; nothing is downloaded).
     Search {
         #[arg(long)]
@@ -121,8 +131,16 @@ impl ToolArgs {
         let ytdlp = self
             .ytdlp
             .or_else(|| std::env::var_os("SONGBIRD_YTDLP").map(PathBuf::from))
-            .or_else(|| on_path(if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" }))
-            .ok_or_else(|| anyhow::anyhow!("yt-dlp not found: pass --ytdlp or set SONGBIRD_YTDLP"))?;
+            .or_else(|| {
+                on_path(if cfg!(windows) {
+                    "yt-dlp.exe"
+                } else {
+                    "yt-dlp"
+                })
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!("yt-dlp not found: pass --ytdlp or set SONGBIRD_YTDLP")
+            })?;
         let deno = self
             .deno
             .or_else(|| std::env::var_os("SONGBIRD_DENO").map(PathBuf::from));
@@ -272,6 +290,12 @@ fn run(cli: Cli) -> Result<()> {
             let tools = tools.resolve()?;
             let fetched = youtube::fetch(&tools, &id, &out, video, youtube::throttle(emit))?;
             emit(json!({ "event": "done", "fetched": fetched }));
+        }
+        Cmd::Envelopes { package, force } => {
+            let (e, path) = envelope::envelopes_for_package(&package, force)?;
+            emit(
+                json!({ "event": "done", "path": path, "tag": e.tag, "stems": e.stems.keys().collect::<Vec<_>>() }),
+            );
         }
     }
     Ok(())

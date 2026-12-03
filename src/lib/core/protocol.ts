@@ -27,6 +27,8 @@ export type ServerMessage =
 	/** `listeners` counts guest phones only. */
 	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
 	| { type: 'reaction'; reaction: Reaction; from: string }
+	/** Favorites and past nights (library.ts), sent on joining and after each change. */
+	| { type: 'library'; library: import('./library.ts').LibraryView }
 	| { type: 'error'; message: string }
 	| { type: 'reload' };
 

@@ -40,7 +40,8 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const singer = normalizeName(message.singer);
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', message: 'The queue is full.' };
-			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId };
+			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
+			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
 			const queue = fairInsert(state.queue, entry, sungTonight(state));
 			return { kind: 'state', state: { ...state, queue } };
 		}

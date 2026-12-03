@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import {
+	applyLibraryMessage,
+	emptyLibrary,
+	favoritesOf,
+	isFavorite,
+	libraryView,
+	MIN_SUNG_SECONDS,
+	NIGHT_GAP_MS,
+	parseLibraryMessage,
+	recordChange,
+	recordSung,
+	removeFavorite,
+	saveSong,
+	setFavorite,
+	songKey,
+	songsThatLeftStage,
+	songsToPrepare,
+	sungBefore,
+	upgradeLibrary,
+	type Library
+} from './library.ts';
+import { emptyRoom, type QueueEntry, type RoomState } from './queue.ts';
+import { applyMessage } from './room.ts';
+import { DEMO_SONGS, type Song } from './songs.ts';
+
+const [a, b, c] = DEMO_SONGS;
+const deezerSong: Song = {
+	id: 'deezer:42',
+	title: 'Some Song',
+	artist: 'Someone',
+	duration: 200,
+	isrc: 'usabc1234567',
+	album: 'An Album',
+	art: 'https://cdn-images.dzcdn.net/images/cover/x/250x250.jpg',
+	colors: ['#ff4f9a', '#5b2bff']
+};
+
+const entry = (song: Song, singer: string, extra: Partial<QueueEntry> = {}): QueueEntry => ({
+	id: `e-${song.id}-${singer}`,
+	song,
+	singer,
+	round: 0,
+	addedAt: 0,
+	...extra
+});
+
+let n = 0;
+const newId = () => `id${++n}`;
+
+describe('what the library keeps', () => {
+	it('keeps no album art or album name, only what it needs', () => {
+		const saved = saveSong(deezerSong);
+		expect(saved).toEqual({
+			key: 'isrc:USABC1234567',
+			catalogId: 'deezer:42',
+			title: 'Some Song',
+			artist: 'Someone',
+			duration: 200,
+			isrc: 'USABC1234567',
+			colors: ['#ff4f9a', '#5b2bff']
+		});
+		expect(JSON.stringify(setFavorite(emptyLibrary(), deezerSong, 'Ana', true, 1))).not.toContain('dzcdn');
+	});
+
+	it('treats the same ISRC from two catalogues as one song', () => {
+		expect(songKey({ id: 'deezer:1', isrc: 'GBAYE0601498' })).toBe(songKey({ id: 'mb:xyz', isrc: 'gbaye0601498' }));
+		expect(songKey({ id: 'demo-01' })).toBe('demo-01');
+	});
+});
+
+describe('favorites', () => {
+	it('shares one list and remembers who added each song', () => {
+		let library = setFavorite(emptyLibrary(), a, 'Maya', true, 1);
+		library = setFavorite(library, b, 'Jonah', true, 2);
+		library = setFavorite(library, a, 'lee', true, 3);
+		library = setFavorite(library, a, 'Lee ', true, 4);
+		expect(library.favorites.map((favorite) => [favorite.key, favorite.by])).toEqual([
+			[b.id, ['Jonah']],
+			[a.id, ['Maya', 'lee']]
+		]);
+		expect(isFavorite(library, a)).toBe(true);
+		expect(favoritesOf(libraryView(library), 'LEE').map((favorite) => favorite.song.id)).toEqual([a.id]);
+	});
+
+	it('un-hearting removes only that person, and the song once nobody likes it', () => {
+		let library = setFavorite(setFavorite(emptyLibrary(), a, 'Maya', true, 1), a, 'Lee', true, 2);
+		library = setFavorite(library, a, 'maya', false, 3);
+		expect(library.favorites[0].by).toEqual(['Lee']);
+		library = setFavorite(library, a, 'Lee', false, 4);
+		expect(library.favorites).toEqual([]);
+		expect(library.songs).toEqual({});
+	});
+
+	it('lets the host remove a favorite for everyone', () => {
+		const library = removeFavorite(setFavorite(emptyLibrary(), a, 'Maya', true, 1), a.id);
+		expect(library.favorites).toEqual([]);
+	});
+});
+
+describe('history', () => {
+	it('groups songs into nights split by a long gap', () => {
+		let library = recordSung(emptyLibrary(), entry(a, 'Ana', { partners: ['Ben'], addedBy: 'Ana' }), 1_000);
+		library = recordSung(library, entry(b, 'Cy'), 2_000);
+		library = recordSung(library, entry(c, 'Ana'), 2_000 + NIGHT_GAP_MS);
+		expect(library.nights.map((night) => night.sung.map((sung) => sung.key))).toEqual([[c.id], [b.id, a.id]]);
+		expect(library.nights[1].sung[1]).toEqual({ key: a.id, singers: ['Ana', 'Ben'], addedBy: 'Ana', at: 1_000 });
+		const view = libraryView(library);
+		expect(sungBefore(view, 'ben').map(({ entry }) => entry.song.id)).toEqual([a.id]);
+		expect(sungBefore(view).length).toBe(3);
+	});
+
+	it('records a song when it leaves the stage, but not a quick skip', () => {
+		const start = (state: RoomState, now: number) => {
+			const outcome = applyMessage(state, { type: 'next' }, 'admin', { now, newId });
+			if (outcome.kind !== 'state') throw new Error('expected state');
+			return outcome.state;
+		};
+		let room = emptyRoom('ABCD');
+		for (const song of [a, b, c]) {
+			const queued = applyMessage(room, { type: 'enqueue', song, singer: 'Ana' }, 'guest', { now: 0, newId, sender: 'Ana' });
+			if (queued.kind !== 'state') throw new Error('expected state');
+			room = queued.state;
+		}
+		const first = start(room, 0);
+		const second = start(first, MIN_SUNG_SECONDS * 1000);
+		expect(songsThatLeftStage(first, second, MIN_SUNG_SECONDS * 1000).map((item) => item.song.id)).toEqual([a.id]);
+		const third = start(second, MIN_SUNG_SECONDS * 1000 + 5_000);
+		expect(songsThatLeftStage(second, third, MIN_SUNG_SECONDS * 1000 + 5_000)).toEqual([]);
+		const library = recordChange(emptyLibrary(), first, second, 40_000);
+		expect(library.nights[0].sung[0]).toMatchObject({ key: a.id, singers: ['Ana'], addedBy: 'Ana' });
+	});
+});
+
+describe('getting favorites ready ahead', () => {
+	it('lists favorites not yet prepared, only when switched on', () => {
+		let library = setFavorite(setFavorite(emptyLibrary(), a, 'Maya', true, 1), b, 'Maya', true, 2);
+		expect(songsToPrepare(library, () => false)).toEqual([]);
+		library = { ...library, prepareAhead: true };
+		const ready = (song: Song) => song.id === b.id;
+		expect(songsToPrepare(library, ready).map((song) => song.id)).toEqual([a.id]);
+		expect(libraryView(library, ready).favorites.map((favorite) => favorite.ready)).toEqual([true, false]);
+	});
+});
+
+describe('library messages', () => {
+	it('parses only well-formed library messages', () => {
+		expect(parseLibraryMessage(JSON.stringify({ type: 'favorite', song: a, on: true }))).toMatchObject({ type: 'favorite', on: true });
+		expect(parseLibraryMessage(JSON.stringify({ type: 'favorite', song: a }))).toBeNull();
+		expect(parseLibraryMessage(JSON.stringify({ type: 'next' }))).toBeNull();
+		expect(parseLibraryMessage('not json')).toBeNull();
+	});
+
+	it('lets guests heart songs but keeps host controls on the admin screen', () => {
+		const room = emptyRoom('ABCD');
+		const hearted = applyLibraryMessage(emptyLibrary(), room, { type: 'favorite', song: a, on: true }, { now: 1, newId, role: 'guest', sender: 'Maya' });
+		expect(hearted.kind === 'changed' && hearted.library?.favorites[0].by).toEqual(['Maya']);
+		for (const message of [
+			{ type: 'unfavorite', key: a.id },
+			{ type: 'prepareAhead', on: true },
+			{ type: 'queueNight', nightId: 'x' }
+		] as const)
+			expect(applyLibraryMessage(emptyLibrary(), room, message, { now: 1, newId, role: 'guest', sender: 'Maya' }).kind).toBe('error');
+		const nameless = applyLibraryMessage(emptyLibrary(), room, { type: 'favorite', song: a, on: true }, { now: 1, newId, role: 'guest' });
+		expect(nameless.kind).toBe('error');
+	});
+
+	it('queues a past night again in its original order, with its duet partners', () => {
+		let library: Library = recordSung(emptyLibrary(), entry(a, 'Ana', { partners: ['Ben'] }), 1_000);
+		library = recordSung(library, entry(b, 'Cy'), 2_000);
+		const outcome = applyLibraryMessage(library, emptyRoom('ABCD'), { type: 'queueNight', nightId: library.nights[0].id }, { now: 5, newId, role: 'admin' });
+		if (outcome.kind !== 'changed' || !outcome.room) throw new Error('expected a room change');
+		expect(outcome.room.queue.map((item) => [item.song.id, item.singer, item.partners ?? [], item.addedBy])).toEqual([
+			[a.id, 'Ana', ['Ben'], 'Host'],
+			[b.id, 'Cy', [], 'Host']
+		]);
+		expect(outcome.room.queue[0].song.art).toBeUndefined();
+	});
+
+	it('records who queued a song on the queue entry', () => {
+		const guest = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song: a, singer: 'Ana' }, 'guest', { now: 0, newId, sender: 'Maya' });
+		const host = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song: a, singer: 'Ana' }, 'admin', { now: 0, newId });
+		expect(guest.kind === 'state' && guest.state.queue[0].addedBy).toBe('Maya');
+		expect(host.kind === 'state' && host.state.queue[0].addedBy).toBe('Host');
+	});
+});
+
+describe('saved file', () => {
+	it('starts empty from a damaged file and keeps a good one', () => {
+		expect(upgradeLibrary('nonsense')).toEqual(emptyLibrary());
+		const library = setFavorite(emptyLibrary(), a, 'Maya', true, 1);
+		expect(upgradeLibrary(JSON.parse(JSON.stringify(library)))).toEqual(library);
+	});
+});

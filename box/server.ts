@@ -19,6 +19,16 @@ import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/pro
 import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
+import {
+	applyLibraryMessage,
+	libraryView,
+	parseLibraryMessage,
+	recordChange,
+	type Library,
+	type LibraryMessage
+} from '../src/lib/core/library.ts';
+import type { Song } from '../src/lib/core/songs.ts';
+import { JsonLibraryStore } from './library-store.ts';
 import { QuickTunnel } from './remote-access.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -44,6 +54,15 @@ const remote: RemoteAccess = new QuickTunnel();
  */
 const catalog: CatalogProvider =
 	process.env.SONGBIRD_CATALOG === 'demo' ? demoCatalog : firstWorking([new DeezerCatalog(), demoCatalog]);
+/** Favorites and song history, kept between nights in their own file (library.ts). */
+const libraryStore = new JsonLibraryStore(join(DATA_DIR, 'library.json'));
+let library: Library = await libraryStore.load();
+/**
+ * Album art for saved songs, looked up again from the catalogue when shown and kept in memory
+ * only, so no Deezer art addresses are written to disk (Deezer's developer terms, 27 Oct 2026).
+ */
+const artCache = new Map<string, string | null>();
+let artLookups: Promise<void> = Promise.resolve();
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 
@@ -57,6 +76,73 @@ function loadRoom(): RoomState {
 		}
 	}
 	return upgradeRoom({ code: newRoomCode() });
+}
+
+/**
+ * Whether a song's package (stems) is ready. Reads the pointer song preparation writes at
+ * DATA_DIR/songs/<song id>/package.json.
+ */
+function isPrepared(song: Song): boolean {
+	return existsSync(join(DATA_DIR, 'songs', song.id.replace(/[^A-Za-z0-9._-]/g, '_'), 'package.json'));
+}
+
+function withArt(song: Song): Song {
+	const art = artCache.get(song.id);
+	if (art) return { ...song, art };
+	if (art === undefined) {
+		artCache.set(song.id, null);
+		artLookups = artLookups.then(async () => {
+			try {
+				const found = (await catalog.get(song.id))?.art ?? null;
+				artCache.set(song.id, found);
+				if (found) announceLibrarySoon();
+			} catch {
+				artCache.delete(song.id);
+			}
+		});
+	}
+	return song;
+}
+
+function libraryMessage(): ServerMessage {
+	const view = libraryView(library, isPrepared);
+	for (const favorite of view.favorites) favorite.song = withArt(favorite.song);
+	for (const night of view.nights) for (const sung of night.sung) sung.song = withArt(sung.song);
+	return { type: 'library', library: view };
+}
+
+let libraryTimer: ReturnType<typeof setTimeout> | undefined;
+/** Art arrives one song at a time; screens get one update for a batch of them. */
+function announceLibrarySoon() {
+	clearTimeout(libraryTimer);
+	libraryTimer = setTimeout(() => server.publish('room', JSON.stringify(libraryMessage())), 300);
+}
+
+function changeLibrary(next: Library) {
+	if (next === library) return;
+	library = next;
+	void libraryStore.save(library);
+	server.publish('room', JSON.stringify(libraryMessage()));
+}
+
+function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {
+	const now = Date.now();
+	const outcome = applyLibraryMessage(library, room, message, {
+		now,
+		newId: () => crypto.randomUUID(),
+		role: peer.role,
+		sender: peer.name
+	});
+	if (outcome.kind === 'error') {
+		ws.send(JSON.stringify({ type: 'error', message: outcome.message } satisfies ServerMessage));
+		return;
+	}
+	if (outcome.room) {
+		room = outcome.room;
+		saveRoom();
+		announce();
+	}
+	if (outcome.library) changeLibrary(outcome.library);
 }
 
 function saveRoom() {
@@ -142,10 +228,13 @@ function serve(port: number) {
 				ws.subscribe('room');
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
+				ws.send(JSON.stringify(libraryMessage()));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
 				if (typeof text !== 'string' || !('peer' in admission)) return;
+				const libraryRequest = parseLibraryMessage(text);
+				if (libraryRequest) return handleLibrary(ws, libraryRequest, admission.peer as Peer);
 				const now = Date.now();
 				const result = handleSocketText(room, text, admission.peer as Peer, {
 					now,
@@ -153,6 +242,7 @@ function serve(port: number) {
 					listeners
 				});
 				if (result.state) {
+					changeLibrary(recordChange(library, room, result.state, now));
 					room = result.state;
 					saveRoom();
 				}

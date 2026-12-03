@@ -1,3 +1,4 @@
+import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
 import { elapsedSeconds, type RoomState } from '#lib/core/queue.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
@@ -27,6 +28,8 @@ export class RoomConnection {
 	connected = $state(false);
 	error = $state<string | null>(null);
 	reactions = $state<FloatingReaction[]>([]);
+	/** Favorites and past nights, kept by the room server between nights. */
+	library = $state<LibraryView | null>(null);
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
 	now = $state(Date.now());
 
@@ -67,7 +70,7 @@ export class RoomConnection {
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
 	}
 
-	send(message: ClientMessage): void {
+	send(message: ClientMessage | LibraryMessage): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
 		else this.#showError('Not connected yet. Trying again.');
 	}
@@ -97,6 +100,9 @@ export class RoomConnection {
 				this.listeners = message.listeners;
 				this.#clockOffset = message.serverTime - Date.now();
 				this.now = message.serverTime;
+				break;
+			case 'library':
+				this.library = message.library;
 				break;
 			case 'error':
 				this.#showError(message.message);

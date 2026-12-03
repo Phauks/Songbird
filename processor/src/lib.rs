@@ -3,9 +3,12 @@
 //! linked straight into the Tauri app's Rust side.
 //!
 //! Entry points: [`engine::Manifest`] for the pinned engine and models, [`engine::install_model`]
-//! to download a model, and [`package::separate`] to turn a recording into a cached stem package.
+//! to download a model, [`package::separate`] to turn a recording into a cached stem package, and
+//! [`melody::melody_for_package`] to read the sung melody from its vocal stem (pitch guide and scoring).
 
 pub mod audio;
 pub mod engine;
+pub mod melody;
 pub mod mp4edit;
 pub mod package;
+pub mod pitch;

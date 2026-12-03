@@ -51,6 +51,14 @@ describe('picking the original recording', () => {
 		expect('reason' in scoreCandidate(song, candidate({ title: 'Paper Planets' }))).toBe(true);
 	});
 
+	it('matches titles in other scripts without mixing up similar ones', () => {
+		// Invented titles: がっこう (school) and かっこう (cuckoo) differ only by a voicing mark.
+		const jp = { ...song, title: 'がっこう', artist: '夜行フェリーズ' };
+		const jpCandidate = (title: string) => candidate({ title, artist: '夜行フェリーズ - Topic' });
+		expect('score' in scoreCandidate(jp, jpCandidate('がっこう'))).toBe(true);
+		expect('reason' in scoreCandidate(jp, jpCandidate('かっこう'))).toBe(true);
+	});
+
 	it('reads the artist from a Topic channel', () => {
 		expect(channelArtist('The Midnight Ferries - Topic')).toBe('The Midnight Ferries');
 	});

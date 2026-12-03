@@ -17,7 +17,6 @@ import {
 	factsFromMusicBrainz,
 	factsFromWikidata,
 	factsFromWikipedia,
-	hashText,
 	idsFromWikidata,
 	mergeFacts,
 	parseMbRecordings,
@@ -207,9 +206,12 @@ export async function collectFacts(
 	return { facts: mergeFacts(lists), ids, answered, failed };
 }
 
-/** A folder name for a song id: readable, safe on every file system, and unique. */
+/**
+ * A folder name for a song id, safe on every file system ("deezer:123" becomes "deezer_123").
+ * Song preparation keeps its package in the same DATA_DIR/songs/<folder>, using the same rule.
+ */
 export function songFolder(id: string): string {
-	return `${id.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}-${hashText(id)}`;
+	return id.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120);
 }
 
 /**

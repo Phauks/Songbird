@@ -8,7 +8,8 @@
 	import type { RoomState } from '#lib/core/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { songLevel, songLevelText, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound.ts';
+	import { songLevel, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound.ts';
+	import { songLevelText } from '#lib/client/words.ts';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 

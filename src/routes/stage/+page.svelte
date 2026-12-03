@@ -26,7 +26,8 @@
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
-	import { prepLine, songEndSeconds } from '#lib/core/prep.ts';
+	import { songEndSeconds } from '#lib/core/prep.ts';
+	import { prepLine } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';

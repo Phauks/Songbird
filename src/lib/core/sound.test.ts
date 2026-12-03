@@ -10,7 +10,6 @@ import {
 	parseLoudness,
 	parseSoundSettings,
 	songLevel,
-	songLevelText,
 	upgradeSound,
 	type Loudness,
 	type SoundSettings
@@ -73,27 +72,6 @@ describe('songLevel', () => {
 
 	it('works without a peak reading', () => {
 		expect(songLevel(song(-20, null), settings())).toMatchObject({ gainDb: 2, reason: 'target' });
-	});
-});
-
-describe('songLevelText', () => {
-	it('says what happened to the song', () => {
-		const loud = song(-10.4, 0);
-		expect(songLevelText(loud, songLevel(loud, settings()))).toBe('Measured -10.4 LUFS · turned down 7.6 dB');
-		const quiet = song(-24, -4);
-		expect(songLevelText(quiet, songLevel(quiet, settings()))).toBe(
-			'Measured -24.0 LUFS · turned up 3.0 dB, as far as its peaks allow'
-		);
-		expect(songLevelText(quiet, songLevel(quiet, settings({ quietSongs: 'limiter' })))).toBe(
-			'Measured -24.0 LUFS · turned up 6.0 dB, limiter on'
-		);
-		expect(songLevelText(null, songLevel(null, settings()))).toBe('Not measured yet: playing at its own level.');
-		expect(songLevelText(loud, songLevel(loud, settings({ evenVolume: false })))).toMatch(/off/);
-	});
-
-	it('uses no em dash or pipe', () => {
-		const text = songLevelText(song(-30, -20), songLevel(song(-30, -20), settings()));
-		expect(text).not.toMatch(/[—|]/);
 	});
 });
 

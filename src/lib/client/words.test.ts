@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { waiting, type SongPrep } from '#lib/core/prep.ts';
+import { DEFAULT_SOUND, LOUDNESS_TAG, songLevel, type Loudness, type SoundSettings } from '#lib/core/sound.ts';
+import { monitorDelayText, prepLine, slowText, songLevelText, timeLeft, timingWords } from './words.ts';
+
+const song = (integratedLufs: number | null, truePeakDbtp: number | null): Loudness => ({
+	loudnessTag: LOUDNESS_TAG,
+	integratedLufs,
+	truePeakDbtp,
+	loudnessRangeLu: 6,
+	seconds: 200
+});
+const settings = (change: Partial<SoundSettings> = {}): SoundSettings => ({ ...DEFAULT_SOUND, ...change });
+const prep = (step: SongPrep['step'], extra: Partial<SongPrep> = {}): SongPrep => ({ ...waiting('a', 0), step, ...extra });
+
+describe('timing words', () => {
+	it('says how the timing went', () => {
+		expect(timingWords(null)).toBe('No notes caught yet');
+		expect(timingWords(-0.1)).toBe('A little early');
+		expect(timingWords(0.02)).toBe('On the beat');
+		expect(timingWords(0.1)).toBe('A little late');
+	});
+});
+
+describe('prep line', () => {
+	it('writes one line with progress and time left', () => {
+		expect(prepLine(prep('separating', { progress: 0.634, secondsLeft: 170 }))).toBe('Removing the vocals · 63% · about 3 min left');
+		expect(prepLine(prep('downloading', { progress: 0.5 }))).toBe('Downloading · 50%');
+		expect(prepLine(prep('ready', { progress: 1 }))).toBe('Ready');
+		expect(prepLine(prep('failed', { error: 'No luck.' }))).toBe('No luck.');
+		expect(prepLine(undefined)).toBe('Waiting');
+		expect(timeLeft(20)).toBe('under a minute left');
+	});
+});
+
+describe('song level', () => {
+	it('says what happened to the song', () => {
+		const loud = song(-10.4, 0);
+		expect(songLevelText(loud, songLevel(loud, settings()))).toBe('Measured -10.4 LUFS · turned down 7.6 dB');
+		const quiet = song(-24, -4);
+		expect(songLevelText(quiet, songLevel(quiet, settings()))).toBe('Measured -24.0 LUFS · turned up 3.0 dB, as far as its peaks allow');
+		expect(songLevelText(quiet, songLevel(quiet, settings({ quietSongs: 'limiter' })))).toBe('Measured -24.0 LUFS · turned up 6.0 dB, limiter on');
+		expect(songLevelText(null, songLevel(null, settings()))).toBe('Not measured yet: playing at its own level.');
+		expect(songLevelText(loud, songLevel(loud, settings({ evenVolume: false })))).toMatch(/off/);
+	});
+
+	it('uses no em dash or pipe', () => {
+		const text = songLevelText(song(-30, -20), songLevel(song(-30, -20), settings()));
+		expect(text).not.toMatch(/[—|]/);
+	});
+});
+
+describe('mic monitor delay', () => {
+	it('warns only when the delay is past the line', () => {
+		expect(slowText(null)).toBeNull();
+		expect(slowText(20)).toBeNull();
+		expect(slowText(48)).toMatch(/48 ms/);
+	});
+
+	it('says the delay', () => {
+		expect(monitorDelayText(14.2)).toBe('Mic to speaker delay 14 ms');
+		expect(monitorDelayText(null)).toMatch(/not known/);
+	});
+});

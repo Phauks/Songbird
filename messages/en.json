@@ -1158,5 +1158,56 @@
   "helptopic_disk_space_title": "Out of space",
   "helptopic_disk_space_summary": "Each prepared song keeps its separated parts, about 340 MB for a four-minute song today. Songs with music videos take more.",
   "helptopic_disk_space_step_1": "Clear songs nobody has sung for a while. Favorites are kept.",
-  "helptopic_disk_space_step_2": "Free space on the drive, then try the failed songs again."
+  "helptopic_disk_space_step_2": "Free space on the drive, then try the failed songs again.",
+  "timing_none": "No notes caught yet",
+  "timing_early": "A little early",
+  "timing_late": "A little late",
+  "timing_on_beat": "On the beat",
+  "prep_step_waiting": "Waiting",
+  "prep_step_finding": "Finding the recording",
+  "prep_step_downloading": "Downloading",
+  "prep_step_separating": "Removing the vocals",
+  "prep_step_melody": "Reading the melody",
+  "prep_step_lyrics": "Timing the lyrics",
+  "prep_step_ready": "Ready",
+  "prep_step_failed": "Not ready",
+  "prep_left_under_minute": "under a minute left",
+  "prep_left_minutes": [
+    {
+      "declarations": [
+        "input minutes",
+        "local minutesPlural = minutes: plural"
+      ],
+      "selectors": [
+        "minutesPlural"
+      ],
+      "match": {
+        "minutesPlural=*": "about {minutes} min left"
+      }
+    }
+  ],
+  "prep_line_progress": "{step} · {percent}",
+  "prep_line_left": "{step} · {left}",
+  "prep_line_progress_left": "{step} · {percent} · {left}",
+  "sound_level_off": "Even volume is off: songs play as they were mastered.",
+  "sound_level_unmeasured": "Not measured yet: playing at its own level.",
+  "sound_level_silent": "Measured as silent: playing at its own level.",
+  "sound_level_up": "Measured {lufs} LUFS · turned up {db} dB",
+  "sound_level_up_limiter": "Measured {lufs} LUFS · turned up {db} dB, limiter on",
+  "sound_level_up_peaks": "Measured {lufs} LUFS · turned up {db} dB, as far as its peaks allow",
+  "sound_level_up_peaks_limiter": "Measured {lufs} LUFS · turned up {db} dB, as far as its peaks allow, limiter on",
+  "sound_level_up_max": "Measured {lufs} LUFS · turned up {db} dB, the most it is ever raised",
+  "sound_level_up_max_limiter": "Measured {lufs} LUFS · turned up {db} dB, the most it is ever raised, limiter on",
+  "sound_level_down": "Measured {lufs} LUFS · turned down {db} dB",
+  "sound_level_down_limiter": "Measured {lufs} LUFS · turned down {db} dB, limiter on",
+  "sound_level_same": "Measured {lufs} LUFS · already at the target",
+  "sound_level_same_limiter": "Measured {lufs} LUFS · already at the target, limiter on",
+  "monitor_preset_dry": "Dry",
+  "monitor_preset_room": "Room",
+  "monitor_preset_hall": "Hall",
+  "monitor_preset_stadium": "Stadium",
+  "monitor_preset_echo": "Echo",
+  "monitor_delay_unknown": "Mic to speaker delay not known yet",
+  "monitor_delay": "Mic to speaker delay {ms} ms",
+  "monitor_slow": "The delay is {ms} ms, which singers may notice. Try playing the mics from the laptop speakers, or turn on your TV's game mode."
 }

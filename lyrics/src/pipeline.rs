@@ -1,0 +1,408 @@
+//! Time every word of a song's lyrics against its own vocal stem.
+//!
+//! 1. **Place lines**: estimate where each line starts on our recording (see [`Placement`]).
+//! 2. **Cut** the song into spans no longer than `max_span`, only at quiet gaps in the vocal stem,
+//!    and give each line to the span its estimated start falls in.
+//! 3. **Align** each span with exactly its lines' words (audio.cpp's forced aligner).
+//! 4. **Map** the aligner's words back to the words the stage shows, filling any it missed.
+//! 5. **Refine** (optional): re-place lines from where pass one actually found them, then run
+//!    steps 2 to 4 again. With line times this measures the album-to-recording shift precisely.
+//!
+//! The steps and constants are our own design; docs/lyrics.md has the measurements behind them.
+
+use anyhow::Result;
+use serde::Serialize;
+
+use crate::align::{ALIGN_RATE, AlignedWord, Aligner, fill_gaps, map_to_display};
+use crate::anchor;
+use crate::text::{SourceLyrics, display_words, matching_key};
+use crate::voice;
+
+/// How line positions are estimated before word alignment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum Placement {
+    /// Line times when the lyrics have them, plus a transcript when one was made; otherwise
+    /// whichever of the two exists; otherwise [`Placement::Spread`].
+    Auto,
+    /// The database's line times, shifted by the offset found from the stem's singing activity.
+    LineTimes,
+    /// Transcript anchors only (line times ignored).
+    Transcript,
+    /// Spread lines over the singing time in proportion to their length (last resort).
+    Spread,
+}
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// Aligner language label (see [`crate::language`]).
+    pub language: String,
+    /// Longest stretch of audio given to the aligner in one call, in seconds. audio.cpp's Qwen3
+    /// audio encoder refuses more than about 120 s (1500 positions; measured in docs/lyrics.md).
+    pub max_span: f64,
+    pub placement: Placement,
+    /// Run the second, refining pass.
+    pub refine: bool,
+    /// In the refining pass, align each line in its own window around its placed start instead
+    /// of in long spans.
+    pub line_windows: bool,
+    /// Seconds of slack on each side of a line window.
+    pub line_pad: f64,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            language: "English".into(),
+            max_span: 30.0,
+            placement: Placement::Auto,
+            refine: true,
+            line_windows: true,
+            line_pad: 1.0,
+        }
+    }
+}
+
+/// Same shape as `TimedWord` in src/lib/core/ports.ts.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TimedWord {
+    pub text: String,
+    pub start: f64,
+    pub end: f64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TimedLine {
+    /// The line as the lyrics source wrote it.
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    pub words: Vec<TimedWord>,
+}
+
+/// What [`time_lyrics`] found, beyond the words.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Report {
+    /// How lines were placed for the first pass.
+    pub placement: Option<String>,
+    /// Seconds added to the database's line times (after refining, when it ran).
+    pub line_offset: Option<f64>,
+    /// Lines pinned by the transcript.
+    pub anchored_lines: usize,
+    pub lines: usize,
+    /// Aligner calls, over all passes.
+    pub spans: usize,
+    /// Words the aligner gave no time and that were filled in between their neighbours.
+    pub filled_words: usize,
+}
+
+/// Time the lyrics. `heard` is a transcript of the same audio (see [`anchor::transcribe`]),
+/// when one was made.
+pub fn time_lyrics(
+    aligner: &Aligner,
+    vocals: &[f32],
+    lyrics: &SourceLyrics,
+    heard: Option<&[AlignedWord]>,
+    opts: &Options,
+) -> Result<(Vec<TimedLine>, Report)> {
+    let duration = vocals.len() as f64 / ALIGN_RATE as f64;
+    let words: Vec<Vec<String>> = lyrics.lines.iter().map(|l| display_words(&l.text)).collect();
+    let act = voice::activity(&voice::envelope_db(vocals, ALIGN_RATE));
+    let mut report = Report { lines: words.len(), ..Report::default() };
+
+    let use_times = lyrics.is_synced()
+        && matches!(opts.placement, Placement::Auto | Placement::LineTimes);
+    let use_heard = heard.is_some() && matches!(opts.placement, Placement::Auto | Placement::Transcript);
+    let anchors: Vec<Option<f64>> = match heard {
+        Some(h) if use_heard => anchor::line_starts(&words, h),
+        _ => vec![None; words.len()],
+    };
+    report.anchored_lines = anchors.iter().filter(|a| a.is_some()).count();
+
+    let est: Vec<f64> = if use_times {
+        let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
+        let diffs: Vec<f64> =
+            anchors.iter().zip(&lrc).filter_map(|(a, l)| a.map(|a| a - l)).collect();
+        let off = if diffs.len() >= 3 {
+            report.placement = Some("line-times+transcript".into());
+            median(diffs)
+        } else {
+            report.placement = Some("line-times".into());
+            let lines: Vec<(f64, Option<f64>, usize)> = lyrics
+                .lines
+                .iter()
+                .zip(&words)
+                .map(|(l, w)| (l.start.unwrap(), l.end, chars(w)))
+                .collect();
+            // A music video may start up to 90 s before the album track's first note (the
+            // matcher's bound in src/lib/core/audio-match.ts) or skip up to 10 s of it.
+            voice::line_offset(&act, &lines, 15.0, 95.0).0
+        };
+        report.line_offset = Some(off);
+        lrc.iter().map(|t| t + off).collect()
+    } else if report.anchored_lines > 0 {
+        report.placement = Some("transcript".into());
+        interpolate(&anchors, &words, &act, duration)
+    } else {
+        report.placement = Some("spread".into());
+        spread_by_activity(&act, &words)
+    };
+
+    let (mut lines, mut first) = align_pass(aligner, vocals, &act, duration, &words, &est, false, opts, &mut report)?;
+
+    if opts.refine {
+        let found: Vec<Option<f64>> = first.clone();
+        let est2: Vec<f64> = if use_times {
+            let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
+            let diffs: Vec<f64> = found.iter().zip(&lrc).filter_map(|(f, l)| f.map(|f| f - l)).collect();
+            let off = if diffs.is_empty() { report.line_offset.unwrap_or(0.0) } else { median(diffs) };
+            report.line_offset = Some(off);
+            lrc.iter().map(|t| t + off).collect()
+        } else {
+            found.iter().zip(&est).map(|(f, e)| f.unwrap_or(*e)).collect()
+        };
+        (lines, first) = align_pass(aligner, vocals, &act, duration, &words, &est2, opts.line_windows, opts, &mut report)?;
+        let _ = first;
+    }
+    for (line, src) in lines.iter_mut().zip(&lyrics.lines) {
+        line.text = src.text.clone();
+        line.section = src.section.clone();
+    }
+    Ok((lines, std::mem::take(&mut report)))
+}
+
+fn chars(words: &[String]) -> usize {
+    words.iter().map(|w| matching_key(w).len()).sum()
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(|a, b| a.total_cmp(b));
+    v[v.len() / 2]
+}
+
+/// Steps 2 to 4. Returns the timed lines and each line's first word start.
+#[allow(clippy::too_many_arguments)]
+fn align_pass(
+    aligner: &Aligner,
+    vocals: &[f32],
+    act: &[bool],
+    duration: f64,
+    words: &[Vec<String>],
+    est: &[f64],
+    per_line: bool,
+    opts: &Options,
+    report: &mut Report,
+) -> Result<(Vec<TimedLine>, Vec<Option<f64>>)> {
+    let spans = if per_line {
+        line_spans(est, words, duration, opts.line_pad)
+    } else {
+        cut_spans(act, duration, est, opts.max_span)
+    };
+
+    let mut flat_words: Vec<String> = Vec::new();
+    let mut flat_times: Vec<Option<(f64, f64)>> = Vec::new();
+    let mut line_of: Vec<usize> = Vec::new();
+    for (from, to, lines) in &spans {
+        let span_words: Vec<String> = lines.iter().flat_map(|&i| words[i].clone()).collect();
+        if span_words.is_empty() {
+            continue;
+        }
+        let aligned = aligner.align_span(vocals, *from, *to, &span_words, &opts.language)?;
+        report.spans += 1;
+        flat_times.extend(map_to_display(&span_words, &aligned));
+        for &i in lines {
+            line_of.extend(std::iter::repeat_n(i, words[i].len()));
+        }
+        flat_words.extend(span_words);
+    }
+    report.filled_words = flat_times.iter().filter(|t| t.is_none()).count();
+    let filled = fill_gaps(&flat_words, &flat_times, (0.0, duration));
+
+    let mut out: Vec<TimedLine> =
+        words.iter().map(|_| TimedLine { text: String::new(), section: None, words: Vec::new() }).collect();
+    let mut first: Vec<Option<f64>> = vec![None; words.len()];
+    for (k, ((w, (s, e)), li)) in flat_words.into_iter().zip(filled).zip(line_of).enumerate() {
+        if first[li].is_none() && flat_times[k].is_some() {
+            first[li] = Some(s);
+        }
+        out[li].words.push(TimedWord { text: w, start: round_ms(s), end: round_ms(e) });
+    }
+    Ok((out, first))
+}
+
+/// Spans cut at quiet gaps, each line given to the span its estimated start falls in.
+fn cut_spans(act: &[bool], duration: f64, est: &[f64], max_span: f64) -> Vec<(f64, f64, Vec<usize>)> {
+    let cuts = plan_cuts(act, duration, max_span);
+    let mut spans: Vec<(f64, f64, Vec<usize>)> =
+        cuts.windows(2).map(|w| (w[0], w[1], Vec::new())).collect();
+    for (i, &t) in est.iter().enumerate() {
+        let k = spans.iter().position(|s| t < s.1).unwrap_or(spans.len() - 1);
+        spans[k].2.push(i);
+    }
+    spans
+}
+
+/// One window per line: from `pad` seconds before its estimated start to `pad` after the next
+/// line's estimated start (or, for the last line, about 0.2 s a character later). Windows may
+/// overlap; each call only aligns its own line, so a word cannot drift into another line.
+fn line_spans(est: &[f64], words: &[Vec<String>], duration: f64, pad: f64) -> Vec<(f64, f64, Vec<usize>)> {
+    (0..est.len())
+        .map(|i| {
+            let natural = est[i] + 1.0 + chars(&words[i]) as f64 * 0.2;
+            let end = est.get(i + 1).map_or(natural, |n| n.max(est[i] + 1.0));
+            let from = (est[i] - pad).clamp(0.0, duration);
+            let to = (end + pad).clamp(from, duration);
+            (from, to, vec![i])
+        })
+        .filter(|s| s.1 - s.0 > 0.2)
+        .collect()
+}
+
+fn round_ms(t: f64) -> f64 {
+    (t * 1000.0).round() / 1000.0
+}
+
+/// Fill lines the transcript did not pin: spread them between the pinned lines around them in
+/// proportion to their length, over the time the stem is singing.
+fn interpolate(anchors: &[Option<f64>], words: &[Vec<String>], act: &[bool], duration: f64) -> Vec<f64> {
+    let first_sung = act.iter().position(|a| *a).map_or(0.0, |i| i as f64 * voice::FRAME_SECONDS);
+    let last_sung = act.iter().rposition(|a| *a).map_or(duration, |i| i as f64 * voice::FRAME_SECONDS);
+    let n = anchors.len();
+    let mut est = vec![0.0; n];
+    let mut i = 0;
+    let mut prev_t = first_sung;
+    let mut prev_pinned = false;
+    while i < n {
+        if let Some(t) = anchors[i] {
+            est[i] = t;
+            prev_t = t;
+            prev_pinned = true;
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < n && anchors[j].is_none() {
+            j += 1;
+        }
+        // Run i..j sits between the previous line (pinned or the first singing) and line j.
+        let next_t = if j < n { anchors[j].unwrap() } else { last_sung };
+        let lead = if prev_pinned { chars(&words[i - 1]) as f64 } else { 0.0 };
+        let run: Vec<f64> = (i..j).map(|k| chars(&words[k]) as f64).collect();
+        let total = lead + run.iter().sum::<f64>();
+        let span = (next_t - prev_t).max(0.0);
+        let mut acc = lead;
+        for (k, c) in (i..j).zip(run) {
+            est[k] = prev_t + span * acc / total.max(1.0);
+            acc += c;
+        }
+        prev_pinned = false;
+        i = j;
+    }
+    est
+}
+
+/// Without line times or a transcript: place line starts so each line gets a share of the
+/// singing time equal to its share of the characters.
+fn spread_by_activity(act: &[bool], words: &[Vec<String>]) -> Vec<f64> {
+    let c: Vec<f64> = words.iter().map(|w| chars(w) as f64).collect();
+    let total_chars: f64 = c.iter().sum::<f64>().max(1.0);
+    let active: Vec<usize> = act.iter().enumerate().filter(|(_, a)| **a).map(|(i, _)| i).collect();
+    if active.is_empty() {
+        return vec![0.0; words.len()];
+    }
+    let mut seen = 0.0;
+    c.iter()
+        .map(|c| {
+            let share = seen / total_chars;
+            seen += c;
+            let idx = ((active.len() - 1) as f64 * share) as usize;
+            active[idx] as f64 * voice::FRAME_SECONDS
+        })
+        .collect()
+}
+
+/// Cut points from 0 to `duration`, each span at most `max_span` long where the vocals allow,
+/// cutting in the middle of the longest quiet gap in the second half of the allowed span.
+fn plan_cuts(act: &[bool], duration: f64, max_span: f64) -> Vec<f64> {
+    let mut cuts = vec![0.0];
+    if duration <= max_span {
+        cuts.push(duration);
+        return cuts;
+    }
+    let gaps = voice::quiet_gaps(act, 0.4);
+    let mut start = 0.0;
+    while duration - start > max_span {
+        let limit = start + max_span;
+        let best = gaps
+            .iter()
+            .filter(|g| {
+                let mid = (g.0 + g.1) / 2.0;
+                mid > start + max_span * 0.5 && mid < limit
+            })
+            .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)));
+        let cut = match best {
+            Some(g) => (g.0 + g.1) / 2.0,
+            None => gaps
+                .iter()
+                .map(|g| (g.0 + g.1) / 2.0)
+                .filter(|&m| m > start + 1.0 && m < limit)
+                .next_back()
+                .unwrap_or(limit),
+        };
+        cuts.push(cut);
+        start = cut;
+    }
+    cuts.push(duration);
+    cuts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn w(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn short_song_is_one_span() {
+        assert_eq!(plan_cuts(&vec![true; 100], 2.0, 280.0), vec![0.0, 2.0]);
+    }
+
+    #[test]
+    fn long_song_cuts_in_gaps() {
+        // 400 s with a quiet second every 50 s.
+        let n = (400.0 / voice::FRAME_SECONDS) as usize;
+        let act: Vec<bool> = (0..n)
+            .map(|i| (i as f64 * voice::FRAME_SECONDS % 50.0) > 1.0)
+            .collect();
+        let cuts = plan_cuts(&act, 400.0, 120.0);
+        assert_eq!(cuts.first(), Some(&0.0));
+        assert_eq!(cuts.last(), Some(&400.0));
+        for p in cuts.windows(2) {
+            assert!(p[1] - p[0] <= 120.0 + 1e-9);
+        }
+        for c in &cuts[1..cuts.len() - 1] {
+            assert!((c % 50.0) < 1.0, "cut {c} not in a gap");
+        }
+    }
+
+    #[test]
+    fn spread_follows_singing() {
+        let act: Vec<bool> = (0..1000).map(|i| i >= 500).collect();
+        let est = spread_by_activity(&act, &[w(&["aaaa"]), w(&["bbbb"])]);
+        assert!((est[0] - 10.0).abs() < 0.05);
+        assert!((est[1] - 15.0).abs() < 0.05);
+    }
+
+    #[test]
+    fn interpolates_between_pins() {
+        let act = vec![true; 5000]; // 100 s of singing
+        let lines = [w(&["aaaa"]), w(&["bbbb"]), w(&["cccc"]), w(&["dddd"])];
+        let est = interpolate(&[Some(10.0), None, None, Some(22.0)], &lines, &act, 100.0);
+        assert_eq!(est[0], 10.0);
+        assert!((est[1] - 14.0).abs() < 1e-9);
+        assert!((est[2] - 18.0).abs() < 1e-9);
+        assert_eq!(est[3], 22.0);
+    }
+}

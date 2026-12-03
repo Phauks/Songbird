@@ -10,4 +10,4 @@
 - Touch first: tap targets of at least 44px (`var(--tap)` once styles exist).
 - Claims in docs and research cite their source; reasoning of our own says so.
 - Bun is the package manager and runs the room server; `bun run box:compile` makes the sidecar the desktop app bundles.
-- Rust code is one Cargo workspace (root `Cargo.toml`): `processor` and `src-tauri`.
+- Rust code is one Cargo workspace (root `Cargo.toml`): `lyrics`, `processor` and `src-tauri`.

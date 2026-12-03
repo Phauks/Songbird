@@ -1,0 +1,311 @@
+//! songbird-lyrics: fetch a song's lyrics and time every word against its vocal stem.
+//!
+//! Like songbird-processor, every command prints JSON lines on stdout: `progress` events, then
+//! one `done` or `error`. Audio is only read from disk here; only song metadata goes to LRCLIB.
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, anyhow};
+use clap::{Parser, Subcommand};
+use serde_json::json;
+
+use songbird_lyrics::align::{ALIGN_RATE, Aligner};
+use songbird_lyrics::model::AlignModel;
+use songbird_lyrics::align::AlignedWord;
+use songbird_lyrics::anchor;
+use songbird_lyrics::pipeline::{Options, Placement, time_lyrics};
+use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
+use songbird_lyrics::{language, lrclib};
+use songbird_processor::{audio, engine};
+
+#[derive(Parser)]
+#[command(name = "songbird-lyrics", version, about = "Songbird's lyric fetch and word timing")]
+struct Cli {
+    #[command(subcommand)]
+    command: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Say which alignment model is pinned and whether it (and the speech recogniser) are installed.
+    Models {
+        #[arg(long)]
+        models_dir: PathBuf,
+    },
+    /// Download the pinned alignment model (hash-checked); with --asr also the speech recogniser.
+    Install {
+        #[arg(long)]
+        models_dir: PathBuf,
+        #[arg(long)]
+        asr: bool,
+    },
+    /// Look the song up on LRCLIB and print its lines (with line times when it has them).
+    Fetch {
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        artist: String,
+        #[arg(long)]
+        album: Option<String>,
+        /// The catalogue (album track) length in seconds, not a music video's.
+        #[arg(long)]
+        duration: Option<f64>,
+        #[arg(long, default_value = lrclib::BASE_URL)]
+        base_url: String,
+    },
+    /// Time every word of a lyrics file against a vocal stem.
+    Align {
+        /// The separated vocal stem (any rate; WAV from songbird-processor).
+        #[arg(long)]
+        vocals: PathBuf,
+        /// Lyrics: an .lrc file (line-synced) or plain text, one line per line.
+        #[arg(long)]
+        lyrics: PathBuf,
+        /// Language code or name; guessed from the words when not given.
+        #[arg(long)]
+        language: Option<String>,
+        #[arg(long)]
+        models_dir: PathBuf,
+        /// Longest audio span per aligner call, in seconds (the engine refuses about 120 s).
+        #[arg(long, default_value_t = 30.0)]
+        max_span: f64,
+        /// How lines are placed before word alignment.
+        #[arg(long, value_enum, default_value = "auto")]
+        placement: Placement,
+        /// Skip the second, refining pass (faster, less accurate).
+        #[arg(long)]
+        no_refine: bool,
+        /// In the refining pass, keep long spans instead of one window per line.
+        #[arg(long)]
+        span_windows: bool,
+        /// Seconds of slack around each line window.
+        #[arg(long, default_value_t = 1.0)]
+        line_pad: f64,
+        /// Transcribe the stem with the speech recogniser to find where lines are sung. Needs
+        /// `install --asr`. Slow on a CPU (about the song's length or more).
+        #[arg(long)]
+        transcribe: bool,
+        /// Keep the transcript in this JSON file and reuse it when it exists.
+        #[arg(long)]
+        transcript: Option<PathBuf>,
+        #[arg(long, default_value = "best")]
+        backend: String,
+        /// Path to audiocpp_cli (else $SONGBIRD_AUDIOCPP, else PATH).
+        #[arg(long)]
+        engine: Option<PathBuf>,
+        /// Where to write the timed lyrics JSON.
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+fn emit(v: serde_json::Value) {
+    println!("{v}");
+}
+
+fn main() {
+    if let Err(e) = run(Cli::parse()) {
+        emit(json!({ "event": "error", "message": format!("{e:#}") }));
+        std::process::exit(1);
+    }
+}
+
+/// Lines as `fetch` prints them (and as box/lyrics.ts writes them): `{"lines":[{"text","start","end"}]}`.
+#[derive(serde::Deserialize)]
+struct JsonLyrics {
+    lines: Vec<JsonLine>,
+}
+
+#[derive(serde::Deserialize)]
+struct JsonLine {
+    text: String,
+    start: Option<f64>,
+    end: Option<f64>,
+    #[serde(default)]
+    section: Option<String>,
+}
+
+fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    if text.trim_start().starts_with('{') {
+        let j: JsonLyrics = serde_json::from_str(&text).context("parse lyrics JSON")?;
+        return Ok(SourceLyrics {
+            lines: j
+                .lines
+                .into_iter()
+                .filter(|l| !l.text.trim().is_empty())
+                .map(|l| SourceLine { text: l.text, start: l.start, end: l.end, section: l.section })
+                .collect(),
+        });
+    }
+    let lrc = parse_lrc(&text);
+    Ok(if lrc.lines.is_empty() { parse_plain(&text) } else { lrc })
+}
+
+fn run(cli: Cli) -> Result<()> {
+    match cli.command {
+        Cmd::Models { models_dir } => {
+            let m = AlignModel::builtin()?;
+            let asr = AlignModel::builtin_asr()?;
+            emit(json!({
+                "event": "done",
+                "model": m.id,
+                "tag": m.tag()?,
+                "installed": m.installed(&models_dir)?.is_some(),
+                "asrInstalled": asr.installed(&models_dir)?.is_some(),
+            }));
+        }
+        Cmd::Install { models_dir, asr } => {
+            let mut models = vec![AlignModel::builtin()?];
+            if asr {
+                models.push(AlignModel::builtin_asr()?);
+            }
+            for m in models {
+                let mut last = 0u64;
+                let path = m.install(&models_dir, |done, total| {
+                    if done - last >= 50 << 20 {
+                        last = done;
+                        emit(json!({ "event": "progress", "stage": "download", "model": m.id, "bytes": done, "total": total }));
+                    }
+                })?;
+                emit(json!({ "event": "progress", "stage": "installed", "model": m.id, "path": path }));
+            }
+            emit(json!({ "event": "done", "tag": AlignModel::builtin()?.tag()? }));
+        }
+        Cmd::Fetch { title, artist, album, duration, base_url } => {
+            let q = lrclib::Query { title, artist, album, duration };
+            match lrclib::find(&base_url, &q)? {
+                None => emit(json!({ "event": "done", "found": false })),
+                Some(lrclib::Found::Instrumental { id }) => {
+                    emit(json!({ "event": "done", "found": true, "instrumental": true, "lrclibId": id }))
+                }
+                Some(lrclib::Found::Lyrics { id, lyrics }) => {
+                    let lines: Vec<_> = lyrics
+                        .lines
+                        .iter()
+                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section }))
+                        .collect();
+                    let all: String =
+                        lyrics.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+                    emit(json!({
+                        "event": "done", "found": true, "instrumental": false, "lrclibId": id,
+                        "synced": lyrics.is_synced(), "language": language::guess(&all), "lines": lines
+                    }));
+                }
+            }
+        }
+        Cmd::Align {
+            vocals,
+            lyrics,
+            language: lang,
+            models_dir,
+            max_span,
+            placement,
+            no_refine,
+            span_windows,
+            line_pad,
+            transcribe,
+            transcript,
+            backend,
+            engine: engine_path,
+            out,
+        } => {
+            let model = AlignModel::builtin()?;
+            let model_path = model.installed(&models_dir)?.ok_or_else(|| {
+                anyhow!("alignment model not installed; run `songbird-lyrics install --models-dir {}`", models_dir.display())
+            })?;
+            let cli = engine::find_cli(engine_path.as_deref())?;
+            let src = load_lyrics(&lyrics)?;
+            let all: String = src.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+            let language = match lang {
+                Some(l) => language::normalize(&l).ok_or_else(|| anyhow!("language {l} is not one the aligner supports"))?,
+                None => language::guess(&all).ok_or_else(|| anyhow!("could not tell the lyrics' language; pass --language"))?,
+            };
+            emit(json!({ "event": "progress", "stage": "decode" }));
+            let pcm = audio::decode(&vocals)?;
+            let mono = downmix(&pcm);
+            let mono = audio::resample(&mono, ALIGN_RATE);
+            let work = tempdir_near(&out)?;
+            let aligner = Aligner { cli, model: model_path, backend, work_dir: work.clone() };
+            let opts = Options {
+                language: language.into(),
+                max_span,
+                placement,
+                refine: !no_refine,
+                line_windows: !span_windows,
+                line_pad,
+            };
+            let started = std::time::Instant::now();
+            let heard = match (&transcript, transcribe) {
+                (Some(p), _) if p.exists() => Some(read_transcript(p)?),
+                (_, true) => {
+                    let asr = AlignModel::builtin_asr()?;
+                    let asr_path = asr.installed(&models_dir)?.ok_or_else(|| {
+                        anyhow!(
+                            "speech recogniser not installed; run `songbird-lyrics install --asr --models-dir {}`",
+                            models_dir.display()
+                        )
+                    })?;
+                    emit(json!({ "event": "progress", "stage": "transcribe" }));
+                    let h = anchor::transcribe(
+                        &aligner.cli,
+                        &asr_path,
+                        &aligner.model,
+                        &aligner.backend,
+                        &work,
+                        &mono.channels[0],
+                        language,
+                    )?;
+                    if let Some(p) = &transcript {
+                        write_transcript(p, &h)?;
+                    }
+                    Some(h)
+                }
+                _ => None,
+            };
+            emit(json!({ "event": "progress", "stage": "align", "language": language }));
+            let (lines, report) = time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+            let _ = std::fs::remove_dir_all(&work);
+            let doc = json!({
+                "lines": lines,
+                "source": "lrclib+songbird-align",
+                "aligner": model.tag()?,
+                "language": language,
+                "report": report,
+            });
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            emit(json!({ "event": "done", "out": out, "seconds": started.elapsed().as_secs_f64(), "report": report }));
+        }
+    }
+    Ok(())
+}
+
+fn downmix(pcm: &audio::Pcm) -> audio::Pcm {
+    let n = pcm.frames();
+    let c = pcm.channels.len().max(1) as f32;
+    let mut mono = vec![0.0f32; n];
+    for ch in &pcm.channels {
+        for (m, x) in mono.iter_mut().zip(ch) {
+            *m += x / c;
+        }
+    }
+    audio::Pcm { rate: pcm.rate, channels: vec![mono] }
+}
+
+fn tempdir_near(out: &std::path::Path) -> Result<PathBuf> {
+    let base = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let dir = base.join(format!(".songbird-lyrics-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+fn read_transcript(path: &std::path::Path) -> Result<Vec<AlignedWord>> {
+    let v: Vec<(String, f64, f64)> = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    Ok(v.into_iter().map(|(text, start, end)| AlignedWord { text, start, end }).collect())
+}
+
+fn write_transcript(path: &std::path::Path, words: &[AlignedWord]) -> Result<()> {
+    let v: Vec<(&str, f64, f64)> = words.iter().map(|w| (w.text.as_str(), w.start, w.end)).collect();
+    std::fs::write(path, serde_json::to_string(&v)?)?;
+    Ok(())
+}

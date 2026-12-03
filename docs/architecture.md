@@ -39,7 +39,8 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 | `CatalogProvider` | Search and look up songs | `DeezerCatalog` (`box/catalog-deezer.ts`): Deezer's public API, no key, ISRC and art included (https://developers.deezer.com/api), then `MusicBrainzCatalog` (`box/catalog-musicbrainz.ts`): open data, no key, results ordered by ListenBrainz listen counts so originals beat covers (https://musicbrainz.org/doc/MusicBrainz_API, https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html), then the sample songs, chained by `firstWorking`. MusicBrainz was added because Deezer's terms of 27 Oct 2026 reserve API access to developers Deezer approves (https://developers.deezer.com/termsofuse; Trevor, 2026-12-03: keep Deezer, add MusicBrainz) | YouTube Music search through yt-dlp as the fallback; a host-only Spotify playlist import later (Trevor, 2026-12-03: "skip spotify") |
 | `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | none yet | `LocalFolderSource` (watched folder of owned files), then `YouTubeAudioSource`: YouTube Music official "Topic" uploads, fetched by the Rust worker with the `yt-dlp` crate (Trevor, 2026-12-03) |
 | `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default (deferred, Trevor 2026-12-03) |
-| `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
+| `LyricsSource` | The words of a song, with line times when the source has them | `LrclibSource` (`box/lyrics.ts`): LRCLIB, only title, artist, album and length are sent | A folder of .lrc files, other lyrics sites |
+| `LyricsAligner` | Time every word against the song's own vocal stem | `SongbirdAligner` (`box/lyrics.ts`): the Rust `songbird-lyrics` binary runs audio.cpp's Qwen3 forced aligner | Other aligners in audio.cpp, or one tuned for singing |
 | `FactsProvider` | Song facts on the TV and phones | `MusicBrainzFacts`, `WikipediaFacts`, `WikidataFacts` (`box/facts.ts`), no keys, chained and saved per song (docs/facts.md) | Genius lyric notes, Last.fm, TheAudioDB (keys needed, later phases) |
 | `RoomStore` | Keep room state | A JSON file in the app's data folder | |
 | `RemoteAccess` | Let guests off the home Wi-Fi join | `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) | A laptop hotspot, a named tunnel on Trevor's own domain, or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
@@ -51,7 +52,7 @@ Video mode (Trevor, 2026-12-03): the host can have the stage play the official m
 
 The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), so the queue never depends on which catalogue a song came from.
 
-The Rust processing worker (stems, pitch, word timing) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `LyricsProvider`, started by the room server. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
+The Rust processing worker (stems, pitch) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `StemSeparator`, started by the room server. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript. Word timing is its own crate, `lyrics/` (binary `songbird-lyrics`), behind `LyricsSource` and `LyricsAligner`; it reuses the processor's decoder, resampler and engine runner.
 
 Separation today (`processor/README.md` has the commands):
 
@@ -61,6 +62,13 @@ Separation today (`processor/README.md` has the commands):
 4. `package.json` records `model_tag` (engine version, model and hash), which becomes `ModelSet.separation`, so an engine or model update shows up in `staleSongs`.
 
 HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU with no GPU it took 7 min 28 s for a 4 min 3 s song (`processor/README.md`, "Measured").
+
+Lyrics today (`lyrics/README.md` has the commands, `docs/lyrics.md` the measurements):
+
+1. `songbird-lyrics fetch` looks the song up on LRCLIB by the catalogue's title, artist, album and length. It keeps line times when the entry is line-synced, and section labels such as "Chorus".
+2. `songbird-lyrics align` places each line on our recording: the line times shifted by the offset that best matches when the vocal stem is singing (a music video's intro moves everything), or, for plain lyrics, spread over the singing time. An optional transcript from Qwen3-ASR can pin lines too.
+3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started, re-places them and aligns each line again in its own window.
+4. `box/lyrics.ts` writes `lyrics.json` next to the stems. It records the aligner's tag, which becomes `ModelSet.alignment`, so a model update shows up in `staleSongs`.
 
 ## Updates
 

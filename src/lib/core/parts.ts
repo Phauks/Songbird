@@ -479,3 +479,24 @@ export function wordSlots(song: SongParts, cast: PartId[][], line: number, words
 	if (!parts) return [];
 	return Array.from({ length: words }, (_, k) => cast.flatMap((_, slot) => (sings(cast, slot, parts, k) ? [slot] : [])));
 }
+
+/**
+ * What live scoring needs for one queue entry: for each singer by name, the stretches of the song
+ * they sing. A solo song, a singer not in the entry, or a song with no timed lyrics scores the whole
+ * song (undefined), so nobody loses notes the lyrics do not cover.
+ */
+export function singerRanges(
+	singers: readonly string[],
+	cast: Cast | undefined,
+	lines: readonly PartSourceLine[],
+	saved: SongParts | null
+): (singer: string) => [number, number][] | undefined {
+	if (singers.length < 2 || lines.length === 0) return () => undefined;
+	const song = partsFor(partLines(lines), saved, singers.length);
+	const full = castFor(singers.length, song.parts, cast);
+	const bySlot = singers.map((_, slot) => singingRanges(song, lines, full, slot));
+	return (singer) => {
+		const slot = singers.findIndex((name) => sameSinger(name, singer));
+		return slot < 0 ? undefined : bySlot[slot];
+	};
+}

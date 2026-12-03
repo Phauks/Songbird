@@ -157,12 +157,23 @@ export class LiveScoring {
 	private song: Song | null = null;
 	private tracks = new Map<string, Track>();
 	private checks = new Map<string, { plan: BeepPlan; until: number }>();
+	/** The stretches each singer is scored on, by name (song parts, parts.ts); undefined scores the whole song. */
+	private ranges: (singer: string) => readonly [number, number][] | undefined = () => undefined;
 
 	/** The song now on stage and its melody (null when it has none yet: nothing is scored). */
 	setSong(entryId: string | null, melody: Melody | null): void {
 		if (this.song?.entryId === entryId && this.song.melody === melody) return;
 		this.tracks.clear();
 		this.song = entryId && melody ? { entryId, melody, hop: 0.01 } : null;
+	}
+
+	/**
+	 * Which stretches of the song each singer sings, for duets and groups: each singer is scored
+	 * only on their own lines. Applies to singers already being scored too.
+	 */
+	setRanges(ranges: (singer: string) => readonly [number, number][] | undefined): void {
+		this.ranges = ranges;
+		for (const track of this.tracks.values()) track.session.setRanges(ranges(track.singer));
 	}
 
 	/** The entry currently being scored, if any. */
@@ -188,7 +199,8 @@ export class LiveScoring {
 					octaveFree: settings.octaveFree,
 					keyShift: state.mix.key,
 					hop: message.hop / 1000,
-					parts: { timing: settings.timing, steadiness: settings.steadiness, bonus: settings.bonus }
+					parts: { timing: settings.timing, steadiness: settings.steadiness, bonus: settings.bonus },
+					ranges: this.ranges(mic.singer)
 				}),
 				hits: new Map(),
 				frames: [],

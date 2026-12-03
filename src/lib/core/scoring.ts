@@ -203,6 +203,11 @@ export function vibratoSeconds(cents: readonly number[], hop: number, rules = SC
 	return total;
 }
 
+/** Whether each note counts for a singer with these ranges: its start is inside one (all notes without ranges). */
+function countedNotes(notes: readonly MelodyNote[], ranges: ScoringOptions['ranges']): boolean[] {
+	return notes.map((n) => !ranges || ranges.some(([from, to]) => n.start >= from - 0.15 && n.start < to));
+}
+
 /**
  * One singer, one song. Push frames as they arrive (from a phone or the laptop mic); ask for
  * `live` to show a running score and `result` at the end.
@@ -212,7 +217,7 @@ export class ScoreSession {
 	private readonly notes: readonly MelodyNote[];
 	private readonly targets: number[];
 	/** Whether each melody note counts for this singer (all of them unless `ranges` is set). */
-	private readonly counted: boolean[];
+	private counted: boolean[];
 	private readonly tolerance: number;
 	/** Frames sorted by time. */
 	private frames: SungFrame[] = [];
@@ -227,9 +232,18 @@ export class ScoreSession {
 		this.notes = melody.notes;
 		const ranges = this.options.ranges;
 		// Note indices stay those of the full melody; notes outside the singer's ranges are skipped.
-		this.counted = melody.notes.map((n) => !ranges || ranges.some(([from, to]) => n.start >= from - 0.15 && n.start < to));
+		this.counted = countedNotes(this.notes, ranges);
 		this.targets = melody.notes.map((n) => notePitch(melody, n, this.options.keyShift));
 		this.tolerance = STRICTNESS[this.options.strictness];
+	}
+
+	/**
+	 * Changes which stretches of the song this singer is scored on (the host changed the parts or
+	 * who sings mid-song). Every frame is kept, so results count the new notes from the start.
+	 */
+	setRanges(ranges: ScoringOptions['ranges']): void {
+		(this.options as ScoringOptions).ranges = ranges;
+		this.counted = countedNotes(this.notes, ranges);
 	}
 
 	push(frames: readonly SungFrame[]): FrameJudgement[] {

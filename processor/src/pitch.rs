@@ -270,8 +270,8 @@ pub fn track_mono(signal: &[f32], cfg: &PitchConfig) -> PitchTrack {
     let mut obs: Vec<Vec<(usize, f64)>> = Vec::with_capacity(n_frames);
     let mut voiced_mass = Vec::with_capacity(n_frames);
 
-    for f in 0..n_frames {
-        if rms[f] < gate {
+    for (f, &level) in rms.iter().enumerate() {
+        if level < gate {
             obs.push(Vec::new());
             voiced_mass.push(0.0);
             continue;

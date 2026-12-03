@@ -73,77 +73,91 @@ function isHost(request: Request): boolean {
 	return isHostKey(request.headers.get('x-songbird-key') ?? '', HOST_KEY);
 }
 
-const server = Bun.serve<SocketData>({
-	port: PORT,
-	hostname: '0.0.0.0',
-	async fetch(request, server) {
-		const url = new URL(request.url);
-		if (url.pathname === '/api/socket') {
-			if (server.upgrade(request, { data: { admission: admit(url, HOST_KEY) } })) return undefined;
-			return new Response('Expected a WebSocket', { status: 426 });
-		}
-		if (url.pathname === '/api/version')
-			return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
-		if (url.pathname === '/api/remote' && request.method === 'POST') {
-			if (!isHost(request)) return new Response('Host only', { status: 403 });
-			const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
-			try {
-				if (on) await remote.open(`http://localhost:${server.port}`);
-				else await remote.close();
-			} catch (error) {
-				return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+/** Starts on PORT; in the desktop app, falls back to any free port if that one is taken. */
+function serve(port: number) {
+	return Bun.serve<SocketData>({
+		port,
+		hostname: '0.0.0.0',
+		async fetch(request, server) {
+			const url = new URL(request.url);
+			if (url.pathname === '/api/socket') {
+				if (server.upgrade(request, { data: { admission: admit(url, HOST_KEY) } })) return undefined;
+				return new Response('Expected a WebSocket', { status: 426 });
 			}
-			updateJoin();
-			return Response.json({ remote: remote.current() });
-		}
-		const stem = STEM_PATH.exec(url.pathname);
-		if (stem) {
-			const file = Bun.file(join(STEMS_DIR, stem[1], stem[2], stem[3]));
-			return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
-		}
-		if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
-		return serveFile(url.pathname);
-	},
-	websocket: {
-		open(ws) {
-			const { admission } = ws.data;
-			if ('reject' in admission) {
-				const message: ServerMessage =
-					admission.reject === 'reload'
-						? { type: 'reload' }
-						: { type: 'error', message: admission.reject === 'host-key' ? 'This screen needs the host key.' : 'Unknown screen.' };
-				ws.send(JSON.stringify(message));
-				ws.close(4001, admission.reject);
-				return;
+			if (url.pathname === '/api/version')
+				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
+			if (url.pathname === '/api/remote' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
+				try {
+					if (on) await remote.open(`http://localhost:${server.port}`);
+					else await remote.close();
+				} catch (error) {
+					return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+				}
+				updateJoin();
+				return Response.json({ remote: remote.current() });
 			}
-			ws.subscribe('room');
-			if (admission.peer.role === 'guest') listeners++;
-			announce();
+			const stem = STEM_PATH.exec(url.pathname);
+			if (stem) {
+				const file = Bun.file(join(STEMS_DIR, stem[1], stem[2], stem[3]));
+				return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
+			}
+			if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
+			return serveFile(url.pathname);
 		},
-		message(ws, text) {
-			const { admission } = ws.data;
-			if (typeof text !== 'string' || !('peer' in admission)) return;
-			const now = Date.now();
-			const result = handleSocketText(room, text, admission.peer as Peer, {
-				now,
-				newId: () => crypto.randomUUID(),
-				listeners
-			});
-			if (result.state) {
-				room = result.state;
-				saveRoom();
+		websocket: {
+			open(ws) {
+				const { admission } = ws.data;
+				if ('reject' in admission) {
+					const message: ServerMessage =
+						admission.reject === 'reload'
+							? { type: 'reload' }
+							: {
+									type: 'error',
+									message: admission.reject === 'host-key' ? 'This screen needs the host key.' : 'Unknown screen.'
+								};
+					ws.send(JSON.stringify(message));
+					ws.close(4001, admission.reject);
+					return;
+				}
+				ws.subscribe('room');
+				if (admission.peer.role === 'guest') listeners++;
+				announce();
+			},
+			message(ws, text) {
+				const { admission } = ws.data;
+				if (typeof text !== 'string' || !('peer' in admission)) return;
+				const now = Date.now();
+				const result = handleSocketText(room, text, admission.peer as Peer, {
+					now,
+					newId: () => crypto.randomUUID(),
+					listeners
+				});
+				if (result.state) {
+					room = result.state;
+					saveRoom();
+				}
+				if (result.reply) ws.send(JSON.stringify(result.reply));
+				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
+			},
+			close(ws) {
+				const { admission } = ws.data;
+				if (!('peer' in admission)) return;
+				if (admission.peer.role === 'guest') listeners = Math.max(0, listeners - 1);
+				announce();
 			}
-			if (result.reply) ws.send(JSON.stringify(result.reply));
-			for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
-		},
-		close(ws) {
-			const { admission } = ws.data;
-			if (!('peer' in admission)) return;
-			if (admission.peer.role === 'guest') listeners = Math.max(0, listeners - 1);
-			announce();
 		}
-	}
-});
+	});
+}
+
+let server: ReturnType<typeof serve>;
+try {
+	server = serve(PORT);
+} catch (error) {
+	if (MODE !== 'desktop') throw error;
+	server = serve(0);
+}
 
 /** Sends the room to every screen, so counts and addresses stay right. */
 function announce() {
@@ -173,8 +187,15 @@ console.log(`  Phones join at: ${room.join.local ?? local}`);
 // The desktop app reads this line to open its windows.
 console.log(`SONGBIRD_READY ${JSON.stringify({ port: server.port, key: HOST_KEY, code: room.code })}`);
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const)
-	process.on(signal, async () => {
-		await remote.close();
-		process.exit(0);
-	});
+async function shutDown() {
+	await remote.close();
+	process.exit(0);
+}
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, shutDown);
+// In the desktop app, stop when the app goes away, even if it was killed and could not say so:
+// its end of our input pipe closes.
+if (MODE === 'desktop') {
+	process.stdin.on('end', shutDown);
+	process.stdin.on('close', shutDown);
+	process.stdin.resume();
+}

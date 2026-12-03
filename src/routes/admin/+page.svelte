@@ -9,13 +9,16 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 
 	let room = $state<RoomConnection | null>(null);
-	let key = '';
+	let key = $state('');
 	let missingKey = $state(false);
+	/** Inside the desktop app the stage has its own window already. */
+	let inApp = $state(false);
 	let showJoin = $state(false);
 	let remoteBusy = $state(false);
 	let remoteError = $state<string | null>(null);
 
 	onMount(() => {
+		inApp = '__TAURI_INTERNALS__' in window;
 		key = hostKey();
 		if (!key) {
 			missingKey = true;
@@ -96,7 +99,7 @@
 					<span class="pill">{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
 				</div>
 				<div class="actions">
-					<a class="btn ghost" href="/stage" target="_blank" rel="noopener">Open stage</a>
+					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">Open stage</a>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
 						{showJoin ? 'Hide join code' : 'Show join code'}
 					</button>

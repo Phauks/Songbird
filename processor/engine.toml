@@ -1,0 +1,46 @@
+# Pinned separation engine and models. The processor reads this file; changing a pin here is how
+# a Songbird Box gets a new engine or model (docs/architecture.md, "Updates").
+#
+# Engine: audio.cpp (Apache-2.0, https://github.com/0xShug0/audio.cpp). Songbird only runs its
+# prebuilt `audiocpp_cli`; we never build or patch its C++ (Trevor, 2026-12-03).
+[engine]
+name = "audio.cpp"
+version = "v0.9.7"
+# Tag commit, from `git ls-remote --tags https://github.com/0xShug0/audio.cpp` on 2026-12-03.
+commit = "b913f2e4cfc731eb97712af5545d80f3dbd68cad"
+# Rate every audio.cpp separation model expects (docs/audio_tools.md in audio.cpp).
+sample_rate = 44100
+
+# Models: GGUF files from https://huggingface.co/audio-cpp/audio.cpp-gguf, pinned to one
+# repository revision. sha256 values are the Hugging Face LFS ids, re-checked after download.
+# Licences are the ones that repository's model card lists.
+[models.htdemucs]
+label = "HT-Demucs (4 parts)"
+family = "htdemucs"
+file = "htdemucs-q8_0.gguf"
+url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/HTDemucs-GGUF/htdemucs-q8_0.gguf"
+sha256 = "b0f532ac6e5f373aeb11fa0df73253251e133832d9c8b9942dc58f50bc5b4388"
+license = "MIT"
+stems = ["vocals", "drums", "bass", "other"]
+
+# Only HT-Demucs ships for now (Trevor, 2026-12-03): it is fast enough on a CPU to stay local.
+# The RoFormers below are slower but cleaner on vocals; they only make sense on a machine with a
+# dedicated GPU. Uncomment one to offer it; nothing else changes.
+#
+# [models.mel-roformer]
+# label = "Mel-RoFormer"
+# family = "mel_band_roformer"
+# file = "mel-band-roformer-q8_0.gguf"
+# url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/Mel-Band-RoFormer-GGUF/mel-band-roformer-q8_0.gguf"
+# sha256 = "2dd898ceb0e3812c18d6125dcd60174d35d3da22c94add76b029fbb21fc238fd"
+# license = "MIT"
+# stems = ["vocals", "instrumental"]
+#
+# [models.bs-roformer]
+# label = "BS-RoFormer"
+# family = "bs_roformer"
+# file = "bs-roformer-ep368-q8_0.gguf"
+# url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/BS-RoFormer-ep368-GGUF/bs-roformer-ep368-q8_0.gguf"
+# sha256 = "c3d3fc0ebf20a21f6dec38df66f919c892efed680dd006de367ec462611200bc"
+# license = "Apache-2.0"
+# stems = ["vocals", "instrumental"]

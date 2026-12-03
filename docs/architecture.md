@@ -1,22 +1,33 @@
 # Architecture
 
-Songbird runs the same app in two places, and every part that might change is behind a port.
+Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no Cloudflare website). Everything runs there: the stage on the TV, the host's controls, downloading and processing songs, and the room that phones join. Every part that might change is behind a port.
 
-## Two ways to run
+## How it runs
 
-| Mode | Server | Where rooms live | Who can join |
-| --- | --- | --- | --- |
-| Website | Cloudflare Worker (`worker/`) | A Durable Object per room, with WebSocket Hibernation | Anyone with the link or QR code |
-| Songbird Box | Bun server (`box/server.ts`) on a Raspberry Pi 5 or any laptop | Memory, saved to a file after every change | Devices on the same Wi-Fi |
+```
+ Host computer                                         Phones
+ +----------------------------------------------+
+ | Tauri app (src-tauri/, Rust)                  |
+ |   admin window  --+                           |
+ |   stage window  --+--> room server :8080 <----+--- Wi-Fi, or a Quick Tunnel
+ |                      (box/server.ts, Bun,     |    (RemoteAccess port)
+ |                       bundled as a sidecar)   |
+ |                         |                     |
+ |                         +--> songbird-processor (processor/, Rust) --> audio.cpp
+ +----------------------------------------------+
+```
 
-Both serve the same built pages and answer the same two routes:
+- **The Tauri app** starts the room server as a bundled program (Tauri "sidecar", https://v2.tauri.app/develop/sidecar/), waits for its `SONGBIRD_READY` line with the port and host key, then opens the admin window and the stage window on it. With a second screen attached, the stage goes there full screen.
+- **The room server** (`box/server.ts`, compiled with `bun build --compile`) holds one room, saved to a file after every change. It serves the built pages and answers:
+  - `/api/socket?v=<protocol>&role=stage|admin|guest&name=…&device=…&key=…` opens a room socket. Stage and admin need the host key, which only the app's own windows get (`#key=` in their address, then kept in session storage). A screen built for another protocol is told to reload.
+  - `/api/version` says the mode (`desktop` or `box`), app version and protocol version.
+  - `/api/remote` (host key in `x-songbird-key`) turns "Let guests join from anywhere" on or off.
+  - `/api/stems/<sha256>/<model>/<file>.wav` serves stems from the processor's cache.
+- **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
-- `/api/rooms/<CODE>/socket?role=stage|admin|guest&name=...` opens a room socket.
-- `/api/version` says which mode, app version and protocol version the server runs.
+Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/hub.ts` and only stores the state and sends what they return.
 
-Neither server holds room rules. Both call `handleSocketText` in `src/lib/core/hub.ts` and only store the state and send what it returns. A rule changes in one place and both modes get it.
-
-Audio never goes through Cloudflare. On the website, a song's audio stays in the browser of the device playing it; on a Box, it stays on the Box.
+All audio stays on the host computer. The tunnel, when on, carries the room's pages and messages, never audio processing.
 
 ## Ports
 
@@ -26,10 +37,11 @@ Audio never goes through Cloudflare. On the website, a song's audio stays in the
 | --- | --- | --- | --- |
 | `CatalogProvider` | Search and look up songs | `demoCatalog` (sample songs) | Spotify, local library |
 | `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | none yet | `LocalFolderSource` (watched folder of owned files), then `YouTubeAudioSource`: YouTube Music official "Topic" uploads, fetched by the Rust worker with the `yt-dlp` crate (Trevor, 2026-12-03) |
-| `StemSeparator` | Split a recording into stems | none yet | audio.cpp's prebuilt CLI or server, called by the Rust worker |
+| `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`) |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Facts between songs | none yet | Genius, MusicBrainz, Wikipedia |
-| `RoomStore` | Keep room state | Durable Object storage, Box file | |
+| `RoomStore` | Keep room state | A JSON file in the app's data folder | |
+| `RemoteAccess` | Let guests off the home Wi-Fi join | `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) | A laptop hotspot, a named tunnel on Trevor's own domain, or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
 
 Choosing the recording is pure logic in `src/lib/core/audio-match.ts`: sources are asked in order, an ISRC match wins, official audio beats music videos, and a length more than 3 seconds off or a live, remix, cover or karaoke version is rejected with a reason the admin screen can show.
@@ -38,15 +50,24 @@ Video mode (Trevor, 2026-12-03): the host can have the stage play the official m
 
 The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), so the queue never depends on which catalogue a song came from.
 
-The Rust processing worker (stems, pitch, word timing) will be another adapter: a separate binary behind `AudioSource` and `LyricsProvider`, started by the Box. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
+The Rust processing worker (stems, pitch, word timing) is `processor/` (binary `songbird-processor`): a separate binary behind `AudioSource` and `LyricsProvider`, started by the room server. Vocal separation inside it calls audio.cpp's prebuilt `audiocpp_cli` or `audiocpp_server` (Trevor, 2026-12-03), so Songbird's own code stays Rust and TypeScript.
+
+Separation today (`processor/README.md` has the commands):
+
+1. The Box hands the processor the cached recording. It decodes M4A, MP3, FLAC, WAV or Ogg Vorbis in Rust (symphonia), honours an M4A's edit list so AAC encoder priming is dropped exactly as a browser drops it, and resamples to the 44.1 kHz audio.cpp expects with a zero-phase resampler.
+2. It runs the pinned `audiocpp_cli` (audio.cpp v0.9.7) with the pinned HT-Demucs GGUF (hash-checked) and reads the four stems back.
+3. It checks every stem is exactly the input's length at 44.1 kHz (only end-padding of up to 50 ms is fixed; more is refused), then stores the package under `<cache>/<recording sha256>/<model>/` with a `package.json`. A second request for the same file and model comes straight from the cache.
+4. `package.json` records `model_tag` (engine version, model and hash), which becomes `ModelSet.separation`, so an engine or model update shows up in `staleSongs`.
+
+HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to be local... we should be able to just include this one for now"). On a 4-core cloud CPU with no GPU it took 7 min 28 s for a 4 min 3 s song (`processor/README.md`, "Measured").
 
 ## Updates
 
 Three things update, each with a version.
 
-1. **The app (website).** Deploying the Worker updates every visitor. Screens poll `/api/version`; when `PROTOCOL_VERSION` differs from their own, they show "Update available" and reload, so a phone left open never talks an old protocol to a new room.
-2. **The app (Songbird Box).** The Box checks a release manifest (planned: GitHub Releases on this repo) for a newer build, downloads it, checks its hash and swaps it in between songs, never during one. Phones on the Box reload the same way as on the website.
-3. **Processing models.** Each song package records the `ModelSet` it was made with (`src/lib/core/version.ts`). When a new separation, pitch or alignment model is installed, `staleSongs` lists the packages made with older ones, and the Box can re-process them in the background, most-sung first.
+1. **The desktop app.** Releases go on GitHub Releases; Tauri's updater plugin checks for a newer signed build and installs it (planned, https://v2.tauri.app/plugin/updater/). It only restarts between songs.
+2. **Phones.** Their page comes from the room server, so an app update updates them. A phone left open on an older build gets `reload` when it reconnects (`PROTOCOL_VERSION` in `src/lib/core/version.ts`), so it never talks an old protocol to a new room.
+3. **Processing models.** Each song package records the `ModelSet` it was made with (`src/lib/core/version.ts`). When a new separation, pitch or alignment model is installed, `staleSongs` lists the packages made with older ones, and the app can re-process them in the background, most-sung first.
 
 ## Conventions
 

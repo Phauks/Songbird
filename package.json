@@ -11,7 +11,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p box/tsconfig.json",
 		"test": "vitest run",
 		"box": "bun box/server.ts",
-		"box:compile": "bun build box/server.ts --compile --outfile src-tauri/binaries/songbird-room",
+		"box:compile": "bun scripts/compile-room.ts",
 		"tauri": "tauri"
 	},
 	"devDependencies": {

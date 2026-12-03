@@ -20,6 +20,8 @@ import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { QuickTunnel } from './remote-access.ts';
+import { FactStore } from './facts.ts';
+import { handleFacts, prefetchFacts } from './facts-api.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
@@ -44,6 +46,8 @@ const remote: RemoteAccess = new QuickTunnel();
  */
 const catalog: CatalogProvider =
 	process.env.SONGBIRD_CATALOG === 'demo' ? demoCatalog : firstWorking([new DeezerCatalog(), demoCatalog]);
+/** Song facts, saved per song so they work offline (docs/facts.md). */
+const facts = new FactStore(join(DATA_DIR, 'songs'));
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 
@@ -102,6 +106,7 @@ function serve(port: number) {
 					return Response.json({ songs: [], error: 'Song search is not available right now.' }, { status: 502 });
 				}
 			}
+			if (url.pathname.startsWith('/api/facts')) return handleFacts(request, url, room, facts, isHost(request));
 			if (url.pathname === '/api/version')
 				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
 			if (url.pathname === '/api/remote' && request.method === 'POST') {
@@ -155,6 +160,7 @@ function serve(port: number) {
 				if (result.state) {
 					room = result.state;
 					saveRoom();
+					prefetchFacts(room, facts);
 				}
 				if (result.reply) ws.send(JSON.stringify(result.reply));
 				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));

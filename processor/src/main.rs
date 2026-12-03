@@ -4,7 +4,7 @@
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
 //! All audio stays on this machine (Trevor, 2026-12-03).
 
-use songbird_processor::{engine, loudness, melody, package};
+use songbird_processor::{engine, envelope, loudness, melody, package};
 
 use std::path::PathBuf;
 
@@ -90,6 +90,16 @@ enum Cmd {
         #[arg(long)]
         input: Option<PathBuf>,
         /// Measure again even if loudness.json is already there for this method.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Measure each stem's loudness 30 times a second for the stage visuals, stored as
+    /// envelopes.json in the package folder.
+    Envelopes {
+        /// A stem package folder made by `separate`.
+        #[arg(long)]
+        package: PathBuf,
+        /// Measure again even if envelopes.json is already there for this version.
         #[arg(long)]
         force: bool,
     },
@@ -231,6 +241,12 @@ fn run(cli: Cli) -> Result<()> {
             }
             (None, None) => anyhow::bail!("give --package DIR or --input FILE"),
         },
+        Cmd::Envelopes { package, force } => {
+            let (e, path) = envelope::envelopes_for_package(&package, force)?;
+            emit(
+                json!({ "event": "done", "path": path, "tag": e.tag, "stems": e.stems.keys().collect::<Vec<_>>() }),
+            );
+        }
     }
     Ok(())
 }

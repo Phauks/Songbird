@@ -15,6 +15,11 @@ export interface QueueEntry {
 	deviceId?: string;
 	/** Others singing with the main singer, for duets and groups. Rotation counts only `singer`. */
 	partners?: string[];
+	/**
+	 * Which song parts each singer takes, by position in singersOf(entry); null or missing means
+	 * the default split (see parts.ts). Follows people when the singers change (carryCast).
+	 */
+	cast?: (string[] | null)[];
 }
 
 export const MAX_PARTNERS = 3;

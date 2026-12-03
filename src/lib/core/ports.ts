@@ -92,8 +92,6 @@ export interface TimedWord {
 
 export interface TimedLine {
 	words: TimedWord[];
-	/** Which singer part sings it in a duet: 0, 1, or "both". */
-	part?: 0 | 1 | 'both';
 }
 
 export interface TimedLyrics {
@@ -105,6 +103,20 @@ export interface TimedLyrics {
 export interface LyricsProvider {
 	readonly id: string;
 	find(song: Song): Promise<TimedLyrics | null>;
+}
+
+/**
+ * Guesses which part sings each lyric line of a duet or group song, for the host to check.
+ * Saved parts and hand edits always win over a guess (see parts.ts). First adapter: the rules in
+ * parts.ts (take turns by verse, everyone on the chorus). A later, optional adapter can listen to
+ * the separated vocal stem and group lines by voice; published singer diarization still gets
+ * roughly a quarter of lines wrong (Ng, arXiv 2611.33247; Munakata et al., Interspeech 2024),
+ * so its lines come back marked unsure.
+ */
+export interface PartGuesser {
+	readonly id: string;
+	/** `singers` are the catalogue's main artists, which name the parts; `packageDir` is the song package. */
+	guess(lines: import('./parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./parts.ts').SongParts>;
 }
 
 /** A short fact shown between songs, always with where it came from. */

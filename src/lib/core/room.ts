@@ -1,4 +1,5 @@
 import type { ClientMessage, Role } from './protocol.ts';
+import { carryCast } from './parts.ts';
 import { ALLOWED } from './protocol.ts';
 import {
 	advance,
@@ -91,7 +92,10 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const partners = message.partners
 				.map(normalizeName)
 				.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
-			const change = (entry: QueueEntry): QueueEntry => ({ ...entry, singer, partners });
+			const change = (entry: QueueEntry): QueueEntry => {
+				const cast = carryCast(singersOf(entry), entry.cast, [singer, ...partners]);
+				return cast ? { ...entry, singer, partners, cast } : { ...entry, singer, partners };
+			};
 			if (state.nowPlaying?.id === message.entryId) {
 				const nowPlaying = change(state.nowPlaying);
 				const mics = carryMics(state.mics, singersOf(state.nowPlaying), singersOf(nowPlaying));
@@ -102,6 +106,20 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			// The song keeps its place: changing who sings it is the host's call, like a move.
 			const queue = state.queue.map((entry) => (entry.id === message.entryId ? change(entry) : entry));
 			return { kind: 'state', state: { ...state, queue } };
+		}
+		case 'setPart': {
+			const entry = state.nowPlaying?.id === message.entryId ? state.nowPlaying : state.queue.find((item) => item.id === message.entryId);
+			if (!entry) return { kind: 'error', message: 'That song is no longer in the queue.' };
+			const names = singersOf(entry);
+			const slot = names.findIndex((name) => sameSinger(name, message.singer));
+			if (slot === -1) return { kind: 'error', message: 'That person is not singing this song.' };
+			// A guest picks only their own part; the host can set anyone's.
+			if (role === 'guest' && !(context.sender && sameSinger(context.sender, message.singer)))
+				return { kind: 'error', message: 'You can only pick your own part.' };
+			const cast = names.map((_, i) => (i === slot ? (message.parts ? [...new Set(message.parts)] : null) : entry.cast?.[i] ?? null));
+			const changed = { ...entry, cast };
+			if (entry === state.nowPlaying) return { kind: 'state', state: { ...state, nowPlaying: changed } };
+			return { kind: 'state', state: { ...state, queue: state.queue.map((item) => (item.id === entry.id ? changed : item)) } };
 		}
 		case 'assignMic': {
 			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', message: 'No such microphone.' };

@@ -1,5 +1,6 @@
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import type { Song } from './songs.ts';
+import { isPartId, MAX_PARTS } from './parts.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -19,6 +20,8 @@ export type ClientMessage =
 	| { type: 'display'; display: Partial<DisplaySettings> }
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	/** Which parts one singer of a song takes; null goes back to the default split. */
+	| { type: 'setPart'; entryId: string; singer: string; parts: string[] | null }
 	| { type: 'assignMic'; micId: string; singer: string | null }
 	/** Two mics trade singers, for "Swap mics" when a duet picks up the wrong ones. */
 	| { type: 'swapMics'; a: string; b: string }
@@ -47,12 +50,13 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'display',
 		'mix',
 		'setSingers',
+		'setPart',
 		'assignMic',
 		'swapMics',
 		'setMicDelay',
 		'react'
 	],
-	guest: ['enqueue', 'remove', 'react']
+	guest: ['enqueue', 'remove', 'react', 'setPart']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -172,6 +176,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
 						singer: message.singer as string,
 						partners: partners as string[]
 					}
+				: null;
+		}
+		case 'setPart': {
+			const parts = message.parts;
+			return isText(message.entryId, 64) &&
+				isText(message.singer, MAX_NAME_LENGTH * 2) &&
+				(parts === null || (Array.isArray(parts) && parts.length <= MAX_PARTS && parts.every(isPartId)))
+				? { type: 'setPart', entryId: message.entryId as string, singer: message.singer as string, parts: parts as string[] | null }
 				: null;
 		}
 		case 'assignMic':

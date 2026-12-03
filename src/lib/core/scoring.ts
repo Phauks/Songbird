@@ -34,6 +34,12 @@ export interface ScoringOptions {
 	keyShift: number;
 	/** Seconds between the singer's frames. */
 	hop: number;
+	/**
+	 * In a duet or group, the stretches of song time this singer sings (parts.ts singingRanges).
+	 * Only notes that start inside one (or up to 0.15 s before, our allowance for word timing) count,
+	 * so nobody loses points for someone else's lines.
+	 */
+	ranges?: readonly (readonly [number, number])[];
 }
 
 export const DEFAULT_SCORING: ScoringOptions = { strictness: 'normal', octaveFree: true, keyShift: 0, hop: 0.01 };
@@ -202,8 +208,9 @@ export class ScoreSession {
 		private readonly rules = SCORING_RULES
 	) {
 		this.options = { ...DEFAULT_SCORING, ...options };
-		this.notes = melody.notes;
-		this.targets = melody.notes.map((n) => notePitch(melody, n, this.options.keyShift));
+		const ranges = this.options.ranges;
+		this.notes = ranges ? melody.notes.filter((n) => ranges.some(([from, to]) => n.start >= from - 0.15 && n.start < to)) : melody.notes;
+		this.targets = this.notes.map((n) => notePitch(melody, n, this.options.keyShift));
 		this.tolerance = STRICTNESS[this.options.strictness];
 	}
 

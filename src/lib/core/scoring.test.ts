@@ -163,3 +163,20 @@ describe('ScoreSession', () => {
 		expect(s.result().pitch).toBeCloseTo(1, 2);
 	});
 });
+
+describe('duets', () => {
+	it('scores a singer only on notes inside their own lines', () => {
+		// This singer has the first two notes; someone else sings the third, so silence there costs nothing.
+		const session = new ScoreSession(melody, { ranges: [[1, 2.5]] });
+		session.push(sing(0, 5, (t) => (t >= 1 && t < 2.5 ? notes[noteAt(notes, t)].midi : null)));
+		const result = session.result();
+		expect(result.notes).toHaveLength(2);
+		expect(result.pitch).toBeCloseTo(1);
+		const solo = new ScoreSession(melody);
+		solo.push(sing(0, 5, (t) => (t >= 1 && t < 2.5 ? notes[noteAt(notes, t)].midi : null)));
+		expect(solo.result().total).toBeLessThan(result.total);
+		// A note that starts just before the line's first word still counts.
+		expect(new ScoreSession(melody, { ranges: [[2.9, 5]] }).result().notes).toHaveLength(1);
+		expect(new ScoreSession(melody, { ranges: [[2.9, 5]] }).result().longNotes).toBe(1);
+	});
+});

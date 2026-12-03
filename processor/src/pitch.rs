@@ -41,6 +41,9 @@ pub struct PitchConfig {
     pub silence_rms: f32,
     /// Frames more than this many dB below the stem's loud frames (95th percentile) are never
     /// voiced either: breaths, reverb tails and bleed are quiet next to the singing itself.
+    /// 24 dB is our own pick from 25 MIR-1K clips (Hsu and Jang, 2010) separated with HT-Demucs:
+    /// voicing false alarms fall from 0.35 (at 30 dB) to 0.25 while raw pitch accuracy stays at
+    /// 0.88; 18 dB cuts them to 0.15 but misses more sung notes on vocadito (note F 0.447 vs 0.456).
     pub relative_gate_db: f32,
 }
 
@@ -60,7 +63,7 @@ impl Default for PitchConfig {
             switch_prob: 0.01,
             no_trough_prob: 0.01,
             silence_rms: 0.003,
-            relative_gate_db: 30.0,
+            relative_gate_db: 24.0,
         }
     }
 }

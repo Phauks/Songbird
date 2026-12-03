@@ -173,10 +173,18 @@ pub fn notes_from_track(track: &PitchTrack, tuning: f64) -> Vec<Note> {
     let level: Vec<f32> = track.frames.iter().map(|f| f.rms).collect();
     let notes: Vec<(usize, usize, Vec<f64>)> = notes
         .into_iter()
-        .flat_map(|(s, e, ps)| {
+        .flat_map(|(s, e, _)| {
+            // Each piece takes the pitches of its own frames (gaps bridged inside a note have none).
             split_at_dips(&level, s, e, (MIN_NOTE / hop).round() as usize)
                 .into_iter()
-                .map(move |(a, b)| (a, b, ps[a - s..(b - s).min(ps.len())].to_vec()))
+                .map(|(a, b)| {
+                    (
+                        a,
+                        b,
+                        smooth[a..b].iter().flatten().copied().collect::<Vec<f64>>(),
+                    )
+                })
+                .filter(|(_, _, ps)| !ps.is_empty())
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -411,6 +419,19 @@ mod tests {
         let notes = notes_from_track(&t, 0.0);
         assert_eq!(notes.len(), 3, "{notes:?}");
         assert!(notes.iter().all(|n| n.midi == 64));
+    }
+
+    #[test]
+    fn a_dip_after_a_bridged_gap_does_not_break_the_split() {
+        // Regression: a note with a bridged unvoiced gap, then a loudness dip late in the note.
+        // Pieces used to index the note's voiced pitches by frame and could run past their end.
+        let mut t = track_of(&[(Some(62.0), 30), (None, 4), (Some(62.0), 60)]);
+        for (i, f) in t.frames.iter_mut().enumerate() {
+            f.rms = if (70..74).contains(&i) { 0.02 } else { 0.1 };
+        }
+        let notes = notes_from_track(&t, 0.0);
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(notes.iter().all(|n| n.midi == 62));
     }
 
     #[test]

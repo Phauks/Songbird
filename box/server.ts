@@ -25,6 +25,7 @@ import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
 import { finalScore, LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
+import { parseTimedLyrics } from '../src/lib/core/lyrics.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
 import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, type SongMap } from '../src/lib/core/trim.ts';
@@ -78,6 +79,8 @@ const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za
 
 /** Song melodies at /api/songs/<song id>/melody. */
 const SONG_MELODY = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/melody$/;
+/** Timed lyrics of a prepared song at /api/songs/<song id>/lyrics (lyrics.json in its package). */
+const SONG_LYRICS = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/lyrics$/;
 /** Song maps (sung lines, beats, bars) at /api/songs/<song id>/songmap, for skips and count-ins. */
 const SONG_MAP = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/songmap$/;
 /** The Rust processor, for making a melody a prepared song does not have yet. */
@@ -480,6 +483,20 @@ function serve(port: number) {
 				if (!room.scoring.tune) return new Response('Finding the tune is turned off', { status: 404 });
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
+			}
+			const lyricsPath = SONG_LYRICS.exec(url.pathname);
+			if (lyricsPath) {
+				const id = decodeURIComponent(lyricsPath[1]);
+				const known = [room.nowPlaying, ...room.queue, ...room.history].some((entry) => entry?.song.id === id);
+				const dir = known ? await packageDirFor(DATA_DIR, STEMS_DIR, id) : null;
+				const file = dir ? Bun.file(join(dir, 'lyrics.json')) : null;
+				if (!file || !(await file.exists())) return new Response('Not prepared yet', { status: 404 });
+				try {
+					return Response.json(parseTimedLyrics(await file.json()));
+				} catch (error) {
+					console.error(`Bad lyrics for ${id}: ${error instanceof Error ? error.message : error}`);
+					return new Response('Lyrics file is damaged', { status: 500 });
+				}
 			}
 			const mapPath = SONG_MAP.exec(url.pathname);
 			if (mapPath) {

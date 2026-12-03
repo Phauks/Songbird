@@ -290,7 +290,8 @@ export class SongPrep {
 				this.#o.log?.('melody failed', { song: id, error: message(error) });
 			}
 		}
-		if (this.#o.lyrics && settings.lyrics && !existsSync(join(dir, 'lyrics.json'))) {
+		// No file check here: lyricsFor reuses lyrics.json itself unless the aligner model changed.
+		if (this.#o.lyrics && settings.lyrics) {
 			this.#update(id, { step: 'lyrics', progress: null, secondsLeft: null });
 			try {
 				const lyrics = await this.#o.lyrics(song, dir);

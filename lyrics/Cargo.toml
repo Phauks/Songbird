@@ -1,0 +1,27 @@
+[package]
+name = "songbird-lyrics"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Songbird's lyric pipeline: fetch lyrics, then time every word against the song's own vocal stem, locally."
+license = "MIT"
+
+[lib]
+name = "songbird_lyrics"
+path = "src/lib.rs"
+
+[[bin]]
+name = "songbird-lyrics"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+ureq = { version = "3", features = ["json"] }
+songbird-processor = { path = "../processor" }
+
+[dev-dependencies]
+tempfile = "3"

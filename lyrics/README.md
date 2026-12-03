@@ -1,0 +1,63 @@
+# songbird-lyrics
+
+Songbird's lyric pipeline, in Rust. It finds a song's words, then times every word against
+that song's own separated vocal stem, so the highlight follows the exact upload being played,
+including a music video's intro. Audio is only read from disk here. The lyrics lookup sends
+the song's title, artist, album and length to LRCLIB, and nothing else leaves the machine
+(Trevor, 2026-12-03).
+
+The timing runs on [audio.cpp](https://github.com/0xShug0/audio.cpp) v0.9.7, the same prebuilt
+`audiocpp_cli` the processor uses, with these models:
+
+| Model | Job | Licence | Pinned in |
+| --- | --- | --- | --- |
+| [Qwen3-ForcedAligner 0.6B](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B), q8 GGUF, 1.1 GB | Times given words in given audio | Apache-2.0 | `aligner.toml` `[model]` |
+| [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), q8 GGUF, 1.2 GB (optional) | Transcribes the stem to pin lines | Apache-2.0 | `aligner.toml` `[asr]` |
+
+Licences are from audio.cpp's `docs/model_licenses.md`. Both GGUFs come from
+huggingface.co/audio-cpp/audio.cpp-gguf at the same revision as the separation model, and are
+hash-checked.
+
+## Setup
+
+1. Build it from the repo root: `cargo build --release -p songbird-lyrics`.
+2. Have `audiocpp_cli` v0.9.7 ready, as in `processor/README.md`.
+3. Download the aligner (and, if you want transcripts, the recogniser):
+   `target/release/songbird-lyrics install --models-dir .box-data/models [--asr]`
+
+## Commands
+
+Each prints JSON lines: `progress` events, then one `done` or `error`.
+
+```sh
+songbird-lyrics models  --models-dir DIR
+songbird-lyrics install --models-dir DIR [--asr]
+songbird-lyrics fetch   --title T --artist A [--album B] [--duration SECONDS]
+songbird-lyrics align   --vocals vocals.wav --lyrics FILE --models-dir DIR --out lyrics.json \
+                        [--language en] [--placement auto|line-times|transcript|spread] \
+                        [--transcribe] [--transcript FILE] [--no-refine] [--span-windows] \
+                        [--max-span 30] [--line-pad 1.0] [--backend best] [--engine PATH]
+```
+
+`--lyrics` takes an `.lrc` file, plain text (one line per line, `[Chorus]` labels kept as
+sections) or the JSON lines `fetch` prints. `--duration` is the catalogue's (album) length,
+never a music video's, because LRCLIB entries are keyed to the album track.
+
+`lyrics.json` has the shape of `TimedLyrics` in `src/lib/core/ports.ts`: one entry per source
+line, in the source's order, each with its `text`, optional `section`, and `words` with `start`
+and `end` in seconds on the stems' timeline. It also records `aligner`, the model tag that
+becomes `ModelSet.alignment`.
+
+## How it works
+
+See `src/pipeline.rs` for the steps and `docs/lyrics.md` for the measurements and sources.
+In short: place each line on the recording (shifted line times, transcript pins or a spread over
+the singing), cut the song at quiet gaps into spans of at most 30 s, align each span, then
+re-place the lines from where they were actually found and align each line again in its own
+window.
+
+## Tests
+
+`cargo test -p songbird-lyrics` runs the unit tests (parsing, word mapping, placement, cutting,
+offset finding). `examples/jamendo.rs` scores timings against JamendoLyrics, whose songs have
+every word's start marked by hand; the dataset is not stored here.

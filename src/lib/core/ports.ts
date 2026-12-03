@@ -93,6 +93,10 @@ export interface TimedWord {
 }
 
 export interface TimedLine {
+	/** The line as the lyrics source wrote it; with the line index, what duet parts attach to. */
+	text?: string;
+	/** The section label this line follows in the source ("Chorus", "Verse 2: Theo"). */
+	section?: string;
 	words: TimedWord[];
 	/** Which singer part sings it in a duet: 0, 1, or "both". */
 	part?: 0 | 1 | 'both';
@@ -101,12 +105,54 @@ export interface TimedLine {
 export interface TimedLyrics {
 	lines: TimedLine[];
 	source: string;
+	/** Alignment model tag (engine, model and hash prefix), stored as ModelSet.alignment. */
+	aligner?: string;
 }
 
-/** Where lyrics come from: LRCLIB, Musixmatch, our own alignment. */
-export interface LyricsProvider {
+/**
+ * One line of lyrics as a lyrics database gives it. `start` and `end` are seconds on the
+ * database's own timeline (the album track), only when it is line-synced. They are hints for
+ * alignment, never shown as they are: a music video's audio can start earlier or later.
+ */
+export interface LyricsLine {
+	text: string;
+	start?: number;
+	end?: number;
+	section?: string;
+}
+
+/** The words of a song, before they are timed. */
+export interface LyricsText {
+	lines: LyricsLine[];
+	/** Every line has a start time. */
+	synced: boolean;
+	/** The database says the song has no words. */
+	instrumental: boolean;
+	/** Aligner language label guessed from the words ("English", "Spanish", ...), if any. */
+	language?: string;
+	/** Where the words came from, e.g. "lrclib:12345". */
+	source: string;
+}
+
+/**
+ * Where the words come from: LRCLIB first. Only song metadata (title, artist, album, length) is
+ * sent; audio never leaves the hub (Trevor, 2026-12-03).
+ */
+export interface LyricsSource {
 	readonly id: string;
-	find(song: Song): Promise<TimedLyrics | null>;
+	find(song: Song): Promise<LyricsText | null>;
+}
+
+/**
+ * Times every word against the song's own separated vocal stem, on the hub, so the timings
+ * follow the exact upload being played (music video intros included). First adapter: the Rust
+ * `songbird-lyrics` binary running audio.cpp's Qwen3 forced aligner.
+ */
+export interface LyricsAligner {
+	readonly id: string;
+	/** Model tag, recorded in each song package (version.ts ModelSet.alignment). */
+	readonly model: string;
+	align(text: LyricsText, vocalsPath: string): Promise<TimedLyrics>;
 }
 
 /** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */

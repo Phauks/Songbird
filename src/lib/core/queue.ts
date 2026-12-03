@@ -1,6 +1,7 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import type { Song } from './songs.ts';
+import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from './trim.ts';
 
 /** One request in the queue: a song and who will sing it. */
 export interface QueueEntry {
@@ -17,6 +18,8 @@ export interface QueueEntry {
 	deviceId?: string;
 	/** Others singing with the main singer, for duets and groups. Rotation counts only `singer`. */
 	partners?: string[];
+	/** How long this song plays (trim.ts); full when not set. */
+	length?: SongLength;
 }
 
 export const MAX_PARTNERS = 3;
@@ -41,10 +44,18 @@ export const DEFAULT_MICS: readonly Mic[] = [
 	{ id: 'mic2', label: 'Mic 2', kind: 'wired', singer: null, channel: 1, delay: null }
 ];
 
-/** Where the current song is: started at a time, possibly paused. Times are milliseconds. */
+/**
+ * Where the current song is: started at a time, possibly paused. Times are milliseconds.
+ * `startedAt` is when playing began; with a plan, the seconds played since then map to song time
+ * through it (trim.ts), so a skip never moves `startedAt`: it only changes pieces still to come.
+ */
 export interface Playback {
 	startedAt: number;
 	pausedAt: number | null;
+	/** Which pieces of the song play; the whole song when not set. */
+	plan?: PlayPlan;
+	/** The last skip or early ending, so the stage can say what happened. `at` is server ms. */
+	lastSkip?: { kind: 'intro' | 'break' | 'end'; saved: number; at: number };
 }
 
 /** How the TV shows lyrics (Admin, "TV display"). */
@@ -96,6 +107,8 @@ export interface RoomState {
 	facts: FactSettings;
 	/** Ids of facts the host hid from Admin. */
 	hiddenFacts: string[];
+	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
+	trim: TrimSettings;
 }
 
 export interface JoinAddresses {
@@ -150,7 +163,8 @@ export function emptyRoom(code: string): RoomState {
 		scoring: { ...DEFAULT_SCORING_SETTINGS },
 		scores: [],
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
-		hiddenFacts: []
+		hiddenFacts: [],
+		trim: { ...DEFAULT_TRIM }
 	};
 }
 
@@ -167,7 +181,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		scoring: { ...fresh.scoring, ...saved.scoring },
 		scores: Array.isArray(saved.scores) ? saved.scores : [],
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
-		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : []
+		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
+		trim: { ...fresh.trim, ...saved.trim }
 	};
 }
 
@@ -309,11 +324,28 @@ export function carryMics(mics: readonly Mic[], before: readonly string[], after
 	return result;
 }
 
-/** Seconds into the current song at `now`, or 0 when nothing is playing. */
+/** Seconds the current song plays for: its plan's length, or the whole song. */
+export function playSeconds(state: RoomState): number {
+	if (!state.nowPlaying) return 0;
+	return state.playback?.plan ? playedLength(state.playback.plan) : state.nowPlaying.song.duration;
+}
+
+/** Seconds played of the current song at `now`, or 0 when nothing is playing. */
 export function elapsedSeconds(state: RoomState, now: number): number {
 	if (!state.nowPlaying || !state.playback) return 0;
 	const until = state.playback.pausedAt ?? now;
-	return Math.max(0, Math.min(state.nowPlaying.song.duration, (until - state.playback.startedAt) / 1000));
+	return Math.max(0, Math.min(playSeconds(state), (until - state.playback.startedAt) / 1000));
+}
+
+/**
+ * Where in the song (original song time, seconds) the current song is at `now`: what lyrics, the
+ * notes lane and scoring read. Before the start (the get-ready countdown) it is negative.
+ */
+export function songSecondsAt(state: RoomState, now: number): number {
+	if (!state.nowPlaying || !state.playback) return 0;
+	const played = ((state.playback.pausedAt ?? now) - state.playback.startedAt) / 1000;
+	if (played < 0 || !state.playback.plan) return played;
+	return songTimeAt(state.playback.plan, played);
 }
 
 /**
@@ -323,7 +355,8 @@ export function elapsedSeconds(state: RoomState, now: number): number {
 export function secondsUntil(state: RoomState, id: string, now?: number): number | null {
 	const index = state.queue.findIndex((entry) => entry.id === id);
 	if (index === -1) return null;
-	const playing = state.nowPlaying?.song.duration ?? 0;
+	const playing = playSeconds(state);
 	const current = now === undefined ? playing / 2 : playing - elapsedSeconds(state, now);
-	return state.queue.slice(0, index).reduce((total, entry) => total + entry.song.duration, current);
+	const ahead = (entry: QueueEntry) => (typeof entry.length === 'number' ? Math.min(entry.length, entry.song.duration) : entry.song.duration);
+	return state.queue.slice(0, index).reduce((total, entry) => total + ahead(entry), current);
 }

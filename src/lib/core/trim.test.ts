@@ -17,6 +17,9 @@ import {
 	rangesFor,
 	skip,
 	songTimeAt,
+	skipOffer,
+	breakAt,
+	countInAt,
 	type SongMap
 } from './trim.ts';
 
@@ -206,5 +209,29 @@ describe('every audio step can be configured or turned off', () => {
 	it('fades take the chosen length, and 0 stops at once', () => {
 		expect(endEarly(song, fullPlan(song), 32, 'now', { ...DEFAULT_TRIM, fadeOut: 0 }).segments).toEqual([{ from: 0, to: 32.25 }]);
 		expect(planPlayback(song, { ...DEFAULT_TRIM, fadeOut: 4 }).fadeOut).toBe(4);
+	});
+});
+
+describe('what the screens show', () => {
+	it('offers Skip intro with the seconds it saves, and nothing while singing', () => {
+		expect(skipOffer(song, DEFAULT_TRIM, 10)).toEqual({ kind: 'intro', seconds: 8 });
+		expect(skipOffer(song, DEFAULT_TRIM, 40)).toEqual({ kind: 'break', seconds: 14 });
+		expect(skipOffer(song, DEFAULT_TRIM, 26)).toBeNull();
+		expect(skipOffer(song, DEFAULT_TRIM, 18)).toBeNull();
+		expect(skipOffer(song, { ...DEFAULT_TRIM, intro: 'off' }, 10)).toBeNull();
+	});
+
+	it('shows the break with time left and the next line', () => {
+		expect(breakAt(song, DEFAULT_TRIM, 48.5)).toEqual({ kind: 'break', remaining: 11.5, progress: 0.5, next: 2 });
+		expect(breakAt(song, DEFAULT_TRIM, 30.5)).toBeNull();
+		expect(breakAt(song, DEFAULT_TRIM, 80)).toBeNull();
+	});
+
+	it('lights the count-in one beat at a time before a line after a gap', () => {
+		expect(countInAt(song, DEFAULT_TRIM, 21.9)).toBeNull();
+		expect(countInAt(song, DEFAULT_TRIM, 22)).toEqual({ lit: 1, count: 4, line: 0 });
+		expect(countInAt(song, DEFAULT_TRIM, 23.6)).toEqual({ lit: 4, count: 4, line: 0 });
+		expect(countInAt(song, DEFAULT_TRIM, 30.5)).toBeNull();
+		expect(countInAt(song, { ...DEFAULT_TRIM, countIn: 'off' }, 22)).toBeNull();
 	});
 });

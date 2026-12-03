@@ -1,3 +1,4 @@
+import type { Problem, ProblemCode } from './problems.ts';
 import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
@@ -53,11 +54,14 @@ export type ServerMessage =
 	/** `listeners` counts guest phones only. */
 	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
 	| { type: 'reaction'; reaction: Reaction; from: string }
+	/** `code`, when set, is a ProblemCode, so the screen can show the shared wording (problems.ts). */
+	| { type: 'error'; message: string; code?: ProblemCode }
+	/** The room's current problems for this screen: all for admin, only their own for the stage and phones. */
+	| { type: 'problems'; problems: Problem[] }
 	/** Favorites and past nights (library.ts), sent on joining and after each change. */
 	| { type: 'library'; library: import('./library.ts').LibraryView }
 	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
 	| { type: 'prep'; songs: SongPrep[] }
-	| { type: 'error'; message: string }
 	| { type: 'reload' }
 	| ScoreMessage
 	| DelayCheckMessage

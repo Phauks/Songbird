@@ -1,5 +1,6 @@
 import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
+import type { Problem } from '#lib/core/problems.ts';
 import type { TracePoint } from '#lib/core/lane.ts';
 import type { LiveScore } from '#lib/core/live-score.ts';
 import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
@@ -58,6 +59,10 @@ export class RoomConnection {
 	live = $state<{ entryId: string; mics: Record<string, SingerLive> } | null>(null);
 	/** Round trip of the best clock ping, in ms; null before any. */
 	roundTrip = $state<number | null>(null);
+	/** The room's problems this screen may see (src/lib/core/problems.ts), newest first. */
+	problems = $state<Problem[]>([]);
+	/** Set once the room has answered at least once, so a later drop reads as "reconnecting". */
+	everConnected = $state(false);
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
@@ -85,6 +90,7 @@ export class RoomConnection {
 		this.#socket = socket;
 		socket.onopen = () => {
 			this.connected = true;
+			this.everConnected = true;
 			this.#retry = 0;
 			this.syncClock();
 		};
@@ -190,6 +196,9 @@ export class RoomConnection {
 				break;
 			case 'error':
 				this.#showError(message.message);
+				break;
+			case 'problems':
+				this.problems = message.problems;
 				break;
 			case 'reload':
 				reloadOnce();

@@ -48,3 +48,47 @@ export function resumeAfterCrash(state: RoomState, now: number): RoomState {
 	if (!state.nowPlaying) return state.playback ? { ...state, playback: null } : state;
 	return { ...state, playback: { ...state.playback, startedAt: now, pausedAt: now } };
 }
+
+/**
+ * Keeps "Let guests join from anywhere" up: if the tunnel helper (cloudflared) stops while the
+ * host wants it on, it is opened again with growing waits. Also used at start-up, so a tunnel
+ * that was on before a crash comes back. The server calls `tunnelStep` every few seconds.
+ */
+export interface TunnelWatch {
+	/** The host turned it on (and has not turned it off). */
+	wanted: boolean;
+	/** The last public address guests were given, to tell whether it changed. */
+	lastUrl: string | null;
+	/** Failed tries in a row. */
+	failures: number;
+	/** No new try before this time (ms). */
+	nextTryAt: number;
+}
+
+export const TUNNEL_RETRY_MS = [5_000, 15_000, 45_000, 120_000] as const;
+
+export function newTunnelWatch(wanted = false, lastUrl: string | null = null): TunnelWatch {
+	return { wanted, lastUrl, failures: 0, nextTryAt: 0 };
+}
+
+/** Whether to reopen the tunnel now. */
+export function tunnelStep(watch: TunnelWatch, current: string | null, now: number): 'reopen' | 'none' {
+	if (!watch.wanted || current !== null || now < watch.nextTryAt) return 'none';
+	return 'reopen';
+}
+
+/** After a reopen try: what changed for the host to hear about, and the next wait. */
+export function afterTunnelTry(
+	watch: TunnelWatch,
+	result: { publicUrl: string } | { error: unknown },
+	now: number
+): { watch: TunnelWatch; tell: 'tunnel-changed' | 'tool-restarted' | 'tunnel-failed' | null } {
+	if ('publicUrl' in result) {
+		const tell = watch.lastUrl === null || watch.lastUrl === result.publicUrl ? 'tool-restarted' : 'tunnel-changed';
+		return { watch: { ...watch, lastUrl: result.publicUrl, failures: 0, nextTryAt: 0 }, tell };
+	}
+	const failures = watch.failures + 1;
+	const wait = TUNNEL_RETRY_MS[Math.min(failures - 1, TUNNEL_RETRY_MS.length - 1)];
+	// Tell the host once, on the second failure in a row; a single blip fixes itself.
+	return { watch: { ...watch, failures, nextTryAt: now + wait }, tell: failures === 2 ? 'tunnel-failed' : null };
+}

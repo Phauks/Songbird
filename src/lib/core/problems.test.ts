@@ -10,7 +10,9 @@ import {
 	MAX_PROBLEMS,
 	parseProblem,
 	PROBLEM_CODES,
+	needsHost,
 	retryDelay,
+	retryTarget,
 	wordsFor,
 	type Problem
 } from './problems.ts';
@@ -22,7 +24,7 @@ group('problem wording', () => {
 	it('exists for every code, in plain words without an em dash or pipe', () => {
 		for (const code of PROBLEM_CODES) {
 			const info = describe(code);
-			for (const text of [info.title, info.fix, info.publicTitle ?? '']) {
+			for (const text of [info.title, info.fix, info.publicTitle ?? '', info.publicFix ?? '']) {
 				expect(text, code).not.toMatch(/[—|]/);
 				expect(text.length, code).toBeLessThan(220);
 			}
@@ -49,6 +51,10 @@ group('problem wording', () => {
 		expect(wordsFor(slow, 'stage')).toEqual({ title: 'Getting this song ready', fix: '' });
 		expect(wordsFor(slow, 'admin')?.title).toBe('Valerie is taking a while to get ready');
 		expect(wordsFor(slow, 'guest')).toBeNull();
+		expect(wordsFor(problem({ code: 'search-down' }), 'guest')).toEqual({
+			title: 'Search is not working right now',
+			fix: 'Try again in a minute. Songs already in the queue still play.'
+		});
 	});
 });
 
@@ -139,5 +145,18 @@ group('reading a problem from outside', () => {
 		expect(parseProblem({ id: 'a', code: 'nope', at: 5 })).toBeNull();
 		expect(parseProblem({ code: 'disk-full', at: 5 })).toBeNull();
 		expect(parseProblem(null)).toBeNull();
+	});
+});
+
+group('trying again', () => {
+	it('gets a song ready again, reopens the tunnel, or clears the problem', () => {
+		expect(retryTarget({ code: 'youtube-blocked', songId: 's1' })).toBe('song');
+		expect(retryTarget({ code: 'tunnel-failed' })).toBe('tunnel');
+		expect(retryTarget({ code: 'search-down' })).toBe('clear');
+	});
+
+	it('counts only problems that need the host for the banner', () => {
+		const list = [problem(), problem({ id: 'p2', code: 'lyrics-missing' }), problem({ id: 'p3', code: 'room-restored' })];
+		expect(needsHost(list).map((item) => item.id)).toEqual(['p1']);
 	});
 });

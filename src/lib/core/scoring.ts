@@ -34,9 +34,23 @@ export interface ScoringOptions {
 	keyShift: number;
 	/** Seconds between the singer's frames. */
 	hop: number;
+	/**
+	 * Which parts beside pitch count. A part left out drops from the total and the others share
+	 * its weight; pitch always counts (Trevor, 2026-12-03: every step can be turned on and off).
+	 */
+	parts: ScoreParts;
 }
 
-export const DEFAULT_SCORING: ScoringOptions = { strictness: 'normal', octaveFree: true, keyShift: 0, hop: 0.01 };
+export interface ScoreParts {
+	timing: boolean;
+	steadiness: boolean;
+	/** Vibrato and long notes held. */
+	bonus: boolean;
+}
+
+export const ALL_PARTS: ScoreParts = { timing: true, steadiness: true, bonus: true };
+
+export const DEFAULT_SCORING: ScoringOptions = { strictness: 'normal', octaveFree: true, keyShift: 0, hop: 0.01, parts: ALL_PARTS };
 
 /** Score weights and limits. Our own first guesses (see the header); tune with real singing. */
 export const SCORING_RULES = {
@@ -304,12 +318,15 @@ export class ScoreSession {
 		const vibrato = notes.reduce((a, n) => a + n.vibratoSeconds, 0);
 		const longIdx = this.notes.slice(0, done).flatMap((n, i) => (n.long ? [i] : []));
 		const longHeld = longIdx.filter((i) => notes[i].hits >= rules.longHeldShare * notes[i].frames).length;
-		const bonus =
-			Math.min(rules.vibratoBonusMax, vibrato * rules.vibratoBonusPerSecond) +
-			Math.min(rules.longNoteBonusMax, longHeld * rules.longNoteBonus);
+		const parts = this.options.parts;
+		const bonus = parts.bonus
+			? Math.min(rules.vibratoBonusMax, vibrato * rules.vibratoBonusPerSecond) +
+				Math.min(rules.longNoteBonusMax, longHeld * rules.longNoteBonus)
+			: 0;
 
-		const w = rules.weights;
-		const raw = w.pitch * pitch + w.timing * timing + w.steadiness * steadiness;
+		// Parts left out give their weight to the rest, so a perfect singer still reaches 100.
+		const w = { pitch: rules.weights.pitch, timing: parts.timing ? rules.weights.timing : 0, steadiness: parts.steadiness ? rules.weights.steadiness : 0 };
+		const raw = (w.pitch * pitch + w.timing * timing + w.steadiness * steadiness) / (w.pitch + w.timing + w.steadiness);
 		const total = notes.length ? Math.min(100, Math.max(0, 100 * raw ** rules.curve + bonus)) : 0;
 		return {
 			total: Math.round(total * 1000) / 1000,

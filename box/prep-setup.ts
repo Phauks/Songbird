@@ -1,0 +1,76 @@
+/**
+ * Builds the room server's song preparation from the environment, so box/server.ts stays short.
+ *
+ * Tools, each found by its variable, then next to the room server's own program (how the desktop
+ * app bundles them), then in this repository's build folders, then on the PATH:
+ *
+ * - SONGBIRD_PROCESSOR: songbird-processor (processor/, `cargo build --release`)
+ * - SONGBIRD_YTDLP: the standalone yt-dlp binary (https://github.com/yt-dlp/yt-dlp/releases)
+ * - SONGBIRD_DENO: Deno, which yt-dlp needs for YouTube (https://github.com/yt-dlp/yt-dlp/wiki/EJS)
+ * - SONGBIRD_AUDIOCPP: audio.cpp's audiocpp_cli (processor/README.md, Setup)
+ * - SONGBIRD_MODELS: the separation models folder (default DATA_DIR/models)
+ * - SONGBIRD_BACKEND: cpu, cuda, vulkan, metal or best (default best)
+ */
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { ProcessorMelody } from './melody.ts';
+import { SongPrep, type LyricsStep, type PrepOptions } from './prep.ts';
+import { ProcessorSeparator } from './separator.ts';
+import { YouTubeSource } from './youtube-source.ts';
+
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+/** The first of `names` that exists in one of the usual places, else the bare name (PATH). */
+export function findTool(variable: string, names: string[]): string {
+	const set = process.env[variable];
+	if (set) return set;
+	const here = dirname(process.execPath);
+	const repo = join(import.meta.dir, '..');
+	const places = [here, join(here, 'bin'), join(repo, 'target', 'release'), join(repo, '.box-data', 'bin')];
+	for (const place of places)
+		for (const name of names) {
+			const path = join(place, name + EXE);
+			if (existsSync(path)) return path;
+		}
+	return names[0] + EXE;
+}
+
+export function createPrep(
+	options: { dataDir: string; stemsDir: string; lyrics?: LyricsStep } & Pick<
+		PrepOptions,
+		'videoMode' | 'onChange' | 'onPlayable' | 'settings' | 'downloadUrl'
+	>
+): SongPrep {
+	const bin = findTool('SONGBIRD_PROCESSOR', ['songbird-processor']);
+	const ytdlp = findTool('SONGBIRD_YTDLP', ['yt-dlp', 'yt-dlp_linux', 'yt-dlp_macos']);
+	const deno = findTool('SONGBIRD_DENO', ['deno']);
+	const engine = process.env.SONGBIRD_AUDIOCPP || undefined;
+	const modelsDir = process.env.SONGBIRD_MODELS ?? join(options.dataDir, 'models');
+	const youtube = new YouTubeSource({
+		bin,
+		downloadsDir: join(options.dataDir, 'downloads'),
+		ytdlp,
+		deno: existsSync(deno) ? deno : undefined,
+		video: options.videoMode
+	});
+	return new SongPrep({
+		dataDir: options.dataDir,
+		stemsDir: options.stemsDir,
+		sources: [youtube],
+		separator: new ProcessorSeparator({
+			bin,
+			cacheDir: options.stemsDir,
+			modelsDir,
+			engine,
+			backend: process.env.SONGBIRD_BACKEND
+		}),
+		melody: new ProcessorMelody(bin),
+		lyrics: options.lyrics,
+		videoMode: options.videoMode,
+		settings: options.settings,
+		downloadUrl: options.downloadUrl,
+		onChange: options.onChange,
+		onPlayable: options.onPlayable,
+		log: (message, detail) => console.error(`[prep] ${message}`, detail ?? '')
+	});
+}

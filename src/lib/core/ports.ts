@@ -65,9 +65,11 @@ export interface FetchOptions {
 }
 
 /**
- * Where the original recording comes from (Trevor, 2026-12-03): YouTube Music official
- * uploads matched from a Spotify pick, or a watched local folder of owned files. Adapters run
- * on the hub or Box, never in the Worker. `find` is cheap (search only); `fetch` downloads.
+ * Where the original recording comes from (Trevor, 2026-12-03): YouTube official uploads, or
+ * later a watched local folder of owned files. Adapters run on the host computer. `find` is cheap
+ * (search only); `fetch` downloads. First adapter: `YouTubeSource` (box/youtube-source.ts), which
+ * runs `songbird-processor search` and `fetch` (the `yt-dlp` crate driving the standalone yt-dlp
+ * binary, with Deno for YouTube's challenges).
  */
 export interface AudioSource {
 	readonly id: string;
@@ -220,4 +222,24 @@ export interface SongMapper {
 	readonly version: string;
 	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
 	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
+}
+
+/** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
+export type PlayPlan = import('./trim.ts').PlayPlan;
+
+/**
+ * Plays a song's stems together on the stage, sample-locked to one audio clock. The first adapter
+ * (`PlainTransport`, src/lib/client/stem-player.ts) starts one Web Audio buffer source per stem;
+ * a key and tempo adapter can replace it without the stage changing ("Research key and tempo
+ * change" thread). Per-stem volume stays outside the transport, so faders move instantly.
+ */
+export interface StemTransport {
+	/** Starts every stem at `contextTime` on the audio clock, `songSeconds` into the song. */
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void;
+	stop(): void;
+	/** False when this adapter cannot change key or tempo. */
+	setKey(semitones: number): boolean;
+	setRate(rate: number): boolean;
+	/** Seconds into the original song now, or null when stopped. Lyrics and scoring read this. */
+	songTime(): number | null;
 }

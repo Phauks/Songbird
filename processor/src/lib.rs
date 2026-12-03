@@ -15,3 +15,4 @@ pub mod mp4edit;
 pub mod package;
 pub mod pitch;
 pub mod roman;
+pub mod youtube;

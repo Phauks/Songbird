@@ -6,7 +6,7 @@
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
 	import type { Melody } from '#lib/core/melody.ts';
-	import { READY_SECONDS, sameSinger, secondsUntil, singerNames, singersOf } from '#lib/core/queue.ts';
+	import { READY_SECONDS, sameSinger, secondsUntil, singerNames, singersOf, songSecondsAt } from '#lib/core/queue.ts';
 	import { STRICTNESS } from '#lib/core/scoring.ts';
 	import GetReady from '#lib/ui/GetReady.svelte';
 	import LiveScore from '#lib/ui/LiveScore.svelte';
@@ -25,6 +25,8 @@
 	import { demoLyrics, isDemoSong } from '#lib/core/demo-stage.ts';
 	import { inLongBreak, lookForSong, lyricWindow, palette, parseEnvelopes, reducedMotion, type StemEnvelopes } from '#lib/core/look.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
+	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
+	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/trim.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	let missingKey = $state(false);
@@ -68,10 +70,15 @@
 	const more = $derived(Math.max(0, (live?.queue.length ?? 0) - 3));
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
-	const progress = $derived(entry ? Math.min(100, (elapsed / entry.song.duration) * 100) : 0);
+	/** Seconds the song plays for once intros, breaks and endings are trimmed (trim.ts). */
+	const playLength = $derived(room?.playLength ?? 0);
+	const progress = $derived(entry && playLength > 0 ? Math.min(100, (elapsed / playLength) * 100) : 0);
 
-	/** Song time in seconds, smooth for the lane (negative during the get ready countdown). */
-	const songTime = $derived(live?.playback ? ((live.playback.pausedAt ?? serverNow) - live.playback.startedAt) / 1000 : 0);
+	/**
+	 * Original song time in seconds, smooth for the lane (negative during the get ready
+	 * countdown). Skipped parts are left out, so lyrics, notes and scoring stay with the music.
+	 */
+	const songTime = $derived(live ? songSecondsAt(live, serverNow) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	const lastScore = $derived(live?.scores[0] ?? null);
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */
@@ -148,7 +155,7 @@
 	// When the song's time is up, the stage moves on by itself, once per song.
 	$effect(() => {
 		if (!entry || !live?.playback || live.playback.pausedAt !== null) return;
-		if (elapsed >= entry.song.duration && ended !== entry.id) {
+		if (playLength > 0 && elapsed >= playLength && ended !== entry.id) {
 			ended = entry.id;
 			room?.send({ type: 'next' });
 		}
@@ -194,6 +201,36 @@
 	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced) : []);
 	/** During a long instrumental gap the look comes forward. */
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
+	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/trim.ts).
+	const songMap = new SongMapFetch();
+	$effect(() => songMap.follow(entry?.song.id));
+	/** The server's song map, or sung lines from the timed lyrics until one exists. */
+	const mapNow = $derived(
+		songMap.map ?? (entry && lyrics?.lines.length ? plainMap(entry.song.duration, linesFromLyrics(lyrics.lines)) : null)
+	);
+	const singing = $derived(!!entry && songTime >= 0 && live?.playback?.pausedAt == null);
+	const countStyle = $derived(live?.trim.countIn ?? 'off');
+	const countNow = $derived(
+		singing && mapNow && live ? countInAt(mapNow, live.trim, songTime, countStyle === 'numbers' ? 3 : 4) : null
+	);
+	const breakNow = $derived(singing && mapNow && live && !countNow ? breakAt(mapNow, live.trim, songTime) : null);
+	/** The words of the next line after a break, from the timed lyrics when there are any. */
+	const nextLineText = $derived.by(() => {
+		if (!breakNow || !mapNow || !lyrics) return '';
+		const from = mapNow.lines[breakNow.next]?.from ?? Infinity;
+		const line = lyrics.lines.find((l) => l.words.length && l.words[0].start >= from - 0.5);
+		return line ? line.words.map((w) => w.text).join(' ') : '';
+	});
+	/** The colour of the singer whose part comes next. */
+	const countColor = $derived(singers[0]?.color ?? '#49b6ff');
+	const lastSkip = $derived(live?.playback?.lastSkip ?? null);
+	const skipNotice = $derived(
+		lastSkip && serverNow - lastSkip.at < SKIP_NOTICE_SECONDS * 1000
+			? lastSkip.kind === 'end'
+				? 'Ending early'
+				: `${lastSkip.kind === 'intro' ? 'Intro' : 'Break'} skipped · ${Math.round(lastSkip.saved)} s saved`
+			: ''
+	);
 	const laneVars = $derived(colorsNow ? `--lane-target: ${colorsNow.laneTarget}; --lane-gold: ${colorsNow.laneGold};` : '');
 </script>
 
@@ -235,6 +272,7 @@
 				</div>
 			</header>
 
+			{#if skipNotice}<div class="notice" role="status">{skipNotice}</div>{/if}
 			<div class="grid">
 				<main>
 					{#if showScore && lastScore && live}
@@ -289,6 +327,24 @@
 						{/if}
 
 						<div class="words">
+							<!-- One row over the top of the words, so the lyrics keep their room. -->
+							{#if countNow}
+								<div class="cue" style:--count-color={countColor} role="timer" aria-label="Singing starts soon">
+									<span class="label">SINGING STARTS IN</span>
+									<div class="beats" class:numbers={countStyle === 'numbers'}>
+										{#each Array.from({ length: countNow.count }, (_, i) => i) as i (i)}
+											<span class:lit={i < countNow.lit}>{countStyle === 'numbers' ? countNow.count - i : ''}</span>
+										{/each}
+									</div>
+								</div>
+							{:else if breakNow && breakNow.remaining >= 2}
+								<div class="cue" role="timer" aria-label="Instrumental, {Math.ceil(breakNow.remaining)} seconds left">
+									<span class="label">{breakNow.kind === 'intro' ? 'INTRO' : 'INSTRUMENTAL'}</span>
+									<strong>{formatDuration(Math.ceil(breakNow.remaining))} <small>left</small></strong>
+									<div class="bar"><div style:width="{breakNow.progress * 100}%" style:transition={reduced ? 'none' : null}></div></div>
+									{#if nextLineText && !shownLines.length}<span class="label">NEXT</span><span class="line">{nextLineText}</span>{/if}
+								</div>
+							{/if}
 							<section class="lyrics {display?.position ?? 'middle'}" aria-label="Lyrics">
 								{#if shownLines.length && display && colorsNow}
 									<LyricsView
@@ -324,7 +380,7 @@
 						<div class="progress">
 							<span>{formatDuration(elapsed)}</span>
 							<div class="bar"><div style:width="{progress}%"></div></div>
-							<span>{formatDuration(entry.song.duration)}</span>
+							<span>{formatDuration(playLength)}</span>
 						</div>
 					{:else if idleItem}
 						<section class="channel" aria-label="Facts channel">
@@ -529,6 +585,7 @@
 		font-weight: 400;
 	}
 	.words {
+		position: relative;
 		flex: 1;
 		display: flex;
 		gap: 32px;
@@ -567,6 +624,85 @@
 	}
 	.lyrics.top {
 		justify-content: flex-start;
+	}
+	.cue {
+		position: absolute;
+		top: -26px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		gap: 18px;
+		padding: 8px 22px;
+		border-radius: 999px;
+		background: rgba(15, 10, 28, 0.7);
+		white-space: nowrap;
+	}
+	.cue .label {
+		font-size: 16px;
+		letter-spacing: 0.14em;
+		color: var(--muted);
+	}
+	.beats {
+		display: flex;
+		gap: 14px;
+	}
+	.beats span {
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		border: 3px solid var(--count-color);
+		opacity: 0.35;
+	}
+	.beats.numbers span {
+		width: auto;
+		height: auto;
+		border: 0;
+		font-size: 34px;
+		font-weight: 800;
+		line-height: 1;
+		color: var(--count-color);
+	}
+	/* No pulse or scale: a beat just lights, which also suits Reduce motion. */
+	.beats span.lit {
+		opacity: 1;
+		background: var(--count-color);
+	}
+	.beats.numbers span.lit {
+		background: none;
+	}
+	.cue strong {
+		font-size: 30px;
+		font-weight: 800;
+	}
+	.cue small {
+		font-size: 18px;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.cue .bar {
+		width: 220px;
+		flex: none;
+	}
+	.cue .line {
+		font-size: 22px;
+		max-width: 420px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.notice {
+		position: absolute;
+		top: 28px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 3;
+		padding: 12px 24px;
+		border-radius: 999px;
+		background: rgba(20, 14, 40, 0.85);
+		border: 1px solid var(--border);
+		font-size: 22px;
+		font-weight: 600;
 	}
 	.lyrics .waiting {
 		margin: 0;

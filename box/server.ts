@@ -27,7 +27,8 @@ import { LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
-import { linesFromNotes, parseSongMap, plainMap, type SongMap } from '../src/lib/core/trim.ts';
+import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, type SongMap } from '../src/lib/core/trim.ts';
+import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
 import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
@@ -158,7 +159,9 @@ async function loadSongMap(song: Song): Promise<SongMap | null> {
 		}
 	}
 	const melody = await melodyFor(song);
-	return melody ? plainMap(song.duration, linesFromNotes(melody.notes)) : null;
+	if (melody) return plainMap(song.duration, linesFromNotes(melody.notes));
+	// The invented demo songs have invented lyrics, so skips can be tried before any song is prepared.
+	return isDemoSong(song.id) ? plainMap(song.duration, linesFromLyrics(demoLyrics(song.id, song.duration).lines)) : null;
 }
 
 /** Reads the maps of the song on stage and the next few, and plans the song on stage once its map arrives. */

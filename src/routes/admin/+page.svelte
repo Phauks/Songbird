@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Host view, built from the approved Admin mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
@@ -9,9 +10,13 @@
 	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
+	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
+	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
 
 	/** Every notes lane style from the approved mockups stays a choice (Trevor, 2026-12-03). */
 	const LANE_STYLE_NAMES: [DisplaySettings['laneStyle'], string][] = [
@@ -25,6 +30,12 @@
 		['party', 'Party', 'within a semitone'],
 		['normal', 'Normal', 'within half a semitone'],
 		['strict', 'Strict', 'within a quarter']
+	];
+	/** The parts of the score beside pitch, each of which the host can leave out. */
+	const SCORE_PARTS: ['timing' | 'steadiness' | 'bonus', string, string][] = [
+		['timing', 'Timing', 'Coming in on time'],
+		['steadiness', 'Steadiness', 'Holding long notes steady'],
+		['bonus', 'Bonus points', 'Vibrato and long notes held']
 	];
 
 	let room = $state<RoomConnection | null>(null);
@@ -120,6 +131,10 @@
 		room?.send({ type: 'display', display });
 	}
 
+	function setScoring(scoring: Partial<ScoringSettings>) {
+		room?.send({ type: 'scoring', scoring });
+	}
+
 	async function setRemote(on: boolean) {
 		remoteBusy = true;
 		remoteError = null;
@@ -151,7 +166,7 @@
 		<div class="wrap">
 			<header>
 				<div class="title">
-					<span class="brand">Songbird</span>
+					<span class="brand"><Logo size={26} /></span>
 					{#if live}<span class="pill strong">ROOM {live.code}</span>{/if}
 					<span class="pill">{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
 				</div>
@@ -185,6 +200,7 @@
 								</span>
 								<strong>{entry.song.title}</strong>
 								<span class="sub">{entry.song.artist} · {singerNames(entry)}</span>
+								<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 							</div>
 							<div class="controls">
 								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? 'Resume' : 'Pause'}</button>
@@ -237,6 +253,7 @@
 										<div class="qtext">
 											<strong>{entry.song.title}</strong>
 											<span>{entry.song.artist} · {singerNames(entry)}{entry.round > 0 ? `, song ${entry.round + 1}` : ''}</span>
+											<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 										</div>
 										<button
 											class="btn ghost"
@@ -315,26 +332,10 @@
 					<section class="card display" aria-labelledby="display-title">
 						<h2 id="display-title">TV display</h2>
 						{#if live}
-							<label class="field">
-								<span>Font</span>
-								<select value={live.display.font} onchange={(event) => setDisplay({ font: event.currentTarget.value as DisplaySettings['font'] })}>
-									<option>Space Grotesk</option>
-									<option>Atkinson Hyperlegible</option>
-									<option>Lexend</option>
-								</select>
-							</label>
-							<div class="group" role="group" aria-label="Text size">
-								{#each [['medium', 'Medium'], ['large', 'Large'], ['huge', 'Huge']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.size === value} aria-pressed={live.display.size === value} onclick={() => setDisplay({ size: value })}>{label}</button>
-								{/each}
-							</div>
-							<div class="group" role="group" aria-label="Highlight style">
-								{#each [['wipe', 'Colour wipe'], ['word', 'Word by word'], ['ball', 'Bouncing ball']] as const as [value, label] (value)}
-									<button class="btn ghost" class:selected={live.display.highlight === value} aria-pressed={live.display.highlight === value} onclick={() => setDisplay({ highlight: value })}>{label}</button>
-								{/each}
-							</div>
-							<label class="check"><input type="checkbox" checked={live.display.notesLane} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
-							{#if live.display.notesLane}
+							<label class="check"><input type="checkbox" checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
+							{#if !live.scoring.tune}
+								<span class="note">Needs "Find each song's tune" in Pitch and scoring.</span>
+							{:else if live.display.notesLane}
 								<label class="field">
 									<span>Notes lane style</span>
 									<select value={live.display.laneStyle} onchange={(event) => setDisplay({ laneStyle: event.currentTarget.value as DisplaySettings['laneStyle'] })}>
@@ -342,32 +343,51 @@
 									</select>
 								</label>
 							{/if}
-							<label class="check"><input type="checkbox" checked={live.display.video} onchange={(event) => setDisplay({ video: event.currentTarget.checked })} /> Play the music video behind the lyrics</label>
-							<span class="note">Songs with no video use the album look.</span>
+							<span class="note">Lyrics, colours and the background are in Stage look and Lyrics and reading.</span>
 						{/if}
 					</section>
 
+					{#if live}<StageLookPanel {room} {live} />{/if}
+					{#if live}<ReadingPanel {room} {live} />{/if}
+
 					<section class="card scoring" aria-labelledby="scoring-title">
-						<h2 id="scoring-title">Scoring</h2>
+						<h2 id="scoring-title">Pitch and scoring</h2>
 						{#if live}
 							<label class="check">
-								<input type="checkbox" checked={live.scoring.enabled} onchange={(event) => room?.send({ type: 'scoring', scoring: { enabled: event.currentTarget.checked } })} />
-								<span>Score songs <span class="note">Show a score on the TV after each song</span></span>
+								<input type="checkbox" checked={live.scoring.tune} onchange={(event) => setScoring({ tune: event.currentTarget.checked })} />
+								<span>Find each song's tune <span class="note">Reads the notes from the singer's voice in the song. The notes lane and scoring need it.</span></span>
 							</label>
-							<div class="group" role="group" aria-label="How strict">
-								{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
-									<button
-										class="btn ghost stacked"
-										class:selected={live.scoring.strictness === value}
-										aria-pressed={live.scoring.strictness === value}
-										onclick={() => room?.send({ type: 'scoring', scoring: { strictness: value } })}>{label}<span class="note">{hint}</span></button
-									>
-								{/each}
-							</div>
 							<label class="check">
-								<input type="checkbox" checked={live.scoring.octaveFree} onchange={(event) => room?.send({ type: 'scoring', scoring: { octaveFree: event.currentTarget.checked } })} />
-								<span>Count singing an octave off <span class="note">So anyone can sing any song</span></span>
+								<input type="checkbox" checked={live.scoring.enabled} disabled={!live.scoring.tune} onchange={(event) => setScoring({ enabled: event.currentTarget.checked })} />
+								<span>Score songs <span class="note">Listen to the mics and show a score on the TV after each song</span></span>
 							</label>
+							{#if scoringOn(live.scoring)}
+								<label class="check">
+									<input type="checkbox" checked={live.scoring.phoneMics} onchange={(event) => setScoring({ phoneMics: event.currentTarget.checked })} />
+									<span>Let phones be mics <span class="note">Guests can sing into their phone. Pitch is found on the phone.</span></span>
+								</label>
+								<div class="group" role="group" aria-label="How strict">
+									{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
+										<button
+											class="btn ghost stacked"
+											class:selected={live.scoring.strictness === value}
+											aria-pressed={live.scoring.strictness === value}
+											onclick={() => setScoring({ strictness: value })}>{label}<span class="note">{hint}</span></button
+										>
+									{/each}
+								</div>
+								<label class="check">
+									<input type="checkbox" checked={live.scoring.octaveFree} onchange={(event) => setScoring({ octaveFree: event.currentTarget.checked })} />
+									<span>Count singing an octave off <span class="note">So anyone can sing any song</span></span>
+								</label>
+								<span class="note">Parts of the score beside pitch:</span>
+								{#each SCORE_PARTS as [part, label, hint] (part)}
+									<label class="check">
+										<input type="checkbox" checked={live.scoring[part]} onchange={(event) => setScoring({ [part]: event.currentTarget.checked })} />
+										<span>{label} <span class="note">{hint}</span></span>
+									</label>
+								{/each}
+							{/if}
 							<span class="note">Pitch is worked out on each phone or this computer. No sound is sent anywhere. Changes apply from the next song.</span>
 						{/if}
 					</section>
@@ -429,9 +449,7 @@
 		gap: 0.5rem;
 	}
 	.brand {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 1.5rem;
+		display: flex;
 	}
 	.pill {
 		padding: 0.3rem 0.75rem;
@@ -685,6 +703,7 @@
 	.check input {
 		width: 1.25rem;
 		height: 1.25rem;
+		flex: none;
 		accent-color: var(--accent);
 	}
 	.error {

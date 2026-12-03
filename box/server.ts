@@ -8,8 +8,8 @@
  * It prints the stage and admin addresses (with the host key) and the address phones use.
  */
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { networkInterfaces } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { arch, cpus, networkInterfaces, platform, release, totalmem } from 'node:os';
 import { join, normalize } from 'node:path';
 import { admit, handleSocketText, isHostKey, type Admission, type Peer } from '../src/lib/core/hub.ts';
 import { firstWorking } from '../src/lib/core/catalog.ts';
@@ -28,14 +28,33 @@ import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
 import { packageDirFor } from './song-packages.ts';
+import { StageApi } from './stage-api.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
+import { Log } from './log.ts';
+import { RoomFile } from './room-file.ts';
+import { resumeAfterCrash } from '../src/lib/core/recovery.ts';
+import { addProblem, classifyToolFailure, type Problem, type ProblemCode } from '../src/lib/core/problems.ts';
+import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/diagnostics.ts';
+import { createPrep } from './prep-setup.ts';
+import {
+	applyPrepToPlayback,
+	DEFAULT_PREP_SETTINGS,
+	parsePrepSettings,
+	songsToPrepare,
+	withRecordingLength,
+	type PrepSettings
+} from '../src/lib/core/prep.ts';
+import { basename } from 'node:path';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
 const STEMS_DIR = process.env.SONGBIRD_STEMS ?? join(DATA_DIR, 'stems');
-const ROOM_FILE = join(DATA_DIR, 'room.json');
+const PREP_SETTINGS_FILE = join(DATA_DIR, 'prep-settings.json');
+const DOWNLOADS_DIR = join(DATA_DIR, 'downloads');
+/** Downloaded originals, played as they are when vocal removal is off: /api/downloads/<file> */
+const DOWNLOAD_PATH = /^\/api\/downloads\/([A-Za-z0-9_-]{11}\.m4a)$/;
 const MODE: VersionInfo['mode'] = process.env.SONGBIRD_MODE === 'desktop' ? 'desktop' : 'box';
 /** Only the desktop app (or whoever reads this server's output) knows it. */
 const HOST_KEY = process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url');
@@ -49,7 +68,25 @@ const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
 
 type SocketData = { admission: Admission };
 
-/** One room per server. It survives a restart: it is written to a file after every change. */
+/** Stem loudness for the stage visuals (box/stage-api.ts). */
+const stageApi = new StageApi({ dataDir: DATA_DIR, stemsDir: STEMS_DIR, processor: PROCESSOR_BIN });
+
+/** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
+const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
+/**
+ * Problems the room has now, newest first, in the shared model (src/lib/core/problems.ts).
+ * Kept in memory for diagnostics; screens get them once the admin Problems panel is built.
+ */
+let problems: Problem[] = [];
+function report(code: ProblemCode, area: string, extra: Partial<Problem> = {}): Problem {
+	const problem: Problem = { id: crypto.randomUUID(), code, at: Date.now(), ...extra };
+	problems = addProblem(problems, problem);
+	log.problem(problem, area);
+	return problem;
+}
+
+const roomFile = new RoomFile(DATA_DIR);
+/** One room per server. It survives a restart or a crash: it is saved after every change. */
 let room: RoomState = loadRoom();
 /**
  * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
@@ -81,6 +118,29 @@ const catalog: CatalogProvider = (() => {
 const facts = new FactStore(join(DATA_DIR, 'songs'));
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
+/**
+ * Gets tonight's songs ready: find the recording, download, separate stems, melody, lyrics
+ * (box/prep.ts). The song on stage waits, held, until its stems exist.
+ */
+let prepSettings: PrepSettings = loadPrepSettings();
+const prep = createPrep({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	settings: () => prepSettings,
+	downloadUrl: (path) => {
+		const file = basename(path);
+		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;
+	},
+	videoMode: () => room.display.video,
+	onChange: (songs) => {
+		publish({ type: 'prep', songs });
+		followPrep();
+	},
+	onPlayable: (songId, seconds) => {
+		const next = withRecordingLength(room, songId, seconds);
+		if (next !== room) setRoom(next);
+	}
+});
 /** Scoring during the song on stage (src/lib/core/live-score.ts). */
 const scoring = new LiveScoring();
 /** Melodies already read, by song id (null: the song has none yet). */
@@ -98,7 +158,7 @@ function melodyFor(song: Song): Promise<Melody | null> {
 			if (dir) {
 				const file = Bun.file(join(dir, 'melody.json'));
 				if (await file.exists()) return parseMelody(await file.json());
-				if (PROCESSOR_BIN) return new ProcessorMelody(PROCESSOR_BIN).melodyFor(dir);
+				if (PROCESSOR_BIN && prepSettings.melody) return new ProcessorMelody(PROCESSOR_BIN).melodyFor(dir);
 			}
 			if (/^demo-\d+$/.test(song.id)) return demoMelody(song.id, song.duration);
 			return null;
@@ -116,27 +176,46 @@ function melodyFor(song: Song): Promise<Melody | null> {
 /** Points live scoring at the song now on stage, once its melody is read. */
 async function followSong() {
 	const entry = room.nowPlaying;
-	if (!entry) return scoring.setSong(null, null);
+	// With the tune finder off (Admin, Pitch and scoring) no melody is read or made.
+	if (!entry || !room.scoring.tune) return scoring.setSong(null, null);
 	if (scoring.entryId === entry.id) return;
 	const melody = await melodyFor(entry.song);
 	if (room.nowPlaying?.id === entry.id) scoring.setSong(entry.id, melody);
 }
 
+/** The saved room, or the copy from before the last save, or a fresh room (src/lib/core/recovery.ts). */
 function loadRoom(): RoomState {
-	if (existsSync(ROOM_FILE)) {
-		try {
-			const saved = JSON.parse(readFileSync(ROOM_FILE, 'utf8'));
-			if (saved && isRoomCode(saved.code)) return upgradeRoom(saved);
-		} catch {
-			// A damaged file starts a fresh room.
-		}
+	const loaded = roomFile.load((text) => {
+		const saved = JSON.parse(text);
+		return saved && isRoomCode(saved.code) ? upgradeRoom(saved) : null;
+	});
+	if (loaded.damaged) report('room-reset', 'room', { detail: `The room file could not be read; loaded: ${loaded.from}.` });
+	if (!loaded.state) return upgradeRoom({ code: newRoomCode() });
+	if (!loaded.uncleanExit) return loaded.state;
+	// The desktop app counts its restarts of this server (src-tauri/src/lib.rs).
+	const restartedByApp = Number(process.env.SONGBIRD_RESTARTS ?? 0) > 0;
+	report(restartedByApp ? 'server-restarted' : 'room-restored', 'room', {
+		detail: `The last run did not stop cleanly; loaded: ${loaded.from}.`
+	});
+	return resumeAfterCrash(loaded.state, Date.now());
+}
+
+/** Which processing steps run (Trevor, 2026-12-03: every audio step can be switched off). */
+function loadPrepSettings(): PrepSettings {
+	try {
+		return { ...DEFAULT_PREP_SETTINGS, ...parsePrepSettings(JSON.parse(readFileSync(PREP_SETTINGS_FILE, 'utf8'))) };
+	} catch {
+		return { ...DEFAULT_PREP_SETTINGS };
 	}
-	return upgradeRoom({ code: newRoomCode() });
 }
 
 function saveRoom() {
-	mkdirSync(DATA_DIR, { recursive: true });
-	writeFileSync(ROOM_FILE, JSON.stringify(room));
+	try {
+		roomFile.save(room);
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'room', { detail: `Saving the room failed: ${detail}` });
+	}
 }
 
 async function serveFile(pathname: string): Promise<Response> {
@@ -173,8 +252,9 @@ function serve(port: number) {
 				const query = (url.searchParams.get('q') ?? '').slice(0, 100);
 				try {
 					return Response.json({ songs: await catalog.search(query) });
-				} catch {
-					return Response.json({ songs: [], error: 'Song search is not available right now.' }, { status: 502 });
+				} catch (error) {
+					report('search-down', 'search', { detail: error instanceof Error ? error.message : String(error) });
+					return Response.json({ songs: [], error: 'Song search is not available right now.', code: 'search-down' }, { status: 502 });
 				}
 			}
 			if (url.pathname.startsWith('/api/facts')) return handleFacts(request, url, room, facts, isHost(request));
@@ -187,17 +267,52 @@ function serve(port: number) {
 					if (on) await remote.open(`http://localhost:${server.port}`);
 					else await remote.close();
 				} catch (error) {
-					return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+					const detail = error instanceof Error ? error.message : String(error);
+					const code = classifyToolFailure('cloudflared', 1, detail);
+					report(code, 'tunnel', { detail });
+					return Response.json({ error: detail, code }, { status: 502 });
 				}
 				updateJoin();
 				return Response.json({ remote: remote.current() });
+			}
+			if (url.pathname === '/api/prep/retry' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const { songId } = (await request.json().catch(() => ({}))) as { songId?: unknown };
+				if (typeof songId !== 'string' || !prep.retry(songId)) return new Response('Nothing to retry', { status: 409 });
+				return Response.json({ ok: true });
+			}
+			if (url.pathname === '/api/prep/settings') {
+				if (request.method === 'GET') return Response.json(prepSettings);
+				if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const change = parsePrepSettings(await request.json().catch(() => null));
+				if (!change) return new Response('Bad settings', { status: 400 });
+				prepSettings = { ...prepSettings, ...change };
+				mkdirSync(DATA_DIR, { recursive: true });
+				writeFileSync(PREP_SETTINGS_FILE, JSON.stringify(prepSettings));
+				return Response.json(prepSettings);
+			}
+			const download = DOWNLOAD_PATH.exec(url.pathname);
+			if (download) {
+				const file = Bun.file(join(DOWNLOADS_DIR, download[1]));
+				return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
 			}
 			const melodyPath = SONG_MELODY.exec(url.pathname);
 			if (melodyPath) {
 				const id = decodeURIComponent(melodyPath[1]);
 				const song = [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
+				if (!room.scoring.tune) return new Response('Finding the tune is turned off', { status: 404 });
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
+			}
+			const stageFile = await stageApi.handle(url, room);
+			if (stageFile) return stageFile;
+			if (url.pathname === '/api/diagnostics') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+				return Response.json(diagnostics(url.searchParams.get('names') === '1'), {
+					headers: { 'content-disposition': `attachment; filename="songbird-diagnostics-${stamp}.json"` }
+				});
 			}
 			const stem = STEM_PATH.exec(url.pathname);
 			if (stem) {
@@ -225,6 +340,7 @@ function serve(port: number) {
 				ws.subscribe('room');
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
+				ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
@@ -241,9 +357,13 @@ function serve(port: number) {
 					saveRoom();
 					void followSong();
 					prefetchFacts(room, facts);
+					followPrep();
 				}
 				if (result.reply) ws.send(JSON.stringify(result.reply));
-				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
+				// followPrep may have changed the room again (holding a song that is not ready), so
+				// screens get the room as it is now.
+				for (const message of result.broadcast)
+					server.publish('room', JSON.stringify(message.type === 'state' ? { ...message, state: room } : message));
 			},
 			close(ws) {
 				const { admission } = ws.data;
@@ -265,8 +385,29 @@ try {
 
 /** Sends the room to every screen, so counts and addresses stay right. */
 function announce() {
-	const message: ServerMessage = { type: 'state', state: room, listeners, serverTime: Date.now() };
-	server.publish('room', JSON.stringify(message));
+	publish({ type: 'state', state: room, listeners, serverTime: Date.now() });
+}
+
+function publish(message: ServerMessage) {
+	// Prep can report before the server is listening (songs already prepared on disk).
+	if (typeof server !== 'undefined') server.publish('room', JSON.stringify(message));
+}
+
+/** Changes the room from the server's side (not from a message), saves it and tells everyone. */
+function setRoom(next: RoomState) {
+	room = next;
+	saveRoom();
+	announce();
+}
+
+/**
+ * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
+ * until its stems exist (src/lib/core/prep.ts).
+ */
+function followPrep() {
+	prep.want(songsToPrepare(room));
+	const next = applyPrepToPlayback(room, (songId) => prep.isPlayable(songId), Date.now());
+	if (next !== room) setRoom(next);
 }
 
 function lanAddresses(): string[] {
@@ -283,6 +424,12 @@ function updateJoin() {
 }
 
 updateJoin();
+followPrep();
+// A song whose countdown runs out before its stems are ready is held at that moment.
+setInterval(() => {
+	const next = applyPrepToPlayback(room, (songId) => prep.isPlayable(songId), Date.now());
+	if (next !== room) setRoom(next);
+}, 1000);
 void followSong();
 // Live scores go out four times a second while someone sings.
 setInterval(() => {
@@ -290,22 +437,80 @@ setInterval(() => {
 	if (update) server.publish('room', JSON.stringify(update));
 }, 250);
 const local = `http://localhost:${server.port}`;
-console.log(`Songbird room ${room.code} is running (${MODE}).`);
+log.info('room', `Songbird room ${room.code} is running (${MODE}, app ${APP_VERSION}).`);
 console.log(`  Stage: ${local}/stage#key=${HOST_KEY}`);
 console.log(`  Admin: ${local}/admin#key=${HOST_KEY}`);
 console.log(`  Phones join at: ${room.join.local ?? local}`);
 // The desktop app reads this line to open its windows.
 console.log(`SONGBIRD_READY ${JSON.stringify({ port: server.port, key: HOST_KEY, code: room.code })}`);
 
-async function shutDown() {
+/**
+ * The bundle the host can export from Help: versions, system, the room without names (unless
+ * asked), current problems and the redacted log. It is only made when the host asks, and it
+ * stays on this computer until they choose to share it.
+ */
+function diagnostics(includeNames: boolean): DiagnosticsBundle {
+	let freeDiskGb: number | null = null;
+	try {
+		const disk = statfsSync(DATA_DIR);
+		freeDiskGb = Math.round(((disk.bavail * disk.bsize) / 1e9) * 10) / 10;
+	} catch {
+		// Not every system reports it.
+	}
+	return {
+		createdAt: new Date().toISOString(),
+		app: { version: APP_VERSION, protocol: PROTOCOL_VERSION, mode: MODE },
+		system: { os: `${platform()} ${release()}`, arch: arch(), cpus: cpus().length, memoryGb: Math.round(totalmem() / 1e9), freeDiskGb },
+		tools: {
+			'yt-dlp': toolVersion(process.env.SONGBIRD_YTDLP ?? 'yt-dlp', ['--version']),
+			cloudflared: toolVersion(process.env.CLOUDFLARED ?? 'cloudflared', ['--version']),
+			processor: toolVersion(process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor', ['--version'])
+		},
+		room: summarizeRoom(room, includeNames),
+		problems,
+		log: log.tail(500)
+	};
+}
+
+function toolVersion(bin: string, args: string[]): string {
+	try {
+		const result = Bun.spawnSync([bin, ...args], { stdout: 'pipe', stderr: 'pipe', timeout: 3000 });
+		const text = (result.stdout.toString() || result.stderr.toString()).trim().split('\n')[0] ?? '';
+		return result.success ? text : `not working (exit ${result.exitCode})`;
+	} catch {
+		return 'not found';
+	}
+}
+
+process.on('uncaughtException', (error) => {
+	log.error('room', 'The room server hit an unexpected error and will restart.', { detail: error.stack ?? String(error) });
+	// Exit without the clean-exit mark: the desktop app restarts the server and the room resumes.
+	process.exit(1);
+});
+process.on('unhandledRejection', (reason) => {
+	log.error('room', 'An unexpected error was ignored.', {
+		detail: reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)
+	});
+});
+
+/**
+ * `clean` is false when the desktop app vanished without saying goodbye (it crashed or was
+ * killed): the room is still saved, and the next start resumes it with the song paused.
+ */
+async function shutDown(clean = true) {
 	await remote.close();
+	if (clean) roomFile.markCleanExit();
+	log.info('room', clean ? 'Stopped cleanly.' : 'The desktop app went away; stopping.');
 	process.exit(0);
 }
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, shutDown);
-// In the desktop app, stop when the app goes away, even if it was killed and could not say so:
-// its end of our input pipe closes.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => shutDown(true));
+// In the desktop app: it writes "quit" when the host closes it. If its end of our input pipe
+// closes without that, the app was killed or crashed, so stop without the clean-exit mark.
 if (MODE === 'desktop') {
-	process.stdin.on('end', shutDown);
-	process.stdin.on('close', shutDown);
+	process.stdin.on('data', (chunk) => {
+		if (String(chunk).includes('quit')) shutDown(true);
+	});
+	process.stdin.on('end', () => shutDown(false));
+	process.stdin.on('close', () => shutDown(false));
 	process.stdin.resume();
 }

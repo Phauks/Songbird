@@ -3,6 +3,7 @@ import { emptyRoom, upgradeRoom, type RoomState } from './queue.ts';
 import { newRoomCode, isRoomCode, parseClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
 import { songSecondsAt } from './key-tempo.ts';
+import { DEFAULT_SCORING_SETTINGS } from './live-score.ts';
 import { DEMO_SONGS } from './songs.ts';
 
 const song = DEMO_SONGS[0];
@@ -183,15 +184,34 @@ describe('choosing who sings', () => {
 describe('scoring and phone mics', () => {
 	it('lets the host change scoring settings, and checks them', () => {
 		const room = emptyRoom('ABCD');
-		expect(room.scoring).toEqual({ enabled: true, strictness: 'normal', octaveFree: true });
+		expect(room.scoring).toEqual(DEFAULT_SCORING_SETTINGS);
 		expect(applyMessage(room, { type: 'scoring', scoring: { strictness: 'strict' } }, 'guest', context()).kind).toBe('error');
 		const set = applyMessage(room, { type: 'scoring', scoring: { strictness: 'strict', enabled: false } }, 'admin', context());
-		expect(set.kind === 'state' && set.state.scoring).toEqual({ enabled: false, strictness: 'strict', octaveFree: true });
+		expect(set.kind === 'state' && set.state.scoring).toEqual({ ...DEFAULT_SCORING_SETTINGS, enabled: false, strictness: 'strict' });
 		expect(parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { strictness: 'harsh' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { octaveFree: false } }))).toEqual({
 			type: 'scoring',
 			scoring: { octaveFree: false }
 		});
+		// Every step can be switched off (Trevor, 2026-12-03).
+		expect(
+			parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { tune: false, phoneMics: false, timing: false, steadiness: false, bonus: false } }))
+		).toEqual({ type: 'scoring', scoring: { tune: false, phoneMics: false, timing: false, steadiness: false, bonus: false } });
+		expect(parseClientMessage(JSON.stringify({ type: 'scoring', scoring: { tune: 'no' } }))).toBeNull();
+	});
+
+	it('takes phones out and refuses new ones while phone mics are off', () => {
+		const on = applyMessage(emptyRoom('ABCD'), { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'));
+		if (on.kind !== 'state') throw new Error('expected state');
+		const off = applyMessage(on.state, { type: 'scoring', scoring: { phoneMics: false } }, 'admin', context());
+		if (off.kind !== 'state') throw new Error('expected state');
+		expect(off.state.mics.map((m) => m.kind)).toEqual(['wired', 'wired']);
+		expect(applyMessage(off.state, { type: 'micOn' }, 'guest', context('Maya', 'abcdef123456'))).toMatchObject({ kind: 'error' });
+	});
+
+	it('fills new scoring settings into a room saved before they existed', () => {
+		const saved = { ...emptyRoom('ABCD'), scoring: { enabled: false, strictness: 'strict', octaveFree: true } };
+		expect(upgradeRoom(saved as unknown as Parameters<typeof upgradeRoom>[0]).scoring).toEqual({ ...DEFAULT_SCORING_SETTINGS, enabled: false, strictness: 'strict' });
 	});
 
 	it('turns a guest phone into their mic and back, keeping its delay', () => {

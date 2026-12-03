@@ -154,7 +154,7 @@ export function holdForPrep(state: RoomState, playable: boolean, now: number): R
 	const playback = state.playback;
 	if (!state.nowPlaying || !playback || playable || playback.held) return state;
 	if (playback.pausedAt === null && playback.startedAt > now) return state;
-	return { ...state, playback: { startedAt: now, pausedAt: now, held: true } };
+	return { ...state, playback: { ...playback, startedAt: now, pausedAt: now, held: true } };
 }
 
 /** Seconds of "get ready" countdown after a held song becomes playable. */
@@ -168,10 +168,9 @@ export const RELEASE_LEAD_SECONDS = 8;
 export function releaseHold(state: RoomState, playable: boolean, now: number, leadSeconds = RELEASE_LEAD_SECONDS): RoomState {
 	const playback = state.playback;
 	if (!state.nowPlaying || !playback?.held || !playable) return state;
-	return {
-		...state,
-		playback: { startedAt: Math.max(playback.startedAt, now + leadSeconds * 1000), pausedAt: null }
-	};
+	// Keeps the rest of playback (a tempo change's rate, for one) and drops only the hold.
+	const { held: _held, ...rest } = playback;
+	return { ...state, playback: { ...rest, startedAt: Math.max(playback.startedAt, now + leadSeconds * 1000), pausedAt: null } };
 }
 
 /** Applies the hold rules for the song on stage, given what is playable. */

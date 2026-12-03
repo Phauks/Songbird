@@ -12,6 +12,8 @@ export interface Song {
 	/** International Standard Recording Code, when the catalogue gives one (Spotify does). */
 	isrc?: string;
 	album?: string;
+	/** Album art address (https), from the catalogue when it has one. */
+	art?: string;
 	/** Two colours for the placeholder art gradient until real album art is loaded. */
 	colors: readonly [string, string];
 }

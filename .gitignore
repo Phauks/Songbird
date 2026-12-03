@@ -1,8 +1,9 @@
 node_modules
 .svelte-kit
 build
-.wrangler
-.dev.vars
-worker/worker-configuration.d.ts
 .box-data
+/target
 processor/target
+src-tauri/target
+src-tauri/binaries/
+src-tauri/gen/

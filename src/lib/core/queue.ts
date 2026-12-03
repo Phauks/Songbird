@@ -11,22 +11,124 @@ export interface QueueEntry {
 	 */
 	round: number;
 	addedAt: number;
+	/** The phone that queued it, so only that phone (or the host) can remove it. */
+	deviceId?: string;
+	/** Others singing with the main singer, for duets and groups. Rotation counts only `singer`. */
+	partners?: string[];
+}
+
+export const MAX_PARTNERS = 3;
+
+/** A microphone and who is singing on it, so scoring knows whose voice it hears. */
+export interface Mic {
+	id: string;
+	label: string;
+	/** A wired or wireless mic on the host computer, or a guest's phone. */
+	kind: 'wired' | 'phone';
+	singer: string | null;
+	/** The audio input it comes from; for a phone mic, the phone's device id in the room. */
+	deviceId?: string;
+	/** The input channel on that device, so one two-input interface can be mic 1 and mic 2. */
+	channel?: number;
+	/** Measured delay from the stage's sound to this mic, in seconds; null until checked. */
+	delay: number | null;
+}
+
+export const DEFAULT_MICS: readonly Mic[] = [
+	{ id: 'mic1', label: 'Mic 1', kind: 'wired', singer: null, channel: 0, delay: null },
+	{ id: 'mic2', label: 'Mic 2', kind: 'wired', singer: null, channel: 1, delay: null }
+];
+
+/** Where the current song is: started at a time, possibly paused. Times are milliseconds. */
+export interface Playback {
+	startedAt: number;
+	pausedAt: number | null;
+}
+
+/** How the TV shows lyrics (Admin, "TV display"). */
+export interface DisplaySettings {
+	font: 'Space Grotesk' | 'Atkinson Hyperlegible' | 'Lexend';
+	size: 'medium' | 'large' | 'huge';
+	highlight: 'wipe' | 'word' | 'ball';
+	notesLane: boolean;
+	/** How the notes lane draws pitch; every style stays available (Trevor, 2026-12-03). */
+	laneStyle: LaneStyle;
+	video: boolean;
+}
+
+export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
+export type LaneStyle = (typeof LANE_STYLES)[number];
+
+/** Mixer levels from 0 to 100, and the key change in semitones. */
+export interface MixSettings {
+	music: number;
+	guide: number;
+	mic1: number;
+	mic2: number;
+	key: number;
 }
 
 export interface RoomState {
 	code: string;
 	nowPlaying: QueueEntry | null;
+	playback: Playback | null;
 	queue: QueueEntry[];
 	/** Songs already sung tonight, newest first. */
 	history: QueueEntry[];
+	display: DisplaySettings;
+	mix: MixSettings;
+	/** Addresses phones can open to join, set by the room server, not by messages. */
+	join: JoinAddresses;
+	mics: Mic[];
 }
+
+export interface JoinAddresses {
+	/** On the home Wi-Fi, for example http://192.168.1.20:8080. */
+	local: string | null;
+	/** From anywhere, while "Let guests join from anywhere" is on (RemoteAccess port). */
+	remote: string | null;
+}
+
+export const DEFAULT_DISPLAY: DisplaySettings = {
+	font: 'Space Grotesk',
+	size: 'large',
+	highlight: 'wipe',
+	notesLane: true,
+	laneStyle: 'bars',
+	video: false
+};
+
+export const DEFAULT_MIX: MixSettings = { music: 85, guide: 15, mic1: 70, mic2: 0, key: 0 };
 
 export const MAX_QUEUE = 100;
 export const MAX_HISTORY = 50;
 export const MAX_NAME_LENGTH = 24;
 
 export function emptyRoom(code: string): RoomState {
-	return { code, nowPlaying: null, queue: [], history: [] };
+	return {
+		code,
+		nowPlaying: null,
+		playback: null,
+		queue: [],
+		history: [],
+		display: { ...DEFAULT_DISPLAY },
+		mix: { ...DEFAULT_MIX },
+		join: { local: null, remote: null },
+		mics: DEFAULT_MICS.map((mic) => ({ ...mic }))
+	};
+}
+
+/** Fills in fields a room saved by an older version lacks. */
+export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomState {
+	const fresh = emptyRoom(saved.code);
+	return {
+		...fresh,
+		...saved,
+		display: { ...fresh.display, ...saved.display },
+		mix: { ...fresh.mix, ...saved.mix },
+		join: { ...fresh.join, ...saved.join },
+		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics
+	};
 }
 
 /** Singer names compare without case or extra spaces, so "Ana" and " ana " are one singer. */
@@ -39,12 +141,18 @@ export function normalizeName(name: string): string {
 }
 
 /**
- * Fair rotation: a singer's second song waits until everyone queued so far has had a first
- * song, their third until everyone has had a second, and so on. A new entry goes after the last
- * entry whose round is the same or lower, so earlier requests in a round keep their place.
+ * Fair rotation: a singer's round is how many songs they have sung tonight or have waiting.
+ * Someone who has not sung yet goes ahead of someone on their second song, and so on. A new
+ * entry goes after the last entry whose round is the same or lower, so earlier requests in a
+ * round keep their place. `sung` is everything already sung or singing now.
  */
-export function fairInsert(queue: readonly QueueEntry[], entry: Omit<QueueEntry, 'round'>): QueueEntry[] {
-	const round = queue.filter((other) => sameSinger(other.singer, entry.singer)).length;
+export function fairInsert(
+	queue: readonly QueueEntry[],
+	entry: Omit<QueueEntry, 'round'>,
+	sung: readonly QueueEntry[] = []
+): QueueEntry[] {
+	const mine = (other: QueueEntry) => sameSinger(other.singer, entry.singer);
+	const round = queue.filter(mine).length + sung.filter(mine).length;
 	const placed: QueueEntry = { ...entry, round };
 	let index = queue.length;
 	while (index > 0 && queue[index - 1].round > round) index--;
@@ -75,23 +183,66 @@ export function removeEntry(queue: readonly QueueEntry[], id: string): QueueEntr
 		);
 }
 
-/** Starts the next song: the current one goes to history and every waiting round drops by one for its singer. */
-export function advance(state: RoomState): RoomState {
-	const history = state.nowPlaying
-		? [state.nowPlaying, ...state.history].slice(0, MAX_HISTORY)
-		: state.history;
-	const [next, ...rest] = state.queue;
-	if (!next) return { ...state, nowPlaying: null, history };
-	const queue = rest.map((entry) =>
-		sameSinger(entry.singer, next.singer) ? { ...entry, round: Math.max(0, entry.round - 1) } : entry
-	);
-	return { ...state, nowPlaying: next, queue, history };
+/** Everything sung tonight, including the song on stage now. */
+export function sungTonight(state: RoomState): QueueEntry[] {
+	return state.nowPlaying ? [state.nowPlaying, ...state.history] : state.history;
 }
 
-/** Seconds until an entry starts, counting the rest of the current song as half its length. */
-export function secondsUntil(state: RoomState, id: string): number | null {
+/**
+ * Starts the next song at `now`: the current one goes to history. Rounds stay as they are,
+ * because a song that was sung still counts towards its singer's turns tonight.
+ */
+export function advance(state: RoomState, now = 0): RoomState {
+	const history = sungTonight(state).slice(0, MAX_HISTORY);
+	const [next, ...queue] = state.queue;
+	if (!next) return { ...state, nowPlaying: null, playback: null, history };
+	return {
+		...state,
+		nowPlaying: next,
+		playback: { startedAt: now, pausedAt: null },
+		queue,
+		history,
+		mics: micsFor(state.mics, next)
+	};
+}
+
+/** Everyone singing an entry: the main singer first, then partners. */
+export function singersOf(entry: QueueEntry): string[] {
+	return [entry.singer, ...(entry.partners ?? [])];
+}
+
+/** "Maya", "Priya and Sam", "Ana, Ben and Cy". */
+export function singerNames(entry: QueueEntry): string {
+	const names = singersOf(entry);
+	return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * When a song starts, the wired mics go to its singers in order (mic 1 to the main singer,
+ * mic 2 to the first partner); a wired mic with no singer left is cleared. Phone mics stay
+ * with whoever owns them. The host can change any of this afterwards.
+ */
+export function micsFor(mics: readonly Mic[], entry: QueueEntry): Mic[] {
+	const names = singersOf(entry);
+	let next = 0;
+	return mics.map((mic) => (mic.kind === 'wired' ? { ...mic, singer: names[next++] ?? null } : mic));
+}
+
+/** Seconds into the current song at `now`, or 0 when nothing is playing. */
+export function elapsedSeconds(state: RoomState, now: number): number {
+	if (!state.nowPlaying || !state.playback) return 0;
+	const until = state.playback.pausedAt ?? now;
+	return Math.max(0, Math.min(state.nowPlaying.song.duration, (until - state.playback.startedAt) / 1000));
+}
+
+/**
+ * Seconds until an entry starts: what is left of the current song (half of it when `now` is
+ * not given) plus every song ahead of it.
+ */
+export function secondsUntil(state: RoomState, id: string, now?: number): number | null {
 	const index = state.queue.findIndex((entry) => entry.id === id);
 	if (index === -1) return null;
-	const current = state.nowPlaying ? state.nowPlaying.song.duration / 2 : 0;
+	const playing = state.nowPlaying?.song.duration ?? 0;
+	const current = now === undefined ? playing / 2 : playing - elapsedSeconds(state, now);
 	return state.queue.slice(0, index).reduce((total, entry) => total + entry.song.duration, current);
 }

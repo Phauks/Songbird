@@ -9,13 +9,13 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// A single-page app served as Workers static assets; unknown paths fall back to it.
+			// A single-page app served by the room server (box/server.ts); unknown paths fall back to it.
 			adapter: adapter({ fallback: 'index.html' })
 		})
 	],
 	server: {
-		// `bun run dev:worker` runs the Worker (rooms) on 8787; the dev server forwards to it.
-		proxy: { '/api': { target: 'http://localhost:8787', ws: true } }
+		// `bun run dev:box` runs the room server on 8080; the dev server forwards to it.
+		proxy: { '/api': { target: 'http://localhost:8080', ws: true } }
 	},
 	test: { include: ['src/**/*.test.ts'] }
 });

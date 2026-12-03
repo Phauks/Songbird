@@ -7,7 +7,7 @@ import { DEMO_SONGS } from './songs.ts';
 const song = DEMO_SONGS[0];
 
 let n = 0;
-const context = (sender?: string) => ({ now: 0, newId: () => `id${++n}`, sender });
+const context = (sender?: string, deviceId?: string, now = 0) => ({ now, newId: () => `id${++n}`, sender, deviceId });
 
 describe('room messages', () => {
 	it('lets a guest queue a song and only remove their own', () => {
@@ -16,6 +16,41 @@ describe('room messages', () => {
 		const id = queued.state.queue[0].id;
 		expect(applyMessage(queued.state, { type: 'remove', entryId: id }, 'guest', context('Ben')).kind).toBe('error');
 		expect(applyMessage(queued.state, { type: 'remove', entryId: id }, 'guest', context('ana')).kind).toBe('state');
+	});
+
+	it('ties a song to the phone that queued it, not just the name', () => {
+		const queued = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana' }, 'guest', context('Ana', 'phone-ana-1'));
+		if (queued.kind !== 'state') throw new Error('expected state');
+		const id = queued.state.queue[0].id;
+		expect(applyMessage(queued.state, { type: 'remove', entryId: id }, 'guest', context('Ana', 'phone-other')).kind).toBe('error');
+		expect(applyMessage(queued.state, { type: 'remove', entryId: id }, 'guest', context('Ana', 'phone-ana-1')).kind).toBe('state');
+		expect(applyMessage(queued.state, { type: 'remove', entryId: id }, 'admin', context()).kind).toBe('state');
+	});
+
+	it('pauses, resumes and restarts the song', () => {
+		const queued = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana' }, 'admin', context());
+		if (queued.kind !== 'state') throw new Error('expected state');
+		const started = applyMessage(queued.state, { type: 'next' }, 'admin', context(undefined, undefined, 1_000));
+		if (started.kind !== 'state') throw new Error('expected state');
+		const paused = applyMessage(started.state, { type: 'pause' }, 'admin', context(undefined, undefined, 5_000));
+		if (paused.kind !== 'state') throw new Error('expected state');
+		expect(paused.state.playback).toEqual({ startedAt: 1_000, pausedAt: 5_000 });
+		const resumed = applyMessage(paused.state, { type: 'resume' }, 'admin', context(undefined, undefined, 9_000));
+		if (resumed.kind !== 'state') throw new Error('expected state');
+		expect(resumed.state.playback).toEqual({ startedAt: 5_000, pausedAt: null });
+		const restarted = applyMessage(resumed.state, { type: 'restart' }, 'admin', context(undefined, undefined, 20_000));
+		if (restarted.kind !== 'state') throw new Error('expected state');
+		expect(restarted.state.playback).toEqual({ startedAt: 20_000, pausedAt: null });
+		expect(applyMessage(resumed.state, { type: 'resume' }, 'admin', context()).kind).toBe('error');
+	});
+
+	it('lets only the host change the mix and the TV display', () => {
+		const room = emptyRoom('ABCD');
+		expect(applyMessage(room, { type: 'mix', mix: { guide: 0 } }, 'guest', context()).kind).toBe('error');
+		const mixed = applyMessage(room, { type: 'mix', mix: { guide: 0 } }, 'admin', context());
+		expect(mixed.kind === 'state' && mixed.state.mix).toEqual({ ...room.mix, guide: 0 });
+		const shown = applyMessage(room, { type: 'display', display: { video: true } }, 'admin', context());
+		expect(shown.kind === 'state' && shown.state.display.video).toBe(true);
 	});
 
 	it('refuses host actions from guests', () => {
@@ -32,12 +67,80 @@ describe('protocol', () => {
 	it('drops malformed messages', () => {
 		expect(parseClientMessage('not json')).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'move', entryId: 'x', toIndex: 1.5 }))).toBeNull();
-		expect(parseClientMessage(JSON.stringify({ type: 'react', reaction: '💩', from: 'A' }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'react', reaction: 'boo', from: 'A' }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'react', reaction: 'fire', from: 'A' }))).not.toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { music: 101 } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { key: -2 } }))).toEqual({ type: 'mix', mix: { key: -2 } });
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { size: 'tiny' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'ribbon' } }))).toEqual({
+			type: 'display',
+			display: { laneStyle: 'ribbon' }
+		});
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'confetti' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
 	});
 
 	it('makes valid room codes', () => {
 		for (let i = 0; i < 50; i++) expect(isRoomCode(newRoomCode())).toBe(true);
 		expect(isRoomCode('ABCI')).toBe(false);
+	});
+});
+
+describe('choosing who sings', () => {
+	const start = () => {
+		let room = emptyRoom('ABCD');
+		for (const singer of ['Maya', 'Jonah']) {
+			const result = applyMessage(room, { type: 'enqueue', song, singer }, 'admin', context());
+			if (result.kind !== 'state') throw new Error('expected state');
+			room = result.state;
+		}
+		return room;
+	};
+
+	it('lets the host change the singers of a queued song, keeping its place', () => {
+		const room = start();
+		const id = room.queue[1].id;
+		const result = applyMessage(room, { type: 'setSingers', entryId: id, singer: 'Priya', partners: ['Sam', 'priya', ''] }, 'admin', context());
+		if (result.kind !== 'state') throw new Error('expected state');
+		expect(result.state.queue[1]).toMatchObject({ id, singer: 'Priya', partners: ['Sam'] });
+		expect(applyMessage(room, { type: 'setSingers', entryId: id, singer: 'X', partners: [] }, 'guest', context()).kind).toBe('error');
+	});
+
+	it('gives the mics to the singers when a song starts', () => {
+		let room = start();
+		const set = applyMessage(room, { type: 'setSingers', entryId: room.queue[0].id, singer: 'Maya', partners: ['Sam'] }, 'admin', context());
+		if (set.kind !== 'state') throw new Error('expected state');
+		const started = applyMessage(set.state, { type: 'next' }, 'admin', context());
+		if (started.kind !== 'state') throw new Error('expected state');
+		expect(started.state.mics.map((mic) => mic.singer)).toEqual(['Maya', 'Sam']);
+		room = started.state;
+		const solo = applyMessage(room, { type: 'next' }, 'admin', context());
+		if (solo.kind !== 'state') throw new Error('expected state');
+		expect(solo.state.mics.map((mic) => mic.singer)).toEqual(['Jonah', null]);
+	});
+
+	it('lets the host move a mic to someone else, or to nobody', () => {
+		const room = emptyRoom('ABCD');
+		const given = applyMessage(room, { type: 'assignMic', micId: 'mic2', singer: 'Lee' }, 'admin', context());
+		expect(given.kind === 'state' && given.state.mics[1].singer).toBe('Lee');
+		const cleared = applyMessage(room, { type: 'assignMic', micId: 'mic2', singer: null }, 'admin', context());
+		expect(cleared.kind === 'state' && cleared.state.mics[1].singer).toBeNull();
+		expect(applyMessage(room, { type: 'assignMic', micId: 'mic9', singer: 'Lee' }, 'admin', context()).kind).toBe('error');
+	});
+
+	it('stores the measured mic delay from the beep check', () => {
+		const room = emptyRoom('ABCD');
+		const checked = applyMessage(room, { type: 'setMicDelay', micId: 'mic1', delay: 0.085 }, 'admin', context());
+		expect(checked.kind === 'state' && checked.state.mics[0].delay).toBe(0.085);
+		expect(parseClientMessage(JSON.stringify({ type: 'setMicDelay', micId: 'mic1', delay: 5 }))).toBeNull();
+	});
+
+	it('changes the mics when the host changes who sings the current song', () => {
+		const room = start();
+		const started = applyMessage(room, { type: 'next' }, 'admin', context());
+		if (started.kind !== 'state') throw new Error('expected state');
+		const id = started.state.nowPlaying!.id;
+		const changed = applyMessage(started.state, { type: 'setSingers', entryId: id, singer: 'Lee', partners: ['Maya'] }, 'admin', context());
+		expect(changed.kind === 'state' && changed.state.mics.map((mic) => mic.singer)).toEqual(['Lee', 'Maya']);
 	});
 });

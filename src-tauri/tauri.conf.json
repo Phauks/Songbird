@@ -1,0 +1,22 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "Songbird",
+	"version": "0.0.1",
+	"identifier": "app.songbird.desktop",
+	"build": {
+		"beforeBuildCommand": "bun run build && bun run box:compile",
+		"beforeDevCommand": "bun run build && bun run box:compile",
+		"frontendDist": "../build"
+	},
+	"app": {
+		"windows": [],
+		"security": { "csp": null }
+	},
+	"bundle": {
+		"active": true,
+		"targets": "all",
+		"externalBin": ["binaries/songbird-room"],
+		"resources": { "../build/": "web/" },
+		"icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+	}
+}

@@ -41,6 +41,16 @@ export interface SungEntry {
 	/** Who put it in the queue, when known. */
 	addedBy?: string;
 	at: number;
+	/** Cheers guests sent during the song. */
+	cheers?: number;
+	/** The score, when scoring was on. */
+	score?: number;
+}
+
+/** What else the room server knows about a song when it leaves the stage. */
+export interface SungExtras {
+	cheers?: number;
+	score?: number;
 }
 
 /** One evening of singing. A new night starts after NIGHT_GAP_MS with nothing sung. */
@@ -156,9 +166,11 @@ export function removeFavorite(library: Library, key: string): Library {
 }
 
 /** Records one song that was sung, in tonight's night or a new one. */
-export function recordSung(library: Library, entry: QueueEntry, now: number): Library {
+export function recordSung(library: Library, entry: QueueEntry, now: number, extras: SungExtras = {}): Library {
 	const sung: SungEntry = { key: songKey(entry.song), singers: singersOf(entry), at: now };
 	if (entry.addedBy) sung.addedBy = entry.addedBy;
+	if (extras.cheers) sung.cheers = extras.cheers;
+	if (typeof extras.score === 'number') sung.score = extras.score;
 	const [latest, ...older] = library.nights;
 	const nights =
 		latest && now - latest.lastAt < NIGHT_GAP_MS
@@ -182,9 +194,15 @@ export function songsThatLeftStage(before: RoomState, after: RoomState, now: num
 	});
 }
 
-/** Records every song that just left the stage. */
-export function recordChange(library: Library, before: RoomState, after: RoomState, now: number): Library {
-	return songsThatLeftStage(before, after, now).reduce((next, entry) => recordSung(next, entry, now), library);
+/** Records every song that just left the stage. `extrasFor` gives its cheers and score. */
+export function recordChange(
+	library: Library,
+	before: RoomState,
+	after: RoomState,
+	now: number,
+	extrasFor: (entry: QueueEntry) => SungExtras = () => ({})
+): Library {
+	return songsThatLeftStage(before, after, now).reduce((next, entry) => recordSung(next, entry, now, extrasFor(entry)), library);
 }
 
 /**
@@ -214,6 +232,8 @@ export interface SungView {
 	singers: string[];
 	addedBy?: string;
 	at: number;
+	cheers?: number;
+	score?: number;
 }
 
 export interface NightView {
@@ -247,6 +267,8 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 				if (!found) return [];
 				const view: SungView = { song: found, singers: entry.singers, at: entry.at };
 				if (entry.addedBy) view.addedBy = entry.addedBy;
+				if (entry.cheers) view.cheers = entry.cheers;
+				if (typeof entry.score === 'number') view.score = entry.score;
 				return [view];
 			})
 		})),
@@ -266,6 +288,63 @@ export function sungBefore(view: LibraryView, name?: string): { night: NightView
 			.filter((entry) => !name || entry.singers.some((singer) => sameSinger(singer, name)))
 			.map((entry) => ({ night, entry }))
 	);
+}
+
+// The end-of-night recap.
+
+export interface Recap {
+	nightId: string;
+	startedAt: number;
+	songs: number;
+	/** Everyone who sang, in the order they first sang. */
+	singers: string[];
+	cheers: number;
+	/** The highest score, only when scoring was on for at least one song. */
+	bestScore: { entry: SungView; score: number } | null;
+	/** The song with the most cheers, when anyone cheered. */
+	mostCheers: { entry: SungView; cheers: number } | null;
+	/** Who sang the most songs; ties go to whoever sang first. */
+	mostSongs: { singer: string; songs: number; duets: number } | null;
+	/** Oldest first, the order they were sung. */
+	sung: SungView[];
+}
+
+export function nightRecap(night: NightView): Recap {
+	const sung = [...night.sung].reverse();
+	const singers: string[] = [];
+	const counts = new Map<string, { singer: string; songs: number; duets: number }>();
+	let bestScore: Recap['bestScore'] = null;
+	let mostCheers: Recap['mostCheers'] = null;
+	let cheers = 0;
+	for (const entry of sung) {
+		cheers += entry.cheers ?? 0;
+		if (typeof entry.score === 'number' && (!bestScore || entry.score > bestScore.score)) bestScore = { entry, score: entry.score };
+		if (entry.cheers && (!mostCheers || entry.cheers > mostCheers.cheers)) mostCheers = { entry, cheers: entry.cheers };
+		for (const singer of entry.singers) {
+			const key = normalizeName(singer).toLowerCase();
+			if (!counts.has(key)) {
+				counts.set(key, { singer, songs: 0, duets: 0 });
+				singers.push(singer);
+			}
+			const count = counts.get(key)!;
+			count.songs++;
+			if (entry.singers.length > 1) count.duets++;
+		}
+	}
+	let mostSongs: Recap['mostSongs'] = null;
+	for (const count of counts.values()) if (!mostSongs || count.songs > mostSongs.songs) mostSongs = count;
+	return { nightId: night.id, startedAt: night.startedAt, songs: sung.length, singers, cheers, bestScore, mostCheers, mostSongs, sung };
+}
+
+/** One person's part of a recap: how many songs they sang, their cheers and their best song. */
+export function recapFor(recap: Recap, name: string): { songs: number; cheers: number; best: SungView | null } {
+	const mine = recap.sung.filter((entry) => entry.singers.some((singer) => sameSinger(singer, name)));
+	const best = mine.reduce<SungView | null>((top, entry) => {
+		if (!top) return entry;
+		if ((entry.score ?? -1) !== (top.score ?? -1)) return (entry.score ?? -1) > (top.score ?? -1) ? entry : top;
+		return (entry.cheers ?? 0) > (top.cheers ?? 0) ? entry : top;
+	}, null);
+	return { songs: mine.length, cheers: mine.reduce((total, entry) => total + (entry.cheers ?? 0), 0), best };
 }
 
 // Messages.

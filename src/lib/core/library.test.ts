@@ -6,6 +6,8 @@ import {
 	isFavorite,
 	libraryView,
 	MIN_SUNG_SECONDS,
+	nightRecap,
+	recapFor,
 	NIGHT_GAP_MS,
 	parseLibraryMessage,
 	recordChange,
@@ -129,6 +131,30 @@ describe('history', () => {
 		expect(songsThatLeftStage(second, third, MIN_SUNG_SECONDS * 1000 + 5_000)).toEqual([]);
 		const library = recordChange(emptyLibrary(), first, second, 40_000);
 		expect(library.nights[0].sung[0]).toMatchObject({ key: a.id, singers: ['Ana'], addedBy: 'Ana' });
+	});
+});
+
+describe('end-of-night recap', () => {
+	it('counts songs, singers and cheers and picks the awards', () => {
+		let library = recordSung(emptyLibrary(), entry(a, 'Jonah'), 1_000, { cheers: 10, score: 8_710 });
+		library = recordSung(library, entry(b, 'Maya'), 2_000, { cheers: 5, score: 9_420 });
+		library = recordSung(library, entry(c, 'Lee', { partners: ['Jonah', 'Sam'] }), 3_000, { cheers: 48 });
+		library = recordSung(library, entry(a, 'jonah', { id: 'again' }), 4_000);
+		const recap = nightRecap(libraryView(library).nights[0]);
+		expect(recap.songs).toBe(4);
+		expect(recap.singers).toEqual(['Jonah', 'Maya', 'Lee', 'Sam']);
+		expect(recap.cheers).toBe(63);
+		expect(recap.bestScore).toMatchObject({ score: 9_420, entry: { singers: ['Maya'] } });
+		expect(recap.mostCheers).toMatchObject({ cheers: 48, entry: { song: { id: c.id } } });
+		expect(recap.mostSongs).toEqual({ singer: 'Jonah', songs: 3, duets: 1 });
+		expect(recap.sung.map((sung) => sung.at)).toEqual([1_000, 2_000, 3_000, 4_000]);
+		expect(recapFor(recap, 'JONAH')).toMatchObject({ songs: 3, cheers: 58, best: { score: 8_710 } });
+	});
+
+	it('leaves out awards nobody earned', () => {
+		const recap = nightRecap(libraryView(recordSung(emptyLibrary(), entry(a, 'Ana'), 1)).nights[0]);
+		expect(recap.bestScore).toBeNull();
+		expect(recap.mostCheers).toBeNull();
 	});
 });
 

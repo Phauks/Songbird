@@ -64,6 +64,8 @@ let library: Library = await libraryStore.load();
  */
 const artCache = new Map<string, string | null>();
 let artLookups: Promise<void> = Promise.resolve();
+/** Cheers sent during each song on stage, by queue entry id, for history and the night's recap. */
+const cheersBySong = new Map<string, number>();
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 
@@ -254,10 +256,17 @@ function serve(port: number) {
 					listeners
 				});
 				if (result.state) {
-					changeLibrary(recordChange(library, room, result.state, now));
+					// TODO(scoring): add the song's final score from the pitch thread's ScoreSession.
+					changeLibrary(
+						recordChange(library, room, result.state, now, (entry) => ({ cheers: cheersBySong.get(entry.id) }))
+					);
+					for (const id of cheersBySong.keys()) if (id !== result.state.nowPlaying?.id) cheersBySong.delete(id);
 					room = result.state;
 					saveRoom();
 				}
+				const playing = room.nowPlaying;
+				if (playing && result.broadcast.some((message) => message.type === 'reaction'))
+					cheersBySong.set(playing.id, (cheersBySong.get(playing.id) ?? 0) + 1);
 				if (result.reply) ws.send(JSON.stringify(result.reply));
 				for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
 			},

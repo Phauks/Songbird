@@ -12,6 +12,9 @@
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
+	import { prepLine, songEndSeconds } from '#lib/core/prep.ts';
+	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
+	import Volume2 from '@lucide/svelte/icons/volume-2';
 
 	let room = $state<RoomConnection | null>(null);
 	let missingKey = $state(false);
@@ -31,8 +34,15 @@
 		}
 		room = new RoomConnection('stage', { hostKey: key });
 		room.connect();
+		const connection = room;
+		player = new StemPlayer(() => connection.serverNow());
+		soundBlocked = player.blocked;
+		player.context.onstatechange = () => (soundBlocked = player?.blocked ?? false);
 	});
-	onDestroy(() => room?.close());
+	onDestroy(() => {
+		room?.close();
+		player?.close();
+	});
 
 	const live = $derived(room?.state ?? null);
 	const entry = $derived(live?.nowPlaying ?? null);
@@ -40,7 +50,29 @@
 	const more = $derived(Math.max(0, (live?.queue.length ?? 0) - 3));
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
-	const progress = $derived(entry ? Math.min(100, (elapsed / entry.song.duration) * 100) : 0);
+	// Song audio: the four stems of the song on stage, played in sync with the room's clock.
+	let player = $state<StemPlayer | null>(null);
+	let soundBlocked = $state(false);
+	let audioError = $state<string | null>(null);
+	const prep = $derived(entry ? room?.prep[entry.song.id] : undefined);
+	const held = $derived(!!live?.playback?.held);
+	const songEnd = $derived(entry ? songEndSeconds(entry, prep) : 0);
+	const progress = $derived(entry ? Math.min(100, (elapsed / songEnd) * 100) : 0);
+	$effect(() => {
+		const audio = prep?.playable ? prep.audio : undefined;
+		if (!player) return;
+		audioError = null;
+		if (!audio) return player.unload();
+		player.load(audio).catch((error) => (audioError = `Couldn't play the song: ${error instanceof Error ? error.message : error}`));
+	});
+	$effect(() => {
+		// Runs on every clock tick too, so drift from the room's clock gets corrected.
+		void room?.now;
+		player?.follow(positionOf(live?.playback ?? null));
+	});
+	$effect(() => {
+		if (live) player?.setMix(live.mix);
+	});
 
 	// Song facts (approved mockup 2026-12-03): a strip while someone sings, a card while the next
 	// singer gets ready, and a facts channel from the library when nobody is queued.
@@ -83,7 +115,7 @@
 	// When the song's time is up, the stage moves on by itself, once per song.
 	$effect(() => {
 		if (!entry || !live?.playback || live.playback.pausedAt !== null) return;
-		if (elapsed >= entry.song.duration && ended !== entry.id) {
+		if (elapsed >= songEnd && ended !== entry.id) {
 			ended = entry.id;
 			room?.send({ type: 'next' });
 		}
@@ -119,14 +151,24 @@
 						<section class="now">
 							<SongArt song={entry.song} size={168} radius={22} glow />
 							<div>
-								<span class="label">{live?.playback?.pausedAt != null ? 'PAUSED' : 'NOW SINGING'}</span>
+								<span class="label">{held ? 'GETTING THIS SONG READY' : live?.playback?.pausedAt != null ? 'PAUSED' : 'NOW SINGING'}</span>
 								<h1>{entry.song.title}</h1>
 								<span class="artist">{entry.song.artist}</span>
 								<span class="singer"><span class="dot"></span>{singerNames(entry)}</span>
 							</div>
 						</section>
 
-						{#if live?.display.notesLane}
+						{#if held}
+							<section class="preparing" aria-label="Getting the song ready">
+								{#if prep?.step === 'failed'}
+									<span class="line">This song couldn't be got ready. The host can skip to the next one.</span>
+								{:else}
+									<div class="bar"><div style:width="{Math.round((prep?.progress ?? 0) * 100)}%"></div></div>
+									<span class="line">{prepLine(prep)}</span>
+									<span class="hint">The song starts on its own as soon as it's ready.</span>
+								{/if}
+							</section>
+						{:else if live?.display.notesLane}
 							<section class="lane" aria-label="Upcoming notes">
 								<div class="playhead"></div>
 								<span>Notes appear here once the song has been prepared</span>
@@ -142,7 +184,7 @@
 						<div class="progress">
 							<span>{formatDuration(elapsed)}</span>
 							<div class="bar"><div style:width="{progress}%"></div></div>
-							<span>{formatDuration(entry.song.duration)}</span>
+							<span>{formatDuration(songEnd)}</span>
 						</div>
 					{:else if idleItem}
 						<section class="channel" aria-label="Facts channel">
@@ -207,6 +249,11 @@
 					{/if}
 				</aside>
 			</div>
+
+			{#if soundBlocked && entry}
+				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />Turn on sound</button>
+			{/if}
+			{#if audioError}<p class="audio-error" role="alert">{audioError}</p>{/if}
 
 			{#each room?.reactions ?? [] as cheer (cheer.id)}
 				<div class="float" style:left="{cheer.left}%" style:color={CHEERS[cheer.reaction].color} aria-hidden="true">
@@ -442,6 +489,53 @@
 		from {
 			opacity: 0;
 		}
+	}
+	.preparing {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		max-width: 900px;
+		padding: 24px 0;
+	}
+	.preparing .bar {
+		flex: none;
+		height: 12px;
+		border-radius: 6px;
+	}
+	.preparing .bar div {
+		height: 12px;
+		border-radius: 6px;
+		background: var(--blue);
+	}
+	.preparing .line {
+		font-size: 30px;
+		color: var(--text-soft);
+	}
+	.preparing .hint {
+		font-size: 24px;
+		color: var(--muted);
+	}
+	.sound {
+		position: absolute;
+		right: 40px;
+		bottom: 36px;
+		display: inline-flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 64px;
+		padding: 0 28px;
+		border-radius: 16px;
+		border: 2px solid var(--accent);
+		background: var(--accent-soft);
+		font-size: 24px;
+	}
+	.audio-error {
+		position: absolute;
+		left: 40px;
+		bottom: 36px;
+		margin: 0;
+		font-size: 22px;
+		color: var(--danger);
 	}
 	.progress {
 		display: flex;

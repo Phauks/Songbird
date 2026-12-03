@@ -1,4 +1,5 @@
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
+import type { SongPrep } from '#lib/core/prep.ts';
 import { elapsedSeconds, type RoomState } from '#lib/core/queue.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
 
@@ -27,6 +28,8 @@ export class RoomConnection {
 	connected = $state(false);
 	error = $state<string | null>(null);
 	reactions = $state<FloatingReaction[]>([]);
+	/** How each song is getting ready, by song id (src/lib/core/prep.ts). */
+	prep = $state<Record<string, SongPrep>>({});
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
 	now = $state(Date.now());
 
@@ -79,6 +82,11 @@ export class RoomConnection {
 		this.#ticker = null;
 	}
 
+	/** The server's clock now, in milliseconds (this device's clock plus the measured offset). */
+	serverNow(): number {
+		return Date.now() + this.#clockOffset;
+	}
+
 	/** Seconds into the current song, on the server's clock. */
 	get elapsed(): number {
 		return this.state ? elapsedSeconds(this.state, this.now) : 0;
@@ -97,6 +105,9 @@ export class RoomConnection {
 				this.listeners = message.listeners;
 				this.#clockOffset = message.serverTime - Date.now();
 				this.now = message.serverTime;
+				break;
+			case 'prep':
+				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));
 				break;
 			case 'error':
 				this.#showError(message.message);

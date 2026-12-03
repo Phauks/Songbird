@@ -10,6 +10,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 
 	let room = $state<RoomConnection | null>(null);
 	let key = $state('');
@@ -162,6 +163,7 @@
 								</span>
 								<strong>{entry.song.title}</strong>
 								<span class="sub">{entry.song.artist} · {singerNames(entry)}</span>
+								<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 							</div>
 							<div class="controls">
 								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? 'Resume' : 'Pause'}</button>
@@ -232,6 +234,7 @@
 										<div class="qtext">
 											<strong>{entry.song.title}</strong>
 											<span>{entry.song.artist} · {singerNames(entry)}{entry.round > 0 ? `, song ${entry.round + 1}` : ''}</span>
+											<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 										</div>
 										<button
 											class="btn ghost"

@@ -7,7 +7,7 @@
 	import { deviceId, formatWait, ordinal, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import { ICON } from '#lib/ui/icons.ts';
+	import { Search, X } from '#lib/ui/icons.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
@@ -163,9 +163,7 @@
 								aria-label="Remove {entry.song.title}"
 								onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
 							>
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
-									><path d={ICON.close}></path></svg
-								>
+								<X size={18} aria-hidden="true" />
 							</button>
 						</div>
 					{/each}
@@ -173,9 +171,7 @@
 			{/if}
 
 			<label class="search">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" aria-hidden="true"
-					><path d={ICON.search}></path></svg
-				>
+				<Search size={20} color="var(--muted)" aria-hidden="true" />
 				<span class="visually-hidden">Search songs</span>
 				<input type="search" bind:value={query} placeholder="Search songs or artists" />
 			</label>

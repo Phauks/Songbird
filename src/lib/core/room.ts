@@ -6,11 +6,12 @@ import {
 	fairInsert,
 	MAX_HISTORY,
 	MAX_QUEUE,
-	micsFor,
+	carryMics,
 	moveEntry,
 	normalizeName,
 	removeEntry,
 	sameSinger,
+	singersOf,
 	sungTonight,
 	type QueueEntry,
 	type RoomState
@@ -94,7 +95,8 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 			const change = (entry: QueueEntry): QueueEntry => ({ ...entry, singer, partners });
 			if (state.nowPlaying?.id === message.entryId) {
 				const nowPlaying = change(state.nowPlaying);
-				return { kind: 'state', state: { ...state, nowPlaying, mics: micsFor(state.mics, nowPlaying) } };
+				const mics = carryMics(state.mics, singersOf(state.nowPlaying), singersOf(nowPlaying));
+				return { kind: 'state', state: { ...state, nowPlaying, mics } };
 			}
 			if (!state.queue.some((entry) => entry.id === message.entryId))
 				return { kind: 'error', message: 'That song is no longer in the queue.' };
@@ -105,7 +107,23 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 		case 'assignMic': {
 			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', message: 'No such microphone.' };
 			const singer = message.singer === null ? null : normalizeName(message.singer) || null;
-			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, singer } : mic));
+			// One mic per singer, so scores go to the right person: giving someone a mic frees the one they had.
+			const mics = state.mics.map((mic) =>
+				mic.id === message.micId
+					? { ...mic, singer }
+					: singer && mic.singer && sameSinger(mic.singer, singer)
+						? { ...mic, singer: null }
+						: mic
+			);
+			return { kind: 'state', state: { ...state, mics } };
+		}
+		case 'swapMics': {
+			const a = state.mics.find((mic) => mic.id === message.a);
+			const b = state.mics.find((mic) => mic.id === message.b);
+			if (!a || !b || a === b) return { kind: 'error', message: 'No such microphone.' };
+			const mics = state.mics.map((mic) =>
+				mic === a ? { ...mic, singer: b.singer } : mic === b ? { ...mic, singer: a.singer } : mic
+			);
 			return { kind: 'state', state: { ...state, mics } };
 		}
 		case 'setMicDelay': {

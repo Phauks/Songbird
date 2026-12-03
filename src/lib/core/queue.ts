@@ -60,10 +60,16 @@ export interface DisplaySettings {
 export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
 export type LaneStyle = (typeof LANE_STYLES)[number];
 
-/** Mixer levels from 0 to 100, and the key change in semitones. */
+/**
+ * Mixer levels from 0 to 100, and the key change in semitones. Each of the four stems the
+ * separator makes has its own level, so a singer can leave some of the original voice in
+ * (Trevor, 2026-12-03: "give full control of the audio to people").
+ */
 export interface MixSettings {
-	music: number;
-	guide: number;
+	vocals: number;
+	drums: number;
+	bass: number;
+	other: number;
 	mic1: number;
 	mic2: number;
 	key: number;
@@ -103,7 +109,23 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	video: false
 };
 
-export const DEFAULT_MIX: MixSettings = { music: 85, guide: 15, mic1: 70, mic2: 0, key: 0 };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0 };
+
+/** The four stem levels, in the order the mixer shows them. */
+export const STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
+
+/** Reads saved levels, turning the older two faders (music, guide vocal) into the four stems. */
+function upgradeMix(saved: unknown): MixSettings {
+	const mix: MixSettings = { ...DEFAULT_MIX };
+	if (typeof saved !== 'object' || saved === null) return mix;
+	const old = saved as Record<string, unknown>;
+	const level = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+	const music = level(old.music);
+	if (music !== undefined) mix.drums = mix.bass = mix.other = music;
+	mix.vocals = level(old.guide) ?? mix.vocals;
+	for (const key of Object.keys(DEFAULT_MIX) as (keyof MixSettings)[]) mix[key] = level(old[key]) ?? mix[key];
+	return mix;
+}
 
 export const MAX_QUEUE = 100;
 export const MAX_HISTORY = 50;
@@ -132,7 +154,7 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		...fresh,
 		...saved,
 		display: { ...fresh.display, ...saved.display },
-		mix: { ...fresh.mix, ...saved.mix },
+		mix: upgradeMix(saved.mix),
 		join: { ...fresh.join, ...saved.join },
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
@@ -235,6 +257,33 @@ export function micsFor(mics: readonly Mic[], entry: QueueEntry): Mic[] {
 	const names = singersOf(entry);
 	let next = 0;
 	return mics.map((mic) => (mic.kind === 'wired' ? { ...mic, singer: names[next++] ?? null } : mic));
+}
+
+/**
+ * When the host changes who sings the song that is playing, mics follow the people:
+ * - a singer still in the song keeps their mic;
+ * - a removed singer's mic goes to the new singer who took their place, if that person has
+ *   none, or else to nobody;
+ * - a singer new to the song with no mic yet gets the first free wired mic, if there is one.
+ * Anyone the host deliberately left without a mic stays without one.
+ */
+export function carryMics(mics: readonly Mic[], before: readonly string[], after: readonly string[]): Mic[] {
+	const isIn = (names: readonly string[], name: string) => names.some((other) => sameSinger(other, name));
+	const hasMic = (list: readonly Mic[], name: string) => list.some((mic) => mic.singer !== null && sameSinger(mic.singer, name));
+	let result = mics.map((mic) => ({ ...mic }));
+	for (const mic of result) {
+		if (mic.singer === null || !isIn(before, mic.singer) || isIn(after, mic.singer)) continue;
+		const slot = before.findIndex((name) => sameSinger(name, mic.singer!));
+		const heir = after[slot];
+		mic.singer = heir && !isIn(before, heir) && !hasMic(result, heir) ? heir : null;
+	}
+	for (const name of after) {
+		if (isIn(before, name) || hasMic(result, name)) continue;
+		const free = result.findIndex((mic) => mic.kind === 'wired' && mic.singer === null);
+		if (free === -1) break;
+		result = result.map((mic, index) => (index === free ? { ...mic, singer: name } : mic));
+	}
+	return result;
 }
 
 /** Seconds into the current song at `now`, or 0 when nothing is playing. */

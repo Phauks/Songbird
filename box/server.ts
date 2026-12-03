@@ -105,7 +105,8 @@ function melodyFor(song: Song): Promise<Melody | null> {
 /** Points live scoring at the song now on stage, once its melody is read. */
 async function followSong() {
 	const entry = room.nowPlaying;
-	if (!entry) return scoring.setSong(null, null);
+	// With the tune finder off (Admin, Pitch and scoring) no melody is read or made.
+	if (!entry || !room.scoring.tune) return scoring.setSong(null, null);
 	if (scoring.entryId === entry.id) return;
 	const melody = await melodyFor(entry.song);
 	if (room.nowPlaying?.id === entry.id) scoring.setSong(entry.id, melody);
@@ -185,6 +186,7 @@ function serve(port: number) {
 			if (melodyPath) {
 				const id = decodeURIComponent(melodyPath[1]);
 				const song = [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
+				if (!room.scoring.tune) return new Response('Finding the tune is turned off', { status: 404 });
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
 			}

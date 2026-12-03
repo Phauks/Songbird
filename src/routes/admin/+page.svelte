@@ -11,6 +11,7 @@
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
+	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
 
 	/** Every notes lane style from the approved mockups stays a choice (Trevor, 2026-12-03). */
 	const LANE_STYLE_NAMES: [DisplaySettings['laneStyle'], string][] = [
@@ -24,6 +25,12 @@
 		['party', 'Party', 'within a semitone'],
 		['normal', 'Normal', 'within half a semitone'],
 		['strict', 'Strict', 'within a quarter']
+	];
+	/** The parts of the score beside pitch, each of which the host can leave out. */
+	const SCORE_PARTS: ['timing' | 'steadiness' | 'bonus', string, string][] = [
+		['timing', 'Timing', 'Coming in on time'],
+		['steadiness', 'Steadiness', 'Holding long notes steady'],
+		['bonus', 'Bonus points', 'Vibrato and long notes held']
 	];
 
 	let room = $state<RoomConnection | null>(null);
@@ -110,6 +117,10 @@
 
 	function setDisplay(display: Partial<DisplaySettings>) {
 		room?.send({ type: 'display', display });
+	}
+
+	function setScoring(scoring: Partial<ScoringSettings>) {
+		room?.send({ type: 'scoring', scoring });
 	}
 
 	async function setRemote(on: boolean) {
@@ -343,8 +354,10 @@
 									<button class="btn ghost" class:selected={live.display.highlight === value} aria-pressed={live.display.highlight === value} onclick={() => setDisplay({ highlight: value })}>{label}</button>
 								{/each}
 							</div>
-							<label class="check"><input type="checkbox" checked={live.display.notesLane} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
-							{#if live.display.notesLane}
+							<label class="check"><input type="checkbox" checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
+							{#if !live.scoring.tune}
+								<span class="note">Needs "Find each song's tune" in Pitch and scoring.</span>
+							{:else if live.display.notesLane}
 								<label class="field">
 									<span>Notes lane style</span>
 									<select value={live.display.laneStyle} onchange={(event) => setDisplay({ laneStyle: event.currentTarget.value as DisplaySettings['laneStyle'] })}>
@@ -358,26 +371,43 @@
 					</section>
 
 					<section class="card scoring" aria-labelledby="scoring-title">
-						<h2 id="scoring-title">Scoring</h2>
+						<h2 id="scoring-title">Pitch and scoring</h2>
 						{#if live}
 							<label class="check">
-								<input type="checkbox" checked={live.scoring.enabled} onchange={(event) => room?.send({ type: 'scoring', scoring: { enabled: event.currentTarget.checked } })} />
-								<span>Score songs <span class="note">Show a score on the TV after each song</span></span>
+								<input type="checkbox" checked={live.scoring.tune} onchange={(event) => setScoring({ tune: event.currentTarget.checked })} />
+								<span>Find each song's tune <span class="note">Reads the notes from the singer's voice in the song. The notes lane and scoring need it.</span></span>
 							</label>
-							<div class="group" role="group" aria-label="How strict">
-								{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
-									<button
-										class="btn ghost stacked"
-										class:selected={live.scoring.strictness === value}
-										aria-pressed={live.scoring.strictness === value}
-										onclick={() => room?.send({ type: 'scoring', scoring: { strictness: value } })}>{label}<span class="note">{hint}</span></button
-									>
-								{/each}
-							</div>
 							<label class="check">
-								<input type="checkbox" checked={live.scoring.octaveFree} onchange={(event) => room?.send({ type: 'scoring', scoring: { octaveFree: event.currentTarget.checked } })} />
-								<span>Count singing an octave off <span class="note">So anyone can sing any song</span></span>
+								<input type="checkbox" checked={live.scoring.enabled} disabled={!live.scoring.tune} onchange={(event) => setScoring({ enabled: event.currentTarget.checked })} />
+								<span>Score songs <span class="note">Listen to the mics and show a score on the TV after each song</span></span>
 							</label>
+							{#if scoringOn(live.scoring)}
+								<label class="check">
+									<input type="checkbox" checked={live.scoring.phoneMics} onchange={(event) => setScoring({ phoneMics: event.currentTarget.checked })} />
+									<span>Let phones be mics <span class="note">Guests can sing into their phone. Pitch is found on the phone.</span></span>
+								</label>
+								<div class="group" role="group" aria-label="How strict">
+									{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
+										<button
+											class="btn ghost stacked"
+											class:selected={live.scoring.strictness === value}
+											aria-pressed={live.scoring.strictness === value}
+											onclick={() => setScoring({ strictness: value })}>{label}<span class="note">{hint}</span></button
+										>
+									{/each}
+								</div>
+								<label class="check">
+									<input type="checkbox" checked={live.scoring.octaveFree} onchange={(event) => setScoring({ octaveFree: event.currentTarget.checked })} />
+									<span>Count singing an octave off <span class="note">So anyone can sing any song</span></span>
+								</label>
+								<span class="note">Parts of the score beside pitch:</span>
+								{#each SCORE_PARTS as [part, label, hint] (part)}
+									<label class="check">
+										<input type="checkbox" checked={live.scoring[part]} onchange={(event) => setScoring({ [part]: event.currentTarget.checked })} />
+										<span>{label} <span class="note">{hint}</span></span>
+									</label>
+								{/each}
+							{/if}
 							<span class="note">Pitch is worked out on each phone or this computer. No sound is sent anywhere. Changes apply from the next song.</span>
 						{/if}
 					</section>
@@ -739,6 +769,7 @@
 	.check input {
 		width: 1.25rem;
 		height: 1.25rem;
+		flex: none;
 		accent-color: var(--accent);
 	}
 	.error {

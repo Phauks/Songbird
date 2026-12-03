@@ -1,3 +1,378 @@
-<!-- Placeholder until the screens are designed: mockups come first. -->
-<h1>Songbird</h1>
-<p>The stage, admin and phone screens will be built once their mockups are approved.</p>
+<script lang="ts">
+	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
+	import { onDestroy, onMount } from 'svelte';
+	import { demoCatalog } from '#lib/core/demo-catalog.ts';
+	import { REACTIONS } from '#lib/core/protocol.ts';
+	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil } from '#lib/core/queue.ts';
+	import type { Song } from '#lib/core/songs.ts';
+	import { deviceId, formatWait, ordinal, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
+	import CheerIcon from '#lib/ui/CheerIcon.svelte';
+	import { CHEERS } from '#lib/ui/cheers.ts';
+	import { ICON } from '#lib/ui/icons.ts';
+	import SongArt from '#lib/ui/SongArt.svelte';
+
+	type Browse = 'popular' | 'duets' | 'playlists';
+
+	let name = $state('');
+	let draftName = $state('');
+	let device = '';
+	let room = $state<RoomConnection | null>(null);
+	let query = $state('');
+	let browse = $state<Browse>('popular');
+	let results = $state<Song[]>([]);
+	let notice = $state<string | null>(null);
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+	onMount(() => {
+		device = deviceId();
+		name = savedName();
+		draftName = name;
+		if (name) join();
+	});
+	onDestroy(() => room?.close());
+
+	function join() {
+		room?.close();
+		room = new RoomConnection('guest', { name, deviceId: device });
+		room.connect();
+	}
+
+	function submitName(event: SubmitEvent) {
+		event.preventDefault();
+		const clean = normalizeName(draftName);
+		if (!clean) return;
+		name = clean;
+		saveName(clean);
+		join();
+	}
+
+	$effect(() => {
+		const text = query;
+		demoCatalog.search(text).then((found) => {
+			if (text === query) results = found;
+		});
+	});
+
+	const live = $derived(room?.state ?? null);
+	const mine = $derived(
+		live
+			? live.queue
+					.map((entry, index) => ({ entry, index }))
+					.filter(({ entry }) => (entry.deviceId ? entry.deviceId === device : sameSinger(entry.singer, name)))
+			: []
+	);
+	const singing = $derived(live?.nowPlaying ?? null);
+
+	function waitText(index: number, id: string): string {
+		if (!live || !room) return '';
+		const seconds = secondsUntil(live, id, room.now) ?? 0;
+		const place = index === 0 ? "You're next" : `${ordinal(index + 1)} in line`;
+		return `${place} · ${formatWait(seconds)}`;
+	}
+
+	function flash(text: string) {
+		notice = text;
+		clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = null), 3000);
+	}
+
+	function sing(song: Song) {
+		room?.send({ type: 'enqueue', song, singer: name });
+		flash(`Added ${song.title}.`);
+	}
+</script>
+
+<svelte:head><title>Songbird</title></svelte:head>
+
+<div class="phone">
+	<header>
+		<span class="brand">Songbird</span>
+		{#if name && live}
+			<span class="who">
+				Room {live.code} · singing as
+				<button class="link" onclick={() => (name = '')} aria-label="Change your name, now {name}"><strong>{name}</strong></button>
+			</span>
+		{/if}
+	</header>
+
+	{#if !name}
+		<form class="join card" onsubmit={submitName}>
+			<span class="eyebrow">Join the room</span>
+			<label for="name">What should the screen call you?</label>
+			<input id="name" bind:value={draftName} maxlength={MAX_NAME_LENGTH} autocomplete="nickname" placeholder="Your name" />
+			<button class="btn primary" type="submit" disabled={!normalizeName(draftName)}>Join</button>
+		</form>
+	{:else}
+		<main>
+			{#if !room?.connected}
+				<p class="status" role="status">Connecting to the room…</p>
+			{/if}
+
+			{#if mine.length}
+				<section class="mine" aria-labelledby="mine-title">
+					<span id="mine-title" class="eyebrow">Your songs</span>
+					{#each mine as { entry, index } (entry.id)}
+						<div class="row">
+							<SongArt song={entry.song} />
+							<div class="text">
+								<strong>{entry.song.title}</strong>
+								<span class:next={index === 0}>{waitText(index, entry.id)}</span>
+							</div>
+							<button
+								class="btn ghost icon"
+								aria-label="Remove {entry.song.title}"
+								onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
+							>
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
+									><path d={ICON.close}></path></svg
+								>
+							</button>
+						</div>
+					{/each}
+				</section>
+			{/if}
+
+			<label class="search">
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" aria-hidden="true"
+					><path d={ICON.search}></path></svg
+				>
+				<span class="visually-hidden">Search songs</span>
+				<input type="search" bind:value={query} placeholder="Search songs or artists" />
+			</label>
+
+			<div class="chips" role="group" aria-label="Browse">
+				<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>Popular tonight</button>
+				<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>Duets</button>
+				<button class="chip" class:selected={browse === 'playlists'} onclick={() => (browse = 'playlists')}>Host's playlists</button>
+			</div>
+
+			{#if browse === 'duets'}
+				<p class="empty">Duet songs arrive with the song library.</p>
+			{:else if browse === 'playlists'}
+				<p class="empty">The host's playlists show here once Spotify is connected.</p>
+			{:else}
+				<ul class="songs">
+					{#each results as song (song.id)}
+						<li>
+							<SongArt {song} />
+							<div class="text">
+								<strong>{song.title}</strong>
+								<span>{song.artist}</span>
+							</div>
+							<button class="btn primary" onclick={() => sing(song)} aria-label="Sing {song.title}">Sing</button>
+						</li>
+					{:else}
+						<li class="empty">No songs match "{query}".</li>
+					{/each}
+				</ul>
+			{/if}
+		</main>
+
+		<nav class="cheer" aria-label="Cheer for the singer">
+			<span>{singing ? `Cheer for ${singing.singer}` : 'Cheers show on the TV during a song'}</span>
+			<div>
+				{#each REACTIONS as reaction (reaction)}
+					<button
+						aria-label={CHEERS[reaction].label}
+						style:color={CHEERS[reaction].color}
+						disabled={!singing}
+						onclick={() => room?.send({ type: 'react', reaction, from: name })}
+					>
+						<CheerIcon {reaction} />
+					</button>
+				{/each}
+			</div>
+		</nav>
+	{/if}
+
+	{#if notice || room?.error}
+		<p class="toast" role="status">{room?.error ?? notice}</p>
+	{/if}
+</div>
+
+<style>
+	.phone {
+		min-height: 100dvh;
+		max-width: 520px;
+		margin: 0 auto;
+		display: flex;
+		flex-direction: column;
+	}
+	header {
+		padding: 20px 18px 12px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.brand {
+		font-family: var(--font-display);
+		font-weight: 700;
+		font-size: 22px;
+	}
+	.who {
+		font-size: 14px;
+		color: var(--muted);
+		text-align: right;
+	}
+	.link {
+		background: none;
+		border: none;
+		padding: 0;
+		min-height: var(--tap);
+		color: var(--text);
+		text-decoration: underline dotted;
+	}
+	main {
+		flex: 1;
+		padding: 0 18px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.join {
+		margin: 24px 18px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.join input {
+		min-height: 48px;
+		padding: 0 14px;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		font-size: 18px;
+	}
+	.status {
+		margin: 0;
+		color: var(--gold);
+	}
+	.mine {
+		padding: 14px;
+		border-radius: 16px;
+		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		border: 1px solid var(--border-strong);
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.row,
+	.songs li {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.text strong {
+		font-size: 16px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.text span {
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.text span.next {
+		color: var(--gold);
+	}
+	.search {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 48px;
+		padding: 0 14px;
+		border-radius: 14px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+	}
+	.search input {
+		flex: 1;
+		min-height: var(--tap);
+		border: none;
+		background: transparent;
+		font-size: 16px;
+		outline: none;
+	}
+	.chips {
+		display: flex;
+		gap: 8px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.songs {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.songs li {
+		padding: 8px;
+		border-radius: 12px;
+		background: var(--surface);
+	}
+	.songs .text strong {
+		font-size: 15px;
+	}
+	.songs .text span {
+		font-size: 13px;
+	}
+	.empty {
+		color: var(--muted);
+		margin: 8px 0;
+	}
+	.songs li.empty {
+		background: none;
+	}
+	.cheer {
+		position: sticky;
+		bottom: 0;
+		padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
+		border-top: 1px solid #2a1b45;
+		background: var(--bg);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.cheer span {
+		font-size: 13px;
+		color: var(--muted);
+	}
+	.cheer div {
+		display: flex;
+		justify-content: space-between;
+	}
+	.cheer button {
+		width: 56px;
+		height: 52px;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		display: grid;
+		place-items: center;
+	}
+	.cheer button:active:not(:disabled) {
+		transform: scale(0.94);
+	}
+	.toast {
+		position: fixed;
+		left: 50%;
+		bottom: 120px;
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 10px 16px;
+		border-radius: 999px;
+		background: var(--surface-3);
+		border: 1px solid var(--border-strong);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+		max-width: calc(100% - 32px);
+	}
+</style>

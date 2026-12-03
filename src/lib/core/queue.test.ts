@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { advance, emptyRoom, fairInsert, moveEntry, removeEntry, secondsUntil, type QueueEntry } from './queue.ts';
+import {
+	advance,
+	elapsedSeconds,
+	emptyRoom,
+	fairInsert,
+	moveEntry,
+	removeEntry,
+	secondsUntil,
+	sungTonight,
+	upgradeRoom,
+	type QueueEntry
+} from './queue.ts';
 import { DEMO_SONGS, searchSongs } from './songs.ts';
 
 const song = DEMO_SONGS[0];
@@ -37,15 +48,47 @@ describe('fair rotation', () => {
 		expect(singers(queue)).toEqual(['Ana', 'Ben']);
 	});
 
-	it('lowers the singer rounds when their song starts', () => {
+	it('puts a newcomer ahead of someone on their second song', () => {
 		let queue: QueueEntry[] = [];
 		queue = add(queue, 'Ana');
 		queue = add(queue, 'Ana');
 		const state = advance({ ...emptyRoom('ABCD'), queue });
 		expect(state.nowPlaying?.singer).toBe('Ana');
-		expect(state.queue[0].round).toBe(0);
-		// A new singer now waits behind Ana's second song, which joined earlier in the same round.
-		expect(singers(add(state.queue, 'Ben'))).toEqual(['Ana', 'Ben']);
+		const withBen = fairInsert(state.queue, { id: 'ben', song, singer: 'Ben', addedAt: 99 }, sungTonight(state));
+		expect(singers(withBen)).toEqual(['Ben', 'Ana']);
+	});
+
+	it('counts songs already sung tonight', () => {
+		const sung = [{ id: 'h1', song, singer: 'Cy', round: 0, addedAt: 0 }];
+		let queue: QueueEntry[] = add([], 'Ana');
+		queue = fairInsert(queue, { id: 'cy', song, singer: 'Cy', addedAt: 1 }, sung);
+		queue = fairInsert(queue, { id: 'dee', song, singer: 'Dee', addedAt: 2 }, sung);
+		expect(singers(queue)).toEqual(['Ana', 'Dee', 'Cy']);
+	});
+});
+
+describe('playback', () => {
+	it('tracks elapsed time through a pause', () => {
+		const queue = add([], 'Ana');
+		const started = advance({ ...emptyRoom('ABCD'), queue }, 1_000);
+		expect(elapsedSeconds(started, 11_000)).toBe(10);
+		const paused = { ...started, playback: { startedAt: 1_000, pausedAt: 11_000 } };
+		expect(elapsedSeconds(paused, 60_000)).toBe(10);
+	});
+
+	it('counts what is left of the current song in the wait', () => {
+		let queue: QueueEntry[] = add([], 'A');
+		queue = add(queue, 'B');
+		const state = advance({ ...emptyRoom('ABCD'), queue }, 0);
+		expect(secondsUntil(state, state.queue[0].id, 60_000)).toBe(song.duration - 60);
+	});
+
+	it('fills in fields an older saved room lacks', () => {
+		const old = { code: 'ABCD', nowPlaying: null, queue: [], history: [] };
+		const room = upgradeRoom(old);
+		expect(room.mix.music).toBe(85);
+		expect(room.display.video).toBe(false);
+		expect(room.join).toEqual({ local: null, remote: null });
 	});
 });
 

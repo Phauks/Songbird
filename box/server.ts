@@ -1,46 +1,57 @@
 /**
- * Songbird Box: the same app as the website, served from a device on the home network
- * (a Raspberry Pi 5 or any laptop) with no internet needed. It serves the built pages and
- * runs rooms with the same rules as the Cloudflare Durable Object (src/lib/core/hub.ts).
+ * The Songbird room server. The desktop app (src-tauri) starts it in the background and opens
+ * its own windows on it; on a Songbird Box it runs on its own. It serves the built pages, runs
+ * the room with the shared rules (src/lib/core/hub.ts) and lets phones on the Wi-Fi join.
  *
  *   bun run build && bun run box
  *
- * Phones on the same Wi-Fi join at http://<this device's address>:8080.
+ * It prints the stage and admin addresses (with the host key) and the address phones use.
  */
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join, normalize } from 'node:path';
-import { handleSocketText, peerFromUrl, type Peer } from '../src/lib/core/hub.ts';
-import { isRoomCode, type ServerMessage } from '../src/lib/core/protocol.ts';
-import { emptyRoom, type RoomState } from '../src/lib/core/queue.ts';
+import { admit, handleSocketText, isHostKey, type Admission, type Peer } from '../src/lib/core/hub.ts';
+import type { RemoteAccess } from '../src/lib/core/ports.ts';
+import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/protocol.ts';
+import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
+import { QuickTunnel } from './remote-access.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
-const BUILD_DIR = join(import.meta.dir, '..', 'build');
+const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
-const ROOMS_FILE = join(DATA_DIR, 'rooms.json');
-const SOCKET_PATH = /^\/api\/rooms\/([A-Z]{4})\/socket$/;
+const STEMS_DIR = process.env.SONGBIRD_STEMS ?? join(DATA_DIR, 'stems');
+const ROOM_FILE = join(DATA_DIR, 'room.json');
+const MODE: VersionInfo['mode'] = process.env.SONGBIRD_MODE === 'desktop' ? 'desktop' : 'box';
+/** Only the desktop app (or whoever reads this server's output) knows it. */
+const HOST_KEY = process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url');
+/** Stem files from the processor: /api/stems/<sha256>/<model>/<file>.wav */
+const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za-z0-9_-]{1,64}\.wav)$/;
 
-type SocketData = Peer & { code: string };
+type SocketData = { admission: Admission };
 
-/** Rooms survive a restart: they are written to a file after every change. */
-const rooms = new Map<string, RoomState>(
-	existsSync(ROOMS_FILE) ? Object.entries(JSON.parse(readFileSync(ROOMS_FILE, 'utf8'))) : []
-);
-const listeners = new Map<string, number>();
+/** One room per server. It survives a restart: it is written to a file after every change. */
+let room: RoomState = loadRoom();
+const remote: RemoteAccess = new QuickTunnel();
+/** Phones connected as guests; the stage and admin windows are not counted. */
+let listeners = 0;
 
-function saveRooms() {
-	mkdirSync(DATA_DIR, { recursive: true });
-	writeFileSync(ROOMS_FILE, JSON.stringify(Object.fromEntries(rooms)));
+function loadRoom(): RoomState {
+	if (existsSync(ROOM_FILE)) {
+		try {
+			const saved = JSON.parse(readFileSync(ROOM_FILE, 'utf8'));
+			if (saved && isRoomCode(saved.code)) return upgradeRoom(saved);
+		} catch {
+			// A damaged file starts a fresh room.
+		}
+	}
+	return upgradeRoom({ code: newRoomCode() });
 }
 
-function room(code: string): RoomState {
-	let state = rooms.get(code);
-	if (!state) {
-		state = emptyRoom(code);
-		rooms.set(code, state);
-	}
-	return state;
+function saveRoom() {
+	mkdirSync(DATA_DIR, { recursive: true });
+	writeFileSync(ROOM_FILE, JSON.stringify(room));
 }
 
 async function serveFile(pathname: string): Promise<Response> {
@@ -54,8 +65,12 @@ async function serveFile(pathname: string): Promise<Response> {
 	const safe = normalize(decoded).replace(/^(\.\.[/\\])+/, '');
 	const file = Bun.file(join(BUILD_DIR, safe));
 	if (safe !== '/' && (await file.exists())) return new Response(file);
-	// Single-page app: every other path is the app shell, like the Worker's assets setting.
+	// Single-page app: every other path is the app shell.
 	return new Response(Bun.file(join(BUILD_DIR, 'index.html')));
+}
+
+function isHost(request: Request): boolean {
+	return isHostKey(request.headers.get('x-songbird-key') ?? '', HOST_KEY);
 }
 
 const server = Bun.serve<SocketData>({
@@ -63,53 +78,77 @@ const server = Bun.serve<SocketData>({
 	hostname: '0.0.0.0',
 	async fetch(request, server) {
 		const url = new URL(request.url);
-		const match = SOCKET_PATH.exec(url.pathname);
-		if (match) {
-			const code = match[1];
-			const peer = peerFromUrl(url);
-			if (!isRoomCode(code) || !peer) return new Response('Bad room or role', { status: 400 });
-			if (server.upgrade(request, { data: { ...peer, code } })) return undefined;
+		if (url.pathname === '/api/socket') {
+			if (server.upgrade(request, { data: { admission: admit(url, HOST_KEY) } })) return undefined;
 			return new Response('Expected a WebSocket', { status: 426 });
 		}
 		if (url.pathname === '/api/version')
-			return Response.json({ mode: 'box', app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
+			return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
+		if (url.pathname === '/api/remote' && request.method === 'POST') {
+			if (!isHost(request)) return new Response('Host only', { status: 403 });
+			const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
+			try {
+				if (on) await remote.open(`http://localhost:${server.port}`);
+				else await remote.close();
+			} catch (error) {
+				return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+			}
+			updateJoin();
+			return Response.json({ remote: remote.current() });
+		}
+		const stem = STEM_PATH.exec(url.pathname);
+		if (stem) {
+			const file = Bun.file(join(STEMS_DIR, stem[1], stem[2], stem[3]));
+			return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
+		}
 		if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
 		return serveFile(url.pathname);
 	},
 	websocket: {
 		open(ws) {
-			const { code } = ws.data;
-			ws.subscribe(code);
-			listeners.set(code, (listeners.get(code) ?? 0) + 1);
-			announce(code);
+			const { admission } = ws.data;
+			if ('reject' in admission) {
+				const message: ServerMessage =
+					admission.reject === 'reload'
+						? { type: 'reload' }
+						: { type: 'error', message: admission.reject === 'host-key' ? 'This screen needs the host key.' : 'Unknown screen.' };
+				ws.send(JSON.stringify(message));
+				ws.close(4001, admission.reject);
+				return;
+			}
+			ws.subscribe('room');
+			if (admission.peer.role === 'guest') listeners++;
+			announce();
 		},
 		message(ws, text) {
-			if (typeof text !== 'string') return;
-			const { code } = ws.data;
-			const result = handleSocketText(room(code), text, ws.data, {
-				now: Date.now(),
+			const { admission } = ws.data;
+			if (typeof text !== 'string' || !('peer' in admission)) return;
+			const now = Date.now();
+			const result = handleSocketText(room, text, admission.peer as Peer, {
+				now,
 				newId: () => crypto.randomUUID(),
-				listeners: listeners.get(code) ?? 1
+				listeners
 			});
 			if (result.state) {
-				rooms.set(code, result.state);
-				saveRooms();
+				room = result.state;
+				saveRoom();
 			}
 			if (result.reply) ws.send(JSON.stringify(result.reply));
-			for (const message of result.broadcast) server.publish(code, JSON.stringify(message));
+			for (const message of result.broadcast) server.publish('room', JSON.stringify(message));
 		},
 		close(ws) {
-			const { code } = ws.data;
-			listeners.set(code, Math.max(0, (listeners.get(code) ?? 1) - 1));
-			announce(code);
+			const { admission } = ws.data;
+			if (!('peer' in admission)) return;
+			if (admission.peer.role === 'guest') listeners = Math.max(0, listeners - 1);
+			announce();
 		}
 	}
 });
 
-/** Sends the room to everyone in it, so the screens' "phones connected" count stays right. */
-function announce(code: string) {
-	const message: ServerMessage = { type: 'state', state: room(code), listeners: listeners.get(code) ?? 0 };
-	server.publish(code, JSON.stringify(message));
+/** Sends the room to every screen, so counts and addresses stay right. */
+function announce() {
+	const message: ServerMessage = { type: 'state', state: room, listeners, serverTime: Date.now() };
+	server.publish('room', JSON.stringify(message));
 }
 
 function lanAddresses(): string[] {
@@ -119,5 +158,23 @@ function lanAddresses(): string[] {
 		.map((net) => `http://${net!.address}:${server.port}`);
 }
 
-console.log(`Songbird Box is running.\n  On this device: http://localhost:${server.port}`);
-for (const address of lanAddresses()) console.log(`  On your Wi-Fi:  ${address}`);
+function updateJoin() {
+	room = { ...room, join: { local: lanAddresses()[0] ?? null, remote: remote.current() } };
+	saveRoom();
+	announce();
+}
+
+updateJoin();
+const local = `http://localhost:${server.port}`;
+console.log(`Songbird room ${room.code} is running (${MODE}).`);
+console.log(`  Stage: ${local}/stage#key=${HOST_KEY}`);
+console.log(`  Admin: ${local}/admin#key=${HOST_KEY}`);
+console.log(`  Phones join at: ${room.join.local ?? local}`);
+// The desktop app reads this line to open its windows.
+console.log(`SONGBIRD_READY ${JSON.stringify({ port: server.port, key: HOST_KEY, code: room.code })}`);
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+	process.on(signal, async () => {
+		await remote.close();
+		process.exit(0);
+	});

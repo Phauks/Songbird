@@ -1,5 +1,5 @@
 /**
- * Versions every device compares, so a website deploy, a Songbird Box and a phone know when
+ * Versions every device compares, so the desktop app, a Songbird Box and a phone know when
  * they are out of step (docs/architecture.md, "Updates").
  */
 
@@ -22,9 +22,10 @@ export interface ModelSet {
 	alignment: string;
 }
 
-/** What /api/version answers, on the website and on a Box. */
+/** What /api/version answers. */
 export interface VersionInfo {
-	mode: 'website' | 'box';
+	/** "desktop" inside the Tauri app, "box" when the room server runs on its own. */
+	mode: 'desktop' | 'box';
 	app: string;
 	protocol: number;
 	/** Box only: the models installed on this device. */

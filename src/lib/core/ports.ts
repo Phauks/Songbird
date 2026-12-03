@@ -1,7 +1,7 @@
 /**
  * The ports: every part of Songbird that could be swapped talks through one of these
  * interfaces, never to a concrete service. An adapter implements a port; the app picks
- * adapters at start-up (website or Songbird Box, Spotify or a local library, and so on).
+ * adapters at start-up (desktop app or Songbird Box, Spotify or a local library, and so on).
  * See docs/architecture.md for the map of ports and their adapters.
  */
 import type { RoomState } from './queue.ts';
@@ -120,7 +120,7 @@ export interface FactsProvider {
 	factsFor(song: Song): Promise<Fact[]>;
 }
 
-/** Where a room's state is kept: Durable Object storage on the website, a file on a Box. */
+/** Where a room's state is kept: a file next to the room server. */
 export interface RoomStore {
 	load(code: string): Promise<RoomState | null>;
 	save(state: RoomState): Promise<void>;
@@ -129,4 +129,20 @@ export interface RoomStore {
 /** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
 export interface RoomTransportUrl {
 	socketUrl(code: string, params: URLSearchParams): string;
+}
+
+/**
+ * How guests off the home Wi-Fi reach the room (Trevor, 2026-12-03: Quick Tunnel for now, behind
+ * a port so it can be swapped). The first adapter runs Cloudflare's `cloudflared` Quick Tunnel,
+ * which gives a temporary https address; a hotspot, a named tunnel or a WebRTC relay could
+ * replace it. Only the room's pages and messages pass through it, never processing.
+ */
+export interface RemoteAccess {
+	readonly id: string;
+	readonly name: string;
+	/** Starts sharing the local room server; resolves with the public https address. */
+	open(localUrl: string): Promise<{ publicUrl: string }>;
+	close(): Promise<void>;
+	/** The public address while open, or null. */
+	current(): string | null;
 }

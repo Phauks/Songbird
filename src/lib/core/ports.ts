@@ -209,14 +209,23 @@ export interface PitchInput {
 }
 
 /**
- * Which parts of a song to play, in song seconds, for skipping intros and breaks ("Trim long
- * intros" thread). With no plan a song plays straight through.
+ * Builds a song's map when it is prepared: sung lines, beats and bar starts (trim.ts), for
+ * skipping intros, trimming breaks and counting singers in. Planned first adapter: Beat This!
+ * through its MIT-licensed pure-Rust port, the `beat-this` crate (https://crates.io/crates/beat-this;
+ * Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658), with Ellis's dynamic-programming
+ * beat tracker as the fallback for songs without a clear beat. A song with no map still plays;
+ * trims then use plain fades.
  */
-export interface PlayPlan {
-	segments: { from: number; to: number }[];
-	/** Crossfade at each joint, in seconds. */
-	fade: number;
+export interface SongMapper {
+	readonly id: string;
+	/** Tracker name and version, so maps made with an older one can be redone. */
+	readonly version: string;
+	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
+	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
 }
+
+/** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
+export type PlayPlan = import('./trim.ts').PlayPlan;
 
 /**
  * Plays a song's stems together on the stage, sample-locked to one audio clock. The first adapter

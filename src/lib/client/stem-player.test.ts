@@ -70,3 +70,46 @@ describe('PlainTransport', () => {
 		expect(transport.setKey()).toBe(false);
 	});
 });
+
+describe('StemPlayer level and limiter', () => {
+	/** Records what connects to what, so the chain can be read back. */
+	function graph() {
+		const edges = new Set<string>();
+		let next = 0;
+		const node = (name: string, extra: object = {}) => {
+			const self = {
+				name,
+				connect(to: { name: string }) {
+					edges.add(`${name}>${to.name}`);
+				},
+				disconnect() {
+					for (const edge of [...edges]) if (edge.startsWith(`${name}>`)) edges.delete(edge);
+				},
+				...extra
+			};
+			return self;
+		};
+		const param = () => ({ value: 0, target: 0, setTargetAtTime(v: number) { this.target = v; } });
+		const context = {
+			currentTime: 0,
+			destination: { name: 'speakers' },
+			createGain: () => node(`gain${next++}`, { gain: param() }),
+			createDynamicsCompressor: () =>
+				node('limiter', { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() })
+		};
+		return { context, edges };
+	}
+
+	it('sets the song level and puts the limiter in and out of the chain', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const { context, edges } = graph();
+		const player = new StemPlayer(() => 0, context as never);
+		player.setSongLevel(0.5);
+		expect((player.songLevel.gain as unknown as { target: number }).target).toBe(0.5);
+		expect([...edges]).toEqual(['gain0>speakers']);
+		player.setLimiter(true);
+		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
+		player.setLimiter(false);
+		expect([...edges]).toEqual(['gain0>speakers']);
+	});
+});

@@ -3,7 +3,7 @@
  * volume so the host's mixer (vocals, drums, bass, other) works live (Trevor, 2026-12-03: full
  * control of all four stems).
  *
- *   transport (one buffer source per stem) -> stem gain -> songLevel -> speakers
+ *   transport (one buffer source per stem) -> stem gain -> songLevel -> [limiter] -> speakers
  *
  * Every stem is decoded whole and started on the same AudioContext clock time, so they stay
  * sample-locked (https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/start).
@@ -110,6 +110,7 @@ export class StemPlayer {
 	#position: Position = { playing: false };
 	#loading: AbortController | null = null;
 	#mix: Partial<MixSettings> = {};
+	#limiter: DynamicsCompressorNode | null = null;
 
 	/** `serverNow` gives the room server's clock in milliseconds (RoomConnection.serverNow). */
 	constructor(
@@ -119,6 +120,40 @@ export class StemPlayer {
 		this.context = context;
 		this.songLevel = context.createGain();
 		this.songLevel.connect(context.destination);
+	}
+
+	/**
+	 * Per-song level as a gain (1 = unchanged), for even volume (sound.ts songLevel). Glides over
+	 * about 50 ms so a change mid-song does not click.
+	 */
+	setSongLevel(gain: number): void {
+		const safe = Number.isFinite(gain) ? Math.max(0, Math.min(8, gain)) : 1;
+		this.songLevel.gain.setTargetAtTime(safe, this.context.currentTime, 0.05);
+	}
+
+	/**
+	 * Puts a limiter after the song level, for when even volume raises a quiet song enough to clip
+	 * (sound.ts `level.limiter`). Settings from the "Even out volume" thread: threshold -1 dB,
+	 * ratio 20, attack 1 ms, release 100 ms.
+	 */
+	setLimiter(on: boolean): void {
+		if (on === (this.#limiter !== null)) return;
+		this.songLevel.disconnect();
+		if (on) {
+			const limiter = this.context.createDynamicsCompressor();
+			limiter.threshold.value = -1;
+			limiter.knee.value = 0;
+			limiter.ratio.value = 20;
+			limiter.attack.value = 0.001;
+			limiter.release.value = 0.1;
+			limiter.connect(this.context.destination);
+			this.songLevel.connect(limiter);
+			this.#limiter = limiter;
+		} else {
+			this.#limiter?.disconnect();
+			this.#limiter = null;
+			this.songLevel.connect(this.context.destination);
+		}
 	}
 
 	/** The browser may keep sound off until someone clicks; true while it does. */
@@ -220,5 +255,7 @@ export class StemPlayer {
 	close(): void {
 		this.unload();
 		this.songLevel.disconnect();
+		this.#limiter?.disconnect();
+		this.#limiter = null;
 	}
 }

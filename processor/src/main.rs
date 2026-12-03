@@ -4,7 +4,7 @@
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
 //! All audio stays on this machine (Trevor, 2026-12-03).
 
-use songbird_processor::{engine, package};
+use songbird_processor::{engine, melody, package};
 
 use std::path::PathBuf;
 
@@ -64,6 +64,19 @@ enum Cmd {
         #[arg(long)]
         engine: Option<PathBuf>,
         /// Separate again even if the cache already has this song and model.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Read the sung melody from a package's vocal stem and store it as melody.json beside it.
+    /// With --input instead, track any vocal file and print the melody (nothing is stored).
+    Melody {
+        /// A stem package folder made by `separate`.
+        #[arg(long, conflicts_with = "input")]
+        package: Option<PathBuf>,
+        /// A vocal file (WAV, M4A, MP3, FLAC or Ogg Vorbis).
+        #[arg(long)]
+        input: Option<PathBuf>,
+        /// Track again even if melody.json is already there for this tracker version.
         #[arg(long)]
         force: bool,
     },
@@ -158,6 +171,31 @@ fn run(cli: Cli) -> Result<()> {
             })?;
             emit(json!({ "event": "done", "package": pkg }));
         }
+        Cmd::Melody {
+            package,
+            input,
+            force,
+        } => match (package, input) {
+            (Some(dir), _) => {
+                let (m, path) = melody::melody_for_package(&dir, force, |stage, extra| {
+                    let mut v = json!({ "event": "progress", "stage": stage });
+                    if let (Some(obj), serde_json::Value::Object(more)) = (v.as_object_mut(), extra)
+                    {
+                        obj.extend(more);
+                    }
+                    emit(v);
+                })?;
+                emit(json!({
+                    "event": "done", "path": path, "pitch_tag": m.pitch_tag,
+                    "notes": m.notes.len(), "tuning_cents": m.tuning_cents, "seconds_taken": m.seconds_taken,
+                }));
+            }
+            (None, Some(file)) => {
+                let m = melody::melody_of_file(&file)?;
+                emit(json!({ "event": "done", "melody": m }));
+            }
+            (None, None) => anyhow::bail!("give --package DIR or --input FILE"),
+        },
     }
     Ok(())
 }

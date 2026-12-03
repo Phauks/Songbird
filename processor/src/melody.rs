@@ -1,0 +1,480 @@
+//! The melody of a song for the notes lane and for scoring, made from the separated vocal stem.
+//!
+//! [`crate::pitch`] gives a pitch every 10 ms. This turns that into notes a singer can read
+//! (whole semitones, start and end in seconds) plus the raw contour, and stores both as
+//! `melody.json` in the song package beside the stems. The segmentation rules are our own design;
+//! the thresholds are first guesses to tune against real songs.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::audio;
+use crate::package::Package;
+use crate::pitch::{self, PitchConfig, PitchTrack};
+
+/// Names this tracker and its settings. Stored in each melody and as `ModelSet.pitch`, so a change
+/// to the tracker or the note rules shows up in `staleSongs` (src/lib/core/version.ts). Raise the
+/// number whenever output would change.
+pub const PITCH_TAG: &str = "pyin-songbird-1";
+
+/// Smallest note kept, in seconds.
+const MIN_NOTE: f64 = 0.10;
+/// A pitch must sit this many semitones away from the current note...
+const SWITCH_SEMITONES: f64 = 0.65;
+/// ...for this many frames in a row (40 ms) before a new note starts.
+const SWITCH_FRAMES: usize = 4;
+/// Unvoiced gaps up to this long (consonants, breaths caught mid-word) do not end a note.
+const BRIDGE_GAP: f64 = 0.05;
+/// Notes at least this long are "long notes": held tones where steadiness and vibrato count.
+const LONG_NOTE: f64 = 1.0;
+/// A loudness dip to below this share of the peaks on both sides splits a note (a new syllable).
+const DIP_RATIO: f32 = 0.6;
+/// How far either side of a dip to look for those peaks, in seconds.
+const DIP_REACH: f64 = 0.15;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Note {
+    /// Seconds from the start of the stem (and of the original recording).
+    pub start: f64,
+    pub end: f64,
+    /// Whole MIDI note number in the song's own tuning (see `Melody::tuning_cents`).
+    pub midi: i32,
+    pub long: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Melody {
+    pub version: u32,
+    pub pitch_tag: String,
+    /// Seconds between contour values; value `i` is at `i * hop_seconds`.
+    pub hop_seconds: f64,
+    /// How far the song's tuning sits from A = 440 Hz, in cents (-50 to 50). Notes are whole
+    /// semitones in that tuning; the contour is in plain MIDI cents.
+    pub tuning_cents: f64,
+    pub notes: Vec<Note>,
+    /// Pitch every hop as MIDI x 100 (6900 is A4), or 0 where nobody sings.
+    pub contour: Vec<u16>,
+    pub seconds_taken: f64,
+}
+
+/// Weighted circular mean of each voiced frame's distance from the nearest semitone, in
+/// semitones (-0.5 to 0.5). Songs recorded slightly sharp or flat would otherwise have notes
+/// that sit between two lane rows.
+pub fn tuning_offset(track: &PitchTrack) -> f64 {
+    let (mut s, mut c) = (0.0f64, 0.0f64);
+    for f in track.frames.iter().filter(|f| f.voiced) {
+        let ang = std::f64::consts::TAU * (f.midi - f.midi.round());
+        s += f.voiced_prob.max(0.05) * ang.sin();
+        c += f.voiced_prob.max(0.05) * ang.cos();
+    }
+    if s == 0.0 && c == 0.0 {
+        return 0.0;
+    }
+    s.atan2(c) / std::f64::consts::TAU
+}
+
+fn median(v: &mut [f64]) -> f64 {
+    v.sort_by(f64::total_cmp);
+    let n = v.len();
+    if n == 0 {
+        0.0
+    } else if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        0.5 * (v[n / 2 - 1] + v[n / 2])
+    }
+}
+
+/// Turn a pitch track into notes.
+pub fn notes_from_track(track: &PitchTrack, tuning: f64) -> Vec<Note> {
+    let hop = track.hop_seconds;
+    let n = track.frames.len();
+    // Median-smooth voiced pitch over 5 frames to drop single-frame glitches.
+    let raw: Vec<Option<f64>> = track
+        .frames
+        .iter()
+        .map(|f| f.voiced.then_some(f.midi - tuning))
+        .collect();
+    let smooth: Vec<Option<f64>> = (0..n)
+        .map(|i| {
+            raw[i]?;
+            let mut w: Vec<f64> = (i.saturating_sub(2)..(i + 3).min(n))
+                .filter_map(|k| raw[k])
+                .collect();
+            Some(median(&mut w))
+        })
+        .collect();
+
+    let bridge = (BRIDGE_GAP / hop).round() as usize;
+    let mut notes: Vec<(usize, usize, Vec<f64>)> = Vec::new(); // start frame, end frame (excl.), pitches
+    let mut cur: Option<(usize, usize, f64, Vec<f64>)> = None; // start, last voiced, centre, pitches
+    let mut pending: Vec<(usize, f64)> = Vec::new(); // frames off the current note
+    let mut gap = 0usize;
+
+    let close = |c: (usize, usize, f64, Vec<f64>), notes: &mut Vec<(usize, usize, Vec<f64>)>| {
+        notes.push((c.0, c.1 + 1, c.3));
+    };
+
+    for (i, p) in smooth.iter().enumerate() {
+        match (*p, cur.as_mut()) {
+            (None, Some(_)) => {
+                gap += 1;
+                if gap > bridge {
+                    close(cur.take().unwrap(), &mut notes);
+                    pending.clear();
+                }
+            }
+            (None, None) => {}
+            (Some(m), None) => {
+                cur = Some((i, i, m.round(), vec![m]));
+                gap = 0;
+            }
+            (Some(m), Some(c)) => {
+                gap = 0;
+                if (m - c.2).abs() <= SWITCH_SEMITONES {
+                    c.1 = i;
+                    c.3.push(m);
+                    pending.clear();
+                } else {
+                    pending.push((i, m));
+                    // Switch once the new pitch has held, and the held frames agree on it.
+                    let agree = pending.len() >= SWITCH_FRAMES && {
+                        let first = pending[0].1.round();
+                        pending
+                            .iter()
+                            .all(|&(_, q)| (q - first).abs() <= SWITCH_SEMITONES)
+                    };
+                    if agree {
+                        let (ps, _) = pending[0];
+                        let mut done = cur.take().unwrap();
+                        done.1 = done.1.min(ps.saturating_sub(1)).max(done.0);
+                        close(done, &mut notes);
+                        let ms: Vec<f64> = pending.iter().map(|&(_, q)| q).collect();
+                        cur = Some((ps, i, pending[0].1.round(), ms));
+                        pending.clear();
+                    } else if pending.len() >= SWITCH_FRAMES {
+                        // Wandering, not a new note: keep only the latest frames.
+                        pending.remove(0);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(c) = cur.take() {
+        close(c, &mut notes);
+    }
+
+    // Same-pitch syllables sung legato come out as one note; split them where loudness dips.
+    let level: Vec<f32> = track.frames.iter().map(|f| f.rms).collect();
+    let notes: Vec<(usize, usize, Vec<f64>)> = notes
+        .into_iter()
+        .flat_map(|(s, e, _)| {
+            // Each piece takes the pitches of its own frames (gaps bridged inside a note have none).
+            split_at_dips(&level, s, e, (MIN_NOTE / hop).round() as usize)
+                .into_iter()
+                .map(|(a, b)| {
+                    (
+                        a,
+                        b,
+                        smooth[a..b].iter().flatten().copied().collect::<Vec<f64>>(),
+                    )
+                })
+                .filter(|(_, _, ps)| !ps.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+
+    notes
+        .into_iter()
+        .filter_map(|(s, e, mut ps)| {
+            let start = s as f64 * hop;
+            let end = e as f64 * hop;
+            if end - start < MIN_NOTE {
+                return None;
+            }
+            let midi = median(&mut ps).round() as i32;
+            Some(Note {
+                start: (start * 1000.0).round() / 1000.0,
+                end: (end * 1000.0).round() / 1000.0,
+                midi,
+                long: end - start >= LONG_NOTE,
+            })
+        })
+        .collect()
+}
+
+/// Frames `s..e` cut where loudness dips: a local minimum below `DIP_RATIO` of the quieter of
+/// the loudest points on each side (within `DIP_REACH` seconds). Pieces shorter than `min_len`
+/// frames are not made.
+fn split_at_dips(level: &[f32], s: usize, e: usize, min_len: usize) -> Vec<(usize, usize)> {
+    let reach = (DIP_REACH / 0.01) as usize;
+    // Smooth over 3 frames.
+    let sm: Vec<f32> = (s..e)
+        .map(|i| {
+            let lo = i.saturating_sub(1).max(s);
+            let hi = (i + 2).min(e);
+            level[lo..hi].iter().sum::<f32>() / (hi - lo) as f32
+        })
+        .collect();
+    let mut cuts = Vec::new();
+    let mut last = 0usize;
+    for k in 1..sm.len().saturating_sub(1) {
+        if !(sm[k] < sm[k - 1] && sm[k] <= sm[k + 1]) {
+            continue;
+        }
+        let left = sm[k.saturating_sub(reach)..k]
+            .iter()
+            .cloned()
+            .fold(0.0, f32::max);
+        let right = sm[k + 1..(k + 1 + reach).min(sm.len())]
+            .iter()
+            .cloned()
+            .fold(0.0, f32::max);
+        if sm[k] < DIP_RATIO * left.min(right) && k - last >= min_len && sm.len() - k >= min_len {
+            cuts.push(k);
+            last = k;
+        }
+    }
+    let mut out = Vec::new();
+    let mut a = s;
+    for k in cuts {
+        out.push((a, s + k));
+        a = s + k;
+    }
+    out.push((a, e));
+    out
+}
+
+pub fn melody_from_track(track: &PitchTrack, seconds_taken: f64) -> Melody {
+    let tuning = tuning_offset(track);
+    Melody {
+        version: 1,
+        pitch_tag: PITCH_TAG.to_string(),
+        hop_seconds: track.hop_seconds,
+        tuning_cents: (tuning * 1000.0).round() / 10.0,
+        notes: notes_from_track(track, tuning),
+        contour: track
+            .frames
+            .iter()
+            .map(|f| {
+                if f.voiced {
+                    (f.midi * 100.0).round().clamp(1.0, 12_799.0) as u16
+                } else {
+                    0
+                }
+            })
+            .collect(),
+        seconds_taken,
+    }
+}
+
+/// Track a vocal file and build its melody.
+pub fn melody_of_file(path: &Path) -> Result<Melody> {
+    let started = Instant::now();
+    let pcm = if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+    {
+        audio::read_wav(path)?
+    } else {
+        audio::decode(path)?
+    };
+    let track = pitch::track(&pcm, &PitchConfig::default());
+    Ok(melody_from_track(&track, started.elapsed().as_secs_f64()))
+}
+
+/// Make (or read from the package) `melody.json` for a stem package folder. Uses its `vocals`
+/// stem. Cached by `PITCH_TAG`, like stems are cached by model tag.
+pub fn melody_for_package(
+    dir: &Path,
+    force: bool,
+    mut progress: impl FnMut(&str, Value),
+) -> Result<(Melody, PathBuf)> {
+    let out = dir.join("melody.json");
+    if !force
+        && out.exists()
+        && let Ok(m) = serde_json::from_str::<Melody>(&fs::read_to_string(&out)?)
+        && m.pitch_tag == PITCH_TAG
+    {
+        progress("cached", json!({ "path": out }));
+        return Ok((m, out));
+    }
+    let meta = dir.join("package.json");
+    let pkg: Package = serde_json::from_str(
+        &fs::read_to_string(&meta).with_context(|| format!("read {}", meta.display()))?,
+    )?;
+    let Some(file) = pkg.stems.get("vocals") else {
+        bail!("package {} has no vocals stem", dir.display());
+    };
+    progress("pitch", json!({ "stem": file }));
+    let melody = melody_of_file(&dir.join(file))?;
+    let tmp = dir.join("melody.json.tmp");
+    fs::write(&tmp, serde_json::to_vec(&melody)?)?;
+    fs::rename(&tmp, &out)?;
+    Ok((melody, out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pitch::PitchFrame;
+
+    fn track_of(parts: &[(Option<f64>, usize)]) -> PitchTrack {
+        let mut frames = Vec::new();
+        for &(m, n) in parts {
+            for _ in 0..n {
+                frames.push(PitchFrame {
+                    midi: m.unwrap_or(60.0),
+                    voiced: m.is_some(),
+                    voiced_prob: if m.is_some() { 0.9 } else { 0.0 },
+                    rms: if m.is_some() { 0.1 } else { 0.0 },
+                });
+            }
+        }
+        PitchTrack {
+            hop_seconds: 0.01,
+            frames,
+        }
+    }
+
+    #[test]
+    fn steady_pitches_become_notes_with_times() {
+        let t = track_of(&[
+            (None, 10),
+            (Some(60.1), 50),
+            (Some(62.0), 30),
+            (None, 20),
+            (Some(64.0), 120),
+        ]);
+        let notes = notes_from_track(&t, 0.0);
+        let got: Vec<(f64, f64, i32, bool)> = notes
+            .iter()
+            .map(|n| (n.start, n.end, n.midi, n.long))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (0.1, 0.6, 60, false),
+                (0.6, 0.9, 62, false),
+                (1.1, 2.3, 64, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn vibrato_and_short_glitches_stay_one_note() {
+        // +-40 cent vibrato at 6 Hz, plus a 2-frame octave glitch and a 3-frame unvoiced gap.
+        let mut parts = Vec::new();
+        for i in 0..150 {
+            let v = 0.4 * (std::f64::consts::TAU * 6.0 * i as f64 * 0.01).sin();
+            parts.push((Some(67.0 + v), 1));
+            if i == 70 {
+                parts.push((Some(79.0), 2));
+                parts.push((None, 3));
+            }
+        }
+        let mut t = track_of(&parts);
+        // The gap is a breathy consonant: unvoiced but not silent, so it is no syllable break.
+        for f in &mut t.frames {
+            f.rms = 0.1;
+        }
+        let notes = notes_from_track(&t, 0.0);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert_eq!(notes[0].midi, 67);
+        assert!(notes[0].long);
+    }
+
+    #[test]
+    fn tuning_offset_is_found_and_applied() {
+        // A song 30 cents sharp: pitches at 60.3 and 62.3.
+        let t = track_of(&[(Some(60.3), 60), (None, 10), (Some(62.3), 60)]);
+        let tuning = tuning_offset(&t);
+        assert!((tuning - 0.3).abs() < 1e-6);
+        let m = melody_from_track(&t, 0.0);
+        assert_eq!(m.tuning_cents, 30.0);
+        assert_eq!(
+            m.notes.iter().map(|n| n.midi).collect::<Vec<_>>(),
+            vec![60, 62]
+        );
+        assert_eq!(m.contour[0], 6030);
+        assert_eq!(m.contour[65], 0);
+    }
+
+    #[test]
+    fn a_loudness_dip_splits_repeated_syllables_on_one_pitch() {
+        // Three syllables on E4, sung legato: pitch never breaks, loudness dips between them.
+        let mut t = track_of(&[(Some(64.0), 90)]);
+        for (i, f) in t.frames.iter_mut().enumerate() {
+            f.rms = if (28..32).contains(&i) || (58..62).contains(&i) {
+                0.03
+            } else {
+                0.1
+            };
+        }
+        let notes = notes_from_track(&t, 0.0);
+        assert_eq!(notes.len(), 3, "{notes:?}");
+        assert!(notes.iter().all(|n| n.midi == 64));
+    }
+
+    #[test]
+    fn a_dip_after_a_bridged_gap_does_not_break_the_split() {
+        // Regression: a note with a bridged unvoiced gap, then a loudness dip late in the note.
+        // Pieces used to index the note's voiced pitches by frame and could run past their end.
+        let mut t = track_of(&[(Some(62.0), 30), (None, 4), (Some(62.0), 60)]);
+        for (i, f) in t.frames.iter_mut().enumerate() {
+            f.rms = if (70..74).contains(&i) { 0.02 } else { 0.1 };
+        }
+        let notes = notes_from_track(&t, 0.0);
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(notes.iter().all(|n| n.midi == 62));
+    }
+
+    #[test]
+    fn notes_shorter_than_the_minimum_are_dropped() {
+        let t = track_of(&[(Some(60.0), 8), (None, 30), (Some(65.0), 40)]);
+        let notes = notes_from_track(&t, 0.0);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].midi, 65);
+    }
+
+    #[test]
+    fn a_wav_round_trip_through_the_tracker_gives_the_tune() {
+        // End to end: synthesised "sung" notes written as a 44.1 kHz stereo WAV.
+        let rate = 44_100u32;
+        let tune = [(57.0, 0.6), (0.0, 0.2), (60.0, 0.5), (64.0, 0.8)];
+        let mut ch = Vec::new();
+        let mut phase = 0f64;
+        for &(m, secs) in &tune {
+            let n = (secs * f64::from(rate)) as usize;
+            for _ in 0..n {
+                if m > 0.0 {
+                    phase += std::f64::consts::TAU * pitch::midi_to_hz(m) / f64::from(rate);
+                    ch.push((0.2 * phase.sin() + 0.08 * (2.0 * phase).sin()) as f32);
+                } else {
+                    ch.push(0.0);
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vocals.wav");
+        audio::write_wav(
+            &path,
+            &crate::audio::Pcm {
+                rate,
+                channels: vec![ch.clone(), ch],
+            },
+        )
+        .unwrap();
+        let m = melody_of_file(&path).unwrap();
+        let got: Vec<i32> = m.notes.iter().map(|n| n.midi).collect();
+        assert_eq!(got, vec![57, 60, 64]);
+        assert!((m.notes[0].start - 0.0).abs() < 0.05);
+        assert!((m.notes[1].start - 0.8).abs() < 0.05, "{:?}", m.notes);
+        assert!((m.notes[2].end - 2.1).abs() < 0.05, "{:?}", m.notes);
+    }
+}

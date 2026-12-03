@@ -1,0 +1,61 @@
+# Runs on every pull request into main and on every push to main.
+# "Tests pass" (Trevor, 2026-12-03: "a thread can merge once tests pass") means this job is green.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      # The repository uses SHA-256 object names, so it is cloned with plain git, which
+      # detects the format from the server.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --quiet "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet origin "${GITHUB_REF}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log --oneline -1
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install packages
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run check
+
+      - name: TypeScript tests
+        run: bun run test
+
+      - name: Build the pages and the room server
+        run: bun run build && bun run box:compile
+
+      - name: Install the desktop app's system libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Rust tests
+        run: cargo test --workspace --locked

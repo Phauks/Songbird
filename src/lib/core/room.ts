@@ -1,5 +1,6 @@
 import type { ClientMessage, Role } from './protocol.ts';
 import { ALLOWED } from './protocol.ts';
+import { changeFactSettings, setHidden } from './facts.ts';
 import {
 	advance,
 	fairInsert,
@@ -132,6 +133,13 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 		}
 		case 'react':
 			return { kind: 'broadcast-only' };
+		case 'factSettings':
+			return { kind: 'state', state: { ...state, facts: changeFactSettings(state.facts, message.facts) } };
+		case 'hideFact':
+			return {
+				kind: 'state',
+				state: { ...state, hiddenFacts: setHidden(state.hiddenFacts, message.factId, message.hidden) }
+			};
 	}
 }
 

@@ -109,17 +109,48 @@ export interface LyricsProvider {
 	find(song: Song): Promise<TimedLyrics | null>;
 }
 
-/** A short fact shown between songs, always with where it came from. */
+/** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */
+export type FactKind = 'story' | 'credit' | 'release' | 'chart' | 'award' | 'stat' | 'lyric-note';
+
+/** A short fact about a song, always with where it came from (docs/facts.md). */
 export interface Fact {
+	/** Stable for the same song, source and words, so a fact the host hides stays hidden. */
+	id: string;
+	/** One or two sentences, at most FACT_MAX_LENGTH characters. */
 	text: string;
+	kind: FactKind;
+	about: 'song' | 'artist' | 'album';
+	/** Shown on the TV: "via Wikipedia". */
 	sourceName: string;
+	/** Shown on phones as a link. */
 	sourceUrl: string;
+	/** Set when the text carries a license, such as "CC BY-SA 4.0" for Wikipedia text. */
+	license?: string;
+	/** A Genius note tied to a lyric fragment; `at` is filled in once lyrics are aligned. */
+	lyric?: { fragment: string; at?: number };
 }
 
-/** Where between-song facts come from: Genius, MusicBrainz, Wikipedia. */
+/** The IDs one source finds for a song, handed to the next so it need not guess by title. */
+export interface SongIds {
+	isrc?: string;
+	/** MusicBrainz recording id. */
+	musicbrainz?: string;
+	/** Wikidata item, such as "Q123". */
+	wikidata?: string;
+	/** English Wikipedia article title. */
+	wikipedia?: string;
+	genius?: string;
+}
+
+/**
+ * Where song facts come from: MusicBrainz, Wikidata and Wikipedia first, Genius and others
+ * later. Providers run in order when a song is queued; each gets the IDs found so far.
+ */
 export interface FactsProvider {
 	readonly id: string;
-	factsFor(song: Song): Promise<Fact[]>;
+	readonly name: string;
+	readonly needsKey: boolean;
+	factsFor(song: Song, known: SongIds): Promise<{ facts: Fact[]; ids: SongIds }>;
 }
 
 /** Where a room's state is kept: a file next to the room server. */

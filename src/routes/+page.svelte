@@ -9,6 +9,9 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import { Search, X } from '#lib/ui/icons.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import AboutSong from '#lib/ui/AboutSong.svelte';
+	import Info from '@lucide/svelte/icons/info';
+	import { SongFacts } from '#lib/client/facts.svelte.ts';
 
 	type Browse = 'popular' | 'duets';
 
@@ -78,6 +81,15 @@
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
 
+	// "About this song" (approved song facts mockup, 2026-12-03), when the host allows it.
+	const songFacts = new SongFacts();
+	let showAbout = $state(false);
+	const aboutOn = $derived(!!singing && !!live?.facts.phone);
+	$effect(() => void songFacts.load(aboutOn ? (singing?.song.id ?? null) : null));
+	$effect(() => {
+		if (!aboutOn) showAbout = false;
+	});
+
 	function waitText(index: number, id: string): string {
 		if (!live || !room) return '';
 		const seconds = secondsUntil(live, id, room.now) ?? 0;
@@ -117,8 +129,21 @@
 			<input id="name" bind:value={draftName} maxlength={MAX_NAME_LENGTH} autocomplete="nickname" placeholder="Your name" />
 			<button class="btn primary" type="submit" disabled={!normalizeName(draftName)}>Join</button>
 		</form>
+	{:else if showAbout && singing && live}
+		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
 		<main>
+			{#if aboutOn && singing}
+				<button class="playing" onclick={() => (showAbout = true)}>
+					<SongArt song={singing.song} />
+					<span class="text">
+						<span class="eyebrow">Now playing</span>
+						<strong>{singing.song.title}</strong>
+					</span>
+					<span class="about-link"><Info size={18} aria-hidden="true" />About this song</span>
+				</button>
+			{/if}
+
 			{#if !room?.connected}
 				<p class="status" role="status">Connecting to the room…</p>
 			{/if}
@@ -201,6 +226,40 @@
 </div>
 
 <style>
+	.playing {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		min-height: var(--tap);
+		padding: 10px 12px;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.playing .text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.playing strong {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.about-link {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 14px;
+		color: var(--pink);
+	}
 	.phone {
 		min-height: 100dvh;
 		max-width: 520px;

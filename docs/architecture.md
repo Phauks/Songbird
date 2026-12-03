@@ -37,7 +37,7 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 | --- | --- | --- | --- |
 | `CatalogProvider` | Search and look up songs | `demoCatalog` (sample songs) | Spotify, local library |
 | `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | none yet | `LocalFolderSource` (watched folder of owned files), then `YouTubeAudioSource`: YouTube Music official "Topic" uploads, fetched by the Rust worker with the `yt-dlp` crate (Trevor, 2026-12-03) |
-| `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default |
+| `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default (deferred, Trevor 2026-12-03) |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |
 | `FactsProvider` | Facts between songs | none yet | Genius, MusicBrainz, Wikipedia |
 | `RoomStore` | Keep room state | A JSON file in the app's data folder | |

@@ -1,3 +1,4 @@
+import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
 import type { TracePoint } from '#lib/core/lane.ts';
 import type { LiveScore } from '#lib/core/live-score.ts';
@@ -47,6 +48,8 @@ export class RoomConnection {
 	connected = $state(false);
 	error = $state<string | null>(null);
 	reactions = $state<FloatingReaction[]>([]);
+	/** Favorites and past nights, kept by the room server between nights. */
+	library = $state<LibraryView | null>(null);
 	/** How each song is getting ready, by song id (src/lib/core/prep.ts). */
 	prep = $state<Record<string, SongPrep>>({});
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
@@ -96,7 +99,7 @@ export class RoomConnection {
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
 	}
 
-	send(message: ClientMessage): void {
+	send(message: ClientMessage | LibraryMessage): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
 		else this.#showError('Not connected yet. Trying again.');
 	}
@@ -178,6 +181,9 @@ export class RoomConnection {
 				break;
 			case 'delayCheck':
 				for (const listener of this.#delayChecks) listener(message);
+				break;
+			case 'library':
+				this.library = message.library;
 				break;
 			case 'prep':
 				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));

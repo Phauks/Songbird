@@ -23,7 +23,7 @@ import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
-import { LiveScoring } from '../src/lib/core/live-score.ts';
+import { finalScore, LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
@@ -34,6 +34,17 @@ import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
+import {
+	applyLibraryMessage,
+	libraryView,
+	parseLibraryMessage,
+	recordChange,
+	songsToPrepare as favoritesToPrepare,
+	updateRecap,
+	type Library,
+	type LibraryMessage
+} from '../src/lib/core/library.ts';
+import { JsonLibraryStore } from './library-store.ts';
 import { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
 import { resumeAfterCrash } from '../src/lib/core/recovery.ts';
@@ -121,6 +132,17 @@ const catalog: CatalogProvider = (() => {
 })();
 /** Song facts, saved per song so they work offline (docs/facts.md). */
 const facts = new FactStore(join(DATA_DIR, 'songs'));
+/** Favorites and song history, kept between nights in their own file (library.ts). */
+const libraryStore = new JsonLibraryStore(join(DATA_DIR, 'library.json'));
+let library: Library = await libraryStore.load();
+/**
+ * Album art for saved songs, looked up again from the catalogue when shown and kept in memory
+ * only, so no Deezer art addresses are written to disk (Deezer's developer terms, 27 Oct 2026).
+ */
+const artCache = new Map<string, string | null>();
+let artLookups: Promise<void> = Promise.resolve();
+/** Cheers sent during each song on stage, by queue entry id, for history and the night's recap. */
+const cheersBySong = new Map<string, number>();
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 /**
@@ -140,6 +162,7 @@ const prep = createPrep({
 	onChange: (songs) => {
 		publish({ type: 'prep', songs });
 		followPrep();
+		announceIfFavoritesReady();
 	},
 	onPlayable: (songId, seconds) => {
 		const next = withRecordingLength(room, songId, seconds);
@@ -251,6 +274,97 @@ function loadRoom(): RoomState {
 		detail: `The last run did not stop cleanly; loaded: ${loaded.from}.`
 	});
 	return resumeAfterCrash(loaded.state, Date.now());
+}
+
+/** Whether a song's package (stems) is ready, from song preparation (box/prep.ts). */
+function isPrepared(song: Song): boolean {
+	return prep.isPrepared(song.id);
+}
+
+function withArt(song: Song): Song {
+	const art = artCache.get(song.id);
+	if (art) return { ...song, art };
+	if (art === undefined) {
+		artCache.set(song.id, null);
+		artLookups = artLookups.then(async () => {
+			try {
+				const found = (await catalog.get(song.id))?.art ?? null;
+				artCache.set(song.id, found);
+				if (found) announceLibrarySoon();
+			} catch {
+				artCache.delete(song.id);
+			}
+		});
+	}
+	return song;
+}
+
+function libraryMessage(): ServerMessage {
+	const view = libraryView(library, isPrepared);
+	for (const favorite of view.favorites) favorite.song = withArt(favorite.song);
+	for (const night of view.nights) for (const sung of night.sung) sung.song = withArt(sung.song);
+	return { type: 'library', library: view };
+}
+
+/** Which favorites were ready when the screens last heard, so "Ready" updates as songs finish. */
+let readyFavorites = '';
+function announceIfFavoritesReady() {
+	const ready = library.favorites
+		.filter((favorite) => library.songs[favorite.key] && prep.isPrepared(library.songs[favorite.key].catalogId))
+		.map((favorite) => favorite.key)
+		.join(',');
+	if (ready === readyFavorites) return;
+	readyFavorites = ready;
+	announceLibrarySoon();
+}
+
+let libraryTimer: ReturnType<typeof setTimeout> | undefined;
+/** Art arrives one song at a time; screens get one update for a batch of them. */
+function announceLibrarySoon() {
+	clearTimeout(libraryTimer);
+	libraryTimer = setTimeout(() => server.publish('room', JSON.stringify(libraryMessage())), 300);
+}
+
+function changeLibrary(next: Library) {
+	if (next === library) return;
+	library = next;
+	libraryStore.save(library).catch((error) => {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'library', {
+			detail: `Saving favorites and history failed: ${detail}`
+		});
+	});
+	server.publish('room', JSON.stringify(libraryMessage()));
+	prepareFavoritesAhead();
+}
+
+/**
+ * "Get favorites ready ahead of time": hands favorites that are not prepared yet to song
+ * preparation as background work, which runs only while nothing queued for tonight is waiting.
+ * With the switch off the list is empty, which also stops any background work.
+ */
+function prepareFavoritesAhead() {
+	prep.prepareInBackground(favoritesToPrepare(library, isPrepared));
+}
+
+function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {
+	const now = Date.now();
+	const outcome = applyLibraryMessage(library, room, message, {
+		now,
+		newId: () => crypto.randomUUID(),
+		role: peer.role,
+		sender: peer.name
+	});
+	if (outcome.kind === 'error') {
+		ws.send(JSON.stringify({ type: 'error', message: outcome.message } satisfies ServerMessage));
+		return;
+	}
+	if (outcome.room) {
+		room = outcome.room;
+		saveRoom();
+		announce();
+	}
+	if (outcome.library) changeLibrary(outcome.library);
 }
 
 /** Which processing steps run (Trevor, 2026-12-03: every audio step can be switched off). */
@@ -401,11 +515,14 @@ function serve(port: number) {
 				ws.subscribe('room');
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
+				ws.send(JSON.stringify(libraryMessage()));
 				ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
 				if (typeof text !== 'string' || !('peer' in admission)) return;
+				const libraryRequest = parseLibraryMessage(text);
+				if (libraryRequest) return handleLibrary(ws, libraryRequest, admission.peer as Peer);
 				const now = Date.now();
 				const result = handleSocketText(room, text, admission.peer as Peer, {
 					now,
@@ -415,6 +532,13 @@ function serve(port: number) {
 					songMap: (id) => songMaps.get(id) ?? null
 				});
 				if (result.state) {
+					const after = result.state;
+					const recorded = recordChange(library, room, after, now, (entry) => ({
+						cheers: cheersBySong.get(entry.id),
+						score: finalScore(after.scores, entry.id)
+					}));
+					changeLibrary(updateRecap(recorded, after, now));
+					for (const id of cheersBySong.keys()) if (id !== result.state.nowPlaying?.id) cheersBySong.delete(id);
 					room = result.state;
 					saveRoom();
 					void followSong();
@@ -422,6 +546,9 @@ function serve(port: number) {
 					prefetchFacts(room, facts);
 					followPrep();
 				}
+				const playing = room.nowPlaying;
+				if (playing && result.broadcast.some((message) => message.type === 'reaction'))
+					cheersBySong.set(playing.id, (cheersBySong.get(playing.id) ?? 0) + 1);
 				if (result.reply) ws.send(JSON.stringify(result.reply));
 				// followPrep may have changed the room again (holding a song that is not ready), so
 				// screens get the room as it is now.
@@ -495,6 +622,9 @@ setInterval(() => {
 }, 1000);
 void followSong();
 followSongMaps();
+prepareFavoritesAhead();
+// The night's recap shows by itself after a quiet hour (library.ts updateRecap).
+setInterval(() => changeLibrary(updateRecap(library, room, Date.now())), 60_000);
 // Live scores go out four times a second while someone sings.
 setInterval(() => {
 	const update = scoring.flush();

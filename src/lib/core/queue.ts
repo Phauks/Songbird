@@ -21,6 +21,11 @@ export interface QueueEntry {
 	partners?: string[];
 	/** How long this song plays (trim.ts); full when not set. */
 	length?: SongLength;
+	/**
+	 * Who put it in the queue: the guest's name, or "Host" from the admin screen. Unlike `singer`
+	 * it never changes, so favorites and history can show who added a song.
+	 */
+	addedBy?: string;
 }
 
 export const MAX_PARTNERS = 3;

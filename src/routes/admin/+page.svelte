@@ -16,6 +16,7 @@
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
@@ -339,6 +340,14 @@
 							</ol>
 						{/if}
 					</section>
+
+					<LibraryPanel
+						library={room?.library ?? null}
+						prep={room?.prep ?? {}}
+						now={room?.now ?? Date.now()}
+						send={(message) => room?.send(message)}
+						onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
+					/>
 				</div>
 
 				<div class="side">

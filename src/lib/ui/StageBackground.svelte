@@ -41,7 +41,8 @@
 		dim,
 		songKey,
 		pictures = null,
-		pictureSeconds = 15
+		pictureSeconds = 15,
+		showNames = true
 	}: {
 		look: Look;
 		visualizer: Visualizer;
@@ -61,6 +62,8 @@
 		/** The host's pictures folder, for the pictures look. */
 		pictures?: PictureSource | null;
 		pictureSeconds?: number;
+		/** Guest photos show who sent them. */
+		showNames?: boolean;
 	} = $props();
 
 	const governor = new QualityGovernor('auto');
@@ -75,7 +78,7 @@
 	});
 
 	const chosen = $derived(chooseRenderer(look, tier, reduced, webgl2));
-	// The pictures look with an empty or unreadable folder shows album glow instead.
+	// The pictures and guest photos looks show album glow until there is something to show.
 	const files = $derived(pictures?.files ?? []);
 	const renderer = $derived(chosen === 'slides' && files.length === 0 ? (reduced ? 'still' : 'glow') : chosen);
 
@@ -154,7 +157,7 @@
 			<span class="blob c" style:background={colors[0]}></span>
 		</div>
 	{:else if renderer === 'slides' && slide}
-		<div class="slides">
+		<div class="slides" class:contain={look === 'photos'}>
 			{#each layers as i, layer (files[i].name)}
 				{@const file = files[i]}
 				{#if urls[file.name]}
@@ -162,6 +165,9 @@
 						<video src={urls[file.name]} autoplay muted loop playsinline style:opacity={layer === 0 ? 1 : slide.fade}></video>
 					{:else}
 						<img src={urls[file.name]} alt="" style:opacity={layer === 0 ? 1 : slide.fade} />
+					{/if}
+					{#if showNames && file.from}
+						<span class="from" style:opacity={layer === 0 ? 1 - slide.fade : slide.fade}>From {file.from}</span>
 					{/if}
 				{/if}
 			{/each}
@@ -254,6 +260,22 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	.slides.contain img {
+		object-fit: contain;
+		background: #000;
+	}
+	.from {
+		position: absolute;
+		inset-inline-start: 40px;
+		bottom: 40px;
+		z-index: 1;
+		padding: 6px 16px;
+		border-radius: 999px;
+		background: rgba(15, 10, 28, 0.8);
+		color: #f6f0ff;
+		font-size: 22px;
+		font-weight: 700;
 	}
 	.dim {
 		position: absolute;

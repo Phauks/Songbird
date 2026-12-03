@@ -8,8 +8,11 @@
  */
 import type { TimedLyrics } from './ports.ts';
 
-/** What fills the stage behind everything else. `pictures` shows the host's own folder (pictures.ts). */
-export const LOOKS = ['glow', 'visualizer', 'shader', 'plain', 'pictures'] as const;
+/**
+ * What fills the stage behind everything else. `pictures` shows the host's own folder
+ * (pictures.ts), `photos` the guest photos the host chose (photos.ts).
+ */
+export const LOOKS = ['glow', 'visualizer', 'shader', 'plain', 'pictures', 'photos'] as const;
 export type Look = (typeof LOOKS)[number];
 
 /** What a song's music video does when it has one: fill the stage, sit in a corner, or not show. */
@@ -65,6 +68,10 @@ export interface LookSettings {
 	/** A different look for each song, in turn. */
 	cycleLooks: boolean;
 	pictureSeconds: PictureSeconds;
+	/** Guests may send photos from their phones (the host still chooses each one). */
+	guestPhotos: boolean;
+	/** The stage shows who sent each guest photo, when they chose to give their name. */
+	photoNames: boolean;
 	/** Lines of lyrics on screen: the current one and the next ones. */
 	lines: 1 | 2 | 3;
 	position: LyricPosition;
@@ -87,6 +94,8 @@ export const DEFAULT_LOOK: LookSettings = {
 	quality: 'auto',
 	cycleLooks: false,
 	pictureSeconds: 15,
+	guestPhotos: false,
+	photoNames: true,
 	lines: 2,
 	position: 'middle',
 	colors: 'songbird',
@@ -140,10 +149,11 @@ export function parseLookSettings(input: Record<string, unknown>): Partial<LookS
 		if (typeof dim !== 'number' || !Number.isInteger(dim) || dim < 0 || dim > 100) return null;
 		out.dim = dim;
 	}
-	if ('cycleLooks' in input) {
-		if (typeof input.cycleLooks !== 'boolean') return null;
-		out.cycleLooks = input.cycleLooks;
-	}
+	for (const key of ['cycleLooks', 'guestPhotos', 'photoNames'] as const)
+		if (key in input) {
+			if (typeof input[key] !== 'boolean') return null;
+			out[key] = input[key];
+		}
 	for (const key of ['customSung', 'customUnsung'] as const)
 		if (key in input) {
 			if (typeof input[key] !== 'string' || !HEX.test(input[key] as string)) return null;
@@ -306,7 +316,7 @@ export function chooseRenderer(look: Look, tier: Tier, reduced: boolean, webgl2:
 	if (look === 'plain') return 'plain';
 	// Pictures cost little and are not motion, so they stay at every tier and with reduce motion
 	// (which only drops the fade between them).
-	if (look === 'pictures') return 'slides';
+	if (look === 'pictures' || look === 'photos') return 'slides';
 	// Reduce motion holds the picture still, whatever the look.
 	if (reduced || tier === 'still') return 'still';
 	if (look === 'shader') return webgl2 && tier === 'shader' ? 'shader' : 'visualizer';
@@ -325,7 +335,7 @@ export const LOOK_ROTATION: readonly Pick<LookSettings, 'look' | 'visualizer' | 
 
 export function lookForSong(settings: LookSettings, songNumber: number): Pick<LookSettings, 'look' | 'visualizer' | 'shader'> {
 	// Plain dark and the host's own pictures are deliberate choices: they stay all night.
-	if (!settings.cycleLooks || settings.look === 'plain' || settings.look === 'pictures') return settings;
+	if (!settings.cycleLooks || settings.look === 'plain' || settings.look === 'pictures' || settings.look === 'photos') return settings;
 	const n = ((songNumber % LOOK_ROTATION.length) + LOOK_ROTATION.length) % LOOK_ROTATION.length;
 	return LOOK_ROTATION[n];
 }

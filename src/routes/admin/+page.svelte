@@ -14,6 +14,7 @@
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
+	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
@@ -489,6 +490,7 @@
 					</section>
 
 					{#if live}<StageLookPanel {room} {live} hostKey={key} />{/if}
+					{#if live}<GuestPhotosPanel {room} {live} hostKey={key} />{/if}
 					{#if live}<ReadingPanel {room} {live} />{/if}
 
 					<section class="card scoring" aria-labelledby="scoring-title">

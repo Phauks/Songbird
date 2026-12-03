@@ -261,8 +261,9 @@
 	let stageKey = $state('');
 	let pictures = $state<PictureSource | null>(null);
 	$effect(() => {
-		if (!stageKey || display?.look !== 'pictures') return;
-		const source = new PictureSource(stageKey);
+		const kind = display?.look;
+		if (!stageKey || (kind !== 'pictures' && kind !== 'photos')) return;
+		const source = new PictureSource(stageKey, kind);
 		source.start();
 		pictures = source;
 		return () => {
@@ -341,7 +342,7 @@
 		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})" style={laneVars}>
 			{#if display && lookNow}
 				<StageBackground
-					look={entry ? lookNow.look : display.look === 'plain' || display.look === 'pictures' ? display.look : 'glow'}
+					look={entry ? lookNow.look : display.look === 'plain' || display.look === 'pictures' || display.look === 'photos' ? display.look : 'glow'}
 					visualizer={lookNow.visualizer}
 					shader={lookNow.shader}
 					quality={display.quality}
@@ -355,6 +356,7 @@
 					songKey={entry?.id ?? ''}
 					{pictures}
 					pictureSeconds={display.pictureSeconds}
+					showNames={display.photoNames}
 				/>
 			{/if}
 			<header>

@@ -252,3 +252,60 @@ export interface StemTransport {
 	/** Seconds into the original song now, or null when stopped. Lyrics and scoring read this. */
 	songTime(): number | null;
 }
+
+/**
+ * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
+ * would sing well and what you might like "could be separate things"): voice fit, worked out
+ * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.
+ * A suggester puts them on shelves; either half can run without the other.
+ */
+export interface SongSuggester {
+	readonly id: string;
+	suggest(request: SuggestRequest): Promise<Suggestion[]>;
+}
+
+export interface SuggestRequest {
+	/** Singer ids: one, or two for a duet. Empty means the whole room. */
+	singers: string[];
+	shelf: 'fits' | 'hits' | 'like-favorites' | 'room';
+	limit: number;
+}
+
+export interface Suggestion {
+	song: Song;
+	/** Voice fit, with the key to pre-set when queued; null when the song's range is not known yet. */
+	fit: import('./suggest/fit.ts').FitResult | null;
+	reasons: SuggestionReason[];
+}
+
+export type SuggestionReason =
+	| { kind: 'fits'; keyShift: number }
+	| { kind: 'sung-before'; bestScore: number }
+	| { kind: 'like'; artist: string }
+	| { kind: 'popular'; source: string }
+	| { kind: 'tonight'; tag: string };
+
+/** Similar artists and tags, for the taste half. First adapter planned: ListenBrainz (no key). */
+export interface SimilarityProvider {
+	readonly id: string;
+	similarArtists(song: Song, limit: number): Promise<{ name: string; mbid?: string; score: number }[]>;
+	tags(song: Song): Promise<string[]>;
+}
+
+/** How well known songs are. First adapter planned: ListenBrainz popularity (no key, 1 call a second). */
+export interface PopularityProvider {
+	readonly id: string;
+	/** Listeners per song id; songs it does not know are left out. */
+	popularity(songs: readonly Song[]): Promise<Map<string, number>>;
+	topSongs(range: 'month' | 'year' | 'all_time', limit: number): Promise<Song[]>;
+}
+
+/**
+ * A rough vocal profile for a song nobody has processed yet. Adapters planned: same-artist songs
+ * in the library (`profileFromArtist`), then the lead singer's voice type on Wikidata
+ * (P412, `profileFromVoiceType`).
+ */
+export interface VoicePriorProvider {
+	readonly id: string;
+	priorFor(song: Song): Promise<import('./suggest/song-profile.ts').SongVocalProfile | null>;
+}

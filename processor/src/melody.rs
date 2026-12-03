@@ -288,13 +288,13 @@ pub fn melody_for_package(
     mut progress: impl FnMut(&str, Value),
 ) -> Result<(Melody, PathBuf)> {
     let out = dir.join("melody.json");
-    if !force && out.exists() {
-        if let Ok(m) = serde_json::from_str::<Melody>(&fs::read_to_string(&out)?) {
-            if m.pitch_tag == PITCH_TAG {
-                progress("cached", json!({ "path": out }));
-                return Ok((m, out));
-            }
-        }
+    if !force
+        && out.exists()
+        && let Ok(m) = serde_json::from_str::<Melody>(&fs::read_to_string(&out)?)
+        && m.pitch_tag == PITCH_TAG
+    {
+        progress("cached", json!({ "path": out }));
+        return Ok((m, out));
     }
     let meta = dir.join("package.json");
     let pkg: Package = serde_json::from_str(

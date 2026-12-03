@@ -22,6 +22,7 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/socket?v=<protocol>&role=stage|admin|guest&name=…&device=…&key=…` opens a room socket. Stage and admin need the host key, which only the app's own windows get (`#key=` in their address, then kept in session storage). A screen built for another protocol is told to reload.
   - `/api/version` says the mode (`desktop` or `box`), app version and protocol version.
   - `/api/remote` (host key in `x-songbird-key`) turns "Let guests join from anywhere" on or off.
+  - `/api/search?q=` searches songs through the catalogue (an empty search gives Deezer's chart).
   - `/api/stems/<sha256>/<model>/<file>.wav` serves stems from the processor's cache.
 - **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
@@ -35,7 +36,7 @@ Audio stays on the host computer by default. The tunnel, when on, carries the ro
 
 | Port | Job | First adapter | Later adapters |
 | --- | --- | --- | --- |
-| `CatalogProvider` | Search and look up songs | `demoCatalog` (sample songs) | Spotify, local library |
+| `CatalogProvider` | Search and look up songs | `DeezerCatalog` (`box/catalog-deezer.ts`): Deezer's public API, no key, ISRC and art included (https://developers.deezer.com/api), chained with the sample songs by `firstWorking` | YouTube Music search through yt-dlp as the fallback; a host-only Spotify playlist import later (Trevor, 2026-12-03: "skip spotify") |
 | `AudioSource` | Find and fetch the original recording (`find` searches, `fetch` downloads to the hub's cache) | none yet | `LocalFolderSource` (watched folder of owned files), then `YouTubeAudioSource`: YouTube Music official "Topic" uploads, fetched by the Rust worker with the `yt-dlp` crate (Trevor, 2026-12-03) |
 | `StemSeparator` | Split a recording into stems | `ProcessorSeparator` (`box/separator.ts`): the Rust processor runs audio.cpp's prebuilt `audiocpp_cli` with HT-Demucs, four stems | A RoFormer model for machines with a dedicated GPU (pinned but commented out in `processor/engine.toml`); a remote GPU adapter that uploads the recording and downloads stems, optional and off by default (deferred, Trevor 2026-12-03) |
 | `LyricsProvider` | Timed lyrics | none yet | LRCLIB, own alignment |

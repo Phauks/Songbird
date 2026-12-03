@@ -1,7 +1,6 @@
 <script lang="ts">
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
-	import { demoCatalog } from '#lib/core/demo-catalog.ts';
 	import { REACTIONS } from '#lib/core/protocol.ts';
 	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
@@ -11,7 +10,7 @@
 	import { ICON } from '#lib/ui/icons.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 
-	type Browse = 'popular' | 'duets' | 'playlists';
+	type Browse = 'popular' | 'duets';
 
 	let name = $state('');
 	let draftName = $state('');
@@ -20,6 +19,8 @@
 	let query = $state('');
 	let browse = $state<Browse>('popular');
 	let results = $state<Song[]>([]);
+	let searching = $state(false);
+	let searchError = $state<string | null>(null);
 	let notice = $state<string | null>(null);
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -46,11 +47,25 @@
 		join();
 	}
 
+	// Searches on the room server (Deezer, with sample songs as a fallback), a moment after typing stops.
 	$effect(() => {
-		const text = query;
-		demoCatalog.search(text).then((found) => {
-			if (text === query) results = found;
-		});
+		const text = query.trim();
+		if (!name) return;
+		searching = true;
+		const timer = setTimeout(async () => {
+			try {
+				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
+				const body = (await response.json()) as { songs: Song[]; error?: string };
+				if (text !== query.trim()) return;
+				results = body.songs;
+				searchError = body.error ?? null;
+			} catch {
+				if (text === query.trim()) searchError = 'Could not reach the room. Trying again soon.';
+			} finally {
+				if (text === query.trim()) searching = false;
+			}
+		}, text ? 300 : 0);
+		return () => clearTimeout(timer);
 	});
 
 	const live = $derived(room?.state ?? null);
@@ -141,15 +156,14 @@
 			</label>
 
 			<div class="chips" role="group" aria-label="Browse">
-				<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>Popular tonight</button>
+				<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{query.trim() ? 'Results' : 'Popular now'}</button>
 				<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>Duets</button>
-				<button class="chip" class:selected={browse === 'playlists'} onclick={() => (browse = 'playlists')}>Host's playlists</button>
 			</div>
 
 			{#if browse === 'duets'}
-				<p class="empty">Duet songs arrive with the song library.</p>
-			{:else if browse === 'playlists'}
-				<p class="empty">The host's playlists show here once Spotify is connected.</p>
+				<p class="empty">Duet picks are coming. For now, search for a duet and sing it together.</p>
+			{:else if searchError}
+				<p class="empty" role="status">{searchError}</p>
 			{:else}
 				<ul class="songs">
 					{#each results as song (song.id)}
@@ -162,7 +176,7 @@
 							<button class="btn primary" onclick={() => sing(song)} aria-label="Sing {song.title}">Sing</button>
 						</li>
 					{:else}
-						<li class="empty">No songs match "{query}".</li>
+						<li class="empty">{searching ? 'Searching…' : `No songs match "${query}".`}</li>
 					{/each}
 				</ul>
 			{/if}

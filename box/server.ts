@@ -12,10 +12,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join, normalize } from 'node:path';
 import { admit, handleSocketText, isHostKey, type Admission, type Peer } from '../src/lib/core/hub.ts';
-import type { RemoteAccess } from '../src/lib/core/ports.ts';
+import { firstWorking } from '../src/lib/core/catalog.ts';
+import { demoCatalog } from '../src/lib/core/demo-catalog.ts';
+import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
 import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/protocol.ts';
 import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
+import { DeezerCatalog } from './catalog-deezer.ts';
 import { QuickTunnel } from './remote-access.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -34,6 +37,13 @@ type SocketData = { admission: Admission };
 /** One room per server. It survives a restart: it is written to a file after every change. */
 let room: RoomState = loadRoom();
 const remote: RemoteAccess = new QuickTunnel();
+/**
+ * Song search: Deezer first (no key needed). YouTube Music search is the planned fallback;
+ * until it exists, the sample list keeps the app usable offline. SONGBIRD_CATALOG=demo uses
+ * only the sample list.
+ */
+const catalog: CatalogProvider =
+	process.env.SONGBIRD_CATALOG === 'demo' ? demoCatalog : firstWorking([new DeezerCatalog(), demoCatalog]);
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 
@@ -83,6 +93,14 @@ function serve(port: number) {
 			if (url.pathname === '/api/socket') {
 				if (server.upgrade(request, { data: { admission: admit(url, HOST_KEY) } })) return undefined;
 				return new Response('Expected a WebSocket', { status: 426 });
+			}
+			if (url.pathname === '/api/search') {
+				const query = (url.searchParams.get('q') ?? '').slice(0, 100);
+				try {
+					return Response.json({ songs: await catalog.search(query) });
+				} catch {
+					return Response.json({ songs: [], error: 'Song search is not available right now.' }, { status: 502 });
+				}
 			}
 			if (url.pathname === '/api/version')
 				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);

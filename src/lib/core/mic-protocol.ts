@@ -15,6 +15,7 @@
 import { delayFromTaps, measureDelay, type BeepPlan, type DelayResult } from './mic-sync.ts';
 import type { LivePitchFrame } from './live-pitch.ts';
 import type { SungFrame } from './scoring.ts';
+import { songTimeAt, type PlayPlan } from './trim.ts';
 
 /** Most frames in one message: one second of singing. Devices send every 100 ms or so. */
 export const MAX_FRAMES_PER_MESSAGE = 100;
@@ -104,6 +105,8 @@ export function framesToMessage(
 export interface PlaybackClock {
 	startedAt: number;
 	pausedAt: number | null;
+	/** Skipped intros and breaks (trim.ts): frames are placed in original song time. */
+	plan?: PlayPlan;
 }
 
 /**
@@ -115,8 +118,9 @@ export function songFrames(message: PitchFramesMessage, playback: PlaybackClock,
 	message.cents.forEach((c, i) => {
 		const server = message.t0 + i * message.hop;
 		if (playback.pausedAt !== null && server >= playback.pausedAt) return;
-		const t = (server - playback.startedAt) / 1000 - delaySeconds;
-		if (t < 0) return;
+		const played = (server - playback.startedAt) / 1000 - delaySeconds;
+		if (played < 0) return;
+		const t = playback.plan ? songTimeAt(playback.plan, played) : played;
 		out.push({ t, midi: c === 0 ? null : c / 100 });
 	});
 	return out;

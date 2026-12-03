@@ -65,9 +65,11 @@ export interface FetchOptions {
 }
 
 /**
- * Where the original recording comes from (Trevor, 2026-12-03): YouTube Music official
- * uploads matched from a Spotify pick, or a watched local folder of owned files. Adapters run
- * on the hub or Box, never in the Worker. `find` is cheap (search only); `fetch` downloads.
+ * Where the original recording comes from (Trevor, 2026-12-03): YouTube official uploads, or
+ * later a watched local folder of owned files. Adapters run on the host computer. `find` is cheap
+ * (search only); `fetch` downloads. First adapter: `YouTubeSource` (box/youtube-source.ts), which
+ * runs `songbird-processor search` and `fetch` (the `yt-dlp` crate driving the standalone yt-dlp
+ * binary, with Deno for YouTube's challenges).
  */
 export interface AudioSource {
 	readonly id: string;
@@ -157,6 +159,15 @@ export interface RoomStore {
 	save(state: RoomState): Promise<void>;
 }
 
+/**
+ * Where favorites and song history are kept between nights: a JSON file next to the room's
+ * (box/library-store.ts). Kept apart from RoomStore so a new room never loses them.
+ */
+export interface LibraryStore {
+	load(): Promise<import('./library.ts').Library>;
+	save(library: import('./library.ts').Library): Promise<void>;
+}
+
 /** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
 export interface RoomTransportUrl {
 	socketUrl(code: string, params: URLSearchParams): string;
@@ -220,4 +231,81 @@ export interface SongMapper {
 	readonly version: string;
 	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
 	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
+}
+
+/** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
+export type PlayPlan = import('./trim.ts').PlayPlan;
+
+/**
+ * Plays a song's stems together on the stage, sample-locked to one audio clock. The first adapter
+ * (`PlainTransport`, src/lib/client/stem-player.ts) starts one Web Audio buffer source per stem;
+ * a key and tempo adapter can replace it without the stage changing ("Research key and tempo
+ * change" thread). Per-stem volume stays outside the transport, so faders move instantly.
+ */
+export interface StemTransport {
+	/** Starts every stem at `contextTime` on the audio clock, `songSeconds` into the song. */
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void;
+	stop(): void;
+	/** False when this adapter cannot change key or tempo. */
+	setKey(semitones: number): boolean;
+	setRate(rate: number): boolean;
+	/** Seconds into the original song now, or null when stopped. Lyrics and scoring read this. */
+	songTime(): number | null;
+}
+
+/**
+ * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
+ * would sing well and what you might like "could be separate things"): voice fit, worked out
+ * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.
+ * A suggester puts them on shelves; either half can run without the other.
+ */
+export interface SongSuggester {
+	readonly id: string;
+	suggest(request: SuggestRequest): Promise<Suggestion[]>;
+}
+
+export interface SuggestRequest {
+	/** Singer ids: one, or two for a duet. Empty means the whole room. */
+	singers: string[];
+	shelf: 'fits' | 'hits' | 'like-favorites' | 'room';
+	limit: number;
+}
+
+export interface Suggestion {
+	song: Song;
+	/** Voice fit, with the key to pre-set when queued; null when the song's range is not known yet. */
+	fit: import('./suggest/fit.ts').FitResult | null;
+	reasons: SuggestionReason[];
+}
+
+export type SuggestionReason =
+	| { kind: 'fits'; keyShift: number }
+	| { kind: 'sung-before'; bestScore: number }
+	| { kind: 'like'; artist: string }
+	| { kind: 'popular'; source: string }
+	| { kind: 'tonight'; tag: string };
+
+/** Similar artists and tags, for the taste half. First adapter planned: ListenBrainz (no key). */
+export interface SimilarityProvider {
+	readonly id: string;
+	similarArtists(song: Song, limit: number): Promise<{ name: string; mbid?: string; score: number }[]>;
+	tags(song: Song): Promise<string[]>;
+}
+
+/** How well known songs are. First adapter planned: ListenBrainz popularity (no key, 1 call a second). */
+export interface PopularityProvider {
+	readonly id: string;
+	/** Listeners per song id; songs it does not know are left out. */
+	popularity(songs: readonly Song[]): Promise<Map<string, number>>;
+	topSongs(range: 'month' | 'year' | 'all_time', limit: number): Promise<Song[]>;
+}
+
+/**
+ * A rough vocal profile for a song nobody has processed yet. Adapters planned: same-artist songs
+ * in the library (`profileFromArtist`), then the lead singer's voice type on Wikidata
+ * (P412, `profileFromVoiceType`).
+ */
+export interface VoicePriorProvider {
+	readonly id: string;
+	priorFor(song: Song): Promise<import('./suggest/song-profile.ts').SongVocalProfile | null>;
 }

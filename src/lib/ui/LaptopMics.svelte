@@ -6,6 +6,7 @@
 	import { checkDelay, MicInput, streamPitch } from '#lib/client/mic-input.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { Mic } from '#lib/core/queue.ts';
+	import { scoringOn } from '#lib/core/live-score.ts';
 	import { delayText } from '#lib/ui/mics.ts';
 
 	let { room, mics }: { room: RoomConnection; mics: readonly Mic[] } = $props();
@@ -50,9 +51,16 @@
 			channel: mic.channel,
 			onLevel: (level) => (levels = { ...levels, [mic.id]: [...(levels[mic.id] ?? []).slice(-(BARS - 1)), level] })
 		});
+		input.pitchOn = pitchOn;
 		const stop = await streamPitch(input, room);
 		running.set(mic.id, { input, stop });
 	}
+
+	/** Pitch is only worked out while the room scores singing (Admin, Pitch and scoring). */
+	const pitchOn = $derived(!!room.state && scoringOn(room.state.scoring));
+	$effect(() => {
+		for (const item of running.values()) item.input.pitchOn = pitchOn;
+	});
 
 	function close(micId: string) {
 		const item = running.get(micId);

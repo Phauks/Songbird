@@ -33,7 +33,7 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 
 ## Still English-only (to move over)
 
-The stage and admin pages (`src/routes/stage`, `src/routes/admin`) and their panels (`LaptopMics`, `FactsPanel`, `FactStrip`, `ReadingPanel`, `StageLookPanel`, `MicMonitorPanel`, `SoundPanel`, `NotesLane`, `HelpView`, the Problems components, `PrepStatus`, `StageNotice`, `LyricsView`), the wording in `src/lib/core` (`problems.ts`, `help.ts`, `live-score.ts` `timingWords`, `lane.ts` pitch words, `facts.ts` fact text and kind labels, `look.ts`, `queue.ts` `singerNames`) and the room server's error messages (`hub.ts`), which should become codes. `normalizeName` in `queue.ts` still cuts names by UTF-16 units.
+Every screen and panel now takes its text from `messages/en.json`. What is left is the wording in `src/lib/core` (`problems.ts`, `help.ts`, `live-score.ts` `timingWords`, `lane.ts` pitch words, `facts.ts` fact text and kind labels, `look.ts`, `queue.ts` `singerNames`, `prep.ts` `prepLine`, `sound.ts` `songLevelText`, `mic-fx.ts` `PRESET_LABELS`, `delayText` and `slowText`) and the room server's error messages (`hub.ts`), which should become codes. `normalizeName` in `queue.ts` still cuts names by UTF-16 units.
 
 ## Inline markup
 

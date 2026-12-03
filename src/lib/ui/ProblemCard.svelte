@@ -1,7 +1,8 @@
 <script lang="ts">
 	// One problem, as in the approved Problems mockup (2026-12-03): red needs the host, amber still
 	// works but worse, blue fixed itself. The words come from the shared model (problems.ts).
-	import { describe, wordsFor, type Problem } from '#lib/core/problems.ts';
+	import { describe, type Problem } from '#lib/core/problems.ts';
+	import { wordsFor } from '#lib/client/problem-words.ts';
 	import type { HelpTopicId } from '#lib/core/problems.ts';
 	import { timeOfDay } from '#lib/client/problems.ts';
 	import { CircleAlert, Info, RotateCw, TriangleAlert } from '#lib/ui/icons.ts';

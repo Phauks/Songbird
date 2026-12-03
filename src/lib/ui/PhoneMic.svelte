@@ -9,10 +9,14 @@
 	import type { LivePitchFrame } from '#lib/core/live-pitch.ts';
 	import { notePitch, type Melody } from '#lib/core/melody.ts';
 	import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
+	import { songSecondsAt } from '#lib/core/queue.ts';
 	import { phoneMicId } from '#lib/core/room.ts';
 	import { noteAt, STRICTNESS } from '#lib/core/scoring.ts';
 	import Check from '@lucide/svelte/icons/check';
 	import Mic from '@lucide/svelte/icons/mic';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatDecimal } from '#lib/client/language.svelte.ts';
+	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 
 	let { room, name, onclose }: { room: RoomConnection; name: string; onclose: () => void } = $props();
 
@@ -32,7 +36,7 @@
 	let frame = 0;
 
 	const live = $derived(room.state);
-	const mic = $derived(live?.mics.find((m) => room.options.deviceId && m.id === phoneMicId(room.options.deviceId)) ?? null);
+	const mic = $derived(live?.mics.find((x) => room.options.deviceId && x.id === phoneMicId(room.options.deviceId)) ?? null);
 	const micId = $derived(mic?.id ?? null);
 	const entry = $derived(live?.nowPlaying ?? null);
 	const myScore = $derived(micId ? room.live?.mics[micId]?.score : undefined);
@@ -61,8 +65,8 @@
 		} catch (cause) {
 			error =
 				cause instanceof DOMException && cause.name === 'NotAllowedError'
-					? 'Songbird needs your mic to score you. Allow it in the browser and try again.'
-					: 'This phone’s mic could not be opened.';
+					? m.phonemic_blocked()
+					: m.phonemic_failed();
 			stop();
 		}
 	}
@@ -132,7 +136,7 @@
 		melody = null;
 		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
 			.then((r) => (r.ok ? r.json() : null))
-			.then((m: Melody | null) => melodyFor === id && (melody = m))
+			.then((found: Melody | null) => melodyFor === id && (melody = found))
 			.catch(() => {});
 	});
 	$effect(() => {
@@ -145,8 +149,11 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	/** The song where this singer hears it: the room's time less this phone's measured delay. */
-	const t = $derived(live?.playback && entry ? ((live.playback.pausedAt ?? serverNow) - live.playback.startedAt) / 1000 - (mic?.delay ?? 0) : null);
+	/**
+	 * The song where this singer hears it: the room's time less this phone's measured delay, at the
+	 * room's tempo and with any skipped parts (queue.ts songSecondsAt).
+	 */
+	const t = $derived(live?.playback && entry ? songSecondsAt(live, serverNow - (mic?.delay ?? 0) * 1000) : null);
 	const view: LaneView = { before: 1.5, after: 2.5 };
 	const range = $derived(melody ? laneRange(melody, live?.mix.key ?? 0) : null);
 	const notes = $derived(melody && range && t !== null ? barsLayout(melody, t, range, room.live?.mics[micId ?? '']?.shares, live?.mix.key ?? 0, view) : []);
@@ -161,83 +168,84 @@
 	const dotY = $derived(range && sung !== null ? pitchY(target !== null && live?.scoring.octaveFree ? sung + 12 * Math.round((target - sung) / 12) : sung, range) : null);
 	const levelWord = $derived.by(() => {
 		const peak = Math.max(...levels.slice(-8));
-		return peak > 0.85 ? 'Too loud' : peak > 0.08 ? 'Good' : 'Quiet';
+		return peak > 0.85 ? m.phonemic_too_loud() : peak > 0.08 ? m.phonemic_good() : m.phonemic_quiet();
 	});
 </script>
 
-<div class="sheet" role="dialog" aria-label="Your scoring mic">
+<div class="sheet" role="dialog" aria-label={m.phonemic_dialog()}>
 	{#if room.error}<p class="alert" role="alert">{room.error}</p>{/if}
 	{#if error}
 		<section class="card">
-			<h1>Mic is off</h1>
+			<h1>{m.phonemic_off()}</h1>
 			<p class="muted">{error}</p>
-			<button class="btn primary" onclick={onclose}>Back</button>
+			<button class="btn primary" onclick={onclose}>{m.phonemic_back()}</button>
 		</section>
 	{:else if step === 'starting'}
-		<p class="muted" role="status">Opening this phone’s mic…</p>
+		<p class="muted" role="status">{m.phonemic_opening()}</p>
 	{:else if step === 'check' || step === 'taps'}
 		<div class="col">
-			<h1>Quick delay check</h1>
+			<h1>{m.phonemic_check_title()}</h1>
 			{#if step === 'check'}
-				<p class="muted">
-					The TV will play four beeps. Stay where you will sing and keep quiet for 5 seconds. This lines up your phone with the music so on-time
-					notes count as on time.
-				</p>
+				<p class="muted">{m.phonemic_check_intro()}</p>
 			{:else}
-				<p class="muted">The TV will play four beeps. Tap the big button each time you hear one.</p>
+				<p class="muted">{m.phonemic_taps_intro()}</p>
 			{/if}
-			<section class="beeps" aria-label="Beeps heard">
+			<section class="beeps" aria-label={m.phonemic_beeps_heard()}>
 				{#each heard as on, i (i)}<div class="beep" class:on>{#if on}<Check size={26} strokeWidth={3} aria-hidden="true" />{/if}</div>{/each}
 			</section>
-			<p class="center"><strong>Heard {heard.filter(Boolean).length} of 4 beeps</strong></p>
+			<p class="center"><strong>{m.phonemic_heard_count({ heard: heard.filter(Boolean).length })}</strong></p>
 			{#if mic?.delay != null}
 				<section class="card">
-					<span class="eyebrow">LAST RESULT</span>
-					<span>Your phone hears the TV <strong>{Math.round(mic.delay * 1000)} ms</strong> late. Songbird will allow for that.</span>
+					<span class="eyebrow">{m.phonemic_last_result()}</span>
+					<span
+						><ParaglideMessage message={m.phonemic_delay_result} inputs={{ ms: Math.round(mic.delay * 1000) }}
+							>{#snippet strong({ children })}<strong>{@render children?.()}</strong>{/snippet}</ParaglideMessage
+						></span
+					>
 				</section>
 			{/if}
 			<div class="grow"></div>
 			{#if step === 'check'}
-				<button class="btn primary big" disabled={checking} onclick={runCheck}>{checking ? 'Listening…' : 'Play the beeps'}</button>
-				{#if mic?.delay != null}<button class="btn primary big" onclick={() => (step = 'singing')}>Start singing</button>{/if}
-				<button class="btn ghost" onclick={startTaps}>Too loud here? Tap along instead</button>
+				<button class="btn primary big" disabled={checking} onclick={runCheck}>{checking ? m.phonemic_listening() : m.phonemic_play_beeps()}</button>
+				{#if mic?.delay != null}<button class="btn primary big" onclick={() => (step = 'singing')}>{m.phonemic_start_singing()}</button>{/if}
+				<button class="btn ghost" onclick={startTaps}>{m.phonemic_tap_instead()}</button>
 			{:else}
-				<button class="btn primary tapper" onclick={tap}>Tap on each beep</button>
+				<button class="btn primary tapper" onclick={tap}>{m.phonemic_tap_each()}</button>
 			{/if}
-			<button class="btn ghost" onclick={turnOff}>Stop mic</button>
+			<button class="btn ghost" onclick={turnOff}>{m.phonemic_stop()}</button>
 		</div>
 	{:else}
 		<div class="col">
 			<section class="singing">
-				<span class="eyebrow pink">{entry ? "YOU'RE SINGING" : 'MIC READY'}</span>
-				<strong class="title">{entry?.song.title ?? 'Waiting for the next song'}</strong>
-				<span class="muted mic"><Mic size={16} color="#7bffb0" aria-hidden="true" />This phone is {name}'s scoring mic</span>
+				<span class="eyebrow pink">{entry ? m.phonemic_you_are_singing() : m.phonemic_ready()}</span>
+				<strong class="title" dir="auto">{entry?.song.title ?? m.phonemic_waiting_song()}</strong>
+				<span class="muted mic"><Mic size={16} color="#7bffb0" aria-hidden="true" />{m.phonemic_whose_mic({ name })}</span>
 			</section>
 
-			<section class="pitch" aria-label="Your pitch">
-				<span class="now-tag">Now</span>
+			<section class="pitch" aria-label={m.phonemic_your_pitch()}>
+				<span class="now-tag">{m.phonemic_now()}</span>
 				{#each notes as n (n.index)}
 					<div class="note" class:gold={n.look === 'gold'} class:hit={n.look === 'hit'} class:miss={n.look === 'miss' || n.look === 'past'} style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>
 				{/each}
 				<div class="playhead" style:left="{(view.before / (view.before + view.after)) * 100}%"></div>
 				{#if dotY !== null}<div class="dot" style:left="{(view.before / (view.before + view.after)) * 100}%" style:top="{dotY * 100}%"></div>{/if}
 				<div class="foot">
-					<span class:good={reading?.inTune}>{reading?.word ?? (!entry ? 'Notes show when a song starts' : melody ? 'Sing along' : 'Notes show once the song is prepared')}</span>
-					{#if myScore}<span class="muted">Score {myScore.total.toFixed(1)}</span>{/if}
+					<span class:good={reading?.inTune}>{reading?.word ?? (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
+					{#if myScore}<span class="muted">{m.phonemic_score({ score: formatDecimal(myScore.total, 1) })}</span>{/if}
 				</div>
 			</section>
 
-			<section class="level" aria-label="Mic level">
-				<span>Level</span>
+			<section class="level" aria-label={m.phonemic_level_label()}>
+				<span>{m.phonemic_level()}</span>
 				<div class="bars">{#each levels as l, i (i)}<div style:height="{Math.max(8, l * 100)}%" class:loud={l > 0.85}></div>{/each}</div>
 				<span>{levelWord}</span>
 			</section>
 
-			<p class="muted small">Hold the phone about a hand's width from your mouth. Only your pitch is sent to the room, never your voice. Keep this screen open.</p>
+			<p class="muted small">{m.phonemic_hold_tip()}</p>
 
 			<div class="row">
-				<button class="btn ghost" onclick={() => (step = 'check')}>Check delay again</button>
-				<button class="btn" onclick={turnOff}>Stop mic</button>
+				<button class="btn ghost" onclick={() => (step = 'check')}>{m.phonemic_check_again()}</button>
+				<button class="btn" onclick={turnOff}>{m.phonemic_stop()}</button>
 			</div>
 		</div>
 	{/if}

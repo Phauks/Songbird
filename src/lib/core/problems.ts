@@ -90,6 +90,8 @@ export interface ProblemInfo {
 	help?: HelpTopicId;
 	/** What the stage or phones show instead of the host's wording, when it should be gentler. */
 	publicTitle?: string;
+	/** The line under `publicTitle` on the stage or phones, if any. */
+	publicFix?: string;
 }
 
 /** Help pages (the text lives in help.ts). Kept here so describe() and help.ts agree. */
@@ -197,7 +199,8 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		severity: 'warning',
 		retry: 'auto',
 		audiences: ['admin', 'guest'],
-		publicTitle: 'Search is not working right now. Try again in a minute.'
+		publicTitle: 'Search is not working right now',
+		publicFix: 'Try again in a minute. Songs already in the queue still play.'
 	},
 	'room-restored': {
 		title: 'Picked up where you left off',
@@ -254,7 +257,8 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		retry: 'button',
 		audiences: ['admin', 'guest'],
 		help: 'mic-not-heard',
-		publicTitle: 'Allow the microphone to sing with this phone.'
+		publicTitle: 'Allow the microphone to sing with this phone',
+		publicFix: "Tap Allow when your browser asks. If you said no before, allow it in the browser's site settings."
 	},
 	unknown: {
 		title: 'Something went wrong',
@@ -279,7 +283,7 @@ export function wordsFor(problem: Problem, audience: Audience): { title: string;
 	if (!info.audiences.includes(audience)) return null;
 	const subject = problem.subject?.trim() || defaultSubject(problem.code);
 	const fill = (text: string) => text.replaceAll('{subject}', subject);
-	if (audience !== 'admin' && info.publicTitle) return { title: fill(info.publicTitle), fix: '' };
+	if (audience !== 'admin' && info.publicTitle) return { title: fill(info.publicTitle), fix: fill(info.publicFix ?? '') };
 	return { title: fill(info.title), fix: fill(info.fix) };
 }
 
@@ -404,4 +408,16 @@ export function parseProblem(value: unknown): Problem | null {
 	if (typeof input.detail === 'string') problem.detail = input.detail.slice(-2000);
 	if (typeof input.attempts === 'number' && Number.isInteger(input.attempts) && input.attempts > 0) problem.attempts = input.attempts;
 	return problem;
+}
+
+/** What "Try again" on a problem does: get its song ready again, reopen the tunnel, or just clear it. */
+export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'tunnel' | 'clear' {
+	if (problem.code === 'tunnel-failed') return 'tunnel';
+	if (problem.songId) return 'song';
+	return 'clear';
+}
+
+/** How many problems still need the host, for the admin banner. Info and warnings do not count. */
+export function needsHost(problems: readonly Problem[]): Problem[] {
+	return problems.filter((problem) => describe(problem.code).severity === 'error');
 }

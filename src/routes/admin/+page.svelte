@@ -5,37 +5,51 @@
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singerNames, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
-	import { ChevronUp, GripVertical, X } from '#lib/ui/icons.ts';
+	import { formatPercent } from '#lib/client/language.svelte.ts';
+	import { ChevronUp, FastForward, GripVertical, Scissors, SkipForward, Square, X } from '#lib/ui/icons.ts';
+	import { LENGTH_CAPS, skipOffer, type SongLength, type TrimChoice, type TrimSettings } from '#lib/core/trim.ts';
+	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
-	import { delayText, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
+	import { micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import SoundPanel from '#lib/ui/SoundPanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
+	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
+	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
+	import QueueProblem from '#lib/ui/QueueProblem.svelte';
+	import HelpView from '#lib/ui/HelpView.svelte';
+	import { CircleHelp } from '#lib/ui/icons.ts';
+	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
+	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 
 	/** Every notes lane style from the approved mockups stays a choice (Trevor, 2026-12-03). */
-	const LANE_STYLE_NAMES: [DisplaySettings['laneStyle'], string][] = [
-		['bars', 'Scrolling bars'],
-		['phrase', 'One line at a time'],
-		['words', 'Words on the melody'],
-		['ribbon', "The singer's real line"],
-		['meter', 'Lyrics first, small meter']
+	const LANE_STYLE_NAMES: [DisplaySettings['laneStyle'], () => string][] = [
+		['bars', m.admin_lane_bars],
+		['phrase', m.admin_lane_phrase],
+		['words', m.admin_lane_words],
+		['ribbon', m.admin_lane_ribbon],
+		['meter', m.admin_lane_meter]
 	];
-	const STRICTNESS_CHOICES: [Strictness, string, string][] = [
-		['party', 'Party', 'within a semitone'],
-		['normal', 'Normal', 'within half a semitone'],
-		['strict', 'Strict', 'within a quarter']
+	const STRICTNESS_CHOICES: [Strictness, () => string, () => string][] = [
+		['party', m.admin_strict_party, m.admin_strict_party_hint],
+		['normal', m.admin_strict_normal, m.admin_strict_normal_hint],
+		['strict', m.admin_strict_strict, m.admin_strict_strict_hint]
 	];
 	/** The parts of the score beside pitch, each of which the host can leave out. */
-	const SCORE_PARTS: ['timing' | 'steadiness' | 'bonus', string, string][] = [
-		['timing', 'Timing', 'Coming in on time'],
-		['steadiness', 'Steadiness', 'Holding long notes steady'],
-		['bonus', 'Bonus points', 'Vibrato and long notes held']
+	const SCORE_PARTS: ['timing' | 'steadiness' | 'bonus', () => string, () => string][] = [
+		['timing', m.admin_part_timing, m.admin_part_timing_hint],
+		['steadiness', m.admin_part_steadiness, m.admin_part_steadiness_hint],
+		['bonus', m.admin_part_bonus, m.admin_part_bonus_hint]
 	];
 
 	let room = $state<RoomConnection | null>(null);
@@ -46,6 +60,13 @@
 	let showJoin = $state(false);
 	let remoteBusy = $state(false);
 	let remoteError = $state<string | null>(null);
+	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
+	let helpTopic = $state<HelpTopicId | null>(null);
+	const problems = $derived(room?.problems ?? []);
+	function songTitle(songId: string): string | null {
+		const entries = [live?.nowPlaying, ...(live?.queue ?? [])];
+		return entries.find((entry) => entry?.song.id === songId)?.song.title ?? null;
+	}
 
 	onMount(() => {
 		inApp = '__TAURI_INTERNALS__' in window;
@@ -64,14 +85,38 @@
 	const paused = $derived(!!playback && playback.pausedAt !== null);
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? (typeof location === 'undefined' ? '' : location.origin));
 
-	const MIX: { key: keyof MixSettings; label: string; min: number; max: number }[] = [
-		{ key: 'vocals', label: 'Original vocals', min: 0, max: 100 },
-		{ key: 'drums', label: 'Drums', min: 0, max: 100 },
-		{ key: 'bass', label: 'Bass', min: 0, max: 100 },
-		{ key: 'other', label: 'Other instruments', min: 0, max: 100 },
-		{ key: 'mic1', label: 'Mic 1 volume', min: 0, max: 100 },
-		{ key: 'mic2', label: 'Mic 2 volume', min: 0, max: 100 },
-		{ key: 'key', label: 'Key', min: -6, max: 6 }
+	const MIX: { key: keyof MixSettings; label: () => string; min: number; max: number }[] = [
+		{ key: 'vocals', label: m.admin_mix_vocals, min: 0, max: 100 },
+		{ key: 'drums', label: m.admin_mix_drums, min: 0, max: 100 },
+		{ key: 'bass', label: m.admin_mix_bass, min: 0, max: 100 },
+		{ key: 'other', label: m.admin_mix_other, min: 0, max: 100 },
+		{ key: 'mic1', label: m.admin_mix_mic1, min: 0, max: 100 },
+		{ key: 'mic2', label: m.admin_mix_mic2, min: 0, max: 100 },
+		{ key: 'key', label: m.admin_mix_key, min: -6, max: 6 }
+	];
+
+	/** The song on stage's map, for the Skip button (trim.ts). */
+	const songMap = new SongMapFetch();
+	$effect(() => songMap.follow(live?.nowPlaying?.song.id));
+	const offer = $derived(live && songMap.map && !paused ? skipOffer(songMap.map, live.trim, room?.songTime ?? 0) : null);
+	let endChoices = $state(false);
+
+	function setTrim(trim: Partial<TrimSettings>) {
+		room?.send({ type: 'trim', trim });
+	}
+
+	/** Length choices for a song, in the words the approved mockup uses. */
+	const LENGTHS: [() => string, SongLength][] = [
+		[m.admin_length_full, 'full'],
+		[m.admin_length_shorter, 'shorter'],
+		...LENGTH_CAPS.map((cap): [() => string, SongLength] => [() => m.admin_length_up_to({ time: formatDuration(cap) }), cap])
+	];
+	const lengthKey = (length: SongLength) => String(length);
+	const lengthFrom = (key: string): SongLength => (key === 'full' || key === 'shorter' ? key : Number(key));
+	const CHOICES: [TrimChoice, () => string][] = [
+		['off', m.admin_choice_off],
+		['button', m.admin_choice_button],
+		['auto', m.admin_choice_auto]
 	];
 
 	/** The entry whose singers are being changed, if any. */
@@ -112,7 +157,7 @@
 
 	function mixLabel(name: keyof MixSettings, value: number): string {
 		if (name === 'key') return value > 0 ? `+${value}` : String(value);
-		return value === 0 ? 'Off' : `${value}%`;
+		return value === 0 ? m.admin_mix_off() : formatPercent(value / 100);
 	}
 
 	let mixTimer: ReturnType<typeof setTimeout> | undefined;
@@ -145,21 +190,21 @@
 				body: JSON.stringify({ on })
 			});
 			const body = (await response.json()) as { error?: string };
-			if (!response.ok) remoteError = body.error ?? 'That did not work.';
+			if (!response.ok) remoteError = body.error ?? m.common_did_not_work();
 		} catch {
-			remoteError = 'Could not reach the room server.';
+			remoteError = m.common_server_unreachable();
 		} finally {
 			remoteBusy = false;
 		}
 	}
 </script>
 
-<svelte:head><title>Songbird host</title></svelte:head>
+<svelte:head><title>{m.admin_page_title()}</title></svelte:head>
 
 {#if missingKey}
 	<main class="locked">
-		<h1>Host screen</h1>
-		<p>Open this screen from the Songbird app on the host's computer.</p>
+		<h1>{m.admin_locked_title()}</h1>
+		<p>{m.admin_locked_note()}</p>
 	</main>
 {:else}
 	<div class="page">
@@ -167,26 +212,29 @@
 			<header>
 				<div class="title">
 					<span class="brand"><Logo size={26} /></span>
-					{#if live}<span class="pill strong">ROOM {live.code}</span>{/if}
-					<span class="pill">{room?.connected ? `${room.listeners} ${room.listeners === 1 ? 'phone' : 'phones'} connected` : 'Connecting…'}</span>
+					{#if live}<span class="pill strong">{m.admin_room_code({ code: live.code })}</span>{/if}
+					<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
 				</div>
 				<div class="actions">
-					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">Open stage</a>{/if}
+					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
+					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">{m.admin_open_stage()}</a>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
-						{showJoin ? 'Hide join code' : 'Show join code'}
+						{showJoin ? m.admin_hide_join() : m.admin_show_join()}
 					</button>
 				</div>
 			</header>
 
 			{#if showJoin && live}
-				<section class="card joincard" aria-label="Join code">
-					<Qr text={joinUrl} size={140} label="QR code to join room {live.code}" />
+				<section class="card joincard" aria-label={m.admin_join_code()}>
+					<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: live.code })} />
 					<div>
-						<strong>Scan to sing</strong>
-						<p>or open <span class="addr">{joinUrl}</span></p>
+						<strong>{m.admin_scan_to_sing()}</strong>
+						<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
 					</div>
 				</section>
 			{/if}
+
+			<ProblemsBanner {problems} {songTitle} />
 
 			<div class="columns">
 				<div class="main">
@@ -196,27 +244,42 @@
 							<SongArt song={entry.song} size={84} radius={14} />
 							<div class="np">
 								<span class="eyebrow">
-									{paused ? 'Paused' : 'Now singing'} · {formatDuration(room?.elapsed ?? 0)} of {formatDuration(entry.song.duration)}
+									{(paused ? m.admin_paused_time : m.admin_singing_time)({ elapsed: formatDuration(room?.elapsed ?? 0), length: formatDuration(room?.playLength ?? entry.song.duration) })}
 								</span>
 								<strong>{entry.song.title}</strong>
-								<span class="sub">{entry.song.artist} · {singerNames(entry)}</span>
+								<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
 								<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 							</div>
 							<div class="controls">
-								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? 'Resume' : 'Pause'}</button>
-								<button class="btn" onclick={() => room?.send({ type: 'restart' })}>Restart</button>
+								<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? m.admin_resume() : m.admin_pause()}</button>
+								<button class="btn" onclick={() => room?.send({ type: 'restart' })}>{m.admin_restart()}</button>
+								<button class="btn skip" disabled={!offer} onclick={() => room?.send({ type: 'skip' })}>
+									{#if offer?.kind === 'break'}<FastForward size={18} aria-hidden="true" />{:else}<SkipForward size={18} aria-hidden="true" />{/if}
+									{offer ? (offer.kind === 'break' ? m.admin_skip_break_seconds : m.admin_skip_intro_seconds)({ seconds: Math.round(offer.seconds) }) : m.admin_skip_intro()}
+								</button>
+								<button class="btn" aria-expanded={endChoices} onclick={() => (endChoices = !endChoices)}>
+									<Square size={16} aria-hidden="true" />{m.admin_end_early()}
+								</button>
 								<button class="btn primary" onclick={() => room?.send({ type: 'next' })}>
-									{live.queue.length ? 'Next singer' : 'End song'}
+									{live.queue.length ? m.admin_next_singer() : m.admin_end_song()}
 								</button>
 							</div>
+							{#if endChoices}
+								<div class="endrow">
+									<span>{m.admin_end_early_label()}</span>
+									<button class="btn" onclick={() => { room?.send({ type: 'endEarly', mode: 'after-line' }); endChoices = false; }}>{m.admin_end_after_line()}</button>
+									<button class="btn" onclick={() => { room?.send({ type: 'endEarly', mode: 'now' }); endChoices = false; }}>{m.admin_fade_now()}</button>
+									<span class="note">{m.admin_end_early_note()}</span>
+								</div>
+							{/if}
 						{:else}
 							<div class="np">
-								<span class="eyebrow">Nobody singing</span>
-								<strong>{live?.queue.length ? `${live.queue[0].singer} is up next` : 'The queue is empty'}</strong>
-								<span class="sub">{live?.queue.length ? 'Start when they are ready.' : 'Guests add songs from their phones.'}</span>
+								<span class="eyebrow">{m.admin_nobody_singing()}</span>
+								<strong dir="auto">{live?.queue.length ? m.admin_up_next({ singer: live.queue[0].singer }) : m.admin_queue_empty()}</strong>
+								<span class="sub">{live?.queue.length ? m.admin_start_when_ready() : m.admin_guests_add()}</span>
 							</div>
 							<div class="controls">
-								<button class="btn primary" disabled={!live?.queue.length} onclick={() => room?.send({ type: 'next' })}>Start next song</button>
+								<button class="btn primary" disabled={!live?.queue.length} onclick={() => room?.send({ type: 'next' })}>{m.admin_start_next()}</button>
 							</div>
 						{/if}
 					</section>
@@ -240,8 +303,8 @@
 
 					<section class="card queue" aria-labelledby="queue-title">
 						<div class="qhead">
-							<h2 id="queue-title">Queue</h2>
-							<span>Fair rotation on · use the arrows to reorder</span>
+							<h2 id="queue-title">{m.admin_queue_title()}</h2>
+							<span>{m.admin_queue_hint()}</span>
 						</div>
 						{#if live}
 							<ol>
@@ -251,20 +314,29 @@
 										<span class="n">{index + 1}</span>
 										<SongArt song={entry.song} size={40} radius={8} />
 										<div class="qtext">
-											<strong>{entry.song.title}</strong>
-											<span>{entry.song.artist} · {singerNames(entry)}{entry.round > 0 ? `, song ${entry.round + 1}` : ''}</span>
+											<strong dir="auto">{entry.song.title}</strong>
+											<span dir="auto">{entry.round > 0 ? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 }) : m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
 											<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
 										</div>
 										<button
 											class="btn ghost"
-											aria-label="Change who sings {entry.song.title}"
+											aria-label={m.admin_change_singers({ title: entry.song.title })}
 											aria-expanded={editing === entry.id}
 											onclick={() => (editing = editing === entry.id ? null : entry.id)}
-										>Singers</button>
+										>{m.admin_singers()}</button>
+										<label class="length">
+											<span class="visually-hidden">{m.admin_length_of({ title: entry.song.title })}</span>
+											<select
+												value={lengthKey(entry.length ?? live.trim.length)}
+												onchange={(event) => room?.send({ type: 'setLength', entryId: entry.id, length: lengthFrom(event.currentTarget.value) })}
+											>
+												{#each LENGTHS as [label, value] (value)}<option value={lengthKey(value)}>{label()}</option>{/each}
+											</select>
+										</label>
 										<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
 										<button
 											class="btn ghost icon"
-											aria-label="Move {entry.song.title} up"
+											aria-label={m.admin_move_up({ title: entry.song.title })}
 											disabled={index === 0}
 											onclick={() => room?.send({ type: 'move', entryId: entry.id, toIndex: index - 1 })}
 										>
@@ -272,11 +344,12 @@
 										</button>
 										<button
 											class="btn ghost icon remove"
-											aria-label="Remove {entry.song.title}"
+											aria-label={m.admin_remove({ title: entry.song.title })}
 											onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
 										>
 											<X size={18} aria-hidden="true" />
 										</button>
+										<QueueProblem songId={entry.song.id} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 										{#if editing === entry.id}
 											<div class="editor">
 												<WhoSings {entry} known={knownSingers} onsingers={(singer, partners) => saveSingers(entry, singer, partners)} />
@@ -284,21 +357,30 @@
 										{/if}
 									</li>
 								{:else}
-									<li class="empty">No songs yet. Show the join code so guests can add some.</li>
+									<li class="empty">{m.admin_queue_none()}</li>
 								{/each}
 							</ol>
 						{/if}
 					</section>
+
+					<LibraryPanel
+						library={room?.library ?? null}
+						prep={room?.prep ?? {}}
+						now={room?.now ?? Date.now()}
+						send={(message) => room?.send(message)}
+						onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
+					/>
 				</div>
 
 				<div class="side">
+					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 					<section class="card mix" aria-labelledby="mix-title">
-						<h2 id="mix-title">Mix</h2>
-						<p class="note">Levels are saved now and take effect once song audio is playing.</p>
+						<h2 id="mix-title">{m.admin_mix_title()}</h2>
+						<p class="note">{m.admin_mix_note()}</p>
 						{#if live}
 							{#each MIX as item (item.key)}
 								<label>
-									<span>{item.label}</span>
+									<span>{item.label()}</span>
 									<input
 										type="range"
 										min={item.min}
@@ -312,98 +394,162 @@
 						{/if}
 					</section>
 
+					{#if live}<SoundPanel {room} {live} />{/if}
+
 					<section class="card mics" aria-labelledby="mics-title">
-						<h2 id="mics-title">Who sings into what</h2>
-						<p class="note">Pitch is worked out on the phone or this laptop; no sound is sent anywhere.</p>
+						<h2 id="mics-title">{m.admin_mics_title()}</h2>
+						<p class="note">{m.admin_mics_note()}</p>
 						<ul class="microws">
 							{#each micRows as row (row.name)}
 								<li>
 									<span class="dot" style:background={row.color} aria-hidden="true"></span>
-									<strong>{row.name}</strong>
-									<span class="micdesc">{row.mic ? `${micTitle(row.mic)}${row.mic.delay !== null ? ` · ${delayText(row.mic).toLowerCase()}` : ''}` : 'No mic'}</span>
+									<strong dir="auto">{row.name}</strong>
+									<span class="micdesc">{row.mic ? (row.mic.delay !== null ? m.admin_mic_with_delay({ mic: micTitle(row.mic), ms: Math.round(row.mic.delay * 1000) }) : micTitle(row.mic)) : m.mic_none()}</span>
 									<span class="micstatus" style:color={row.status.color}>{row.status.text}</span>
 								</li>
 							{:else}
-								<li class="empty">Nobody is on a mic yet. Start a song and its singers get the mics.</li>
+								<li class="empty">{m.admin_mics_none()}</li>
 							{/each}
 						</ul>
 					</section>
 
-					<section class="card display" aria-labelledby="display-title">
-						<h2 id="display-title">TV display</h2>
+					<section class="card trim" aria-labelledby="trim-title">
+						<h2 id="trim-title"><Scissors size={20} aria-hidden="true" />{m.admin_trim_title()}</h2>
 						{#if live}
-							<label class="check"><input type="checkbox" checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> Show the notes lane</label>
-							{#if !live.scoring.tune}
-								<span class="note">Needs "Find each song's tune" in Pitch and scoring.</span>
-							{:else if live.display.notesLane}
-								<label class="field">
-									<span>Notes lane style</span>
-									<select value={live.display.laneStyle} onchange={(event) => setDisplay({ laneStyle: event.currentTarget.value as DisplaySettings['laneStyle'] })}>
-										{#each LANE_STYLE_NAMES as [value, label] (value)}<option {value}>{label}</option>{/each}
-									</select>
-								</label>
-							{/if}
-							<span class="note">Lyrics, colours and the background are in Stage look and Lyrics and reading.</span>
+							{@const trim = live.trim}
+							<div class="setting">
+								<span>{m.admin_long_intros({ seconds: trim.longGap })}</span>
+								<div class="group" role="group" aria-label={m.admin_long_intros_label()}>
+									{#each CHOICES as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.intro === value} aria-pressed={trim.intro === value} onclick={() => setTrim({ intro: value })}>{label()}</button>
+									{/each}
+								</div>
+							</div>
+							<div class="setting">
+								<span>{m.admin_long_breaks({ seconds: trim.longGap })}</span>
+								<div class="group" role="group" aria-label={m.admin_long_breaks_label()}>
+									{#each CHOICES as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.breaks === value} aria-pressed={trim.breaks === value} onclick={() => setTrim({ breaks: value })}>{label()}</button>
+									{/each}
+								</div>
+							</div>
+							<label class="field">
+								<span>{m.admin_length_new()}</span>
+								<select value={lengthKey(trim.length)} onchange={(event) => setTrim({ length: lengthFrom(event.currentTarget.value) })}>
+									{#each LENGTHS as [label, value] (value)}<option value={lengthKey(value)}>{label()}</option>{/each}
+								</select>
+							</label>
+							<div class="setting">
+								<span>{m.admin_count_in()}</span>
+								<div class="group" role="group" aria-label={m.admin_count_in_label()}>
+									{#each [['off', m.admin_count_in_off], ['dots', m.admin_count_in_dots], ['numbers', m.admin_count_in_numbers]] as const as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.countIn === value} aria-pressed={trim.countIn === value} onclick={() => setTrim({ countIn: value })}>{label()}</button>
+									{/each}
+								</div>
+							</div>
+							<div class="setting">
+								<span>{m.admin_crossfade()}</span>
+								<div class="group" role="group" aria-label={m.admin_crossfade()}>
+									{#each [['beat', m.admin_crossfade_beat], [1, () => m.admin_seconds({ seconds: 1 })], ['off', m.admin_crossfade_off]] as const as [value, label] (value)}
+										<button class="btn ghost" class:selected={trim.crossfade === value} aria-pressed={trim.crossfade === value} onclick={() => setTrim({ crossfade: value })}>{label()}</button>
+									{/each}
+								</div>
+							</div>
+							<label class="field">
+								<span>{m.admin_lead_in()}</span>
+								<select value={String(trim.leadInBars)} onchange={(event) => setTrim({ leadInBars: Number(event.currentTarget.value) })}>
+									{#each [0, 1, 2, 4, 8] as bars (bars)}<option value={String(bars)}>{m.admin_bars({ count: bars })}</option>{/each}
+								</select>
+							</label>
+							<label class="field">
+								<span>{m.admin_fade_out()}</span>
+								<select value={String(trim.fadeOut)} onchange={(event) => setTrim({ fadeOut: Number(event.currentTarget.value) })}>
+									{#each [0, 1, 2, 4] as seconds (seconds)}<option value={String(seconds)}>{seconds === 0 ? m.admin_fade_stop() : m.admin_seconds({ seconds })}</option>{/each}
+								</select>
+							</label>
+							<label class="check"><input type="checkbox" checked={trim.outroFade} onchange={(event) => setTrim({ outroFade: event.currentTarget.checked })} />{m.admin_outro_fade()}</label>
+							<label class="check"><input type="checkbox" checked={trim.snapToBars} onchange={(event) => setTrim({ snapToBars: event.currentTarget.checked })} />{m.admin_snap_bars()}</label>
+							<label class="check"><input type="checkbox" checked={trim.phoneSkips} onchange={(event) => setTrim({ phoneSkips: event.currentTarget.checked })} />{m.admin_phone_skips()}</label>
+							<p class="note">{m.admin_trim_note()}</p>
 						{/if}
 					</section>
 
-					{#if live}<StageLookPanel {room} {live} />{/if}
+					<section class="card display" aria-labelledby="display-title">
+						<h2 id="display-title">{m.admin_display_title()}</h2>
+						{#if live}
+							<label class="check"><input type="checkbox" checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> {m.admin_show_lane()}</label>
+							{#if !live.scoring.tune}
+								<span class="note">{m.admin_lane_needs_tune()}</span>
+							{:else if live.display.notesLane}
+								<label class="field">
+									<span>{m.admin_lane_style()}</span>
+									<select value={live.display.laneStyle} onchange={(event) => setDisplay({ laneStyle: event.currentTarget.value as DisplaySettings['laneStyle'] })}>
+										{#each LANE_STYLE_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
+									</select>
+								</label>
+							{/if}
+							<span class="note">{m.admin_display_note()}</span>
+						{/if}
+					</section>
+
+					{#if live}<StageLookPanel {room} {live} hostKey={key} />{/if}
+					{#if live}<GuestPhotosPanel {room} {live} hostKey={key} />{/if}
 					{#if live}<ReadingPanel {room} {live} />{/if}
 
 					<section class="card scoring" aria-labelledby="scoring-title">
-						<h2 id="scoring-title">Pitch and scoring</h2>
+						<h2 id="scoring-title">{m.admin_scoring_title()}</h2>
 						{#if live}
 							<label class="check">
 								<input type="checkbox" checked={live.scoring.tune} onchange={(event) => setScoring({ tune: event.currentTarget.checked })} />
-								<span>Find each song's tune <span class="note">Reads the notes from the singer's voice in the song. The notes lane and scoring need it.</span></span>
+								<span>{m.admin_find_tune()} <span class="note">{m.admin_find_tune_note()}</span></span>
 							</label>
 							<label class="check">
 								<input type="checkbox" checked={live.scoring.enabled} disabled={!live.scoring.tune} onchange={(event) => setScoring({ enabled: event.currentTarget.checked })} />
-								<span>Score songs <span class="note">Listen to the mics and show a score on the TV after each song</span></span>
+								<span>{m.admin_score_songs()} <span class="note">{m.admin_score_songs_note()}</span></span>
 							</label>
 							{#if scoringOn(live.scoring)}
 								<label class="check">
 									<input type="checkbox" checked={live.scoring.phoneMics} onchange={(event) => setScoring({ phoneMics: event.currentTarget.checked })} />
-									<span>Let phones be mics <span class="note">Guests can sing into their phone. Pitch is found on the phone.</span></span>
+									<span>{m.admin_phone_mics()} <span class="note">{m.admin_phone_mics_note()}</span></span>
 								</label>
-								<div class="group" role="group" aria-label="How strict">
+								<div class="group" role="group" aria-label={m.admin_how_strict()}>
 									{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
 										<button
 											class="btn ghost stacked"
 											class:selected={live.scoring.strictness === value}
 											aria-pressed={live.scoring.strictness === value}
-											onclick={() => setScoring({ strictness: value })}>{label}<span class="note">{hint}</span></button
+											onclick={() => setScoring({ strictness: value })}>{label()}<span class="note">{hint()}</span></button
 										>
 									{/each}
 								</div>
 								<label class="check">
 									<input type="checkbox" checked={live.scoring.octaveFree} onchange={(event) => setScoring({ octaveFree: event.currentTarget.checked })} />
-									<span>Count singing an octave off <span class="note">So anyone can sing any song</span></span>
+									<span>{m.admin_octave_free()} <span class="note">{m.admin_octave_free_note()}</span></span>
 								</label>
-								<span class="note">Parts of the score beside pitch:</span>
+								<span class="note">{m.admin_score_parts()}</span>
 								{#each SCORE_PARTS as [part, label, hint] (part)}
 									<label class="check">
 										<input type="checkbox" checked={live.scoring[part]} onchange={(event) => setScoring({ [part]: event.currentTarget.checked })} />
-										<span>{label} <span class="note">{hint}</span></span>
+										<span>{label()} <span class="note">{hint()}</span></span>
 									</label>
 								{/each}
 							{/if}
-							<span class="note">Pitch is worked out on each phone or this computer. No sound is sent anywhere. Changes apply from the next song.</span>
+							<span class="note">{m.admin_scoring_note()}</span>
 						{/if}
 					</section>
 
 					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 
 					<section class="card guests" aria-labelledby="guests-title">
-						<h2 id="guests-title">Guests joining</h2>
+						<h2 id="guests-title">{m.admin_guests_title()}</h2>
 						{#if live}
-							<p class="note">On this Wi-Fi: <span class="addr">{live.join.local ?? 'no network found'}</span></p>
+							<p class="note"><ParaglideMessage message={m.admin_on_wifi} inputs={{ address: live.join.local ?? m.admin_no_network() }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
 							<label class="check">
 								<input type="checkbox" checked={!!live.join.remote} disabled={remoteBusy} onchange={(event) => setRemote(event.currentTarget.checked)} />
-								Let guests join from anywhere
+								{m.admin_join_anywhere()}
 							</label>
-							{#if remoteBusy}<span class="note" role="status">Starting…</span>{/if}
-							{#if live.join.remote}<p class="note">From anywhere: <span class="addr">{live.join.remote}</span></p>{/if}
+							{#if remoteBusy}<span class="note" role="status">{m.admin_starting()}</span>{/if}
+							{#if live.join.remote}<p class="note"><ParaglideMessage message={m.admin_from_anywhere} inputs={{ address: live.join.remote }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>{/if}
 							{#if remoteError}<p class="error" role="alert">{remoteError}</p>{/if}
 						{/if}
 					</section>
@@ -411,6 +557,18 @@
 			</div>
 		</div>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
+		{#if helpTopic}
+			<HelpView
+				hostKey={key}
+				bind:topic={helpTopic}
+				failedSongs={problems.filter((item) => item.songId && describeProblem(item.code).retry !== 'none').length}
+				onclose={() => (helpTopic = null)}
+				ontestmics={() => {
+					helpTopic = null;
+					setTimeout(() => document.querySelector('[aria-labelledby="laptop-title"]')?.scrollIntoView({ behavior: 'smooth' }), 50);
+				}}
+			/>
+		{/if}
 	</div>
 {/if}
 
@@ -458,6 +616,7 @@
 		color: var(--muted);
 	}
 	.pill.strong {
+		text-transform: uppercase;
 		border: none;
 		background: var(--surface-3);
 		color: var(--text);
@@ -686,6 +845,42 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
+	}
+	.btn.skip,
+	.controls .btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.endrow {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+	}
+	.trim h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.setting {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		margin-bottom: 0.9rem;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: var(--tap, 44px);
+	}
+	.length select {
+		min-height: var(--tap, 44px);
 	}
 	.btn.stacked {
 		display: flex;

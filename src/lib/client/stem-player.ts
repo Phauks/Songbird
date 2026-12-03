@@ -10,6 +10,10 @@
  * Pausing stops the sources; resuming starts new ones at the right offset (a buffer source can
  * only be started once, same page).
  *
+ * Skipped intros and breaks (trim.ts PlayPlan): each kept piece gets its own sources, started
+ * ahead on the same clock and joined to the next with an equal-power crossfade, so a cut lands
+ * on time with no gap.
+ *
  * Seams: the transport is a `StemTransport` (ports.ts). `PlainTransport` plays the stems as they
  * are; `SignalsmithTransport` (signalsmith-transport.ts) changes key and tempo, chosen by the room's
  * key and tempo settings (key-tempo.ts transportKind). `songLevel` is where per-song loudness
@@ -17,8 +21,12 @@
  */
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
 import type { MixSettings, Playback } from '#lib/core/queue.ts';
+import { playedTimeAt, songTimeAt } from '#lib/core/trim.ts';
 import { transportKind, type KeyTempoSettings } from '#lib/core/key-tempo.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
+import { curve, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
+
+export { RESTART_FADE, voicesFor, type Voice };
 
 /** The stems the mixer has faders for. A package with others plays them at full level. */
 export const MIXER_STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
@@ -27,16 +35,19 @@ export const MIXER_STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
 export const MAX_DRIFT_SECONDS = 0.08;
 
 /**
- * A transport with no key change: one AudioBufferSourceNode per stem. It is also the fallback when
- * the stretcher cannot load, so it keeps a tempo the plain way, with `playbackRate`, which moves
- * the pitch along with the speed (https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/playbackRate).
- * That keeps lyrics and scoring in time with the room; the key and tempo report explains why it is
- * not the main engine.
+ * A transport with no key change: buffer sources per stem, one set per kept piece. It is also the
+ * fallback when the stretcher cannot load, so it keeps a tempo the plain way, with `playbackRate`,
+ * which moves the pitch along with the speed
+ * (https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/playbackRate). That keeps
+ * lyrics and scoring in time with the room; the key and tempo report explains why it is not the
+ * main engine.
  */
 export class PlainTransport implements StemTransport {
-	#sources: AudioBufferSourceNode[] = [];
+	#sources: { source: AudioBufferSourceNode; gain: GainNode }[] = [];
 	#startedAt = 0;
 	#offset = 0;
+	#plan: PlayPlan | undefined;
+	#playedAtStart = 0;
 	#playing = false;
 	#rate = 1;
 
@@ -46,36 +57,88 @@ export class PlainTransport implements StemTransport {
 		private readonly outputs: ReadonlyMap<string, AudioNode>
 	) {}
 
-	start(contextTime: number, songSeconds: number, _plan?: PlayPlan): void {
-		this.stop();
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void {
 		// A countdown (negative song time) is a later start from the top.
 		if (songSeconds < 0) [contextTime, songSeconds] = [contextTime - songSeconds / this.#rate, 0];
 		// A time already past would start late with no offset change: move both forward together.
 		const now = this.context.currentTime;
 		const when = Math.max(contextTime, now);
+		const restart = this.#release(when);
 		const offset = Math.max(0, songSeconds + (when - contextTime) * this.#rate);
-		for (const [stem, buffer] of this.buffers) {
-			if (offset >= buffer.duration) continue;
-			const source = this.context.createBufferSource();
-			source.buffer = buffer;
-			if (this.#rate !== 1) source.playbackRate.value = this.#rate;
-			source.connect(this.outputs.get(stem)!);
-			source.start(when, offset);
-			this.#sources.push(source);
-		}
+		const voices = voicesFor(plan, when, offset, this.#rate);
+		// The old sources fade out as the new ones fade in at the same point, so a resync or a
+		// new plan (a skip pressed) is not heard.
+		if (restart && voices[0] && voices[0].fadeIn === 0) voices[0] = { ...voices[0], fadeIn: RESTART_FADE, smooth: true };
+		for (const voice of voices)
+			for (const [stem, buffer] of this.buffers) {
+				if (voice.offset >= buffer.duration) continue;
+				const gain = this.context.createGain();
+				gain.connect(this.outputs.get(stem)!);
+				this.#shape(gain, voice);
+				const source = this.context.createBufferSource();
+				source.buffer = buffer;
+				if (this.#rate !== 1) source.playbackRate.value = this.#rate;
+				source.connect(gain);
+				source.start(voice.at, voice.offset);
+				if (voice.stop !== null) source.stop(voice.stop);
+				this.#sources.push({ source, gain });
+			}
 		this.#startedAt = when;
-		this.#offset = offset;
-		this.#playing = true;
+		this.#offset = voices[0]?.offset ?? offset;
+		this.#plan = plan;
+		this.#playedAtStart = plan ? (playedTimeAt(plan, this.#offset) ?? 0) : 0;
+		this.#playing = voices.length > 0;
 	}
 
-	stop(): void {
-		for (const source of this.#sources) {
+	#shape(gain: GainNode, voice: Voice): void {
+		const param = gain.gain;
+		param.setValueAtTime(voice.fadeIn > 0 ? 0 : 1, voice.at);
+		if (voice.smooth) param.linearRampToValueAtTime(1, voice.at + voice.fadeIn);
+		else if (voice.fadeIn > 0) param.setValueCurveAtTime(curve(true), voice.at, voice.fadeIn);
+		if (voice.stop === null || voice.fadeOut <= 0) return;
+		const from = voice.stop - voice.fadeOut;
+		if (from >= voice.at + voice.fadeIn) param.setValueCurveAtTime(curve(false), from, voice.fadeOut);
+		else param.linearRampToValueAtTime(0, voice.stop);
+	}
+
+	/** Fades out what is playing over a moment from `when`; true when something was playing. */
+	#release(when: number): boolean {
+		const had = this.#sources.length > 0;
+		const end = when + RESTART_FADE;
+		for (const { source, gain } of this.#sources) {
+			const param = gain.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
+			if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(when);
+			else param.cancelScheduledValues(when);
+			param.linearRampToValueAtTime(0, end);
+			try {
+				source.stop(end);
+			} catch {
+				// Already stopped.
+			}
+			source.onended = () => {
+				source.disconnect();
+				gain.disconnect();
+			};
+		}
+		this.#sources = [];
+		return had;
+	}
+
+	/** Stops now, or fades out from `when` (so another transport can take over with no gap). */
+	stop(when?: number): void {
+		if (when !== undefined) {
+			this.#release(when);
+			this.#playing = false;
+			return;
+		}
+		for (const { source, gain } of this.#sources) {
 			try {
 				source.stop();
 			} catch {
 				// Already stopped.
 			}
 			source.disconnect();
+			gain.disconnect();
 		}
 		this.#sources = [];
 		this.#playing = false;
@@ -90,31 +153,42 @@ export class PlainTransport implements StemTransport {
 		if (rate === this.#rate) return true;
 		const at = this.songTime();
 		this.#rate = rate;
-		if (at !== null) this.start(this.context.currentTime, at);
+		if (at !== null) this.start(this.context.currentTime, at, this.#plan);
 		return true;
 	}
 
-	/** Seconds into the song; negative during a scheduled start's lead-in. */
+	/** Seconds into the original song; negative during a scheduled start's lead-in. */
 	songTime(): number | null {
 		if (!this.#playing) return null;
-		return this.#offset + (this.context.currentTime - this.#startedAt) * this.#rate;
+		const played = (this.context.currentTime - this.#startedAt) * this.#rate;
+		if (!this.#plan || played < 0) return this.#offset + played;
+		return songTimeAt(this.#plan, this.#playedAtStart + played);
 	}
 }
 
 /**
  * Where the stage is in the song, from the room: playing from a time at a tempo (`rate` song
- * seconds per second, key-tempo.ts), or stopped at a point.
+ * seconds per second, key-tempo.ts) with any skipped parts, or stopped at a point.
  */
-export type Position = { playing: true; startedAt: number; rate: number } | { playing: false };
+export type Position = { playing: true; startedAt: number; rate: number; plan?: PlayPlan } | { playing: false };
 
 export function positionOf(playback: Playback | null): Position {
 	if (!playback || playback.pausedAt !== null || playback.held) return { playing: false };
-	return { playing: true, startedAt: playback.startedAt, rate: playback.rate ?? 1 };
+	const rate = playback.rate ?? 1;
+	return playback.plan
+		? { playing: true, startedAt: playback.startedAt, rate, plan: playback.plan }
+		: { playing: true, startedAt: playback.startedAt, rate };
+}
+
+/** Whether two plans are the same cuts (room state arrives as new objects each time). */
+function samePlan(a: PlayPlan | undefined, b: PlayPlan | undefined): boolean {
+	return a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 }
 
 /**
  * Where the transport should start, on the audio clock, for a song that started (or will start)
- * at `startedAt` on the server's clock and runs at `rate`. Pure, so it is tested without Web Audio.
+ * at `startedAt` on the server's clock and runs at `rate`. `songSeconds` is seconds played (before
+ * any trim plan). Pure, so it is tested without Web Audio.
  */
 export function schedule(startedAt: number, serverNow: number, contextNow: number, lead = 0.05, rate = 1) {
 	const untilStart = (startedAt - serverNow) / 1000;
@@ -310,7 +384,8 @@ export class StemPlayer {
 		// 'rendered' (stems shifted before the song) is not built yet: it plays plain for now.
 		if (settings && (kind === 'live' || kind === 'live-light')) {
 			try {
-				const transport = await SignalsmithTransport.create(this.context, buffers, this.#gains, settings, this.stretcher);
+				const plain = (kept: ReadonlyMap<string, AudioBuffer>) => new PlainTransport(this.context, kept, this.#gains);
+				const transport = await SignalsmithTransport.create(this.context, buffers, this.#gains, settings, plain, this.stretcher);
 				this.#fallback = null;
 				return transport;
 			} catch (error) {
@@ -350,11 +425,17 @@ export class StemPlayer {
 			transport.setRate(position.rate);
 		}
 		const serverNow = this.serverNow();
-		const at = transport.songTime();
-		const expected = ((serverNow - position.startedAt) / 1000) * position.rate;
-		if (was.playing && at !== null && Math.abs(at - expected) <= MAX_DRIFT_SECONDS) return;
+		// A new plan (a skip pressed) always restarts; otherwise only real drift does.
+		if (was.playing && samePlan(position.plan, was.plan)) {
+			const at = transport.songTime();
+			const played = ((serverNow - position.startedAt) / 1000) * position.rate;
+			const expected = position.plan && played >= 0 ? songTimeAt(position.plan, played) : played;
+			if (at !== null && Math.abs(at - expected) <= MAX_DRIFT_SECONDS) return;
+		}
 		const want = schedule(position.startedAt, serverNow, this.context.currentTime, 0.05, position.rate);
-		transport.start(want.contextTime, want.songSeconds);
+		// schedule() counts seconds played; the transport takes original song time.
+		const songSeconds = position.plan ? songTimeAt(position.plan, want.songSeconds) : want.songSeconds;
+		transport.start(want.contextTime, songSeconds, position.plan);
 	}
 
 	/** Seconds into the song as heard, for lyrics, the notes lane and scoring; null when silent. */

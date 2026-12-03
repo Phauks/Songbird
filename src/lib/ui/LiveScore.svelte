@@ -2,6 +2,8 @@
 	// "Score so far" on the stage while someone sings (approved Main board, 2026-12-03).
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
 	import { timingWords } from '#lib/core/live-score.ts';
+	import { formatPercent } from '#lib/client/language.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { singers }: { singers: { name: string; color: string; live?: SingerLive }[] } = $props();
 	const scored = $derived(singers.filter((s) => s.live).slice(0, 2));
@@ -9,15 +11,15 @@
 
 {#each scored as s (s.name)}
 	{@const score = s.live!.score}
-	<section class="live" aria-label="Live score for {s.name}">
+	<section class="live" aria-label={m.livescore_label({ name: s.name })}>
 		<div class="total">
-			<span class="label"><span class="dot" style:background={s.color}></span>{scored.length > 1 ? s.name.toUpperCase() : 'SCORE SO FAR'}</span>
+			<span class="label"><span class="dot" style:background={s.color}></span><span dir="auto">{scored.length > 1 ? s.name : m.livescore_so_far()}</span></span>
 			<span class="big">{Math.floor(score.total)}<small>.{String(Math.floor((score.total % 1) * 10))}</small></span>
 		</div>
 		<div class="parts">
-			<span><span>Pitch</span><strong>{Math.round(score.pitch * 100)}%</strong></span>
-			<span><span>Timing</span><strong>{timingWords(score.onset)}</strong></span>
-			<span><span>Streak</span><strong class="gold">{score.streak} {score.streak === 1 ? 'note' : 'notes'}</strong></span>
+			<span><span>{m.score_pitch()}</span><strong>{formatPercent(score.pitch)}</strong></span>
+			<span><span>{m.score_timing()}</span><strong>{timingWords(score.onset)}</strong></span>
+			<span><span>{m.score_streak()}</span><strong class="gold">{m.score_streak_notes({ count: score.streak })}</strong></span>
 		</div>
 	</section>
 {/each}
@@ -38,6 +40,7 @@
 		align-items: flex-end;
 	}
 	.label {
+		text-transform: uppercase;
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;

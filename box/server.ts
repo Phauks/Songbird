@@ -16,25 +16,53 @@ import { firstWorking } from '../src/lib/core/catalog.ts';
 import { demoCatalog } from '../src/lib/core/demo-catalog.ts';
 import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
 import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/protocol.ts';
-import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
+import { songSecondsAt, upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
-import { LiveScoring } from '../src/lib/core/live-score.ts';
+import { finalScore, LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
+import { parseTimedLyrics } from '../src/lib/core/lyrics.ts';
 import type { Song } from '../src/lib/core/songs.ts';
 import { ProcessorMelody } from './melody.ts';
+import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, type SongMap } from '../src/lib/core/trim.ts';
+import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
+import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
+import { Pictures } from './pictures.ts';
+import { GuestPhotos } from './photos.ts';
 import { FactStore } from './facts.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
+import {
+	applyLibraryMessage,
+	libraryView,
+	parseLibraryMessage,
+	recordChange,
+	songsToPrepare as favoritesToPrepare,
+	updateRecap,
+	type Library,
+	type LibraryMessage
+} from '../src/lib/core/library.ts';
+import { JsonLibraryStore } from './library-store.ts';
 import { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
-import { resumeAfterCrash } from '../src/lib/core/recovery.ts';
-import { addProblem, classifyToolFailure, type Problem, type ProblemCode } from '../src/lib/core/problems.ts';
+import { afterTunnelTry, newTunnelWatch, resumeAfterCrash, tunnelStep } from '../src/lib/core/recovery.ts';
+import {
+	addProblem,
+	classifyToolFailure,
+	clearProblems,
+	describe,
+	forAudience,
+	retryTarget,
+	type Audience,
+	type Problem,
+	type ProblemCode
+} from '../src/lib/core/problems.ts';
+import type { HelpAction } from '../src/lib/core/help.ts';
 import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/diagnostics.ts';
 import { createPrep } from './prep-setup.ts';
 import {
@@ -63,13 +91,27 @@ const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za
 
 /** Song melodies at /api/songs/<song id>/melody. */
 const SONG_MELODY = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/melody$/;
+/** Timed lyrics of a prepared song at /api/songs/<song id>/lyrics (lyrics.json in its package). */
+const SONG_LYRICS = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/lyrics$/;
+/** Song maps (sung lines, beats, bars) at /api/songs/<song id>/songmap, for skips and count-ins. */
+const SONG_MAP = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/songmap$/;
 /** The Rust processor, for making a melody a prepared song does not have yet. */
 const PROCESSOR_BIN = process.env.SONGBIRD_PROCESSOR ?? '';
 
 type SocketData = { admission: Admission };
 
-/** Stem loudness for the stage visuals (box/stage-api.ts). */
-const stageApi = new StageApi({ dataDir: DATA_DIR, stemsDir: STEMS_DIR, processor: PROCESSOR_BIN });
+/** Stem loudness and romanized lyrics for the stage (box/stage-api.ts). */
+const stageApi = new StageApi({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
+	processor: PROCESSOR_BIN,
+	measure: () => prepSettings.visuals
+});
+/** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
+const pictures = new Pictures(DATA_DIR, (request) => isHost(request));
+/** Photos guests send for the stage, shown only once the host chooses (box/photos.ts). */
+const photos = new GuestPhotos(DATA_DIR, (request) => isHost(request), () => room.display.guestPhotos);
 
 /** The local log (no telemetry): <data>/logs/songbird.log. The host key never reaches it. */
 const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
@@ -78,16 +120,37 @@ const log = new Log(join(DATA_DIR, 'logs'), [HOST_KEY]);
  * Kept in memory for diagnostics; screens get them once the admin Problems panel is built.
  */
 let problems: Problem[] = [];
+/** Sends each screen the problems it may see; set once the server is listening. */
+let sendProblems: () => void = () => {};
 function report(code: ProblemCode, area: string, extra: Partial<Problem> = {}): Problem {
 	const problem: Problem = { id: crypto.randomUUID(), code, at: Date.now(), ...extra };
 	problems = addProblem(problems, problem);
 	log.problem(problem, area);
+	sendProblems();
 	return problem;
 }
 
 const roomFile = new RoomFile(DATA_DIR);
 /** One room per server. It survives a restart or a crash: it is saved after every change. */
 let room: RoomState = loadRoom();
+function clearAndSend(match: Parameters<typeof clearProblems>[1]) {
+	const before = problems.length;
+	problems = clearProblems(problems, match);
+	if (problems.length !== before) sendProblems();
+}
+/**
+ * "Try again" for a song's problem gets the song ready again. Song prep (box/prep.ts, the "Play
+ * queued songs" work) sets this when it starts; until then song retries answer 409.
+ */
+const songRetry: { run: ((songId: string) => Promise<void>) | null } = { run: null };
+/**
+ * Updates the downloader (yt-dlp) from Help. Song prep sets this too, since it owns yt-dlp; until
+ * then Help does not offer the button.
+ */
+const downloaderUpdate: { run: (() => Promise<string>) | null } = { run: null };
+/** Keeps "Let guests join from anywhere" up, also after a crash (src/lib/core/recovery.ts). */
+let tunnelWatch = newTunnelWatch(room.join.remote !== null, room.join.remote);
+let tunnelBusy = false;
 /**
  * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
  * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
@@ -116,6 +179,17 @@ const catalog: CatalogProvider = (() => {
 })();
 /** Song facts, saved per song so they work offline (docs/facts.md). */
 const facts = new FactStore(join(DATA_DIR, 'songs'));
+/** Favorites and song history, kept between nights in their own file (library.ts). */
+const libraryStore = new JsonLibraryStore(join(DATA_DIR, 'library.json'));
+let library: Library = await libraryStore.load();
+/**
+ * Album art for saved songs, looked up again from the catalogue when shown and kept in memory
+ * only, so no Deezer art addresses are written to disk (Deezer's developer terms, 27 Oct 2026).
+ */
+const artCache = new Map<string, string | null>();
+let artLookups: Promise<void> = Promise.resolve();
+/** Cheers sent during each song on stage, by queue entry id, for history and the night's recap. */
+const cheersBySong = new Map<string, number>();
 /** Phones connected as guests; the stage and admin windows are not counted. */
 let listeners = 0;
 /**
@@ -135,6 +209,7 @@ const prep = createPrep({
 	onChange: (songs) => {
 		publish({ type: 'prep', songs });
 		followPrep();
+		announceIfFavoritesReady();
 	},
 	onPlayable: (songId, seconds) => {
 		const next = withRecordingLength(room, songId, seconds);
@@ -173,6 +248,54 @@ function melodyFor(song: Song): Promise<Melody | null> {
 	return found;
 }
 
+/** Song maps already read, by song id; the room rules look them up without waiting. */
+const songMaps = new Map<string, SongMap | null>();
+const loadingMaps = new Set<string>();
+
+/**
+ * A song's map: songmap.json in its package when song prep made one (beats and bars from the
+ * SongMapper port), else sung lines from its melody with no beats, so skips use plain fades.
+ */
+async function loadSongMap(song: Song): Promise<SongMap | null> {
+	const dir = await packageDirFor(DATA_DIR, STEMS_DIR, song.id);
+	if (dir) {
+		const file = Bun.file(join(dir, 'songmap.json'));
+		if (await file.exists()) {
+			const map = parseSongMap(await file.json());
+			if (map) return map;
+		}
+	}
+	const melody = await melodyFor(song);
+	if (melody) return plainMap(song.duration, linesFromNotes(melody.notes));
+	// The invented demo songs have invented lyrics, so skips can be tried before any song is prepared.
+	return isDemoSong(song.id) ? plainMap(song.duration, linesFromLyrics(demoLyrics(song.id, song.duration).lines)) : null;
+}
+
+/** Reads the maps of the song on stage and the next few, and plans the song on stage once its map arrives. */
+function followSongMaps() {
+	const songs = [room.nowPlaying, ...room.queue.slice(0, 3)].filter((entry) => !!entry).map((entry) => entry!.song);
+	for (const song of songs) {
+		if (songMaps.get(song.id) || loadingMaps.has(song.id)) continue;
+		loadingMaps.add(song.id);
+		loadSongMap(song)
+			.catch((error) => {
+				console.error(`No song map for ${song.id}: ${error instanceof Error ? error.message : error}`);
+				return null;
+			})
+			.then((map) => {
+				loadingMaps.delete(song.id);
+				songMaps.set(song.id, map);
+				// A song that started before its map was read gets its plan, if it has not begun yet.
+				const playback = room.playback;
+				if (map && room.nowPlaying?.song.id === song.id && playback && !playback.plan && songSecondsAt(room, Date.now()) <= 0) {
+					room = withPlan(room, { songMap: (id) => songMaps.get(id) ?? null });
+					saveRoom();
+					announce();
+				}
+			});
+	}
+}
+
 /** Points live scoring at the song now on stage, once its melody is read. */
 async function followSong() {
 	const entry = room.nowPlaying;
@@ -198,6 +321,99 @@ function loadRoom(): RoomState {
 		detail: `The last run did not stop cleanly; loaded: ${loaded.from}.`
 	});
 	return resumeAfterCrash(loaded.state, Date.now());
+}
+
+/** Whether a song's package (stems) is ready, from song preparation (box/prep.ts). */
+function isPrepared(song: Song): boolean {
+	return prep.isPrepared(song.id);
+}
+
+function withArt(song: Song): Song {
+	const art = artCache.get(song.id);
+	if (art) return { ...song, art };
+	if (art === undefined) {
+		artCache.set(song.id, null);
+		artLookups = artLookups.then(async () => {
+			try {
+				const found = (await catalog.get(song.id))?.art ?? null;
+				artCache.set(song.id, found);
+				if (found) announceLibrarySoon();
+			} catch {
+				artCache.delete(song.id);
+			}
+		});
+	}
+	return song;
+}
+
+function libraryMessage(): ServerMessage {
+	const view = libraryView(library, isPrepared);
+	for (const favorite of view.favorites) favorite.song = withArt(favorite.song);
+	for (const night of view.nights) for (const sung of night.sung) sung.song = withArt(sung.song);
+	return { type: 'library', library: view };
+}
+
+/** Which favorites were ready when the screens last heard, so "Ready" updates as songs finish. */
+let readyFavorites = '';
+function announceIfFavoritesReady() {
+	const ready = library.favorites
+		.filter((favorite) => library.songs[favorite.key] && prep.isPrepared(library.songs[favorite.key].catalogId))
+		.map((favorite) => favorite.key)
+		.join(',');
+	if (ready === readyFavorites) return;
+	readyFavorites = ready;
+	announceLibrarySoon();
+}
+
+let libraryTimer: ReturnType<typeof setTimeout> | undefined;
+/** Art arrives one song at a time; screens get one update for a batch of them. */
+function announceLibrarySoon() {
+	clearTimeout(libraryTimer);
+	libraryTimer = setTimeout(() => server.publish('room', JSON.stringify(libraryMessage())), 300);
+}
+
+function changeLibrary(next: Library) {
+	if (next === library) return;
+	// The recap means the night is over: guest photos are deleted (src/lib/core/photos.ts).
+	if (next.recap && next.recap !== library.recap) photos.clear();
+	library = next;
+	libraryStore.save(library).catch((error) => {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'library', {
+			detail: `Saving favorites and history failed: ${detail}`
+		});
+	});
+	server.publish('room', JSON.stringify(libraryMessage()));
+	prepareFavoritesAhead();
+}
+
+/**
+ * "Get favorites ready ahead of time": hands favorites that are not prepared yet to song
+ * preparation as background work, which runs only while nothing queued for tonight is waiting.
+ * With the switch off the list is empty, which also stops any background work.
+ */
+function prepareFavoritesAhead() {
+	prep.prepareInBackground(favoritesToPrepare(library, isPrepared));
+}
+
+function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {
+	const now = Date.now();
+	const outcome = applyLibraryMessage(library, room, message, {
+		now,
+		newId: () => crypto.randomUUID(),
+		role: peer.role,
+		sender: peer.name
+	});
+	if (outcome.kind === 'error') {
+		ws.send(JSON.stringify({ type: 'error', message: outcome.message } satisfies ServerMessage));
+		return;
+	}
+	if (outcome.room) {
+		room = outcome.room;
+		saveRoom();
+		announce();
+	}
+	if (outcome.library) changeLibrary(outcome.library);
 }
 
 /** Which processing steps run (Trevor, 2026-12-03: every audio step can be switched off). */
@@ -264,12 +480,19 @@ function serve(port: number) {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
 				try {
-					if (on) await remote.open(`http://localhost:${server.port}`);
-					else await remote.close();
+					if (on) {
+						const { publicUrl } = await remote.open(`http://localhost:${server.port}`);
+						tunnelWatch = newTunnelWatch(true, publicUrl);
+					} else {
+						tunnelWatch = newTunnelWatch(false);
+						await remote.close();
+					}
+					clearAndSend({ code: 'tunnel-failed' });
 				} catch (error) {
 					const detail = error instanceof Error ? error.message : String(error);
 					const code = classifyToolFailure('cloudflared', 1, detail);
 					report(code, 'tunnel', { detail });
+					tunnelWatch = newTunnelWatch(false);
 					return Response.json({ error: detail, code }, { status: 502 });
 				}
 				updateJoin();
@@ -305,8 +528,61 @@ function serve(port: number) {
 				const melody = song ? await melodyFor(song) : null;
 				return melody ? Response.json(melody) : new Response('Not prepared yet', { status: 404 });
 			}
+			if (url.pathname === '/api/problems' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				const body = (await request.json().catch(() => ({}))) as { action?: string; id?: string };
+				return handleProblemAction(body.action, body.id);
+			}
+			if (url.pathname === '/api/help') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				return Response.json(helpStatus());
+			}
+			if (url.pathname === '/api/help/update-downloader' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				if (!downloaderUpdate.run) return Response.json({ error: 'Not available yet.' }, { status: 409 });
+				try {
+					const version = await downloaderUpdate.run();
+					log.info('yt-dlp', `Updated the downloader to ${version}.`);
+					clearAndSend({ code: 'ytdlp-outdated' });
+					return Response.json({ version });
+				} catch (error) {
+					const detail = error instanceof Error ? error.message : String(error);
+					report(classifyToolFailure('yt-dlp', 1, detail), 'yt-dlp', { detail: `Update failed: ${detail}` });
+					return Response.json({ error: 'The update did not work. Check the internet connection.' }, { status: 502 });
+				}
+			}
+			const lyricsPath = SONG_LYRICS.exec(url.pathname);
+			if (lyricsPath) {
+				const id = decodeURIComponent(lyricsPath[1]);
+				const known = [room.nowPlaying, ...room.queue, ...room.history].some((entry) => entry?.song.id === id);
+				const dir = known ? await packageDirFor(DATA_DIR, STEMS_DIR, id) : null;
+				const file = dir ? Bun.file(join(dir, 'lyrics.json')) : null;
+				if (!file || !(await file.exists())) return new Response('Not prepared yet', { status: 404 });
+				try {
+					return Response.json(parseTimedLyrics(await file.json()));
+				} catch (error) {
+					console.error(`Bad lyrics for ${id}: ${error instanceof Error ? error.message : error}`);
+					return new Response('Lyrics file is damaged', { status: 500 });
+				}
+			}
+			const mapPath = SONG_MAP.exec(url.pathname);
+			if (mapPath) {
+				const id = decodeURIComponent(mapPath[1]);
+				const song = [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
+				const map = song ? (songMaps.get(id) ?? (await loadSongMap(song))) : null;
+				if (song && map) songMaps.set(id, map);
+				return map ? Response.json(map) : new Response('Not prepared yet', { status: 404 });
+			}
 			const stageFile = await stageApi.handle(url, room);
 			if (stageFile) return stageFile;
+			if (url.pathname.startsWith('/api/photos')) {
+				const answer = await photos.handle(request, url);
+				if (answer) return answer;
+			}
+			if (url.pathname.startsWith('/api/pictures')) {
+				const answer = await pictures.handle(request, url);
+				if (answer) return answer;
+			}
 			if (url.pathname === '/api/diagnostics') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
@@ -338,27 +614,45 @@ function serve(port: number) {
 					return;
 				}
 				ws.subscribe('room');
+				const audience: Audience = admission.peer.role;
+				ws.subscribe(`problems:${audience}`);
+				ws.send(JSON.stringify({ type: 'problems', problems: forAudience(problems, audience) } satisfies ServerMessage));
 				if (admission.peer.role === 'guest') listeners++;
 				announce();
+				ws.send(JSON.stringify(libraryMessage()));
 				ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
 				if (typeof text !== 'string' || !('peer' in admission)) return;
+				const libraryRequest = parseLibraryMessage(text);
+				if (libraryRequest) return handleLibrary(ws, libraryRequest, admission.peer as Peer);
 				const now = Date.now();
 				const result = handleSocketText(room, text, admission.peer as Peer, {
 					now,
 					newId: () => crypto.randomUUID(),
 					listeners,
-					scoring
+					scoring,
+					songMap: (id) => songMaps.get(id) ?? null
 				});
 				if (result.state) {
+					const after = result.state;
+					const recorded = recordChange(library, room, after, now, (entry) => ({
+						cheers: cheersBySong.get(entry.id),
+						score: finalScore(after.scores, entry.id)
+					}));
+					changeLibrary(updateRecap(recorded, after, now));
+					for (const id of cheersBySong.keys()) if (id !== result.state.nowPlaying?.id) cheersBySong.delete(id);
 					room = result.state;
 					saveRoom();
 					void followSong();
+					followSongMaps();
 					prefetchFacts(room, facts);
 					followPrep();
 				}
+				const playing = room.nowPlaying;
+				if (playing && result.broadcast.some((message) => message.type === 'reaction'))
+					cheersBySong.set(playing.id, (cheersBySong.get(playing.id) ?? 0) + 1);
 				if (result.reply) ws.send(JSON.stringify(result.reply));
 				// followPrep may have changed the room again (holding a song that is not ready), so
 				// screens get the room as it is now.
@@ -423,7 +717,14 @@ function updateJoin() {
 	announce();
 }
 
+sendProblems = () => {
+	for (const audience of ['admin', 'stage', 'guest'] as const)
+		server.publish(`problems:${audience}`, JSON.stringify({ type: 'problems', problems: forAudience(problems, audience) } satisfies ServerMessage));
+};
 updateJoin();
+// Reopen "join from anywhere" if cloudflared stopped while it was on, or after a crash.
+setInterval(() => void watchTunnel(), 5_000);
+void watchTunnel();
 followPrep();
 // A song whose countdown runs out before its stems are ready is held at that moment.
 setInterval(() => {
@@ -431,6 +732,10 @@ setInterval(() => {
 	if (next !== room) setRoom(next);
 }, 1000);
 void followSong();
+followSongMaps();
+prepareFavoritesAhead();
+// The night's recap shows by itself after a quiet hour (library.ts updateRecap).
+setInterval(() => changeLibrary(updateRecap(library, room, Date.now())), 60_000);
 // Live scores go out four times a second while someone sings.
 setInterval(() => {
 	const update = scoring.flush();
@@ -443,6 +748,90 @@ console.log(`  Admin: ${local}/admin#key=${HOST_KEY}`);
 console.log(`  Phones join at: ${room.join.local ?? local}`);
 // The desktop app reads this line to open its windows.
 console.log(`SONGBIRD_READY ${JSON.stringify({ port: server.port, key: HOST_KEY, code: room.code })}`);
+
+async function watchTunnel() {
+	if (tunnelBusy || tunnelStep(tunnelWatch, remote.current(), Date.now()) !== 'reopen') return;
+	tunnelBusy = true;
+	let result: { publicUrl: string } | { error: unknown };
+	try {
+		result = await remote.open(`http://localhost:${server.port}`);
+	} catch (error) {
+		result = { error };
+	}
+	tunnelBusy = false;
+	// The host may have turned it off while this try was running.
+	if (!tunnelWatch.wanted) return void (await remote.close());
+	const next = afterTunnelTry(tunnelWatch, result, Date.now());
+	tunnelWatch = next.watch;
+	if (next.tell === 'tunnel-failed') {
+		const detail = 'error' in result ? (result.error instanceof Error ? result.error.message : String(result.error)) : undefined;
+		report('tunnel-failed', 'tunnel', { detail });
+	} else if (next.tell) {
+		clearAndSend({ code: 'tunnel-failed' });
+		report(next.tell, 'tunnel', { subject: 'Join from anywhere', detail: `Reopened at ${'publicUrl' in result ? result.publicUrl : ''}` });
+	}
+	updateJoin();
+}
+
+/** Dismiss, Try again, or Try all failed songs again, from the admin Problems card and Help. */
+async function handleProblemAction(action: string | undefined, id: string | undefined): Promise<Response> {
+	if (action === 'retry-failed') {
+		const songs = problems.filter((item) => item.songId && describe(item.code).retry !== 'none');
+		if (!songRetry.run) return Response.json({ error: 'Songs cannot be retried yet.' }, { status: 409 });
+		for (const item of songs) {
+			clearAndSend({ id: item.id });
+			void songRetry.run(item.songId!);
+		}
+		return Response.json({ retried: songs.length });
+	}
+	const problem = problems.find((item) => item.id === id);
+	if (!problem) return Response.json({ error: 'That problem is already gone.' }, { status: 404 });
+	if (action === 'dismiss') {
+		clearAndSend({ id: problem.id });
+		return Response.json({ ok: true });
+	}
+	if (action !== 'retry') return Response.json({ error: 'Unknown action.' }, { status: 400 });
+	switch (retryTarget(problem)) {
+		case 'tunnel':
+			tunnelWatch = { ...newTunnelWatch(true, tunnelWatch.lastUrl) };
+			clearAndSend({ id: problem.id });
+			void watchTunnel();
+			return Response.json({ ok: true });
+		case 'song':
+			if (!songRetry.run) return Response.json({ error: 'Songs cannot be retried yet.' }, { status: 409 });
+			clearAndSend({ id: problem.id });
+			void songRetry.run(problem.songId!);
+			return Response.json({ ok: true });
+		case 'clear':
+			clearAndSend({ id: problem.id });
+			return Response.json({ ok: true });
+	}
+}
+
+/** What the Help page shows: each helper program's state, and which help buttons work here. */
+function helpStatus() {
+	const version = (name: string, bin: string) => {
+		const text = toolVersion(bin, ['--version']);
+		const missing = text === 'not found' || text.startsWith('not working');
+		return { id: name, state: missing ? 'missing' : 'ready', detail: missing ? text : text.slice(0, 60) };
+	};
+	const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'restart-tunnel'];
+	if (songRetry.run) actions.push('retry-failed');
+	if (downloaderUpdate.run) actions.push('update-downloader');
+	return {
+		helpers: [
+			{ id: 'room', state: 'ready', detail: `Room ${room.code}` },
+			version('downloader', process.env.SONGBIRD_YTDLP ?? 'yt-dlp'),
+			version('separator', process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor'),
+			{
+				id: 'tunnel',
+				state: remote.current() ? 'ready' : tunnelWatch.wanted ? 'reconnecting' : 'off',
+				detail: remote.current() ?? ''
+			}
+		],
+		actions
+	};
+}
 
 /**
  * The bundle the host can export from Help: versions, system, the room without names (unless

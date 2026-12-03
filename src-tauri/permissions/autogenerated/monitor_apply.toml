@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-monitor-apply"
+description = "Enables the monitor_apply command without any pre-configured scope."
+commands.allow = ["monitor_apply"]
+
+[[permission]]
+identifier = "deny-monitor-apply"
+description = "Denies the monitor_apply command without any pre-configured scope."
+commands.deny = ["monitor_apply"]

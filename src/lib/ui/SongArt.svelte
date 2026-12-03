@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import type { Song } from '#lib/core/songs.ts';
 
 	let { song, size = 44, radius = 10, glow = false }: { song: Song; size?: number; radius?: number; glow?: boolean } =
@@ -15,7 +16,7 @@
 	style:border-radius="{radius}px"
 	style:background="linear-gradient(135deg, {song.colors[0]}, {song.colors[1]})"
 	role="img"
-	aria-label="Album art for {song.title}"
+	aria-label={m.songart_label({ title: song.title })}
 >
 	{#if song.art && song.art !== broken}<img
 			src={song.art}

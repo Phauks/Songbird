@@ -2,29 +2,49 @@
  * Key and tempo change on the stage with Signalsmith Stretch (MIT, signalsmith-stretch 1.3.2, a
  * WASM AudioWorklet): the `live` and `live-light` engines of key-tempo.ts.
  *
- *   vocals, bass, other -> one stretcher (key + tempo) -> splitter -> each stem's own output
- *   drums               -> played as they are, or a second stretcher at 0 semitones when the
- *                          tempo is not 1.00x (drums are never pitch-shifted, key-tempo.ts)
+ *   vocals, bass, other -> one stretcher (key + tempo) -> fade -> splitter -> each stem's output
+ *   drums               -> played as they are (a plain transport) at 1.00x, or a second
+ *                          stretcher at 0 semitones at other tempos (drums are never
+ *                          pitch-shifted, key-tempo.ts)
  *
  * The stem faders sit after the transport (stem-player.ts), so they stay instant; only a key or
  * tempo change waits for the stretcher's latency (about 120 ms). The node "compensates for its own
  * latency" when changes are scheduled ahead (https://unpkg.com/signalsmith-stretch@1.3.2/README.md),
- * so every change here is scheduled AHEAD seconds out, and plain drum sources started at the same
+ * so every change here is scheduled AHEAD seconds out, and the plain drums started at the same
  * audio-clock time line up with it.
+ *
+ * Skipped intros and breaks (trim.ts PlayPlan): the stretchers jump to each kept piece in the
+ * middle of its crossfade, and fade out a faded ending; the plain drums use the crossfades.
  *
  * Research behind the choice: "Key and tempo change for Songbird",
  * https://claude.ai/artifact/TNQfcbpWuY5gLC7eZSamHv
  */
 import type { PlayPlan, StemTransport } from '#lib/core/ports.ts';
 import { stemRoute, type KeyTempoSettings } from '#lib/core/key-tempo.ts';
-import type { StretchNode } from 'signalsmith-stretch';
+import { playedTimeAt, songTimeAt } from '#lib/core/trim.ts';
+import type { StretchChange, StretchNode } from 'signalsmith-stretch';
+import { voicesFor } from './voices.ts';
 
 /** How far ahead changes are scheduled: the 120 ms latency plus room for the message to arrive. */
 export const AHEAD = 0.2;
 
 /** Makes a stretcher node; the default loads the signalsmith-stretch worklet. Tests pass a fake. */
 export type StretchFactory = (context: BaseAudioContext, options: AudioWorkletNodeOptions) => Promise<StretchNode>;
-type Factory = StretchFactory;
+
+/** Plays stems as they are; `stop(when)` fades out from that time so a stretcher can take over. */
+export interface DirectTransport extends StemTransport {
+	stop(when?: number): void;
+}
+
+/**
+ * Sends one change. signalsmith-stretch 1.3.2 drops the changes scheduled after a new one by the
+ * key `outputTime`, not the `output` its README names, so without it every change dropped all
+ * pending ones, now or later (our reading of SignalsmithStretch.mjs, `schedule` in the worklet).
+ * Sending both keeps the README's behaviour: only later changes are dropped.
+ */
+function schedule(node: StretchNode, change: StretchChange): void {
+	void node.schedule(change.output === undefined ? change : { ...change, outputTime: change.output });
+}
 
 /** Which stems go through the shifting stretcher and which are kept in key. Pure, for tests. */
 export function splitStems(stems: readonly string[], settings: KeyTempoSettings): { shifted: string[]; kept: string[] } {
@@ -39,64 +59,76 @@ function stereo(buffer: AudioBuffer): [Float32Array, Float32Array] {
 	return [left, buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left];
 }
 
+interface Stretcher {
+	node: StretchNode;
+	/** For a faded ending, and to come back up after one. */
+	fade: GainNode;
+	/** The shifting one gets the key and formant setting; the drum one stays at 0 semitones. */
+	shifts: boolean;
+}
+
 /** One stretcher for a group of stereo stems, split back into one output per stem. */
 async function stretcherFor(
 	context: BaseAudioContext,
-	factory: Factory,
+	factory: StretchFactory,
 	stems: readonly string[],
 	buffers: ReadonlyMap<string, AudioBuffer>,
 	outputs: ReadonlyMap<string, AudioNode>,
-	settings: KeyTempoSettings
-): Promise<StretchNode> {
+	settings: KeyTempoSettings,
+	shifts: boolean
+): Promise<Stretcher> {
 	const channels = stems.length * 2;
 	const node = await factory(context, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [channels] });
 	if (settings.engine === 'live-light') await node.configure({ blockMs: null, preset: 'cheaper' });
 	await node.addBuffers(stems.flatMap((stem) => stereo(buffers.get(stem)!)));
+	const fade = context.createGain();
 	const splitter = context.createChannelSplitter(channels);
-	node.connect(splitter);
+	node.connect(fade);
+	fade.connect(splitter);
 	stems.forEach((stem, i) => {
 		const merger = context.createChannelMerger(2);
 		splitter.connect(merger, 2 * i, 0);
 		splitter.connect(merger, 2 * i + 1, 1);
 		merger.connect(outputs.get(stem)!);
 	});
-	return node;
+	return { node, fade, shifts };
 }
 
 export class SignalsmithTransport implements StemTransport {
-	#direct: AudioBufferSourceNode[] = [];
 	#playing = false;
 	#startedAt = 0;
 	#offset = 0;
+	#plan: PlayPlan | undefined;
+	#playedAtStart = 0;
 	#key = 0;
 	#rate = 1;
 
 	private constructor(
 		private readonly context: BaseAudioContext,
-		private readonly buffers: ReadonlyMap<string, AudioBuffer>,
-		private readonly outputs: ReadonlyMap<string, AudioNode>,
 		private readonly settings: KeyTempoSettings,
-		private readonly kept: readonly string[],
-		private readonly shifter: StretchNode | null,
-		private readonly keeper: StretchNode | null
+		private readonly direct: DirectTransport | null,
+		private readonly shifter: Stretcher | null,
+		private readonly keeper: Stretcher | null
 	) {}
 
 	/**
 	 * Loads the worklet and the stems. Throws when the WebView has no AudioWorklet; the player then
-	 * falls back to plain playback.
+	 * falls back to plain playback. `makeDirect` plays the stems kept in key as they are.
 	 */
 	static async create(
 		context: BaseAudioContext,
 		buffers: ReadonlyMap<string, AudioBuffer>,
 		outputs: ReadonlyMap<string, AudioNode>,
 		settings: KeyTempoSettings,
-		factory?: Factory
+		makeDirect: (kept: ReadonlyMap<string, AudioBuffer>) => DirectTransport,
+		factory?: StretchFactory
 	): Promise<SignalsmithTransport> {
-		const make = factory ?? ((await import('signalsmith-stretch')).default as Factory);
+		const make = factory ?? ((await import('signalsmith-stretch')).default as StretchFactory);
 		const { shifted, kept } = splitStems([...buffers.keys()], settings);
-		const shifter = shifted.length ? await stretcherFor(context, make, shifted, buffers, outputs, settings) : null;
-		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, settings) : null;
-		return new SignalsmithTransport(context, buffers, outputs, settings, kept, shifter, keeper);
+		const shifter = shifted.length ? await stretcherFor(context, make, shifted, buffers, outputs, settings, true) : null;
+		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, settings, false) : null;
+		const direct = kept.length ? makeDirect(new Map(kept.map((stem) => [stem, buffers.get(stem)!]))) : null;
+		return new SignalsmithTransport(context, settings, direct, shifter, keeper);
 	}
 
 	get key(): number {
@@ -111,75 +143,76 @@ export class SignalsmithTransport implements StemTransport {
 	 * Plays from `songSeconds` at `contextTime` (or AHEAD from now, if sooner). While playing, the
 	 * old sound carries on until the new start, so a resync or tempo change has no gap.
 	 */
-	start(contextTime: number, songSeconds: number, _plan?: PlayPlan): void {
-		const now = this.context.currentTime;
-		const when = Math.max(contextTime, now + AHEAD);
-		const input = songSeconds + (when - contextTime) * this.#rate;
-		// A countdown (negative input) starts that much later, at the very beginning.
-		const at = when + Math.max(0, -input) / this.#rate;
-		const from = Math.max(0, input);
-		this.#endDirect(when);
-		const nodes = this.#rate === 1 ? [this.shifter] : [this.shifter, this.keeper];
-		if (at > when) for (const node of nodes) node?.schedule({ output: when, active: false });
-		this.shifter?.schedule({
-			output: at,
-			input: from,
-			rate: this.#rate,
-			semitones: this.#key,
-			formantCompensation: this.settings.formant,
-			active: true
-		});
-		if (this.#rate === 1) {
-			this.keeper?.schedule({ output: when, active: false });
-			this.#startDirect(at, from);
-		} else {
-			this.keeper?.schedule({ output: at, input: from, rate: this.#rate, semitones: 0, active: true });
-		}
-		this.#startedAt = when;
-		this.#offset = input;
-		this.#playing = true;
-	}
-
-	#startDirect(at: number, from: number): void {
-		for (const stem of this.kept) {
-			const buffer = this.buffers.get(stem)!;
-			if (from >= buffer.duration) continue;
-			const source = this.context.createBufferSource();
-			source.buffer = buffer;
-			source.connect(this.outputs.get(stem)!);
-			source.onended = () => {
-				source.disconnect();
-				this.#direct = this.#direct.filter((s) => s !== source);
-			};
-			source.start(at, from);
-			this.#direct.push(source);
-		}
-	}
-
-	/** Ends the drums played as they are at `when` (a later stop() call replaces the time). */
-	#endDirect(when: number): void {
-		for (const source of this.#direct) {
-			try {
-				source.stop(when);
-			} catch {
-				// Never started or already stopped.
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void {
+		// A countdown (negative song time) is a later start from the top.
+		if (songSeconds < 0) [contextTime, songSeconds] = [contextTime - songSeconds / this.#rate, 0];
+		const when = Math.max(contextTime, this.context.currentTime + AHEAD);
+		const from = songSeconds + (when - contextTime) * this.#rate;
+		const voices = voicesFor(plan, when, from, this.#rate);
+		const stretchers = this.#rate === 1 ? [this.shifter] : [this.shifter, this.keeper];
+		for (const stretcher of stretchers) {
+			if (!stretcher) continue;
+			const { node, fade } = stretcher;
+			fade.gain.cancelScheduledValues(when);
+			fade.gain.setValueAtTime(1, when);
+			if (voices.length === 0) {
+				schedule(node, { output: when, active: false });
+				continue;
+			}
+			voices.forEach((voice, k) => {
+				// Each later piece is jumped to in the middle of its crossfade, where songTimeAt jumps.
+				const into = k === 0 ? 0 : voice.fadeIn / 2;
+				schedule(node, {
+					output: voice.at + into,
+					input: voice.offset + into * this.#rate,
+					rate: this.#rate,
+					semitones: stretcher.shifts ? this.#key : 0,
+					...(stretcher.shifts ? { formantCompensation: this.settings.formant } : {}),
+					active: true
+				});
+			});
+			const last = voices[voices.length - 1];
+			if (last.stop !== null) {
+				if (last.fadeOut > 0) {
+					fade.gain.setValueAtTime(1, last.stop - last.fadeOut);
+					fade.gain.linearRampToValueAtTime(0, last.stop);
+				}
+				schedule(node, { output: last.stop, active: false });
 			}
 		}
+		if (this.#rate === 1) {
+			if (this.keeper) schedule(this.keeper.node, { output: when, active: false });
+			this.direct?.start(when, from, plan);
+		} else {
+			this.direct?.stop(when);
+		}
+		this.#startedAt = when;
+		this.#offset = voices[0]?.offset ?? from;
+		this.#plan = plan;
+		this.#playedAtStart = plan ? (playedTimeAt(plan, this.#offset) ?? 0) : 0;
+		this.#playing = voices.length > 0;
 	}
 
 	stop(): void {
-		this.#endDirect(this.context.currentTime);
+		this.direct?.stop();
 		if (this.#playing) {
-			this.shifter?.schedule({ active: false });
-			this.keeper?.schedule({ active: false });
+			for (const stretcher of [this.shifter, this.keeper]) if (stretcher) schedule(stretcher.node, { active: false });
 		}
 		this.#playing = false;
 	}
 
-	/** Key change in semitones, heard about AHEAD seconds later. Drums never move. */
+	/**
+	 * Key change in semitones, heard about AHEAD seconds later. Drums never move. The whole schedule
+	 * is laid again from that point, since a new change drops the stretcher's later ones (the
+	 * skipped parts of a trim plan).
+	 */
 	setKey(semitones: number): boolean {
+		if (semitones === this.#key) return true;
 		this.#key = semitones;
-		if (this.#playing) this.shifter?.schedule({ output: this.context.currentTime + AHEAD, semitones });
+		if (this.#playing) {
+			const when = this.context.currentTime + AHEAD;
+			this.start(when, this.#songAt(when), this.#plan);
+		}
 		return true;
 	}
 
@@ -194,26 +227,32 @@ export class SignalsmithTransport implements StemTransport {
 			return true;
 		}
 		const when = this.context.currentTime + AHEAD;
-		const at = this.#offset + (when - this.#startedAt) * this.#rate;
+		const at = this.#songAt(when);
 		this.#rate = rate;
-		this.start(when, at);
+		this.start(when, at, this.#plan);
 		return true;
 	}
 
 	songTime(): number | null {
-		if (!this.#playing) return null;
-		return this.#offset + (this.context.currentTime - this.#startedAt) * this.#rate;
+		return this.#playing ? this.#songAt(this.context.currentTime) : null;
+	}
+
+	/** Original song time at audio time `time`, from the last start. */
+	#songAt(time: number): number {
+		const played = (time - this.#startedAt) * this.#rate;
+		if (!this.#plan || played < 0) return this.#offset + played;
+		return songTimeAt(this.#plan, this.#playedAtStart + played);
 	}
 
 	/** Lets go of the worklets and their copies of the stems. */
 	dispose(): void {
 		this.stop();
-		for (const source of this.#direct) source.disconnect();
-		this.#direct = [];
-		for (const node of [this.shifter, this.keeper]) {
-			if (!node) continue;
-			node.dropBuffers();
-			node.disconnect();
+		this.direct?.dispose?.();
+		for (const stretcher of [this.shifter, this.keeper]) {
+			if (!stretcher) continue;
+			stretcher.node.dropBuffers();
+			stretcher.node.disconnect();
+			stretcher.fade.disconnect();
 		}
 	}
 }

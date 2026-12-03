@@ -5,6 +5,7 @@
  */
 import type { Fact, FactKind, SongIds } from './ports.ts';
 import type { Song } from './songs.ts';
+import { foldForSearch } from './text.ts';
 
 /** Longest fact, in characters, so one fits the stage's fact strip in two lines. */
 export const FACT_MAX_LENGTH = 160;
@@ -257,7 +258,7 @@ export function mergeFacts(lists: readonly (readonly Fact[])[]): Fact[] {
 	const seen = new Set<string>();
 	const out: Fact[] = [];
 	for (const fact of lists.flat()) {
-		const words = fact.text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+		const words = foldForSearch(fact.text);
 		const topic =
 			fact.kind === 'release' && /^(first )?released\b/.test(words)
 				? 'release-date'
@@ -576,14 +577,9 @@ export function factsFromWikipedia(songId: string, value: unknown): Fact[] {
 	);
 }
 
-/** Letters and digits only, lower case, for loose comparisons of titles and names. */
+/** Letters and digits only, lower case, for loose comparisons of titles and names, in any script. */
 function loose(text: string): string {
-	return text
-		.normalize('NFKD')
-		.replace(/[\u0300-\u036f]/g, '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, ' ')
-		.trim();
+	return foldForSearch(text);
 }
 
 /** A song title without "(Remastered 2009)", "- Radio Edit" or "feat. X". */

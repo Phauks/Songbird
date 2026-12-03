@@ -93,6 +93,10 @@ export interface TimedWord {
 }
 
 export interface TimedLine {
+	/** The line as the lyrics source wrote it; with the line index, what duet parts attach to. */
+	text?: string;
+	/** The section label this line follows in the source ("Chorus", "Verse 2: Theo"). */
+	section?: string;
 	words: TimedWord[];
 	/** Which singer part sings it in a duet: 0, 1, or "both". */
 	part?: 0 | 1 | 'both';
@@ -101,12 +105,54 @@ export interface TimedLine {
 export interface TimedLyrics {
 	lines: TimedLine[];
 	source: string;
+	/** Alignment model tag (engine, model and hash prefix), stored as ModelSet.alignment. */
+	aligner?: string;
 }
 
-/** Where lyrics come from: LRCLIB, Musixmatch, our own alignment. */
-export interface LyricsProvider {
+/**
+ * One line of lyrics as a lyrics database gives it. `start` and `end` are seconds on the
+ * database's own timeline (the album track), only when it is line-synced. They are hints for
+ * alignment, never shown as they are: a music video's audio can start earlier or later.
+ */
+export interface LyricsLine {
+	text: string;
+	start?: number;
+	end?: number;
+	section?: string;
+}
+
+/** The words of a song, before they are timed. */
+export interface LyricsText {
+	lines: LyricsLine[];
+	/** Every line has a start time. */
+	synced: boolean;
+	/** The database says the song has no words. */
+	instrumental: boolean;
+	/** Aligner language label guessed from the words ("English", "Spanish", ...), if any. */
+	language?: string;
+	/** Where the words came from, e.g. "lrclib:12345". */
+	source: string;
+}
+
+/**
+ * Where the words come from: LRCLIB first. Only song metadata (title, artist, album, length) is
+ * sent; audio never leaves the hub (Trevor, 2026-12-03).
+ */
+export interface LyricsSource {
 	readonly id: string;
-	find(song: Song): Promise<TimedLyrics | null>;
+	find(song: Song): Promise<LyricsText | null>;
+}
+
+/**
+ * Times every word against the song's own separated vocal stem, on the hub, so the timings
+ * follow the exact upload being played (music video intros included). First adapter: the Rust
+ * `songbird-lyrics` binary running audio.cpp's Qwen3 forced aligner.
+ */
+export interface LyricsAligner {
+	readonly id: string;
+	/** Model tag, recorded in each song package (version.ts ModelSet.alignment). */
+	readonly model: string;
+	align(text: LyricsText, vocalsPath: string): Promise<TimedLyrics>;
 }
 
 /** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */
@@ -157,6 +203,15 @@ export interface FactsProvider {
 export interface RoomStore {
 	load(code: string): Promise<RoomState | null>;
 	save(state: RoomState): Promise<void>;
+}
+
+/**
+ * Where favorites and song history are kept between nights: a JSON file next to the room's
+ * (box/library-store.ts). Kept apart from RoomStore so a new room never loses them.
+ */
+export interface LibraryStore {
+	load(): Promise<import('./library.ts').Library>;
+	save(library: import('./library.ts').Library): Promise<void>;
 }
 
 /** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
@@ -224,6 +279,27 @@ export interface SongMapper {
 	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
 }
 
+/**
+ * Plays the wired mics through the speakers with their effects (mic-fx.ts). First adapter:
+ * `NativeMicMonitor`, the desktop app's own Rust engine (`monitor/`, cpal), which reaches the
+ * speakers in about 10 to 20 ms. Fallback: `WebAudioMicMonitor` for an admin page in a plain
+ * browser, which is slower (Web Audio round trips of about 55 to 67 ms have been reported; sources in
+ * the approved proposal, https://claude.ai/artifact/4GNLW8qEECBHpCZvXg6njv) and says so.
+ * Phone mics are never played.
+ */
+export interface MicMonitor {
+	readonly id: string;
+	/** Shown to the host, for example "Songbird's own audio engine". */
+	readonly name: string;
+	/** Starts, changes or stops monitoring to match the plan. */
+	apply(plan: import('./mic-fx.ts').MonitorPlan): Promise<void>;
+	status(): Promise<import('./mic-fx.ts').MonitorStatus>;
+	/** Speaker and output device names the host can pick for the mics. */
+	outputs(): Promise<string[]>;
+	/** Measures mic to speaker delay in ms (the native engine plays a click and listens for it). */
+	testDelay(): Promise<number>;
+}
+
 /** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
 export type PlayPlan = import('./trim.ts').PlayPlan;
 
@@ -244,4 +320,73 @@ export interface StemTransport {
 	songTime(): number | null;
 	/** Lets go of anything the adapter holds beyond its sources (a worklet, copies of the stems). */
 	dispose?(): void;
+}
+
+/**
+ * Measures how loud a song is for even volume (sound.ts). First adapter: `ProcessorLoudness`
+ * (box/loudness.ts), the Rust processor's EBU R128 meter (`songbird-processor loudness`).
+ */
+export interface LoudnessMeter {
+	readonly id: string;
+	/** Measures a stem package (its stems added up) and stores loudness.json beside them. */
+	ofPackage(packageDir: string): Promise<import('./sound.ts').Loudness>;
+	/** Measures one audio file, such as the original when vocal removal is off. Nothing is stored. */
+	ofFile(path: string): Promise<import('./sound.ts').Loudness>;
+}
+
+/**
+ * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
+ * would sing well and what you might like "could be separate things"): voice fit, worked out
+ * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.
+ * A suggester puts them on shelves; either half can run without the other.
+ */
+export interface SongSuggester {
+	readonly id: string;
+	suggest(request: SuggestRequest): Promise<Suggestion[]>;
+}
+
+export interface SuggestRequest {
+	/** Singer ids: one, or two for a duet. Empty means the whole room. */
+	singers: string[];
+	shelf: 'fits' | 'hits' | 'like-favorites' | 'room';
+	limit: number;
+}
+
+export interface Suggestion {
+	song: Song;
+	/** Voice fit, with the key to pre-set when queued; null when the song's range is not known yet. */
+	fit: import('./suggest/fit.ts').FitResult | null;
+	reasons: SuggestionReason[];
+}
+
+export type SuggestionReason =
+	| { kind: 'fits'; keyShift: number }
+	| { kind: 'sung-before'; bestScore: number }
+	| { kind: 'like'; artist: string }
+	| { kind: 'popular'; source: string }
+	| { kind: 'tonight'; tag: string };
+
+/** Similar artists and tags, for the taste half. First adapter planned: ListenBrainz (no key). */
+export interface SimilarityProvider {
+	readonly id: string;
+	similarArtists(song: Song, limit: number): Promise<{ name: string; mbid?: string; score: number }[]>;
+	tags(song: Song): Promise<string[]>;
+}
+
+/** How well known songs are. First adapter planned: ListenBrainz popularity (no key, 1 call a second). */
+export interface PopularityProvider {
+	readonly id: string;
+	/** Listeners per song id; songs it does not know are left out. */
+	popularity(songs: readonly Song[]): Promise<Map<string, number>>;
+	topSongs(range: 'month' | 'year' | 'all_time', limit: number): Promise<Song[]>;
+}
+
+/**
+ * A rough vocal profile for a song nobody has processed yet. Adapters planned: same-artist songs
+ * in the library (`profileFromArtist`), then the lead singer's voice type on Wikidata
+ * (P412, `profileFromVoiceType`).
+ */
+export interface VoicePriorProvider {
+	readonly id: string;
+	priorFor(song: Song): Promise<import('./suggest/song-profile.ts').SongVocalProfile | null>;
 }

@@ -1,6 +1,7 @@
 import type { LiveScoring } from './live-score.ts';
 import { ALLOWED, parseClientMessage, type ClientMessage, type Role, type ServerMessage } from './protocol.ts';
-import { elapsedSeconds, type RoomState } from './queue.ts';
+import { songSecondsAt, type RoomState } from './queue.ts';
+import type { SongMap } from './trim.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from './version.ts';
 
@@ -30,7 +31,7 @@ export function handleSocketText(
 	state: RoomState,
 	text: string,
 	peer: Peer,
-	context: { now: number; newId: () => string; listeners: number; scoring?: LiveScoring }
+	context: { now: number; newId: () => string; listeners: number; scoring?: LiveScoring; songMap?: (songId: string) => SongMap | null }
 ): HubResult {
 	const message = parseClientMessage(text);
 	if (!message) return { broadcast: [], reply: { type: 'error', message: 'Message not understood.' } };
@@ -40,12 +41,13 @@ export function handleSocketText(
 	if (mic) return mic;
 	// A song that ends is scored before it goes to history, so the stage can show the score.
 	if ((message.type === 'next' || message.type === 'stop') && state.nowPlaying && context.scoring)
-		state = withScore(state, context.scoring.finish(state.nowPlaying, context.now, elapsedSeconds(state, context.now)));
+		state = withScore(state, context.scoring.finish(state.nowPlaying, context.now, songSecondsAt(state, context.now)));
 	const outcome = applyMessage(state, message, peer.role, {
 		now: context.now,
 		newId: context.newId,
 		sender: peer.name,
-		deviceId: peer.deviceId
+		deviceId: peer.deviceId,
+		songMap: context.songMap
 	});
 	switch (outcome.kind) {
 		case 'error':

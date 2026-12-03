@@ -3,6 +3,8 @@ import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
 import type { Song } from './songs.ts';
+import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from './sound.ts';
+import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from './trim.ts';
 
 /** One request in the queue: a song and who will sing it. */
 export interface QueueEntry {
@@ -19,6 +21,13 @@ export interface QueueEntry {
 	deviceId?: string;
 	/** Others singing with the main singer, for duets and groups. Rotation counts only `singer`. */
 	partners?: string[];
+	/** How long this song plays (trim.ts); full when not set. */
+	length?: SongLength;
+	/**
+	 * Who put it in the queue: the guest's name, or "Host" from the admin screen. Unlike `singer`
+	 * it never changes, so favorites and history can show who added a song.
+	 */
+	addedBy?: string;
 }
 
 export const MAX_PARTNERS = 3;
@@ -43,10 +52,18 @@ export const DEFAULT_MICS: readonly Mic[] = [
 	{ id: 'mic2', label: 'Mic 2', kind: 'wired', singer: null, channel: 1, delay: null }
 ];
 
-/** Where the current song is: started at a time, possibly paused. Times are milliseconds. */
+/**
+ * Where the current song is: started at a time, possibly paused. Times are milliseconds.
+ * `startedAt` is when playing began; with a plan, the seconds played since then map to song time
+ * through it (trim.ts), so a skip never moves `startedAt`: it only changes pieces still to come.
+ */
 export interface Playback {
 	startedAt: number;
 	pausedAt: number | null;
+	/** Which pieces of the song play; the whole song when not set. */
+	plan?: PlayPlan;
+	/** The last skip or early ending, so the stage can say what happened. `at` is server ms. */
+	lastSkip?: { kind: 'intro' | 'break' | 'end'; saved: number; at: number };
 	/**
 	 * Song seconds per real second (key-tempo.ts): 0.9 plays 10% slower. Absent means 1. A tempo
 	 * change moves `startedAt` so the song carries on from the same point (changeRate).
@@ -116,6 +133,10 @@ export interface RoomState {
 	hiddenFacts: string[];
 	/** Whether and how key and tempo can change (Admin, key-tempo.ts). */
 	keyTempo: KeyTempoSettings;
+	/** Even volume and, later, mic monitoring (src/lib/core/sound.ts). Every step can be switched off. */
+	sound: SoundSettings;
+	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
+	trim: TrimSettings;
 }
 
 export interface JoinAddresses {
@@ -173,7 +194,9 @@ export function emptyRoom(code: string): RoomState {
 		scores: [],
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
 		hiddenFacts: [],
-		keyTempo: { ...DEFAULT_KEY_TEMPO }
+		keyTempo: { ...DEFAULT_KEY_TEMPO },
+		sound: { ...DEFAULT_SOUND },
+		trim: { ...DEFAULT_TRIM }
 	};
 }
 
@@ -191,7 +214,9 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		scores: Array.isArray(saved.scores) ? saved.scores : [],
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
 		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
-		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {})
+		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {}),
+		sound: upgradeSound(saved.sound),
+		trim: { ...fresh.trim, ...saved.trim }
 	};
 }
 
@@ -339,10 +364,28 @@ export function carryMics(mics: readonly Mic[], before: readonly string[], after
 	return result;
 }
 
-/** Seconds into the current song at `now`, or 0 when nothing is playing. */
+/** Seconds the current song plays for: its plan's length, or the whole song. */
+export function playSeconds(state: RoomState): number {
+	if (!state.nowPlaying) return 0;
+	return state.playback?.plan ? playedLength(state.playback.plan) : state.nowPlaying.song.duration;
+}
+
+/** Seconds played of the current song at `now`, or 0 when nothing is playing. */
 export function elapsedSeconds(state: RoomState, now: number): number {
 	if (!state.nowPlaying || !state.playback) return 0;
-	return Math.max(0, Math.min(state.nowPlaying.song.duration, playedSecondsAt(state.playback, now)));
+	return Math.max(0, Math.min(playSeconds(state), playedSecondsAt(state.playback, now)));
+}
+
+/**
+ * Where in the song (original song time, seconds) the current song is at `now`: what lyrics, the
+ * notes lane and scoring read. Before the start (the get-ready countdown) it is negative. The
+ * tempo is in the played seconds (key-tempo.ts playedSecondsAt); the trim plan maps them to song time.
+ */
+export function songSecondsAt(state: RoomState, now: number): number {
+	if (!state.nowPlaying || !state.playback) return 0;
+	const played = playedSecondsAt(state.playback, now);
+	if (played < 0 || !state.playback.plan) return played;
+	return songTimeAt(state.playback.plan, played);
 }
 
 /**
@@ -352,9 +395,10 @@ export function elapsedSeconds(state: RoomState, now: number): number {
 export function secondsUntil(state: RoomState, id: string, now?: number): number | null {
 	const index = state.queue.findIndex((entry) => entry.id === id);
 	if (index === -1) return null;
-	const playing = state.nowPlaying?.song.duration ?? 0;
+	const playing = playSeconds(state);
 	const left = now === undefined ? playing / 2 : playing - elapsedSeconds(state, now);
-	// The song playing now runs at its tempo; the queued ones will play at the room's tempo.
+	// The song playing now runs at its tempo (key-tempo.ts realSeconds).
 	const current = realSeconds(left, state.playback?.rate);
-	return state.queue.slice(0, index).reduce((total, entry) => total + entry.song.duration, current);
+	const ahead = (entry: QueueEntry) => (typeof entry.length === 'number' ? Math.min(entry.length, entry.song.duration) : entry.song.duration);
+	return state.queue.slice(0, index).reduce((total, entry) => total + ahead(entry), current);
 }

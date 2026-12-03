@@ -1,0 +1,354 @@
+<script lang="ts">
+	// The admin Help page from the approved mockup (2026-12-03): topics on the left, the open
+	// topic's steps in the middle (with buttons for steps Songbird can do), diagnostics and the
+	// helper programs on the right. It covers the admin screen and closes with Back or Escape.
+	import { onMount } from 'svelte';
+	import { HELP, type HelpAction } from '#lib/core/help.ts';
+	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/problems.ts';
+	import {
+		exportDiagnostics,
+		helpStatus,
+		problemAction,
+		reopenTunnel,
+		updateDownloader,
+		type HelperStatus,
+		type HelpStatus
+	} from '#lib/client/problems.ts';
+	import { ChevronLeft, Download, RotateCw } from '#lib/ui/icons.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	let {
+		hostKey,
+		topic = $bindable('youtube'),
+		failedSongs = 0,
+		onclose,
+		ontestmics
+	}: {
+		hostKey: string;
+		topic?: HelpTopicId;
+		/** Songs with a problem "Try again" can fix, for "Try N songs again". */
+		failedSongs?: number;
+		onclose: () => void;
+		ontestmics: () => void;
+	} = $props();
+
+	let status = $state<HelpStatus | null>(null);
+	let includeNames = $state(false);
+	let busy = $state<HelpAction | null>(null);
+	let message = $state<{ text: string; error: boolean } | null>(null);
+
+	const page = $derived(HELP[topic]);
+
+	onMount(() => {
+		void refresh();
+		const timer = setInterval(refresh, 10_000);
+		return () => clearInterval(timer);
+	});
+
+	async function refresh() {
+		status = await helpStatus(hostKey);
+	}
+
+	const HELPER_NAMES: Record<HelperStatus['id'], () => string> = {
+		room: m.help_helper_room,
+		downloader: m.help_helper_downloader,
+		separator: m.help_helper_separator,
+		tunnel: m.help_helper_tunnel
+	};
+	const STATE_WORDS: Record<HelperStatus['state'], () => string> = {
+		ready: m.help_state_ready,
+		missing: m.help_state_missing,
+		off: m.help_state_off,
+		reconnecting: m.help_state_reconnecting,
+		update: m.help_state_update
+	};
+
+	function canDo(action: HelpAction | undefined): action is HelpAction {
+		if (!action) return false;
+		if (action === 'retry-failed') return !!status?.actions.includes(action) && failedSongs > 0;
+		return !!status?.actions.includes(action);
+	}
+
+	function label(action: HelpAction): string {
+		switch (action) {
+			case 'update-downloader':
+				return m.help_update_downloader();
+			case 'retry-failed':
+				return m.help_retry_songs({ count: failedSongs });
+			case 'export-diagnostics':
+				return m.help_export_diagnostics();
+			case 'test-mics':
+				return m.help_open_mics();
+			case 'restart-tunnel':
+				return m.help_restart_tunnel();
+			case 'clear-old-songs':
+				return m.help_clear_old_songs();
+		}
+	}
+
+	async function run(action: HelpAction) {
+		busy = action;
+		message = null;
+		let result: { ok: boolean; error?: string } = { ok: true };
+		switch (action) {
+			case 'update-downloader':
+				result = await updateDownloader(hostKey);
+				if (result.ok) message = { text: m.help_downloader_updated(), error: false };
+				break;
+			case 'retry-failed':
+				result = await problemAction(hostKey, 'retry-failed');
+				if (result.ok) message = { text: m.help_retrying(), error: false };
+				break;
+			case 'export-diagnostics':
+				result = await exportDiagnostics(hostKey, includeNames);
+				if (result.ok) message = { text: m.help_diagnostics_saved(), error: false };
+				break;
+			case 'test-mics':
+				ontestmics();
+				break;
+			case 'restart-tunnel':
+				result = await reopenTunnel(hostKey);
+				if (result.ok) message = { text: m.help_tunnel_back(), error: false };
+				break;
+			case 'clear-old-songs':
+				break;
+		}
+		if (!result.ok) message = { text: result.error ?? m.common_did_not_work(), error: true };
+		busy = null;
+		void refresh();
+	}
+</script>
+
+<svelte:window onkeydown={(event) => event.key === 'Escape' && onclose()} />
+
+<div class="help" role="dialog" aria-modal="true" aria-labelledby="help-title">
+	<div class="wrap">
+		<header>
+			<button class="btn ghost icon" aria-label={m.help_back()} onclick={onclose}><ChevronLeft size={20} aria-hidden="true" /></button>
+			<h1 id="help-title">{m.help_title()}</h1>
+		</header>
+
+		<div class="grid">
+			<nav class="card topics" aria-label={m.help_topics()}>
+				{#each HELP_TOPICS as id (id)}
+					<button class="topic" class:selected={topic === id} aria-current={topic === id ? 'page' : undefined} onclick={() => (topic = id)}>
+						{HELP[id].title}
+					</button>
+				{/each}
+			</nav>
+
+			<article class="card page">
+				<h2>{page.title}</h2>
+				<p class="summary">{page.summary}</p>
+				<ol>
+					{#each page.steps as step, index (index)}
+						<li>
+							<span class="num" aria-hidden="true">{index + 1}</span>
+							<div class="step">
+								<span>{step.text}</span>
+								{#if canDo(step.action)}
+									{@const action = step.action}
+									<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>
+										{#if action === 'update-downloader' || action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
+										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />{/if}
+										{label(action)}
+									</button>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ol>
+				{#if message}<p class:error={message.error} class="message" role="status">{message.text}</p>{/if}
+			</article>
+
+			<div class="side">
+				<section class="card" aria-labelledby="diag-title">
+					<h2 id="diag-title">{m.help_diagnostics_title()}</h2>
+					<p class="note">{m.help_diagnostics_note()}</p>
+					<label class="check"><input type="checkbox" bind:checked={includeNames} /> {m.help_include_names()}</label>
+					<button class="btn primary" disabled={busy !== null} onclick={() => run('export-diagnostics')}>
+						<Download size={18} aria-hidden="true" />{m.help_export_diagnostics()}
+					</button>
+				</section>
+
+				<section class="card" aria-labelledby="helpers-title">
+					<h2 id="helpers-title">{m.help_helpers_title()}</h2>
+					{#if status}
+						<ul class="helpers">
+							{#each status.helpers as helper (helper.id)}
+								<li>
+									<span>{HELPER_NAMES[helper.id]()}</span>
+									<span class="state {helper.state}" title={helper.detail}>{STATE_WORDS[helper.state]()}</span>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="note">{m.help_checking()}</p>
+					{/if}
+					<span class="note">{m.help_helpers_note()}</span>
+				</section>
+			</div>
+		</div>
+	</div>
+</div>
+
+<style>
+	.help {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		overflow-y: auto;
+		background: var(--bg);
+		padding: 1.5rem;
+	}
+	.wrap {
+		max-width: 1280px;
+		margin: 0 auto;
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 0.85rem;
+	}
+	h1 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 1.5rem;
+	}
+	h2 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 1.25rem;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: 18rem minmax(0, 1fr) 22rem;
+		gap: 1.25rem;
+		align-items: start;
+	}
+	@media (max-width: 1000px) {
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.card {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 1.1rem;
+		padding: 1.25rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	.topics {
+		padding: 0.75rem;
+		gap: 0.25rem;
+	}
+	.topic {
+		min-height: var(--tap);
+		padding: 0 0.75rem;
+		border: 0;
+		border-radius: 0.6rem;
+		background: transparent;
+		color: var(--text-soft);
+		text-align: start;
+	}
+	.topic.selected {
+		background: var(--accent-soft);
+		color: var(--text);
+		font-weight: 700;
+	}
+	.page h2 {
+		font-size: 1.5rem;
+	}
+	.summary {
+		margin: 0;
+		line-height: 1.5;
+		color: var(--text-soft);
+	}
+	ol {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+	}
+	li {
+		display: flex;
+		gap: 0.85rem;
+		align-items: flex-start;
+	}
+	.num {
+		flex-shrink: 0;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 999px;
+		background: var(--accent-soft);
+		color: var(--pink);
+		font-weight: 700;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.step {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.5rem;
+	}
+	.side {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+	}
+	.note {
+		margin: 0;
+		font-size: 0.85rem;
+		line-height: 1.5;
+		color: var(--muted);
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: var(--tap);
+	}
+	.check input {
+		width: 1.25rem;
+		height: 1.25rem;
+		accent-color: var(--accent);
+	}
+	.helpers {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+	.helpers li {
+		justify-content: space-between;
+	}
+	.state.ready {
+		color: #9fd8a8;
+	}
+	.state.missing,
+	.state.reconnecting,
+	.state.update {
+		color: #f5c06b;
+	}
+	.state.off {
+		color: var(--muted);
+	}
+	.message {
+		margin: 0;
+		color: #9fd8a8;
+	}
+	.message.error {
+		color: var(--danger);
+	}
+</style>

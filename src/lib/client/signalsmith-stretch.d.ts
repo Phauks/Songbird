@@ -6,6 +6,8 @@ declare module 'signalsmith-stretch' {
 	export interface StretchChange {
 		/** AudioContext time for the change; the node compensates for its own latency. */
 		output?: number;
+		/** The same time: 1.3.2's worklet reads this key to drop later changes (signalsmith-transport.ts). */
+		outputTime?: number;
 		active?: boolean;
 		/** Position in the loaded buffers, in seconds. */
 		input?: number;

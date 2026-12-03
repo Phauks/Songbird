@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-monitor-devices"
+description = "Enables the monitor_devices command without any pre-configured scope."
+commands.allow = ["monitor_devices"]
+
+[[permission]]
+identifier = "deny-monitor-devices"
+description = "Denies the monitor_devices command without any pre-configured scope."
+commands.deny = ["monitor_devices"]

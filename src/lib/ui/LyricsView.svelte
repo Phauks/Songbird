@@ -50,7 +50,7 @@
 		{@const hasRoman = romanization !== 'off' && (line.roman !== undefined || line.words.some((w) => w.roman !== undefined))}
 		{@const letters = line.words.reduce((n, w) => n + w.text.length + 1, 0)}
 		<div class="line" class:current={line.current} style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
-			<p class="text" style:color={line.current ? palette.unsung : palette.next}>
+			<p class="text" dir="auto" style:color={line.current ? palette.unsung : palette.next}>
 				{#each line.words as word, i (i)}
 					{@const shown = romanOnly && word.roman ? word.roman : word.text}
 					{@const active = line.current && word.progress > 0 && word.progress < 1}
@@ -70,7 +70,7 @@
 				{#if romanOnly && line.roman}<span class="roman-line">{line.roman}</span>{/if}
 			</p>
 			{#if hasRoman && !romanOnly}
-				<p class="roman" style:color={line.current ? palette.next : palette.next}>
+				<p class="roman" dir="auto" style:color={line.current ? palette.next : palette.next}>
 					{#if line.roman}
 						{line.roman}
 					{:else}

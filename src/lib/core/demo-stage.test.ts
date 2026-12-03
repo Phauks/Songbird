@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { demoEnvelopes, demoLyrics, isDemoSong } from './demo-stage.ts';
-import { parseEnvelopes } from './look.ts';
+import { demoEnvelopes, demoLyrics, demoRoman, isDemoSong } from './demo-stage.ts';
+import { lyricWindow, parseEnvelopes } from './look.ts';
 
 describe('demo stage data', () => {
 	it('makes timed lines that follow the demo melody', () => {
@@ -14,6 +14,15 @@ describe('demo stage data', () => {
 		const env = demoEnvelopes('demo-02', 198);
 		expect(parseEnvelopes(JSON.parse(JSON.stringify(env)))).not.toBeNull();
 		expect(env.stems.drums!.length).toBe(198 * 30);
+	});
+
+	it('romanizes the Japanese demo song only', () => {
+		const roman = demoRoman('demo-05', 256);
+		expect(roman.length).toBe(demoLyrics('demo-05', 256).lines.length);
+		expect(roman.every((line) => line !== null)).toBe(true);
+		const shown = lyricWindow(demoLyrics('demo-05', 256), 0, 1, false, roman);
+		expect(shown[0].words.every((word) => word.roman && /^[a-z ]+$/.test(word.roman))).toBe(true);
+		expect(demoRoman('demo-01', 214).every((line) => line === null)).toBe(true);
 	});
 
 	it('knows the demo songs', () => {

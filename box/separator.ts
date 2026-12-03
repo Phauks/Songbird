@@ -1,7 +1,8 @@
 /**
  * StemSeparator adapter for the Songbird Box: runs the Rust processor (`processor/`), which runs
- * audio.cpp's prebuilt `audiocpp_cli` on this machine. Audio never leaves the device
- * (Trevor, 2026-12-03). Default model: HT-Demucs, four stems.
+ * audio.cpp's prebuilt `audiocpp_cli` on this machine. Default model: HT-Demucs, four stems.
+ * With `remote` set, the processor sends the song to an audio.cpp server instead (a rented GPU or
+ * a PC on the home network); that is optional and off by default (Trevor, 2026-12-03).
  *
  *   cargo build --release --manifest-path processor/Cargo.toml
  *   processor/target/release/songbird-processor install --models-dir .box-data/models
@@ -30,13 +31,32 @@ export interface ProcessorOptions {
 	backend?: string;
 	/** Path to audiocpp_cli, when it is not on the PATH or in $SONGBIRD_AUDIOCPP. */
 	engine?: string;
+	/** Separate on a remote audio.cpp server instead. Off unless set. */
+	remote?: RemoteEngine;
 	onProgress?: (event: ProcessorEvent) => void;
 }
 
+export interface RemoteEngine {
+	/** Base URL of an audiocpp_server, for example http://192.168.1.20:8080. */
+	url: string;
+	/** Model id on that server; the processor defaults to the model's audio.cpp family. */
+	modelId?: string;
+	/** Bearer token for a gateway in front of the server. Passed by environment, not argument. */
+	token?: string;
+}
+
 /** Run the processor once and resolve with its final `done` event. */
-export function runProcessor(bin: string, args: string[], onEvent?: (event: ProcessorEvent) => void) {
+export function runProcessor(
+	bin: string,
+	args: string[],
+	onEvent?: (event: ProcessorEvent) => void,
+	env?: Record<string, string>
+) {
 	return new Promise<ProcessorEvent & { event: 'done' }>((resolve, reject) => {
-		const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+		const child = spawn(bin, args, {
+			stdio: ['ignore', 'pipe', 'pipe'],
+			env: env ? { ...process.env, ...env } : process.env
+		});
 		let done: (ProcessorEvent & { event: 'done' }) | undefined;
 		let error: string | undefined;
 		let stderr = '';
@@ -81,7 +101,13 @@ export class ProcessorSeparator implements StemSeparator {
 			'--backend', o.backend ?? 'best'
 		];
 		if (o.engine) args.push('--engine', o.engine);
-		const done = await runProcessor(o.bin, args, o.onProgress);
+		let env: Record<string, string> | undefined;
+		if (o.remote) {
+			args.push('--remote', o.remote.url);
+			if (o.remote.modelId) args.push('--remote-model', o.remote.modelId);
+			if (o.remote.token) env = { SONGBIRD_REMOTE_TOKEN: o.remote.token };
+		}
+		const done = await runProcessor(o.bin, args, o.onProgress, env);
 		const pkg = done.package;
 		if (!pkg) throw new Error('songbird-processor finished without a package');
 		const problems = syncProblems(pkg);

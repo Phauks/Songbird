@@ -53,6 +53,29 @@ On a 4-core cloud CPU with no GPU (2026-12-03, audio.cpp v0.9.7 built CPU-only):
   with ffmpeg's decode of the same file at 0 frames of lag. The mix minus the stems was 29 dB
   below the mix. Before the edit-list fix, the stems were 21 ms late.
 
+## Remote separation (optional, off by default)
+
+`separate --remote <url>` sends the song to an `audiocpp_server` instead of running
+`audiocpp_cli` here: a rented GPU, or a PC with a GPU on the home network (Trevor, 2026-12-03:
+allowed as an optional adapter for cheap hardware). Everything else stays the same: the
+processor still decodes, resamples, checks every stem's length and caches the package.
+
+```sh
+audiocpp_server --backend cuda --task sep --family htdemucs --model htdemucs-q8_0.gguf --port 8080
+SONGBIRD_REMOTE_TOKEN=... songbird-processor separate --input song.m4a --cache .box-data/stems \
+  --models-dir .box-data/models --remote https://gpu.example:8080
+```
+
+- The server must run the pinned audio.cpp commit; the processor checks `/health` and refuses
+  another one, because the package would be labelled with the wrong engine. It cannot hash the
+  server's model file, so the server must use the pinned GGUF.
+- audio.cpp's server has no authentication (its `app/server/api.md`). Off the home network it
+  must sit behind something that checks `SONGBIRD_REMOTE_TOKEN`, sent as a bearer token.
+- Measured on 2026-12-03 with a CPU server on the same machine, 30 s clip: 14.1 MB sent (float
+  WAV in Base64), 28.2 MB back (four 16-bit stems in Base64), stems within 79 to 84 dB of the
+  local run and 0 frames off in length. A 4-minute song scales to about 113 MB up and 226 MB
+  down, so a real deployment should send the original M4A and get compressed stems back.
+
 ## Not handled yet
 
 - Opus files (symphonia 0.6 has no Opus decoder): ask yt-dlp for M4A (`-f bestaudio[ext=m4a]`).

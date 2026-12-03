@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, anyhow, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Deserialize)]
@@ -241,6 +241,129 @@ pub fn run_cli(cli: &Path, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// An `audiocpp_server` to separate on instead of the local `audiocpp_cli`: a rented GPU, or a
+/// computer with a GPU on the home network. Optional and off by default (Trevor, 2026-12-03:
+/// "I don't mind not being local if it allows for super cheap hardware options").
+#[derive(Debug, Clone)]
+pub struct Remote {
+    /// Base URL, for example `http://192.168.1.20:8080`.
+    pub url: String,
+    /// Model id the server was started with; audio.cpp uses the family name unless told otherwise.
+    pub model_id: String,
+    /// Sent as `Authorization: Bearer <token>`. audio.cpp's server has no authentication of its own
+    /// (audio.cpp app/server/api.md), so a server off the home network must sit behind a gateway
+    /// that checks this, such as a Runpod endpoint.
+    pub token: Option<String>,
+}
+
+/// What one remote run cost in transfer and time, for the spike's numbers and the progress line.
+#[derive(Debug, Clone, Serialize)]
+pub struct RemoteRun {
+    pub engine_git: String,
+    pub bytes_sent: usize,
+    pub bytes_received: usize,
+    pub seconds: f64,
+}
+
+#[derive(Deserialize)]
+struct Health {
+    #[serde(default)]
+    git: String,
+}
+
+#[derive(Deserialize)]
+struct NamedAudio {
+    id: String,
+    /// Base64 of a 16-bit PCM WAV (audio.cpp app/server/server_protocol.cpp).
+    audio: String,
+}
+
+#[derive(Deserialize)]
+struct TaskResult {
+    #[serde(default)]
+    named_audio_outputs: Vec<NamedAudio>,
+}
+
+/// Check that a remote server runs the pinned engine. Its model file cannot be hashed from here,
+/// so the commit is the strongest check available; a mismatch would mislabel the package.
+pub fn check_remote(remote: &Remote, manifest: &Manifest) -> Result<String> {
+    let url = format!("{}/health", remote.url.trim_end_matches('/'));
+    let mut req = ureq::get(&url);
+    if let Some(t) = &remote.token {
+        req = req.header("Authorization", &format!("Bearer {t}"));
+    }
+    let mut resp = req.call().with_context(|| format!("reach {url}"))?;
+    let health: Health = serde_json::from_str(&resp.body_mut().read_to_string()?)
+        .context("read the remote server's /health")?;
+    if health.git.is_empty() || !manifest.engine.commit.starts_with(&health.git) {
+        bail!(
+            "remote server runs audio.cpp commit {:?}, but engine.toml pins {} ({}); stems would be labelled with the wrong engine",
+            health.git,
+            manifest.engine.version,
+            &manifest.engine.commit[..8]
+        );
+    }
+    Ok(health.git)
+}
+
+/// Send one WAV to the remote server's generic task route and write each returned stem to
+/// `out_dir/<stem>.wav`, where `collect_stems` finds them just as it finds the CLI's files.
+pub fn run_remote(
+    remote: &Remote,
+    engine_git: &str,
+    input: &Path,
+    out_dir: &Path,
+) -> Result<RemoteRun> {
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let started = std::time::Instant::now();
+    let wav = fs::read(input)?;
+    let body = serde_json::to_vec(&serde_json::json!({
+        "model": remote.model_id,
+        "request": { "audio_base64": b64.encode(&wav) },
+    }))?;
+    let url = format!("{}/v1/tasks/run", remote.url.trim_end_matches('/'));
+    let mut req = ureq::post(&url).header("Content-Type", "application/json");
+    if let Some(t) = &remote.token {
+        req = req.header("Authorization", &format!("Bearer {t}"));
+    }
+    let mut resp = req
+        .send(&body[..])
+        .with_context(|| format!("separate on {url}"))?;
+    // Four 16-bit stems of a long song in Base64 run to a few hundred MB.
+    let text = resp
+        .body_mut()
+        .with_config()
+        .limit(2 << 30)
+        .read_to_string()?;
+    let result: TaskResult =
+        serde_json::from_str(&text).context("read the remote separation result")?;
+    if result.named_audio_outputs.is_empty() {
+        bail!("remote server returned no stems");
+    }
+    fs::create_dir_all(out_dir)?;
+    for stem in &result.named_audio_outputs {
+        let name: String = stem
+            .id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
+        if name.is_empty() {
+            bail!("remote stem has an unusable id {:?}", stem.id);
+        }
+        let bytes = b64
+            .decode(stem.audio.as_bytes())
+            .with_context(|| format!("decode remote stem {name}"))?;
+        fs::write(out_dir.join(format!("{name}.wav")), bytes)?;
+    }
+    Ok(RemoteRun {
+        engine_git: engine_git.to_string(),
+        bytes_sent: body.len(),
+        bytes_received: text.len(),
+        seconds: started.elapsed().as_secs_f64(),
+    })
+}
+
 /// Match the WAV files audio.cpp wrote to the stem names the manifest expects. audio.cpp names
 /// files after the stem (`vocals.wav`, `instrumental.wav`, ...), sometimes with a prefix, so a
 /// file matches a stem when its name without extension ends with that stem's name.
@@ -282,6 +405,105 @@ pub fn collect_stems(out_dir: &Path, stems: &[String]) -> Result<BTreeMap<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A one-thread stand-in for audiocpp_server: answers /health with `git`, and /v1/tasks/run
+    /// with two stems. Returns its URL and the Authorization headers it saw.
+    fn fake_server(git: &'static str) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen2 = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let path = line.split_whitespace().nth(1).unwrap_or("").to_string();
+                let mut len = 0usize;
+                loop {
+                    let mut h = String::new();
+                    reader.read_line(&mut h).unwrap();
+                    if h == "\r\n" || h.is_empty() {
+                        break;
+                    }
+                    let lower = h.to_ascii_lowercase();
+                    if let Some(v) = lower.strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap();
+                    }
+                    if lower.starts_with("authorization:") {
+                        seen2.lock().unwrap().push(h.trim().to_string());
+                    }
+                }
+                let mut body = vec![0u8; len];
+                reader.read_exact(&mut body).unwrap();
+                let reply = if path == "/health" {
+                    format!("{{\"status\":\"ok\",\"git\":\"{git}\"}}")
+                } else {
+                    use base64::Engine as _;
+                    let req: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    let wav = base64::engine::general_purpose::STANDARD
+                        .decode(req["request"]["audio_base64"].as_str().unwrap())
+                        .unwrap();
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+                    format!(
+                        "{{\"named_audio_outputs\":[{{\"id\":\"vocals\",\"audio\":\"{b64}\"}},{{\"id\":\"instrumental\",\"audio\":\"{b64}\"}}],\"timing\":null}}"
+                    )
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .unwrap();
+            }
+        });
+        (url, seen)
+    }
+
+    #[test]
+    fn remote_stems_land_where_collect_stems_finds_them() {
+        let m = Manifest::parse(BUILTIN_MANIFEST).unwrap();
+        let (url, seen) = fake_server("b913f2e");
+        let remote = Remote {
+            url,
+            model_id: "htdemucs".into(),
+            token: Some("secret".into()),
+        };
+        let git = check_remote(&remote, &m).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("mix.wav");
+        fs::write(&input, b"RIFF-not-really-a-wav").unwrap();
+        let run = run_remote(&remote, &git, &input, &dir.path().join("out")).unwrap();
+        assert!(run.bytes_sent > 0 && run.bytes_received > 0);
+        let found = collect_stems(
+            &dir.path().join("out"),
+            &["vocals".into(), "instrumental".into()],
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read(&found["vocals"]).unwrap(),
+            b"RIFF-not-really-a-wav"
+        );
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen.iter().all(|h| h.ends_with("Bearer secret")));
+    }
+
+    #[test]
+    fn a_remote_on_another_engine_is_refused() {
+        let m = Manifest::parse(BUILTIN_MANIFEST).unwrap();
+        let (url, _) = fake_server("1234abc");
+        let remote = Remote {
+            url,
+            model_id: "htdemucs".into(),
+            token: None,
+        };
+        let err = check_remote(&remote, &m).unwrap_err().to_string();
+        assert!(err.contains("1234abc"), "{err}");
+    }
 
     #[test]
     fn builtin_manifest_parses_and_pins_every_model() {

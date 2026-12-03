@@ -2,7 +2,8 @@
 //!
 //! Every command prints one JSON object per line on stdout, so the Bun server can follow progress:
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
-//! All audio stays on this machine (Trevor, 2026-12-03).
+//! Audio stays on this machine unless `separate --remote` names a GPU server (optional, off by
+//! default; Trevor, 2026-12-03).
 
 use songbird_processor::{engine, package};
 
@@ -66,6 +67,13 @@ enum Cmd {
         /// Separate again even if the cache already has this song and model.
         #[arg(long)]
         force: bool,
+        /// Separate on this audio.cpp server (for example a rented GPU) instead of locally. A
+        /// bearer token for it is read from $SONGBIRD_REMOTE_TOKEN, never from the command line.
+        #[arg(long)]
+        remote: Option<String>,
+        /// Model id on the remote server; defaults to the model's audio.cpp family.
+        #[arg(long, requires = "remote")]
+        remote_model: Option<String>,
     },
 }
 
@@ -138,7 +146,22 @@ fn run(cli: Cli) -> Result<()> {
             overlap,
             engine,
             force,
+            remote,
+            remote_model,
         } => {
+            let remote = match remote {
+                Some(url) => Some(engine::Remote {
+                    url,
+                    model_id: match remote_model {
+                        Some(id) => id,
+                        None => manifest.model(&model)?.family.clone(),
+                    },
+                    token: std::env::var("SONGBIRD_REMOTE_TOKEN")
+                        .ok()
+                        .filter(|t| !t.is_empty()),
+                }),
+                None => None,
+            };
             let req = package::Request {
                 input,
                 cache,
@@ -148,6 +171,7 @@ fn run(cli: Cli) -> Result<()> {
                 overlap,
                 engine,
                 force,
+                remote,
             };
             let pkg = package::separate(&manifest, &req, |stage, extra| {
                 let mut v = json!({ "event": "progress", "stage": stage });

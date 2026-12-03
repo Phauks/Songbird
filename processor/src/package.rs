@@ -30,6 +30,8 @@ pub struct Request {
     pub overlap: Option<u32>,
     pub engine: Option<PathBuf>,
     pub force: bool,
+    /// Separate on a remote audio.cpp server instead of the local CLI. Off by default.
+    pub remote: Option<engine::Remote>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -82,13 +84,25 @@ pub fn separate(
         }
     }
 
-    let model_path = engine::installed_model(&req.models_dir, &model)?.with_context(|| {
-        format!(
-            "model {} is not installed; run `songbird-processor install --model {}`",
-            req.model, req.model
-        )
-    })?;
-    let cli = engine::find_cli(req.engine.as_deref())?;
+    // Local runs need the model file and the CLI here; a remote run only needs the server to run
+    // the pinned engine (the server holds its own copy of the model).
+    let local = match &req.remote {
+        None => {
+            let model_path =
+                engine::installed_model(&req.models_dir, &model)?.with_context(|| {
+                    format!(
+                        "model {} is not installed; run `songbird-processor install --model {}`",
+                        req.model, req.model
+                    )
+                })?;
+            Some((model_path, engine::find_cli(req.engine.as_deref())?))
+        }
+        Some(_) => None,
+    };
+    let remote_git = match &req.remote {
+        Some(r) => Some(engine::check_remote(r, manifest)?),
+        None => None,
+    };
 
     progress("decode", json!({}));
     let original = audio::decode(&req.input)?;
@@ -109,19 +123,33 @@ pub fn separate(
     audio::write_wav(&mix_path, &mix)?;
     drop(mix);
 
+    let backend = if req.remote.is_some() {
+        "remote".to_string()
+    } else {
+        req.backend.clone()
+    };
     progress(
         "separate",
-        json!({ "model": req.model, "backend": req.backend, "seconds": original.seconds() }),
+        json!({ "model": req.model, "backend": backend, "seconds": original.seconds() }),
     );
-    let args = engine::sep_args(
-        &model,
-        &model_path,
-        &mix_path,
-        &work.join("out"),
-        &req.backend,
-        req.overlap,
-    );
-    engine::run_cli(&cli, &args)?;
+    match (&local, &req.remote, &remote_git) {
+        (Some((model_path, cli)), _, _) => {
+            let args = engine::sep_args(
+                &model,
+                model_path,
+                &mix_path,
+                &work.join("out"),
+                &req.backend,
+                req.overlap,
+            );
+            engine::run_cli(cli, &args)?;
+        }
+        (None, Some(remote), Some(git)) => {
+            let run = engine::run_remote(remote, git, &mix_path, &work.join("out"))?;
+            progress("remote", serde_json::to_value(&run)?);
+        }
+        _ => unreachable!("a run is either local or remote"),
+    }
 
     progress("check", json!({}));
     let found = engine::collect_stems(&work.join("out"), &model.stems)?;
@@ -158,7 +186,7 @@ pub fn separate(
         start_offset_seconds: 0.0,
         stems,
         length_fix_frames: fixes,
-        backend: req.backend.clone(),
+        backend,
         seconds_taken: started.elapsed().as_secs_f64(),
     };
     fs::write(
@@ -252,6 +280,7 @@ mod tests {
             overlap: None,
             engine: Some(engine),
             force: false,
+            remote: None,
         };
         (dir, manifest, req, frames)
     }

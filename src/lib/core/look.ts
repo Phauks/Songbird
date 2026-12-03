@@ -1,0 +1,519 @@
+/**
+ * Stage look and lyric reading settings (approved mockups 2026-12-03,
+ * https://claude.ai/artifact/TjC8yqq2WM7N2LccfyCUEK). Pure TypeScript: the stage and admin screens
+ * draw from these rules, the room stores the settings in `DisplaySettings`.
+ *
+ * Trevor, 2026-12-03: "Visuals, yes! Even if there is a video, let there be a choice", and
+ * "Accessibility relates to lyrics".
+ */
+import type { TimedLyrics } from './ports.ts';
+
+/** What fills the stage behind everything else. */
+export const LOOKS = ['glow', 'visualizer', 'shader', 'plain'] as const;
+export type Look = (typeof LOOKS)[number];
+
+/** What a song's music video does when it has one: fill the stage, sit in a corner, or not show. */
+export const VIDEO_MODES = ['full', 'corner', 'skip'] as const;
+export type VideoMode = (typeof VIDEO_MODES)[number];
+
+/** Visualizers drawn with Canvas 2D, so they work without a graphics chip. */
+export const VISUALIZERS = ['pulse', 'bars', 'ribbon', 'starfield'] as const;
+export type Visualizer = (typeof VISUALIZERS)[number];
+
+/** Shader scenes, drawn with WebGL 2. Our own shaders, no third-party presets. */
+export const SHADERS = ['aurora', 'nebula', 'liquid'] as const;
+export type Shader = (typeof SHADERS)[number];
+
+export const QUALITIES = ['auto', 'high', 'low'] as const;
+export type Quality = (typeof QUALITIES)[number];
+
+export const LYRIC_POSITIONS = ['middle', 'lower', 'top'] as const;
+export type LyricPosition = (typeof LYRIC_POSITIONS)[number];
+
+export const COLOR_SCHEMES = ['songbird', 'colorblind', 'contrast', 'custom'] as const;
+export type ColorScheme = (typeof COLOR_SCHEMES)[number];
+
+export const BACKDROPS = ['none', 'soft', 'solid'] as const;
+export type Backdrop = (typeof BACKDROPS)[number];
+
+export const MOTIONS = ['system', 'reduce', 'full'] as const;
+export type Motion = (typeof MOTIONS)[number];
+
+export const ROMANIZATIONS = ['off', 'under', 'instead'] as const;
+export type Romanization = (typeof ROMANIZATIONS)[number];
+
+/** The four stems the separator makes, which the visuals can follow. */
+export const VISUAL_STEMS = ['bass', 'drums', 'vocals', 'other'] as const;
+export type VisualStem = (typeof VISUAL_STEMS)[number];
+export type StemSwitches = Record<VisualStem, boolean>;
+
+/** The look and reading part of the room's display settings. */
+export interface LookSettings {
+	look: Look;
+	videoMode: VideoMode;
+	visualizer: Visualizer;
+	shader: Shader;
+	/** Which stems move the visuals. */
+	reactTo: StemSwitches;
+	/** How much the look is dimmed behind the lyrics, 0 to 100. */
+	dim: number;
+	quality: Quality;
+	/** A different look for each song, in turn. */
+	cycleLooks: boolean;
+	/** Lines of lyrics on screen: the current one and the next ones. */
+	lines: 1 | 2 | 3;
+	position: LyricPosition;
+	colors: ColorScheme;
+	/** Custom colours for sung and not yet sung words, used when `colors` is "custom". */
+	customSung: string;
+	customUnsung: string;
+	backdrop: Backdrop;
+	motion: Motion;
+	romanization: Romanization;
+}
+
+export const DEFAULT_LOOK: LookSettings = {
+	look: 'glow',
+	videoMode: 'full',
+	visualizer: 'pulse',
+	shader: 'aurora',
+	reactTo: { bass: true, drums: true, vocals: true, other: false },
+	dim: 55,
+	quality: 'auto',
+	cycleLooks: false,
+	lines: 2,
+	position: 'middle',
+	colors: 'songbird',
+	customSung: '#49b6ff',
+	customUnsung: '#f6f0ff',
+	backdrop: 'soft',
+	motion: 'system',
+	romanization: 'under'
+};
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+const CHOICES: { [K in keyof LookSettings]?: readonly unknown[] } = {
+	look: LOOKS,
+	videoMode: VIDEO_MODES,
+	visualizer: VISUALIZERS,
+	shader: SHADERS,
+	quality: QUALITIES,
+	lines: [1, 2, 3],
+	position: LYRIC_POSITIONS,
+	colors: COLOR_SCHEMES,
+	backdrop: BACKDROPS,
+	motion: MOTIONS,
+	romanization: ROMANIZATIONS
+};
+
+/**
+ * Checks the look fields of a `display` message. Returns the checked fields (possibly none), or
+ * null when any field is malformed, so the whole message is dropped.
+ */
+export function parseLookSettings(input: Record<string, unknown>): Partial<LookSettings> | null {
+	const out: Record<string, unknown> = {};
+	for (const [key, allowed] of Object.entries(CHOICES)) {
+		if (!(key in input)) continue;
+		if (!allowed!.includes(input[key])) return null;
+		out[key] = input[key];
+	}
+	if ('reactTo' in input) {
+		const value = input.reactTo;
+		if (typeof value !== 'object' || value === null) return null;
+		const switches: Partial<StemSwitches> = {};
+		for (const [stem, on] of Object.entries(value)) {
+			if (!VISUAL_STEMS.includes(stem as VisualStem) || typeof on !== 'boolean') return null;
+			switches[stem as VisualStem] = on;
+		}
+		out.reactTo = switches;
+	}
+	if ('dim' in input) {
+		const dim = input.dim;
+		if (typeof dim !== 'number' || !Number.isInteger(dim) || dim < 0 || dim > 100) return null;
+		out.dim = dim;
+	}
+	if ('cycleLooks' in input) {
+		if (typeof input.cycleLooks !== 'boolean') return null;
+		out.cycleLooks = input.cycleLooks;
+	}
+	for (const key of ['customSung', 'customUnsung'] as const)
+		if (key in input) {
+			if (typeof input[key] !== 'string' || !HEX.test(input[key] as string)) return null;
+			out[key] = (input[key] as string).toLowerCase();
+		}
+	return out as Partial<LookSettings>;
+}
+
+/**
+ * Merges a partial change into saved look settings. `reactTo` merges stem by stem, so turning
+ * one stem off keeps the others.
+ */
+export function mergeLook<T extends LookSettings>(
+	current: T,
+	change: Partial<Omit<T, 'reactTo'>> & { reactTo?: Partial<StemSwitches> }
+): T {
+	return { ...current, ...change, reactTo: { ...current.reactTo, ...change.reactTo } };
+}
+
+/** Fills look fields an older room lacks, keeping any valid saved ones. */
+export function upgradeLook(saved: unknown): LookSettings {
+	const look: LookSettings = { ...DEFAULT_LOOK, reactTo: { ...DEFAULT_LOOK.reactTo } };
+	if (typeof saved !== 'object' || saved === null) return look;
+	const input = saved as Record<string, unknown>;
+	// Field by field, so one bad saved value does not throw the others away.
+	for (const key of Object.keys(DEFAULT_LOOK)) {
+		if (!(key in input)) continue;
+		const checked = parseLookSettings({ [key]: input[key] });
+		if (checked) Object.assign(look, mergeLook(look, checked));
+	}
+	return look;
+}
+
+/** Reading presets from the Lyrics and reading card. Each sets many options at once. */
+export const READING_PRESETS = {
+	standard: {
+		size: 'large',
+		highlight: 'wipe',
+		lines: 2,
+		position: 'middle',
+		colors: 'songbird',
+		backdrop: 'soft',
+		motion: 'system'
+	},
+	easy: {
+		font: 'Atkinson Hyperlegible',
+		size: 'giant',
+		highlight: 'underline',
+		lines: 2,
+		position: 'middle',
+		colors: 'contrast',
+		backdrop: 'solid',
+		motion: 'reduce',
+		look: 'plain'
+	},
+	party: {
+		size: 'large',
+		highlight: 'wipe',
+		lines: 2,
+		position: 'lower',
+		colors: 'songbird',
+		backdrop: 'soft',
+		motion: 'full',
+		look: 'visualizer',
+		cycleLooks: true
+	},
+	lowPower: { look: 'glow', quality: 'low', motion: 'system' }
+} as const;
+export type ReadingPreset = keyof typeof READING_PRESETS;
+
+/**
+ * Colours for lyrics and the notes lane. `sung` null means each singer's own colour (the normal
+ * Songbird look). Colorblind-safe uses the Okabe and Ito palette (Wong, Nature Methods 2011:
+ * blue #0072B2, sky blue #56B4E9, orange #E69F00, yellow #F0E442), and its lane tells the tune
+ * from the singer by shape as well as colour.
+ */
+export interface Palette {
+	sung: string | null;
+	unsung: string;
+	next: string;
+	/** Notes of the tune in the lane, the singer's own pitch, and gold notes. */
+	laneTarget: string;
+	laneVoice: string | null;
+	laneGold: string;
+	/** The stage background behind the lyric area, when the scheme sets one. */
+	ground: string | null;
+	/** Singer colours to use instead of the usual ones, for duets and groups. */
+	singers: readonly string[] | null;
+}
+
+export function palette(settings: Pick<LookSettings, 'colors' | 'customSung' | 'customUnsung'>): Palette {
+	switch (settings.colors) {
+		case 'colorblind':
+			return {
+				sung: null,
+				unsung: '#ffffff',
+				next: '#d9d9d9',
+				laneTarget: '#56b4e9',
+				laneVoice: '#e69f00',
+				laneGold: '#f0e442',
+				ground: null,
+				singers: ['#56b4e9', '#e69f00', '#f0e442', '#cc79a7']
+			};
+		case 'contrast':
+			return {
+				sung: '#ffd400',
+				unsung: '#ffffff',
+				next: '#e6e6e6',
+				laneTarget: '#ffffff',
+				laneVoice: '#ffd400',
+				laneGold: '#ffd400',
+				ground: '#000000',
+				singers: null
+			};
+		case 'custom':
+			return {
+				sung: settings.customSung,
+				unsung: settings.customUnsung,
+				next: settings.customUnsung,
+				laneTarget: settings.customUnsung,
+				laneVoice: settings.customSung,
+				laneGold: '#ffd166',
+				ground: null,
+				singers: null
+			};
+		default:
+			return {
+				sung: null,
+				unsung: '#f6f0ff',
+				next: '#d9cff0',
+				laneTarget: 'rgba(255, 255, 255, 0.85)',
+				laneVoice: null,
+				laneGold: '#ffd166',
+				ground: null,
+				singers: null
+			};
+	}
+}
+
+/** Whether to hold still: the host's choice, or the laptop's own "reduce motion" setting. */
+export function reducedMotion(motion: Motion, systemPrefersReduced: boolean): boolean {
+	return motion === 'reduce' || (motion === 'system' && systemPrefersReduced);
+}
+
+/** What the stage actually draws, after quality, motion and graphics support are weighed. */
+export type Renderer = 'glow' | 'still' | 'visualizer' | 'shader' | 'plain';
+
+/**
+ * Quality tiers, best first. `auto` starts at the top and steps down when frames are slow
+ * (QualityGovernor); `low` starts at "canvas", never running shaders.
+ */
+export const TIERS = ['shader', 'canvas', 'still'] as const;
+export type Tier = (typeof TIERS)[number];
+
+export function startTier(quality: Quality): Tier {
+	return quality === 'low' ? 'canvas' : 'shader';
+}
+
+export function chooseRenderer(look: Look, tier: Tier, reduced: boolean, webgl2: boolean): Renderer {
+	if (look === 'plain') return 'plain';
+	// Reduce motion holds the picture still, whatever the look.
+	if (reduced || tier === 'still') return 'still';
+	if (look === 'shader') return webgl2 && tier === 'shader' ? 'shader' : 'visualizer';
+	return look;
+}
+
+/**
+ * "Change the look every song": the n-th song tonight gets the n-th look of this rotation, so
+ * the order is fixed and every look comes round.
+ */
+export const LOOK_ROTATION: readonly Pick<LookSettings, 'look' | 'visualizer' | 'shader'>[] = [
+	{ look: 'glow', visualizer: 'pulse', shader: 'aurora' },
+	...VISUALIZERS.map((visualizer) => ({ look: 'visualizer' as const, visualizer, shader: 'aurora' as const })),
+	...SHADERS.map((shader) => ({ look: 'shader' as const, visualizer: 'pulse' as const, shader }))
+];
+
+export function lookForSong(settings: LookSettings, songNumber: number): Pick<LookSettings, 'look' | 'visualizer' | 'shader'> {
+	if (!settings.cycleLooks || settings.look === 'plain') return settings;
+	const n = ((songNumber % LOOK_ROTATION.length) + LOOK_ROTATION.length) % LOOK_ROTATION.length;
+	return LOOK_ROTATION[n];
+}
+
+/**
+ * Watches frame times and steps the quality down when the laptop cannot keep up. Under `auto`,
+ * frames averaging slower than `slowMs` over `windowMs` drop one tier (shader, then canvas, then
+ * a still picture). It never climbs back during a song; `reset` starts again at the next song.
+ * WebKitGTK on Linux can fall back to software WebGL with no error to catch
+ * (https://v2.tauri.app/develop/debug/linux-graphics/), so measuring frames is the only signal.
+ */
+export class QualityGovernor {
+	tier: Tier;
+	private frames: number[] = [];
+	private sum = 0;
+	private since = 0;
+
+	constructor(
+		private quality: Quality,
+		private windowMs = 3000,
+		private slowMs = 1000 / 40
+	) {
+		this.tier = startTier(quality);
+	}
+
+	reset(quality: Quality = this.quality): void {
+		this.quality = quality;
+		this.tier = startTier(quality);
+		this.frames = [];
+		this.sum = 0;
+		this.since = 0;
+	}
+
+	/** Reports one frame's duration in ms; returns the tier to draw with. */
+	frame(ms: number): Tier {
+		if (this.quality === 'high' || this.tier === 'still') return this.tier;
+		// A hidden window or a stall (over a second) says nothing about drawing speed.
+		if (!(ms > 0 && ms < 1000)) return this.tier;
+		this.frames.push(ms);
+		this.sum += ms;
+		this.since += ms;
+		while (this.sum - this.frames[0] >= this.windowMs) this.sum -= this.frames.shift()!;
+		if (this.since >= this.windowMs && this.sum / this.frames.length > this.slowMs) {
+			this.tier = TIERS[TIERS.indexOf(this.tier) + 1];
+			this.frames = [];
+			this.sum = 0;
+			this.since = 0;
+		}
+		return this.tier;
+	}
+}
+
+/**
+ * Keeps visual brightness from flashing. WCAG 2.3.1 allows at most three flashes in any one
+ * second, a flash being a pair of opposing brightness changes of 10% or more
+ * (https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html). This
+ * guard lets a value rise or fall freely, but once it has turned around `maxTurns` times within
+ * a second it holds steady until the oldest turn leaves that second. Our own design.
+ */
+export class FlashGuard {
+	private value = 0;
+	private direction = 0;
+	/** Where the current rise or fall started, to measure its size. */
+	private from = 0;
+	private turns: number[] = [];
+
+	constructor(
+		private maxTurns = 5,
+		private threshold = 0.1
+	) {}
+
+	/** Takes the wanted brightness (0 to 1) at time `t` seconds and returns the safe one. */
+	next(wanted: number, t: number): number {
+		this.turns = this.turns.filter((at) => t - at < 1);
+		const change = wanted - this.value;
+		const direction = Math.sign(change);
+		if (direction !== 0 && direction !== this.direction && Math.abs(this.value - this.from) >= this.threshold) {
+			// A big swing is turning round: one more half of a flash.
+			if (this.turns.length >= this.maxTurns) return this.value;
+			this.turns.push(t);
+		}
+		if (direction !== 0 && direction !== this.direction) {
+			this.direction = direction;
+			this.from = this.value;
+		}
+		this.value = wanted;
+		return wanted;
+	}
+}
+
+/**
+ * Per-stem loudness measured once when a song is prepared (`songbird-processor envelopes`), so
+ * visuals stay in step with the song and cost almost nothing to draw. Values 0 to 255.
+ */
+export interface StemEnvelopes {
+	version: 1;
+	/** Values per second. */
+	fps: number;
+	stems: Partial<Record<VisualStem, number[]>>;
+}
+
+export function parseEnvelopes(value: unknown): StemEnvelopes | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const input = value as Record<string, unknown>;
+	if (input.version !== 1 || typeof input.fps !== 'number' || !(input.fps > 0 && input.fps <= 200)) return null;
+	if (typeof input.stems !== 'object' || input.stems === null) return null;
+	const stems: StemEnvelopes['stems'] = {};
+	for (const [name, values] of Object.entries(input.stems)) {
+		if (!VISUAL_STEMS.includes(name as VisualStem)) continue;
+		if (!Array.isArray(values) || !values.every((v) => typeof v === 'number' && v >= 0 && v <= 255)) return null;
+		stems[name as VisualStem] = values;
+	}
+	return { version: 1, fps: input.fps, stems };
+}
+
+export type StemLevels = Record<VisualStem, number> & { energy: number };
+
+/** Each stem's level (0 to 1) at song time `t`, read between frames. Switched-off stems read 0. */
+export function levelsAt(envelopes: StemEnvelopes | null, t: number, reactTo: StemSwitches): StemLevels {
+	const levels = { bass: 0, drums: 0, vocals: 0, other: 0, energy: 0 };
+	if (!envelopes) return levels;
+	const position = t * envelopes.fps;
+	let on = 0;
+	for (const stem of VISUAL_STEMS) {
+		const values = envelopes.stems[stem];
+		if (!reactTo[stem] || !values?.length) continue;
+		on++;
+		const i = Math.floor(position);
+		if (i < 0 || i >= values.length) continue;
+		const a = values[i];
+		const b = values[Math.min(i + 1, values.length - 1)];
+		levels[stem] = (a + (b - a) * (position - i)) / 255;
+		levels.energy += levels[stem];
+	}
+	levels.energy = on ? levels.energy / on : 0;
+	return levels;
+}
+
+/** One line of lyrics as the stage draws it, with how far each word has been sung (0 to 1). */
+export interface ShownLine {
+	index: number;
+	words: { text: string; progress: number; roman?: string }[];
+	current: boolean;
+	roman?: string;
+}
+
+/**
+ * Romanized lyrics, kept beside `lyrics.json` as `roman.json` (agreed with the lyrics work,
+ * 2026-12-03): one entry per line, with the line's text to check it still matches, and either a
+ * romanized word for each word or one string for the whole line.
+ */
+export interface RomanLine {
+	line: string;
+	words?: string[];
+	text?: string;
+}
+
+/**
+ * The lines on screen at song time `t`: the line being sung (or the next one coming) and the
+ * `count - 1` lines after it. With `stepWords` (reduce motion) a word lights up whole when it
+ * starts instead of wiping across.
+ */
+export function lyricWindow(
+	lyrics: TimedLyrics | null,
+	t: number,
+	count: 1 | 2 | 3,
+	stepWords = false,
+	roman: readonly (RomanLine | null)[] = []
+): ShownLine[] {
+	if (!lyrics?.lines.length) return [];
+	const lines = lyrics.lines;
+	const lineEnd = (i: number) => lines[i].words.at(-1)?.end ?? 0;
+	// The first line not yet finished; past the last one, the last line stays up.
+	let current = lines.findIndex((_, i) => lineEnd(i) > t);
+	if (current === -1) current = lines.length - 1;
+	const shown: ShownLine[] = [];
+	for (let i = current; i < Math.min(lines.length, current + count); i++) {
+		const text = lines[i].words.map((w) => w.text).join(' ');
+		const r = roman[i] && roman[i]!.line === text ? roman[i]! : null;
+		const fitWords = r?.words && r.words.length === lines[i].words.length ? r.words : null;
+		shown.push({
+			index: i,
+			current: i === current,
+			words: lines[i].words.map((word, w) => ({
+				text: word.text,
+				progress: wordProgress(word.start, word.end, t, stepWords),
+				...(fitWords ? { roman: fitWords[w] } : {})
+			})),
+			...(r && !fitWords ? { roman: r.text ?? r.words?.join(' ') } : {})
+		});
+	}
+	return shown;
+}
+
+export function wordProgress(start: number, end: number, t: number, step: boolean): number {
+	if (t < start) return 0;
+	if (step || t >= end || end <= start) return 1;
+	return (t - start) / (end - start);
+}
+
+/** Text sizes for the lyric line being sung, in stage pixels (the stage is 1600 by 900). */
+export const LYRIC_SIZES = { medium: 46, large: 58, huge: 76, giant: 96 } as const;

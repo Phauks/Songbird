@@ -32,6 +32,14 @@
 	font-weight: 700;
 }
 
+/* The first step toward taking something away, such as Close room, before it is confirmed. */
+.btn.danger-soft {
+	border-color: var(--bad-border);
+	background: var(--bad-bg);
+	color: var(--bad-text);
+	font-weight: 700;
+}
+
 .btn.ghost {
 	background: transparent;
 }

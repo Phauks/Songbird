@@ -200,6 +200,25 @@ describe('a night in the relay', () => {
 		back.socket.close();
 	});
 
+	it('closes the room when the host asks, and only the host', async () => {
+		const { code, key, cookie } = await startNight();
+		const host = await connect(cookie, { role: 'admin', key });
+		await host.next('state');
+		const guestCookie = await joinCookie(code);
+		const ana = await connect(guestCookie, { role: 'guest', name: 'Ana', device: 'phone-ana-1' });
+		await ana.next('state');
+
+		ana.send({ type: 'closeRoom' });
+		expect((await ana.next('error')).reason).toBe('not-allowed');
+
+		host.send({ type: 'closeRoom' });
+		expect((await host.closed).code).toBe(1001);
+		expect((await ana.closed).code).toBe(1001);
+		// Screens then find no room, and the code is free for a new room.
+		expect((await SELF.fetch(`${ORIGIN}/api/socket`, { headers: { cookie } })).status).toBe(404);
+		expect(await env.ROOMS.get(env.ROOMS.idFromName(code)).claim('another-secret', code, ORIGIN, 'another-host')).toBe(true);
+	});
+
 	it('answers the rented GPU card for the host only, from the host\'s own data', async () => {
 		const { key, cookie } = await startNight();
 		const asPhone = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie } });

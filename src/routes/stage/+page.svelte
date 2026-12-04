@@ -128,6 +128,10 @@
 	$effect(() => {
 		if (live) player?.setMix(live.mix);
 	});
+	$effect(() => {
+		// Key and tempo engine and key; the tempo comes with the playback (positionOf).
+		if (live) player?.setKeyTempo(live.keyTempo, live.mix.key);
+	});
 	// Even volume: one gain for the whole song from its measured loudness (sound.ts), under the faders.
 	$effect(() => {
 		if (!live || !player) return;

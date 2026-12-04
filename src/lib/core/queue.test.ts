@@ -153,12 +153,12 @@ describe('mics when the singers change mid-song', () => {
 describe('saved mixer levels', () => {
 	it('turn the old music and guide faders into the four stems', () => {
 		const room = upgradeRoom({ code: 'ABCD', mix: { music: 60, guide: 5, mic1: 40 } as never });
-		expect(room.mix).toEqual({ vocals: 5, drums: 60, bass: 60, other: 60, mic1: 40, mic2: 0, key: 0 });
+		expect(room.mix).toEqual({ vocals: 5, drums: 60, bass: 60, other: 60, mic1: 40, mic2: 0, key: 0, tempo: 1 });
 	});
 
 	it('keep stem levels saved by this version', () => {
-		const room = upgradeRoom({ code: 'ABCD', mix: { vocals: 30, drums: 100, bass: 0, other: 50, mic1: 70, mic2: 70, key: -2 } });
-		expect(room.mix).toEqual({ vocals: 30, drums: 100, bass: 0, other: 50, mic1: 70, mic2: 70, key: -2 });
+		const room = upgradeRoom({ code: 'ABCD', mix: { vocals: 30, drums: 100, bass: 0, other: 50, mic1: 70, mic2: 70, key: -2, tempo: 0.9 } });
+		expect(room.mix).toEqual({ vocals: 30, drums: 100, bass: 0, other: 50, mic1: 70, mic2: 70, key: -2, tempo: 0.9 });
 	});
 });
 

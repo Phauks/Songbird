@@ -22,7 +22,7 @@ describe('switching key and tempo off', () => {
 	it('plays plain with no stretcher when the master switch is off', () => {
 		expect(transportKind(off)).toBe('plain');
 		expect(transportKind(DEFAULT_KEY_TEMPO)).toBe('live');
-		expect(transportKind({ ...DEFAULT_KEY_TEMPO, engine: 'rendered' })).toBe('rendered');
+		expect(transportKind({ ...DEFAULT_KEY_TEMPO, engine: 'live-light' })).toBe('live-light');
 	});
 	it('locks key at 0 and tempo at 1.00x when either is off', () => {
 		expect(allowedKey(off, 3)).toBe(0);
@@ -102,6 +102,8 @@ describe('parseKeyTempoSettings', () => {
 	it('takes only well-formed fields', () => {
 		expect(parseKeyTempoSettings({ enabled: false })).toEqual({ enabled: false });
 		expect(parseKeyTempoSettings({ engine: 'live-light', keyRange: 4, minRate: 0.754 })).toEqual({ engine: 'live-light', keyRange: 4, minRate: 0.75 });
+		// The dropped "prepared ahead" engine, from a room saved before it was removed, plays live.
+		expect(parseKeyTempoSettings({ engine: 'rendered' })).toEqual({ engine: 'live' });
 		expect(parseKeyTempoSettings({ engine: 'rubberband' })).toBeNull();
 		expect(parseKeyTempoSettings({ keyRange: 13 })).toBeNull();
 		expect(parseKeyTempoSettings({ maxRate: 3 })).toBeNull();

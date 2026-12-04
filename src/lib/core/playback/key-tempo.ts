@@ -17,11 +17,14 @@ export type KeyTempoEngine =
 	/** Signalsmith Stretch in the stage's Web Audio, default preset: changes are heard within about 120 ms. */
 	| 'live'
 	/** The same, with Signalsmith's cheaper preset: less CPU, about 140 ms. */
-	| 'live-light'
-	/** The Rust processor renders shifted stems before the song starts (for a WebView without AudioWorklet). */
-	| 'rendered';
+	| 'live-light';
 
-export const KEY_TEMPO_ENGINES: readonly KeyTempoEngine[] = ['live', 'live-light', 'rendered'];
+/**
+ * Shifting the stems ahead on the rented GPU ("rendered") was dropped (Trevor, 2026-12-04: "then let
+ * us not prepare ahead"), since live change used about 7% of one core in our test (key and tempo
+ * report). A room saved with it plays live.
+ */
+export const KEY_TEMPO_ENGINES: readonly KeyTempoEngine[] = ['live', 'live-light'];
 
 export interface KeyTempoSettings {
 	/** Master switch. Off: plain playback, no stretcher loaded, key 0 and tempo 1.00x. */
@@ -81,8 +84,9 @@ export function parseKeyTempoSettings(value: unknown): Partial<KeyTempoSettings>
 		out[flag] = input[flag] as boolean;
 	}
 	if ('engine' in input) {
-		if (!KEY_TEMPO_ENGINES.includes(input.engine as KeyTempoEngine)) return null;
-		out.engine = input.engine as KeyTempoEngine;
+		const engine = input.engine === 'rendered' ? 'live' : input.engine;
+		if (!KEY_TEMPO_ENGINES.includes(engine as KeyTempoEngine)) return null;
+		out.engine = engine as KeyTempoEngine;
 	}
 	if ('keyRange' in input) {
 		const range = input.keyRange;

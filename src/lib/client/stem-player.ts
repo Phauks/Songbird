@@ -381,8 +381,7 @@ export class StemPlayer {
 	async #makeTransport(buffers: ReadonlyMap<string, AudioBuffer>): Promise<StemTransport> {
 		const settings = this.#keyTempo;
 		const kind = settings ? transportKind(settings) : 'plain';
-		// 'rendered' (stems shifted before the song) is not built yet: it plays plain for now.
-		if (settings && (kind === 'live' || kind === 'live-light')) {
+		if (settings && kind !== 'plain') {
 			try {
 				const plain = (kept: ReadonlyMap<string, AudioBuffer>) => new PlainTransport(this.context, kept, this.#gains);
 				const transport = await SignalsmithTransport.create(this.context, buffers, this.#gains, settings, plain, this.stretcher);

@@ -20,6 +20,7 @@ import {
 	offerSearches,
 	parseRentedGpuSettings,
 	gpuTier,
+	isGpuProblem,
 	pastStartDeadline,
 	pickOffer,
 	preferences,
@@ -392,5 +393,14 @@ describe('racing', () => {
 		expect(workerReadiness({ ok: true, ready: 'pending' })).toBe('pending');
 		// A worker from before the checks answers health only once it is up.
 		expect(workerReadiness({ ok: true })).toBe('ready');
+	});
+});
+
+describe('reasons no machine can be had', () => {
+	it('knows its own codes and nothing else', () => {
+		expect(isGpuProblem('no-key')).toBe(true);
+		expect(isGpuProblem('budget')).toBe(true);
+		expect(isGpuProblem('failed')).toBe(false);
+		expect(isGpuProblem(undefined)).toBe(false);
 	});
 });

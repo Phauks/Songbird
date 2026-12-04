@@ -1,11 +1,16 @@
-import { defineConfig } from 'vitest/config';
+// Build, tests and lint for the app, run through Vite+ (`vp build`, `vp test`, `vp lint`;
+// https://viteplus.dev/guide/). Vite+ is Vite with Vitest and Oxlint under one command.
+import { defineConfig, lazyPlugins } from 'vite-plus';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { PARAGLIDE } from './scripts/paraglide-options.ts';
+import { LINT } from './scripts/lint-options.ts';
 
 export default defineConfig({
-	plugins: [
+	// lazyPlugins keeps `vp lint` from loading SvelteKit and Paraglide, which only builds and tests need
+	// (https://viteplus.dev/guide/migrate).
+	plugins: lazyPlugins(() => [
 		// Screen text lives in messages/{locale}.json and compiles to typed m.name() functions
 		// in src/lib/paraglide (docs/languages.md).
 		paraglideVitePlugin(PARAGLIDE),
@@ -23,10 +28,11 @@ export default defineConfig({
 			// between songs (src/lib/client/new-builds.svelte.ts).
 			version: { pollInterval: 60_000 }
 		})
-	],
+	]),
 	server: {
 		// `bun run dev:box` runs the room server on 8080; the dev server forwards to it.
 		proxy: { '/api': { target: 'http://localhost:8080', ws: true } }
 	},
-	test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] }
+	test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
+	lint: LINT
 });

@@ -13,6 +13,10 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
+      # Vite+ needs `vite` and `vitest` at the versions it bundles, so the three move in one pull
+      # request (scripts/toolchain.test.ts checks they match).
+      vite-plus:
+        patterns: [vite-plus, vite, vitest]
       app-minor-and-patch:
         update-types: [minor, patch]
     ignore:

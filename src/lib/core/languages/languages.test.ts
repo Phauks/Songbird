@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseClientMessage } from '../room/protocol.ts';
 import { emptyRoom, upgradeRoom } from '../room/queue.ts';
 import { applyMessage } from '../room/room.ts';
-import { DEFAULT_LANGUAGES, isLanguageTag, parseLanguageSettings, phoneStartLanguage, stageLanguage, upgradeLanguages } from './languages.ts';
+import { DEFAULT_LANGUAGES, isLanguageTag, parseLanguageSettings, stageLanguage, upgradeLanguages } from './languages.ts';
 
 describe('language settings', () => {
 	it('accepts language tags and refuses anything else', () => {
@@ -12,9 +12,9 @@ describe('language settings', () => {
 
 	it('parses a change from the host screen', () => {
 		expect(parseLanguageSettings({ stage: 'ja' })).toEqual({ stage: 'ja' });
-		expect(parseLanguageSettings({ stage: null, phones: 'stage' })).toEqual({ stage: null, phones: 'stage' });
+		expect(parseLanguageSettings({ stage: null })).toEqual({ stage: null });
 		expect(parseLanguageSettings({ host: 'xx_YY' })).toBeNull();
-		expect(parseLanguageSettings({ phones: 'tv' })).toBeNull();
+		expect(parseLanguageSettings({ phones: 'stage' })).toBeNull();
 		expect(parseLanguageSettings({})).toBeNull();
 	});
 
@@ -24,23 +24,17 @@ describe('language settings', () => {
 		expect(stageLanguage({ ...DEFAULT_LANGUAGES, host: 'es', stage: 'ko' })).toBe('ko');
 	});
 
-	it('starts phones in their own language unless the host says the TV language', () => {
-		const settings = { host: 'es', stage: null, phones: 'own' as const };
-		expect(phoneStartLanguage(settings)).toBeNull();
-		expect(phoneStartLanguage({ ...settings, phones: 'stage' })).toBe('es');
-	});
-
 	it('upgrades rooms saved before languages existed', () => {
 		expect(upgradeLanguages(undefined)).toEqual(DEFAULT_LANGUAGES);
-		expect(upgradeLanguages({ stage: 'fr', phones: 'stage' })).toEqual({ host: null, stage: 'fr', phones: 'stage' });
+		expect(upgradeLanguages({ stage: 'fr', phones: 'stage' })).toEqual({ host: null, stage: 'fr' });
 	});
 });
 
 describe('language settings in the room', () => {
 	const ctx = { now: 0, newId: () => 'x' };
 	it('lets the host screen change them and nobody else', () => {
-		const result = applyMessage(emptyRoom('ABCD'), { type: 'languages', languages: { stage: 'ja', phones: 'stage' } }, 'admin', ctx);
-		expect(result.kind === 'state' && result.state.languages).toEqual({ host: null, stage: 'ja', phones: 'stage' });
+		const result = applyMessage(emptyRoom('ABCD'), { type: 'languages', languages: { stage: 'ja' } }, 'admin', ctx);
+		expect(result.kind === 'state' && result.state.languages).toEqual({ host: null, stage: 'ja' });
 		expect(applyMessage(emptyRoom('ABCD'), { type: 'languages', languages: { stage: 'ja' } }, 'guest', ctx).kind).toBe('error');
 	});
 

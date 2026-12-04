@@ -9,7 +9,6 @@
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
-	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
@@ -19,8 +18,6 @@
 	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
 	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
-	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
-	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
 	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
@@ -113,26 +110,6 @@
 	);
 	onDestroy(() => room?.close());
 
-	// A controller's extra button jumps to the song search and opens the controller keyboard
-	// (approved controller mockup, 2026-12-03; docs/controllers.md).
-	let searchBox = $state<HTMLInputElement | null>(null);
-	onMount(() =>
-		pad.layer({
-			handlers: {
-				extra: () => {
-					tab = 'search';
-					setTimeout(() => searchBox && pad.openKeyboard(searchBox), 0);
-				}
-			},
-			hints: () => [
-				{ action: 'select', label: m.pad_hint_select() },
-				{ action: 'back', label: m.pad_hint_back() },
-				{ action: 'extra', label: m.pad_hint_find_song() },
-				{ action: 'nextSection', label: m.pad_hint_sections() }
-			]
-		})
-	);
-
 	function join() {
 		room?.close();
 		room = new RoomConnection('guest', { name, deviceId: device });
@@ -172,11 +149,6 @@
 	});
 
 	const live = $derived(room?.state ?? null);
-	/** The language sheet (approved language picker mockup, 2026-12-04). */
-	// Until the guest picks a language, the phone starts in the one the host set for new phones.
-	$effect(() => {
-		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
-	});
 	const mine = $derived(
 		live
 			? live.queue
@@ -356,7 +328,6 @@
 					<span class="visually-hidden">{m.phone_search_label()}</span>
 					<input
 						type="search"
-						bind:this={searchBox}
 						bind:value={query}
 						{@attach typing({ onsettle: (text) => (settledQuery = text) })}
 						onfocus={() => (tab = 'search')}

@@ -19,6 +19,7 @@ A room starts when a host taps "Start a new room" on the code page (`POST /host`
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
 | The app manifest and icons, for every device, room or not (`docs/phones.md`). Guest, host and Soundstage are one installed app: it opens at `/?app`, which sends the browser that started the current room to `/admin` and everyone else to the guest page | `src/home-screen.ts`, `src/index.ts` |
+| The Problems card's buttons, the diagnostics file and Report a problem (GitHub issue links), host only, with the room's own log | `src/help.ts`, `src/room-log.ts` |
 | Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 
 Favorites, song history, the recap and song suggestions belong to the host, not the room. The first room a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from room to room (`src/host.ts`). A host who opens `/host` in the same browser starts the next room with the same data. Another browser starts with none.
@@ -29,7 +30,7 @@ Every song is prepared on a rented GPU machine that the room rents with the host
 
 For development, two Worker variables change what is rented: `GPU_BUNDLE_URL` (an https address of another worker bundle) and `GPU_IMAGE`.
 
-Not here yet (later steps of the plan): lyrics, melody and the other song files by song id (`/api/songs/<id>/…`, so suggestions use guesses, not measured song ranges), photos and pictures, facts, Device check, diagnostics and bug reports. The host page asks for some of these and gets "not found" for now.
+Not here yet (later steps of the plan): lyrics, melody and the other song files by song id (`/api/songs/<id>/…`, so suggestions use guesses, not measured song ranges), photos and pictures, facts and Device check. The host page asks for some of these and gets "not found" for now.
 
 ## Test
 

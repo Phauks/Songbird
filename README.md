@@ -8,9 +8,9 @@ Status: the room, the phone, admin and stage screens, and the desktop shell are 
 
 ```sh
 bun install
-bun run test         # Vitest, for src/lib/core
+bun run test         # Vitest through Vite+ (vp test), for src/lib/core
 bun run check        # svelte-check and the room server's types
-bun run lint         # ESLint for TypeScript and Svelte
+bun run lint         # Oxlint through Vite+ (vp lint), rules in scripts/lint-options.ts
 cargo test           # Rust: the desktop app and the processor
 cargo fmt --all      # Rust formatting; CI runs `cargo fmt --all --check`
 cargo clippy --workspace --all-targets -- -D warnings   # Rust lint, as CI runs it

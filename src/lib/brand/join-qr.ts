@@ -11,7 +11,7 @@
  * painted dark and painted light.
  */
 import { encode } from 'uqr';
-import { MARK_CENTER, markShapesSvg } from './mark.ts';
+import { BRAND, MARK_CENTER, markShapesSvg } from './mark.ts';
 
 /** QR module types from uqr's `QrCodeDataType`: 0 is a data or error correction module. */
 const DATA_MODULE = 0;
@@ -24,9 +24,28 @@ const DATA_MODULE = 0;
  * shade has about 7:1 (WCAG contrast formula, https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio)
  * and reads at every size we tried. Our own measurement; `join-qr.test.ts` keeps it above 4.5:1.
  */
-export type JoinQrColors = { light: string; modules: string; eyes: string; eyeCenters: string; caption: string };
+export type JoinQrColors = {
+	light: string;
+	modules: string;
+	eyes: string;
+	eyeCenters: string;
+	/** The Songbird name at the top: the logo's pink. */
+	name: string;
+	/** The ribbon under the code, left to right: logo pink, rose, logo gold (`--accent`, `--rose`, `--gold`). */
+	ribbon: [string, string, string];
+	/** The room code on the ribbon: `--accent-ink`. */
+	code: string;
+};
 const DEEP_PINK = '#a0124a';
-export const JOIN_QR_COLORS: JoinQrColors = { light: '#f6f0ff', modules: DEEP_PINK, eyes: DEEP_PINK, eyeCenters: DEEP_PINK, caption: '#1d1230' };
+export const JOIN_QR_COLORS: JoinQrColors = {
+	light: '#f6f0ff',
+	modules: DEEP_PINK,
+	eyes: DEEP_PINK,
+	eyeCenters: DEEP_PINK,
+	name: BRAND.colors.body,
+	ribbon: [BRAND.colors.body, '#ff6fae', BRAND.colors.trim],
+	code: '#1d0a14'
+};
 
 /** Side of a finder pattern (the three corner squares), in modules. */
 const EYE = 7;
@@ -35,8 +54,6 @@ const EYE = 7;
 export const JOIN_QR_BORDER = 2;
 /** Share of the code's width the logo area takes. */
 const LOGO_SHARE = 0.27;
-/** Room code text size, as a share of the picture's width. */
-const CAPTION_SHARE = 0.15;
 /** Height of the mark's drawn shapes in its 100 by 100 box (y 15 to 91, see `MARK_CENTER`). */
 const MARK_HEIGHT = 76;
 
@@ -127,27 +144,101 @@ function escapeXml(text: string): string {
 	return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+/** One line of text on the picture, centred on (x, y), as runs so a part can be fainter. */
+export type JoinQrText = {
+	x: number;
+	y: number;
+	size: number;
+	/** CSS font family list; the page must have the first one loaded. */
+	family: string;
+	weight: number;
+	fill: string;
+	/** Space between letters, as a share of the size. */
+	spacing: number;
+	runs: { text: string; opacity: number }[];
+};
+
 export type JoinQrPicture = {
+	/** The whole picture, text included, for screens. */
 	svg: string;
+	/** The same picture without its text, for the shared image, which draws `texts` itself. */
+	svgWithoutText: string;
+	texts: JoinQrText[];
 	/** Width and height in modules; the picture keeps this shape at any size. */
 	width: number;
 	height: number;
 };
 
 /**
- * The whole picture: rounded light card, QR code, mark in the middle, room code underneath.
- * `code` is the room code as shown on screens (letters are never translated); leave it empty to
- * draw the code without a caption.
+ * The six letters split into two halves with a faint middle dot between, "KXP · TRM", so the
+ * code is easier to read and remember (Trevor picked this "pink ribbon" style, 2026-12-04).
+ * A code of any other length stays whole.
+ */
+export function codeRuns(code: string): { text: string; opacity: number }[] {
+	if (code.length !== 6) return [{ text: code, opacity: 1 }];
+	return [
+		{ text: code.slice(0, 3), opacity: 1 },
+		{ text: '\u00b7', opacity: 0.55 },
+		{ text: code.slice(3), opacity: 1 }
+	];
+}
+
+function textSvg(t: JoinQrText): string {
+	const runs = t.runs.map((r) => (r.opacity === 1 ? escapeXml(r.text) : `<tspan fill-opacity="${r.opacity}">${escapeXml(r.text)}</tspan>`)).join('');
+	const spacing = t.size * t.spacing;
+	// Letter spacing also follows the last letter, so the line is moved by half of it to stay centred.
+	return (
+		`<text x="${(t.x + spacing / 2).toFixed(2)}" y="${t.y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" fill="${t.fill}" ` +
+		`font-family="${escapeXml(t.family)}" font-weight="${t.weight}" font-size="${t.size.toFixed(2)}" letter-spacing="${spacing.toFixed(2)}">${runs}</text>`
+	);
+}
+
+/**
+ * The whole picture (approved "pink ribbon" mockup, option D1, 2026-12-04): a light card with the
+ * Songbird name in the logo's script at the top, the QR code with the mark in the middle, and the
+ * room code on a pink to gold ribbon along the bottom. `code` is the room code as screens show
+ * it (letters are never translated); leave it empty for no ribbon.
  */
 export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOIN_QR_COLORS): JoinQrPicture {
 	const layout = joinQrLayout(text);
 	const { light } = colors;
 	const width = layout.size + JOIN_QR_BORDER * 2;
-	const fontSize = +(width * CAPTION_SHARE).toFixed(2);
-	const caption = code ? Math.round(fontSize * 1.45) : 0;
-	const height = width + caption;
-	const parts = [
-		`<rect width="${width}" height="${height}" rx="${(width * 0.06).toFixed(2)}" fill="${light}"/>`,
+	const nameHeight = Math.round(width * 0.3);
+	const ribbon = code ? Math.round(width * 0.25) : 0;
+	const height = nameHeight + width + ribbon;
+	const radius = (width * 0.08).toFixed(2);
+	const q = nameHeight;
+	const texts: JoinQrText[] = [
+		{
+			x: width / 2,
+			y: nameHeight * 0.45,
+			size: width * 0.15,
+			family: "Pacifico, 'Brush Script MT', cursive",
+			weight: 400,
+			fill: colors.name,
+			spacing: 0,
+			runs: [{ text: BRAND.name, opacity: 1 }]
+		}
+	];
+	if (code) {
+		texts.push({
+			x: width / 2,
+			y: nameHeight + width + ribbon * 0.5,
+			size: width * 0.15,
+			family: "'Space Grotesk', system-ui, sans-serif",
+			weight: 700,
+			fill: colors.code,
+			spacing: 0.08,
+			runs: codeRuns(code)
+		});
+	}
+	const shapes = [
+		`<defs><clipPath id="join-qr-card"><rect width="${width}" height="${height}" rx="${radius}"/></clipPath>` +
+			`<linearGradient id="join-qr-ribbon" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="${colors.ribbon[0]}"/><stop offset="0.55" stop-color="${colors.ribbon[1]}"/><stop offset="1" stop-color="${colors.ribbon[2]}"/></linearGradient></defs>`,
+		`<g clip-path="url(#join-qr-card)"><rect width="${width}" height="${height}" fill="${light}"/>` +
+			(code ? `<rect y="${nameHeight + width}" width="${width}" height="${ribbon}" fill="url(#join-qr-ribbon)"/>` : '') +
+			`</g>`,
+		`<g transform="translate(0 ${q})">`,
 		`<path fill="${colors.modules}" shape-rendering="crispEdges" d="${modulesPath(layout.modules, JOIN_QR_BORDER)}"/>`,
 		eyesSvg(layout.size, JOIN_QR_BORDER, colors)
 	];
@@ -156,17 +247,18 @@ export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOI
 		const at = layout.logo.start + JOIN_QR_BORDER;
 		const scale = (box - 1) / MARK_HEIGHT;
 		const cx = at + box / 2;
-		parts.push(
+		shapes.push(
 			`<rect x="${at + 0.2}" y="${at + 0.2}" width="${box - 0.4}" height="${box - 0.4}" rx="${(box * 0.22).toFixed(2)}" fill="${light}"/>`,
 			`<g transform="translate(${cx} ${cx}) scale(${scale.toFixed(4)}) translate(${-MARK_CENTER.x} ${-MARK_CENTER.y})">${markShapesSvg()}</g>`
 		);
 	}
-	if (code) {
-		parts.push(
-			`<text x="${(width / 2 + fontSize * 0.06).toFixed(2)}" y="${(width + caption * 0.62).toFixed(2)}" text-anchor="middle" dominant-baseline="middle" fill="${colors.caption}" ` +
-				`font-family="'Space Grotesk', system-ui, sans-serif" font-weight="700" font-size="${fontSize}" letter-spacing="${(fontSize * 0.12).toFixed(2)}">${escapeXml(code)}</text>`
-		);
-	}
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${parts.join('')}</svg>`;
-	return { svg, width, height };
+	shapes.push('</g>');
+	const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">`;
+	return {
+		svg: `${open}${shapes.join('')}${texts.map(textSvg).join('')}</svg>`,
+		svgWithoutText: `${open}${shapes.join('')}</svg>`,
+		texts,
+		width,
+		height
+	};
 }

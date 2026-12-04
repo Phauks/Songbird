@@ -8,7 +8,6 @@
 	import '../app.css';
 	import { install } from '#lib/client/install.svelte.ts';
 	import { applyLanguage } from '#lib/client/language.svelte.ts';
-	import PadRoot from '#lib/ui/PadRoot.svelte';
 
 	let { children } = $props();
 
@@ -28,4 +27,3 @@
 
 {@render children()}
 
-<PadRoot />

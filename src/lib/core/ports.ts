@@ -596,24 +596,6 @@ export interface VoicePriorProvider {
 	voiceType(artist: string): Promise<import('./suggest/song-profile.ts').VoiceType | null>;
 }
 
-/** A controller button going down or up, or a controller arriving or leaving (src/lib/core/controller/pad.ts). */
-export type PadEvent =
-	| { kind: 'down' | 'up'; button: import('./controller/pad.ts').PadButton; pad: import('./controller/pad.ts').PadInfo }
-	| { kind: 'connected' | 'disconnected'; pad: import('./controller/pad.ts').PadInfo };
-
-/**
- * Game controllers (docs/controllers.md). Adapters in src/lib/client/pad-sources.ts: the desktop
- * app reads controllers natively (gilrs, src-tauri/src/gamepad.rs); a page in a plain browser
- * reads the browser's Gamepad API.
- */
-export interface ControllerSource {
-	readonly id: string;
-	/** Starts listening; returns a function that stops. */
-	start(listener: (event: PadEvent) => void): () => void;
-	/** A short buzz on a pad, where the system allows it. */
-	rumble?(padId: string): void;
-}
-
 /**
  * The desktop app's own updates from GitHub Releases (docs/releasing.md). Adapter:
  * `TauriAppUpdater` (src/lib/client/app-updates.svelte.ts), which calls the commands in

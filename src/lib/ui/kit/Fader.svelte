@@ -4,8 +4,7 @@
 	// pink fill up to the handle is the level that is set, and the green bar inside it, when
 	// `meter` is given, is the sound playing now. It moves smoothly and never flashes.
 	//
-	// A plain range input turned upright lies along the track, so keyboard, controller (left and
-	// right, pad-nav.svelte.ts) and screen readers work the way a slider does. Pointers don't use
+	// A plain range input turned upright lies along the track, so keyboard and screen readers work the way a slider does. Pointers don't use
 	// it: on a touch screen only the handle drags (it doesn't scroll the page), and a swipe that
 	// starts anywhere else on the fader scrolls the page and leaves the level alone (Trevor,
 	// 2026-12-04: "need better touch differentiation when using touch controls versus

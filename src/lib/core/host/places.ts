@@ -35,7 +35,6 @@ export const CARDS = [
 	'rentedGpu',
 	'guestsJoining',
 	'languages',
-	'controller',
 	'updates'
 ] as const;
 export type CardId = (typeof CARDS)[number];
@@ -49,7 +48,7 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	sound: ['even', 'keyTempo', 'trims', 'audioProcessing', 'computerMics'],
 	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
 	games: ['scoring', 'partyGames'],
-	setup: ['rentedGpu', 'guestsJoining', 'languages', 'controller', 'updates']
+	setup: ['rentedGpu', 'guestsJoining', 'languages', 'updates']
 };
 
 /** The place a card lives in. */
@@ -60,12 +59,6 @@ export function placeOf(card: CardId): PlaceId {
 /** A place from saved text; anything unknown is Tonight. */
 export function parsePlace(text: string | null | undefined): PlaceId {
 	return PLACES.find((place) => place === text) ?? 'tonight';
-}
-
-/** The place before or after this one, wrapping round, for a controller's bumpers. */
-export function stepPlace(place: PlaceId, step: 1 | -1): PlaceId {
-	const index = PLACES.indexOf(place);
-	return PLACES[(index + step + PLACES.length) % PLACES.length];
 }
 
 /** Places on a phone's bottom bar; the rest sit behind More. */

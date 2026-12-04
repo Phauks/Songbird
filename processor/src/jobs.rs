@@ -1330,7 +1330,7 @@ mod tests {
         let ok = br#"{"id":"song-1","youtube":"dQw4w9WgXcQ"}"#;
         let s = parse_spec(ok).unwrap();
         assert_eq!(s.kbps, 128);
-        assert_eq!(s.model, "htdemucs");
+        assert_eq!(s.model, "htdemucs6");
         assert!(s.steps.separation && s.steps.lyrics);
         for bad in [
             r#"{"id":"../x","youtube":"dQw4w9WgXcQ"}"#,

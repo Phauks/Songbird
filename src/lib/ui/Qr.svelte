@@ -1,6 +1,7 @@
 <script lang="ts">
-	// The join QR code with the Songbird mark in the middle and the room code under it
-	// (`joinQrSvg` in src/lib/brand/join-qr.ts). `size` is its width; it is taller by the caption.
+	// The join QR picture: Songbird name, QR code with the mark in the middle, room code on a ribbon
+	// (`joinQrSvg` in src/lib/brand/join-qr.ts). `size` is its width; it is taller than wide.
+	import '@fontsource/pacifico/400.css';
 	import { joinQrSvg } from '#lib/brand/join-qr.ts';
 
 	let { text, code = '', size = 112, label }: { text: string; code?: string; size?: number; label: string } = $props();

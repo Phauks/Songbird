@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_shell::{ShellExt, process::CommandChild, process::CommandEvent};
 
-mod gamepad;
 mod monitor;
 mod updates;
 
@@ -178,7 +177,6 @@ pub fn run() {
             key: new_host_key(),
         })
         .manage(monitor::MicMonitor::new())
-        .manage(gamepad::Pads::new())
         .invoke_handler(tauri::generate_handler![
             monitor::monitor_apply,
             monitor::monitor_status,
@@ -188,13 +186,9 @@ pub fn run() {
             updates::update_check,
             updates::update_settings,
             updates::update_install,
-            updates::update_cancel,
-            gamepad::pad_status,
-            gamepad::pad_rumble,
-            gamepad::pad_steam_keyboard
+            updates::update_cancel
         ])
         .setup(|app| {
-            gamepad::start(app.handle());
             // Only signed release builds carry the updater's settings (docs/releasing.md).
             let can_update = updates::configured(app.handle());
             if can_update {

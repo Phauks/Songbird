@@ -45,9 +45,7 @@
 	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
-	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
-	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
@@ -71,12 +69,6 @@
 		showJoin = !showJoin;
 		// Opening the join code here also shows the scan code on the TV for a minute, even when the TV hides it.
 		if (showJoin) room?.send({ type: 'showJoinCode' });
-	}
-	/** The top bar, which holds the song search (host search mockup, 2026-12-03). */
-	let topBar = $state<{ startTyping: () => void } | null>(null);
-	/** Puts the cursor (or the controller keyboard) in the song search at the top. */
-	function findSong() {
-		topBar?.startTyping();
 	}
 	const place = $derived(hostPlace.current);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
@@ -127,61 +119,6 @@
 
 	const live = $derived(room?.state ?? null);
 
-	/** The queued song picked up with a controller, if any (docs/controllers.md). */
-	let heldEntry = $state<string | null>(null);
-
-	/** Picks up the focused queued song: up and down move it, the grab button drops it, back puts it back. */
-	function grabSong() {
-		const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-pad-entry]');
-		const id = row?.dataset.padEntry;
-		if (!id || !live) return;
-		const start = live.queue.findIndex((entry) => entry.id === id);
-		const indexNow = () => live?.queue.findIndex((entry) => entry.id === id) ?? -1;
-		heldEntry = id;
-		pad.grab = {
-			move(direction) {
-				const index = indexNow();
-				const to = index + (direction === 'up' ? -1 : 1);
-				if (index < 0 || to < 0 || to >= (live?.queue.length ?? 0)) return;
-				room?.send({ type: 'move', entryId: id, toIndex: to });
-				setTimeout(() => document.querySelector(`[data-pad-entry="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
-			},
-			drop: () => (heldEntry = null),
-			cancel() {
-				const index = indexNow();
-				if (index >= 0 && index !== start) room?.send({ type: 'move', entryId: id, toIndex: start });
-				heldEntry = null;
-			}
-		};
-	}
-
-	// What the controller's extra buttons do on this screen (approved controller mockup, 2026-12-03).
-	// The extra button opens the song search (host search mockup, 2026-12-03).
-	onMount(() =>
-		pad.layer({
-			handlers: {
-				extra: findSong,
-				grab: grabSong,
-				pause: () => {
-					const playback = live?.playback;
-					if (playback) room?.send({ type: playback.pausedAt !== null ? 'resume' : 'pause' });
-				},
-				help: () => (helpTopic = helpTopic ? null : 'youtube')
-			},
-			hints: () => {
-				const inQueue = !!(document.activeElement as HTMLElement | null)?.closest('[data-pad-entry]');
-				return [
-					{ action: 'select', label: m.pad_hint_select() },
-					{ action: 'back', label: m.pad_hint_back() },
-					...(inQueue ? [{ action: 'grab' as const, label: m.pad_hint_move_song() }] : []),
-					{ action: 'extra', label: m.pad_hint_find_song() },
-					{ action: 'nextSection', label: m.pad_hint_sections() },
-					{ action: 'pause', label: m.pad_hint_pause() },
-					{ action: 'help', label: m.pad_hint_help() }
-				];
-			}
-		})
-	);
 	const joinUrl = $derived(live?.join.url ?? '');
 
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
@@ -238,12 +175,13 @@
 
 		<main class="content">
 			<HostTopBar
-				bind:this={topBar}
 				{room}
 				known={knownSingers}
 				code={live ? shownRoomCode(live.join) : null}
 				joinOpen={showJoin}
 				ontogglejoin={toggleJoin}
+				hostKey={key}
+				onhelp={(topic) => (helpTopic = topic)}
 			/>
 			<div class="wrap">
 				<!-- No visible title: the side menu already shows the place (Trevor, 2026-12-04). -->
@@ -257,7 +195,7 @@
 				{#if showJoin && live}
 					<section class="card joincard" aria-label={m.admin_join_code()}>
 						{#if joinUrl}
-							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={150} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
+							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={170} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
 							<div>
 								<strong>{m.admin_scan_to_sing()}</strong>
 								<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
@@ -308,7 +246,7 @@
 						{/if}
 
 						<div class="slot" data-card="queue" tabindex="-1">
-							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} held={heldEntry} onhelp={(topic) => (helpTopic = topic)} />
+							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} />
 						</div>
 					</div>
 
@@ -365,7 +303,6 @@
 						<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 					</div>
 					{#if live}<div class="slot" data-card="languages" tabindex="-1"><LanguagesPanel {room} {live} /></div>{/if}
-					<div class="slot" data-card="controller" tabindex="-1"><ControllerPanel /></div>
 					{#if updates}<div class="slot" data-card="updates" tabindex="-1"><UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} /></div>{/if}
 				</div>
 			</div>

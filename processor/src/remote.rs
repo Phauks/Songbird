@@ -55,7 +55,7 @@ const MAX_UPLOAD: u64 = 512 << 20;
 /// Largest JSON body: a job with its lyrics sent along, or a search.
 const MAX_JSON: u64 = 1 << 20;
 
-/// Largest answer the client reads: four 16-bit stereo stems of a 20-minute song are about 850 MB.
+/// Largest answer the client reads: six 16-bit stereo stems of a 20-minute song are about 1.3 GB.
 const MAX_ANSWER: u64 = 2 << 30;
 
 /// Files `remote-keys` writes for this computer's end of the link.
@@ -1589,7 +1589,7 @@ mod end_to_end {
         assert_eq!(pkg.frames, audio::converted_len(in_frames, 48_000, 44_100));
         assert!(
             pkg.model_tag
-                .starts_with("audio.cpp@abc1234-cuda12/htdemucs@")
+                .starts_with("audio.cpp@abc1234-cuda12/htdemucs6@")
         );
         assert_eq!(pkg.backend, "remote:cuda");
         assert_eq!(pkg.length_fix_frames["vocals"], 3);

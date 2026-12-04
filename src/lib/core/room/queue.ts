@@ -144,14 +144,17 @@ export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as con
 export type LaneStyle = (typeof LANE_STYLES)[number];
 
 /**
- * Mixer levels from 0 to 100, and the key change in semitones. Each of the four stems the
+ * Mixer levels from 0 to 100, and the key change in semitones. Each of the six stems the
  * separator makes has its own level, so a singer can leave some of the original voice in
- * (Trevor, 2026-12-03: "give full control of the audio to people").
+ * (Trevor, 2026-12-03: "give full control of the audio to people"; 2026-12-04: guitar and piano
+ * split out of the rest with HT-Demucs 6-stem).
  */
 export interface MixSettings {
 	vocals: number;
 	drums: number;
 	bass: number;
+	guitar: number;
+	piano: number;
 	other: number;
 	mic1: number;
 	mic2: number;
@@ -191,7 +194,7 @@ export interface RoomState {
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;
-	/** The TV's language and what new phones start in (languages.ts). */
+	/** The TV's language and the host screen's (languages.ts). */
 	languages: LanguageSettings;
 	/**
 	 * Goes up each time someone saves a song's parts, so screens fetch them again. Set by the room
@@ -239,21 +242,21 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
-export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1, muted: [] };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1, muted: [] };
 
-/** The four stem levels, in the order the mixer shows them. */
-export const STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
+/** The six stem levels, in the order the mixer shows them. */
+export const STEMS = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 
-/** Reads saved levels, turning the older two faders (music, guide vocal) into the four stems. */
+/** Reads saved levels, turning the older two faders (music, guide vocal) into the stems. */
 function upgradeMix(saved: unknown): MixSettings {
 	const mix: MixSettings = { ...DEFAULT_MIX, muted: [] };
 	if (typeof saved !== 'object' || saved === null) return mix;
 	const old = saved as Record<string, unknown>;
 	const level = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 	const music = level(old.music);
-	if (music !== undefined) mix.drums = mix.bass = mix.other = music;
+	if (music !== undefined) mix.drums = mix.bass = mix.guitar = mix.piano = mix.other = music;
 	mix.vocals = level(old.guide) ?? mix.vocals;
-	for (const key of ['vocals', 'drums', 'bass', 'other', 'mic1', 'mic2', 'key', 'tempo'] as const) mix[key] = level(old[key]) ?? mix[key];
+	for (const key of [...STEMS, 'mic1', 'mic2', 'key', 'tempo'] as const) mix[key] = level(old[key]) ?? mix[key];
 	mix.muted = parseMuted(old.muted) ?? [];
 	return mix;
 }

@@ -66,7 +66,7 @@ export type ClientMessage =
 	| { type: 'hideFact'; factId: string; hidden: boolean }
 	| { type: 'sound'; sound: SoundChange }
 	| { type: 'trim'; trim: Partial<TrimSettings> }
-	/** The TV's language, what new phones start in, and the host screen's own language. */
+	/** The TV's language and the host screen's own language. */
 	| { type: 'languages'; languages: Partial<LanguageSettings> }
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }
@@ -259,7 +259,7 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: Partial<MixSettings> = {};
-	for (const key of ['vocals', 'drums', 'bass', 'other', 'mic1', 'mic2'] as const)
+	for (const key of ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other', 'mic1', 'mic2'] as const)
 		if (key in input) {
 			const level = input[key];
 			if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100) return null;

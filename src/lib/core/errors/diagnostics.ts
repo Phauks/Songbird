@@ -1,8 +1,10 @@
 /**
- * The local log and the diagnostics bundle (Trevor, 2026-12-03: unified error reporting). Logs
- * stay on the host computer: Songbird sends no telemetry. The host can export a bundle and
- * choose to share it. These are the pure parts; box/log.ts writes the files.
+ * The room's log and the diagnostics bundle (Trevor, 2026-12-03: unified error reporting).
+ * Songbird sends no telemetry: the log stays in the room on the relay and is deleted with it, and
+ * the host can export a bundle and choose to share it. These are the pure parts;
+ * relay/src/room-log.ts keeps the log.
  */
+import type { DeviceInfo } from './device-info.ts';
 import { describe, type Problem } from './problems.ts';
 import type { RoomState } from '../room/queue.ts';
 
@@ -65,7 +67,8 @@ export function problemEntry(problem: Problem, area: string): LogEntry {
 export interface DiagnosticsBundle {
 	createdAt: string;
 	app: { version: string; protocol: number; mode: string };
-	system: { os: string; arch: string; cpus: number; memoryGb: number; freeDiskGb: number | null };
+	/** The host's browser and system (device-info.ts). */
+	system: DeviceInfo;
 	room: RoomSummary;
 	problems: Problem[];
 	/** The last log lines, newest last, already redacted. */

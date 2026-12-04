@@ -147,14 +147,14 @@
 	const live = $derived(room?.state ?? null);
 	// The TV shows the language the host set for it, not one picked on this computer's host screen.
 	$effect(() => {
-		if (live) showRoomLanguage(stageLanguage(live.languages), { overChoice: true });
+		if (live) showRoomLanguage(stageLanguage(live.languages));
 	});
 	const entry = $derived(live?.nowPlaying ?? null);
 	const joinUrl = $derived(live?.join.url ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
 	/** Seconds the song plays for once intros, breaks and endings are trimmed (trim.ts). */
 	const playLength = $derived(room?.playLength ?? 0);
-	// Song audio: the four stems of the song on stage, played in sync with the room's clock.
+	// Song audio: the stems of the song on stage, played in sync with the room's clock.
 	let player = $state<StemPlayer | null>(null);
 	let soundBlocked = $state(false);
 	let audioError = $state<string | null>(null);

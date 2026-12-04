@@ -11,7 +11,6 @@
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
 	import { language } from '#lib/client/language.svelte.ts';
-	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Plus, Search, UserPlus, X } from '#lib/ui/icons.ts';
 	import { preview } from '#lib/client/preview.svelte.ts';
@@ -44,12 +43,11 @@
 	const names = $derived([...known, ...added.filter((name) => !known.some((other) => sameSinger(other, name)))]);
 	const maxSingers = MAX_PARTNERS + 1;
 
-	/** Puts the cursor in the search box; with a controller, opens the controller keyboard too. */
+	/** Puts the cursor in the search box. */
 	export function startTyping() {
 		if (!box) return;
 		showing = true;
-		if (pad.active) pad.openKeyboard(box);
-		else box.focus();
+		box.focus();
 	}
 
 	// Searches a moment after typing stops and after any input method has finished (docs/languages.md).

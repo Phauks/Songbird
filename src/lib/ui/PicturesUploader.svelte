@@ -40,6 +40,7 @@
 	let note = $state('');
 	let unreachable = $state(false);
 	let nextId = 0;
+	let dragging = $state(false);
 	const usage = $derived(picturesUsage(pictures));
 
 	const PROBLEMS: Record<PictureProblem | 'failed', (name: string) => string> = {
@@ -86,7 +87,7 @@
 		for (const url of Object.values(thumbs)) if (url) URL.revokeObjectURL(url);
 	});
 
-	async function add(files: FileList | null) {
+	async function add(files: FileList | null | undefined) {
 		note = '';
 		for (const file of files ?? []) {
 			const type = pictureType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
@@ -146,7 +147,25 @@
 	}
 </script>
 
-<div class="uploader">
+<div
+	class="uploader"
+	class:dragging
+	role="region"
+	aria-label={m.look_pictures_title()}
+	ondragover={(event) => {
+		if (!event.dataTransfer?.types.includes('Files')) return;
+		event.preventDefault();
+		dragging = true;
+	}}
+	ondragleave={(event) => {
+		if (!event.currentTarget.contains(event.relatedTarget as Node | null)) dragging = false;
+	}}
+	ondrop={(event) => {
+		event.preventDefault();
+		dragging = false;
+		void add(event.dataTransfer?.files);
+	}}
+>
 	<div class="top">
 		<label class="btn primary add" class:off={usage.files >= MAX_PICTURES}>
 			<input
@@ -163,6 +182,7 @@
 			<ImagePlus size={18} aria-hidden="true" />
 			{m.look_pictures_add()}
 		</label>
+		<span class="drop note">{m.look_pictures_drop()}</span>
 		<span class="usage">
 			{m.look_pictures_usage({ count: usage.files, max: MAX_PICTURES, used: formatSize(usage.bytes), total: formatSize(MAX_PICTURES_TOTAL) })}
 		</span>
@@ -213,6 +233,18 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
+		border-radius: var(--radius);
+		outline: 2px dashed transparent;
+		outline-offset: 4px;
+	}
+	.uploader.dragging {
+		outline-color: var(--accent);
+	}
+	/* Dropping files needs a mouse; touch screens only see the button. */
+	@media (pointer: coarse) {
+		.drop {
+			display: none;
+		}
 	}
 	.top {
 		display: flex;

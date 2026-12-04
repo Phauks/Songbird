@@ -34,6 +34,9 @@ wana_kana = "5"
 pinyin = "0.11"
 any_ascii = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# audio.cpp ships its Linux and Mac programs as .tar.gz (src/tools.rs).
+flate2 = "1"
+tar = "0.4"
 # YouTube search and download through the standalone yt-dlp binary (Trevor, 2026-12-03).
 # rustls instead of the system TLS library, so no OpenSSL is needed on any platform. 2.10.1 does
 # not build without a cache feature, so the in-memory one stays on.

@@ -18,6 +18,7 @@
  *   box/join-access.ts   Wi-Fi address and "join from anywhere"
  *   box/help-api.ts      problems, help, diagnostics
  *   box/library-live.ts  favorites, history and the recap
+ *   box/tools-api.ts     the desktop app's helper programs and the downloader's updates
  *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
  */
 import { firstWorking } from '../src/lib/core/catalog.ts';
@@ -55,6 +56,7 @@ import { StageApi } from './stage-api.ts';
 import { LiveStorage } from './storage-live.ts';
 import { homeScreenFiles, serveFile } from './static-files.ts';
 import { Suggestions } from './suggestions.ts';
+import { DesktopTools } from './tools-api.ts';
 
 const isHost = (request: Request) => isHostKey(request.headers.get(HOST_KEY_HEADER) ?? '', config.hostKey);
 
@@ -90,6 +92,10 @@ const remote: RemoteAccess = tunnel
 		)
 	: new QuickTunnel();
 const joining = new JoinAccess(live, remote, isHost, tunnel?.hostname ?? null);
+
+/** yt-dlp, Deno and audio.cpp, fetched on first run in the desktop app (box/tools-api.ts). */
+const tools = new DesktopTools({ config, live, log, isHost });
+void tools.fetch();
 
 const prepApi = new PrepApi(config.prepSettingsFile, isHost);
 /** What songs keep on disk and when they go (src/lib/core/storage.ts, docs/storage.md). */
@@ -129,6 +135,8 @@ let library!: LiveLibrary;
 const prep = createPrep({
 	dataDir: config.dataDir,
 	stemsDir: config.stemsDir,
+	toolsDir: tools.managed ? config.tools.dir : undefined,
+	ready: tools.ready,
 	settings: () => prepApi.settings,
 	downloadUrl: (path) => {
 		const file = basename(path);
@@ -138,6 +146,7 @@ const prep = createPrep({
 	dropDownload: () => dropDownloadNow(storage.settings, prepApi.settings.separation),
 	onChange: (statuses) => {
 		live.publish({ type: 'prep', songs: statuses });
+		void tools.afterPrep(statuses);
 		songs.refreshPreparedMaps(statuses);
 		followPrep();
 		library?.announceIfFavoritesReady();
@@ -158,6 +167,7 @@ function retrySong(songId: string): boolean {
 	return retried;
 }
 prepApi.retry = retrySong;
+tools.retrySong = retrySong;
 /**
  * Song suggestions for phones (box/suggestions.ts): learns voices from scored songs and answers
  * each phone's For you lists.
@@ -212,6 +222,8 @@ async function followParts() {
 
 const help = new HelpApi({ config, live, join: joining, log, isHost });
 help.songRetry = async (songId) => void retrySong(songId);
+help.downloaderUpdate = tools.update;
+help.toolsRetry = () => void tools.fetch();
 
 /**
  * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
@@ -249,6 +261,7 @@ const handlers: Handler[] = [
 	prepApi.handle,
 	storage.handle,
 	help.handle,
+	tools.handle,
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),

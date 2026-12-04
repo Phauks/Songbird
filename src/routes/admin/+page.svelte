@@ -38,6 +38,10 @@
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
+	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
+	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
+	import { headerShowsUpdate } from '#lib/core/updates.ts';
+	import { Download } from '#lib/ui/icons.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	let key = $state('');
@@ -62,8 +66,26 @@
 		}
 		room = new RoomConnection('admin', { hostKey: key });
 		room.connect();
+		// Only the desktop app updates itself (docs/releasing.md).
+		const updater = TauriAppUpdater.create();
+		if (updater) {
+			updates = new AppUpdates(updater);
+			updates.start();
+		}
 	});
-	onDestroy(() => room?.close());
+	onDestroy(() => {
+		room?.close();
+		updates?.close();
+	});
+
+	/** The desktop app's updates; null in a plain browser. */
+	let updates = $state<AppUpdates | null>(null);
+	const showUpdate = $derived(
+		!!updates && headerShowsUpdate(updates.status) && updates.dismissed !== updates.status?.newer?.version
+	);
+	function goToUpdates() {
+		document.getElementById('updates')?.scrollIntoView({ behavior: 'smooth' });
+	}
 
 	const live = $derived(room?.state ?? null);
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? (typeof location === 'undefined' ? '' : location.origin));
@@ -117,6 +139,9 @@
 					<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
 				</div>
 				<div class="actions">
+					{#if showUpdate}
+						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
+					{/if}
 					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
 					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">{m.admin_open_stage()}</a>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
@@ -211,6 +236,7 @@
 					<SuggestionsPanel {room} />
 
 					<GuestsPanel {live} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
+					{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} hostKey={key} />{/if}
 				</div>
 			</div>
 		</div>
@@ -263,6 +289,10 @@
 	}
 	.actions {
 		gap: 0.5rem;
+	}
+	.btn.update {
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 	.brand {
 		display: flex;

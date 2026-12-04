@@ -88,6 +88,8 @@ export interface PrepOptions {
 	onPlayable?: (songId: string, seconds: number) => void;
 	now?: () => number;
 	log?: (message: string, detail?: unknown) => void;
+	/** Jobs wait for this first: the desktop app fetching its helper programs (box/tools.ts). */
+	ready?: Promise<unknown>;
 }
 
 type Job = { kind: 'stems' | 'extras'; song: Song };
@@ -104,9 +106,17 @@ export class SongPrep {
 	readonly #extrasDue = new Set<string>();
 	#speed: number | null;
 
+	/** False until `options.ready` settles; a failure there still lets jobs run and fail clearly. */
+	#ready: boolean;
+
 	constructor(options: PrepOptions) {
 		this.#o = options;
 		this.#speed = this.#readSpeed();
+		this.#ready = !options.ready;
+		options.ready?.finally(() => {
+			this.#ready = true;
+			this.#pump();
+		});
 	}
 
 	get #now() {
@@ -205,7 +215,7 @@ export class SongPrep {
 	}
 
 	#pump(): void {
-		if (this.#busy) return;
+		if (this.#busy || !this.#ready) return;
 		const job = this.#nextJob();
 		if (!job) return;
 		this.#busy = true;

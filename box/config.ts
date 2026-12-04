@@ -5,8 +5,16 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type { VersionInfo } from '../src/lib/core/version.ts';
+import { toolPaths } from './tools.ts';
 
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
+const MODE: VersionInfo['mode'] = process.env.SONGBIRD_MODE === 'desktop' ? 'desktop' : 'box';
+const TOOLS_DIR = join(DATA_DIR, 'tools');
+/**
+ * The desktop app fetches its own helper programs (yt-dlp, Deno, audio.cpp) into TOOLS_DIR on first
+ * run (box/tools-api.ts, docs/releasing.md). SONGBIRD_YTDLP (development, a Box) leaves them alone.
+ */
+const MANAGED_TOOLS = MODE === 'desktop' && !process.env.SONGBIRD_YTDLP;
 
 export const config = {
 	port: Number(process.env.PORT ?? 8080),
@@ -17,7 +25,7 @@ export const config = {
 	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
 	downloadsDir: join(DATA_DIR, 'downloads'),
 	prepSettingsFile: join(DATA_DIR, 'prep-settings.json'),
-	mode: (process.env.SONGBIRD_MODE === 'desktop' ? 'desktop' : 'box') as VersionInfo['mode'],
+	mode: MODE,
 	/** Only the desktop app (or whoever reads this server's output) knows it. */
 	hostKey: process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url'),
 	/** The Rust processor, for making a melody a prepared song does not have yet. */
@@ -26,7 +34,11 @@ export const config = {
 	restarts: Number(process.env.SONGBIRD_RESTARTS ?? 0),
 	/** Helper programs, for Help and diagnostics. */
 	tools: {
-		ytdlp: process.env.SONGBIRD_YTDLP ?? 'yt-dlp',
+		/** True when the desktop app fetches and updates the helper programs itself. */
+		managed: MANAGED_TOOLS,
+		dir: TOOLS_DIR,
+		settingsFile: join(DATA_DIR, 'tool-settings.json'),
+		ytdlp: process.env.SONGBIRD_YTDLP || (MANAGED_TOOLS ? toolPaths(TOOLS_DIR).ytdlp : 'yt-dlp'),
 		processor: process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor',
 		cloudflared: process.env.CLOUDFLARED ?? 'cloudflared'
 	},

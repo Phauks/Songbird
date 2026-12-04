@@ -1,8 +1,14 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "updates",
-	"description": "The admin window looks for a newer Songbird and, when the host presses Update, installs it (src-tauri/src/updates.rs). Only the app's own admin window, on the room server it started, gets these.",
+	"description": "The admin window shows and changes the update settings, looks for a newer Songbird and, when the host presses Update, installs it (src-tauri/src/updates.rs). Only the app's own admin window, on the room server it started, gets these.",
 	"windows": ["admin"],
 	"remote": { "urls": ["http://localhost:*/*"] },
-	"permissions": ["allow-update-check", "allow-update-install", "allow-update-prepare"]
+	"permissions": [
+		"allow-update-status",
+		"allow-update-check",
+		"allow-update-settings",
+		"allow-update-install",
+		"allow-update-cancel"
+	]
 }

@@ -17,6 +17,10 @@ import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength,
 export interface QueueEntry {
 	id: string;
 	song: Song;
+	/**
+	 * Empty for a song the host added with no singer yet (approved mockup 2026-12-04): any phone can
+	 * take it with `claimSong`, or the host picks a singer.
+	 */
 	singer: string;
 	/**
 	 * The singer's turn number when this entry was added: 0 for their first song in the queue,
@@ -102,6 +106,11 @@ export interface Playback {
 	held?: boolean;
 }
 
+export const JOIN_CODE_SHOWS = ['always', 'between', 'hidden'] as const;
+export type JoinCodeShow = (typeof JOIN_CODE_SHOWS)[number];
+/** How long tapping the room code on the host page shows the scan code on the TV. */
+export const JOIN_CODE_FLASH_MS = 60_000;
+
 /**
  * How the TV shows lyrics and what fills the stage (Admin, "TV display", "Stage look" and
  * "Lyrics and reading"). The look and reading fields are in src/lib/core/stage/look.ts.
@@ -117,6 +126,14 @@ export interface DisplaySettings extends LookSettings {
 	video: boolean;
 	/** How a duet or group shows who sings each line (duet mockups A and B, 2026-12-03); sides is for two singers. */
 	partsView: PartsView;
+	/** Parts of the TV the host can hide (TV display card, mockup approved 2026-12-04). */
+	upNext: boolean;
+	roomCode: boolean;
+	phones: boolean;
+	/** Song facts on the TV at all; the Song facts card says where and which. */
+	facts: boolean;
+	/** The scan code to join: always, only while no song plays, or never (Trevor, 2026-12-04). */
+	joinCode: JoinCodeShow;
 }
 
 export const PARTS_VIEWS = ['tags', 'sides'] as const;
@@ -185,6 +202,8 @@ export interface RoomState {
 	roulette: RouletteState;
 	/** Tonight's teams, when playing Teams (party/teams.ts). */
 	teams: Team[];
+	/** Server time (ms) until which the TV shows the scan code even when it is set to Hidden or a song plays. */
+	joinShownUntil: number;
 }
 
 /** How phones join tonight: always through the Songbird relay (Trevor, 2026-12-04). */
@@ -205,6 +224,11 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	laneStyle: 'bars',
 	video: false,
 	partsView: 'tags',
+	upNext: true,
+	roomCode: true,
+	phones: true,
+	facts: true,
+	joinCode: 'between',
 	...DEFAULT_LOOK,
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
@@ -255,7 +279,8 @@ export function emptyRoom(code: string): RoomState {
 		tally: [],
 		challenges: [],
 		roulette: { volunteers: [], passesUsed: {}, sinceSpin: 0 },
-		teams: []
+		teams: [],
+		joinShownUntil: 0
 	};
 }
 
@@ -390,8 +415,14 @@ export function startPlayback(state: Pick<RoomState, 'mix' | 'keyTempo'>, at: nu
 }
 
 /** Everyone singing an entry: the main singer first, then partners. */
+/** Everyone singing a song; none for a song with no singer yet. */
 export function singersOf(entry: QueueEntry): string[] {
-	return [entry.singer, ...(entry.partners ?? [])];
+	return [entry.singer, ...(entry.partners ?? [])].filter(Boolean);
+}
+
+/** A song the host added with no singer yet. */
+export function hasNoSinger(entry: QueueEntry): boolean {
+	return !entry.singer;
 }
 
 /**

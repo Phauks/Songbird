@@ -11,12 +11,15 @@ A night starts when a host taps "Start a new room" on the code page (`POST /host
 | Durable Object, one per host: favorites, history, recap, suggestion settings and singers' voices, from night to night | `src/host.ts` |
 | Song suggestions for phones, and their outside sources (ListenBrainz, Last.fm, Wikidata) | `src/suggestions.ts`, `src/suggest-sources.ts` |
 | Song search (Deezer, then MusicBrainz, then the sample list) | `src/catalog.ts` |
+| The host's rented GPU account (Vast.ai key, settings, account check, offers), kept in the host's object; renting machines comes with song prep | `src/gpu.ts` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
 | The home screen manifest and icons, for every phone, room or not (`docs/phones.md`) | `src/home-screen.ts` |
 | Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 
 Favorites, song history, the recap and song suggestions belong to the host, not the night. The first night a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from night to night (`src/host.ts`). A host who opens `/host` in the same browser starts the next night with the same data. Another browser starts with none.
+
+The host can take a phone out of the room: the room sends the host screens a list of the phones in the room (`phones`), and `removeGuest` closes that phone's sockets and can drop its songs. A blocked phone's device id is kept until the night ends, so it is turned away if it comes back (rules in `../src/lib/core/room/phones.ts`).
 
 Not here yet (later steps of the plan): song prep on the rented GPU, song files (so suggestions use guesses, not measured song ranges), photos and pictures, lyrics and facts. The host page asks for some of these and gets "not found" for now.
 

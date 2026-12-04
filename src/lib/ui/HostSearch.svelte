@@ -4,6 +4,7 @@
 	// (top search mockup, Trevor 2026-12-04: "a search bar at the top that can always search a song";
 	// songs only, no settings). Same search as the phones (/api/search); results open below the box,
 	// then the host picks one singer or a group and the song joins the queue by the usual fair rotation.
+	// "No singer yet" adds it for any phone to take (approved mockup 2026-12-04).
 	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -32,6 +33,8 @@
 	let open = $state<string | null>(null);
 	/** Singers picked, lead first. Kept between songs, so a run of songs for one person is quick. */
 	let picked = $state<string[]>([]);
+	/** The song goes in with no singer yet; any phone can take it. */
+	let noSinger = $state(false);
 	/** Names typed in "Someone new" tonight, offered beside the room's names. */
 	let added = $state<string[]>([]);
 	let draft = $state('');
@@ -71,6 +74,7 @@
 	});
 
 	function toggle(name: string) {
+		noSinger = false;
 		const index = picked.findIndex((other) => sameSinger(other, name));
 		if (index >= 0) picked = picked.filter((_, i) => i !== index);
 		else if (picked.length < maxSingers) picked = [...picked, name];
@@ -81,12 +85,25 @@
 		draft = '';
 		if (!name) return;
 		if (!names.some((other) => sameSinger(other, name))) added = [...added, name];
+		noSinger = false;
 		if (!picked.some((other) => sameSinger(other, name)) && picked.length < maxSingers) picked = [...picked, name];
 	}
 
+	function pickNoSinger() {
+		noSinger = !noSinger;
+		if (noSinger) picked = [];
+	}
+
 	function queueSong(song: Song) {
+		if (!room) return;
+		if (noSinger) {
+			room.send({ type: 'enqueue', song, singer: '' });
+			status = m.host_search_added_no_singer({ title: song.title });
+			open = null;
+			return;
+		}
 		const [singer, ...partners] = picked;
-		if (!singer || !room) return;
+		if (!singer) return;
 		room.send({ type: 'enqueue', song, singer, ...(partners.length ? { partners } : {}) });
 		status = m.host_search_added({ title: song.title, names: list(picked) });
 		open = null;
@@ -122,7 +139,9 @@
 	}
 
 	const who = $derived(
-		picked.length === 0
+		noSinger
+			? m.host_search_no_singer_note()
+			: picked.length === 0
 			? m.host_search_pick()
 			: picked.length === 1
 				? m.host_search_solo({ name: picked[0] })
@@ -195,6 +214,7 @@
 						<div class="who">
 							<span class="label" id="who-{song.id}">{m.host_search_who()}</span>
 							<div class="chips" role="group" aria-labelledby="who-{song.id}">
+								<button class="chip" class:selected={noSinger} aria-pressed={noSinger} onclick={pickNoSinger}>{m.no_singer_yet()}</button>
 								{#each names as name (name)}
 									{@const at = picked.findIndex((other) => sameSinger(other, name))}
 									<button
@@ -221,7 +241,7 @@
 							<div class="foot">
 								<span class="note" dir="auto">{who}</span>
 								<button class="btn ghost" onclick={() => (open = null)}>{m.common_cancel()}</button>
-								<button class="btn primary" disabled={picked.length === 0} onclick={() => queueSong(song)}>
+								<button class="btn primary" disabled={picked.length === 0 && !noSinger} onclick={() => queueSong(song)}>
 									<Plus size={16} aria-hidden="true" />{m.host_search_queue()}
 								</button>
 							</div>

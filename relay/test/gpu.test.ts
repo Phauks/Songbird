@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { GpuAccountDesk, type GpuStorage } from '../src/gpu.ts';
+import type { GpuProvider } from '../../box/gpu-providers.ts';
+import type { GpuAccount, GpuOffer, GpuRental } from '../../src/lib/core/ports.ts';
+
+function memory(): GpuStorage & { data: Map<string, unknown> } {
+	const data = new Map<string, unknown>();
+	return {
+		data,
+		get: async <T>(key: string) => data.get(key) as T | undefined,
+		put: async <T>(key: string, value: T) => void data.set(key, structuredClone(value))
+	};
+}
+
+/** A provider that takes one key and knows one account. */
+function fakeProvider(calls: string[]): GpuProvider {
+	const rental = (key: string): GpuRental => ({
+		id: 'fake',
+		name: 'Fake GPUs',
+		offers: async () => [] as GpuOffer[],
+		start: async () => {
+			throw new Error('not used');
+		},
+		status: async () => {
+			throw new Error('not used');
+		},
+		stop: async () => undefined,
+		list: async () => [],
+		account: async (): Promise<GpuAccount | null> => {
+			calls.push(`account ${key}`);
+			if (key === 'unreachable-key') throw new Error('offline');
+			return key === 'good-key-123' ? { email: 'host@example.com', balance: 4.5, canDeleteKey: true } : null;
+		},
+		deleteKey: async () => void calls.push(`delete ${key}`)
+	});
+	return { id: 'vast', name: 'Fake GPUs', keyPage: 'https://example.com/keys', create: rental };
+}
+
+const call = (desk: GpuAccountDesk, method: string, path: string, body?: unknown) =>
+	desk.handle(new Request(`https://relay.test${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }));
+
+describe('the rented GPU account in the relay', () => {
+	it('keeps a key only when the provider takes it, and never sends it back', async () => {
+		const storage = memory();
+		const calls: string[] = [];
+		const desk = new GpuAccountDesk(storage, [fakeProvider(calls)]);
+		expect((await (await call(desk, 'GET', '/api/gpu')).json()) as object).toMatchObject({ keySaved: false, phase: 'none' });
+
+		const refused = await call(desk, 'POST', '/api/gpu/key', { key: 'wrong-key-123' });
+		expect(refused.status).toBe(400);
+		expect(await refused.json()).toMatchObject({ reason: 'refused', keySaved: false });
+		expect((await call(desk, 'POST', '/api/gpu/key', { key: 'unreachable-key' })).status).toBe(502);
+		expect(await (await call(desk, 'POST', '/api/gpu/key', { key: 'x' })).json()).toMatchObject({ reason: 'format' });
+
+		const ok = await call(desk, 'POST', '/api/gpu/key', { key: 'good-key-123' });
+		expect(ok.status).toBe(200);
+		const text = await ok.text();
+		expect(text).not.toContain('good-key-123');
+		expect(JSON.parse(text)).toMatchObject({ keySaved: true, account: { email: 'host@example.com', balance: 4.5 } });
+	});
+
+	it('changes settings and refuses bad ones', async () => {
+		const desk = new GpuAccountDesk(memory(), [fakeProvider([])]);
+		const changed = await call(desk, 'POST', '/api/gpu/settings', { maxDollarsPerHour: 0.5 });
+		expect(((await changed.json()) as { settings: { maxDollarsPerHour: number } }).settings.maxDollarsPerHour).toBe(0.5);
+		expect((await call(desk, 'POST', '/api/gpu/settings', { maxDollarsPerHour: 'lots' })).status).toBe(400);
+	});
+
+	it('signs out, deleting the key at the provider when asked', async () => {
+		const calls: string[] = [];
+		const desk = new GpuAccountDesk(memory(), [fakeProvider(calls)]);
+		await call(desk, 'POST', '/api/gpu/key', { key: 'good-key-123' });
+		const out = await call(desk, 'DELETE', '/api/gpu/key?delete=1');
+		expect(await out.json()).toMatchObject({ keySaved: false, deleted: true });
+		expect(calls).toContain('delete good-key-123');
+	});
+
+	it('checks the account again once the last check is old', async () => {
+		const calls: string[] = [];
+		let now = 1_000;
+		const desk = new GpuAccountDesk(memory(), [fakeProvider(calls)], () => now);
+		await call(desk, 'POST', '/api/gpu/key', { key: 'good-key-123' });
+		await call(desk, 'GET', '/api/gpu');
+		expect(calls).toHaveLength(1);
+		now += 60 * 60_000;
+		await call(desk, 'GET', '/api/gpu');
+		expect(calls).toHaveLength(2);
+	});
+
+	it('does not rent machines yet', async () => {
+		const desk = new GpuAccountDesk(memory(), [fakeProvider([])]);
+		expect((await call(desk, 'POST', '/api/gpu/start')).status).toBe(501);
+	});
+});

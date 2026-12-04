@@ -16,6 +16,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
+	import AudioProcessingPanel from '#lib/ui/AudioProcessingPanel.svelte';
 	import StoragePanel from '#lib/ui/StoragePanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
@@ -434,6 +435,7 @@
 					</section>
 
 					{#if live}<SoundPanel {room} {live} />{/if}
+					{#if key}<AudioProcessingPanel hostKey={key} />{/if}
 					{#if key}<StoragePanel hostKey={key} />{/if}
 
 					<section class="card mics" aria-labelledby="mics-title">

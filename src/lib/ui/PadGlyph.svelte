@@ -20,7 +20,7 @@
 		steamdeck: { south: 'a', east: 'b', west: 'x', north: 'y', lb: 'l1', rb: 'r1', lt: 'l2', rt: 'r2', start: 'options', select: 'view', dpad: 'dpad' }
 	};
 
-	function playstation(button: PadPart): Picture {
+	function playstation(button: PadPart): Picture | null {
 		switch (button) {
 			case 'south':
 				return { shape: 'cross', color: '#7fb2ff' };
@@ -44,13 +44,15 @@
 				return { text: m.pad_ps_create() };
 			case 'dpad':
 				return { file: '/pad/xbox/dpad.svg' };
-			default:
-				return { text: partName(button, 'playstation') };
+			default: {
+				const name = partName(button, 'playstation');
+				return name ? { text: name } : null;
+			}
 		}
 	}
 
 	/** Names for parts that have no picture: the sticks and the guide button. */
-	function partName(button: PadPart, family: PadBrand | 'words'): string {
+	function partName(button: PadPart, family: PadBrand): string | null {
 		switch (button) {
 			case 'leftStick':
 				return m.pad_part_left_stick();
@@ -69,55 +71,7 @@
 							? m.pad_part_guide_steamdeck()
 							: m.pad_part_guide_xbox();
 			default:
-				return word(button);
-		}
-	}
-
-	/** The button by its place, for the layout in words, where naming what it does would say it twice. */
-	function place(button: PadPart): string {
-		switch (button) {
-			case 'south':
-				return m.pad_part_south();
-			case 'east':
-				return m.pad_part_east();
-			case 'west':
-				return m.pad_part_west();
-			case 'north':
-				return m.pad_part_north();
-			case 'lb':
-				return m.pad_part_lb();
-			case 'rb':
-				return m.pad_part_rb();
-			case 'lt':
-				return m.pad_part_lt();
-			case 'rt':
-				return m.pad_part_rt();
-			default:
-				return partName(button, 'words');
-		}
-	}
-
-	function word(button: PadPart): string {
-		switch (button) {
-			case 'south':
-			case 'east':
-				return action === 'select' ? m.pad_word_select() : m.pad_word_back();
-			case 'north':
-				return m.pad_word_extra();
-			case 'west':
-				return m.pad_word_grab();
-			case 'lb':
-			case 'rb':
-				return m.pad_word_bumpers();
-			case 'lt':
-			case 'rt':
-				return m.pad_word_triggers();
-			case 'start':
-				return m.pad_word_start();
-			case 'select':
-				return m.pad_word_view();
-			default:
-				return m.pad_word_dpad();
+				return null;
 		}
 	}
 
@@ -128,10 +82,11 @@
 	);
 	const picture = $derived.by((): Picture | null => {
 		if (!button) return null;
-		if (family === 'words') return { text: part ? place(button) : word(button) };
 		if (family === 'playstation') return playstation(button);
 		const file = FILES[family][button as PadButton | 'dpad'];
-		return file ? { file: `/pad/${family}/${file}.svg` } : { text: partName(button, family) };
+		if (file) return { file: `/pad/${family}/${file}.svg` };
+		const name = partName(button, family);
+		return name ? { text: name } : null;
 	});
 </script>
 

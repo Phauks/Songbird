@@ -119,7 +119,7 @@ export function ignoredPads<T extends Pick<PadInfo, 'id' | 'name' | 'vendor' | '
 // ------------------------------------------------------------------------------------------------
 // Settings. Every one can be switched off (Trevor, 2026-12-03: everything configurable).
 
-export type GlyphChoice = 'auto' | PadBrand | 'words';
+export type GlyphChoice = 'auto' | PadBrand;
 /** Which face button selects: the bottom one (Xbox, PlayStation, Steam Deck) or the right one (Nintendo). */
 export type ConfirmButton = 'south' | 'east';
 
@@ -145,7 +145,7 @@ export const DEFAULT_PAD_SETTINGS: PadSettings = {
 	rumble: false
 };
 
-const GLYPH_CHOICES: readonly GlyphChoice[] = ['auto', ...PAD_BRANDS, 'words'];
+const GLYPH_CHOICES: readonly GlyphChoice[] = ['auto', ...PAD_BRANDS];
 
 /** Reads saved settings, keeping defaults for anything missing or wrong. */
 export function parsePadSettings(value: unknown): PadSettings {
@@ -161,7 +161,7 @@ export function parsePadSettings(value: unknown): PadSettings {
 }
 
 /** The picture family to show: the pinned one, or the controller in use. */
-export function glyphsFor(settings: PadSettings, inUse: PadBrand | null): PadBrand | 'words' {
+export function glyphsFor(settings: PadSettings, inUse: PadBrand | null): PadBrand {
 	if (settings.glyphs !== 'auto') return settings.glyphs;
 	return inUse ?? 'xbox';
 }

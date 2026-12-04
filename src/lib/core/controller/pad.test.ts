@@ -60,7 +60,9 @@ describe('settings', () => {
 	it('keeps defaults for missing or broken values', () => {
 		expect(parsePadSettings(null)).toEqual(DEFAULT_PAD_SETTINGS);
 		expect(parsePadSettings({ hints: 'yes', glyphs: 'sega', confirm: 'north' })).toEqual(DEFAULT_PAD_SETTINGS);
-		expect(parsePadSettings({ enabled: false, glyphs: 'words', confirm: 'east' })).toMatchObject({ enabled: false, glyphs: 'words', confirm: 'east' });
+		expect(parsePadSettings({ enabled: false, glyphs: 'switch', confirm: 'east' })).toMatchObject({ enabled: false, glyphs: 'switch', confirm: 'east' });
+		// The words choice was removed (Trevor, 2026-12-04); a saved one goes back to matching the controller.
+		expect(parsePadSettings({ glyphs: 'words' }).glyphs).toBe('auto');
 	});
 
 	it('shows the pinned pictures, else the ones for the pad in use', () => {

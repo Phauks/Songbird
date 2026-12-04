@@ -16,8 +16,7 @@
 		{ value: 'xbox', label: m.pad_glyphs_xbox },
 		{ value: 'playstation', label: m.pad_glyphs_playstation },
 		{ value: 'switch', label: m.pad_glyphs_switch },
-		{ value: 'steamdeck', label: m.pad_glyphs_steamdeck },
-		{ value: 'words', label: m.pad_glyphs_words }
+		{ value: 'steamdeck', label: m.pad_glyphs_steamdeck }
 	];
 	const CONFIRM: { value: ConfirmButton; label: () => string }[] = [
 		{ value: 'south', label: m.pad_confirm_south },

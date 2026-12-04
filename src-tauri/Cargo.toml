@@ -1,6 +1,6 @@
 [package]
 name = "songbird-desktop"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Songbird's desktop app: runs the room server, opens the host and stage windows."

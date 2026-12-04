@@ -1,7 +1,7 @@
 {
 	"name": "songbird",
 	"private": true,
-	"version": "0.0.1",
+	"version": "0.1.0",
 	"type": "module",
 	"description": "Home karaoke: a desktop app runs the stage, the host view and the room; phones join over Wi-Fi.",
 	"scripts": {

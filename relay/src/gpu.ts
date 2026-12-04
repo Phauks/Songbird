@@ -14,6 +14,7 @@
  *   POST   /api/gpu/key        {key}: sign in; kept only if the provider takes it
  *   DELETE /api/gpu/key        sign out; with ?delete=1 also delete the key at the provider
  *   GET    /api/gpu/offers     a few machines for rent now within the limits, best first
+ *   GET    /api/gpu/cards      the lowest price an hour of each listed card now, for the card list
  *
  * Renting and stopping machines is the night's room's work (src/machines.ts): it asks for the
  * key and settings with `forRoom`, adds what its machines are doing to the status, and answers
@@ -23,7 +24,9 @@
 import type { GpuAccount, GpuOffer, GpuRental } from '../../src/lib/core/ports.ts';
 import {
 	ACCOUNT_CHECK_MS,
+	cardPriceSearches,
 	DEFAULT_RENTED_GPU_SETTINGS,
+	lowestByCard,
 	keyLooksRight,
 	offerSearches,
 	parseRentedGpuSettings,
@@ -90,6 +93,12 @@ export class GpuAccountDesk {
 					return Response.json({ offers: await this.preview() });
 				} catch (error) {
 					return Response.json({ offers: [], error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+				}
+			case 'GET /api/gpu/cards':
+				try {
+					return Response.json({ prices: await this.cardPrices() });
+				} catch (error) {
+					return Response.json({ prices: {}, error: error instanceof Error ? error.message : String(error) }, { status: 502 });
 				}
 			default:
 				return new Response('Not found', { status: 404 });
@@ -207,6 +216,18 @@ export class GpuAccountDesk {
 	}
 
 	/** A few machines for rent now that fit the host's limits, best first. */
+	/** What each listed card costs an hour now, at its cheapest fitting offer; cards with none are left out. */
+	async cardPrices(): Promise<Record<string, number>> {
+		const stored = await this.load();
+		const provider = this.provider(stored);
+		const key = provider ? stored.keys[provider.id] : undefined;
+		if (!provider || !key) return {};
+		const rental = provider.create(key);
+		const found = await Promise.allSettled(cardPriceSearches(stored.settings).map((filter) => rental.offers(filter)));
+		if (found.every((result) => result.status === 'rejected')) throw (found[0] as PromiseRejectedResult).reason;
+		return lowestByCard(found.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])));
+	}
+
 	async preview(): Promise<GpuOffer[]> {
 		const stored = await this.load();
 		const provider = this.provider(stored);

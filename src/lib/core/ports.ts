@@ -152,6 +152,8 @@ export interface GpuOfferFilter {
 	minCpuCores?: number;
 	/** Most the host may charge for data into the machine (its model and song downloads), $/GB. */
 	maxDataInDollarsPerGb?: number;
+	/** Two-letter country codes the machine must be in; empty or absent for anywhere. */
+	countries?: string[];
 	/** GPU names never rented. */
 	excludeGpus?: string[];
 	/** The provider's host ids never rented. */

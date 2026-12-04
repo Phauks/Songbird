@@ -21,6 +21,7 @@
 	import Play from '@lucide/svelte/icons/play';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import GpuMachineChoice from '#lib/ui/GpuMachineChoice.svelte';
 	import {
 		budgetShare,
 		gpuCardState,
@@ -149,7 +150,6 @@
 
 	type Limit = { key: GpuLimit; title: () => string; value: (v: number) => string };
 	const LIMITS: Limit[] = [
-		{ key: 'maxDollarsPerHour', title: m.gpu_limit_price, value: (v) => formatDollars(v) },
 		{ key: 'nightBudget', title: m.gpu_limit_budget, value: (v) => formatDollars(v) },
 		{ key: 'maxHours', title: m.gpu_limit_hours, value: (v) => hoursWords(v) },
 		{ key: 'idleMinutes', title: m.gpu_limit_idle, value: (v) => m.gpu_minutes_value({ minutes: v }) }
@@ -328,6 +328,8 @@
 				{/if}
 			</div>
 		{/if}
+
+		<GpuMachineChoice settings={s} {hostKey} {busy} {set} />
 
 		<h3 class="sec">{m.gpu_limits()}</h3>
 		{#each LIMITS as limit (limit.key)}

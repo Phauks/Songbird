@@ -8,8 +8,9 @@
 	import { awards, standings } from '#lib/core/party/standings.ts';
 	import type { SongTally } from '#lib/core/party/tally.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
-	import { awardWords, standingsEyebrow, standingValue, teamName, teamValue, teamValueNote } from '#lib/client/party-words.ts';
+	import { awardWords, crownSong, crownWords, standingsEyebrow, standingValue, teamName, teamValue, teamValueNote } from '#lib/client/party-words.ts';
 	import { teamOf, teamStandings, type Team } from '#lib/core/party/teams.ts';
+	import { crownOf } from '#lib/core/party/king.ts';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,6 +20,9 @@
 	/** Playing Teams: the team scores come first, with this guest's team marked. */
 	const teamRows = $derived(teams.length ? teamStandings(tally, teams, party) : []);
 	const myTeam = $derived(name ? teamOf(teams, name) : null);
+	/** King of the stage: who holds the crown. */
+	const crown = $derived(party.on && party.game === 'king' ? crownOf(tally, party) : null);
+	const mineCrown = $derived(!!crown && !!name && sameSinger(crown.name, name));
 
 	let view = $state<'people' | 'awards'>('people');
 	const rows = $derived(standings(tally, party));
@@ -38,6 +42,12 @@
 </script>
 
 <section class="standings" aria-label={m.phone_tab_standings()}>
+	{#if party.on && party.game === 'king'}
+		<div class="row crown" class:mine={mineCrown}>
+			<span class="who"><Crown size={20} aria-hidden="true" /><b dir="auto">{mineCrown ? m.king_you() : crownWords(crown, null)}</b></span>
+			{#if crown}<span class="small" dir="auto">{crownSong(crown)}</span>{/if}
+		</div>
+	{/if}
 	{#if teamRows.length}
 		<p class="eyebrow">{m.teams_standings()}</p>
 		<ol>
@@ -132,6 +142,12 @@
 		border: 1px solid var(--gold);
 	}
 	.row.first :global(svg) {
+		color: var(--gold);
+	}
+	.row.crown {
+		border: 1px solid var(--gold);
+	}
+	.row.crown :global(svg) {
 		color: var(--gold);
 	}
 	.row.team {

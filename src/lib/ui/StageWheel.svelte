@@ -7,6 +7,8 @@
 	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { ChevronDown, Check } from '#lib/ui/icons.ts';
 	import Dices from '@lucide/svelte/icons/dices';
+	import { TWIST_WORDS } from '#lib/client/party-words.ts';
+	import type { TwistKind } from '#lib/core/party/settings.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { entry, seconds, passes, reduced }: { entry: QueueEntry; seconds: number; passes: number; reduced: boolean } = $props();
@@ -27,8 +29,12 @@
 		return () => cancelAnimationFrame(frame);
 	});
 	const offset = $derived(moved || reduced ? target * ROW : 0);
+	/** A twist spin's wheel holds twist kinds; the screen shows their names. */
+	const label = (slot: string) => (spun.what === 'twist' ? (TWIST_WORDS[slot as TwistKind]?.name() ?? slot) : slot);
 	const headline = $derived(
-		spun.what === 'partner'
+		spun.what === 'twist'
+			? m.roulette_twist_landed({ twist: label(spun.landed) })
+			: spun.what === 'partner'
 			? m.roulette_joins({ name: spun.landed })
 			: spun.what === 'song'
 				? mystery
@@ -37,7 +43,7 @@
 				: m.roulette_sings({ name: spun.landed })
 	);
 	const from = $derived(spun.from === 'favorites' ? m.roulette_from_favorites_line() : spun.from === 'sung' ? m.roulette_from_sung_line() : '');
-	const canPass = $derived((spun.what === 'both' || spun.what === 'song') && passes > 0);
+	const canPass = $derived((spun.what === 'both' || spun.what === 'song' || spun.what === 'twist') && passes > 0);
 </script>
 
 <div class="wheel">
@@ -46,7 +52,7 @@
 		<div class="window">
 			<ol style:transform="translateY({-offset}px)" style:transition={reduced ? 'none' : `transform ${SPIN_SECONDS}s cubic-bezier(0.12, 0.7, 0.2, 1)`}>
 				{#each slots as slot, i (i)}
-					<li class:hit={landed && i === target}>{spun.what === 'song' && mystery ? '?' : slot}</li>
+					<li class:hit={landed && i === target}>{spun.what === 'song' && mystery ? '?' : label(slot)}</li>
 				{/each}
 			</ol>
 		</div>
@@ -67,7 +73,7 @@
 				<Check size={18} aria-hidden="true" />
 				{canPass ? m.roulette_starts_unless({ seconds: Math.ceil(seconds), name: entry.singer }) : m.party_starts_in({ seconds: Math.ceil(seconds) })}
 			</p>
-			{#if canPass}<p class="small" dir="auto">{m.roulette_can_pass({ name: entry.singer })}</p>{/if}
+			{#if canPass}<p class="small" dir="auto">{spun.what === 'twist' ? m.twist_can_pass({ name: entry.singer }) : m.roulette_can_pass({ name: entry.singer })}</p>{/if}
 		{/if}
 	</div>
 </div>

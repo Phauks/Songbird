@@ -9,7 +9,7 @@
  */
 
 /** The game the room plays; one at a time. More games join this list as they are built. */
-export const PARTY_GAMES = ['none', 'battle', 'roulette', 'teams'] as const;
+export const PARTY_GAMES = ['none', 'battle', 'roulette', 'teams', 'king'] as const;
 export type PartyGame = (typeof PARTY_GAMES)[number];
 
 /**
@@ -30,9 +30,10 @@ export function judgeNeedsVotes(battle: { judge: BattleJudge } | undefined): boo
 
 /**
  * Roulette: what a spin picks. Both: a singer and a song. Singer: whose queued song plays next.
- * Song: a song for whoever is up next. Partner: someone to join the next song.
+ * Song: a song for whoever is up next. Partner: someone to join the next song. Twist: a twist
+ * (twists.ts) for the next song.
  */
-export const SPIN_WHAT = ['both', 'singer', 'song', 'partner'] as const;
+export const SPIN_WHAT = ['both', 'singer', 'song', 'partner', 'twist'] as const;
 export type SpinWhat = (typeof SPIN_WHAT)[number];
 
 /** Roulette: who can come up. Everyone here, people who tapped "I'm in", or those who waited longest. */
@@ -59,6 +60,17 @@ export type TeamScore = (typeof TEAM_SCORES)[number];
 /** What a team song is worth: its score, the crowd's votes, or cheers. */
 export const TEAM_POINTS = ['score', 'votes', 'cheers'] as const;
 export type TeamPoints = (typeof TEAM_POINTS)[number];
+
+/**
+ * Twists: dares drawn before a song, made only from switches Songbird already has (party modes
+ * design): key up 2, a bit faster, lyrics vanish for one chorus, no guide vocals, notes lane only,
+ * slow ballad.
+ */
+export const TWISTS = ['keyUp', 'faster', 'vanish', 'noGuide', 'notesOnly', 'ballad'] as const;
+export type TwistKind = (typeof TWISTS)[number];
+/** How often a twist comes up: sometimes (1 song in 3), every song, or when the singer asks for one. */
+export const TWIST_OFTEN = ['sometimes', 'every', 'choice'] as const;
+export type TwistOften = (typeof TWIST_OFTEN)[number];
 
 /** Best of 1 or best of 3 rounds. */
 export const BATTLE_ROUNDS = [1, 3] as const;
@@ -128,6 +140,11 @@ export interface PartySettings {
 	teamScore: TeamScore;
 	teamRelay: boolean;
 	teamPoints: TeamPoints;
+	/** Twists (an extra): which can come up, how often, and a bonus on the song-fair score. */
+	twists: boolean;
+	twistKinds: TwistKind[];
+	twistOften: TwistOften;
+	twistBonus: boolean;
 }
 
 export const DEFAULT_PARTY: PartySettings = {
@@ -162,10 +179,14 @@ export const DEFAULT_PARTY: PartySettings = {
 	teamJoin: 'pick',
 	teamScore: 'average',
 	teamRelay: false,
-	teamPoints: 'score'
+	teamPoints: 'score',
+	twists: false,
+	twistKinds: [...TWISTS],
+	twistOften: 'sometimes',
+	twistBonus: false
 };
 
-const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery', 'teamRelay'] as const;
+const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery', 'teamRelay', 'twists', 'twistBonus'] as const;
 const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	game: PARTY_GAMES,
 	rankBy: RANK_BY,
@@ -183,8 +204,11 @@ const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	teamCount: TEAM_COUNTS,
 	teamJoin: TEAM_JOINS,
 	teamScore: TEAM_SCORES,
-	teamPoints: TEAM_POINTS
+	teamPoints: TEAM_POINTS,
+	twistOften: TWIST_OFTEN
 };
+/** Settings that are a list of picks, each from its allowed values, without repeats. */
+const LISTS: { [K in keyof PartySettings]?: readonly unknown[] } = { twistKinds: TWISTS };
 
 /** Checks a change from the host screen; anything unknown or out of range drops the whole message. */
 export function parsePartySettings(value: unknown): Partial<PartySettings> | null {
@@ -194,6 +218,9 @@ export function parsePartySettings(value: unknown): Partial<PartySettings> | nul
 	for (const [key, given] of Object.entries(input)) {
 		if ((SWITCHES as readonly string[]).includes(key)) {
 			if (typeof given !== 'boolean') return null;
+		} else if (LISTS[key as keyof PartySettings]) {
+			const allowed = LISTS[key as keyof PartySettings]!;
+			if (!Array.isArray(given) || given.length > allowed.length || !given.every((v) => allowed.includes(v)) || new Set(given).size !== given.length) return null;
 		} else {
 			const allowed = PICKS[key as keyof PartySettings];
 			if (!allowed || !allowed.includes(given)) return null;
@@ -237,13 +264,19 @@ export function teamsOn(party: PartySettings): boolean {
 	return party.on && party.game === 'teams';
 }
 
+/** Whether the host has picked King of the stage as tonight's game. */
+export function kingOn(party: PartySettings): boolean {
+	return party.on && party.game === 'king';
+}
+
 /** Seconds the stage shows the leaderboard between songs (party modes mockup). */
 export const STANDINGS_SECONDS = 6;
 
 /**
- * Whether the stage shows the leaderboard (or, playing Teams, the team scoreboard) between songs,
+ * Whether the stage shows the leaderboard (or, playing Teams, the team scoreboard) between songs
+ * (always for Teams and King of the stage, whose crown shows there),
  * given how many songs the night's tally has.
  */
 export function standingsBetweenSongs(party: PartySettings, talliedSongs: number): boolean {
-	return party.on && (party.leaderboard || party.game === 'teams') && party.between && talliedSongs > 0;
+	return party.on && (party.leaderboard || party.game === 'teams' || party.game === 'king') && party.between && talliedSongs > 0;
 }

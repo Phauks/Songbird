@@ -8,8 +8,9 @@ This file describes what is built. Open questions in the design doc were not ans
 
 - **Leaderboard.** Standings for the night, on the stage between songs (6 s, `STANDINGS_SECONDS`) and on a Standings tab on phones. Ranked by best song, average of the top 3, total, cheers or crowd votes. The score can be song-fair, plain, or placings (3, 2, 1 points per rotation round). Ties go to more cheers, then whoever sang first. "Kind mode" hides the places below the top 3.
 - **Crowd vote.** For 15 s after a song (`VOTE_SECONDS`), phones can give 1 to 5 stars or a thumbs up. A singer can't vote on their own song, one vote per phone (kept by a hash of the device id, never the id itself), and the host can limit votes to phones on the home Wi-Fi. Phones that reach the room through the relay or a tunnel connect from this computer's loopback address, which is how Wi-Fi is told apart (`isLoopback` in `src/lib/core/room/hub.ts`).
-- **Awards.** Steadiest voice, On the beat, Best vibrato and Crowd favorite, from the scoring extras and the votes.
-- **Fairness while ranked.** With the leaderboard on (or Teams playing), "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds the vocals fader at 0 (`withMix` in `src/lib/core/room/room.ts`). Key changes stay allowed, since they help a voice without making the song easier to score.
+- **Awards.** Steadiest voice, On the beat, Best vibrato, Crowd favorite and Bravest (most songs sung with a twist; on a tie, whoever got there first), from the scoring extras, the votes and the twists.
+- **Twists.** See below.
+- **Fairness while ranked.** With the leaderboard on (or Teams or King of the stage playing), "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds the vocals fader at 0 (`withMix` in `src/lib/core/room/room.ts`). Key changes stay allowed, since they help a voice without making the song easier to score.
 
 ## Battle
 
@@ -27,7 +28,7 @@ Pick **Battle** as the game on the Party games card. Two to four singers sing th
 
 Pick **Roulette** as the game. A spin decides who sings, what, or both, and puts the result first in the queue, so the normal rotation carries on after it. Rules are in `src/lib/core/party/roulette.ts`, the song pool in `roulette-pool.ts`.
 
-- **What spins.** Both (a singer and a song, default), Singer (whose queued song plays next), Song (a song for whoever is up next), or Duet partner (someone joins the next song). Twists join this list with the Twists PR.
+- **What spins.** Both (a singer and a song, default), Singer (whose queued song plays next), Song (a song for whoever is up next), Duet partner (someone joins the next song), or Twist (a twist for the next song, from those that would work on it).
 - **Songs.** From favorites and songs sung on earlier nights (each on its own switch), and only ones ready on this computer unless the host allows others, since getting a new song ready takes minutes (docs/architecture.md, "Separation today"). Songs already queued tonight are avoided while others remain. A host list and "fits the singer's range" from the design are not built yet.
 - **Singers.** Everyone here (phones in the room plus everyone singing tonight), volunteers who switched on "I'm in" on their phone, or the three who waited longest.
 - **Passes.** 0 to 3 each (1 by default), for song spins: the singer swaps the spun song for another from their phone, up to when it starts. On stage the countdown starts again. UltraStar Deluxe's jokers and SingStar Party's Shuffle Token are the models (design doc).
@@ -46,6 +47,23 @@ Pick **Teams** as the game. Two to four teams, each with a color (blue, gold, pi
 - **Fairness.** Teams playing take the same tempo and guide vocal locks as ranked songs, even with the leaderboard off.
 - **Screens.** Stage: the team scoreboard between songs (even with the leaderboard off), which team is up, and the team's color on the Now singing label. Phones: Pick your team, the team you are on, and team scores on the Standings tab. Admin: the team settings sit in the Party games card rather than the mockup's separate sheet, like the other games' settings. End teams sets the game back to None.
 
+## Twists
+
+An extra, off by default: dares drawn before a song, made only from switches Songbird already has (design doc): Key up 2, A bit faster (1.15x), Lyrics vanish for one chorus, No guide vocals, Notes lane only, Slow ballad (0.85x). Rules are in `src/lib/core/party/twists.ts`, the mix changes in `twist-mix.ts`.
+
+- **Which and how often.** The host picks which twists can come up (all by default) and how often: sometimes (about one song in three, our own pick, default), every song, or the singer's choice, where the singer's phone gets a Draw a twist button for their next song. A twist is drawn as Next is pressed, for the song about to start.
+- **Only twists that change something.** A twist comes up only when it would do something: Key up stays within the host's key range, the speed twists within the tempo limits, Lyrics vanish needs a chorus sung twice in the song's lyrics (the first repeat, found as Shorter finds repeats), and No guide vocals needs the vocals fader above 0. While a contest holds the fairness locks (leaderboard, Teams or King of the stage), the speed twists and No guide vocals are left out, so nobody is ranked on a different speed or with a different mix. Battles get no twists. All of this is our own reading of the design.
+- **While the song plays.** Key up works through the song's own key change. The speed twists set the tempo and No guide vocals the vocals fader, and both go back once the next song starts (the fader to where it was). Lyrics vanish hides the words for the second chorus; Notes lane only hides them for the whole song and shows the notes lane even if the host has it off.
+- **Passes.** The singer can drop a twist with a pass from their phone until the song starts, using the same passes as Roulette (0 to 3 each, `passes.ts`).
+- **Bonus.** Off by default. When on, a twisted song adds 5 points (our own pick) to its song-fair score; the plain score stays as sung, and a score can go past 100.
+- **Screens.** Stage: the twist card during the get ready countdown, with the allowed twists and this one lit, and the count-in. Phones: the twist with Use a pass, or Draw a twist. Admin: the queue shows each song's twist.
+
+## King of the stage
+
+Pick **King of the stage** as the game. The top scorer holds a crown until someone beats them on any song (design doc). It is worked out from the night's tally (`src/lib/core/party/king.ts`), so nothing extra is stored. The score is the leaderboard's: song-fair unless the host picked plain (placings count as song-fair, since a crown is won on one song), and only a higher score takes the crown, so a tie keeps it: our own rules. The game takes the fairness locks, and the stage shows the standings between songs even with the leaderboard off.
+
+The design drew no mockup for this game, so instead of a new screen it adds a crown card to the approved leaderboard between songs (who took it from whom, or kept it), a crown tag on the Now singing label while the holder sings, and a crown row at the top of the phones' Standings tab.
+
 ## Song-fair score
 
 Our own design, not taken from a source; the numbers are first guesses to tune after real nights (`src/lib/core/party/fair-score.ts`).
@@ -56,10 +74,10 @@ Our own design, not taken from a source; the numbers are first guesses to tune a
 
 ## Where it lives
 
-- Rules: `src/lib/core/party/` (`settings.ts`, `tally.ts`, `standings.ts`, `fair-score.ts`, `fair-input.ts`, `battle.ts`, `roulette.ts`, `roulette-pool.ts`, `teams.ts`), each with Vitest tests, plus `room-party.test.ts` for the room messages.
-- Room state: `RoomState.party` (settings), `RoomState.tally` (the night's scored songs, at most 100) and `RoomState.challenges` (open battle challenges) , `RoomState.roulette` (volunteers, passes used) and `RoomState.teams` (tonight's teams); a battle, spin or team relay rides on its queue entry (`QueueEntry.battle`, `QueueEntry.roulette`, `QueueEntry.team`). The hub records a song into the tally when it ends with party games on. Messages: `party`, `partyReset`, `battle`, `spin`, `teamName`, `teamMove`, `teamShuffle` and `teamRelay` (host), `vote`, `challenge`, `answerChallenge`, `pass`, `volunteer` and `joinTeam` (guests).
-- Screens: `PartyGamesPanel`, `RouletteOptions`, `TeamsOptions` and `BattleSheet` (admin), `StageStandings`, `StageTeams`, `StageBattle`, `StageBattleWin` and `StageWheel` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge`, `PhoneBattle`, `PhoneSpin` and `PhoneTeamPick` (phones).
+- Rules: `src/lib/core/party/` (`settings.ts`, `tally.ts`, `standings.ts`, `fair-score.ts`, `fair-input.ts`, `battle.ts`, `roulette.ts`, `roulette-pool.ts`, `teams.ts`, `twists.ts`, `twist-mix.ts`, `passes.ts`, `king.ts`), each with Vitest tests, plus `room-party.test.ts` for the room messages.
+- Room state: `RoomState.party` (settings), `RoomState.tally` (the night's scored songs, at most 100) and `RoomState.challenges` (open battle challenges) , `RoomState.roulette` (volunteers, passes used) and `RoomState.teams` (tonight's teams); a battle, spin, team relay or twist rides on its queue entry (`QueueEntry.battle`, `QueueEntry.roulette`, `QueueEntry.team`, `QueueEntry.twist`). The hub records a song into the tally when it ends with party games on. Messages: `party`, `partyReset`, `battle`, `spin`, `teamName`, `teamMove`, `teamShuffle` and `teamRelay` (host), `vote`, `challenge`, `answerChallenge`, `pass`, `volunteer`, `joinTeam`, `askTwist` and `dropTwist` (guests).
+- Screens: `PartyGamesPanel`, `RouletteOptions`, `TeamsOptions` and `BattleSheet` (admin), `StageStandings`, `StageTeams`, `StageTwist`, `StageBattle`, `StageBattleWin` and `StageWheel` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge`, `PhoneBattle`, `PhoneSpin`, `PhoneTeamPick` and `PhoneTwist` (phones).
 
 ## Still to build
 
-Twists and King of the stage.
+The approved design is built. Ideas the design listed but did not draw (Finish the line, Lightning round, Karaoke bingo, Room against room) and a party summary in the night's recap are not.

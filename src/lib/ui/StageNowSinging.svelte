@@ -6,6 +6,7 @@
 	import { keyTempoChips } from '#lib/core/playback/key-tempo.ts';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import Gauge from '@lucide/svelte/icons/gauge';
+	import Crown from '@lucide/svelte/icons/crown';
 	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,7 +20,8 @@
 		singers,
 		scores,
 		mix,
-		team = null
+		team = null,
+		crowned = false
 	}: {
 		entry: QueueEntry;
 		/** Smaller while the notes lane is showing. */
@@ -32,6 +34,8 @@
 		mix?: { key: number; tempo: number };
 		/** Playing Teams: the team singing, shown in its color by the label. */
 		team?: { id: string; name: string } | null;
+		/** King of the stage: the singer holds the crown. */
+		crowned?: boolean;
 	} = $props();
 
 	const chips = $derived(mix ? keyTempoChips(mix) : { key: null, tempo: null });
@@ -43,7 +47,7 @@
 		<span class="label"
 			>{held ? m.stage_getting_ready() : paused ? m.stage_paused() : m.stage_now_singing()}{#if team}<span class="team" style:--team="var(--{team.id})" dir="auto"
 					>{team.name}</span
-				>{/if}</span
+				>{/if}{#if crowned}<span class="team crown"><Crown size={18} aria-hidden="true" />{m.king_title()}</span>{/if}</span
 		>
 		<h1 dir="auto">{entry.song.title}</h1>
 		{#if !compact}<span class="artist" dir="auto">{entry.song.artist}</span>{/if}
@@ -73,6 +77,12 @@
 		border-radius: 999px;
 		border: 2px solid var(--team);
 		color: var(--team);
+	}
+	.crown {
+		--team: var(--gold);
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 	}
 	.now {
 		display: flex;

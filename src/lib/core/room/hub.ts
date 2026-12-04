@@ -6,6 +6,7 @@ import { recordSong } from '../party/tally.ts';
 import { followUp } from '../party/battle.ts';
 import { autoSpin, type SpinInput } from '../party/roulette.ts';
 import { entryTeam } from '../party/teams.ts';
+import { drawTwist } from '../party/twists.ts';
 import { teamsOn } from '../party/settings.ts';
 import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
@@ -83,7 +84,12 @@ export function handleSocketText(
 		}
 	}
 	// Roulette set to spin by itself puts its spin first before the next song starts.
-	if (message.type === 'next' && context.roulette && !state.queue[0]?.battle) state = autoSpin(state, context.roulette(), context);
+	if (message.type === 'next' && context.roulette && !state.queue[0]?.battle) state = autoSpin(state, { ...context.roulette(), map: context.songMap }, context);
+	// Twists set to come up by themselves may put one on the song about to start.
+	if (message.type === 'next' && state.queue[0]) {
+		const map = context.songMap?.(state.queue[0].song.id) ?? null;
+		state = drawTwist(state, map, context.random ?? Math.random, context.now);
+	}
 	const outcome = applyMessage(state, message, peer.role, {
 		now: context.now,
 		newId: context.newId,

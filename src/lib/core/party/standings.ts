@@ -99,7 +99,7 @@ function songValue(
 	return party.score === 'fair' ? (singer.fair ?? singer.score) : singer.score;
 }
 
-export const AWARDS = ['steadiest', 'on-beat', 'vibrato', 'crowd'] as const;
+export const AWARDS = ['steadiest', 'on-beat', 'vibrato', 'crowd', 'bravest'] as const;
 export type AwardKind = (typeof AWARDS)[number];
 
 export interface Award {
@@ -113,7 +113,8 @@ const VIBRATO_MIN = 1;
 
 /**
  * Titles so more people win something: the steadiest singer, the one most on the beat, the most
- * vibrato, and the crowd's favorite (best stars with at least two votes, else most cheers).
+ * vibrato, the crowd's favorite (best stars with at least two votes, else most cheers), and the
+ * bravest: whoever sang the most songs with a twist (twists.ts).
  */
 export function awards(tally: readonly SongTally[]): Award[] {
 	const out: Award[] = [];
@@ -143,5 +144,17 @@ export function awards(tally: readonly SongTally[]): Award[] {
 	}
 	if (crowd)
 		for (const name of crowd.names) out.push({ kind: 'crowd', name, song: { title: crowd.song.title, artist: crowd.song.artist } });
+	// Bravest: most twisted songs; on a tie, whoever got there first. Tally is newest first.
+	const brave = new Map<string, { name: string; count: number; reached: number; song: SongTally }>();
+	for (const [index, song] of [...tally].reverse().entries())
+		if (song.twist)
+			for (const singer of song.singers) {
+				const key = keyOf(singer.name);
+				const had = brave.get(key);
+				brave.set(key, { name: singer.name, count: (had?.count ?? 0) + 1, reached: index, song });
+			}
+	let bravest: { name: string; count: number; reached: number; song: SongTally } | null = null;
+	for (const one of brave.values()) if (!bravest || one.count > bravest.count || (one.count === bravest.count && one.reached < bravest.reached)) bravest = one;
+	if (bravest) out.push({ kind: 'bravest', name: bravest.name, song: { title: bravest.song.title, artist: bravest.song.artist } });
 	return out;
 }

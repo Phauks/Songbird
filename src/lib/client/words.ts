@@ -174,6 +174,8 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'no-such-team': m.roomerr_no_such_team,
 	'host-picks-teams': m.roomerr_host_picks_teams,
 	'no-team': m.roomerr_no_team,
+	'twists-off': m.roomerr_twists_off,
+	'no-twists': m.roomerr_no_twists,
 	'no-songs': m.roomerr_no_songs,
 	'no-singers': m.roomerr_no_singers,
 	'nothing-queued': m.roomerr_nothing_queued,

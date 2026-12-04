@@ -8,6 +8,7 @@ import { DEFAULT_PARTY, STANDINGS_SECONDS, standingsBetweenSongs, upgradeParty, 
 import type { Battle, Challenge } from '../party/battle.ts';
 import type { RouletteState, Spun } from '../party/roulette.ts';
 import type { Team, TeamColor } from '../party/teams.ts';
+import { twistMix, type Twist } from '../party/twist-mix.ts';
 import type { SongTally } from '../party/tally.ts';
 import type { Song } from '../songs/songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from '../sound/sound.ts';
@@ -51,6 +52,8 @@ export interface QueueEntry {
 	roulette?: Spun;
 	/** A team relay song (party/teams.ts): the team that sings it together. */
 	team?: TeamColor;
+	/** A twist drawn for this song (party/twists.ts). */
+	twist?: Twist;
 }
 
 export const MAX_PARTNERS = 3;
@@ -370,18 +373,21 @@ export function leadBeforeNext(state: RoomState): number {
  */
 export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const history = sungTonight(state).slice(0, MAX_HISTORY);
-	const [next, ...queue] = state.queue;
-	if (!next) return { ...state, nowPlaying: null, playback: null, history };
+	const [queued, ...queue] = state.queue;
+	if (!queued) return { ...state, nowPlaying: null, playback: null, history };
 	// A song added at a key sets the room's key; the song after it goes back to as written.
-	const key = next.key !== undefined ? allowedKey(state.keyTempo, next.key) : state.nowPlaying?.key !== undefined ? 0 : state.mix.key;
+	const key = queued.key !== undefined ? allowedKey(state.keyTempo, queued.key) : state.nowPlaying?.key !== undefined ? 0 : state.mix.key;
+	// A twist can change the tempo and the vocals fader for its song (party/twist-mix.ts).
+	const twisted = twistMix(key === state.mix.key ? state.mix : { ...state.mix, key }, queued, state.nowPlaying ?? state.history[0] ?? null);
+	const mix = twisted.mix;
 	return {
 		...state,
-		mix: key === state.mix.key ? state.mix : { ...state.mix, key },
-		nowPlaying: next,
-		playback: startPlayback(state, now + lead),
+		mix,
+		nowPlaying: twisted.next,
+		playback: startPlayback({ ...state, mix }, now + lead),
 		queue,
 		history,
-		mics: micsFor(state.mics, next)
+		mics: micsFor(state.mics, twisted.next)
 	};
 }
 

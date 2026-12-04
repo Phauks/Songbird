@@ -29,7 +29,8 @@ import {
 	type RoomState
 } from './queue.ts';
 import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/key-tempo.ts';
-import { battlesOn, ranked, teamsOn } from '../party/settings.ts';
+import { battlesOn, kingOn, ranked, teamsOn } from '../party/settings.ts';
+import { askTwist, dropTwist } from '../party/twists.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
 import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
 import { passSpin, spin, volunteer, type SpinInput } from '../party/roulette.ts';
@@ -313,7 +314,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return challengeRule(state, message, context);
 		case 'spin': {
 			if (!context.roulette) return { kind: 'error', reason: 'no-songs' };
-			const spun = spin(state, context.roulette(), context);
+			const spun = spin(state, { ...context.roulette(), map: context.songMap }, context);
 			return typeof spun === 'string' ? { kind: 'error', reason: spun } : { kind: 'state', state: spun };
 		}
 		case 'pass': {
@@ -327,6 +328,18 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			const me = normalizeName(context.sender ?? '');
 			if (!me) return { kind: 'error', reason: 'name-first' };
 			return { kind: 'state', state: volunteer(state, me, message.on) };
+		}
+		case 'askTwist':
+		case 'dropTwist': {
+			const me = normalizeName(context.sender ?? '');
+			if (!me) return { kind: 'error', reason: 'name-first' };
+			if (message.type === 'askTwist' && state.party.twistOften !== 'choice') return { kind: 'error', reason: 'not-allowed' };
+			const map = (entry: QueueEntry | undefined) => (entry ? (context.songMap?.(entry.song.id) ?? null) : null);
+			const out =
+				message.type === 'askTwist'
+					? askTwist(state, me, map(state.queue.find((e) => sameSinger(e.singer, me) && !e.battle)), context.random ?? Math.random, context.now)
+					: dropTwist(state, me, context.now);
+			return typeof out === 'string' ? { kind: 'error', reason: out } : { kind: 'state', state: out };
 		}
 		case 'teamName':
 		case 'teamMove':
@@ -511,11 +524,11 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 }
 
 /**
- * Whether the song now is a contest, so the fairness locks apply: songs are ranked, teams are
- * playing, or a battle is on stage.
+ * Whether the song now is a contest, so the fairness locks apply: songs are ranked, teams or
+ * King of the stage are playing, or a battle is on stage.
  */
 function contest(state: RoomState): boolean {
-	return ranked(state.party) || teamsOn(state.party) || (state.party.on && !!state.nowPlaying?.battle);
+	return ranked(state.party) || teamsOn(state.party) || kingOn(state.party) || (state.party.on && !!state.nowPlaying?.battle);
 }
 
 /**

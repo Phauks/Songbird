@@ -92,7 +92,11 @@ export type ClientMessage =
 	/** The host makes a queued song a team relay, or back to a normal song. */
 	| { type: 'teamRelay'; entryId: string; on: boolean }
 	/** A phone joins a team; with no team named, the one with the fewest people. */
-	| { type: 'joinTeam'; team?: TeamColor };
+	| { type: 'joinTeam'; team?: TeamColor }
+	/** Twists set to the singer's choice: a phone asks for a twist on its next queued song (party/twists.ts). */
+	| { type: 'askTwist' }
+	/** A phone uses a pass to drop the twist on its song. */
+	| { type: 'dropTwist' };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -160,7 +164,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'teamRelay'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam', 'askTwist', 'dropTwist']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -453,6 +457,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 				: null;
 		case 'teamShuffle':
 			return { type: 'teamShuffle' };
+		case 'askTwist':
+			return { type: 'askTwist' };
+		case 'dropTwist':
+			return { type: 'dropTwist' };
 		case 'teamRelay':
 			return isText(message.entryId, 64) && typeof message.on === 'boolean' ? { type: 'teamRelay', entryId: message.entryId as string, on: message.on } : null;
 		case 'joinTeam':

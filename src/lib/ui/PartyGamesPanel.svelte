@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Admin's Party games card (approved party modes mockup, board "Host · Party games card",
-	// 2026-12-04): the master switch, the game (None, Battle, Roulette or Teams) with its settings, the extras
-	// (Leaderboard, Crowd vote, Awards) with their settings, and the fairness locks. Off by
+	// 2026-12-04): the master switch, the game (None, Battle, Roulette, Teams or King of the stage) with its settings, the extras
+	// (Leaderboard, Crowd vote, Twists, Awards) with their settings, and the fairness locks. Off by
 	// default; with it off nothing on any screen changes.
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
@@ -22,9 +22,15 @@
 		type ScoreKind,
 		type ShowCount,
 		type Voters,
-		type VoteStyle
+		type VoteStyle,
+		TWISTS,
+		type TwistKind,
+		type TwistOften
 	} from '#lib/core/party/settings.ts';
-	import { FORMAT_WORDS, JUDGE_WORDS } from '#lib/client/party-words.ts';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import { TWIST_BONUS } from '#lib/core/party/twist-mix.ts';
+	import { FORMAT_WORDS, JUDGE_WORDS, TWIST_WORDS } from '#lib/client/party-words.ts';
 	import RouletteOptions from '#lib/ui/RouletteOptions.svelte';
 	import TeamsOptions from '#lib/ui/TeamsOptions.svelte';
 	import { VOTE_SECONDS } from '#lib/core/party/tally.ts';
@@ -73,8 +79,19 @@
 		['none', m.party_game_none, m.party_game_none_note],
 		['battle', m.party_game_battle, m.party_game_battle_note],
 		['roulette', m.party_game_roulette, m.party_game_roulette_note],
-		['teams', m.party_game_teams, m.party_game_teams_note]
+		['teams', m.party_game_teams, m.party_game_teams_note],
+		['king', m.party_game_king, m.party_game_king_note]
 	];
+	const OFTEN: [TwistOften, () => string][] = [
+		['sometimes', m.twists_often_sometimes],
+		['every', m.twists_often_every],
+		['choice', m.twists_often_choice]
+	];
+	/** Turns one twist on or off in the list that can come up, keeping the list's order. */
+	function toggleTwist(kind: TwistKind, on: boolean) {
+		const kinds = TWISTS.filter((k) => (k === kind ? on : party.twistKinds.includes(k)));
+		set({ twistKinds: kinds });
+	}
 	const judges = $derived(BATTLE_JUDGES.filter((judge) => judge !== 'cheers' || party.battleFormat === 'turns'));
 	const battleNeedsScore = $derived(party.battleJudge === 'score' || party.battleJudge === 'half');
 
@@ -184,11 +201,30 @@
 		{/if}
 
 		<div class="extra divided">
+			<Sparkles size={20} aria-hidden="true" />
+			<SwitchRow title={m.party_twists()} note={m.party_twists_note()} checked={party.twists} onclick={() => set({ twists: !party.twists })} />
+		</div>
+		{#if party.twists}
+			<div class="options">
+				<span class="label">{m.twists_which()}</span>
+				<div class="kinds">
+					{#each TWISTS as kind (kind)}
+						<Checkbox checked={party.twistKinds.includes(kind)} onchange={(on) => toggleTwist(kind, on)}>{TWIST_WORDS[kind].name()}</Checkbox>
+					{/each}
+				</div>
+				<Choices look="chips" title={m.twists_often()} value={party.twistOften} items={OFTEN.map(([value, label]) => ({ value, label: label() }))} onpick={(twistOften) => set({ twistOften })} />
+				<p class="small">{m.twists_often_note()}</p>
+				<SwitchRow divided title={m.twists_bonus()} note={m.twists_bonus_note({ points: TWIST_BONUS })} checked={party.twistBonus} onclick={() => set({ twistBonus: !party.twistBonus })} />
+				<p class="small">{m.twists_limits_note()}</p>
+			</div>
+		{/if}
+
+		<div class="extra divided">
 			<Award size={20} aria-hidden="true" />
 			<SwitchRow title={m.party_awards()} note={m.party_awards_note()} checked={party.awards} onclick={() => set({ awards: !party.awards })} />
 		</div>
 
-		{#if party.leaderboard || party.game === 'teams'}
+		{#if party.leaderboard || party.game === 'teams' || party.game === 'king'}
 			<span class="label divided">{m.party_fairness()}</span>
 			<SwitchRow title={m.party_same_speed()} note={m.party_same_speed_note()} checked={party.sameSpeed} onclick={() => set({ sameSpeed: !party.sameSpeed })} />
 			<SwitchRow divided title={m.party_no_guide()} note={m.party_no_guide_note()} checked={party.noGuide} onclick={() => set({ noGuide: !party.noGuide })} />
@@ -252,6 +288,11 @@
 		flex-direction: column;
 		gap: 0.75rem;
 		padding-inline-start: 2rem;
+	}
+	.kinds {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+		gap: 0.25rem 0.75rem;
 	}
 	.pair {
 		display: flex;

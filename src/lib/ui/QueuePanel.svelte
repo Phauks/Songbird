@@ -15,7 +15,7 @@
 	import BattleSheet from '#lib/ui/BattleSheet.svelte';
 	import Swords from '@lucide/svelte/icons/swords';
 	import { battlesOn, teamsOn } from '#lib/core/party/settings.ts';
-	import { battleNames, battleStep, FORMAT_WORDS, teamName } from '#lib/client/party-words.ts';
+	import { battleNames, battleStep, FORMAT_WORDS, teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
 	import { entryTeam } from '#lib/core/party/teams.ts';
 	import Users from '@lucide/svelte/icons/users';
 	import { m } from '#lib/paraglide/messages.js';
@@ -61,6 +61,7 @@
 			return step ? `${line} · ${step}` : line;
 		}
 		if (entry.roulette) return `${m.roulette_eyebrow()} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
+		if (entry.twist) return `${m.twist_queue_line({ twist: TWIST_WORDS[entry.twist.kind].name() })} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
 		const team = teamFor(entry);
 		if (team) {
 			const label = entry.team ? m.teams_relay_line({ team: teamName(team) }) : teamName(team);

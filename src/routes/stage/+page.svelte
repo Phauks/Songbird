@@ -19,15 +19,18 @@
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
 	import StageStandings from '#lib/ui/StageStandings.svelte';
 	import StageTeams from '#lib/ui/StageTeams.svelte';
+	import StageTwist from '#lib/ui/StageTwist.svelte';
+	import { lyricsHidden, vanishSpan } from '#lib/core/party/twists.ts';
 	import StageBattle from '#lib/ui/StageBattle.svelte';
 	import StageBattleWin from '#lib/ui/StageBattleWin.svelte';
 	import StageWheel from '#lib/ui/StageWheel.svelte';
 	import { hiddenTitle, passesLeft } from '#lib/core/party/roulette.ts';
 	import { battleOutcome } from '#lib/core/party/battle.ts';
-	import { STANDINGS_SECONDS, standingsBetweenSongs, teamsOn } from '#lib/core/party/settings.ts';
+	import { kingOn, STANDINGS_SECONDS, standingsBetweenSongs, teamsOn } from '#lib/core/party/settings.ts';
+	import { crownOf } from '#lib/core/party/king.ts';
 	import { entryTeam } from '#lib/core/party/teams.ts';
 	import { votingOpen } from '#lib/core/party/tally.ts';
-	import { crowdWords, teamName } from '#lib/client/party-words.ts';
+	import { crowdWords, teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import StageFactCards from '#lib/ui/StageFactCards.svelte';
@@ -167,6 +170,12 @@
 	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
 	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
 	const lastTally = $derived(live?.tally[0] ?? null);
+	/** King of the stage: whether someone singing now holds the crown. */
+	const crowned = $derived.by(() => {
+		if (!live || !entry || !kingOn(live.party)) return false;
+		const crown = crownOf(live.tally, live.party);
+		return !!crown && singersOf(entry).some((name) => sameSinger(name, crown.name));
+	});
 	/** Playing Teams: the team singing now, for its color on the Now singing label. */
 	const singingTeam = $derived.by(() => {
 		if (!live || !entry || !teamsOn(live.party)) return null;
@@ -218,7 +227,8 @@
 				})
 			: []
 	);
-	const laneOn = $derived(!!live?.display.notesLane && !!melody && melodyFor === entry?.song.id);
+	// The Notes lane only twist shows the lane even when the host has it off.
+	const laneOn = $derived((!!live?.display.notesLane || (!!live?.party.on && entry?.twist?.kind === 'notesOnly')) && !!melody && melodyFor === entry?.song.id);
 
 	// Each song's melody, from the room server once the song is prepared.
 	$effect(() => {
@@ -380,6 +390,10 @@
 	const mapNow = $derived(
 		songMap.map ?? (entry && lyrics?.lines.length ? plainMap(entry.song.duration, linesFromLyrics(lyrics.lines)) : null)
 	);
+	/** A twist (Party games) hides the lyrics: one chorus for Lyrics vanish, the whole song for Notes lane only. */
+	const twistHidesLyrics = $derived(
+		!!live?.party.on && !!entry?.twist && lyricsHidden(entry, songTime, entry.twist.kind === 'vanish' && mapNow ? vanishSpan(mapNow.lines) : null)
+	);
 	const singing = $derived(!!entry && songTime >= 0 && live?.playback?.pausedAt == null);
 	const countStyle = $derived(live?.trim.countIn ?? 'off');
 	const countNow = $derived(
@@ -486,6 +500,8 @@
 							{#key `${entry.id}:${entry.roulette.at}`}
 								<StageWheel {entry} seconds={countdown} passes={passesLeft(live, entry.singer)} {reduced} />
 							{/key}
+						{:else if entry.twist && live.party.on}
+							<StageTwist {entry} kinds={live.party.twistKinds} seconds={countdown} passes={passesLeft(live, entry.singer)} />
 						{:else}
 							<GetReady {entry} mics={live.mics} seconds={countdown} />
 						{/if}
@@ -506,6 +522,7 @@
 								scores={!!live && scoringOn(live.scoring)}
 								mix={live?.mix}
 								team={singingTeam}
+								crowned={crowned}
 							/>
 						{/if}
 
@@ -552,7 +569,9 @@
 								</div>
 							{/if}
 							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()}>
-								{#if shownLines.length && display && colorsNow}
+								{#if twistHidesLyrics && entry?.twist}
+									<p class="waiting">{TWIST_WORDS[entry.twist.kind].head()}</p>
+								{:else if shownLines.length && display && colorsNow}
 									<LyricsView
 										lines={shownLines}
 										size={display.size}

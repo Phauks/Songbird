@@ -26,6 +26,16 @@ All three need no key. They run in this order, each passing on the ids it found 
 
 A Wikipedia article is used only when its summary names the artist, so a song that shares a title with something else is skipped (our own rule, in `summaryIsAbout`). Facts are trimmed to 160 characters at a sentence end, at most 12 per song, and the same release date, writers or producers line from two sources shows once.
 
+### Dull facts are left out
+
+Trevor, 2026-12-04: "some facts are lame, like who wrote a song for example, if it is just a list". So (our own rules, `interestingFact` and `dullSentence` in `src/lib/core/songs/facts.ts`):
+
+- Producer lines are dropped.
+- A writer line shows only when it names one or two people and the singer is not one of them, for example "Written by Prince." on a Sinéad O'Connor song.
+- Wikipedia sentences that only list writers or producers, or only say what the song is ("X is a song by the band Y"), are dropped. A sentence with a number, a chart, an award, a cover or the original recording stays.
+
+The rules run when facts are collected and again when saved facts are read, so facts kept before them are cleaned too.
+
 Wikidata properties read: P577 release date, P86 composer, P676 lyricist, P162 producer, P166 award received, P1411 nominated for, P483 recorded at, P2291 charted in with P1352 ranking and P585 date. Songs are found by P4404 (MusicBrainz recording) or P1243 (ISRC), as well as the work's Wikidata link. Property meanings are from the Wikidata property pages (for example [P2291](https://www.wikidata.org/wiki/Property:P2291)).
 
 Genius (lyric notes), Last.fm and TheAudioDB are later phases and need keys.

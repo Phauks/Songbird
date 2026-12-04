@@ -34,7 +34,8 @@
  * (src/song-data.ts). The same files feed the room rules: the song map plans skips and trims,
  * the melody scores the singers live, and the host's saved parts say who is scored on which lines.
  *
- * Not here yet: the pictures look's files. Their requests get "not found" for now.
+ * The host's own pictures and loops for the Soundstage live in the host's object (src/pictures.ts);
+ * the room passes those requests on after checking the host key.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
@@ -64,14 +65,17 @@ import { problemsToRetry } from '../../src/lib/core/errors/alerts.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../../src/lib/core/prep/prep.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { withPlan } from '../../src/lib/core/room/room.ts';
+import { afterSong, songEndsAt } from '../../src/lib/core/room/song-end.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from '../../box/gpu-providers.ts';
 import { RoomFacts, type FactShelf } from './facts.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';
+import { isPicturesPath } from './pictures.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
+import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
@@ -209,6 +213,7 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
 		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash));
+		if (isPicturesPath(url.pathname)) return this.pictures(request, secretHash);
 		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
@@ -279,6 +284,17 @@ export class Room extends DurableObject<Env> {
 			return;
 		}
 
+		await this.roomMessage(message, peer, ws);
+	}
+
+	/**
+	 * One room message, from a screen's socket or (with no socket) from the room itself when a
+	 * song ends (endSongIfOver). Saves and sends what the rules return.
+	 */
+	private async roomMessage(message: string, peer: Peer, ws: WebSocket | null): Promise<void> {
+		const room = await this.load();
+		const library = await this.loadLibrary();
+		const now = Date.now();
 		const cheers = await this.loadCheers();
 		await this.prep();
 		await this.followSong(room);
@@ -316,14 +332,27 @@ export class Room extends DurableObject<Env> {
 		}
 		const playing = (result.state ?? room).nowPlaying;
 		if (playing && result.broadcast.some((out) => out.type === 'reaction')) await this.saveCheers({ ...cheers, [playing.id]: (cheers[playing.id] ?? 0) + 1 });
-		if (result.reply) ws.send(JSON.stringify(result.reply));
+		if (result.reply) ws?.send(JSON.stringify(result.reply));
 		if (result.state) await this.followSong(result.state);
 		this.sendScoresSoon();
 		if (removing?.type === 'removeGuest' && result.state) await this.removePhone(removing.deviceId, removing.block);
 		for (const out of result.broadcast) this.broadcast(out);
 		if (result.state) await this.followPrep();
-		if (peer.role !== 'guest' && result.state) await this.seen();
+		if (ws && peer.role !== 'guest' && result.state) await this.seen();
 		else if (result.state) await this.schedule();
+	}
+
+	/**
+	 * When the song on stage has ended, the room starts the next one or lets the song go
+	 * (src/lib/core/room/song-end.ts), so it moves on with no Soundstage open. It runs as the host
+	 * would, through the same rules, so the song is scored and kept in history as usual.
+	 */
+	private async endSongIfOver(): Promise<void> {
+		const room = await this.load();
+		const entry = room.nowPlaying;
+		if (!entry) return;
+		const what = afterSong(room, (await this.prep()).status(entry.song.id), Date.now());
+		if (what) await this.roomMessage(JSON.stringify({ type: what }), { role: 'admin' }, null);
 	}
 
 	async webSocketClose(ws: WebSocket): Promise<void> {
@@ -383,6 +412,12 @@ export class Room extends DurableObject<Env> {
 	private async isHost(request: Request, secretHash: string): Promise<boolean> {
 		const given = request.headers.get('x-songbird-key') ?? '';
 		return !!given && sameHash(await hashSecret(given), secretHash);
+	}
+
+	/** The host's own pictures and loops (src/pictures.ts). Host only: they are the host's files. */
+	private async pictures(request: Request, secretHash: string): Promise<Response> {
+		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+		return (await this.host()).fetch(request);
 	}
 
 	/**
@@ -507,10 +542,20 @@ export class Room extends DurableObject<Env> {
 	 * closed.
 	 */
 	private async machineSocket(request: Request): Promise<Response> {
-		if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+		const report = request.method === 'POST' && request.headers.get('upgrade') !== 'websocket';
+		if (!report && request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
 		const token = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(request.headers.get('authorization') ?? '')?.[1];
-		const machine = token ? await (await this.machines()).machineForToken(await hashSecret(token)) : null;
-		if (!machine) return new Response('Not one of tonight\'s machines', { status: 403 });
+		const hash = token ? await hashSecret(token) : null;
+		const machines = await this.machines();
+		const machine = hash ? await machines.machineForToken(hash) : null;
+		if (!machine || !hash) return new Response('Not one of tonight\'s machines', { status: 403 });
+		// The start script's hello and steps, before the worker connects (src/lib/core/prep/machine-report.ts).
+		if (report) {
+			const text = Number(request.headers.get('content-length') ?? 0) > MAX_REPORT_BYTES ? '' : await request.text();
+			const known = await machines.report(hash, text);
+			if (known) await this.schedule();
+			return new Response(known ? 'ok' : 'Not a report', { status: known ? 200 : 400 });
+		}
 		for (const old of this.ctx.getWebSockets(`m:${machine}`)) old.close(4000, 'replaced');
 		this.link(machine).closed('the machine connected again');
 		const pair = new WebSocketPair();
@@ -627,6 +672,8 @@ export class Room extends DurableObject<Env> {
 		if (next !== room) {
 			await this.save(next);
 			this.announce(next);
+			// A song let go once its files arrived has a new end time.
+			await this.schedule();
 		}
 		const now = next.nowPlaying;
 		const slow = now ? slowSongOnStage(next, prep.status(now.song.id), Date.now()) : null;
@@ -807,6 +854,7 @@ export class Room extends DurableObject<Env> {
 	async alarm(): Promise<void> {
 		if (!(await this.isOpen())) return;
 		const now = Date.now();
+		await this.endSongIfOver();
 		const room = await this.load();
 		// Tonight's machines: failsafes and machines still starting; and songs still to prepare.
 		const machines = await this.machines();
@@ -968,6 +1016,9 @@ export class Room extends DurableObject<Env> {
 		// Every 30 s while a machine is up or starting, or songs are still being prepared.
 		const working = (this.machinesNow && (await this.machinesNow.active())) || this.prepNow?.busy;
 		if (working) at = Math.min(at, Date.now() + MACHINE_TICK_MS);
+		// The end of the song on stage, so the next one starts by itself (endSongIfOver).
+		const songEnd = room?.nowPlaying ? songEndsAt(room, this.prepNow?.status(room.nowPlaying.song.id)) : null;
+		if (songEnd !== null) at = Math.min(at, Math.max(Date.now(), songEnd));
 		await this.ctx.storage.setAlarm(at);
 	}
 }

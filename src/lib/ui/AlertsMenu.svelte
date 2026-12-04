@@ -27,6 +27,11 @@
 	const alerts = $derived(alertsFrom(room?.problems ?? []));
 	const count = $derived(alertCount(alerts));
 
+	// The last alert went away: nothing left to show.
+	$effect(() => {
+		if (!alerts.length && alertsPanel.open) alertsPanel.close();
+	});
+
 	// Opened on one alert (a queue row's "Not ready"): bring it into view.
 	$effect(() => {
 		const focus = alertsPanel.open ? alertsPanel.focus : null;
@@ -65,63 +70,65 @@
 	}}
 />
 
-<div class="alertsmenu" bind:this={root}>
-	<button
-		class="bell"
-		class:on={count > 0}
-		aria-label={count ? `${m.alerts_title()}, ${m.alerts_button({ count })}` : m.alerts_title()}
-		aria-expanded={alertsPanel.open}
-		aria-controls={panelId}
-		onclick={() => alertsPanel.toggle()}
-	>
-		<Bell size={20} aria-hidden="true" />
-		{#if count}<span class="count" aria-hidden="true">{count}</span>{/if}
-	</button>
+<!-- Only while there is an alert (Trevor, 2026-12-04: "alert icon should only appear in the top if
+     there is an alert"). -->
+{#if alerts.length}
+	<div class="alertsmenu" bind:this={root}>
+		<button
+			class="bell"
+			class:on={count > 0}
+			aria-label={count ? `${m.alerts_title()}, ${m.alerts_button({ count })}` : m.alerts_title()}
+			aria-expanded={alertsPanel.open}
+			aria-controls={panelId}
+			onclick={() => alertsPanel.toggle()}
+		>
+			<Bell size={20} aria-hidden="true" />
+			{#if count}<span class="count" aria-hidden="true">{count}</span>{/if}
+		</button>
 
-	{#if alertsPanel.open}
-		<section class="panel" id={panelId} aria-label={m.alerts_title()} bind:this={list}>
-			<div class="head">
-				<h2>{m.alerts_title()}</h2>
-				<button class="btn ghost icon" aria-label={m.common_close()} onclick={() => alertsPanel.close()}><X size={18} aria-hidden="true" /></button>
-			</div>
-			{#each alerts as alert (alert.id)}
-				{@const words = alertWords(alert)}
-				{@const info = describe(alert.code)}
-				{@const songs = songsLine(alert)}
-				{#if words}
-					<article class="alert {alert.severity}" class:focus={alertsPanel.focus === alert.id} data-alert={alert.id}>
-						<div class="title">
-							{#if alert.severity === 'error'}<CircleAlert size={18} aria-hidden="true" />
-							{:else if alert.severity === 'warning'}<TriangleAlert size={18} aria-hidden="true" />
-							{:else}<Info size={18} aria-hidden="true" />{/if}
-							<strong dir="auto">{words.title}</strong>
-						</div>
-						<p>{words.fix}</p>
-						<p class="when">{songs ? `${songs} · ${timeOfDay(alert.at)}` : timeOfDay(alert.at)}</p>
-						<div class="buttons">
-							{#if opensRentedGpu(alert)}
-								<button class="btn primary" onclick={openRentedGpu}>{m.alerts_open_gpu()}</button>
-							{/if}
-							{#if info.retry === 'button'}
-								<button class="btn" disabled={busy === alert.id} onclick={() => act(alert, 'retry')}><RotateCw size={16} aria-hidden="true" />{m.common_try_again()}</button>
-							{/if}
-							{#if info.help}
-								{@const topic = info.help}
-								<button class="btn ghost" onclick={() => help(topic)}>{m.problems_what_can_i_do()}</button>
-							{/if}
-							{#if alert.severity !== 'error'}
-								<button class="btn ghost" disabled={busy === alert.id} onclick={() => act(alert, 'dismiss')}>{alert.severity === 'info' ? m.problems_ok() : m.problems_dismiss()}</button>
-							{/if}
-						</div>
-						{#if error?.id === alert.id}<p class="refused" role="alert">{error.text}</p>{/if}
-					</article>
-				{/if}
-			{:else}
-				<p class="none">{m.alerts_none()}</p>
-			{/each}
-		</section>
-	{/if}
-</div>
+		{#if alertsPanel.open}
+			<section class="panel" id={panelId} aria-label={m.alerts_title()} bind:this={list}>
+				<div class="head">
+					<h2>{m.alerts_title()}</h2>
+					<button class="btn ghost icon" aria-label={m.common_close()} onclick={() => alertsPanel.close()}><X size={18} aria-hidden="true" /></button>
+				</div>
+				{#each alerts as alert (alert.id)}
+					{@const words = alertWords(alert)}
+					{@const info = describe(alert.code)}
+					{@const songs = songsLine(alert)}
+					{#if words}
+						<article class="alert {alert.severity}" class:focus={alertsPanel.focus === alert.id} data-alert={alert.id}>
+							<div class="title">
+								{#if alert.severity === 'error'}<CircleAlert size={18} aria-hidden="true" />
+								{:else if alert.severity === 'warning'}<TriangleAlert size={18} aria-hidden="true" />
+								{:else}<Info size={18} aria-hidden="true" />{/if}
+								<strong dir="auto">{words.title}</strong>
+							</div>
+							<p>{words.fix}</p>
+							<p class="when">{songs ? `${songs} · ${timeOfDay(alert.at)}` : timeOfDay(alert.at)}</p>
+							<div class="buttons">
+								{#if opensRentedGpu(alert)}
+									<button class="btn primary" onclick={openRentedGpu}>{m.alerts_open_gpu()}</button>
+								{/if}
+								{#if info.retry === 'button'}
+									<button class="btn" disabled={busy === alert.id} onclick={() => act(alert, 'retry')}><RotateCw size={16} aria-hidden="true" />{m.common_try_again()}</button>
+								{/if}
+								{#if info.help}
+									{@const topic = info.help}
+									<button class="btn ghost" onclick={() => help(topic)}>{m.problems_what_can_i_do()}</button>
+								{/if}
+								{#if alert.severity !== 'error'}
+									<button class="btn ghost" disabled={busy === alert.id} onclick={() => act(alert, 'dismiss')}>{alert.severity === 'info' ? m.problems_ok() : m.problems_dismiss()}</button>
+								{/if}
+							</div>
+							{#if error?.id === alert.id}<p class="refused" role="alert">{error.text}</p>{/if}
+						</article>
+					{/if}
+				{/each}
+			</section>
+		{/if}
+	</div>
+{/if}
 
 <style>
 	.alertsmenu {
@@ -249,9 +256,6 @@
 	}
 	.refused {
 		color: var(--danger);
-	}
-	.none {
-		color: var(--muted);
 	}
 	@media (max-width: 640px) {
 		.panel {

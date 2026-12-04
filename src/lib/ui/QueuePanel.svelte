@@ -3,7 +3,7 @@
 	// row mockup, Trevor 2026-12-04, https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu): each
 	// song's full title, its prep with one Try again (the reason is an alert in the top bar), its
 	// singers, its length (trim.ts), how long until it starts, and a "..." menu (QueueMenu.svelte)
-	// to move, like or remove it.
+	// to move, like or remove it. The header has Shuffle and the queue's settings (QueueSettings.svelte).
 	import type { Problem } from '#lib/core/errors/problems.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/room/queue.ts';
@@ -12,6 +12,8 @@
 	import { LENGTHS, lengthFrom, lengthKey } from '#lib/ui/song-length.ts';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import QueueMenu from '#lib/ui/QueueMenu.svelte';
+	import QueueSettings from '#lib/ui/QueueSettings.svelte';
+	import { Shuffle } from '#lib/ui/icons.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import BattleSheet from '#lib/ui/BattleSheet.svelte';
@@ -77,7 +79,14 @@
 <section class="card queue" aria-labelledby="queue-title">
 	<div class="qhead">
 		<CardTitle id="queue-title">{m.admin_queue_title()}</CardTitle>
-		<span>{m.admin_queue_hint()}</span>
+		{#if live}
+			<div class="tools">
+				<button class="btn ghost icon" aria-label={m.queue_shuffle()} title={m.queue_shuffle()} disabled={live.queue.length < 2} onclick={() => room?.send({ type: 'shuffleQueue' })}
+					><Shuffle size={20} aria-hidden="true" /></button
+				>
+				<QueueSettings {room} {live} />
+			</div>
+		{/if}
 	</div>
 	{#if live}
 		<ol>
@@ -165,14 +174,16 @@
 	}
 	.qhead {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
-		flex-wrap: wrap;
 		gap: 0.5rem 1rem;
 	}
-	.qhead span {
-		color: var(--muted);
-		font-size: 0.9rem;
+	.tools {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.tools :global(svg) {
+		color: var(--pink);
 	}
 	/* Every row shares the list's columns (subgrid), so prep, singers and wait line up. */
 	ol {

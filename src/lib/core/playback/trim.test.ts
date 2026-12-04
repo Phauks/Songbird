@@ -15,6 +15,7 @@ import {
 	playedLength,
 	playedTimeAt,
 	rangesFor,
+	seekIn,
 	skip,
 	songTimeAt,
 	skipOffer,
@@ -359,5 +360,21 @@ describe('dropping repeated choruses in a Shorter song', () => {
 		expect(playedTimeAt(shorter, 53)).toBeNull();
 		expect(playedTimeAt(shorter, 22)).not.toBeNull();
 		expect(playedTimeAt(shorter, sung[20].from)).not.toBeNull();
+	});
+});
+
+describe('the host seek bar', () => {
+	const plan = { segments: [{ from: 20, to: 60 }, { from: 80, to: 150 }], fade: 0 };
+
+	it('keeps the plan for a point it plays', () => {
+		expect(seekIn(plan, 30, 200)).toEqual({ plan, played: 10 });
+		expect(seekIn(plan, 90, 200)).toEqual({ plan, played: 50 });
+	});
+
+	it('puts back a skipped intro, a skipped break or an early ending', () => {
+		expect(seekIn(plan, 5, 200)).toEqual({ plan: { segments: [{ from: 0, to: 60 }, { from: 80, to: 150 }], fade: 0 }, played: 5 });
+		expect(seekIn(plan, 70, 200)).toEqual({ plan: { segments: [{ from: 20, to: 150 }], fade: 0 }, played: 50 });
+		const ended = { ...plan, fadeOut: 2 };
+		expect(seekIn(ended, 170, 200)).toEqual({ plan: { segments: [{ from: 20, to: 60 }, { from: 80, to: 200 }], fade: 0 }, played: 130 });
 	});
 });

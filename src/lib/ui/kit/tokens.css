@@ -30,6 +30,10 @@
 	--gold: #ffd166;
 	--blue: #49b6ff;
 	--rose: #ff6fae;
+
+	/* The player's song timeline (SongTimeline.svelte): sung parts not played yet, gaps played. */
+	--timeline-sung: #6a4c99;
+	--timeline-gap-played: #b0477a;
 	--violet: #7c5cff;
 	/* The purple glow behind song art and hero cards. */
 	--hero: linear-gradient(135deg, #3a1a5c, #24143d);
@@ -68,6 +72,13 @@
 	--radius: 0.8rem;
 	--radius-card: 1.1rem;
 	--radius-pill: 999px;
+	/* The logo bar at the top of every screen (BrandBar.svelte): its height, the space before the
+	   logo, and the logo size. The host, Soundstage and guest screens all use these, so the logo sits
+	   in the same place at the same size on each (Trevor, 2026-12-04). Smaller on narrow screens,
+	   below. */
+	--bar-h: 84px;
+	--bar-pad: 24px;
+	--brand-size: 24px;
 	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
 	--help-width: 440px;
 
@@ -84,4 +95,13 @@
 	--scrollbar-size: 10px;
 
 	color-scheme: dark;
+}
+
+/* Narrow screens (the width where the host's side menu becomes a bottom bar): a shorter logo bar. */
+@media (max-width: 899px) {
+	:root {
+		--bar-h: 64px;
+		--bar-pad: 16px;
+		--brand-size: 22px;
+	}
 }

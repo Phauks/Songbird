@@ -7,7 +7,7 @@
 import type { Fact, FactsProvider, SongIds } from '../ports.ts';
 import type { RoomState } from '../room/queue.ts';
 import type { Song } from './songs.ts';
-import { FACT_SOURCES, mergeFacts, visibleFacts, type FactSource, type SongFacts } from './facts.ts';
+import { FACT_SOURCES, interestingFact, mergeFacts, visibleFacts, type FactSource, type SongFacts } from './facts.ts';
 
 /** How often a source that failed is asked again for the same song (our own choice). */
 export const FACTS_RETRY_MS = 10 * 60_000;
@@ -58,7 +58,7 @@ export async function collectFacts(song: Song, providers: readonly FactsProvider
 			const result = await provider.factsFor(song, ids);
 			// The first source to find an id keeps it, and passes it to the next.
 			ids = { ...result.ids, ...ids };
-			lists.push(result.facts);
+			lists.push(result.facts.filter((fact) => interestingFact(fact, song.artist)));
 			answered.push(provider.id);
 		} catch (error) {
 			failed.push({ source: provider.id, error: error instanceof Error ? error.message : String(error) });
@@ -78,9 +78,10 @@ export function factsToKeep(song: Song, collected: Collected, now: number): Song
 	return facts;
 }
 
-/** What a screen gets for one song. */
+/** What a screen gets for one song: facts saved before the dull-fact rules are cleaned here too. */
 export function factsAnswer(saved: SongFacts | null): { facts: Fact[]; fetchedAt: number | null; incomplete: string[] } {
-	return { facts: saved?.facts ?? [], fetchedAt: saved?.fetchedAt ?? null, incomplete: saved?.incomplete ?? [] };
+	const facts = saved ? saved.facts.filter((fact) => interestingFact(fact, saved.song.artist)) : [];
+	return { facts, fetchedAt: saved?.fetchedAt ?? null, incomplete: saved?.incomplete ?? [] };
 }
 
 /**
@@ -93,7 +94,11 @@ export function libraryFactItems(
 	count: number,
 	random: () => number
 ): { song: Song; fact: Fact }[] {
-	const items = saved.flatMap((one) => visibleFacts(one.facts, hidden).map((fact) => ({ song: one.song, fact })));
+	const items = saved.flatMap((one) =>
+		visibleFacts(one.facts, hidden)
+			.filter((fact) => interestingFact(fact, one.song.artist))
+			.map((fact) => ({ song: one.song, fact }))
+	);
 	for (let i = items.length - 1; i > 0; i--) {
 		const j = Math.floor(random() * (i + 1));
 		[items[i], items[j]] = [items[j], items[i]];

@@ -2,7 +2,7 @@
 	// A queued song's "..." menu (approved queue row mockup, Trevor 2026-12-04: "add ... menu to
 	// songs in queue to delete, move to top, move to bottom, favorite, etc",
 	// https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu). Below the button on wide screens, a
-	// panel at the bottom of the screen on narrow ones. Moves come from queue-moves.ts.
+	// panel at the bottom of the screen on narrow ones (kit/Menu.svelte). Moves come from queue-moves.ts.
 	import type { QueueEntry } from '#lib/core/room/queue.ts';
 	import { queueMoves, type QueueMove } from '#lib/core/room/queue-moves.ts';
 	import { prepBadge, type SongPrep } from '#lib/core/prep/prep.ts';

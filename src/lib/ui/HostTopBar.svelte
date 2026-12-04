@@ -2,9 +2,10 @@
 	// The host screen's top bar (approved top search mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-search): the song search on every place,
 	// the alerts and the room (Trevor: "room code may benefit from being in top, with new search"),
-	// one button with the code and the guests that opens the room menu (RoomMenu.svelte). On narrow
-	// screens the logo, alerts and room share a row above the search.
-	import Logo from '#lib/brand/Logo.svelte';
+	// one button with the code and the guests that opens the room menu (RoomMenu.svelte). Below
+	// 900px wide the logo, alerts and room share the logo bar's first row (BrandBar) and the search
+	// has a row of its own.
+	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import RoomMenu from '#lib/ui/RoomMenu.svelte';
@@ -25,27 +26,23 @@
 </script>
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
-	<span class="brand"><span class="full"><Logo size={22} /></span><span class="mark"><Logo size={22} name={false} /></span></span>
-	<div class="search"><HostSearch {room} /></div>
-	<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
-	<div class="room"><RoomMenu {room} /></div>
+	<BrandBar tag="div" logo="narrow" compact>
+		<div class="search"><HostSearch {room} /></div>
+		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
+		<div class="room"><RoomMenu {room} /></div>
+	</BrandBar>
 </div>
 
 <style>
+	/* The logo bar (BrandBar) holds everything; this keeps it on top while the page scrolls and
+	   reaches the page's edges. */
 	.topbar {
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
 		margin: -1.5rem -2rem 0;
-		padding: 1rem 2rem;
 		background: var(--bg);
 		border-bottom: 1px solid var(--border);
-	}
-	.brand {
-		display: none;
 	}
 	.search {
 		flex: 1;
@@ -56,43 +53,19 @@
 	.alerts {
 		flex: none;
 	}
-	@media (max-width: 899px) {
-		.topbar {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto auto;
-			grid-template-areas:
-				'brand alerts room'
-				'search search search';
-			gap: 0.6rem;
-			margin: -1rem -1rem 0;
-			padding: 0.75rem 1rem;
-		}
-		.brand {
-			display: flex;
-			grid-area: brand;
-			min-width: 0;
-			overflow: hidden;
-		}
-		.search {
-			grid-area: search;
-		}
-		.alerts {
-			grid-area: alerts;
-		}
-		.room {
-			grid-area: room;
-		}
-	}
-	/* Room for the alerts button on the narrowest screens: the bird without its name. */
-	.mark {
+	/* AlertsMenu draws nothing while there is no alert; then its spot takes no room. */
+	.alerts:empty {
 		display: none;
 	}
-	@media (max-width: 420px) {
-		.full {
-			display: none;
+	/* Narrow screens: logo, alerts and room in the bar's first row, the search under them. */
+	@media (max-width: 899px) {
+		.topbar {
+			margin: -1rem -1rem 0;
+			padding-bottom: 0.75rem;
 		}
-		.mark {
-			display: flex;
+		.search {
+			order: 1;
+			flex-basis: 100%;
 		}
 	}
 </style>

@@ -1,13 +1,13 @@
 <script lang="ts">
 	// Admin's "Stage look" card, from the approved mockup (2026-12-03): what the music video does,
-	// the background look, the visualizer and its stems, dimming and quality, and the folder for
-	// the pictures look.
+	// the background look, the visualizer and its stems, dimming and quality, and the host's own
+	// pictures and loops for the pictures look (PicturesUploader).
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
-	import FolderOpen from '@lucide/svelte/icons/folder-open';
+	import PicturesUploader from '#lib/ui/PicturesUploader.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/stage/look.ts';
 	import type { DisplaySettings, RoomState } from '#lib/core/room/queue.ts';
@@ -16,43 +16,6 @@
 
 	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState; hostKey: string } = $props();
 	const d = $derived(live.display);
-
-	// The pictures folder lives on the room server, not in the room state phones see.
-	let folder = $state('');
-	let found = $state<number | null>(null);
-	let folderProblem = $state<'' | 'missing' | 'not-absolute' | 'failed'>('');
-	let saving = $state(false);
-	async function pictures(change?: string) {
-		if (!hostKey) return;
-		saving = change !== undefined;
-		try {
-			const response = await fetch('/api/pictures', {
-				method: change === undefined ? 'GET' : 'POST',
-				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
-				body: change === undefined ? undefined : JSON.stringify({ folder: change })
-			});
-			const answer = (await response.json()) as { folder?: string; files?: unknown[]; problem?: typeof folderProblem };
-			if (!response.ok) {
-				folderProblem = answer.problem ?? 'failed';
-				return;
-			}
-			folder = answer.folder ?? '';
-			found = answer.folder ? (answer.files?.length ?? 0) : null;
-			folderProblem = answer.problem ?? '';
-		} catch {
-			folderProblem = 'failed';
-		} finally {
-			saving = false;
-		}
-	}
-	$effect(() => {
-		if (d.look === 'pictures') void pictures();
-	});
-	const FOLDER_PROBLEMS = {
-		missing: m.look_folder_missing,
-		'not-absolute': m.look_folder_not_absolute,
-		failed: m.look_folder_failed
-	} as const;
 
 	function set(display: Partial<DisplaySettings> | { reactTo: Partial<LookSettings['reactTo']> }) {
 		room?.send({ type: 'display', display: display as Partial<DisplaySettings> });
@@ -148,36 +111,13 @@
 
 	{#if d.look === 'pictures'}
 		<fieldset>
-			<legend>{m.look_folder_title()}</legend>
-			<form
-				class="folder"
-				onsubmit={(event) => {
-					event.preventDefault();
-					void pictures(folder);
-				}}
-			>
-				<Field label={m.look_folder_field()} grow>
-					<input type="text" bind:value={folder} placeholder="/home/sam/Pictures/party" autocomplete="off" spellcheck="false" />
-				</Field>
-				<button class="btn" type="submit" disabled={saving}><FolderOpen size={18} aria-hidden="true" /> {m.look_use_folder()}</button>
-			</form>
-			<span class="note" role="status">
-				{#if folderProblem}
-					{FOLDER_PROBLEMS[folderProblem]()}
-				{:else if found === null}
-					{m.look_folder_hint()}
-				{:else if found === 0}
-					{m.look_folder_empty()}
-				{:else}
-					{m.look_folder_found({ count: found })}
-				{/if}
-			</span>
+			<legend>{m.look_pictures_title()}</legend>
+			<PicturesUploader {hostKey} />
 			<Field label={m.look_picture_stays()}>
 				<select value={d.pictureSeconds} onchange={(event) => set({ pictureSeconds: Number(event.currentTarget.value) as PictureSeconds })}>
 					{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{m.look_seconds({ count: seconds })}</option>{/each}
 				</select>
 			</Field>
-			<span class="note">{m.look_folder_private()}</span>
 		</fieldset>
 	{/if}
 
@@ -301,20 +241,5 @@
 	.note {
 		color: var(--muted);
 		font-size: var(--text-note);
-	}
-	.folder {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: 0.6rem;
-	}
-	.folder input {
-		min-height: var(--tap);
-	}
-	.folder .btn {
-		min-height: var(--tap);
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
 	}
 </style>

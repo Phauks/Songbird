@@ -9,6 +9,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Fonts | `tokens.css` (`--font-body`, `--font-display`) | A new font also needs its `@fontsource` import in `src/routes/+layout.svelte`. |
 | Corner roundness, tap size | `tokens.css` (`--radius`, `--radius-card`, `--radius-pill`, `--tap`) | Keep `--tap` at 44px or more so fingers can hit it. |
 | Status colors (ready, needs a look, failed, info) | `tokens.css` (`--good*`, `--warn*`, `--danger`, `--bad*`, `--info*`) | One text, background and border color per status. |
+| The Songbird logo bar at the top of every screen (host, Soundstage, guest): its height, the space before the logo, and the logo size | `BrandBar.svelte`, sizes `--bar-h`, `--bar-pad` and `--brand-size` in `tokens.css` | Every screen puts its logo here, so it sits in the same place at the same size everywhere. Narrower than 900px the bar is shorter. The logo itself is `src/lib/brand/Logo.svelte`. |
 | Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
 | A slider with its name and value in one row | `Slider.svelte` | The slider color is `--accent`, set once for every input in `classes.css`. |
@@ -22,8 +23,9 @@ Everything that decides how Songbird looks starts in this folder.
 | Checkboxes with words | `Checkbox.svelte` | |
 | Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, four looks: `buttons`, `chips`, `tiles`, `segments` (a joined bar, as in Echo speed). |
 | A small label above a pick list, slider or text box | `Field.svelte` | Every pick list (`select`) shares one look, set in `classes.css`. |
+| A value with − and + on either side in one row (Wait before it starts) | `Stepper.svelte` | The upright one beside faders is `StepStrip.svelte`. |
 | A panel that slides up with a title and close button (Language, Where things run) | `Sheet.svelte` | `size="wide"` centers it on big screens. The dim layer behind it is `--scrim` in `tokens.css`. |
-| A "..." button with a menu (queue rows, song rows) | `Menu.svelte` | Below the button on wide screens (above it when there is no room below), a panel at the bottom on narrow ones. Items are `<button role="menuitem">`, `<hr />` between groups, `class="danger"` for red. |
+| A "..." button with a menu or a few settings (queue rows, song rows, Queue settings, the player) | `Menu.svelte` | Below the button on wide screens (above it when there is no room below), a panel at the bottom on narrow ones. Items are `<button role="menuitem">`, `<hr />` between groups, `class="danger"` for red; `pick(run)` from the children snippet runs a choice and closes. `kind="dialog"` with a `title` holds settings; `bind:open` to close it yourself. |
 | Pick lists (`select`): the box, its pink chevron and the open list with its rows and tick | `classes.css` (`select`, `::picker(select)`, `option`) | Colors are `--select-list-bg` and `--select-icon` in `tokens.css`. Use a plain `<select>`; Chrome, Edge and Safari 27 draw the open list in Songbird colors, other browsers show their own dark list. |
 | Scrollbars on every screen | `tokens.css` (`--scrollbar-thumb`, `--scrollbar-thumb-hover`, `--scrollbar-track`, `--scrollbar-size`) | The rules are in `scrollbars.css`; the relay's own page uses them too. |
 | Buttons (`.btn`, `.primary`, `.ghost`, `.icon`, `.danger` and `.danger-soft` for a step that takes something away and the step before it), chips, cards, the pink eyebrow line, pick lists | `classes.css` | These are plain classes, used as `class="btn primary"`. |
@@ -32,7 +34,7 @@ Everything that decides how Songbird looks starts in this folder.
 ## Rules for new screens
 
 - Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
-- Use the parts here (`CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Menu`, `Slider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
+- Use the parts here (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Menu`, `Stepper`, `Slider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
 - Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
 - Text people see goes in `messages/en.json` (see `docs/languages.md`).
 

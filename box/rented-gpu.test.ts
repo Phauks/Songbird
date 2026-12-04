@@ -79,6 +79,21 @@ describe('Vast.ai adapter', () => {
 		expect(script.length).toBeLessThan(4048);
 	});
 
+	test('a machine of a room in the browser says hello and reports its steps to the room', () => {
+		const script = startScript({ ...launch, link: { roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: 't' } });
+		const lines = script.split('\n');
+		// Hello comes before the download, with what nvidia-smi sees.
+		const hello = lines.findIndex((line) => line.startsWith('say "hello'));
+		expect(hello).toBeGreaterThan(0);
+		expect(lines.findIndex((line) => line.includes('get \''))).toBeGreaterThan(hello);
+		expect(script).toContain('nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits');
+		expect(script).toContain('sed \'s#^ws#http#\'');
+		for (const step of ['bundle', 'tools', 'models', 'worker']) expect(script).toContain(`say "step ${step}`);
+		expect(script.length).toBeLessThan(4048);
+		// A machine linked by keys has no room to report to.
+		expect(startScript(launch)).toContain('say() { :; }');
+	});
+
 	test('the keys reach the machine as Base64 environment values, with the worker port open', () => {
 		const body = rentRequest(launch);
 		const env = body.env as Record<string, string>;

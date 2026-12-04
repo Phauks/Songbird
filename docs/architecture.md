@@ -30,14 +30,14 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/stems/<sha256>/<model>/<file>.opus` serves the stems saved from the rented GPU (older `.wav` packages too).
   - `/api/prep/retry` (host key) tries a failed song again. Prep status reaches every screen as a `prep` socket message.
   - `/api/songs/<song id>/envelopes` gives each stem's loudness 30 times a second for the stage visuals (`box/stage-api.ts`, made by the GPU worker and kept as `envelopes.json` in the stem package, when the host's `visuals` prep switch is on).
-  - `/api/pictures` (host key only) holds the folder for the stage's "My pictures and loops" look and lists its pictures and video loops; `/api/pictures/file/<name>` serves one by its name in that listing, never by a path (`box/pictures.ts`, rules in `src/lib/core/stage/pictures.ts`). The folder is kept in `<data>/pictures.json`, not in the room state phones receive.
+  - `/api/pictures` (host key only) is the host's own pictures and video loops for the stage's "My pictures and loops" look, uploaded from the Stage look card and kept in the host's object on the relay until removed (`relay/src/pictures.ts`, rules in `src/lib/core/stage/pictures.ts`). `/api/pictures/file/<name>` serves or removes one.
   - `/api/photos` takes guest photos from phones while the host's "Let guests send photos" switch is on, and lets the host show, decline, take down or delete them (`relay/src/photos.ts`, rules in `src/lib/core/stage/photos.ts`). Phones shrink and re-encode each photo before sending, which drops its location data; the server checks the file's first bytes, limits each phone to 3 waiting photos and one every 10 seconds, and keeps photos in the room's own storage only until the night's recap shows or a day passes. Only host screens can open a photo; a phone sees only the state of its own.
   - `/api/songs/<song id>/roman` gives Latin letters for non-Latin lyrics (made by the GPU worker from the timed lyrics, kept as `roman.json` beside `lyrics.json`). The stage asks for it only while romanization is on.
 - **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/errors/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
 - **Guests can keep Songbird on their home screen** as a web app, from the relay's https address (Trevor, 2026-12-03 and 2026-12-04). The relay serves the manifest and icons; the room server serves the service worker only to pages that came through the relay. See [phones.md](phones.md).
 - **A Songbird Box** is the same room server on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
-Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/room/hub.ts` and only stores the state and sends what they return.
+Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/room/hub.ts` and only stores the state and sends what they return. When the song on stage ends, the room itself moves on (`src/lib/core/room/song-end.ts`, run from the relay room's alarm): it starts the next song when the host has "Start the next song by itself" on in the Queue settings, or else lets the song go and waits. The Soundstage no longer sends `next` for this, so it works with no Soundstage open.
 
 Songs are downloaded and prepared on a rented GPU machine, not on the host computer (Trevor, 2026-12-04: "we have moved to total rental"); the host receives the stems over a locked link. The relay carries the room's pages and messages, never audio; the relay lets phones reach only pages and the guest side of the room (`relayAllows` in `src/lib/core/joining/relay.ts`, checked on the relay and again on the laptop). The rented machine is reached directly (never through the relay) and is described in [rented-gpu.md](rented-gpu.md) (Trevor, 2026-12-03: "I don't mind not being local if it allows for super cheap hardware options").
 
@@ -61,7 +61,7 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `languages/` | Languages and text helpers for every script |
 | `updates/` | App and downloader updates, and the versions devices compare |
 | `suggest/` | Song suggestions |
-| `checks/` | Device check: the check modules, the built-in test clip and the timing rules ([device-check.md](device-check.md)) |
+| `checks/` | Ready to host?: the rules and the built-in test tune ([ready-check.md](ready-check.md)) |
 
 `ports.ts` stays at the top, since every feature uses it. A new rule goes in the folder of the feature it serves; a new feature gets its own folder.
 
@@ -89,7 +89,6 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `SecretStore` | Keep secrets such as a provider's API key out of Songbird's files | `OsSecrets` (`box/secrets.ts`): the system keychain through Bun.secrets | |
 | `RoomStore` | Keep room state | A JSON file in the app's data folder, saved atomically with a backup (`box/room-file.ts`) | |
 | `LibraryStore` | Keep favorites and song history between nights | `JsonLibraryStore` (`box/library-store.ts`): `library.json` in the app's data folder, apart from the room so a new room never loses it. It keeps title, artist, length, ISRC and catalogue id, never album art or other Deezer fields (Trevor's choice after Deezer's developer terms of 27 Oct 2026); art is looked up again in memory when shown | |
-| `DeviceProbe` | What Device check asks of the device: its hardware, what the host set up (relay, rented GPU account), machines for rent and whether the GPU program is published ([device-check.md](device-check.md)) | `BoxDeviceProbe` (`box/device-probe.ts`): Node's `os` and `statfs`, the rented GPU's status and offers, and the release's `.sha256` file | The phone app's Rust commands (phase 2 of the phone plan) |
 | `RemoteAccess` | Let phones reach the room | `RelayAccess` (`box/relay-access.ts`): the Songbird relay on songbird.trevorgoldsmith.dev (`relay/`, a Cloudflare Worker with one Durable Object per room). The laptop gets a code for the night, opens one WebSocket out to its room there, and phones join at `<relay>/join/<CODE>`; several laptops can each have a room at once. `SONGBIRD_RELAY` points at another relay, such as `wrangler dev` on this computer. The only way phones join (Trevor, 2026-12-04); the Wi-Fi address, Quick Tunnel and named tunnel were removed | Something else that carries the room's pages and sockets (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
 
@@ -171,4 +170,4 @@ See `CLAUDE.md`.
 
 ## Adding songs from the host screen
 
-The host screen's "Add a song" card (`src/lib/ui/HostSearch.svelte`, approved host search mockup, 2026-12-03: https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji) uses the same `/api/search` as the phones. The host picks one singer or a group, sent as `enqueue` with `partners` (`src/lib/core/room/room.ts`), and the song takes its place by the usual fair rotation. The host can hide the card on that device; the header then shows an "Add a song" button.
+The host screen's "Add a song" card (`src/lib/ui/HostSearch.svelte`, approved host search mockup, 2026-12-03: https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji) uses the same `/api/search` as the phones. The host picks one singer or a group, sent as `enqueue` with `partners` (`src/lib/core/room/room.ts`), and the song goes to the end of the queue (or, with New singers first on in the Queue settings, ahead of singers with more songs). The host can hide the card on that device; the header then shows an "Add a song" button.

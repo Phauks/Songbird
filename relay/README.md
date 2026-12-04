@@ -24,15 +24,13 @@ A room starts when a host taps "Start a new room" on the code page (`POST /host`
 | Photos guests send for the Soundstage, kept in the room until the recap shows, a day passes or the room closes | `src/photos.ts` |
 | Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 
-Favorites, song history, the recap, song suggestions and song facts belong to the host, not the room. The first room a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from room to room (`src/host.ts`). A host who opens `/host` in the same browser starts the next room with the same data. Another browser starts with none.
+Favorites, song history, the recap, song suggestions, song facts and the host's pictures and loops for the Soundstage belong to the host, not the room. The first room a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from room to room (`src/host.ts`). A host who opens `/host` in the same browser starts the next room with the same data. Another browser starts with none.
 
 The host can take a phone out of the room: the room sends the host screens a list of the phones in the room (`phones`), and `removeGuest` closes that phone's sockets and can drop its songs. A blocked phone's device id is kept until the room closes, so it is turned away if it comes back (rules in `../src/lib/core/room/phones.ts`).
 
 Every song is prepared on a rented GPU machine that the room rents with the host's Vast.ai key, kept in the host's object (Trevor, 2026-12-04: the key stays on the relay, so the room can rent while the host page is closed). The machine cannot be reached from a Worker, so it connects out to its room over a WebSocket (`/_relay/machine/<CODE>`, `Authorization: Bearer <token>`); the room keeps only a hash of each machine's token. The room asks the worker for songs over that socket and keeps every file in its own storage until the room closes (`docs/rented-gpu.md`). The room's alarm comes every 30 s while a machine is up or songs are being prepared, for the time and money failsafes. Files last only as long as the room: the next room prepares its songs again.
 
 For development, two Worker variables change what is rented: `GPU_BUNDLE_URL` (an https address of another worker bundle) and `GPU_IMAGE`.
-
-Not here yet (later steps of the plan): the "My pictures and loops" files and Device check. The host page asks for these and gets "not found" for now.
 
 ## Test
 

@@ -39,6 +39,7 @@ export const PROBLEM_CODES = [
 	'lyrics-missing',
 	'prep-slow',
 	// Helpers Songbird runs (yt-dlp, the processor, cloudflared)
+	'tools-missing',
 	'tool-crashed',
 	'tool-restarted',
 	// Search and the room
@@ -84,7 +85,7 @@ export interface ProblemInfo {
 }
 
 /** Help pages (the text lives in help.ts). Kept here so describe() and help.ts agree. */
-export const HELP_TOPICS = ['youtube', 'slow-prep', 'mic-not-heard', 'guests-cant-join', 'crash-recovery', 'disk-space'] as const;
+export const HELP_TOPICS = ['youtube', 'slow-prep', 'mic-not-heard', 'guests-cant-join', 'crash-recovery', 'disk-space', 'fixed-address'] as const;
 export type HelpTopicId = (typeof HELP_TOPICS)[number];
 
 const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
@@ -110,6 +111,11 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		retry: 'auto',
 		audiences: ['admin'],
 		help: 'youtube'
+	},
+	'tools-missing': {
+		severity: 'error',
+		retry: 'button',
+		audiences: ['admin']
 	},
 	'separator-missing': {
 		severity: 'error',
@@ -337,8 +343,10 @@ export function parseProblem(value: unknown): Problem | null {
 }
 
 /** What "Try again" on a problem does: get its song ready again, reopen the tunnel, or just clear it. */
-export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'tunnel' | 'clear' {
+export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'tunnel' | 'tools' | 'clear' {
 	if (problem.code === 'tunnel-failed') return 'tunnel';
+	// The desktop app fetching its helper programs on first run (box/tools.ts).
+	if (problem.code === 'tools-missing') return 'tools';
 	if (problem.songId) return 'song';
 	return 'clear';
 }

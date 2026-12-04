@@ -20,6 +20,14 @@ import {
 	skipOffer,
 	breakAt,
 	countInAt,
+	parseBeats,
+	songMapOf,
+	lineKey,
+	sameLine,
+	repeatsOf,
+	repeatsToDrop,
+	repeatCuts,
+	type SungLine,
 	type SongMap
 } from './trim.ts';
 
@@ -233,5 +241,123 @@ describe('what the screens show', () => {
 		expect(countInAt(song, DEFAULT_TRIM, 23.6)).toEqual({ lit: 4, count: 4, line: 0 });
 		expect(countInAt(song, DEFAULT_TRIM, 30.5)).toBeNull();
 		expect(countInAt(song, { ...DEFAULT_TRIM, countIn: 'off' }, 22)).toBeNull();
+	});
+});
+
+describe('beats from the beat tracker', () => {
+	it('reads beats.json, sorted and to the millisecond', () => {
+		const read = parseBeats({ version: 1, beats_tag: 'beat-this-1.1.0-final0', beats: [1.0000004, 0.5, 1.5], downbeats: [0.5] });
+		expect(read).toEqual({ beats: [0.5, 1, 1.5], downbeats: [0.5] });
+		expect(parseBeats({ beats: [0.5, -1] })).toBeNull();
+		expect(parseBeats({ beats: 'no' })).toBeNull();
+		expect(parseBeats(null)).toBeNull();
+		expect(parseBeats({ beats: [0.5, 1, 1.5] })).toEqual({ beats: [0.5, 1, 1.5], downbeats: [] });
+	});
+
+	it('joins lines and beats into a map, dropping times past the end', () => {
+		const lines = [{ from: 20, to: 30 }];
+		const map = songMapOf(10, lines, { beats: [0, 0.5, 1, 11], downbeats: [0, 2, 12] });
+		expect(map).toEqual({ duration: 10, lines, beats: [0, 0.5, 1], downbeats: [0, 2] });
+	});
+
+	it('leaves out too few beats or bars, so cuts use plain times', () => {
+		const lines = [{ from: 20, to: 30 }];
+		expect(songMapOf(100, lines, { beats: [0, 0.5], downbeats: [0] })).toEqual({ duration: 100, lines, beats: [], downbeats: [] });
+		expect(songMapOf(100, lines, null)).toEqual({ duration: 100, lines, beats: [], downbeats: [] });
+	});
+
+	it('a tracked song lands a skipped intro on a bar line 2 bars before singing, off the bar without beats', () => {
+		// 120 beats a minute, bars every 2 s, but the song starts 0.3 s in, as recordings do.
+		const tracked = Array.from({ length: 120 }, (_, i) => 0.3 + i * 0.5);
+		const map = songMapOf(60, [{ from: 25, to: 30 }], { beats: tracked, downbeats: tracked.filter((_, i) => i % 4 === 0) });
+		expect(landingBefore(map, 0)).toBeCloseTo(20.3, 6);
+		const plain = songMapOf(60, [{ from: 25, to: 30 }], null);
+		expect(landingBefore(plain, 0)).toBeCloseTo(21, 6);
+		expect(crossfadeFor(map)).toBeCloseTo(0.5, 6);
+	});
+});
+
+describe('dropping repeated choruses in a Shorter song', () => {
+	// Verse 1, chorus, verse 2, chorus, bridge, chorus, chorus. 120 beats a minute, bars every 2 s.
+	// Each line is two bars long and starts on a bar line, with two bars' rest between sections.
+	const verse1 = ['I walked along the river', 'the morning light was gold'];
+	const verse2 = ['I found a note in winter', 'the paper worn and old'];
+	const chorus = ['Sing it out, sing it loud', 'Let the whole wide world hear', 'Sing it out, sing it proud', 'Til the morning is near'];
+	const bridge = ['And when the night is over', 'we will walk on home'];
+	const sections = [verse1, chorus, verse2, chorus, bridge, chorus, chorus];
+	const sung: SungLine[] = [];
+	let t = 8;
+	for (const section of sections) {
+		for (const text of section) {
+			sung.push({ from: t, to: t + 3.8, text });
+			t += 4;
+		}
+		t += 4; // two bars between sections
+	}
+	const bars = Array.from({ length: 60 }, (_, i) => i * 2);
+	const map: SongMap = { duration: t + 8, lines: sung, beats: Array.from({ length: 240 }, (_, i) => i * 0.5), downbeats: bars };
+
+	it('simplifies lines and matches near-equal ones', () => {
+		expect(lineKey('Sing it out, SING it loud!')).toBe('sing it out sing it loud');
+		expect(lineKey('Ça va, ça va')).toBe('ça va ça va');
+		expect(sameLine('i will always love you', 'and i will always love you')).toBe(true);
+		expect(sameLine('sing it out sing it loud', 'sing it out sing it proud')).toBe(true);
+		expect(sameLine('sing it out sing it loud', 'let the whole wide world hear')).toBe(false);
+		expect(sameLine('', '')).toBe(false);
+	});
+
+	it('finds each chorus after the first as a repeat of it', () => {
+		const repeats = repeatsOf(sung);
+		expect(repeats).toEqual([
+			{ first: 8, last: 11, of: 2 },
+			{ first: 14, last: 17, of: 2 },
+			{ first: 18, last: 21, of: 2 }
+		]);
+	});
+
+	it('keeps the first and last chorus and drops the ones between', () => {
+		expect(repeatsToDrop(sung)).toEqual([
+			{ first: 8, last: 11, of: 2 },
+			{ first: 14, last: 17, of: 2 }
+		]);
+	});
+
+	it('cuts from 2 bars before a dropped chorus to 2 bars before what follows it, on bar lines', () => {
+		const cuts = repeatCuts(map, 2);
+		expect(cuts).toHaveLength(2);
+		for (const c of cuts) {
+			expect(bars).toContain(c.from);
+			expect(bars).toContain(c.to);
+		}
+		// The second chorus starts at 52 s; the bridge after it at 72 s.
+		expect(cuts[0]).toEqual({ from: 48, to: 68 });
+		// No line is cut short: every kept line is wholly inside or outside each cut.
+		for (const c of cuts) for (const l of sung) expect(l.to <= c.from || l.from >= c.to || (l.from >= c.from && l.to <= c.to)).toBe(true);
+	});
+
+	it('uses fewer bars of lead-in where a line ends too close, and plain seconds without bars', () => {
+		const tight = sung.map((l, i) => (i === 7 ? { ...l, to: l.to + 3 } : l)); // verse 2 runs on to 50.8 s
+		const cuts = repeatCuts({ ...map, lines: tight }, 2);
+		expect(cuts[0]).toEqual({ from: 52, to: 72 });
+		const plain = repeatCuts({ ...map, downbeats: [] }, 2);
+		expect(plain[0].from).toBeCloseTo(48, 6);
+		expect(plain[0].to).toBeCloseTo(68, 6);
+	});
+
+	it('a song with only two choruses, or no words, drops nothing', () => {
+		expect(repeatsToDrop(sung.slice(0, 12))).toEqual([]);
+		expect(repeatsToDrop(sung.map(({ from, to }) => ({ from, to })))).toEqual([]);
+	});
+
+	it('only Shorter and "Up to" lengths drop repeats, and the switch turns it off', () => {
+		const full = planPlayback(map, DEFAULT_TRIM, 'full');
+		const shorter = planPlayback(map, DEFAULT_TRIM, 'shorter');
+		const kept = planPlayback(map, { ...DEFAULT_TRIM, dropRepeats: false }, 'shorter');
+		expect(playedLength(full)).toBeGreaterThanOrEqual(playedLength(kept));
+		expect(playedLength(kept) - playedLength(shorter)).toBeGreaterThan(20);
+		// The dropped choruses are not played; the first and last are.
+		expect(playedTimeAt(shorter, 53)).toBeNull();
+		expect(playedTimeAt(shorter, 22)).not.toBeNull();
+		expect(playedTimeAt(shorter, sung[20].from)).not.toBeNull();
 	});
 });

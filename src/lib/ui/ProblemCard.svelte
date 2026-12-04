@@ -73,19 +73,19 @@
 		background: transparent;
 	}
 	.error {
-		background: #2c1530;
-		border-color: #7a2e4a;
-		--icon: #ff8a8a;
+		background: var(--bad-bg);
+		border-color: var(--bad-border);
+		--icon: var(--danger);
 	}
 	.warning {
-		background: #2a2218;
-		border-color: #6b5326;
-		--icon: #f5c06b;
+		background: var(--warn-bg);
+		border-color: var(--warn-border);
+		--icon: var(--gold);
 	}
 	.info {
-		background: #17203a;
-		border-color: #2d4470;
-		--icon: #8cc0ff;
+		background: var(--info-bg);
+		border-color: var(--info-border);
+		--icon: var(--info);
 	}
 	.head {
 		display: flex;
@@ -102,7 +102,7 @@
 		font-size: 0.95rem;
 	}
 	.compact p {
-		color: #e6c9d4;
+		color: var(--bad-text-soft);
 	}
 	.when {
 		font-size: 0.85rem;

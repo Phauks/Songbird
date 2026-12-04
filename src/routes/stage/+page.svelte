@@ -3,37 +3,38 @@
 	// canvas, scaled to fit whatever screen the window is on.
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
-	import { formatDecimal, formatSigned, listRows } from '#lib/client/language.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
-	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { formatDuration, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
+	import { stageLanguage } from '#lib/core/languages.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
 	import type { Melody } from '#lib/core/melody.ts';
-	import { READY_SECONDS, sameSinger, secondsUntil, singersOf, songSecondsAt } from '#lib/core/queue.ts';
+	import { READY_SECONDS, sameSinger, singersOf, songSecondsAt } from '#lib/core/queue.ts';
 	import { STRICTNESS } from '#lib/core/scoring.ts';
 	import { scoringOn } from '#lib/core/live-score.ts';
 	import GetReady from '#lib/ui/GetReady.svelte';
-	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import Qr from '#lib/ui/Qr.svelte';
-	import SongArt from '#lib/ui/SongArt.svelte';
+	import StageFactCards from '#lib/ui/StageFactCards.svelte';
+	import StageNowSinging from '#lib/ui/StageNowSinging.svelte';
+	import StagePreparing from '#lib/ui/StagePreparing.svelte';
+	import StageChannel from '#lib/ui/StageChannel.svelte';
+	import StageUpNext from '#lib/ui/StageUpNext.svelte';
+	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
-	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
+	import { factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 	import { songEndSeconds } from '#lib/core/prep.ts';
-	import { prepLine, singerNames } from '#lib/client/words.ts';
+	import { singerNames } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
-	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
-	import Gauge from '@lucide/svelte/icons/gauge';
-	import { keyTempoChips } from '#lib/core/key-tempo.ts';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
 	import { demoLyrics, isDemoSong } from '#lib/core/demo-stage.ts';
@@ -101,9 +102,11 @@
 	let melodyFor = '';
 
 	const live = $derived(room?.state ?? null);
+	// The TV shows the language the host set for it, not one picked on this computer's host screen.
+	$effect(() => {
+		if (live) showRoomLanguage(stageLanguage(live.languages), { overChoice: true });
+	});
 	const entry = $derived(live?.nowPlaying ?? null);
-	const upNext = $derived(live?.queue.slice(0, 3) ?? []);
-	const more = $derived(Math.max(0, (live?.queue.length ?? 0) - 3));
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
 	/** Seconds the song plays for once intros, breaks and endings are trimmed (trim.ts). */
@@ -168,7 +171,6 @@
 				})
 			: []
 	);
-	const chips = $derived(live ? keyTempoChips(live.mix) : { key: null, tempo: null });
 	const laneOn = $derived(!!live?.display.notesLane && !!melody && melodyFor === entry?.song.id);
 
 	// Each song's melody, from the room server once the song is prepared.
@@ -412,52 +414,13 @@
 						<GetReady {entry} mics={live.mics} seconds={countdown} />
 						{#if factSettings?.betweenSongs && nowList.length}
 							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
-							<div class="cards" aria-label={m.stage_song_facts()}>
-								{#each nowList.slice(0, 3) as fact (fact.id)}
-									<article>
-										<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-										<p>{fact.text}</p>
-										<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
-									</article>
-								{/each}
-							</div>
+							<StageFactCards facts={nowList.slice(0, 3)} />
 						{/if}
 					{:else if entry}
-						<section class="now" class:compact={laneOn}>
-							<SongArt song={entry.song} size={laneOn ? 92 : 168} radius={laneOn ? 16 : 22} glow />
-							<div>
-								<span class="label">{held ? m.stage_getting_ready() : live?.playback?.pausedAt != null ? m.stage_paused() : m.stage_now_singing()}</span>
-								<h1 dir="auto">{entry.song.title}</h1>
-								{#if !laneOn}<span class="artist" dir="auto">{entry.song.artist}</span>{/if}
-								<span class="singer">
-									<!-- Names joined the way the screen's language joins lists, each with its singer's dot. -->
-									{#each listRows(singers.map((s) => s.name)) as row, i (i)}
-										{#if row.before}<span class="and">{row.before}</span>{/if}<span class="dot" style:background={singers[i]?.color}></span><span
-											dir="auto">{row.name}{row.after}</span
-										>
-									{/each}
-								</span>
-								{#if chips.key !== null || chips.tempo !== null}
-									<!-- Key and tempo chips (approved controls mockup, board C): why the song sounds different. -->
-									<span class="chips">
-										{#if chips.key !== null}<span class="chip"><ArrowUpDown size={18} aria-hidden="true" />{m.stage_chip_key({ value: formatSigned(chips.key) })}</span>{/if}
-										{#if chips.tempo !== null}<span class="chip"><Gauge size={18} aria-hidden="true" />{m.stage_chip_tempo({ rate: formatDecimal(chips.tempo, 2) })}</span>{/if}
-									</span>
-								{/if}
-							</div>
-							{#if live && scoringOn(live.scoring)}<div class="scores"><LiveScore {singers} /></div>{/if}
-						</section>
+						<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} mix={live?.mix} />
 
 						{#if held}
-							<section class="preparing" aria-label={m.stage_getting_ready()}>
-								{#if prep?.step === 'failed'}
-									<span class="line">{m.stage_prep_failed()}</span>
-								{:else}
-									<div class="bar"><div style:width="{Math.round((prep?.progress ?? 0) * 100)}%"></div></div>
-									<span class="line">{prepLine(prep)}</span>
-									<span class="hint">{m.stage_prep_hint()}</span>
-								{/if}
-							</section>
+							<StagePreparing {prep} />
 						{:else if laneOn && melody && live && live.display.laneStyle !== 'meter'}
 							<NotesLane
 								{melody}
@@ -541,68 +504,24 @@
 					{:else if room?.library?.recap}
 						<RecapStage recap={room.library.recap} />
 					{:else if idleItem}
-						<section class="channel" aria-label={m.stage_facts_channel()}>
-							<span class="badge">{m.stage_facts_channel()}</span>
-							<div class="channel-body">
-								<SongArt song={idleItem.song} size={300} radius={28} glow />
-								<div>
-									<strong dir="auto">{idleItem.song.title}</strong>
-									<span class="artist" dir="auto">{idleItem.song.artist}</span>
-									{#key idleItem.fact.id}<p>{idleItem.fact.text}</p>{/key}
-									<span class="via">{m.stage_channel_via({ source: idleItem.fact.sourceName })}</span>
-								</div>
-							</div>
-							<span class="visually-hidden">{m.stage_fact_position({ index: (idleIndex % library.length) + 1, total: library.length })}</span>
-						</section>
+						<StageChannel item={idleItem} position={(idleIndex % library.length) + 1} total={library.length} />
 					{:else}
 						<section class="idle">
 							<span class="label">{live?.queue.length ? m.stage_get_ready() : m.stage_queue_empty()}</span>
 							<h1 dir="auto">{live?.queue.length ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : m.stage_scan_to_pick()}</h1>
 							{#if live?.queue.length}<span class="artist" dir="auto">{m.stage_title_artist({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span>{/if}
 							{#if betweenFacts.length}
-								<div class="cards" aria-label={m.stage_song_facts()}>
-									{#each betweenFacts as fact (fact.id)}
-										<article>
-											<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-											<p>{fact.text}</p>
-											<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
-										</article>
-									{/each}
-								</div>
+								<StageFactCards facts={betweenFacts} />
 							{/if}
 						</section>
 					{/if}
 				</main>
 
 				<aside>
-					<section class="next">
-						<h2>{m.stage_up_next()}</h2>
-						{#each upNext as item, index (item.id)}
-							{@const wait = live ? formatWait(secondsUntil(live, item.id, room?.now) ?? 0) : ''}
-							<div class="item" class:first={index === 0}>
-								<SongArt song={item.song} size={52} radius={12} />
-								<div>
-									<strong dir="auto">{item.song.title}</strong>
-									<span dir="auto"
-										>{index === 0 && entry ? m.stage_wait_soon({ singers: singerNames(item), wait }) : m.stage_wait({ singers: singerNames(item), wait })}</span
-									>
-								</div>
-							</div>
-						{:else}
-							<p class="empty">{m.stage_nobody_yet()}</p>
-						{/each}
-						{#if more}<span class="more">{m.stage_and_more({ count: more })}</span>{/if}
-					</section>
+					<StageUpNext {live} now={room?.now} onStage={!!entry} />
 
 					{#if joinUrl && live}
-						<section class="join">
-							<Qr text={joinUrl} size={112} label={m.stage_qr_label({ code: live.code })} />
-							<div>
-								<strong>{m.stage_scan_to_sing()}</strong>
-								<span>{m.stage_or_open()}</span>
-								<span class="addr">{joinUrl.replace(/^https?:\/\//, '')}</span>
-							</div>
-						</section>
+						<StageJoin url={joinUrl} code={live.code} />
 					{/if}
 				</aside>
 			</div>
@@ -698,7 +617,6 @@
 		align-items: center;
 		gap: 28px;
 	}
-	.now > div,
 	.idle {
 		display: flex;
 		flex-direction: column;
@@ -723,23 +641,6 @@
 		font-size: 24px;
 		color: var(--muted);
 	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-top: 8px;
-	}
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 4px 12px;
-		border-radius: 999px;
-		background: var(--accent-soft);
-		color: var(--pink);
-		font-size: 20px;
-		font-weight: 700;
-	}
 	.singer {
 		display: inline-flex;
 		align-items: center;
@@ -756,14 +657,6 @@
 	}
 	.now.compact {
 		gap: 22px;
-	}
-	.now.compact h1 {
-		font-size: 40px;
-	}
-	.now .scores {
-		margin-left: auto;
-		display: flex;
-		gap: 12px;
 	}
 	.and {
 		margin: 0 4px;
@@ -908,16 +801,8 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 20px;
 	}
-	.cards article {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 20px;
-		border-radius: 20px;
-		background: rgba(29, 18, 48, 0.9);
-		border: 1px solid var(--border);
-	}
 	.kind {
+		text-transform: uppercase;
 		font-size: 15px;
 		letter-spacing: 0.16em;
 		color: var(--gold);
@@ -956,17 +841,6 @@
 		align-items: center;
 		gap: 48px;
 	}
-	.channel-body > div {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.channel strong {
-		font-family: var(--font-display);
-		font-size: 40px;
-	}
 	.channel p {
 		margin: 10px 0 0;
 		font-family: var(--font-display);
@@ -986,24 +860,6 @@
 		gap: 16px;
 		max-width: 900px;
 		padding: 24px 0;
-	}
-	.preparing .bar {
-		flex: none;
-		height: 12px;
-		border-radius: 6px;
-	}
-	.preparing .bar div {
-		height: 12px;
-		border-radius: 6px;
-		background: var(--blue);
-	}
-	.preparing .line {
-		font-size: 30px;
-		color: var(--text-soft);
-	}
-	.preparing .hint {
-		font-size: 24px;
-		color: var(--muted);
 	}
 	.sound {
 		position: absolute;
@@ -1062,11 +918,6 @@
 		background: rgba(29, 18, 48, 0.85);
 		border: 1px solid var(--border);
 	}
-	h2 {
-		margin: 0 0 4px;
-		font-family: var(--font-display);
-		font-size: 24px;
-	}
 	.item {
 		display: flex;
 		align-items: center;
@@ -1077,19 +928,6 @@
 	.item.first {
 		background: var(--surface-3);
 	}
-	.item div {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.item strong {
-		font-size: 20px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.item span,
 	.empty {
 		font-size: 17px;
 		color: var(--muted);
@@ -1107,25 +945,6 @@
 		border-radius: 22px;
 		background: var(--text);
 		color: var(--surface);
-	}
-	.join div {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-	}
-	.join strong {
-		font-family: var(--font-display);
-		font-size: 22px;
-	}
-	.join span {
-		font-size: 17px;
-	}
-	.join .addr {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 20px;
-		word-break: break-all;
 	}
 	.float {
 		position: absolute;

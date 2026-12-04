@@ -7,6 +7,7 @@
 	import type { Song } from '#lib/core/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
+	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
@@ -14,8 +15,13 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
-	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
+	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
+	import { phoneStartLanguage } from '#lib/core/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
+	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
@@ -29,10 +35,14 @@
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
+	import { install } from '#lib/client/install.svelte.ts';
+	import { installOffer } from '#lib/core/install.ts';
+	import InstallCard from '#lib/ui/InstallCard.svelte';
+	import RoomClosed from '#lib/ui/RoomClosed.svelte';
 
 	type Browse = 'popular' | 'duets';
 	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
-	type Tab = 'search' | 'favorites' | 'sung';
+	type Tab = 'search' | 'foryou' | 'favorites' | 'sung';
 	let tab = $state<Tab>('search');
 	/** The recap this phone has closed, so Done keeps it away until the next night's. */
 	let closedRecap = $state<string | null>(null);
@@ -59,8 +69,48 @@
 		name = savedName();
 		draftName = name;
 		if (name) join();
+		install.start();
+		const timer = setTimeout(() => (waited = true), CLOSED_AFTER_MS);
+		return () => clearTimeout(timer);
 	});
+
+	/** How long a first connection may take before the phone says the room is closed (our own pick: a slow tunnel answers within a few seconds). */
+	const CLOSED_AFTER_MS = 4000;
+	let waited = $state(false);
+	/** Never reached the room since this page opened, for example from the home screen icon while the laptop is off (approved mockup 3). */
+	const closed = $derived(!!name && !!room && !room.connected && !room.everConnected && waited);
+	// The home screen card (approved mockups 1 and 2), only on the named tunnel's fixed address.
+	const offer = $derived(
+		installOffer({
+			installable: install.installable,
+			standalone: install.standalone || install.installed,
+			dismissed: install.dismissed,
+			joined: !!name && !!room?.connected,
+			canPrompt: !!install.prompt,
+			ios: install.ios
+		})
+	);
 	onDestroy(() => room?.close());
+
+	// A controller's extra button jumps to the song search and opens the controller keyboard
+	// (approved controller mockup, 2026-12-03; docs/controllers.md).
+	let searchBox = $state<HTMLInputElement | null>(null);
+	onMount(() =>
+		pad.layer({
+			handlers: {
+				extra: () => {
+					tab = 'search';
+					setTimeout(() => searchBox && pad.openKeyboard(searchBox), 0);
+				}
+			},
+			hints: () => [
+				{ action: 'select', label: m.pad_hint_select() },
+				{ action: 'back', label: m.pad_hint_back() },
+				{ action: 'extra', label: m.pad_hint_find_song() },
+				{ action: 'nextSection', label: m.pad_hint_sections() }
+			]
+		})
+	);
 
 	function join() {
 		room?.close();
@@ -87,10 +137,10 @@
 		const timer = setTimeout(async () => {
 			try {
 				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
-				const body = (await response.json()) as { songs: Song[]; error?: string };
+				const body = (await response.json()) as { songs: Song[] };
 				if (text !== settledQuery.trim()) return;
 				results = body.songs;
-				searchError = body.error ?? null;
+				searchError = response.ok ? null : m.problem_search_down_public_title();
 			} catch {
 				if (text === settledQuery.trim()) searchError = m.phone_search_failed();
 			} finally {
@@ -101,6 +151,12 @@
 	});
 
 	const live = $derived(room?.state ?? null);
+	/** The language sheet (approved language picker mockup, 2026-12-04). */
+	let showLanguages = $state(false);
+	// Until the guest picks a language, the phone starts in the one the host set for new phones.
+	$effect(() => {
+		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
+	});
 	const mine = $derived(
 		live
 			? live.queue
@@ -167,6 +223,12 @@
 		flash(m.phone_added({ title: song.title }));
 	}
 
+	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
+	const suggestOn = $derived(!!room?.suggestOn && (room.suggestOn.fits || room.suggestOn.taste));
+	$effect(() => {
+		if (!suggestOn && tab === 'foryou') tab = 'search';
+	});
+
 	const library = $derived(room?.library ?? null);
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
 	/** Whether this person has hearted a song (favorites are shared, each heart has a name). */
@@ -184,20 +246,33 @@
 	}
 </script>
 
-<svelte:head><title>Songbird</title></svelte:head>
+<svelte:head>
+	<title>Songbird</title>
+	{#if install.installable}
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<meta name="apple-mobile-web-app-title" content="Songbird" />
+	{/if}
+</svelte:head>
 
 <div class="phone">
 	<header>
 		<span class="brand"><Logo size={22} /></span>
-		{#if name && live}
-			<span class="who">
-				{m.phone_header_room({ code: live.code })}
-				<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
-			</span>
-		{/if}
+		<span class="end">
+			{#if name && live}
+				<span class="who">
+					{m.phone_header_room({ code: live.code })}
+					<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
+				</span>
+			{/if}
+			<button class="btn ghost icon globe" aria-label={m.phone_language_button()} onclick={() => (showLanguages = true)}><Globe size={20} aria-hidden="true" /></button>
+		</span>
 	</header>
+	{#if showLanguages}<LanguageSheet onclose={() => (showLanguages = false)} />{/if}
 
-	{#if !name}
+	{#if closed}
+		<RoomClosed onretry={() => room?.retryNow()} />
+	{:else if !name}
 		<form class="join card" onsubmit={submitName}>
 			<span class="eyebrow">{m.phone_join_eyebrow()}</span>
 			<label for="name">{m.phone_join_question()}</label>
@@ -219,6 +294,10 @@
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
 		<main>
+			{#if offer !== 'none'}
+				<InstallCard {offer} oninstall={() => void install.install()} ondismiss={() => install.dismiss()} />
+			{/if}
+
 			{#if aboutOn && singing}
 				<button class="playing" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />
@@ -339,6 +418,11 @@
 				<button class:selected={tab === 'search'} aria-pressed={tab === 'search'} onclick={() => (tab = 'search')}>
 					<Search size={18} aria-hidden="true" />{m.phone_tab_search()}
 				</button>
+				{#if suggestOn}
+					<button class:selected={tab === 'foryou'} aria-pressed={tab === 'foryou'} onclick={() => (tab = 'foryou')}>
+						<Sparkles size={18} aria-hidden="true" />{m.phone_tab_for_you()}
+					</button>
+				{/if}
 				<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>
 					<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />{m.phone_tab_favorites()}
 				</button>
@@ -347,13 +431,15 @@
 				</button>
 			</div>
 
-			{#if tab !== 'search'}
+			{#if tab === 'foryou' && room}
+				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
+			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
 			{:else}
 			<label class="search">
 				<Search size={20} color="var(--muted)" aria-hidden="true" />
 				<span class="visually-hidden">{m.phone_search_label()}</span>
-				<input type="search" bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
+				<input type="search" bind:this={searchBox} bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
 			</label>
 
 			<div class="chips" role="group" aria-label={m.phone_browse()}>
@@ -365,7 +451,7 @@
 				<p class="empty">{m.phone_duets_coming()}</p>
 			{:else if searchError}
 				<div class="problem" role="status">
-					<strong><TriangleAlert size={18} color="#f5c06b" aria-hidden="true" />{searchDown?.title}</strong>
+					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
 					<span>{searchDown?.fix}</span>
 					<button class="btn" onclick={() => searchTry++}>{m.common_try_again()}</button>
 				</div>
@@ -427,7 +513,7 @@
 		padding: 16px;
 		border-radius: 16px;
 		background: linear-gradient(135deg, #2b1d55, #1b1236);
-		border: 1px solid #4b3575;
+		border: 1px solid var(--border-strong);
 	}
 	.yours .gap {
 		font-size: 14px;
@@ -452,12 +538,12 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
-		border: 2px solid #49b6ff;
+		border: 2px solid var(--blue);
 		opacity: 0.35;
 	}
 	.yours .dots span.lit {
 		opacity: 1;
-		background: #49b6ff;
+		background: var(--blue);
 	}
 	.yours .btn {
 		min-height: var(--tap);
@@ -476,8 +562,8 @@
 		gap: 12px;
 		padding: 14px 16px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
-		border: 1px solid #4b3575;
+		background: var(--hero);
+		border: 1px solid var(--border-strong);
 	}
 	.micbox .text {
 		flex: 1;
@@ -542,10 +628,15 @@
 	.brand {
 		display: flex;
 	}
+	.end {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
 	.who {
 		font-size: 14px;
 		color: var(--muted);
-		text-align: right;
+		text-align: end;
 	}
 	.link {
 		background: none;
@@ -583,7 +674,7 @@
 	.mine {
 		padding: 14px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		background: var(--hero);
 		border: 1px solid var(--border-strong);
 		display: flex;
 		flex-direction: column;
@@ -634,7 +725,8 @@
 	}
 	.tabs {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
 		gap: 6px;
 		padding: 4px;
 		border-radius: 14px;
@@ -654,6 +746,15 @@
 		gap: 5px;
 		font-size: 13px;
 		white-space: nowrap;
+	}
+	/* Four tabs on a narrow phone: icon above the word, as in the For you mockup's bottom bar. */
+	@media (max-width: 430px) {
+		.tabs button {
+			flex-direction: column;
+			gap: 2px;
+			min-height: 52px;
+			font-size: 12px;
+		}
 	}
 	.tabs button.selected {
 		background: var(--accent-soft);
@@ -710,7 +811,7 @@
 		position: sticky;
 		bottom: 0;
 		padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
-		border-top: 1px solid #2a1b45;
+		border-top: 1px solid var(--surface-3);
 		background: var(--bg);
 		display: flex;
 		flex-direction: column;
@@ -743,7 +844,7 @@
 		transform: translateX(-50%);
 		margin: 0;
 		padding: 10px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		border: 1px solid var(--border-strong);
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);

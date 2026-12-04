@@ -5,7 +5,7 @@ Songbird suggests songs in two separate ways (Trevor, 2026-12-03: they "could be
 - **You'd sing this well:** voice fit, worked out locally from Songbird's own data.
 - **You might like this:** taste, from favorites, history, what the room sang tonight, and outside similarity and popularity data (Trevor, 2026-12-03: "we will likely need outside sources for similarity and popularity").
 
-The research and reasoning are in the proposal doc: https://claude.ai/artifact/NZHcojcnEoLv9WAaAh1jSe . This file describes what is built. So far that is the voice-fit core in `src/lib/core/suggest/`, with no screens (screens wait for approved mockups).
+The research and reasoning are in the proposal doc: https://claude.ai/artifact/NZHcojcnEoLv9WAaAh1jSe . This file describes what is built: the core in `src/lib/core/suggest/`, the room server part in `box/suggestions.ts` and `box/suggest-sources.ts`, and the screens from the mockups Trevor approved on 2026-12-03 (https://claude.ai/artifact/D3zCYpz8CUBsxkfd3ic4qG).
 
 ## Voice fit
 
@@ -17,13 +17,45 @@ All three parts are pure TypeScript with Vitest tests. The rules and numbers are
 
 Songs nobody has processed get a labelled guess: `profileFromArtist` averages processed songs by the same artist, and `profileFromVoiceType` places a Wikidata voice type (P412, https://www.wikidata.org/wiki/Property:P412) in the middle of its typical range from Wikipedia's "Vocal range" (https://en.wikipedia.org/wiki/Vocal_range).
 
-## Ports
+## Learning voices
 
-In `src/lib/core/ports.ts`: `SongSuggester` (shelves), `SimilarityProvider` and `PopularityProvider` (taste, ListenBrainz planned first: no key, one call a second, User-Agent required, https://listenbrainz.readthedocs.io/en/latest/users/api/), and `VoicePriorProvider` (guesses for unprocessed songs).
+When a scored song ends, `LiveScoring.finish` keeps each singer's frames (`takePerformances`), and the room server adds them to that singer's voice (`voices.ts`, saved in `DATA_DIR/voices.json`). Singers are kept by name, folded like search text, so "Ana" and "ana " are one person. The optional range check on the phone (`range-check.ts`: a note counts once held steady for two seconds) seeds a voice before the first song; real singing is added on top. The host picks "Tonight only" (voices not heard for the library's night gap, six hours, are dropped) or "Between nights", and can forget any singer. "Not for me" hides a song from that singer.
+
+Song ranges are read from each prepared song's `melody.json` (`songProfile`), never made just for suggestions. They are kept in memory, since they are quick to work out again.
+
+## The lists
+
+`rank.ts` makes two lists that never share a song:
+
+- **You'd sing these well**: songs whose fit is "fits", then "stretch", best fit first. A guessed range counts 0.9 of a measured one, so measured songs come first.
+- **You might like**: ordered by taste only, with the fit as a badge. Reasons, strongest shown: hearted it (3), an artist they hearted or sang (2.5), similar to one of their artists (up to 2), sung tonight (1, plus 0.5 each time after), sang it before (1), popular this month (up to 1, by listeners on a log scale). The other reasons add a quarter of their weight. These weights are our own first guesses.
+
+**Duet** uses both voices at one key (`fitSong` with two voices); each singer gets their own octave and is judged on their own part. The parts are the song's saved or default duet parts (`parts.ts`, the same split the stage and scoring use), turned into time spans with `spansFromRanges`; a song without timed lyrics is judged whole for both. Learning a voice in a duet only books the notes in that singer's part, so the other part never counts as missed. **The room** puts first the songs that fit the most of tonight's singers, each judged alone, and lists tonight's and popular songs.
+
+Candidates are every song in favorites and history, tonight's queue, and outside songs: songs by artists similar to the singer's (or tonight's) top three artists, and this month's popular songs. Outside songs are found in the catalogue (Deezer, then MusicBrainz) before they are offered, so they can be queued and prepared like any other. Unprepared songs get a guessed range from prepared songs by the same artist, else from the artist's voice type on Wikidata, else "Range not known yet". With "Prepare ahead" on, those songs are prepared while the computer is idle, after favorites.
+
+A song added from a suggestion can carry a key change (`QueueEntry.key`): the room's key moves to it when the song starts, and the next song without one goes back to as written. The largest key change offered defaults to 4 semitones (the host can pick none, 2, 4 or 6), and is never more than the room's Key and tempo settings allow (`key-tempo.ts`): with key change off there, songs are suggested as written, and a saved key is clamped the same way when the song starts.
+
+## Outside sources
+
+Behind the ports in `src/lib/core/ports.ts`; answers read in `sources.ts` (tested without the network), fetched in `box/suggest-sources.ts`. Every host gets at most one request a second, answers are kept for a day, and only artist names, MusicBrainz IDs and song names are sent. Checked 2026-12-03:
+
+| Port | Adapter | Source |
+| --- | --- | --- |
+| `SimilarityProvider` | `ListenBrainzSimilarity` | Artist MBID from MusicBrainz search (https://musicbrainz.org/doc/MusicBrainz_API/Search), similar artists from the ListenBrainz labs API (https://labs.api.listenbrainz.org/similar-artists, the same data LB Radio uses), top songs from ListenBrainz popularity (https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html). No token needed. LB Radio itself now answers 401 without a token, so it is not used. |
+| `SimilarityProvider` | `LastFmSimilarity` | `artist.getSimilar` and `artist.getTopTracks` (https://www.last.fm/api/show/artist.getSimilar), off until the host pastes their own key. Last.fm's API terms allow non-commercial use. |
+| `PopularityProvider` | `ListenBrainzPopularity` | Sitewide top recordings this month (https://listenbrainz.readthedocs.io/en/latest/users/api/statistics.html), at most two per artist. |
+| `VoicePriorProvider` | `WikidataVoiceType` | Voice type, P412 (https://www.wikidata.org/wiki/Property:P412), found by MusicBrainz artist ID, P434, through the query service (https://query.wikidata.org/). With several types the middle one is used. |
+
+Deezer's related artists are not used (its terms of 27 Oct 2026). All User-Agents name Songbird; `SONGBIRD_CONTACT` adds contact details, as MusicBrainz asks.
+
+## Screens
+
+- Phone **For you** tab (beside Search, Favorites and Sung before): Just me, Duet and The room; the two lists with fit badges; the range check offer for singers with no voice yet. Lists update by themselves as outside lookups finish or a song ends.
+- **How it fits you**: the singer's range, the song as written and at the suggested key or octave as bars, why it is suggested, and Add at the key, Add as written, Not for me.
+- **Find your range**: the optional two-step range check. Pitch is found on the phone; only the two notes are sent.
+- Admin **Suggestions** card: lists on or off, range check offer, largest key change, how long voices are kept, outside sources and the Last.fm key (kept in `DATA_DIR/lastfm-key.txt`, never sent to any screen), Prepare ahead with Prepare now, and singers' voices with Forget. It is a card on the admin page like the others, rather than a page of its own as in the mockup, since the admin screen has no separate pages.
 
 ## Not built yet
 
-- Saving voices and song profiles (`DATA_DIR/singers/{id}/voice.json`, `DATA_DIR/songs/{id}/vocal-profile.json`) and calling `addPerformance` when a scored song ends.
-- The ranking and shelves, once favorites and history land.
-- The ListenBrainz and Wikidata adapters.
-- Screens, after mockups are approved.
+- Groups of three or more on the Duet list (fit handles two voices).

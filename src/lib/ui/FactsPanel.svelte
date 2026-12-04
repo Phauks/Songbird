@@ -3,9 +3,13 @@
 	// show, how often they change, which sources fill them, and the facts for the current song
 	// with a Hide button for any that are wrong or unwanted.
 	import Eye from '@lucide/svelte/icons/eye';
+	import Choices from '#lib/ui/kit/Choices.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { FACT_INTERVALS, FACT_KIND_LABELS, type FactSettings, type FactSource } from '#lib/core/facts.ts';
+	import { FACT_INTERVALS, type FactSettings, type FactSource } from '#lib/core/facts.ts';
+	import { factKindWords, factText } from '#lib/client/words.ts';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -42,32 +46,27 @@
 </script>
 
 <section class="card facts" aria-labelledby="facts-title">
-	<h2 id="facts-title">{m.facts_title()}</h2>
+	<CardTitle id="facts-title">{m.facts_title()}</CardTitle>
 
 	<div class="part">
 		<span class="note">{m.facts_strip_title()}</span>
-		<div class="group" role="group" aria-label={m.facts_strip_label()}>
-			{#each STRIP as [value, label] (value)}
-				<button class="btn ghost" class:selected={settings.strip === value} aria-pressed={settings.strip === value} onclick={() => set({ strip: value })}>{label()}</button>
-			{/each}
-		</div>
+		<Choices label={m.facts_strip_label()} value={settings.strip} items={STRIP.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => set({ strip: value })} />
 		<span class="note">{m.facts_strip_note()}</span>
 	</div>
 
-	<label class="check"><input type="checkbox" checked={settings.betweenSongs} onchange={(event) => set({ betweenSongs: event.currentTarget.checked })} /> {m.facts_between_songs()}</label>
-	<label class="check"><input type="checkbox" checked={settings.idleChannel} onchange={(event) => set({ idleChannel: event.currentTarget.checked })} /> {m.facts_idle_channel()}</label>
-	<label class="check"><input type="checkbox" checked={settings.phone} onchange={(event) => set({ phone: event.currentTarget.checked })} /> {m.facts_on_phones()}</label>
-	<label class="check muted"><input type="checkbox" disabled checked={false} /> {m.facts_lyric_notes()}</label>
+	<Checkbox checked={settings.betweenSongs} onchange={(checked) => set({ betweenSongs: checked })}>{m.facts_between_songs()}</Checkbox>
+	<Checkbox checked={settings.idleChannel} onchange={(checked) => set({ idleChannel: checked })}>{m.facts_idle_channel()}</Checkbox>
+	<Checkbox checked={settings.phone} onchange={(checked) => set({ phone: checked })}>{m.facts_on_phones()}</Checkbox>
+	<Checkbox tone="muted" disabled>{m.facts_lyric_notes()}</Checkbox>
 
 	<div class="part">
 		<span class="note">{m.facts_interval()}</span>
-		<div class="group" role="group" aria-label={m.facts_interval()}>
-			{#each FACT_INTERVALS as seconds (seconds)}
-				<button class="btn ghost" class:selected={settings.interval === seconds} aria-pressed={settings.interval === seconds} onclick={() => set({ interval: seconds })}>
-					{seconds < 120 ? m.facts_seconds({ seconds }) : m.facts_minutes({ minutes: Math.round(seconds / 60) })}
-				</button>
-			{/each}
-		</div>
+		<Choices
+			label={m.facts_interval()}
+			value={settings.interval}
+			items={FACT_INTERVALS.map((seconds) => ({ value: seconds, label: seconds < 120 ? m.facts_seconds({ seconds }) : m.facts_minutes({ minutes: Math.round(seconds / 60) }) }))}
+			onpick={(seconds) => set({ interval: seconds })}
+		/>
 	</div>
 
 	<div class="part">
@@ -96,8 +95,8 @@
 				{#each songFacts.facts as fact (fact.id)}
 					{@const isHidden = hidden.has(fact.id)}
 					<li class:hidden={isHidden}>
-						<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-						<span class="text">{fact.text}<span class="note">{fact.license ? m.facts_source_license({ source: fact.sourceName, license: fact.license }) : fact.sourceName}</span></span>
+						<span class="kind">{factKindWords(fact.kind)}</span>
+						<span class="text">{factText(fact)}<span class="note">{fact.license ? m.facts_source_license({ source: fact.sourceName, license: fact.license }) : fact.sourceName}</span></span>
 						<button
 							class="btn ghost"
 							aria-pressed={isHidden}
@@ -120,11 +119,6 @@
 		flex-direction: column;
 		gap: 0.6rem;
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	h3 {
 		margin: 0;
 		font-family: var(--font-display);
@@ -136,34 +130,24 @@
 		gap: 0.4rem;
 		margin-top: 0.4rem;
 	}
-	.group {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
 	.note {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: var(--text-note);
 	}
-	.check,
 	.source {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
 		min-height: var(--tap);
 	}
-	.check input,
 	.source input {
-		width: 1.25rem;
-		height: 1.25rem;
+		width: var(--check-size);
+		height: var(--check-size);
 		accent-color: var(--accent);
-	}
-	.check.muted {
-		color: var(--faint);
 	}
 	.source {
 		padding: 0.5rem 0.6rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	.source > span {
@@ -195,7 +179,7 @@
 		align-items: start;
 		gap: 0.4rem 0.75rem;
 		padding: 0.75rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	li.hidden .text {
@@ -206,6 +190,7 @@
 		display: block;
 	}
 	.kind {
+		text-transform: uppercase;
 		grid-column: 1;
 		justify-self: start;
 		padding: 0.2rem 0.5rem;

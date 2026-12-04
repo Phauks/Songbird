@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterTunnelTry, chooseSavedRoom, newTunnelWatch, resumeAfterCrash, tunnelStep } from './recovery.ts';
+import { afterTunnelTry, chooseSavedRoom, newTunnelWatch, resumeAfterCrash, tunnelStep, tunnelWantedAtStart } from './recovery.ts';
 import { emptyRoom, type QueueEntry, type RoomState } from './queue.ts';
 
 const parse = (text: string): RoomState | null => {
@@ -92,5 +92,13 @@ describe('keeping join-from-anywhere up', () => {
 		}
 		expect(tells).toEqual([null, 'tunnel-failed', null, null, null]);
 		expect(waits).toEqual([5_000, 15_000, 45_000, 120_000, 120_000]);
+	});
+});
+
+describe('opening remote access at start', () => {
+	it('opens when it was on before, and always with a named tunnel', () => {
+		expect(tunnelWantedAtStart(true, false)).toBe(true);
+		expect(tunnelWantedAtStart(false, true)).toBe(true);
+		expect(tunnelWantedAtStart(false, false)).toBe(false);
 	});
 });

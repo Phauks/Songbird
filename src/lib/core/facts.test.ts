@@ -9,6 +9,8 @@ import {
 	factsFromWikidata,
 	factsFromWikipedia,
 	idsFromWikidata,
+	isFactWords,
+	isoDate,
 	joinNames,
 	makeFact,
 	mergeFacts,
@@ -223,6 +225,17 @@ describe('Wikidata facts', () => {
 		]);
 	});
 
+	it('carries the facts as words the screens can say in any language', () => {
+		expect(factsFromWikidata(song.id, entity, labels).map((item) => item.words)).toEqual([
+			{ id: 'released', date: '2018-05-04', first: false },
+			{ id: 'music-words-by', music: ['Ellis Marr'], lyrics: ['Juno Vega'] },
+			{ id: 'produced-by', names: ['Tom Reyes'] },
+			{ id: 'chart-peak', rank: 3, chart: 'Indie Chart', year: null },
+			{ id: 'chart-peak', rank: 12, chart: 'National Singles Chart', year: '2018' },
+			{ id: 'award-won', award: 'Harbor Music Award for Song of the Year', year: '2019' }
+		]);
+	});
+
 	it('leaves out statements whose names it could not get', () => {
 		expect(factsFromWikidata(song.id, entity, {}).map((item) => item.text)).toEqual(['Released on May 4, 2018.']);
 	});
@@ -337,5 +350,25 @@ describe('finding the article and item', () => {
 		expect(summaryItem(summary)).toBe('Q57');
 		expect(searchItem({ query: { search: [{ title: 'Q106406249' }] } })).toBe('Q106406249');
 		expect(searchItem({ query: { search: [] } })).toBeNull();
+	});
+});
+
+describe('fact words', () => {
+	it('keeps year, month and day, dropping zeros and times', () => {
+		expect(isoDate('1987-07-27T00:00:00Z')).toBe('1987-07-27');
+		expect(isoDate('+1987-00-00')).toBe('');
+		expect(isoDate('1987-07-00')).toBe('1987-07');
+		expect(isoDate('1987-00-00')).toBe('1987');
+		expect(isoDate('soon')).toBe('');
+	});
+	it('accepts only the shapes the screens can word', () => {
+		expect(isFactWords({ id: 'written-by', names: ['Ana'] })).toBe(true);
+		expect(isFactWords({ id: 'written-by', names: [] })).toBe(false);
+		expect(isFactWords({ id: 'released', date: '1987-07', first: true })).toBe(true);
+		expect(isFactWords({ id: 'released', date: 'July 1987', first: true })).toBe(false);
+		expect(isFactWords({ id: 'chart-peak', rank: 1, chart: 'Hot 100', year: null })).toBe(true);
+		expect(isFactWords({ id: 'chart-peak', rank: 1, chart: 'Hot 100', year: 87 })).toBe(false);
+		expect(isFactWords({ id: 'something-new' })).toBe(false);
+		expect(isFactWords(null)).toBe(false);
 	});
 });

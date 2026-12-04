@@ -1,0 +1,29 @@
+# The look of Songbird: where to change things
+
+Everything that decides how Songbird looks starts in this folder.
+
+| To change | Open | Notes |
+| --- | --- | --- |
+| A color everywhere (background, cards, text, pink accent, status colors) | `tokens.css` | Every screen reads these. Change `--accent` and every pink button, switch and checkbox follows. |
+| Card title and note text sizes | `tokens.css` (`--text-title`, `--text-note`) | |
+| Fonts | `tokens.css` (`--font-body`, `--font-display`) | A new font also needs its `@fontsource` import in `src/routes/+layout.svelte`. |
+| Corner roundness, tap size | `tokens.css` (`--radius`, `--radius-card`, `--radius-pill`, `--tap`) | Keep `--tap` at 44px or more so fingers can hit it. |
+| Status colors (ready, needs a look, failed, info) | `tokens.css` (`--good*`, `--warn*`, `--danger`, `--bad*`, `--info*`) | One text, background and border color per status. |
+| Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
+| The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
+| A setting row: title, note and switch (for example Even volume, Cut rumble) | `SwitchRow.svelte` | `divided` adds the thin line above rows in a list. |
+| Checkboxes with words | `Checkbox.svelte` | |
+| Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, three looks: `buttons`, `chips`, `tiles`. |
+| A small label above a pick list, slider or text box | `Field.svelte` | Every pick list (`select`) shares one look, set in `classes.css`. |
+| A panel that slides up with a title and close button (Language, Where things run) | `Sheet.svelte` | `size="wide"` centers it on big screens. The dim layer behind it is `--scrim` in `tokens.css`. |
+| Buttons (`.btn`, `.primary`, `.ghost`, `.icon`), chips, cards, the pink eyebrow line, pick lists | `classes.css` | These are plain classes, used as `class="btn primary"`. |
+| One screen's layout | that screen's part in `src/lib/ui`, or its page in `src/routes` | Pages: `src/routes/+page.svelte` (phones), `admin/` (host), `stage/` (TV). |
+
+## Rules for new screens
+
+- Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
+- Use the parts here (`CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`) instead of copying their markup and styles.
+- Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
+- Text people see goes in `messages/en.json` (see `docs/languages.md`).
+
+The tokens' values come from the approved mockups (2026-12-03). Which tokens and parts exist, and that they are used in place of copies, is our own consolidation (2026-12-04).

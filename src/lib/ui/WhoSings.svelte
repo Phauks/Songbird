@@ -2,6 +2,8 @@
 	// "Who's singing", built from the approved WhoSings board (pitch and scoring mockups, 2026-12-03).
 	// For the song that is playing it also picks each singer's mic; for a queued song, only names.
 	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import { micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import { typing as typedText } from '#lib/client/keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -113,7 +115,7 @@
 
 <section class="who" aria-labelledby="who-{entry.id}">
 	<div class="head">
-		<h2 id="who-{entry.id}">{mics ? m.whosings_title_live() : m.whosings_title_queued({ title: entry.song.title })}</h2>
+		<CardTitle id="who-{entry.id}">{mics ? m.whosings_title_live() : m.whosings_title_queued({ title: entry.song.title })}</CardTitle>
 		<span class="note">
 			{mics ? m.whosings_note_live() : m.whosings_note_queued()}
 		</span>
@@ -143,33 +145,30 @@
 					</div>
 				</form>
 			{:else}
-				<label class="field grow">
-					<span>{role(slot)}</span>
+				<Field label={role(slot)} grow>
 					<select value={name} onchange={(event) => pickName(slot, event.currentTarget.value)}>
 						{#each choices(name) as option (option)}<option value={option}>{option}</option>{/each}
 						<option value={NEW}>{m.whosings_someone_new()}</option>
 						{#if slot > 0}<option value={REMOVE}>{m.whosings_take_off()}</option>{/if}
 					</select>
-				</label>
+				</Field>
 				{#if partChoices.length && names.length > 1 && name}
-					<label class="field grow">
-						<span>{m.parts_part()}</span>
+					<Field label={m.parts_part()} grow>
 						<select
 							value={(cast[slot] ?? []).join(',')}
 							onchange={(event) => onpart?.(name, event.currentTarget.value ? event.currentTarget.value.split(',') : [])}
 						>
 							{#each choicesFor(slot) as choice (choice.value)}<option value={choice.value}>{choice.text}</option>{/each}
 						</select>
-					</label>
+					</Field>
 				{/if}
 				{#if mics}
-					<label class="field grow">
-						<span>{m.whosings_mic()}</span>
+					<Field label={m.whosings_mic()} grow>
 						<select value={mic?.id ?? ''} onchange={(event) => pickMic(name, event.currentTarget.value)}>
 							{#each mics as option (option.id)}<option value={option.id}>{micTitle(option)}</option>{/each}
 							<option value="">{m.whosings_no_mic()}</option>
 						</select>
-					</label>
+					</Field>
 					<span class="status" style:color={status.color}>{status.text}</span>
 				{/if}
 			{/if}
@@ -205,14 +204,9 @@
 		align-items: baseline;
 		gap: 0.5rem;
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.3rem;
-	}
 	.note {
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.slot {
 		display: flex;

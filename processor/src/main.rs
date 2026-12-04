@@ -2,9 +2,12 @@
 //!
 //! Every command prints one JSON object per line on stdout, so the Bun server can follow progress:
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
-//! All audio stays on this machine (Trevor, 2026-12-03).
+//! Audio stays on this machine unless `separate --remote` names a GPU machine running
+//! `gpu-worker` (optional and off by default; src/remote.rs).
 
-use songbird_processor::{engine, envelope, loudness, melody, package, roman, youtube};
+use songbird_processor::{
+    beats, engine, envelope, loudness, melody, package, remote, roman, tools, youtube,
+};
 
 use std::path::PathBuf;
 
@@ -30,6 +33,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Helper programs in the tools folder: yt-dlp, Deno and audio.cpp (src/tools.rs).
+    Tools {
+        #[command(subcommand)]
+        action: ToolsCmd,
+    },
     /// List the pinned engine and models, and which models are installed.
     Models {
         #[arg(long)]
@@ -66,6 +74,50 @@ enum Cmd {
         /// Separate again even if the cache already has this song and model.
         #[arg(long)]
         force: bool,
+        /// Separate on a GPU machine running `gpu-worker` at this host:port instead of here.
+        #[arg(long, requires = "link")]
+        remote: Option<String>,
+        /// The link folder `remote-keys` wrote for that machine.
+        #[arg(long, requires = "remote")]
+        link: Option<PathBuf>,
+    },
+    /// Make keys for one GPU machine: writes this computer's end into --link and prints the
+    /// machine's certificate and key, to hand to the machine when it starts.
+    RemoteKeys {
+        #[arg(long)]
+        link: PathBuf,
+    },
+    /// Ask a GPU machine running `gpu-worker` whether it is up, over its locked link.
+    RemoteHealth {
+        #[arg(long)]
+        remote: String,
+        #[arg(long)]
+        link: PathBuf,
+    },
+    /// Run on a GPU machine: separate songs sent by `separate --remote` until a time limit.
+    /// The link keys come from $SONGBIRD_LINK_CA, $SONGBIRD_LINK_CERT and $SONGBIRD_LINK_KEY
+    /// (PEM text), never from the command line.
+    GpuWorker {
+        #[arg(long, default_value_t = 8443)]
+        port: u16,
+        #[arg(long)]
+        work: PathBuf,
+        #[arg(long)]
+        models_dir: PathBuf,
+        /// Path to audiocpp_cli (else $SONGBIRD_AUDIOCPP, else PATH).
+        #[arg(long)]
+        engine: Option<PathBuf>,
+        #[arg(long, default_value = "cuda")]
+        backend: String,
+        /// The engine build, recorded in each package (for example 5cfb72a-cuda12).
+        #[arg(long)]
+        engine_version: Option<String>,
+        /// Stop after this many seconds in total.
+        #[arg(long)]
+        max_seconds: u64,
+        /// Stop after this many seconds without a song.
+        #[arg(long)]
+        idle_seconds: u64,
     },
     /// Read the sung melody from a package's vocal stem and store it as melody.json beside it.
     /// With --input instead, track any vocal file and print the melody (nothing is stored).
@@ -112,6 +164,24 @@ enum Cmd {
         #[arg(long)]
         models_dir: Option<PathBuf>,
         /// Romanize again even if roman.json is already there for this version.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Find beats and bar starts with Beat This! and store them as beats.json in the package,
+    /// or print them for one file. The model is downloaded hash-checked the first time.
+    Beats {
+        /// A stem package folder (its stems are added up and tracked).
+        #[arg(long, conflicts_with = "input")]
+        package: Option<PathBuf>,
+        /// Any audio file instead, printed and not stored.
+        #[arg(long)]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        models_dir: PathBuf,
+        /// Beat This! model: full (most accurate) or small (faster).
+        #[arg(long, default_value = "full")]
+        size: String,
+        /// Track again even if beats.json is already there for this tracker.
         #[arg(long)]
         force: bool,
     },
@@ -194,9 +264,60 @@ fn main() {
     }
 }
 
+#[derive(Subcommand)]
+enum ToolsCmd {
+    /// What is installed, where, and what this build wants.
+    Status {
+        #[arg(long)]
+        dir: PathBuf,
+    },
+    /// Download whatever is missing or at another pinned version (hash-checked).
+    Install {
+        #[arg(long)]
+        dir: PathBuf,
+    },
+    /// Update yt-dlp to the newest build on its channel.
+    UpdateYtdlp {
+        #[arg(long)]
+        dir: PathBuf,
+    },
+}
+
+fn run_tools(manifest: &Manifest, action: ToolsCmd) -> Result<()> {
+    let pins = &manifest.tools;
+    let mut last = (String::new(), 0u64);
+    let mut progress = |id: &str, done: u64, total: Option<u64>| {
+        if id != last.0 || done - last.1 >= 4 << 20 || Some(done) == total {
+            last = (id.to_string(), done);
+            emit(
+                json!({ "event": "progress", "stage": "download", "tool": id, "bytes": done, "total": total }),
+            );
+        }
+    };
+    match action {
+        ToolsCmd::Status { dir } => {
+            emit(
+                json!({ "event": "done", "target": tools::host_target(), "tools": tools::status(&dir, pins) }),
+            );
+        }
+        ToolsCmd::Install { dir } => {
+            let paths = tools::install(&dir, pins, &mut progress)?;
+            emit(json!({ "event": "done", "paths": paths, "tools": tools::status(&dir, pins) }));
+        }
+        ToolsCmd::UpdateYtdlp { dir } => {
+            let update = tools::update_ytdlp(&dir, pins, &mut progress)?;
+            emit(
+                json!({ "event": "done", "before": update.before, "after": update.after, "changed": update.changed }),
+            );
+        }
+    }
+    Ok(())
+}
+
 fn run(cli: Cli) -> Result<()> {
     let manifest = Manifest::load(cli.manifest.as_deref())?;
     match cli.command {
+        Cmd::Tools { action } => run_tools(&manifest, action)?,
         Cmd::Models { models_dir } => {
             let models: Vec<_> = manifest
                 .models
@@ -251,6 +372,8 @@ fn run(cli: Cli) -> Result<()> {
             overlap,
             engine,
             force,
+            remote,
+            link,
         } => {
             let req = package::Request {
                 input,
@@ -261,15 +384,71 @@ fn run(cli: Cli) -> Result<()> {
                 overlap,
                 engine,
                 force,
+                engine_version: None,
             };
-            let pkg = package::separate(&manifest, &req, |stage, extra| {
+            let progress = |stage: &str, extra: serde_json::Value| {
                 let mut v = json!({ "event": "progress", "stage": stage });
                 if let (Some(obj), serde_json::Value::Object(more)) = (v.as_object_mut(), extra) {
                     obj.extend(more);
                 }
                 emit(v);
-            })?;
+            };
+            let pkg = match (remote, link) {
+                (Some(address), Some(link_dir)) => remote::separate(
+                    &manifest,
+                    &req,
+                    &remote::Remote { address, link_dir },
+                    progress,
+                )?,
+                _ => package::separate(&manifest, &req, progress)?,
+            };
             emit(json!({ "event": "done", "package": pkg }));
+        }
+        Cmd::RemoteKeys { link } => {
+            let keys = remote::make_link_keys()?;
+            remote::write_client_end(&link, &keys)?;
+            emit(
+                json!({ "event": "done", "server_cert": keys.server_cert, "server_key": keys.server_key }),
+            );
+        }
+        Cmd::RemoteHealth { remote, link } => {
+            let h = remote::health(&remote::Remote {
+                address: remote,
+                link_dir: link,
+            })?;
+            emit(json!({ "event": "done", "health": h }));
+        }
+        Cmd::GpuWorker {
+            port,
+            work,
+            models_dir,
+            engine,
+            backend,
+            engine_version,
+            max_seconds,
+            idle_seconds,
+        } => {
+            let pem = |name: &str| -> Result<Vec<u8>> {
+                std::env::var(name)
+                    .map(|v| v.into_bytes())
+                    .map_err(|_| anyhow::anyhow!("${name} is not set"))
+            };
+            let opts = remote::WorkerOptions {
+                port,
+                ca: pem("SONGBIRD_LINK_CA")?,
+                cert: pem("SONGBIRD_LINK_CERT")?,
+                key: pem("SONGBIRD_LINK_KEY")?,
+                work,
+                models_dir,
+                engine,
+                backend,
+                engine_version,
+                max_seconds,
+                idle_seconds,
+            };
+            let stop = remote::serve(manifest, opts, emit)?;
+            emit(json!({ "event": "done", "stopped": format!("{stop:?}") }));
+            return Ok(());
         }
         Cmd::Melody {
             package,
@@ -343,6 +522,43 @@ fn run(cli: Cli) -> Result<()> {
             emit(
                 json!({ "event": "done", "path": path, "tag": e.tag, "stems": e.stems.keys().collect::<Vec<_>>() }),
             );
+        }
+        Cmd::Beats {
+            package,
+            input,
+            models_dir,
+            size,
+            force,
+        } => {
+            let size = beats::Size::parse(&size)?;
+            match (package, input) {
+                (Some(dir), _) => {
+                    let (b, path) = beats::beats_for_package(
+                        &dir,
+                        &models_dir,
+                        size,
+                        force,
+                        |stage, extra| {
+                            let mut v = json!({ "event": "progress", "stage": stage });
+                            if let (Some(obj), serde_json::Value::Object(more)) =
+                                (v.as_object_mut(), extra)
+                            {
+                                obj.extend(more);
+                            }
+                            emit(v);
+                        },
+                    )?;
+                    emit(json!({
+                        "event": "done", "path": path, "beats_tag": b.beats_tag, "beats": b.beats.len(),
+                        "downbeats": b.downbeats.len(), "bpm": b.bpm, "seconds_taken": b.seconds_taken,
+                    }));
+                }
+                (None, Some(file)) => {
+                    let b = beats::beats_of_file(&file, &models_dir, size, true)?;
+                    emit(json!({ "event": "done", "beats": b }));
+                }
+                (None, None) => anyhow::bail!("give --package DIR or --input FILE"),
+            }
         }
         Cmd::Romanize {
             package,

@@ -4,6 +4,8 @@
 	// first-time tip, where mics come out, the howl guard, the delay test, the warnings, and each
 	// wired mic's effects. Phone mics are scored only. Every step can be switched off (Trevor, 2026-12-03).
 	import { onDestroy } from 'svelte';
+	import Choices from '#lib/ui/kit/Choices.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -27,7 +29,7 @@
 		type MicMonitorChange,
 		type MonitorStatus
 	} from '#lib/core/mic-fx.ts';
-	import { micTitle } from '#lib/ui/mics.ts';
+	import { micName as wordMic, micTitle } from '#lib/ui/mics.ts';
 	import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
 	import { monitorDelayText, PRESET_LABELS, slowText } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -189,20 +191,12 @@
 	const slow = $derived(slowText(delay));
 	const micName = (id: string) => {
 		const mic = live.mics.find((item) => item.id === id);
-		return mic ? mic.label : id;
+		return mic ? wordMic(mic) : id;
 	};
 </script>
 
 <div class="mics">
-	<div class="row">
-		<div class="text">
-			<strong id="mics-title">{m.monitor_title()}</strong>
-			<span class="note">{m.monitor_note()}</span>
-		</div>
-		<button class="switch" role="switch" aria-checked={settings.on} aria-labelledby="mics-title" onclick={toggle}>
-			<span></span>
-		</button>
-	</div>
+	<SwitchRow title={m.monitor_title()} note={m.monitor_note()} checked={settings.on} onclick={toggle} />
 
 	{#if tipOpen}
 		<div class="tip" role="dialog" aria-labelledby="tip-title">
@@ -270,21 +264,7 @@
 				</select>
 			</label>
 
-			<div class="row">
-				<div class="text">
-					<strong id="howl-title">{m.monitor_howl_guard()}</strong>
-					<span class="note">{m.monitor_howl_guard_note()}</span>
-				</div>
-				<button
-					class="switch"
-					role="switch"
-					aria-checked={settings.howlGuard}
-					aria-labelledby="howl-title"
-					onclick={() => change({ howlGuard: !settings.howlGuard })}
-				>
-					<span></span>
-				</button>
-			</div>
+			<SwitchRow title={m.monitor_howl_guard()} note={m.monitor_howl_guard_note()} checked={settings.howlGuard} onclick={() => change({ howlGuard: !settings.howlGuard })} />
 
 			<div class="row">
 				<span class="text">{monitorDelayText(delay)}</span>
@@ -314,19 +294,13 @@
 					/>
 					<span class="value">{micVolume(mic, live.mix, settings)}</span>
 				</label>
-				<div class="choice">
-					<span class="label" id="effect-{mic.id}">{m.monitor_effect()}</span>
-					<div class="chips" role="group" aria-labelledby="effect-{mic.id}">
-						{#each PRESETS as preset (preset)}
-							<button
-								class="chip"
-								class:selected={fx.preset === preset}
-								aria-pressed={fx.preset === preset}
-								onclick={() => setFx(mic.id, presetChange(preset))}>{PRESET_LABELS[preset]()}</button
-							>
-						{/each}
-					</div>
-				</div>
+				<Choices
+					title={m.monitor_effect()}
+					look="chips"
+					value={fx.preset}
+					items={PRESETS.map((preset) => ({ value: preset, label: PRESET_LABELS[preset]() }))}
+					onpick={(preset) => setFx(mic.id, presetChange(preset))}
+				/>
 				<button
 					class="more"
 					aria-expanded={!!open[mic.id]}
@@ -358,62 +332,22 @@
 							/>
 							<span class="value">{fx.echo}</span>
 						</label>
-						<div class="choice">
-							<span class="label" id="speed-{mic.id}">{m.monitor_echo_speed()}</span>
-							<div class="chips" role="group" aria-labelledby="speed-{mic.id}">
-								{#each ECHO_SPEEDS as speed (speed)}
-									<button
-										class="chip"
-										class:selected={fx.echoSpeed === speed}
-										aria-pressed={fx.echoSpeed === speed}
-										onclick={() => fineTune(mic.id, { echoSpeed: speed })}>{SPEED_LABELS[speed]()}</button
-									>
-								{/each}
-							</div>
-						</div>
-						<div class="choice">
-							<span class="label" id="comp-{mic.id}">{m.monitor_evening_out()}</span>
-							<div class="chips" role="group" aria-labelledby="comp-{mic.id}">
-								{#each COMPRESSION as level (level)}
-									<button
-										class="chip"
-										class:selected={fx.compressor === level}
-										aria-pressed={fx.compressor === level}
-										onclick={() => setFx(mic.id, { compressor: level })}>{COMPRESSION_LABELS[level]()}</button
-									>
-								{/each}
-							</div>
-						</div>
-						<div class="row">
-							<div class="text">
-								<strong id="rumble-{mic.id}">{m.monitor_cut_rumble()}</strong>
-								<span class="note">{m.monitor_cut_rumble_note()}</span>
-							</div>
-							<button
-								class="switch"
-								role="switch"
-								aria-checked={fx.lowCut}
-								aria-labelledby="rumble-{mic.id}"
-								onclick={() => setFx(mic.id, { lowCut: !fx.lowCut })}
-							>
-								<span></span>
-							</button>
-						</div>
-						<div class="row">
-							<div class="text">
-								<strong id="presence-{mic.id}">{m.monitor_clearer()}</strong>
-								<span class="note">{m.monitor_clearer_note()}</span>
-							</div>
-							<button
-								class="switch"
-								role="switch"
-								aria-checked={fx.presence}
-								aria-labelledby="presence-{mic.id}"
-								onclick={() => setFx(mic.id, { presence: !fx.presence })}
-							>
-								<span></span>
-							</button>
-						</div>
+						<Choices
+							title={m.monitor_echo_speed()}
+							look="chips"
+							value={fx.echoSpeed}
+							items={ECHO_SPEEDS.map((speed) => ({ value: speed, label: SPEED_LABELS[speed]() }))}
+							onpick={(echoSpeed) => fineTune(mic.id, { echoSpeed })}
+						/>
+						<Choices
+							title={m.monitor_evening_out()}
+							look="chips"
+							value={fx.compressor}
+							items={COMPRESSION.map((level) => ({ value: level, label: COMPRESSION_LABELS[level]() }))}
+							onpick={(compressor) => setFx(mic.id, { compressor })}
+						/>
+						<SwitchRow title={m.monitor_cut_rumble()} note={m.monitor_cut_rumble_note()} checked={fx.lowCut} onclick={() => setFx(mic.id, { lowCut: !fx.lowCut })} />
+						<SwitchRow title={m.monitor_clearer()} note={m.monitor_clearer_note()} checked={fx.presence} onclick={() => setFx(mic.id, { presence: !fx.presence })} />
 						{#if wired.length > 1}
 							<button class="button" onclick={() => copyToAll(mic.id)}>
 								<Copy size={18} aria-hidden="true" /> {m.monitor_copy_all()}
@@ -467,47 +401,10 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.warn {
 		color: var(--gold);
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
 	}
 	.button {
 		display: inline-flex;
@@ -568,14 +465,6 @@
 		color: var(--text-soft);
 		font-size: 0.9rem;
 	}
-	select {
-		min-height: var(--tap);
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--surface-2);
-		color: inherit;
-		padding: 0 0.6rem;
-	}
 	.mic {
 		display: flex;
 		flex-direction: column;
@@ -594,7 +483,7 @@
 	.hearing {
 		margin-inline-start: auto;
 		font-size: 0.8rem;
-		color: #7bffb0;
+		color: var(--good);
 	}
 	.slider {
 		display: grid;
@@ -611,22 +500,6 @@
 		text-align: end;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-soft);
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-	.chip {
-		min-height: var(--tap);
-		padding: 0 0.9rem;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: var(--surface-3);
-	}
-	.chip.selected {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
 	}
 	.more {
 		display: inline-flex;

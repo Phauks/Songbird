@@ -4,6 +4,7 @@
  */
 import type { HelpAction } from '#lib/core/help.ts';
 import { language } from '#lib/client/language.svelte.ts';
+import { refusalWords } from '#lib/client/problem-words.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export interface HelperStatus {
@@ -25,8 +26,8 @@ async function post(key: string, path: string, body: unknown): Promise<{ ok: boo
 			headers: { 'content-type': 'application/json', 'x-songbird-key': key },
 			body: JSON.stringify(body)
 		});
-		const data = (await response.json().catch(() => ({}))) as { error?: string };
-		return response.ok ? { ok: true } : { ok: false, error: data.error ?? m.common_did_not_work() };
+		const data = (await response.json().catch(() => ({}))) as { reason?: unknown; code?: unknown };
+		return response.ok ? { ok: true } : { ok: false, error: refusalWords(data) };
 	} catch {
 		return { ok: false, error: m.common_server_unreachable() };
 	}

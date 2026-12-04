@@ -1,7 +1,9 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
+import { DEFAULT_LANGUAGES, upgradeLanguages, type LanguageSettings } from './languages.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
-import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
+import { allowedKey, allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
+import type { Place } from './placement.ts';
 import type { Song } from './songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from './sound.ts';
 import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from './trim.ts';
@@ -29,6 +31,11 @@ export interface QueueEntry {
 	 */
 	addedBy?: string;
 	/**
+	 * Key change in semitones picked when it was added (a suggestion's "Add at -2 keys"). The room's
+	 * key moves to it when the song starts; songs without one go back to the written key.
+	 */
+	key?: number;
+	/**
 	 * Which song parts each singer takes, by position in singersOf(entry); null or missing means
 	 * the default split (see parts.ts). Follows people when the singers change (carryCast).
 	 */
@@ -40,6 +47,7 @@ export const MAX_PARTNERS = 3;
 /** A microphone and who is singing on it, so scoring knows whose voice it hears. */
 export interface Mic {
 	id: string;
+	/** The name the host gave it; empty when unnamed, and screens say "Mic 1" or "Ana's phone" (src/lib/ui/mics.ts micName). */
 	label: string;
 	/** A wired or wireless mic on the host computer, or a guest's phone. */
 	kind: 'wired' | 'phone';
@@ -53,8 +61,8 @@ export interface Mic {
 }
 
 export const DEFAULT_MICS: readonly Mic[] = [
-	{ id: 'mic1', label: 'Mic 1', kind: 'wired', singer: null, channel: 0, delay: null },
-	{ id: 'mic2', label: 'Mic 2', kind: 'wired', singer: null, channel: 1, delay: null }
+	{ id: 'mic1', label: '', kind: 'wired', singer: null, channel: 0, delay: null },
+	{ id: 'mic2', label: '', kind: 'wired', singer: null, channel: 1, delay: null }
 ];
 
 /**
@@ -147,6 +155,8 @@ export interface RoomState {
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;
+	/** The TV's language and what new phones start in (languages.ts). */
+	languages: LanguageSettings;
 	/**
 	 * Goes up each time someone saves a song's parts, so screens fetch them again. Set by the room
 	 * server (parts are kept with the song, not in the room).
@@ -159,6 +169,17 @@ export interface JoinAddresses {
 	local: string | null;
 	/** From anywhere, while "Let guests join from anywhere" is on (RemoteAccess port). */
 	remote: string | null;
+	/**
+	 * Whether `remote` is the named tunnel's fixed address, where phones may keep Songbird on their
+	 * home screen (src/lib/core/install.ts). A Quick Tunnel address changes every start.
+	 */
+	fixed: boolean;
+	/** Which way guests from anywhere come in now (src/lib/core/placement.ts), while `remote` is open. */
+	via?: Place<'remote'> | null;
+	/** The first way switched on and set up; when it differs from `via`, Songbird fell back. */
+	preferred?: Place<'remote'> | null;
+	/** Tonight's room code on the Songbird relay, while guests join through it. */
+	code?: string | null;
 }
 
 export const DEFAULT_DISPLAY: DisplaySettings = {
@@ -204,7 +225,7 @@ export function emptyRoom(code: string): RoomState {
 		history: [],
 		display: { ...DEFAULT_DISPLAY, reactTo: { ...DEFAULT_DISPLAY.reactTo } },
 		mix: { ...DEFAULT_MIX },
-		join: { local: null, remote: null },
+		join: { local: null, remote: null, fixed: false },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
 		scoring: { ...DEFAULT_SCORING_SETTINGS },
 		scores: [],
@@ -213,6 +234,7 @@ export function emptyRoom(code: string): RoomState {
 		keyTempo: { ...DEFAULT_KEY_TEMPO },
 		sound: { ...DEFAULT_SOUND },
 		trim: { ...DEFAULT_TRIM },
+		languages: { ...DEFAULT_LANGUAGES },
 		partsRev: 0
 	};
 }
@@ -233,7 +255,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
 		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {}),
 		sound: upgradeSound(saved.sound),
-		trim: { ...fresh.trim, ...saved.trim }
+		trim: { ...fresh.trim, ...saved.trim },
+		languages: upgradeLanguages(saved.languages)
 	};
 }
 
@@ -314,8 +337,11 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const history = sungTonight(state).slice(0, MAX_HISTORY);
 	const [next, ...queue] = state.queue;
 	if (!next) return { ...state, nowPlaying: null, playback: null, history };
+	// A song added at a key sets the room's key; the song after it goes back to as written.
+	const key = next.key !== undefined ? allowedKey(state.keyTempo, next.key) : state.nowPlaying?.key !== undefined ? 0 : state.mix.key;
 	return {
 		...state,
+		mix: key === state.mix.key ? state.mix : { ...state.mix, key },
 		nowPlaying: next,
 		playback: startPlayback(state, now + lead),
 		queue,

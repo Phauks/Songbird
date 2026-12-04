@@ -4,11 +4,13 @@ import {
 	applyPrepToPlayback,
 	holdForPrep,
 	nextToPrepare,
+	noMatchProblem,
 	noMatchReason,
 	parsePrepSettings,
 	prepBadge,
 	releaseHold,
 	separationEstimate,
+	slowSongOnStage,
 	songEndSeconds,
 	songsToPrepare,
 	updateSpeed,
@@ -119,6 +121,21 @@ describe('holding a song that is not ready', () => {
 	});
 });
 
+describe('slowSongOnStage', () => {
+	const held = room(entry('a'), [], { startedAt: 2000, pausedAt: 2000, held: true });
+	it('names the held song while it is far from ready', () => {
+		expect(slowSongOnStage(held, prep('a', 'separating', { secondsLeft: 170 }))?.id).toBe('a');
+		expect(slowSongOnStage(held, prep('a', 'finding'))?.id).toBe('a');
+	});
+	it('stays quiet when it is nearly ready, playing, failed or not held', () => {
+		expect(slowSongOnStage(held, prep('a', 'separating', { secondsLeft: 40 }))).toBeNull();
+		expect(slowSongOnStage(held, prep('a', 'melody'))).toBeNull();
+		expect(slowSongOnStage(held, prep('a', 'failed'))).toBeNull();
+		expect(slowSongOnStage(room(entry('a'), []), prep('a', 'separating', { secondsLeft: 170 }))).toBeNull();
+		expect(slowSongOnStage(held, undefined)).toBeNull();
+	});
+});
+
 describe('withRecordingLength', () => {
 	it('updates every copy of the song and nothing else', () => {
 		const state = room(entry('a'), [entry('b'), entry('c', 'a')]);
@@ -180,6 +197,17 @@ describe('noMatchReason', () => {
 		expect(text).toBe("Couldn't find the original recording. 3 uploads checked: 2 another version, 1 the wrong length.");
 		expect(noMatchReason([], ['youtube: blocked'])).toBe("Couldn't search for the recording: youtube: blocked");
 		expect(noMatchReason([])).toBe("Couldn't find the recording on YouTube.");
+	});
+});
+
+describe('noMatchProblem', () => {
+	it('words a failed search from the downloader and anything else as no recording', () => {
+		expect(noMatchProblem([{ reason: 'Length differs by 41 seconds.' }])).toBe('no-recording');
+		expect(noMatchProblem([])).toBe('no-recording');
+		expect(noMatchProblem([], ["youtube: Sign in to confirm you're not a bot"])).toBe('youtube-blocked');
+		expect(noMatchProblem([], ['youtube: HTTP Error 403: Forbidden'])).toBe('ytdlp-outdated');
+		// Some uploads were checked, so the search itself worked.
+		expect(noMatchProblem([{ reason: 'Looks like a different version ("live").' }], ['other: down'])).toBe('no-recording');
 	});
 });
 

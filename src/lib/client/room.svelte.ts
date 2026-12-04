@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
+import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
 import type { Problem } from '#lib/core/problems.ts';
 import type { TracePoint } from '#lib/core/lane.ts';
@@ -9,6 +10,7 @@ import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
 import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/queue.ts';
 import type { SongPrep } from '#lib/core/prep.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
+import { roomErrorWords } from '#lib/client/words.ts';
 
 export interface FloatingReaction {
 	id: number;
@@ -64,9 +66,16 @@ export class RoomConnection {
 	problems = $state<Problem[]>([]);
 	/** Set once the room has answered at least once, so a later drop reads as "reconnecting". */
 	everConnected = $state(false);
+	/** This phone's song suggestions, once asked for (box/suggestions.ts). */
+	suggestions = $state<SuggestionsView | null>(null);
+	/** Which suggestion lists the host has on. */
+	suggestOn = $state<{ fits: boolean; taste: boolean; rangeCheck: boolean } | null>(null);
+	/** The admin page's Suggestions view. */
+	suggestAdmin = $state<SuggestAdminView | null>(null);
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
+	#retryTimer: ReturnType<typeof setTimeout> | null = null;
 	#closed = false;
 	#reactionId = 0;
 	#clockOffset = 0;
@@ -101,18 +110,32 @@ export class RoomConnection {
 			if (this.#closed || event.code === 4001) return;
 			// Back off up to 10 seconds, so a phone that slept or a restarted app rejoins by itself.
 			const delay = Math.min(10_000, 500 * 2 ** this.#retry++);
-			setTimeout(() => !this.#closed && this.connect(), delay);
+			this.#retryTimer = setTimeout(() => {
+				this.#retryTimer = null;
+				if (!this.#closed) this.connect();
+			}, delay);
 		};
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
 	}
 
-	send(message: ClientMessage | LibraryMessage): void {
+	/** "Try again": connects now instead of waiting for the next try. */
+	retryNow(): void {
+		if (this.#closed || this.#socket?.readyState === WebSocket.OPEN || this.#socket?.readyState === WebSocket.CONNECTING) return;
+		if (this.#retryTimer) clearTimeout(this.#retryTimer);
+		this.#retryTimer = null;
+		this.#retry = 0;
+		this.connect();
+	}
+
+	send(message: ClientMessage | LibraryMessage | SuggestMessage): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
 		else this.#showError('Not connected yet. Trying again.');
 	}
 
 	close(): void {
 		this.#closed = true;
+		if (this.#retryTimer) clearTimeout(this.#retryTimer);
+		this.#retryTimer = null;
 		this.#socket?.close();
 		if (this.#ticker) clearInterval(this.#ticker);
 		this.#ticker = null;
@@ -192,11 +215,20 @@ export class RoomConnection {
 			case 'library':
 				this.library = message.library;
 				break;
+			case 'suggestions':
+				this.suggestions = message.view;
+				break;
+			case 'suggestOn':
+				this.suggestOn = { fits: message.fits, taste: message.taste, rangeCheck: message.rangeCheck };
+				break;
+			case 'suggestAdmin':
+				this.suggestAdmin = message.view;
+				break;
 			case 'prep':
 				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));
 				break;
 			case 'error':
-				this.#showError(message.message);
+				this.#showError(roomErrorWords(message));
 				break;
 			case 'problems':
 				this.problems = message.problems;

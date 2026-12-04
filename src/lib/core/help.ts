@@ -76,6 +76,16 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 			'Client isolation on guest Wi-Fi: our own understanding of common routers, not checked per model'
 		]
 	},
+	'fixed-address': {
+		id: 'fixed-address',
+		steps: [{}, {}, {}, {}, {}],
+		sources: [
+			'https://developers.cloudflare.com/tunnel/get-started/ (a named tunnel needs a Cloudflare account and a domain on Cloudflare)',
+			'https://www.cloudflare.com/products/registrar/ (domains at cost)',
+			'https://web.dev/articles/install-criteria (installing needs https)',
+			'box/remote-access.ts tunnelSettings (remote-access.json) and box/server.ts serve (port fallback): our own code'
+		]
+	},
 	'crash-recovery': {
 		id: 'crash-recovery',
 		steps: [
@@ -98,4 +108,15 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 
 export function helpTopic(id: HelpTopicId): HelpTopic {
 	return HELP[id];
+}
+
+/**
+ * Why the room server refused a help or problem call. The host screen words it
+ * (src/lib/client/problem-words.ts); the server's own `error` text is only for its log.
+ */
+export const HELP_ERRORS = ['not-available', 'update-failed', 'problem-gone', 'unknown-action'] as const;
+export type HelpError = (typeof HELP_ERRORS)[number];
+
+export function isHelpError(value: unknown): value is HelpError {
+	return typeof value === 'string' && (HELP_ERRORS as readonly string[]).includes(value);
 }

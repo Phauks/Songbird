@@ -135,9 +135,9 @@
 	}
 	.badge {
 		padding: 8px 20px;
-		border-radius: 999px;
-		background: #3a2a10;
-		color: #ffd166;
+		border-radius: var(--radius-pill);
+		background: var(--warn-bg);
+		color: var(--gold);
 		font-size: 22px;
 		font-weight: 700;
 	}
@@ -164,7 +164,7 @@
 		gap: 10px;
 		padding: 16px 20px;
 		border-radius: 18px;
-		background: #1d1230;
+		background: var(--surface);
 		border: 1px solid var(--border);
 	}
 	.head {
@@ -189,7 +189,7 @@
 	.track {
 		height: 10px;
 		border-radius: 5px;
-		background: #2a1b45;
+		background: var(--surface-3);
 	}
 	.track div {
 		height: 10px;

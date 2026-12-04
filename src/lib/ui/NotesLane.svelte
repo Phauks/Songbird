@@ -314,9 +314,9 @@
 		right: 18px;
 		top: 12px;
 		padding: 4px 12px;
-		border-radius: 999px;
-		background: #3a2a10;
-		color: #ffd166;
+		border-radius: var(--radius-pill);
+		background: var(--warn-bg);
+		color: var(--gold);
 		font-size: 15px;
 		font-weight: 700;
 	}
@@ -401,7 +401,7 @@
 		flex: 1;
 		width: 64px;
 		border-radius: 32px;
-		background: #1d1230;
+		background: var(--surface);
 		border: 1px solid var(--border);
 	}
 	.zone {
@@ -413,7 +413,7 @@
 		min-height: 24px;
 		border-radius: 22px;
 		background: rgba(123, 255, 176, 0.18);
-		border: 1px solid #7bffb0;
+		border: 1px solid var(--good);
 	}
 	.ball {
 		position: absolute;
@@ -429,6 +429,6 @@
 		color: var(--text);
 	}
 	.meter strong.good {
-		color: #7bffb0;
+		color: var(--good);
 	}
 </style>

@@ -1,11 +1,13 @@
 <script lang="ts">
 	// Admin "Favorites and past nights" card, from the approved mockup (Trevor, 2026-12-03).
 	import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { SongPrep } from '#lib/core/prep.ts';
 	import { songKey } from '#lib/core/library.ts';
 	import type { Song } from '#lib/core/songs.ts';
 	import { Check, ChevronDown, ChevronUp, Clock, LoaderCircle, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
+	import { prepFailure } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import SongArt from '#lib/ui/SongArt.svelte';
 
@@ -40,7 +42,7 @@
 
 <section class="card library" aria-labelledby="library-title">
 	<div class="head">
-		<h2 id="library-title">{m.libpanel_title()}</h2>
+		<CardTitle id="library-title">{m.libpanel_title()}</CardTitle>
 		<div class="tabs" role="group" aria-label={m.libpanel_show()}>
 			<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>{m.libpanel_tab_favorites()}</button>
 			<button class:selected={tab === 'nights'} aria-pressed={tab === 'nights'} onclick={() => (tab = 'nights')}>{m.libpanel_tab_nights()}</button>
@@ -76,7 +78,7 @@
 					{#if favorite.ready || status?.step === 'ready'}
 						<span class="status ready"><Check size={16} aria-hidden="true" />{m.libpanel_ready()}</span>
 					{:else if status?.step === 'failed'}
-						<span class="status failed" title={status.error}><X size={16} aria-hidden="true" />{m.libpanel_failed()}</span>
+						<span class="status failed" title={prepFailure(status)}><X size={16} aria-hidden="true" />{m.libpanel_failed()}</span>
 					{:else if status && status.step !== 'waiting'}
 						<span class="status busy"><LoaderCircle size={16} aria-hidden="true" />{m.libpanel_preparing()}</span>
 					{:else}
@@ -157,14 +159,9 @@
 		gap: 12px;
 		flex-wrap: wrap;
 	}
-	h2 {
-		margin: 0;
-		flex: 1;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.tabs {
 		display: flex;
+		margin-inline-start: auto;
 		gap: 6px;
 		padding: 3px;
 		border-radius: 12px;
@@ -210,7 +207,7 @@
 		color: var(--muted);
 	}
 	.text .progress {
-		color: #7bffb0;
+		color: var(--good);
 	}
 	ul {
 		list-style: none;
@@ -250,7 +247,7 @@
 		color: var(--muted);
 	}
 	.status.ready {
-		color: #7bffb0;
+		color: var(--good);
 	}
 	.status.busy {
 		color: var(--gold);

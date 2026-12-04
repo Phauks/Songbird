@@ -3,7 +3,7 @@
  * lines for the TV and phones, and choosing which one shows when (docs/facts.md). Pure, so the
  * room server and the screens share it and Vitest covers it. Network calls live in box/facts.ts.
  */
-import type { Fact, FactKind, SongIds } from './ports.ts';
+import type { Fact, FactKind, FactWords, SongIds } from './ports.ts';
 import type { Song } from './songs.ts';
 import { foldForSearch } from './text.ts';
 
@@ -62,17 +62,6 @@ export interface SongFacts {
 	/** Sources that failed (offline, busy), so they are asked again later. */
 	incomplete?: string[];
 }
-
-/** Labels for each kind, as the screens show them. */
-export const FACT_KIND_LABELS: Record<FactKind, string> = {
-	story: 'THE STORY',
-	credit: 'CREDITS',
-	release: 'RELEASE',
-	chart: 'CHARTS',
-	award: 'AWARDS',
-	stat: 'BY THE NUMBERS',
-	'lyric-note': 'ABOUT THIS LINE'
-};
 
 /** Most interesting first: stories and chart runs before dates. Our own ranking. */
 const KIND_ORDER: readonly FactKind[] = ['story', 'chart', 'award', 'credit', 'release', 'stat', 'lyric-note'];
@@ -220,7 +209,7 @@ export function packSentences(text: string, max = FACT_MAX_LENGTH, limit = 4): s
 	return out;
 }
 
-/** "A", "A and B", "A, B and C". */
+/** "A", "A and B", "A, B and C": English, for a fact's `text` fallback and id. Screens use `words` (src/lib/client/words.ts factText). */
 export function joinNames(names: readonly string[]): string {
 	const unique = [...new Set(names.filter(Boolean))];
 	if (unique.length <= 1) return unique[0] ?? '';
@@ -238,6 +227,45 @@ export function readableDate(date: string): string | null {
 	const name = month ? MONTHS[Number(month) - 1] : undefined;
 	if (!name) return year;
 	return day && Number(day) > 0 ? `${name} ${Number(day)}, ${year}` : `${name} ${year}`;
+}
+
+/** "1987", "1987-07" or "1987-07-27" from a date that may carry a time or zero month and day. */
+export function isoDate(date: string): string {
+	const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(date);
+	if (!match) return '';
+	const [, year, month, day] = match;
+	if (!month || month === '00') return year;
+	return day && day !== '00' ? `${year}-${month}-${day}` : `${year}-${month}`;
+}
+
+const names = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every((name) => typeof name === 'string');
+const yearOrNull = (value: unknown) => value === null || (typeof value === 'string' && /^\d{4}$/.test(value));
+
+/** Whether saved fact words have the shape the screens expect; anything else falls back to `text`. */
+export function isFactWords(value: unknown): value is FactWords {
+	const w = value as Record<string, unknown> | null;
+	if (typeof w !== 'object' || w === null) return false;
+	switch (w.id) {
+		case 'written-by':
+		case 'produced-by':
+			return names(w.names);
+		case 'music-words-by':
+			return names(w.music) && names(w.lyrics);
+		case 'released':
+			return typeof w.date === 'string' && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(w.date) && typeof w.first === 'boolean';
+		case 'number-ones':
+			return typeof w.count === 'number' && typeof w.chart === 'string';
+		case 'chart-peak':
+			return typeof w.rank === 'number' && typeof w.chart === 'string' && yearOrNull(w.year);
+		case 'award-won':
+			return typeof w.award === 'string' && yearOrNull(w.year);
+		case 'award-nominated':
+			return typeof w.award === 'string';
+		case 'recorded-at':
+			return names(w.places);
+		default:
+			return false;
+	}
 }
 
 /** Builds a fact with a stable id. */
@@ -352,20 +380,30 @@ export function factsFromMusicBrainz(songId: string, recording: MbRecording, wor
 	const composers = names(['composer']);
 	const lyricists = names(['lyricist']);
 	const base = { about: 'song' as const, sourceName: 'MusicBrainz', sourceUrl: work ? `https://musicbrainz.org/work/${work.id}` : url };
-	if (writers.length) facts.push(makeFact(songId, 'musicbrainz', { ...base, kind: 'credit', text: `Written by ${joinNames(writers)}.` }));
+	if (writers.length)
+		facts.push(
+			makeFact(songId, 'musicbrainz', { ...base, kind: 'credit', text: `Written by ${joinNames(writers)}.`, words: { id: 'written-by', names: writers } })
+		);
 	else if (composers.length && lyricists.length && joinNames(composers) !== joinNames(lyricists))
 		facts.push(
 			makeFact(songId, 'musicbrainz', {
 				...base,
 				kind: 'credit',
-				text: `Music by ${joinNames(composers)}, words by ${joinNames(lyricists)}.`
+				text: `Music by ${joinNames(composers)}, words by ${joinNames(lyricists)}.`,
+				words: { id: 'music-words-by', music: composers, lyrics: lyricists }
 			})
 		);
 	else if (composers.length || lyricists.length)
 		facts.push(
-			makeFact(songId, 'musicbrainz', { ...base, kind: 'credit', text: `Written by ${joinNames([...composers, ...lyricists])}.` })
+			makeFact(songId, 'musicbrainz', {
+				...base,
+				kind: 'credit',
+				text: `Written by ${joinNames([...composers, ...lyricists])}.`,
+				words: { id: 'written-by', names: [...composers, ...lyricists] }
+			})
 		);
-	const released = readableDate(recording['first-release-date'] ?? '');
+	const releaseDate = recording['first-release-date'] ?? '';
+	const released = readableDate(releaseDate);
 	if (released)
 		facts.push(
 			makeFact(songId, 'musicbrainz', {
@@ -373,7 +411,8 @@ export function factsFromMusicBrainz(songId: string, recording: MbRecording, wor
 				kind: 'release',
 				sourceName: 'MusicBrainz',
 				sourceUrl: url,
-				text: `First released ${/,/.test(released) ? 'on' : 'in'} ${released}.`
+				text: `First released ${/,/.test(released) ? 'on' : 'in'} ${released}.`,
+				words: { id: 'released', date: isoDate(releaseDate), first: true }
 			})
 		);
 	return facts;
@@ -495,16 +534,21 @@ export function idsFromWikidata(entity: WdEntity): SongIds {
 	return ids;
 }
 
-/** "the UK Singles Chart", but "Billboard Hot 100" names keep their own wording. */
+/** "the UK Singles Chart", for the English `text`. */
 function chartName(label: string): string {
-	return /^the\b/i.test(label) ? label : `the ${label}`;
+	return `the ${chartLabel(label)}`;
+}
+
+/** The chart's name without an English "the", for `words`; each language adds its own. */
+function chartLabel(label: string): string {
+	return label.replace(/^the\s+/i, '');
 }
 
 /** Facts from a song's Wikidata item: release, writers, producers, chart peaks and awards. */
 export function factsFromWikidata(songId: string, entity: WdEntity, labels: Record<string, string>): Fact[] {
 	const base = { about: 'song' as const, sourceName: 'Wikidata', sourceUrl: `https://www.wikidata.org/wiki/${entity.id}` };
 	const facts: Fact[] = [];
-	const add = (kind: FactKind, text: string) => facts.push(makeFact(songId, 'wikidata', { ...base, kind, text }));
+	const add = (kind: FactKind, text: string, words: FactWords) => facts.push(makeFact(songId, 'wikidata', { ...base, kind, text, words }));
 	const named = (property: string) =>
 		statements(entity, property)
 			.map((statement) => labels[itemId(statement.mainsnak) ?? ''])
@@ -515,16 +559,17 @@ export function factsFromWikidata(songId: string, entity: WdEntity, labels: Reco
 		.filter((date): date is string => !!date)
 		.sort();
 	const released = dates.length ? readableDate(dates[0]) : null;
-	if (released) add('release', `Released ${/,/.test(released) ? 'on' : 'in'} ${released}.`);
+	if (released) add('release', `Released ${/,/.test(released) ? 'on' : 'in'} ${released}.`, { id: 'released', date: isoDate(dates[0]), first: false });
 
 	const composers = named(P.composer);
 	const lyricists = named(P.lyricist);
 	if (composers.length && lyricists.length && joinNames(composers) !== joinNames(lyricists))
-		add('credit', `Music by ${joinNames(composers)}, words by ${joinNames(lyricists)}.`);
-	else if (composers.length || lyricists.length) add('credit', `Written by ${joinNames([...composers, ...lyricists])}.`);
+		add('credit', `Music by ${joinNames(composers)}, words by ${joinNames(lyricists)}.`, { id: 'music-words-by', music: composers, lyrics: lyricists });
+	else if (composers.length || lyricists.length)
+		add('credit', `Written by ${joinNames([...composers, ...lyricists])}.`, { id: 'written-by', names: [...composers, ...lyricists] });
 
 	const producers = named(P.producer);
-	if (producers.length) add('credit', `Produced by ${joinNames(producers.slice(0, 4))}.`);
+	if (producers.length) add('credit', `Produced by ${joinNames(producers.slice(0, 4))}.`, { id: 'produced-by', names: producers.slice(0, 4) });
 
 	const peaks = statements(entity, P.chartedIn)
 		.map((statement) => ({
@@ -537,22 +582,33 @@ export function factsFromWikidata(songId: string, entity: WdEntity, labels: Reco
 	// One line per chart, at its best position.
 	const best = peaks.filter((peak, index) => peaks.findIndex((other) => other.chart === peak.chart) === index);
 	const numberOnes = best.filter((peak) => peak.rank === 1);
-	if (numberOnes.length >= 3) add('chart', `Reached number 1 on ${numberOnes.length} charts, including ${chartName(numberOnes[0].chart)}.`);
+	if (numberOnes.length >= 3)
+		add('chart', `Reached number 1 on ${numberOnes.length} charts, including ${chartName(numberOnes[0].chart)}.`, {
+			id: 'number-ones',
+			count: numberOnes.length,
+			chart: chartLabel(numberOnes[0].chart)
+		});
 	for (const peak of best.slice(0, numberOnes.length >= 3 ? 1 : 2))
-		add('chart', `Reached number ${peak.rank} on ${chartName(peak.chart)}${peak.year ? ` in ${peak.year}` : ''}.`);
+		add('chart', `Reached number ${peak.rank} on ${chartName(peak.chart)}${peak.year ? ` in ${peak.year}` : ''}.`, {
+			id: 'chart-peak',
+			rank: peak.rank,
+			chart: chartLabel(peak.chart),
+			year: peak.year
+		});
 
 	for (const statement of statements(entity, P.award).slice(0, 3)) {
 		const award = labels[itemId(statement.mainsnak) ?? ''];
 		const year = timeOf(statement.qualifiers?.[P.pointInTime]?.[0])?.slice(0, 4);
-		if (award) add('award', `Won ${/^the\b/i.test(award) ? award : `the ${award}`}${year ? ` in ${year}` : ''}.`);
+		if (award)
+			add('award', `Won ${/^the\b/i.test(award) ? award : `the ${award}`}${year ? ` in ${year}` : ''}.`, { id: 'award-won', award, year: year ?? null });
 	}
 	for (const statement of statements(entity, P.nominated).slice(0, 2)) {
 		const award = labels[itemId(statement.mainsnak) ?? ''];
-		if (award) add('award', `Nominated for ${/^the\b/i.test(award) ? award : `the ${award}`}.`);
+		if (award) add('award', `Nominated for ${/^the\b/i.test(award) ? award : `the ${award}`}.`, { id: 'award-nominated', award });
 	}
 
 	const studios = named(P.recordedAt);
-	if (studios.length) add('story', `Recorded at ${joinNames(studios.slice(0, 2))}.`);
+	if (studios.length) add('story', `Recorded at ${joinNames(studios.slice(0, 2))}.`, { id: 'recorded-at', places: studios.slice(0, 2) });
 	return facts;
 }
 
@@ -648,6 +704,7 @@ export function parseSongFacts(value: unknown): SongFacts | null {
 			typeof fact.sourceUrl === 'string' &&
 			/^https:\/\//.test(fact.sourceUrl)
 	);
+	for (const fact of facts) if ('words' in fact && !isFactWords(fact.words)) delete fact.words;
 	const out: SongFacts = { song, fetchedAt: data.fetchedAt, ids: typeof data.ids === 'object' && data.ids ? data.ids : {}, facts };
 	if (Array.isArray(data.incomplete)) out.incomplete = data.incomplete.filter((source) => typeof source === 'string');
 	return out;

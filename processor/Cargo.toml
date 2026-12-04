@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+# Beat This! beat and downbeat tracking, pure Rust on rten (MIT, https://crates.io/crates/beat-this).
+beat-this = { version = "1.1.0", default-features = false }
 clap = { version = "4", features = ["derive"] }
 ebur128 = "0.1.11"
 hex = "0.4"
@@ -32,11 +34,19 @@ wana_kana = "5"
 pinyin = "0.11"
 any_ascii = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# audio.cpp ships its Linux and Mac programs as .tar.gz (src/tools.rs).
+flate2 = "1"
+tar = "0.4"
 # YouTube search and download through the standalone yt-dlp binary (Trevor, 2026-12-03).
 # rustls instead of the system TLS library, so no OpenSSL is needed on any platform. 2.10.1 does
 # not build without a cache feature, so the in-memory one stays on.
 yt-dlp = { version = "2.10.1", default-features = false, features = ["rustls", "cache-memory"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }
+# Optional separation on a rented GPU: a TLS link both ends prove with keys made
+# for one machine (src/remote.rs). The ring provider is named in code, as both ring and aws-lc are
+# already in the build through ureq and yt-dlp.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
 [dev-dependencies]
 tempfile = "3"

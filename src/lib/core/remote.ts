@@ -2,6 +2,7 @@
  * Pure helpers for RemoteAccess (guests joining from anywhere). The adapters that run
  * cloudflared live in box/remote-access.ts.
  */
+import { firstPlaceThatWorks } from './placement.ts';
 import type { RemoteAccess } from './ports.ts';
 
 /** A named Cloudflare Tunnel: the token from the Cloudflare dashboard and the hostname routed to it. */
@@ -35,33 +36,33 @@ export function parseTunnelSettings(value: unknown): NamedTunnelSettings | null 
 }
 
 /**
- * Tries each way of sharing the room in order and keeps the first that opens: a named tunnel
- * first, a Quick Tunnel when it fails (Trevor, 2026-12-03: named tunnel for real use, Quick
- * Tunnel kept as the zero-setup fallback). `onFallback` hears why one was skipped.
+ * Tries each way of sharing the room in order and keeps the first that opens. The list is read
+ * again on every open, so a new order from the host (src/lib/core/placement.ts) counts the next
+ * time guests are let in from anywhere. `onFallback` hears why one was skipped.
  */
 export function firstThatOpens(
-	options: readonly RemoteAccess[],
+	options: readonly RemoteAccess[] | (() => readonly RemoteAccess[]),
 	onFallback: (skipped: RemoteAccess, error: unknown) => void = () => {}
 ): RemoteAccess {
+	const list = typeof options === 'function' ? options : () => options;
 	let active: RemoteAccess | null = null;
 	return {
-		id: options.map((option) => option.id).join('+'),
-		name: options[0]?.name ?? 'Remote access',
+		get id() {
+			return list()
+				.map((option) => option.id)
+				.join('+');
+		},
+		get name() {
+			return active?.name ?? list()[0]?.name ?? 'Remote access';
+		},
 		current: () => active?.current() ?? null,
 		async open(localUrl) {
 			if (active?.current()) return { publicUrl: active.current()! };
-			let lastError: unknown = new Error('No way to share the room is set up.');
-			for (const option of options) {
-				try {
-					const opened = await option.open(localUrl);
-					active = option;
-					return opened;
-				} catch (error) {
-					lastError = error;
-					if (option !== options[options.length - 1]) onFallback(option, error);
-				}
-			}
-			throw lastError;
+			const options = list();
+			if (options.length === 0) throw new Error('Every way of joining from anywhere is switched off.');
+			const { place, result } = await firstPlaceThatWorks(options, (option) => option.open(localUrl), onFallback);
+			active = place;
+			return result;
 		},
 		async close() {
 			const closing = active;

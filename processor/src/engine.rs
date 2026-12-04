@@ -14,6 +14,8 @@ use sha2::{Digest, Sha256};
 pub struct Manifest {
     pub engine: EngineInfo,
     pub models: BTreeMap<String, ModelInfo>,
+    /// Helper programs fetched into the tools folder (tools.rs).
+    pub tools: crate::tools::ToolPins,
 }
 
 #[derive(Debug, Deserialize)]
@@ -73,11 +75,17 @@ impl Manifest {
     /// The name recorded in each song package (ModelSet.separation in src/lib/core/version.ts):
     /// engine version, model id and the first 8 hex of its hash, so any change to either is seen.
     pub fn model_tag(&self, id: &str) -> Result<String> {
+        self.model_tag_on(id, &self.engine.version)
+    }
+
+    /// The same tag for another build of the engine, such as the CUDA build a GPU machine runs
+    /// (src/remote.rs): the model part stays, so the model file is still checked.
+    pub fn model_tag_on(&self, id: &str, engine_version: &str) -> Result<String> {
         let m = self.model(id)?;
         Ok(format!(
             "{}@{}/{}@{}",
             self.engine.name,
-            self.engine.version,
+            engine_version,
             id,
             &m.sha256[..8]
         ))
@@ -119,16 +127,35 @@ pub fn installed_model(models_dir: &Path, model: &ModelInfo) -> Result<Option<Pa
 pub fn install_model(
     models_dir: &Path,
     model: &ModelInfo,
-    mut progress: impl FnMut(u64, Option<u64>),
+    progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf> {
     if let Some(p) = installed_model(models_dir, model)? {
         return Ok(p);
     }
-    fs::create_dir_all(models_dir)?;
-    let part = models_dir.join(format!("{}.part", model.file));
-    let resp = ureq::get(&model.url)
+    let path = models_dir.join(&model.file);
+    download_checked(&model.url, &model.sha256, &path, progress)?;
+    Ok(path)
+}
+
+/// Downloads `url` to `path`, checking its SHA-256 before the file takes its final name, so a
+/// half or wrong download never sits where a good one is expected.
+pub fn download_checked(
+    url: &str,
+    sha256: &str,
+    path: &Path,
+    mut progress: impl FnMut(u64, Option<u64>),
+) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let part = path.with_file_name(format!("{name}.part"));
+    let resp = ureq::get(url)
         .call()
-        .with_context(|| format!("download {}", model.url))?;
+        .with_context(|| format!("download {url}"))?;
     let total = resp
         .headers()
         .get("content-length")
@@ -150,18 +177,14 @@ pub fn install_model(
         progress(done, total);
     }
     out.flush()?;
+    drop(out);
     let got = hex::encode(h.finalize());
-    if got != model.sha256 {
+    if !got.eq_ignore_ascii_case(sha256) {
         let _ = fs::remove_file(&part);
-        bail!(
-            "download of {} has hash {got}, expected {}",
-            model.file,
-            model.sha256
-        );
+        bail!("download of {name} has hash {got}, expected {sha256}");
     }
-    let path = models_dir.join(&model.file);
-    fs::rename(&part, &path)?;
-    Ok(path)
+    fs::rename(&part, path)?;
+    Ok(())
 }
 
 /// Where `audiocpp_cli` is: the given path, `$SONGBIRD_AUDIOCPP`, or the PATH.

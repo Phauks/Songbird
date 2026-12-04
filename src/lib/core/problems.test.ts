@@ -15,7 +15,7 @@ import {
 	retryTarget,
 	type Problem
 } from './problems.ts';
-import { HELP } from './help.ts';
+import { HELP, HELP_ERRORS, isHelpError } from './help.ts';
 
 const problem = (over: Partial<Problem> = {}): Problem => ({ id: 'p1', code: 'separation-failed', at: 1000, ...over });
 
@@ -127,11 +127,20 @@ group('trying again', () => {
 	it('gets a song ready again, reopens the tunnel, or clears the problem', () => {
 		expect(retryTarget({ code: 'youtube-blocked', songId: 's1' })).toBe('song');
 		expect(retryTarget({ code: 'tunnel-failed' })).toBe('tunnel');
+		expect(retryTarget({ code: 'tools-missing' })).toBe('tools');
 		expect(retryTarget({ code: 'search-down' })).toBe('clear');
 	});
 
 	it('counts only problems that need the host for the banner', () => {
 		const list = [problem(), problem({ id: 'p2', code: 'lyrics-missing' }), problem({ id: 'p3', code: 'room-restored' })];
 		expect(needsHost(list).map((item) => item.id)).toEqual(['p1']);
+	});
+});
+
+group('help refusals', () => {
+	it('knows its own reasons and nothing else', () => {
+		for (const reason of HELP_ERRORS) expect(isHelpError(reason)).toBe(true);
+		expect(isHelpError('Not available yet.')).toBe(false);
+		expect(isHelpError(undefined)).toBe(false);
 	});
 });

@@ -24,6 +24,7 @@ songbird-processor models   --models-dir DIR
 songbird-processor install  --models-dir DIR [--model htdemucs]
 songbird-processor separate --input song.m4a --cache DIR --models-dir DIR \
                             [--model htdemucs] [--backend best] [--engine PATH] [--force]
+songbird-processor beats    (--package DIR | --input FILE) --models-dir DIR [--size full|small] [--force]
 songbird-processor search   --title T --artist A [--video] [--ytdlp PATH] [--deno PATH]
 songbird-processor fetch    --id VIDEO_ID --out DIR [--video] [--ytdlp PATH] [--deno PATH]
 ```
@@ -40,6 +41,11 @@ not needed.
 
 `separate` writes `<cache>/<sha256 of the input file>/<model>/` with one float WAV per stem
 (`vocals`, `drums`, `bass`, `other`) and a `package.json`.
+
+`beats` finds beats and bar starts with Beat This! (the pure-Rust [`beat-this`](https://crates.io/crates/beat-this)
+crate) on the sum of a package's stems and keeps them as `beats.json`, or prints them for one file.
+Its two model files (MIT) are downloaded hash-checked into the models folder the first time.
+Speed and accuracy are in [docs/beats.md](../docs/beats.md).
 
 ## What it guarantees
 
@@ -64,6 +70,29 @@ On a 4-core cloud CPU with no GPU (2026-12-03, audio.cpp v0.9.7 built CPU-only):
 - Sync: for a 48 kHz AAC M4A (the format YouTube serves), the sum of the four stems lined up
   with ffmpeg's decode of the same file at 0 frames of lag. The mix minus the stems was 29 dB
   below the mix. Before the edit-list fix, the stems were 21 ms late.
+
+## Separating on a rented GPU (optional, off by default)
+
+The room server can rent a GPU machine and separate there instead ([docs/rented-gpu.md](../docs/rented-gpu.md)). This program is both ends:
+
+```sh
+# Here: keys for one machine. Writes ca.pem, client.pem and client.key into the link folder and
+# prints the machine's certificate and key.
+songbird-processor remote-keys --link .box-data/rented-gpu/link
+
+# On the GPU machine: keys in SONGBIRD_LINK_CA, SONGBIRD_LINK_CERT, SONGBIRD_LINK_KEY (PEM text).
+songbird-processor gpu-worker --port 8443 --work /tmp/songbird/work --models-dir /tmp/songbird/models \
+  --backend cuda --engine-version 5cfb72a-cuda12 --max-seconds 14700 --idle-seconds 1500
+
+# Here: is it up, and separate one song there.
+songbird-processor remote-health --remote 203.0.113.7:33526 --link .box-data/rented-gpu/link
+songbird-processor separate --input song.m4a --cache .box-data/stems --models-dir .box-data/models \
+  --remote 203.0.113.7:33526 --link .box-data/rented-gpu/link
+```
+
+- The link is TLS where each end checks the other's certificate, both signed by an authority made for this one machine and then forgotten (`src/remote.rs`).
+- The worker gets the original recording and runs the same `separate` as here; this end checks every stem is exactly the recording's length at 44.1 kHz by its own decode, then stores the package in the usual cache. Packages are labelled with the GPU machine's engine build (`audio.cpp@5cfb72a-cuda12/htdemucs@...`), and the model part must match the pinned model.
+- The worker ends itself after `--max-seconds`, or `--idle-seconds` without a song.
 
 ## Not handled yet
 

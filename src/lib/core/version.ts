@@ -4,7 +4,7 @@
  */
 
 /** The app's own version, bumped on every release. */
-export const APP_VERSION = '0.0.1';
+export const APP_VERSION = '0.1.0';
 
 /**
  * The room protocol version. A change that old screens cannot read raises it; a screen whose
@@ -30,6 +30,11 @@ export interface VersionInfo {
 	protocol: number;
 	/** Box only: the models installed on this device. */
 	models?: ModelSet;
+	/**
+	 * Whether this page was opened on the named tunnel's fixed address, where phones may keep
+	 * Songbird on their home screen (`onFixedAddress` in install.ts). Worked out per request.
+	 */
+	install?: boolean;
 }
 
 /** True when a screen and its server can no longer talk and the screen must reload. */

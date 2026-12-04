@@ -1,16 +1,18 @@
 <script lang="ts">
 	// A queue row's song prep (Song prep mockup, 2026-12-03): a badge, a progress line while it
-	// gets ready, and the reason plus "Try again" when it could not.
+	// gets ready, and the reason plus "Try again" when it could not. Queue rows pass
+	// `reason={false}` while the song has a problem, since QueueProblem shows it there with its fix
+	// and Try again.
 	import Check from '@lucide/svelte/icons/check';
 	import CircleAlert from '@lucide/svelte/icons/circle-exclamation-point';
 	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { prepBadge, type SongPrep } from '#lib/core/prep.ts';
-	import { prepLine } from '#lib/client/words.ts';
+	import { prepLine, prepWarnings } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { prep, hostKey }: { prep: SongPrep | undefined; hostKey: string } = $props();
+	let { prep, hostKey, reason = true }: { prep: SongPrep | undefined; hostKey: string; reason?: boolean } = $props();
 
 	const badge = $derived(prepBadge(prep));
 	const LABELS = { waiting: m.prep_badge_waiting, working: m.prep_badge_working, ready: m.prep_badge_ready, failed: m.prep_badge_failed };
@@ -38,7 +40,7 @@
 	<span class="badge {badge}">
 		{#if badge === 'ready'}<Check size={16} aria-hidden="true" />
 		{:else if badge === 'working'}<LoaderCircle size={16} aria-hidden="true" />
-		{:else if badge === 'failed'}<CircleAlert size={16} aria-hidden="true" />
+		{:else if badge === 'failed' && reason}<CircleAlert size={16} aria-hidden="true" />
 		{:else}<Clock size={16} aria-hidden="true" />{/if}
 		{LABELS[badge]()}
 	</span>
@@ -54,7 +56,7 @@
 	{:else if badge === 'ready' && prep?.step !== 'ready'}
 		<span class="note">{prepLine(prep)}</span>
 	{:else if prep?.warnings?.length}
-		<span class="note">{prep.warnings.join(' · ')}</span>
+		<span class="note">{prepWarnings(prep.warnings)}</span>
 	{/if}
 </div>
 
@@ -71,7 +73,7 @@
 		align-items: center;
 		gap: 0.35rem;
 		padding: 0.3rem 0.75rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: 0.85rem;
 		font-weight: 700;
 		white-space: nowrap;
@@ -81,15 +83,15 @@
 		color: var(--text-soft);
 	}
 	.working {
-		background: #12304a;
-		color: #9bd6ff;
+		background: var(--info-bg);
+		color: var(--info);
 	}
 	.ready {
-		background: #173a2c;
-		color: #7bffb0;
+		background: var(--good-bg);
+		color: var(--good);
 	}
 	.failed {
-		background: #3f1a22;
+		background: var(--bad-bg);
 		color: var(--danger);
 	}
 	.progress {
@@ -120,7 +122,7 @@
 		color: var(--danger);
 	}
 	.note {
-		font-size: 0.85rem;
+		font-size: var(--text-note);
 		color: var(--muted);
 	}
 	.retry {

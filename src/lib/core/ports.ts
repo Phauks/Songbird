@@ -77,12 +77,112 @@ export interface AudioSource {
 	fetch(candidate: AudioCandidate, options?: FetchOptions): Promise<RawAudio>;
 }
 
-/** Splits a recording into stems: audio.cpp's prebuilt CLI or server, called by the Rust worker. */
+/**
+ * Splits a recording into stems: audio.cpp's prebuilt CLI, called by the Rust worker, on this
+ * computer or on a rented GPU machine (`GpuRental`).
+ */
 export interface StemSeparator {
 	readonly id: string;
 	/** Model name and version, recorded in each song package (see version.ts ModelSet). */
 	readonly model: string;
 	separate(audio: RawAudio): Promise<SongAudio>;
+}
+
+/**
+ * Rents a GPU machine for separation, optional and off by default (Trevor, 2026-12-04: "would love
+ * to have it, even if never used"; "design port and seams so it can easily be removed if deemed
+ * ineffective"). An adapter only rents, watches and deletes machines. Everything else (which offer,
+ * when to start, time and money limits, the locked link, the worker program) is the same for every
+ * provider and lives in `src/lib/core/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
+ * `VastRental` (box/vast.ts), registered in box/gpu-providers.ts.
+ */
+export interface GpuRental {
+	readonly id: string;
+	/** The provider's name as people know it, such as "Vast.ai". */
+	readonly name: string;
+	/** Machines for rent now that pass the filter, any order. */
+	offers(filter: GpuOfferFilter): Promise<GpuOffer[]>;
+	/** Rent one and start the worker on it. Resolves once the provider has accepted. */
+	start(offer: GpuOffer, launch: WorkerLaunch): Promise<RentedMachine>;
+	status(machineId: string): Promise<RentedMachine>;
+	/** Delete the machine for good, so it stops costing anything. */
+	stop(machineId: string): Promise<void>;
+	/** This account's machines whose label starts with `labelPrefix`, to clean up after a crash. */
+	list(labelPrefix: string): Promise<RentedMachine[]>;
+}
+
+export interface GpuOfferFilter {
+	maxDollarsPerHour: number;
+	minGpuRamGb: number;
+	/** 0 to 1, the provider's own measure of how often the machine stays up. */
+	minReliability: number;
+	minMbps: number;
+	/** Newest CUDA version the machine's driver must support, for the worker image. */
+	minCuda: number;
+	diskGb: number;
+}
+
+export interface GpuOffer {
+	id: string;
+	gpu: string;
+	gpuRamGb: number;
+	/** The machine itself, without storage or data. */
+	dollarsPerHour: number;
+	storageDollarsPerGbMonth: number;
+	/** Data from the machine to us, and from us to it. */
+	downloadDollarsPerGb: number;
+	uploadDollarsPerGb: number;
+	reliability: number;
+	downMbps: number;
+	upMbps: number;
+	cuda: number;
+	/** Where it is, as the provider words it, such as "Quebec, CA". */
+	place: string;
+}
+
+/** Everything a provider needs to start the worker; built by box/rented-gpu.ts. */
+export interface WorkerLaunch {
+	/** Names this install's machines, so cleanup never touches anyone else's. */
+	label: string;
+	/** Docker image with audio.cpp built for CUDA, pinned by digest. */
+	image: string;
+	diskGb: number;
+	/** Port the worker listens on inside the machine. */
+	port: number;
+	/** The worker program (songbird-processor for Linux) and its SHA-256. */
+	workerUrl: string;
+	workerSha256: string;
+	/** Arguments after `songbird-processor gpu-worker`, port and limits included. */
+	workerArgs: string[];
+	/** The worker's end of the locked link, PEM text, given to it as environment variables. */
+	link: { ca: string; cert: string; key: string };
+	/** The machine deletes itself this long after starting, whatever happens. */
+	hardStopSeconds: number;
+}
+
+export type RentedMachineState = 'starting' | 'running' | 'stopped' | 'failed';
+
+export interface RentedMachine {
+	id: string;
+	label: string;
+	state: RentedMachineState;
+	/** host:port where the worker answers, once known. */
+	address?: string;
+	dollarsPerHour?: number;
+	gpu?: string;
+	place?: string;
+	/** The provider's own words when something went wrong. */
+	message?: string;
+}
+
+/**
+ * Keeps secrets the host types in, such as a GPU provider's API key, out of Songbird's own files.
+ * First adapter: `OsSecrets` (box/secrets.ts), the system keychain through Bun.secrets.
+ */
+export interface SecretStore {
+	get(name: string): Promise<string | null>;
+	set(name: string, value: string): Promise<void>;
+	delete(name: string): Promise<boolean>;
 }
 
 /** One sung word or syllable with its start and end in seconds. */
@@ -199,7 +299,26 @@ export interface Fact {
 	license?: string;
 	/** A Genius note tied to a lyric fragment; `at` is filled in once lyrics are aligned. */
 	lyric?: { fragment: string; at?: number };
+	/**
+	 * For facts Songbird writes itself (from MusicBrainz and Wikidata): what the sentence says, so
+	 * each screen words it in its own language (src/lib/client/words.ts factText). `text` keeps the
+	 * English for the fact's id and for files saved before this.
+	 */
+	words?: FactWords;
 }
+
+/** The sentences Songbird builds from structured data. Names and dates are data, not words. */
+export type FactWords =
+	| { id: 'written-by'; names: string[] }
+	| { id: 'music-words-by'; music: string[]; lyrics: string[] }
+	| { id: 'produced-by'; names: string[] }
+	/** `date` is "1987", "1987-07" or "1987-07-27"; `first` for MusicBrainz's first release. */
+	| { id: 'released'; date: string; first: boolean }
+	| { id: 'number-ones'; count: number; chart: string }
+	| { id: 'chart-peak'; rank: number; chart: string; year: string | null }
+	| { id: 'award-won'; award: string; year: string | null }
+	| { id: 'award-nominated'; award: string }
+	| { id: 'recorded-at'; places: string[] };
 
 /** The IDs one source finds for a song, handed to the next so it need not guess by title. */
 export interface SongIds {
@@ -290,10 +409,10 @@ export interface PitchInput {
 
 /**
  * Builds a song's map when it is prepared: sung lines, beats and bar starts (trim.ts), for
- * skipping intros, trimming breaks and counting singers in. Planned first adapter: Beat This!
- * through its MIT-licensed pure-Rust port, the `beat-this` crate (https://crates.io/crates/beat-this;
- * Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658), with Ellis's dynamic-programming
- * beat tracker as the fallback for songs without a clear beat. A song with no map still plays;
+ * skipping intros, trimming breaks and counting singers in. First adapter: `ProcessorSongMapper`
+ * (box/beats.ts), Beat This! through its MIT-licensed pure-Rust port, the `beat-this` crate
+ * (https://crates.io/crates/beat-this; Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658),
+ * run by `songbird-processor beats`. Measured in docs/beats.md. A song with no beats still plays;
  * trims then use plain fades.
  */
 export interface SongMapper {
@@ -360,58 +479,77 @@ export interface LoudnessMeter {
 }
 
 /**
- * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
- * would sing well and what you might like "could be separate things"): voice fit, worked out
- * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.
- * A suggester puts them on shelves; either half can run without the other.
+ * Song suggestions (docs/suggestions.md) come from two separate engines (Trevor, 2026-12-03: what
+ * you would sing well and what you might like "could be separate things"). Voice fit is worked
+ * out locally (suggest/fit.ts, suggest/rank.ts); taste uses outside data through these ports.
+ * Only song and artist names go out; outside songs are looked up in the catalogue before they
+ * are offered.
  */
-export interface SongSuggester {
-	readonly id: string;
-	suggest(request: SuggestRequest): Promise<Suggestion[]>;
-}
-
-export interface SuggestRequest {
-	/** Singer ids: one, or two for a duet. Empty means the whole room. */
-	singers: string[];
-	shelf: 'fits' | 'hits' | 'like-favorites' | 'room';
-	limit: number;
-}
-
-export interface Suggestion {
-	song: Song;
-	/** Voice fit, with the key to pre-set when queued; null when the song's range is not known yet. */
-	fit: import('./suggest/fit.ts').FitResult | null;
-	reasons: SuggestionReason[];
-}
-
-export type SuggestionReason =
-	| { kind: 'fits'; keyShift: number }
-	| { kind: 'sung-before'; bestScore: number }
-	| { kind: 'like'; artist: string }
-	| { kind: 'popular'; source: string }
-	| { kind: 'tonight'; tag: string };
-
-/** Similar artists and tags, for the taste half. First adapter planned: ListenBrainz (no key). */
-export interface SimilarityProvider {
-	readonly id: string;
-	similarArtists(song: Song, limit: number): Promise<{ name: string; mbid?: string; score: number }[]>;
-	tags(song: Song): Promise<string[]>;
-}
-
-/** How well known songs are. First adapter planned: ListenBrainz popularity (no key, 1 call a second). */
-export interface PopularityProvider {
-	readonly id: string;
-	/** Listeners per song id; songs it does not know are left out. */
-	popularity(songs: readonly Song[]): Promise<Map<string, number>>;
-	topSongs(range: 'month' | 'year' | 'all_time', limit: number): Promise<Song[]>;
+export interface SongRef {
+	title: string;
+	artist: string;
+	/** People who played it, when the source says. */
+	listeners?: number;
 }
 
 /**
- * A rough vocal profile for a song nobody has processed yet. Adapters planned: same-artist songs
- * in the library (`profileFromArtist`), then the lead singer's voice type on Wikidata
- * (P412, `profileFromVoiceType`).
+ * Similar artists and their best-known songs, for "You might like". Adapters: ListenBrainz (no
+ * key) and Last.fm with the host's own key (box/suggest-sources.ts).
+ */
+export interface SimilarityProvider {
+	readonly id: string;
+	/** Artists like this one, score 0 to 1, best first. */
+	similarArtists(artist: string, limit: number): Promise<{ name: string; score: number }[]>;
+	topSongs(artist: string, limit: number): Promise<SongRef[]>;
+}
+
+/** What is popular now. Adapter: ListenBrainz sitewide statistics. */
+export interface PopularityProvider {
+	readonly id: string;
+	topSongs(limit: number): Promise<SongRef[]>;
+}
+
+/**
+ * A lead singer's voice type, to guess the range of a song nobody has prepared yet
+ * (`profileFromVoiceType`). Adapter: Wikidata voice type, P412 (box/suggest-sources.ts). Same-artist
+ * songs already prepared are tried first, in the room server, with no lookup.
  */
 export interface VoicePriorProvider {
 	readonly id: string;
-	priorFor(song: Song): Promise<import('./suggest/song-profile.ts').SongVocalProfile | null>;
+	voiceType(artist: string): Promise<import('./suggest/song-profile.ts').VoiceType | null>;
+}
+
+/** A controller button going down or up, or a controller arriving or leaving (src/lib/core/pad.ts). */
+export type PadEvent =
+	| { kind: 'down' | 'up'; button: import('./pad.ts').PadButton; pad: import('./pad.ts').PadInfo }
+	| { kind: 'connected' | 'disconnected'; pad: import('./pad.ts').PadInfo };
+
+/**
+ * Game controllers (docs/controllers.md). Adapters in src/lib/client/pad-sources.ts: the desktop
+ * app reads controllers natively (gilrs, src-tauri/src/gamepad.rs); a page in a plain browser
+ * reads the browser's Gamepad API.
+ */
+export interface ControllerSource {
+	readonly id: string;
+	/** Starts listening; returns a function that stops. */
+	start(listener: (event: PadEvent) => void): () => void;
+	/** A short buzz on a pad, where the system allows it. */
+	rumble?(padId: string): void;
+}
+
+/**
+ * The desktop app's own updates from GitHub Releases (docs/releasing.md). Adapter:
+ * `TauriAppUpdater` (src/lib/client/app-updates.svelte.ts), which calls the commands in
+ * src-tauri/src/updates.rs. A Songbird Box or an admin page in a plain browser has none.
+ * Rules for what the Updates card shows are in `updates.ts`.
+ */
+export interface AppUpdater {
+	status(): Promise<import('./updates.ts').UpdateStatus>;
+	/** "Check now". */
+	check(): Promise<import('./updates.ts').UpdateStatus>;
+	setSettings(settings: import('./updates.ts').UpdateSettings): Promise<import('./updates.ts').UpdateStatus>;
+	/** The Update button: download, then restart on the new version. Answers at once. */
+	install(): Promise<import('./updates.ts').UpdateStatus>;
+	/** Stops the Update button's download. */
+	cancel(): Promise<import('./updates.ts').UpdateStatus>;
 }

@@ -5,7 +5,7 @@ Everything that decides how Songbird looks starts in this folder.
 | To change | Open | Notes |
 | --- | --- | --- |
 | A color everywhere (background, cards, text, pink accent, status colors) | `tokens.css` | Every screen reads these. Change `--accent` and every pink button, switch and checkbox follows. |
-| Card title, note and small text sizes | `tokens.css` (`--text-title`, `--text-note`, `--text-small`) | |
+| Card title and note text sizes | `tokens.css` (`--text-title`, `--text-note`) | |
 | Fonts | `tokens.css` (`--font-body`, `--font-display`) | A new font also needs its `@fontsource` import in `src/routes/+layout.svelte`. |
 | Corner roundness, tap size | `tokens.css` (`--radius`, `--radius-card`, `--radius-pill`, `--tap`) | Keep `--tap` at 44px or more so fingers can hit it. |
 | Status colors (ready, needs a look, failed, info) | `tokens.css` (`--good*`, `--warn*`, `--danger`, `--bad*`, `--info*`) | One text, background and border color per status. |

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { followNewBuilds } from '#lib/client/new-builds.svelte.ts';
+	import { songPlaying } from '#lib/core/updates/reload.ts';
 	// Host view, built from the approved Admin mockup (2026-12-03). Each card is its own part in
 	// src/lib/ui; this page lays them out and holds what several cards share. Cards sit in six places
 	// picked from a side menu (approved side-menu mockup, option A, Trevor 2026-12-04); which card goes
@@ -58,6 +60,8 @@
 	import { shownRoomCode } from '#lib/client/words.ts';
 
 	let room = $state<RoomConnection | null>(null);
+	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
+	onMount(() => followNewBuilds(() => songPlaying(room?.state)));
 	let key = $state('');
 	let missingKey = $state(false);
 	/** Inside the desktop app the stage has its own window already. */

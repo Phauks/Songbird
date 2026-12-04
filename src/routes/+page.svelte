@@ -42,6 +42,9 @@
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';
 	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
 	import { votingOpen } from '#lib/core/party/tally.ts';
+	import { battlesOn, judgeNeedsVotes } from '#lib/core/party/settings.ts';
+	import PhoneChallenge from '#lib/ui/PhoneChallenge.svelte';
+	import PhoneBattle from '#lib/ui/PhoneBattle.svelte';
 	import { Trophy } from '#lib/ui/icons.ts';
 
 	type Browse = 'popular' | 'duets';
@@ -169,13 +172,17 @@
 			: []
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
+	/** This phone's next song where it is the main singer: the one a battle challenge would use. */
+	const myNext = $derived(mine.find(({ entry }) => sameSinger(entry.singer, name))?.entry ?? null);
 	// The singer's own view of intros and breaks (trim Phone mockup, approved 2026-12-03).
 	const onStage = $derived(!!singing && !!name && singersOf(singing).some((n) => sameSinger(n, name)));
 	// Duets and groups (approved duet mockups, 2026-12-03): the song this singer shares with others,
 	// on stage now or the next one they are in, for picking a part and following their lines.
 	const myDuet = $derived.by(() => {
 		if (!live || !name) return null;
-		const withMe = (entry: QueueEntry) => singersOf(entry).length > 1 && singersOf(entry).some((n) => sameSinger(n, name));
+		// A side by side battle has no parts: everyone sings the whole song.
+		const withMe = (entry: QueueEntry) =>
+			singersOf(entry).length > 1 && entry.battle?.format !== 'side' && singersOf(entry).some((n) => sameSinger(n, name));
 		if (singing && withMe(singing)) return singing;
 		return live.queue.find(withMe) ?? null;
 	});
@@ -242,8 +249,9 @@
 	});
 	const voteSong = $derived.by(() => {
 		const song = live?.tally[0];
-		if (!live || !song || !live.party.on || !live.party.vote || !name || !room) return null;
-		if (!votingOpen(song, Math.max(voteNow, room.now)) || song.singers.some((s) => sameSinger(s.name, name))) return null;
+		if (!live || !song || !live.party.on || !(live.party.vote || judgeNeedsVotes(song.battle)) || !name || !room) return null;
+		const inIt = (song.battle?.singers ?? song.singers.map((s) => s.name)).some((singer) => sameSinger(singer, name));
+		if (!votingOpen(song, Math.max(voteNow, room.now)) || inIt) return null;
 		return song;
 	});
 	$effect(() => {
@@ -325,6 +333,14 @@
 
 			{#if voteSong && room && live}
 				<PhoneVote {room} song={voteSong} {device} voteLive={live.party.voteLive} />
+			{/if}
+
+			{#if onStage && singing?.battle && room && live?.party.on}
+				<PhoneBattle {room} {live} entry={singing} {name} />
+			{/if}
+
+			{#if room && live && name && battlesOn(live.party)}
+				<PhoneChallenge {room} {live} {name} next={myNext} />
 			{/if}
 
 			{#if aboutOn && singing}

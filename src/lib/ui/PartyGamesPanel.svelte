@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Admin's Party games card (approved party modes mockup, board "Host · Party games card",
-	// 2026-12-04): the master switch, the extras (Leaderboard, Crowd vote, Awards) with their
-	// settings, and the fairness locks. Off by default; with it off nothing on any screen changes.
+	// 2026-12-04): the master switch, the game (None or Battle) with its defaults, the extras
+	// (Leaderboard, Crowd vote, Awards) with their settings, and the fairness locks. Off by
+	// default; with it off nothing on any screen changes.
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
@@ -10,7 +11,20 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { scoringOn } from '#lib/core/singing/live-score.ts';
-	import { STANDINGS_SECONDS, type PartySettings, type RankBy, type ScoreKind, type ShowCount, type Voters, type VoteStyle } from '#lib/core/party/settings.ts';
+	import {
+		BATTLE_FORMATS,
+		BATTLE_JUDGES,
+		STANDINGS_SECONDS,
+		type BattleFormat,
+		type PartyGame,
+		type PartySettings,
+		type RankBy,
+		type ScoreKind,
+		type ShowCount,
+		type Voters,
+		type VoteStyle
+	} from '#lib/core/party/settings.ts';
+	import { FORMAT_WORDS, JUDGE_WORDS } from '#lib/client/party-words.ts';
 	import { VOTE_SECONDS } from '#lib/core/party/tally.ts';
 	import PartyPopper from '@lucide/svelte/icons/party-popper';
 	import Trophy from '@lucide/svelte/icons/trophy';
@@ -53,6 +67,18 @@
 		['everyone', m.party_voters_everyone],
 		['wifi', m.party_voters_wifi]
 	];
+	const GAMES: [PartyGame, () => string, () => string][] = [
+		['none', m.party_game_none, m.party_game_none_note],
+		['battle', m.party_game_battle, m.party_game_battle_note]
+	];
+	const judges = $derived(BATTLE_JUDGES.filter((judge) => judge !== 'cheers' || party.battleFormat === 'turns'));
+	const battleNeedsScore = $derived(party.battleJudge === 'score' || party.battleJudge === 'half');
+
+	/** Cheers judge only Take turns, so another format moves the default judge back to the score. */
+	function pickFormat(battleFormat: BattleFormat) {
+		set(battleFormat !== 'turns' && party.battleJudge === 'cheers' ? { battleFormat, battleJudge: 'score' } : { battleFormat });
+	}
+
 	const byScore = $derived(party.rankBy !== 'cheers' && party.rankBy !== 'votes');
 	const kindNote = $derived(KINDS.find(([kind]) => kind === party.score)?.[2]() ?? '');
 
@@ -70,7 +96,37 @@
 	<p class="note">{m.party_note()}</p>
 
 	{#if party.on}
-		<span class="label">{m.party_extras()}</span>
+		<Choices
+			look="tiles"
+			min="9rem"
+			align="start"
+			title={m.party_game()}
+			value={party.game}
+			items={GAMES.map(([value, label, detail]) => ({ value, label: label(), detail: detail() }))}
+			onpick={(game) => set({ game })}
+		/>
+		{#if party.game === 'battle'}
+			<div class="options">
+				<SwitchRow title={m.battle_challenges()} note={m.battle_challenges_note()} checked={party.challenges} onclick={() => set({ challenges: !party.challenges })} />
+				<span class="label">{m.battle_defaults()}</span>
+				<Choices look="chips" title={m.battle_format()} value={party.battleFormat} items={BATTLE_FORMATS.map((value) => ({ value, label: FORMAT_WORDS[value].name() }))} onpick={pickFormat} />
+				<p class="small">{FORMAT_WORDS[party.battleFormat].note()}</p>
+				<Choices look="chips" title={m.battle_judge()} value={party.battleJudge} items={judges.map((value) => ({ value, label: JUDGE_WORDS[value].name() }))} onpick={(battleJudge) => set({ battleJudge })} />
+				{#if battleNeedsScore && !scored}<p class="small warn">{m.battle_needs_scoring()}</p>{/if}
+				<Choices
+					look="chips"
+					title={m.battle_rounds()}
+					value={party.battleRounds}
+					items={[
+						{ value: 1 as const, label: m.battle_rounds_1() },
+						{ value: 3 as const, label: m.battle_rounds_3() }
+					]}
+					onpick={(battleRounds) => set({ battleRounds })}
+				/>
+			</div>
+		{/if}
+
+		<span class="label divided">{m.party_extras()}</span>
 		<div class="extra">
 			<Trophy size={20} aria-hidden="true" />
 			<SwitchRow title={m.party_leaderboard()} note={m.party_leaderboard_note()} checked={party.leaderboard} onclick={() => set({ leaderboard: !party.leaderboard })} />

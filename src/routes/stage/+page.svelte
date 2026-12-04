@@ -18,6 +18,9 @@
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
 	import StageStandings from '#lib/ui/StageStandings.svelte';
+	import StageBattle from '#lib/ui/StageBattle.svelte';
+	import StageBattleWin from '#lib/ui/StageBattleWin.svelte';
+	import { battleOutcome } from '#lib/core/party/battle.ts';
 	import { STANDINGS_SECONDS, standingsBetweenSongs } from '#lib/core/party/settings.ts';
 	import { votingOpen } from '#lib/core/party/tally.ts';
 	import { crowdWords } from '#lib/client/party-words.ts';
@@ -159,20 +162,32 @@
 	const lastScore = $derived(live?.scores[0] ?? null);
 	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
 	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
+	const lastTally = $derived(live?.tally[0] ?? null);
+	/** A battle's last song just ended: who won (Party games, Battle). */
+	const lastBattle = $derived.by(() => {
+		if (!live || !lastTally?.battle || lastTally.entryId !== live.history[0]?.id) return null;
+		const outcome = battleOutcome(live.tally, lastTally.battle.id, serverNow);
+		return outcome?.done ? outcome : null;
+	});
+	/** The winner card takes the score card's place after a battle's last song. */
+	const showBattleWin = $derived(
+		!!lastBattle && !!lastTally && (entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastTally.at < 30_000)
+	);
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */
 	const showScore = $derived(
-		!!lastScore &&
+		!showBattleWin &&
+			!!lastScore &&
 			!!live &&
 			scoringOn(live.scoring) &&
 			lastScore.entryId === live.history[0]?.id &&
 			(entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastScore.at < (standingsSeconds ? 15_000 : 30_000))
 	);
 	/** The party leaderboard follows the score card (party modes mockup), or shows alone after an unscored song. */
-	const lastTally = $derived(live?.tally[0] ?? null);
 	const showStandings = $derived(
 		!!live &&
 			standingsSeconds > 0 &&
 			!showScore &&
+			!showBattleWin &&
 			!!lastTally &&
 			lastTally.entryId === live.history[0]?.id &&
 			(entry ? countdown > READY_SECONDS : serverNow - lastTally.at < 45_000)
@@ -337,7 +352,8 @@
 	const songParts = new SongPartsFetch();
 	$effect(() => songParts.follow(singers.length > 1 ? entry?.song.id : null, live?.partsRev ?? 0));
 	const duet = $derived.by(() => {
-		if (!entry || singers.length < 2 || !songParts.lines.length) return null;
+		// A side by side battle has no parts: everyone sings every line.
+		if (!entry || singers.length < 2 || !songParts.lines.length || entry.battle?.format === 'side') return null;
 		const song = partsFor(songParts.lines, songParts.saved, singers.length);
 		return { song, cast: castFor(singers.length, song.parts, entry.cast) };
 	});
@@ -426,7 +442,14 @@
 			{#if skipNotice}<div class="notice" role="status">{skipNotice}</div>{/if}
 			<div class="grid">
 				<main>
-					{#if showScore && lastScore && live}
+					{#if showBattleWin && lastBattle && lastTally}
+						<StageBattleWin
+							outcome={lastBattle}
+							title={lastTally.title}
+							thumbs={lastTally.voteStyle === 'thumbs'}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+						/>
+					{:else if showScore && lastScore && live}
 						<ScoreCard
 							score={lastScore}
 							scores={live.scores}
@@ -447,7 +470,11 @@
 							<StageFactCards facts={nowList.slice(0, 3)} />
 						{/if}
 					{:else if entry}
-						<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} mix={live?.mix} />
+						{#if entry.battle && live?.party.on}
+							<StageBattle {entry} {singers} party={live.party} tally={live.tally} scored={scoringOn(live.scoring)} />
+						{:else}
+							<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} mix={live?.mix} />
+						{/if}
 
 						{#if held}
 							<StagePreparing {prep} />

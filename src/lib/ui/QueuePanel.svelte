@@ -12,6 +12,10 @@
 	import QueueProblem from '#lib/ui/QueueProblem.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import BattleSheet from '#lib/ui/BattleSheet.svelte';
+	import Swords from '@lucide/svelte/icons/swords';
+	import { battlesOn } from '#lib/core/party/settings.ts';
+	import { battleNames, battleStep, FORMAT_WORDS } from '#lib/client/party-words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -35,6 +39,22 @@
 
 	/** The entry whose singers are being changed, if any. */
 	let editing = $state<string | null>(null);
+	/** The entry the Battle sheet is open for (Party games, Battle). */
+	let battling = $state<string | null>(null);
+	const battleFor = $derived(live?.queue.find((entry) => entry.id === battling) ?? null);
+	const battles = $derived(!!live && battlesOn(live.party));
+
+	/** The song's second line: artist and singers, or the battle with its round or turn. */
+	function songLine(entry: QueueEntry): string {
+		if (entry.battle) {
+			const step = battleStep(entry.battle);
+			const line = m.battle_queue_line({ singers: battleNames(entry.battle.singers), format: FORMAT_WORDS[entry.battle.format].name() });
+			return step ? `${line} · ${step}` : line;
+		}
+		return entry.round > 0
+			? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 })
+			: m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) });
+	}
 
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
@@ -55,7 +75,7 @@
 					<SongArt song={entry.song} size={40} radius={8} />
 					<div class="qtext">
 						<strong dir="auto">{entry.song.title}</strong>
-						<span dir="auto">{entry.round > 0 ? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 }) : m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
+						<span dir="auto" class:battle={!!entry.battle}>{songLine(entry)}</span>
 						<PrepStatus prep={room?.prep[entry.song.id]} {hostKey} reason={!problems.some((problem) => problem.songId === entry.song.id)} />
 					</div>
 					<button
@@ -64,6 +84,11 @@
 						aria-expanded={editing === entry.id}
 						onclick={() => (editing = editing === entry.id ? null : entry.id)}
 					>{m.admin_singers()}</button>
+					{#if battles}
+						<button class="btn ghost" class:on={!!entry.battle} aria-label={m.battle_make_for({ title: entry.song.title })} onclick={() => (battling = entry.id)}
+							><Swords size={18} aria-hidden="true" />{m.battle_make()}</button
+						>
+					{/if}
 					<label class="length">
 						<span class="visually-hidden">{m.admin_length_of({ title: entry.song.title })}</span>
 						<select
@@ -100,6 +125,9 @@
 				<li class="empty">{m.admin_queue_none()}</li>
 			{/each}
 		</ol>
+		{#if battleFor}
+			<BattleSheet {room} {live} entry={battleFor} known={knownSingers} onclose={() => (battling = null)} />
+		{/if}
 	{/if}
 </section>
 
@@ -168,6 +196,10 @@
 	}
 	.remove {
 		color: var(--danger);
+	}
+	.qtext span.battle,
+	.btn.on {
+		color: var(--pink);
 	}
 	.editor {
 		flex-basis: 100%;

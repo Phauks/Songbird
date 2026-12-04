@@ -9,8 +9,28 @@
  */
 
 /** The game the room plays; one at a time. More games join this list as they are built. */
-export const PARTY_GAMES = ['none'] as const;
+export const PARTY_GAMES = ['none', 'battle'] as const;
 export type PartyGame = (typeof PARTY_GAMES)[number];
+
+/**
+ * Battle formats: everyone sings at once on their own mic, the same song back to back, or the
+ * song's lines split between the singers with the parts rules (like SingStar's Pass the Mic).
+ */
+export const BATTLE_FORMATS = ['side', 'turns', 'trade'] as const;
+export type BattleFormat = (typeof BATTLE_FORMATS)[number];
+
+/** Who wins a battle: the score, the crowd's votes, half of each, or cheers (Take turns only). */
+export const BATTLE_JUDGES = ['score', 'vote', 'half', 'cheers'] as const;
+export type BattleJudge = (typeof BATTLE_JUDGES)[number];
+
+/** Whether a battle's judge needs the crowd's votes, so voting opens after each of its songs. */
+export function judgeNeedsVotes(battle: { judge: BattleJudge } | undefined): boolean {
+	return battle?.judge === 'vote' || battle?.judge === 'half';
+}
+
+/** Best of 1 or best of 3 rounds. */
+export const BATTLE_ROUNDS = [1, 3] as const;
+export type BattleRounds = (typeof BATTLE_ROUNDS)[number];
 
 /** What the leaderboard ranks people by. */
 export const RANK_BY = ['best', 'top3', 'total', 'cheers', 'votes'] as const;
@@ -56,6 +76,11 @@ export interface PartySettings {
 	/** Fairness in ranked songs: tempo stays at 1.00x, and the vocals fader at 0 so mics only hear the singer. */
 	sameSpeed: boolean;
 	noGuide: boolean;
+	/** Battle: whether phones can challenge each other, and the rules a new battle starts with. */
+	challenges: boolean;
+	battleFormat: BattleFormat;
+	battleJudge: BattleJudge;
+	battleRounds: BattleRounds;
 }
 
 export const DEFAULT_PARTY: PartySettings = {
@@ -73,17 +98,24 @@ export const DEFAULT_PARTY: PartySettings = {
 	voters: 'everyone',
 	voteLive: false,
 	sameSpeed: true,
-	noGuide: true
+	noGuide: true,
+	challenges: true,
+	battleFormat: 'side',
+	battleJudge: 'score',
+	battleRounds: 1
 };
 
-const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide'] as const;
+const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges'] as const;
 const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	game: PARTY_GAMES,
 	rankBy: RANK_BY,
 	score: SCORE_KINDS,
 	show: SHOW_COUNTS,
 	voteStyle: VOTE_STYLES,
-	voters: VOTERS
+	voters: VOTERS,
+	battleFormat: BATTLE_FORMATS,
+	battleJudge: BATTLE_JUDGES,
+	battleRounds: BATTLE_ROUNDS
 };
 
 /** Checks a change from the host screen; anything unknown or out of range drops the whole message. */
@@ -120,6 +152,11 @@ export function upgradeParty(saved: unknown): PartySettings {
  */
 export function ranked(party: PartySettings): boolean {
 	return party.on && party.leaderboard;
+}
+
+/** Whether the host has picked Battle as tonight's game, so battles can be set up and challenged. */
+export function battlesOn(party: PartySettings): boolean {
+	return party.on && party.game === 'battle';
 }
 
 /** Seconds the stage shows the leaderboard between songs (party modes mockup). */

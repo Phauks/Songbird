@@ -37,7 +37,15 @@ export const ROOM_ERRORS = [
 	'votes-off',
 	'voting-closed',
 	'own-song',
-	'wifi-only'
+	'wifi-only',
+	'pick-a-singer',
+	'battles-off',
+	'challenges-off',
+	'battle-singers',
+	'challenge-self',
+	'already-battle',
+	'no-challenge',
+	'not-for-you'
 ] as const;
 
 export type RoomErrorReason = (typeof ROOM_ERRORS)[number];

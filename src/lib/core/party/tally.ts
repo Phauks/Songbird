@@ -6,8 +6,9 @@
  */
 import type { SongScore } from '../singing/live-score.ts';
 import { sameSinger, singersOf, type QueueEntry } from '../room/queue.ts';
+import type { Battle } from './battle.ts';
 import { fairScore, type FairInput } from './fair-score.ts';
-import type { PartySettings, VoteStyle } from './settings.ts';
+import { judgeNeedsVotes, type PartySettings, type VoteStyle } from './settings.ts';
 
 /** Songs kept: plenty for one night. */
 export const MAX_TALLY = 100;
@@ -20,7 +21,8 @@ export interface TallySinger {
 	score: number | null;
 	/** The song-fair score (fair-score.ts), or null when not scored. */
 	fair: number | null;
-	/** Shares 0 to 1 and seconds of vibrato, for the awards. */
+	/** Shares 0 to 1 and seconds of vibrato, for the awards and battle ties. */
+	pitch?: number;
 	steadiness?: number;
 	timing?: number;
 	vibrato?: number;
@@ -37,11 +39,16 @@ export interface SongTally {
 	round: number;
 	singers: TallySinger[];
 	cheers: number;
-	/** Votes by a short key for each phone (voterKey), 1 to 5; a thumbs up counts 5. */
+	/**
+	 * Votes by a short key for each phone (voterKey), 1 to 5; a thumbs up counts 5. On a battle
+	 * song several people sing at once, so each singer gets their own votes, keyed `voter.slot`.
+	 */
 	votes: Record<string, number>;
 	voteStyle: VoteStyle;
-	/** Server ms voting closes; 0 when crowd vote was off. */
+	/** Server ms voting closes; 0 when nobody votes on it. */
 	voteUntil: number;
+	/** The battle this song was part of (battle.ts). */
+	battle?: Battle;
 }
 
 export interface SongExtras {
@@ -71,6 +78,7 @@ export function recordSong(
 			name,
 			score: result.total,
 			fair: extras.fair ? fairScore(result.total, extras.fair) : result.total,
+			pitch: result.pitch,
 			steadiness: result.steadiness,
 			timing: result.timing,
 			vibrato: result.vibratoSeconds
@@ -87,8 +95,9 @@ export function recordSong(
 		cheers: extras.cheers,
 		votes: {},
 		voteStyle: party.voteStyle,
-		voteUntil: party.vote ? now + VOTE_SECONDS * 1000 : 0
+		voteUntil: party.vote || judgeNeedsVotes(entry.battle) ? now + VOTE_SECONDS * 1000 : 0
 	};
+	if (entry.battle) song.battle = entry.battle;
 	return [song, ...tally].slice(0, MAX_TALLY);
 }
 
@@ -105,30 +114,56 @@ export function voterKey(deviceId: string): string {
 	return hash.toString(36);
 }
 
-export type VoteRefusal = 'votes-off' | 'voting-closed' | 'no-device-id' | 'own-song' | 'wifi-only';
+export type VoteRefusal = 'votes-off' | 'voting-closed' | 'no-device-id' | 'own-song' | 'wifi-only' | 'pick-a-singer';
 
-/** A phone's vote: 1 to 5 stars, or 5 for a thumbs up. A phone can change its vote until voting closes. */
+/** Whether a song's votes go to each singer apart: a battle song with everyone singing at once or trading lines. */
+export function votesPerSinger(song: Pick<SongTally, 'battle' | 'singers'>): boolean {
+	return !!song.battle && song.battle.format !== 'turns' && song.singers.length > 1;
+}
+
+/**
+ * A phone's vote: 1 to 5 stars, or 5 for a thumbs up, for the song or (battles with everyone
+ * singing) for one singer by position. A phone can change its vote until voting closes. A battle
+ * judged by the crowd takes votes even when the Crowd vote extra is off.
+ */
 export function castVote(
 	tally: readonly SongTally[],
 	party: PartySettings,
-	vote: { entryId: string; value: number },
+	vote: { entryId: string; value: number; singer?: number },
 	voter: { deviceId?: string; name?: string; onWifi?: boolean },
 	now: number
 ): SongTally[] | VoteRefusal {
-	if (!party.on || !party.vote) return 'votes-off';
 	const song = tally.find((s) => s.entryId === vote.entryId);
+	if (!party.on || !(party.vote || judgeNeedsVotes(song?.battle))) return 'votes-off';
 	if (!song || now >= song.voteUntil) return 'voting-closed';
 	if (!voter.deviceId) return 'no-device-id';
 	if (party.voters === 'wifi' && !voter.onWifi) return 'wifi-only';
-	if (voter.name && song.singers.some((s) => sameSinger(s.name, voter.name!))) return 'own-song';
+	if (voter.name && (song.battle?.singers ?? song.singers.map((s) => s.name)).some((name) => sameSinger(name, voter.name!)))
+		return 'own-song';
+	const apart = votesPerSinger(song);
+	if (apart !== (vote.singer !== undefined) || (apart && vote.singer! >= song.singers.length)) return 'pick-a-singer';
 	const value = song.voteStyle === 'thumbs' ? 5 : Math.round(vote.value);
-	const votes = { ...song.votes, [voterKey(voter.deviceId)]: value };
+	const key = apart ? `${voterKey(voter.deviceId)}.${vote.singer}` : voterKey(voter.deviceId);
+	const votes = { ...song.votes, [key]: value };
 	return tally.map((s) => (s === song ? { ...s, votes } : s));
 }
 
-/** A song's crowd result: stars on average (or thumbs counted) and how many phones voted. */
-export function crowdResult(song: Pick<SongTally, 'votes' | 'voteStyle'>): { value: number; count: number } | null {
-	const values = Object.values(song.votes);
+/** A phone's own vote on a song (or on one singer of a battle song), if it voted. */
+export function myVote(song: Pick<SongTally, 'votes'>, deviceId: string, singer?: number): number | undefined {
+	return song.votes[singer === undefined ? voterKey(deviceId) : `${voterKey(deviceId)}.${singer}`];
+}
+
+/**
+ * A song's crowd result: stars on average (or thumbs counted) and how many phones voted. For a
+ * battle song with votes per singer, pass the singer's position.
+ */
+export function crowdResult(
+	song: Pick<SongTally, 'votes' | 'voteStyle'>,
+	singer?: number
+): { value: number; count: number } | null {
+	const values = Object.entries(song.votes)
+		.filter(([key]) => (singer === undefined ? !key.includes('.') : key.endsWith(`.${singer}`)))
+		.map(([, value]) => value);
 	if (!values.length) return null;
 	if (song.voteStyle === 'thumbs') return { value: values.length, count: values.length };
 	return { value: Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10, count: values.length };

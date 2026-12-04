@@ -11,6 +11,7 @@ import {
 	advance,
 	fairInsert,
 	leadBeforeNext,
+	SCORE_SECONDS,
 	MAX_HISTORY,
 	MAX_PARTNERS,
 	MAX_QUEUE,
@@ -28,8 +29,9 @@ import {
 	type RoomState
 } from './queue.ts';
 import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/key-tempo.ts';
-import { ranked } from '../party/settings.ts';
-import { castVote } from '../party/tally.ts';
+import { battlesOn, ranked } from '../party/settings.ts';
+import { castVote, VOTE_SECONDS } from '../party/tally.ts';
+import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
 
 export type Outcome =
 	| { kind: 'state'; state: RoomState }
@@ -60,7 +62,10 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 	const outcome = applyRule(state, message, role, context);
 	if (outcome.kind !== 'state') return outcome;
 	const started = !!outcome.state.nowPlaying && (outcome.state.nowPlaying.id !== state.nowPlaying?.id || message.type === 'restart');
-	return { kind: 'state', state: started ? withPlan(outcome.state, context) : outcome.state };
+	if (!started) return outcome;
+	// A battle starting takes the fairness locks, like ranked songs do.
+	const next = contest(outcome.state) ? withMix(outcome.state, outcome.state.mix, context.now) : outcome.state;
+	return { kind: 'state', state: withPlan(next, context) };
 }
 
 /** Gives the song now starting its play plan, or none (the whole song) without a song map. */
@@ -101,12 +106,17 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (!entry) return { kind: 'error', reason: 'not-in-queue' };
 			if (role === 'guest' && !ownsEntry(entry, context))
 				return { kind: 'error', reason: 'own-songs-only' };
-			return { kind: 'state', state: { ...state, queue: removeEntry(state.queue, message.entryId) } };
+			const challenges = state.challenges.filter((c) => c.entryId !== message.entryId);
+			return { kind: 'state', state: { ...state, queue: removeEntry(state.queue, message.entryId), challenges } };
 		}
 		case 'move':
 			return { kind: 'state', state: { ...state, queue: moveEntry(state.queue, message.entryId, message.toIndex) } };
-		case 'next':
-			return { kind: 'state', state: advance(state, context.now, leadBeforeNext(state)) };
+		case 'next': {
+			// After a battle's last song the stage also shows who won (party/battle.ts).
+			const scored = !!state.nowPlaying && state.scores[0]?.entryId === state.nowPlaying.id;
+			const lead = leadBeforeNext(state) + battleLead(state.tally, state.nowPlaying, scored, VOTE_SECONDS, SCORE_SECONDS);
+			return { kind: 'state', state: advance(state, context.now, lead) };
+		}
 		case 'stop':
 			return {
 				kind: 'state',
@@ -281,12 +291,74 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		}
 		case 'partyReset':
 			return { kind: 'state', state: { ...state, tally: [] } };
+		case 'battle':
+			return battleRule(state, message, context);
+		case 'challenge':
+		case 'answerChallenge':
+			return challengeRule(state, message, context);
 		case 'vote': {
 			const tally = castVote(state.tally, state.party, message, { deviceId: context.deviceId, name: context.sender, onWifi: context.onWifi }, context.now);
 			if (typeof tally === 'string') return { kind: 'error', reason: tally };
 			return { kind: 'state', state: { ...state, tally } };
 		}
 	}
+}
+
+/** The host makes a queued song a battle, changes its singers or rules, or ends it. */
+function battleRule(state: RoomState, message: Extract<ClientMessage, { type: 'battle' }>, context: MessageContext): Outcome {
+	if (!battlesOn(state.party)) return { kind: 'error', reason: 'battles-off' };
+	const entry = state.queue.find((item) => item.id === message.entryId);
+	if (!entry) return { kind: 'error', reason: 'not-in-queue' };
+	let changed: QueueEntry;
+	if (message.battle === null) changed = plainEntry(entry);
+	else {
+		const { singers, ...rules } = message.battle;
+		const battle = makeBattle(entry.battle?.id ?? context.newId(), singers, rules);
+		if (!battle) return { kind: 'error', reason: 'battle-singers' };
+		changed = battleEntry(entry, battle);
+	}
+	const queue = state.queue.map((item) => (item === entry ? changed : item));
+	return { kind: 'state', state: { ...state, queue, challenges: state.challenges.filter((c) => c.entryId !== entry.id) } };
+}
+
+/**
+ * Challenges between phones: a guest offers their next queued song as a battle; the person named
+ * accepts (the song becomes a battle with the host's default rules) or turns it down, and the
+ * challenger can call it off. Names are what phones joined with, as for parts (setPart).
+ */
+function challengeRule(
+	state: RoomState,
+	message: Extract<ClientMessage, { type: 'challenge' } | { type: 'answerChallenge' }>,
+	context: MessageContext
+): Outcome {
+	if (!battlesOn(state.party)) return { kind: 'error', reason: 'battles-off' };
+	const me = normalizeName(context.sender ?? '');
+	if (!me) return { kind: 'error', reason: 'name-first' };
+	const open = openChallenges(state.challenges, context.now);
+	if (message.type === 'challenge') {
+		if (!state.party.challenges) return { kind: 'error', reason: 'challenges-off' };
+		const to = normalizeName(message.to);
+		if (!to || sameSinger(to, me)) return { kind: 'error', reason: 'challenge-self' };
+		const entry = state.queue.find((item) => item.id === message.entryId);
+		if (!entry) return { kind: 'error', reason: 'not-in-queue' };
+		if (!ownsEntry(entry, context) || !sameSinger(entry.singer, me)) return { kind: 'error', reason: 'own-songs-only' };
+		if (entry.battle || entry.partners?.length) return { kind: 'error', reason: 'already-battle' };
+		// A new challenge on the same song replaces the last one.
+		const challenge = { id: context.newId(), entryId: entry.id, from: me, to, at: context.now };
+		return { kind: 'state', state: { ...state, challenges: [...open.filter((c) => c.entryId !== entry.id), challenge] } };
+	}
+	const challenge = open.find((c) => c.id === message.challengeId);
+	if (!challenge) return { kind: 'error', reason: 'no-challenge' };
+	const answering = sameSinger(challenge.to, me);
+	if (!answering && !(sameSinger(challenge.from, me) && !message.accept)) return { kind: 'error', reason: 'not-for-you' };
+	const rest = open.filter((c) => c !== challenge);
+	if (!message.accept) return { kind: 'state', state: { ...state, challenges: rest } };
+	const entry = state.queue.find((item) => item.id === challenge.entryId);
+	if (!entry || entry.battle) return { kind: 'state', state: { ...state, challenges: rest } };
+	const battle = makeBattle(context.newId(), [entry.singer, challenge.to], defaultRules(state.party));
+	if (!battle) return { kind: 'error', reason: 'battle-singers' };
+	const queue = state.queue.map((item) => (item === entry ? battleEntry(entry, battle) : item));
+	return { kind: 'state', state: { ...state, queue, challenges: rest.filter((c) => c.entryId !== entry.id) } };
 }
 
 /** Skip intro or Skip break, from the host or (when allowed) the singers' own phones. */
@@ -330,15 +402,22 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 	return score ? { ...state, scores: [score, ...state.scores].slice(0, MAX_SCORES) } : state;
 }
 
-/** A phone owns an entry it queued; an entry from before device ids falls back to the name. */
+/**
+ * Whether the song now is a contest, so the fairness locks apply: songs are ranked, or a battle
+ * is on stage.
+ */
+function contest(state: RoomState): boolean {
+	return ranked(state.party) || (state.party.on && !!state.nowPlaying?.battle);
+}
+
 /**
  * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and a
  * tempo change applied to the song playing now, which carries on from the same point. While songs
- * are ranked (Party games), the host's fairness locks keep the tempo at 1.00x and the guide
+ * are ranked or in a battle (Party games), the host's fairness locks keep the tempo at 1.00x and the guide
  * vocals at 0, so nobody is ranked on a slowed song or with the original singer in their mic.
  */
 function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
-	const locked = ranked(state.party);
+	const locked = contest(state);
 	const tempo = locked && state.party.sameSpeed ? 1 : allowedRate(state.keyTempo, mix.tempo);
 	const vocals = locked && state.party.noGuide ? 0 : mix.vocals;
 	const next = { ...mix, vocals, key: allowedKey(state.keyTempo, mix.key), tempo };
@@ -346,6 +425,7 @@ function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
 	return { ...state, mix: next, playback };
 }
 
+/** A phone owns an entry it queued; an entry from before device ids falls back to the name. */
 function ownsEntry(entry: { singer: string; deviceId?: string }, context: MessageContext): boolean {
 	if (entry.deviceId) return entry.deviceId === context.deviceId;
 	return !!context.sender && sameSinger(context.sender, entry.singer);

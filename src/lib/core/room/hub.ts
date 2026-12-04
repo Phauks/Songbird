@@ -3,6 +3,7 @@ import { ALLOWED, parseClientMessage, type ClientMessage, type Role, type Server
 import { songSecondsAt, type QueueEntry, type RoomState } from './queue.ts';
 import type { FairInput } from '../party/fair-score.ts';
 import { recordSong } from '../party/tally.ts';
+import { followUp } from '../party/battle.ts';
 import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from '../updates/version.ts';
@@ -67,6 +68,9 @@ export function handleSocketText(
 		if (state.party.on) {
 			const extras = { cheers: context.party?.cheers(ended.id) ?? 0, fair: context.party?.fair(ended) ?? null };
 			state = { ...state, tally: recordSong(state.tally, state.party, ended, score, extras, context.now) };
+			// A battle's next turn or round goes to the front of the queue, so it comes straight after.
+			const next = followUp(state.tally, ended, context.newId);
+			if (next) state = { ...state, queue: [next, ...state.queue] };
 		}
 	}
 	const outcome = applyMessage(state, message, peer.role, {

@@ -162,6 +162,11 @@ export interface JoinAddresses {
 	local: string | null;
 	/** From anywhere, while "Let guests join from anywhere" is on (RemoteAccess port). */
 	remote: string | null;
+	/**
+	 * Whether `remote` is the named tunnel's fixed address, where phones may keep Songbird on their
+	 * home screen (src/lib/core/install.ts). A Quick Tunnel address changes every start.
+	 */
+	fixed: boolean;
 }
 
 export const DEFAULT_DISPLAY: DisplaySettings = {
@@ -207,7 +212,7 @@ export function emptyRoom(code: string): RoomState {
 		history: [],
 		display: { ...DEFAULT_DISPLAY, reactTo: { ...DEFAULT_DISPLAY.reactTo } },
 		mix: { ...DEFAULT_MIX },
-		join: { local: null, remote: null },
+		join: { local: null, remote: null, fixed: false },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
 		scoring: { ...DEFAULT_SCORING_SETTINGS },
 		scores: [],

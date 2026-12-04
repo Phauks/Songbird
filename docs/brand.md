@@ -14,12 +14,14 @@ The logo is the only custom drawing in the app. Buttons and other symbols come f
 | `src-tauri/icons/app-icon.svg` | The app icon source (mark on a rounded dark tile, 1024 px). |
 | `src-tauri/icons/*.png, icon.icns, icon.ico` | Every desktop icon size, made from the source by `tauri icon` ([Tauri docs](https://v2.tauri.app/develop/icons/)). |
 | `static/favicon.svg` | The browser tab icon for the phone and host pages. |
+| `static/icons/*.png` | Phone home screen icons (192 and 512 px, a 512 px maskable one with the mark inside the middle 80% circle, and a 180 px iPhone icon), made from `PHONE_ICONS` in `mark.ts` with `tauri icon --png`. |
+| `static/manifest.webmanifest` | The web app manifest phones read to install Songbird (`webManifest()` in `mark.ts`). See [phones.md](phones.md). |
 
 ## Changing the logo
 
 1. Edit `src/lib/brand/mark.ts`. Colours are in `BRAND.colors`; the drawing is `MARK_SHAPES`, five shapes in a 100 by 100 box. A new drawing from Figma or Inkscape can be pasted in as `path` shapes, one per colour role (`body`, `trim`, `ink`).
 2. Run `bun run icons`.
-3. Run `bun run test`. `src/lib/brand/mark.test.ts` fails if the icon files do not match `mark.ts`, so a forgotten step 2 shows up in CI.
+3. Run `bun run test`. `src/lib/brand/mark.test.ts` fails if the icon files or the manifest do not match `mark.ts`, so a forgotten step 2 shows up in CI.
 
 If the drawing's size changes, update `MARK_CENTER` so the app icon stays centred.
 

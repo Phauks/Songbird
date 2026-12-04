@@ -11,6 +11,7 @@ import {
 	fairInsert,
 	leadBeforeNext,
 	MAX_HISTORY,
+	MAX_PARTNERS,
 	MAX_QUEUE,
 	carryMics,
 	moveEntry,
@@ -76,7 +77,10 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', message: 'The queue is full.' };
 			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
-			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
+			const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
+			const partners = (message.partners ?? []).map(normalizeName).filter((p) => p && !sameSinger(p, singer));
+			if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
+			if (message.key) entry.key = message.key;
 			const queue = fairInsert(state.queue, entry, sungTonight(state));
 			return { kind: 'state', state: { ...state, queue } };
 		}
@@ -232,6 +236,8 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, sound: changeSound(state.sound, message.sound) } };
 		case 'trim':
 			return { kind: 'state', state: { ...state, trim: { ...state.trim, ...message.trim } } };
+		case 'languages':
+			return { kind: 'state', state: { ...state, languages: { ...state.languages, ...message.languages } } };
 		case 'setLength': {
 			if (state.nowPlaying?.id === message.entryId) {
 				if (songSecondsAt(state, context.now) > 0)

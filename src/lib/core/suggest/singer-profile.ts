@@ -11,7 +11,7 @@
  */
 
 import { notePitch, type Melody } from '../melody.ts';
-import { centsOff, noteAt, STRICTNESS, type Strictness, type SungFrame } from '../scoring.ts';
+import { centsOff, countedNotes, noteAt, STRICTNESS, type Strictness, type SungFrame } from '../scoring.ts';
 import { quantile, type PitchSeconds } from './song-profile.ts';
 
 export const VOICE_VERSION = 1;
@@ -73,6 +73,11 @@ export interface Performance {
 	hop: number;
 	/** Song time to count up to: the whole song, or where they stopped. */
 	upTo?: number;
+	/**
+	 * In a duet or group, the stretches of song time this singer sings (parts.ts singingRanges).
+	 * Notes outside them are someone else's, so they are not booked as missed.
+	 */
+	ranges?: readonly (readonly [number, number])[];
 	/** When it was sung, epoch ms. */
 	at: number;
 }
@@ -100,6 +105,7 @@ export function addPerformance(voice: SingerVoice, perf: Performance, rules = VO
 	const upTo = perf.upTo ?? Infinity;
 	const tolerance = STRICTNESS[perf.strictness];
 	const targets = notes.map((n) => notePitch(melody, n, perf.keyShift));
+	const theirs = countedNotes(notes, perf.ranges);
 
 	// Voiced frames grouped by note, with the octave each was sung in.
 	const byNote: { midi: number; octave: number }[][] = notes.map(() => []);
@@ -113,7 +119,7 @@ export function addPerformance(voice: SingerVoice, perf: Performance, rules = VO
 	const songOctave = allOctaves.length ? median(allOctaves) : 0;
 
 	notes.forEach((n, i) => {
-		if (n.end > upTo) return;
+		if (n.end > upTo || !theirs[i]) return;
 		const seconds = n.end - n.start;
 		if (!(seconds > 0)) return;
 		const sung = byNote[i];

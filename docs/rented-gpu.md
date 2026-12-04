@@ -69,7 +69,7 @@ How fast the machine separates is not measured yet. A published benchmark had an
 
 ## Settings
 
-Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (host only, `box/gpu-api.ts`): on or off, provider, highest price an hour, tonight's budget, time limit, idle limit, how long a song waits for a starting machine, smallest GPU memory, lowest reliability, and whether to fall back to this computer. The admin card for them waits for an approved mockup.
+Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (host only, `box/gpu-api.ts`): on or off, provider, highest price an hour, tonight's budget, time limit, idle limit, how long a song waits for a starting machine, smallest GPU memory, lowest reliability, and whether to fall back to this computer. The host changes them on the admin screen's Rented GPU card (`src/lib/ui/RentedGpuPanel.svelte`, from the mockup Trevor approved on 2026-12-04): the switch, the key, the machine's state with Stop now, Start now or Raise budget, tonight's spending, the four limits and the fallback switch. Its words for stop reasons and problems are in `src/lib/client/gpu-words.ts`, and its text in `messages/en.json` under `gpu_`.
 
 ## Not tested yet
 
@@ -82,4 +82,4 @@ Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (
 Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective".
 
 - To drop Vast.ai only: delete `box/vast.ts` and its line in `box/gpu-providers.ts`.
-- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/rented-gpu.ts`, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, and the "Publish the GPU worker" step in `.github/workflows/release.yml`. Local separation does not depend on any of it.
+- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/rented-gpu.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, and the "Publish the GPU worker" step in `.github/workflows/release.yml`. Local separation does not depend on any of it.

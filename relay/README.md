@@ -32,8 +32,6 @@ Every song is prepared on a rented GPU machine that the room rents with the host
 
 For development, two Worker variables change what is rented: `GPU_BUNDLE_URL` (an https address of another worker bundle) and `GPU_IMAGE`.
 
-Not here yet (later steps of the plan): Device check. The host page asks for it and gets "not found" for now.
-
 ## Test
 
 ```sh

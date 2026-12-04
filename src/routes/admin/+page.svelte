@@ -336,6 +336,10 @@
 					helpTopic = null;
 					hostPlace.reveal('computerMics');
 				}}
+				onopengpu={() => {
+					helpTopic = null;
+					hostPlace.reveal('rentedGpu');
+				}}
 			/>
 		{/if}
 	</div>

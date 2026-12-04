@@ -61,7 +61,7 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `languages/` | Languages and text helpers for every script |
 | `updates/` | App and downloader updates, and the versions devices compare |
 | `suggest/` | Song suggestions |
-| `checks/` | Device check: the check modules, the built-in test clip and the timing rules ([device-check.md](device-check.md)) |
+| `checks/` | Ready to host?: the rules and the built-in test tune ([ready-check.md](ready-check.md)) |
 
 `ports.ts` stays at the top, since every feature uses it. A new rule goes in the folder of the feature it serves; a new feature gets its own folder.
 
@@ -89,7 +89,6 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `SecretStore` | Keep secrets such as a provider's API key out of Songbird's files | `OsSecrets` (`box/secrets.ts`): the system keychain through Bun.secrets | |
 | `RoomStore` | Keep room state | A JSON file in the app's data folder, saved atomically with a backup (`box/room-file.ts`) | |
 | `LibraryStore` | Keep favorites and song history between nights | `JsonLibraryStore` (`box/library-store.ts`): `library.json` in the app's data folder, apart from the room so a new room never loses it. It keeps title, artist, length, ISRC and catalogue id, never album art or other Deezer fields (Trevor's choice after Deezer's developer terms of 27 Oct 2026); art is looked up again in memory when shown | |
-| `DeviceProbe` | What Device check asks of the device: its hardware, what the host set up (relay, rented GPU account), machines for rent and whether the GPU program is published ([device-check.md](device-check.md)) | `BoxDeviceProbe` (`box/device-probe.ts`): Node's `os` and `statfs`, the rented GPU's status and offers, and the release's `.sha256` file | The phone app's Rust commands (phase 2 of the phone plan) |
 | `RemoteAccess` | Let phones reach the room | `RelayAccess` (`box/relay-access.ts`): the Songbird relay on songbird.trevorgoldsmith.dev (`relay/`, a Cloudflare Worker with one Durable Object per room). The laptop gets a code for the night, opens one WebSocket out to its room there, and phones join at `<relay>/join/<CODE>`; several laptops can each have a room at once. `SONGBIRD_RELAY` points at another relay, such as `wrangler dev` on this computer. The only way phones join (Trevor, 2026-12-04); the Wi-Fi address, Quick Tunnel and named tunnel were removed | Something else that carries the room's pages and sockets (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
 

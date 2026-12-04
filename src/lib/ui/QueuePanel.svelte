@@ -2,6 +2,7 @@
 	// Admin's queue card (approved Admin mockup, 2026-12-03): each song's prep, its singers, its
 	// length (trim.ts), how long until it starts, move up, remove, and why it is not ready.
 	import type { HelpTopicId, Problem } from '#lib/core/problems.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatWait, type RoomConnection } from '#lib/client/room.svelte.ts';
@@ -42,7 +43,7 @@
 
 <section class="card queue" aria-labelledby="queue-title">
 	<div class="qhead">
-		<h2 id="queue-title">{m.admin_queue_title()}</h2>
+		<CardTitle id="queue-title">{m.admin_queue_title()}</CardTitle>
 		<span>{m.admin_queue_hint()}</span>
 	</div>
 	{#if live}
@@ -103,11 +104,6 @@
 </section>
 
 <style>
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.queue {
 		display: flex;
 		flex-direction: column;

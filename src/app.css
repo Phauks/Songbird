@@ -1,5 +1,7 @@
-/* Global styles. Colors, sizes and fonts live in src/lib/ui/kit/tokens.css (see the README there). */
+/* Global resets. Colors, sizes and fonts live in src/lib/ui/kit/tokens.css and the shared
+   button, chip and card classes in kit/classes.css (see the README there). */
 @import "./lib/ui/kit/tokens.css";
+@import "./lib/ui/kit/classes.css";
 
 *,
 *::before,
@@ -60,67 +62,6 @@ a {
 	overflow: hidden;
 	clip: rect(0 0 0 0);
 	white-space: nowrap;
-}
-
-/* Buttons shared by the host and phone screens. */
-.btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.4rem;
-	min-height: var(--tap);
-	padding: 0 1rem;
-	border-radius: var(--radius);
-	border: 1px solid var(--border);
-	background: var(--surface-3);
-	text-decoration: none;
-	color: var(--text);
-}
-
-.btn.primary {
-	border: none;
-	background: var(--accent);
-	color: var(--accent-ink);
-	font-weight: 700;
-}
-
-.btn.ghost {
-	background: transparent;
-}
-
-.btn.icon {
-	min-width: var(--tap);
-	padding: 0;
-}
-
-.btn.selected,
-.chip.selected {
-	border-color: var(--accent);
-	background: var(--accent-soft);
-}
-
-.chip {
-	min-height: 40px;
-	padding: 0 14px;
-	border-radius: var(--radius-pill);
-	border: 1px solid var(--border);
-	background: transparent;
-	white-space: nowrap;
-}
-
-.card {
-	padding: 1.25rem;
-	border-radius: var(--radius-card);
-	background: var(--surface);
-	border: 1px solid var(--border);
-}
-
-.eyebrow {
-	font-size: 0.8rem;
-	letter-spacing: 0.14em;
-	color: var(--pink);
-	font-weight: 700;
-	text-transform: uppercase;
 }
 
 @media (prefers-reduced-motion: reduce) {

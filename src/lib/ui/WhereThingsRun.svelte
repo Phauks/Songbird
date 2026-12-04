@@ -235,7 +235,7 @@
 		flex: none;
 		width: 26px;
 		height: 26px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		display: grid;
 		place-items: center;
 		background: var(--surface-3);
@@ -257,7 +257,7 @@
 		display: inline-block;
 		margin-inline-end: 6px;
 		padding: 0 8px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--good-bg);
 		color: var(--good-text);
 		font-weight: 700;

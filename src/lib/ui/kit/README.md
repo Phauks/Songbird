@@ -12,7 +12,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
 | Checkboxes with words | `Checkbox.svelte` | |
-| Buttons (`.btn`, `.primary`, `.ghost`, `.icon`), chips, cards, the pink eyebrow line | `src/app.css` | These are plain classes, used as `class="btn primary"`. |
+| Buttons (`.btn`, `.primary`, `.ghost`, `.icon`), chips, cards, the pink eyebrow line | `classes.css` | These are plain classes, used as `class="btn primary"`. |
 | One screen's layout | that screen's part in `src/lib/ui`, or its page in `src/routes` | Pages: `src/routes/+page.svelte` (phones), `admin/` (host), `stage/` (TV). |
 
 ## Rules for new screens

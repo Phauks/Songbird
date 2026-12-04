@@ -341,6 +341,34 @@ export function playedTimeAt(plan: PlayPlan, t: number): number | null {
 	return null;
 }
 
+/**
+ * Going to song time `t` (the host's seek bar): the plan to play and the seconds played there. A
+ * point the plan skips is wanted after all, so the cut around it is put back: a skipped intro
+ * plays from the start again, a skipped break joins its two pieces, and a song ended early plays
+ * on to `duration`. Our own rule: the host chose that point, so it plays.
+ */
+export function seekIn(plan: PlayPlan, t: number, duration: number): { plan: PlayPlan; played: number } {
+	const segments = plan.segments;
+	if (!segments.length) return { plan: { ...plan, segments: [{ from: 0, to: duration }] }, played: t };
+	let next = plan;
+	if (!segments.some((s) => t >= s.from - EPSILON && t <= s.to + EPSILON)) {
+		const after = segments.findIndex((s) => s.from > t);
+		if (after === 0) next = { ...plan, segments: [{ from: 0, to: segments[0].to }, ...segments.slice(1)] };
+		else if (after === -1) {
+			const last = segments[segments.length - 1];
+			const { fadeOut: _ended, ...rest } = plan;
+			next = { ...rest, segments: [...segments.slice(0, -1), { from: last.from, to: Math.max(last.to, duration) }] };
+		} else {
+			const joined = { from: segments[after - 1].from, to: segments[after].to };
+			next = { ...plan, segments: [...segments.slice(0, after - 1), joined, ...segments.slice(after + 1)] };
+		}
+	}
+	// Inside a crossfade the joint stands for the point, so the nearest played second is taken.
+	const half = next.fade / 2;
+	const played = playedTimeAt(next, t) ?? playedTimeAt(next, t + half) ?? playedTimeAt(next, t - half) ?? 0;
+	return { plan: next, played };
+}
+
 /** The stretches of song time that count for scoring (notes outside them are not heard). */
 export function rangesFor(plan: PlayPlan): Span[] {
 	return plan.segments.map((s) => ({ ...s }));

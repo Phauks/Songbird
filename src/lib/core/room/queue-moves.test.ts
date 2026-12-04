@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { queueMoves } from './queue-moves.ts';
+import { queueMoves, shuffled } from './queue-moves.ts';
 
 const names = (index: number, length: number) => queueMoves(index, length).map(({ move, toIndex }) => `${move}:${toIndex}`);
 
@@ -19,5 +19,15 @@ describe('queue moves', () => {
 		expect(names(0, 1)).toEqual([]);
 		expect(names(-1, 3)).toEqual([]);
 		expect(names(3, 3)).toEqual([]);
+	});
+});
+
+describe('shuffled', () => {
+	it('keeps every song once, in an order set by the random source', () => {
+		const queue = ['a', 'b', 'c', 'd'];
+		expect(shuffled(queue, () => 0)).toEqual(['b', 'c', 'd', 'a']);
+		expect(shuffled(queue, () => 0.999)).toEqual(queue);
+		expect([...shuffled(queue, Math.random)].sort()).toEqual(queue);
+		expect(queue).toEqual(['a', 'b', 'c', 'd']);
 	});
 });

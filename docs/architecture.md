@@ -37,7 +37,7 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
 - **Guests can keep Songbird on their home screen** as a web app, from the relay's https address (Trevor, 2026-12-03 and 2026-12-04). The relay serves the manifest and icons; the room server serves the service worker only to pages that came through the relay. See [phones.md](phones.md).
 - **A Songbird Box** is the same room server on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
-Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/room/hub.ts` and only stores the state and sends what they return.
+Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/room/hub.ts` and only stores the state and sends what they return. When the song on stage ends, the room itself moves on (`src/lib/core/room/song-end.ts`, run from the relay room's alarm): it starts the next song when the host has "Start the next song by itself" on in the Queue settings, or else lets the song go and waits. The Soundstage no longer sends `next` for this, so it works with no Soundstage open.
 
 Songs are downloaded and prepared on a rented GPU machine, not on the host computer (Trevor, 2026-12-04: "we have moved to total rental"); the host receives the stems over a locked link. The relay carries the room's pages and messages, never audio; the relay lets phones reach only pages and the guest side of the room (`relayAllows` in `src/lib/core/joining/relay.ts`, checked on the relay and again on the laptop). The rented machine is reached directly (never through the relay) and is described in [rented-gpu.md](rented-gpu.md) (Trevor, 2026-12-03: "I don't mind not being local if it allows for super cheap hardware options").
 
@@ -170,4 +170,4 @@ See `CLAUDE.md`.
 
 ## Adding songs from the host screen
 
-The host screen's "Add a song" card (`src/lib/ui/HostSearch.svelte`, approved host search mockup, 2026-12-03: https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji) uses the same `/api/search` as the phones. The host picks one singer or a group, sent as `enqueue` with `partners` (`src/lib/core/room/room.ts`), and the song takes its place by the usual fair rotation. The host can hide the card on that device; the header then shows an "Add a song" button.
+The host screen's "Add a song" card (`src/lib/ui/HostSearch.svelte`, approved host search mockup, 2026-12-03: https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji) uses the same `/api/search` as the phones. The host picks one singer or a group, sent as `enqueue` with `partners` (`src/lib/core/room/room.ts`), and the song goes to the end of the queue (or, with New singers first on in the Queue settings, ahead of singers with more songs). The host can hide the card on that device; the header then shows an "Add a song" button.

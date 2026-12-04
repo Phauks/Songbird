@@ -5,6 +5,7 @@ import type { MachineLink } from '../src/machine-link.ts';
 import { emptyLibrary, type Library } from '../../src/lib/core/songs/library.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
 import type { ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import type { RoomState } from '../../src/lib/core/room/queue.ts';
 import { PROTOCOL_VERSION } from '../../src/lib/core/updates/version.ts';
 
 const ORIGIN = 'https://songbird.trevorgoldsmith.dev';
@@ -348,6 +349,46 @@ describe('a night in the relay', () => {
 		expect(await runDurableObjectAlarm(stub)).toBe(true);
 		expect(await stub.isOpen()).toBe(true);
 		stage.socket.close();
+	});
+
+	it('moves on by itself when a song ends, with no Soundstage open', async () => {
+		const { code, key, cookie } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		const host = await connect(cookie, { role: 'admin', key });
+		await host.next('state');
+		host.send({ type: 'queueSettings', settings: { wait: 0 } });
+		await host.next('state');
+		host.send({ type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ana' });
+		await host.next('state');
+		host.send({ type: 'enqueue', song: DEMO_SONGS[1], singer: 'Ben' });
+		await host.next('state');
+		host.send({ type: 'next' });
+		await host.next('state');
+		/** Puts the song on stage ten minutes in the past, so it has ended. */
+		const endSong = () =>
+			runInDurableObject(stub, async (room, state) => {
+				const held = room as unknown as { room: RoomState };
+				const now = held.room;
+				held.room = { ...now, playback: { ...now.playback!, startedAt: Date.now() - 600_000 } };
+				await state.storage.put('room', held.room);
+			});
+		await endSong();
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		let room = await runInDurableObject(stub, async (_room, state) => (await state.storage.get<RoomState>('room'))!);
+		expect(room.nowPlaying?.singer).toBe('Ben');
+		expect(room.history[0]?.singer).toBe('Ana');
+
+		// With the switch off, the song ends and nothing starts.
+		host.send({ type: 'queueSettings', settings: { autoNext: false } });
+		host.send({ type: 'enqueue', song: DEMO_SONGS[0], singer: 'Cy' });
+		// Earlier states may still be waiting to be read: wait for the one with both changes.
+		for (let seen = await host.next('state'); seen.state.queueSettings.autoNext || !seen.state.queue.some((entry) => entry.singer === 'Cy'); seen = await host.next('state'));
+		await endSong();
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		room = await runInDurableObject(stub, async (_room, state) => (await state.storage.get<RoomState>('room'))!);
+		expect(room.nowPlaying).toBeNull();
+		expect(room.queue.map((entry) => entry.singer)).toEqual(['Cy']);
+		host.socket.close();
 	});
 
 	it('limits how many rooms one address can make in a minute', async () => {

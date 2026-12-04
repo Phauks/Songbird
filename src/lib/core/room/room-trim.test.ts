@@ -34,7 +34,7 @@ function state(outcome: ReturnType<typeof applyMessage>): RoomState {
 function playing(trim = DEFAULT_TRIM, maps?: Record<string, SongMap>): RoomState {
 	let room = { ...emptyRoom('ABCD'), trim };
 	room = state(applyMessage(room, { type: 'enqueue', song, singer: 'Ana' }, 'admin', ctx(0)));
-	room = state(applyMessage(room, { type: 'next' }, 'admin', ctx(-8_000, undefined, maps)));
+	room = state(applyMessage(room, { type: 'next' }, 'admin', ctx(-10_000, undefined, maps)));
 	expect(room.playback?.startedAt).toBe(0);
 	return room;
 }

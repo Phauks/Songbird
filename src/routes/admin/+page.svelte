@@ -1,8 +1,9 @@
 <script lang="ts">
 	// Host view, built from the approved Admin mockup (2026-12-03). Each card is its own part in
-	// src/lib/ui; this page lays them out and holds what several cards share.
+	// src/lib/ui; this page lays them out and holds what several cards share. Cards sit in six places
+	// picked from a side menu (approved side-menu mockup, option A, Trevor 2026-12-04); which card goes
+	// where is src/lib/core/host/places.ts.
 	import { onDestroy, onMount } from 'svelte';
-	import Logo from '#lib/brand/Logo.svelte';
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
@@ -39,8 +40,7 @@
 	import ReportSheet from '#lib/ui/ReportSheet.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
-	import { CircleHelp, Search } from '#lib/ui/icons.ts';
-	import { describe as describeProblem, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
+	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
@@ -50,7 +50,10 @@
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
 	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
-	import { Download } from '#lib/ui/icons.ts';
+	import { Download, Search } from '#lib/ui/icons.ts';
+	import HostMenu from '#lib/ui/HostMenu.svelte';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
+	import { placeName, placeNote } from '#lib/ui/host-settings.ts';
 	import { shownRoomCode } from '#lib/client/words.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -61,32 +64,17 @@
 	let showJoin = $state(false);
 	function toggleJoin() {
 		showJoin = !showJoin;
+		// Opening the join code here also shows the scan code on the TV for a minute, even when the TV hides it.
 		if (showJoin) room?.send({ type: 'showJoinCode' });
 	}
-	/** The "Add a song" card (host search mockup, 2026-12-03); the host can hide it on this device. */
-	let showSearch = $state(true);
+	/** The "Add a song" card (host search mockup, 2026-12-03), in Songs. */
 	let hostSearch = $state<{ startTyping: () => void } | null>(null);
-	const SEARCH_KEY = 'songbird.hostSearch';
-	onMount(() => {
-		try {
-			showSearch = localStorage.getItem(SEARCH_KEY) !== 'off';
-		} catch {
-			// Storage blocked: shown.
-		}
-	});
-	function setShowSearch(on: boolean) {
-		showSearch = on;
-		try {
-			localStorage.setItem(SEARCH_KEY, on ? 'on' : 'off');
-		} catch {
-			// Kept for this visit only.
-		}
-	}
-	/** Opens the song search and puts the cursor (or the controller keyboard) in it. */
+	/** Opens Songs and puts the cursor (or the controller keyboard) in the song search. */
 	function findSong() {
-		if (!showSearch) setShowSearch(true);
+		hostPlace.go('songs');
 		setTimeout(() => hostSearch?.startTyping(), 0);
 	}
+	const place = $derived(hostPlace.current);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
@@ -99,6 +87,7 @@
 
 	onMount(() => {
 		inApp = '__TAURI_INTERNALS__' in window;
+		hostPlace.load();
 		key = hostKey();
 		if (!key) {
 			missingKey = true;
@@ -124,7 +113,7 @@
 		!!updates && headerShowsUpdate(updates.status) && updates.dismissed !== updates.status?.newer?.version
 	);
 	function goToUpdates() {
-		document.getElementById('updates')?.scrollIntoView({ behavior: 'smooth' });
+		hostPlace.reveal('updates');
 	}
 
 	const live = $derived(room?.state ?? null);
@@ -227,129 +216,151 @@
 	</main>
 {:else}
 	<div class="page">
-		<div class="wrap">
-			<header>
-				<div class="title">
-					<span class="brand"><Logo size={26} /></span>
-					{#if live}
-						<!-- Tapping the room code shows or hides the QR code; there is no separate button (Trevor, 2026-12-04).
-						     Opening it also shows the scan code on the TV for a minute, even when the TV hides it. -->
-						<button class="pill strong" onclick={toggleJoin} aria-expanded={showJoin}>
-							{m.admin_room_code({ code: shownRoomCode(live.join) })}
-						</button>
-					{/if}
-					<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
-				</div>
-				<div class="actions">
-					{#if showUpdate}
-						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
-					{/if}
-					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
-					{#if !inApp}<OpenStageOnTv stageUrl="/stage#key={key}" />{/if}
-					{#if !showSearch}<button class="btn ghost" onclick={findSong}><Search size={18} aria-hidden="true" />{m.host_search_show()}</button>{/if}
-				</div>
-			</header>
+		<HostMenu
+			{place}
+			onplace={(next) => hostPlace.go(next)}
+			code={live ? shownRoomCode(live.join) : null}
+			joinOpen={showJoin}
+			ontogglejoin={toggleJoin}
+			alerts={needsHost(problems).length}
+			onhelp={() => (helpTopic = 'youtube')}
+			onfind={(card) => hostPlace.reveal(card)}
+		>
+			{#snippet stage()}
+				{#if !inApp}<OpenStageOnTv stageUrl="/stage#key={key}" look="row" />{/if}
+			{/snippet}
+		</HostMenu>
 
-			{#if showJoin && live}
-				<section class="card joincard" aria-label={m.admin_join_code()}>
-					{#if joinUrl}
-						<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
-						<div>
-							<strong>{m.admin_scan_to_sing()}</strong>
-							<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
-							<InstallNote join={live.join} />
-						</div>
-					{:else}
-						<p role="status">{m.admin_relay_connecting()}</p>
-					{/if}
-				</section>
-			{/if}
+		<main class="content">
+			<div class="wrap">
+				<header>
+					<div>
+						<h1>{placeName(place)}</h1>
+						<p class="lead">{placeNote(place)}</p>
+					</div>
+					<div class="actions">
+						{#if showUpdate}
+							<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
+						{/if}
+						<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
+					</div>
+				</header>
 
-			<ProblemsBanner {problems} {songTitle} />
+				{#if showJoin && live}
+					<section class="card joincard" aria-label={m.admin_join_code()}>
+						{#if joinUrl}
+							<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
+							<div>
+								<strong>{m.admin_scan_to_sing()}</strong>
+								<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
+								<InstallNote join={live.join} />
+							</div>
+						{:else}
+							<p role="status">{m.admin_relay_connecting()}</p>
+						{/if}
+					</section>
+				{/if}
 
-			<div class="columns">
-				<div class="main">
-					<NowPlayingPanel {room} {live} hostKey={key} />
+				<ProblemsBanner {problems} {songTitle} />
 
-					{#if live?.nowPlaying}
-						{@const entry = live.nowPlaying}
-						<section class="card">
-							<WhoSings
-								{entry}
-								known={knownSingers}
-								mics={live.mics}
-								onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
-								onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
-								onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
-								{pitchOf}
-								parts={duet?.song ?? null}
-								cast={duet?.cast ?? []}
-								onpart={(singer, parts) => room?.send({ type: 'setPart', entryId: entry.id, singer, parts })}
-							/>
-						</section>
-						{#if duet && duetEntry}
-							<section class="card">
-								<PartsEditor
-									songId={duetEntry.song.id}
-									song={duet.song}
-									lines={songParts.lines}
-									cast={duet.cast}
-									colors={SLOT_COLORS}
-									hostKey={key}
+				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->
+				<div class="view columns" hidden={place !== 'tonight'}>
+					<div class="main">
+						<div class="slot" data-card="nowPlaying" tabindex="-1"><NowPlayingPanel {room} {live} hostKey={key} /></div>
+
+						{#if live?.nowPlaying}
+							{@const entry = live.nowPlaying}
+							<section class="card slot" data-card="whoSings" tabindex="-1">
+								<WhoSings
+									{entry}
+									known={knownSingers}
+									mics={live.mics}
+									onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
+									onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
+									onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
+									{pitchOf}
+									parts={duet?.song ?? null}
+									cast={duet?.cast ?? []}
+									onpart={(singer, parts) => room?.send({ type: 'setPart', entryId: entry.id, singer, parts })}
 								/>
 							</section>
+							{#if duet && duetEntry}
+								<section class="card slot" data-card="parts" tabindex="-1">
+									<PartsEditor
+										songId={duetEntry.song.id}
+										song={duet.song}
+										lines={songParts.lines}
+										cast={duet.cast}
+										colors={SLOT_COLORS}
+										hostKey={key}
+									/>
+								</section>
+							{/if}
 						{/if}
-					{/if}
 
-					{#if room && live}<LaptopMics {room} mics={live.mics} />{/if}
+						<div class="slot" data-card="queue" tabindex="-1">
+							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} held={heldEntry} onhelp={(topic) => (helpTopic = topic)} />
+						</div>
+						<!-- Song search lives in Songs; this opens it (approved side-menu mockup, 2026-12-04). -->
+						<button class="btn addsong" onclick={findSong}><Search size={18} aria-hidden="true" />{m.host_search_title()}</button>
+					</div>
 
-					{#if showSearch}<HostSearch bind:this={hostSearch} {room} known={knownSingers} onclose={() => setShowSearch(false)} />{/if}
-
-					<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} held={heldEntry} onhelp={(topic) => (helpTopic = topic)} />
-
-					<LibraryPanel
-						library={room?.library ?? null}
-						prep={room?.prep ?? {}}
-						now={room?.now ?? Date.now()}
-						send={(message) => room?.send(message)}
-						onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
-					/>
+					<div class="side">
+						<div class="slot" data-card="problems" tabindex="-1">
+							<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} onreport={(problem) => (reportingCrash = problem)} />
+						</div>
+						<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
+						<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
+						{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}
+					</div>
 				</div>
 
-				<div class="side">
-					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} onreport={(problem) => (reportingCrash = problem)} />
-					<MixPanel {room} {live} />
+				<div class="view cards" hidden={place !== 'songs'}>
+					<div class="slot" data-card="addSong" tabindex="-1"><HostSearch bind:this={hostSearch} {room} known={knownSingers} /></div>
+					<div class="slot" data-card="library" tabindex="-1">
+						<LibraryPanel
+							library={room?.library ?? null}
+							prep={room?.prep ?? {}}
+							now={room?.now ?? Date.now()}
+							send={(message) => room?.send(message)}
+							onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
+						/>
+					</div>
+					<div class="slot" data-card="suggestions" tabindex="-1"><SuggestionsPanel {room} /></div>
+				</div>
 
-					{#if live}<SoundPanel {room} {live} />{/if}
-					{#if live}<KeyTempoPanel {room} {live} />{/if}
-					{#if key}<AudioProcessingPanel hostKey={key} />{/if}
-					{#if key}<RentedGpuPanel hostKey={key} />{/if}
-					{#if key}<StoragePanel hostKey={key} />{/if}
+				<div class="view cards" hidden={place !== 'sound'}>
+					{#if live}<div class="slot" data-card="even" tabindex="-1"><SoundPanel {room} {live} /></div>{/if}
+					{#if live}<div class="slot" data-card="keyTempo" tabindex="-1"><KeyTempoPanel {room} {live} /></div>{/if}
+					<div class="slot" data-card="trims" tabindex="-1"><TrimPanel {room} {live} /></div>
+					{#if key}<div class="slot" data-card="audioProcessing" tabindex="-1"><AudioProcessingPanel hostKey={key} /></div>{/if}
+					{#if room && live}<div class="slot" data-card="computerMics" tabindex="-1"><LaptopMics {room} mics={live.mics} /></div>{/if}
+				</div>
 
-					<MicsPanel {room} {live} />
+				<div class="view cards" hidden={place !== 'tv'}>
+					<div class="slot" data-card="tvDisplay" tabindex="-1"><DisplayPanel {room} {live} /></div>
+					{#if live}<div class="slot" data-card="stageLook" tabindex="-1"><StageLookPanel {room} {live} hostKey={key} /></div>{/if}
+					{#if live}<div class="slot" data-card="reading" tabindex="-1"><ReadingPanel {room} {live} /></div>{/if}
+					{#if live}<div class="slot" data-card="facts" tabindex="-1"><FactsPanel {room} {live} hostKey={key} /></div>{/if}
+				</div>
 
-					<TrimPanel {room} {live} />
+				<div class="view cards" hidden={place !== 'games'}>
+					<div class="slot" data-card="scoring" tabindex="-1"><ScoringPanel {room} {live} /></div>
+					{#if live}<div class="slot" data-card="partyGames" tabindex="-1"><PartyGamesPanel {room} {live} /></div>{/if}
+				</div>
 
-					<DisplayPanel {room} {live} />
-
-					{#if live}<StageLookPanel {room} {live} hostKey={key} />{/if}
-					{#if live}<GuestPhotosPanel {room} {live} hostKey={key} />{/if}
-					{#if live}<ReadingPanel {room} {live} />{/if}
-					{#if live}<LanguagesPanel {room} {live} />{/if}
-
-					<ScoringPanel {room} {live} />
-					{#if live}<PartyGamesPanel {room} {live} />{/if}
-
-					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
-
-					<ControllerPanel />
-					<SuggestionsPanel {room} />
-
-					<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
-					{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} />{/if}
+				<div class="view cards" hidden={place !== 'setup'}>
+					{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
+					{#if key}<div class="slot" data-card="storage" tabindex="-1"><StoragePanel hostKey={key} /></div>{/if}
+					<div class="slot" data-card="guestsJoining" tabindex="-1">
+						<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
+					</div>
+					{#if live}<div class="slot" data-card="languages" tabindex="-1"><LanguagesPanel {room} {live} /></div>{/if}
+					<div class="slot" data-card="controller" tabindex="-1"><ControllerPanel /></div>
+					{#if updates}<div class="slot" data-card="updates" tabindex="-1"><UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} /></div>{/if}
 				</div>
 			</div>
-		</div>
+		</main>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
 		{#if reportingCrash}
 			<ReportSheet
@@ -368,7 +379,7 @@
 				onclose={() => (helpTopic = null)}
 				ontestmics={() => {
 					helpTopic = null;
-					setTimeout(() => document.querySelector('[aria-labelledby="laptop-title"]')?.scrollIntoView({ behavior: 'smooth' }), 50);
+					hostPlace.reveal('computerMics');
 				}}
 			/>
 		{/if}
@@ -378,7 +389,12 @@
 <style>
 	.page {
 		min-height: 100vh;
-		padding: 1.5rem;
+		display: flex;
+	}
+	.content {
+		flex: 1;
+		min-width: 0;
+		padding: 1.5rem 2rem;
 	}
 	.wrap {
 		max-width: 1280px;
@@ -395,42 +411,34 @@
 	header {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-end;
 		justify-content: space-between;
 		gap: 0.75rem;
 	}
-	.title,
+	h1 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 2rem;
+	}
+	.lead {
+		margin: 0.25rem 0 0;
+		color: var(--muted);
+	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.75rem;
-	}
-	.actions {
 		gap: 0.5rem;
 	}
 	.btn.update {
 		border-color: var(--accent);
 		background: var(--accent-soft);
 	}
-	.brand {
-		display: flex;
-	}
 	.pill {
 		padding: 0.3rem 0.75rem;
 		border-radius: var(--radius-pill);
 		border: 1px solid var(--border);
 		color: var(--muted);
-	}
-	.pill.strong {
-		min-height: var(--tap);
-		font: inherit;
-		text-transform: uppercase;
-		border: none;
-		background: var(--surface-3);
-		color: var(--text);
-		font-weight: 700;
-		letter-spacing: 0.1em;
 	}
 	.joincard {
 		display: flex;
@@ -449,6 +457,19 @@
 		color: var(--text);
 		font-weight: 700;
 		word-break: break-all;
+	}
+	.addsong {
+		align-self: flex-start;
+	}
+	.view[hidden] {
+		display: none;
+	}
+	.slot {
+		outline: none;
+		scroll-margin-top: 1rem;
+	}
+	.slot:empty {
+		display: none;
 	}
 	.columns {
 		display: flex;
@@ -470,6 +491,15 @@
 		flex-direction: column;
 		gap: 1.25rem;
 	}
+	/* Cards flow down two columns on wide screens, one on narrow ones. */
+	.cards {
+		columns: 2 420px;
+		column-gap: 1.25rem;
+	}
+	.cards > .slot {
+		break-inside: avoid;
+		margin-bottom: 1.25rem;
+	}
 	.toast {
 		position: fixed;
 		right: 1.5rem;
@@ -480,9 +510,18 @@
 		background: var(--surface-3);
 		border: 1px solid var(--border-strong);
 	}
-	@media (max-width: 640px) {
+	@media (max-width: 899px) {
 		.page {
-			padding: 1rem;
+			flex-direction: column;
+		}
+		.content {
+			padding: 1rem 1rem 6rem;
+		}
+		h1 {
+			font-size: 1.6rem;
+		}
+		.toast {
+			bottom: 5.5rem;
 		}
 	}
 </style>

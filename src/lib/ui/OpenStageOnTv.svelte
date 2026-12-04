@@ -10,7 +10,8 @@
 	import { suggestTv, windowOn, type ScreenInfo } from '#lib/core/stage/screens.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { stageUrl, class: className = 'btn ghost' }: { stageUrl: string; class?: string } = $props();
+	/** `row` is the full-width row at the bottom of the host side menu (HostMenu's stage snippet). */
+	let { stageUrl, look = 'button' }: { stageUrl: string; look?: 'button' | 'row' } = $props();
 
 	/** The parts of the Window Management API this uses; TypeScript's DOM types do not have it yet. */
 	interface ScreenDetailed extends Screen {
@@ -33,7 +34,7 @@
 	/** The stage reads ?tv and goes full screen on its first click. */
 	const tvUrl = $derived(stageUrl.replace(/^([^#?]*)/, '$1?tv'));
 
-	async function look() {
+	async function findScreens() {
 		phase = 'looking';
 		const win = window as WithScreens;
 		if (!win.getScreenDetails) {
@@ -67,7 +68,7 @@
 
 	function start() {
 		open = true;
-		void look();
+		void findScreens();
 	}
 
 	function openThere() {
@@ -83,7 +84,7 @@
 	}
 </script>
 
-<button class={className} onclick={start}><Tv size={18} aria-hidden="true" />{m.tv_open()}</button>
+<button class={look === 'row' ? 'row' : 'btn ghost'} onclick={start}><Tv size={look === 'row' ? 22 : 18} aria-hidden="true" />{m.tv_open()}</button>
 
 {#if open}
 	<Sheet title={m.tv_open()} size="wide" onclose={() => (open = false)}>
@@ -115,7 +116,7 @@
 				{#if phase !== 'other'}<p class="hint"><Info size={18} aria-hidden="true" />{m.tv_other_browsers()}</p>{/if}
 				<div class="actions">
 					<button class="btn ghost" onclick={openWindow}>{m.tv_new_window()}</button>
-					{#if phase !== 'other'}<button class="btn primary" onclick={look}>{m.common_try_again()}</button>{/if}
+					{#if phase !== 'other'}<button class="btn primary" onclick={findScreens}>{m.common_try_again()}</button>{/if}
 				</div>
 			{/if}
 		</div>
@@ -123,6 +124,23 @@
 {/if}
 
 <style>
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		min-height: 48px;
+		padding: 0 14px;
+		border: 0;
+		border-radius: var(--radius);
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		text-align: start;
+	}
+	.row:hover {
+		background: var(--surface-2);
+	}
 	.body {
 		display: flex;
 		flex-direction: column;

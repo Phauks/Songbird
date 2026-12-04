@@ -15,7 +15,7 @@
 	import { Plus, Search, UserPlus, X } from '#lib/ui/icons.ts';
 	import SongArt from './SongArt.svelte';
 
-	let { room, known, onclose }: { room: RoomConnection | null; known: readonly string[]; onclose: () => void } = $props();
+	let { room, known, onclose }: { room: RoomConnection | null; known: readonly string[]; onclose?: () => void } = $props();
 
 	let box = $state<HTMLInputElement | null>(null);
 	let query = $state('');
@@ -104,7 +104,7 @@
 <section class="card search" aria-labelledby="host-search-title">
 	<div class="head">
 		<CardTitle id="host-search-title" icon={Search}>{m.host_search_title()}</CardTitle>
-		<button class="btn ghost icon" aria-label={m.host_search_hide()} onclick={onclose}><X size={18} aria-hidden="true" /></button>
+		{#if onclose}<button class="btn ghost icon" aria-label={m.host_search_hide()} onclick={onclose}><X size={18} aria-hidden="true" /></button>{/if}
 	</div>
 	<label class="box">
 		<Search size={20} color="var(--muted)" aria-hidden="true" />

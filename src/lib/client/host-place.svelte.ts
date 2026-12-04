@@ -1,0 +1,41 @@
+// The place the host screen shows (side menu, src/lib/core/host/places.ts). Kept for the browser
+// tab, so a reload comes back to the same place. Parts that point the host at a card (the
+// problems banner, Help) call `reveal`, which opens the card's place first.
+import { tick } from 'svelte';
+import { parsePlace, placeOf, type CardId, type PlaceId } from '#lib/core/host/places.ts';
+
+const KEY = 'songbird.hostPlace';
+
+class HostPlace {
+	current = $state<PlaceId>('tonight');
+
+	/** Reads the place saved for this tab. */
+	load() {
+		try {
+			this.current = parsePlace(sessionStorage.getItem(KEY));
+		} catch {
+			// Storage blocked: Tonight.
+		}
+	}
+
+	go(place: PlaceId) {
+		this.current = place;
+		try {
+			sessionStorage.setItem(KEY, place);
+		} catch {
+			// Kept for this visit only.
+		}
+	}
+
+	/** Opens the card's place, then scrolls the card into view and moves focus to it. */
+	async reveal(card: CardId) {
+		this.go(placeOf(card));
+		await tick();
+		const element = document.querySelector<HTMLElement>(`[data-card="${card}"]`);
+		if (!element) return;
+		element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		element.focus({ preventScroll: true });
+	}
+}
+
+export const hostPlace = new HostPlace();

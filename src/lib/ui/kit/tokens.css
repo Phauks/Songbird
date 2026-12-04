@@ -7,6 +7,8 @@
 	/* Backgrounds, darkest first. */
 	--bg: #120a1f;
 	--bg-stage: #0f0a1c;
+	/* The host screen's side menu and bottom bar (HostMenu.svelte). */
+	--menu-bg: #170e28;
 	--surface: #1d1230;
 	--surface-2: #241739;
 	--surface-3: #2a1b45;

@@ -69,5 +69,8 @@ export { default as Bug } from '@lucide/svelte/icons/bug';
 export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
 export { default as Copy } from '@lucide/svelte/icons/copy';
 export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';
-/** Opening the stage on the TV (OpenStageOnTv). */
+/** The host screen's side menu (HostMenu.svelte). */
+export { default as SlidersHorizontal } from '@lucide/svelte/icons/sliders-horizontal';
 export { default as Tv } from '@lucide/svelte/icons/tv';
+export { default as Settings2 } from '@lucide/svelte/icons/settings-2';
+export { default as QrCode } from '@lucide/svelte/icons/qr-code';

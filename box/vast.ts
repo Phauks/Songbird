@@ -55,7 +55,9 @@ export class VastRental implements GpuRental {
 
 	constructor(
 		private readonly apiKey: string,
-		private readonly fetcher: Fetch = fetch,
+		// A wrapper, not `fetch` itself: called as a method, Workers refuse it ("Illegal invocation",
+		// https://developers.cloudflare.com/workers/observability/errors/#illegal-invocation-errors).
+		private readonly fetcher: Fetch = (url, init) => fetch(url, init),
 		private readonly base = API
 	) {}
 

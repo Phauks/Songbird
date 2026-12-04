@@ -1,3 +1,5 @@
+import { VastRental } from '../../box/vast.ts';
+import { resolveBundle } from '../../box/worker-bundle.ts';
 import { describe, expect, it } from 'vitest';
 import { GpuAccountDesk, type GpuStorage } from '../src/gpu.ts';
 import type { GpuProvider } from '../../box/gpu-providers.ts';
@@ -28,7 +30,8 @@ function fakeProvider(calls: string[]): GpuProvider {
 		list: async () => [],
 		account: async (): Promise<GpuAccount | null> => {
 			calls.push(`account ${key}`);
-			if (key === 'unreachable-key') throw new Error('offline');
+			if (key === 'unreachable-key') throw new TypeError('Network connection lost.');
+			if (key === 'broken-provider') throw Object.assign(new Error('Vast.ai answered 500: oops'), { status: 500 });
 			return key === 'good-key-123' ? { email: 'host@example.com', balance: 4.5, canDeleteKey: true } : null;
 		},
 		deleteKey: async () => void calls.push(`delete ${key}`)
@@ -49,7 +52,10 @@ describe('the rented GPU account in the relay', () => {
 		const refused = await call(desk, 'POST', '/api/gpu/key', { key: 'wrong-key-123' });
 		expect(refused.status).toBe(400);
 		expect(await refused.json()).toMatchObject({ reason: 'refused', keySaved: false });
-		expect((await call(desk, 'POST', '/api/gpu/key', { key: 'unreachable-key' })).status).toBe(502);
+		const offline = await call(desk, 'POST', '/api/gpu/key', { key: 'unreachable-key' });
+		expect(offline.status).toBe(502);
+		expect(await offline.json()).toMatchObject({ reason: 'unreachable', detail: 'Network connection lost.' });
+		expect(await (await call(desk, 'POST', '/api/gpu/key', { key: 'broken-provider' })).json()).toMatchObject({ reason: 'provider', detail: 'Vast.ai answered 500: oops' });
 		expect(await (await call(desk, 'POST', '/api/gpu/key', { key: 'x' })).json()).toMatchObject({ reason: 'format' });
 
 		const ok = await call(desk, 'POST', '/api/gpu/key', { key: 'good-key-123' });
@@ -103,5 +109,22 @@ describe('the rented GPU account in the relay', () => {
 		expect(await desk.history()).toEqual({ machines: {}, hosts: {} });
 		await desk.saveHistory({ machines: { '123': { readySeconds: 40, at: 5 } }, hosts: { '9': { failedAt: 6, why: 'slow' } } });
 		expect((await desk.history()).machines['123'].readySeconds).toBe(40);
+	});
+});
+
+describe('calling providers from a Worker', () => {
+	it('calls fetch the way Workers allow, so no call fails before it is sent', async () => {
+		// Here the network is closed, so each call fails, but never with "Illegal invocation".
+		const reasons = await Promise.all([
+			new VastRental('k'.repeat(64)).account().then(
+				() => 'answered',
+				(error: Error) => error.message
+			),
+			resolveBundle(['https://example.invalid/bundle.tar.gz']).then(
+				() => 'answered',
+				(error: Error) => error.message
+			)
+		]);
+		for (const reason of reasons) expect(reason).not.toMatch(/illegal invocation/i);
 	});
 });

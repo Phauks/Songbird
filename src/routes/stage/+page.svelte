@@ -417,7 +417,7 @@
 							<StageFactCards facts={nowList.slice(0, 3)} />
 						{/if}
 					{:else if entry}
-						<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} />
+						<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} mix={live?.mix} />
 
 						{#if held}
 							<StagePreparing {prep} />

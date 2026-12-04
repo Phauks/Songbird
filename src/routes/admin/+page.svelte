@@ -17,6 +17,7 @@
 	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
+	import KeyTempoPanel from '#lib/ui/KeyTempoPanel.svelte';
 	import AudioProcessingPanel from '#lib/ui/AudioProcessingPanel.svelte';
 	import StoragePanel from '#lib/ui/StoragePanel.svelte';
 	import RentedGpuPanel from '#lib/ui/RentedGpuPanel.svelte';
@@ -302,6 +303,7 @@
 					<MixPanel {room} {live} />
 
 					{#if live}<SoundPanel {room} {live} />{/if}
+					{#if live}<KeyTempoPanel {room} {live} />{/if}
 					{#if key}<AudioProcessingPanel hostKey={key} />{/if}
 					{#if key}<RentedGpuPanel hostKey={key} />{/if}
 					{#if key}<StoragePanel hostKey={key} />{/if}

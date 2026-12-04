@@ -8,7 +8,7 @@
 		"dev": "vite dev",
 		"dev:box": "bun --watch box/server.ts",
 		"build": "vite build",
-		"check": "bun run messages && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p box/tsconfig.json",
+		"check": "bun run messages && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p box/tsconfig.json && tsc -p src/service-worker/tsconfig.json",
 		"test": "vitest run",
 		"box": "bun box/server.ts",
 		"box:compile": "bun scripts/compile-room.ts",

@@ -67,6 +67,7 @@ export class RoomConnection {
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
+	#retryTimer: ReturnType<typeof setTimeout> | null = null;
 	#closed = false;
 	#reactionId = 0;
 	#clockOffset = 0;
@@ -101,9 +102,21 @@ export class RoomConnection {
 			if (this.#closed || event.code === 4001) return;
 			// Back off up to 10 seconds, so a phone that slept or a restarted app rejoins by itself.
 			const delay = Math.min(10_000, 500 * 2 ** this.#retry++);
-			setTimeout(() => !this.#closed && this.connect(), delay);
+			this.#retryTimer = setTimeout(() => {
+				this.#retryTimer = null;
+				if (!this.#closed) this.connect();
+			}, delay);
 		};
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
+	}
+
+	/** "Try again": connects now instead of waiting for the next try. */
+	retryNow(): void {
+		if (this.#closed || this.#socket?.readyState === WebSocket.OPEN || this.#socket?.readyState === WebSocket.CONNECTING) return;
+		if (this.#retryTimer) clearTimeout(this.#retryTimer);
+		this.#retryTimer = null;
+		this.#retry = 0;
+		this.connect();
 	}
 
 	send(message: ClientMessage | LibraryMessage): void {
@@ -113,6 +126,8 @@ export class RoomConnection {
 
 	close(): void {
 		this.#closed = true;
+		if (this.#retryTimer) clearTimeout(this.#retryTimer);
+		this.#retryTimer = null;
 		this.#socket?.close();
 		if (this.#ticker) clearInterval(this.#ticker);
 		this.#ticker = null;

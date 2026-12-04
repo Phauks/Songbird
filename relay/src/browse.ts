@@ -43,7 +43,7 @@ export class DeezerBrowser implements CatalogBrowser {
 	async artist(id: string) {
 		const number = deezerArtistNumber(id);
 		if (!number) return null;
-		const [artist, top, albums] = await Promise.all([get(`/artist/${number}`), get(`/artist/${number}/top?limit=10`), get(`/artist/${number}/albums?limit=50`)]);
+		const [artist, top, albums] = await Promise.all([get(`/artist/${number}`), get(`/artist/${number}/top?limit=50`), get(`/artist/${number}/albums?limit=50`)]);
 		return artistPage(artist, top, albums);
 	}
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A "..." button with a menu (approved queue row and player mockups, 2026-12-04,
 	// https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu, and the song menu in the "Add menu and
-	// browsing" mockup, https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse).
+	// browsing" mockup, https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
 	// Below the button on wide screens (above it when there is no room below); a panel at the
 	// bottom of the screen on narrow ones, with `head` (for example the song's art and name) or
 	// `title` at its top. Items are `<button role="menuitem">`, with `<hr />` between groups and

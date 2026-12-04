@@ -2,13 +2,14 @@
 
 Trevor, 2026-12-03: "I will likely want the ability for this to be multilanguage. So design so text can be shifted into different languages, and support for different kinds of keyboards." The plan, with the options and sources, is in the [languages plan](https://claude.ai/artifact/4oZgkWX2kEwZmvjo9pZjQR).
 
-English is the only language so far. Adding one means adding `messages/<code>.json` and the code to `locales` in `project.inlang/settings.json`. The language picker is waiting on a mockup.
+English is the only language so far. Adding one means adding `messages/<code>.json` and the code to `locales` in `project.inlang/settings.json`.
 
 ## How screen text works
 
 - Text people see lives in `messages/en.json`. [Paraglide JS](https://paraglidejs.com) compiles it into typed functions in `src/lib/paraglide` (generated, not committed): `import { m } from '#lib/paraglide/messages.js'`, then `{m.whosings_add()}`. A missing or misspelled message fails `bun run check`.
 - `bun run messages` compiles them by hand; `bun run check`, `bun run dev`, `bun run build` and the tests do it themselves.
 - Each screen keeps its own language: the one picked on that device, else the device's own languages, else English (`scripts/paraglide-options.ts`). A guest's phone can be in Korean while the TV is in English.
+- Picking a language (approved mockup, 2026-12-04): phones have a globe button in the header that opens a language sheet (`LanguageSheet.svelte`); the host screen has a Languages card (`LanguagesPanel.svelte`). The room keeps the TV's language and what new phones start in (`src/lib/core/languages.ts`, the `languages` message). The TV follows the room's setting, never a pick stored on its computer. A phone uses the room's starting language only until its guest picks one, including "Same as this phone". Each list names a language in itself ("日本語") with this screen's name for it underneath, through `Intl.DisplayNames`, so a new language needs no extra message.
 - `src/lib/client/language.svelte.ts` holds the screen's language as Svelte state, so changing it updates every message in place: the stage never reloads mid-song. It also sets `<html lang dir>` and formats numbers (`formatPercent`, `formatDecimal`) for the language.
 - `src/lib/core` returns codes (a problem code, `timing()`, a meter word, a prep step); `src/lib/client/words.ts` and `problem-words.ts` turn them into words. Put new wording for a core code there.
 

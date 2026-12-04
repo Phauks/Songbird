@@ -33,3 +33,4 @@ export { default as Moon } from '@lucide/svelte/icons/moon';
 export { default as Undo } from '@lucide/svelte/icons/undo-2';
 export { default as Users } from '@lucide/svelte/icons/users';
 export { default as Split } from '@lucide/svelte/icons/split';
+export { default as Globe } from '@lucide/svelte/icons/globe';

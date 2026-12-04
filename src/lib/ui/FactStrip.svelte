@@ -3,8 +3,8 @@
 	// time under the lyrics, with its source and a marker for which fact of how many it is.
 	import { m } from '#lib/paraglide/messages.js';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
-	import { FACT_KIND_LABELS } from '#lib/core/facts.ts';
 	import type { Fact } from '#lib/core/ports.ts';
+	import { factKindWords, factText } from '#lib/client/words.ts';
 
 	let { fact, index = 0, count = 1 }: { fact: Fact; index?: number; count?: number } = $props();
 </script>
@@ -12,8 +12,8 @@
 <section class="strip" aria-label={m.factstrip_label()} aria-live="polite">
 	<Lightbulb size={40} color="var(--gold)" aria-hidden="true" />
 	<div class="text">
-		<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-		{#key fact.id}<span class="fact">{fact.text}</span>{/key}
+		<span class="kind">{factKindWords(fact.kind)}</span>
+		{#key fact.id}<span class="fact">{factText(fact)}</span>{/key}
 	</div>
 	<div class="source">
 		<span>{m.stage_via({ source: fact.sourceName })}</span>
@@ -48,6 +48,7 @@
 		gap: 4px;
 	}
 	.kind {
+		text-transform: uppercase;
 		font-size: 15px;
 		letter-spacing: 0.16em;
 		color: var(--gold);

@@ -34,9 +34,9 @@ export function handleSocketText(
 	context: { now: number; newId: () => string; listeners: number; scoring?: LiveScoring; songMap?: (songId: string) => SongMap | null }
 ): HubResult {
 	const message = parseClientMessage(text);
-	if (!message) return { broadcast: [], reply: { type: 'error', message: 'Message not understood.' } };
+	if (!message) return { broadcast: [], reply: { type: 'error', reason: 'not-understood' } };
 	if (!ALLOWED[peer.role].includes(message.type))
-		return { broadcast: [], reply: { type: 'error', message: 'Not allowed from this screen.' } };
+		return { broadcast: [], reply: { type: 'error', reason: 'not-allowed' } };
 	const mic = micMessage(state, message, peer, context);
 	if (mic) return mic;
 	// A song that ends is scored before it goes to history, so the stage can show the score.
@@ -51,7 +51,7 @@ export function handleSocketText(
 	});
 	switch (outcome.kind) {
 		case 'error':
-			return { broadcast: [], reply: { type: 'error', message: outcome.message } };
+			return { broadcast: [], reply: { type: 'error', reason: outcome.reason } };
 		case 'broadcast-only':
 			return message.type === 'react'
 				? { broadcast: [{ type: 'reaction', reaction: message.reaction, from: message.from }] }
@@ -77,9 +77,9 @@ function micMessage(
 	if (message.type === 'ping') return { broadcast: [], reply: { type: 'pong', sent: message.sent, server: context.now } };
 	if (message.type !== 'pitchFrames' && message.type !== 'delayHeard' && message.type !== 'checkDelay') return null;
 	const mic = state.mics.find((m) => m.id === message.micId);
-	if (!mic) return { broadcast: [], reply: { type: 'error', message: 'No such microphone.' } };
+	if (!mic) return { broadcast: [], reply: { type: 'error', reason: 'no-such-mic' } };
 	if (peer.role === 'guest' && (mic.kind !== 'phone' || !peer.deviceId || mic.deviceId !== peer.deviceId))
-		return { broadcast: [], reply: { type: 'error', message: 'That is not your mic.' } };
+		return { broadcast: [], reply: { type: 'error', reason: 'not-your-mic' } };
 	const scoring = context.scoring;
 	if (!scoring) return { broadcast: [] };
 	switch (message.type) {
@@ -90,11 +90,11 @@ function micMessage(
 			return { broadcast: [scoring.planCheck(mic.id, context.now)] };
 		case 'delayHeard': {
 			const result = scoring.heard(message, context.now);
-			if (!result) return { broadcast: [], reply: { type: 'error', message: 'That delay check ran out of time. Try again.' } };
+			if (!result) return { broadcast: [], reply: { type: 'error', reason: 'delay-timeout' } };
 			if (result.delay === null)
 				return {
 					broadcast: [],
-					reply: { type: 'error', message: `Heard ${result.heard} of 4 beeps. Try again somewhere quieter, or tap along.` }
+					reply: { type: 'error', reason: 'delay-heard', heard: result.heard }
 				};
 			const delay = Math.round(result.delay * 1000) / 1000;
 			const next = { ...state, mics: state.mics.map((m) => (m.id === mic.id ? { ...m, delay } : m)) };

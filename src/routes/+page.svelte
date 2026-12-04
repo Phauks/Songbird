@@ -116,10 +116,10 @@
 		const timer = setTimeout(async () => {
 			try {
 				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
-				const body = (await response.json()) as { songs: Song[]; error?: string };
+				const body = (await response.json()) as { songs: Song[] };
 				if (text !== settledQuery.trim()) return;
 				results = body.songs;
-				searchError = body.error ?? null;
+				searchError = response.ok ? null : m.problem_search_down_public_title();
 			} catch {
 				if (text === settledQuery.trim()) searchError = m.phone_search_failed();
 			} finally {

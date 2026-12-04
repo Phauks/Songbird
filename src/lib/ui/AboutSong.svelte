@@ -4,9 +4,9 @@
 	// the TV.
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
-	import { FACT_KIND_LABELS, visibleFacts } from '#lib/core/facts.ts';
+	import { visibleFacts } from '#lib/core/facts.ts';
 	import type { QueueEntry } from '#lib/core/queue.ts';
-	import { singerNames } from '#lib/client/words.ts';
+	import { factKindWords, factText, singerNames } from '#lib/client/words.ts';
 	import type { SongFacts } from '#lib/client/facts.svelte.ts';
 	import SongArt from './SongArt.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -40,8 +40,8 @@
 	<ul>
 		{#each list as fact (fact.id)}
 			<li>
-				<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-				<p>{fact.text}</p>
+				<span class="kind">{factKindWords(fact.kind)}</span>
+				<p>{factText(fact)}</p>
 				<a href={fact.sourceUrl} target="_blank" rel="noopener noreferrer">
 					{fact.sourceName}<ExternalLink size={13} aria-hidden="true" /><span class="visually-hidden">{m.about_opens_new_tab()}</span>
 				</a>
@@ -119,6 +119,7 @@
 		color: var(--muted);
 	}
 	.kind {
+		text-transform: uppercase;
 		font-size: 12px;
 		letter-spacing: 0.14em;
 		color: var(--gold);

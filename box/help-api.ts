@@ -29,8 +29,8 @@ export interface HelpApiOptions {
 
 export class HelpApi {
 	/**
-	 * "Try again" for a song's problem gets the song ready again. Song prep (box/prep.ts) can set
-	 * this; until then song retries answer 409.
+	 * "Try again" for a song's problem gets the song ready again. The room server sets this to
+	 * song prep's retry (box/server.ts); without it song retries answer 409.
 	 */
 	songRetry: ((songId: string) => Promise<void>) | null = null;
 	/** Updates the downloader (yt-dlp) from Help. Song prep can set this, since it owns yt-dlp. */
@@ -53,7 +53,7 @@ export class HelpApi {
 			case '/api/help/update-downloader': {
 				if (request.method !== 'POST') return null;
 				if (!isHost(request)) return hostOnly();
-				if (!this.downloaderUpdate) return Response.json({ error: 'Not available yet.' }, { status: 409 });
+				if (!this.downloaderUpdate) return Response.json({ error: 'Not available yet.', reason: 'not-available' }, { status: 409 });
 				try {
 					const version = await this.downloaderUpdate();
 					log.info('yt-dlp', `Updated the downloader to ${version}.`);
@@ -62,7 +62,7 @@ export class HelpApi {
 				} catch (error) {
 					const detail = errorText(error);
 					live.report(classifyToolFailure('yt-dlp', 1, detail), 'yt-dlp', { detail: `Update failed: ${detail}` });
-					return Response.json({ error: 'The update did not work. Check the internet connection.' }, { status: 502 });
+					return Response.json({ error: 'The update did not work.', reason: 'update-failed' }, { status: 502 });
 				}
 			}
 			case '/api/diagnostics': {
@@ -82,7 +82,7 @@ export class HelpApi {
 		const retry = this.songRetry;
 		if (action === 'retry-failed') {
 			const songs = live.problems.filter((item) => item.songId && describe(item.code).retry !== 'none');
-			if (!retry) return Response.json({ error: 'Songs cannot be retried yet.' }, { status: 409 });
+			if (!retry) return Response.json({ error: 'Songs cannot be retried yet.', reason: 'not-available' }, { status: 409 });
 			for (const item of songs) {
 				live.clearProblems({ id: item.id });
 				void retry(item.songId!);
@@ -90,19 +90,19 @@ export class HelpApi {
 			return Response.json({ retried: songs.length });
 		}
 		const problem = live.problems.find((item) => item.id === id);
-		if (!problem) return Response.json({ error: 'That problem is already gone.' }, { status: 404 });
+		if (!problem) return Response.json({ error: 'That problem is already gone.', reason: 'problem-gone' }, { status: 404 });
 		if (action === 'dismiss') {
 			live.clearProblems({ id: problem.id });
 			return Response.json({ ok: true });
 		}
-		if (action !== 'retry') return Response.json({ error: 'Unknown action.' }, { status: 400 });
+		if (action !== 'retry') return Response.json({ error: 'Unknown action.', reason: 'unknown-action' }, { status: 400 });
 		switch (retryTarget(problem)) {
 			case 'tunnel':
 				live.clearProblems({ id: problem.id });
 				join.retry();
 				return Response.json({ ok: true });
 			case 'song':
-				if (!retry) return Response.json({ error: 'Songs cannot be retried yet.' }, { status: 409 });
+				if (!retry) return Response.json({ error: 'Songs cannot be retried yet.', reason: 'not-available' }, { status: 409 });
 				live.clearProblems({ id: problem.id });
 				void retry(problem.songId!);
 				return Response.json({ ok: true });

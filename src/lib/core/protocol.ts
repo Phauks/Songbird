@@ -1,4 +1,5 @@
-import type { Problem, ProblemCode } from './problems.ts';
+import type { Problem } from './problems.ts';
+import type { RoomErrorReason } from './room-errors.ts';
 import { LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
@@ -63,8 +64,8 @@ export type ServerMessage =
 	/** `listeners` counts guest phones only. */
 	| { type: 'state'; state: RoomState; listeners: number; serverTime: number }
 	| { type: 'reaction'; reaction: Reaction; from: string }
-	/** `code`, when set, is a ProblemCode, so the screen can show the shared wording (problems.ts). */
-	| { type: 'error'; message: string; code?: ProblemCode }
+	/** The room turned a message down; the screen words the reason (room-errors.ts). */
+	| { type: 'error'; reason: RoomErrorReason; heard?: number }
 	/** The room's current problems for this screen: all for admin, only their own for the stage and phones. */
 	| { type: 'problems'; problems: Problem[] }
 	/** Favorites and past nights (library.ts), sent on joining and after each change. */

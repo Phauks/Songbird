@@ -39,7 +39,7 @@ export function roomSocket({ live, library, songs, scoring, prep, suggestions, a
 				const message: ServerMessage =
 					admission.reject === 'reload'
 						? { type: 'reload' }
-						: { type: 'error', message: admission.reject === 'host-key' ? 'This screen needs the host key.' : 'Unknown screen.' };
+						: { type: 'error', reason: admission.reject === 'host-key' ? 'host-key' : 'unknown-screen' };
 				ws.send(JSON.stringify(message));
 				ws.close(4001, admission.reject);
 				return;

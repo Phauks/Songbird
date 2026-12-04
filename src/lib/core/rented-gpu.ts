@@ -37,6 +37,11 @@ export interface RentedGpuSettings {
 	minReliability: number;
 	/** When the machine fails or is not up in time, separate on this computer instead. */
 	fallbackToLocal: boolean;
+	/**
+	 * Two-letter country code whose machines are picked first when any fits; '' for anywhere
+	 * (Trevor, 2026-12-04: "prefer US based gpu when possible").
+	 */
+	preferCountry: string;
 }
 
 export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
@@ -52,7 +57,8 @@ export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	// HT-Demucs needs far less; 8 GB leaves room for a RoFormer model later (our own estimate).
 	minGpuRamGb: 8,
 	minReliability: 0.97,
-	fallbackToLocal: true
+	fallbackToLocal: true,
+	preferCountry: 'US'
 };
 
 /** Limits on what the host may set, so a typo cannot rent a machine for a week. */
@@ -74,6 +80,7 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 	if (typeof raw.on === 'boolean') out.on = raw.on;
 	if (typeof raw.fallbackToLocal === 'boolean') out.fallbackToLocal = raw.fallbackToLocal;
 	if (typeof raw.provider === 'string' && /^[a-z0-9-]{1,32}$/.test(raw.provider)) out.provider = raw.provider;
+	if (typeof raw.preferCountry === 'string' && /^([A-Za-z]{2})?$/.test(raw.preferCountry)) out.preferCountry = raw.preferCountry.toUpperCase();
 	for (const [key, [min, max]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) {
 		const value = raw[key];
 		if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, value));
@@ -145,7 +152,8 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
 
 /**
  * The offer to rent: the cheapest that fits, counting a 40-song night's data at the machine's
- * own data prices, then the more reliable. Null when none fits.
+ * own data prices, then the more reliable. Machines in the preferred country come first when any
+ * fits, and the rest only when none does. Null when none fits.
  */
 export function pickOffer(offers: readonly GpuOffer[], settings: RentedGpuSettings): GpuOffer | null {
 	const filter = offerFilter(settings);
@@ -154,7 +162,14 @@ export function pickOffer(offers: readonly GpuOffer[], settings: RentedGpuSettin
 		hourlyCost(offer) * 3 + 40 * (data.up * offer.uploadDollarsPerGb + data.down * offer.downloadDollarsPerGb);
 	const fitting = offers.filter((offer) => offerFits(offer, filter));
 	fitting.sort((a, b) => night(a) - night(b) || b.reliability - a.reliability);
-	return fitting[0] ?? null;
+	return fitting.find((offer) => inCountry(offer, settings.preferCountry)) ?? fitting[0] ?? null;
+}
+
+/** Whether an offer's place ("Texas, US", "US") is in the country; every offer is in ''. */
+export function inCountry(offer: Pick<GpuOffer, 'place'>, country: string): boolean {
+	if (!country) return true;
+	const code = (offer.place ?? '').split(',').at(-1)?.trim().toUpperCase();
+	return code === country.toUpperCase();
 }
 
 // ---------------------------------------------------------------------------------------------

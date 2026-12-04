@@ -87,9 +87,10 @@ describe('Vast.ai adapter', () => {
 			calls.push({ url, method: init?.method ?? 'GET', auth: headers.get('authorization'), body: init?.body ? JSON.parse(String(init.body)) : null });
 			if (url.endsWith('/bundles/')) return Response.json({ offers: [{ id: 1, gpu_name: 'RTX 3060', gpu_ram: 12288, dph_base: 0.05 }] });
 			if (url.includes('/asks/1/')) return Response.json({ success: true, new_contract: 99 });
-			if (url.includes('/instances/?')) return Response.json({ instances: [{ id: 99, label: 'songbird-abc' }, { id: 5, label: 'someone-else' }] });
+			if (url.includes('/v1/instances/?')) return Response.json({ instances: [{ id: 99, label: 'songbird-abc' }, { id: 5, label: 'someone-else' }] });
 			if (url.endsWith('/instances/99/') && init?.method === 'DELETE') return Response.json({ success: true });
 			if (url.endsWith('/instances/99/')) return Response.json({ instances: { actual_status: 'running' } });
+			if (url.endsWith('/instances/98/')) return Response.json({ instances: null });
 			return new Response('nope', { status: 404 });
 		};
 		const vast = new VastRental('secret-key', fake, 'https://vast.test/api/v0');
@@ -101,6 +102,9 @@ describe('Vast.ai adapter', () => {
 		expect(machine).toMatchObject({ id: '99', state: 'starting' });
 		expect((await vast.list('songbird-')).map((m) => m.id)).toEqual(['99']);
 		expect((await vast.status('99')).state).toBe('running');
+		// Deleted, by the start script or by hand: gone, not starting.
+		expect((await vast.status('98')).state).toBe('stopped');
+		expect(calls.find((c) => c.url.includes('/instances/?'))?.url).toContain('/api/v1/instances/?');
 		await vast.stop('99');
 		expect(calls.every((c) => c.auth === 'Bearer secret-key')).toBe(true);
 		expect(calls.at(-1)?.method).toBe('DELETE');
@@ -109,36 +113,43 @@ describe('Vast.ai adapter', () => {
 		);
 	});
 
-	test('signs in: whose account the key opens, and whether it may delete itself', async () => {
+	test('signs in: whose account the key opens, its credit, and whether it may delete itself', async () => {
 		const calls: { url: string; method: string }[] = [];
+		// Shaped like Vast.ai's real answer for a full-access key on 2026-12-04 (trimmed; values made up).
+		const full = { api: { misc: {}, user_read: {}, user_write: {}, billing_read: {}, instance_read: {}, instance_write: {} } };
 		const answer = (rights: unknown, status = 200) => async (url: string, init?: RequestInit) => {
 			calls.push({ url, method: init?.method ?? 'GET' });
 			if (status !== 200) return Response.json({ success: false, msg: 'bad key' }, { status });
-			if (url.endsWith('/users/current')) return Response.json({ id: 1, key_id: 42, email: 'trevor@example.com', balance: 4.2 });
-			if (url.endsWith('/auth/apikeys')) return Response.json({ apikeys: [{ id: 7, rights: null }, { id: 42, rights }] });
+			if (url.endsWith('/users/current'))
+				return Response.json({ id: 1, key_id: 42, email: 'trevor@example.com', api_key: 'not-for-us', balance: 0, credit: 5, rights });
 			if (url.endsWith('/auth/apikeys/42') && init?.method === 'DELETE') return Response.json({ success: true });
 			return new Response('nope', { status: 404 });
 		};
 		const base = 'https://vast.test/api/v0';
-		expect(await new VastRental('k', answer(null), base).account()).toEqual({ email: 'trevor@example.com', balance: 4.2, canDeleteKey: true });
+		const account = await new VastRental('k', answer(full), base).account();
+		expect(account).toEqual({ email: 'trevor@example.com', balance: 5, canDeleteKey: true });
+		expect(JSON.stringify(account)).not.toContain('not-for-us');
 		const scoped = { api: { instance_read: {}, instance_write: {}, user_read: {} } };
 		expect((await new VastRental('k', answer(scoped), base).account())?.canDeleteKey).toBe(false);
+		expect((await new VastRental('k', answer(undefined), base).account())?.canDeleteKey).toBe(false);
+		// The key list is never read: it carries key fields.
+		expect(calls.some((c) => c.url.endsWith('/auth/apikeys'))).toBe(false);
 		// A refused key is not an error: it is no account.
 		expect(await new VastRental('k', answer(null, 401), base).account()).toBeNull();
 		expect(await new VastRental('k', answer(null, 403), base).account()).toBeNull();
 		await expect(new VastRental('k', answer(null, 500), base).account()).rejects.toThrow('500');
 		calls.length = 0;
-		await new VastRental('k', answer(null), base).deleteKey();
+		await new VastRental('k', answer(full), base).deleteKey();
 		expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`GET ${base}/users/current`, `DELETE ${base}/auth/apikeys/42`]);
 	});
 
-	test('reads key rights the ways Vast.ai documents them', () => {
-		expect(rightsAllowDelete(null)).toBe(true);
-		expect(rightsAllowDelete({})).toBe(true);
+	test('reads key rights the way Vast.ai sends them', () => {
 		expect(rightsAllowDelete({ api: { user_write: {} } })).toBe(true);
 		expect(rightsAllowDelete(JSON.stringify({ api: { user_write: {} } }))).toBe(true);
 		expect(rightsAllowDelete({ api: { instance_write: {}, user_read: {} } })).toBe(false);
-		expect(rightsAllowDelete('{"read": true, "write": false}')).toBe(false);
+		expect(rightsAllowDelete(null)).toBe(false);
+		expect(rightsAllowDelete(undefined)).toBe(false);
+		expect(rightsAllowDelete({})).toBe(false);
 	});
 });
 

@@ -204,7 +204,7 @@ export function vibratoSeconds(cents: readonly number[], hop: number, rules = SC
 }
 
 /** Whether each note counts for a singer with these ranges: its start is inside one (all notes without ranges). */
-function countedNotes(notes: readonly MelodyNote[], ranges: ScoringOptions['ranges']): boolean[] {
+export function countedNotes(notes: readonly MelodyNote[], ranges: ScoringOptions['ranges']): boolean[] {
 	return notes.map((n) => !ranges || ranges.some(([from, to]) => n.start >= from - 0.15 && n.start < to));
 }
 

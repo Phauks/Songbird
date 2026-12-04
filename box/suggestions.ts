@@ -27,7 +27,7 @@ import {
 } from '../src/lib/core/suggest/messages.ts';
 import { rankRoom, rankShelves, type Candidate, type Shelves } from '../src/lib/core/suggest/rank.ts';
 import type { Performance } from '../src/lib/core/suggest/singer-profile.ts';
-import { profileFromArtist, profileFromVoiceType, songProfile, type SongVocalProfile, type VoiceType } from '../src/lib/core/suggest/song-profile.ts';
+import { profileFromArtist, profileFromVoiceType, songProfile, spansFromRanges, type SongVocalProfile, type VoiceType } from '../src/lib/core/suggest/song-profile.ts';
 import { librarySongs, singersTonight, tasteOf, tonightCounts } from '../src/lib/core/suggest/taste.ts';
 import {
 	addRangeCheck,
@@ -71,6 +71,8 @@ export interface SuggestionDeps {
 	/** Called when the songs to prepare ahead change; the server combines them with favorites. */
 	prepareChanged: () => void;
 	prepareNow: (song: Song) => void;
+	/** For duets: the stretches each of two singers would sing (box/parts-api.ts), null without timed lyrics. */
+	duetRanges: (song: Song) => Promise<[[number, number][], [number, number][]] | null>;
 	/** Tells the phones which lists are on. */
 	publish: (message: ServerMessage) => void;
 }
@@ -99,6 +101,8 @@ export class Suggestions {
 	#voicePrior: VoicePriorProvider;
 	/** Measured profiles by song id (null: prepared, but no melody). */
 	#profiles = new Map<string, SongVocalProfile | null>();
+	/** Measured profiles with duet parts, by song id and the room's parts revision. */
+	#duetProfiles = new Map<string, SongVocalProfile | null>();
 	#voiceTypes = new Map<string, VoiceType | null>();
 	/** Outside songs found in the catalogue, by folded artist and title. */
 	#resolved = new Map<string, Song | null>();
@@ -284,9 +288,11 @@ export class Suggestions {
 		for (const { song } of librarySongs(library)) add(song);
 		if (room.nowPlaying) add(room.nowPlaying.song);
 		for (const entry of [...room.queue, ...room.history]) add(entry.song);
-		const candidates = await this.#withProfiles([...base, ...outside]);
+		const candidates = await this.#withProfiles([...base, ...outside], request.mode === 'duet' ? room.partsRev : null);
 
-		const rules = { ...FIT_RULES, maxKeyShift: this.settings.maxKeyShift };
+		// Key changes only when the room can play them (Admin, Key and tempo; key-tempo.ts).
+		const keyRoom = room.keyTempo.enabled && room.keyTempo.key ? room.keyTempo.keyRange : 0;
+		const rules = { ...FIT_RULES, maxKeyShift: Math.min(this.settings.maxKeyShift, keyRoom) };
 		const mine = entryOf(book, name);
 		const theirs = partner ? entryOf(book, partner) : null;
 		let shelves: Shelves;
@@ -333,14 +339,26 @@ export class Suggestions {
 	}
 
 	/** Adds each song's range: measured when prepared, else a guess from the same artist or the singer's voice type. */
-	async #withProfiles(candidates: Candidate[]): Promise<Candidate[]> {
+	async #withProfiles(candidates: Candidate[], partsRev: number | null): Promise<Candidate[]> {
 		await Promise.all(
 			candidates.map(async (c) => {
-				if (this.#profiles.has(c.song.id) || !this.deps.isPrepared(c.song)) return;
+				if (!this.deps.isPrepared(c.song)) return;
+				const duetKey = `${c.song.id}\u0000${partsRev}`;
+				if (this.#profiles.has(c.song.id) && (partsRev === null || this.#duetProfiles.has(duetKey))) return;
 				const melody = await this.deps.readMelody(c.song).catch(() => null);
 				this.#profiles.set(c.song.id, melody ? songProfile(melody) : null);
+				if (partsRev === null) return;
+				// A duet is judged part by part, with the song's saved or default parts.
+				const ranges = melody ? await this.deps.duetRanges(c.song).catch(() => null) : null;
+				if (this.#duetProfiles.size > 2000) this.#duetProfiles.clear();
+				this.#duetProfiles.set(duetKey, melody && ranges ? songProfile(melody, spansFromRanges(ranges[0], ranges[1])) : this.#profiles.get(c.song.id) ?? null);
 			})
 		);
+		if (partsRev !== null)
+			candidates = candidates.map((c) => {
+				const duet = this.#duetProfiles.get(`${c.song.id}\u0000${partsRev}`);
+				return duet ? { ...c, profile: duet } : c;
+			});
 		const byArtist = new Map<string, SongVocalProfile[]>();
 		for (const c of candidates) {
 			const measured = this.#profiles.get(c.song.id);
@@ -351,6 +369,7 @@ export class Suggestions {
 			byArtist.set(artist, list);
 		}
 		return candidates.map((c) => {
+			if (c.profile) return c;
 			const measured = this.#profiles.get(c.song.id);
 			if (measured) return { ...c, profile: measured };
 			const artist = foldForSearch(c.song.artist);

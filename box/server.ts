@@ -533,6 +533,7 @@ const suggestions = new Suggestions({
 		const rest = [...favoritesToPrepare(library, isPrepared), ...suggestions.toPrepare()].filter((other) => other.id !== song.id);
 		prep.prepareInBackground([song, ...rest]);
 	},
+	duetRanges: (song) => partsApi.duetRanges(song),
 	publish: (message) => publish(message)
 });
 

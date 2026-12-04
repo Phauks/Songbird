@@ -166,6 +166,8 @@ export interface SungPerformance {
 	strictness: Strictness;
 	hop: number;
 	upTo: number;
+	/** In a duet or group, the stretches of the song this singer sang (parts.ts); all of it when missing. */
+	ranges?: readonly (readonly [number, number])[];
 	at: number;
 }
 
@@ -287,7 +289,7 @@ export class LiveScoring {
 			if (track.voiced * track.session.options.hop < 1) continue;
 			const r = track.session.result(upTo);
 			if (r.notes.length === 0) continue;
-			const { keyShift, strictness, hop } = track.session.options;
+			const { keyShift, strictness, hop, ranges } = track.session.options;
 			this.finished.push({
 				singer: track.singer,
 				melody: song.melody,
@@ -296,6 +298,7 @@ export class LiveScoring {
 				strictness,
 				hop,
 				upTo,
+				...(ranges ? { ranges } : {}),
 				at: now
 			});
 			singers.push({

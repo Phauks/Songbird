@@ -30,11 +30,11 @@ Song ranges are read from each prepared song's `melody.json` (`songProfile`), ne
 - **You'd sing these well**: songs whose fit is "fits", then "stretch", best fit first. A guessed range counts 0.9 of a measured one, so measured songs come first.
 - **You might like**: ordered by taste only, with the fit as a badge. Reasons, strongest shown: hearted it (3), an artist they hearted or sang (2.5), similar to one of their artists (up to 2), sung tonight (1, plus 0.5 each time after), sang it before (1), popular this month (up to 1, by listeners on a log scale). The other reasons add a quarter of their weight. These weights are our own first guesses.
 
-**Duet** uses both voices at one key (`fitSong` with two voices); each singer gets their own octave. The fit counts each singer on the whole song for now; who sings which part is picked after adding, with the duet part picker (`parts.ts`). **The room** puts first the songs that fit the most of tonight's singers, each judged alone, and lists tonight's and popular songs.
+**Duet** uses both voices at one key (`fitSong` with two voices); each singer gets their own octave and is judged on their own part. The parts are the song's saved or default duet parts (`parts.ts`, the same split the stage and scoring use), turned into time spans with `spansFromRanges`; a song without timed lyrics is judged whole for both. Learning a voice in a duet only books the notes in that singer's part, so the other part never counts as missed. **The room** puts first the songs that fit the most of tonight's singers, each judged alone, and lists tonight's and popular songs.
 
 Candidates are every song in favorites and history, tonight's queue, and outside songs: songs by artists similar to the singer's (or tonight's) top three artists, and this month's popular songs. Outside songs are found in the catalogue (Deezer, then MusicBrainz) before they are offered, so they can be queued and prepared like any other. Unprepared songs get a guessed range from prepared songs by the same artist, else from the artist's voice type on Wikidata, else "Range not known yet". With "Prepare ahead" on, those songs are prepared while the computer is idle, after favorites.
 
-A song added from a suggestion can carry a key change (`QueueEntry.key`): the room's key moves to it when the song starts, and the next song without one goes back to as written. The largest key change offered defaults to none, because the stage's player cannot change the music's key yet (`PlainTransport.setKey` returns false); the notes lane and scoring already follow the room's key. The host can allow 2, 4 or 6 keys.
+A song added from a suggestion can carry a key change (`QueueEntry.key`): the room's key moves to it when the song starts, and the next song without one goes back to as written. The largest key change offered defaults to 4 semitones (the host can pick none, 2, 4 or 6), and is never more than the room's Key and tempo settings allow (`key-tempo.ts`): with key change off there, songs are suggested as written, and a saved key is clamped the same way when the song starts.
 
 ## Outside sources
 
@@ -58,5 +58,4 @@ Deezer's related artists are not used (its terms of 27 Oct 2026). All User-Agent
 
 ## Not built yet
 
-- Fit per duet part: building each song's part time spans from its saved parts and timed lyrics (`parts.ts`, `lyrics.json`) and passing them to `songProfile(melody, parts)`, which already handles them.
-- Key change in the music itself (the key and tempo work).
+- Groups of three or more on the Duet list (fit handles two voices).

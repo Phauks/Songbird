@@ -24,8 +24,8 @@ export interface SuggestSettings {
 	/** Offer new singers the 20-second range check. */
 	rangeCheck: boolean;
 	/**
-	 * Largest key change a suggestion may offer, semitones. None until the music itself can
-	 * change key (the key and tempo work; the stage's player cannot yet).
+	 * Largest key change a suggestion may offer, semitones. Never more than the room's Key and
+	 * tempo settings allow (none while key change is off there).
 	 */
 	maxKeyShift: KeyShiftLimit;
 	remember: Remember;
@@ -41,7 +41,7 @@ export const DEFAULT_SUGGEST_SETTINGS: SuggestSettings = {
 	fits: true,
 	taste: true,
 	rangeCheck: true,
-	maxKeyShift: 0,
+	maxKeyShift: 4,
 	remember: 'always',
 	listenbrainz: true,
 	wikidata: true,

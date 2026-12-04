@@ -1,6 +1,6 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
-import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
+import { allowedKey, allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from './sound.ts';
@@ -320,7 +320,7 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const [next, ...queue] = state.queue;
 	if (!next) return { ...state, nowPlaying: null, playback: null, history };
 	// A song added at a key sets the room's key; the song after it goes back to as written.
-	const key = next.key ?? (state.nowPlaying?.key !== undefined ? 0 : state.mix.key);
+	const key = next.key !== undefined ? allowedKey(state.keyTempo, next.key) : state.nowPlaying?.key !== undefined ? 0 : state.mix.key;
 	return {
 		...state,
 		mix: key === state.mix.key ? state.mix : { ...state.mix, key },

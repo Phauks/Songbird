@@ -109,6 +109,27 @@ function partOf(note: MelodyNote, spans: readonly PartSpan[]): 0 | 1 | 'both' {
 }
 
 /**
+ * Duet part spans from the stretches each of two singers sings (parts.ts singingRanges): time
+ * only one sings is theirs, time both sing is 'both'.
+ */
+export function spansFromRanges(a: readonly (readonly [number, number])[], b: readonly (readonly [number, number])[]): PartSpan[] {
+	const cuts = [...new Set([...a, ...b].flat())].sort((x, y) => x - y);
+	const inside = (ranges: typeof a, t: number) => ranges.some(([from, to]) => t >= from && t < to);
+	const out: PartSpan[] = [];
+	for (let i = 0; i + 1 < cuts.length; i++) {
+		const mid = (cuts[i] + cuts[i + 1]) / 2;
+		const inA = inside(a, mid);
+		const inB = inside(b, mid);
+		if (!inA && !inB) continue;
+		const part: PartSpan['part'] = inA && inB ? 'both' : inA ? 0 : 1;
+		const last = out[out.length - 1];
+		if (last && last.part === part && last.end === cuts[i]) last.end = cuts[i + 1];
+		else out.push({ start: cuts[i], end: cuts[i + 1], part });
+	}
+	return out;
+}
+
+/**
  * The profile of a processed song. `parts` (from the timed lyrics) adds a line per duet part;
  * notes sung by both count in both. Null when the melody has no notes.
  */

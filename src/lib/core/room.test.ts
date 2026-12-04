@@ -49,6 +49,16 @@ describe('room messages', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'enqueue', song, singer: 'Ana', key: 2, partners: ['Sam'] }))).toMatchObject({ key: 2, partners: ['Sam'] });
 	});
 
+	it('plays a saved key only as far as Key and tempo allows', () => {
+		const base = emptyRoom('ABCD');
+		const state = { ...base, keyTempo: { ...base.keyTempo, key: false } };
+		const out = applyMessage(state, { type: 'enqueue', song, singer: 'Ana', key: -2 }, 'guest', context('Ana'));
+		if (out.kind !== 'state') throw new Error('expected state');
+		const next = applyMessage(out.state, { type: 'next' }, 'admin', context());
+		if (next.kind !== 'state') throw new Error('expected state');
+		expect(next.state.mix.key).toBe(0);
+	});
+
 	it('leaves the host key alone for songs added without one', () => {
 		let state = { ...emptyRoom('ABCD'), mix: { ...emptyRoom('ABCD').mix, key: 3 } };
 		const out = applyMessage(state, { type: 'enqueue', song, singer: 'Ana' }, 'guest', context('Ana'));

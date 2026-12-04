@@ -150,7 +150,7 @@ select:hover:not(:disabled, :open) {
 		border-radius: calc(var(--radius) - 0.3rem);
 	}
 
-	/* The row under the finger, pointer or arrow keys. A controller adds the blue ring (app.css). */
+	/* The row under the finger, pointer or arrow keys. */
 	option:hover,
 	option:focus-visible {
 		outline: none;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACES, placeOf, stepPlace } from './places.ts';
+import { BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACES, placeOf } from './places.ts';
 
 describe('host places', () => {
 	it('puts every card in exactly one place', () => {
@@ -19,12 +19,6 @@ describe('host places', () => {
 		expect(parsePlace('sound')).toBe('sound');
 		expect(parsePlace('nope')).toBe('tonight');
 		expect(parsePlace(null)).toBe('tonight');
-	});
-
-	it('steps through places and wraps round', () => {
-		expect(stepPlace('tonight', 1)).toBe('songs');
-		expect(stepPlace('tonight', -1)).toBe('setup');
-		expect(stepPlace('setup', 1)).toBe('tonight');
 	});
 
 	it('keeps Tonight first on the phone bar', () => {

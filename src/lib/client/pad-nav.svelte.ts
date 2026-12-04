@@ -154,6 +154,8 @@ class PadNav {
 	#onEvent(event: PadEvent) {
 		if (event.kind === 'connected') {
 			if (!this.pads.some((pad) => pad.id === event.pad.id)) this.pads = [...this.pads, event.pad];
+			// Match the pictures to a controller as soon as it connects, before its first press.
+			if (!ignoredPads(this.pads).has(event.pad.id)) this.brand ??= brandOf(event.pad);
 			return;
 		}
 		if (event.kind === 'disconnected') {

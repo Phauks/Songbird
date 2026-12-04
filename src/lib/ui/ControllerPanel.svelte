@@ -6,6 +6,7 @@
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import PadLayout from '#lib/ui/PadLayout.svelte';
 	import type { ConfirmButton, GlyphChoice, PadSettings } from '#lib/core/controller/pad.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Gamepad } from '#lib/ui/icons.ts';
@@ -60,6 +61,8 @@
 			items={CONFIRM.map((option) => ({ value: option.value, label: option.label() }))}
 			onpick={(confirm) => set({ confirm })}
 		/>
+
+		<PadLayout />
 
 		{#each SWITCHES as item (item.key)}
 			<SwitchRow title={item.title()} note={item.note()} checked={settings[item.key]} onclick={() => set({ [item.key]: !settings[item.key] })} />

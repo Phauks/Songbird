@@ -232,6 +232,43 @@ export function buttonFor(action: PadAction, settings: Pick<PadSettings, 'confir
 	return PAD_BUTTONS.find((button) => actionFor(button, settings) === action) ?? null;
 }
 
+/** A part of the controller in the button layout: a button, the whole d-pad, or a stick moved. */
+export type PadPart = PadButton | 'dpad' | 'leftStick' | 'rightStick';
+
+export interface PadLayoutRow {
+	part: PadPart;
+	/** What it does, 'move' for moving the focus ring, or null when Songbird leaves it alone. */
+	action: PadAction | 'move' | null;
+}
+
+export interface PadLayout {
+	/** The controller's left half, top to bottom. */
+	left: PadLayoutRow[];
+	/** The right half, top to bottom; the face buttons go top, left, right, bottom. */
+	right: PadLayoutRow[];
+}
+
+const LEFT_PARTS: readonly PadPart[] = ['lt', 'lb', 'select', 'dpad', 'leftStick', 'lstick'];
+const RIGHT_PARTS: readonly PadPart[] = ['rt', 'rb', 'start', 'north', 'west', 'east', 'south', 'rightStick', 'rstick', 'guide'];
+
+function partAction(part: PadPart, settings: Pick<PadSettings, 'confirm'>): PadLayoutRow['action'] {
+	if (part === 'dpad' || part === 'leftStick') return 'move';
+	// Only the left stick moves the ring (src/lib/client/pad-sources.ts).
+	if (part === 'rightStick') return null;
+	return actionFor(part, settings);
+}
+
+/**
+ * Every part of the controller and what it does, laid out by side so a screen can draw the
+ * controller with the used buttons named and the rest dimmed (Trevor, 2026-12-04: "for controller
+ * button pictures, show what buttons would be used"). Follows the select-button setting, so the
+ * bottom and right buttons swap with it.
+ */
+export function padLayout(settings: Pick<PadSettings, 'confirm'>): PadLayout {
+	const rows = (parts: readonly PadPart[]) => parts.map((part) => ({ part, action: partAction(part, settings) }));
+	return { left: rows(LEFT_PARTS), right: rows(RIGHT_PARTS) };
+}
+
 // ------------------------------------------------------------------------------------------------
 // Sticks and held buttons.
 

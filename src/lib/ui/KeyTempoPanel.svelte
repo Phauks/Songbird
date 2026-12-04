@@ -27,8 +27,6 @@
 		{ flag: 'formant', title: m.keytempo_formant, note: m.keytempo_formant_note },
 		{ flag: 'limiter', title: m.keytempo_limiter, note: m.keytempo_limiter_note }
 	];
-	// 'rendered' (the Rust processor shifts the stems before the song) is not built yet, so it is
-	// not offered; the note says it is coming.
 	const ENGINES = $derived<{ value: KeyTempoEngine; label: string }[]>([
 		{ value: 'live', label: m.keytempo_engine_live() },
 		{ value: 'live-light', label: m.keytempo_engine_light() }

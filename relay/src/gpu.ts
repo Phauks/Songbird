@@ -1,0 +1,203 @@
+/**
+ * The host's rented GPU account, through the relay (plan step 4,
+ * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). Vast.ai's API does not answer web pages
+ * (it sends no Access-Control-Allow-Origin, measured 2026-12-04), so the host page asks the relay
+ * and the relay asks Vast.ai. The key, the settings and the account check live in the host's own
+ * object (src/host.ts), so they last from night to night and a room can use the key even when
+ * the host page is closed. The key is never sent back to a page, only whether one is kept.
+ *
+ * Same routes and answers as the desktop room server had (box/gpu-api.ts), so the Rented GPU card
+ * works unchanged:
+ *
+ *   GET    /api/gpu            status: settings, whether a key is kept, the account, the machine
+ *   POST   /api/gpu/settings   change settings (parseRentedGpuSettings)
+ *   POST   /api/gpu/key        {key}: sign in; kept only if the provider takes it
+ *   DELETE /api/gpu/key        sign out; with ?delete=1 also delete the key at the provider
+ *   GET    /api/gpu/offers     a few machines for rent now within the limits, best first
+ *
+ * Not here yet: renting machines for song prep. The rented machine will connect out to the room
+ * (the browser cannot hold the old locked link, box/gpu-link.ts), which comes with song prep in
+ * the next part of step 4. Until then starting a machine answers 501.
+ */
+import type { GpuAccount, GpuOffer, GpuRental } from '../../src/lib/core/ports.ts';
+import {
+	ACCOUNT_CHECK_MS,
+	DEFAULT_RENTED_GPU_SETTINGS,
+	keyLooksRight,
+	offerSearches,
+	parseRentedGpuSettings,
+	preferences,
+	rankOffers,
+	type GpuProblem,
+	type RentedGpuSettings,
+	type RentedGpuStatus,
+	type SignInResult
+} from '../../src/lib/core/prep/rented-gpu.ts';
+import { gpuProviders, type GpuProvider } from '../../box/gpu-providers.ts';
+
+/** What the host's object keeps for the rented GPU. */
+export interface GpuStored {
+	settings: RentedGpuSettings;
+	/** The provider's API key, by provider id. */
+	keys: Record<string, string>;
+	account?: GpuAccount & { checkedAt: number };
+	problem?: { code: GpuProblem; detail?: string; at: number };
+}
+
+/** Where the host's object keeps it; tests pass a map. */
+export interface GpuStorage {
+	get<T>(key: string): Promise<T | undefined>;
+	put<T>(key: string, value: T): Promise<void>;
+}
+
+const STORE_KEY = 'gpu';
+
+export class GpuAccountDesk {
+	constructor(
+		private readonly storage: GpuStorage,
+		private readonly providers: readonly GpuProvider[] = gpuProviders,
+		private readonly now: () => number = Date.now
+	) {}
+
+	async handle(request: Request): Promise<Response> {
+		const url = new URL(request.url);
+		switch (`${request.method} ${url.pathname}`) {
+			case 'GET /api/gpu':
+				return Response.json(await this.status(true));
+			case 'POST /api/gpu/settings': {
+				const status = await this.update(await request.json().catch(() => null));
+				return status ? Response.json(status) : new Response('Bad settings', { status: 400 });
+			}
+			case 'POST /api/gpu/key': {
+				const { key } = (await request.json().catch(() => ({}))) as { key?: unknown };
+				const result = typeof key === 'string' ? await this.signIn(key) : 'format';
+				const status = await this.status(false);
+				if (result === 'ok') return Response.json(status);
+				return Response.json({ ...status, reason: result }, { status: result === 'unreachable' ? 502 : 400 });
+			}
+			case 'DELETE /api/gpu/key': {
+				const { deleted } = await this.signOut(url.searchParams.get('delete') === '1');
+				return Response.json({ ...(await this.status(false)), deleted });
+			}
+			case 'GET /api/gpu/offers':
+				try {
+					return Response.json({ offers: await this.preview() });
+				} catch (error) {
+					return Response.json({ offers: [], error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+				}
+			case 'POST /api/gpu/start':
+			case 'POST /api/gpu/stop':
+				return Response.json({ ...(await this.status(false)), error: 'not-yet' }, { status: 501 });
+			default:
+				return new Response('Not found', { status: 404 });
+		}
+	}
+
+	private async load(): Promise<GpuStored> {
+		const saved = await this.storage.get<GpuStored>(STORE_KEY);
+		return { settings: { ...DEFAULT_RENTED_GPU_SETTINGS, ...(saved?.settings ?? {}) }, keys: saved?.keys ?? {}, account: saved?.account, problem: saved?.problem };
+	}
+
+	private provider(stored: GpuStored): GpuProvider | undefined {
+		return this.providers.find((p) => p.id === stored.settings.provider);
+	}
+
+	/** The status; with `recheck`, asks the provider again about an account last checked long ago. */
+	async status(recheck: boolean): Promise<RentedGpuStatus> {
+		let stored = await this.load();
+		const provider = this.provider(stored);
+		const key = provider ? stored.keys[provider.id] : undefined;
+		if (recheck && provider && key && (!stored.account || this.now() - stored.account.checkedAt > ACCOUNT_CHECK_MS)) {
+			stored = await this.checkAccount(stored, provider.create(key));
+		}
+		return {
+			settings: stored.settings,
+			providers: this.providers.map(({ id, name, keyPage }) => ({ id, name, keyPage })),
+			keySaved: !!key,
+			account: key ? stored.account : undefined,
+			phase: 'none',
+			spentTonight: 0,
+			problem: stored.problem
+		};
+	}
+
+	/** Asks whose account the key opens. Offline or a provider fault keeps what was known. */
+	private async checkAccount(stored: GpuStored, rental: GpuRental): Promise<GpuStored> {
+		let next: GpuStored;
+		try {
+			const account = await rental.account();
+			next = account
+				? { ...stored, account: { ...account, checkedAt: this.now() }, problem: stored.problem?.code === 'key-refused' ? undefined : stored.problem }
+				: { ...stored, account: undefined, problem: { code: 'key-refused', at: this.now() } };
+		} catch {
+			return stored;
+		}
+		await this.storage.put(STORE_KEY, next);
+		return next;
+	}
+
+	async update(input: unknown): Promise<RentedGpuStatus | null> {
+		const change = parseRentedGpuSettings(input);
+		if (!change) return null;
+		if (change.provider && !this.providers.some((p) => p.id === change.provider)) return null;
+		const stored = await this.load();
+		const providerChanged = change.provider !== undefined && change.provider !== stored.settings.provider;
+		await this.storage.put(STORE_KEY, { ...stored, settings: { ...stored.settings, ...change }, ...(providerChanged ? { account: undefined, problem: undefined } : {}) });
+		return this.status(providerChanged);
+	}
+
+	async signIn(key: string): Promise<SignInResult> {
+		const stored = await this.load();
+		const provider = this.provider(stored);
+		if (!provider || !keyLooksRight(key)) return 'format';
+		let account: GpuAccount | null;
+		try {
+			account = await provider.create(key.trim()).account();
+		} catch {
+			return 'unreachable';
+		}
+		if (!account) return 'refused';
+		await this.storage.put(STORE_KEY, {
+			...stored,
+			keys: { ...stored.keys, [provider.id]: key.trim() },
+			account: { ...account, checkedAt: this.now() },
+			problem: undefined
+		});
+		return 'ok';
+	}
+
+	/** Forgets the key, and with `deleteKey` first deletes it at the provider so no copy works again. */
+	async signOut(deleteKey: boolean): Promise<{ deleted: boolean }> {
+		const stored = await this.load();
+		const provider = this.provider(stored);
+		const key = provider ? stored.keys[provider.id] : undefined;
+		let deleted = false;
+		if (deleteKey && provider && key) {
+			try {
+				await provider.create(key).deleteKey();
+				deleted = true;
+			} catch {
+				// Forgotten here all the same.
+			}
+		}
+		const keys = { ...stored.keys };
+		if (provider) delete keys[provider.id];
+		await this.storage.put(STORE_KEY, { ...stored, keys, account: undefined, problem: undefined });
+		return { deleted };
+	}
+
+	/** A few machines for rent now that fit the host's limits, best first. */
+	async preview(): Promise<GpuOffer[]> {
+		const stored = await this.load();
+		const provider = this.provider(stored);
+		const key = provider ? stored.keys[provider.id] : undefined;
+		if (!provider || !key) return [];
+		const rental = provider.create(key);
+		// What the desktop app learned about fast machines stays there; the relay starts fresh.
+		const prefs = preferences(stored.settings, [], []);
+		const [general, ...preferred] = await Promise.allSettled(offerSearches(stored.settings, prefs).map((filter) => rental.offers(filter)));
+		if (general.status === 'rejected') throw general.reason;
+		const found = [...general.value, ...preferred.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))];
+		return rankOffers(found, stored.settings, prefs).slice(0, 5);
+	}
+}

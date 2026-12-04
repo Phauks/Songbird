@@ -8,6 +8,7 @@
  * singing).
  */
 import type { AudioCandidate, SongAudio } from './ports.ts';
+import { classifyToolFailure, type ProblemCode } from './problems.ts';
 import type { QueueEntry, RoomState } from './queue.ts';
 import type { Song } from './songs.ts';
 import type { Loudness } from './sound.ts';
@@ -24,6 +25,18 @@ export const PREP_STEPS = [
 ] as const;
 export type PrepStep = (typeof PREP_STEPS)[number];
 
+/**
+ * Why a ready song is missing something. Screens word these (src/lib/client/words.ts):
+ * - original-vocals: vocal removal is off, so the recording plays as it is.
+ * - no-melody: the notes lane could not be read.
+ * - no-lyrics: no lyrics were found for the song.
+ * - no-timed-lyrics: lyrics were found but could not be timed.
+ * - no-visuals: the stage visuals will not move with the song.
+ * - no-beats: skips and trims in the song will not land on bar lines.
+ */
+export const PREP_WARNINGS = ['original-vocals', 'no-melody', 'no-lyrics', 'no-timed-lyrics', 'no-visuals', 'no-beats'] as const;
+export type PrepWarning = (typeof PREP_WARNINGS)[number];
+
 /** What the screens know about one song's preparation. */
 export interface SongPrep {
 	songId: string;
@@ -34,10 +47,13 @@ export interface SongPrep {
 	secondsLeft: number | null;
 	/** Stems exist: the stage can play it. True from 'melody' on, and on 'ready'. */
 	playable: boolean;
-	/** Why it failed (step 'failed'), in words for the admin screen. */
-	error?: string;
-	/** Non-fatal problems after the stems were made. */
-	warnings?: string[];
+	/**
+	 * Why it failed (step 'failed'), as a code from the shared error model (problems.ts). The
+	 * room server also reports it as a Problem with the tool's own output as host-only detail.
+	 */
+	problem?: ProblemCode;
+	/** What a playable song is missing. */
+	warnings?: PrepWarning[];
 	/** Stem URLs and the recording's real length, once playable. */
 	audio?: SongAudio;
 	seconds?: number;
@@ -154,6 +170,19 @@ export function applyPrepToPlayback(state: RoomState, isPlayable: (songId: strin
 	return releaseHold(holdForPrep(state, playable, now), playable, now);
 }
 
+/** A held song still more than this from ready is "taking a while". Our own threshold. */
+export const SLOW_PREP_SECONDS = 60;
+
+/**
+ * The song on stage, when it is held waiting for its stems and not close to ready, so the room
+ * server can say so ('prep-slow' in problems.ts). Null otherwise.
+ */
+export function slowSongOnStage(state: RoomState, prep: SongPrep | undefined): QueueEntry | null {
+	const entry = state.nowPlaying;
+	if (!entry || !state.playback?.held || !prep || prep.playable || prep.step === 'failed') return null;
+	return prep.secondsLeft === null || prep.secondsLeft > SLOW_PREP_SECONDS ? entry : null;
+}
+
 /**
  * Once the recording is known, its real length replaces the catalogue's in the room's copies of
  * the song, so wait times and the stage's end of song follow the audio that plays (a music video
@@ -214,7 +243,18 @@ export function youtubeCandidates(found: readonly YouTubeFound[]): AudioCandidat
 	return candidates;
 }
 
-/** "No recording fits: 2 look like other versions, 1 is the wrong length." for the admin. */
+/**
+ * Why no recording was chosen, as a problem code: a failed search (every source errored) is
+ * worded from the downloader's output, anything else is 'no-recording'.
+ */
+export function noMatchProblem(rejected: readonly unknown[], errors: readonly string[] = []): ProblemCode {
+	return rejected.length === 0 && errors.length ? classifyToolFailure('yt-dlp', 1, errors.join('\n')) : 'no-recording';
+}
+
+/**
+ * "3 uploads checked: 2 another version, 1 the wrong length." The detail of a no-recording
+ * problem, which only the host's log and diagnostics show (problems.ts), so it stays English.
+ */
 export function noMatchReason(rejected: readonly { reason: string }[], errors: readonly string[] = []): string {
 	if (rejected.length === 0)
 		return errors.length ? `Couldn't search for the recording: ${errors[0]}` : "Couldn't find the recording on YouTube.";
@@ -252,9 +292,11 @@ export interface PrepSettings {
 	lyrics: boolean;
 	/** Measure each stem's loudness so the stage visuals move with the song (envelopes.json). */
 	visuals: boolean;
+	/** Find beats and bar starts so trims land on bar lines and count-ins follow the beat (beats.json). */
+	beats: boolean;
 }
 
-export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true, visuals: true };
+export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true, visuals: true, beats: true };
 
 /** Checks a settings change from the host; unknown keys are dropped, a bad value refuses all. */
 export function parsePrepSettings(value: unknown): Partial<PrepSettings> | null {

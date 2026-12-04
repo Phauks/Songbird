@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+	keyTempoChips,
+	rangeChoices,
+	stepKey,
+	stepRate,
 	allowedKey,
 	allowedRate,
 	changeRate,
@@ -104,5 +108,33 @@ describe('parseKeyTempoSettings', () => {
 		expect(parseKeyTempoSettings({ limiter: 'yes' })).toBeNull();
 		expect(parseKeyTempoSettings({})).toBeNull();
 		expect(parseKeyTempoSettings(null)).toBeNull();
+	});
+});
+
+describe('stepper controls', () => {
+	it('steps the key by a semitone, stopping at the range', () => {
+		expect(stepKey(DEFAULT_KEY_TEMPO, 0, 1)).toBe(1);
+		expect(stepKey(DEFAULT_KEY_TEMPO, -6, -1)).toBe(-6);
+		expect(stepKey({ ...DEFAULT_KEY_TEMPO, key: false }, 2, 1)).toBe(0);
+	});
+	it('steps the tempo by 0.05 on the grid, stopping at the range', () => {
+		expect(stepRate(DEFAULT_KEY_TEMPO, 1, -1)).toBe(0.95);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.9, 1)).toBe(0.95);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.8, -1)).toBe(0.8);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 1.2, 1)).toBe(1.2);
+		expect(stepRate({ ...DEFAULT_KEY_TEMPO, minRate: 0.83 }, 0.83, 1)).toBe(0.85);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.93, -1)).toBe(0.9);
+		expect(stepRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9, 1)).toBe(1);
+	});
+	it('offers ranges that always include the original', () => {
+		const choices = rangeChoices();
+		expect(choices.keyRange).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+		expect(choices.minRate[0]).toBe(0.5);
+		expect(choices.minRate.at(-1)).toBe(1);
+		expect(choices.maxRate).toEqual([1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5]);
+	});
+	it('shows chips only for a change', () => {
+		expect(keyTempoChips({ key: 0, tempo: 1 })).toEqual({ key: null, tempo: null });
+		expect(keyTempoChips({ key: 2, tempo: 0.9 })).toEqual({ key: 2, tempo: 0.9 });
 	});
 });

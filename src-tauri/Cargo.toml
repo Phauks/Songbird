@@ -1,6 +1,6 @@
 [package]
 name = "songbird-desktop"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Songbird's desktop app: runs the room server, opens the host and stage windows."
@@ -16,7 +16,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
+tauri-plugin-updater = "2"
+time = { version = "0.3", features = ["formatting"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 getrandom = "0.3"
 songbird-monitor = { path = "../monitor" }
+# Game controllers on Windows, macOS and Linux (src/gamepad.rs, docs/controllers.md).
+gilrs = "0.11"

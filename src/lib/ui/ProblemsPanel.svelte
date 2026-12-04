@@ -2,6 +2,7 @@
 	// The admin Problems card from the approved mockup (2026-12-03): newest first, hidden when
 	// there is nothing to show. Everything here is also in the local log.
 	import type { HelpTopicId, Problem } from '#lib/core/problems.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { problemAction } from '#lib/client/problems.ts';
 	import ProblemCard from './ProblemCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -23,7 +24,7 @@
 {#if problems.length}
 	<section class="card" id="problems" aria-labelledby="problems-title">
 		<div class="title">
-			<h2 id="problems-title">{m.problems_title()}</h2>
+			<CardTitle id="problems-title">{m.problems_title()}</CardTitle>
 			<span class="note">{m.problems_newest_first()}</span>
 		</div>
 		{#each problems as problem (problem.id)}
@@ -44,7 +45,7 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 1.1rem;
+		border-radius: var(--radius-card);
 		padding: 1.25rem;
 		display: flex;
 		flex-direction: column;
@@ -55,13 +56,8 @@
 		align-items: baseline;
 		justify-content: space-between;
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.note {
-		font-size: 0.85rem;
+		font-size: var(--text-note);
 		color: var(--muted);
 	}
 	.error {

@@ -8,8 +8,12 @@ import { timing } from '#lib/core/live-score.ts';
 import type { QueueEntry } from '#lib/core/queue.ts';
 import { singersOf } from '#lib/core/queue.ts';
 import { SLOW_MONITOR_MS, type Preset } from '#lib/core/mic-fx.ts';
-import type { PrepStep, SongPrep } from '#lib/core/prep.ts';
+import type { PrepStep, PrepWarning, SongPrep } from '#lib/core/prep.ts';
+import { wordsFor } from '#lib/client/problem-words.ts';
 import type { Loudness, SongLevel } from '#lib/core/sound.ts';
+import type { RoomError, RoomErrorReason } from '#lib/core/room-errors.ts';
+import type { Fact, FactKind } from '#lib/core/ports.ts';
+import type { Place } from '#lib/core/placement.ts';
 import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -54,10 +58,30 @@ export function timeLeft(seconds: number): string {
 	return seconds < 60 ? m.prep_left_under_minute() : m.prep_left_minutes({ minutes: Math.round(seconds / 60) });
 }
 
+/** Why a song is not ready, worded from its problem code as on the Problems card. */
+export function prepFailure(prep: SongPrep): string {
+	if (!prep.problem) return STEP_WORDS.failed();
+	return wordsFor({ id: prep.songId, code: prep.problem, at: prep.updatedAt }, 'admin')?.title ?? STEP_WORDS.failed();
+}
+
+const WARNING_WORDS: Record<PrepWarning, () => string> = {
+	'original-vocals': m.prep_warning_original_vocals,
+	'no-melody': m.prep_warning_no_melody,
+	'no-lyrics': m.prep_warning_no_lyrics,
+	'no-timed-lyrics': m.prep_warning_no_timed_lyrics,
+	'no-visuals': m.prep_warning_no_visuals,
+	'no-beats': m.prep_warning_no_beats
+};
+
+/** "No notes lane for this song · The lyrics could not be timed" under a ready song. */
+export function prepWarnings(warnings: readonly PrepWarning[]): string {
+	return warnings.map((warning) => (WARNING_WORDS[warning] ?? STEP_WORDS.ready)()).join(' · ');
+}
+
 /** One line for the admin row and the stage: "Removing the vocals · 63% · about 3 min left". */
 export function prepLine(prep: SongPrep | undefined): string {
 	if (!prep) return STEP_WORDS.waiting();
-	if (prep.step === 'failed') return prep.error ?? STEP_WORDS.failed();
+	if (prep.step === 'failed') return prepFailure(prep);
 	const step = STEP_WORDS[prep.step]();
 	const percent = prep.progress !== null && prep.step !== 'ready' && prep.step !== 'waiting' ? formatPercent(prep.progress) : null;
 	const left = prep.secondsLeft !== null && prep.step !== 'ready' ? timeLeft(prep.secondsLeft) : null;
@@ -100,4 +124,128 @@ export function monitorDelayText(ms: number | null): string {
 export function slowText(ms: number | null): string | null {
 	if (ms === null || ms <= SLOW_MONITOR_MS) return null;
 	return m.monitor_slow({ ms: Math.round(ms) });
+}
+
+const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => string> = {
+	'not-understood': m.roomerr_not_understood,
+	'not-allowed': m.roomerr_not_allowed,
+	'name-first': m.roomerr_name_first,
+	'queue-full': m.roomerr_queue_full,
+	'not-in-queue': m.roomerr_not_in_queue,
+	'own-songs-only': m.roomerr_own_songs_only,
+	'nothing-playing': m.roomerr_nothing_playing,
+	'nothing-paused': m.roomerr_nothing_paused,
+	'needs-singer': m.roomerr_needs_singer,
+	'not-singing': m.roomerr_not_singing,
+	'own-part-only': m.roomerr_own_part_only,
+	'no-such-mic': m.roomerr_no_such_mic,
+	'not-your-mic': m.roomerr_not_your_mic,
+	'no-device-id': m.roomerr_no_device_id,
+	'phone-mics-off': m.roomerr_phone_mics_off,
+	'enough-phone-mics': m.roomerr_enough_phone_mics,
+	'song-started': m.roomerr_song_started,
+	'already-ending': m.roomerr_already_ending,
+	'host-skips-only': m.roomerr_host_skips_only,
+	'singers-skip-only': m.roomerr_singers_skip_only,
+	'resume-first': m.roomerr_resume_first,
+	'intro-skips-off': m.roomerr_intro_skips_off,
+	'break-skips-off': m.roomerr_break_skips_off,
+	'not-ready-to-skip': m.roomerr_not_ready_to_skip,
+	'nothing-to-skip': m.roomerr_nothing_to_skip,
+	'nothing-sung': m.roomerr_nothing_sung,
+	'night-gone': m.roomerr_night_gone,
+	'delay-timeout': m.roomerr_delay_timeout,
+	'host-key': m.roomerr_host_key,
+	'unknown-screen': m.roomerr_unknown_screen
+};
+
+/** Why the room turned a message down, from its reason code (src/lib/core/room-errors.ts). */
+export function roomErrorWords(error: RoomError): string {
+	if (error.reason === 'delay-heard') return m.roomerr_delay_heard({ heard: error.heard ?? 0 });
+	return (ROOM_ERROR_WORDS[error.reason] ?? m.roomerr_not_understood)();
+}
+
+const FACT_KIND_WORDS: Record<FactKind, () => string> = {
+	story: m.fact_kind_story,
+	credit: m.fact_kind_credit,
+	release: m.fact_kind_release,
+	chart: m.fact_kind_chart,
+	award: m.fact_kind_award,
+	stat: m.fact_kind_stat,
+	'lyric-note': m.fact_kind_lyric_note
+};
+
+/** "The story", "Credits": the label over a fact (shown in capitals by CSS). */
+export function factKindWords(kind: FactKind): string {
+	return FACT_KIND_WORDS[kind]();
+}
+
+/** Names joined the way the screen's language joins a list: "A, B and C". */
+function listOf(names: readonly string[]): string {
+	return new Intl.ListFormat(language(), { style: 'long', type: 'conjunction' }).format(names);
+}
+
+/** "July 27, 1987", "July 1987" or "1987" in the screen's language, from "1987-07-27", "1987-07" or "1987". */
+function factDate(date: string): string {
+	const [year, month, day] = date.split('-').map(Number);
+	if (!month) return String(year);
+	const at = new Date(Date.UTC(year, month - 1, day || 1));
+	const options: Intl.DateTimeFormatOptions = day ? { dateStyle: 'long', timeZone: 'UTC' } : { year: 'numeric', month: 'long', timeZone: 'UTC' };
+	return new Intl.DateTimeFormat(language(), options).format(at);
+}
+
+/** A fact's sentence in the screen's language when Songbird wrote it; otherwise the source's own text. */
+export function factText(fact: Fact): string {
+	const w = fact.words;
+	if (!w) return fact.text;
+	switch (w.id) {
+		case 'written-by':
+			return m.fact_written_by({ names: listOf(w.names) });
+		case 'music-words-by':
+			return m.fact_music_words_by({ music: listOf(w.music), lyrics: listOf(w.lyrics) });
+		case 'produced-by':
+			return m.fact_produced_by({ names: listOf(w.names) });
+		case 'released': {
+			const date = factDate(w.date);
+			const hasDay = w.date.length > 7;
+			if (w.first) return hasDay ? m.fact_first_released_on({ date }) : m.fact_first_released_in({ date });
+			return hasDay ? m.fact_released_on({ date }) : m.fact_released_in({ date });
+		}
+		case 'number-ones':
+			return m.fact_number_ones({ count: w.count, chart: w.chart });
+		case 'chart-peak':
+			return w.year ? m.fact_chart_peak_year({ rank: w.rank, chart: w.chart, year: w.year }) : m.fact_chart_peak({ rank: w.rank, chart: w.chart });
+		case 'award-won':
+			return w.year ? m.fact_award_won_year({ award: w.award, year: w.year }) : m.fact_award_won({ award: w.award });
+		case 'award-nominated':
+			return m.fact_award_nominated({ award: w.award });
+		case 'recorded-at':
+			return m.fact_recorded_at({ places: listOf(w.places) });
+	}
+}
+
+const PLACE_NAMES: Record<Place, () => string> = {
+	relay: m.place_relay,
+	'named-tunnel': m.place_named_tunnel,
+	'quick-tunnel': m.place_quick_tunnel,
+	local: m.place_local,
+	'remote-gpu': m.place_remote_gpu
+};
+
+const PLACE_NOTES: Record<Place, () => string> = {
+	relay: m.place_relay_note,
+	'named-tunnel': m.place_named_tunnel_note,
+	'quick-tunnel': m.place_quick_tunnel_note,
+	local: m.place_local_note,
+	'remote-gpu': m.place_remote_gpu_note
+};
+
+/** A place a job can run (src/lib/core/placement.ts), in words. */
+export function placeName(place: Place): string {
+	return PLACE_NAMES[place]();
+}
+
+/** One line on what a place is like. */
+export function placeNote(place: Place): string {
+	return PLACE_NOTES[place]();
 }

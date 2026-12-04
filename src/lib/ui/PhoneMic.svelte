@@ -220,7 +220,7 @@
 			<section class="singing">
 				<span class="eyebrow pink">{entry ? m.phonemic_you_are_singing() : m.phonemic_ready()}</span>
 				<strong class="title" dir="auto">{entry?.song.title ?? m.phonemic_waiting_song()}</strong>
-				<span class="muted mic"><Mic size={16} color="#7bffb0" aria-hidden="true" />{m.phonemic_whose_mic({ name })}</span>
+				<span class="muted mic"><Mic size={16} color="var(--good)" aria-hidden="true" />{m.phonemic_whose_mic({ name })}</span>
 			</section>
 
 			<section class="pitch" aria-label={m.phonemic_your_pitch()}>
@@ -259,7 +259,7 @@
 		z-index: 20;
 		overflow-y: auto;
 		padding: 20px 18px 24px;
-		background: var(--bg, #120a1f);
+		background: var(--bg);
 		display: flex;
 		flex-direction: column;
 	}
@@ -268,8 +268,8 @@
 		max-width: 32rem;
 		padding: 12px 14px;
 		border-radius: 12px;
-		background: #3a2a10;
-		color: #ffd166;
+		background: var(--warn-bg);
+		color: var(--gold);
 	}
 	.col {
 		flex: 1;
@@ -317,7 +317,7 @@
 		gap: 6px;
 		padding: 16px;
 		border-radius: 16px;
-		background: var(--surface-2, #1d1230);
+		background: var(--surface-2);
 		border: 1px solid var(--border);
 	}
 	.beeps {
@@ -332,12 +332,12 @@
 		border-radius: 50%;
 		display: grid;
 		place-items: center;
-		border: 2px solid #4b3575;
-		color: #120a1f;
+		border: 2px solid var(--border-strong);
+		color: var(--bg);
 	}
 	.beep.on {
-		background: #7bffb0;
-		border-color: #7bffb0;
+		background: var(--good);
+		border-color: var(--good);
 	}
 	.big {
 		min-height: 52px;
@@ -353,8 +353,8 @@
 		gap: 6px;
 		padding: 16px;
 		border-radius: 18px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
-		border: 1px solid #4b3575;
+		background: var(--hero);
+		border: 1px solid var(--border-strong);
 	}
 	.title {
 		font-family: var(--font-display);
@@ -371,7 +371,7 @@
 		flex: 1;
 		min-height: 260px;
 		border-radius: 18px;
-		background: #1d1230;
+		background: var(--surface);
 		border: 1px solid var(--border);
 		overflow: hidden;
 	}
@@ -390,13 +390,13 @@
 		background: rgba(255, 255, 255, 0.85);
 	}
 	.note.hit {
-		background: #49b6ff;
+		background: var(--blue);
 	}
 	.note.miss {
 		background: rgba(201, 188, 227, 0.3);
 	}
 	.note.gold {
-		background: #ffd166;
+		background: var(--gold);
 	}
 	.playhead {
 		position: absolute;
@@ -411,8 +411,8 @@
 		height: 30px;
 		margin: -15px 0 0 -14px;
 		border-radius: 50%;
-		background: #49b6ff;
-		box-shadow: 0 0 20px #49b6ff;
+		background: var(--blue);
+		box-shadow: 0 0 20px var(--blue);
 		transition: top 0.06s linear;
 	}
 	.foot {
@@ -425,7 +425,7 @@
 		font-size: 15px;
 	}
 	.foot .good {
-		color: #7bffb0;
+		color: var(--good);
 		font-weight: 700;
 	}
 	.level {
@@ -445,10 +445,10 @@
 	.bars div {
 		flex: 1;
 		border-radius: 2px;
-		background: #7bffb0;
+		background: var(--good);
 	}
 	.bars div.loud {
-		background: #ffd166;
+		background: var(--gold);
 	}
 	.row {
 		display: flex;

@@ -1,7 +1,8 @@
 /**
  * StemSeparator adapter for the Songbird Box: runs the Rust processor (`processor/`), which runs
- * audio.cpp's prebuilt `audiocpp_cli` on this machine. Audio never leaves the device
- * (Trevor, 2026-12-03). Default model: HT-Demucs, four stems.
+ * audio.cpp's prebuilt `audiocpp_cli` on this machine. Default model: HT-Demucs, four stems.
+ * Audio stays on this computer unless the host turned on a rented GPU (`remote`, box/rented-gpu.ts;
+ * optional and off by default, Trevor 2026-12-04), which gets the recording over a locked link.
  *
  *   cargo build --release --manifest-path processor/Cargo.toml
  *   processor/target/release/songbird-processor install --models-dir .box-data/models
@@ -31,6 +32,17 @@ export interface ProcessorOptions {
 	/** Path to audiocpp_cli, when it is not on the PATH or in $SONGBIRD_AUDIOCPP. */
 	engine?: string;
 	onProgress?: (event: ProcessorEvent) => void;
+	/** A rented GPU machine to separate on instead, when the host turned one on. */
+	remote?: RemoteSeparation;
+}
+
+/** What the separator needs from box/rented-gpu.ts, so it never sees a provider. */
+export interface RemoteSeparation {
+	route(): Promise<{ place: 'local' } | { place: 'rented'; address: string; linkDir: string } | { place: 'none' }>;
+	fallbackToLocal(): boolean;
+	jobStarted(): void;
+	jobFinished(seconds: number | null): void;
+	jobFailed(error: unknown): Promise<void>;
 }
 
 /** Run the processor once and resolve with its final `done` event. */
@@ -81,7 +93,25 @@ export class ProcessorSeparator implements StemSeparator {
 			'--backend', o.backend ?? 'best'
 		];
 		if (o.engine) args.push('--engine', o.engine);
-		const done = await runProcessor(o.bin, args, o.onProgress);
+		const route = o.remote ? await o.remote.route() : ({ place: 'local' } as const);
+		if (route.place === 'none') throw new Error('No rented GPU machine can be had, and separating on this computer is switched off');
+		if (route.place === 'rented' && o.remote) {
+			o.remote.jobStarted();
+			try {
+				const pkg = await this.#run([...args, '--remote', route.address, '--link', route.linkDir]);
+				o.remote.jobFinished(pkg.seconds);
+				return pkg;
+			} catch (error) {
+				o.remote.jobFinished(null);
+				await o.remote.jobFailed(error);
+				if (!o.remote.fallbackToLocal()) throw error;
+			}
+		}
+		return this.#run(args);
+	}
+
+	async #run(args: string[]): Promise<StemPackage> {
+		const done = await runProcessor(this.options.bin, args, this.options.onProgress);
 		const pkg = done.package;
 		if (!pkg) throw new Error('songbird-processor finished without a package');
 		const problems = syncProblems(pkg);

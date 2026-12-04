@@ -168,3 +168,35 @@ export function changeRate<P extends RatedPlayback>(playback: P, rate: number, n
 export function realSeconds(songSeconds: number, rate = 1): number {
 	return songSeconds / rate;
 }
+
+/** One press of the Tempo stepper (approved controls mockup, 2026-12-03). */
+export const TEMPO_STEP = 0.05;
+
+/** The key one stepper press up (+1) or down (-1), within the room's range. */
+export function stepKey(settings: KeyTempoSettings, key: number, direction: 1 | -1): number {
+	return allowedKey(settings, key + direction);
+}
+
+/** The tempo one stepper press faster (+1) or slower (-1), on the 0.05 grid and within range. */
+export function stepRate(settings: KeyTempoSettings, rate: number, direction: 1 | -1): number {
+	// The next grid point that way, so a rate off the grid (a range edge like 0.83) lands on it.
+	const near = 1e-6;
+	const next = direction > 0 ? Math.ceil((rate + near) / TEMPO_STEP) : Math.floor((rate - near) / TEMPO_STEP);
+	return allowedRate(settings, next * TEMPO_STEP);
+}
+
+/** The choices for the range pickers: key 1 to 12 each way, slowest 0.50 to 1.00, fastest 1.00 to 1.50. */
+export function rangeChoices(): { keyRange: number[]; minRate: number[]; maxRate: number[] } {
+	const steps = (from: number, to: number) =>
+		Array.from({ length: Math.round((to - from) / TEMPO_STEP) + 1 }, (_, i) => round2(from + i * TEMPO_STEP));
+	return {
+		keyRange: Array.from({ length: MAX_KEY_RANGE }, (_, i) => i + 1),
+		minRate: steps(RATE_LIMITS.min, 1),
+		maxRate: steps(1, RATE_LIMITS.max)
+	};
+}
+
+/** Whether the stage should say the song is changed: what the chips show (null when original). */
+export function keyTempoChips(mix: { key: number; tempo: number }): { key: number | null; tempo: number | null } {
+	return { key: mix.key !== 0 ? mix.key : null, tempo: mix.tempo !== 1 ? mix.tempo : null };
+}

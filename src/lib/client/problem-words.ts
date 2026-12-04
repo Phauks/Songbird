@@ -7,7 +7,8 @@
  * words, never blame the person, and offer a constructive next step
  * (https://www.nngroup.com/articles/error-message-guidelines/).
  */
-import { describe, type Audience, type HelpTopicId, type Problem, type ProblemCode } from '#lib/core/problems.ts';
+import { isHelpError, type HelpError } from '#lib/core/help.ts';
+import { describe, isProblemCode, type Audience, type HelpTopicId, type Problem, type ProblemCode } from '#lib/core/problems.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 type Words = (inputs: { subject: string }) => string;
@@ -18,6 +19,7 @@ export const PROBLEM_WORDS: Record<ProblemCode, { title: Words; fix: Words; publ
 	'ytdlp-outdated': { title: m.problem_ytdlp_outdated_title, fix: m.problem_ytdlp_outdated_fix },
 	'no-recording': { title: m.problem_no_recording_title, fix: m.problem_no_recording_fix },
 	'download-failed': { title: m.problem_download_failed_title, fix: m.problem_download_failed_fix },
+	'tools-missing': { title: m.problem_tools_missing_title, fix: m.problem_tools_missing_fix },
 	'separator-missing': { title: m.problem_separator_missing_title, fix: m.problem_separator_missing_fix },
 	'separation-failed': { title: m.problem_separation_failed_title, fix: m.problem_separation_failed_fix },
 	'disk-full': { title: m.problem_disk_full_title, fix: m.problem_disk_full_fix },
@@ -45,6 +47,23 @@ export function wordsFor(problem: Problem, audience: Audience): { title: string;
 	const inputs = { subject: problem.subject?.trim() || defaultSubject(problem.code) };
 	if (audience !== 'admin' && words.publicTitle) return { title: words.publicTitle(inputs), fix: words.publicFix?.(inputs) ?? '' };
 	return { title: words.title(inputs), fix: words.fix(inputs) };
+}
+
+const HELP_ERROR_WORDS: Record<HelpError, () => string> = {
+	'not-available': m.helperr_not_available,
+	'update-failed': m.helperr_update_failed,
+	'problem-gone': m.helperr_problem_gone,
+	'unknown-action': m.common_did_not_work
+};
+
+/**
+ * The words for a refused host call, from the `reason` (help.ts) or problem `code` the room
+ * server answered with. Its English `error` text is never shown.
+ */
+export function refusalWords(body: { reason?: unknown; code?: unknown }): string {
+	if (isHelpError(body.reason)) return HELP_ERROR_WORDS[body.reason]();
+	if (isProblemCode(body.code)) return PROBLEM_WORDS[body.code].title({ subject: defaultSubject(body.code) });
+	return m.common_did_not_work();
 }
 
 function defaultSubject(code: ProblemCode): string {

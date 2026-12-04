@@ -7,6 +7,7 @@
 	import type { Song } from '#lib/core/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
+	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
@@ -91,6 +92,26 @@
 	);
 	onDestroy(() => room?.close());
 
+	// A controller's extra button jumps to the song search and opens the controller keyboard
+	// (approved controller mockup, 2026-12-03; docs/controllers.md).
+	let searchBox = $state<HTMLInputElement | null>(null);
+	onMount(() =>
+		pad.layer({
+			handlers: {
+				extra: () => {
+					tab = 'search';
+					setTimeout(() => searchBox && pad.openKeyboard(searchBox), 0);
+				}
+			},
+			hints: () => [
+				{ action: 'select', label: m.pad_hint_select() },
+				{ action: 'back', label: m.pad_hint_back() },
+				{ action: 'extra', label: m.pad_hint_find_song() },
+				{ action: 'nextSection', label: m.pad_hint_sections() }
+			]
+		})
+	);
+
 	function join() {
 		room?.close();
 		room = new RoomConnection('guest', { name, deviceId: device });
@@ -116,10 +137,10 @@
 		const timer = setTimeout(async () => {
 			try {
 				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
-				const body = (await response.json()) as { songs: Song[]; error?: string };
+				const body = (await response.json()) as { songs: Song[] };
 				if (text !== settledQuery.trim()) return;
 				results = body.songs;
-				searchError = body.error ?? null;
+				searchError = response.ok ? null : m.problem_search_down_public_title();
 			} catch {
 				if (text === settledQuery.trim()) searchError = m.phone_search_failed();
 			} finally {
@@ -418,7 +439,7 @@
 			<label class="search">
 				<Search size={20} color="var(--muted)" aria-hidden="true" />
 				<span class="visually-hidden">{m.phone_search_label()}</span>
-				<input type="search" bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
+				<input type="search" bind:this={searchBox} bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
 			</label>
 
 			<div class="chips" role="group" aria-label={m.phone_browse()}>
@@ -430,7 +451,7 @@
 				<p class="empty">{m.phone_duets_coming()}</p>
 			{:else if searchError}
 				<div class="problem" role="status">
-					<strong><TriangleAlert size={18} color="#f5c06b" aria-hidden="true" />{searchDown?.title}</strong>
+					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
 					<span>{searchDown?.fix}</span>
 					<button class="btn" onclick={() => searchTry++}>{m.common_try_again()}</button>
 				</div>
@@ -492,7 +513,7 @@
 		padding: 16px;
 		border-radius: 16px;
 		background: linear-gradient(135deg, #2b1d55, #1b1236);
-		border: 1px solid #4b3575;
+		border: 1px solid var(--border-strong);
 	}
 	.yours .gap {
 		font-size: 14px;
@@ -517,12 +538,12 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
-		border: 2px solid #49b6ff;
+		border: 2px solid var(--blue);
 		opacity: 0.35;
 	}
 	.yours .dots span.lit {
 		opacity: 1;
-		background: #49b6ff;
+		background: var(--blue);
 	}
 	.yours .btn {
 		min-height: var(--tap);
@@ -541,8 +562,8 @@
 		gap: 12px;
 		padding: 14px 16px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
-		border: 1px solid #4b3575;
+		background: var(--hero);
+		border: 1px solid var(--border-strong);
 	}
 	.micbox .text {
 		flex: 1;
@@ -653,7 +674,7 @@
 	.mine {
 		padding: 14px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		background: var(--hero);
 		border: 1px solid var(--border-strong);
 		display: flex;
 		flex-direction: column;
@@ -790,7 +811,7 @@
 		position: sticky;
 		bottom: 0;
 		padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
-		border-top: 1px solid #2a1b45;
+		border-top: 1px solid var(--surface-3);
 		background: var(--bg);
 		display: flex;
 		flex-direction: column;
@@ -823,7 +844,7 @@
 		transform: translateX(-50%);
 		margin: 0;
 		padding: 10px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		border: 1px solid var(--border-strong);
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);

@@ -17,6 +17,11 @@ export interface Span {
 	to: number;
 }
 
+/** A sung line: its time, and its words when they are known (from the lyrics), for finding repeats. */
+export interface SungLine extends Span {
+	text?: string;
+}
+
 /**
  * What a song is made of, saved once when the song is prepared. Times are seconds of the
  * recording. `lines` are the sung lines in order (from the lyric timings, or from where the
@@ -26,7 +31,7 @@ export interface Span {
  */
 export interface SongMap {
 	duration: number;
-	lines: Span[];
+	lines: SungLine[];
 	beats: number[];
 	downbeats: number[];
 }
@@ -61,6 +66,11 @@ export interface TrimSettings {
 	fadeOut: number;
 	/** How long songs play unless the host picks a length for one (QueueEntry.length). */
 	length: SongLength;
+	/**
+	 * In a Shorter song (or one with an "Up to" length), drop a chorus or verse whose words repeat
+	 * an earlier one, keeping the first and the last time it is sung.
+	 */
+	dropRepeats: boolean;
 }
 
 /** Our own starting guesses, to be tuned on real songs. */
@@ -76,7 +86,8 @@ export const DEFAULT_TRIM: TrimSettings = {
 	snapToBars: true,
 	leadInBars: 2,
 	fadeOut: 2,
-	length: 'full'
+	length: 'full',
+	dropRepeats: true
 };
 
 /** How cuts are placed and joined; the parts of TrimSettings the plan rules read. */
@@ -246,6 +257,10 @@ export function planPlayback(song: SongMap, settings: TrimSettings, length: Song
 	if (length === 'full') return planGaps(song, settings);
 	const shorter: TrimSettings = { ...settings, intro: 'auto', breaks: 'auto', outroFade: true };
 	let plan = planGaps(song, shorter);
+	if (settings.dropRepeats) {
+		const map = cutMap(song, settings);
+		for (const span of repeatCuts(map, settings.leadInBars)) plan = cut(plan, span);
+	}
 	if (typeof length === 'number' && playedLength(plan) > length) {
 		const map = cutMap(song, settings);
 		const t = songTimeAt(plan, length - settings.fadeOut);
@@ -385,12 +400,153 @@ export function countInBeats(map: Pick<SongMap, 'beats'>, lineFrom: number, coun
 	return Array.from({ length: count }, (_, i) => lineFrom - 2 + i * step);
 }
 
-/** Lines from lyric timings: each line runs from its first word's start to its last word's end. */
-export function linesFromLyrics(lines: readonly { words: readonly { start: number; end: number }[] }[]): Span[] {
+/**
+ * Lines from lyric timings: each line runs from its first word's start to its last word's end,
+ * and keeps its words (the line's text, else its timed words) for finding repeats.
+ */
+export function linesFromLyrics(
+	lines: readonly { text?: string; words: readonly { text?: string; start: number; end: number }[] }[]
+): SungLine[] {
 	return lines
 		.filter((l) => l.words.length > 0)
-		.map((l) => ({ from: l.words[0].start, to: l.words[l.words.length - 1].end }))
+		.map((l) => {
+			const line: SungLine = { from: l.words[0].start, to: l.words[l.words.length - 1].end };
+			const text = l.text ?? l.words.map((w) => w.text ?? '').join(' ');
+			if (text.trim()) line.text = text;
+			return line;
+		})
 		.sort((a, b) => a.from - b.from);
+}
+
+/**
+ * A line's words, simplified for comparing: lower case, letters and digits of any script only.
+ * Our own rule; punctuation and spelling of "oh" and "ooh" are left as they are.
+ */
+export function lineKey(text: string | undefined): string {
+	return (text ?? '')
+		.normalize('NFKC')
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim();
+}
+
+/**
+ * Two lines count as the same when their simplified words match, or when at least 80% of their
+ * words do (Dice's coefficient on the words), so "and I will always love you" matches "I will
+ * always love you". The 80% is our own starting guess.
+ */
+export function sameLine(a: string, b: string): boolean {
+	if (!a || !b) return false;
+	if (a === b) return true;
+	const wa = a.split(' ');
+	const wb = b.split(' ');
+	const left = new Map<string, number>();
+	for (const w of wa) left.set(w, (left.get(w) ?? 0) + 1);
+	let shared = 0;
+	for (const w of wb) {
+		const n = left.get(w) ?? 0;
+		if (n > 0) {
+			shared++;
+			left.set(w, n - 1);
+		}
+	}
+	return (2 * shared) / (wa.length + wb.length) >= 0.8;
+}
+
+/** A run of lines (`first` to `last`) that sings the same words as the run starting at `of`. */
+export interface Repeat {
+	first: number;
+	last: number;
+	of: number;
+}
+
+/** A repeat must be at least this many lines and seconds long to be worth dropping. Our own guesses. */
+export const MIN_REPEAT_LINES = 2;
+export const MIN_REPEAT_SECONDS = 8;
+
+/**
+ * Every run of lines whose words repeat an earlier run (choruses, and verses sung twice), found
+ * from the lyrics alone, longest match first, never overlapping the run it repeats. Lines with no
+ * words never match, so a song timed from its melody has no repeats. Our own method; the plan
+ * also named beat-synced audio similarity, which this does not need while lyrics have text.
+ */
+export function repeatsOf(lines: readonly SungLine[]): Repeat[] {
+	const keys = lines.map((l) => lineKey(l.text));
+	const repeats: Repeat[] = [];
+	let i = 0;
+	while (i < lines.length) {
+		let best = 0;
+		let from = -1;
+		for (let j = 0; j < i; j++) {
+			let k = 0;
+			while (i + k < lines.length && j + k < i && sameLine(keys[j + k], keys[i + k])) k++;
+			if (k > best) {
+				best = k;
+				from = j;
+			}
+		}
+		const long = best >= MIN_REPEAT_LINES && lines[i + best - 1].to - lines[i].from >= MIN_REPEAT_SECONDS;
+		if (long) {
+			repeats.push({ first: i, last: i + best - 1, of: from });
+			i += best;
+		} else i++;
+	}
+	return repeats;
+}
+
+/**
+ * The repeats a Shorter song drops: of each chorus or verse sung three or more times, every time
+ * but the first and the last, so the song still ends on its final chorus. Our own rule.
+ */
+export function repeatsToDrop(lines: readonly SungLine[]): Repeat[] {
+	const repeats = repeatsOf(lines);
+	// A repeat of a repeat belongs to the same family as the run it repeats.
+	const root = (r: Repeat): number => {
+		const parent = repeats.find((p) => r.of >= p.first && r.of <= p.last);
+		return parent && parent !== r ? root(parent) : r.of;
+	};
+	const families = new Map<number, Repeat[]>();
+	for (const r of repeats) families.set(root(r), [...(families.get(root(r)) ?? []), r]);
+	return [...families.values()].flatMap((family) => family.slice(0, -1));
+}
+
+/**
+ * Where dropping each repeat cuts, in song time: from a bar line before the repeat's first line
+ * to the bar line the same number of bars before the line after it, so the beat and the bar carry
+ * on through the joint. Fewer bars of lead-in are used where a line ends too close; a repeat that
+ * cannot be cut cleanly is kept. Without bar lines, the same seconds before each line.
+ */
+export function repeatCuts(map: SongMap, leadInBars = LEAD_IN_BARS): Span[] {
+	const spans: Span[] = [];
+	for (const r of repeatsToDrop(map.lines)) {
+		const next = r.last + 1;
+		if (next >= map.lines.length) continue;
+		const floorA = r.first > 0 ? map.lines[r.first - 1].to : 0;
+		const floorB = map.lines[r.last].to;
+		let span: Span | null = null;
+		if (map.downbeats.length >= 2) {
+			const barA = lastAtOrBefore(map.downbeats, map.lines[r.first].from + EPSILON);
+			const barB = lastAtOrBefore(map.downbeats, map.lines[next].from + EPSILON);
+			for (let b = leadInBars; b >= 0 && barA >= 0 && barB >= 0; b--) {
+				if (barA - b < 0) continue;
+				const from = map.downbeats[barA - b];
+				const to = map.downbeats[barB - b];
+				if (from >= floorA - EPSILON && to >= floorB - EPSILON) {
+					span = { from, to };
+					break;
+				}
+			}
+		} else {
+			const lead = Math.min(
+				(leadInBars * LEAD_IN_SECONDS) / LEAD_IN_BARS,
+				map.lines[r.first].from - floorA,
+				map.lines[next].from - floorB
+			);
+			span = { from: map.lines[r.first].from - lead, to: map.lines[next].from - lead };
+		}
+		if (span && span.to - span.from >= MIN_CUT) spans.push(span);
+	}
+	return spans;
 }
 
 /**
@@ -415,6 +571,42 @@ export function plainMap(duration: number, lines: Span[]): SongMap {
 	return { duration, lines, beats: [], downbeats: [] };
 }
 
+/** Beats and bar starts as the SongMapper stores them (beats.json beside the stems). */
+export interface SongBeats {
+	beats: number[];
+	downbeats: number[];
+}
+
+/** Reads a saved beats.json; anything malformed gives null. Times are sorted and kept to the millisecond. */
+export function parseBeats(value: unknown): SongBeats | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const v = value as Record<string, unknown>;
+	const times = (x: unknown): number[] | null =>
+		Array.isArray(x) && x.every((t) => typeof t === 'number' && Number.isFinite(t) && t >= 0)
+			? [...new Set((x as number[]).map((t) => Math.round(t * 1000) / 1000))].sort((a, b) => a - b)
+			: null;
+	const beats = times(v.beats);
+	const downbeats = times(v.downbeats ?? []);
+	return beats && downbeats ? { beats, downbeats } : null;
+}
+
+/**
+ * A song's map from its sung lines and, when the song has them, its beats. Times past the end of
+ * the recording are dropped. Fewer than 2 bar starts cannot place a cut, so the map then has none
+ * and cuts use plain times; fewer than 3 beats likewise (crossfadeFor needs 3). Our own rule.
+ */
+export function songMapOf(duration: number, lines: SungLine[], beats?: SongBeats | null): SongMap {
+	const inside = (times: readonly number[]) => times.filter((t) => t <= duration);
+	const beatTimes = beats ? inside(beats.beats) : [];
+	const barTimes = beats ? inside(beats.downbeats) : [];
+	return {
+		duration,
+		lines,
+		beats: beatTimes.length >= 3 ? beatTimes : [],
+		downbeats: barTimes.length >= 2 ? barTimes : []
+	};
+}
+
 /** Reads a saved songmap.json; anything malformed gives null. */
 export function parseSongMap(value: unknown): SongMap | null {
 	if (typeof value !== 'object' || value === null) return null;
@@ -423,12 +615,14 @@ export function parseSongMap(value: unknown): SongMap | null {
 	const times = (x: unknown): number[] | null =>
 		Array.isArray(x) && x.every(num) && x.every((t, i) => i === 0 || t >= x[i - 1]) ? (x as number[]) : null;
 	if (!num(v.duration) || !Array.isArray(v.lines)) return null;
-	const lines: Span[] = [];
+	const lines: SungLine[] = [];
 	for (const line of v.lines) {
 		if (typeof line !== 'object' || line === null) return null;
-		const { from, to } = line as Record<string, unknown>;
+		const { from, to, text } = line as Record<string, unknown>;
 		if (!num(from) || !num(to) || (to as number) < (from as number)) return null;
-		lines.push({ from: from as number, to: to as number });
+		const sung: SungLine = { from: from as number, to: to as number };
+		if (typeof text === 'string' && text.length <= 500) sung.text = text;
+		lines.push(sung);
 	}
 	const beats = times(v.beats ?? []);
 	const downbeats = times(v.downbeats ?? []);
@@ -460,6 +654,7 @@ export function parseTrimSettings(input: unknown): Partial<TrimSettings> | null 
 	}
 	if ('fadeOut' in v) { if (!between(v.fadeOut, 0, 10)) return null; out.fadeOut = v.fadeOut as number; }
 	if ('length' in v) { if (!isSongLength(v.length)) return null; out.length = v.length; }
+	if ('dropRepeats' in v) { if (typeof v.dropRepeats !== 'boolean') return null; out.dropRepeats = v.dropRepeats; }
 	if ('crossfade' in v) {
 		if (v.crossfade !== 'beat' && v.crossfade !== 'off' && !between(v.crossfade, 0.05, 4)) return null;
 		out.crossfade = v.crossfade as TrimSettings['crossfade'];

@@ -61,17 +61,16 @@ Trevor, 2026-12-04: "add ability to add crash reports/feature requests from with
 - Admin: a "needs you" banner (`ProblemsBanner`), the reason and buttons under a queue row whose song is not ready (`QueueProblem`), and a Problems card (`ProblemsPanel`), all built from `ProblemCard`. Help opens a full-screen page (`HelpView`) with the topics, diagnostics export and the helpers' state.
 - TV (`StageNotice`): no error words. "Back in a moment" while the room is unreachable; after a crash the song waits at its start with "Starts when the host presses play".
 - Phone: "Reconnecting to the room" after a drop, and the shared search-down wording with Try again.
-- Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`), `GET /api/help` (helpers and which help buttons work), `POST /api/help/update-downloader`.
+- Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`), `GET /api/help` (helpers and which help buttons work).
 - "Join from anywhere" reopens by itself if cloudflared stops, and after a crash if it was on (`tunnelStep`, `afterTunnelTry`): waits 5 s, 15 s, 45 s, then every 2 minutes; the host hears about it on the second failure in a row, and when a Quick Tunnel comes back on a new address.
 
 ## Song prep
 
-- A song that cannot be made ready (`box/prep.ts`) reports a problem with its song id and title: the downloader's or processor's output picks the code through `classifyToolFailure`, and that output goes in `detail`. Its prep status carries the same code, so the queue row's "Not ready" badge and the problem agree.
+- A song that cannot be made ready (`box/prep.ts`) reports a problem with its song id and title: the GPU worker's error picks the code (`jobProblem` in `src/lib/core/prep/gpu-jobs.ts`, through `classifyToolFailure`), and that error goes in `detail`. With no rented machine to be had, songs fail as `separator-missing` with the reason from the Rented GPU card. Its prep status carries the same code, so the queue row's "Not ready" badge and the problem agree.
 - Try again on the song's problem, "Try N songs again" in Help, and Try again on its prep status all run song prep's `retry` and clear the song's problems (`retrySong` in `box/server.ts`). A song's problems also clear once its stems exist.
 - A queue row shows the reason once: from `QueueProblem` while the song has a problem, otherwise from `PrepStatus`.
 - Missing extras on a ready song (no notes lane, no lyrics, still visuals) are `PrepWarning` codes in its status, not problems: the song still plays.
-- While the song on stage waits for its stems and is more than a minute from ready, the admin gets a `prep-slow` notice (`slowSongOnStage` in `src/lib/core/prep/prep.ts`); it clears once the song can play.
-- `downloaderUpdate` (Update downloader in Help) is still not wired; until it is, that button does not show.
+- While the song on stage has waited over a minute for its stems, the admin gets a `prep-slow` notice (`slowSongOnStage` in `src/lib/core/prep/prep.ts`); it clears once the song can play.
 
 ## Still to build
 

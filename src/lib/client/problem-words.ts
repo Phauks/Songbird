@@ -19,7 +19,6 @@ export const PROBLEM_WORDS: Record<ProblemCode, { title: Words; fix: Words; publ
 	'ytdlp-outdated': { title: m.problem_ytdlp_outdated_title, fix: m.problem_ytdlp_outdated_fix },
 	'no-recording': { title: m.problem_no_recording_title, fix: m.problem_no_recording_fix },
 	'download-failed': { title: m.problem_download_failed_title, fix: m.problem_download_failed_fix },
-	'tools-missing': { title: m.problem_tools_missing_title, fix: m.problem_tools_missing_fix },
 	'separator-missing': { title: m.problem_separator_missing_title, fix: m.problem_separator_missing_fix },
 	'separation-failed': { title: m.problem_separation_failed_title, fix: m.problem_separation_failed_fix },
 	'disk-full': { title: m.problem_disk_full_title, fix: m.problem_disk_full_fix },
@@ -74,8 +73,8 @@ function defaultSubject(code: ProblemCode): string {
 
 /** The words of each help page: a title, a summary, and one line per step in `HELP` (help.ts). */
 export const HELP_WORDS: Record<HelpTopicId, { title: () => string; summary: () => string; steps: (() => string)[] }> = {
-	youtube: { title: m.helptopic_youtube_title, summary: m.helptopic_youtube_summary, steps: [m.helptopic_youtube_step_1, m.helptopic_youtube_step_2, m.helptopic_youtube_step_3, m.helptopic_youtube_step_4] },
-	'slow-prep': { title: m.helptopic_slow_prep_title, summary: m.helptopic_slow_prep_summary, steps: [m.helptopic_slow_prep_step_1, m.helptopic_slow_prep_step_2, m.helptopic_slow_prep_step_3, m.helptopic_slow_prep_step_4] },
+	youtube: { title: m.helptopic_youtube_title, summary: m.helptopic_youtube_summary, steps: [m.helptopic_youtube_step_1, m.helptopic_youtube_step_2, m.helptopic_youtube_step_3] },
+	'slow-prep': { title: m.helptopic_slow_prep_title, summary: m.helptopic_slow_prep_summary, steps: [m.helptopic_slow_prep_step_1, m.helptopic_slow_prep_step_2, m.helptopic_slow_prep_step_3] },
 	'mic-not-heard': { title: m.helptopic_mic_not_heard_title, summary: m.helptopic_mic_not_heard_summary, steps: [m.helptopic_mic_not_heard_step_1, m.helptopic_mic_not_heard_step_2, m.helptopic_mic_not_heard_step_3, m.helptopic_mic_not_heard_step_4] },
 	'guests-cant-join': { title: m.helptopic_guests_cant_join_title, summary: m.helptopic_guests_cant_join_summary, steps: [m.helptopic_guests_cant_join_step_1, m.helptopic_guests_cant_join_step_2, m.helptopic_guests_cant_join_step_3, m.helptopic_guests_cant_join_step_4] },
 	'crash-recovery': { title: m.helptopic_crash_recovery_title, summary: m.helptopic_crash_recovery_summary, steps: [m.helptopic_crash_recovery_step_1, m.helptopic_crash_recovery_step_2, m.helptopic_crash_recovery_step_3] },

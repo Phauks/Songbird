@@ -31,13 +31,11 @@ export interface RentedGpuSettings {
 	maxHours: number;
 	/** Stop a machine after this many minutes without a song. */
 	idleMinutes: number;
-	/** How long a song waits for a machine to start before this computer does it instead. */
+	/** Kept for saved settings; songs wait for the machine as long as its start deadline allows. */
 	startWaitMinutes: number;
 	minGpuRamGb: number;
 	/** 0 to 1. */
 	minReliability: number;
-	/** When the machine fails or is not up in time, separate on this computer instead. */
-	fallbackToLocal: boolean;
 	/**
 	 * Two-letter country code whose machines are picked first when any fits; '' for anywhere
 	 * (Trevor, 2026-12-04: "prefer US based gpu when possible").
@@ -48,7 +46,8 @@ export interface RentedGpuSettings {
 }
 
 export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
-	on: false,
+	// On: every song is prepared on a rented GPU (Trevor, 2026-12-04: "total rental").
+	on: true,
 	provider: 'vast',
 	// Our own choice: about three times the cheapest RTX 3060 on Vast.ai on 2026-12-04 ($0.056 an
 	// hour, its public offer search), so a few dozen machines stay in reach.
@@ -60,7 +59,6 @@ export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	// HT-Demucs needs far less (the GPU models thread measured under 2 GB); a tier may ask for more.
 	minGpuRamGb: 8,
 	minReliability: 0.97,
-	fallbackToLocal: true,
 	preferCountry: 'US',
 	tier: 'budget'
 };
@@ -82,7 +80,6 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 	const raw = input as Record<string, unknown>;
 	const out: Partial<RentedGpuSettings> = {};
 	if (typeof raw.on === 'boolean') out.on = raw.on;
-	if (typeof raw.fallbackToLocal === 'boolean') out.fallbackToLocal = raw.fallbackToLocal;
 	if (typeof raw.provider === 'string' && /^[a-z0-9-]{1,32}$/.test(raw.provider)) out.provider = raw.provider;
 	if (typeof raw.preferCountry === 'string' && /^([A-Za-z]{2})?$/.test(raw.preferCountry)) out.preferCountry = raw.preferCountry.toUpperCase();
 	if (typeof raw.tier === 'string' && Object.hasOwn(WORKER_PROFILE.tiers, raw.tier)) out.tier = raw.tier;
@@ -373,21 +370,15 @@ export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 export type MachinePhase = 'none' | 'starting' | 'ready' | 'failed';
 
 /**
- * Where the next song is separated: on the rented machine, on this computer, wait for the machine
- * to come up, or nowhere (rented only, and no machine can be had). `waitedMs` is how long this
- * song has already waited.
+ * Where the next song goes: to the rented machine, wait for one to come up, or nowhere (turned
+ * off, or no machine can be had). Songs are never prepared on this computer (Trevor, 2026-12-04:
+ * "we have moved to total rental").
  */
-export function separationPlace(
-	settings: RentedGpuSettings,
-	phase: MachinePhase,
-	startBlocked: boolean,
-	waitedMs: number
-): 'rented' | 'local' | 'wait' | 'none' {
-	if (!settings.on) return 'local';
+export function separationPlace(settings: RentedGpuSettings, phase: MachinePhase, startBlocked: boolean): 'rented' | 'wait' | 'none' {
+	if (!settings.on) return 'none';
 	if (phase === 'ready') return 'rented';
-	if (phase === 'failed' || startBlocked) return settings.fallbackToLocal ? 'local' : 'none';
-	if (waitedMs < settings.startWaitMinutes * 60_000) return 'wait';
-	return settings.fallbackToLocal ? 'local' : 'wait';
+	if (phase === 'failed' || startBlocked) return 'none';
+	return 'wait';
 }
 
 /** The labels of this install's machines start with this, so cleanup never touches another's. */

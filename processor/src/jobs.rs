@@ -1088,7 +1088,7 @@ impl Work for MachineWork {
 
 /// The lines to time, as `songbird-lyrics align --lyrics` reads them, from `fetch`'s `done`
 /// line or the lines the room server sent. None when there are no words to time (not found,
-/// instrumental, or only empty lines), as box/lyrics.ts lyricsTextFromFetch decides.
+/// instrumental, or only empty lines), as the room server's old `lyricsTextFromFetch` decided.
 pub fn lyrics_source(found: &Value) -> Option<Value> {
     if found.get("found") != Some(&Value::Bool(true))
         || found.get("instrumental") == Some(&Value::Bool(true))

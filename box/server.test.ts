@@ -32,9 +32,7 @@ async function start(dir: string): Promise<Running> {
 			SONGBIRD_CATALOG: 'demo',
 			SONGBIRD_HOST_KEY: KEY,
 			SONGBIRD_MODE: 'box',
-			// Keep the test away from any real helper programs on this computer.
-			SONGBIRD_PROCESSOR: join(dir, 'no-processor'),
-			SONGBIRD_YTDLP: join(dir, 'no-ytdlp'),
+			// Keep the test away from any real tunnel program on this computer.
 			CLOUDFLARED: join(dir, 'no-cloudflared'),
 			SONGBIRD_RELAY: 'off',
 			// A provider key held only in the environment, which reports must never show.
@@ -179,15 +177,12 @@ describe('host-only endpoints', () => {
 		['POST', '/api/prep/settings'],
 		['POST', '/api/problems'],
 		['GET', '/api/help'],
-		['POST', '/api/help/update-downloader'],
 		['GET', '/api/diagnostics'],
 		['GET', '/api/report'],
 		['POST', '/api/report'],
 		['GET', '/api/storage'],
 		['POST', '/api/storage'],
 		['POST', '/api/storage/clear'],
-		['GET', '/api/tools'],
-		['POST', '/api/tools'],
 		['GET', '/api/placement'],
 		['POST', '/api/placement']
 	];
@@ -211,19 +206,6 @@ describe('host-only endpoints', () => {
 	test('help lists the helper programs for the host', async () => {
 		const body = (await (await fetch(`${server.url}/api/help`, { headers: host })).json()) as { helpers: { id: string }[] };
 		expect(body.helpers.map((helper) => helper.id)).toContain('room');
-	});
-
-	test('the downloader setting is saved, and a Box keeps its own programs', async () => {
-		const response = await fetch(`${server.url}/api/tools`, {
-			method: 'POST',
-			headers: host,
-			body: JSON.stringify({ autoUpdateDownloader: false })
-		});
-		const body = (await response.json()) as { managed: boolean; settings: { autoUpdateDownloader: boolean } };
-		expect(body.managed).toBe(false);
-		expect(body.settings.autoUpdateDownloader).toBe(false);
-		const again = (await (await fetch(`${server.url}/api/tools`, { headers: host })).json()) as typeof body;
-		expect(again.settings.autoUpdateDownloader).toBe(false);
 	});
 
 	test('diagnostics leave out names unless asked', async () => {

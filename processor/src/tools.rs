@@ -1,8 +1,9 @@
-//! Helper programs Songbird fetches into its data folder, so the desktop app needs nothing else
-//! installed: yt-dlp (song downloads), Deno (which yt-dlp needs for YouTube) and audio.cpp's
-//! `audiocpp_cli` (vocal removal and word timing). The pins live in `engine.toml`, `[tools]`.
+//! Helper programs the GPU worker fetches into its data folder (`songbird-processor tools
+//! install`, run when a rented machine starts): yt-dlp (song downloads), Deno (which yt-dlp needs
+//! for YouTube) and audio.cpp's `audiocpp_cli` (vocal removal and word timing). The pins live in
+//! `engine.toml`, `[tools]`.
 //!
-//! Layout, which the room server also knows (`box/tools.ts`):
+//! Layout:
 //!
 //! ```text
 //! <dir>/yt-dlp/yt-dlp[.exe]

@@ -333,7 +333,7 @@
 					<SuggestionsPanel {room} />
 
 					<GuestsPanel {live} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
-					{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} hostKey={key} />{/if}
+					{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} />{/if}
 				</div>
 			</div>
 		</div>

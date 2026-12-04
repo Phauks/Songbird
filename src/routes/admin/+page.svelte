@@ -13,6 +13,7 @@
 	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
+	import OpenStageOnTv from '#lib/ui/OpenStageOnTv.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
 	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
@@ -244,7 +245,7 @@
 						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
 					{/if}
 					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
-					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">{m.admin_open_stage()}</a>{/if}
+					{#if !inApp}<OpenStageOnTv stageUrl="/stage#key={key}" />{/if}
 					{#if !showSearch}<button class="btn ghost" onclick={findSong}><Search size={18} aria-hidden="true" />{m.host_search_show()}</button>{/if}
 				</div>
 			</header>

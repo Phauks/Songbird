@@ -83,6 +83,15 @@
 
 	// The canvas keeps at least 1600 by 900 design pixels and grows on the longer side, so it
 	// fills a window of any shape with no dark bars at the edges.
+	// Opened from "Open stage on the TV": the window already covers the TV, and its first click
+	// (which also turns on sound) makes it full screen, since only a click in this page can do that.
+	let tvWindow = $state(false);
+	let fullScreen = $state(false);
+	function stageClick() {
+		stageAudio();
+		if (tvWindow && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+	}
+
 	function fit() {
 		scale = Math.min(innerWidth / 1600, innerHeight / 900);
 		canvasWidth = innerWidth / scale;
@@ -91,6 +100,7 @@
 
 	onMount(() => {
 		fit();
+		tvWindow = new URLSearchParams(location.search).has('tv');
 		const key = hostKey();
 		if (!key) {
 			missingKey = true;
@@ -444,7 +454,8 @@
 
 <svelte:head><title>{m.stage_page_title()}</title></svelte:head>
 <!-- Browsers only play sound after a tap; the desktop app's window can play straight away. -->
-<svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
+<svelte:window onresize={fit} onpointerdown={stageClick} />
+<svelte:document onfullscreenchange={() => (fullScreen = !!document.fullscreenElement)} />
 
 {#if missingKey}
 	<main class="locked">
@@ -663,6 +674,7 @@
 			</div>
 
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
+			{#if tvWindow && !fullScreen}<p class="full-hint">{m.stage_click_full_screen()}</p>{/if}
 			{#if soundBlocked && entry}
 				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
 			{/if}
@@ -1013,6 +1025,18 @@
 		border: 2px solid var(--accent);
 		background: var(--accent-soft);
 		font-size: 24px;
+	}
+	.full-hint {
+		position: absolute;
+		left: 50%;
+		bottom: 36px;
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 12px 24px;
+		border-radius: var(--radius-pill);
+		background: var(--surface-3);
+		color: var(--text);
+		font-size: 22px;
 	}
 	.audio-error {
 		position: absolute;

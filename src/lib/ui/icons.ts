@@ -69,3 +69,5 @@ export { default as Bug } from '@lucide/svelte/icons/bug';
 export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
 export { default as Copy } from '@lucide/svelte/icons/copy';
 export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';
+/** Opening the stage on the TV (OpenStageOnTv). */
+export { default as Tv } from '@lucide/svelte/icons/tv';

@@ -3,6 +3,8 @@
  * key; the room server refuses them without it.
  */
 import type { HelpAction } from '#lib/core/help.ts';
+import { language } from '#lib/client/language.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export interface HelperStatus {
 	id: 'room' | 'downloader' | 'separator' | 'tunnel';
@@ -24,9 +26,9 @@ async function post(key: string, path: string, body: unknown): Promise<{ ok: boo
 			body: JSON.stringify(body)
 		});
 		const data = (await response.json().catch(() => ({}))) as { error?: string };
-		return response.ok ? { ok: true } : { ok: false, error: data.error ?? 'That did not work.' };
+		return response.ok ? { ok: true } : { ok: false, error: data.error ?? m.common_did_not_work() };
 	} catch {
-		return { ok: false, error: 'Could not reach the room server.' };
+		return { ok: false, error: m.common_server_unreachable() };
 	}
 }
 
@@ -56,7 +58,7 @@ export async function helpStatus(key: string): Promise<HelpStatus | null> {
 export async function exportDiagnostics(key: string, includeNames: boolean): Promise<{ ok: boolean; error?: string }> {
 	try {
 		const response = await fetch(`/api/diagnostics${includeNames ? '?names=1' : ''}`, { headers: { 'x-songbird-key': key } });
-		if (!response.ok) return { ok: false, error: 'The room server would not make the file.' };
+		if (!response.ok) return { ok: false, error: m.problems_diagnostics_failed() };
 		const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'songbird-diagnostics.json';
 		const url = URL.createObjectURL(await response.blob());
 		const link = document.createElement('a');
@@ -66,11 +68,11 @@ export async function exportDiagnostics(key: string, includeNames: boolean): Pro
 		setTimeout(() => URL.revokeObjectURL(url), 10_000);
 		return { ok: true };
 	} catch {
-		return { ok: false, error: 'Could not reach the room server.' };
+		return { ok: false, error: m.common_server_unreachable() };
 	}
 }
 
 /** "8:41 PM" in the host's own time. */
 export function timeOfDay(ms: number): string {
-	return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+	return new Date(ms).toLocaleTimeString(language(), { hour: 'numeric', minute: '2-digit' });
 }

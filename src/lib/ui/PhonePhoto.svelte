@@ -3,7 +3,8 @@
 	// choose a photo, send it to the host, and see how earlier ones are doing. The photo is shrunk
 	// and re-encoded here first, which also drops its location and camera details.
 	import { onDestroy, onMount } from 'svelte';
-	import { PHOTO_EDGE, PHOTO_PROBLEM_WORDS, type MyPhoto, type PhotoProblem } from '#lib/core/photos.ts';
+	import { MAX_WAITING_PER_PHONE, PHOTO_EDGE, type MyPhoto, type PhotoProblem } from '#lib/core/photos.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { ChevronLeft } from '#lib/ui/icons.ts';
 	import Camera from '@lucide/svelte/icons/camera';
 	import ImageIcon from '@lucide/svelte/icons/image';
@@ -20,7 +21,18 @@
 	let library = $state<HTMLInputElement | null>(null);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
-	const STATE_WORDS = { waiting: 'Waiting for the host', shown: 'On the stage now', declined: 'Not shown' } as const;
+	const STATE_WORDS = { waiting: m.photo_state_waiting, shown: m.photo_state_shown, declined: m.photo_state_declined };
+	/** What went wrong, from the room server's problem code. */
+	const PROBLEM_WORDS: Record<PhotoProblem | 'failed' | 'unreadable', () => string> = {
+		'photos-off': m.photo_problem_off,
+		'too-big': m.photo_problem_too_big,
+		'not-a-photo': m.photo_problem_not_photo,
+		'too-many-waiting': () => m.photo_problem_too_many({ count: MAX_WAITING_PER_PHONE }),
+		'too-soon': m.photo_problem_too_soon,
+		full: m.photo_problem_full,
+		failed: m.photo_problem_failed,
+		unreadable: m.photo_problem_unreadable
+	};
 
 	async function refresh() {
 		try {
@@ -82,7 +94,7 @@
 			});
 			if (!response.ok) {
 				const answer = (await response.json().catch(() => ({}))) as { problem?: PhotoProblem };
-				problem = answer.problem && answer.problem in PHOTO_PROBLEM_WORDS ? answer.problem : 'failed';
+				problem = answer.problem && answer.problem in PROBLEM_WORDS ? answer.problem : 'failed';
 				return;
 			}
 			photo = null;
@@ -99,48 +111,48 @@
 
 <div class="sheet" role="dialog" aria-labelledby="photo-title">
 	<div class="top">
-		<button class="btn ghost icon" aria-label="Back" onclick={onclose}><ChevronLeft size={22} aria-hidden="true" /></button>
-		<h1 id="photo-title">Send a photo</h1>
+		<button class="btn ghost icon" aria-label={m.photo_back()} onclick={onclose}><ChevronLeft size={22} aria-hidden="true" /></button>
+		<h1 id="photo-title">{m.photo_title()}</h1>
 	</div>
-	<p class="muted">It shows behind the lyrics on the TV once the host says yes.</p>
+	<p class="muted">{m.photo_intro()}</p>
 
 	<div class="preview" class:empty={!preview}>
 		{#if preview}
-			<img src={preview} alt="Ready to send" />
+			<img src={preview} alt={m.photo_preview_alt()} />
 		{:else}
 			<ImageIcon size={40} aria-hidden="true" />
-			<span>No photo picked yet</span>
+			<span>{m.photo_none_picked()}</span>
 		{/if}
 	</div>
 
 	<div class="pick">
-		<button class="btn" onclick={() => camera?.click()}><Camera size={20} aria-hidden="true" /> Take a photo</button>
-		<button class="btn" onclick={() => library?.click()}><ImageIcon size={20} aria-hidden="true" /> Choose one</button>
+		<button class="btn" onclick={() => camera?.click()}><Camera size={20} aria-hidden="true" /> {m.photo_take()}</button>
+		<button class="btn" onclick={() => library?.click()}><ImageIcon size={20} aria-hidden="true" /> {m.photo_choose()}</button>
 		<input bind:this={camera} type="file" accept="image/*" capture="environment" hidden onchange={picked} />
 		<input bind:this={library} type="file" accept="image/*" hidden onchange={picked} />
 	</div>
 
 	{#if name}
-		<label class="check"><input type="checkbox" bind:checked={showName} /> Show my name with it ({name})</label>
+		<label class="check"><input type="checkbox" bind:checked={showName} /> <span dir="auto">{m.photo_show_name({ name })}</span></label>
 	{/if}
 
 	{#if problem}
 		<p class="alert" role="alert">
-			{problem === 'unreadable' ? 'That photo couldn’t be opened. Try another one.' : PHOTO_PROBLEM_WORDS[problem]}
+			{PROBLEM_WORDS[problem]()}
 		</p>
 	{/if}
 
-	<button class="btn primary send" disabled={!photo || sending} onclick={send}>{sending ? 'Sending…' : 'Send to the host'}</button>
+	<button class="btn primary send" disabled={!photo || sending} onclick={send}>{sending ? m.photo_sending() : m.photo_send()}</button>
 
 	{#if sent.length}
 		<section class="sent" aria-labelledby="sent-title">
-			<strong id="sent-title">Sent tonight</strong>
+			<strong id="sent-title">{m.photo_sent_title()}</strong>
 			{#each sent as item, i (item.id)}
-				<span class="row" class:shown={item.state === 'shown'}>Photo {sent.length - i} · {STATE_WORDS[item.state]}</span>
+				<span class="row" class:shown={item.state === 'shown'}>{m.photo_sent_row({ number: sent.length - i, state: STATE_WORDS[item.state]() })}</span>
 			{/each}
 		</section>
 	{/if}
-	<p class="muted small">Photos stay on the host’s laptop and are deleted when the night ends.</p>
+	<p class="muted small">{m.photo_privacy()}</p>
 </div>
 
 <style>

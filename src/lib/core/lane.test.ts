@@ -167,11 +167,11 @@ describe('option D, the real line', () => {
 
 describe('option E, the meter', () => {
 	it('reads in tune, a touch off and well off', () => {
-		expect(meterReading(60.2, 60, true, 50)).toMatchObject({ word: 'In tune', inTune: true });
-		expect(meterReading(60.8, 60, true, 50).word).toBe('A touch high');
-		expect(meterReading(61.5, 60, true, 50).word).toBe('Too high');
-		expect(meterReading(59.3, 60, true, 50).word).toBe('A touch low');
-		expect(meterReading(48, 60, true, 50).word).toBe('In tune');
+		expect(meterReading(60.2, 60, true, 50)).toMatchObject({ word: 'in-tune', inTune: true });
+		expect(meterReading(60.8, 60, true, 50).word).toBe('touch-high');
+		expect(meterReading(61.5, 60, true, 50).word).toBe('too-high');
+		expect(meterReading(59.3, 60, true, 50).word).toBe('touch-low');
+		expect(meterReading(48, 60, true, 50).word).toBe('in-tune');
 		expect(meterReading(48, 60, false, 50).position).toBe(-1);
 	});
 });

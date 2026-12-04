@@ -1,5 +1,5 @@
 import type { Problem, ProblemCode } from './problems.ts';
-import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
@@ -8,6 +8,7 @@ import { parseLookSettings } from './look.ts';
 import { parseSoundSettings, type SoundChange } from './sound.ts';
 import type { Song } from './songs.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from './trim.ts';
+import { isPartId, MAX_PARTS } from './parts.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -27,6 +28,8 @@ export type ClientMessage =
 	| { type: 'display'; display: Partial<DisplaySettings> }
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	/** Which parts one singer of a song takes; null goes back to the default split. */
+	| { type: 'setPart'; entryId: string; singer: string; parts: string[] | null }
 	| { type: 'assignMic'; micId: string; singer: string | null }
 	/** Two mics trade singers, for "Swap mics" when a duet picks up the wrong ones. */
 	| { type: 'swapMics'; a: string; b: string }
@@ -82,6 +85,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'display',
 		'mix',
 		'setSingers',
+		'setPart',
 		'assignMic',
 		'swapMics',
 		'setMicDelay',
@@ -100,7 +104,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'endEarly'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -143,6 +147,10 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 	if ('laneStyle' in input) {
 		if (!LANE_STYLES.includes(input.laneStyle as DisplaySettings['laneStyle'])) return null;
 		out.laneStyle = input.laneStyle as DisplaySettings['laneStyle'];
+	}
+	if ('partsView' in input) {
+		if (!PARTS_VIEWS.includes(input.partsView as DisplaySettings['partsView'])) return null;
+		out.partsView = input.partsView as DisplaySettings['partsView'];
 	}
 	for (const key of ['notesLane', 'video'] as const)
 		if (key in input) {
@@ -238,6 +246,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
 						singer: message.singer as string,
 						partners: partners as string[]
 					}
+				: null;
+		}
+		case 'setPart': {
+			const parts = message.parts;
+			return isText(message.entryId, 64) &&
+				isText(message.singer, MAX_NAME_LENGTH * 2) &&
+				(parts === null || (Array.isArray(parts) && parts.length <= MAX_PARTS && parts.every(isPartId)))
+				? { type: 'setPart', entryId: message.entryId as string, singer: message.singer as string, parts: parts as string[] | null }
 				: null;
 		}
 		case 'assignMic':

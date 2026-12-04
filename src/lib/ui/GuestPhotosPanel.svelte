@@ -8,6 +8,8 @@
 	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
 	import { Check, X } from '#lib/ui/icons.ts';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 
 	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState; hostKey: string } = $props();
 	const d = $derived(live.display);
@@ -83,40 +85,45 @@
 
 	function ago(at: number) {
 		const minutes = Math.floor(((room?.now ?? Date.now()) - at) / 60_000);
-		return minutes < 1 ? 'just now' : minutes === 1 ? '1 min ago' : `${minutes} min ago`;
+		return minutes < 1 ? m.photos_just_now() : m.photos_minutes_ago({ count: minutes });
 	}
 </script>
 
 <section class="card photos" aria-labelledby="photos-title">
 	<div class="head">
-		<h2 id="photos-title"><ImageIcon size={22} aria-hidden="true" /> Guest photos</h2>
+		<h2 id="photos-title"><ImageIcon size={22} aria-hidden="true" /> {m.photos_title()}</h2>
 		<label class="check strong"
-			><input type="checkbox" checked={d.guestPhotos} onchange={(event) => set({ guestPhotos: event.currentTarget.checked })} /> Let guests send photos</label
+			><input type="checkbox" checked={d.guestPhotos} onchange={(event) => set({ guestPhotos: event.currentTarget.checked })} /> {m.photos_allow()}</label
 		>
 	</div>
 	<span class="note">
-		Nothing reaches the TV until you choose Show on stage.
+		{m.photos_gate()}
 		{#if d.look !== 'photos'}
-			<button class="link" onclick={() => set({ look: 'photos' })}>Use the Guest photos look</button> to show them behind the lyrics.
+			<ParaglideMessage message={m.photos_use_look}
+				>{#snippet button({ children })}<button class="link" onclick={() => set({ look: 'photos' })}>{@render children?.()}</button>{/snippet}</ParaglideMessage
+			>
 		{:else}
-			Showing with the Guest photos look.
+			{m.photos_showing()}
 		{/if}
 	</span>
-	{#if failed}<p class="note" role="status">Couldn’t reach Songbird on this laptop. Trying again.</p>{/if}
+	{#if failed}<p class="note" role="status">{m.photos_unreachable()}</p>{/if}
 
 	<div class="block">
-		<h3>Waiting for you · {waiting.length}</h3>
+		<h3>{m.photos_waiting({ count: waiting.length })}</h3>
 		{#if waiting.length === 0}
-			<span class="note">{d.guestPhotos ? 'No new photos. Guests send them from the Send a photo button on their phones.' : 'Guests can’t send photos right now.'}</span>
+			<span class="note">{d.guestPhotos ? m.photos_none_new() : m.photos_off()}</span>
 		{:else}
 			<div class="grid">
 				{#each waiting as photo (photo.id)}
 					<div class="tile">
-						{#if thumbs[photo.id]}<img src={thumbs[photo.id]} alt="Photo from {photo.from ?? 'a guest'}" />{:else}<div class="img"></div>{/if}
-						<span>From <strong>{photo.from ?? 'a guest'}</strong> · {ago(photo.at)}</span>
+						{#if thumbs[photo.id]}<img src={thumbs[photo.id]} alt={photo.from ? m.photos_alt({ name: photo.from }) : m.photos_alt_guest()} />{:else}<div class="img"></div>{/if}
+						<span dir="auto"
+							>{#if photo.from}<ParaglideMessage message={m.photos_from} inputs={{ name: photo.from, ago: ago(photo.at) }}>{#snippet strong({ children })}<strong>{@render children?.()}</strong>{/snippet}</ParaglideMessage
+								>{:else}<ParaglideMessage message={m.photos_from_guest} inputs={{ ago: ago(photo.at) }}>{#snippet strong({ children })}<strong>{@render children?.()}</strong>{/snippet}</ParaglideMessage>{/if}</span
+						>
 						<div class="two">
-							<button class="btn primary" onclick={() => decide(photo.id, 'shown')}><Check size={18} aria-hidden="true" /> Show on stage</button>
-							<button class="btn ghost" onclick={() => decide(photo.id, 'declined')}><X size={18} aria-hidden="true" /> Don’t show</button>
+							<button class="btn primary" onclick={() => decide(photo.id, 'shown')}><Check size={18} aria-hidden="true" /> {m.photos_show()}</button>
+							<button class="btn ghost" onclick={() => decide(photo.id, 'declined')}><X size={18} aria-hidden="true" /> {m.photos_decline()}</button>
 						</div>
 					</div>
 				{/each}
@@ -125,16 +132,16 @@
 	</div>
 
 	<div class="block">
-		<h3>On the stage · {shown.length}</h3>
+		<h3>{m.photos_on_stage({ count: shown.length })}</h3>
 		{#if shown.length === 0}
-			<span class="note">Photos you show appear here.</span>
+			<span class="note">{m.photos_on_stage_none()}</span>
 		{:else}
 			<div class="row-list">
 				{#each shown as photo (photo.id)}
 					<div class="small">
-						{#if thumbs[photo.id]}<img src={thumbs[photo.id]} alt="Photo from {photo.from ?? 'a guest'}" />{:else}<div class="img"></div>{/if}
-						<span class="note">From {photo.from ?? 'a guest'}</span>
-						<button class="btn ghost" onclick={() => decide(photo.id, 'declined')}>Take down</button>
+						{#if thumbs[photo.id]}<img src={thumbs[photo.id]} alt={photo.from ? m.photos_alt({ name: photo.from }) : m.photos_alt_guest()} />{:else}<div class="img"></div>{/if}
+						<span class="note" dir="auto">{photo.from ? m.photos_from_plain({ name: photo.from }) : m.photos_from_guest_plain()}</span>
+						<button class="btn ghost" onclick={() => decide(photo.id, 'declined')}>{m.photos_take_down()}</button>
 					</div>
 				{/each}
 			</div>
@@ -143,24 +150,24 @@
 
 	<div class="foot">
 		<label class="field">
-			<span>Each photo stays</span>
+			<span>{m.photos_stays()}</span>
 			<select value={d.pictureSeconds} onchange={(event) => set({ pictureSeconds: Number(event.currentTarget.value) as PictureSeconds })}>
-				{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{seconds} seconds</option>{/each}
+				{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{m.look_seconds({ count: seconds })}</option>{/each}
 			</select>
 		</label>
 		<label class="check"
-			><input type="checkbox" checked={d.photoNames} onchange={(event) => set({ photoNames: event.currentTarget.checked })} /> Show the sender’s name on the photo</label
+			><input type="checkbox" checked={d.photoNames} onchange={(event) => set({ photoNames: event.currentTarget.checked })} /> {m.photos_show_names()}</label
 		>
 		{#if confirmDelete}
 			<span class="confirm">
-				<button class="btn danger" onclick={deleteAll}>Delete them all</button>
-				<button class="btn ghost" onclick={() => (confirmDelete = false)}>Keep them</button>
+				<button class="btn danger" onclick={deleteAll}>{m.photos_delete_all()}</button>
+				<button class="btn ghost" onclick={() => (confirmDelete = false)}>{m.photos_keep()}</button>
 			</span>
 		{:else}
-			<button class="btn ghost danger-text" disabled={photos.length === 0} onclick={() => (confirmDelete = true)}>Delete tonight’s photos</button>
+			<button class="btn ghost danger-text" disabled={photos.length === 0} onclick={() => (confirmDelete = true)}>{m.photos_delete_tonight()}</button>
 		{/if}
 	</div>
-	<span class="note">Photos are kept only on this laptop and deleted when the night ends. Each picture time is shared with your own pictures.</span>
+	<span class="note">{m.photos_note()}</span>
 </section>
 
 <style>

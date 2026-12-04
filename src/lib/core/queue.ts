@@ -1,4 +1,5 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
+import { DEFAULT_LANGUAGES, upgradeLanguages, type LanguageSettings } from './languages.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
@@ -147,6 +148,8 @@ export interface RoomState {
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;
+	/** The TV's language and what new phones start in (languages.ts). */
+	languages: LanguageSettings;
 	/**
 	 * Goes up each time someone saves a song's parts, so screens fetch them again. Set by the room
 	 * server (parts are kept with the song, not in the room).
@@ -213,6 +216,7 @@ export function emptyRoom(code: string): RoomState {
 		keyTempo: { ...DEFAULT_KEY_TEMPO },
 		sound: { ...DEFAULT_SOUND },
 		trim: { ...DEFAULT_TRIM },
+		languages: { ...DEFAULT_LANGUAGES },
 		partsRev: 0
 	};
 }
@@ -233,7 +237,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
 		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {}),
 		sound: upgradeSound(saved.sound),
-		trim: { ...fresh.trim, ...saved.trim }
+		trim: { ...fresh.trim, ...saved.trim },
+		languages: upgradeLanguages(saved.languages)
 	};
 }
 

@@ -1,10 +1,12 @@
 <script lang="ts">
-	// The room in the host screen's top bar: one button with the room code and how many guests
-	// are in, which opens the join link, QR code, guest list and Close room (approved room menu
-	// mockup, Trevor 2026-12-04: "combine the qr code, share code, and who is in the room into a
-	// single, easy to use component", "I don't want the qr code spamming people in the face all
-	// the time, and we don't need to repeat stuff"). Below the button on wide screens; a panel at
-	// the bottom of the screen on narrow ones, as kit/Menu.svelte does.
+	// The room in the host screen's top bar: one button with just the room code and the
+	// number of guests beside the people icon (Trevor, 2026-12-04: "just show the number", and no
+	// "Room" word: "it is somewhat obvious"). It opens the join link, QR code, guest list and
+	// Close room (approved room menu mockup, Trevor 2026-12-04: "combine the qr code, share code,
+	// and who is in the room into a single, easy to use component", "I don't want the qr code
+	// spamming people in the face all the time, and we don't need to repeat stuff"). Below the
+	// button on wide screens; a panel at the bottom of the screen on narrow ones, as
+	// kit/Menu.svelte does.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { shownRoomCode } from '#lib/client/words.ts';
 	import RoomPanel from '#lib/ui/RoomPanel.svelte';
@@ -41,13 +43,12 @@
 			aria-label={m.room_menu_label({ code, count })}
 			onclick={() => (open = !open)}
 		>
-			<span class="word" aria-hidden="true">{m.room_menu_word()}</span>
 			<span class="code" aria-hidden="true">{code}</span>
 			<span class="sep" aria-hidden="true"></span>
 			<span class="count" aria-hidden="true">
 				<Users size={18} />
 				{#if room.connected}
-					<span class="long">{m.room_menu_guests({ count })}</span><span class="short">{count}</span>
+					<span>{count}</span>
 				{:else}
 					<span>{m.admin_connecting()}</span>
 				{/if}
@@ -88,9 +89,6 @@
 		border-color: var(--accent);
 		background: var(--accent-soft);
 	}
-	.word {
-		color: var(--faint);
-	}
 	.code {
 		font-weight: 700;
 		letter-spacing: 0.12em;
@@ -105,9 +103,6 @@
 		align-items: center;
 		gap: 6px;
 		color: var(--text-soft);
-	}
-	.short {
-		display: none;
 	}
 	.scrim,
 	.shut {
@@ -136,13 +131,6 @@
 			min-height: var(--tap);
 			gap: 8px;
 			padding: 0 12px;
-		}
-		.word,
-		.long {
-			display: none;
-		}
-		.short {
-			display: inline;
 		}
 		.scrim {
 			display: block;

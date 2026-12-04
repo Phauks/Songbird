@@ -2431,22 +2431,6 @@
   "phones_block": "Block this device",
   "phones_block_note": "The code stops working on this device until the room closes.",
   "phones_remove": "Remove",
-  "room_menu_word": "Room",
-  "room_menu_guests": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} guest",
-        "countPlural=*": "{count} guests"
-      }
-    }
-  ],
   "room_menu_label": [
     {
       "declarations": [

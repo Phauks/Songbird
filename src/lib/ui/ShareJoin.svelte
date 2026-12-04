@@ -1,8 +1,10 @@
 <script lang="ts">
 	// The join link in the room menu (approved room menu mockup, Trevor 2026-12-04): the address
-	// with a copy button beside it ("instead of copy link, just have a copy symbol next to the
-	// url") and Share under it. Where the browser can share, Share sends the QR picture with the
-	// join link (Web Share API); elsewhere Download image saves the picture.
+	// with Copy and Share as two matching icon buttons beside it ("instead of copy link, just have a
+	// copy symbol next to the url", "put the share icon next to copy so they are together and look
+	// the same"). Copy shows a tick for a moment instead of words ("just flash the icon"). Where
+	// the browser can share, Share sends the QR picture with the join link (Web Share API);
+	// elsewhere Download image saves the picture.
 	import { Check, Copy, Download, Share } from '#lib/ui/icons.ts';
 	import { joinQrPng, shareWay } from '#lib/client/qr-image.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -74,16 +76,16 @@
 <div class="joinlink">
 	<div class="url">
 		<span class="address">{#each pieces as piece, index (index)}{#if index}<wbr />{/if}{piece}{/each}</span>
-		<button class="btn ghost icon copy" class:done={copied} aria-label={m.share_join_copy()} onclick={copy}>
+		<button class="btn ghost icon tool" class:done={copied} aria-label={copied ? m.share_join_copied() : m.share_join_copy()} onclick={copy}>
 			{#if copied}<Check size={18} aria-hidden="true" />{:else}<Copy size={18} aria-hidden="true" />{/if}
 		</button>
+		{#if way === 'none'}
+			<button class="btn ghost icon tool" aria-label={m.share_join_download()} onclick={download} disabled={!file}><Download size={18} aria-hidden="true" /></button>
+		{:else}
+			<button class="btn ghost icon tool" aria-label={m.share_join_button()} onclick={share}><Share size={18} aria-hidden="true" /></button>
+		{/if}
 	</div>
-	{#if way === 'none'}
-		<button class="btn primary" onclick={download} disabled={!file}><Download size={18} aria-hidden="true" />{m.share_join_download()}</button>
-	{:else}
-		<button class="btn primary" onclick={share}><Share size={18} aria-hidden="true" />{m.share_join_button()}</button>
-	{/if}
-	<span class="status" class:error={failed} role="status">{failed ? m.common_did_not_work() : copied ? m.share_join_copied() : ''}</span>
+	{#if failed}<span class="status" role="status">{m.common_did_not_work()}</span>{/if}
 </div>
 
 <style>
@@ -110,25 +112,16 @@
 		font-size: var(--text-note);
 		line-height: 1.35;
 	}
-	.copy {
+	.tool {
 		flex: none;
 		border: none;
 		color: var(--pink);
 	}
-	.copy.done {
+	.tool.done {
 		color: var(--good-text);
-	}
-	.primary {
-		min-width: 8rem;
 	}
 	.status {
 		font-size: var(--text-small);
-		color: var(--good-text);
-	}
-	.status:empty {
-		display: none;
-	}
-	.status.error {
 		color: var(--bad-text);
 	}
 </style>

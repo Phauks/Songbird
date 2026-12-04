@@ -19,11 +19,14 @@ import {
 	removeEntry,
 	sameSinger,
 	singersOf,
+	startPlayback,
 	sungTonight,
+	type MixSettings,
 	songSecondsAt,
 	type QueueEntry,
 	type RoomState
 } from './queue.ts';
+import { allowedKey, allowedRate, changeRate, withKeyTempo } from './key-tempo.ts';
 
 export type Outcome =
 	| { kind: 'state'; state: RoomState }
@@ -116,11 +119,15 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		}
 		case 'restart':
 			if (!state.nowPlaying) return { kind: 'error', message: 'Nothing is playing.' };
-			return { kind: 'state', state: { ...state, playback: { startedAt: context.now, pausedAt: null } } };
+			return { kind: 'state', state: { ...state, playback: startPlayback(state, context.now) } };
 		case 'display':
 			return { kind: 'state', state: { ...state, display: mergeLook(state.display, message.display) } };
 		case 'mix':
-			return { kind: 'state', state: { ...state, mix: { ...state.mix, ...message.mix } } };
+			return { kind: 'state', state: withMix(state, { ...state.mix, ...message.mix }, context.now) };
+		case 'keyTempo': {
+			const keyTempo = withKeyTempo(state.keyTempo, message.keyTempo);
+			return { kind: 'state', state: withMix({ ...state, keyTempo }, state.mix, context.now) };
+		}
 		case 'setSingers': {
 			const singer = normalizeName(message.singer);
 			if (!singer) return { kind: 'error', message: 'Every song needs a singer.' };
@@ -300,6 +307,16 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 }
 
 /** A phone owns an entry it queued; an entry from before device ids falls back to the name. */
+/**
+ * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and a
+ * tempo change applied to the song playing now, which carries on from the same point.
+ */
+function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
+	const next = { ...mix, key: allowedKey(state.keyTempo, mix.key), tempo: allowedRate(state.keyTempo, mix.tempo) };
+	const playback = state.playback ? changeRate(state.playback, next.tempo, now) : null;
+	return { ...state, mix: next, playback };
+}
+
 function ownsEntry(entry: { singer: string; deviceId?: string }, context: MessageContext): boolean {
 	if (entry.deviceId) return entry.deviceId === context.deviceId;
 	return !!context.sender && sameSinger(context.sender, entry.singer);

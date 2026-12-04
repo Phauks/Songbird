@@ -227,7 +227,12 @@ export class LiveScoring {
 			};
 			this.tracks.set(key, track);
 		}
-		const judged = track.session.push(songFrames(message, state.playback, mic.delay ?? 0));
+		// A key change mid-song: the session judges against the key it started in, so sung pitch is
+		// moved back by the difference (key-tempo.ts; the notes lane shifts by mix.key).
+		const moved = state.mix.key - track.session.options.keyShift;
+		let sung = songFrames(message, state.playback, mic.delay ?? 0);
+		if (moved) sung = sung.map((f) => (f.midi === null ? f : { ...f, midi: f.midi - moved }));
+		const judged = track.session.push(sung);
 		for (const j of judged) {
 			track.frames.push(Math.round(j.t * 100) / 100, j.midi === null ? 0 : Math.round(j.midi * 100), j.hit === null ? -1 : j.hit ? 1 : 0);
 			if (j.midi !== null) track.voiced++;

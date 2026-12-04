@@ -133,9 +133,9 @@ describe('repeatsBy', () => {
 describe('padLayout', () => {
 	const used = (rows: { part: string; action: unknown }[]) => Object.fromEntries(rows.map((row) => [row.part, row.action]));
 
-	it('names what every button does, side by side', () => {
+	it('names what every used button does, side by side, and leaves out the rest', () => {
 		const layout = padLayout(DEFAULT_PAD_SETTINGS);
-		expect(used(layout.left)).toEqual({ lt: 'scrollUp', lb: 'previousSection', select: 'help', dpad: 'move', leftStick: 'move', lstick: null });
+		expect(used(layout.left)).toEqual({ lt: 'scrollUp', lb: 'previousSection', select: 'help', dpad: 'move', leftStick: 'move' });
 		expect(used(layout.right)).toEqual({
 			rt: 'scrollDown',
 			rb: 'nextSection',
@@ -143,10 +143,7 @@ describe('padLayout', () => {
 			north: 'extra',
 			west: 'grab',
 			east: 'back',
-			south: 'select',
-			rightStick: null,
-			rstick: null,
-			guide: null
+			south: 'select'
 		});
 	});
 

@@ -22,6 +22,7 @@
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import QueueProblem from '#lib/ui/QueueProblem.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
+	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { CircleHelp } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
@@ -227,6 +228,7 @@
 					<div>
 						<strong>Scan to sing</strong>
 						<p>or open <span class="addr">{joinUrl}</span></p>
+						<InstallNote join={live.join} onhelp={() => (helpTopic = 'fixed-address')} />
 					</div>
 				</section>
 			{/if}
@@ -547,6 +549,7 @@
 							</label>
 							{#if remoteBusy}<span class="note" role="status">Starting…</span>{/if}
 							{#if live.join.remote}<p class="note">From anywhere: <span class="addr">{live.join.remote}</span></p>{/if}
+							<InstallNote join={live.join} onhelp={() => (helpTopic = 'fixed-address')} />
 							{#if remoteError}<p class="error" role="alert">{remoteError}</p>{/if}
 						{/if}
 					</section>

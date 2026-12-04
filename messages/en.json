@@ -368,5 +368,22 @@
   "phonemic_level_label": "Mic level",
   "phonemic_level": "Level",
   "phonemic_hold_tip": "Hold the phone about a hand's width from your mouth. Only your pitch is sent to the room, never your voice. Keep this screen open.",
-  "phonemic_check_again": "Check delay again"
+  "phonemic_check_again": "Check delay again",
+  "phone_install_title": "Keep Songbird on your home screen",
+  "phone_install_body": "Next time, tap the icon to join.",
+  "phone_install_add": "Add to home screen",
+  "phone_install_not_now": "Not now",
+  "phone_install_steps_title": "Add Songbird to your home screen",
+  "phone_install_step_share": "Tap Share. On iOS 26 it is in the ⋯ menu beside the address.",
+  "phone_install_step_add": "Tap Add to Home Screen. You may need to scroll down to it.",
+  "phone_install_step_confirm": "Leave Open as Web App on, then tap Add.",
+  "phone_install_done": "Done",
+  "phone_install_name_note": "Songbird will ask your name once more the first time you open the icon.",
+  "phone_closed_title": "Songbird isn’t on right now",
+  "phone_closed_body": "When the host opens Songbird, this joins the room by itself.",
+  "phone_closed_trying": "Trying again every 10 seconds",
+  "admin_install_ready": "Phones can install Songbird",
+  "admin_install_changes": "Address changes each night",
+  "admin_install_needs_fixed": "Home screen icons need a fixed address.",
+  "admin_install_how": "How to set one up"
 }

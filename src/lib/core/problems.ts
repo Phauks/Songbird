@@ -95,7 +95,7 @@ export interface ProblemInfo {
 }
 
 /** Help pages (the text lives in help.ts). Kept here so describe() and help.ts agree. */
-export const HELP_TOPICS = ['youtube', 'slow-prep', 'mic-not-heard', 'guests-cant-join', 'crash-recovery', 'disk-space'] as const;
+export const HELP_TOPICS = ['youtube', 'slow-prep', 'mic-not-heard', 'guests-cant-join', 'crash-recovery', 'disk-space', 'fixed-address'] as const;
 export type HelpTopicId = (typeof HELP_TOPICS)[number];
 
 const PROBLEMS: Record<ProblemCode, ProblemInfo> = {

@@ -91,6 +91,25 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 			'Client isolation on guest Wi-Fi: our own understanding of common routers, not checked per model'
 		]
 	},
+	'fixed-address': {
+		id: 'fixed-address',
+		title: 'Let phones keep Songbird on their home screen',
+		summary:
+			"Guests can add Songbird to their phone's home screen only from an https address that stays the same. The Quick Tunnel's address changes every time it starts, so this needs a Cloudflare Tunnel on your own domain.",
+		steps: [
+			{ text: 'Get a domain and add it to a free Cloudflare account. Cloudflare Registrar sells domains at cost.' },
+			{ text: 'In the Cloudflare dashboard, create a tunnel, then give it a public hostname such as sing.yourdomain.com that points to http://localhost:8080.' },
+			{ text: 'Copy the tunnel token. In Songbird\'s data folder, make a file named remote-access.json holding the hostname and the token, then restart Songbird.' },
+			{ text: 'From then on Songbird opens that address each time it starts, the QR code shows it, and phones that open it are offered the home screen icon.' },
+			{ text: 'Keep port 8080 free. If another program has it, Songbird uses another port and the tunnel cannot reach it.' }
+		],
+		sources: [
+			'https://developers.cloudflare.com/tunnel/get-started/ (a named tunnel needs a Cloudflare account and a domain on Cloudflare)',
+			'https://www.cloudflare.com/products/registrar/ (domains at cost)',
+			'https://web.dev/articles/install-criteria (installing needs https)',
+			'box/remote-access.ts tunnelSettings (remote-access.json) and box/server.ts serve (port fallback): our own code'
+		]
+	},
 	'crash-recovery': {
 		id: 'crash-recovery',
 		title: 'Songbird closed or restarted',

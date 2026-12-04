@@ -90,7 +90,7 @@ describe('playback', () => {
 		const room = upgradeRoom(old);
 		expect(room.mix.drums).toBe(85);
 		expect(room.display.video).toBe(false);
-		expect(room.join).toEqual({ local: null, remote: null });
+		expect(room.join).toEqual({ local: null, remote: null, fixed: false });
 	});
 });
 

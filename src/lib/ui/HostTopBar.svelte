@@ -2,15 +2,17 @@
 	// The host screen's top bar (approved top search mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-search): the song search on every place,
 	// the room code (Trevor: "room code may benefit from being in top, with new search") and the
-	// phones count, which opens the phones list. Below 900px wide the logo, alerts, room code and
-	// phones share the logo bar's first row (BrandBar) and the search has a row of its own.
+	// phones count, which opens the phones list, then the Settings cog (approved Settings cog mockup,
+	// Trevor 2026-12-04). Below 900px wide the logo, alerts, room code, phones and cog share the logo
+	// bar's first row (BrandBar) and the search has a row of its own.
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import PhonesMenu from '#lib/ui/PhonesMenu.svelte';
 	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
 	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
-	import { QrCode } from '#lib/ui/icons.ts';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
+	import { QrCode, Settings } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -44,6 +46,14 @@
 			</button>
 		{/if}
 		<div class="phones"><PhonesMenu {room} /></div>
+		<button
+			class="cog"
+			aria-label={m.settings_open()}
+			aria-expanded={hostPlace.settingsOpen}
+			onclick={() => (hostPlace.settingsOpen = !hostPlace.settingsOpen)}
+		>
+			<Settings size={22} aria-hidden="true" />
+		</button>
 	</BrandBar>
 </div>
 
@@ -57,6 +67,7 @@
 		margin: -1.5rem -2rem 0;
 		background: var(--bg);
 		border-bottom: 1px solid var(--border);
+		container: topbar / inline-size;
 	}
 	.search {
 		flex: 1;
@@ -97,6 +108,42 @@
 	.short {
 		display: none;
 	}
+	.cog {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 52px;
+		height: 52px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: transparent;
+		color: var(--text-soft);
+	}
+	.cog:hover {
+		background: var(--surface-2);
+	}
+	.cog[aria-expanded='true'] {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+	/* With Help or Settings open beside it the bar is narrower than the window: the room code and
+	   the phones count drop their words so the search keeps its room. */
+	@container topbar (max-width: 960px) {
+		.long,
+		.qr,
+		.phones :global(.long) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		.short,
+		.phones :global(.short) {
+			display: inline;
+		}
+	}
 	/* Narrow screens: logo, alerts, room code and phones in the bar's first row, the search under them. */
 	@media (max-width: 899px) {
 		.topbar {
@@ -119,6 +166,10 @@
 		}
 		.qr {
 			display: none;
+		}
+		.cog {
+			width: var(--tap);
+			height: var(--tap);
 		}
 	}
 </style>

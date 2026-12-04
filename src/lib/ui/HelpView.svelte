@@ -11,7 +11,7 @@
 	import { HELP_WORDS } from '#lib/client/problem-words.ts';
 	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/errors/problems.ts';
 	import { exportDiagnostics, problemAction } from '#lib/client/problems.ts';
-	import DeviceCheckView from '#lib/ui/device-check/DeviceCheckView.svelte';
+	import ReadyCheck from '#lib/ui/ReadyCheck.svelte';
 	import { Bug, Download, Lightbulb, RotateCw, Stethoscope, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -20,7 +20,8 @@
 		topic = $bindable('youtube'),
 		failedSongs = 0,
 		onclose,
-		ontestmics
+		ontestmics,
+		onopengpu
 	}: {
 		hostKey: string;
 		topic?: HelpTopicId;
@@ -28,12 +29,14 @@
 		failedSongs?: number;
 		onclose: () => void;
 		ontestmics: () => void;
+		/** Opens the Rented GPU card, for "Ready to host?". */
+		onopengpu: () => void;
 	} = $props();
 
 	let includeNames = $state(false);
 	let busy = $state<HelpAction | null>(null);
 	let message = $state<{ text: string; error: boolean } | null>(null);
-	let deviceCheck = $state(false);
+	let readyCheck = $state(false);
 	/** Report a problem, a crash or an idea (ReportSheet), while its panel is open. */
 	let reporting = $state<ReportKind | null>(null);
 
@@ -92,9 +95,9 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && !reporting && !deviceCheck && onclose()} />
+<svelte:window onkeydown={(event) => event.key === 'Escape' && !reporting && !readyCheck && onclose()} />
 
-{#if deviceCheck}<DeviceCheckView {hostKey} onclose={() => (deviceCheck = false)} />{/if}
+{#if readyCheck}<ReadyCheck {hostKey} onclose={() => (readyCheck = false)} {onopengpu} />{/if}
 
 <aside class="help" aria-labelledby="help-title">
 	<div class="wrap">
@@ -154,11 +157,11 @@
 					</button>
 				</section>
 
-				<section class="card" aria-labelledby="device-check-open">
-					<h2 id="device-check-open">{m.device_check_help_title()}</h2>
-					<p class="note">{m.device_check_help_note()}</p>
-					<button class="btn" onclick={() => (deviceCheck = true)}>
-						<Stethoscope size={18} aria-hidden="true" />{m.device_check_open()}
+				<section class="card" aria-labelledby="ready-check-open">
+					<h2 id="ready-check-open">{m.ready_title()}</h2>
+					<p class="note">{m.ready_help_note()}</p>
+					<button class="btn" onclick={() => (readyCheck = true)}>
+						<Stethoscope size={18} aria-hidden="true" />{m.ready_open()}
 					</button>
 				</section>
 

@@ -19,7 +19,6 @@
  *   box/join-access.ts   phones joining through the Songbird relay
  *   box/library-live.ts  favorites, history and the recap
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
- *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
  *   box/stage-api.ts
  */
 import { firstWorking } from '../src/lib/core/songs/catalog.ts';
@@ -57,9 +56,6 @@ import { LiveStorage } from './storage-live.ts';
 import { homeScreenFiles, serveFile } from './static-files.ts';
 import { Suggestions } from '../relay/src/suggestions.ts';
 import { readSuggestFiles, saveSuggestFile } from './suggest-files.ts';
-import { DeviceCheckApi } from './device-check-api.ts';
-import { BoxDeviceProbe } from './device-probe.ts';
-import { ALL_CHECKS } from '../src/lib/core/checks/index.ts';
 
 const isHost = (request: Request) => isHostKey(request.headers.get(HOST_KEY_HEADER) ?? '', config.hostKey);
 
@@ -217,23 +213,6 @@ async function followParts() {
 }
 
 /**
- * Device check (src/lib/core/checks/), run from Help: what this computer has, and whether the
- * rented GPU that does all song prep is ready (account, machines for rent, worker program).
- */
-const deviceCheck = new DeviceCheckApi({
-	dataDir: config.dataDir,
-	platform: config.mode === 'desktop' ? 'desktop' : 'box',
-	probe: new BoxDeviceProbe({
-		dataDir: config.dataDir,
-		relay: config.relay,
-		gpu
-	}),
-	checks: ALL_CHECKS,
-	isHost,
-	log: (message, detail) => log.info('device-check', message, detail === undefined ? undefined : { detail })
-});
-
-/**
  * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
  * until its stems exist (src/lib/core/prep/prep.ts).
  */
@@ -270,8 +249,7 @@ const handlers: Handler[] = [
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),
-	gpuApi(gpu, isHost),
-	deviceCheck.handle
+	gpuApi(gpu, isHost)
 ];
 
 /** Starts on the configured port; in the desktop app, falls back to any free port if that one is taken. */

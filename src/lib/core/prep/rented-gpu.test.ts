@@ -27,6 +27,12 @@ import {
 	parseRentedGpuSettings,
 	gpuTier,
 	isGpuProblem,
+	isRateLimited,
+	widerSearch,
+	ENOUGH_OFFERS,
+	START_SEARCH_ROWS,
+	PREFERRED_HOST_ROWS,
+	CARD_PRICE_ROWS,
 	pastStartDeadline,
 	pickOffer,
 	preferences,
@@ -349,6 +355,7 @@ describe('GPU tiers and the start race', () => {
 		expect(searches[0].gpus).toContain('RTX 5090');
 		expect(searches.every((search) => search.countries?.[0] === 'US' && search.maxDollarsPerHour === CARD_PRICE_CAP)).toBe(true);
 		expect(cardPriceSearches({ ...on, countries: [] })[0].countries).toBeUndefined();
+		expect(searches.every((search) => search.limit === CARD_PRICE_ROWS)).toBe(true);
 		const cheap = { ...offer('a', { gpu: 'RTX 3060', dollarsPerHour: 0.1 }), storageDollarsPerGbMonth: 0 };
 		expect(lowestByCard([cheap, { ...cheap, id: 'b', dollarsPerHour: 0.08 }, { ...cheap, id: 'c', gpu: 'RTX 4090', dollarsPerHour: 0.4 }])).toEqual({
 			'RTX 3060': 0.08,
@@ -429,6 +436,19 @@ describe('preferred machines', () => {
 		expect(machines).toMatchObject({ onlyMachines: ['30'], maxDataInDollarsPerGb: undefined });
 		expect(hosts).toMatchObject({ onlyHosts: ['700'], maxDataInDollarsPerGb: undefined });
 		expect(offerSearches(on, prefs([]))).toHaveLength(1);
+		// Every row counts against the provider's daily search allowance (20,000 rows on Vast.ai).
+		expect([general.limit, machines.limit, hosts.limit]).toEqual([START_SEARCH_ROWS, 1, PREFERRED_HOST_ROWS]);
+		// The host's countries are searched first; the preferred machines anywhere.
+		expect(general.countries).toEqual(on.countries.length ? on.countries : undefined);
+		expect(machines.countries).toBeUndefined();
+	});
+
+	it('searches everywhere too when the host country has few offers, unless only it is allowed', () => {
+		const general = { ...offerFilter({ ...on, countries: ['US'] }), countries: ['US'] };
+		expect(widerSearch({ countries: ['US'], onlyCountries: false }, general, 3)).not.toHaveProperty('countries');
+		expect(widerSearch({ countries: ['US'], onlyCountries: false }, general, ENOUGH_OFFERS)).toBeNull();
+		expect(widerSearch({ countries: ['US'], onlyCountries: true }, general, 0)).toBeNull();
+		expect(widerSearch({ countries: [], onlyCountries: false }, general, 0)).toBeNull();
 	});
 
 	it("starts from the tier's seed lists, then quick machines this computer learned", () => {
@@ -460,5 +480,9 @@ describe('reasons no machine can be had', () => {
 		expect(isGpuProblem('budget')).toBe(true);
 		expect(isGpuProblem('failed')).toBe(false);
 		expect(isGpuProblem(undefined)).toBe(false);
+		expect(isGpuProblem('search-limit')).toBe(true);
+		expect(isRateLimited({ status: 429 })).toBe(true);
+		expect(isRateLimited({ status: 500 })).toBe(false);
+		expect(isRateLimited('429')).toBe(false);
 	});
 });

@@ -46,6 +46,7 @@ import { LiveLibrary } from './library-live.ts';
 import { JsonLibraryStore } from './library-store.ts';
 import { LiveRoom } from './live-room.ts';
 import { Log } from './log.ts';
+import { removeOldPrepFiles } from './old-prep-files.ts';
 import { PartsApi } from './parts-api.ts';
 import { GuestPhotos } from './photos.ts';
 import { Pictures } from './pictures.ts';
@@ -375,6 +376,8 @@ songs.followSongMaps();
 // At start: clear work left by a stop part way, then song files from a night that is over (the
 // app may have closed before the recap), else only what the size limit needs.
 storage.clearLeftovers(Date.now());
+// Once: the programs and models from before song prep moved to the rented GPU (docs/storage.md).
+void removeOldPrepFiles(config.dataDir, (message, detail) => log.info('storage', message, detail === undefined ? undefined : { detail: JSON.stringify(detail) }));
 {
 	const last = Math.max(0, ...storage.lastSungAt().values());
 	const busy = !!live.room.nowPlaying || live.room.queue.length > 0;

@@ -1189,7 +1189,7 @@
   "helptopic_crash_recovery_step_2": "Phones reconnect automatically. If one doesn't, reload its page or scan the QR code again.",
   "helptopic_crash_recovery_step_3": "If it keeps happening, report it. You see everything that goes in the report first.",
   "helptopic_disk_space_title": "Out of space",
-  "helptopic_disk_space_summary": "Each prepared song keeps its separated parts, about 340 MB for a four-minute song today. Songs with music videos take more.",
+  "helptopic_disk_space_summary": "Each prepared song keeps its separated parts, about 15 MB for a four-minute song. Songs with music videos take more.",
   "helptopic_disk_space_step_1": "Clear songs nobody has sung for a while. Favorites are kept.",
   "helptopic_disk_space_step_2": "Free space on the drive, then try the failed songs again.",
   "timing_none": "No notes caught yet",

@@ -88,7 +88,7 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 			{ action: 'retry-failed' }
 		],
 		sources: [
-			'Our own arithmetic: the processor writes four 32-bit float stereo WAV stems at 44.1 kHz (processor/src/audio.rs write_wav), so 240 s x 44100 x 2 channels x 4 bytes x 4 stems = about 340 MB'
+			'Our own arithmetic: the rented GPU sends four Ogg Opus stems at 128 kbps by default (processor/src/opus_out.rs, src/lib/core/prep/gpu-jobs.ts DEFAULT_KBPS), so 240 s x 16,000 bytes x 4 stems = about 15 MB'
 		]
 	}
 };

@@ -18,7 +18,8 @@ const GPU_CAUSE_WORDS: Record<GpuProblem, () => string> = {
 	'start-failed': m.gpu_cause_start_failed,
 	unreachable: m.gpu_cause_unreachable,
 	keychain: m.gpu_cause_keychain,
-	provider: m.gpu_cause_provider
+	provider: m.gpu_cause_provider,
+	'search-limit': m.gpu_cause_search_limit
 };
 
 export function alertWords(alert: Alert): { title: string; fix: string } | null {

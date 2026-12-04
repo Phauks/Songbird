@@ -23,6 +23,7 @@ import type { GpuOffer, GpuRental, RentedMachine, WorkerLaunch } from '../../src
 import {
 	cannotStart,
 	failsafe,
+	isRateLimited,
 	gpuTier,
 	hourlyCost,
 	machineLabel,
@@ -296,7 +297,7 @@ export class RoomMachines {
 			}
 		} catch (error) {
 			s.phase = 'failed';
-			this.#fail(s, 'start-failed', error);
+			this.#fail(s, isRateLimited(error) ? 'search-limit' : 'start-failed', error);
 		} finally {
 			await this.#save();
 		}

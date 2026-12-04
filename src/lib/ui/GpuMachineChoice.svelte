@@ -24,10 +24,11 @@
 		set
 	}: { settings: RentedGpuSettings; hostKey: string; busy: boolean; set: (change: Partial<RentedGpuSettings>) => void } = $props();
 
-	/** Countries offered as one-tap picks: many machines on Vast.ai on 2026-12-04 (mockup). */
-	const QUICK = ['US', 'CA', 'MX', 'CZ', 'DE', 'GB', 'JP', 'KR'];
-	/** More countries for the pick list, by two-letter code; names come from the browser in the screen's language. */
-	const MORE = ['AR', 'AT', 'AU', 'BE', 'BG', 'BR', 'CH', 'CL', 'DK', 'ES', 'FI', 'FR', 'HK', 'HU', 'IE', 'IL', 'IN', 'IT', 'NL', 'NO', 'NZ', 'PL', 'PT', 'RO', 'SE', 'SG', 'TH', 'TR', 'TW', 'UA', 'VN', 'ZA'];
+	/**
+	 * Countries in the pick list, by two-letter code; names come from the browser in the screen's
+	 * language. One dropdown (Trevor, 2026-12-04: "server location, let's just make it a dropdown").
+	 */
+	const COUNTRIES = ['US', 'CA', 'MX', 'CZ', 'DE', 'GB', 'JP', 'KR', 'AR', 'AT', 'AU', 'BE', 'BG', 'BR', 'CH', 'CL', 'DK', 'ES', 'FI', 'FR', 'HK', 'HU', 'IE', 'IL', 'IN', 'IT', 'NL', 'NO', 'NZ', 'PL', 'PT', 'RO', 'SE', 'SG', 'TH', 'TR', 'TW', 'UA', 'VN', 'ZA'];
 
 	const names = $derived(new Intl.DisplayNames([language()], { type: 'region' }));
 	const countryName = (code: string) => names.of(code) ?? code;
@@ -37,10 +38,15 @@
 	const choice = $derived(machineChoice(s));
 	const allowed = $derived(new Set(allowedCards(s)));
 
-	/** Today's lowest price an hour per card, asked once when the card opens and when the countries change. */
+	/**
+	 * Today's lowest price an hour per card, asked when the card opens and when the countries
+	 * change; not on every status refresh, which spent the provider's daily search allowance
+	 * (2026-12-04). The relay keeps prices 15 minutes too.
+	 */
 	let prices = $state<Record<string, number> | null>(null);
+	const countriesKey = $derived(s.countries.join());
 	$effect(() => {
-		void s.countries.join();
+		void countriesKey;
 		if (!hostKey) return;
 		let current = true;
 		fetch('/api/gpu/cards', { headers: { 'x-songbird-key': hostKey } })
@@ -83,8 +89,9 @@
 		customize({ gpus: WORKER_PROFILE.cards.map((card) => card.name).filter((name) => next.has(name)) });
 	}
 
-	function toggleCountry(code: string) {
-		set({ countries: s.countries.includes(code) ? s.countries.filter((c) => c !== code) : [...s.countries, code] });
+	/** One country, or none for any; "only this country" goes off with none. */
+	function pickCountry(code: string) {
+		set(code ? { countries: [code] } : { countries: [], onlyCountries: false });
 	}
 
 	const groups = $derived(
@@ -103,8 +110,8 @@
 				? m.gpu_location_note_only({ countries: list(picked) })
 				: m.gpu_location_note_first({ countries: list(picked) })
 	);
-	const extraCountries = $derived(s.countries.filter((code) => !QUICK.includes(code)));
-	const addable = $derived(MORE.filter((code) => !s.countries.includes(code)).sort((a, b) => countryName(a).localeCompare(countryName(b), language())));
+	/** Every country, by name in the screen's language; one picked before stays listed. */
+	const countries = $derived([...new Set([...COUNTRIES, ...s.countries])].sort((a, b) => countryName(a).localeCompare(countryName(b), language())));
 
 	function speedWords(speed: number | null): string {
 		if (speed === null) return m.gpu_card_speed_unknown();
@@ -130,7 +137,7 @@
 		]}
 		value={s.tier}
 		onpick={pickPreset}
-		align="start"
+		look="segments"
 	/>
 	<p class="note">{presetNote}</p>
 
@@ -158,26 +165,10 @@
 	<SwitchRow title={m.gpu_newer()} note={m.gpu_newer_note()} checked={s.preferNewer} disabled={busy} onclick={() => set({ preferNewer: !s.preferNewer })} divided />
 
 	<div class="location">
-		<span class="label" id="gpu-location">{m.gpu_location()}</span>
-		<div class="chips" role="group" aria-labelledby="gpu-location">
-			{#each [...QUICK, ...extraCountries] as code (code)}
-				<button class="chip" class:selected={s.countries.includes(code)} aria-pressed={s.countries.includes(code)} disabled={busy} onclick={() => toggleCountry(code)}>
-					{countryName(code)}
-				</button>
-			{/each}
-		</div>
-		<Field label={m.gpu_location_add()}>
-			<select
-				value=""
-				disabled={busy}
-				onchange={(event) => {
-					const code = event.currentTarget.value;
-					event.currentTarget.value = '';
-					if (code) toggleCountry(code);
-				}}
-			>
-				<option value="">{m.gpu_location_pick()}</option>
-				{#each addable as code (code)}
+		<Field label={m.gpu_location()}>
+			<select value={s.countries[0] ?? ''} disabled={busy} onchange={(event) => pickCountry(event.currentTarget.value)}>
+				<option value="">{m.gpu_location_any()}</option>
+				{#each countries as code (code)}
 					<option value={code}>{countryName(code)}</option>
 				{/each}
 			</select>
@@ -272,14 +263,6 @@
 		gap: 0.6rem;
 		padding-top: 0.75rem;
 		border-top: 1px solid var(--border);
-	}
-	.label {
-		font-weight: 700;
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
 	}
 	.cards {
 		display: flex;

@@ -15,7 +15,7 @@
  * 3. the start script also deletes the machine at a hard limit, whatever the worker does;
  * 4. Songbird deletes its machines when it closes, and any left over when it starts.
  */
-import type { GpuOffer, GpuOfferFilter } from './ports.ts';
+import type { GpuAccount, GpuOffer, GpuOfferFilter } from './ports.ts';
 
 export interface RentedGpuSettings {
 	/** Off unless the host turns it on. */
@@ -187,7 +187,17 @@ export function keepRecentRuns(runs: readonly MachineRun[], now: number): Machin
 	return runs.filter((run) => (run.endedAt ?? now) > now - NIGHT_MS);
 }
 
-export type StopReason = 'max-hours' | 'idle' | 'budget' | 'start-timeout' | 'turned-off' | 'host' | 'closing' | 'failed' | 'leftover';
+export type StopReason =
+	| 'max-hours'
+	| 'idle'
+	| 'budget'
+	| 'start-timeout'
+	| 'turned-off'
+	| 'host'
+	| 'closing'
+	| 'failed'
+	| 'leftover'
+	| 'signed-out';
 
 export interface MachineClock {
 	/** When the machine was rented. */
@@ -285,13 +295,24 @@ export function machineLabel(installId: string): string {
 // The admin card (src/lib/ui/RentedGpuPanel.svelte, approved mockup, Trevor 2026-12-04).
 
 /** Why a machine could not be had, as a code the admin screen words. */
-export type GpuProblem = 'no-key' | 'budget' | 'no-offer' | 'no-worker' | 'start-failed' | 'unreachable' | 'keychain' | 'provider';
+export type GpuProblem =
+	| 'no-key'
+	| 'key-refused'
+	| 'budget'
+	| 'no-offer'
+	| 'no-worker'
+	| 'start-failed'
+	| 'unreachable'
+	| 'keychain'
+	| 'provider';
 
 /** What `GET /api/gpu` answers (box/gpu-api.ts). The key itself is never in it. */
 export interface RentedGpuStatus {
 	settings: RentedGpuSettings;
 	providers: { id: string; name: string; keyPage: string }[];
 	keySaved: boolean;
+	/** Whose account the saved key opens, from the last check; unset until one answers. */
+	account?: GpuAccount & { checkedAt: number };
 	phase: MachinePhase;
 	/** `dollarsPerHour` includes the disk; data prices are the machine's own, per GB. */
 	machine?: {
@@ -349,4 +370,30 @@ export function gpuCardState(status: Pick<RentedGpuStatus, 'settings' | 'phase' 
 /** How much of tonight's budget is spent, 0 to 1, for the meter. */
 export function budgetShare(spent: number, budget: number): number {
 	return budget > 0 ? Math.min(1, Math.max(0, spent / budget)) : 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Signing in (approved mockup, Trevor 2026-12-04: "sign into vast.ai from the app, so it isn't
+// attached to a single account"). Rental sites give apps no sign-in of their own (Vast.ai: every
+// request needs an API key, docs.vast.ai/api-reference/authentication), so each host signs in on
+// the site, makes a key, and pastes it; Songbird checks whose account it opens.
+
+/** How signing in went: `format` and `refused` mean the key is wrong, the others that it may be fine. */
+export type SignInResult = 'ok' | 'format' | 'refused' | 'unreachable' | 'keychain';
+
+/** A pasted key worth asking the site about: printable, no spaces, a sensible length. */
+export function keyLooksRight(key: string): boolean {
+	return /^[\x21-\x7e]{8,512}$/.test(key.trim());
+}
+
+/** How often a saved key is checked again, so a key deleted on the site shows up as signed out. */
+export const ACCOUNT_CHECK_MS = 10 * 60_000;
+
+/** "tr••••@gmail.com": enough to tell accounts apart on a screen others may see. */
+export function maskEmail(email: string): string {
+	const at = email.lastIndexOf('@');
+	if (at < 1) return email;
+	const name = [...email.slice(0, at)];
+	const shown = name.slice(0, Math.min(2, name.length - 1)).join('');
+	return `${shown}${'•'.repeat(Math.max(2, Math.min(4, name.length - shown.length)))}${email.slice(at)}`;
 }

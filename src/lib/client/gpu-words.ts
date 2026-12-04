@@ -62,6 +62,8 @@ export function stopWords(stop: { reason: StopReason; at: number }, settings: Re
 			return m.gpu_stop_failed({ time });
 		case 'leftover':
 			return m.gpu_stop_leftover({ time });
+		case 'signed-out':
+			return m.gpu_stop_signed_out({ time });
 	}
 }
 
@@ -70,6 +72,8 @@ export function gpuProblemWords(code: GpuProblem, provider: string): string {
 	switch (code) {
 		case 'no-key':
 			return m.gpu_problem_no_key({ provider });
+		case 'key-refused':
+			return m.gpu_problem_key_refused({ provider });
 		case 'budget':
 			return m.gpu_problem_budget();
 		case 'no-offer':

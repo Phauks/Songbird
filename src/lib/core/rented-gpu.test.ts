@@ -3,6 +3,8 @@ import type { GpuOffer } from './ports.ts';
 import {
 	DEFAULT_RENTED_GPU_SETTINGS as DEFAULTS,
 	budgetShare,
+	keyLooksRight,
+	maskEmail,
 	gpuCardState,
 	stepGpuLimit,
 	cannotStart,
@@ -229,5 +231,22 @@ describe('the admin card', () => {
 		expect(budgetShare(0.5, 2)).toBe(0.25);
 		expect(budgetShare(3, 2)).toBe(1);
 		expect(budgetShare(1, 0)).toBe(1);
+	});
+});
+
+describe('signing in', () => {
+	it('only sends keys that could be keys', () => {
+		expect(keyLooksRight('abcdef0123456789abcdef')).toBe(true);
+		expect(keyLooksRight('  abcdef0123456789  ')).toBe(true);
+		expect(keyLooksRight('short')).toBe(false);
+		expect(keyLooksRight('has a space in it')).toBe(false);
+		expect(keyLooksRight('ключ-ключ-ключ')).toBe(false);
+	});
+
+	it('shows enough of the email to tell accounts apart', () => {
+		expect(maskEmail('trevor@gmail.com')).toBe('tr••••@gmail.com');
+		expect(maskEmail('ab@x.io')).toBe('a••@x.io');
+		expect(maskEmail('a@x.io')).toBe('••@x.io');
+		expect(maskEmail('no-at-sign')).toBe('no-at-sign');
 	});
 });

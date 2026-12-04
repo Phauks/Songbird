@@ -14,13 +14,15 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { GpuOffer, GpuRental, RentedMachine, SecretStore } from '../src/lib/core/ports.ts';
+import type { GpuAccount, GpuOffer, GpuRental, RentedMachine, SecretStore } from '../src/lib/core/ports.ts';
 import {
+	ACCOUNT_CHECK_MS,
 	cannotStart,
 	DEFAULT_RENTED_GPU_SETTINGS,
 	failsafe,
 	hourlyCost,
 	keepRecentRuns,
+	keyLooksRight,
 	machineLabel,
 	offerFilter,
 	parseRentedGpuSettings,
@@ -40,6 +42,7 @@ import {
 	type GpuProblem,
 	type RentedGpuSettings,
 	type RentedGpuStatus,
+	type SignInResult,
 	type StopReason
 } from '../src/lib/core/rented-gpu.ts';
 import { APP_VERSION } from '../src/lib/core/version.ts';
@@ -98,6 +101,9 @@ export class RentedGpu implements RemoteSeparation {
 	#lastStop?: RentedGpuStatus['lastStop'];
 	#problem?: RentedGpuStatus['problem'];
 	#keySaved = false;
+	#account?: RentedGpuStatus['account'];
+	/** When the saved key was last checked with the provider, answered or not. */
+	#accountTriedAt = -Infinity;
 
 	constructor(options: RentedGpuOptions) {
 		this.#o = options;
@@ -107,7 +113,7 @@ export class RentedGpu implements RemoteSeparation {
 		this.settings = { ...DEFAULT_RENTED_GPU_SETTINGS, ...(saved?.settings ?? {}) };
 		this.#runs = saved?.runs ?? [];
 		this.#save();
-		void this.#refreshKey();
+		void this.#refreshKey().then(() => this.checkAccount());
 	}
 
 	get #now() {
@@ -121,6 +127,11 @@ export class RentedGpu implements RemoteSeparation {
 	async #key(): Promise<string | null> {
 		const provider = this.#provider();
 		return provider ? this.#o.secrets.get(keyName(provider.id)) : null;
+	}
+
+	/** A key is kept and the provider has not refused it. */
+	#usableKey(): boolean {
+		return this.#keySaved && this.#problem?.code !== 'key-refused';
 	}
 
 	async #refreshKey() {
@@ -150,6 +161,7 @@ export class RentedGpu implements RemoteSeparation {
 			settings: this.settings,
 			providers: this.#o.providers.map(({ id, name, keyPage }) => ({ id, name, keyPage })),
 			keySaved: this.#keySaved,
+			account: this.#keySaved ? this.#account : undefined,
 			phase: this.#phase,
 			machine: m
 				? {
@@ -177,7 +189,11 @@ export class RentedGpu implements RemoteSeparation {
 		const providerChanged = change.provider !== undefined && change.provider !== this.settings.provider;
 		this.settings = { ...this.settings, ...change };
 		this.#save();
-		if (providerChanged) await this.#refreshKey();
+		if (providerChanged) {
+			this.#account = undefined;
+			await this.#refreshKey();
+			await this.checkAccount();
+		}
 		if (!this.settings.on || providerChanged) await this.stop(this.settings.on ? 'host' : 'turned-off');
 		return this.status();
 	}
@@ -199,7 +215,77 @@ export class RentedGpu implements RemoteSeparation {
 	async forgetKey(): Promise<void> {
 		const provider = this.#provider();
 		if (provider) await this.#o.secrets.delete(keyName(provider.id));
+		this.#account = undefined;
+		if (this.#problem?.code === 'key-refused') this.#problem = undefined;
 		await this.#refreshKey();
+	}
+
+	/**
+	 * Sign in with a key the host made on the provider's site: ask the provider whose account it
+	 * opens, and keep it only if the provider takes it.
+	 */
+	async signIn(key: string): Promise<SignInResult> {
+		const provider = this.#provider();
+		if (!provider || !keyLooksRight(key)) return 'format';
+		this.#accountTriedAt = this.#now;
+		let account: GpuAccount | null;
+		try {
+			account = await provider.create(key.trim()).account();
+		} catch (error) {
+			this.#o.log?.('rented GPU: sign-in check failed', errorText(error));
+			return 'unreachable';
+		}
+		if (!account) return 'refused';
+		if (!(await this.saveKey(key.trim()))) return 'keychain';
+		this.#account = { ...account, checkedAt: this.#now };
+		if (this.#problem?.code === 'key-refused') this.#problem = undefined;
+		this.#o.log?.('rented GPU: signed in', { provider: provider.id });
+		return 'ok';
+	}
+
+	/**
+	 * Sign out: stop any machine, optionally delete the key at the provider so no copy of it
+	 * works again, then forget it here. Forgets it even when the provider would not delete it.
+	 */
+	async signOut(deleteKey: boolean): Promise<{ deleted: boolean }> {
+		await this.stop('signed-out');
+		let deleted = false;
+		const provider = this.#provider();
+		const key = await this.#key().catch(() => null);
+		if (deleteKey && provider && key) {
+			try {
+				await provider.create(key).deleteKey();
+				deleted = true;
+			} catch (error) {
+				this.#o.log?.('rented GPU: could not delete the key at the provider', errorText(error));
+			}
+		}
+		await this.forgetKey();
+		this.#o.log?.('rented GPU: signed out', { deleted });
+		return { deleted };
+	}
+
+	/** Ask the provider again whose account the saved key opens. Never throws. */
+	async checkAccount(): Promise<void> {
+		const provider = this.#provider();
+		const key = await this.#key().catch(() => null);
+		this.#accountTriedAt = this.#now;
+		if (!provider || !key) {
+			this.#account = undefined;
+			return;
+		}
+		try {
+			const account = await provider.create(key).account();
+			if (account) {
+				this.#account = { ...account, checkedAt: this.#now };
+				if (this.#problem?.code === 'key-refused') this.#problem = undefined;
+			} else {
+				this.#account = undefined;
+				this.#fail('key-refused');
+			}
+		} catch {
+			// Offline or the provider is down: keep what was known; the next check tries again.
+		}
 	}
 
 	/** A few machines for rent now that fit the host's limits, cheapest night first. */
@@ -231,10 +317,10 @@ export class RentedGpu implements RemoteSeparation {
 	async #start(): Promise<void> {
 		const key = await this.#key().catch(() => null);
 		this.#keySaved = !!key;
-		const blocked = cannotStart(this.settings, this.#spent(), !!key);
+		const blocked = cannotStart(this.settings, this.#spent(), this.#usableKey());
 		const providerInfo = this.#provider();
 		if (blocked || !key || !providerInfo) {
-			if (blocked === 'no-key' || blocked === 'budget') this.#fail(blocked);
+			if ((blocked === 'no-key' || blocked === 'budget') && this.#problem?.code !== 'key-refused') this.#fail(blocked);
 			return;
 		}
 		this.#problem = undefined;
@@ -319,6 +405,7 @@ export class RentedGpu implements RemoteSeparation {
 
 	/** Every 30 s or so: this computer's failsafe, and following a machine as it starts. */
 	async tick(): Promise<void> {
+		if (this.#keySaved && this.#now - this.#accountTriedAt >= ACCOUNT_CHECK_MS) void this.checkAccount();
 		const m = this.#machine;
 		if (!m) return;
 		const reason = failsafe(m.clock, this.settings, this.#spent(), this.#now);
@@ -356,8 +443,9 @@ export class RentedGpu implements RemoteSeparation {
 		// A failed start is tried again after a while rather than never.
 		if (this.#phase === 'failed' && (!this.#problem || this.#now - this.#problem.at > RETRY_AFTER_MS)) this.#phase = 'none';
 		for (;;) {
-			const reason = !this.#machine && !this.#starting ? cannotStart(this.settings, this.#spent(), this.#keySaved) : null;
-			if ((reason === 'no-key' || reason === 'budget') && this.#problem?.code !== reason) this.#fail(reason);
+			const reason = !this.#machine && !this.#starting ? cannotStart(this.settings, this.#spent(), this.#usableKey()) : null;
+			if ((reason === 'no-key' || reason === 'budget') && this.#problem?.code !== reason && this.#problem?.code !== 'key-refused')
+				this.#fail(reason);
 			const blocked = !!reason;
 			if (!blocked && this.settings.on && !this.#machine && this.#phase !== 'failed') void this.start();
 			const place = separationPlace(this.settings, this.#phase, blocked, this.#now - since);

@@ -18,7 +18,8 @@
 		"release:version": "bun scripts/set-version.ts",
 		"tauri": "tauri",
 		"icons": "bun scripts/make-icons.ts",
-		"messages": "bun scripts/compile-messages.ts"
+		"messages": "bun scripts/compile-messages.ts",
+		"bench": "bun scripts/bench-prep.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "9.39.5",

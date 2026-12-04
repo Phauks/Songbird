@@ -273,7 +273,6 @@
 	.name input {
 		width: 1.2rem;
 		height: 1.2rem;
-		accent-color: var(--accent);
 	}
 	.text {
 		color: var(--muted);

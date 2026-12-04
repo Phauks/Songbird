@@ -390,7 +390,7 @@
 	}
 	.pill {
 		padding: 0.3rem 0.75rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		border: 1px solid var(--border);
 		color: var(--muted);
 	}
@@ -409,7 +409,7 @@
 	}
 	.joincard strong {
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	.joincard p {
 		margin: 0.3rem 0 0;
@@ -446,7 +446,7 @@
 		bottom: 1.5rem;
 		margin: 0;
 		padding: 10px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		border: 1px solid var(--border-strong);
 	}

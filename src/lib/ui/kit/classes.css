@@ -72,3 +72,8 @@ select {
 	background: var(--surface-2);
 	color: inherit;
 }
+
+/* Sliders, checkboxes and radio buttons take the accent color. */
+input {
+	accent-color: var(--accent);
+}

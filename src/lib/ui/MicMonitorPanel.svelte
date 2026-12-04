@@ -6,6 +6,7 @@
 	import { onDestroy } from 'svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import Slider from '#lib/ui/kit/Slider.svelte';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -283,17 +284,12 @@
 					{#if mic.singer}<span dir="auto">{m.monitor_singer({ singer: mic.singer })}</span>{/if}
 					{#if level !== null && level > -50}<span class="hearing">{m.mic_status_hearing()}</span>{/if}
 				</div>
-				<label class="slider">
-					<span>{m.monitor_volume()}</span>
-					<input
-						type="range"
-						min="0"
-						max="100"
-						value={micVolume(mic, live.mix, settings)}
-						onchange={(event) => setVolume(mic, Number(event.currentTarget.value))}
-					/>
-					<span class="value">{micVolume(mic, live.mix, settings)}</span>
-				</label>
+				<Slider
+					label={m.monitor_volume()}
+					value={micVolume(mic, live.mix, settings)}
+					shown={String(micVolume(mic, live.mix, settings))}
+					onchange={(value) => setVolume(mic, value)}
+				/>
 				<Choices
 					title={m.monitor_effect()}
 					look="chips"
@@ -310,28 +306,8 @@
 				</button>
 				{#if open[mic.id]}
 					<div class="fine">
-						<label class="slider">
-							<span>{m.monitor_reverb()}</span>
-							<input
-								type="range"
-								min="0"
-								max="100"
-								value={fx.reverb}
-								onchange={(event) => fineTune(mic.id, { reverb: Number(event.currentTarget.value) })}
-							/>
-							<span class="value">{fx.reverb}</span>
-						</label>
-						<label class="slider">
-							<span>{m.monitor_echo()}</span>
-							<input
-								type="range"
-								min="0"
-								max="100"
-								value={fx.echo}
-								onchange={(event) => fineTune(mic.id, { echo: Number(event.currentTarget.value) })}
-							/>
-							<span class="value">{fx.echo}</span>
-						</label>
+						<Slider label={m.monitor_reverb()} value={fx.reverb} shown={String(fx.reverb)} onchange={(reverb) => fineTune(mic.id, { reverb })} />
+						<Slider label={m.monitor_echo()} value={fx.echo} shown={String(fx.echo)} onchange={(echo) => fineTune(mic.id, { echo })} />
 						<Choices
 							title={m.monitor_echo_speed()}
 							look="chips"
@@ -484,22 +460,6 @@
 		margin-inline-start: auto;
 		font-size: 0.8rem;
 		color: var(--good);
-	}
-	.slider {
-		display: grid;
-		grid-template-columns: 5.5rem 1fr 2.5rem;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.slider input {
-		width: 100%;
-		accent-color: var(--accent);
-	}
-	.value {
-		text-align: end;
-		font-variant-numeric: tabular-nums;
-		color: var(--text-soft);
 	}
 	.more {
 		display: inline-flex;

@@ -56,7 +56,8 @@ export const ROOM_ERRORS = [
 	'host-picks-teams',
 	'no-team',
 	'twists-off',
-	'no-twists'
+	'no-twists',
+	'song-taken'
 ] as const;
 
 export type RoomErrorReason = (typeof ROOM_ERRORS)[number];

@@ -16,6 +16,7 @@ import {
 	MAX_PARTNERS,
 	MAX_QUEUE,
 	carryMics,
+	hasNoSinger,
 	JOIN_CODE_FLASH_MS,
 	moveEntry,
 	normalizeName,
@@ -99,10 +100,13 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'enqueue': {
 			const { song } = message;
 			const singer = normalizeName(message.singer);
-			if (!singer) return { kind: 'error', reason: 'name-first' };
+			// Only the host adds a song with no singer yet; phones take it with claimSong.
+			if (!singer && role !== 'admin') return { kind: 'error', reason: 'name-first' };
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', reason: 'queue-full' };
 			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
 			const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
+			// It waits its turn like a newcomer would, and has no team until someone takes it.
+			if (!singer) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
 			const partners = cleanPartners(singer, message.partners ?? []);
 			if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
 			if (message.key) entry.key = message.key;
@@ -185,6 +189,20 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			// The song keeps its place: changing who sings it is the host's call, like a move.
 			const queue = state.queue.map((entry) => (entry.id === message.entryId ? change(entry) : entry));
 			return { kind: 'state', state: { ...state, queue } };
+		}
+		case 'claimSong': {
+			const singer = normalizeName(context.sender ?? '');
+			if (!singer) return { kind: 'error', reason: 'name-first' };
+			const entry = state.nowPlaying?.id === message.entryId ? state.nowPlaying : state.queue.find((item) => item.id === message.entryId);
+			if (!entry) return { kind: 'error', reason: 'not-in-queue' };
+			if (!hasNoSinger(entry)) return { kind: 'error', reason: 'song-taken' };
+			// The song keeps its place, and the phone that took it can remove it like its own.
+			const taken = (item: QueueEntry): QueueEntry => ({ ...item, singer, partners: [], deviceId: context.deviceId });
+			if (state.nowPlaying?.id === message.entryId) {
+				const nowPlaying = taken(state.nowPlaying);
+				return { kind: 'state', state: { ...state, nowPlaying, mics: carryMics(state.mics, [], singersOf(nowPlaying)) } };
+			}
+			return { kind: 'state', state: { ...state, queue: state.queue.map((item) => (item.id === message.entryId ? taken(item) : item)) } };
 		}
 		case 'setPart': {
 			const entry = state.nowPlaying?.id === message.entryId ? state.nowPlaying : state.queue.find((item) => item.id === message.entryId);

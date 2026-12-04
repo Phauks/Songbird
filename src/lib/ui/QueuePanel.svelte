@@ -92,7 +92,7 @@
 					<SongArt song={entry.song} size={40} radius={8} />
 					<div class="qtext">
 						<strong dir="auto">{entry.song.title}</strong>
-						<span dir="auto" class:battle={!!entry.battle} class:team={!!team} style:--team={team ? `var(--${team.id})` : undefined}>{songLine(entry)}</span>
+						<span dir="auto" class:battle={!!entry.battle} class:team={!!team} class:open={!entry.singer} style:--team={team ? `var(--${team.id})` : undefined}>{songLine(entry)}</span>
 						<PrepStatus prep={room?.prep[entry.song.id]} {hostKey} reason={!problems.some((problem) => problem.songId === entry.song.id)} />
 					</div>
 					<button
@@ -100,7 +100,7 @@
 						aria-label={m.admin_change_singers({ title: entry.song.title })}
 						aria-expanded={editing === entry.id}
 						onclick={() => (editing = editing === entry.id ? null : entry.id)}
-					>{m.admin_singers()}</button>
+					>{entry.singer ? m.admin_singers() : m.queue_pick_singer()}</button>
 					{#if battles}
 						<button class="btn ghost" class:on={!!entry.battle} aria-label={m.battle_make_for({ title: entry.song.title })} onclick={() => (battling = entry.id)}
 							><Swords size={18} aria-hidden="true" />{m.battle_make()}</button
@@ -158,6 +158,10 @@
 </section>
 
 <style>
+	/* A song with no singer yet (approved mockup 2026-12-04). */
+	.qtext span.open {
+		color: var(--gold);
+	}
 	.queue {
 		display: flex;
 		flex-direction: column;

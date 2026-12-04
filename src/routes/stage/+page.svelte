@@ -655,8 +655,10 @@
 					{:else}
 						<section class="idle">
 							<span class="label">{live?.queue.length ? m.stage_get_ready() : m.stage_queue_empty()}</span>
-							<h1 dir="auto">{live?.queue.length ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : parts?.joinCode === false ? m.stage_pick_on_phone() : m.stage_scan_to_pick()}</h1>
-							{#if live?.queue.length}<span class="artist" dir="auto">{m.stage_title_artist({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span>{/if}
+							<h1 dir="auto">{live?.queue.length ? (live.queue[0].singer ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : m.stage_anyone_can_sing()) : parts?.joinCode === false ? m.stage_pick_on_phone() : m.stage_scan_to_pick()}</h1>
+							{#if live?.queue.length}<span class="artist" dir="auto"
+									>{(live.queue[0].singer ? m.stage_title_artist : m.stage_take_from_phone)({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span
+								>{/if}
 							{#if betweenFacts.length}
 								<StageFactCards facts={betweenFacts} />
 							{/if}

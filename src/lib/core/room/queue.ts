@@ -17,6 +17,10 @@ import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength,
 export interface QueueEntry {
 	id: string;
 	song: Song;
+	/**
+	 * Empty for a song the host added with no singer yet (approved mockup 2026-12-04): any phone can
+	 * take it with `claimSong`, or the host picks a singer.
+	 */
 	singer: string;
 	/**
 	 * The singer's turn number when this entry was added: 0 for their first song in the queue,
@@ -411,8 +415,14 @@ export function startPlayback(state: Pick<RoomState, 'mix' | 'keyTempo'>, at: nu
 }
 
 /** Everyone singing an entry: the main singer first, then partners. */
+/** Everyone singing a song; none for a song with no singer yet. */
 export function singersOf(entry: QueueEntry): string[] {
-	return [entry.singer, ...(entry.partners ?? [])];
+	return [entry.singer, ...(entry.partners ?? [])].filter(Boolean);
+}
+
+/** A song the host added with no singer yet. */
+export function hasNoSinger(entry: QueueEntry): boolean {
+	return !entry.singer;
 }
 
 /**

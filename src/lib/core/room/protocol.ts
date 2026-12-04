@@ -38,6 +38,8 @@ export type ClientMessage =
 	/** Host settings for key and tempo change (key-tempo.ts). */
 	| { type: 'keyTempo'; keyTempo: Partial<KeyTempoSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	/** A phone takes a song the host added with no singer; the first phone to ask gets it. */
+	| { type: 'claimSong'; entryId: string }
 	/** Which parts one singer of a song takes; null goes back to the default split. */
 	| { type: 'setPart'; entryId: string; singer: string; parts: string[] | null }
 	| { type: 'assignMic'; micId: string; singer: string | null }
@@ -167,7 +169,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'teamRelay'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam', 'askTwist', 'dropTwist']
+	guest: ['enqueue', 'claimSong', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam', 'askTwist', 'dropTwist']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -282,7 +284,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 	switch (message.type) {
 		case 'enqueue': {
 			const song = parseSong(message.song);
-			if (!song || !isText(message.singer, MAX_NAME_LENGTH * 2)) return null;
+			// An empty singer is a song with no singer yet; only the host may add one (room.ts).
+			if (!song || typeof message.singer !== 'string' || message.singer.length > MAX_NAME_LENGTH * 2) return null;
 			const out: ClientMessage = { type: 'enqueue', song, singer: message.singer as string };
 			// Optional: duet partners and a key change, from a suggestion.
 			if (message.partners !== undefined) {
@@ -378,6 +381,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const facts = parseFactSettings(message.facts);
 			return facts ? { type: 'factSettings', facts } : null;
 		}
+		case 'claimSong':
+			return isText(message.entryId, 64) ? { type: 'claimSong', entryId: message.entryId as string } : null;
 		case 'showJoinCode':
 			return { type: 'showJoinCode' };
 		case 'hideFact':

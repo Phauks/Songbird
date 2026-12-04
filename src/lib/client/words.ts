@@ -37,8 +37,11 @@ export function meterWords(word: MeterWord): string {
 }
 
 /** "Ana", "Ana and Bo", "Ana, Bo, and Cy" in the screen's language. */
+/** The singers' names as a list, or "No singer yet" for a song nobody has taken. */
 export function singerNames(entry: QueueEntry): string {
-	return new Intl.ListFormat(language(), { style: 'long', type: 'conjunction' }).format(singersOf(entry));
+	const names = singersOf(entry);
+	if (!names.length) return m.no_singer_yet();
+	return new Intl.ListFormat(language(), { style: 'long', type: 'conjunction' }).format(names);
 }
 
 const STEP_WORDS: Record<PrepStep, () => string> = {
@@ -179,7 +182,8 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'no-singers': m.roomerr_no_singers,
 	'nothing-queued': m.roomerr_nothing_queued,
 	'no-passes': m.roomerr_no_passes,
-	'cannot-pass': m.roomerr_cannot_pass
+	'cannot-pass': m.roomerr_cannot_pass,
+	'song-taken': m.roomerr_song_taken
 };
 
 /** Why the room turned a message down, from its reason code (src/lib/core/room/room-errors.ts). */

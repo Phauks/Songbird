@@ -21,6 +21,7 @@
 	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
+	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -461,6 +462,8 @@
 			{#if micOpen && phonesOn && room}
 				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
 			{/if}
+
+			{#if live && room}<PhoneOpenSongs {room} {live} />{/if}
 
 			{#if mine.length}
 				<section class="mine" aria-labelledby="mine-title">

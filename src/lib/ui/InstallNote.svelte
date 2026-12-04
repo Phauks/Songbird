@@ -25,11 +25,11 @@
 		font-weight: 700;
 	}
 	.ready {
-		background: #16302a;
-		color: #7ee0a8;
+		background: var(--good-bg);
+		color: var(--good-text);
 	}
 	.changes {
-		background: #3a3016;
+		background: var(--warn-bg);
 		color: var(--gold);
 	}
 	.hint {

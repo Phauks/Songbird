@@ -2,6 +2,7 @@
 	// "How it fits you", from the approved suggestion mockups (Trevor, 2026-12-03): the singer's
 	// range against the song's, as written and at the suggested key, and why it is suggested.
 	import type { SuggestedSong } from '#lib/core/suggest/rank.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { SingerVoiceView } from '#lib/core/suggest/voices.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -80,7 +81,7 @@
 <div class="fit">
 	<header>
 		<button class="btn icon ghost" onclick={onback} aria-label={m.suggest_back()}><ChevronLeft size={20} aria-hidden="true" /></button>
-		<h2>{m.suggest_fit_title()}</h2>
+		<CardTitle>{m.suggest_fit_title()}</CardTitle>
 	</header>
 
 	<section class="song">
@@ -169,11 +170,6 @@
 		align-items: center;
 		gap: 8px;
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 20px;
-	}
 	h3 {
 		margin: 0;
 		font-family: var(--font-display);
@@ -216,7 +212,7 @@
 		color: var(--good-text) !important;
 	}
 	.badge.key {
-		background: #3d3214;
+		background: var(--warn-bg);
 		color: var(--gold) !important;
 	}
 	.badge.stretch {

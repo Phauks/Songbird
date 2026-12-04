@@ -1,45 +1,42 @@
 /**
- * One Songbird room on the relay, named by its code. It keeps only the hash of the laptop's
- * secret and when the laptop was last connected; the room itself lives on the laptop.
+ * One Songbird room for one night, named by its code: the room itself runs here (Trevor,
+ * 2026-12-04: "Yes, browser only", plan https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r).
+ * Every screen (host, stage, phones) keeps one socket to it, and the rules are the shared ones in
+ * src/lib/core: `admit` decides who a socket is and `handleSocketText` handles each message. This
+ * file only stores the room, sends what the rules return and ends the room after the night.
  *
  * Sockets use the WebSocket Hibernation API, so the object is not billed while it waits between
  * messages (https://developers.cloudflare.com/durable-objects/best-practices/websockets/). Each
- * socket's tags say what it is: `host` for the laptop, `guest` and `ch:<id>` for a phone.
+ * socket's tags say what it is: `screen` for every one, then `stage`, `admin` or `guest`. What it
+ * keeps across hibernation is the room in storage and each socket's peer in its attachment.
+ *
+ * Not here yet (later steps of the plan): favorites and history, suggestions, song prep on the
+ * rented GPU, song files, photos and pictures. Their messages get no answer for now.
  */
 import { DurableObject } from 'cloudflare:workers';
-import {
-	bodyFrames,
-	decodeFrame,
-	encodeFrame,
-	hashSecret,
-	pickHeaders,
-	RELAY_HOST_PATH,
-	RELAY_MAX_BODY,
-	RELAY_MAX_GUEST_MESSAGE,
-	RELAY_REQUEST_HEADERS,
-	RELAY_RESPONSE_HEADERS,
-	RELAY_ROOM_TTL_MS,
-	relayAllows,
-	roomExpired,
-	sameHash,
-	type FromLaptop,
-	type ToLaptop
-} from '../../src/lib/core/joining/relay.ts';
+import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
+import { newRoomCode, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import { emptyRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
+import { hashSecret, relayJoinUrl, RELAY_ROOM_TTL_MS, roomExpired, sameHash } from '../../src/lib/core/joining/relay.ts';
+import { emptyLibrary, libraryView, parseLibraryMessage } from '../../src/lib/core/songs/library.ts';
+import { parseSuggestMessage } from '../../src/lib/core/suggest/messages.ts';
+import { parseSong } from '../../src/lib/core/room/protocol.ts';
+import { LiveScoring } from '../../src/lib/core/singing/live-score.ts';
 import type { Env } from './index.ts';
 
-/** How long a phone's request waits for the laptop to start answering. */
-const ANSWER_WAIT_MS = 30_000;
-
-interface Pending {
-	head: (response: Response) => void;
-	fail: (status: number) => void;
-	body: ReadableStreamDefaultController<Uint8Array> | null;
-	timer: ReturnType<typeof setTimeout>;
+/** What a socket keeps through hibernation. */
+interface Attachment {
+	peer: Peer;
 }
 
 export class Room extends DurableObject<Env> {
-	/** Requests waiting on the laptop. Kept in memory: a waiting request keeps the object awake. */
-	private pending = new Map<string, Pending>();
+	/** The room, read from storage once per wake. */
+	private room: RoomState | null = null;
+	/**
+	 * Scoring of the song on stage. It lives in memory: the object stays awake while phones send
+	 * pitch readings, and a song's score starts over if it ever sleeps in the middle of one.
+	 */
+	private readonly scoring = new LiveScoring();
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -47,204 +44,151 @@ export class Room extends DurableObject<Env> {
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
 	}
 
-	/** Takes this code for a laptop. False if another laptop has it tonight. */
-	async claim(secret: string): Promise<boolean> {
+	/** Takes this code for a new night. False if the code is still in use tonight. */
+	async claim(secret: string, code: string, origin: string): Promise<boolean> {
 		const taken = await this.ctx.storage.get<number>('hostSeenAt');
 		if (taken !== undefined && !roomExpired(taken, Date.now())) return false;
 		await this.ctx.storage.deleteAll();
-		await this.ctx.storage.put({ secretHash: await hashSecret(secret), hostSeenAt: Date.now() });
+		const room: RoomState = { ...emptyRoom(newRoomCode()), join: { url: relayJoinUrl(origin, code), code, installable: true } };
+		await this.ctx.storage.put({ secretHash: await hashSecret(secret), hostSeenAt: Date.now(), room });
 		await this.ctx.storage.setAlarm(Date.now() + RELAY_ROOM_TTL_MS);
+		this.room = room;
 		return true;
 	}
 
-	/** Whether phones can join now: claimed tonight and the laptop connected. */
+	/** Whether phones can join: claimed and not over. */
 	async isOpen(): Promise<boolean> {
-		return this.host() !== null;
+		return (await this.ctx.storage.get<string>('secretHash')) !== undefined;
 	}
 
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
 		const secretHash = await this.ctx.storage.get<string>('secretHash');
 		if (!secretHash) return new Response('This room has closed.', { status: 404, headers: { 'x-relay': 'gone' } });
-
-		if (url.pathname === RELAY_HOST_PATH) return this.connectHost(request, secretHash);
-
-		const host = this.host();
-		if (!host) return new Response('This room is not on right now.', { status: 503, headers: { 'retry-after': '5', 'cache-control': 'no-store' } });
-		if (!relayAllows(request.method, url.pathname, url.search)) return new Response('Not found', { status: 404 });
-
-		const headers = pickHeaders(request.headers, RELAY_REQUEST_HEADERS);
-		headers.push(['x-forwarded-host', url.host], ['x-forwarded-proto', 'https']);
-		const visitor = request.headers.get('cf-connecting-ip');
-		if (visitor) headers.push(['x-forwarded-for', visitor]);
-
-		if (url.pathname === '/api/socket') return this.connectGuest(request, host, url, headers);
-		return this.pass(request, host, `${url.pathname}${url.search}`, headers);
+		if (url.pathname === '/api/socket') return this.openSocket(request, url, secretHash);
+		return Response.json({ error: 'not-found' }, { status: 404 });
 	}
 
-	private async connectHost(request: Request, secretHash: string): Promise<Response> {
+	private async openSocket(request: Request, url: URL, secretHash: string): Promise<Response> {
 		if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
-		const given = (request.headers.get('authorization') ?? '').replace(/^Bearer /, '');
-		if (!given || !sameHash(await hashSecret(given), secretHash)) return new Response('Not this room\'s host', { status: 403 });
-		// A laptop that reconnects replaces its old socket; phones reconnect through the new one.
-		for (const old of this.ctx.getWebSockets('host')) old.close(1012, 'replaced');
-		for (const guest of this.ctx.getWebSockets('guest')) guest.close(1012, 'room restarting');
+		const keyHash = await hashSecret(url.searchParams.get('key') ?? '');
+		const admission = admit(url, (given) => given.length > 0 && sameHash(keyHash, secretHash));
 		const pair = new WebSocketPair();
-		this.ctx.acceptWebSocket(pair[1], ['host']);
-		await this.seen();
+		const socket = pair[1];
+		if ('reject' in admission) {
+			socket.accept();
+			const message: ServerMessage =
+				admission.reject === 'reload' ? { type: 'reload' } : { type: 'error', reason: admission.reject === 'host-key' ? 'host-key' : 'unknown-screen' };
+			socket.send(JSON.stringify(message));
+			socket.close(4001, admission.reject);
+			return new Response(null, { status: 101, webSocket: pair[0] });
+		}
+		const { peer } = admission;
+		this.ctx.acceptWebSocket(socket, ['screen', peer.role]);
+		socket.serializeAttachment({ peer } satisfies Attachment);
+		if (peer.role !== 'guest') await this.seen();
+		const room = await this.load();
+		socket.send(JSON.stringify({ type: 'problems', problems: [] } satisfies ServerMessage));
+		socket.send(JSON.stringify({ type: 'library', library: libraryView(emptyLibrary()) } satisfies ServerMessage));
+		socket.send(JSON.stringify({ type: 'prep', songs: [] } satisfies ServerMessage));
+		socket.send(JSON.stringify({ type: 'suggestOn', fits: false, taste: false, rangeCheck: false } satisfies ServerMessage));
+		// Everyone hears the new guest count; the new screen gets the room with it.
+		this.announce(room);
 		return new Response(null, { status: 101, webSocket: pair[0] });
-	}
-
-	private connectGuest(request: Request, host: WebSocket, url: URL, headers: [string, string][]): Response {
-		if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
-		const ch = crypto.randomUUID();
-		const pair = new WebSocketPair();
-		this.ctx.acceptWebSocket(pair[1], ['guest', `ch:${ch}`]);
-		pair[1].serializeAttachment({ ch });
-		this.toHost(host, { t: 'open', ch, path: `${url.pathname}${url.search}`, headers });
-		return new Response(null, { status: 101, webSocket: pair[0] });
-	}
-
-	/** Passes a phone's request to the laptop and streams the answer back. */
-	private async pass(request: Request, host: WebSocket, path: string, headers: [string, string][]): Promise<Response> {
-		const body = request.body ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array();
-		if (body.length > RELAY_MAX_BODY) return new Response('Too large', { status: 413 });
-		const id = crypto.randomUUID();
-		const answer = new Promise<Response>((resolve) => {
-			const pending: Pending = {
-				head: resolve,
-				fail: (status) => resolve(new Response(null, { status })),
-				body: null,
-				timer: setTimeout(() => {
-					this.finish(id);
-					resolve(new Response('The room did not answer.', { status: 504 }));
-				}, ANSWER_WAIT_MS)
-			};
-			this.pending.set(id, pending);
-		});
-		this.toHost(host, { t: 'req', id, method: request.method, path, headers });
-		for (const frame of bodyFrames(id, body)) host.send(frame);
-		return answer;
 	}
 
 	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-		const tags = this.ctx.getTags(ws);
-		if (tags.includes('host')) return this.fromHost(message);
-		const ch = (ws.deserializeAttachment() as { ch?: string } | null)?.ch;
-		const host = this.host();
-		if (!ch || !host) return ws.close(1012, 'room not on');
-		const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
-		if (text.length > RELAY_MAX_GUEST_MESSAGE) return ws.close(1009, 'message too large');
-		host.send(encodeFrame({ t: 'msg', ch }, text));
+		if (typeof message !== 'string') return;
+		const peer = (ws.deserializeAttachment() as Attachment | null)?.peer;
+		if (!peer) return ws.close(1011, 'unknown screen');
+		// Favorites, history and suggestions come in a later step; their messages wait until then.
+		if (parseLibraryMessage(message) || parseSuggestMessage(message, parseSong)) return;
+		const room = await this.load();
+		const now = Date.now();
+		const result = handleSocketText(room, message, peer, {
+			now,
+			newId: () => crypto.randomUUID(),
+			listeners: this.listeners(),
+			scoring: this.scoring,
+			present: () => this.present(),
+			random: Math.random
+		});
+		if (result.state) await this.save(result.state);
+		if (result.reply) ws.send(JSON.stringify(result.reply));
+		for (const out of result.broadcast) this.broadcast(out);
+		if (peer.role !== 'guest' && result.state) await this.seen();
 	}
 
 	async webSocketClose(ws: WebSocket): Promise<void> {
-		const tags = this.ctx.getTags(ws);
-		if (tags.includes('host')) {
-			if (this.host(ws) !== null) return; // already replaced by a newer socket
-			for (const guest of this.ctx.getWebSockets('guest')) guest.close(1012, 'room not on');
-			for (const id of [...this.pending.keys()]) {
-				this.pending.get(id)?.fail(503);
-				this.finish(id);
-			}
-			await this.seen();
-			return;
-		}
-		const ch = (ws.deserializeAttachment() as { ch?: string } | null)?.ch;
-		const host = this.host();
-		if (ch && host) this.toHost(host, { t: 'close', ch });
+		const peer = (ws.deserializeAttachment() as Attachment | null)?.peer;
+		if (!peer) return;
+		if (peer.role !== 'guest') await this.seen();
+		this.announce(await this.load(), ws);
 	}
 
 	async webSocketError(ws: WebSocket): Promise<void> {
 		await this.webSocketClose(ws);
 	}
 
-	/** The night is over once the laptop has been away long enough: the code is freed. */
+	/**
+	 * The night is over once no host screen has been seen for the room's time to live: every
+	 * screen is closed, the room is deleted and its code is free again.
+	 */
 	async alarm(): Promise<void> {
+		if (this.ctx.getWebSockets('admin').length || this.ctx.getWebSockets('stage').length) return this.seen();
 		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
-		if (this.host() !== null) {
-			await this.seen();
-		} else if (roomExpired(seenAt, Date.now())) {
+		if (roomExpired(seenAt, Date.now())) {
 			for (const socket of this.ctx.getWebSockets()) socket.close(1001, 'room closed');
 			await this.ctx.storage.deleteAll();
+			this.room = null;
 		} else {
 			await this.ctx.storage.setAlarm(seenAt + RELAY_ROOM_TTL_MS);
 		}
 	}
 
-	private fromHost(message: string | ArrayBuffer): void {
-		if (typeof message === 'string') return;
-		const frame = decodeFrame(message);
-		if (!frame) return;
-		const header = frame.header as FromLaptop;
-		switch (header.t) {
-			case 'send': {
-				if (!Array.isArray(header.chs)) return;
-				const text = new TextDecoder().decode(frame.payload);
-				for (const ch of header.chs) {
-					if (typeof ch === 'string') for (const guest of this.ctx.getWebSockets(`ch:${ch}`)) guest.send(text);
-				}
-				return;
-			}
-			case 'close':
-				for (const guest of this.ctx.getWebSockets(`ch:${header.ch}`)) guest.close(header.code ?? 1000, 'closed by the room');
-				return;
-			case 'res': {
-				const pending = this.pending.get(header.id);
-				if (!pending || typeof header.status !== 'number') return;
-				clearTimeout(pending.timer);
-				const headers = new Headers();
-				for (const [name, value] of Array.isArray(header.headers) ? header.headers : []) {
-					if (RELAY_RESPONSE_HEADERS.includes(String(name).toLowerCase())) headers.set(name, value);
-				}
-				const noBody = header.status === 204 || header.status === 304;
-				const body = noBody
-					? null
-					: new ReadableStream<Uint8Array>({
-							start: (controller) => {
-								pending.body = controller;
-							}
-						});
-				pending.head(new Response(body, { status: header.status, headers }));
-				if (noBody) this.finish(header.id);
-				return;
-			}
-			case 'body':
-				this.pending.get(header.id)?.body?.enqueue(frame.payload.slice());
-				return;
-			case 'end':
-				this.finish(header.id);
-				return;
-			case 'err': {
-				const pending = this.pending.get(header.id);
-				pending?.fail(typeof header.status === 'number' ? header.status : 502);
-				this.finish(header.id);
-				return;
+	private async load(): Promise<RoomState> {
+		this.room ??= (await this.ctx.storage.get<RoomState>('room')) ?? null;
+		if (!this.room) throw new Error('The room has no state');
+		return this.room;
+	}
+
+	private async save(room: RoomState): Promise<void> {
+		this.room = room;
+		await this.ctx.storage.put('room', room);
+	}
+
+	/** Sends the room to every screen, so counts stay right. `leaving` is a socket on its way out. */
+	private announce(room: RoomState, leaving?: WebSocket): void {
+		this.broadcast({ type: 'state', state: room, listeners: this.listeners(leaving), serverTime: Date.now() }, leaving);
+	}
+
+	private broadcast(message: ServerMessage, except?: WebSocket): void {
+		const text = JSON.stringify(message);
+		for (const socket of this.ctx.getWebSockets('screen')) {
+			if (socket === except || socket.readyState !== WebSocket.OPEN) continue;
+			try {
+				socket.send(text);
+			} catch {
+				// A phone that went away between the check and the send.
 			}
 		}
 	}
 
-	private finish(id: string): void {
-		const pending = this.pending.get(id);
-		if (!pending) return;
-		clearTimeout(pending.timer);
-		try {
-			pending.body?.close();
-		} catch {
-			// Already closed by the phone going away.
-		}
-		this.pending.delete(id);
+	/** Phones connected as guests; the stage and host screens are not counted. */
+	private listeners(leaving?: WebSocket): number {
+		return this.ctx.getWebSockets('guest').filter((socket) => socket !== leaving && socket.readyState === WebSocket.OPEN).length;
 	}
 
-	/** The laptop's open socket, leaving out one that is closing. */
-	private host(closing?: WebSocket): WebSocket | null {
-		return this.ctx.getWebSockets('host').find((socket) => socket !== closing && socket.readyState === WebSocket.OPEN) ?? null;
+	/** Names of the phones in the room now, for Roulette and Teams. */
+	private present(): string[] {
+		const names = this.ctx
+			.getWebSockets('guest')
+			.map((socket) => (socket.deserializeAttachment() as Attachment | null)?.peer.name)
+			.filter((name): name is string => !!name);
+		return [...new Set(names)];
 	}
 
-	private toHost(host: WebSocket, header: ToLaptop): void {
-		host.send(encodeFrame(header));
-	}
-
+	/** A host screen was here: the night goes on for another full time to live. */
 	private async seen(): Promise<void> {
 		const now = Date.now();
 		await this.ctx.storage.put('hostSeenAt', now);

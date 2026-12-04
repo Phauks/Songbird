@@ -48,6 +48,10 @@ jobs:
       - name: TypeScript tests
         run: bun run test
 
+      # The relay serves these built pages, so they are built before its tests.
+      - name: Build the pages
+        run: bun run build
+
       # The Songbird relay (relay/): a Cloudflare Worker tested in Cloudflare's local runtime,
       # so no Cloudflare account is needed here.
       - name: Relay tests
@@ -58,8 +62,8 @@ jobs:
       - name: npm licences
         run: bun run licenses
 
-      - name: Build the pages and the room server
-        run: bun run build && bun run box:compile
+      - name: Build the room server
+        run: bun run box:compile
 
       # libasound2-dev: the mic monitor (monitor/, cpal) uses ALSA on Linux.
       # libudev-dev: game controllers (src-tauri/src/gamepad.rs, gilrs) find pads through udev.

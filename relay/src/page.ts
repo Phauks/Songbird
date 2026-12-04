@@ -3,7 +3,8 @@
  * with that code" in https://claude.ai/artifact/Aeoz24yiM4fW6T8rxpesex), restyled at Trevor's
  * ask (2026-12-04: the Songbird logo, Atkinson Hyperlegible, no letters hint, six letters at
  * most): a phone with no room types tonight's code. It works without JavaScript: the form goes
- * to /?join=<code>, and the Worker sends the phone on to /<CODE>. A few lines of script keep the
+ * to /?join=<code>, and the Worker sends the phone on to /join/<CODE>. A host starts a night
+ * from the link under it (POST /host). A few lines of script keep the
  * box to letters, in capitals.
  *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
@@ -18,15 +19,11 @@ import { FONT_PATH } from './fonts.ts';
 import { APPLE_TOUCH_ICON_PATH, MANIFEST_PATH } from './home-screen.ts';
 
 /** Why the phone is on this page. */
-export type PageNote = 'wrong' | 'closed' | 'not-on' | 'busy' | null;
-
-/** Where hosts get the desktop app (docs/releasing.md: releases are on GitHub). */
-const DOWNLOAD = 'https://github.com/phauks/songbird/releases/latest';
+export type PageNote = 'wrong' | 'closed' | 'busy' | null;
 
 const NOTES: Record<Exclude<PageNote, null>, string> = {
 	wrong: messages.relay_wrong_code,
 	closed: messages.relay_room_closed,
-	'not-on': messages.relay_room_not_on,
 	busy: messages.relay_too_many_tries
 };
 
@@ -63,7 +60,7 @@ input[aria-invalid=true]{border-color:var(--bad-border)}
 button{min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
 .host{font-size:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
-.host a{display:inline-flex;align-items:center;min-height:var(--tap);color:var(--pink);font-weight:700}
+.host .link{display:inline-flex;align-items:center;min-height:var(--tap);margin:0;padding:0 8px;background:none;box-shadow:none;border-radius:0;color:var(--pink);font:700 16px var(--font-body);text-decoration:underline}
 @media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;
 
@@ -74,13 +71,6 @@ const clean=(text)=>text.replace(/[^a-z]/gi,'').toUpperCase().slice(0,${RELAY_CO
 box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;});
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
 `;
-
-/**
- * On "This room is not on right now": looks again every 10 seconds (the room page's own pace,
- * src/lib/ui/RoomClosed.svelte) while the box is empty, so the phone, or its home screen icon,
- * joins by itself once the host's computer is back, and a guest typing a new code is left alone.
- */
-const RETRY = `setInterval(()=>{if(!box.value&&document.visibilityState==='visible')location.reload();},10000);`;
 
 export function codePage(note: PageNote, status: number, headers: Record<string, string> = {}): Response {
 	const problem = note ? NOTES[note] : null;
@@ -113,9 +103,9 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}
 <button type="submit">${escape(note === 'wrong' ? messages.relay_try_again : messages.relay_join)}</button>
 </form>
-<p class="host"><span>${escape(messages.relay_hosting)}</span><a href="${DOWNLOAD}">${escape(messages.relay_get_app)}</a></p>
+<form class="host" method="post" action="/host"><span>${escape(messages.relay_hosting)}</span><button class="link" type="submit">${escape(messages.relay_start_room)}</button></form>
 </main>
-<script>${SCRIPT}${note === 'not-on' ? RETRY : ''}</script>
+<script>${SCRIPT}</script>
 </body>
 </html>`;
 	// Marked as the relay's own page, so a home screen icon shows it rather than the saved room page (src/service-worker/index.ts).

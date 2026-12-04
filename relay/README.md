@@ -1,35 +1,38 @@
 # Songbird relay
 
-Every guest joins a Songbird room through the relay, on one address: songbird.trevorgoldsmith.dev (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's just have it all go through the durable object"). Several rooms can run at once. Each laptop gets a code for the night when its room server starts, opens one WebSocket out to its room, and phones reach the room at `songbird.trevorgoldsmith.dev/join/<CODE>`. The relay keeps no room state: the laptop stays the source of truth. Design and costs: https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz (Trevor approved it on 2026-12-04).
+Songbird runs in the browser (Trevor, 2026-12-04: "Yes, browser only"; plan https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). This Worker on songbird.trevorgoldsmith.dev serves every screen as a web page, and each night's room runs here in a Durable Object named by its room code, using the same rules as before (`src/lib/core`). Several rooms can run at once.
+
+A night starts when a host taps "Start a new room" on the code page (`POST /host`). The relay makes a code, keeps only a hash of a new host key, and sends the browser to `/admin#key=…`. The host page keeps the key in that browser, and the stage opens from the host page with it. Phones join at `/join/<CODE>`, which sets the room cookie. A room ends 12 hours after the last host screen was open (`RELAY_ROOM_TTL_MS`), and its code is free again.
 
 | Part | File |
 | --- | --- |
-| Worker: new codes, joining by code, routing by cookie, edge cache for hashed files | `src/index.ts` |
+| Worker: starting nights, joining by code, song search, the version, the built pages, passing room requests on by cookie | `src/index.ts` |
+| Durable Object, one per code: the room itself (sockets with the Hibernation API, the rules in `src/lib/core/room/hub.ts`, storage, end of night) | `src/room.ts` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
 | The home screen manifest and icons, for every phone, room or not (`docs/phones.md`) | `src/home-screen.ts` |
-| Durable Object, one per code: checks the laptop's secret, passes requests and room sockets, ends the room after the night | `src/room.ts` |
-| Rules shared with the laptop: codes, cookie, frame format, what phones may reach | `../src/lib/core/joining/relay.ts` |
+| Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 
-What phones can reach is limited to pages and the guest side of the room (`relayAllows`); stems, downloads and host controls never pass, so audio never leaves the laptop through the relay.
+Not here yet (later steps of the plan): favorites and history, suggestions, song prep on the rented GPU, song files, photos and pictures, lyrics and facts. The host page asks for some of these and gets "not found" for now.
 
 ## Test
 
 ```sh
+bun run build   # at the top of the repository: the pages the relay serves
 cd relay
 bun install
 bun run check
 bun run test    # runs in Cloudflare's local runtime (workerd); no account needed
 ```
 
-To try it with a real room on this computer: `bunx wrangler dev --port 8787 --local-upstream 127.0.0.1:8787` here, then start the room server with `SONGBIRD_RELAY=http://127.0.0.1:8787`. The admin screen shows tonight's code; phones (or a browser) open `http://127.0.0.1:8787/join/<CODE>`.
+To try it in a browser: `bunx wrangler dev --port 8787` here, open `http://127.0.0.1:8787/`, tap "Start a new room", then open `http://127.0.0.1:8787/join/<CODE>` in another browser (or a private window) as a phone.
 
 ## Deploy (Trevor)
 
 Needs the Workers Paid plan (Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
-1. In the Cloudflare dashboard, remove any DNS record for `songbird.trevorgoldsmith.dev` (the named tunnel's), since the relay becomes that hostname. A named tunnel can move to another name.
-2. `cd relay && bun install && bunx wrangler login && bunx wrangler deploy`. On a computer whose Bun is older than the lockfile, `npm install` and `npx wrangler deploy` work too. This creates the Worker, the `Room` Durable Object class and the custom domain from `wrangler.jsonc`.
+1. At the top of the repository: `bun install && bun run build`, so `build/` holds the pages.
+2. `cd relay && bun install && bunx wrangler login && bunx wrangler deploy`. On a computer whose Bun is older than the lockfile, `npm install` and `npx wrangler deploy` work too. This uploads the Worker, the pages, the `Room` Durable Object class and the custom domain from `wrangler.jsonc`.
 3. Optional but recommended: set a Durable Objects spending limit (https://developers.cloudflare.com/durable-objects/platform/spend-management/).
 
-The app never holds a Cloudflare account token; a laptop only ever holds the secret for its own room, for one night.
+No browser ever holds a Cloudflare account token; a host's browser only holds the key for its own room, for one night.

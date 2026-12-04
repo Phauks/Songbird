@@ -19,6 +19,12 @@ describe('who may join', () => {
 		expect(admit(url(`role=admin&key=${KEY}`), KEY)).toEqual({ peer: { role: 'admin', name: undefined, deviceId: undefined } });
 	});
 
+	it('can check the key with a function, for rooms that keep only its hash', () => {
+		const check = (given: string) => given === KEY;
+		expect(admit(url(`role=stage&key=${KEY}`), check)).toEqual({ peer: { role: 'stage', name: undefined, deviceId: undefined } });
+		expect(admit(url('role=stage&key=nope'), check)).toEqual({ reject: 'host-key' });
+	});
+
 	it('never accepts an empty host key', () => {
 		expect(admit(url('role=admin&key='), '')).toEqual({ reject: 'host-key' });
 	});

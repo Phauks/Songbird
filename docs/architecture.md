@@ -1,5 +1,7 @@
 # Architecture
 
+> **Moving to the browser (Trevor, 2026-12-04: "Yes, browser only").** The night's room now runs in the relay's Durable Object and every screen is a web page from the relay (`relay/README.md`; plan https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). The desktop app and the Bun room server below are no longer kept working and are removed in the last step of the plan. This page describes them until then.
+
 Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no Cloudflare website). Everything runs there: the stage on the TV, the host's controls and the room that phones join. Phones always join through the Songbird relay (`relay/`, a Cloudflare Worker), from any Wi-Fi or mobile data (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's just have it all go through the durable object"), so the host computer needs the internet for guests to join. Every part that might change is behind a port.
 
 ## How it runs

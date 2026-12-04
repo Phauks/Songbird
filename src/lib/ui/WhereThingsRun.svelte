@@ -69,10 +69,9 @@
 		making = false;
 	}
 
-	const JOBS: { job: Job; heading: () => string }[] = [
-		{ job: 'remote', heading: m.placement_remote_heading },
-		{ job: 'separation', heading: m.placement_separation_heading }
-	];
+	// Separation has its own Rented GPU card (box/rented-gpu.ts) with its money and time limits,
+	// so only guests joining is ordered here for now.
+	const JOBS: { job: Job; heading: () => string }[] = [{ job: 'remote', heading: m.placement_remote_heading }];
 
 	/** Places that are only listed for now and cannot be switched on. */
 	const notBuilt = (place: Place) => place === 'remote-gpu';
@@ -147,6 +146,7 @@
 				{/if}
 			</section>
 		{/each}
+		<p class="note">{m.placement_separation_note()}</p>
 		<p class="note">{m.placement_lookups_note()}</p>
 	{/if}
 </dialog>

@@ -1,0 +1,85 @@
+# Rented GPU separation (optional)
+
+Songbird separates songs on the host's own computer. As an option that is off by default, it can rent a GPU machine for the night and separate songs there instead. Trevor asked for this on 2026-12-04 ("would love to have it, even if never used"), so that a very cheap box, or a slow laptop, can still get songs ready quickly (Trevor, 2026-12-03: "I don't mind not being local if it allows for super cheap hardware options"). The first provider is [Vast.ai](https://vast.ai).
+
+## How it works
+
+```
+ This computer (room server)                         Rented GPU machine (Vast.ai)
+ +---------------------------------+                 +--------------------------------------+
+ | song prep (box/prep.ts)         |                 | audio.cpp's CUDA image, with a start |
+ |   ProcessorSeparator            |                 | script that fetches the worker       |
+ |     route() --> RentedGpu  -----+-- Vast.ai API -->  (songbird-processor gpu-worker)     |
+ |     songbird-processor          |                 |                                      |
+ |       separate --remote  =======+== locked TLS ===>  POST /separate: M4A in, stems out    |
+ +---------------------------------+   link, direct  +--------------------------------------+
+```
+
+1. When the host turns it on, the first song that needs separating rents a machine (or the host presses Start). Songbird picks the cheapest offer that fits the host's limits, counting storage and a night's data at that machine's prices (`pickOffer`, `src/lib/core/rented-gpu.ts`).
+2. The machine runs audio.cpp's own CUDA image, pinned by digest (`WORKER_IMAGE`). Its start script downloads `songbird-processor` for Linux from the GitHub Release matching the app, checks its SHA-256, downloads the pinned HT-Demucs model (hash-checked as on this computer), and starts `songbird-processor gpu-worker`.
+3. Each song's original recording (the M4A, about 1 MB a minute) goes straight to the machine, and the four stems come back (about 40 MB a minute of song, 16-bit WAV; our own arithmetic). This computer then checks every stem against its own decode of the recording, exactly as after a local run, and stores the package in the same cache.
+4. Songs wait for the machine while it starts, up to a limit (8 minutes by default), and then are separated here instead. A song the machine fails also falls back to this computer. Both fallbacks can be switched off ("rented GPU only", for a box too small to separate at all).
+
+Nothing goes through Cloudflare or the room relay: the laptop talks to the machine directly (Trevor, 2026-12-04: not routing through the Durable Object, and no R2).
+
+### The locked link
+
+A Vast.ai machine is reached on a shared public IP address and a random public port (Vast.ai: [Networking and ports](https://docs.vast.ai/guides/instances/connect/networking), [Docker environment](https://docs.vast.ai/guides/instances/docker-environment)). Vast.ai's own HTTPS is a self-signed certificate for its Jupyter and instance portal ([instance portal](https://docs.vast.ai/guides/instances/connect/instance-portal), [base image](https://github.com/vast-ai/base-image)), and audio.cpp's server has no authentication of its own (its `app/server/api.md`), so Songbird brings its own:
+
+- For each machine, `songbird-processor remote-keys` makes a throwaway certificate authority, a server certificate for the worker and a client certificate for this computer, then forgets the authority's key (`processor/src/remote.rs`).
+- Both ends check each other (TLS with client certificates, rustls). Nobody else can send the worker songs or read its stems, even though it listens on the open internet.
+- The worker's certificate and key reach the machine as environment values in Vast.ai's create call, which goes over HTTPS with the host's API key. The machine's owner can see them, as they could see the audio on their own machine anyway. Vast.ai's security FAQ says most hosts are individuals who "may have less formal security measures" ([Vast.ai FAQ](https://docs.vast.ai/guides/reference/faq/security)); the host should not use this option for audio they would not want a stranger to have. The only audio sent is the published recording from YouTube.
+
+### The API key
+
+The host makes a key on Vast.ai's [keys page](https://cloud.vast.ai/manage-keys/) and pastes it into Songbird's settings. It is kept in the system keychain (Keychain on a Mac, Credential Manager on Windows, libsecret on Linux) through [Bun.secrets](https://bun.com/docs/runtime/secrets), never in Songbird's files, logs or diagnostics, and never sent back to a screen (`box/secrets.ts`). A Songbird Box with no keychain can set `SONGBIRD_SECRET_VAST_API_KEY` instead.
+
+## Failsafes
+
+Trevor, 2026-12-04: "need failsafes in vast.ai to kill machines if they go for too long". There are four separate ones, so no single crash leaves a machine running:
+
+| Failsafe | Where | What stops the machine |
+| --- | --- | --- |
+| Host limits | This computer, every 30 s (`failsafe`) | The time limit (4 hours by default), no song for 20 minutes, tonight's budget ($2 by default) reached, a machine not up after 15 minutes, or the option turned off |
+| Worker clocks | The machine (`gpu-worker --max-seconds --idle-seconds`) | The same limits plus 5 minutes, so they only matter when this computer is off, asleep or offline. When the worker ends for any reason, the start script deletes the machine |
+| Hard limit | The machine's start script | A timer started before anything else deletes the machine at the time limit plus 15 minutes, whatever the worker is doing |
+| Close and restart | This computer | Songbird deletes its machine when it closes, and at start deletes any machine of this install left from a crash (machines are labelled `songbird-<install id>`, so another computer's are never touched) |
+
+The machine deletes itself with the key Vast.ai gives every instance, which "can only start, stop, or destroy that specific instance" ([Docker environment](https://docs.vast.ai/guides/instances/docker-environment); [API reference](https://docs.vast.ai/api-reference)).
+
+Vast.ai itself has no per-machine spending limit that we could find. Its prepaid credit is the real cap: instances are stopped when the balance reaches zero ([Vast.ai billing](https://docs.vast.ai/guides/reference/billing)). **Keep a small balance on Vast.ai and leave auto-billing off.** Songbird's own budget is an estimate from list prices, so the Vast.ai balance is the one limit that cannot be wrong.
+
+## What it costs
+
+Vast.ai's public offer search, checked 2026-12-04 01:09 UTC, single-GPU verified on-demand machines, price per hour including Vast.ai's default storage (`dph_total`):
+
+| GPU | Offers | Cheapest | Median |
+| --- | --- | --- | --- |
+| RTX 3060 (12 GB) | 27 | $0.056 | $0.086 |
+| RTX 3070 | 12 | $0.084 | $0.136 |
+| RTX 4060 | 2 | $0.081 | $0.083 |
+| RTX 5060 | 3 | $0.090 | $0.135 |
+| RTX 4090 | 63 | $0.365 | $0.513 |
+
+Hosts also set their own data prices; the median for the RTX 3060 offers was about $9 per TB each way. Songbird's default ceiling is $0.25 an hour.
+
+Our own estimate for a 4-hour night with 40 songs on a $0.07 RTX 3060: 4 × ($0.07 + 20 GB of disk at $0.20 per GB-month ≈ $0.006) ≈ $0.30 of machine time, plus 40 × about 165 MB ≈ 6.6 GB of data, about $0.06. **About $0.36 a night.** The machine is billed while it runs, busy or not, which is why the idle limit matters.
+
+How fast the machine separates is not measured yet. A published benchmark had an RTX 3060 do a song in about 7 to 10 seconds with Demucs ([SBRT paper](https://biblioteca.sbrt.org.br/articlefile/4978.pdf)); with the download of the image and model, our estimate is a few minutes before the first song.
+
+## Settings
+
+Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (host only, `box/gpu-api.ts`): on or off, provider, highest price an hour, tonight's budget, time limit, idle limit, how long a song waits for a starting machine, smallest GPU memory, lowest reliability, and whether to fall back to this computer. The admin card for them waits for an approved mockup.
+
+## Not tested yet
+
+- **No machine has been rented.** Renting costs Trevor money, so everything was tested against stand-ins: the worker and client over the real TLS link on one machine with the test stand-in for audio.cpp (`processor/src/remote.rs` tests), and the Vast.ai adapter and failsafes against a fake Vast.ai API (`box/rented-gpu.test.ts`). The first real run should be a short one with a small Vast.ai balance.
+- Assumptions to check on that run: that Vast.ai's `ssh_proxy` run type runs `onstart` without an SSH key and still maps the worker's port; that the image pinned by digest is accepted; that `/app/audiocpp_cli` runs with `LD_LIBRARY_PATH=/app`; and how long the machine takes to start.
+- The worker program only exists once a release is published (the Release workflow uploads it). Until then, set `SONGBIRD_GPU_WORKER_URL` and `SONGBIRD_GPU_WORKER_SHA256` to a Linux x86-64 build of `songbird-processor` you host.
+
+## Taking it out
+
+Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective".
+
+- To drop Vast.ai only: delete `box/vast.ts` and its line in `box/gpu-providers.ts`.
+- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/rented-gpu.ts`, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, and the "Publish the GPU worker" step in `.github/workflows/release.yml`. Local separation does not depend on any of it.

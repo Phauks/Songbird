@@ -71,6 +71,29 @@ On a 4-core cloud CPU with no GPU (2026-12-03, audio.cpp v0.9.7 built CPU-only):
   with ffmpeg's decode of the same file at 0 frames of lag. The mix minus the stems was 29 dB
   below the mix. Before the edit-list fix, the stems were 21 ms late.
 
+## Separating on a rented GPU (optional, off by default)
+
+The room server can rent a GPU machine and separate there instead ([docs/rented-gpu.md](../docs/rented-gpu.md)). This program is both ends:
+
+```sh
+# Here: keys for one machine. Writes ca.pem, client.pem and client.key into the link folder and
+# prints the machine's certificate and key.
+songbird-processor remote-keys --link .box-data/rented-gpu/link
+
+# On the GPU machine: keys in SONGBIRD_LINK_CA, SONGBIRD_LINK_CERT, SONGBIRD_LINK_KEY (PEM text).
+songbird-processor gpu-worker --port 8443 --work /tmp/songbird/work --models-dir /tmp/songbird/models \
+  --backend cuda --engine-version 5cfb72a-cuda12 --max-seconds 14700 --idle-seconds 1500
+
+# Here: is it up, and separate one song there.
+songbird-processor remote-health --remote 203.0.113.7:33526 --link .box-data/rented-gpu/link
+songbird-processor separate --input song.m4a --cache .box-data/stems --models-dir .box-data/models \
+  --remote 203.0.113.7:33526 --link .box-data/rented-gpu/link
+```
+
+- The link is TLS where each end checks the other's certificate, both signed by an authority made for this one machine and then forgotten (`src/remote.rs`).
+- The worker gets the original recording and runs the same `separate` as here; this end checks every stem is exactly the recording's length at 44.1 kHz by its own decode, then stores the package in the usual cache. Packages are labelled with the GPU machine's engine build (`audio.cpp@5cfb72a-cuda12/htdemucs@...`), and the model part must match the pinned model.
+- The worker ends itself after `--max-seconds`, or `--idle-seconds` without a song.
+
 ## Not handled yet
 
 - Opus files (symphonia 0.6 has no Opus decoder): ask yt-dlp for M4A (`-f bestaudio[ext=m4a]`).

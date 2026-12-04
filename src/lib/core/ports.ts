@@ -77,12 +77,112 @@ export interface AudioSource {
 	fetch(candidate: AudioCandidate, options?: FetchOptions): Promise<RawAudio>;
 }
 
-/** Splits a recording into stems: audio.cpp's prebuilt CLI or server, called by the Rust worker. */
+/**
+ * Splits a recording into stems: audio.cpp's prebuilt CLI, called by the Rust worker, on this
+ * computer or on a rented GPU machine (`GpuRental`).
+ */
 export interface StemSeparator {
 	readonly id: string;
 	/** Model name and version, recorded in each song package (see version.ts ModelSet). */
 	readonly model: string;
 	separate(audio: RawAudio): Promise<SongAudio>;
+}
+
+/**
+ * Rents a GPU machine for separation, optional and off by default (Trevor, 2026-12-04: "would love
+ * to have it, even if never used"; "design port and seams so it can easily be removed if deemed
+ * ineffective"). An adapter only rents, watches and deletes machines. Everything else (which offer,
+ * when to start, time and money limits, the locked link, the worker program) is the same for every
+ * provider and lives in `src/lib/core/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
+ * `VastRental` (box/vast.ts), registered in box/gpu-providers.ts.
+ */
+export interface GpuRental {
+	readonly id: string;
+	/** The provider's name as people know it, such as "Vast.ai". */
+	readonly name: string;
+	/** Machines for rent now that pass the filter, any order. */
+	offers(filter: GpuOfferFilter): Promise<GpuOffer[]>;
+	/** Rent one and start the worker on it. Resolves once the provider has accepted. */
+	start(offer: GpuOffer, launch: WorkerLaunch): Promise<RentedMachine>;
+	status(machineId: string): Promise<RentedMachine>;
+	/** Delete the machine for good, so it stops costing anything. */
+	stop(machineId: string): Promise<void>;
+	/** This account's machines whose label starts with `labelPrefix`, to clean up after a crash. */
+	list(labelPrefix: string): Promise<RentedMachine[]>;
+}
+
+export interface GpuOfferFilter {
+	maxDollarsPerHour: number;
+	minGpuRamGb: number;
+	/** 0 to 1, the provider's own measure of how often the machine stays up. */
+	minReliability: number;
+	minMbps: number;
+	/** Newest CUDA version the machine's driver must support, for the worker image. */
+	minCuda: number;
+	diskGb: number;
+}
+
+export interface GpuOffer {
+	id: string;
+	gpu: string;
+	gpuRamGb: number;
+	/** The machine itself, without storage or data. */
+	dollarsPerHour: number;
+	storageDollarsPerGbMonth: number;
+	/** Data from the machine to us, and from us to it. */
+	downloadDollarsPerGb: number;
+	uploadDollarsPerGb: number;
+	reliability: number;
+	downMbps: number;
+	upMbps: number;
+	cuda: number;
+	/** Where it is, as the provider words it, such as "Quebec, CA". */
+	place: string;
+}
+
+/** Everything a provider needs to start the worker; built by box/rented-gpu.ts. */
+export interface WorkerLaunch {
+	/** Names this install's machines, so cleanup never touches anyone else's. */
+	label: string;
+	/** Docker image with audio.cpp built for CUDA, pinned by digest. */
+	image: string;
+	diskGb: number;
+	/** Port the worker listens on inside the machine. */
+	port: number;
+	/** The worker program (songbird-processor for Linux) and its SHA-256. */
+	workerUrl: string;
+	workerSha256: string;
+	/** Arguments after `songbird-processor gpu-worker`, port and limits included. */
+	workerArgs: string[];
+	/** The worker's end of the locked link, PEM text, given to it as environment variables. */
+	link: { ca: string; cert: string; key: string };
+	/** The machine deletes itself this long after starting, whatever happens. */
+	hardStopSeconds: number;
+}
+
+export type RentedMachineState = 'starting' | 'running' | 'stopped' | 'failed';
+
+export interface RentedMachine {
+	id: string;
+	label: string;
+	state: RentedMachineState;
+	/** host:port where the worker answers, once known. */
+	address?: string;
+	dollarsPerHour?: number;
+	gpu?: string;
+	place?: string;
+	/** The provider's own words when something went wrong. */
+	message?: string;
+}
+
+/**
+ * Keeps secrets the host types in, such as a GPU provider's API key, out of Songbird's own files.
+ * First adapter: `OsSecrets` (box/secrets.ts), the system keychain through Bun.secrets.
+ */
+export interface SecretStore {
+	get(name: string): Promise<string | null>;
+	set(name: string, value: string): Promise<void>;
+	delete(name: string): Promise<boolean>;
 }
 
 /** One sung word or syllable with its start and end in seconds. */

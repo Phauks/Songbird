@@ -12,7 +12,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Play from '@lucide/svelte/icons/play';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import Switch from '#lib/ui/kit/Switch.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import {
 		budgetShare,
 		gpuCardState,
@@ -137,20 +137,16 @@
 	{:else if status && s}
 		{#if !s.on}<p class="note">{m.gpu_note()}</p>{/if}
 
-		<div class="row">
-			<div class="text">
-				<strong id="gpu-use">{m.gpu_use_title()}</strong>
-				{#if status.keySaved}
-					<span class="note">
-						{m.gpu_key_saved({ provider: providerName })} ·
-						<button class="inline" disabled={busy} onclick={() => act('/api/gpu/key', 'DELETE')}>{m.gpu_forget_key()}</button>
-					</span>
-				{:else if !s.on}
-					<span class="note">{m.gpu_use_off()}</span>
-				{/if}
-			</div>
-			<Switch checked={s.on} labelledby="gpu-use" disabled={busy} onclick={() => set({ on: !s.on })} />
-		</div>
+		<SwitchRow divided title={m.gpu_use_title()} checked={s.on} disabled={busy} onclick={() => set({ on: !s.on })}>
+			{#if status.keySaved}
+				<span class="note">
+					{m.gpu_key_saved({ provider: providerName })} ·
+					<button class="inline" disabled={busy} onclick={() => act('/api/gpu/key', 'DELETE')}>{m.gpu_forget_key()}</button>
+				</span>
+			{:else if !s.on}
+				<span class="note">{m.gpu_use_off()}</span>
+			{/if}
+		</SwitchRow>
 
 		{#if !status.keySaved}
 			<div class="row setup">
@@ -269,15 +265,7 @@
 				</div>
 			{/each}
 
-			<div class="row">
-				<div class="text">
-					<strong id="gpu-fallback">{m.gpu_fallback_title()}</strong>
-					<span class="note">
-						{s.fallbackToLocal ? m.gpu_fallback_on({ minutes: s.startWaitMinutes }) : m.gpu_fallback_off()}
-					</span>
-				</div>
-				<Switch checked={s.fallbackToLocal} labelledby="gpu-fallback" disabled={busy} onclick={() => set({ fallbackToLocal: !s.fallbackToLocal })} />
-			</div>
+			<SwitchRow divided title={m.gpu_fallback_title()} note={s.fallbackToLocal ? m.gpu_fallback_on({ minutes: s.startWaitMinutes }) : m.gpu_fallback_off()} checked={s.fallbackToLocal} disabled={busy} onclick={() => set({ fallbackToLocal: !s.fallbackToLocal })} />
 			<p class="foot">{m.gpu_limits_foot()}</p>
 		{/if}
 

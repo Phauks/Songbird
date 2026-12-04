@@ -8,7 +8,7 @@ interface FactsAnswer {
 }
 
 /**
- * Facts for one song at a time, from the room server (which collects and saves them). Asking
+ * Facts for one song at a time, from the room on the relay (which collects and keeps them). Asking
  * for the same song again uses what was already fetched.
  */
 export class SongFacts {
@@ -46,7 +46,7 @@ export class SongFacts {
 				this.fetchedAt = answer.fetchedAt;
 			}
 		} catch {
-			// No room server: no facts this time.
+			// The room can't be reached: no facts this time.
 		} finally {
 			if (this.songId === songId) this.loading = false;
 		}

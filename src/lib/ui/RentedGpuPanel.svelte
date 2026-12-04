@@ -22,6 +22,7 @@
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import GpuMachineChoice from '#lib/ui/GpuMachineChoice.svelte';
+	import RentalProgress from '#lib/ui/RentalProgress.svelte';
 	import {
 		budgetShare,
 		gpuCardState,
@@ -52,6 +53,8 @@
 	/** Signed out, but the site would not delete the key. */
 	let keyKept = $state(false);
 	let now = $state(Date.now());
+	/** This device's clock when the last status came, for the start-up console's clock. */
+	let receivedAt = $state(Date.now());
 
 	type Answer = RentedGpuStatus & { reason?: SignInResult; detail?: string; deleted?: boolean };
 
@@ -65,7 +68,10 @@
 				body: body === undefined ? undefined : JSON.stringify(body)
 			});
 			const answer = (await response.json().catch(() => null)) as Answer | null;
-			if (answer?.settings) status = answer;
+			if (answer?.settings) {
+				status = answer;
+				receivedAt = Date.now();
+			}
 			// Signing in words its own refusals.
 			failed = !response.ok && !answer?.reason;
 			return answer;
@@ -76,12 +82,19 @@
 	}
 
 	$effect(() => {
-		void call('/api/gpu');
-		// The machine starts, stops and spends in the background; keep the card close to the truth.
-		const poll = setInterval(() => void call('/api/gpu'), 10_000);
+		// The machine starts, stops and spends in the background; keep the card close to the truth,
+		// every 2 s while machines start so the console stays live, else every 10 s.
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const poll = async () => {
+			await call('/api/gpu');
+			if (!stopped) timer = setTimeout(poll, status?.phase === 'starting' ? 2000 : 10_000);
+		};
+		void poll();
 		const clock = setInterval(() => (now = Date.now()), 30_000);
 		return () => {
-			clearInterval(poll);
+			stopped = true;
+			clearTimeout(timer);
 			clearInterval(clock);
 		};
 	});
@@ -277,7 +290,17 @@
 
 		{#if status.keySaved}
 			<div class="status" aria-live="polite">
-				{#if view === 'starting'}
+				{#if view === 'starting' && status.rental}
+					<RentalProgress
+						rental={status.rental}
+						{receivedAt}
+						starting
+						onlyCountries={s.onlyCountries}
+						{busy}
+						onretry={() => act('/api/gpu/retry')}
+						onstop={() => act('/api/gpu/stop')}
+					/>
+				{:else if view === 'starting'}
 					<div class="head"><span class="dot wait"></span>{machineName ? m.gpu_starting_on({ machine: machineName }) : m.gpu_starting()}</div>
 					<span class="note">
 						{m.gpu_starting_note_only()}
@@ -325,6 +348,9 @@
 							<Play size={18} aria-hidden="true" />{m.gpu_start_now()}
 						</button>
 					</div>
+					{#if status.rental && status.phase === 'failed'}
+						<RentalProgress rental={status.rental} {receivedAt} starting={false} onlyCountries={s.onlyCountries} {busy} onretry={() => act('/api/gpu/retry')} onstop={() => act('/api/gpu/stop')} />
+					{/if}
 				{/if}
 			</div>
 		{/if}

@@ -61,6 +61,8 @@
 	/* Fonts and text sizes. */
 	--font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
 	--font-display: 'Space Grotesk', system-ui, sans-serif;
+	/* Console text, where columns of times line up. */
+	--font-mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
 	--text-title: 1.25rem;
 	/* Color of the icon before a card title (CardTitle.svelte). */
 	--title-icon: var(--pink);

@@ -1,6 +1,6 @@
 /**
  * AudioSource adapter: YouTube official uploads (Trevor, 2026-12-03). The Rust processor does the
- * searching and downloading with the `yt-dlp` crate, which drives the standalone yt-dlp binary;
+ * searching and downloading by running the standalone yt-dlp program;
  * Deno solves YouTube's JavaScript challenges (https://github.com/yt-dlp/yt-dlp/wiki/EJS).
  * Choosing which upload to use stays in src/lib/core/songs/audio-match.ts.
  *

@@ -34,10 +34,9 @@ queries "artist title" and "artist - Topic title" (plus "official music video" w
 The room server decides which one is the original (`src/lib/core/songs/audio-match.ts`). `fetch`
 downloads the audio stream exactly as served (M4A, AAC) to `<out>/<id>.m4a`, and with `--video`
 the H.264 video (up to 1080p) to `<out>/<id>.video.mp4`; files already there are reused.
-Both use the [`yt-dlp` crate](https://crates.io/crates/yt-dlp) with the standalone
-[yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) binary and [Deno](https://deno.com), which
-yt-dlp needs for YouTube since 2025.11.12 (https://github.com/yt-dlp/yt-dlp/wiki/EJS). ffmpeg is
-not needed.
+Both run the standalone [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) program
+themselves (src/youtube.rs), with [Deno](https://deno.com), which yt-dlp needs for YouTube
+since 2025.11.12 (https://github.com/yt-dlp/yt-dlp/wiki/EJS). ffmpeg is not needed.
 
 `separate` writes `<cache>/<sha256 of the input file>/<model>/` with one float WAV per stem
 (`vocals`, `drums`, `bass`, `other`) and a `package.json`.

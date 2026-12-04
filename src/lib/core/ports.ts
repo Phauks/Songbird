@@ -68,8 +68,8 @@ export interface FetchOptions {
  * Where the original recording comes from (Trevor, 2026-12-03): YouTube official uploads, or
  * later a watched local folder of owned files. Adapters run on the host computer. `find` is cheap
  * (search only); `fetch` downloads. First adapter: `YouTubeSource` (box/youtube-source.ts), which
- * runs `songbird-processor search` and `fetch` (the `yt-dlp` crate driving the standalone yt-dlp
- * binary, with Deno for YouTube's challenges).
+ * runs `songbird-processor search` and `fetch` (which start the standalone yt-dlp program
+ * themselves, with Deno for YouTube's challenges).
  */
 export interface AudioSource {
 	readonly id: string;

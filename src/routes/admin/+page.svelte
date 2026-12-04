@@ -209,7 +209,7 @@
 		<p>{m.admin_locked_note()}</p>
 	</main>
 {:else}
-	<div class="page">
+	<div class="page" class:withhelp={!!helpTopic}>
 		<HostMenu
 			{place}
 			onplace={(next) => hostPlace.go(next)}
@@ -389,6 +389,12 @@
 		flex: 1;
 		min-width: 0;
 		padding: 1.5rem 2rem;
+	}
+	/* Help opens on the right; wide screens make room for it so no card is hidden under it. */
+	@media (min-width: 1200px) {
+		.page.withhelp .content {
+			padding-right: calc(var(--help-width) + 2rem);
+		}
 	}
 	.wrap {
 		max-width: 1280px;

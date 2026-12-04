@@ -91,13 +91,13 @@ describe('room messages', () => {
 		const started = applyMessage(queued.state, { type: 'next' }, 'admin', context(undefined, undefined, 1_000));
 		if (started.kind !== 'state') throw new Error('expected state');
 		// The next song starts after the get ready countdown.
-		expect(started.state.playback).toEqual({ startedAt: 9_000, pausedAt: null });
+		expect(started.state.playback).toEqual({ startedAt: 11_000, pausedAt: null });
 		const paused = applyMessage(started.state, { type: 'pause' }, 'admin', context(undefined, undefined, 15_000));
 		if (paused.kind !== 'state') throw new Error('expected state');
-		expect(paused.state.playback).toEqual({ startedAt: 9_000, pausedAt: 15_000 });
+		expect(paused.state.playback).toEqual({ startedAt: 11_000, pausedAt: 15_000 });
 		const resumed = applyMessage(paused.state, { type: 'resume' }, 'admin', context(undefined, undefined, 19_000));
 		if (resumed.kind !== 'state') throw new Error('expected state');
-		expect(resumed.state.playback).toEqual({ startedAt: 13_000, pausedAt: null });
+		expect(resumed.state.playback).toEqual({ startedAt: 15_000, pausedAt: null });
 		const restarted = applyMessage(resumed.state, { type: 'restart' }, 'admin', context(undefined, undefined, 30_000));
 		if (restarted.kind !== 'state') throw new Error('expected state');
 		expect(restarted.state.playback).toEqual({ startedAt: 30_000, pausedAt: null });
@@ -354,7 +354,7 @@ describe('scoring and phone mics', () => {
 			scores: [{ entryId: first.state.nowPlaying!.id, title: song.title, artist: song.artist, at: 0, singers: [] }]
 		};
 		const second = applyMessage(scored, { type: 'next' }, 'admin', context(undefined, undefined, 100_000));
-		expect(second.kind === 'state' && second.state.playback?.startedAt).toBe(118_000);
+		expect(second.kind === 'state' && second.state.playback?.startedAt).toBe(120_000);
 	});
 });
 

@@ -63,6 +63,7 @@ import { problemsToRetry } from '../../src/lib/core/errors/alerts.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../../src/lib/core/prep/prep.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { withPlan } from '../../src/lib/core/room/room.ts';
+import { afterSong, songEndsAt } from '../../src/lib/core/room/song-end.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from '../../box/gpu-providers.ts';
 import { RoomFacts, type FactShelf } from './facts.ts';
@@ -281,6 +282,17 @@ export class Room extends DurableObject<Env> {
 			return;
 		}
 
+		await this.roomMessage(message, peer, ws);
+	}
+
+	/**
+	 * One room message, from a screen's socket or (with no socket) from the room itself when a
+	 * song ends (endSongIfOver). Saves and sends what the rules return.
+	 */
+	private async roomMessage(message: string, peer: Peer, ws: WebSocket | null): Promise<void> {
+		const room = await this.load();
+		const library = await this.loadLibrary();
+		const now = Date.now();
 		const cheers = await this.loadCheers();
 		await this.prep();
 		await this.followSong(room);
@@ -316,14 +328,27 @@ export class Room extends DurableObject<Env> {
 		}
 		const playing = (result.state ?? room).nowPlaying;
 		if (playing && result.broadcast.some((out) => out.type === 'reaction')) await this.saveCheers({ ...cheers, [playing.id]: (cheers[playing.id] ?? 0) + 1 });
-		if (result.reply) ws.send(JSON.stringify(result.reply));
+		if (result.reply) ws?.send(JSON.stringify(result.reply));
 		if (result.state) await this.followSong(result.state);
 		this.sendScoresSoon();
 		if (removing?.type === 'removeGuest' && result.state) await this.removePhone(removing.deviceId, removing.block);
 		for (const out of result.broadcast) this.broadcast(out);
 		if (result.state) await this.followPrep();
-		if (peer.role !== 'guest' && result.state) await this.seen();
+		if (ws && peer.role !== 'guest' && result.state) await this.seen();
 		else if (result.state) await this.schedule();
+	}
+
+	/**
+	 * When the song on stage has ended, the room starts the next one or lets the song go
+	 * (src/lib/core/room/song-end.ts), so it moves on with no Soundstage open. It runs as the host
+	 * would, through the same rules, so the song is scored and kept in history as usual.
+	 */
+	private async endSongIfOver(): Promise<void> {
+		const room = await this.load();
+		const entry = room.nowPlaying;
+		if (!entry) return;
+		const what = afterSong(room, (await this.prep()).status(entry.song.id), Date.now());
+		if (what) await this.roomMessage(JSON.stringify({ type: what }), { role: 'admin' }, null);
 	}
 
 	async webSocketClose(ws: WebSocket): Promise<void> {
@@ -641,6 +666,8 @@ export class Room extends DurableObject<Env> {
 		if (next !== room) {
 			await this.save(next);
 			this.announce(next);
+			// A song let go once its files arrived has a new end time.
+			await this.schedule();
 		}
 		const now = next.nowPlaying;
 		const slow = now ? slowSongOnStage(next, prep.status(now.song.id), Date.now()) : null;
@@ -821,6 +848,7 @@ export class Room extends DurableObject<Env> {
 	async alarm(): Promise<void> {
 		if (!(await this.isOpen())) return;
 		const now = Date.now();
+		await this.endSongIfOver();
 		const room = await this.load();
 		// Tonight's machines: failsafes and machines still starting; and songs still to prepare.
 		const machines = await this.machines();
@@ -969,6 +997,9 @@ export class Room extends DurableObject<Env> {
 		// Every 30 s while a machine is up or starting, or songs are still being prepared.
 		const working = (this.machinesNow && (await this.machinesNow.active())) || this.prepNow?.busy;
 		if (working) at = Math.min(at, Date.now() + MACHINE_TICK_MS);
+		// The end of the song on stage, so the next one starts by itself (endSongIfOver).
+		const songEnd = room?.nowPlaying ? songEndsAt(room, this.prepNow?.status(room.nowPlaying.song.id)) : null;
+		if (songEnd !== null) at = Math.min(at, Math.max(Date.now(), songEnd));
 		await this.ctx.storage.setAlarm(at);
 	}
 }

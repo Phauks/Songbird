@@ -5,7 +5,7 @@
 	// search sit in the top bar (HostTopBar.svelte, top search mockup, Trevor 2026-12-04). Places and
 	// their cards are in src/lib/core/host/places.ts.
 	import type { Component, Snippet } from 'svelte';
-	import Logo from '#lib/brand/Logo.svelte';
+	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -58,7 +58,7 @@
 
 <div class="railroom" aria-hidden="true"></div>
 <nav class="rail" aria-label={m.host_menu_label()}>
-	<span class="brand"><Logo size={24} /></span>
+	<div class="brand"><BrandBar tag="div" /></div>
 	<div class="places">
 		{#each PLACES as item (item)}
 			{@render placeButton(item, () => onplace(item))}
@@ -120,16 +120,17 @@
 		box-sizing: border-box;
 		height: 100dvh;
 		overflow-y: auto;
-		padding: 22px 14px;
+		padding: 0 14px 22px;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		background: var(--menu-bg);
 		border-right: 1px solid var(--border);
 	}
+	/* The logo bar spans the menu's full width, so the logo lines up with the top bar beside it and
+	   sits where every other screen has it (BrandBar). */
 	.brand {
-		display: flex;
-		padding: 0 8px 4px;
+		margin-inline: -14px;
 	}
 	.places,
 	.foot,

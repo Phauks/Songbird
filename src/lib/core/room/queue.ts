@@ -213,6 +213,47 @@ export interface RoomState {
 	teams: Team[];
 	/** Server time (ms) until which the TV shows the scan code even when it is set to Hidden or a song plays. */
 	joinShownUntil: number;
+	/** The Queue card's settings: the next song starting by itself, the wait before it, and new singers first. */
+	queueSettings: QueueSettings;
+}
+
+/**
+ * The Queue card's settings (approved "Next song and player controls" mockup, 2026-12-04):
+ * - `autoNext`: the room starts the next song when one ends;
+ * - `wait`: the countdown before any next song, in seconds, in steps of AUTO_NEXT_STEP (Trevor,
+ *   2026-12-04: "a 5 second incrementing item");
+ * - `newSingersFirst`: the old fair rotation, now a choice and off by default (Trevor, 2026-12-04:
+ *   "You can add it as an option, but it needs to be better identified"); songs otherwise play in
+ *   the order they were added.
+ */
+export interface QueueSettings {
+	autoNext: boolean;
+	wait: number;
+	newSingersFirst: boolean;
+}
+
+export const AUTO_NEXT_STEP = 5;
+export const AUTO_NEXT_MAX = 60;
+export const DEFAULT_QUEUE_SETTINGS: QueueSettings = { autoNext: true, wait: 10, newSingersFirst: false };
+
+/** Settings from a message or a saved room, or null when they are not settings. */
+export function parseQueueSettings(input: unknown): Partial<QueueSettings> | null {
+	if (!input || typeof input !== 'object') return null;
+	const { autoNext, wait, newSingersFirst } = input as Record<string, unknown>;
+	const out: Partial<QueueSettings> = {};
+	if (autoNext !== undefined) {
+		if (typeof autoNext !== 'boolean') return null;
+		out.autoNext = autoNext;
+	}
+	if (newSingersFirst !== undefined) {
+		if (typeof newSingersFirst !== 'boolean') return null;
+		out.newSingersFirst = newSingersFirst;
+	}
+	if (wait !== undefined) {
+		if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > AUTO_NEXT_MAX || wait % AUTO_NEXT_STEP !== 0) return null;
+		out.wait = wait;
+	}
+	return Object.keys(out).length ? out : null;
 }
 
 /** How phones join tonight: always through the Songbird relay (Trevor, 2026-12-04). */
@@ -290,7 +331,8 @@ export function emptyRoom(code: string): RoomState {
 		challenges: [],
 		roulette: { volunteers: [], passesUsed: {}, sinceSpin: 0 },
 		teams: [],
-		joinShownUntil: 0
+		joinShownUntil: 0,
+		queueSettings: { ...DEFAULT_QUEUE_SETTINGS }
 	};
 }
 
@@ -317,7 +359,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		tally: Array.isArray(saved.tally) ? saved.tally : [],
 		challenges: Array.isArray(saved.challenges) ? saved.challenges : [],
 		roulette: { ...fresh.roulette, ...saved.roulette },
-		teams: Array.isArray(saved.teams) ? saved.teams : []
+		teams: Array.isArray(saved.teams) ? saved.teams : [],
+		queueSettings: { ...fresh.queueSettings, ...parseQueueSettings(saved.queueSettings) }
 	};
 }
 
@@ -331,10 +374,20 @@ export function normalizeName(name: string): string {
 }
 
 /**
- * Fair rotation: a singer's round is how many songs they have sung tonight or have waiting.
- * Someone who has not sung yet goes ahead of someone on their second song, and so on. A new
- * entry goes after the last entry whose round is the same or lower, so earlier requests in a
- * round keep their place. `sung` is everything already sung or singing now.
+ * A new song goes to the end of the queue, in the order songs were added (Trevor, 2026-12-04:
+ * fair rotation removed). Its round (songs its singer has sung or has waiting) is still kept,
+ * since Teams orders each team by it (party/teams.ts).
+ */
+export function appendEntry(queue: readonly QueueEntry[], entry: Omit<QueueEntry, 'round'>, sung: readonly QueueEntry[] = []): QueueEntry[] {
+	const mine = (other: QueueEntry) => sameSinger(other.singer, entry.singer);
+	return [...queue, { ...entry, round: queue.filter(mine).length + sung.filter(mine).length }];
+}
+
+/**
+ * Turn order inside a team (party/teams.ts): a singer's round is how many songs they have sung
+ * or have waiting. Someone who has not sung yet goes ahead of someone on their second song, and
+ * so on. A new entry goes after the last entry whose round is the same or lower, so earlier
+ * requests in a round keep their place. `sung` is everything already sung or singing now.
  */
 export function fairInsert(
 	queue: readonly QueueEntry[],
@@ -378,8 +431,8 @@ export function sungTonight(state: RoomState): QueueEntry[] {
 	return state.nowPlaying ? [state.nowPlaying, ...state.history] : state.history;
 }
 
-/** Seconds the stage shows "get ready" before the next song starts (StageReady mockup). */
-export const READY_SECONDS = 8;
+/** Seconds the stage shows "get ready" before the next song starts (StageReady mockup), unless the host changes the wait (QueueSettings). */
+export const READY_SECONDS = DEFAULT_QUEUE_SETTINGS.wait;
 /** Extra seconds before that when the song that just ended has a score to show. */
 export const SCORE_SECONDS = 10;
 
@@ -390,7 +443,7 @@ export const SCORE_SECONDS = 10;
 export function leadBeforeNext(state: RoomState): number {
 	const scored = !!state.nowPlaying && state.scores[0]?.entryId === state.nowPlaying.id;
 	const standings = standingsBetweenSongs(state.party, state.tally.length) ? STANDINGS_SECONDS : 0;
-	return (READY_SECONDS + (scored ? SCORE_SECONDS : 0) + standings) * 1000;
+	return (state.queueSettings.wait + (scored ? SCORE_SECONDS : 0) + standings) * 1000;
 }
 
 /**

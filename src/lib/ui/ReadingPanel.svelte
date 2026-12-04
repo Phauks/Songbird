@@ -4,6 +4,7 @@
 	import Type from '@lucide/svelte/icons/type';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { READING_PRESETS, type ReadingPreset } from '#lib/core/look.ts';
 	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
@@ -125,14 +126,13 @@
 		<span class="note">{m.reading_presets_note()}</span>
 	</div>
 
-	<label class="field">
-		<span>{m.reading_font()}</span>
+	<Field label={m.reading_font()}>
 		<select value={d.font} onchange={(event) => set({ font: event.currentTarget.value as DisplaySettings['font'] })}>
 			<option>Space Grotesk</option>
 			<option>Atkinson Hyperlegible</option>
 			<option>Lexend</option>
 		</select>
-	</label>
+	</Field>
 
 	<div class="groups">
 		{#each GROUPS as group (group.key)}
@@ -193,19 +193,10 @@
 		flex-wrap: wrap;
 		gap: 0.4rem;
 	}
-	.note,
-	.field span {
+	.note {
 		color: var(--muted);
 		font-size: 0.9rem;
 		line-height: 1.35;
-	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-	}
-	.field select {
-		min-height: var(--tap);
 	}
 	.color {
 		display: flex;

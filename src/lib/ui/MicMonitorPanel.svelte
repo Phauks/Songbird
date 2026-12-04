@@ -501,14 +501,6 @@
 		color: var(--text-soft);
 		font-size: 0.9rem;
 	}
-	select {
-		min-height: var(--tap);
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--surface-2);
-		color: inherit;
-		padding: 0 0.6rem;
-	}
 	.mic {
 		display: flex;
 		flex-direction: column;

@@ -4,6 +4,7 @@
 	import { onDestroy } from 'svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { PICTURE_SECONDS, type PictureSeconds } from '#lib/core/look.ts';
 	import type { GuestPhoto } from '#lib/core/photos.ts';
@@ -149,12 +150,11 @@
 	</div>
 
 	<div class="foot">
-		<label class="field">
-			<span>{m.photos_stays()}</span>
+		<Field label={m.photos_stays()}>
 			<select value={d.pictureSeconds} onchange={(event) => set({ pictureSeconds: Number(event.currentTarget.value) as PictureSeconds })}>
 				{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{m.look_seconds({ count: seconds })}</option>{/each}
 			</select>
-		</label>
+		</Field>
 		<Checkbox checked={d.photoNames} onchange={(checked) => set({ photoNames: checked })}>{m.photos_show_names()}</Checkbox>
 		{#if confirmDelete}
 			<span class="confirm">
@@ -267,18 +267,6 @@
 		gap: 0.9rem;
 		padding-top: 0.8rem;
 		border-top: 1px solid var(--border);
-	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-	}
-	.field span {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.field select {
-		min-height: var(--tap);
 	}
 	.confirm {
 		display: inline-flex;

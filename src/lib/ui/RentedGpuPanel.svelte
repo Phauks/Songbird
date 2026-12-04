@@ -334,13 +334,7 @@
 		gap: 0.75rem;
 	}
 	select {
-		min-height: var(--tap);
 		min-width: 9rem;
-		padding: 0 0.75rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--surface-2);
-		color: var(--text);
 	}
 	.field-label {
 		font-weight: 700;

@@ -2,9 +2,9 @@
 	// The host screen's top bar (approved top search mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-search): the song search on every place,
 	// the room code (Trevor: "room code may benefit from being in top, with new search") and the
-	// phones count, which opens the phones list. On phones the logo, room code and phones share a
-	// row above the search.
-	import Logo from '#lib/brand/Logo.svelte';
+	// phones count, which opens the phones list. Below 900px wide the logo, alerts, room code and
+	// phones share the logo bar's first row (BrandBar) and the search has a row of its own.
+	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import PhonesMenu from '#lib/ui/PhonesMenu.svelte';
@@ -33,34 +33,30 @@
 </script>
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
-	<span class="brand"><span class="full"><Logo size={22} /></span><span class="mark"><Logo size={22} name={false} /></span></span>
-	<div class="search"><HostSearch {room} /></div>
-	<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
-	{#if code}
-		<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>
-			<span class="long" aria-hidden="true">{m.admin_room_code({ code })}</span>
-			<span class="short" aria-hidden="true">{code}</span>
-			<span class="qr"><QrCode size={18} aria-hidden="true" /></span>
-		</button>
-	{/if}
-	<div class="phones"><PhonesMenu {room} /></div>
+	<BrandBar tag="div" logo="narrow" compact>
+		<div class="search"><HostSearch {room} /></div>
+		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
+		{#if code}
+			<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>
+				<span class="long" aria-hidden="true">{m.admin_room_code({ code })}</span>
+				<span class="short" aria-hidden="true">{code}</span>
+				<span class="qr"><QrCode size={18} aria-hidden="true" /></span>
+			</button>
+		{/if}
+		<div class="phones"><PhonesMenu {room} /></div>
+	</BrandBar>
 </div>
 
 <style>
+	/* The logo bar (BrandBar) holds everything; this keeps it on top while the page scrolls and
+	   reaches the page's edges. */
 	.topbar {
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
 		margin: -1.5rem -2rem 0;
-		padding: 1rem 2rem;
 		background: var(--bg);
 		border-bottom: 1px solid var(--border);
-	}
-	.brand {
-		display: none;
 	}
 	.search {
 		flex: 1;
@@ -71,6 +67,10 @@
 	.alerts {
 		flex: none;
 	}
+	/* AlertsMenu draws nothing while there is no alert; then its spot takes no room. */
+	.alerts:empty {
+		display: none;
+	}
 	.code {
 		flex: none;
 		display: flex;
@@ -79,8 +79,6 @@
 		min-height: 52px;
 		padding: 0 14px;
 		border-radius: var(--radius);
-	}
-	.code {
 		white-space: nowrap;
 		border: none;
 		background: var(--surface-3);
@@ -99,22 +97,15 @@
 	.short {
 		display: none;
 	}
+	/* Narrow screens: logo, alerts, room code and phones in the bar's first row, the search under them. */
 	@media (max-width: 899px) {
 		.topbar {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto auto auto;
-			grid-template-areas:
-				'brand alerts code phones'
-				'search search search search';
-			gap: 0.6rem;
 			margin: -1rem -1rem 0;
-			padding: 0.75rem 1rem;
+			padding-bottom: 0.75rem;
 		}
-		.brand {
-			display: flex;
-			grid-area: brand;
-			min-width: 0;
-			overflow: hidden;
+		.search {
+			order: 1;
+			flex-basis: 100%;
 		}
 		.long {
 			display: none;
@@ -122,34 +113,12 @@
 		.short {
 			display: inline;
 		}
-		.search {
-			grid-area: search;
-		}
 		.code {
-			grid-area: code;
 			min-height: var(--tap);
 			padding: 0 12px;
 		}
 		.qr {
 			display: none;
-		}
-		.alerts {
-			grid-area: alerts;
-		}
-		.phones {
-			grid-area: phones;
-		}
-	}
-	/* Room for the alerts button on the narrowest screens: the bird without its name. */
-	.mark {
-		display: none;
-	}
-	@media (max-width: 420px) {
-		.full {
-			display: none;
-		}
-		.mark {
-			display: flex;
 		}
 	}
 </style>

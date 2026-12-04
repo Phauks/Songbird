@@ -416,7 +416,6 @@
   "stage_and_more": "and {count} more",
   "stage_qr_label": "QR code to join room {code}",
   "stage_turn_on_sound": "Turn on sound",
-  "stage_click_full_screen": "Tap anywhere for full screen",
   "notice_back_soon": "Back in a moment",
   "notice_queue_safe": "The queue is safe",
   "notice_next_up": "Next up",
@@ -2601,7 +2600,6 @@
       }
     }
   ],
-  "alerts_none": "Nothing needs you right now. Problems show here when they happen.",
   "alerts_songs_waiting": [
     {
       "declarations": [

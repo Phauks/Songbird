@@ -72,6 +72,13 @@
 	--radius: 0.8rem;
 	--radius-card: 1.1rem;
 	--radius-pill: 999px;
+	/* The logo bar at the top of every screen (BrandBar.svelte): its height, the space before the
+	   logo, and the logo size. The host, Soundstage and guest screens all use these, so the logo sits
+	   in the same place at the same size on each (Trevor, 2026-12-04). Smaller on narrow screens,
+	   below. */
+	--bar-h: 84px;
+	--bar-pad: 24px;
+	--brand-size: 24px;
 	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
 	--help-width: 440px;
 
@@ -88,4 +95,13 @@
 	--scrollbar-size: 10px;
 
 	color-scheme: dark;
+}
+
+/* Narrow screens (the width where the host's side menu becomes a bottom bar): a shorter logo bar. */
+@media (max-width: 899px) {
+	:root {
+		--bar-h: 64px;
+		--bar-pad: 16px;
+		--brand-size: 22px;
+	}
 }

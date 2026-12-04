@@ -1,7 +1,7 @@
 <script lang="ts">
 	// "Score so far" on the stage while someone sings (approved Main board, 2026-12-03).
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
-	import { timingWords } from '#lib/core/live-score.ts';
+	import { timingWords } from '#lib/client/words.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

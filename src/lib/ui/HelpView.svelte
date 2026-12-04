@@ -4,6 +4,7 @@
 	// helper programs on the right. It covers the admin screen and closes with Back or Escape.
 	import { onMount } from 'svelte';
 	import { HELP, type HelpAction } from '#lib/core/help.ts';
+	import { HELP_WORDS } from '#lib/client/problem-words.ts';
 	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/problems.ts';
 	import {
 		exportDiagnostics,
@@ -38,6 +39,7 @@
 	let message = $state<{ text: string; error: boolean } | null>(null);
 
 	const page = $derived(HELP[topic]);
+	const words = $derived(HELP_WORDS[topic]);
 
 	onMount(() => {
 		void refresh();
@@ -132,20 +134,20 @@
 			<nav class="card topics" aria-label={m.help_topics()}>
 				{#each HELP_TOPICS as id (id)}
 					<button class="topic" class:selected={topic === id} aria-current={topic === id ? 'page' : undefined} onclick={() => (topic = id)}>
-						{HELP[id].title}
+						{HELP_WORDS[id].title()}
 					</button>
 				{/each}
 			</nav>
 
 			<article class="card page">
-				<h2>{page.title}</h2>
-				<p class="summary">{page.summary}</p>
+				<h2>{words.title()}</h2>
+				<p class="summary">{words.summary()}</p>
 				<ol>
 					{#each page.steps as step, index (index)}
 						<li>
 							<span class="num" aria-hidden="true">{index + 1}</span>
 							<div class="step">
-								<span>{step.text}</span>
+								<span>{words.steps[index]()}</span>
 								{#if canDo(step.action)}
 									{@const action = step.action}
 									<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>

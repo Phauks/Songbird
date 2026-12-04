@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRoom, upgradeRoom, type RoomState } from './queue.ts';
-import { newRoomCode, isRoomCode, parseClientMessage } from './protocol.ts';
+import { newRoomCode, isRoomCode, parseClientMessage, type ClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
 import { playedSecondsAt } from './key-tempo.ts';
 import { DEFAULT_SCORING_SETTINGS } from './live-score.ts';
@@ -81,6 +81,8 @@ describe('protocol', () => {
 			display: { laneStyle: 'ribbon' }
 		});
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'confetti' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'sides' } }))).toEqual({ type: 'display', display: { partsView: 'sides' } });
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'circle' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
 	});
 
@@ -178,6 +180,41 @@ describe('choosing who sings', () => {
 		// Adding a third singer leaves Lee and Maya on the mics they swapped to; Sam has none free.
 		const trio = applyMessage(swapped.state, { type: 'setSingers', entryId: id, singer: 'Lee', partners: ['Maya', 'Sam'] }, 'admin', context());
 		expect(trio.kind === 'state' && trio.state.mics.map((mic) => mic.singer)).toEqual(['Lee', 'Maya']);
+	});
+	it('lets singers pick their part and the host set anyone\'s', () => {
+		const room = start();
+		const id = room.queue[0].id;
+		const duet = applyMessage(room, { type: 'setSingers', entryId: id, singer: 'Maya', partners: ['Jonah'] }, 'admin', context());
+		if (duet.kind !== 'state') throw new Error('expected state');
+		const mine = applyMessage(duet.state, { type: 'setPart', entryId: id, singer: 'jonah', parts: ['A', 'A'] }, 'guest', context('Jonah'));
+		if (mine.kind !== 'state') throw new Error('expected state');
+		expect(mine.state.queue[0].cast).toEqual([null, ['A']]);
+		expect(applyMessage(mine.state, { type: 'setPart', entryId: id, singer: 'Maya', parts: ['B'] }, 'guest', context('Jonah')).kind).toBe('error');
+		expect(applyMessage(mine.state, { type: 'setPart', entryId: id, singer: 'Priya', parts: ['B'] }, 'admin', context()).kind).toBe('error');
+		const host = applyMessage(mine.state, { type: 'setPart', entryId: id, singer: 'Maya', parts: [] }, 'admin', context());
+		expect(host.kind === 'state' && host.state.queue[0].cast).toEqual([[], ['A']]);
+		expect(parseClientMessage(JSON.stringify({ type: 'setPart', entryId: id, singer: 'Maya', parts: null }))).toEqual({ type: 'setPart', entryId: id, singer: 'Maya', parts: null });
+		expect(parseClientMessage(JSON.stringify({ type: 'setPart', entryId: id, singer: 'Maya', parts: ['Z'] }))).toBeNull();
+	});
+
+	it('moves parts with people when the host changes who sings', () => {
+		const room = start();
+		const started = applyMessage(room, { type: 'next' }, 'admin', context());
+		if (started.kind !== 'state') throw new Error('expected state');
+		const id = started.state.nowPlaying!.id;
+		let state = started.state;
+		for (const message of [
+			{ type: 'setSingers', entryId: id, singer: 'Maya', partners: ['Jonah', 'Priya'] },
+			{ type: 'setPart', entryId: id, singer: 'Jonah', parts: ['B'] },
+			{ type: 'setPart', entryId: id, singer: 'Priya', parts: [] },
+			// Sam takes Jonah's place, so Sam sings Part B; Priya keeps singing Everyone lines only.
+			{ type: 'setSingers', entryId: id, singer: 'Maya', partners: ['Sam', 'Priya'] }
+		] satisfies ClientMessage[]) {
+			const result = applyMessage(state, message, 'admin', context());
+			if (result.kind !== 'state') throw new Error(`expected state after ${message.type}`);
+			state = result.state;
+		}
+		expect(state.nowPlaying!.cast).toEqual([null, ['B'], []]);
 	});
 });
 

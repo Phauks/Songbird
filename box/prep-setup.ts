@@ -42,7 +42,7 @@ export function findTool(variable: string, names: string[]): string {
 export function createPrep(
 	options: { dataDir: string; stemsDir: string; lyrics?: LyricsStep } & Pick<
 		PrepOptions,
-		'videoMode' | 'onChange' | 'onPlayable' | 'settings' | 'downloadUrl'
+		'videoMode' | 'onChange' | 'onPlayable' | 'settings' | 'downloadUrl' | 'dropDownload'
 	>
 ): SongPrep {
 	const bin = findTool('SONGBIRD_PROCESSOR', ['songbird-processor']);
@@ -75,6 +75,7 @@ export function createPrep(
 		videoMode: options.videoMode,
 		settings: options.settings,
 		downloadUrl: options.downloadUrl,
+		dropDownload: options.dropDownload,
 		onChange: options.onChange,
 		onPlayable: options.onPlayable,
 		log: (message, detail) => console.error(`[prep] ${message}`, detail ?? '')

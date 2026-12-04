@@ -6,7 +6,8 @@
 	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { prepBadge, prepLine, type SongPrep } from '#lib/core/prep.ts';
+	import { prepBadge, type SongPrep } from '#lib/core/prep.ts';
+	import { prepLine } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { prep, hostKey }: { prep: SongPrep | undefined; hostKey: string } = $props();

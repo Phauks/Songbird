@@ -83,3 +83,4 @@ export { default as ListStart } from '@lucide/svelte/icons/list-start';
 export { default as UserRound } from '@lucide/svelte/icons/user-round';
 export { default as Disc3 } from '@lucide/svelte/icons/disc-3';
 export { default as Music } from '@lucide/svelte/icons/music';
+export { default as Headphones } from '@lucide/svelte/icons/headphones';

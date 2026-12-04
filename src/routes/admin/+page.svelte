@@ -47,6 +47,7 @@
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
+	import ChartList from '#lib/ui/ChartList.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
@@ -270,6 +271,7 @@
 				</div>
 
 				<div class="view cards" hidden={place !== 'songs' || !!browsing.current}>
+					<div class="slot wide" data-card="charts" tabindex="-1"><ChartList actions={browseActions} card /></div>
 					<!-- Liked songs and History are two cards (approved top search mockup, Trevor 2026-12-04). -->
 					{#each ['likedSongs', 'history'] as const as card (card)}
 						<div class="slot" data-card={card} tabindex="-1">
@@ -443,6 +445,10 @@
 	.cards > .slot {
 		break-inside: avoid;
 		margin-bottom: 1.25rem;
+	}
+	/* Charts runs across both columns, two songs a row (charts mockup). */
+	.cards > .slot.wide {
+		column-span: all;
 	}
 	.toast {
 		position: fixed;

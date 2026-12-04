@@ -18,6 +18,7 @@ export const CARDS = [
 	'mix',
 	'singerDevices',
 	'guestPhotos',
+	'charts',
 	'likedSongs',
 	'history',
 	'suggestions',
@@ -43,8 +44,9 @@ export type CardId = (typeof CARDS)[number];
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// The night itself: what is on stage, who sings, the queue and the live mix.
 	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'problems', 'mix', 'singerDevices', 'guestPhotos'],
-	// Song search is the bar at the top of every place, so Songs holds what to sing next.
-	songs: ['likedSongs', 'history', 'suggestions'],
+	// Song search is the bar at the top of every place, so Songs holds what to sing next: charts
+	// first (approved charts mockup, Trevor 2026-12-04), then Liked songs and History.
+	songs: ['charts', 'likedSongs', 'history', 'suggestions'],
 	sound: ['even', 'keyTempo', 'trims', 'audioProcessing', 'computerMics'],
 	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
 	games: ['scoring', 'partyGames'],

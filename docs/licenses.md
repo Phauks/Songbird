@@ -1,6 +1,6 @@
 # Licences and dependency updates
 
-Songbird's own code is MIT. Everything it uses must carry a licence that lets Songbird be shipped
+Songbird's own code is MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE). Everything it uses must carry a licence that lets Songbird be shipped
 as it is, so two checks run in CI on every pull request, and Dependabot keeps the dependencies
 current. The audit of every tool, model, font and package, with sources, is
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

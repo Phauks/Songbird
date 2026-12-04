@@ -62,6 +62,8 @@ import {
 	roomForAhead,
 	songBytesEstimate,
 	songsToClear,
+	type StorageReport,
+	storageReport,
 	type StorageSettings,
 	storageUsage
 } from '../src/lib/core/storage.ts';
@@ -492,6 +494,19 @@ function storageKeepers(): Keepers {
 	return { tonight, favorites, prepareAhead: library.prepareAhead };
 }
 
+/** What the host's Songs on disk card shows. */
+function storageNow(): StorageReport {
+	let free: number | null = null;
+	try {
+		mkdirSync(STEMS_DIR, { recursive: true });
+		const disk = statfsSync(STEMS_DIR);
+		free = disk.bavail * disk.bsize;
+	} catch {
+		// Unknown on this system; the card leaves the line out.
+	}
+	return storageReport(songStorage.scan(), storageSettings, storageKeepers(), free);
+}
+
 /** Clears the song files the storage rules say should go now (src/lib/core/storage.ts). */
 function tidySongs(moment: CleanupMoment) {
 	try {
@@ -701,7 +716,12 @@ function serve(port: number) {
 					tidySongs({ kind: 'check' });
 					prepareFavoritesAhead();
 				} else if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
-				return Response.json({ settings: storageSettings, usage: storageUsage(songStorage.scan(), storageSettings) });
+				return Response.json(storageNow());
+			}
+			if (url.pathname === '/api/storage/clear' && request.method === 'POST') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				tidySongs({ kind: 'now' });
+				return Response.json(storageNow());
 			}
 			const download = DOWNLOAD_PATH.exec(url.pathname);
 			if (download) {

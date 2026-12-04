@@ -3,6 +3,7 @@ import { DEFAULT_LANGUAGES, upgradeLanguages, type LanguageSettings } from './la
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import { allowedKey, allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
+import type { Place } from './placement.ts';
 import type { Song } from './songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from './sound.ts';
 import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from './trim.ts';
@@ -173,6 +174,12 @@ export interface JoinAddresses {
 	 * home screen (src/lib/core/install.ts). A Quick Tunnel address changes every start.
 	 */
 	fixed: boolean;
+	/** Which way guests from anywhere come in now (src/lib/core/placement.ts), while `remote` is open. */
+	via?: Place<'remote'> | null;
+	/** The first way switched on and set up; when it differs from `via`, Songbird fell back. */
+	preferred?: Place<'remote'> | null;
+	/** Tonight's room code on the Songbird relay, while guests join through it. */
+	code?: string | null;
 }
 
 export const DEFAULT_DISPLAY: DisplaySettings = {

@@ -5,6 +5,7 @@
  *   POST /_relay/rooms      a laptop asks for tonight's code; gets {code, secret}
  *   GET  /_relay/host       the laptop's one WebSocket to its room (secret as a Bearer token)
  *   GET  /<CODE>            a phone joins: sets the room cookie and goes to /
+ *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
  *   anything else           a phone in a room (by cookie): passed to that room's Durable Object
  *
  * The Worker keeps nothing; each room is a Durable Object (src/room.ts) named by its code.
@@ -14,11 +15,13 @@
 import {
 	isRelayCode,
 	newRelayCode,
+	readRelayCode,
 	RELAY_CREATE_PATH,
 	RELAY_HOST_PATH,
 	relayCodeFromCookie,
 	relayCookie
 } from '../../src/lib/core/relay.ts';
+import { codePage } from './page.ts';
 import type { Room } from './room.ts';
 
 export { Room } from './room.ts';
@@ -51,9 +54,15 @@ export default {
 
 		const typed = /^\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
 		if (typed && isRelayCode(typed)) return join(typed, visitor, env);
+		if (url.pathname === '/' && url.searchParams.has('join')) {
+			const code = readRelayCode(url.searchParams.get('join') ?? '');
+			return code ? join(code, visitor, env) : codePage('wrong', 400);
+		}
 
 		const code = relayCodeFromCookie(request.headers.get('cookie'));
-		if (!code) return noRoom();
+		const page = request.method === 'GET' && url.pathname === '/';
+		if (page && url.searchParams.get('code') === 'wrong') return codePage('wrong', 404);
+		if (!code) return page ? codePage(null, 200) : text('Open the address shown on the TV, or scan its QR code, to join a Songbird room.', 404);
 
 		const cacheable = request.method === 'GET' && url.pathname.startsWith(IMMUTABLE);
 		const cacheKey = new Request(`${url.origin}${url.pathname}`);
@@ -65,8 +74,10 @@ export default {
 		const response = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
 		if (response.status === 404 && response.headers.get('x-relay') === 'gone') {
 			// The room's night is over: forget it on this phone.
-			return new Response('This room has closed.', { status: 404, headers: { 'set-cookie': relayCookie(null), 'content-type': 'text/plain; charset=utf-8' } });
+			const forget = { 'set-cookie': relayCookie(null) };
+			return page ? codePage('closed', 404, forget) : new Response('This room has closed.', { status: 404, headers: { ...forget, 'content-type': 'text/plain; charset=utf-8' } });
 		}
+		if (page && response.status === 503) return codePage('not-on', 503, { 'retry-after': '5' });
 		if (cacheable && response.status === 200) {
 			const kept = new Response(response.body, response);
 			kept.headers.set('cache-control', `public, max-age=${YEAR}, immutable`);
@@ -93,15 +104,10 @@ async function join(code: string, visitor: string, env: Env): Promise<Response> 
 	const open = await env.ROOMS.get(env.ROOMS.idFromName(code)).isOpen();
 	if (!open) {
 		// Counted only for codes that miss, so guessing is slow and a busy party is not.
-		if (!(await env.CODE_LIMIT.limit({ key: visitor })).success) return text('Too many tries, wait a minute', 429);
+		if (!(await env.CODE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
 		return new Response(null, { status: 302, headers: { location: '/?code=wrong', 'cache-control': 'no-store' } });
 	}
 	return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': relayCookie(code), 'cache-control': 'no-store' } });
-}
-
-/** No room on this phone yet. The room-code page comes from the approved mockups in a later change. */
-function noRoom(): Response {
-	return text('Open the address shown on the TV, or scan its QR code, to join a Songbird room.', 404);
 }
 
 function text(body: string, status: number): Response {

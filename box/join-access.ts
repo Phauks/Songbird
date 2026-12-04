@@ -6,27 +6,41 @@
 import { networkInterfaces } from 'node:os';
 import { isFixedAddress, onFixedAddress } from '../src/lib/core/install.ts';
 import { classifyToolFailure } from '../src/lib/core/problems.ts';
+import type { Place } from '../src/lib/core/placement.ts';
 import type { RemoteAccess } from '../src/lib/core/ports.ts';
 import { afterTunnelTry, newTunnelWatch, tunnelStep, tunnelWantedAtStart } from '../src/lib/core/recovery.ts';
 import { errorText, hostOnly, type Handler } from './config.ts';
 import type { LiveRoom } from './live-room.ts';
+
+export interface JoinOptions {
+	/** The named tunnel's hostname, when the host set one up (box/remote-access.ts). */
+	fixedHost?: string | null;
+	/** The relay's hostname (box/relay-access.ts): also one address every night. */
+	relayHost?: string | null;
+	/** Which way is in use, which one Songbird would rather use, and tonight's relay code. */
+	describe?: () => { via: Place<'remote'> | null; preferred: Place<'remote'> | null; code: string | null };
+	/** "Make a new code" on the relay. */
+	newCode?: () => Promise<void>;
+}
 
 export class JoinAccess {
 	private watch: ReturnType<typeof newTunnelWatch>;
 	private busy = false;
 	private port = 0;
 
+	private readonly fixedHost: string | null;
+	private readonly relayHost: string | null;
+
 	constructor(
 		private readonly live: LiveRoom,
 		private readonly remote: RemoteAccess,
 		private readonly isHost: (request: Request) => boolean,
-		/** The named tunnel's hostname, when the host set one up (box/remote-access.ts). */
-		private readonly fixedHost: string | null = null,
-		/** The relay's hostname (box/relay-access.ts): also one address every night. */
-		private readonly relayHost: string | null = null
+		private readonly options: JoinOptions = {}
 	) {
+		this.fixedHost = options.fixedHost ?? null;
+		this.relayHost = options.relayHost ?? null;
 		// With a named tunnel it opens at start, so home screen icons find the room (src/lib/core/install.ts).
-		const wanted = tunnelWantedAtStart(live.room.join.remote !== null, fixedHost !== null);
+		const wanted = tunnelWantedAtStart(live.room.join.remote !== null, this.fixedHost !== null);
 		this.watch = newTunnelWatch(wanted, live.room.join.remote);
 	}
 
@@ -53,7 +67,9 @@ export class JoinAccess {
 	updateJoin() {
 		const remote = this.remote.current();
 		const fixed = isFixedAddress(remote, this.fixedHost) || isFixedAddress(remote, this.relayHost);
-		this.live.set({ ...this.live.room, join: { local: this.lanAddresses()[0] ?? null, remote, fixed } });
+		const about = this.options.describe?.() ?? { via: null, preferred: null, code: null };
+		const join = { local: this.lanAddresses()[0] ?? null, remote, fixed, ...about, via: remote ? about.via : null, code: remote && about.via === 'relay' ? about.code : null };
+		this.live.set({ ...this.live.room, join });
 	}
 
 	/**
@@ -101,12 +117,18 @@ export class JoinAccess {
 		this.updateJoin();
 	}
 
-	/** POST /api/remote {on}: the admin's "Let guests join from anywhere" switch. */
+	/**
+	 * POST /api/remote {on}: the admin's "Let guests join from anywhere" switch. With `again` it
+	 * starts over from the first way in the host's order ("Try the relay again"); with `newCode`
+	 * the relay forgets tonight's code first ("Make a new code").
+	 */
 	readonly handle: Handler = async (request, url) => {
 		if (url.pathname !== '/api/remote' || request.method !== 'POST') return null;
 		if (!this.isHost(request)) return hostOnly();
-		const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
+		const { on, again, newCode } = (await request.json().catch(() => ({}))) as { on?: boolean; again?: boolean; newCode?: boolean };
 		try {
+			if (on && (again || newCode)) await this.remote.close();
+			if (on && newCode) await this.options.newCode?.();
 			if (on) {
 				const { publicUrl } = await this.remote.open(this.localUrl());
 				this.watch = newTunnelWatch(true, publicUrl);

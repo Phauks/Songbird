@@ -31,7 +31,7 @@ import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
 import { songsThatLeftStage } from '../src/lib/core/library.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
 import { dropDownloadNow, nightIsOver } from '../src/lib/core/storage.ts';
-import { placesToTry, type Place } from '../src/lib/core/placement.ts';
+import { PLACES, placesToTry, type Place } from '../src/lib/core/placement.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { basename, join } from 'node:path';
@@ -93,7 +93,12 @@ const catalog: CatalogProvider = (() => {
  * reaches the screens.
  */
 const tunnel = tunnelSettings(config.dataDir);
-const placement = new PlacementApi(config.placementFile, isHost);
+const placement = new PlacementApi(
+	config.placementFile,
+	isHost,
+	() => [...PLACES.remote.filter((place) => remoteWay(place) !== null), 'local'],
+	() => joining.updateJoin()
+);
 const namedTunnel = tunnel ? new NamedTunnel(tunnel) : null;
 const quickTunnel = new QuickTunnel();
 const relay = config.relay ? new RelayAccess(config.relay, config.relayNightFile) : null;
@@ -108,7 +113,16 @@ const remote: RemoteAccess = firstThatOpens(
 	() => placesToTry(placement.settings, 'remote', (place) => remoteWay(place) !== null).map((place) => remoteWay(place)!),
 	(skipped, error) => console.warn(`${skipped.name} did not open, trying the next way: ${errorText(error)}`)
 );
-const joining = new JoinAccess(live, remote, isHost, tunnel?.hostname ?? null, relay ? new URL(config.relay!).hostname : null);
+const joining = new JoinAccess(live, remote, isHost, {
+	fixedHost: tunnel?.hostname ?? null,
+	relayHost: config.relay ? new URL(config.relay).hostname : null,
+	describe: () => ({
+		via: PLACES.remote.find((place) => remoteWay(place)?.current() && remoteWay(place)?.current() === remote.current()) ?? null,
+		preferred: placesToTry(placement.settings, 'remote', (place) => remoteWay(place) !== null)[0] ?? null,
+		code: relay?.code ?? null
+	}),
+	newCode: async () => relay?.newCode()
+});
 
 /** yt-dlp, Deno and audio.cpp, fetched on first run in the desktop app (box/tools-api.ts). */
 const tools = new DesktopTools({ config, live, log, isHost });

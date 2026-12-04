@@ -157,6 +157,7 @@ describe('the relay', () => {
 		const response = await SELF.fetch(`${ORIGIN}/`, { headers: { cookie: `songbird_room=${code}` } });
 		expect(response.status).toBe(404);
 		expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+		expect(await response.text()).toContain('closed for the night');
 		expect((await listDurableObjectIds(env.ROOMS)).length).toBeGreaterThan(0);
 	});
 
@@ -166,9 +167,23 @@ describe('the relay', () => {
 		expect(statuses).toContain(429);
 	});
 
-	it('asks phones with no room to open the address on the TV', async () => {
+	it('asks phones with no room for the code on the TV', async () => {
 		const response = await SELF.fetch(`${ORIGIN}/`);
-		expect(response.status).toBe(404);
-		expect(await response.text()).toContain('scan its QR code');
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-type')).toContain('text/html');
+		expect(await response.text()).toContain('Type the 6 letters shown on the TV');
+	});
+
+	it('takes a typed code from the page, in any case and with spaces', async () => {
+		const { code, secret } = await createRoom();
+		const laptop = await connectLaptop(code, secret);
+		const typed = `${code.slice(0, 3).toLowerCase()} ${code.slice(3)}`;
+		const response = await SELF.fetch(`${ORIGIN}/?join=${encodeURIComponent(typed)}`, { redirect: 'manual' });
+		expect(response.status).toBe(302);
+		expect(response.headers.get('set-cookie')).toContain(`songbird_room=${code}`);
+		const wrong = await SELF.fetch(`${ORIGIN}/?code=wrong`);
+		expect(wrong.status).toBe(404);
+		expect(await wrong.text()).toContain('No room has that code');
+		laptop.socket.close();
 	});
 });

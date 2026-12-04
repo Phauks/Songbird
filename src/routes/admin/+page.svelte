@@ -5,7 +5,6 @@
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
-	import { refusalWords } from '#lib/client/problem-words.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { ChevronUp, FastForward, GripVertical, Scissors, SkipForward, Square, X } from '#lib/ui/icons.ts';
@@ -33,6 +32,7 @@
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import QueueProblem from '#lib/ui/QueueProblem.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
+	import GuestsJoining from '#lib/ui/GuestsJoining.svelte';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { CircleHelp } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
@@ -73,8 +73,6 @@
 	/** Inside the desktop app the stage has its own window already. */
 	let inApp = $state(false);
 	let showJoin = $state(false);
-	let remoteBusy = $state(false);
-	let remoteError = $state<string | null>(null);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
 	const problems = $derived(room?.problems ?? []);
@@ -226,23 +224,6 @@
 		room?.send({ type: 'scoring', scoring });
 	}
 
-	async function setRemote(on: boolean) {
-		remoteBusy = true;
-		remoteError = null;
-		try {
-			const response = await fetch('/api/remote', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', 'x-songbird-key': key },
-				body: JSON.stringify({ on })
-			});
-			const body = (await response.json().catch(() => ({}))) as { code?: unknown };
-			if (!response.ok) remoteError = refusalWords(body);
-		} catch {
-			remoteError = m.common_server_unreachable();
-		} finally {
-			remoteBusy = false;
-		}
-	}
 </script>
 
 <svelte:head><title>{m.admin_page_title()}</title></svelte:head>
@@ -619,17 +600,7 @@
 
 					<section class="card guests" aria-labelledby="guests-title">
 						<h2 id="guests-title">{m.admin_guests_title()}</h2>
-						{#if live}
-							<p class="note"><ParaglideMessage message={m.admin_on_wifi} inputs={{ address: live.join.local ?? m.admin_no_network() }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
-							<label class="check">
-								<input type="checkbox" checked={!!live.join.remote} disabled={remoteBusy} onchange={(event) => setRemote(event.currentTarget.checked)} />
-								{m.admin_join_anywhere()}
-							</label>
-							{#if remoteBusy}<span class="note" role="status">{m.admin_starting()}</span>{/if}
-							{#if live.join.remote}<p class="note"><ParaglideMessage message={m.admin_from_anywhere} inputs={{ address: live.join.remote }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>{/if}
-							<InstallNote join={live.join} onhelp={() => (helpTopic = 'fixed-address')} />
-							{#if remoteError}<p class="error" role="alert">{remoteError}</p>{/if}
-						{/if}
+						{#if live}<GuestsJoining join={live.join} hostKey={key} onhelp={() => (helpTopic = 'fixed-address')} />{/if}
 					</section>
 					{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} hostKey={key} />{/if}
 				</div>
@@ -983,10 +954,6 @@
 		height: 1.25rem;
 		flex: none;
 		accent-color: var(--accent);
-	}
-	.error {
-		margin: 0;
-		color: var(--danger);
 	}
 	.toast {
 		position: fixed;

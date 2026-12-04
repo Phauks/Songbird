@@ -13,6 +13,7 @@ import { wordsFor } from '#lib/client/problem-words.ts';
 import type { Loudness, SongLevel } from '#lib/core/sound.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
+import type { Place } from '#lib/core/placement.ts';
 import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -221,4 +222,30 @@ export function factText(fact: Fact): string {
 		case 'recorded-at':
 			return m.fact_recorded_at({ places: listOf(w.places) });
 	}
+}
+
+const PLACE_NAMES: Record<Place, () => string> = {
+	relay: m.place_relay,
+	'named-tunnel': m.place_named_tunnel,
+	'quick-tunnel': m.place_quick_tunnel,
+	local: m.place_local,
+	'remote-gpu': m.place_remote_gpu
+};
+
+const PLACE_NOTES: Record<Place, () => string> = {
+	relay: m.place_relay_note,
+	'named-tunnel': m.place_named_tunnel_note,
+	'quick-tunnel': m.place_quick_tunnel_note,
+	local: m.place_local_note,
+	'remote-gpu': m.place_remote_gpu_note
+};
+
+/** A place a job can run (src/lib/core/placement.ts), in words. */
+export function placeName(place: Place): string {
+	return PLACE_NAMES[place]();
+}
+
+/** One line on what a place is like. */
+export function placeNote(place: Place): string {
+	return PLACE_NOTES[place]();
 }

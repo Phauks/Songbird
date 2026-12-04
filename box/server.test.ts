@@ -181,7 +181,9 @@ describe('host-only endpoints', () => {
 		['POST', '/api/storage'],
 		['POST', '/api/storage/clear'],
 		['GET', '/api/tools'],
-		['POST', '/api/tools']
+		['POST', '/api/tools'],
+		['GET', '/api/placement'],
+		['POST', '/api/placement']
 	];
 
 	for (const [method, path] of hostOnly) {
@@ -232,6 +234,23 @@ describe('host-only endpoints', () => {
 			body: JSON.stringify({ action: 'dismiss', id: 'no-such-problem' })
 		});
 		expect(response.status).toBe(404);
+	});
+});
+
+describe('where things run', () => {
+	test('lists the places set up here, and keeps a new order', async () => {
+		const first = (await (await fetch(`${server.url}/api/placement`, { headers: host })).json()) as { remote: { id: string; on: boolean }[]; ready: string[] };
+		expect(first.remote.map((choice) => choice.id)).toEqual(['relay', 'named-tunnel', 'quick-tunnel']);
+		// The relay is off in these tests and no named tunnel is set up.
+		expect(first.ready).toEqual(['quick-tunnel', 'local']);
+		const order = [
+			{ id: 'quick-tunnel', on: true },
+			{ id: 'relay', on: false },
+			{ id: 'named-tunnel', on: true }
+		];
+		const saved = await fetch(`${server.url}/api/placement`, { method: 'POST', headers: host, body: JSON.stringify({ remote: order }) });
+		expect(((await saved.json()) as { remote: unknown }).remote).toEqual(order);
+		expect((await fetch(`${server.url}/api/placement`, { method: 'POST', headers: host, body: JSON.stringify({ remote: [{ id: 'moon', on: true }] }) })).status).toBe(400);
 	});
 });
 

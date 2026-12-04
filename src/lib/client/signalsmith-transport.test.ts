@@ -39,9 +39,9 @@ function rig(now = 10) {
 			}
 		})
 	};
-	const made: { channels: number; configured: unknown[]; buffers: number }[] = [];
+	const made: { channels: number; inputs: number | undefined; configured: unknown[]; buffers: number }[] = [];
 	const factory = async (_context: unknown, options: AudioWorkletNodeOptions) => {
-		const info = { channels: options.outputChannelCount![0], configured: [] as unknown[], buffers: 0 };
+		const info = { channels: options.outputChannelCount![0], inputs: options.numberOfInputs, configured: [] as unknown[], buffers: 0 };
 		const log: Change[] = [];
 		made.push(info);
 		changes.push(log);
@@ -92,6 +92,12 @@ describe('SignalsmithTransport', () => {
 			[6, 6],
 			[2, 2]
 		]);
+	});
+
+	it('gives each stretcher an input, since signalsmith-stretch 1.3.2 stops with an error without one', async () => {
+		const r = rig();
+		await r.create();
+		expect(r.made.every((m) => m.inputs === 1)).toBe(true);
 	});
 
 	it('uses the cheaper preset for the light engine', async () => {

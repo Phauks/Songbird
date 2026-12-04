@@ -143,6 +143,7 @@
 	let serverNow = $state(Date.now());
 	let melody = $state<Melody | null>(null);
 	let melodyFor = '';
+	let melodyAsked = '';
 
 	const live = $derived(room?.state ?? null);
 	// The TV shows the language the host set for it, not one picked on this computer's host screen.
@@ -267,12 +268,18 @@
 		const id = live?.scoring.tune ? entry?.song.id : undefined;
 		if (!id) {
 			melodyFor = '';
+			melodyAsked = '';
 			melody = null;
 			return;
 		}
-		if (id === melodyFor) return;
-		melodyFor = id;
-		melody = null;
+		// Asked again each time the song's prep moves on, until it has one.
+		const asked = `${id}:${prep?.step ?? ''}`;
+		if (asked === melodyAsked) return;
+		melodyAsked = asked;
+		if (id !== melodyFor) {
+			melodyFor = id;
+			melody = null;
+		} else if (melody) return;
 		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
 			.then((response) => (response.ok ? response.json() : null))
 			.then((found: Melody | null) => {
@@ -332,6 +339,7 @@
 	let envelopes = $state<StemEnvelopes | null>(null);
 	let lyrics = $state<TimedLyrics | null>(null);
 	let stageFilesFor = '';
+	let stageFilesAsked = '';
 	let systemReduced = $state(false);
 	onMount(() => {
 		const query = matchMedia('(prefers-reduced-motion: reduce)');
@@ -342,18 +350,25 @@
 	});
 	$effect(() => {
 		const song = entry?.song;
-		if (!song || song.id === stageFilesFor) return;
-		stageFilesFor = song.id;
-		envelopes = null;
-		lyrics = isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null;
+		if (!song) return;
+		// Song prep keeps the lyrics and loudness lines as the rented GPU makes them, often after
+		// the stems, so they are asked for again each time the song's prep moves on.
+		const asked = `${song.id}:${prep?.step ?? ''}`;
+		if (asked === stageFilesAsked) return;
+		stageFilesAsked = asked;
+		if (song.id !== stageFilesFor) {
+			stageFilesFor = song.id;
+			envelopes = null;
+			lyrics = isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null;
+		}
 		const id = encodeURIComponent(song.id);
-		fetch(`/api/songs/${id}/envelopes`)
+		if (!envelopes)
+			fetch(`/api/songs/${id}/envelopes`)
 			.then((response) => (response.ok ? response.json() : null))
 			.then((found) => {
 				if (stageFilesFor === song.id) envelopes = parseEnvelopes(found);
 			})
 			.catch(() => {});
-		// Timed lyrics come from the lyrics work once it serves them; until then only demo songs have any.
 		if (!lyrics)
 			fetch(`/api/songs/${id}/lyrics`)
 				.then((response) => (response.ok ? response.json() : null))
@@ -381,12 +396,17 @@
 	// Japanese dictionary the first time.
 	let roman = $state<(RomanLine | null)[]>([]);
 	let romanFor = '';
+	let romanAsked = '';
 	$effect(() => {
 		const song = entry?.song;
 		const wanted = song && display && display.romanization !== 'off' ? song.id : '';
-		if (wanted === romanFor) return;
-		romanFor = wanted;
-		roman = [];
+		const asked = `${wanted}:${prep?.step ?? ''}`;
+		if (asked === romanAsked) return;
+		romanAsked = asked;
+		if (wanted !== romanFor) {
+			romanFor = wanted;
+			roman = [];
+		} else if (roman.length) return;
 		if (!wanted) return;
 		fetch(`/api/songs/${encodeURIComponent(wanted)}/roman`)
 			.then((response) => (response.ok ? response.json() : null))

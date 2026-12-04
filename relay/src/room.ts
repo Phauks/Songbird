@@ -27,8 +27,10 @@
  * and their files are kept in the room's own storage for the night (src/song-files.ts). Its socket
  * is tagged `machine` and `m:<machine id>`, never `screen`.
  *
- * Not here yet (later steps of the plan): lyrics, melody and the other song files by song id,
- * photos and pictures. Their requests get "not found" for now.
+ * What the screens read about a song beyond its stems (lyrics, melody, song map, loudness lines,
+ * romanized lyrics, duet and group parts) is answered from those files at /api/songs/<id>/...
+ * (src/song-data.ts). The same files feed the room rules: the song map plans skips and trims,
+ * the melody scores the singers live, and the host's saved parts say who is scored on which lines.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
@@ -56,10 +58,14 @@ import { addProblem, clearProblems, describe as describeProblem, forAudience, ty
 import { isGpuProblem } from '../../src/lib/core/prep/rented-gpu.ts';
 import { problemsToRetry } from '../../src/lib/core/errors/alerts.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../../src/lib/core/prep/prep.ts';
+import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
+import { withPlan } from '../../src/lib/core/room/room.ts';
+import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from '../../box/gpu-providers.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
-import { RoomPrep } from './prep.ts';
+import { RoomPrep, songFolders } from './prep.ts';
+import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
 import { SongFiles, storedPathFor } from './song-files.ts';
 import { catalog } from './catalog.ts';
@@ -108,6 +114,18 @@ export class Room extends DurableObject<Env> {
 	private preparing: Promise<RoomPrep> | null = null;
 	private prepNow: RoomPrep | null = null;
 	private filesNow: SongFiles | null = null;
+	/** Song files as the screens and rules read them (src/song-data.ts). */
+	private readonly songData = new RoomSongData({
+		folder: (songId) => {
+			const status = this.prepNow?.status(songId);
+			return (status && songFolders(status).find((folder) => folder.startsWith('stems/'))) ?? null;
+		},
+		text: (path) => this.files().text(path)
+	});
+	/** The host's saved parts by song id (null: none saved), read from the host's object once per wake. */
+	private readonly parts = new Map<string, SongParts | null>();
+	/** Live scores go out at most four times a second while someone sings. */
+	private scoreTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The night's problems (src/lib/core/errors/problems.ts), read once per wake. */
 	private problems: Problem[] | null = null;
 	/** Whether a song is ready to sing tonight. The sample songs play on the stage without prep. */
@@ -153,6 +171,7 @@ export class Room extends DurableObject<Env> {
 		this.library = null;
 		this.cheers = null;
 		this.suggesting = null;
+		this.parts.clear();
 		this.forgetSongPrep();
 		await this.schedule();
 		return true;
@@ -180,6 +199,8 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
+		const songPath = SONG_DATA_PATH.exec(url.pathname);
+		if (songPath) return this.songRequest(request, decodeURIComponent(songPath[1]), songPath[2], secretHash);
 		return Response.json({ error: 'not-found' }, { status: 404 });
 	}
 
@@ -246,15 +267,21 @@ export class Room extends DurableObject<Env> {
 		}
 
 		const cheers = await this.loadCheers();
+		await this.prep();
+		await this.followSong(room);
 		const removing = peer.role === 'admin' ? parseClientMessage(message) : null;
 		const result = handleSocketText(room, message, peer, {
 			now,
 			newId: () => crypto.randomUUID(),
 			listeners: this.listeners(),
 			scoring: this.scoring,
+			songMap: (id) => {
+				const song = songInRoom(room, id);
+				return song ? this.songData.songMap(song) : null;
+			},
 			party: {
 				cheers: (id) => cheers[id] ?? 0,
-				fair: (entry) => fairInputFor(library, entry.song, null)
+				fair: (entry) => fairInputFor(library, entry.song, this.songData.difficulty(entry.song))
 			},
 			roulette: () => ({ songs: rouletteSongs(library, this.prepared, room.party), present: this.present(), random: Math.random }),
 			present: () => this.present(),
@@ -275,6 +302,8 @@ export class Room extends DurableObject<Env> {
 		const playing = (result.state ?? room).nowPlaying;
 		if (playing && result.broadcast.some((out) => out.type === 'reaction')) await this.saveCheers({ ...cheers, [playing.id]: (cheers[playing.id] ?? 0) + 1 });
 		if (result.reply) ws.send(JSON.stringify(result.reply));
+		if (result.state) await this.followSong(result.state);
+		this.sendScoresSoon();
 		if (removing?.type === 'removeGuest' && result.state) await this.removePhone(removing.deviceId, removing.block);
 		for (const out of result.broadcast) this.broadcast(out);
 		if (result.state) await this.followPrep();
@@ -540,7 +569,7 @@ export class Room extends DurableObject<Env> {
 		prep.want(tonight);
 		const freed = prep.free(new Set(tonight.map((song) => song.id)), songFilesLimit(this.env));
 		if (freed.length) console.log('[prep] freed room storage', JSON.stringify(freed));
-		const next = applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isPlayable(songId), Date.now());
+		const next = this.planWhenMapped(applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isPlayable(songId), Date.now()));
 		if (next !== room) {
 			await this.save(next);
 			this.announce(next);
@@ -550,7 +579,107 @@ export class Room extends DurableObject<Env> {
 		const told = (await this.loadProblems()).some((problem) => problem.code === 'prep-slow');
 		if (slow && !told) await this.report('prep-slow', { songId: slow.song.id, subject: slow.song.title });
 		if (!slow && told) await this.changeProblems((list) => clearProblems(list, { code: 'prep-slow' }));
+		await this.followSong(next);
 		if (prep.busy) await this.schedule();
+	}
+
+	/**
+	 * Plans the song on stage (skips, trims, endings on bar lines) once its song map is here, if it
+	 * started before its lyrics or beats arrived and has not begun yet.
+	 */
+	private planWhenMapped(room: RoomState): RoomState {
+		const entry = room.nowPlaying;
+		if (!entry || !room.playback || room.playback.plan || songSecondsAt(room, Date.now()) > 0) return room;
+		const map = this.songData.songMap(entry.song);
+		return map ? withPlan(room, { songMap: () => map }) : room;
+	}
+
+	/** Points live scoring at the song on stage, with each singer's lines (duets and groups). */
+	private async followSong(room: RoomState): Promise<void> {
+		const entry = room.nowPlaying;
+		// With finding the tune off (Pitch and scoring) no melody is read.
+		if (!entry || !room.scoring.tune) return this.scoring.setSong(null, null);
+		this.scoring.setSong(entry.id, this.songData.melody(entry.song));
+		this.scoring.setRanges(this.songData.ranges(entry, await this.savedParts(entry.song.id)));
+	}
+
+	/** Sends the live scores a quarter second from now, once, while anyone is being scored. */
+	private sendScoresSoon(): void {
+		if (this.scoreTimer || !this.scoring.entryId) return;
+		this.scoreTimer = setTimeout(() => {
+			this.scoreTimer = null;
+			const update = this.scoring.flush();
+			if (update) this.broadcast(update);
+		}, 250);
+	}
+
+	private async savedParts(songId: string): Promise<SongParts | null> {
+		if (!this.parts.has(songId)) this.parts.set(songId, await (await this.host()).songParts(songId));
+		return this.parts.get(songId) ?? null;
+	}
+
+	/**
+	 * A song's lyrics, melody and other files (src/song-data.ts), for any song in this room.
+	 * Saving or forgetting its parts is host only; every screen then reads them again (partsRev).
+	 */
+	private async songRequest(request: Request, songId: string, what: string, secretHash: string): Promise<Response> {
+		const room = await this.load();
+		const song = songInRoom(room, songId);
+		if (!song) return new Response('Not in this room', { status: 404 });
+		await this.prep();
+		if (what === 'parts' && request.method !== 'GET') return this.saveParts(request, room, songId, secretHash);
+		if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+		const notReady = () => new Response('Not prepared yet', { status: 404 });
+		switch (what) {
+			case 'melody': {
+				if (!room.scoring.tune) return new Response('Finding the tune is turned off', { status: 404 });
+				const melody = this.songData.melody(song);
+				return melody ? Response.json(melody) : notReady();
+			}
+			case 'lyrics': {
+				const lyrics = this.songData.lyrics(song);
+				return lyrics ? Response.json(lyrics) : notReady();
+			}
+			case 'songmap': {
+				const map = this.songData.songMap(song);
+				return map ? Response.json(map) : notReady();
+			}
+			case 'envelopes': {
+				const envelopes = this.songData.envelopes(song);
+				return envelopes ? Response.json(envelopes) : notReady();
+			}
+			case 'roman': {
+				const lines = this.songData.roman(song);
+				return lines ? Response.json({ version: 1, lines }) : notReady();
+			}
+			default:
+				return Response.json({ lines: this.songData.partLines(song), saved: await this.savedParts(songId) });
+		}
+	}
+
+	/** PUT saves the parts editor's parts for a song, DELETE forgets them; host only. */
+	private async saveParts(request: Request, room: RoomState, songId: string, secretHash: string): Promise<Response> {
+		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+		let parts: SongParts | null = null;
+		if (request.method === 'PUT') {
+			const text = await request.text();
+			// A parts file is a few kilobytes; anything far bigger is not one.
+			if (text.length > 256 * 1024) return new Response('Too big', { status: 413 });
+			try {
+				parts = parseSongParts(JSON.parse(text));
+			} catch {
+				parts = null;
+			}
+			if (!parts) return new Response('Not a parts file', { status: 400 });
+			parts = { ...parts, source: 'saved' };
+		} else if (request.method !== 'DELETE') return new Response('Method not allowed', { status: 405 });
+		await (await this.host()).saveSongParts(songId, parts);
+		this.parts.set(songId, parts);
+		const next = { ...room, partsRev: room.partsRev + 1 };
+		await this.save(next);
+		this.announce(next);
+		await this.followSong(next);
+		return parts ? Response.json(parts) : new Response(null, { status: 204 });
 	}
 
 	private async loadProblems(): Promise<Problem[]> {
@@ -593,11 +722,16 @@ export class Room extends DurableObject<Env> {
 				room: () => this.room ?? emptyRoom(''),
 				catalog,
 				isPrepared: this.prepared,
-				// Songs' melodies and parts come with song files, in a later step.
-				readMelody: async () => null,
+				readMelody: async (song) => {
+					await this.prep();
+					return this.songData.melody(song);
+				},
 				prepareChanged: () => {},
 				prepareNow: () => {},
-				duetRanges: async () => null,
+				duetRanges: async (song) => {
+					await this.prep();
+					return this.songData.duetRanges(song, await this.savedParts(song.id));
+				},
 				publish: (message) => this.broadcast(message)
 			});
 		})();

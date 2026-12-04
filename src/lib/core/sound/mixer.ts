@@ -9,12 +9,12 @@ import { clipGraphemes, foldForSearch } from '../languages/text.ts';
 import type { MixSettings } from '../room/queue.ts';
 import { COMPRESSION, ECHO_SPEEDS, PRESETS, SPACES, type MicFx, type Preset } from './mic-fx.ts';
 
-export const SONG_LEVELS = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
+export const SONG_LEVELS = ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 export type SongLevel = (typeof SONG_LEVELS)[number];
 export type SongLevels = Record<SongLevel, number>;
 
-/** At most this many muted channels are kept (six stems plus up to a dozen mics). */
-export const MAX_MUTED = 18;
+/** At most this many muted channels are kept (seven stems plus up to a dozen mics). */
+export const MAX_MUTED = 19;
 /** At most this many saved presets of each kind, and this many characters in a name. Our own limits. */
 export const MAX_SAVED_PRESETS = 24;
 export const MAX_PRESET_NAME = 24;
@@ -50,11 +50,15 @@ export function parseMuted(value: unknown): string[] | null {
 export const SONG_PRESETS = ['standard', 'noVocals', 'fullSong'] as const;
 export type SongPreset = (typeof SONG_PRESETS)[number];
 
-/** The built-in song presets. Standard is the room's starting mix (DEFAULT_MIX); the others are our own picks. */
+/**
+ * The built-in song presets. Standard is the room's starting mix (DEFAULT_MIX); the others are our
+ * own picks. Standard keeps backing vocals well up so the room still hears the harmonies while the
+ * lead stays low for the singer (our own pick, 2026-12-04).
+ */
 export const SONG_PRESET_LEVELS: Record<SongPreset, SongLevels> = {
-	standard: { vocals: 15, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 },
-	noVocals: { vocals: 0, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 },
-	fullSong: { vocals: 85, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 }
+	standard: { vocals: 15, backing: 70, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 },
+	noVocals: { vocals: 0, backing: 0, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 },
+	fullSong: { vocals: 85, backing: 85, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 }
 };
 
 export interface SavedSongPreset {
@@ -63,7 +67,7 @@ export interface SavedSongPreset {
 }
 
 export function songLevels(mix: SongLevels): SongLevels {
-	return { vocals: mix.vocals, drums: mix.drums, bass: mix.bass, guitar: mix.guitar, piano: mix.piano, other: mix.other };
+	return { vocals: mix.vocals, backing: mix.backing, drums: mix.drums, bass: mix.bass, guitar: mix.guitar, piano: mix.piano, other: mix.other };
 }
 
 export function sameSongLevels(a: SongLevels, b: SongLevels): boolean {

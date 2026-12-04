@@ -246,6 +246,12 @@ describe('stem envelopes', () => {
 		expect(parseEnvelopes({ version: 1, fps: 10, stems: { guitar: [300] } })).toBeNull();
 	});
 
+	it('count backing vocals with the lead singer', () => {
+		const env = parseEnvelopes({ version: 1, fps: 10, stems: { vocals: [10, 200], backing: [100, 0] } })!;
+		expect(env.stems.vocals).toEqual([100, 200]);
+		expect(Object.keys(env.stems)).toEqual(['vocals']);
+	});
+
 	it('refuses malformed files', () => {
 		expect(parseEnvelopes({ version: 2, fps: 10, stems: {} })).toBeNull();
 		expect(parseEnvelopes({ version: 1, fps: 0, stems: {} })).toBeNull();

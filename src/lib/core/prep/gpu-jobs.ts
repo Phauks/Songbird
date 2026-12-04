@@ -14,7 +14,7 @@ export interface JobSpec {
 	priority?: number;
 	model?: string;
 	kbps?: number;
-	steps?: Partial<Record<'separation' | 'loudness' | 'lyrics' | 'roman' | 'beats' | 'melody' | 'envelopes', boolean>>;
+	steps?: Partial<Record<'separation' | 'backing' | 'loudness' | 'lyrics' | 'roman' | 'beats' | 'melody' | 'envelopes', boolean>>;
 	lyrics?: { title: string; artist: string; album?: string; seconds?: number } | { lines: unknown[]; language?: string };
 	beats?: 'full' | 'small';
 	/** Also fetch the music video, at most this many lines tall (video mode). */
@@ -104,6 +104,7 @@ export function jobSpecFor(
 		kbps: options.kbps ?? DEFAULT_KBPS,
 		steps: {
 			separation: settings.separation,
+			backing: settings.separation && settings.backing,
 			loudness: true,
 			lyrics: settings.lyrics,
 			roman: settings.lyrics,

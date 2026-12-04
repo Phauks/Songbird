@@ -43,12 +43,17 @@ enum Cmd {
         #[arg(long)]
         models_dir: PathBuf,
     },
-    /// Download models (hash-checked). With no --model, installs the default.
+    /// Download models (hash-checked). With no --model, installs the default. The lead vocal
+    /// model is a checkpoint that audiocpp_gguf converts; the worker installs it itself at start.
     Install {
         #[arg(long)]
         models_dir: PathBuf,
         #[arg(long = "model")]
         models: Vec<String>,
+        /// Path to audiocpp_cli, whose audiocpp_gguf converts a checkpoint (else
+        /// $SONGBIRD_AUDIOCPP, else PATH).
+        #[arg(long)]
+        engine: Option<PathBuf>,
     },
     /// Split a recording into stems and cache them by the recording's hash.
     Separate {
@@ -68,6 +73,10 @@ enum Cmd {
         /// RoFormer overlap count; lower is faster, package default when unset.
         #[arg(long)]
         overlap: Option<u32>,
+        /// Split the lead singer off first with this model (karaoke), so the rest's vocals
+        /// become a `backing` stem.
+        #[arg(long)]
+        lead: Option<String>,
         /// Path to audiocpp_cli (else $SONGBIRD_AUDIOCPP, else PATH).
         #[arg(long)]
         engine: Option<PathBuf>,
@@ -337,7 +346,11 @@ fn run(cli: Cli) -> Result<()> {
                 "models": models,
             }));
         }
-        Cmd::Install { models_dir, models } => {
+        Cmd::Install {
+            models_dir,
+            models,
+            engine,
+        } => {
             let ids = if models.is_empty() {
                 vec![package::DEFAULT_MODEL.to_string()]
             } else {
@@ -346,14 +359,19 @@ fn run(cli: Cli) -> Result<()> {
             for id in &ids {
                 let m = manifest.model(id)?;
                 let mut last = 0u64;
-                let path = engine::install_model(&models_dir, m, |done, total| {
-                    if done - last >= 8 << 20 {
-                        last = done;
-                        emit(
-                            json!({ "event": "progress", "stage": "download", "model": id, "bytes": done, "total": total }),
-                        );
-                    }
-                })?;
+                let path = engine::install_model_with(
+                    &models_dir,
+                    m,
+                    engine.as_deref(),
+                    |done, total| {
+                        if done - last >= 8 << 20 {
+                            last = done;
+                            emit(
+                                json!({ "event": "progress", "stage": "download", "model": id, "bytes": done, "total": total }),
+                            );
+                        }
+                    },
+                )?;
                 emit(
                     json!({ "event": "progress", "stage": "installed", "model": id, "path": path }),
                 );
@@ -367,6 +385,7 @@ fn run(cli: Cli) -> Result<()> {
             model,
             backend,
             overlap,
+            lead,
             engine,
             force,
             remote,
@@ -382,6 +401,7 @@ fn run(cli: Cli) -> Result<()> {
                 engine,
                 force,
                 engine_version: None,
+                lead,
             };
             let progress = |stage: &str, extra: serde_json::Value| {
                 let mut v = json!({ "event": "progress", "stage": stage });

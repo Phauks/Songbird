@@ -10,13 +10,16 @@
 // later place is also checked against the first place's vocal stems. --timing is a folder of full-length songs in any
 // format the processor reads. Every song is separated into a fresh, empty cache so nothing is
 // served from an earlier run. --merge adds reports saved on other devices (the phone lab) to the
-// table. Only `local` runs today; `remote-gpu` joins once the rented GPU adapter is merged.
+// table. `remote-gpu` rents one machine for the whole run (box/rented-gpu.ts) and deletes it at the end.
 import { parseArgs } from 'node:util';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { findTool } from '../box/prep-setup.ts';
 import { runProcessor } from '../box/separator.ts';
+import { gpuProviders } from '../box/gpu-providers.ts';
+import { RentedGpu } from '../box/rented-gpu.ts';
+import { MemorySecrets, OsSecrets } from '../box/secrets.ts';
 import {
 	compare,
 	decodeWav,
@@ -117,10 +120,90 @@ function localTarget(): BenchTarget {
 	};
 }
 
+/**
+ * A rented GPU machine, rented the way the room server rents one (box/rented-gpu.ts) with its
+ * failsafes and the host's limits, and always deleted at the end (also on Ctrl+C). The API key
+ * comes from the system keychain or SONGBIRD_SECRET_VAST_API_KEY, VAST_AI_API_TOKEN or VAST_API_KEY; it is never
+ * printed. Step times come from the processor's progress lines: upload, separate, download.
+ */
+function remoteGpuTarget(): BenchTarget {
+	const bin = findTool('SONGBIRD_PROCESSOR', ['songbird-processor']);
+	const dataDir = mkdtempSync(join(tmpdir(), 'songbird-bench-gpu-'));
+	const key = process.env.VAST_AI_API_TOKEN || process.env.VAST_API_KEY;
+	const secrets = key ? new MemorySecrets() : new OsSecrets();
+	if (key) void secrets.set('vast-api-key', key);
+	const gpu = new RentedGpu({
+		dataDir,
+		processorBin: bin,
+		providers: gpuProviders,
+		secrets,
+		log: (message) => console.log(`[gpu] ${message}`)
+	});
+	let address = '';
+	let linkDir = '';
+	const stopOnExit = () => void gpu.stop('host').finally(() => process.exit(130));
+	return {
+		place: 'remote-gpu',
+		async start() {
+			process.once('SIGINT', stopOnExit);
+			await gpu.update({ on: true, fallbackToLocal: false });
+			const began = performance.now();
+			const route = await gpu.route();
+			if (route.place !== 'rented') {
+				const problem = gpu.status().problem;
+				throw new Error(`no rented machine: ${problem ? problem.code : route.place}`);
+			}
+			({ address, linkDir } = route);
+			const m = gpu.status().machine;
+			return {
+				startSeconds: (performance.now() - began) / 1000,
+				price: { dollarsPerHour: m?.dollarsPerHour ?? 0, dollarsPerTbUp: (m?.uploadDollarsPerGb ?? 0) * 1000, dollarsPerTbDown: (m?.downloadDollarsPerGb ?? 0) * 1000 },
+				...(m?.gpu ? { gpu: m.gpu } : {})
+			};
+		},
+		async separate(song, scratch) {
+			const cache = join(scratch, 'cache');
+			const args = ['separate', '--input', song.path, '--cache', cache, '--models-dir', values.models!, '--model', values.model!, '--remote', address, '--link', linkDir];
+			const at: Record<string, number> = {};
+			const bytes: Record<string, number> = {};
+			gpu.jobStarted();
+			let done;
+			try {
+				done = await runProcessor(bin, args, (event) => {
+					if (event.event !== 'progress') return;
+					at[event.stage] = performance.now();
+					if (typeof event.bytes === 'number') bytes[event.stage] = event.bytes;
+				});
+			} catch (error) {
+				gpu.jobFinished(null);
+				throw error;
+			}
+			const end = performance.now();
+			if (!done.package) throw new Error('songbird-processor finished without a package');
+			const pkg = done.package;
+			gpu.jobFinished(pkg.seconds);
+			const span = (from: string, to: string | number) => (at[from] && (typeof to === 'number' || at[to]) ? ((typeof to === 'number' ? to : at[to]) - at[from]) / 1000 : 0);
+			return {
+				steps: { upload: span('upload', 'separate'), separate: span('separate', 'download'), download: span('download', at.check ?? end) },
+				bytesUp: bytes.upload ?? 0,
+				bytesDown: bytes.download ?? 0,
+				pkg,
+				dir: join(cache, pkg.input_sha256, pkg.model)
+			};
+		},
+		async stop() {
+			process.off('SIGINT', stopOnExit);
+			await gpu.stop('host');
+			const spent = gpu.status().spentTonight;
+			console.log(`[gpu] machine deleted; spent about $${spent.toFixed(4)}`);
+			rmSync(dataDir, { recursive: true, force: true });
+		}
+	};
+}
+
 function target(place: string): BenchTarget {
 	if (place === 'local') return localTarget();
-	if (place === 'remote-gpu')
-		throw new Error('The rented GPU adapter is not merged yet (thread "Add Vast.ai rented GPU option"); run --places local for now.');
+	if (place === 'remote-gpu') return remoteGpuTarget();
 	throw new Error(`Unknown place "${place}". Use local or remote-gpu.`);
 }
 

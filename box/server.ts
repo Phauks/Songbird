@@ -22,6 +22,7 @@
  *   box/library-live.ts  favorites, history and the recap
  *   box/tools-api.ts     the desktop app's helper programs and the downloader's updates
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
+ *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
  *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
  */
 import { firstWorking } from '../src/lib/core/songs/catalog.ts';
@@ -68,6 +69,10 @@ import { LiveStorage } from './storage-live.ts';
 import { homeScreenFiles, serveFile } from './static-files.ts';
 import { Suggestions } from './suggestions.ts';
 import { DesktopTools } from './tools-api.ts';
+import { toolPaths } from './tools.ts';
+import { DeviceCheckApi } from './device-check-api.ts';
+import { BoxDeviceProbe } from './device-probe.ts';
+import { ALL_CHECKS } from '../src/lib/core/checks/index.ts';
 
 const isHost = (request: Request) => isHostKey(request.headers.get(HOST_KEY_HEADER) ?? '', config.hostKey);
 
@@ -278,6 +283,28 @@ help.downloaderUpdate = tools.update;
 help.toolsRetry = () => void tools.fetch();
 
 /**
+ * Device check (src/lib/core/checks/): what this computer has and how long each prep step takes
+ * here, run from Help. Its measured speed is song prep's first guess until a real song is split.
+ */
+const deviceCheck = new DeviceCheckApi({
+	dataDir: config.dataDir,
+	platform: config.mode === 'desktop' ? 'desktop' : 'box',
+	probe: new BoxDeviceProbe({
+		dataDir: config.dataDir,
+		modelsDir: config.modelsDir,
+		ytdlp: config.tools.ytdlp,
+		engine: process.env.SONGBIRD_AUDIOCPP || (tools.managed ? toolPaths(config.tools.dir).audiocpp : undefined),
+		backend: process.env.SONGBIRD_BACKEND,
+		relay: config.relay,
+		rentedGpuOn: () => gpu.status().settings.on && gpu.status().keySaved
+	}),
+	checks: ALL_CHECKS,
+	isHost,
+	onSpeed: (factor) => prep.seedSpeed(factor),
+	log: (message, detail) => log.info('device-check', message, detail === undefined ? undefined : { detail })
+});
+
+/**
  * Report a problem or idea as a GitHub issue link (box/report-api.ts). Every secret this process
  * holds is hidden from the report and from the diagnostics file the host may attach to it.
  */
@@ -340,7 +367,8 @@ const handlers: Handler[] = [
 	(_request, url) => stageApi.handle(url, live.room),
 	(request, url) => (url.pathname.startsWith('/api/photos') ? photos.handle(request, url) : null),
 	(request, url) => (url.pathname.startsWith('/api/pictures') ? pictures.handle(request, url) : null),
-	gpuApi(gpu, isHost)
+	gpuApi(gpu, isHost),
+	deviceCheck.handle
 ];
 
 /** Starts on the configured port; in the desktop app, falls back to any free port if that one is taken. */

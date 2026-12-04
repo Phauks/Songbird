@@ -472,6 +472,16 @@ export class SongPrep {
 		};
 	}
 
+	/**
+	 * A first guess at this computer's separation speed (seconds of work per second of song) from
+	 * the Device check, used only until a real song has been separated here.
+	 */
+	seedSpeed(factor: number): void {
+		if (this.#speed !== null || !(factor > 0) || !Number.isFinite(factor)) return;
+		this.#speed = factor;
+		this.#saveSpeed();
+	}
+
 	#speedFile(): string {
 		return join(this.#o.dataDir, 'prep-speed.json');
 	}

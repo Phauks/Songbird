@@ -18,7 +18,8 @@
 		type HelperStatus,
 		type HelpStatus
 	} from '#lib/client/problems.ts';
-	import { Bug, ChevronLeft, Download, Lightbulb, RotateCw } from '#lib/ui/icons.ts';
+	import DeviceCheckView from '#lib/ui/device-check/DeviceCheckView.svelte';
+	import { Bug, ChevronLeft, Download, Lightbulb, RotateCw, Stethoscope } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -40,6 +41,7 @@
 	let includeNames = $state(false);
 	let busy = $state<HelpAction | null>(null);
 	let message = $state<{ text: string; error: boolean } | null>(null);
+	let deviceCheck = $state(false);
 	/** Report a problem, a crash or an idea (ReportSheet), while its panel is open. */
 	let reporting = $state<ReportKind | null>(null);
 
@@ -131,7 +133,9 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && !reporting && onclose()} />
+<svelte:window onkeydown={(event) => event.key === 'Escape' && !reporting && !deviceCheck && onclose()} />
+
+{#if deviceCheck}<DeviceCheckView {hostKey} onclose={() => (deviceCheck = false)} />{/if}
 
 <div class="help" role="dialog" aria-modal="true" aria-labelledby="help-title">
 	<div class="wrap">
@@ -188,6 +192,14 @@
 					<Checkbox bind:checked={includeNames}>{m.help_include_names()}</Checkbox>
 					<button class="btn primary" disabled={busy !== null} onclick={() => run('export-diagnostics')}>
 						<Download size={18} aria-hidden="true" />{m.help_export_diagnostics()}
+					</button>
+				</section>
+
+				<section class="card" aria-labelledby="device-check-open">
+					<h2 id="device-check-open">{m.device_check_help_title()}</h2>
+					<p class="note">{m.device_check_help_note()}</p>
+					<button class="btn" onclick={() => (deviceCheck = true)}>
+						<Stethoscope size={18} aria-hidden="true" />{m.device_check_open()}
 					</button>
 				</section>
 

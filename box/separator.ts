@@ -45,10 +45,11 @@ export interface RemoteSeparation {
 	jobFailed(error: unknown): Promise<void>;
 }
 
-/** Run the processor once and resolve with its final `done` event. */
-export function runProcessor(bin: string, args: string[], onEvent?: (event: ProcessorEvent) => void) {
+/** Run the processor once and resolve with its final `done` event. A stop ends the program. */
+export function runProcessor(bin: string, args: string[], onEvent?: (event: ProcessorEvent) => void, signal?: AbortSignal) {
 	return new Promise<ProcessorEvent & { event: 'done' }>((resolve, reject) => {
-		const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+		if (signal?.aborted) return reject(new Error('stopped'));
+		const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], signal });
 		let done: (ProcessorEvent & { event: 'done' }) | undefined;
 		let error: string | undefined;
 		let stderr = '';

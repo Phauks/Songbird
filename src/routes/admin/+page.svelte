@@ -58,6 +58,10 @@
 	/** Inside the desktop app the stage has its own window already. */
 	let inApp = $state(false);
 	let showJoin = $state(false);
+	function toggleJoin() {
+		showJoin = !showJoin;
+		if (showJoin) room?.send({ type: 'showJoinCode' });
+	}
 	/** The "Add a song" card (host search mockup, 2026-12-03); the host can hide it on this device. */
 	let showSearch = $state(true);
 	let hostSearch = $state<{ startTyping: () => void } | null>(null);
@@ -227,8 +231,9 @@
 				<div class="title">
 					<span class="brand"><Logo size={26} /></span>
 					{#if live}
-						<!-- Tapping the room code shows or hides the QR code; there is no separate button (Trevor, 2026-12-04). -->
-						<button class="pill strong" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
+						<!-- Tapping the room code shows or hides the QR code; there is no separate button (Trevor, 2026-12-04).
+						     Opening it also shows the scan code on the TV for a minute, even when the TV hides it. -->
+						<button class="pill strong" onclick={toggleJoin} aria-expanded={showJoin}>
 							{m.admin_room_code({ code: shownRoomCode(live.join) })}
 						</button>
 					{/if}

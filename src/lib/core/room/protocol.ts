@@ -1,6 +1,6 @@
 import type { Problem } from '../errors/problems.ts';
 import type { RoomErrorReason } from './room-errors.ts';
-import { LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from '../singing/live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from '../singing/mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
@@ -32,6 +32,8 @@ export type ClientMessage =
 	| { type: 'resume' }
 	| { type: 'restart' }
 	| { type: 'display'; display: Partial<DisplaySettings> }
+	/** Shows the scan code on the TV for a minute, whatever the TV display card says. */
+	| { type: 'showJoinCode' }
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	/** Host settings for key and tempo change (key-tempo.ts). */
 	| { type: 'keyTempo'; keyTempo: Partial<KeyTempoSettings> }
@@ -133,6 +135,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'resume',
 		'restart',
 		'display',
+		'showJoinCode',
 		'mix',
 		'keyTempo',
 		'setSingers',
@@ -212,7 +215,11 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 		if (!PARTS_VIEWS.includes(input.partsView as DisplaySettings['partsView'])) return null;
 		out.partsView = input.partsView as DisplaySettings['partsView'];
 	}
-	for (const key of ['notesLane', 'video'] as const)
+	if ('joinCode' in input) {
+		if (!JOIN_CODE_SHOWS.includes(input.joinCode as DisplaySettings['joinCode'])) return null;
+		out.joinCode = input.joinCode as DisplaySettings['joinCode'];
+	}
+	for (const key of ['notesLane', 'video', 'upNext', 'roomCode', 'phones', 'facts'] as const)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
 			out[key] = input[key] as boolean;
@@ -371,6 +378,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const facts = parseFactSettings(message.facts);
 			return facts ? { type: 'factSettings', facts } : null;
 		}
+		case 'showJoinCode':
+			return { type: 'showJoinCode' };
 		case 'hideFact':
 			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
 				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }

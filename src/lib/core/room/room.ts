@@ -16,6 +16,7 @@ import {
 	MAX_PARTNERS,
 	MAX_QUEUE,
 	carryMics,
+	JOIN_CODE_FLASH_MS,
 	moveEntry,
 	normalizeName,
 	removeEntry,
@@ -158,6 +159,8 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, playback: startPlayback(state, context.now) } };
 		case 'display':
 			return { kind: 'state', state: { ...state, display: mergeLook(state.display, message.display) } };
+		case 'showJoinCode':
+			return { kind: 'state', state: { ...state, joinShownUntil: context.now + JOIN_CODE_FLASH_MS } };
 		case 'mix':
 			return { kind: 'state', state: withMix(state, { ...state.mix, ...message.mix }, context.now) };
 		case 'keyTempo': {

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { followNewBuilds } from '#lib/client/new-builds.svelte.ts';
+	import { songPlaying } from '#lib/core/updates/reload.ts';
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
@@ -66,6 +68,8 @@
 	let draftName = $state('');
 	let device = $state('');
 	let room = $state<RoomConnection | null>(null);
+	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
+	onMount(() => followNewBuilds(() => songPlaying(room?.state)));
 	let query = $state('');
 	/** The query once typing has settled: Japanese, Chinese or Korean input only counts once the characters are picked. */
 	let settledQuery = $state('');

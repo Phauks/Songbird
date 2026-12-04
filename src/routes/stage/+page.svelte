@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { followNewBuilds } from '#lib/client/new-builds.svelte.ts';
+	import { songPlaying } from '#lib/core/updates/reload.ts';
 	// TV stage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
 	// canvas, scaled to fit whatever screen the window is on and widened or heightened to fill it.
 	import { m } from '#lib/paraglide/messages.js';
@@ -75,6 +77,8 @@
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
 	let room = $state<RoomConnection | null>(null);
+	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
+	onMount(() => followNewBuilds(() => songPlaying(room?.state)));
 	let missingKey = $state(false);
 	let scale = $state(1);
 	let canvasWidth = $state(1600);

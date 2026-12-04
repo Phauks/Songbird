@@ -553,3 +553,45 @@ export interface AppUpdater {
 	/** Stops the Update button's download. */
 	cancel(): Promise<import('./updates.ts').UpdateStatus>;
 }
+
+/** The song prep steps a device check can time (src/lib/core/checks/prep-steps.ts). */
+export type ProbeStep = 'separation' | 'alignment' | 'beats' | 'melody' | 'loudness';
+
+/** One timed step on the built-in test clip. Seconds. */
+export interface StepTiming {
+	/** Length of the clip that was processed. */
+	clipSeconds: number;
+	/** Time spent on the clip itself, start-up left out. */
+	workSeconds: number;
+	/** Fixed time before the work starts (loading the model), paid once per song. */
+	startSeconds: number;
+	/** Engine and backend, for the screen: "audio.cpp@v0.9.7 vulkan". */
+	engine?: string;
+}
+
+/** What the device says about itself. Fields it cannot read are left out. */
+export interface HardwareInfo {
+	cpu: string;
+	cores: number;
+	memoryBytes: number;
+	freeMemoryBytes?: number;
+	freeDiskBytes?: number;
+	system: string;
+	gpu?: string;
+	/** The backend audio.cpp would use: cpu, vulkan, metal or cuda. */
+	gpuBackend?: string;
+	batteryPercent?: number;
+	charging?: boolean;
+}
+
+/**
+ * What device checks can ask of the device they run on (Trevor, 2026-12-04: a modular in-app
+ * diagnostic). The room server answers it on a laptop or Box; the phone app's Rust commands on a
+ * phone. A step the device cannot run is simply not offered (`canTime` is false), and its check
+ * shows `not-here`.
+ */
+export interface DeviceProbe {
+	hardware(): Promise<HardwareInfo>;
+	canTime(step: ProbeStep): boolean;
+	timeStep(step: ProbeStep, signal: AbortSignal): Promise<StepTiming>;
+}

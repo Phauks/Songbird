@@ -583,6 +583,7 @@
   "admin_fade_out": "Fade-out length",
   "admin_fade_stop": "Stop at once",
   "admin_outro_fade": "Fade out long endings after the last line",
+  "admin_drop_repeats": "Shorter songs drop repeated choruses, keeping the first and last",
   "admin_snap_bars": "Land cuts on bar lines",
   "admin_phone_skips": "Singers can skip intros and breaks from their phone",
   "admin_trim_note": "Changes apply from the next song. Cuts keep music before singing so the count-in has a beat under it.",

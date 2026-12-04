@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DeviceProbe, ProbeStep, StepTiming } from '../ports.ts';
+import type { DeviceProbe, ProbeStep, SetupInfo, StepTiming } from '../ports.ts';
 import {
 	checksFor,
 	measuredSpeedFactor,
@@ -12,14 +12,19 @@ import {
 } from './device-check.ts';
 import { hardwareCheck } from './hardware.ts';
 import { ALL_CHECKS } from './index.ts';
-import { vocalRemovalCheck, wordTimingCheck } from './prep-steps.ts';
+import { fullSongVocalRemovalCheck, vocalRemovalCheck, wordTimingCheck } from './prep-steps.ts';
+import { guestsAnywhereCheck, rentedGpuCheck, songDownloadsCheck } from './setup-checks.ts';
 
 /** A device that can time only the steps given, each with the timing given. */
-function probe(timings: Partial<Record<ProbeStep, StepTiming>>): DeviceProbe {
+function probe(timings: Partial<Record<ProbeStep, StepTiming>>, setup: SetupInfo = {}, notSetUp: ProbeStep[] = []): DeviceProbe {
 	return {
 		hardware: async () => ({ cpu: 'Test CPU', cores: 4, memoryBytes: 8e9, system: 'Linux', gpu: 'Test GPU', gpuBackend: 'vulkan', batteryPercent: 80 }),
-		canTime: (step) => step in timings,
-		timeStep: async (step) => timings[step] as StepTiming
+		setup: async () => setup,
+		stepState: async (step) => (step in timings ? 'ready' : notSetUp.includes(step) ? 'not-set-up' : 'not-here'),
+		timeStep: async (step, _signal, clipSeconds) => {
+			const timing = timings[step] as StepTiming;
+			return clipSeconds ? { ...timing, clipSeconds, startSeconds: 0 } : timing;
+		}
 	};
 }
 
@@ -62,8 +67,28 @@ describe('checks', () => {
 		expect(result.facts).toContainEqual({ code: 'engine', value: 'audio.cpp@v0.9.7 cpu' });
 	});
 
-	it('a step the device cannot run is not-here', async () => {
+	it('a step the device cannot run is not-here, one waiting for a model is not-set-up', async () => {
 		expect((await wordTimingCheck.run(context(probe({})))).verdict).toBe('not-here');
+		expect((await wordTimingCheck.run(context(probe({}, {}, ['alignment'])))).verdict).toBe('not-set-up');
+	});
+
+	it('the full-song speed test times a whole song in one go', async () => {
+		const result = await fullSongVocalRemovalCheck.run(context(probe({ separation: { clipSeconds: 240, workSeconds: 200, startSeconds: 0 } })));
+		expect(fullSongVocalRemovalCheck.cost).toBe('long');
+		expect(result.secondsPerSong).toBeCloseTo(200);
+		expect(result.verdict).toBe('ready');
+	});
+
+	it('set-up checks follow what the host set up', async () => {
+		const run = async (check: DeviceCheck, setup: SetupInfo) => (await check.run(context(probe({}, setup)))).verdict;
+		expect(await run(songDownloadsCheck, { downloader: '2026.11.30' })).toBe('ready');
+		expect(await run(songDownloadsCheck, { downloader: null })).toBe('not-set-up');
+		expect(await run(songDownloadsCheck, {})).toBe('not-here');
+		expect(await run(guestsAnywhereCheck, { relay: 'reachable' })).toBe('cloud');
+		expect(await run(guestsAnywhereCheck, { relay: 'unreachable' })).toBe('failed');
+		expect(await run(guestsAnywhereCheck, { relay: 'off' })).toBe('not-set-up');
+		expect(await run(rentedGpuCheck, { rentedGpu: 'on' })).toBe('cloud');
+		expect(await run(rentedGpuCheck, { rentedGpu: 'off' })).toBe('not-set-up');
 	});
 });
 

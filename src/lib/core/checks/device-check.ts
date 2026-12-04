@@ -61,6 +61,17 @@ export interface DeviceCheck {
 	run(context: CheckContext): Promise<Omit<CheckResult, 'id' | 'at'>>;
 }
 
+/** What the room server tells the Device check screen (box/device-check-api.ts). */
+export interface DeviceCheckStatus {
+	platform: Platform;
+	/** The checks this device can run, in order. */
+	checks: { id: string; area: CheckArea; cost: CheckCost }[];
+	/** The latest result of each check, saved between runs. */
+	results: CheckResult[];
+	/** The run going on now: how far it goes, and the check it is on. */
+	running: { upTo: CheckCost; current: string | null } | null;
+}
+
 /** The song length timings are scaled to (our own choice: a typical pop song). */
 export const TYPICAL_SONG_SECONDS = 240;
 

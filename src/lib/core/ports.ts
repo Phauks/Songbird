@@ -584,14 +584,32 @@ export interface HardwareInfo {
 	charging?: boolean;
 }
 
+/** Whether this device can time a step: `not-set-up` when it could once something is installed. */
+export type StepState = 'ready' | 'not-here' | 'not-set-up';
+
+/** Parts of a check that depend on how the host set Songbird up, not on the hardware. */
+export interface SetupInfo {
+	/** The song downloader: its version, null when missing. Left out where this device cannot download. */
+	downloader?: string | null;
+	/** The Songbird relay for guests joining from anywhere. */
+	relay?: 'reachable' | 'unreachable' | 'off';
+	/** The optional rented GPU (box/rented-gpu.ts): on, or off (also when no key is kept). */
+	rentedGpu?: 'on' | 'off';
+}
+
 /**
  * What device checks can ask of the device they run on (Trevor, 2026-12-04: a modular in-app
  * diagnostic). The room server answers it on a laptop or Box; the phone app's Rust commands on a
- * phone. A step the device cannot run is simply not offered (`canTime` is false), and its check
- * shows `not-here`.
+ * phone. A step the device cannot run says so (`stepState`), and its check shows that.
  */
 export interface DeviceProbe {
 	hardware(): Promise<HardwareInfo>;
-	canTime(step: ProbeStep): boolean;
-	timeStep(step: ProbeStep, signal: AbortSignal): Promise<StepTiming>;
+	setup(): Promise<SetupInfo>;
+	stepState(step: ProbeStep): Promise<StepState>;
+	/**
+	 * Times a step on the built-in test clip. With `clipSeconds`, one clip of that length in a
+	 * single run (start-up included in the work); without, the device picks short clips and
+	 * separates start-up from work.
+	 */
+	timeStep(step: ProbeStep, signal: AbortSignal, clipSeconds?: number): Promise<StepTiming>;
 }

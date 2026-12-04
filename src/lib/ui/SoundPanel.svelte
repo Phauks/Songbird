@@ -4,6 +4,7 @@
 	// happens to very quiet songs, then mics through the speakers (MicMonitorPanel). Every step can be
 	// switched off (Trevor, 2026-12-03).
 	import Volume2 from '@lucide/svelte/icons/volume-2';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
@@ -52,39 +53,24 @@
 	</div>
 
 	{#if sound.evenVolume}
-		<div class="choice">
-			<span class="label" id="target-title">{m.sound_how_loud()}</span>
-			<div class="options four" role="group" aria-labelledby="target-title">
-				{#each TARGETS as option (option.value)}
-					<button
-						class="option"
-						class:selected={sound.target === option.value}
-						aria-pressed={sound.target === option.value}
-						onclick={() => set({ target: option.value })}
-					>
-						<strong>{option.label()}</strong>
-						<span>{m.sound_lufs({ value: option.value })}</span>
-					</button>
-				{/each}
-			</div>
-		</div>
+		<Choices
+			title={m.sound_how_loud()}
+			look="tiles"
+			min="6rem"
+			value={sound.target}
+			items={TARGETS.map((option) => ({ value: option.value, label: option.label(), detail: m.sound_lufs({ value: option.value }) }))}
+			onpick={(target) => set({ target })}
+		/>
 
-		<div class="choice">
-			<span class="label" id="quiet-title">{m.sound_very_quiet()}</span>
-			<div class="options two" role="group" aria-labelledby="quiet-title">
-				{#each QUIET as option (option.value)}
-					<button
-						class="option start"
-						class:selected={sound.quietSongs === option.value}
-						aria-pressed={sound.quietSongs === option.value}
-						onclick={() => set({ quietSongs: option.value })}
-					>
-						<strong>{option.label()}</strong>
-						<span>{option.detail()}</span>
-					</button>
-				{/each}
-			</div>
-		</div>
+		<Choices
+			title={m.sound_very_quiet()}
+			look="tiles"
+			min="10rem"
+			align="start"
+			value={sound.quietSongs}
+			items={QUIET.map((option) => ({ value: option.value, label: option.label(), detail: option.detail() }))}
+			onpick={(quietSongs) => set({ quietSongs })}
+		/>
 	{/if}
 	{#if playing && nowLine}
 		<div class="now">
@@ -128,51 +114,9 @@
 		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
-	.choice {
-		display: flex;
-		flex-direction: column;
-		gap: 0.45rem;
-	}
 	.label {
 		font-weight: 700;
 		color: var(--text-soft);
 		font-size: 0.9rem;
-	}
-	.options {
-		display: grid;
-		gap: 0.4rem;
-	}
-	.options.four {
-		grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
-	}
-	.options.two {
-		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-	}
-	.option {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 0.1rem;
-		min-height: 52px;
-		padding: 0.4rem 0.6rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border);
-		background: var(--surface-2);
-	}
-	.option.start {
-		align-items: flex-start;
-		text-align: start;
-	}
-	.option span {
-		font-size: 0.8rem;
-		color: var(--muted);
-	}
-	.option.selected {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
-	}
-	.option.selected span {
-		color: var(--pink);
 	}
 </style>

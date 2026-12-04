@@ -2,6 +2,7 @@
 	// Admin's "Skip and trim" card (approved trim mockups, 2026-12-03): long intros and breaks, song
 	// length, count-in, crossfade, lead-in, fade out, and the other cuts. Every cut can be off.
 	import type { RoomState } from '#lib/core/queue.ts';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import type { TrimChoice, TrimSettings } from '#lib/core/trim.ts';
@@ -21,6 +22,16 @@
 	function setTrim(trim: Partial<TrimSettings>) {
 		room?.send({ type: 'trim', trim });
 	}
+	const COUNT_IN = [
+		['off', m.admin_count_in_off],
+		['dots', m.admin_count_in_dots],
+		['numbers', m.admin_count_in_numbers]
+	] as const;
+	const CROSSFADE = [
+		['beat', m.admin_crossfade_beat],
+		[1, () => m.admin_seconds({ seconds: 1 })],
+		['off', m.admin_crossfade_off]
+	] as const;
 </script>
 
 <section class="card trim" aria-labelledby="trim-title">
@@ -29,19 +40,11 @@
 		{@const trim = live.trim}
 		<div class="setting">
 			<span>{m.admin_long_intros({ seconds: trim.longGap })}</span>
-			<div class="group" role="group" aria-label={m.admin_long_intros_label()}>
-				{#each CHOICES as [value, label] (value)}
-					<button class="btn ghost" class:selected={trim.intro === value} aria-pressed={trim.intro === value} onclick={() => setTrim({ intro: value })}>{label()}</button>
-				{/each}
-			</div>
+			<Choices label={m.admin_long_intros_label()} value={trim.intro} items={CHOICES.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => setTrim({ intro: value })} />
 		</div>
 		<div class="setting">
 			<span>{m.admin_long_breaks({ seconds: trim.longGap })}</span>
-			<div class="group" role="group" aria-label={m.admin_long_breaks_label()}>
-				{#each CHOICES as [value, label] (value)}
-					<button class="btn ghost" class:selected={trim.breaks === value} aria-pressed={trim.breaks === value} onclick={() => setTrim({ breaks: value })}>{label()}</button>
-				{/each}
-			</div>
+			<Choices label={m.admin_long_breaks_label()} value={trim.breaks} items={CHOICES.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => setTrim({ breaks: value })} />
 		</div>
 		<label class="field">
 			<span>{m.admin_length_new()}</span>
@@ -51,19 +54,11 @@
 		</label>
 		<div class="setting">
 			<span>{m.admin_count_in()}</span>
-			<div class="group" role="group" aria-label={m.admin_count_in_label()}>
-				{#each [['off', m.admin_count_in_off], ['dots', m.admin_count_in_dots], ['numbers', m.admin_count_in_numbers]] as const as [value, label] (value)}
-					<button class="btn ghost" class:selected={trim.countIn === value} aria-pressed={trim.countIn === value} onclick={() => setTrim({ countIn: value })}>{label()}</button>
-				{/each}
-			</div>
+			<Choices label={m.admin_count_in_label()} value={trim.countIn} items={COUNT_IN.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => setTrim({ countIn: value })} />
 		</div>
 		<div class="setting">
 			<span>{m.admin_crossfade()}</span>
-			<div class="group" role="group" aria-label={m.admin_crossfade()}>
-				{#each [['beat', m.admin_crossfade_beat], [1, () => m.admin_seconds({ seconds: 1 })], ['off', m.admin_crossfade_off]] as const as [value, label] (value)}
-					<button class="btn ghost" class:selected={trim.crossfade === value} aria-pressed={trim.crossfade === value} onclick={() => setTrim({ crossfade: value })}>{label()}</button>
-				{/each}
-			</div>
+			<Choices label={m.admin_crossfade()} value={trim.crossfade} items={CROSSFADE.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => setTrim({ crossfade: value })} />
 		</div>
 		<label class="field">
 			<span>{m.admin_lead_in()}</span>
@@ -91,11 +86,6 @@
 		flex-direction: column;
 		gap: 0.4rem;
 		margin-bottom: 0.9rem;
-	}
-	.group {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
 	}
 	.field {
 		display: flex;

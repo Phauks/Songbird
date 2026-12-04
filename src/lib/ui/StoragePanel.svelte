@@ -4,6 +4,7 @@
 	// deleted, a size limit, what to keep, and "Delete songs now". Rules in src/lib/core/storage.ts,
 	// sizes in docs/storage.md.
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import Minus from '@lucide/svelte/icons/minus';
@@ -132,20 +133,14 @@
 		</div>
 
 		<div class="choice">
-			<span class="label" id="storage-when">{m.storage_when()}</span>
-			<div class="options" role="group" aria-labelledby="storage-when">
-				{#each MODES as mode (mode.value)}
-					<button
-						class="option"
-						class:selected={s.keepUntil === mode.value}
-						aria-pressed={s.keepUntil === mode.value}
-						onclick={() => chooseMode(mode.value)}
-					>
-						<strong>{mode.label()}</strong>
-						<span>{mode.note()}</span>
-					</button>
-				{/each}
-			</div>
+			<Choices
+				title={m.storage_when()}
+				look="tiles"
+				align="start"
+				value={s.keepUntil}
+				items={MODES.map((mode) => ({ value: mode.value, label: mode.label(), detail: mode.note() }))}
+				onpick={chooseMode}
+			/>
 			{#if s.keepUntil === 'limit' && s.limitGB === null}<p class="note">{m.storage_keep_until_deleted()}</p>{/if}
 		</div>
 
@@ -307,16 +302,9 @@
 		background: var(--surface-2);
 		text-align: start;
 	}
-	.option span {
-		font-size: 0.85rem;
-		color: var(--muted);
-	}
 	.option.selected {
 		border: 2px solid var(--accent);
 		background: var(--accent-soft);
-	}
-	.option.selected span {
-		color: var(--pink);
 	}
 	.row {
 		display: flex;

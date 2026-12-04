@@ -2,6 +2,7 @@
 	// Admin's Scoring card (approved pitch and scoring mockups, 2026-12-03): finding the tune,
 	// scoring, phone mics, strictness, octave-free, and which parts of the score count.
 	import type { RoomState } from '#lib/core/queue.ts';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
@@ -35,16 +36,12 @@
 		<Checkbox checked={live.scoring.enabled} disabled={!live.scoring.tune} note={m.admin_score_songs_note()} onchange={(checked) => setScoring({ enabled: checked })}>{m.admin_score_songs()}</Checkbox>
 		{#if scoringOn(live.scoring)}
 			<Checkbox checked={live.scoring.phoneMics} note={m.admin_phone_mics_note()} onchange={(checked) => setScoring({ phoneMics: checked })}>{m.admin_phone_mics()}</Checkbox>
-			<div class="group" role="group" aria-label={m.admin_how_strict()}>
-				{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
-					<button
-						class="btn ghost stacked"
-						class:selected={live.scoring.strictness === value}
-						aria-pressed={live.scoring.strictness === value}
-						onclick={() => setScoring({ strictness: value })}>{label()}<span class="note">{hint()}</span></button
-					>
-				{/each}
-			</div>
+			<Choices
+				label={m.admin_how_strict()}
+				value={live.scoring.strictness}
+				items={STRICTNESS_CHOICES.map(([value, label, hint]) => ({ value, label: label(), detail: hint() }))}
+				onpick={(strictness) => setScoring({ strictness })}
+			/>
 			<Checkbox checked={live.scoring.octaveFree} note={m.admin_octave_free_note()} onchange={(checked) => setScoring({ octaveFree: checked })}>{m.admin_octave_free()}</Checkbox>
 			<span class="note">{m.admin_score_parts()}</span>
 			{#each SCORE_PARTS as [part, label, hint] (part)}
@@ -56,18 +53,6 @@
 </section>
 
 <style>
-	.group {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-	.btn.stacked {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 2px;
-		text-align: left;
-	}
 	.note {
 		margin: 0;
 		color: var(--muted);

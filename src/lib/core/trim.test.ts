@@ -20,6 +20,8 @@ import {
 	skipOffer,
 	breakAt,
 	countInAt,
+	parseBeats,
+	songMapOf,
 	type SongMap
 } from './trim.ts';
 
@@ -233,5 +235,38 @@ describe('what the screens show', () => {
 		expect(countInAt(song, DEFAULT_TRIM, 23.6)).toEqual({ lit: 4, count: 4, line: 0 });
 		expect(countInAt(song, DEFAULT_TRIM, 30.5)).toBeNull();
 		expect(countInAt(song, { ...DEFAULT_TRIM, countIn: 'off' }, 22)).toBeNull();
+	});
+});
+
+describe('beats from the beat tracker', () => {
+	it('reads beats.json, sorted and to the millisecond', () => {
+		const read = parseBeats({ version: 1, beats_tag: 'beat-this-1.1.0-final0', beats: [1.0000004, 0.5, 1.5], downbeats: [0.5] });
+		expect(read).toEqual({ beats: [0.5, 1, 1.5], downbeats: [0.5] });
+		expect(parseBeats({ beats: [0.5, -1] })).toBeNull();
+		expect(parseBeats({ beats: 'no' })).toBeNull();
+		expect(parseBeats(null)).toBeNull();
+		expect(parseBeats({ beats: [0.5, 1, 1.5] })).toEqual({ beats: [0.5, 1, 1.5], downbeats: [] });
+	});
+
+	it('joins lines and beats into a map, dropping times past the end', () => {
+		const lines = [{ from: 20, to: 30 }];
+		const map = songMapOf(10, lines, { beats: [0, 0.5, 1, 11], downbeats: [0, 2, 12] });
+		expect(map).toEqual({ duration: 10, lines, beats: [0, 0.5, 1], downbeats: [0, 2] });
+	});
+
+	it('leaves out too few beats or bars, so cuts use plain times', () => {
+		const lines = [{ from: 20, to: 30 }];
+		expect(songMapOf(100, lines, { beats: [0, 0.5], downbeats: [0] })).toEqual({ duration: 100, lines, beats: [], downbeats: [] });
+		expect(songMapOf(100, lines, null)).toEqual({ duration: 100, lines, beats: [], downbeats: [] });
+	});
+
+	it('a tracked song lands a skipped intro on a bar line 2 bars before singing, off the bar without beats', () => {
+		// 120 beats a minute, bars every 2 s, but the song starts 0.3 s in, as recordings do.
+		const tracked = Array.from({ length: 120 }, (_, i) => 0.3 + i * 0.5);
+		const map = songMapOf(60, [{ from: 25, to: 30 }], { beats: tracked, downbeats: tracked.filter((_, i) => i % 4 === 0) });
+		expect(landingBefore(map, 0)).toBeCloseTo(20.3, 6);
+		const plain = songMapOf(60, [{ from: 25, to: 30 }], null);
+		expect(landingBefore(plain, 0)).toBeCloseTo(21, 6);
+		expect(crossfadeFor(map)).toBeCloseTo(0.5, 6);
 	});
 });

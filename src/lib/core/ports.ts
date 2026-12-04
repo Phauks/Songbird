@@ -265,10 +265,10 @@ export interface PitchInput {
 
 /**
  * Builds a song's map when it is prepared: sung lines, beats and bar starts (trim.ts), for
- * skipping intros, trimming breaks and counting singers in. Planned first adapter: Beat This!
- * through its MIT-licensed pure-Rust port, the `beat-this` crate (https://crates.io/crates/beat-this;
- * Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658), with Ellis's dynamic-programming
- * beat tracker as the fallback for songs without a clear beat. A song with no map still plays;
+ * skipping intros, trimming breaks and counting singers in. First adapter: `ProcessorSongMapper`
+ * (box/beats.ts), Beat This! through its MIT-licensed pure-Rust port, the `beat-this` crate
+ * (https://crates.io/crates/beat-this; Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658),
+ * run by `songbird-processor beats`. Measured in docs/beats.md. A song with no beats still plays;
  * trims then use plain fades.
  */
 export interface SongMapper {

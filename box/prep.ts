@@ -59,6 +59,8 @@ export interface PrepOptions {
 	lyrics?: LyricsStep;
 	/** Measures each stem's loudness into envelopes.json for the stage visuals (box/stage-api.ts). */
 	envelopes?: (packageDir: string) => Promise<unknown>;
+	/** Finds beats and bar starts into beats.json, so trims land on bar lines (box/beats.ts). */
+	beats?: (packageDir: string) => Promise<unknown>;
 	/** Which processing steps run, read at the start of each job. */
 	settings: () => PrepSettings;
 	/** URL path the stage fetches a downloaded original from, for songs played unseparated. */
@@ -268,7 +270,7 @@ export class SongPrep {
 		this.#extrasDue.add(id);
 	}
 
-	/** Melody, then lyrics, then stem loudness. Each may fail without stopping the song. */
+	/** Beats, then melody, then lyrics, then stem loudness. Each may fail without stopping the song. */
 	async #extras(song: Song): Promise<void> {
 		const id = song.id;
 		this.#extrasDue.delete(id);
@@ -280,6 +282,15 @@ export class SongPrep {
 		if (this.#o.loudness && !this.#statuses.get(id)?.loudness) {
 			const loudness = await this.#measure(id, () => this.#o.loudness?.ofPackage(dir));
 			if (loudness) this.#update(id, { loudness });
+		}
+		// First, and quick (seconds), so skips on the song on stage land on bar lines soon.
+		if (this.#o.beats && settings.beats && !existsSync(join(dir, 'beats.json'))) {
+			try {
+				await this.#o.beats(dir);
+			} catch (error) {
+				warnings.push(`Cuts in this song won't land on the beat: ${message(error)}`);
+				this.#o.log?.('beats failed', { song: id, error: message(error) });
+			}
 		}
 		if (this.#o.melody && settings.melody && !existsSync(join(dir, 'melody.json'))) {
 			this.#update(id, { step: 'melody', progress: null, secondsLeft: null });
@@ -380,6 +391,7 @@ export class SongPrep {
 		const loudness = readLoudnessSync(dir);
 		const done =
 			(!this.#o.loudness || loudness !== undefined) &&
+			(!this.#o.beats || !settings.beats || existsSync(join(dir, 'beats.json'))) &&
 			(!this.#o.melody || !settings.melody || existsSync(join(dir, 'melody.json'))) &&
 			(!this.#o.lyrics || !settings.lyrics || existsSync(join(dir, 'lyrics.json')));
 		return {

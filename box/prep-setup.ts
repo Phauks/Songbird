@@ -12,8 +12,10 @@
  * - SONGBIRD_AUDIOCPP: audio.cpp's audiocpp_cli (processor/README.md, Setup)
  * - SONGBIRD_MODELS: the separation models folder (default DATA_DIR/models)
  * - SONGBIRD_BACKEND: cpu, cuda, vulkan, metal or best (default best)
+ * - SONGBIRD_BEATS: full (default) or small, the Beat This! model that finds beats and bars
  */
 import { existsSync } from 'node:fs';
+import { beatModelSize, ProcessorSongMapper } from './beats.ts';
 import { dirname, join } from 'node:path';
 import { ProcessorLoudness } from './loudness.ts';
 import { lyricsFor } from './lyrics.ts';
@@ -72,6 +74,7 @@ export function createPrep(
 		loudness: new ProcessorLoudness(bin),
 		lyrics: options.lyrics ?? defaultLyrics(modelsDir, engine),
 		envelopes: (dir) => runProcessor(bin, ['envelopes', '--package', dir]),
+		beats: (dir) => new ProcessorSongMapper(bin, modelsDir, beatModelSize(process.env.SONGBIRD_BEATS)).beatsFor(dir),
 		videoMode: options.videoMode,
 		settings: options.settings,
 		downloadUrl: options.downloadUrl,

@@ -66,10 +66,10 @@ export interface FetchOptions {
 
 /**
  * Where the original recording comes from (Trevor, 2026-12-03): YouTube official uploads, or
- * later a watched local folder of owned files. Adapters run on the host computer. `find` is cheap
- * (search only); `fetch` downloads. First adapter: `YouTubeSource` (box/youtube-source.ts), which
- * runs `songbird-processor search` and `fetch` (which start the standalone yt-dlp program
- * themselves, with Deno for YouTube's challenges).
+ * later a watched local folder of owned files. `find` is cheap (search only); `fetch` downloads.
+ * Today the rented GPU worker searches YouTube and downloads the song itself (Trevor, 2026-12-04:
+ * "we have moved to total rental"), so the room server only uses `find`, through `WorkerSearch` in
+ * box/prep.ts.
  */
 export interface AudioSource {
 	readonly id: string;
@@ -78,8 +78,9 @@ export interface AudioSource {
 }
 
 /**
- * Splits a recording into stems: audio.cpp's prebuilt CLI, called by the Rust worker, on this
- * computer or on a rented GPU machine (`GpuRental`).
+ * Splits a recording into stems: audio.cpp's prebuilt CLI, called by the Rust worker on a rented
+ * GPU machine (`GpuRental`). The room server no longer separates songs itself: it sends whole songs
+ * to the worker's /jobs (box/prep.ts), so no adapter implements this port today.
  */
 export interface StemSeparator {
 	readonly id: string;
@@ -89,9 +90,9 @@ export interface StemSeparator {
 }
 
 /**
- * Rents a GPU machine for separation, optional and off by default (Trevor, 2026-12-04: "would love
- * to have it, even if never used"; "design port and seams so it can easily be removed if deemed
- * ineffective"). An adapter only rents, watches and deletes machines. Everything else (which offer,
+ * Rents a GPU machine for song prep. First optional (Trevor, 2026-12-04: "design port and seams so
+ * it can easily be removed if deemed ineffective"), now the only place songs are prepared (Trevor,
+ * 2026-12-04: "we have moved to total rental"). An adapter only rents, watches and deletes machines. Everything else (which offer,
  * when to start, time and money limits, the locked link, the worker program) is the same for every
  * provider and lives in `src/lib/core/prep/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
  * `VastRental` (box/vast.ts), registered in box/gpu-providers.ts.
@@ -418,8 +419,9 @@ export interface RemoteAccess {
 
 /**
  * Reads the sung melody from a song package's separated vocal stem, for the notes lane and for
- * scoring. First adapter: `ProcessorMelody` (box/melody.ts), the Rust processor's own pYIN tracker
- * (`songbird-processor melody`). A neural tracker such as RMVPE could replace it later.
+ * scoring. Today the rented GPU worker runs the Rust processor's own pYIN tracker and sends
+ * `melody.json` (processor/src/jobs.rs), so no adapter on the host implements this. A neural tracker
+ * such as RMVPE could replace it later.
  */
 export interface MelodyExtractor {
 	readonly id: string;
@@ -504,8 +506,9 @@ export interface StemTransport {
 }
 
 /**
- * Measures how loud a song is for even volume (sound.ts). First adapter: `ProcessorLoudness`
- * (box/loudness.ts), the Rust processor's EBU R128 meter (`songbird-processor loudness`).
+ * Measures how loud a song is for even volume (sound.ts). Today the rented GPU worker runs the Rust
+ * processor's EBU R128 meter and sends `loudness.json` (processor/src/jobs.rs), so no adapter on the
+ * host implements this.
  */
 export interface LoudnessMeter {
 	readonly id: string;

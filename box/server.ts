@@ -20,7 +20,6 @@
  *   box/help-api.ts      problems, help, diagnostics
  *   box/report-api.ts    Report a problem, Report this crash, Suggest an idea (GitHub issue links)
  *   box/library-live.ts  favorites, history and the recap
- *   box/tools-api.ts     the desktop app's helper programs and the downloader's updates
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
  *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
@@ -33,7 +32,7 @@ import { LiveScoring } from '../src/lib/core/singing/live-score.ts';
 import type { CatalogProvider } from '../src/lib/core/ports.ts';
 import { songsThatLeftStage } from '../src/lib/core/songs/library.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep/prep.ts';
-import { dropDownloadNow, nightIsOver } from '../src/lib/core/prep/storage.ts';
+import { nightIsOver } from '../src/lib/core/prep/storage.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/updates/version.ts';
 import { basename, join } from 'node:path';
 import { DeezerCatalog } from './catalog-deezer.ts';
@@ -53,7 +52,7 @@ import { Pictures } from './pictures.ts';
 import { PrepApi } from './prep-api.ts';
 import { gpuApi } from './gpu-api.ts';
 import { gpuProviders } from './gpu-providers.ts';
-import { createPrep, findTool } from './prep-setup.ts';
+import { SongPrep } from './prep.ts';
 import { RelayAccess } from './relay-access.ts';
 import { gpuKeyName, RentedGpu } from './rented-gpu.ts';
 import { ReportApi } from './report-api.ts';
@@ -64,7 +63,6 @@ import { StageApi } from './stage-api.ts';
 import { LiveStorage } from './storage-live.ts';
 import { homeScreenFiles, serveFile } from './static-files.ts';
 import { Suggestions } from './suggestions.ts';
-import { DesktopTools } from './tools-api.ts';
 import { DeviceCheckApi } from './device-check-api.ts';
 import { BoxDeviceProbe } from './device-probe.ts';
 import { ALL_CHECKS } from '../src/lib/core/checks/index.ts';
@@ -103,10 +101,6 @@ const joining = new JoinAccess(live, relay, isHost, {
 	newCode: () => relay.newCode()
 });
 
-/** yt-dlp, Deno and audio.cpp, fetched on first run in the desktop app (box/tools-api.ts). */
-const tools = new DesktopTools({ config, live, log, isHost });
-void tools.fetch();
-
 const prepApi = new PrepApi(config.prepSettingsFile, isHost);
 /** What songs keep on disk and when they go (src/lib/core/prep/storage.ts, docs/storage.md). */
 const storage = new LiveStorage({ config, live, log, isHost });
@@ -116,67 +110,55 @@ const songs = new SongData(live, {
 	dataDir: config.dataDir,
 	stemsDir: config.stemsDir,
 	downloadsDir: config.downloadsDir,
-	processorBin: config.processorBin,
-	prepSettings: () => prepApi.settings,
 	scoring
 });
 /** Song facts, saved per song so they work offline (docs/facts.md). */
 const facts = new FactStore(join(config.dataDir, 'songs'));
 /** Stem loudness and romanized lyrics for the stage (box/stage-api.ts). */
-const stageApi = new StageApi({
-	dataDir: config.dataDir,
-	stemsDir: config.stemsDir,
-	modelsDir: config.modelsDir,
-	processor: config.processorBin,
-	measure: () => prepApi.settings.visuals
-});
+const stageApi = new StageApi({ dataDir: config.dataDir, stemsDir: config.stemsDir });
 /** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
 const pictures = new Pictures(config.dataDir, isHost);
 /** Photos guests send for the stage, shown only once the host chooses (box/photos.ts). */
 const photos = new GuestPhotos(config.dataDir, isHost, () => live.room.display.guestPhotos);
 
 /**
- * Separation on a rented GPU machine: off unless the host turns it on, with its own time and money
- * failsafes (box/rented-gpu.ts). Its API key stays in the system keychain (box/secrets.ts).
+ * The rented GPU machine that prepares every song, with its own time and money failsafes
+ * (box/rented-gpu.ts). Its API key stays in the system keychain (box/secrets.ts).
  */
 const secretStore = new OsSecrets();
 const gpu = new RentedGpu({
 	dataDir: config.dataDir,
-	processorBin: findTool('SONGBIRD_PROCESSOR', ['songbird-processor']),
 	providers: gpuProviders,
 	secrets: secretStore,
 	log: (msg, detail) => log.info('gpu', msg, detail === undefined ? undefined : { detail: JSON.stringify(detail) })
 });
 
 /**
- * Gets tonight's songs ready: find the recording, download, separate stems, melody, lyrics
- * (box/prep.ts). The song on stage waits, held, until its stems exist.
+ * Gets tonight's songs ready on the rented GPU: find the recording, download, stems, words,
+ * beats, melody (box/prep.ts). The song on stage waits, held, until its stems are here.
  */
 // Set just below; prep can report songs already on disk before that, so this cannot be a const.
 // eslint-disable-next-line prefer-const
 let library!: LiveLibrary;
-const prep = createPrep({
+const prep = new SongPrep({
 	dataDir: config.dataDir,
 	stemsDir: config.stemsDir,
-	toolsDir: tools.managed ? config.tools.dir : undefined,
-	ready: tools.ready,
-	remote: gpu,
+	downloadsDir: config.downloadsDir,
+	gpu,
 	settings: () => prepApi.settings,
 	downloadUrl: (path) => {
 		const file = basename(path);
 		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;
 	},
-	videoMode: () => live.room.display.video,
-	dropDownload: () => dropDownloadNow(storage.settings, prepApi.settings.separation),
 	onChange: (statuses) => {
 		live.publish({ type: 'prep', songs: statuses });
-		void tools.afterPrep(statuses);
 		songs.refreshPreparedMaps(statuses);
 		followPrep();
 		library?.announceIfFavoritesReady();
 	},
 	// Failures go into the shared error model: the admin's queue row and Problems card word them.
 	onFailed: (song, code, detail) => live.report(code, 'prep', { songId: song.id, subject: song.title, detail }),
+	log: (message, detail) => log.info('prep', message, detail === undefined ? undefined : { detail: JSON.stringify(detail) }),
 	onPlayable: (songId, seconds) => {
 		live.clearProblems({ songId });
 		const next = withRecordingLength(live.room, songId, seconds);
@@ -191,7 +173,6 @@ function retrySong(songId: string): boolean {
 	return retried;
 }
 prepApi.retry = retrySong;
-tools.retrySong = retrySong;
 /**
  * Song suggestions for phones (box/suggestions.ts): learns voices from scored songs and answers
  * each phone's For you lists.
@@ -246,8 +227,6 @@ async function followParts() {
 
 const help = new HelpApi({ config, live, join: joining, log, isHost });
 help.songRetry = async (songId) => void retrySong(songId);
-help.downloaderUpdate = tools.update;
-help.toolsRetry = () => void tools.fetch();
 
 /**
  * Device check (src/lib/core/checks/), run from Help: what this computer has, and whether the
@@ -294,7 +273,7 @@ function followPrep() {
 	const next = applyPrepToPlayback(live.room, (songId) => prep.isPlayable(songId), Date.now());
 	if (next !== live.room) live.set(next);
 	// "Taking a while" on the admin and TV while the song on stage waits for its stems.
-	const slow = live.room.nowPlaying ? slowSongOnStage(live.room, prep.status(live.room.nowPlaying.song.id)) : null;
+	const slow = live.room.nowPlaying ? slowSongOnStage(live.room, prep.status(live.room.nowPlaying.song.id), Date.now()) : null;
 	const told = live.problems.some((problem) => problem.code === 'prep-slow');
 	if (slow && !told) live.report('prep-slow', 'prep', { songId: slow.song.id, subject: slow.song.title });
 	if (!slow && told) live.clearProblems({ code: 'prep-slow' });
@@ -322,7 +301,6 @@ const handlers: Handler[] = [
 	storage.handle,
 	help.handle,
 	reports.handle,
-	tools.handle,
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),

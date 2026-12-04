@@ -1,9 +1,10 @@
 /**
- * Separation on a rented GPU machine (optional, off by default; Trevor, 2026-12-04). This file
- * rents, watches and stops machines through whichever provider the host picked
- * (box/gpu-providers.ts), and tells song prep where each song is separated. The rules are in
- * src/lib/core/prep/rented-gpu.ts; the worker and its locked link are songbird-processor's
- * `gpu-worker` and `remote-keys` (processor/src/remote.rs). docs/rented-gpu.md has the whole story.
+ * Song prep on a rented GPU machine: every song is prepared there (Trevor, 2026-12-04: "we have
+ * moved to total rental"). This file rents, watches and stops machines through whichever provider
+ * the host picked (box/gpu-providers.ts), and hands song prep (box/prep.ts) the worker to use. The
+ * rules are in src/lib/core/prep/rented-gpu.ts; the worker is songbird-processor's `gpu-worker`
+ * (processor/src/remote.rs) and its locked link is box/gpu-link.ts. docs/rented-gpu.md has the
+ * whole story.
  *
  * Failsafes here (the machine has its own too, see workerTimers):
  * - `tick` stops the machine at the host's hour, idle and money limits, and gives up on a machine
@@ -12,7 +13,7 @@
  * - `cleanUpLeftovers` stops any machine of this install still running when Songbird starts.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { GpuAccount, GpuOffer, GpuRental, RentedMachine, SecretStore, WorkerLaunch } from '../src/lib/core/ports.ts';
 import {
@@ -52,16 +53,13 @@ import { emptyHistory, hostsToAvoid, parseGpuHistory, quickMachines, recordFailu
 import { bundleUrls, WORKER_PROFILE, workerImage, type WorkerProfile } from '../src/lib/core/prep/worker-profile.ts';
 import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 import { errorText } from './config.ts';
+import { makeLinkKeys, WorkerClient, type LinkEnd, type LinkKeys } from './gpu-link.ts';
 import type { GpuProvider } from './gpu-providers.ts';
-import { runProcessor, type RemoteSeparation } from './separator.ts';
+import type { GpuWorkers, WorkerRoute } from './prep.ts';
 import { resolveBundle } from './worker-bundle.ts';
-
-/** Where song prep should separate one song. */
-export type SeparationRoute = { place: 'local' } | { place: 'rented'; address: string; linkDir: string } | { place: 'none' };
 
 export interface RentedGpuOptions {
 	dataDir: string;
-	processorBin: string;
 	providers: GpuProvider[];
 	secrets: SecretStore;
 	log?: (message: string, detail?: unknown) => void;
@@ -72,8 +70,10 @@ export interface RentedGpuOptions {
 	profile?: WorkerProfile;
 	/** Finds the bundle and its SHA-256 (box/worker-bundle.ts); tests pass a stand-in. */
 	resolveBundle?: (urls: readonly string[]) => Promise<WorkerLaunch['bundle']>;
-	/** Runs songbird-processor; tests pass a stand-in. */
-	run?: typeof runProcessor;
+	/** Makes each machine's link keys (box/gpu-link.ts); tests pass a quick stand-in. */
+	makeKeys?: () => Promise<LinkKeys>;
+	/** Talks to a worker over its link; tests pass a stand-in. */
+	connect?: (link: LinkEnd) => WorkerClient;
 }
 
 interface Saved {
@@ -88,7 +88,8 @@ interface Current {
 	offer: GpuOffer;
 	clock: MachineClock;
 	run: MachineRun;
-	linkDir: string;
+	/** This computer's end of the machine's link; the authority's key was never kept. */
+	link: Omit<LinkEnd, 'address'>;
 	address?: string;
 	songs: number;
 }
@@ -96,10 +97,10 @@ interface Current {
 /** The keychain entry holding a provider's API key (also hidden from reports, box/report-api.ts). */
 export const gpuKeyName = (provider: string) => `${provider}-api-key`;
 const keyName = gpuKeyName;
-/** After a machine fails to start, songs stay on this computer this long before another try. */
+/** After a machine fails to start, songs wait this long before another try. */
 const RETRY_AFTER_MS = 10 * 60_000;
 
-export class RentedGpu implements RemoteSeparation {
+export class RentedGpu implements GpuWorkers {
 	settings: RentedGpuSettings;
 	readonly #o: RentedGpuOptions;
 	readonly #file: string;
@@ -447,9 +448,7 @@ export class RentedGpu implements RemoteSeparation {
 
 	/** Rent one machine, with its own locked link. */
 	async #rent(provider: GpuRental, offer: GpuOffer, bundle: WorkerLaunch['bundle']): Promise<Current> {
-		const linkDir = join(this.#o.dataDir, 'rented-gpu', `link-${randomBytes(4).toString('hex')}`);
-		const keys = await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-keys', '--link', linkDir]);
-		const ca = readFileSync(join(linkDir, 'ca.pem'), 'utf8');
+		const keys = await (this.#o.makeKeys ?? makeLinkKeys)();
 		const machine = await provider.start(offer, {
 			label: machineLabel(this.#installId),
 			image: this.#image(),
@@ -457,7 +456,7 @@ export class RentedGpu implements RemoteSeparation {
 			diskGb: WORKER_DISK_GB,
 			port: WORKER_PORT,
 			workerArgs: workerArgs(this.settings, '/tmp/songbird'),
-			link: { ca, cert: String(keys.server_cert), key: String(keys.server_key) },
+			link: { ca: keys.ca, cert: keys.serverCert, key: keys.serverKey },
 			hardStopSeconds: workerTimers(this.settings).hardStopSeconds
 		});
 		const now = this.#now;
@@ -465,7 +464,8 @@ export class RentedGpu implements RemoteSeparation {
 		this.#runs.push(run);
 		this.#save();
 		this.#o.log?.(`rented GPU: renting ${offer.gpu} in ${offer.place} at $${run.dollarsPerHour.toFixed(3)}/h`, { id: machine.id });
-		return { provider, id: machine.id, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run, linkDir, songs: 0 };
+		const link = { ca: keys.ca, clientCert: keys.clientCert, clientKey: keys.clientKey };
+		return { provider, id: machine.id, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run, link, songs: 0 };
 	}
 
 	/**
@@ -477,7 +477,6 @@ export class RentedGpu implements RemoteSeparation {
 		this.#candidates = this.#candidates.filter((x) => x !== c);
 		c.run.endedAt = this.#now;
 		this.#save();
-		rmSync(c.linkDir, { recursive: true, force: true });
 		try {
 			await c.provider.stop(c.id);
 			this.#o.log?.(`rented GPU: deleted a starting machine (${why})`, { id: c.id });
@@ -512,8 +511,7 @@ export class RentedGpu implements RemoteSeparation {
 			c.address = machine.address;
 			let health: unknown;
 			try {
-				const done = await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-health', '--remote', machine.address, '--link', c.linkDir]);
-				health = (done as { health?: unknown }).health;
+				health = await this.#client(c).health();
 			} catch {
 				continue; // Still fetching its programs; the start deadline covers a hang.
 			}
@@ -557,7 +555,6 @@ export class RentedGpu implements RemoteSeparation {
 		m.run.endedAt = this.#now;
 		this.#lastStop = { reason, at: this.#now };
 		this.#save();
-		rmSync(m.linkDir, { recursive: true, force: true });
 		try {
 			await m.provider.stop(m.id);
 			this.#o.log?.(`rented GPU: stopped (${reason})`, { id: m.id, songs: m.songs });
@@ -582,11 +579,16 @@ export class RentedGpu implements RemoteSeparation {
 		if (reason) return this.stop(reason);
 	}
 
-	/** Where to separate the next song. Starts a machine when one is wanted and waits for it. */
-	async route(): Promise<SeparationRoute> {
-		const since = this.#now;
+	/** The client for one machine's worker. */
+	#client(c: Current): WorkerClient {
+		const link = { address: c.address ?? '', ...c.link };
+		return (this.#o.connect ?? ((l: LinkEnd) => new WorkerClient(l)))(link);
+	}
+
+	/** The worker for tonight's songs. Starts a machine when none is running and waits for it. */
+	async worker(): Promise<WorkerRoute> {
 		const step = this.#o.waitStepMs ?? 5000;
-		if (!this.settings.on) return { place: 'local' };
+		if (!this.settings.on) return { place: 'none', why: 'off' };
 		await this.#refreshKey();
 		// A failed start is tried again after a while rather than never.
 		if (this.#phase === 'failed' && (!this.#problem || this.#now - this.#problem.at > RETRY_AFTER_MS)) this.#phase = 'none';
@@ -596,10 +598,10 @@ export class RentedGpu implements RemoteSeparation {
 				this.#fail(reason);
 			const blocked = !!reason;
 			if (!blocked && this.settings.on && !this.#machine && this.#phase !== 'failed') void this.start();
-			const place = separationPlace(this.settings, this.#phase, blocked, this.#now - since);
+			const place = separationPlace(this.settings, this.#phase, blocked);
 			const m = this.#machine;
-			if (place === 'rented' && m?.address) return { place, address: m.address, linkDir: m.linkDir };
-			if (place === 'local' || place === 'none') return { place };
+			if (place === 'rented' && m?.address) return { place, client: this.#client(m), machine: m.id };
+			if (place === 'none') return { place, why: reason ?? this.#problem?.code ?? this.#phase };
 			await new Promise((resolve) => setTimeout(resolve, step));
 			await this.tick();
 		}
@@ -611,32 +613,37 @@ export class RentedGpu implements RemoteSeparation {
 		return this.start();
 	}
 
-	fallbackToLocal(): boolean {
-		return this.settings.fallbackToLocal;
-	}
-
-	jobStarted() {
-		if (this.#machine) this.#machine.clock.busy = true;
-	}
-
-	/** A song came back (or failed); its data is added to tonight's cost. */
-	jobFinished(seconds: number | null) {
+	/** Songs are on the machine, or none are left; the idle clock runs only when none are. */
+	busy(active: boolean) {
 		const m = this.#machine;
 		if (!m) return;
-		m.clock.busy = false;
+		m.clock.busy = active;
 		m.clock.lastJobAt = this.#now;
-		if (seconds !== null) {
-			m.songs++;
-			const data = songDataGb(seconds);
-			m.run.dataDollars = (m.run.dataDollars ?? 0) + data.up * m.offer.uploadDollarsPerGb + data.down * m.offer.downloadDollarsPerGb;
-			this.#save();
-		}
 	}
 
-	/** The machine could not do a song: stop it, so the next song starts fresh or stays local. */
-	async jobFailed(error: unknown) {
-		this.#fail('unreachable', error);
+	/** A song came back; its data is added to tonight's cost. */
+	songDone(seconds: number) {
+		const m = this.#machine;
+		if (!m) return;
+		m.clock.lastJobAt = this.#now;
+		m.songs++;
+		const data = songDataGb(seconds);
+		m.run.dataDollars = (m.run.dataDollars ?? 0) + data.up * m.offer.uploadDollarsPerGb + data.down * m.offer.downloadDollarsPerGb;
+		this.#save();
+	}
+
+	/**
+	 * The machine stopped answering, or the host said a song is not loading: delete it, skip its
+	 * host for a while, and let the next `worker()` rent a fresh one at once (Trevor, 2026-12-04:
+	 * "basically force a gpu swap").
+	 */
+	async replace(machine: string, why: string): Promise<void> {
+		const m = this.#machine;
+		if (!m || m.id !== machine) return;
+		this.#saveHistory((h) => recordFailure(h, m.offer.hostId, why, this.#now));
+		this.#fail('unreachable', why);
 		await this.stop('failed');
+		this.#phase = 'none';
 	}
 
 	/** At start: delete this install's machines left from a crash or a closed laptop. */

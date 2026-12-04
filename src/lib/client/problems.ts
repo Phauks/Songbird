@@ -38,10 +38,6 @@ export function problemAction(key: string, action: 'retry' | 'dismiss' | 'retry-
 	return post(key, '/api/problems', { action, id });
 }
 
-export function updateDownloader(key: string) {
-	return post(key, '/api/help/update-downloader', {});
-}
-
 export function reconnectRelay(key: string) {
 	return post(key, '/api/remote', { again: true });
 }

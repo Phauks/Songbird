@@ -22,12 +22,9 @@ The AppImage runs in Desktop Mode. To open it from Game Mode, add it in Desktop 
 
 ## What updates and how
 
-1. **The app**, together with the room server and our Rust helpers (`songbird-processor`, `songbird-lyrics`), which are bundled next to it (`src-tauri/tauri.release.conf.json`). The room server finds them there first (`box/prep-setup.ts`).
-On first run the app fetches yt-dlp, Deno, audio.cpp and the models into its data folder's `tools/` and `models/` (`box/tools.ts`, `processor/src/tools.rs`), each checked against a SHA-256 pinned in `processor/engine.toml` (yt-dlp against its release's `SHA2-256SUMS`). Song prep waits until they are there. On Linux the programs take about 350 MB unpacked (measured on 2026-12-04), plus the models.
-
-2. **The song downloader, yt-dlp**, separately and more often, because YouTube changes break older versions. yt-dlp's README calls its nightly channel "the recommended channel for regular users" and says the latest stable is "often 'stale' and prone to external breakage" (https://github.com/yt-dlp/yt-dlp). Its YouTube challenge solver is bundled inside the standalone program (https://github.com/yt-dlp/yt-dlp/wiki/EJS), so updating yt-dlp updates the solver too.
-   It updates when the host presses "Update downloader", and by itself after a song fails to download in a way a newer yt-dlp fixes, at most once every 30 minutes, unless the host turns that off (`src/lib/core/updates/downloader.ts`, setting in `tool-settings.json`). The failed songs are then tried again.
-3. **Deno, audio.cpp and the models** are pinned (`processor/engine.toml`) and only change with app updates: a new pin is fetched on the next start.
+1. **The app**, together with the room server, which is bundled inside it as a sidecar (`src-tauri/tauri.release.conf.json`). Since song prep moved to the rented GPU (2026-12-04), the app bundles no helper programs and downloads none on first run.
+2. **The GPU worker bundle** (`songbird-processor`, `songbird-lyrics`, Deno and audio.cpp) is a release asset that each rented machine fetches and hash-checks when it starts (docs/rented-gpu.md). The machine fetches the newest yt-dlp from yt-dlp's own release at start, so the downloader is always current without the host doing anything. yt-dlp's README calls its nightly channel "the recommended channel for regular users" and says the latest stable is "often 'stale' and prone to external breakage" (https://github.com/yt-dlp/yt-dlp).
+3. **The models** are pinned (`processor/engine.toml`) and only change with app updates.
 
 How the app updates (`src-tauri/src/updates.rs`, Tauri's updater plugin):
 

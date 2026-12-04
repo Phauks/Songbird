@@ -283,7 +283,7 @@
 				{#if view === 'starting'}
 					<div class="head"><span class="dot wait"></span>{machineName ? m.gpu_starting_on({ machine: machineName }) : m.gpu_starting()}</div>
 					<span class="note">
-						{s.fallbackToLocal ? m.gpu_starting_note_local({ minutes: s.startWaitMinutes }) : m.gpu_starting_note_only()}
+						{m.gpu_starting_note_only()}
 					</span>
 					<div class="actions">
 						<button class="btn" disabled={busy} onclick={() => act('/api/gpu/stop')}>
@@ -310,9 +310,7 @@
 						<span class="dot off"></span>{status.lastStop ? m.gpu_stopped_at({ time: clockTime(status.lastStop.at) }) : m.gpu_not_running()}
 					</div>
 					<span class="warn">
-						{s.fallbackToLocal
-							? m.gpu_budget_used_local({ budget: formatDollars(s.nightBudget) })
-							: m.gpu_budget_used_only({ budget: formatDollars(s.nightBudget) })}
+						{m.gpu_budget_used_only({ budget: formatDollars(s.nightBudget) })}
 					</span>
 					{@render tonight(status.spentTonight, s.nightBudget)}
 					<div class="actions">
@@ -359,7 +357,6 @@
 				</div>
 			{/each}
 
-			<SwitchRow divided title={m.gpu_fallback_title()} note={s.fallbackToLocal ? m.gpu_fallback_on({ minutes: s.startWaitMinutes }) : m.gpu_fallback_off()} checked={s.fallbackToLocal} disabled={busy} onclick={() => set({ fallbackToLocal: !s.fallbackToLocal })} />
 			<p class="foot">{m.gpu_limits_foot()}</p>
 		{/if}
 

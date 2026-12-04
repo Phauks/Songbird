@@ -62,9 +62,8 @@ const HOUR = 3_600_000;
 const MIN = 60_000;
 
 describe('settings', () => {
-	it('is off by default, with a budget and time limits', () => {
-		expect(DEFAULTS.on).toBe(false);
-		expect(DEFAULTS.fallbackToLocal).toBe(true);
+	it('is on by default (total rental), with a budget and time limits', () => {
+		expect(DEFAULTS.on).toBe(true);
 		expect(DEFAULTS.nightBudget).toBeGreaterThan(0);
 		expect(DEFAULTS.maxHours).toBeGreaterThan(0);
 	});
@@ -153,7 +152,7 @@ describe("this computer's failsafe", () => {
 	});
 
 	it('will not start a machine when off, without a key or over budget', () => {
-		expect(cannotStart(DEFAULTS, 0, true)).toBe('off');
+		expect(cannotStart({ ...DEFAULTS, on: false }, 0, true)).toBe('off');
 		expect(cannotStart(on, 0, false)).toBe('no-key');
 		expect(cannotStart(on, 2, true)).toBe('budget');
 		expect(cannotStart(on, 0.5, true)).toBeNull();
@@ -182,27 +181,19 @@ describe("the machine's own failsafe", () => {
 });
 
 describe('where a song is separated', () => {
-	it('stays on this computer while the option is off', () => {
-		expect(separationPlace(DEFAULTS, 'ready', false, 0)).toBe('local');
+	it('goes nowhere while the option is off: songs are never prepared on this computer', () => {
+		expect(separationPlace({ ...on, on: false }, 'ready', false)).toBe('none');
 	});
 
-	it('uses a ready machine, and waits a while for one that is starting', () => {
-		expect(separationPlace(on, 'ready', false, 0)).toBe('rented');
-		expect(separationPlace(on, 'starting', false, MIN)).toBe('wait');
-		expect(separationPlace(on, 'none', false, 0)).toBe('wait');
+	it('uses a ready machine, and waits for one that is starting or about to be rented', () => {
+		expect(separationPlace(on, 'ready', false)).toBe('rented');
+		expect(separationPlace(on, 'starting', false)).toBe('wait');
+		expect(separationPlace(on, 'none', false)).toBe('wait');
 	});
 
-	it('falls back to this computer when the machine is late, failed or cannot be rented', () => {
-		expect(separationPlace(on, 'starting', false, on.startWaitMinutes * MIN)).toBe('local');
-		expect(separationPlace(on, 'failed', false, 0)).toBe('local');
-		expect(separationPlace(on, 'none', true, 0)).toBe('local');
-	});
-
-	it('with no fallback, keeps waiting for a starting machine and gives up when none can be had', () => {
-		const only = { ...on, fallbackToLocal: false };
-		expect(separationPlace(only, 'starting', false, 60 * MIN)).toBe('wait');
-		expect(separationPlace(only, 'failed', false, 0)).toBe('none');
-		expect(separationPlace(only, 'none', true, 0)).toBe('none');
+	it('gives up when the machine failed or none can be rented', () => {
+		expect(separationPlace(on, 'failed', false)).toBe('none');
+		expect(separationPlace(on, 'none', true)).toBe('none');
 	});
 });
 
@@ -226,7 +217,7 @@ describe('the admin card', () => {
 			phase: 'none' as const,
 			spentTonight: 0
 		};
-		expect(gpuCardState({ ...status, settings: DEFAULTS })).toBe('off');
+		expect(gpuCardState({ ...status, settings: { ...DEFAULTS, on: false } })).toBe('off');
 		expect(gpuCardState({ ...status, phase: 'starting' })).toBe('starting');
 		expect(gpuCardState({ ...status, phase: 'ready' })).toBe('running');
 		expect(gpuCardState(status)).toBe('not-running');

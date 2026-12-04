@@ -4,7 +4,8 @@
  * rented GPU), and this file turns the measured runs into one row per device and place: time,
  * cost and quality, plus the difference between places.
  *
- * Pure TypeScript, so the laptop runner (`scripts/bench-prep.ts`) and the phone lab share it.
+ * Pure TypeScript, so the phone lab can use it (the laptop runner, `scripts/bench-prep.ts`, was
+ * removed with local song prep).
  * Design and reasoning: the "Songbird on a phone" design doc (docs/benchmark.md links it).
  */
 /** Where a song was separated: on this computer or on a rented GPU. */

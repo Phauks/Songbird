@@ -168,7 +168,7 @@ export class LiveStorage {
 	private keepers(prep: SongPrep, library: LiveLibrary): Keepers {
 		const room = this.options.live.room;
 		const tonight = new Set(songsToPrepare(room).map((song) => song.id));
-		if (prep.working) tonight.add(prep.working);
+		for (const id of prep.working) tonight.add(id);
 		const lib = library.library;
 		const favorites = new Set(lib.favorites.flatMap((favorite) => (lib.songs[favorite.key] ? [lib.songs[favorite.key].catalogId] : [])));
 		return { tonight, favorites, prepareAhead: lib.prepareAhead };

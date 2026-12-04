@@ -126,7 +126,6 @@ group('trying again', () => {
 	it('gets a song ready again, connects to the relay again, or clears the problem', () => {
 		expect(retryTarget({ code: 'youtube-blocked', songId: 's1' })).toBe('song');
 		expect(retryTarget({ code: 'relay-failed' })).toBe('relay');
-		expect(retryTarget({ code: 'tools-missing' })).toBe('tools');
 		expect(retryTarget({ code: 'search-down' })).toBe('clear');
 	});
 

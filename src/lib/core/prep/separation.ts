@@ -1,7 +1,7 @@
 /**
- * Talking to the Rust processor (`processor/`, binary `songbird-processor`), which runs audio.cpp
- * to split a recording into stems on the Box. Pure TypeScript: the Box adapter
- * (box/separator.ts) spawns the binary and feeds its stdout lines through these functions.
+ * Song packages made by the Rust processor (`processor/`, binary `songbird-processor`), which runs
+ * audio.cpp to split a recording into stems on the rented GPU worker. Pure TypeScript: the room
+ * server (box/prep.ts) reads the package the worker sends with these functions.
  */
 import type { SongAudio } from '../ports.ts';
 
@@ -77,6 +77,7 @@ export function songAudioFromPackage(
 export function stemPath(pkg: Pick<StemPackage, 'input_sha256' | 'model'>, file: string): string {
 	if (!/^[0-9a-f]{64}$/.test(pkg.input_sha256)) throw new Error('bad package hash');
 	if (!/^[a-z0-9-]+$/.test(pkg.model)) throw new Error('bad model id');
-	if (!/^[a-z0-9_-]+\.wav$/.test(file)) throw new Error('bad stem file name');
+	// WAV from songs prepared on this computer before total rental, Opus from the GPU worker.
+	if (!/^[a-z0-9_-]+\.(wav|opus)$/.test(file)) throw new Error('bad stem file name');
 	return `/api/stems/${pkg.input_sha256}/${pkg.model}/${file}`;
 }

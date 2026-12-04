@@ -66,8 +66,6 @@ export interface DiagnosticsBundle {
 	createdAt: string;
 	app: { version: string; protocol: number; mode: string };
 	system: { os: string; arch: string; cpus: number; memoryGb: number; freeDiskGb: number | null };
-	/** Versions of yt-dlp, the processor and audio.cpp, or why they could not be read. */
-	tools: Record<string, string>;
 	room: RoomSummary;
 	problems: Problem[];
 	/** The last log lines, newest last, already redacted. */

@@ -24,8 +24,8 @@ Last audited 2026-12-04.
   but "the PyInstaller-bundled executables include GPLv3+ licensed code, and as such the combined
   work is licensed under GPLv3+" ([yt-dlp README, Licensing](https://github.com/yt-dlp/yt-dlp#licensing)).
   The `yt-dlp_linux`, `yt-dlp.exe` and `yt-dlp_macos` files are those standalone builds. Songbird
-  does not ship it: the user's machine downloads it from yt-dlp's own releases and runs it as a
-  separate program (processor/src/tools.rs). Our reading: that is not a combined work with
+  does not ship it: the rented GPU machine downloads it from yt-dlp's own releases when it starts and
+  runs it as a separate program (processor/src/tools.rs). Our reading: that is not a combined work with
   Songbird, so nothing changes, but processor/engine.toml now records the right licence.
 - **BS-RoFormer** is off. audio.cpp marks its checkpoint "Unclear" because "the source of the
   ep368 checkpoint is not documented"
@@ -38,8 +38,9 @@ Last audited 2026-12-04.
 
 ## Programs Songbird downloads
 
-Fetched on first use into the data folder's tools/ and checked against a pinned SHA-256
-(processor/engine.toml). None is inside the installer.
+Fetched by the rented GPU machine (Deno and audio.cpp are in its worker bundle, yt-dlp is fetched
+when it starts) and checked against a pinned SHA-256 (processor/engine.toml). None is inside the
+installer, and since 2026-12-04 the desktop app downloads none of them.
 
 | Program | Version | Licence | Source |
 | --- | --- | --- | --- |

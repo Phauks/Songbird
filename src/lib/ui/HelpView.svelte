@@ -14,7 +14,6 @@
 		helpStatus,
 		problemAction,
 		reconnectRelay,
-		updateDownloader,
 		type HelperStatus,
 		type HelpStatus
 	} from '#lib/client/problems.ts';
@@ -80,8 +79,6 @@
 
 	function label(action: HelpAction): string {
 		switch (action) {
-			case 'update-downloader':
-				return m.help_update_downloader();
 			case 'retry-failed':
 				return m.help_retry_songs({ count: failedSongs });
 			case 'export-diagnostics':
@@ -102,10 +99,6 @@
 		message = null;
 		let result: { ok: boolean; error?: string } = { ok: true };
 		switch (action) {
-			case 'update-downloader':
-				result = await updateDownloader(hostKey);
-				if (result.ok) message = { text: m.help_downloader_updated(), error: false };
-				break;
 			case 'retry-failed':
 				result = await problemAction(hostKey, 'retry-failed');
 				if (result.ok) message = { text: m.help_retrying(), error: false };
@@ -165,7 +158,7 @@
 								{#if canDo(step.action)}
 									{@const action = step.action}
 									<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>
-										{#if action === 'update-downloader' || action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
+										{#if action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
 										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />
 										{:else if action === 'report-crash'}<Bug size={16} aria-hidden="true" />{/if}
 										{label(action)}

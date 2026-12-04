@@ -259,7 +259,6 @@ describe('rented GPU manager', () => {
 		const healths: unknown[] = [];
 		const gpu = new RentedGpu({
 			dataDir: dir,
-			processorBin: 'songbird-processor',
 			providers: [provider],
 			secrets,
 			waitStepMs: 1,
@@ -269,33 +268,37 @@ describe('rented GPU manager', () => {
 				return { ...bundle };
 			},
 			now: () => now,
-			run: (async (_bin: string, args: string[]) => {
-				ran.push(args);
-				if (args[0] === 'remote-keys') {
-					const { mkdirSync, writeFileSync } = await import('node:fs');
-					mkdirSync(args[2], { recursive: true });
-					writeFileSync(join(args[2], 'ca.pem'), 'CA');
-					return { event: 'done', server_cert: 'CERT', server_key: 'KEY' };
-				}
-				return { event: 'done', health: healths.shift() ?? { ok: true, ready: 'ready' } };
-			}) as never
+			makeKeys: async () => {
+				ran.push(['keys']);
+				return { ca: 'CA', serverCert: 'CERT', serverKey: 'KEY', clientCert: 'CC', clientKey: 'CK' };
+			},
+			connect: (link) =>
+				({
+					health: async () => {
+						ran.push(['health', link.address]);
+						return healths.shift() ?? { ok: true, ready: 'ready' };
+					},
+					link
+				}) as never
 		});
 		await gpu.update({ provider: 'fake', on: true });
 		return { gpu, rental, dir, ran, healths, advance: (ms: number) => (now += ms), secrets };
 	}
 
-	test('is off by default and sends every song to this computer', async () => {
+	test('is on by default, and turned off no song is prepared anywhere', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'songbird-gpu-'));
 		dirs.push(dir);
-		const gpu = new RentedGpu({ dataDir: dir, processorBin: 'x', providers: [], secrets: new MemorySecrets() });
-		expect(gpu.settings.on).toBe(false);
-		expect(await gpu.route()).toEqual({ place: 'local' });
+		const gpu = new RentedGpu({ dataDir: dir, providers: [], secrets: new MemorySecrets() });
+		expect(gpu.settings.on).toBe(true);
+		await gpu.update({ on: false });
+		expect(await gpu.worker()).toEqual({ place: 'none', why: 'off' });
 	});
 
 	test('rents a machine for the first song and sends songs to it once it answers', async () => {
 		const { gpu, rental, ran } = await setup();
-		const route = await gpu.route();
-		expect(route).toMatchObject({ place: 'rented', address: '127.0.0.1:1' });
+		const route = await gpu.worker();
+		expect(route).toMatchObject({ place: 'rented', machine: '1' });
+		expect((route as { client: { link: { address: string; clientCert: string } } }).client.link).toMatchObject({ address: '127.0.0.1:1', clientCert: 'CC' });
 		expect(rental.launches).toHaveLength(1);
 		const launch = rental.launches[0];
 		expect(launch.label.startsWith('songbird-')).toBe(true);
@@ -303,7 +306,7 @@ describe('rented GPU manager', () => {
 		expect(launch.bundle).toEqual(bundle);
 		expect(launch.workerArgs).toContain('--backend');
 		expect(launch.link).toEqual({ ca: 'CA', cert: 'CERT', key: 'KEY' });
-		expect(ran.map((a) => a[0])).toEqual(['remote-keys', 'remote-health']);
+		expect(ran).toEqual([['keys'], ['health', '127.0.0.1:1']]);
 		expect(gpu.status().phase).toBe('ready');
 	});
 
@@ -311,7 +314,7 @@ describe('rented GPU manager', () => {
 		const { gpu, rental } = await setup();
 		rental.offerIds = ['o1', 'o2', 'o3'];
 		rental.behaviour.set('o1', 'starting');
-		expect(await gpu.route()).toMatchObject({ place: 'rented', address: '127.0.0.1:1' });
+		expect(await gpu.worker()).toMatchObject({ place: 'rented', machine: '2' });
 		expect(rental.rentedOffers).toEqual(['o1', 'o2']);
 		expect(rental.stopped).toEqual(['1']);
 		expect(gpu.status().phase).toBe('ready');
@@ -321,7 +324,7 @@ describe('rented GPU manager', () => {
 		const { gpu, rental, healths, dir } = await setup();
 		rental.offerIds = ['o1', 'o2', 'o3'];
 		healths.push({ ok: true, ready: 'failed', checks: { youtube: 'failed: Sign in to confirm you are not a bot', engine: 'ok' } });
-		expect(await gpu.route()).toMatchObject({ place: 'rented' });
+		expect(await gpu.worker()).toMatchObject({ place: 'rented' });
 		expect(rental.rentedOffers).toEqual(['o1', 'o2']);
 		expect(rental.stopped).toEqual(['1']);
 		const { readFileSync } = await import('node:fs');
@@ -361,7 +364,7 @@ describe('rented GPU manager', () => {
 		rental.offerIds = ['o1', 'o2', 'o3'];
 		rental.behaviour.set('o1', 'starting');
 		rental.behaviour.set('o2', 'failed');
-		expect(await gpu.route()).toMatchObject({ place: 'rented' });
+		expect(await gpu.worker()).toMatchObject({ place: 'rented' });
 		expect(rental.rentedOffers).toEqual(['o1', 'o2', 'o3']);
 		expect(rental.stopped).toEqual(['2', '1']);
 	});
@@ -406,59 +409,68 @@ describe('rented GPU manager', () => {
 		expect(gpu.status()).toMatchObject({ phase: 'failed', problem: { code: 'no-worker' } });
 	});
 
-	test('without a key, songs stay on this computer and the screen says why', async () => {
+	test('without a key, no song is prepared and the screen says why', async () => {
 		const { gpu, rental } = await setup(null);
-		expect(await gpu.route()).toEqual({ place: 'local' });
+		expect(await gpu.worker()).toEqual({ place: 'none', why: 'no-key' });
 		expect(rental.launches).toHaveLength(0);
 		expect(gpu.status().keySaved).toBe(false);
 	});
 
 	test('stops an idle machine, one past its hours, and one over the night budget', async () => {
 		const { gpu, rental, advance } = await setup();
-		await gpu.route();
+		await gpu.worker();
 		advance(DEFAULT_RENTED_GPU_SETTINGS.idleMinutes * 60_000);
 		await gpu.tick();
 		expect(rental.stopped).toEqual(['1']);
 		expect(gpu.status().lastStop?.reason).toBe('idle');
 
-		await gpu.route();
-		gpu.jobStarted();
+		await gpu.worker();
+		gpu.busy(true);
 		advance(DEFAULT_RENTED_GPU_SETTINGS.maxHours * 3_600_000);
 		await gpu.tick();
 		expect(gpu.status().lastStop?.reason).toBe('max-hours');
 
 		// Tonight's two machines cost about $0.28 so far; a lower budget stops the next one at once.
 		await gpu.update({ nightBudget: 0.3 });
-		await gpu.route();
-		gpu.jobStarted();
+		await gpu.worker();
+		gpu.busy(true);
 		advance(30 * 60_000);
 		await gpu.tick();
 		expect(gpu.status().lastStop?.reason).toBe('budget');
 		expect(rental.stopped).toEqual(['1', '2', '3']);
-		// Over budget, no new machine is rented; songs fall back to this computer.
-		expect(await gpu.route()).toEqual({ place: 'local' });
+		// Over budget, no new machine is rented.
+		expect(await gpu.worker()).toEqual({ place: 'none', why: 'budget' });
 		expect(rental.launches).toHaveLength(3);
 		expect(gpu.status().problem?.code).toBe('budget');
 	});
 
-	test('a failed song stops the machine, and with no fallback the song is not separated', async () => {
-		const { gpu, rental } = await setup();
-		await gpu.update({ fallbackToLocal: false });
-		await gpu.route();
-		await gpu.jobFailed(new Error('link broke'));
-		expect(rental.stopped).toEqual(['1']);
+	test('a swap deletes the machine, skips its host, and rents a fresh one at once', async () => {
+		const { gpu, rental, dir } = await setup();
+		rental.offerIds = ['o1', 'o2', 'o3'];
+		const first = await gpu.worker();
+		expect(first).toMatchObject({ machine: '1' });
+		await gpu.replace('1', 'stopped answering');
+		expect(rental.stopped).toEqual(['2', '1']);
 		expect(gpu.status().problem?.code).toBe('unreachable');
-		expect(await gpu.route()).toEqual({ place: 'none' });
+		const { readFileSync } = await import('node:fs');
+		expect(JSON.parse(readFileSync(join(dir, 'gpu-history.json'), 'utf8')).hosts['h-o1'].why).toBe('stopped answering');
+		// The next song gets a new machine, not the skipped host.
+		expect(await gpu.worker()).toMatchObject({ place: 'rented', machine: '3' });
+		expect(rental.rentedOffers).toEqual(['o1', 'o2', 'o2', 'o3']);
+		expect(rental.stopped).toEqual(['2', '1', '4']);
+		// Asking to replace a machine that is already gone does nothing.
+		await gpu.replace('1', 'again');
+		expect(rental.stopped).toEqual(['2', '1', '4']);
 	});
 
 	test('turning it off, closing Songbird, and machines left from before are all stopped', async () => {
 		const { gpu, rental } = await setup();
-		await gpu.route();
+		await gpu.worker();
 		await gpu.update({ on: false });
 		expect(rental.stopped).toEqual(['1']);
 
 		await gpu.update({ on: true });
-		await gpu.route();
+		await gpu.worker();
 		await gpu.close();
 		expect(rental.stopped).toEqual(['1', '2']);
 
@@ -488,7 +500,7 @@ describe('rented GPU manager', () => {
 
 	test('signing out stops the machine, can delete the key at the provider, and forgets it here', async () => {
 		const { gpu, rental, secrets } = await setup();
-		await gpu.route();
+		await gpu.worker();
 		expect(await gpu.signOut(true)).toEqual({ deleted: true });
 		expect(rental.stopped).toEqual(['1']);
 		expect(rental.keysDeleted).toBe(1);
@@ -509,17 +521,17 @@ describe('rented GPU manager', () => {
 		await gpu.tick();
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		expect(gpu.status().problem?.code).toBe('key-refused');
-		expect(await gpu.route()).toEqual({ place: 'local' });
+		expect(await gpu.worker()).toMatchObject({ place: 'none' });
 		expect(rental.launches).toHaveLength(0);
 		expect(gpu.status().problem?.code).toBe('key-refused');
 	});
 
 	test('never sends the key back, and keeps settings and spending across a restart', async () => {
 		const { gpu, dir } = await setup();
-		await gpu.route();
-		gpu.jobFinished(240);
+		await gpu.worker();
+		gpu.songDone(240);
 		expect(JSON.stringify(gpu.status())).not.toContain('"k"');
-		const again = new RentedGpu({ dataDir: dir, processorBin: 'x', providers: [], secrets: new MemorySecrets() });
+		const again = new RentedGpu({ dataDir: dir, providers: [], secrets: new MemorySecrets() });
 		expect(again.settings).toMatchObject({ on: true, provider: 'fake' });
 		expect(again.status().spentTonight).toBeGreaterThan(0);
 	});

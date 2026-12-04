@@ -3,19 +3,33 @@
 	// errors go to an alerts spot in the top bar instead of showing in cards,
 	// https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu). The bell counts what needs the host; the
 	// list holds one alert per problem, or one for every song a shared cause holds back
-	// (src/lib/core/errors/alerts.ts). A queue row's "Not ready" opens it on that song's alert.
+	// (src/lib/core/errors/alerts.ts). A queue row's "Not ready" opens it on that song's alert. It is
+	// the only place problems show: the Problems card and the banner above the places are gone
+	// (Trevor, 2026-12-04: "don't show errors in-line, add error to the top bar").
 	import { tick } from 'svelte';
 	import { alertCount, alertsFrom, type Alert } from '#lib/core/errors/alerts.ts';
-	import { describe, type HelpTopicId } from '#lib/core/errors/problems.ts';
+	import { describe, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
+	import { isCrash } from '#lib/core/errors/report.ts';
 	import { alertsPanel } from '#lib/client/alerts.svelte.ts';
 	import { alertWords, opensRentedGpu } from '#lib/client/alert-words.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { problemAction, timeOfDay } from '#lib/client/problems.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { Bell, CircleAlert, Info, RotateCw, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import { Bell, Bug, CircleAlert, Info, RotateCw, TriangleAlert, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { room, hostKey, onhelp }: { room: RoomConnection | null; hostKey: string; onhelp: (topic: HelpTopicId) => void } = $props();
+	let {
+		room,
+		hostKey,
+		onhelp,
+		onreport
+	}: {
+		room: RoomConnection | null;
+		hostKey: string;
+		onhelp: (topic: HelpTopicId) => void;
+		/** Report a crash (ReportSheet), offered on problems that come from something stopping. */
+		onreport?: (problem: Problem) => void;
+	} = $props();
 
 	let root = $state<HTMLElement | null>(null);
 	let list = $state<HTMLElement | null>(null);
@@ -54,6 +68,17 @@
 	function help(topic: HelpTopicId) {
 		alertsPanel.close();
 		onhelp(topic);
+	}
+
+	/** The problem behind a crash alert, for the crash report. */
+	function crashOf(alert: Alert): Problem | null {
+		if (!onreport || !isCrash(alert.code)) return null;
+		return room?.problems.find((problem) => problem.id === alert.id) ?? null;
+	}
+
+	function report(problem: Problem) {
+		alertsPanel.close();
+		onreport?.(problem);
 	}
 
 	function songsLine(alert: Alert): string | null {
@@ -96,6 +121,7 @@
 					{@const words = alertWords(alert)}
 					{@const info = describe(alert.code)}
 					{@const songs = songsLine(alert)}
+					{@const crash = crashOf(alert)}
 					{#if words}
 						<article class="alert {alert.severity}" class:focus={alertsPanel.focus === alert.id} data-alert={alert.id}>
 							<div class="title">
@@ -116,6 +142,9 @@
 								{#if info.help}
 									{@const topic = info.help}
 									<button class="btn ghost" onclick={() => help(topic)}>{m.problems_what_can_i_do()}</button>
+								{/if}
+								{#if crash}
+									<button class="btn ghost" onclick={() => report(crash)}><Bug size={16} aria-hidden="true" />{m.report_crash()}</button>
 								{/if}
 								{#if alert.severity !== 'error'}
 									<button class="btn ghost" disabled={busy === alert.id} onclick={() => act(alert, 'dismiss')}>{alert.severity === 'info' ? m.problems_ok() : m.problems_dismiss()}</button>

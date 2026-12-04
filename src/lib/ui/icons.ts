@@ -54,7 +54,7 @@ export { default as Stethoscope } from '@lucide/svelte/icons/stethoscope';
 export { default as Volume2 } from '@lucide/svelte/icons/volume-2';
 export { default as Mic } from '@lucide/svelte/icons/mic';
 export { default as Wifi } from '@lucide/svelte/icons/wifi';
-/** Report a problem or idea (ReportSheet.svelte, HelpView.svelte, ProblemCard.svelte). */
+/** Report a problem or idea (ReportSheet.svelte, HelpView.svelte, AlertsMenu.svelte). */
 export { default as Bug } from '@lucide/svelte/icons/bug';
 export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
 export { default as Copy } from '@lucide/svelte/icons/copy';

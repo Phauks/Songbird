@@ -603,57 +603,6 @@
   "prep_badge_ready": "Ready",
   "prep_badge_failed": "Not ready",
   "prep_retry_failed": "Couldn't try again. Reload the host screen.",
-  "problems_title": "Problems",
-  "problems_newest_first": "Newest first",
-  "problems_note": "Fixed problems leave the list automatically. Everything here is also in the log, which stays on this device.",
-  "problems_songs_need_you": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} song needs you",
-        "countPlural=*": "{count} songs need you"
-      }
-    }
-  ],
-  "problems_things_need_you": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} thing needs you",
-        "countPlural=*": "{count} things need you"
-      }
-    }
-  ],
-  "problems_and_more": "{detail}, and {count} more",
-  "problems_show": "Show",
-  "problems_tries": [
-    {
-      "declarations": [
-        "input count",
-        "input time",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} try · {time}",
-        "countPlural=*": "{count} tries · {time}"
-      }
-    }
-  ],
   "problems_what_can_i_do": "Get help",
   "problems_ok": "OK",
   "problems_dismiss": "Dismiss",

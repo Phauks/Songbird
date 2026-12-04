@@ -2,6 +2,8 @@
 	// Admin's "TV display" card (approved Admin mockup, 2026-12-03): the notes lane, its style, and
 	// how duet parts show. Every lane style stays a choice (Trevor, 2026-12-03).
 	import { PARTS_VIEWS, type DisplaySettings, type RoomState } from '#lib/core/queue.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -22,9 +24,9 @@
 </script>
 
 <section class="card display" aria-labelledby="display-title">
-	<h2 id="display-title">{m.admin_display_title()}</h2>
+	<CardTitle id="display-title">{m.admin_display_title()}</CardTitle>
 	{#if live}
-		<label class="check"><input type="checkbox" checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(event) => setDisplay({ notesLane: event.currentTarget.checked })} /> {m.admin_show_lane()}</label>
+		<Checkbox checked={live.display.notesLane} disabled={!live.scoring.tune} onchange={(checked) => setDisplay({ notesLane: checked })}>{m.admin_show_lane()}</Checkbox>
 		{#if !live.scoring.tune}
 			<span class="note">{m.admin_lane_needs_tune()}</span>
 		{:else if live.display.notesLane}
@@ -46,27 +48,10 @@
 </section>
 
 <style>
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.display {
 		display: flex;
 		flex-direction: column;
 		gap: 0.8rem;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		flex: none;
-		accent-color: var(--accent);
 	}
 	.field {
 		display: flex;
@@ -87,6 +72,6 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 </style>

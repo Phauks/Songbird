@@ -19,7 +19,7 @@
 	import { BRAND, MARK_SHAPES, MARK_VIEWBOX } from './mark';
 
 	type Props = {
-		/** Font size of the name in pixels; the mark scales with it. */
+		/** Font size of the name in pixels; the mark scales with it. Without it, --logo-size (28px when unset). */
 		size?: number;
 		/** Show "Sing Your Heart Out" under the name. */
 		caption?: boolean;
@@ -28,12 +28,12 @@
 		neon?: 'off' | 'glow' | 'flicker';
 	};
 
-	let { size = 28, caption = false, name = true, neon = 'off' }: Props = $props();
+	let { size, caption = false, name = true, neon = 'off' }: Props = $props();
 </script>
 
 <span
 	class="logo neon-{neon}"
-	style:font-size="{size}px"
+	style:font-size={size === undefined ? undefined : `${size}px`}
 	style:--logo-body={BRAND.colors.body}
 	style:--logo-trim={BRAND.colors.trim}
 	style:--logo-ink={BRAND.colors.ink}
@@ -68,6 +68,7 @@
 		--cap-glow: 0 0 0.5em rgb(73 182 255 / 0.7);
 		display: inline-flex;
 		align-items: center;
+		font-size: var(--logo-size, 28px);
 		gap: 0.3em;
 		line-height: 1;
 		color: var(--logo-name, inherit);

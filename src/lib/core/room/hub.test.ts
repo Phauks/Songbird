@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { admit, handleSocketText } from './hub.ts';
+import { admit, handleSocketText, isLoopback } from './hub.ts';
 import { emptyRoom } from './queue.ts';
 import { PROTOCOL_VERSION } from '../updates/version.ts';
 
@@ -52,5 +52,17 @@ describe('socket messages', () => {
 		});
 		expect(result.broadcast).toEqual([]);
 		expect(result.reply?.type).toBe('error');
+	});
+});
+
+
+describe('telling Wi-Fi phones from relayed ones', () => {
+	it('treats this computer as relayed and other addresses as the Wi-Fi', () => {
+		expect(isLoopback('127.0.0.1')).toBe(true);
+		expect(isLoopback('::1')).toBe(true);
+		expect(isLoopback('::ffff:127.0.0.1')).toBe(true);
+		expect(isLoopback(undefined)).toBe(true);
+		expect(isLoopback('192.168.1.23')).toBe(false);
+		expect(isLoopback('fe80::1')).toBe(false);
 	});
 });

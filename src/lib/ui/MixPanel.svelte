@@ -7,6 +7,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
 	import { stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
+	import { ranked } from '#lib/core/party/settings.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Slider from '#lib/ui/kit/Slider.svelte';
 	import Minus from '@lucide/svelte/icons/minus';
@@ -54,6 +55,9 @@
 <section class="card mix" aria-labelledby="mix-title">
 	<CardTitle id="mix-title">{m.admin_mix_title()}</CardTitle>
 	<p class="note">{m.admin_mix_note()}</p>
+	{#if live && ranked(live.party) && (live.party.noGuide || live.party.sameSpeed)}
+		<p class="hint"><Info size={18} aria-hidden="true" />{m.party_mix_locked()}</p>
+	{/if}
 	{#if live}
 		{#each MIX as item (item.key)}
 			<Slider

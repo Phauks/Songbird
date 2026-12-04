@@ -1,6 +1,8 @@
 import type { LiveScoring } from '../singing/live-score.ts';
 import { ALLOWED, parseClientMessage, type ClientMessage, type Role, type ServerMessage } from './protocol.ts';
-import { songSecondsAt, type RoomState } from './queue.ts';
+import { songSecondsAt, type QueueEntry, type RoomState } from './queue.ts';
+import type { FairInput } from '../party/fair-score.ts';
+import { recordSong } from '../party/tally.ts';
 import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from '../updates/version.ts';
@@ -12,6 +14,16 @@ export interface Peer {
 	name?: string;
 	/** A random id the phone keeps, so it can remove the songs it queued. */
 	deviceId?: string;
+	/** A guest on the home Wi-Fi rather than through the relay or a tunnel (set by the room server). */
+	onWifi?: boolean;
+}
+
+/** What the room server knows about a song as it ends, for the party tally (party/tally.ts). */
+export interface PartyFacts {
+	/** Cheers sent during the song. */
+	cheers: (entryId: string) => number;
+	/** What the song-fair score needs, or null when nothing is known. */
+	fair: (entry: QueueEntry) => FairInput | null;
 }
 
 export interface HubResult {
@@ -31,7 +43,14 @@ export function handleSocketText(
 	state: RoomState,
 	text: string,
 	peer: Peer,
-	context: { now: number; newId: () => string; listeners: number; scoring?: LiveScoring; songMap?: (songId: string) => SongMap | null }
+	context: {
+		now: number;
+		newId: () => string;
+		listeners: number;
+		scoring?: LiveScoring;
+		songMap?: (songId: string) => SongMap | null;
+		party?: PartyFacts;
+	}
 ): HubResult {
 	const message = parseClientMessage(text);
 	if (!message) return { broadcast: [], reply: { type: 'error', reason: 'not-understood' } };
@@ -40,14 +59,23 @@ export function handleSocketText(
 	const mic = micMessage(state, message, peer, context);
 	if (mic) return mic;
 	// A song that ends is scored before it goes to history, so the stage can show the score.
-	if ((message.type === 'next' || message.type === 'stop') && state.nowPlaying && context.scoring)
-		state = withScore(state, context.scoring.finish(state.nowPlaying, context.now, songSecondsAt(state, context.now)));
+	if ((message.type === 'next' || message.type === 'stop') && state.nowPlaying) {
+		const ended = state.nowPlaying;
+		const score = context.scoring ? context.scoring.finish(ended, context.now, songSecondsAt(state, context.now)) : null;
+		state = withScore(state, score);
+		// With Party games on, the song joins the night's tally for the leaderboard, votes and awards.
+		if (state.party.on) {
+			const extras = { cheers: context.party?.cheers(ended.id) ?? 0, fair: context.party?.fair(ended) ?? null };
+			state = { ...state, tally: recordSong(state.tally, state.party, ended, score, extras, context.now) };
+		}
+	}
 	const outcome = applyMessage(state, message, peer.role, {
 		now: context.now,
 		newId: context.newId,
 		sender: peer.name,
 		deviceId: peer.deviceId,
-		songMap: context.songMap
+		songMap: context.songMap,
+		onWifi: peer.onWifi
 	});
 	switch (outcome.kind) {
 		case 'error':
@@ -128,4 +156,13 @@ export function isHostKey(given: string, expected: string): boolean {
 	let difference = 0;
 	for (let i = 0; i < given.length; i++) difference |= given.charCodeAt(i) ^ expected.charCodeAt(i);
 	return difference === 0;
+}
+
+/**
+ * Whether a socket's address is this computer itself. Phones on the home Wi-Fi connect from their
+ * own address; the relay and tunnels hand phones over from this computer (box/relay-access.ts).
+ */
+export function isLoopback(address: string | undefined): boolean {
+	if (!address) return true;
+	return address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.');
 }

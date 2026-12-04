@@ -17,6 +17,10 @@
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
+	import StageStandings from '#lib/ui/StageStandings.svelte';
+	import { STANDINGS_SECONDS, standingsBetweenSongs } from '#lib/core/party/settings.ts';
+	import { votingOpen } from '#lib/core/party/tally.ts';
+	import { crowdWords } from '#lib/client/party-words.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import StageFactCards from '#lib/ui/StageFactCards.svelte';
@@ -153,14 +157,32 @@
 	const songTime = $derived(live ? songSecondsAt(live, serverNow) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	const lastScore = $derived(live?.scores[0] ?? null);
+	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
+	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */
 	const showScore = $derived(
 		!!lastScore &&
 			!!live &&
 			scoringOn(live.scoring) &&
 			lastScore.entryId === live.history[0]?.id &&
-			(entry ? countdown > READY_SECONDS : serverNow - lastScore.at < 30_000)
+			(entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastScore.at < (standingsSeconds ? 15_000 : 30_000))
 	);
+	/** The party leaderboard follows the score card (party modes mockup), or shows alone after an unscored song. */
+	const lastTally = $derived(live?.tally[0] ?? null);
+	const showStandings = $derived(
+		!!live &&
+			standingsSeconds > 0 &&
+			!showScore &&
+			!!lastTally &&
+			lastTally.entryId === live.history[0]?.id &&
+			(entry ? countdown > READY_SECONDS : serverNow - lastTally.at < 45_000)
+	);
+	/** The crowd's verdict on the score card, while or after phones vote (Party games, Crowd vote). */
+	const scoreCrowd = $derived.by(() => {
+		if (!live || !lastScore || !lastTally || lastTally.entryId !== lastScore.entryId || !live.party.on || !live.party.vote) return null;
+		if (!live.party.voteLive && votingOpen(lastTally, serverNow)) return m.party_voting_now();
+		return crowdWords(lastTally);
+	});
 	const singers = $derived(
 		entry
 			? singersOf(entry).map((name, i) => {
@@ -408,6 +430,14 @@
 						<ScoreCard
 							score={lastScore}
 							scores={live.scores}
+							crowd={scoreCrowd}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+						/>
+					{:else if showStandings && live}
+						<StageStandings
+							party={live.party}
+							tally={live.tally}
+							now={serverNow}
 							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
 						/>
 					{:else if entry && countdown > 0 && live}

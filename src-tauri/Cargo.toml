@@ -16,6 +16,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
+# Opens report links and the Releases page in the browser (src/lib/client/links.ts, capabilities/links.json).
+tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
 time = { version = "0.3", features = ["formatting"] }
 serde = { version = "1", features = ["derive"] }

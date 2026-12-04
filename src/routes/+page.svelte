@@ -39,10 +39,14 @@
 	import { installOffer } from '#lib/core/joining/install.ts';
 	import InstallCard from '#lib/ui/InstallCard.svelte';
 	import RoomClosed from '#lib/ui/RoomClosed.svelte';
+	import PhoneVote from '#lib/ui/PhoneVote.svelte';
+	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
+	import { votingOpen } from '#lib/core/party/tally.ts';
+	import { Trophy } from '#lib/ui/icons.ts';
 
 	type Browse = 'popular' | 'duets';
 	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
-	type Tab = 'search' | 'foryou' | 'favorites' | 'sung';
+	type Tab = 'search' | 'foryou' | 'favorites' | 'sung' | 'standings';
 	let tab = $state<Tab>('search');
 	/** The recap this phone has closed, so Done keeps it away until the next night's. */
 	let closedRecap = $state<string | null>(null);
@@ -225,6 +229,27 @@
 
 	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
 	const suggestOn = $derived(!!room?.suggestOn && (room.suggestOn.fits || room.suggestOn.taste));
+	/** Party games (src/lib/core/party): the Standings tab, and the crowd vote after someone else sings. */
+	const standingsOn = $derived(!!live?.party.on && live.party.leaderboard);
+	/** Server time, ticking once a second while phones can vote, so the vote card goes when voting closes. */
+	let voteNow = $state(Date.now());
+	$effect(() => {
+		const until = live?.tally[0]?.voteUntil ?? 0;
+		if (!room || until <= room.serverNow()) return;
+		voteNow = room.serverNow();
+		const timer = setInterval(() => (voteNow = room?.serverNow() ?? Date.now()), 1000);
+		return () => clearInterval(timer);
+	});
+	const voteSong = $derived.by(() => {
+		const song = live?.tally[0];
+		if (!live || !song || !live.party.on || !live.party.vote || !name || !room) return null;
+		if (!votingOpen(song, Math.max(voteNow, room.now)) || song.singers.some((s) => sameSinger(s.name, name))) return null;
+		return song;
+	});
+	$effect(() => {
+		if (!standingsOn && tab === 'standings') tab = 'search';
+	});
+
 	$effect(() => {
 		if (!suggestOn && tab === 'foryou') tab = 'search';
 	});
@@ -296,6 +321,10 @@
 		<main>
 			{#if offer !== 'none'}
 				<InstallCard {offer} oninstall={() => void install.install()} ondismiss={() => install.dismiss()} />
+			{/if}
+
+			{#if voteSong && room && live}
+				<PhoneVote {room} song={voteSong} {device} voteLive={live.party.voteLive} />
 			{/if}
 
 			{#if aboutOn && singing}
@@ -429,9 +458,16 @@
 				<button class:selected={tab === 'sung'} aria-pressed={tab === 'sung'} onclick={() => (tab = 'sung')}>
 					<History size={18} aria-hidden="true" />{m.phone_tab_sung()}
 				</button>
+				{#if standingsOn}
+					<button class:selected={tab === 'standings'} aria-pressed={tab === 'standings'} onclick={() => (tab = 'standings')}>
+						<Trophy size={18} aria-hidden="true" />{m.phone_tab_standings()}
+					</button>
+				{/if}
 			</div>
 
-			{#if tab === 'foryou' && room}
+			{#if tab === 'standings' && live}
+				<PhoneStandings party={live.party} tally={live.tally} {name} />
+			{:else if tab === 'foryou' && room}
 				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
 			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />

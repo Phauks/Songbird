@@ -33,7 +33,11 @@ export const ROOM_ERRORS = [
 	'delay-timeout',
 	'delay-heard',
 	'host-key',
-	'unknown-screen'
+	'unknown-screen',
+	'votes-off',
+	'voting-closed',
+	'own-song',
+	'wifi-only'
 ] as const;
 
 export type RoomErrorReason = (typeof ROOM_ERRORS)[number];

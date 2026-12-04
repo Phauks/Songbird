@@ -147,6 +147,11 @@ export class LiveLibrary {
 		for (const id of this.cheersBySong.keys()) if (id !== after.nowPlaying?.id) this.cheersBySong.delete(id);
 	}
 
+	/** Cheers so far for a queue entry (the party tally takes them when the song ends). */
+	cheersFor(entryId: string): number {
+		return this.cheersBySong.get(entryId) ?? 0;
+	}
+
 	/** A cheer for the entry on stage. */
 	cheer(entryId: string) {
 		this.cheersBySong.set(entryId, (this.cheersBySong.get(entryId) ?? 0) + 1);

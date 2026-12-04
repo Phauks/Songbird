@@ -21,6 +21,7 @@ import {
 	relayCodeFromCookie,
 	relayCookie
 } from '../../src/lib/core/joining/relay.ts';
+import { fontResponse } from './fonts.ts';
 import { codePage } from './page.ts';
 import type { Room } from './room.ts';
 
@@ -45,6 +46,9 @@ export default {
 			if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return text('Too many new rooms, try again in a minute', 429);
 			return createRoom(env);
 		}
+
+		const font = request.method === 'GET' ? fontResponse(url.pathname) : null;
+		if (font) return font;
 
 		if (url.pathname === RELAY_HOST_PATH) {
 			const code = url.searchParams.get('code') ?? '';

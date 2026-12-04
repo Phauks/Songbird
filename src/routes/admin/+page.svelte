@@ -29,10 +29,11 @@
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import QueueProblem from '#lib/ui/QueueProblem.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
-	import { CircleHelp } from '#lib/ui/icons.ts';
+	import { CircleHelp, Search } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
+	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
@@ -65,6 +66,30 @@
 	/** Inside the desktop app the stage has its own window already. */
 	let inApp = $state(false);
 	let showJoin = $state(false);
+	/** The "Add a song" card (host search mockup, 2026-12-03); the host can hide it on this device. */
+	let showSearch = $state(true);
+	let hostSearch = $state<{ startTyping: () => void } | null>(null);
+	const SEARCH_KEY = 'songbird.hostSearch';
+	onMount(() => {
+		try {
+			showSearch = localStorage.getItem(SEARCH_KEY) !== 'off';
+		} catch {
+			// Storage blocked: shown.
+		}
+	});
+	function setShowSearch(on: boolean) {
+		showSearch = on;
+		try {
+			localStorage.setItem(SEARCH_KEY, on ? 'on' : 'off');
+		} catch {
+			// Kept for this visit only.
+		}
+	}
+	/** Opens the song search and puts the cursor (or the controller keyboard) in it. */
+	function findSong() {
+		if (!showSearch) setShowSearch(true);
+		setTimeout(() => hostSearch?.startTyping(), 0);
+	}
 	let remoteBusy = $state(false);
 	let remoteError = $state<string | null>(null);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
@@ -116,11 +141,11 @@
 	}
 
 	// What the controller's extra buttons do on this screen (approved controller mockup, 2026-12-03).
-	// The host screen has no song search, so the extra button shows the join code for guests.
+	// The extra button opens the song search (host search mockup, 2026-12-03).
 	onMount(() =>
 		pad.layer({
 			handlers: {
-				extra: () => (showJoin = !showJoin),
+				extra: findSong,
 				grab: grabSong,
 				pause: () => {
 					if (playback) room?.send({ type: paused ? 'resume' : 'pause' });
@@ -133,7 +158,7 @@
 					{ action: 'select', label: m.pad_hint_select() },
 					{ action: 'back', label: m.pad_hint_back() },
 					...(inQueue ? [{ action: 'grab' as const, label: m.pad_hint_move_song() }] : []),
-					{ action: 'extra', label: m.pad_hint_join_code() },
+					{ action: 'extra', label: m.pad_hint_find_song() },
 					{ action: 'nextSection', label: m.pad_hint_sections() },
 					{ action: 'pause', label: m.pad_hint_pause() },
 					{ action: 'help', label: m.pad_hint_help() }
@@ -293,6 +318,7 @@
 				<div class="actions">
 					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
 					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">{m.admin_open_stage()}</a>{/if}
+					{#if !showSearch}<button class="btn ghost" onclick={findSong}><Search size={18} aria-hidden="true" />{m.host_search_show()}</button>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
 						{showJoin ? m.admin_hide_join() : m.admin_show_join()}
 					</button>
@@ -390,6 +416,8 @@
 					{/if}
 
 					{#if room && live}<LaptopMics {room} mics={live.mics} />{/if}
+
+					{#if showSearch}<HostSearch bind:this={hostSearch} {room} known={knownSingers} onclose={() => setShowSearch(false)} />{/if}
 
 					<section class="card queue" aria-labelledby="queue-title">
 						<div class="qhead">

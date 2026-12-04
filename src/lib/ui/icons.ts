@@ -39,3 +39,4 @@ export { default as Triangle } from '@lucide/svelte/icons/triangle';
 export { default as Gamepad } from '@lucide/svelte/icons/gamepad-2';
 export { default as Delete } from '@lucide/svelte/icons/delete';
 export { default as ArrowBigUp } from '@lucide/svelte/icons/arrow-big-up';
+export { default as UserPlus } from '@lucide/svelte/icons/user-plus';

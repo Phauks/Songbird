@@ -18,7 +18,8 @@ export const REACTIONS = ['applause', 'fire', 'love', 'tambourine', 'party'] as 
 export type Reaction = (typeof REACTIONS)[number];
 
 export type ClientMessage =
-	| { type: 'enqueue'; song: Song; singer: string }
+	/** `partners` is for the host only: a group song added in one step (host song search, 2026-12-03). */
+	| { type: 'enqueue'; song: Song; singer: string; partners?: string[] }
 	| { type: 'remove'; entryId: string }
 	| { type: 'move'; entryId: string; toIndex: number }
 	| { type: 'next' }
@@ -218,8 +219,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 	switch (message.type) {
 		case 'enqueue': {
 			const song = parseSong(message.song);
+			const partners = message.partners ?? [];
+			if (!Array.isArray(partners) || partners.length > MAX_PARTNERS || !partners.every((name) => isText(name, MAX_NAME_LENGTH * 2))) return null;
 			return song && isText(message.singer, MAX_NAME_LENGTH * 2)
-				? { type: 'enqueue', song, singer: message.singer as string }
+				? { type: 'enqueue', song, singer: message.singer as string, ...(partners.length ? { partners: partners as string[] } : {}) }
 				: null;
 		}
 		case 'remove':

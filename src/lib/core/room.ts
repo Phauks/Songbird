@@ -67,6 +67,13 @@ export function withPlan(state: RoomState, context: Pick<MessageContext, 'songMa
 	return { ...state, playback: { ...playback, plan: planPlayback(map, state.trim, entry.length ?? state.trim.length) } };
 }
 
+/** Partner names tidied: blanks, the lead singer and repeats dropped. */
+function cleanPartners(singer: string, partners: readonly string[]): string[] {
+	return partners
+		.map(normalizeName)
+		.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
+}
+
 function applyRule(state: RoomState, message: ClientMessage, role: Role, context: MessageContext): Outcome {
 	if (!ALLOWED[role].includes(message.type)) return { kind: 'error', message: 'Not allowed from this screen.' };
 	switch (message.type) {
@@ -76,7 +83,17 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (!singer) return { kind: 'error', message: 'Add your name first.' };
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', message: 'The queue is full.' };
 			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
-			const entry = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
+			if (message.partners?.length && role !== 'admin') return { kind: 'error', message: 'Not allowed from this screen.' };
+			const partners = cleanPartners(singer, message.partners ?? []);
+			const entry = {
+				id: context.newId(),
+				song,
+				singer,
+				...(partners.length ? { partners } : {}),
+				addedAt: context.now,
+				deviceId: context.deviceId,
+				addedBy
+			};
 			const queue = fairInsert(state.queue, entry, sungTonight(state));
 			return { kind: 'state', state: { ...state, queue } };
 		}
@@ -127,9 +144,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'setSingers': {
 			const singer = normalizeName(message.singer);
 			if (!singer) return { kind: 'error', message: 'Every song needs a singer.' };
-			const partners = message.partners
-				.map(normalizeName)
-				.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
+			const partners = cleanPartners(singer, message.partners);
 			const change = (entry: QueueEntry): QueueEntry => {
 				const cast = carryCast(singersOf(entry), entry.cast, [singer, ...partners]);
 				return cast ? { ...entry, singer, partners, cast } : { ...entry, singer, partners };

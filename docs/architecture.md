@@ -132,3 +132,7 @@ Three things update, each with a version.
 ## Conventions
 
 See `CLAUDE.md`.
+
+## Adding songs from the host screen
+
+The host screen's "Add a song" card (`src/lib/ui/HostSearch.svelte`, approved host search mockup, 2026-12-03: https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji) uses the same `/api/search` as the phones. The host picks one singer or a group; the `enqueue` message carries `partners` for the host only (`src/lib/core/room.ts`), and the song takes its place by the usual fair rotation. The host can hide the card on that device; the header then shows an "Add a song" button.

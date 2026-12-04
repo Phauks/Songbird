@@ -22,7 +22,7 @@ Rules in `src/lib/core/pad.ts` (tested in `pad.test.ts`). Buttons are named by p
 | D-pad or left stick | Move the focus ring; held, it repeats. On a slider or menu, left and right change it |
 | A (bottom) | Select. On a text box, open the controller keyboard |
 | B (right) | Back: closes the keyboard, a dialog or a panel (sends Escape) |
-| Y (top) | The screen's extra job: find a song on the phone, show the join code on the host screen (it has no song search yet) |
+| Y (top) | Find a song: opens the song search with the controller keyboard, on the phone and on the host screen |
 | X (left) | On the host screen's queue: pick up a song, move it with up and down, drop it; B puts it back |
 | LB, RB | Previous or next section (`<section>` or `[data-pad-section]`) |
 | LT, RT | Scroll |

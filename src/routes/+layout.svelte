@@ -7,6 +7,7 @@
 	import '@fontsource/lexend/700.css';
 	import '../app.css';
 	import { applyLanguage } from '#lib/client/language.svelte.ts';
+	import PadRoot from '#lib/ui/PadRoot.svelte';
 
 	let { children } = $props();
 
@@ -15,3 +16,5 @@
 </script>
 
 {@render children()}
+
+<PadRoot />

@@ -150,19 +150,6 @@ export function songLevel(loudness: Loudness | null, settings: SoundSettings): S
 	return { gainDb: rounded, gain: dbToGain(rounded), limiter, reason };
 }
 
-/** What the admin's "Now playing" line says, for example "Measured -10.4 LUFS · turned down 7.6 dB". */
-export function songLevelText(loudness: Loudness | null, level: SongLevel): string {
-	if (level.reason === 'off') return 'Even volume is off: songs play as they were mastered.';
-	if (!loudness) return 'Not measured yet: playing at its own level.';
-	if (level.reason === 'silent' || loudness.integratedLufs === null) return 'Measured as silent: playing at its own level.';
-	const measured = `Measured ${loudness.integratedLufs.toFixed(1)} LUFS`;
-	const amount = Math.abs(level.gainDb).toFixed(1);
-	let change = level.gainDb > 0.05 ? `turned up ${amount} dB` : level.gainDb < -0.05 ? `turned down ${amount} dB` : 'already at the target';
-	if (level.reason === 'peaks') change += ', as far as its peaks allow';
-	if (level.reason === 'max-boost') change += ', the most it is ever raised';
-	if (level.limiter) change += ', limiter on';
-	return `${measured} · ${change}`;
-}
 
 /** Reads saved settings, filling in anything missing or out of range with the defaults. */
 export function upgradeSound(saved: unknown): SoundSettings {

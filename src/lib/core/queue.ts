@@ -1,5 +1,6 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from './live-score.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
+import { allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
 import type { Song } from './songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from './sound.ts';
@@ -27,6 +28,11 @@ export interface QueueEntry {
 	 * it never changes, so favorites and history can show who added a song.
 	 */
 	addedBy?: string;
+	/**
+	 * Which song parts each singer takes, by position in singersOf(entry); null or missing means
+	 * the default split (see parts.ts). Follows people when the singers change (carryCast).
+	 */
+	cast?: (string[] | null)[];
 }
 
 export const MAX_PARTNERS = 3;
@@ -64,6 +70,11 @@ export interface Playback {
 	/** The last skip or early ending, so the stage can say what happened. `at` is server ms. */
 	lastSkip?: { kind: 'intro' | 'break' | 'end'; saved: number; at: number };
 	/**
+	 * Song seconds per real second (key-tempo.ts): 0.9 plays 10% slower. Absent means 1. A tempo
+	 * change moves `startedAt` so the song carries on from the same point (changeRate).
+	 */
+	rate?: number;
+	/**
 	 * The song's stems are not ready yet, so it waits at the start like a pause (prep.ts,
 	 * holdForPrep). The room server releases it once they are.
 	 */
@@ -83,7 +94,12 @@ export interface DisplaySettings extends LookSettings {
 	/** How the notes lane draws pitch; every style stays available (Trevor, 2026-12-03). */
 	laneStyle: LaneStyle;
 	video: boolean;
+	/** How a duet or group shows who sings each line (duet mockups A and B, 2026-12-03); sides is for two singers. */
+	partsView: PartsView;
 }
+
+export const PARTS_VIEWS = ['tags', 'sides'] as const;
+export type PartsView = (typeof PARTS_VIEWS)[number];
 
 export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
 export type LaneStyle = (typeof LANE_STYLES)[number];
@@ -100,7 +116,9 @@ export interface MixSettings {
 	other: number;
 	mic1: number;
 	mic2: number;
+	/** Key change in semitones, and tempo as a playback rate (1 = as recorded); key-tempo.ts checks both. */
 	key: number;
+	tempo: number;
 }
 
 export interface RoomState {
@@ -123,10 +141,17 @@ export interface RoomState {
 	facts: FactSettings;
 	/** Ids of facts the host hid from Admin. */
 	hiddenFacts: string[];
+	/** Whether and how key and tempo can change (Admin, key-tempo.ts). */
+	keyTempo: KeyTempoSettings;
 	/** Even volume and, later, mic monitoring (src/lib/core/sound.ts). Every step can be switched off. */
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;
+	/**
+	 * Goes up each time someone saves a song's parts, so screens fetch them again. Set by the room
+	 * server (parts are kept with the song, not in the room).
+	 */
+	partsRev: number;
 }
 
 export interface JoinAddresses {
@@ -134,6 +159,11 @@ export interface JoinAddresses {
 	local: string | null;
 	/** From anywhere, while "Let guests join from anywhere" is on (RemoteAccess port). */
 	remote: string | null;
+	/**
+	 * Whether `remote` is the named tunnel's fixed address, where phones may keep Songbird on their
+	 * home screen (src/lib/core/install.ts). A Quick Tunnel address changes every start.
+	 */
+	fixed: boolean;
 }
 
 export const DEFAULT_DISPLAY: DisplaySettings = {
@@ -143,11 +173,12 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	notesLane: true,
 	laneStyle: 'bars',
 	video: false,
+	partsView: 'tags',
 	...DEFAULT_LOOK,
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
-export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0 };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1 };
 
 /** The four stem levels, in the order the mixer shows them. */
 export const STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
@@ -178,14 +209,16 @@ export function emptyRoom(code: string): RoomState {
 		history: [],
 		display: { ...DEFAULT_DISPLAY, reactTo: { ...DEFAULT_DISPLAY.reactTo } },
 		mix: { ...DEFAULT_MIX },
-		join: { local: null, remote: null },
+		join: { local: null, remote: null, fixed: false },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
 		scoring: { ...DEFAULT_SCORING_SETTINGS },
 		scores: [],
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
 		hiddenFacts: [],
+		keyTempo: { ...DEFAULT_KEY_TEMPO },
 		sound: { ...DEFAULT_SOUND },
-		trim: { ...DEFAULT_TRIM }
+		trim: { ...DEFAULT_TRIM },
+		partsRev: 0
 	};
 }
 
@@ -203,6 +236,7 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		scores: Array.isArray(saved.scores) ? saved.scores : [],
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
 		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
+		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {}),
 		sound: upgradeSound(saved.sound),
 		trim: { ...fresh.trim, ...saved.trim }
 	};
@@ -288,22 +322,22 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	return {
 		...state,
 		nowPlaying: next,
-		playback: { startedAt: now + lead, pausedAt: null },
+		playback: startPlayback(state, now + lead),
 		queue,
 		history,
 		mics: micsFor(state.mics, next)
 	};
 }
 
+/** A fresh playback starting at `at`, at the room's tempo when tempo change is on. */
+export function startPlayback(state: Pick<RoomState, 'mix' | 'keyTempo'>, at: number): Playback {
+	const rate = allowedRate(state.keyTempo, state.mix.tempo);
+	return rate === 1 ? { startedAt: at, pausedAt: null } : { startedAt: at, pausedAt: null, rate };
+}
+
 /** Everyone singing an entry: the main singer first, then partners. */
 export function singersOf(entry: QueueEntry): string[] {
 	return [entry.singer, ...(entry.partners ?? [])];
-}
-
-/** "Maya", "Priya and Sam", "Ana, Ben and Cy". */
-export function singerNames(entry: QueueEntry): string {
-	const names = singersOf(entry);
-	return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 /**
@@ -355,17 +389,17 @@ export function playSeconds(state: RoomState): number {
 /** Seconds played of the current song at `now`, or 0 when nothing is playing. */
 export function elapsedSeconds(state: RoomState, now: number): number {
 	if (!state.nowPlaying || !state.playback) return 0;
-	const until = state.playback.pausedAt ?? now;
-	return Math.max(0, Math.min(playSeconds(state), (until - state.playback.startedAt) / 1000));
+	return Math.max(0, Math.min(playSeconds(state), playedSecondsAt(state.playback, now)));
 }
 
 /**
  * Where in the song (original song time, seconds) the current song is at `now`: what lyrics, the
- * notes lane and scoring read. Before the start (the get-ready countdown) it is negative.
+ * notes lane and scoring read. Before the start (the get-ready countdown) it is negative. The
+ * tempo is in the played seconds (key-tempo.ts playedSecondsAt); the trim plan maps them to song time.
  */
 export function songSecondsAt(state: RoomState, now: number): number {
 	if (!state.nowPlaying || !state.playback) return 0;
-	const played = ((state.playback.pausedAt ?? now) - state.playback.startedAt) / 1000;
+	const played = playedSecondsAt(state.playback, now);
 	if (played < 0 || !state.playback.plan) return played;
 	return songTimeAt(state.playback.plan, played);
 }
@@ -378,7 +412,9 @@ export function secondsUntil(state: RoomState, id: string, now?: number): number
 	const index = state.queue.findIndex((entry) => entry.id === id);
 	if (index === -1) return null;
 	const playing = playSeconds(state);
-	const current = now === undefined ? playing / 2 : playing - elapsedSeconds(state, now);
+	const left = now === undefined ? playing / 2 : playing - elapsedSeconds(state, now);
+	// The song playing now runs at its tempo (key-tempo.ts realSeconds).
+	const current = realSeconds(left, state.playback?.rate);
 	const ahead = (entry: QueueEntry) => (typeof entry.length === 'number' ? Math.min(entry.length, entry.song.duration) : entry.song.duration);
 	return state.queue.slice(0, index).reduce((total, entry) => total + ahead(entry), current);
 }

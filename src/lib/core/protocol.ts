@@ -1,13 +1,15 @@
 import type { Problem, ProblemCode } from './problems.ts';
-import { LANE_STYLES, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from './live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from './facts.ts';
+import { MAX_KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSettings } from './key-tempo.ts';
 import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import { parseSoundSettings, type SoundChange } from './sound.ts';
 import type { Song } from './songs.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from './trim.ts';
+import { isPartId, MAX_PARTS } from './parts.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -26,7 +28,11 @@ export type ClientMessage =
 	| { type: 'restart' }
 	| { type: 'display'; display: Partial<DisplaySettings> }
 	| { type: 'mix'; mix: Partial<MixSettings> }
+	/** Host settings for key and tempo change (key-tempo.ts). */
+	| { type: 'keyTempo'; keyTempo: Partial<KeyTempoSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	/** Which parts one singer of a song takes; null goes back to the default split. */
+	| { type: 'setPart'; entryId: string; singer: string; parts: string[] | null }
 	| { type: 'assignMic'; micId: string; singer: string | null }
 	/** Two mics trade singers, for "Swap mics" when a duet picks up the wrong ones. */
 	| { type: 'swapMics'; a: string; b: string }
@@ -81,7 +87,9 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'restart',
 		'display',
 		'mix',
+		'keyTempo',
 		'setSingers',
+		'setPart',
 		'assignMic',
 		'swapMics',
 		'setMicDelay',
@@ -100,7 +108,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'endEarly'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -144,6 +152,10 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 		if (!LANE_STYLES.includes(input.laneStyle as DisplaySettings['laneStyle'])) return null;
 		out.laneStyle = input.laneStyle as DisplaySettings['laneStyle'];
 	}
+	if ('partsView' in input) {
+		if (!PARTS_VIEWS.includes(input.partsView as DisplaySettings['partsView'])) return null;
+		out.partsView = input.partsView as DisplaySettings['partsView'];
+	}
 	for (const key of ['notesLane', 'video'] as const)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
@@ -180,8 +192,13 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 		}
 	if ('key' in input) {
 		const key = input.key;
-		if (typeof key !== 'number' || !Number.isInteger(key) || key < -6 || key > 6) return null;
+		if (typeof key !== 'number' || !Number.isInteger(key) || Math.abs(key) > MAX_KEY_RANGE) return null;
 		out.key = key;
+	}
+	if ('tempo' in input) {
+		const tempo = input.tempo;
+		if (typeof tempo !== 'number' || !Number.isFinite(tempo) || tempo < RATE_LIMITS.min || tempo > RATE_LIMITS.max) return null;
+		out.tempo = Math.round(tempo * 100) / 100;
 	}
 	return Object.keys(out).length ? out : null;
 }
@@ -225,6 +242,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const mix = parseMix(message.mix);
 			return mix ? { type: 'mix', mix } : null;
 		}
+		case 'keyTempo': {
+			const keyTempo = parseKeyTempoSettings(message.keyTempo);
+			return keyTempo ? { type: 'keyTempo', keyTempo } : null;
+		}
 		case 'setSingers': {
 			const partners = message.partners ?? [];
 			return isText(message.entryId, 64) &&
@@ -238,6 +259,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
 						singer: message.singer as string,
 						partners: partners as string[]
 					}
+				: null;
+		}
+		case 'setPart': {
+			const parts = message.parts;
+			return isText(message.entryId, 64) &&
+				isText(message.singer, MAX_NAME_LENGTH * 2) &&
+				(parts === null || (Array.isArray(parts) && parts.length <= MAX_PARTS && parts.every(isPartId)))
+				? { type: 'setPart', entryId: message.entryId as string, singer: message.singer as string, parts: parts as string[] | null }
 				: null;
 		}
 		case 'assignMic':

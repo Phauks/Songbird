@@ -41,3 +41,26 @@ export function formatPercent(share: number): string {
 export function formatDecimal(value: number, digits: number): string {
 	return new Intl.NumberFormat(state.current, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
+
+/**
+ * A list of names split for showing each name on its own (with a colour dot, say): each row has
+ * the joining word before it ("and", "y", "und") and any punctuation after it, in the screen's
+ * language (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/ListFormat/formatToParts).
+ */
+export function listRows(names: readonly string[]): { name: string; before: string; after: string }[] {
+	const parts = new Intl.ListFormat(state.current, { type: 'conjunction' }).formatToParts(names);
+	const rows: { name: string; before: string; after: string }[] = [];
+	let pending = '';
+	for (const part of parts) {
+		if (part.type === 'element') {
+			rows.push({ name: part.value, before: pending, after: '' });
+			pending = '';
+			continue;
+		}
+		// ", and " becomes "," after the name before it and "and" before the next one.
+		const match = /^(\p{P}*)\s*(.*?)\s*$/u.exec(part.value);
+		if (rows.length && match?.[1]) rows[rows.length - 1].after += match[1];
+		pending = match?.[2] ?? part.value.trim();
+	}
+	return rows;
+}

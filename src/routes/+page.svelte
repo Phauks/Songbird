@@ -3,7 +3,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import { REACTIONS } from '#lib/core/protocol.ts';
-	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf } from '#lib/core/queue.ts';
+	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import type { Song } from '#lib/core/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
@@ -11,7 +11,7 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import { wordsFor } from '#lib/core/problems.ts';
+	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
 	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
@@ -19,6 +19,7 @@
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
+	import PhoneParts from '#lib/ui/PhoneParts.svelte';
 	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import MicIcon from '@lucide/svelte/icons/mic';
@@ -28,6 +29,10 @@
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
+	import { install } from '#lib/client/install.svelte.ts';
+	import { installOffer } from '#lib/core/install.ts';
+	import InstallCard from '#lib/ui/InstallCard.svelte';
+	import RoomClosed from '#lib/ui/RoomClosed.svelte';
 
 	type Browse = 'popular' | 'duets';
 	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
@@ -49,7 +54,7 @@
 	let searchError = $state<string | null>(null);
 	/** Bumped by "Try again" so the search runs again (errors mockup, 2026-12-03). */
 	let searchTry = $state(0);
-	const searchDown = wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest');
+	const searchDown = $derived(wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest'));
 	let notice = $state<string | null>(null);
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -58,7 +63,27 @@
 		name = savedName();
 		draftName = name;
 		if (name) join();
+		install.start();
+		const timer = setTimeout(() => (waited = true), CLOSED_AFTER_MS);
+		return () => clearTimeout(timer);
 	});
+
+	/** How long a first connection may take before the phone says the room is closed (our own pick: a slow tunnel answers within a few seconds). */
+	const CLOSED_AFTER_MS = 4000;
+	let waited = $state(false);
+	/** Never reached the room since this page opened, for example from the home screen icon while the laptop is off (approved mockup 3). */
+	const closed = $derived(!!name && !!room && !room.connected && !room.everConnected && waited);
+	// The home screen card (approved mockups 1 and 2), only on the named tunnel's fixed address.
+	const offer = $derived(
+		installOffer({
+			installable: install.installable,
+			standalone: install.standalone || install.installed,
+			dismissed: install.dismissed,
+			joined: !!name && !!room?.connected,
+			canPrompt: !!install.prompt,
+			ios: install.ios
+		})
+	);
 	onDestroy(() => room?.close());
 
 	function join() {
@@ -110,6 +135,14 @@
 	const singing = $derived(live?.nowPlaying ?? null);
 	// The singer's own view of intros and breaks (trim Phone mockup, approved 2026-12-03).
 	const onStage = $derived(!!singing && !!name && singersOf(singing).some((n) => sameSinger(n, name)));
+	// Duets and groups (approved duet mockups, 2026-12-03): the song this singer shares with others,
+	// on stage now or the next one they are in, for picking a part and following their lines.
+	const myDuet = $derived.by(() => {
+		if (!live || !name) return null;
+		const withMe = (entry: QueueEntry) => singersOf(entry).length > 1 && singersOf(entry).some((n) => sameSinger(n, name));
+		if (singing && withMe(singing)) return singing;
+		return live.queue.find(withMe) ?? null;
+	});
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(onStage ? singing?.song.id : null));
 	const songTime = $derived(room?.songTime ?? 0);
@@ -175,7 +208,14 @@
 	}
 </script>
 
-<svelte:head><title>Songbird</title></svelte:head>
+<svelte:head>
+	<title>Songbird</title>
+	{#if install.installable}
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<meta name="apple-mobile-web-app-title" content="Songbird" />
+	{/if}
+</svelte:head>
 
 <div class="phone">
 	<header>
@@ -188,7 +228,9 @@
 		{/if}
 	</header>
 
-	{#if !name}
+	{#if closed}
+		<RoomClosed onretry={() => room?.retryNow()} />
+	{:else if !name}
 		<form class="join card" onsubmit={submitName}>
 			<span class="eyebrow">{m.phone_join_eyebrow()}</span>
 			<label for="name">{m.phone_join_question()}</label>
@@ -210,6 +252,10 @@
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
 		<main>
+			{#if offer !== 'none'}
+				<InstallCard {offer} oninstall={() => void install.install()} ondismiss={() => install.dismiss()} />
+			{/if}
+
 			{#if aboutOn && singing}
 				<button class="playing" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />
@@ -248,6 +294,17 @@
 				</section>
 			{/if}
 
+			{#if myDuet && live}
+				<PhoneParts
+					{room}
+					entry={myDuet}
+					{name}
+					partsRev={live.partsRev}
+					playing={myDuet.id === singing?.id && !!live.playback && songTime > 0}
+					{songTime}
+				/>
+			{/if}
+
 			{#if !room?.connected}
 				<p class="status" role="status">{room?.everConnected ? m.phone_reconnecting() : m.phone_connecting()}</p>
 			{/if}
@@ -275,13 +332,13 @@
 			{/if}
 
 			{#if live?.display.guestPhotos}
-				<section class="micbox" aria-label="Guest photos">
+				<section class="micbox" aria-label={m.phone_photos_label()}>
 					<ImagePlus size={22} aria-hidden="true" />
 					<div class="text">
-						<strong>Send a photo to the TV</strong>
-						<span>The host sees it first and chooses what goes on the stage.</span>
+						<strong>{m.phone_photos_title()}</strong>
+						<span>{m.phone_photos_note()}</span>
 					</div>
-					<button class="btn primary" onclick={() => (photoOpen = true)}>Send</button>
+					<button class="btn primary" onclick={() => (photoOpen = true)}>{m.phone_photos_send()}</button>
 				</section>
 			{/if}
 

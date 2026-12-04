@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The stage's fact strip, from the approved song facts mockup (2026-12-03): one fact at a
 	// time under the lyrics, with its source and a marker for which fact of how many it is.
+	import { m } from '#lib/paraglide/messages.js';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import { FACT_KIND_LABELS } from '#lib/core/facts.ts';
 	import type { Fact } from '#lib/core/ports.ts';
@@ -8,14 +9,14 @@
 	let { fact, index = 0, count = 1 }: { fact: Fact; index?: number; count?: number } = $props();
 </script>
 
-<section class="strip" aria-label="Song fact" aria-live="polite">
+<section class="strip" aria-label={m.factstrip_label()} aria-live="polite">
 	<Lightbulb size={40} color="var(--gold)" aria-hidden="true" />
 	<div class="text">
 		<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
 		{#key fact.id}<span class="fact">{fact.text}</span>{/key}
 	</div>
 	<div class="source">
-		<span>via {fact.sourceName}</span>
+		<span>{m.stage_via({ source: fact.sourceName })}</span>
 		{#if count > 1}
 			<span class="dots" aria-hidden="true">
 				{#each Array.from({ length: Math.min(count, 8) }, (_, i) => i) as i (i)}

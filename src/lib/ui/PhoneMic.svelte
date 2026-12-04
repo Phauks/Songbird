@@ -9,11 +9,13 @@
 	import type { LivePitchFrame } from '#lib/core/live-pitch.ts';
 	import { notePitch, type Melody } from '#lib/core/melody.ts';
 	import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
+	import { songSecondsAt } from '#lib/core/queue.ts';
 	import { phoneMicId } from '#lib/core/room.ts';
 	import { noteAt, STRICTNESS } from '#lib/core/scoring.ts';
 	import Check from '@lucide/svelte/icons/check';
 	import Mic from '@lucide/svelte/icons/mic';
 	import { m } from '#lib/paraglide/messages.js';
+	import { meterWords } from '#lib/client/words.ts';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 
@@ -148,8 +150,11 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	/** The song where this singer hears it: the room's time less this phone's measured delay. */
-	const t = $derived(live?.playback && entry ? ((live.playback.pausedAt ?? serverNow) - live.playback.startedAt) / 1000 - (mic?.delay ?? 0) : null);
+	/**
+	 * The song where this singer hears it: the room's time less this phone's measured delay, at the
+	 * room's tempo and with any skipped parts (queue.ts songSecondsAt).
+	 */
+	const t = $derived(live?.playback && entry ? songSecondsAt(live, serverNow - (mic?.delay ?? 0) * 1000) : null);
 	const view: LaneView = { before: 1.5, after: 2.5 };
 	const range = $derived(melody ? laneRange(melody, live?.mix.key ?? 0) : null);
 	const notes = $derived(melody && range && t !== null ? barsLayout(melody, t, range, room.live?.mics[micId ?? '']?.shares, live?.mix.key ?? 0, view) : []);
@@ -226,7 +231,7 @@
 				<div class="playhead" style:left="{(view.before / (view.before + view.after)) * 100}%"></div>
 				{#if dotY !== null}<div class="dot" style:left="{(view.before / (view.before + view.after)) * 100}%" style:top="{dotY * 100}%"></div>{/if}
 				<div class="foot">
-					<span class:good={reading?.inTune}>{reading?.word ?? (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
+					<span class:good={reading?.inTune}>{reading ? meterWords(reading.word) : (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
 					{#if myScore}<span class="muted">{m.phonemic_score({ score: formatDecimal(myScore.total, 1) })}</span>{/if}
 				</div>
 			</section>

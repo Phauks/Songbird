@@ -22,6 +22,7 @@ import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
+import { isFixedAddress, onFixedAddress } from '../src/lib/core/install.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
 import { finalScore, LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
@@ -34,6 +35,7 @@ import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
 import { withPlan } from '../src/lib/core/room.ts';
 import { packageDirFor } from './song-packages.ts';
 import { StageApi } from './stage-api.ts';
+import { PartsApi } from './parts-api.ts';
 import { Pictures } from './pictures.ts';
 import { GuestPhotos } from './photos.ts';
 import { FactStore } from './facts.ts';
@@ -43,15 +45,30 @@ import {
 	libraryView,
 	parseLibraryMessage,
 	recordChange,
+	songsThatLeftStage,
 	songsToPrepare as favoritesToPrepare,
 	updateRecap,
 	type Library,
 	type LibraryMessage
 } from '../src/lib/core/library.ts';
 import { JsonLibraryStore } from './library-store.ts';
+import { SongStorage } from './storage.ts';
+import {
+	type CleanupMoment,
+	DEFAULT_STORAGE_SETTINGS,
+	dropDownloadNow,
+	type Keepers,
+	nightIsOver,
+	parseStorageSettings,
+	roomForAhead,
+	songBytesEstimate,
+	songsToClear,
+	type StorageSettings,
+	storageUsage
+} from '../src/lib/core/storage.ts';
 import { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
-import { afterTunnelTry, newTunnelWatch, resumeAfterCrash, tunnelStep } from '../src/lib/core/recovery.ts';
+import { afterTunnelTry, newTunnelWatch, resumeAfterCrash, tunnelStep, tunnelWantedAtStart } from '../src/lib/core/recovery.ts';
 import {
 	addProblem,
 	classifyToolFailure,
@@ -81,6 +98,7 @@ const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'bui
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
 const STEMS_DIR = process.env.SONGBIRD_STEMS ?? join(DATA_DIR, 'stems');
 const PREP_SETTINGS_FILE = join(DATA_DIR, 'prep-settings.json');
+const STORAGE_SETTINGS_FILE = join(DATA_DIR, 'storage-settings.json');
 const DOWNLOADS_DIR = join(DATA_DIR, 'downloads');
 /** Downloaded originals, played as they are when vocal removal is off: /api/downloads/<file> */
 const DOWNLOAD_PATH = /^\/api\/downloads\/([A-Za-z0-9_-]{11}\.m4a)$/;
@@ -108,6 +126,16 @@ const stageApi = new StageApi({
 	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
 	processor: PROCESSOR_BIN,
 	measure: () => prepSettings.visuals
+});
+/** Song parts for duets and groups, saved per song (box/parts-api.ts). */
+const partsApi = new PartsApi({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	isHost: (request) => isHost(request),
+	changed: () => {
+		setRoom({ ...room, partsRev: room.partsRev + 1 });
+		void followParts();
+	}
 });
 /** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
 const pictures = new Pictures(DATA_DIR, (request) => isHost(request));
@@ -149,15 +177,18 @@ const songRetry: { run: ((songId: string) => Promise<void>) | null } = { run: nu
  * then Help does not offer the button.
  */
 const downloaderUpdate: { run: (() => Promise<string>) | null } = { run: null };
-/** Keeps "Let guests join from anywhere" up, also after a crash (src/lib/core/recovery.ts). */
-let tunnelWatch = newTunnelWatch(room.join.remote !== null, room.join.remote);
-let tunnelBusy = false;
 /**
  * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
  * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
  * this process; only the public address reaches the screens.
  */
 const tunnel = tunnelSettings(DATA_DIR);
+/**
+ * Keeps "Let guests join from anywhere" up, also after a crash (src/lib/core/recovery.ts). With a
+ * named tunnel it opens at start, so home screen icons find the room (src/lib/core/install.ts).
+ */
+let tunnelWatch = newTunnelWatch(tunnelWantedAtStart(room.join.remote !== null, tunnel !== null), room.join.remote);
+let tunnelBusy = false;
 const remote: RemoteAccess = tunnel
 	? firstThatOpens([new NamedTunnel(tunnel), new QuickTunnel()], (skipped, error) =>
 			console.warn(`${skipped.name} did not open, using a Quick Tunnel instead: ${error instanceof Error ? error.message : error}`)
@@ -198,6 +229,8 @@ let listeners = 0;
  * (box/prep.ts). The song on stage waits, held, until its stems exist.
  */
 let prepSettings: PrepSettings = loadPrepSettings();
+/** What songs keep on disk and when they go (src/lib/core/storage.ts, docs/storage.md). */
+let storageSettings: StorageSettings = loadStorageSettings();
 const prep = createPrep({
 	dataDir: DATA_DIR,
 	stemsDir: STEMS_DIR,
@@ -207,6 +240,7 @@ const prep = createPrep({
 		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;
 	},
 	videoMode: () => room.display.video,
+	dropDownload: () => dropDownloadNow(storageSettings, prepSettings.separation),
 	onChange: (songs) => {
 		publish({ type: 'prep', songs });
 		followPrep();
@@ -216,7 +250,20 @@ const prep = createPrep({
 	onPlayable: (songId, seconds) => {
 		const next = withRecordingLength(room, songId, seconds);
 		if (next !== room) setRoom(next);
+		tidySongsSoon();
 	}
+});
+const songStorage = new SongStorage({
+	dataDir: DATA_DIR,
+	stemsDir: STEMS_DIR,
+	downloadsDir: DOWNLOADS_DIR,
+	knownSongIds: () => [
+		...Object.values(library.songs).map((song) => song.catalogId),
+		...[room.nowPlaying, ...room.queue, ...room.history].flatMap((entry) => (entry ? [entry.song.id] : []))
+	],
+	lastSung: (songId) => lastSungAt().get(songId),
+	downloadUsers: (ref) => prep.all().filter((status) => status.source?.ref === ref).map((status) => status.songId),
+	log: (message, detail) => console.error(`[storage] ${message}`, detail ?? '')
 });
 /** Scoring during the song on stage (src/lib/core/live-score.ts). */
 const scoring = new LiveScoring();
@@ -345,6 +392,17 @@ async function followSong() {
 	if (room.nowPlaying?.id === entry.id) scoring.setSong(entry.id, melody);
 }
 
+/**
+ * Scores each singer of the song on stage on their own lines (duets and groups). Run after any
+ * change, since the singers, their parts or the song's lyrics may have changed.
+ */
+let partsAsked = 0;
+async function followParts() {
+	const asked = ++partsAsked;
+	const ranges = await partsApi.rangesFor(room.nowPlaying).catch(() => () => undefined);
+	if (asked === partsAsked) scoring.setRanges(ranges);
+}
+
 /** The saved room, or the copy from before the last save, or a fresh room (src/lib/core/recovery.ts). */
 function loadRoom(): RoomState {
 	const loaded = roomFile.load((text) => {
@@ -413,9 +471,12 @@ function announceLibrarySoon() {
 
 function changeLibrary(next: Library) {
 	if (next === library) return;
-	// The recap means the night is over: guest photos are deleted (src/lib/core/photos.ts).
-	if (next.recap && next.recap !== library.recap) photos.clear();
+	// The recap means the night is over: guest photos are deleted (src/lib/core/photos.ts), and
+	// song files go if the host keeps them only for the night (src/lib/core/storage.ts).
+	const nightOver = !!next.recap && next.recap !== library.recap;
+	if (nightOver) photos.clear();
 	library = next;
+	if (nightOver) tidySongs({ kind: 'night-over' });
 	libraryStore.save(library).catch((error) => {
 		const detail = error instanceof Error ? error.message : String(error);
 		report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'library', {
@@ -432,7 +493,59 @@ function changeLibrary(next: Library) {
  * With the switch off the list is empty, which also stops any background work.
  */
 function prepareFavoritesAhead() {
-	prep.prepareInBackground(favoritesToPrepare(library, isPrepared));
+	const wanted = favoritesToPrepare(library, isPrepared);
+	// Under a size limit, only while the next favorite fits, so getting favorites ready never
+	// pushes other favorites out in a loop (src/lib/core/storage.ts roomForAhead).
+	if (wanted.length && storageSettings.limitGB !== null) {
+		const used = storageUsage(songStorage.scan(), storageSettings).bytes;
+		const next = songBytesEstimate(wanted[0].duration, { download: !storageSettings.dropDownload, video: room.display.video });
+		if (!roomForAhead(used, next, storageSettings)) return prep.prepareInBackground([]);
+	}
+	prep.prepareInBackground(wanted);
+}
+
+/** When each song id was last sung, from the library's nights. */
+function lastSungAt(): Map<string, number> {
+	const out = new Map<string, number>();
+	for (const night of library.nights)
+		for (const sung of night.sung) {
+			const id = library.songs[sung.key]?.catalogId;
+			if (id && sung.at > (out.get(id) ?? 0)) out.set(id, sung.at);
+		}
+	return out;
+}
+
+function storageKeepers(): Keepers {
+	const tonight = new Set(songsToPrepare(room).map((song) => song.id));
+	if (prep.working) tonight.add(prep.working);
+	const favorites = new Set(
+		library.favorites.flatMap((favorite) => (library.songs[favorite.key] ? [library.songs[favorite.key].catalogId] : []))
+	);
+	return { tonight, favorites, prepareAhead: library.prepareAhead };
+}
+
+/** Clears the song files the storage rules say should go now (src/lib/core/storage.ts). */
+function tidySongs(moment: CleanupMoment) {
+	try {
+		const found = songStorage.scan();
+		const keys = new Set(songsToClear(found, storageSettings, storageKeepers(), moment));
+		const cleared = found.filter((group) => keys.has(group.key));
+		for (const group of cleared) songStorage.clear(group, storageSettings.keepTimings);
+		if (!cleared.length) return;
+		prep.forget(cleared.flatMap((group) => group.songIds));
+		announceIfFavoritesReady();
+		prepareFavoritesAhead();
+	} catch (error) {
+		log.warn('storage', `Clearing song files failed: ${error instanceof Error ? error.message : String(error)}`);
+	}
+}
+
+let tidyTimer: ReturnType<typeof setTimeout> | undefined;
+/** Songs become ready one after another; one size check after a batch of them. */
+function tidySongsSoon() {
+	if (storageSettings.limitGB === null) return;
+	clearTimeout(tidyTimer);
+	tidyTimer = setTimeout(() => tidySongs({ kind: 'check' }), 2000);
 }
 
 function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {
@@ -453,6 +566,15 @@ function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMess
 		announce();
 	}
 	if (outcome.library) changeLibrary(outcome.library);
+}
+
+/** What songs keep on disk (Trevor, 2026-12-03: gone at the end of the night by default). */
+function loadStorageSettings(): StorageSettings {
+	try {
+		return { ...DEFAULT_STORAGE_SETTINGS, ...parseStorageSettings(JSON.parse(readFileSync(STORAGE_SETTINGS_FILE, 'utf8'))) };
+	} catch {
+		return { ...DEFAULT_STORAGE_SETTINGS };
+	}
 }
 
 /** Which processing steps run (Trevor, 2026-12-03: every audio step can be switched off). */
@@ -488,6 +610,16 @@ async function serveFile(pathname: string): Promise<Response> {
 	return new Response(Bun.file(join(BUILD_DIR, 'index.html')));
 }
 
+/** Whether this request came in on the named tunnel's fixed address (src/lib/core/install.ts). */
+function installable(request: Request): boolean {
+	const page = {
+		host: request.headers.get('host'),
+		forwardedHost: request.headers.get('x-forwarded-host'),
+		viaTunnel: request.headers.has('cf-ray')
+	};
+	return onFixedAddress(page, tunnel?.hostname ?? null, isFixedAddress(remote.current(), tunnel?.hostname ?? null));
+}
+
 function isHost(request: Request): boolean {
 	return isHostKey(request.headers.get('x-songbird-key') ?? '', HOST_KEY);
 }
@@ -514,7 +646,18 @@ function serve(port: number) {
 			}
 			if (url.pathname.startsWith('/api/facts')) return handleFacts(request, url, room, facts, isHost(request));
 			if (url.pathname === '/api/version')
-				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
+				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION, install: installable(request) } satisfies VersionInfo);
+			// The home screen files are only served on the named tunnel's fixed address, so browsers
+			// never offer an icon for a Quick Tunnel or Wi-Fi address that will not work tomorrow.
+			if ((url.pathname === '/manifest.webmanifest' || url.pathname === '/service-worker.js') && !installable(request))
+				return new Response('Not found', { status: 404 });
+			if (url.pathname === '/manifest.webmanifest')
+				return new Response(Bun.file(join(BUILD_DIR, 'manifest.webmanifest')), { headers: { 'content-type': 'application/manifest+json' } });
+			if (url.pathname === '/service-worker.js')
+				// Never cached by the browser, so phones pick up a new app version right away.
+				return new Response(Bun.file(join(BUILD_DIR, 'service-worker.js')), {
+					headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }
+				});
 			if (url.pathname === '/api/remote' && request.method === 'POST') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
@@ -553,6 +696,19 @@ function serve(port: number) {
 				mkdirSync(DATA_DIR, { recursive: true });
 				writeFileSync(PREP_SETTINGS_FILE, JSON.stringify(prepSettings));
 				return Response.json(prepSettings);
+			}
+			if (url.pathname === '/api/storage') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				if (request.method === 'POST') {
+					const change = parseStorageSettings(await request.json().catch(() => null));
+					if (!change) return new Response('Bad settings', { status: 400 });
+					storageSettings = { ...storageSettings, ...change };
+					mkdirSync(DATA_DIR, { recursive: true });
+					writeFileSync(STORAGE_SETTINGS_FILE, JSON.stringify(storageSettings));
+					tidySongs({ kind: 'check' });
+					prepareFavoritesAhead();
+				} else if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+				return Response.json({ settings: storageSettings, usage: storageUsage(songStorage.scan(), storageSettings) });
 			}
 			const download = DOWNLOAD_PATH.exec(url.pathname);
 			if (download) {
@@ -612,6 +768,8 @@ function serve(port: number) {
 				if (song && map) songMaps.set(id, map);
 				return map ? Response.json(map) : new Response('Not prepared yet', { status: 404 });
 			}
+			const partsFile = await partsApi.handle(request, url, room);
+			if (partsFile) return partsFile;
 			const stageFile = await stageApi.handle(url, room);
 			if (stageFile) return stageFile;
 			if (url.pathname.startsWith('/api/photos')) {
@@ -676,6 +834,7 @@ function serve(port: number) {
 				});
 				if (result.state) {
 					const after = result.state;
+					const leftStage = songsThatLeftStage(room, after, now).map((entry) => entry.song.id);
 					const recorded = recordChange(library, room, after, now, (entry) => ({
 						cheers: cheersBySong.get(entry.id),
 						score: finalScore(after.scores, entry.id)
@@ -685,9 +844,11 @@ function serve(port: number) {
 					room = result.state;
 					saveRoom();
 					void followSong();
+					void followParts();
 					followSongMaps();
 					prefetchFacts(room, facts);
 					followPrep();
+					if (leftStage.length) tidySongs({ kind: 'sung', songIds: leftStage });
 				}
 				const playing = room.nowPlaying;
 				if (playing && result.broadcast.some((message) => message.type === 'reaction'))
@@ -751,7 +912,8 @@ function lanAddresses(): string[] {
 }
 
 function updateJoin() {
-	room = { ...room, join: { local: lanAddresses()[0] ?? null, remote: remote.current() } };
+	const current = remote.current();
+	room = { ...room, join: { local: lanAddresses()[0] ?? null, remote: current, fixed: isFixedAddress(current, tunnel?.hostname ?? null) } };
 	saveRoom();
 	announce();
 }
@@ -771,7 +933,16 @@ setInterval(() => {
 	if (next !== room) setRoom(next);
 }, 1000);
 void followSong();
+void followParts();
 followSongMaps();
+// At start: clear work left by a stop part way, then song files from a night that is over (the
+// app may have closed before the recap), else only what the size limit needs.
+songStorage.clearLeftovers(Date.now());
+{
+	const last = Math.max(0, ...lastSungAt().values());
+	const busy = !!room.nowPlaying || room.queue.length > 0;
+	tidySongs(nightIsOver(last || null, busy, Date.now()) ? { kind: 'night-over' } : { kind: 'check' });
+}
 prepareFavoritesAhead();
 // The night's recap shows by itself after a quiet hour (library.ts updateRecap).
 setInterval(() => changeLibrary(updateRecap(library, room, Date.now())), 60_000);

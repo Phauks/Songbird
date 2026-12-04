@@ -13,7 +13,7 @@
  * the source, so the melody, lyrics and facts code can find a song's stems
  * (<stems cache>/<sha256>/<model>/).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findOriginal, type MatchMode } from '../src/lib/core/audio-match.ts';
 import type { AudioSource, LoudnessMeter, MelodyExtractor, RawAudio } from '../src/lib/core/ports.ts';
@@ -36,6 +36,8 @@ import type { YouTubeSource } from './youtube-source.ts';
 
 /** What DATA_DIR/songs/<folder>/package.json holds. */
 export interface PackagePointer {
+	/** The song this pointer belongs to (box/storage.ts reads it; older pointers lack it). */
+	songId?: string;
 	sha256: string;
 	model: string;
 	seconds: number;
@@ -61,6 +63,11 @@ export interface PrepOptions {
 	envelopes?: (packageDir: string) => Promise<unknown>;
 	/** Finds beats and bar starts into beats.json, so trims land on bar lines (box/beats.ts). */
 	beats?: (packageDir: string) => Promise<unknown>;
+	/**
+	 * Whether to delete the downloaded recording once its stems exist (the host's storage
+	 * setting, src/lib/core/storage.ts). Never asked when vocal removal is off.
+	 */
+	dropDownload?: () => boolean;
 	/** Which processing steps run, read at the start of each job. */
 	settings: () => PrepSettings;
 	/** URL path the stage fetches a downloaded original from, for songs played unseparated. */
@@ -83,6 +90,8 @@ export class SongPrep {
 	#tonight: Song[] = [];
 	#background: Song[] = [];
 	#busy = false;
+	/** The song a job is working on now, so storage never clears its files mid-job. */
+	#working: string | null = null;
 	/** Songs whose melody and lyrics still need doing, after their stems. */
 	readonly #extrasDue = new Set<string>();
 	#speed: number | null;
@@ -112,6 +121,25 @@ export class SongPrep {
 	/** Whether the song has a finished package on disk (for the favorites thread). */
 	isPrepared(songId: string): boolean {
 		return this.isPlayable(songId) || this.#loadPointer(songId) !== null;
+	}
+
+	/** The song being worked on now, or null. */
+	get working(): string | null {
+		return this.#working;
+	}
+
+	/**
+	 * Forgets songs whose files storage just cleared, so they are prepared again if they come
+	 * back. Tonight's songs are never cleared, so this never touches them.
+	 */
+	forget(songIds: Iterable<string>): void {
+		let changed = false;
+		for (const id of songIds) {
+			if (id === this.#working) continue;
+			changed = this.#statuses.delete(id) || changed;
+			this.#extrasDue.delete(id);
+		}
+		if (changed) this.#changed();
 	}
 
 	/** Tonight's songs, in order. Call after every room change; cheap when nothing is new. */
@@ -173,11 +201,13 @@ export class SongPrep {
 		const job = this.#nextJob();
 		if (!job) return;
 		this.#busy = true;
+		this.#working = job.song.id;
 		const run = job.kind === 'stems' ? this.#stems(job.song) : this.#extras(job.song);
 		run
 			.catch((error) => this.#o.log?.('prep job crashed', { song: job.song.id, error: String(error) }))
 			.finally(() => {
 				this.#busy = false;
+				this.#working = null;
 				this.#pump();
 			});
 	}
@@ -246,7 +276,18 @@ export class SongPrep {
 		this.#speed = updateSpeed(this.#speed, pkg.seconds, pkg.seconds_taken);
 		this.#saveSpeed();
 
+		// The stems hold everything the song needs now; the download is only needed again for a
+		// fresh split, which downloads it again (storage setting, on by default).
+		if (this.#o.dropDownload?.()) {
+			try {
+				rmSync(raw.path, { force: true });
+			} catch (error) {
+				this.#o.log?.('could not delete the download after splitting', { path: raw.path, error: String(error) });
+			}
+		}
+
 		const pointer: PackagePointer = {
+			songId: id,
 			sha256: pkg.input_sha256,
 			model: pkg.model,
 			seconds: pkg.seconds,
@@ -365,7 +406,11 @@ export class SongPrep {
 		try {
 			const pointer = JSON.parse(readFileSync(this.#pointerFile(songId), 'utf8')) as PackagePointer;
 			if (!/^[0-9a-f]{64}$/.test(pointer.sha256) || !/^[a-z0-9-]+$/.test(pointer.model)) return null;
-			return existsSync(join(this.#packageDir(pointer), 'package.json')) ? pointer : null;
+			// A package whose stems storage cleared (box/storage.ts) is not ready: its small files
+			// stay for when the song is prepared again.
+			const dir = this.#packageDir(pointer);
+			const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as StemPackage;
+			return Object.values(pkg.stems).every((file) => existsSync(join(dir, file))) ? pointer : null;
 		} catch {
 			return null;
 		}

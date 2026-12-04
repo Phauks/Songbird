@@ -6,12 +6,14 @@
 	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { prepBadge, prepLine, type SongPrep } from '#lib/core/prep.ts';
+	import { prepBadge, type SongPrep } from '#lib/core/prep.ts';
+	import { prepLine } from '#lib/client/words.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { prep, hostKey }: { prep: SongPrep | undefined; hostKey: string } = $props();
 
 	const badge = $derived(prepBadge(prep));
-	const LABELS = { waiting: 'Waiting', working: 'Getting ready', ready: 'Ready', failed: 'Not ready' } as const;
+	const LABELS = { waiting: m.prep_badge_waiting, working: m.prep_badge_working, ready: m.prep_badge_ready, failed: m.prep_badge_failed };
 	let retrying = $state(false);
 	let retryError = $state<string | null>(null);
 
@@ -25,7 +27,7 @@
 				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
 				body: JSON.stringify({ songId: prep.songId })
 			});
-			if (!response.ok) retryError = 'Could not try again. Reload the host view.';
+			if (!response.ok) retryError = m.prep_retry_failed();
 		} finally {
 			retrying = false;
 		}
@@ -38,7 +40,7 @@
 		{:else if badge === 'working'}<LoaderCircle size={16} aria-hidden="true" />
 		{:else if badge === 'failed'}<CircleAlert size={16} aria-hidden="true" />
 		{:else}<Clock size={16} aria-hidden="true" />{/if}
-		{LABELS[badge]}
+		{LABELS[badge]()}
 	</span>
 	{#if badge === 'working'}
 		<div class="progress">
@@ -47,7 +49,7 @@
 		</div>
 	{:else if badge === 'failed'}
 		<span class="why">{prepLine(prep)}</span>
-		<button class="retry" onclick={retry} disabled={retrying}><RefreshCw size={16} aria-hidden="true" />Try again</button>
+		<button class="retry" onclick={retry} disabled={retrying}><RefreshCw size={16} aria-hidden="true" />{m.common_try_again()}</button>
 		{#if retryError}<span class="why">{retryError}</span>{/if}
 	{:else if badge === 'ready' && prep?.step !== 'ready'}
 		<span class="note">{prepLine(prep)}</span>

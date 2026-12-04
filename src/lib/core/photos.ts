@@ -105,14 +105,3 @@ export function photosFrom(photos: readonly GuestPhoto[], device: string): MyPho
 		.sort((a, b) => b.at - a.at)
 		.map(({ id, state }) => ({ id, state }));
 }
-
-/** Short words for what went wrong, shown on the phone. */
-export const PHOTO_PROBLEM_WORDS: Record<PhotoProblem | 'failed', string> = {
-	'photos-off': 'The host has turned off guest photos for now.',
-	'too-big': 'That photo is too big to send. Try another one.',
-	'not-a-photo': 'That file isn’t a photo Songbird can show. Try a JPEG or PNG.',
-	'too-many-waiting': 'You have 3 photos waiting for the host. Send more once they’ve had a look.',
-	'too-soon': 'Wait a few seconds before sending another photo.',
-	full: 'The room has all the photos it can hold tonight.',
-	failed: 'The photo didn’t send. Check you’re still on the party’s Wi-Fi and try again.'
-};

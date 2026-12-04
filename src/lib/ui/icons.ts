@@ -29,7 +29,6 @@ export { default as Plus } from '@lucide/svelte/icons/plus';
 export { default as Trophy } from '@lucide/svelte/icons/trophy';
 export { default as Flame } from '@lucide/svelte/icons/flame';
 export { default as ListMusic } from '@lucide/svelte/icons/list-music';
-export { default as Moon } from '@lucide/svelte/icons/moon';
 export { default as Undo } from '@lucide/svelte/icons/undo-2';
 export { default as Users } from '@lucide/svelte/icons/users';
 export { default as Split } from '@lucide/svelte/icons/split';

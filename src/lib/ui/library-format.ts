@@ -8,7 +8,7 @@ export function isTonight(night: { startedAt: number; lastAt?: number }, now: nu
 	return now - (night.lastAt ?? night.startedAt) < NIGHT_GAP_MS;
 }
 
-/** "Tonight" while the night is still going, else "Friday, November 28" in the screen's language. */
+/** "This session" while the session is still going, else "Friday, November 28" in the screen's language. */
 export function nightLabel(night: { startedAt: number; lastAt?: number }, now: number): string {
 	if (isTonight(night, now)) return m.library_tonight();
 	return new Date(night.startedAt).toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long' });

@@ -150,8 +150,8 @@ export function forget(book: VoiceBook, name: string): VoiceBook {
 }
 
 /**
- * With "Tonight only", voices last for the night: a singer not heard for `nightGap` ms (the
- * library's night gap) is forgotten. With "Between nights" nothing is dropped here.
+ * With "This session only", voices last for the session: a singer not heard for `nightGap` ms (the
+ * library's night gap) is forgotten. With "Between sessions" nothing is dropped here.
  */
 export function forgetOldNights(book: VoiceBook, remember: Remember, now: number, nightGap: number): VoiceBook {
 	if (remember === 'always') return book;

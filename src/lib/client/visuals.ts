@@ -5,6 +5,9 @@
  * Visualizers use Canvas 2D so they run without a graphics chip; shader scenes use WebGL 2 and
  * are only chosen when it is there (chooseRenderer in src/lib/core/look.ts). Both draw at a
  * reduced size and are stretched to the stage, which keeps a modest laptop comfortable.
+ *
+ * They get calmed stem levels and a nearly steady brightness (CalmReaction in look.ts): the music
+ * moves shape, size and speed slowly, and nothing flashes on the beat.
  */
 import type { Shader, StemLevels, Visualizer } from '#lib/core/look.ts';
 
@@ -58,19 +61,18 @@ function clear(ctx: CanvasRenderingContext2D) {
 	ctx.fillRect(0, 0, DRAW_WIDTH, DRAW_HEIGHT);
 }
 
-/** Rings that swell with the bass, a wave sent out on each drum hit, a glow for the voice. */
+/**
+ * Rings that swell slowly with the bass and a glow for the voice. No wave on each drum hit: beat
+ * flashes are out (Trevor, 2026-12-04), and the levels arrive already calmed (CalmReaction).
+ */
 function pulse(): CanvasVisualizer {
-	const waves: { r: number; life: number }[] = [];
-	let lastDrums = 0;
 	let bass = 0;
 	return {
 		draw(ctx, { dt, levels, brightness, colors }) {
 			clear(ctx);
 			const cx = DRAW_WIDTH / 2;
 			const cy = DRAW_HEIGHT * 0.42;
-			bass += (levels.bass - bass) * Math.min(1, dt * 12);
-			if (levels.drums - lastDrums > 0.25 && waves.length < 8) waves.push({ r: 60, life: 1 });
-			lastDrums = levels.drums;
+			bass += (levels.bass - bass) * Math.min(1, dt * 3);
 			const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, 160 + 60 * levels.vocals);
 			glow.addColorStop(0, rgba(colors[0], 0.55 * brightness));
 			glow.addColorStop(1, rgba(colors[1], 0));
@@ -83,16 +85,6 @@ function pulse(): CanvasVisualizer {
 				ctx.arc(cx, cy, 110 + i * 80 + bass * (50 - i * 10), 0, Math.PI * 2);
 				ctx.stroke();
 			}
-			for (const wave of waves) {
-				wave.r += dt * 260;
-				wave.life -= dt * 0.9;
-				ctx.strokeStyle = rgba(colors[0], wave.life * 0.5 * brightness);
-				ctx.lineWidth = 2;
-				ctx.beginPath();
-				ctx.arc(cx, cy, wave.r, 0, Math.PI * 2);
-				ctx.stroke();
-			}
-			while (waves.length && waves[0].life <= 0) waves.shift();
 		}
 	};
 }
@@ -114,8 +106,8 @@ function bars(): CanvasVisualizer {
 				const level = stems[Math.floor((i / count) * 4)];
 				const wobble = 0.65 + 0.35 * Math.sin(t * (2 + (i % 5)) + i * 1.7);
 				const target = level * wobble * DRAW_HEIGHT * 0.5;
-				// Rise fast, fall slowly, like a level meter.
-				heights[i] += (target - heights[i]) * Math.min(1, dt * (target > heights[i] ? 18 : 4));
+				// Gentle both ways, so the bars sway with the song instead of jumping on each beat.
+				heights[i] += (target - heights[i]) * Math.min(1, dt * (target > heights[i] ? 4 : 2.5));
 				ctx.fillRect(i * width + 1, DRAW_HEIGHT - heights[i], width - 2, heights[i]);
 			}
 		}
@@ -154,7 +146,7 @@ function ribbon(): CanvasVisualizer {
 	};
 }
 
-/** Stars flying out from the middle, faster when the drums hit. */
+/** Stars flying out from the middle, faster when the drums are busy. */
 function starfield(): CanvasVisualizer {
 	const stars = Array.from({ length: 220 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() }));
 	return {

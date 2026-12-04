@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	chooseRenderer,
 	DEFAULT_LOOK,
+	CALM,
+	CalmReaction,
 	FlashGuard,
 	levelsAt,
 	LOOK_ROTATION,
@@ -15,6 +17,7 @@ import {
 	QualityGovernor,
 	READING_PRESETS,
 	reducedMotion,
+	SlowValue,
 	upgradeLook,
 	wordProgress,
 	videoLayout,
@@ -179,6 +182,48 @@ describe('flash guard', () => {
 			const wanted = 0.5 + 0.4 * Math.sin((2 * Math.PI * i) / 120);
 			expect(guard.next(wanted, i / 60)).toBe(wanted);
 		}
+	});
+});
+
+describe('calm reactions', () => {
+	const fps = 60;
+	/** A beat at 120 a minute: every stem jumps to full on the beat and drops straight after. */
+	const beat = (i: number) => {
+		const on = (i / fps) % 0.5 < 0.1 ? 1 : 0;
+		return { bass: on, drums: on, vocals: on, other: on, energy: on };
+	};
+
+	it('keeps brightness within one small swing in any second, even on a hard beat', () => {
+		const calm = new CalmReaction();
+		const out: number[] = [];
+		for (let i = 0; i < fps * 10; i++) out.push(calm.next(beat(i), 1 / fps).brightness);
+		for (let start = 0; start + fps <= out.length; start++) {
+			const second = out.slice(start, start + fps);
+			expect(Math.max(...second) - Math.min(...second)).toBeLessThan(0.1);
+		}
+		expect(Math.min(...out)).toBeGreaterThanOrEqual(CALM.brightnessBase - 1e-9);
+		expect(Math.max(...out)).toBeLessThanOrEqual(CALM.brightnessBase + CALM.brightnessRange + 1e-9);
+	});
+
+	it('follows the music over about a second instead of on each beat', () => {
+		const calm = new CalmReaction();
+		let levels = calm.next(beat(0), 1 / fps).levels;
+		const drums: number[] = [];
+		for (let i = 1; i < fps * 6; i++) {
+			levels = calm.next(beat(i), 1 / fps).levels;
+			if (i >= fps * 4) drums.push(levels.drums);
+		}
+		// Settled: a steady middle level that barely moves with each beat.
+		expect(Math.max(...drums) - Math.min(...drums)).toBeLessThan(0.2);
+		expect(Math.min(...drums)).toBeGreaterThan(0.05);
+	});
+
+	it('limits how fast a value can change', () => {
+		const slow = new SlowValue(0, 0.5);
+		expect(slow.next(1, 0.1)).toBeCloseTo(0.05, 5);
+		expect(slow.next(1, 0)).toBeCloseTo(0.05, 5);
+		for (let i = 0; i < 30; i++) slow.next(1, 0.1);
+		expect(slow.value).toBe(1);
 	});
 });
 

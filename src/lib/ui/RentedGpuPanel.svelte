@@ -44,13 +44,15 @@
 	let keyText = $state('');
 	let signing = $state(false);
 	let signInError = $state<SignInResult | null>(null);
+	/** What went wrong, in the provider's or the server's own words, for the host to look up. */
+	let signInDetail = $state<string | null>(null);
 	let confirmingOut = $state(false);
 	let deleteOnSite = $state(false);
 	/** Signed out, but the site would not delete the key. */
 	let keyKept = $state(false);
 	let now = $state(Date.now());
 
-	type Answer = RentedGpuStatus & { reason?: SignInResult; deleted?: boolean };
+	type Answer = RentedGpuStatus & { reason?: SignInResult; detail?: string; deleted?: boolean };
 
 	/** Every answer that carries the status updates the card, errors included. */
 	async function call(path: string, method = 'GET', body?: unknown): Promise<Answer | null> {
@@ -99,10 +101,14 @@
 		if (!key || signing) return;
 		signing = true;
 		signInError = null;
+		signInDetail = null;
 		keyKept = false;
 		const answer = await call('/api/gpu/key', 'POST', { key });
 		signing = false;
-		if (answer?.reason) signInError = answer.reason;
+		if (answer?.reason) {
+			signInError = answer.reason;
+			signInDetail = answer.detail ?? null;
+		}
 		else if (answer?.keySaved) keyText = '';
 	}
 
@@ -118,7 +124,9 @@
 	const SIGN_IN_ERRORS: Record<Exclude<SignInResult, 'ok' | 'keychain'>, (p: { provider: string }) => string> = {
 		format: m.gpu_sign_in_format,
 		refused: m.gpu_sign_in_refused,
-		unreachable: m.gpu_sign_in_unreachable
+		unreachable: m.gpu_sign_in_unreachable,
+		provider: m.gpu_sign_in_provider,
+		failed: m.gpu_sign_in_failed
 	};
 
 	const s = $derived(status?.settings);
@@ -259,6 +267,7 @@
 				</div>
 				{#if signInError === 'keychain'}<span class="warn" role="alert">{gpuProblemWords('keychain', providerName)}</span>
 				{:else if signInError && signInError !== 'ok'}<span class="warn" role="alert">{SIGN_IN_ERRORS[signInError]({ provider: providerName })}</span>
+					{#if signInDetail}<span class="detail" dir="ltr">{m.gpu_sign_in_detail({ detail: signInDetail })}</span>{/if}
 				{:else}<span class="warn">{m.gpu_problem_no_key({ provider: providerName })}</span>{/if}
 			</div>
 			<p class="foot">{m.gpu_sign_in_foot({ provider: providerName })}</p>
@@ -382,6 +391,11 @@
 	.warn {
 		color: var(--gold);
 		font-size: var(--text-note);
+	}
+	.detail {
+		color: var(--muted);
+		font-size: var(--text-note);
+		overflow-wrap: anywhere;
 	}
 	.who {
 		display: flex;

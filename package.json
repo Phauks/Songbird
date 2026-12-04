@@ -13,6 +13,9 @@
 		"lint": "eslint .",
 		"box": "bun box/server.ts",
 		"box:compile": "bun scripts/compile-room.ts",
+		"helpers:compile": "bun scripts/compile-helpers.ts",
+		"release:config": "bun scripts/release-config.ts",
+		"release:version": "bun scripts/set-version.ts",
 		"tauri": "tauri",
 		"icons": "bun scripts/make-icons.ts",
 		"messages": "bun scripts/compile-messages.ts"

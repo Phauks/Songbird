@@ -451,7 +451,7 @@
 				<p class="empty">{m.phone_duets_coming()}</p>
 			{:else if searchError}
 				<div class="problem" role="status">
-					<strong><TriangleAlert size={18} color="#f5c06b" aria-hidden="true" />{searchDown?.title}</strong>
+					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
 					<span>{searchDown?.fix}</span>
 					<button class="btn" onclick={() => searchTry++}>{m.common_try_again()}</button>
 				</div>
@@ -513,7 +513,7 @@
 		padding: 16px;
 		border-radius: 16px;
 		background: linear-gradient(135deg, #2b1d55, #1b1236);
-		border: 1px solid #4b3575;
+		border: 1px solid var(--border-strong);
 	}
 	.yours .gap {
 		font-size: 14px;
@@ -538,12 +538,12 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
-		border: 2px solid #49b6ff;
+		border: 2px solid var(--blue);
 		opacity: 0.35;
 	}
 	.yours .dots span.lit {
 		opacity: 1;
-		background: #49b6ff;
+		background: var(--blue);
 	}
 	.yours .btn {
 		min-height: var(--tap);
@@ -562,8 +562,8 @@
 		gap: 12px;
 		padding: 14px 16px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
-		border: 1px solid #4b3575;
+		background: var(--hero);
+		border: 1px solid var(--border-strong);
 	}
 	.micbox .text {
 		flex: 1;
@@ -674,7 +674,7 @@
 	.mine {
 		padding: 14px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		background: var(--hero);
 		border: 1px solid var(--border-strong);
 		display: flex;
 		flex-direction: column;
@@ -811,7 +811,7 @@
 		position: sticky;
 		bottom: 0;
 		padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
-		border-top: 1px solid #2a1b45;
+		border-top: 1px solid var(--surface-3);
 		background: var(--bg);
 		display: flex;
 		flex-direction: column;
@@ -844,7 +844,7 @@
 		transform: translateX(-50%);
 		margin: 0;
 		padding: 10px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		border: 1px solid var(--border-strong);
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);

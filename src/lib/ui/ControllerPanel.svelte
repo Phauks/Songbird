@@ -3,6 +3,8 @@
 	// https://claude.ai/artifact/1wi56nbKu8B6AE2irjiZCi). Every part can be switched off (Trevor,
 	// 2026-12-03). Settings belong to this device, so they are kept in its local storage.
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Switch from '#lib/ui/kit/Switch.svelte';
 	import type { ConfirmButton, GlyphChoice, PadSettings } from '#lib/core/pad.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Gamepad } from '#lib/ui/icons.ts';
@@ -33,7 +35,7 @@
 </script>
 
 <section class="card controller" aria-labelledby="pad-title">
-	<h2 id="pad-title"><Gamepad size={22} aria-hidden="true" /> {m.pad_settings_title()}</h2>
+	<CardTitle id="pad-title" icon={Gamepad}>{m.pad_settings_title()}</CardTitle>
 	<p class="note" dir="auto">
 		{pad.pads.length ? m.pad_settings_found({ count: pad.pads.length, names: found }) : m.pad_settings_none()}
 		{#if pad.sourceId}· {pad.sourceId === 'native' ? m.pad_settings_source_native() : m.pad_settings_source_web()}{/if}
@@ -44,9 +46,7 @@
 			<strong id="pad-enabled">{m.pad_settings_enabled()}</strong>
 			<span class="note">{m.pad_settings_enabled_note()}</span>
 		</div>
-		<button class="switch" role="switch" aria-checked={settings.enabled} aria-labelledby="pad-enabled" onclick={() => set({ enabled: !settings.enabled })}>
-			<span></span>
-		</button>
+		<Switch checked={settings.enabled} labelledby="pad-enabled" onclick={() => set({ enabled: !settings.enabled })} />
 	</div>
 
 	{#if settings.enabled}
@@ -78,9 +78,7 @@
 					<strong id="pad-{item.key}">{item.title()}</strong>
 					<span class="note">{item.note()}</span>
 				</div>
-				<button class="switch" role="switch" aria-checked={settings[item.key]} aria-labelledby="pad-{item.key}" onclick={() => set({ [item.key]: !settings[item.key] })}>
-					<span></span>
-				</button>
+				<Switch checked={settings[item.key]} labelledby="pad-{item.key}" onclick={() => set({ [item.key]: !settings[item.key] })} />
 			</div>
 		{/each}
 	{/if}
@@ -91,12 +89,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
 	}
 	.row {
 		display: flex;
@@ -112,7 +104,7 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.choice {
 		display: flex;
@@ -139,42 +131,5 @@
 	.option.selected {
 		border: 2px solid var(--accent);
 		background: var(--accent-soft);
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
 	}
 </style>

@@ -4,6 +4,7 @@
 	// has no song search, we need to create it". Same search as the phones (/api/search), then the
 	// host picks one singer or a group and the song joins the queue by the usual fair rotation.
 	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger } from '#lib/core/queue.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { Song } from '#lib/core/songs.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
@@ -102,7 +103,7 @@
 
 <section class="card search" aria-labelledby="host-search-title">
 	<div class="head">
-		<h2 id="host-search-title"><Search size={20} aria-hidden="true" /> {m.host_search_title()}</h2>
+		<CardTitle id="host-search-title" icon={Search}>{m.host_search_title()}</CardTitle>
 		<button class="btn ghost icon" aria-label={m.host_search_hide()} onclick={onclose}><X size={18} aria-hidden="true" /></button>
 	</div>
 	<label class="box">
@@ -197,12 +198,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
 	}
 	.box {
 		display: flex;
@@ -333,6 +328,6 @@
 	.note {
 		flex: 1;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 </style>

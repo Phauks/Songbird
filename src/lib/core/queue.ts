@@ -46,6 +46,7 @@ export const MAX_PARTNERS = 3;
 /** A microphone and who is singing on it, so scoring knows whose voice it hears. */
 export interface Mic {
 	id: string;
+	/** The name the host gave it; empty when unnamed, and screens say "Mic 1" or "Ana's phone" (src/lib/ui/mics.ts micName). */
 	label: string;
 	/** A wired or wireless mic on the host computer, or a guest's phone. */
 	kind: 'wired' | 'phone';
@@ -59,8 +60,8 @@ export interface Mic {
 }
 
 export const DEFAULT_MICS: readonly Mic[] = [
-	{ id: 'mic1', label: 'Mic 1', kind: 'wired', singer: null, channel: 0, delay: null },
-	{ id: 'mic2', label: 'Mic 2', kind: 'wired', singer: null, channel: 1, delay: null }
+	{ id: 'mic1', label: '', kind: 'wired', singer: null, channel: 0, delay: null },
+	{ id: 'mic2', label: '', kind: 'wired', singer: null, channel: 1, delay: null }
 ];
 
 /**

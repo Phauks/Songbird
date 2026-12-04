@@ -9,7 +9,7 @@
 		"dev:box": "bun --watch box/server.ts",
 		"build": "vite build",
 		"check": "bun run messages && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p box/tsconfig.json && tsc -p src/service-worker/tsconfig.json",
-		"test": "vitest run",
+		"test": "vitest run && bun test box",
 		"lint": "eslint .",
 		"box": "bun box/server.ts",
 		"box:compile": "bun scripts/compile-room.ts",

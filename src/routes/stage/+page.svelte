@@ -27,9 +27,9 @@
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
-	import { FACT_KIND_LABELS, factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
+	import { factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
 	import { songEndSeconds } from '#lib/core/prep.ts';
-	import { prepLine, singerNames } from '#lib/client/words.ts';
+	import { factKindWords, factText, prepLine, singerNames } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
@@ -417,8 +417,8 @@
 							<div class="cards" aria-label={m.stage_song_facts()}>
 								{#each nowList.slice(0, 3) as fact (fact.id)}
 									<article>
-										<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-										<p>{fact.text}</p>
+										<span class="kind">{factKindWords(fact.kind)}</span>
+										<p>{factText(fact)}</p>
 										<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
 									</article>
 								{/each}
@@ -543,7 +543,7 @@
 								<div>
 									<strong dir="auto">{idleItem.song.title}</strong>
 									<span class="artist" dir="auto">{idleItem.song.artist}</span>
-									{#key idleItem.fact.id}<p>{idleItem.fact.text}</p>{/key}
+									{#key idleItem.fact.id}<p>{factText(idleItem.fact)}</p>{/key}
 									<span class="via">{m.stage_channel_via({ source: idleItem.fact.sourceName })}</span>
 								</div>
 							</div>
@@ -558,8 +558,8 @@
 								<div class="cards" aria-label={m.stage_song_facts()}>
 									{#each betweenFacts as fact (fact.id)}
 										<article>
-											<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-											<p>{fact.text}</p>
+											<span class="kind">{factKindWords(fact.kind)}</span>
+											<p>{factText(fact)}</p>
 											<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
 										</article>
 									{/each}
@@ -896,6 +896,7 @@
 		border: 1px solid var(--border);
 	}
 	.kind {
+		text-transform: uppercase;
 		font-size: 15px;
 		letter-spacing: 0.16em;
 		color: var(--gold);

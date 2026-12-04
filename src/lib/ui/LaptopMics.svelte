@@ -7,7 +7,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { Mic } from '#lib/core/queue.ts';
 	import { scoringOn } from '#lib/core/live-score.ts';
-	import { delayText } from '#lib/ui/mics.ts';
+	import { delayText, micName } from '#lib/ui/mics.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, mics }: { room: RoomConnection; mics: readonly Mic[] } = $props();
@@ -75,7 +75,7 @@
 	async function restart(micId: string) {
 		const mic = wired.find((item) => item.id === micId);
 		close(micId);
-		if (mic) await open(mic).catch(() => (error = m.laptop_open_failed({ mic: mic.label })));
+		if (mic) await open(mic).catch(() => (error = m.laptop_open_failed({ mic: micName(mic) })));
 	}
 
 	async function start() {
@@ -137,9 +137,9 @@
 			{@const bars = levels[mic.id] ?? []}
 			<div class="miccard">
 				<div class="micname">
-					<strong>{mic.label}</strong>
+					<strong>{micName(mic)}</strong>
 					{#if inputs.length}
-						<label class="visually-hidden" for="input-{mic.id}">{m.laptop_input_for({ mic: mic.label })}</label>
+						<label class="visually-hidden" for="input-{mic.id}">{m.laptop_input_for({ mic: micName(mic) })}</label>
 						<select id="input-{mic.id}" value={chosen[mic.id] ?? ''} onchange={(event) => remember(mic.id, event.currentTarget.value)}>
 							<option value="">{m.laptop_default_input()}</option>
 							{#each inputs as device (device.deviceId)}<option value={device.deviceId}>{device.label || m.laptop_audio_input()}</option>{/each}
@@ -147,7 +147,7 @@
 					{/if}
 					<span>{m.laptop_input_number({ number: (mic.channel ?? 0) + 1 })}</span>
 				</div>
-				<div class="meter" role="img" aria-label={listening ? m.laptop_level({ mic: mic.label }) : m.laptop_level_idle()}>
+				<div class="meter" role="img" aria-label={listening ? m.laptop_level({ mic: micName(mic) }) : m.laptop_level_idle()}>
 					{#each { length: BARS } as _, bar (bar)}
 						{@const level = bars[bars.length - BARS + bar] ?? 0}
 						<span style:height="{Math.max(12, Math.round(level * 100))}%" class:on={level > 0.05}></span>

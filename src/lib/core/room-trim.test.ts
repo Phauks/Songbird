@@ -26,7 +26,7 @@ function ctx(now: number, sender?: string, maps: Record<string, SongMap> = { [so
 }
 
 function state(outcome: ReturnType<typeof applyMessage>): RoomState {
-	if (outcome.kind !== 'state') throw new Error(outcome.kind === 'error' ? outcome.message : 'expected state');
+	if (outcome.kind !== 'state') throw new Error(outcome.kind === 'error' ? outcome.reason : 'expected state');
 	return outcome.state;
 }
 
@@ -92,7 +92,7 @@ describe('Skip intro and Skip break', () => {
 	it('the singer can skip from their phone when the host allows it', () => {
 		expect(applyMessage(playing(), { type: 'skip' }, 'guest', ctx(10_000, 'ana')).kind).toBe('state');
 		const other = applyMessage(playing(), { type: 'skip' }, 'guest', ctx(10_000, 'Ben'));
-		expect(other.kind === 'error' && other.message).toBe('Only the singers on stage can skip.');
+		expect(other.kind === 'error' && other.reason).toBe('singers-skip-only');
 		const off = applyMessage(playing({ ...DEFAULT_TRIM, phoneSkips: false }), { type: 'skip' }, 'guest', ctx(10_000, 'Ana'));
 		expect(off.kind).toBe('error');
 	});

@@ -170,7 +170,7 @@ export class Suggestions {
 
 	async handle(ws: Socket, message: SuggestMessage, peer: Peer): Promise<void> {
 		if (!SUGGEST_ALLOWED[peer.role].includes(message.type)) {
-			ws.send(JSON.stringify({ type: 'error', message: 'Not allowed from this screen.' } satisfies ServerMessage));
+			ws.send(JSON.stringify({ type: 'error', reason: 'not-allowed' } satisfies ServerMessage));
 			return;
 		}
 		const name = normalizeName(peer.name ?? '');

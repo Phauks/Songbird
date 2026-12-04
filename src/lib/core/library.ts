@@ -9,6 +9,7 @@
  * looked up again when a song is shown.
  */
 import { applyMessage } from './room.ts';
+import type { RoomErrorReason } from './room-errors.ts';
 import { normalizeName, sameSinger, singersOf, type QueueEntry, type RoomState } from './queue.ts';
 import type { Role } from './protocol.ts';
 import { parseSong } from './protocol.ts';
@@ -434,7 +435,7 @@ export interface LibraryContext {
 }
 
 export type LibraryOutcome =
-	| { kind: 'error'; message: string }
+	| { kind: 'error'; reason: RoomErrorReason }
 	| { kind: 'changed'; library?: Library; room?: RoomState };
 
 /** Applies one library message. Pure, like the room rules. */
@@ -444,11 +445,11 @@ export function applyLibraryMessage(
 	message: LibraryMessage,
 	context: LibraryContext
 ): LibraryOutcome {
-	if (!LIBRARY_ALLOWED[context.role].includes(message.type)) return { kind: 'error', message: 'Not allowed from this screen.' };
+	if (!LIBRARY_ALLOWED[context.role].includes(message.type)) return { kind: 'error', reason: 'not-allowed' };
 	const who = context.role === 'admin' ? 'Host' : normalizeName(context.sender ?? '');
 	switch (message.type) {
 		case 'favorite':
-			if (!who) return { kind: 'error', message: 'Add your name first.' };
+			if (!who) return { kind: 'error', reason: 'name-first' };
 			return { kind: 'changed', library: setFavorite(library, message.song, who, message.on, context.now) };
 		case 'unfavorite':
 			return { kind: 'changed', library: removeFavorite(library, message.key) };
@@ -457,12 +458,12 @@ export function applyLibraryMessage(
 		case 'recap': {
 			if (!message.on) return { kind: 'changed', library: { ...library, recap: null } };
 			const latest = library.nights[0];
-			if (!latest) return { kind: 'error', message: 'Nothing has been sung yet.' };
+			if (!latest) return { kind: 'error', reason: 'nothing-sung' };
 			return { kind: 'changed', library: { ...library, recap: latest.id, recapped: latest.id } };
 		}
 		case 'queueNight': {
 			const night = library.nights.find((item) => item.id === message.nightId);
-			if (!night) return { kind: 'error', message: 'That night is no longer in the history.' };
+			if (!night) return { kind: 'error', reason: 'night-gone' };
 			let next = room;
 			let lastId = '';
 			const newId = () => (lastId = context.newId());
@@ -486,7 +487,7 @@ export function applyLibraryMessage(
 					if (withPartners.kind === 'state') next = withPartners.state;
 				}
 			}
-			if (next === room) return { kind: 'error', message: 'The queue is full.' };
+			if (next === room) return { kind: 'error', reason: 'queue-full' };
 			return { kind: 'changed', room: next };
 		}
 	}

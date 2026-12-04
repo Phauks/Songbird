@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { waiting, type SongPrep } from '#lib/core/prep.ts';
 import { DEFAULT_SOUND, LOUDNESS_TAG, songLevel, type Loudness, type SoundSettings } from '#lib/core/sound.ts';
-import { meterWords, monitorDelayText, prepLine, singerNames, slowText, songLevelText, timeLeft, timingWords } from './words.ts';
+import type { Fact } from '#lib/core/ports.ts';
+import { factText, meterWords, roomErrorWords, monitorDelayText, prepLine, prepWarnings, singerNames, slowText, songLevelText, timeLeft, timingWords } from './words.ts';
 
 const song = (integratedLufs: number | null, truePeakDbtp: number | null): Loudness => ({
 	loudnessTag: LOUDNESS_TAG,
@@ -27,9 +28,14 @@ describe('prep line', () => {
 		expect(prepLine(prep('separating', { progress: 0.634, secondsLeft: 170 }))).toBe('Removing the vocals · 63% · about 3 min left');
 		expect(prepLine(prep('downloading', { progress: 0.5 }))).toBe('Downloading · 50%');
 		expect(prepLine(prep('ready', { progress: 1 }))).toBe('Ready');
-		expect(prepLine(prep('failed', { error: 'No luck.' }))).toBe('No luck.');
+		expect(prepLine(prep('failed', { problem: 'no-recording' }))).toBe('No original recording found for this song');
+		expect(prepLine(prep('failed'))).toBe('Not ready');
 		expect(prepLine(undefined)).toBe('Waiting');
 		expect(timeLeft(20)).toBe('under a minute left');
+	});
+	it('words what a ready song is missing', () => {
+		expect(prepWarnings(['no-melody', 'no-timed-lyrics'])).toBe('No notes lane for this song · The lyrics could not be timed');
+		expect(prepWarnings([])).toBe('');
 	});
 });
 
@@ -75,5 +81,21 @@ describe('meter words', () => {
 	it('words every reading', () => {
 		expect(meterWords('touch-high')).toBe('A touch high');
 		expect(meterWords('in-tune')).toBe('In tune');
+	});
+});
+
+describe('fact text', () => {
+	const fact = (words: Fact['words']): Fact => ({ id: 'f', kind: 'chart', about: 'song', text: 'English fallback.', sourceName: 'Wikidata', sourceUrl: 'https://www.wikidata.org/', words });
+	it('words a fact from its structured words, or keeps its text', () => {
+		expect(factText(fact({ id: 'chart-peak', rank: 3, chart: 'Indie Chart', year: null }))).toBe('Reached number 3 on the Indie Chart.');
+		expect(factText(fact({ id: 'written-by', names: ['Ana', 'Ben', 'Cy'] }))).toBe('Written by Ana, Ben, and Cy.');
+		expect(factText(fact(undefined))).toBe('English fallback.');
+	});
+});
+
+describe('room errors', () => {
+	it('words every refusal, with the beep count for the delay check', () => {
+		expect(roomErrorWords({ reason: 'queue-full' })).not.toBe('');
+		expect(roomErrorWords({ reason: 'delay-heard', heard: 2 })).toContain('2');
 	});
 });

@@ -17,17 +17,20 @@ import {
 	offerFilter,
 	offerFits,
 	parseRentedGpuSettings,
+	gpuTier,
+	pastStartDeadline,
 	pickOffer,
+	rankOffers,
 	runCost,
 	separationPlace,
 	songDataGb,
 	spentTonight,
 	START_TIMEOUT_MS,
 	workerArgs,
-	workerAssetUrl,
 	workerTimers,
 	type RentedGpuSettings
 } from './rented-gpu.ts';
+import { WORKER_PROFILE } from './worker-profile.ts';
 
 const on: RentedGpuSettings = { ...DEFAULTS, on: true };
 
@@ -160,17 +163,10 @@ describe("the machine's own failsafe", () => {
 		expect(t.hardStopSeconds).toBeGreaterThan(t.maxSeconds);
 	});
 
-	it('passes the limits and the pinned engine build to the worker', () => {
+	it('passes the limits and the profile engine backend to the worker', () => {
 		const args = workerArgs(on, '/tmp/songbird');
 		expect(args.join(' ')).toContain(`--max-seconds ${workerTimers(on).maxSeconds}`);
-		expect(args.join(' ')).toContain('--engine-version 5cfb72a-cuda12');
-		expect(args).toContain('cuda');
-	});
-
-	it('downloads the worker from the release matching the app', () => {
-		expect(workerAssetUrl('Phauks/Songbird', '0.2.0')).toBe(
-			'https://github.com/Phauks/Songbird/releases/download/v0.2.0/songbird-processor-x86_64-unknown-linux-gnu'
-		);
+		expect(args.join(' ')).toContain(`--backend ${WORKER_PROFILE.engine.backend}`);
 		expect(machineLabel('abc')).toBe('songbird-abc');
 	});
 });
@@ -290,5 +286,55 @@ describe('where the machine is', () => {
 		expect(parseRentedGpuSettings({ preferCountry: 'ca' })).toEqual({ preferCountry: 'CA' });
 		expect(parseRentedGpuSettings({ preferCountry: '' })).toEqual({ preferCountry: '' });
 		expect(parseRentedGpuSettings({ preferCountry: 'USA' })).toBeNull();
+	});
+});
+
+describe('GPU tiers and the start race', () => {
+	const fast = { ...on, tier: 'fast' };
+
+	it('uses the budget tier unless the host picks another that the profile has', () => {
+		expect(gpuTier(on)).toBe(WORKER_PROFILE.tiers.budget);
+		expect(gpuTier(fast)).toBe(WORKER_PROFILE.tiers.fast);
+		expect(gpuTier({ tier: 'gone' })).toBe(WORKER_PROFILE.tiers.budget);
+		expect(parseRentedGpuSettings({ tier: 'fast' })).toEqual({ tier: 'fast' });
+		expect(parseRentedGpuSettings({ tier: 'gone' })).toBeNull();
+	});
+
+	it("takes the tier's price cap and GPU list, not the host's price setting", () => {
+		const f = offerFilter({ ...fast, maxDollarsPerHour: 0.05 });
+		expect(f.maxDollarsPerHour).toBe(WORKER_PROFILE.tiers.fast.maxDollarsPerHour);
+		expect(f.gpus).toEqual(WORKER_PROFILE.tiers.fast.gpus);
+		expect(offerFits(offer('4090', { gpu: 'RTX 4090', gpuRamGb: 24, dollarsPerHour: 0.5 }), f)).toBe(true);
+		expect(offerFits(offer('3060', { dollarsPerHour: 0.05 }), f)).toBe(false);
+		expect(offerFits(offer('any', { gpu: 'Quadro P4000', gpuRamGb: 8 }), offerFilter(on))).toBe(true);
+	});
+
+	it('ranks every fitting offer so the race can rent the next when one fails', () => {
+		const ranked = rankOffers([offer('b', { dollarsPerHour: 0.07 }), offer('dear', { dollarsPerHour: 1 }), offer('a')], on);
+		expect(ranked.map((o) => o.id)).toEqual(['a', 'b']);
+		expect(pickOffer([], on)).toBeNull();
+	});
+
+	it('gives up on a starting machine after the deadline, never on a ready one', () => {
+		expect(pastStartDeadline({ startedAt: 0 }, 179_000, 180)).toBe(false);
+		expect(pastStartDeadline({ startedAt: 0 }, 180_000, 180)).toBe(true);
+		expect(pastStartDeadline({ startedAt: 0, readyAt: 10 }, 999_000, 180)).toBe(false);
+	});
+});
+
+describe('preferred machines', () => {
+	it('tries listed machines first, in list order, then the usual ranking', () => {
+		const offers = [
+			offer('cheap', { machineId: '1' }),
+			offer('listed-second', { machineId: '20', dollarsPerHour: 0.12 }),
+			offer('listed-first', { machineId: '30', dollarsPerHour: 0.15 }),
+			offer('home', { machineId: '4', place: 'Texas, US', dollarsPerHour: 0.1 })
+		];
+		expect(rankOffers(offers, on, ['30', '20']).map((o) => o.id)).toEqual(['listed-first', 'listed-second', 'home', 'cheap']);
+		expect(rankOffers(offers, on, []).map((o) => o.id)).toEqual(['home', 'cheap', 'listed-second', 'listed-first']);
+	});
+
+	it('still skips a listed machine that does not fit the tier', () => {
+		expect(rankOffers([offer('dear', { machineId: '30', dollarsPerHour: 5 })], on, ['30'])).toEqual([]);
 	});
 });

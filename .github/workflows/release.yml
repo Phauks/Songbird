@@ -225,27 +225,22 @@ jobs:
           uploadWorkflowArtifacts: ${{ env.IS_RELEASE != 'true' }}
           retryAttempts: 1
 
-      # The optional rented GPU downloads songbird-processor for Linux onto the GPU machine and
-      # checks it against this .sha256 file (docs/rented-gpu.md), so the Linux build publishes the
-      # program on its own too. Uploaded by release id, because the release is still a draft.
-      - name: Publish the GPU worker
-        if: env.IS_RELEASE == 'true' && matrix.target == 'x86_64-unknown-linux-gnu'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
-        run: |
-          f=songbird-processor-x86_64-unknown-linux-gnu
-          cp "src-tauri/binaries/$f" "$f"
-          sha256sum "$f" > "$f.sha256"
-          for asset in "$f" "$f.sha256"; do
-            gh api --method POST -H "Content-Type: application/octet-stream" \
-              "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${asset}" \
-              --input "$asset" --jq .name
-          done
+  # The rented GPU worker bundle, attached to the same draft release (worker-bundle.yml,
+  # docs/rented-gpu.md); rented machines of this version fetch it from here.
+  worker:
+    name: GPU worker bundle
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/worker-bundle.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+      release_id: ${{ needs.prepare.outputs.release_id }}
 
   publish:
     name: Publish
-    needs: [prepare, build]
+    needs: [prepare, build, worker]
     if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-24.04
     permissions:

@@ -3,13 +3,15 @@
  * system, and the rented GPU's account, offers and worker program, which all song prep runs on
  * (Trevor, 2026-12-04: "total rental"). It never rents a machine. Besides asking the GPU provider
  * for offers, it only asks the Songbird relay whether it answers and GitHub whether the worker
- * program is published.
+ * bundle is published (box/worker-bundle.ts).
  */
 import { statfsSync } from 'node:fs';
 import { cpus, freemem, platform, release, totalmem, version } from 'node:os';
 import type { DeviceProbe, GpuOffer, HardwareInfo, SetupInfo } from '../src/lib/core/ports.ts';
-import { hourlyCost, workerAssetUrl, type RentedGpuStatus } from '../src/lib/core/prep/rented-gpu.ts';
+import { hourlyCost, type RentedGpuStatus } from '../src/lib/core/prep/rented-gpu.ts';
+import { bundleUrls, WORKER_PROFILE } from '../src/lib/core/prep/worker-profile.ts';
 import { APP_VERSION } from '../src/lib/core/updates/version.ts';
+import { resolveBundle } from './worker-bundle.ts';
 
 /** What the probe needs from box/rented-gpu.ts. */
 export interface RentalView {
@@ -23,8 +25,6 @@ export interface BoxProbeOptions {
 	/** The Songbird relay's address, or null when the host turned it off. */
 	relay: string | null;
 	gpu: RentalView;
-	/** The repository the worker program is released in. */
-	repo?: string;
 	fetch?: typeof fetch;
 }
 
@@ -62,15 +62,11 @@ export class BoxDeviceProbe implements DeviceProbe {
 		return offers.map((offer) => ({ gpu: offer.gpu, dollarsPerHour: hourlyCost(offer) }));
 	}
 
-	/** The release's `.sha256` file answers, or a development build names its own worker. */
+	/** The worker bundle (worker/profile.json, or SONGBIRD_GPU_BUNDLE_URL) is published. */
 	async gpuWorkerPublished(): Promise<boolean> {
-		if (process.env.SONGBIRD_GPU_WORKER_URL && process.env.SONGBIRD_GPU_WORKER_SHA256) return true;
 		try {
-			const answer = await (this.#o.fetch ?? fetch)(`${workerAssetUrl(this.#o.repo ?? 'Phauks/Songbird', APP_VERSION)}.sha256`, {
-				method: 'GET',
-				signal: AbortSignal.timeout(15000)
-			});
-			return answer.ok;
+			await resolveBundle(bundleUrls(WORKER_PROFILE, APP_VERSION, process.env.SONGBIRD_GPU_BUNDLE_URL), this.#o.fetch ?? fetch);
+			return true;
 		} catch {
 			return false;
 		}

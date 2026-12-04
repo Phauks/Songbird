@@ -133,9 +133,13 @@ export interface GpuOfferFilter {
 	/** 0 to 1, the provider's own measure of how often the machine stays up. */
 	minReliability: number;
 	minMbps: number;
-	/** Newest CUDA version the machine's driver must support, for the worker image. */
+	/** Newest CUDA version the machine's driver must support, for the worker image's base. */
 	minCuda: number;
 	diskGb: number;
+	/** GPU names allowed, as the provider writes them ("RTX 4090"); empty or absent for any. */
+	gpus?: string[];
+	/** Fewest processor cores, for encoding stems while the GPU works (worker/profile.json). */
+	minCpuCores?: number;
 }
 
 export interface GpuOffer {
@@ -154,20 +158,26 @@ export interface GpuOffer {
 	cuda: number;
 	/** Where it is, as the provider words it, such as "Quebec, CA". */
 	place: string;
+	/** Processor cores the rental gets; unset when the provider does not say. */
+	cpuCores?: number;
+	/** The provider's id for the physical machine, which stays the same across its offers. */
+	machineId?: string;
 }
 
 /** Everything a provider needs to start the worker; built by box/rented-gpu.ts. */
 export interface WorkerLaunch {
 	/** Names this install's machines, so cleanup never touches anyone else's. */
 	label: string;
-	/** Docker image with audio.cpp built for CUDA, pinned by digest. */
+	/** Docker image rented as it is (worker/profile.json, image.rent). */
 	image: string;
+	/**
+	 * Songbird's programs and tools as one gzipped tar (a release asset), with its SHA-256; the
+	 * machine checks it before unpacking.
+	 */
+	bundle: { url: string; sha256: string };
 	diskGb: number;
 	/** Port the worker listens on inside the machine. */
 	port: number;
-	/** The worker program (songbird-processor for Linux) and its SHA-256. */
-	workerUrl: string;
-	workerSha256: string;
 	/** Arguments after `songbird-processor gpu-worker`, port and limits included. */
 	workerArgs: string[];
 	/** The worker's end of the locked link, PEM text, given to it as environment variables. */
@@ -610,6 +620,6 @@ export interface DeviceProbe {
 	setup(): Promise<SetupInfo>;
 	/** Machines for rent now within the host's limits, cheapest first. Throws without a usable key. */
 	gpuOffers(): Promise<{ gpu: string; dollarsPerHour: number }[]>;
-	/** Whether the program a rented machine runs is published for this version of Songbird. */
+	/** Whether the bundle a rented machine fetches (worker/profile.json) is published. */
 	gpuWorkerPublished(): Promise<boolean>;
 }

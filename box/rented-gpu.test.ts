@@ -8,6 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { GpuAccount, GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
 import { DEFAULT_RENTED_GPU_SETTINGS, machineLabel } from '../src/lib/core/prep/rented-gpu.ts';
+import { WORKER_PROFILE } from '../src/lib/core/prep/worker-profile.ts';
+
+/** The profile with a two-machine race and a 3-minute start deadline, whatever the file says. */
+const profile = { ...WORKER_PROFILE, machine: { ...WORKER_PROFILE.machine, race: 2, startDeadlineSeconds: 180 } };
 import type { GpuProvider } from './gpu-providers.ts';
 import { RentedGpu } from './rented-gpu.ts';
 import { MemorySecrets } from './secrets.ts';
@@ -15,11 +19,10 @@ import { rentRequest, rightsAllowDelete, startScript, VastRental, vastMachine, v
 
 const launch: WorkerLaunch = {
 	label: 'songbird-abc123abc123',
-	image: 'ghcr.io/example/audio.cpp@sha256:00',
+	image: 'vastai/base-image:cuda-12.8.1-auto',
+	bundle: { url: 'https://github.com/Phauks/Songbird/releases/download/v0.2.0/songbird-worker-linux-x64.tgz', sha256: 'a'.repeat(64) },
 	diskGb: 20,
 	port: 8443,
-	workerUrl: 'https://github.com/Phauks/Songbird/releases/download/v0.2.0/songbird-processor-x86_64-unknown-linux-gnu',
-	workerSha256: 'a'.repeat(64),
 	workerArgs: ['--port', '8443', '--max-seconds', '14700', '--idle-seconds', '1500'],
 	link: { ca: 'CA\nPEM', cert: 'CERT\nPEM', key: "KEY'PEM" },
 	hardStopSeconds: 15600
@@ -42,9 +45,10 @@ describe('Vast.ai adapter', () => {
 			inet_down: 869,
 			inet_up: 876,
 			cuda_max_good: 12.4,
-			geolocation: 'Quebec, CA'
+			geolocation: 'Quebec, CA',
+			cpu_cores_effective: 6
 		});
-		expect(offer).toMatchObject({ id: '60561110', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.0533, cuda: 12.4, place: 'Quebec, CA' });
+		expect(offer).toMatchObject({ id: '60561110', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.0533, cuda: 12.4, place: 'Quebec, CA', cpuCores: 6 });
 		expect(vastOffer({ gpu_name: 'no id' })).toBeNull();
 	});
 
@@ -65,7 +69,10 @@ describe('Vast.ai adapter', () => {
 		expect(script.trim().endsWith('gone')).toBe(true);
 		expect(script).toContain('$CONTAINER_API_KEY');
 		expect(script).toContain('instances/$CONTAINER_ID/');
-		expect(script).toContain(`'${'a'.repeat(64)}  /tmp/songbird/worker'`);
+		expect(script).toContain(`curl -fsSL -o $D/bundle.tgz '${launch.bundle.url}'`);
+		expect(script).toContain(`'${'a'.repeat(64)}  /tmp/songbird/bundle.tgz' | sha256sum -c -`);
+		expect(script).toContain('/opt/songbird/songbird-processor install --models-dir $D/models');
+		expect(script).toContain('/opt/songbird/songbird-processor gpu-worker');
 		expect(script).toContain("'--max-seconds' '14700'");
 		// Vast.ai cuts onstart at 4048 characters.
 		expect(script.length).toBeLessThan(4048);
@@ -94,10 +101,26 @@ describe('Vast.ai adapter', () => {
 			return new Response('nope', { status: 404 });
 		};
 		const vast = new VastRental('secret-key', fake, 'https://vast.test/api/v0');
-		const filter: GpuOfferFilter = { maxDollarsPerHour: 0.25, minGpuRamGb: 8, minReliability: 0.97, minMbps: 100, minCuda: 12.9, diskGb: 20 };
+		const filter: GpuOfferFilter = {
+			maxDollarsPerHour: 0.25,
+			minGpuRamGb: 8,
+			minReliability: 0.97,
+			minMbps: 100,
+			minCuda: 12.9,
+			diskGb: 20,
+			gpus: ['RTX 4090'],
+			minCpuCores: 4
+		};
 		const offers = await vast.offers(filter);
 		expect(offers[0].id).toBe('1');
-		expect(calls[0].body).toMatchObject({ gpu_ram: { gte: 8192 }, cuda_max_good: { gte: 12.9 }, dph_total: { lte: 0.25 }, type: 'ondemand' });
+		expect(calls[0].body).toMatchObject({
+			gpu_ram: { gte: 8192 },
+			cuda_max_good: { gte: 12.9 },
+			dph_total: { lte: 0.25 },
+			gpu_name: { in: ['RTX 4090'] },
+			cpu_cores_effective: { gte: 4 },
+			type: 'ondemand'
+		});
 		const machine = await vast.start(offers[0], launch);
 		expect(machine).toMatchObject({ id: '99', state: 'starting' });
 		expect((await vast.list('songbird-')).map((m) => m.id)).toEqual(['99']);
@@ -171,14 +194,32 @@ class FakeRental implements GpuRental {
 	async deleteKey() {
 		this.keysDeleted++;
 	}
+	/** Offers for rent; one by default, so a single machine is rented. */
+	offerIds = ['o1'];
+	/** How each offer's machine behaves: running at once unless said otherwise. */
+	behaviour = new Map<string, RentedMachine['state']>();
+	rentedOffers: string[] = [];
 	async offers(): Promise<GpuOffer[]> {
-		return [
-			{ id: 'o1', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.06, storageDollarsPerGbMonth: 0.2, downloadDollarsPerGb: 0.01, uploadDollarsPerGb: 0.01, reliability: 0.99, downMbps: 900, upMbps: 900, cuda: 13, place: 'Here' }
-		];
+		return this.offerIds.map((id, i) => ({
+			id,
+			gpu: 'RTX 3060',
+			gpuRamGb: 12,
+			dollarsPerHour: 0.06 + i / 1000,
+			storageDollarsPerGbMonth: 0.2,
+			downloadDollarsPerGb: 0.01,
+			uploadDollarsPerGb: 0.01,
+			reliability: 0.99,
+			downMbps: 900,
+			upMbps: 900,
+			cuda: 13,
+			place: 'Here'
+		}));
 	}
-	async start(_offer: GpuOffer, launch: WorkerLaunch): Promise<RentedMachine> {
+	async start(offer: GpuOffer, launch: WorkerLaunch): Promise<RentedMachine> {
 		this.launches.push(launch);
-		const machine: RentedMachine = { id: String(this.next++), label: launch.label, state: 'running', address: '127.0.0.1:1' };
+		this.rentedOffers.push(offer.id);
+		const state = this.behaviour.get(offer.id) ?? 'running';
+		const machine: RentedMachine = { id: String(this.next++), label: launch.label, state, address: state === 'running' ? '127.0.0.1:1' : undefined };
 		this.machines.set(machine.id, machine);
 		return { ...machine, state: 'starting' };
 	}
@@ -198,15 +239,13 @@ describe('rented GPU manager', () => {
 	const dirs: string[] = [];
 	afterEach(() => {
 		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-		delete process.env.SONGBIRD_GPU_WORKER_URL;
-		delete process.env.SONGBIRD_GPU_WORKER_SHA256;
 	});
+
+	const bundle = { url: 'https://example.test/songbird-worker-linux-x64.tgz', sha256: 'b'.repeat(64) };
 
 	async function setup(key: string | null = 'k') {
 		const dir = mkdtempSync(join(tmpdir(), 'songbird-gpu-'));
 		dirs.push(dir);
-		process.env.SONGBIRD_GPU_WORKER_URL = 'https://example.test/worker';
-		process.env.SONGBIRD_GPU_WORKER_SHA256 = 'b'.repeat(64);
 		const rental = new FakeRental();
 		const provider: GpuProvider = { id: 'fake', name: 'Fake', keyPage: '', create: () => rental };
 		const secrets = new MemorySecrets();
@@ -219,6 +258,11 @@ describe('rented GPU manager', () => {
 			providers: [provider],
 			secrets,
 			waitStepMs: 1,
+			profile,
+			resolveBundle: async () => {
+				if (!bundle.sha256) throw new Error('No worker bundle');
+				return { ...bundle };
+			},
 			now: () => now,
 			run: (async (_bin: string, args: string[]) => {
 				ran.push(args);
@@ -250,10 +294,72 @@ describe('rented GPU manager', () => {
 		expect(rental.launches).toHaveLength(1);
 		const launch = rental.launches[0];
 		expect(launch.label.startsWith('songbird-')).toBe(true);
-		expect(launch.workerSha256).toBe('b'.repeat(64));
+		expect(launch.image).toBe(WORKER_PROFILE.image.rent);
+		expect(launch.bundle).toEqual(bundle);
+		expect(launch.workerArgs).toContain('--backend');
 		expect(launch.link).toEqual({ ca: 'CA', cert: 'CERT', key: 'KEY' });
 		expect(ran.map((a) => a[0])).toEqual(['remote-keys', 'remote-health']);
 		expect(gpu.status().phase).toBe('ready');
+	});
+
+	test('races two machines and keeps the first whose worker answers', async () => {
+		const { gpu, rental } = await setup();
+		rental.offerIds = ['o1', 'o2', 'o3'];
+		rental.behaviour.set('o1', 'starting');
+		expect(await gpu.route()).toMatchObject({ place: 'rented', address: '127.0.0.1:1' });
+		expect(rental.rentedOffers).toEqual(['o1', 'o2']);
+		expect(rental.stopped).toEqual(['1']);
+		expect(gpu.status().phase).toBe('ready');
+	});
+
+	test('replaces a machine that fails to start with the next offer', async () => {
+		const { gpu, rental } = await setup();
+		rental.offerIds = ['o1', 'o2', 'o3'];
+		rental.behaviour.set('o1', 'starting');
+		rental.behaviour.set('o2', 'failed');
+		expect(await gpu.route()).toMatchObject({ place: 'rented' });
+		expect(rental.rentedOffers).toEqual(['o1', 'o2', 'o3']);
+		expect(rental.stopped).toEqual(['2', '1']);
+	});
+
+	test('deletes machines not ready by the start deadline, and says so when no offer is left', async () => {
+		const { gpu, rental, advance } = await setup();
+		rental.offerIds = ['o1', 'o2'];
+		rental.behaviour.set('o1', 'starting');
+		rental.behaviour.set('o2', 'starting');
+		await gpu.start();
+		await gpu.tick();
+		expect(rental.stopped).toEqual([]);
+		expect(gpu.status().phase).toBe('starting');
+		advance(180_000);
+		await gpu.tick();
+		expect(rental.stopped).toEqual(['1', '2']);
+		expect(gpu.status().phase).toBe('failed');
+		expect(gpu.status().problem?.code).toBe('start-failed');
+	});
+
+	test('stopping while machines race deletes them all', async () => {
+		const { gpu, rental } = await setup();
+		rental.offerIds = ['o1', 'o2'];
+		rental.behaviour.set('o1', 'starting');
+		rental.behaviour.set('o2', 'starting');
+		await gpu.start();
+		await gpu.update({ on: false });
+		expect(rental.stopped).toEqual(['1', '2']);
+		expect(gpu.status().machine).toBeUndefined();
+	});
+
+	test('rents nothing when the worker bundle cannot be found, and says so', async () => {
+		const { gpu, rental } = await setup();
+		const was = bundle.sha256;
+		bundle.sha256 = '';
+		try {
+			await gpu.start();
+		} finally {
+			bundle.sha256 = was;
+		}
+		expect(rental.launches).toHaveLength(0);
+		expect(gpu.status()).toMatchObject({ phase: 'failed', problem: { code: 'no-worker' } });
 	});
 
 	test('without a key, songs stay on this computer and the screen says why', async () => {

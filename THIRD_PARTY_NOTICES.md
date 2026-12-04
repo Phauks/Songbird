@@ -48,6 +48,15 @@ Fetched on first use into the data folder's tools/ and checked against a pinned 
 | yt-dlp (standalone builds) | nightly | GPL-3.0-or-later as built; source Unlicense | [README, Licensing](https://github.com/yt-dlp/yt-dlp#licensing) |
 | cloudflared (only if already installed, for Quick Tunnels) | any | Apache-2.0 | [LICENSE](https://github.com/cloudflare/cloudflared/blob/master/LICENSE) |
 
+### On a rented GPU machine
+
+The optional rented GPU (docs/rented-gpu.md) runs an image that is not Songbird's and fetches the
+programs above onto it. Songbird does not publish or pass on the image.
+
+| Image | Licence | Source |
+| --- | --- | --- |
+| Vast.ai base image (`vastai/base-image:cuda-12.8.1-auto`), rented as it is on Vast.ai | Vast.ai Elastic License (allows running it on Vast.ai) | [LICENSE.md](https://github.com/vast-ai/base-image/blob/main/LICENSE.md) |
+
 ## Models Songbird downloads
 
 Fetched hash-checked into the models folder. The GGUF files come from

@@ -2070,8 +2070,8 @@
   "gpu_stop_leftover": "Stopped at {time}: it was still running from last time.",
   "gpu_problem_no_key": "Save a {provider} key to start.",
   "gpu_problem_budget": "Tonight’s budget is used up.",
+  "gpu_problem_no_worker": "Could not fetch Songbird's programs for the GPU machine. Try again in a few minutes.",
   "gpu_problem_no_offer": "No machine for rent fits your limits right now. A higher price an hour finds more.",
-  "gpu_problem_no_worker": "Could not find the GPU program for this version of Songbird.",
   "gpu_problem_start_failed": "The machine did not start. Songbird tries again after 10 minutes.",
   "gpu_problem_unreachable": "Could not reach the machine. Songbird tries again after 10 minutes.",
   "gpu_problem_keychain": "Could not use this computer’s keychain to keep the key.",
@@ -2716,6 +2716,6 @@
   "device_check_detail_offers": "{count} for rent now · cheapest {gpu} at {price} an hour",
   "device_check_detail_no_offers": "None for rent within your price limit right now",
   "device_check_detail_offers_need_key": "Sign in to see machines for rent",
-  "device_check_detail_worker_ready": "Released for this version of Songbird",
-  "device_check_detail_no_worker": "Not released for this version yet, so a machine has nothing to run"
+  "device_check_detail_worker_ready": "Published and ready to fetch",
+  "device_check_detail_no_worker": "Not found, so a machine would have nothing to run"
 }

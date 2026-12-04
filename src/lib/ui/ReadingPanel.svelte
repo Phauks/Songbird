@@ -11,6 +11,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
+
+	const LYRIC_FONTS: readonly DisplaySettings['font'][] = ['Space Grotesk', 'Atkinson Hyperlegible', 'Lexend'];
+	// The layout declares these fonts (src/routes/+layout.svelte), but a browser fetches a font only
+	// once some text uses it; loading them here lets the list show each one in its own typeface.
+	$effect(() => {
+		for (const font of LYRIC_FONTS) void document.fonts?.load(`500 16px "${font}"`).catch(() => {});
+	});
 	const d = $derived(live.display);
 
 	function set(display: Partial<DisplaySettings>) {
@@ -127,10 +134,11 @@
 	</div>
 
 	<Field label={m.reading_font()}>
-		<select value={d.font} onchange={(event) => set({ font: event.currentTarget.value as DisplaySettings['font'] })}>
-			<option>Space Grotesk</option>
-			<option>Atkinson Hyperlegible</option>
-			<option>Lexend</option>
+		<!-- Each font shows in its own typeface, and the box in the one picked (Trevor, 2026-12-04). -->
+		<select value={d.font} style:font-family={`"${d.font}"`} onchange={(event) => set({ font: event.currentTarget.value as DisplaySettings['font'] })}>
+			{#each LYRIC_FONTS as font (font)}
+				<option style:font-family={`"${font}"`}>{font}</option>
+			{/each}
 		</select>
 	</Field>
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// TV stage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
-	// canvas, scaled to fit whatever screen the window is on.
+	// canvas, scaled to fit whatever screen the window is on and widened or heightened to fill it.
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { onDestroy, onMount } from 'svelte';
@@ -76,10 +76,16 @@
 	let room = $state<RoomConnection | null>(null);
 	let missingKey = $state(false);
 	let scale = $state(1);
+	let canvasWidth = $state(1600);
+	let canvasHeight = $state(900);
 	let ended = '';
 
+	// The canvas keeps at least 1600 by 900 design pixels and grows on the longer side, so it
+	// fills a window of any shape with no dark bars at the edges.
 	function fit() {
 		scale = Math.min(innerWidth / 1600, innerHeight / 900);
+		canvasWidth = innerWidth / scale;
+		canvasHeight = innerHeight / scale;
 	}
 
 	onMount(() => {
@@ -442,7 +448,12 @@
 	</main>
 {:else}
 	<div class="viewport">
-		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})" style={laneVars}>
+		<div
+			class="canvas"
+			style:width="{canvasWidth}px"
+			style:height="{canvasHeight}px"
+			style:transform="translate(-50%, -50%) scale({scale})"
+			 style={laneVars}>
 			{#if display && lookNow}
 				<StageBackground
 					look={videoWhere === 'full' ? 'plain' : entry ? lookNow.look : display.look === 'plain' || display.look === 'pictures' || display.look === 'photos' ? display.look : 'glow'}

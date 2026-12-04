@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Admin's Party games card (approved party modes mockup, board "Host · Party games card",
-	// 2026-12-04): the master switch, the game (None or Battle) with its defaults, the extras
+	// 2026-12-04): the master switch, the game (None, Battle, Roulette or Teams) with its settings, the extras
 	// (Leaderboard, Crowd vote, Awards) with their settings, and the fairness locks. Off by
 	// default; with it off nothing on any screen changes.
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
@@ -26,6 +26,7 @@
 	} from '#lib/core/party/settings.ts';
 	import { FORMAT_WORDS, JUDGE_WORDS } from '#lib/client/party-words.ts';
 	import RouletteOptions from '#lib/ui/RouletteOptions.svelte';
+	import TeamsOptions from '#lib/ui/TeamsOptions.svelte';
 	import { VOTE_SECONDS } from '#lib/core/party/tally.ts';
 	import PartyPopper from '@lucide/svelte/icons/party-popper';
 	import Trophy from '@lucide/svelte/icons/trophy';
@@ -71,7 +72,8 @@
 	const GAMES: [PartyGame, () => string, () => string][] = [
 		['none', m.party_game_none, m.party_game_none_note],
 		['battle', m.party_game_battle, m.party_game_battle_note],
-		['roulette', m.party_game_roulette, m.party_game_roulette_note]
+		['roulette', m.party_game_roulette, m.party_game_roulette_note],
+		['teams', m.party_game_teams, m.party_game_teams_note]
 	];
 	const judges = $derived(BATTLE_JUDGES.filter((judge) => judge !== 'cheers' || party.battleFormat === 'turns'));
 	const battleNeedsScore = $derived(party.battleJudge === 'score' || party.battleJudge === 'half');
@@ -130,6 +132,9 @@
 		{#if party.game === 'roulette'}
 			<div class="options"><RouletteOptions {room} {live} /></div>
 		{/if}
+		{#if party.game === 'teams'}
+			<div class="options"><TeamsOptions {room} {live} /></div>
+		{/if}
 
 		<span class="label divided">{m.party_extras()}</span>
 		<div class="extra">
@@ -183,7 +188,7 @@
 			<SwitchRow title={m.party_awards()} note={m.party_awards_note()} checked={party.awards} onclick={() => set({ awards: !party.awards })} />
 		</div>
 
-		{#if party.leaderboard}
+		{#if party.leaderboard || party.game === 'teams'}
 			<span class="label divided">{m.party_fairness()}</span>
 			<SwitchRow title={m.party_same_speed()} note={m.party_same_speed_note()} checked={party.sameSpeed} onclick={() => set({ sameSpeed: !party.sameSpeed })} />
 			<SwitchRow divided title={m.party_no_guide()} note={m.party_no_guide_note()} checked={party.noGuide} onclick={() => set({ noGuide: !party.noGuide })} />

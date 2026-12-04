@@ -51,7 +51,11 @@ export const ROOM_ERRORS = [
 	'no-singers',
 	'nothing-queued',
 	'no-passes',
-	'cannot-pass'
+	'cannot-pass',
+	'teams-off',
+	'no-such-team',
+	'host-picks-teams',
+	'no-team'
 ] as const;
 
 export type RoomErrorReason = (typeof ROOM_ERRORS)[number];

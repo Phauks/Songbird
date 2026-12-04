@@ -18,14 +18,16 @@
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
 	import StageStandings from '#lib/ui/StageStandings.svelte';
+	import StageTeams from '#lib/ui/StageTeams.svelte';
 	import StageBattle from '#lib/ui/StageBattle.svelte';
 	import StageBattleWin from '#lib/ui/StageBattleWin.svelte';
 	import StageWheel from '#lib/ui/StageWheel.svelte';
 	import { hiddenTitle, passesLeft } from '#lib/core/party/roulette.ts';
 	import { battleOutcome } from '#lib/core/party/battle.ts';
-	import { STANDINGS_SECONDS, standingsBetweenSongs } from '#lib/core/party/settings.ts';
+	import { STANDINGS_SECONDS, standingsBetweenSongs, teamsOn } from '#lib/core/party/settings.ts';
+	import { entryTeam } from '#lib/core/party/teams.ts';
 	import { votingOpen } from '#lib/core/party/tally.ts';
-	import { crowdWords } from '#lib/client/party-words.ts';
+	import { crowdWords, teamName } from '#lib/client/party-words.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import StageFactCards from '#lib/ui/StageFactCards.svelte';
@@ -165,6 +167,12 @@
 	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
 	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
 	const lastTally = $derived(live?.tally[0] ?? null);
+	/** Playing Teams: the team singing now, for its color on the Now singing label. */
+	const singingTeam = $derived.by(() => {
+		if (!live || !entry || !teamsOn(live.party)) return null;
+		const team = live.teams.find((t) => t.id === entryTeam(live.teams, entry));
+		return team ? { id: team.id, name: teamName(team) } : null;
+	});
 	/** A battle's last song just ended: who won (Party games, Battle). */
 	const lastBattle = $derived.by(() => {
 		if (!live || !lastTally?.battle || lastTally.entryId !== live.history[0]?.id) return null;
@@ -458,6 +466,14 @@
 							crowd={scoreCrowd}
 							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
 						/>
+					{:else if showStandings && live && teamsOn(live.party)}
+						<StageTeams
+							party={live.party}
+							teams={live.teams}
+							tally={live.tally}
+							next={entry}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+						/>
 					{:else if showStandings && live}
 						<StageStandings
 							party={live.party}
@@ -481,7 +497,16 @@
 						{#if entry.battle && live?.party.on}
 							<StageBattle {entry} {singers} party={live.party} tally={live.tally} scored={scoringOn(live.scoring)} />
 						{:else}
-							<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} mix={live?.mix} />
+							<StageNowSinging
+								{entry}
+								compact={laneOn}
+								{held}
+								paused={live?.playback?.pausedAt != null}
+								{singers}
+								scores={!!live && scoringOn(live.scoring)}
+								mix={live?.mix}
+								team={singingTeam}
+							/>
 						{/if}
 
 						{#if held}

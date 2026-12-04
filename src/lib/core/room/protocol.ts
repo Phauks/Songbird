@@ -14,6 +14,7 @@ import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type Tr
 import { isPartId, MAX_PARTS } from '../lyrics/parts.ts';
 import { BATTLE_FORMATS, BATTLE_JUDGES, BATTLE_ROUNDS, parsePartySettings, type PartySettings } from '../party/settings.ts';
 import type { BattleRules } from '../party/battle.ts';
+import { MAX_TEAM_NAME, TEAM_COLORS, type TeamColor } from '../party/teams.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -81,7 +82,17 @@ export type ClientMessage =
 	/** A phone uses a Roulette pass on its spun song. */
 	| { type: 'pass' }
 	/** A phone's "I'm in" switch for Roulette volunteers. */
-	| { type: 'volunteer'; on: boolean };
+	| { type: 'volunteer'; on: boolean }
+	/** The host renames a team (party/teams.ts); an empty name goes back to the default. */
+	| { type: 'teamName'; team: TeamColor; name: string }
+	/** The host puts someone on a team, or (null) on none. */
+	| { type: 'teamMove'; name: string; team: TeamColor | null }
+	/** The host shuffles everyone into even teams. */
+	| { type: 'teamShuffle' }
+	/** The host makes a queued song a team relay, or back to a normal song. */
+	| { type: 'teamRelay'; entryId: string; on: boolean }
+	/** A phone joins a team; with no team named, the one with the fewest people. */
+	| { type: 'joinTeam'; team?: TeamColor };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -142,10 +153,14 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'party',
 		'partyReset',
 		'battle',
-		'spin'
+		'spin',
+		'teamName',
+		'teamMove',
+		'teamShuffle',
+		'teamRelay'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -252,6 +267,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
 	const message = data as Record<string, unknown>;
 	const isText = (value: unknown, max: number) =>
 		typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+	const isTeam = (value: unknown): value is TeamColor => (TEAM_COLORS as readonly unknown[]).includes(value);
 	switch (message.type) {
 		case 'enqueue': {
 			const song = parseSong(message.song);
@@ -427,6 +443,21 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return { type: 'pass' };
 		case 'volunteer':
 			return typeof message.on === 'boolean' ? { type: 'volunteer', on: message.on } : null;
+		case 'teamName':
+			return isTeam(message.team) && typeof message.name === 'string' && message.name.length <= MAX_TEAM_NAME * 2
+				? { type: 'teamName', team: message.team, name: message.name }
+				: null;
+		case 'teamMove':
+			return isText(message.name, MAX_NAME_LENGTH * 2) && (message.team === null || isTeam(message.team))
+				? { type: 'teamMove', name: message.name as string, team: message.team as TeamColor | null }
+				: null;
+		case 'teamShuffle':
+			return { type: 'teamShuffle' };
+		case 'teamRelay':
+			return isText(message.entryId, 64) && typeof message.on === 'boolean' ? { type: 'teamRelay', entryId: message.entryId as string, on: message.on } : null;
+		case 'joinTeam':
+			if (message.team === undefined) return { type: 'joinTeam' };
+			return isTeam(message.team) ? { type: 'joinTeam', team: message.team } : null;
 		case 'answerChallenge':
 			return isText(message.challengeId, 64) && typeof message.accept === 'boolean'
 				? { type: 'answerChallenge', challengeId: message.challengeId as string, accept: message.accept }

@@ -42,10 +42,11 @@
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';
 	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
 	import { votingOpen } from '#lib/core/party/tally.ts';
-	import { battlesOn, judgeNeedsVotes, rouletteOn } from '#lib/core/party/settings.ts';
+	import { battlesOn, judgeNeedsVotes, rouletteOn, teamsOn } from '#lib/core/party/settings.ts';
 	import PhoneChallenge from '#lib/ui/PhoneChallenge.svelte';
 	import PhoneBattle from '#lib/ui/PhoneBattle.svelte';
 	import PhoneSpin from '#lib/ui/PhoneSpin.svelte';
+	import PhoneTeamPick from '#lib/ui/PhoneTeamPick.svelte';
 	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { Trophy } from '#lib/ui/icons.ts';
 
@@ -247,7 +248,7 @@
 	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
 	const suggestOn = $derived(!!room?.suggestOn && (room.suggestOn.fits || room.suggestOn.taste));
 	/** Party games (src/lib/core/party): the Standings tab, and the crowd vote after someone else sings. */
-	const standingsOn = $derived(!!live?.party.on && live.party.leaderboard);
+	const standingsOn = $derived(!!live?.party.on && (live.party.leaderboard || teamsOn(live.party)));
 	/** Server time, ticking once a second while phones can vote, so the vote card goes when voting closes. */
 	let voteNow = $state(Date.now());
 	$effect(() => {
@@ -351,6 +352,10 @@
 
 			{#if room && live && name && rouletteOn(live.party)}
 				<PhoneSpin {room} {live} {name} spun={spunForMe} />
+			{/if}
+
+			{#if room && live && name && teamsOn(live.party)}
+				<PhoneTeamPick {room} {live} {name} />
 			{/if}
 
 			{#if room && live && name && battlesOn(live.party)}
@@ -496,7 +501,7 @@
 			</div>
 
 			{#if tab === 'standings' && live}
-				<PhoneStandings party={live.party} tally={live.tally} {name} />
+				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
 			{:else if tab === 'foryou' && room}
 				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
 			{:else if tab === 'favorites' || tab === 'sung'}

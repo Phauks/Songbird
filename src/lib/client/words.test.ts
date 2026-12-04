@@ -34,7 +34,7 @@ describe('prep line', () => {
 		expect(timeLeft(20)).toBe('under a minute left');
 	});
 	it('words what a ready song is missing', () => {
-		expect(prepWarnings(['no-melody', 'no-timed-lyrics'])).toBe('No notes lane for this song · The lyrics could not be timed');
+		expect(prepWarnings(['no-melody', 'no-timed-lyrics'])).toBe("No notes lane for this song · The lyrics couldn't be timed");
 		expect(prepWarnings([])).toBe('');
 	});
 });

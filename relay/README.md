@@ -7,6 +7,7 @@ Lets several Songbird rooms take guests from anywhere at once, on one address: s
 | Worker: new codes, joining by code, routing by cookie, edge cache for hashed files | `src/index.ts` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
+| The home screen manifest and icons, for every phone, room or not (`docs/phones.md`) | `src/home-screen.ts` |
 | Durable Object, one per code: checks the laptop's secret, passes requests and room sockets, ends the room after the night | `src/room.ts` |
 | Rules shared with the laptop: codes, cookie, frame format, what phones may reach | `../src/lib/core/joining/relay.ts` |
 
@@ -21,7 +22,7 @@ bun run check
 bun run test    # runs in Cloudflare's local runtime (workerd); no account needed
 ```
 
-To try it with a real room on this computer: `bunx wrangler dev --port 8787` here, then start the room server with `SONGBIRD_RELAY=http://127.0.0.1:8787` and turn on "Let guests join from anywhere". Phones (or a browser) open `http://127.0.0.1:8787/<CODE>`.
+To try it with a real room on this computer: `bunx wrangler dev --port 8787 --local-upstream 127.0.0.1:8787` here, then start the room server with `SONGBIRD_RELAY=http://127.0.0.1:8787` and turn on "Let guests join from anywhere". Phones (or a browser) open `http://127.0.0.1:8787/<CODE>`.
 
 ## Deploy (Trevor)
 

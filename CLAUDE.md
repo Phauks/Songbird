@@ -7,6 +7,7 @@
 - Anything swappable goes behind a port in `src/lib/core/ports.ts`, never a direct call to a service (Trevor, 2026-12-03: "ports and seams so we can swap things in and out").
 - UI: mockups are approved before any new screen is built (Trevor, 2026-12-03). Stage, admin and phone were approved on 2026-12-03.
 - No em dash or pipe in text people see; use words or a middle dot.
+- Word screen text by `docs/writing.md` (Microsoft Writing Style Guide, sentence case). Titles, labels, choices and buttons never use who, what, when, where, why or how, and wording stays plain enough to translate into Spanish: no idioms, slang or phrasal verbs (Trevor, 2026-12-04).
 - Text people see goes in `messages/en.json` and is used as `m.name()`; name and search boxes use the `typing()` attachment. Read `docs/languages.md` before adding text or a text box (Trevor, 2026-12-03: "multilanguage ... and support for different kinds of keyboards").
 - Touch first: tap targets of at least 44px (`var(--tap)`).
 - Looks come from `src/lib/ui/kit`: colors, sizes and fonts are tokens in `kit/tokens.css`, and shared parts (`CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Slider`) are parts there. Use a token, never a typed hex color, and a kit part instead of copying one (Trevor, 2026-12-04: consolidated components so his visual changes are made in one place). See `kit/README.md`.

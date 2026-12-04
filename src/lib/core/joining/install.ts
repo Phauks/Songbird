@@ -8,8 +8,8 @@
  * does not have (https://web.dev/articles/install-criteria,
  * https://developer.mozilla.org/en-US/docs/Web/Security/Secure_contexts). A Quick Tunnel gets a
  * new address every start (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/),
- * so its icon would be dead the next night. That leaves the named tunnel's hostname: until the
- * host has set one up, nothing here offers an install.
+ * so its icon would be dead the next night. That leaves the relay's address and a named tunnel's
+ * hostname: without one of them, nothing here offers an install (docs/phones.md, "Wi-Fi only rooms").
  */
 
 /** Lowercase host name without a port or a trailing dot. */
@@ -83,4 +83,23 @@ export function installOffer(situation: InstallSituation): InstallOffer {
 	if (situation.canPrompt) return 'prompt';
 	if (situation.ios) return 'steps';
 	return 'none';
+}
+
+/** What the service worker does with the network's answer to a page request. */
+export type PageAnswer = 'keep' | 'pass' | 'saved';
+
+/**
+ * How the service worker treats a page answer (src/service-worker/index.ts):
+ * - `pass`: a page the relay made (`RELAY_PAGE_HEADER`): the room-code page, also when the
+ *   night's room has closed or the laptop is off. Shown as it is and never saved, so a home
+ *   screen icon can always reach the box for tonight's code; the "not on right now" one reloads
+ *   by itself until the laptop is back (relay/src/page.ts);
+ * - `keep`: the room's own page; shown and saved as the page to fall back on;
+ * - `saved`: anything else that is not OK, such as an error page from Cloudflare or a named
+ *   tunnel with the laptop off; the saved room page says "Songbird isn't on right now" and keeps
+ *   trying.
+ */
+export function pageAnswer(answer: { status: number; relayPage: boolean }): PageAnswer {
+	if (answer.relayPage) return 'pass';
+	return answer.status >= 200 && answer.status < 300 ? 'keep' : 'saved';
 }

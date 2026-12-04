@@ -12,7 +12,7 @@ The timing runs on [audio.cpp](https://github.com/0xShug0/audio.cpp) v0.9.7, the
 | Model | Job | Licence | Pinned in |
 | --- | --- | --- | --- |
 | [Qwen3-ForcedAligner 0.6B](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B), q8 GGUF, 1.1 GB | Times given words in given audio | Apache-2.0 | `aligner.toml` `[model]` |
-| [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), q8 GGUF, 1.2 GB (optional) | Transcribes the stem to pin lines | Apache-2.0 | `aligner.toml` `[asr]` |
+| [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), q8 GGUF, 1.2 GB (recommended) | Transcribes the stem to place lines when the lyrics have no line times | Apache-2.0 | `aligner.toml` `[asr]` |
 
 Licences are from audio.cpp's `docs/model_licenses.md`. Both GGUFs come from
 huggingface.co/audio-cpp/audio.cpp-gguf at the same revision as the separation model, and are
@@ -22,8 +22,10 @@ hash-checked.
 
 1. Build it from the repo root: `cargo build --release -p songbird-lyrics`.
 2. Have `audiocpp_cli` v0.9.7 ready, as in `processor/README.md`.
-3. Download the aligner (and, if you want transcripts, the recogniser):
-   `target/release/songbird-lyrics install --models-dir .box-data/models [--asr]`
+3. Download the aligner and the recogniser:
+   `target/release/songbird-lyrics install --models-dir .box-data/models --asr`.
+   Without `--asr`, songs whose lyrics have no line times are timed much less well (62% of words
+   within 0.3 s against 86% on the test songs; docs/lyrics.md, "Second round").
 
 ## Commands
 
@@ -35,8 +37,9 @@ songbird-lyrics install --models-dir DIR [--asr]
 songbird-lyrics fetch   --title T --artist A [--album B] [--duration SECONDS]
 songbird-lyrics align   --vocals vocals.wav --lyrics FILE --models-dir DIR --out lyrics.json \
                         [--language en] [--placement auto|line-times|transcript|spread] \
-                        [--transcribe] [--transcript FILE] [--no-refine] [--span-windows] \
-                        [--max-span 30] [--line-pad 1.0] [--backend best] [--engine PATH]
+                        [--transcribe auto|always|never] [--transcript FILE] [--no-refine] \
+                        [--span-windows] [--max-span 30] [--line-pad 0.25] [--backend best] \
+                        [--engine PATH]
 ```
 
 `--lyrics` takes an `.lrc` file, plain text (one line per line, `[Chorus]` labels kept as
@@ -53,8 +56,11 @@ becomes `ModelSet.alignment`.
 See `src/pipeline.rs` for the steps and `docs/lyrics.md` for the measurements and sources.
 In short: place each line on the recording (shifted line times, transcript pins or a spread over
 the singing), cut the song at quiet gaps into spans of at most 30 s, align each span, then
-re-place the lines from where they were actually found and align each line again in its own
-window.
+re-place the lines from where they were actually found (re-measuring the shift until it settles)
+and align each line again in its own tight window.
+
+`SONGBIRD_ALIGN_CACHE=DIR` keeps each aligner call's answer in DIR, so trying settings on a test
+set does not repeat identical calls. Only for test runs; the app never sets it.
 
 ## Tests
 

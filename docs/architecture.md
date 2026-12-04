@@ -100,8 +100,8 @@ HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to
 Lyrics today (`lyrics/README.md` has the commands, `docs/lyrics.md` the measurements):
 
 1. `songbird-lyrics fetch` looks the song up on LRCLIB by the catalogue's title, artist, album and length. It keeps line times when the entry is line-synced, and section labels such as "Chorus".
-2. `songbird-lyrics align` places each line on our recording: the line times shifted by the offset that best matches when the vocal stem is singing (a music video's intro moves everything), or, for plain lyrics, spread over the singing time. An optional transcript from Qwen3-ASR can pin lines too.
-3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started, re-places them and aligns each line again in its own window.
+2. `songbird-lyrics align` places each line on our recording: the line times shifted by the offset that best matches when the vocal stem is singing (a music video's intro moves everything), or, for plain lyrics, where a Qwen3-ASR transcript of the stem hears them (when that model is installed; otherwise spread over the singing time).
+3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started (repeating until the shift settles), re-places them and aligns each line again in its own tight window (0.25 s of slack; docs/lyrics.md, "Second round").
 4. `box/lyrics.ts` writes `lyrics.json` next to the stems. It records the aligner's tag, which becomes `ModelSet.alignment`, so a model update shows up in `staleSongs`.
 
 ## Key and tempo

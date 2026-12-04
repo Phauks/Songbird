@@ -46,12 +46,10 @@ pub struct Options {
     /// In the refining pass, align each line in its own window around its placed start instead
     /// of in long spans.
     pub line_windows: bool,
-    /// Seconds of slack on each side of a line window.
+    /// Seconds of slack on each side of a line window. Less is better while the line times are
+    /// close: a window holding part of a neighbouring line's singing makes the aligner put this
+    /// line's first words on it (measured in docs/lyrics.md, "Second round").
     pub line_pad: f64,
-    /// Lines of context on each side of a line window: their words are aligned too (and their
-    /// singing is inside the window), but only the middle line's times are kept. 0 aligns the
-    /// line alone in a window padded by [`Options::line_pad`].
-    pub context_lines: usize,
 }
 
 impl Default for Options {
@@ -62,8 +60,7 @@ impl Default for Options {
             placement: Placement::Auto,
             refine: true,
             line_windows: true,
-            line_pad: 1.0,
-            context_lines: 1,
+            line_pad: 0.25,
         }
     }
 }
@@ -180,16 +177,43 @@ pub fn time_lyrics(
         let found: Vec<Option<f64>> = first.clone();
         let est2: Vec<f64> = if use_times {
             let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
-            let diffs: Vec<f64> = found
-                .iter()
-                .zip(&lrc)
-                .filter_map(|(f, l)| f.map(|f| f - l))
-                .collect();
-            let off = if diffs.is_empty() {
-                report.line_offset.unwrap_or(0.0)
-            } else {
-                median(diffs)
+            let measure = |found: &[Option<f64>], fallback: f64| {
+                let diffs: Vec<f64> = found
+                    .iter()
+                    .zip(&lrc)
+                    .filter_map(|(f, l)| f.map(|f| f - l))
+                    .collect();
+                if diffs.is_empty() {
+                    fallback
+                } else {
+                    median(diffs)
+                }
             };
+            let mut prev = report.line_offset.unwrap_or(0.0);
+            let mut off = measure(&found, prev);
+            // When the first guess was off by a line or more (fast songs whose lines all look
+            // alike to the activity match), one pass only gets part of the way back. Measure
+            // again from where the words landed until the shift settles (our own rule: on the
+            // JamendoLyrics Spanish pop song with 0.6 s rough line times, the first guess was
+            // 8.7 s off and one pass left it 2.5 s off; docs/lyrics.md).
+            let mut rounds = 0;
+            while (off - prev).abs() > SETTLED && rounds < MAX_SHIFT_ROUNDS {
+                let again: Vec<f64> = lrc.iter().map(|t| t + off).collect();
+                let (_, found) = align_pass(
+                    aligner,
+                    vocals,
+                    &act,
+                    duration,
+                    &words,
+                    &again,
+                    false,
+                    opts,
+                    &mut report,
+                )?;
+                prev = off;
+                off = measure(&found, prev);
+                rounds += 1;
+            }
             report.line_offset = Some(off);
             lrc.iter().map(|t| t + off).collect()
         } else {
@@ -219,6 +243,11 @@ pub fn time_lyrics(
     Ok((lines, std::mem::take(&mut report)))
 }
 
+/// A shift that moved less than this between two measurements has settled, in seconds (our choice).
+const SETTLED: f64 = 0.25;
+/// Extra span passes allowed to settle the shift (each is one aligner call per 30 s of song).
+const MAX_SHIFT_ROUNDS: usize = 3;
+
 fn chars(words: &[String]) -> usize {
     words.iter().map(|w| matching_key(w).len()).sum()
 }
@@ -241,52 +270,27 @@ fn align_pass(
     opts: &Options,
     report: &mut Report,
 ) -> Result<(Vec<TimedLine>, Vec<Option<f64>>)> {
-    let spans: Vec<Span> = if per_line && opts.context_lines > 0 {
-        context_spans(est, words, duration, opts.context_lines)
-    } else if per_line {
+    let spans = if per_line {
         line_spans(est, words, duration, opts.line_pad)
-            .into_iter()
-            .map(|(from, to, lines)| Span {
-                from,
-                to,
-                keep: lines.clone(),
-                lines,
-            })
-            .collect()
     } else {
         cut_spans(act, duration, est, opts.max_span)
-            .into_iter()
-            .map(|(from, to, lines)| Span {
-                from,
-                to,
-                keep: lines.clone(),
-                lines,
-            })
-            .collect()
     };
 
     let mut flat_words: Vec<String> = Vec::new();
     let mut flat_times: Vec<Option<(f64, f64)>> = Vec::new();
     let mut line_of: Vec<usize> = Vec::new();
-    for span in &spans {
-        let span_words: Vec<String> = span.lines.iter().flat_map(|&i| words[i].clone()).collect();
-        if span.keep.iter().all(|&i| words[i].is_empty()) {
+    for (from, to, lines) in &spans {
+        let span_words: Vec<String> = lines.iter().flat_map(|&i| words[i].clone()).collect();
+        if span_words.is_empty() {
             continue;
         }
-        let aligned =
-            aligner.align_span(vocals, span.from, span.to, &span_words, &opts.language)?;
+        let aligned = aligner.align_span(vocals, *from, *to, &span_words, &opts.language)?;
         report.spans += 1;
-        let times = map_to_display(&span_words, &aligned);
-        let mut k = 0;
-        for &i in &span.lines {
-            let n = words[i].len();
-            if span.keep.contains(&i) {
-                flat_times.extend_from_slice(&times[k..k + n]);
-                flat_words.extend(words[i].iter().cloned());
-                line_of.extend(std::iter::repeat_n(i, n));
-            }
-            k += n;
+        flat_times.extend(map_to_display(&span_words, &aligned));
+        for &i in lines {
+            line_of.extend(std::iter::repeat_n(i, words[i].len()));
         }
+        flat_words.extend(span_words);
     }
     report.filled_words = flat_times.iter().filter(|t| t.is_none()).count();
     let filled = fill_gaps(&flat_words, &flat_times, (0.0, duration));
@@ -311,68 +315,6 @@ fn align_pass(
         });
     }
     Ok((out, first))
-}
-
-/// One call to the aligner: a stretch of audio, the lines whose words are sung in it, and the
-/// lines among those whose times are kept.
-#[derive(Debug, Clone, PartialEq)]
-struct Span {
-    from: f64,
-    to: f64,
-    lines: Vec<usize>,
-    keep: Vec<usize>,
-}
-
-/// Longest context window, in seconds. Well inside the aligner's limit (about 115 s), and long
-/// enough for two lines either side of an instrumental break (our choice).
-const MAX_CONTEXT_WINDOW: f64 = 60.0;
-
-/// One window per line, holding `ctx` lines either side as context: from just before the first
-/// context line starts to just before the line after the last context line starts.
-///
-/// Why: in tests on the JamendoLyrics rock song (docs/lyrics.md), a window that held a second of
-/// a neighbouring line's singing but not its words made the aligner put the line's first words on
-/// that singing, and a window that cut a line in half squeezed the words before the cut. Giving
-/// the aligner every word sung in the window, and cutting where lines start, avoids both. Only
-/// the middle line is kept, so each line is timed with singing on both sides of it.
-fn context_spans(est: &[f64], words: &[Vec<String>], duration: f64, ctx: usize) -> Vec<Span> {
-    let n = est.len();
-    // A line's own length, when nothing follows it: about 0.2 s a character and a second more.
-    let natural = |i: usize| est[i] + 1.0 + chars(&words[i]) as f64 * 0.2;
-    (0..n)
-        .map(|i| {
-            let a = i.saturating_sub(ctx);
-            let b = (i + ctx).min(n - 1);
-            // Starts are clamped to be in order, so a misplaced line cannot invert a window.
-            let start_of = |k: usize| est[k].max(est[a]);
-            let lead = if a < i { 0.3 } else { 1.0 };
-            let mut from = (start_of(a) - lead).clamp(0.0, duration);
-            let mut to = if b + 1 < n {
-                (start_of(b + 1) - 0.15).max(start_of(b) + 0.5)
-            } else {
-                natural(b).max(start_of(b) + 1.0)
-            };
-            if to - from > MAX_CONTEXT_WINDOW {
-                // A long break inside the window: keep the window near the line, and drop the
-                // context lines it no longer reaches.
-                to = to.min(natural(b).max(est[i] + 1.0) + 1.0);
-                from = from.max((est[i] - 1.0).min(to - MAX_CONTEXT_WINDOW));
-            }
-            let to = to.clamp(from, duration);
-            if to - from < 1.0 {
-                from = (to - 1.0).max(0.0);
-            }
-            let lines = (a..=b)
-                .filter(|&k| k == i || (est[k] >= from - 0.5 && est[k] < to))
-                .collect();
-            Span {
-                from,
-                to,
-                lines,
-                keep: vec![i],
-            }
-        })
-        .collect()
 }
 
 /// Spans cut at quiet gaps, each line given to the span its estimated start falls in.
@@ -585,38 +527,6 @@ mod tests {
         let spans = line_spans(&[10.0, 99.5], &[w(&["a"]), w(&["b"])], 100.0, 1.0);
         assert_eq!(spans.len(), 2);
         assert!(spans[1].1 - spans[1].0 >= 1.0);
-    }
-
-    #[test]
-    fn context_windows_hold_whole_neighbours() {
-        let est = [10.0, 14.0, 20.0, 30.0];
-        let words = [w(&["a"]), w(&["b"]), w(&["c"]), w(&["d"])];
-        let spans = context_spans(&est, &words, 100.0, 1);
-        assert_eq!(spans.len(), 4);
-        // Middle line 1: lines 0 to 2, from before line 0 to just before line 3.
-        assert_eq!(spans[1].lines, vec![0, 1, 2]);
-        assert_eq!(spans[1].keep, vec![1]);
-        assert!((spans[1].from - 9.7).abs() < 1e-9);
-        assert!((spans[1].to - 29.85).abs() < 1e-9);
-        // First line: no line before, a second of slack.
-        assert_eq!(spans[0].lines, vec![0, 1]);
-        assert!((spans[0].from - 9.0).abs() < 1e-9);
-        // Last line: ends a while after its own start.
-        assert_eq!(spans[3].lines, vec![2, 3]);
-        assert!(spans[3].to > 31.0);
-    }
-
-    #[test]
-    fn context_window_stays_short_over_a_long_break() {
-        let est = [10.0, 14.0, 90.0];
-        let words = [w(&["a"]), w(&["b"]), w(&["c"])];
-        let spans = context_spans(&est, &words, 200.0, 1);
-        assert!(spans[0].to - spans[0].from <= MAX_CONTEXT_WINDOW);
-        assert!(spans[0].to < 20.0);
-        assert!(spans[2].to - spans[2].from <= MAX_CONTEXT_WINDOW);
-        assert!(spans[2].from <= 90.0 && spans[2].to > 90.0);
-        // Line 1 is sung 76 s earlier, so it is not context for line 2.
-        assert_eq!(spans[2].lines, vec![2]);
     }
 
     #[test]

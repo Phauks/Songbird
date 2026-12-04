@@ -1878,7 +1878,6 @@
   "relay_join_title": "Join a room",
   "relay_join_note": "Type the 6 letters shown on the TV, or scan its QR code with your camera.",
   "relay_code_label": "Room code",
-  "relay_code_hint": "Letters only. No I, L or O, so nothing looks like a number.",
   "relay_join": "Join",
   "relay_wrong_code": "No room has that code. Check the letters on the TV and try again.",
   "relay_try_again": "Try again",

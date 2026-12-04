@@ -5,7 +5,8 @@ Lets several Songbird rooms take guests from anywhere at once, on one address: s
 | Part | File |
 | --- | --- |
 | Worker: new codes, joining by code, routing by cookie, edge cache for hashed files | `src/index.ts` |
-| The room-code page phones see without a room (approved mockup; words from `messages/en.json`) | `src/page.ts` |
+| The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
+| The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
 | Durable Object, one per code: checks the laptop's secret, passes requests and room sockets, ends the room after the night | `src/room.ts` |
 | Rules shared with the laptop: codes, cookie, frame format, what phones may reach | `../src/lib/core/joining/relay.ts` |
 
@@ -27,7 +28,7 @@ To try it with a real room on this computer: `bunx wrangler dev --port 8787` her
 Needs the Workers Paid plan (Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
 1. In the Cloudflare dashboard, remove any DNS record for `songbird.trevorgoldsmith.dev` (the named tunnel's), since the relay becomes that hostname. A named tunnel can move to another name.
-2. `cd relay && bun install && bunx wrangler login && bunx wrangler deploy`. This creates the Worker, the `Room` Durable Object class and the custom domain from `wrangler.jsonc`.
+2. `cd relay && bun install && bunx wrangler login && bunx wrangler deploy`. On a computer whose Bun is older than the lockfile, `npm install` and `npx wrangler deploy` work too. This creates the Worker, the `Room` Durable Object class and the custom domain from `wrangler.jsonc`.
 3. Optional but recommended: set a Durable Objects spending limit (https://developers.cloudflare.com/durable-objects/platform/spend-management/).
 
 The app never holds a Cloudflare account token; a laptop only ever holds the secret for its own room, for one night.

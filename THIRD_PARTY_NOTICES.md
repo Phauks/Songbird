@@ -73,7 +73,7 @@ says its licence names "follow audio.cpp's model license reference".
 | Part | Licence | Source |
 | --- | --- | --- |
 | Lucide icons (`@lucide/svelte`) | ISC | its package.json |
-| Atkinson Hyperlegible, Lexend, Pacifico, Space Grotesk (`@fontsource/*`) | OFL-1.1 | their package.json |
+| Atkinson Hyperlegible, Lexend, Pacifico, Space Grotesk (`@fontsource/*`; Atkinson Hyperlegible and Pacifico are also served by the relay's room-code page, `relay/src/fonts.ts`) | OFL-1.1 | their package.json |
 | Kenney Input Prompts (controller button pictures, static/pad/) | CC0-1.0 | static/pad/LICENSE-kenney.txt |
 | uqr (QR codes) | MIT | its package.json |
 | signalsmith-stretch (key and tempo) | MIT | its package.json |

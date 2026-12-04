@@ -31,6 +31,7 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/songs/<song id>/roman` gives Latin letters for non-Latin lyrics (`songbird-processor romanize`, kept as `roman.json` beside `lyrics.json`). The stage asks for it only while romanization is on.
   - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
 - **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
+- **Guests can keep Songbird on their home screen** as a web app, only from the named tunnel's fixed https address (Trevor, 2026-12-03). With a named tunnel set up, the room server opens it at start; the manifest and service worker are served only on that address. See [phones.md](phones.md).
 - **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
 Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/hub.ts` and only stores the state and sends what they return.
@@ -104,6 +105,16 @@ Lyrics today (`lyrics/README.md` has the commands, `docs/lyrics.md` the measurem
 3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started, re-places them and aligns each line again in its own window.
 4. `box/lyrics.ts` writes `lyrics.json` next to the stems. It records the aligner's tag, which becomes `ModelSet.alignment`, so a model update shows up in `staleSongs`.
 
+## Key and tempo
+
+Key and tempo change on the stage, live, with Signalsmith Stretch (MIT, https://github.com/Signalsmith-Audio/signalsmith-stretch), behind the stage's stem transport. The rules are in `src/lib/core/key-tempo.ts`; the research and listening tests are in the report "Key and tempo change for Songbird" (https://claude.ai/artifact/TNQfcbpWuY5gLC7eZSamHv).
+
+- Vocals, bass and other are shifted; the drum stem is never pitch-shifted, only stretched when the tempo changes (our own test: drum transients kept at 35.0 of 39.3, against 17.7 when the whole mix is shifted).
+- Nothing on disk is rescaled. `RoomState.playback.rate` runs the song clock at that many song seconds per real second, and `playedSecondsAt` is the one place that turns server time into played seconds (the trim plan then maps those to original song time). A tempo change moves `startedAt` so the song carries on from the same point (`changeRate`).
+- `RoomState.keyTempo` holds the host's settings, and every step can be switched off (Trevor, 2026-12-03): the whole feature (plain playback, no stretcher), key, tempo, leaving drums unshifted, the engine (`live`, `live-light`, `rendered`), formant compensation, the ranges and the mix-bus limiter.
+- On the stage, `StemPlayer` (`src/lib/client/stem-player.ts`) picks the transport from the settings: `SignalsmithTransport` (`signalsmith-transport.ts`, npm `signalsmith-stretch` 1.3.2) runs one stretcher for vocals, bass and other and plays the drums as they are at 1.00x, or through a second stretcher at 0 semitones at any other tempo. Changes are scheduled 0.2 s ahead, so the stretcher's 120 ms latency is covered and the drums line up. If the worklet will not load, or the engine is `rendered` (not built yet), it plays with `PlainTransport`, which keeps the tempo with `playbackRate` (the pitch moves too) so lyrics and scoring stay in time.
+- Scoring follows a key change mid-song: sung pitch is moved back by the change since the singer's session began (`live-score.ts`).
+
 ## Stage looks and lyric reading
 
 The stage draws a look behind everything (album glow, Canvas 2D stem visualizers, WebGL 2 shader scenes, or plain dark) and the lyrics with the host's reading settings. Rules are in `src/lib/core/look.ts`; drawing is in `src/lib/client/visuals.ts`, `src/lib/ui/StageBackground.svelte` and `src/lib/ui/LyricsView.svelte`. All visualizers and shaders are our own. Visuals read precomputed stem envelopes instead of analysing audio live, so they stay in step with the lyrics and cost little. A `QualityGovernor` steps down (shader, canvas, still picture) when frames are slow, because WebKitGTK on Linux can fall back to software WebGL without an error (https://v2.tauri.app/develop/debug/linux-graphics/), and a `FlashGuard` keeps brightness changes within WCAG 2.3.1's three flashes a second (https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
@@ -115,7 +126,7 @@ Romanization is made in Rust (`processor/src/roman.rs`) from the timed lyrics, o
 Three things update, each with a version.
 
 1. **The desktop app.** A version tag builds Windows, Mac and Linux on GitHub and publishes a signed GitHub Release; Tauri's updater plugin finds it and installs it when the host presses Update, only between songs, or when Songbird closes if "Install updates by itself" is on (https://v2.tauri.app/plugin/updater/). `docs/releasing.md` has the details and the one-time key setup.
-2. **Phones.** Their page comes from the room server, so an app update updates them. A phone left open on an older build gets `reload` when it reconnects (`PROTOCOL_VERSION` in `src/lib/core/version.ts`), so it never talks an old protocol to a new room.
+2. **Phones.** Their page comes from the room server, so an app update updates them. On the fixed address, where phones may have a service worker, pages still come from the network first ([phones.md](phones.md)). A phone left open on an older build gets `reload` when it reconnects (`PROTOCOL_VERSION` in `src/lib/core/version.ts`), so it never talks an old protocol to a new room.
 3. **Processing models.** Each song package records the `ModelSet` it was made with (`src/lib/core/version.ts`). When a new separation, pitch or alignment model is installed, `staleSongs` lists the packages made with older ones, and the app can re-process them in the background, most-sung first.
 
 ## Conventions

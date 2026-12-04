@@ -22,6 +22,7 @@ import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
+import { isFixedAddress, onFixedAddress } from '../src/lib/core/install.ts';
 import { demoMelody } from '../src/lib/core/demo-melody.ts';
 import { finalScore, LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
@@ -66,7 +67,7 @@ import {
 } from '../src/lib/core/storage.ts';
 import { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
-import { afterTunnelTry, newTunnelWatch, resumeAfterCrash, tunnelStep } from '../src/lib/core/recovery.ts';
+import { afterTunnelTry, newTunnelWatch, resumeAfterCrash, tunnelStep, tunnelWantedAtStart } from '../src/lib/core/recovery.ts';
 import {
 	addProblem,
 	classifyToolFailure,
@@ -175,15 +176,18 @@ const songRetry: { run: ((songId: string) => Promise<void>) | null } = { run: nu
  * then Help does not offer the button.
  */
 const downloaderUpdate: { run: (() => Promise<string>) | null } = { run: null };
-/** Keeps "Let guests join from anywhere" up, also after a crash (src/lib/core/recovery.ts). */
-let tunnelWatch = newTunnelWatch(room.join.remote !== null, room.join.remote);
-let tunnelBusy = false;
 /**
  * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
  * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
  * this process; only the public address reaches the screens.
  */
 const tunnel = tunnelSettings(DATA_DIR);
+/**
+ * Keeps "Let guests join from anywhere" up, also after a crash (src/lib/core/recovery.ts). With a
+ * named tunnel it opens at start, so home screen icons find the room (src/lib/core/install.ts).
+ */
+let tunnelWatch = newTunnelWatch(tunnelWantedAtStart(room.join.remote !== null, tunnel !== null), room.join.remote);
+let tunnelBusy = false;
 const remote: RemoteAccess = tunnel
 	? firstThatOpens([new NamedTunnel(tunnel), new QuickTunnel()], (skipped, error) =>
 			console.warn(`${skipped.name} did not open, using a Quick Tunnel instead: ${error instanceof Error ? error.message : error}`)
@@ -567,6 +571,16 @@ async function serveFile(pathname: string): Promise<Response> {
 	return new Response(Bun.file(join(BUILD_DIR, 'index.html')));
 }
 
+/** Whether this request came in on the named tunnel's fixed address (src/lib/core/install.ts). */
+function installable(request: Request): boolean {
+	const page = {
+		host: request.headers.get('host'),
+		forwardedHost: request.headers.get('x-forwarded-host'),
+		viaTunnel: request.headers.has('cf-ray')
+	};
+	return onFixedAddress(page, tunnel?.hostname ?? null, isFixedAddress(remote.current(), tunnel?.hostname ?? null));
+}
+
 function isHost(request: Request): boolean {
 	return isHostKey(request.headers.get('x-songbird-key') ?? '', HOST_KEY);
 }
@@ -593,7 +607,18 @@ function serve(port: number) {
 			}
 			if (url.pathname.startsWith('/api/facts')) return handleFacts(request, url, room, facts, isHost(request));
 			if (url.pathname === '/api/version')
-				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION } satisfies VersionInfo);
+				return Response.json({ mode: MODE, app: APP_VERSION, protocol: PROTOCOL_VERSION, install: installable(request) } satisfies VersionInfo);
+			// The home screen files are only served on the named tunnel's fixed address, so browsers
+			// never offer an icon for a Quick Tunnel or Wi-Fi address that will not work tomorrow.
+			if ((url.pathname === '/manifest.webmanifest' || url.pathname === '/service-worker.js') && !installable(request))
+				return new Response('Not found', { status: 404 });
+			if (url.pathname === '/manifest.webmanifest')
+				return new Response(Bun.file(join(BUILD_DIR, 'manifest.webmanifest')), { headers: { 'content-type': 'application/manifest+json' } });
+			if (url.pathname === '/service-worker.js')
+				// Never cached by the browser, so phones pick up a new app version right away.
+				return new Response(Bun.file(join(BUILD_DIR, 'service-worker.js')), {
+					headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }
+				});
 			if (url.pathname === '/api/remote' && request.method === 'POST') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				const { on } = (await request.json().catch(() => ({}))) as { on?: boolean };
@@ -848,7 +873,8 @@ function lanAddresses(): string[] {
 }
 
 function updateJoin() {
-	room = { ...room, join: { local: lanAddresses()[0] ?? null, remote: remote.current() } };
+	const current = remote.current();
+	room = { ...room, join: { local: lanAddresses()[0] ?? null, remote: current, fixed: isFixedAddress(current, tunnel?.hostname ?? null) } };
 	saveRoom();
 	announce();
 }

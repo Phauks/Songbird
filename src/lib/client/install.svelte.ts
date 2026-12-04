@@ -1,0 +1,92 @@
+/**
+ * Putting Songbird on a guest's home screen (Trevor, 2026-12-03, option A: the named tunnel's
+ * fixed address). The rules are in src/lib/core/install.ts; this file holds what only a browser
+ * knows: the install prompt, whether the page runs from the home screen, and the service worker.
+ */
+import type { VersionInfo } from '#lib/core/version.ts';
+
+/** Chromium's install prompt event (https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent). Not in TypeScript's DOM types. */
+interface BeforeInstallPromptEvent extends Event {
+	prompt(): Promise<void>;
+	userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+const DISMISSED_KEY = 'songbird:install-dismissed';
+
+class InstallState {
+	/** The room server says this page is on the fixed address. */
+	installable = $state(false);
+	/** Chrome's install prompt, held until the guest presses the card's button. */
+	prompt = $state<BeforeInstallPromptEvent | null>(null);
+	standalone = $state(false);
+	installed = $state(false);
+	dismissed = $state(false);
+	ios = $state(false);
+	#started = false;
+
+	/** Listens for the browser's install events and asks the room whether this address may install. Safe to call more than once. */
+	start(): void {
+		if (this.#started || typeof window === 'undefined') return;
+		this.#started = true;
+		// Holding the event stops Chrome's own banner, so the card decides when to ask (MDN, above).
+		window.addEventListener('beforeinstallprompt', (event) => {
+			event.preventDefault();
+			this.prompt = event as BeforeInstallPromptEvent;
+		});
+		window.addEventListener('appinstalled', () => {
+			this.installed = true;
+			this.prompt = null;
+		});
+		const standalone = window.matchMedia?.('(display-mode: standalone)');
+		this.standalone = !!standalone?.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+		standalone?.addEventListener?.('change', (event) => (this.standalone = event.matches));
+		// iPadOS reports itself as a Mac, so touch points tell them apart.
+		this.ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+		try {
+			this.dismissed = localStorage.getItem(DISMISSED_KEY) === '1';
+		} catch {
+			this.dismissed = false;
+		}
+		void this.#ask();
+	}
+
+	async #ask(): Promise<void> {
+		try {
+			const response = await fetch('/api/version', { cache: 'no-store' });
+			const info = (await response.json()) as VersionInfo;
+			this.installable = info.install === true;
+		} catch {
+			// Offline or the room is closed: the service worker from an earlier visit keeps working.
+			return;
+		}
+		if (this.installable && window.isSecureContext && 'serviceWorker' in navigator) {
+			try {
+				await navigator.serviceWorker.register('/service-worker.js', { type: import.meta.env.DEV ? 'module' : 'classic' });
+			} catch {
+				// Only the offline screen and a faster start depend on it.
+			}
+		}
+	}
+
+	/** Opens Chrome's install box. */
+	async install(): Promise<void> {
+		const prompt = this.prompt;
+		if (!prompt) return;
+		this.prompt = null;
+		await prompt.prompt();
+		const { outcome } = await prompt.userChoice;
+		if (outcome === 'accepted') this.installed = true;
+	}
+
+	/** "Not now": the card stays away on this phone. */
+	dismiss(): void {
+		this.dismissed = true;
+		try {
+			localStorage.setItem(DISMISSED_KEY, '1');
+		} catch {
+			// Hidden for this visit only.
+		}
+	}
+}
+
+export const install = new InstallState();

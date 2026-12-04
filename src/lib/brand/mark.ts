@@ -92,3 +92,60 @@ export function appIconSvg(): string {
 		`</svg>\n`
 	);
 }
+
+/**
+ * A full-bleed square icon: the tile's gradient to every edge with the mark centred at `scale`.
+ * Phones cut their own shape from it, so it has no rounded corners or see-through parts.
+ * - Maskable (Android): the mark must sit inside the middle circle, 80% of the width across
+ *   (https://web.dev/articles/maskable-icon). The mark's corners reach about 1.04 of its size
+ *   from corner to corner, so 0.7 keeps it inside.
+ * - iPhone home screen (apple-touch-icon): iOS rounds the corners itself and fills see-through
+ *   parts with black, so the tile goes to the edges.
+ */
+export function squareIconSvg(scale: number, size = 512): string {
+	const { ink, tile } = BRAND.colors;
+	const dx = 50 - MARK_CENTER.x * scale;
+	const dy = 50 - MARK_CENTER.y * scale;
+	return (
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100">` +
+		`<defs><linearGradient id="tile" x1="0.2" y1="0" x2="0.8" y2="1">` +
+		`<stop offset="0" stop-color="${tile}"/><stop offset="1" stop-color="${ink}"/></linearGradient></defs>` +
+		`<rect width="100" height="100" fill="url(#tile)"/>` +
+		`<g transform="translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${scale})">${markShapesSvg()}</g>` +
+		`</svg>\n`
+	);
+}
+
+/** The phone icons `bun run icons` writes to static/icons, by file name, with the size and the source drawing. */
+export const PHONE_ICONS = {
+	'icon-192.png': { size: 192, svg: () => appIconSvg() },
+	'icon-512.png': { size: 512, svg: () => appIconSvg() },
+	'maskable-512.png': { size: 512, svg: () => squareIconSvg(0.7) },
+	'apple-touch-icon.png': { size: 180, svg: () => squareIconSvg(0.8) }
+} as const;
+
+/**
+ * The web app manifest guests' phones read to put Songbird on the home screen
+ * (https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest). Chrome needs a
+ * name, a start address, a display mode and 192 and 512 pixel icons
+ * (https://web.dev/articles/install-criteria). It opens the phone page full screen. The room
+ * server serves it only on the named tunnel's fixed address (src/lib/core/install.ts).
+ */
+export function webManifest(): string {
+	const manifest = {
+		id: '/',
+		name: BRAND.name,
+		short_name: BRAND.name,
+		start_url: '/',
+		scope: '/',
+		display: 'standalone',
+		background_color: BRAND.colors.ink,
+		theme_color: BRAND.colors.ink,
+		icons: [
+			{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+			{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+			{ src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+		]
+	};
+	return `${JSON.stringify(manifest, null, '\t')}\n`;
+}

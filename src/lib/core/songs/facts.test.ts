@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { FactWords } from '../ports.ts';
 import {
 	DEFAULT_FACT_SETTINGS,
+	dullSentence,
+	interestingFact,
 	FACT_MAX_LENGTH,
 	INTRO_SECONDS,
 	changeFactSettings,
@@ -252,7 +255,8 @@ describe('Wikipedia facts', () => {
 		const facts = factsFromWikipedia(song.id, summary);
 		expect(facts.length).toBeGreaterThan(0);
 		expect(facts[0]).toMatchObject({ kind: 'story', sourceName: 'Wikipedia', license: 'CC BY-SA 4.0', sourceUrl: summary.content_urls.desktop.page });
-		expect(facts.map((item) => item.text).join(' ')).toBe(summary.extract);
+		// The opening only says what the song is, so it is left out.
+		expect(facts.map((item) => item.text).join(' ')).toBe('It was recorded on a ferry. It reached No. 12 in 2018.');
 	});
 
 	it('ignores disambiguation pages and odd links', () => {
@@ -370,5 +374,31 @@ describe('fact words', () => {
 		expect(isFactWords({ id: 'chart-peak', rank: 1, chart: 'Hot 100', year: 87 })).toBe(false);
 		expect(isFactWords({ id: 'something-new' })).toBe(false);
 		expect(isFactWords(null)).toBe(false);
+	});
+});
+
+describe('dull facts', () => {
+	const credit = (words: FactWords, text: string) => makeFact('s1', 'wikidata', { about: 'song', kind: 'credit', text, words, sourceName: 'Wikidata', sourceUrl: 'https://www.wikidata.org/wiki/Q1' });
+
+	it('drops producer lists, long writer lists and songs the singer wrote', () => {
+		expect(interestingFact(credit({ id: 'written-by', names: ['Prince'] }, 'Written by Prince.'), "Sinéad O'Connor")).toBe(true);
+		expect(interestingFact(credit({ id: 'written-by', names: ['A', 'B', 'C'] }, 'Written by A, B and C.'), 'Someone')).toBe(false);
+		expect(interestingFact(credit({ id: 'written-by', names: ['Prince'] }, 'Written by Prince.'), 'Prince and the Revolution')).toBe(false);
+		expect(interestingFact(credit({ id: 'produced-by', names: ['Rick Rubin'] }, 'Produced by Rick Rubin.'), 'Someone')).toBe(false);
+		expect(interestingFact(credit({ id: 'music-words-by', music: ['A'], lyrics: ['B', 'C'] }, 'Music by A, words by B and C.'), 'Someone')).toBe(false);
+		// Facts saved without words are read from their text.
+		const old = makeFact('s1', 'musicbrainz', { about: 'song', kind: 'credit', text: 'Written by A, B and C.', sourceName: 'MusicBrainz', sourceUrl: 'https://musicbrainz.org/' });
+		expect(interestingFact(old, 'Someone')).toBe(false);
+	});
+
+	it('drops Wikipedia sentences that only list credits or say what the song is', () => {
+		expect(dullSentence('It was written by Max Martin, Shellback and Savan Kotecha.')).toBe(true);
+		expect(dullSentence('"Bohemian Rhapsody" is a song by the British rock band Queen.')).toBe(true);
+		expect(dullSentence('It was written by Prince and originally recorded by The Family.')).toBe(false);
+		expect(dullSentence('"Hey Jude" is a song by the Beatles that was released as a single in August 1968.')).toBe(false);
+		expect(dullSentence('The song was banned by the BBC.')).toBe(false);
+		const story = (text: string) => makeFact('s1', 'wikipedia', { about: 'song', kind: 'story', text, sourceName: 'Wikipedia', sourceUrl: 'https://en.wikipedia.org/wiki/X' });
+		expect(interestingFact(story('It was produced by A and B.'), 'Someone')).toBe(false);
+		expect(interestingFact(story('It was produced by A and B. It spent nine weeks at number one.'), 'Someone')).toBe(true);
 	});
 });

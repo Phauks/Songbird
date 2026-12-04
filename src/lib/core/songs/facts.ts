@@ -304,6 +304,60 @@ export function mergeFacts(lists: readonly (readonly Fact[])[]): Fact[] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Which facts are worth showing
+
+/**
+ * Most people a writer line may name. A longer line is only a list of names (Trevor, 2026-12-04:
+ * "some facts are lame, like who wrote a song ... if it is just a list"); the number is our own choice.
+ */
+export const MAX_WRITERS_SHOWN = 2;
+
+/** Words that make a sentence worth keeping even when it names writers or restates the song. */
+const NEWS = /\d|\b(chart|award|grammy|number|peak|sold|million|record(ed|ing)? (deal|label)|hit|original(ly)?|cover(ed)?|inspired|banned|famous)/i;
+
+/**
+ * A Wikipedia sentence with nothing a singer or guest would find interesting: a list of
+ * writers or producers ("It was written by A, B and C"), or an opening that only says what the
+ * song is ("X is a song by the band Y"). Our own rules, from Trevor's feedback (2026-12-04).
+ */
+export function dullSentence(sentence: string): boolean {
+	if (NEWS.test(sentence)) return false;
+	if (/\b(co-)?(written|composed|produced|penned)\b[^.]*\bby\b/i.test(sentence)) return true;
+	return /\b(is|was) an? \b[^.]*\b(song|single|track|ballad)\b/i.test(sentence) && sentence.length < 140;
+}
+
+/** The names in a credit fact, from its words or, for older saved facts, its English text. */
+function creditNames(fact: Fact): string[] {
+	const words = fact.words;
+	if (words?.id === 'written-by' || words?.id === 'produced-by') return words.names;
+	if (words?.id === 'music-words-by') return [...new Set([...words.music, ...words.lyrics])];
+	const list = /\bby (.*)\.$/.exec(fact.text)?.[1] ?? '';
+	return list.split(/,\s*|\s+and\s+|,?\s*words by\s+/).filter(Boolean);
+}
+
+/**
+ * Whether a fact is worth showing for a song by `artist`. Producer lists and long writer lists
+ * are dropped; a writer line stays only when one or two people wrote the song and the singer is
+ * not one of them ("Written by Prince." on a Sinéad O'Connor song). Story lines made only of dull
+ * sentences are dropped too. Applied when facts are collected and when saved ones are read, so
+ * facts kept before this rule are cleaned as well.
+ */
+export function interestingFact(fact: Fact, artist: string): boolean {
+	if (fact.kind === 'credit') {
+		if (fact.words?.id === 'produced-by' || /^produced by\b/i.test(fact.text)) return false;
+		const names = creditNames(fact);
+		if (names.length > MAX_WRITERS_SHOWN) return false;
+		const singer = foldForSearch(artist);
+		return !names.some((name) => {
+			const folded = foldForSearch(name);
+			return !!folded && !!singer && (singer.includes(folded) || folded.includes(singer));
+		});
+	}
+	if (fact.kind === 'story') return !sentences(fact.text).every(dullSentence);
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
 // MusicBrainz (https://musicbrainz.org/doc/MusicBrainz_API; core data CC0)
 
 export interface MbRelation {
@@ -621,7 +675,8 @@ export function factsFromWikipedia(songId: string, value: unknown): Fact[] {
 	if (summary?.type !== 'standard' || typeof summary.extract !== 'string') return [];
 	const page = summary.content_urls?.desktop?.page;
 	if (typeof page !== 'string' || !page.startsWith('https://en.wikipedia.org/')) return [];
-	return packSentences(summary.extract.slice(0, 4000)).map((text) =>
+	const kept = sentences(summary.extract.slice(0, 4000)).filter((sentence) => !dullSentence(sentence));
+	return packSentences(kept.join(' ')).map((text) =>
 		makeFact(songId, 'wikipedia', {
 			about: 'song',
 			kind: 'story',

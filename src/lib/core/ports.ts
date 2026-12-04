@@ -15,6 +15,15 @@ export interface CatalogProvider {
 	get(id: string): Promise<Song | undefined>;
 }
 
+/**
+ * A short part of a song's original recording, to hear in search before picking it, with no song
+ * prep (src/lib/core/songs/preview.ts). Deezer's 30-second previews today (relay/src/previews.ts).
+ */
+export interface SongPreviews {
+	/** A fresh link to play now, or null when the song has no preview. */
+	find(song: Pick<Song, 'id' | 'isrc'>): Promise<string | null>;
+}
+
 /** Playable audio for a song, split into parts so each can have its own volume. */
 export interface SongAudio {
 	/** Stem name to a URL the stage can fetch: "instrumental", "vocals", "drums" and so on. */

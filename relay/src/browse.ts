@@ -6,8 +6,12 @@
  *   GET /api/browse/artist?id=…    an artist's top songs and albums
  *   GET /api/browse/album?id=…     an album's songs
  *   GET /api/browse/song?id=…      a song with its artist, album and more by the artist
+ *   GET /api/browse/about?id=…&name=…&artist=…
+ *                                  more about an artist or album (src/about.ts), asked for
+ *                                  after the page shows, since it can take a few seconds
  */
-import type { CatalogBrowser } from '../../src/lib/core/ports.ts';
+import type { AboutProvider, CatalogBrowser } from '../../src/lib/core/ports.ts';
+import { about as aboutSource } from './about.ts';
 import {
 	albumPage,
 	artistPage,
@@ -62,7 +66,8 @@ export const browser: CatalogBrowser = new DeezerBrowser();
 const PAGES = { artist: 'artist', album: 'album', song: 'song' } as const;
 
 /** Answers /api/browse and its pages. Catalogue answers change slowly, so screens may keep them five minutes. */
-export async function browseResponse(url: URL, source: CatalogBrowser = browser): Promise<Response> {
+export async function browseResponse(url: URL, source: CatalogBrowser = browser, more: AboutProvider = aboutSource): Promise<Response> {
+	if (url.pathname === '/api/browse/about') return aboutResponse(url, more);
 	const kind = url.pathname === '/api/browse' ? 'find' : PAGES[url.pathname.slice('/api/browse/'.length) as keyof typeof PAGES];
 	if (!kind) return new Response('Not found', { status: 404 });
 	try {
@@ -75,5 +80,19 @@ export async function browseResponse(url: URL, source: CatalogBrowser = browser)
 		return Response.json(page, { headers: { 'cache-control': 'max-age=300' } });
 	} catch {
 		return Response.json({ error: 'catalog-down' }, { status: 502, headers: { 'cache-control': 'no-store' } });
+	}
+}
+
+/** More about an artist or album; kept a day, since it changes slowly and the lookups are slow. */
+async function aboutResponse(url: URL, more: AboutProvider): Promise<Response> {
+	const id = (url.searchParams.get('id') ?? '').slice(0, 64);
+	const name = (url.searchParams.get('name') ?? '').slice(0, 200);
+	const artist = (url.searchParams.get('artist') ?? '').slice(0, 200);
+	try {
+		const found = id.startsWith('deezer-artist:') ? await more.artist(id, name) : id.startsWith('deezer-album:') ? await more.album(id, name, artist) : null;
+		if (!found) return Response.json({ error: 'not-found' }, { status: 404, headers: { 'cache-control': 'max-age=3600' } });
+		return Response.json(found, { headers: { 'cache-control': 'max-age=86400' } });
+	} catch {
+		return Response.json({ error: 'about-down' }, { status: 502, headers: { 'cache-control': 'no-store' } });
 	}
 }

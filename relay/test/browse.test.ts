@@ -38,3 +38,18 @@ describe('browse answers', () => {
 		expect((await ask('/api/browse/song?id=deezer%3A1', source(true))).status).toBe(502);
 	});
 });
+
+describe('about answers', () => {
+	const more = {
+		artist: async (id: string, name: string) => (id === 'deezer-artist:180' ? { facts: [{ kind: 'formed' as const, value: '1972' }], summary: `${name} were a pop group.` } : null),
+		album: async () => null
+	};
+
+	it('gives more about an artist, and 404 when nothing is found', async () => {
+		const found = await browseResponse(new URL('https://songbird.example/api/browse/about?id=deezer-artist%3A180&name=ABBA'), source(), more);
+		expect(found.status).toBe(200);
+		expect(await found.json()).toMatchObject({ summary: 'ABBA were a pop group.' });
+		expect((await browseResponse(new URL('https://songbird.example/api/browse/about?id=deezer-album%3A1'), source(), more)).status).toBe(404);
+		expect((await browseResponse(new URL('https://songbird.example/api/browse/about?id=deezer%3A1'), source(), more)).status).toBe(404);
+	});
+});

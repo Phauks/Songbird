@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorsFor, dedupeSongs, firstWorking, isMbid, listenCounts, musicBrainzQuery, rankRecordings, songFromDeezer, songFromMusicBrainz } from './catalog.ts';
+import { colorsFor, dedupeSongs, firstWorking, isMbid, listenCounts, musicBrainzQuery, rankDeezerSearch, rankRecordings, songFromDeezer, songFromMusicBrainz } from './catalog.ts';
 import type { CatalogProvider } from '../ports.ts';
 
 const track = {
@@ -191,5 +191,36 @@ describe('MusicBrainz search text', () => {
 		expect(isMbid('54977a6d-6636-45ec-b171-00900e9893f0')).toBe(true);
 		expect(isMbid('54977A6D-6636-45ec-b171-00900e9893f0')).toBe(false);
 		expect(isMbid(42)).toBe(false);
+	});
+});
+
+describe('ranking a Deezer search', () => {
+	// Ranks from Deezer's searches on 2026-12-04, in Deezer's order.
+	const t = (id: number, title: string, artist: string, rank: number) => ({ id, title, duration: 200, rank, artist: { name: artist } });
+	const tracks = [
+		t(1, 'Dancing Queen', 'ABBA', 463121),
+		t(2, "Dancing Queen (From 'Mamma Mia!')", 'Meryl Streep', 649986),
+		t(5, 'The Winner Takes It All', 'ABBA', 930393),
+		t(3, 'Dancing Queen', 'A*Teens', 253730),
+		t(4, 'Dancing Queen', 'ABBA', 908295)
+	];
+
+	it("puts title matches first in Deezer's order, and keeps the most popular copy", () => {
+		const ranked = rankDeezerSearch('dancing queen', tracks);
+		expect(ranked.map((s) => s.id)).toEqual(['deezer:4', 'deezer:2', 'deezer:3', 'deezer:5']);
+	});
+
+	it('uses the artist when the title alone does not match every word', () => {
+		expect(rankDeezerSearch('dancing queen abba', tracks)[0].id).toBe('deezer:4');
+		expect(rankDeezerSearch('abba', tracks).map((s) => s.id)).toEqual(['deezer:4', 'deezer:5', 'deezer:2', 'deezer:3']);
+	});
+
+	it("puts the artist whose whole name was typed ahead of a longer name, whatever Deezer's rank", () => {
+		const adele = [t(10, 'Sdk', 'Adèle Castillon', 997215), t(11, 'Set Fire to the Rain', 'Adele', 755366)];
+		expect(rankDeezerSearch('adele', adele).map((s) => s.artist)).toEqual(['Adele', 'Adèle Castillon']);
+	});
+
+	it('skips tracks it cannot read', () => {
+		expect(rankDeezerSearch('x', [null, { id: 9 }])).toEqual([]);
 	});
 });

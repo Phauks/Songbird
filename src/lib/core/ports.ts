@@ -5,6 +5,7 @@
  * See docs/architecture.md for the map of ports and their adapters.
  */
 import type { RoomState } from './room/queue.ts';
+import type { About } from './songs/about.ts';
 import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
 import type { Song } from './songs/songs.ts';
 
@@ -26,6 +27,16 @@ export interface CatalogBrowser {
 	artist(id: string): Promise<ArtistPage | null>;
 	album(id: string): Promise<AlbumPage | null>;
 	song(id: string): Promise<SongPage | null>;
+}
+
+/**
+ * More about an artist or album for its page: Wikipedia's opening paragraph and picture, and
+ * years, country and genres (src/lib/core/songs/about.ts). MusicBrainz, Wikidata and Wikipedia
+ * today (relay/src/about.ts). The names find it when no catalogue link is recorded.
+ */
+export interface AboutProvider {
+	artist(id: string, name: string): Promise<About | null>;
+	album(id: string, title: string, artist: string): Promise<About | null>;
 }
 
 /**

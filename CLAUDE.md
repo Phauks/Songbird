@@ -14,4 +14,5 @@
 - Bun is the package manager and runs the room server; `bun run box:compile` makes the sidecar the desktop app bundles.
 - Rust code is one Cargo workspace (root `Cargo.toml`): `lyrics`, `processor`, `monitor` (live mic monitoring) and `src-tauri`.
 - Before opening a PR, run `bun run lint`, `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`; CI fails on any of them.
+- Every dependency, downloaded program and model needs a licence on the allow-list; CI runs `bun run licenses` and `cargo deny check licenses`. Read `docs/licenses.md` before adding one, and record new tools or models in `THIRD_PARTY_NOTICES.md`.
 - The room server (`box/server.ts`) only wires parts together. A new area of `/api/*` goes in its own `box/` file as a `Handler` (`box/config.ts`) and is added to `handlers` in `server.ts`; room state changes go through `LiveRoom` (`box/live-room.ts`). New screen features go in a `src/lib/ui` part, not in a page file.

@@ -570,21 +570,6 @@ export interface AppUpdater {
 	cancel(): Promise<import('./updates/updates.ts').UpdateStatus>;
 }
 
-/** The song prep steps a device check can time (src/lib/core/checks/prep-steps.ts). */
-export type ProbeStep = 'separation' | 'alignment' | 'beats' | 'melody' | 'loudness';
-
-/** One timed step on the built-in test clip. Seconds. */
-export interface StepTiming {
-	/** Length of the clip that was processed. */
-	clipSeconds: number;
-	/** Time spent on the clip itself, start-up left out. */
-	workSeconds: number;
-	/** Fixed time before the work starts (loading the model), paid once per song. */
-	startSeconds: number;
-	/** Engine and backend, for the screen: "audio.cpp@v0.9.7 vulkan". */
-	engine?: string;
-}
-
 /** What the device says about itself. Fields it cannot read are left out. */
 export interface HardwareInfo {
 	cpu: string;
@@ -593,39 +578,38 @@ export interface HardwareInfo {
 	freeMemoryBytes?: number;
 	freeDiskBytes?: number;
 	system: string;
-	gpu?: string;
-	/** The backend audio.cpp would use: cpu, vulkan, metal or cuda. */
-	gpuBackend?: string;
 	batteryPercent?: number;
 	charging?: boolean;
 }
 
-/** Whether this device can time a step: `not-set-up` when it could once something is installed. */
-export type StepState = 'ready' | 'not-here' | 'not-set-up';
+/** The rented GPU account, as a device check sees it (box/rented-gpu.ts). */
+export interface RentalInfo {
+	/** The provider's name: "Vast.ai". */
+	provider: string;
+	/** No key kept, a key the provider accepts, or one it turned down. */
+	key: 'none' | 'kept' | 'refused';
+	/** Prepaid credit left, in dollars, when the provider says. */
+	balance?: number;
+}
 
 /** Parts of a check that depend on how the host set Songbird up, not on the hardware. */
 export interface SetupInfo {
-	/** The song downloader: its version, null when missing. Left out where this device cannot download. */
-	downloader?: string | null;
 	/** The Songbird relay for guests joining from anywhere. */
 	relay?: 'reachable' | 'unreachable' | 'off';
-	/** The optional rented GPU (box/rented-gpu.ts): on, or off (also when no key is kept). */
-	rentedGpu?: 'on' | 'off';
+	/** The rented GPU account all song prep runs on (Trevor, 2026-12-04: "total rental"). */
+	rental?: RentalInfo;
 }
 
 /**
  * What device checks can ask of the device they run on (Trevor, 2026-12-04: a modular in-app
  * diagnostic). The room server answers it on a laptop or Box; the phone app's Rust commands on a
- * phone. A step the device cannot run says so (`stepState`), and its check shows that.
+ * phone. Nothing here rents a machine or spends money.
  */
 export interface DeviceProbe {
 	hardware(): Promise<HardwareInfo>;
 	setup(): Promise<SetupInfo>;
-	stepState(step: ProbeStep): Promise<StepState>;
-	/**
-	 * Times a step on the built-in test clip. With `clipSeconds`, one clip of that length in a
-	 * single run (start-up included in the work); without, the device picks short clips and
-	 * separates start-up from work.
-	 */
-	timeStep(step: ProbeStep, signal: AbortSignal, clipSeconds?: number): Promise<StepTiming>;
+	/** Machines for rent now within the host's limits, cheapest first. Throws without a usable key. */
+	gpuOffers(): Promise<{ gpu: string; dollarsPerHour: number }[]>;
+	/** Whether the program a rented machine runs is published for this version of Songbird. */
+	gpuWorkerPublished(): Promise<boolean>;
 }

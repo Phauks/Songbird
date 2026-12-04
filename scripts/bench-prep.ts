@@ -1,16 +1,19 @@
-// Song prep comparison test: the same songs through each place vocal removal can run, with time,
-// cost and quality side by side (Trevor, 2026-12-04: "see delta between local and vast running").
+// Song prep comparison test: the same songs through a rented GPU, with time, cost and quality
+// (Trevor, 2026-12-04: "see delta between local and vast running"). Song prep no longer runs on
+// the host's own device (Trevor, 2026-12-04: "we are not doing local separation. we have moved to
+// total rental."), so the test rents the machine and compares GPU tiers or settings across runs;
+// --merge still reads older reports that have a `local` place.
 // docs/benchmark.md explains the song sets and the measures; the rules are src/lib/core/prep/bench.ts.
 //
-//   bun run bench --quality <dir> --timing <dir> [--places local,remote-gpu] [--device laptop]
+//   bun run bench --quality <dir> --timing <dir> [--device laptop]
 //     [--models .box-data/models] [--out bench-results] [--merge phone.json ...] [--limit 5]
 //
 // --quality is a folder with mixes/ and, optionally, vocals/ holding WAV files of the same names;
-// vocals/ should be the singer recorded alone (docs/benchmark.md says which sets qualify). Every
-// later place is also checked against the first place's vocal stems. --timing is a folder of full-length songs in any
-// format the processor reads. Every song is separated into a fresh, empty cache so nothing is
-// served from an earlier run. --merge adds reports saved on other devices (the phone lab) to the
-// table. `remote-gpu` rents one machine for the whole run (box/rented-gpu.ts) and deletes it at the end.
+// vocals/ should be the singer recorded alone (docs/benchmark.md says which sets qualify).
+// --timing is a folder of full-length songs in any format the processor reads. Every song is
+// separated into a fresh, empty cache so nothing is served from an earlier run. --merge adds
+// reports saved elsewhere to the table. The test rents one machine for the whole run
+// (box/rented-gpu.ts) and deletes it at the end.
 import { parseArgs } from 'node:util';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,11 +43,9 @@ const { values } = parseArgs({
 	options: {
 		quality: { type: 'string' },
 		timing: { type: 'string' },
-		places: { type: 'string', default: 'local' },
 		device: { type: 'string', default: 'laptop' },
 		models: { type: 'string', default: process.env.SONGBIRD_MODELS ?? '.box-data/models' },
 		model: { type: 'string', default: 'htdemucs' },
-		backend: { type: 'string', default: process.env.SONGBIRD_BACKEND ?? 'best' },
 		out: { type: 'string', default: 'bench-results' },
 		merge: { type: 'string', multiple: true, default: [] },
 		limit: { type: 'string' }
@@ -98,26 +99,6 @@ function songs(): BenchSong[] {
 			out.push({ id: `timing/${name}`, path: join(values.timing, name), set: 'timing' });
 	}
 	return out;
-}
-
-/** This device alone: the processor and audio.cpp, as song prep runs them. */
-function localTarget(): BenchTarget {
-	const bin = findTool('SONGBIRD_PROCESSOR', ['songbird-processor']);
-	const engine = process.env.SONGBIRD_AUDIOCPP;
-	return {
-		place: 'local',
-		async separate(song, scratch) {
-			const cache = join(scratch, 'cache');
-			const args = ['separate', '--input', song.path, '--cache', cache, '--models-dir', values.models!, '--model', values.model!, '--backend', values.backend!];
-			if (engine) args.push('--engine', engine);
-			const began = performance.now();
-			const done = await runProcessor(bin, args);
-			const seconds = (performance.now() - began) / 1000;
-			if (!done.package) throw new Error('songbird-processor finished without a package');
-			const pkg = done.package;
-			return { steps: { separate: seconds }, bytesUp: 0, bytesDown: 0, pkg, dir: join(cache, pkg.input_sha256, pkg.model) };
-		}
-	};
 }
 
 /**
@@ -201,12 +182,6 @@ function remoteGpuTarget(): BenchTarget {
 	};
 }
 
-function target(place: string): BenchTarget {
-	if (place === 'local') return localTarget();
-	if (place === 'remote-gpu') return remoteGpuTarget();
-	throw new Error(`Unknown place "${place}". Use local or remote-gpu.`);
-}
-
 /** A vocal stem against a reference WAV, when both decode at the same rate. */
 function compareVocal(song: BenchSong, reference: string | undefined, stem: string | undefined): number | undefined {
 	if (!reference || !stem) return undefined;
@@ -231,8 +206,7 @@ async function measure(): Promise<BenchReport> {
 	const firstVocals = mkdtempSync(join(tmpdir(), 'songbird-bench-vocals-'));
 	const firstVocal = new Map<string, string>();
 	try {
-		for (const place of values.places!.split(',').map((p) => p.trim()).filter(Boolean)) {
-			const t = target(place);
+		for (const t of [remoteGpuTarget()]) {
 			if (t.start) report.sessions.push({ device: values.device!, place: t.place, ...(await t.start()) });
 			try {
 				for (const [order, song] of list.entries()) {

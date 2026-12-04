@@ -236,6 +236,8 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, sound: changeSound(state.sound, message.sound) } };
 		case 'trim':
 			return { kind: 'state', state: { ...state, trim: { ...state.trim, ...message.trim } } };
+		case 'languages':
+			return { kind: 'state', state: { ...state, languages: { ...state.languages, ...message.languages } } };
 		case 'setLength': {
 			if (state.nowPlaying?.id === message.entryId) {
 				if (songSecondsAt(state, context.now) > 0)

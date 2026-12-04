@@ -14,7 +14,10 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
-	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
+	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
+	import { phoneStartLanguage } from '#lib/core/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -127,6 +130,12 @@
 	});
 
 	const live = $derived(room?.state ?? null);
+	/** The language sheet (approved language picker mockup, 2026-12-04). */
+	let showLanguages = $state(false);
+	// Until the guest picks a language, the phone starts in the one the host set for new phones.
+	$effect(() => {
+		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
+	});
 	const mine = $derived(
 		live
 			? live.queue
@@ -228,13 +237,17 @@
 <div class="phone">
 	<header>
 		<span class="brand"><Logo size={22} /></span>
-		{#if name && live}
-			<span class="who">
-				{m.phone_header_room({ code: live.code })}
-				<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
-			</span>
-		{/if}
+		<span class="end">
+			{#if name && live}
+				<span class="who">
+					{m.phone_header_room({ code: live.code })}
+					<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
+				</span>
+			{/if}
+			<button class="btn ghost icon globe" aria-label={m.phone_language_button()} onclick={() => (showLanguages = true)}><Globe size={20} aria-hidden="true" /></button>
+		</span>
 	</header>
+	{#if showLanguages}<LanguageSheet onclose={() => (showLanguages = false)} />{/if}
 
 	{#if closed}
 		<RoomClosed onretry={() => room?.retryNow()} />
@@ -594,10 +607,15 @@
 	.brand {
 		display: flex;
 	}
+	.end {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
 	.who {
 		font-size: 14px;
 		color: var(--muted);
-		text-align: right;
+		text-align: end;
 	}
 	.link {
 		background: none;

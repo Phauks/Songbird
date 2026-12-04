@@ -7,6 +7,7 @@ import { MAX_KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSetting
 import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import { parseSoundSettings, type SoundChange } from './sound.ts';
+import { parseLanguageSettings, type LanguageSettings } from './languages.ts';
 import type { Song } from './songs.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from './trim.ts';
 import { isPartId, MAX_PARTS } from './parts.ts';
@@ -52,6 +53,8 @@ export type ClientMessage =
 	| { type: 'hideFact'; factId: string; hidden: boolean }
 	| { type: 'sound'; sound: SoundChange }
 	| { type: 'trim'; trim: Partial<TrimSettings> }
+	/** The TV's language, what new phones start in, and the host screen's own language. */
+	| { type: 'languages'; languages: Partial<LanguageSettings> }
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }
 	| { type: 'endEarly'; mode: EndMode };
@@ -110,7 +113,8 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'trim',
 		'setLength',
 		'skip',
-		'endEarly'
+		'endEarly',
+		'languages'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
 	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart']
@@ -330,6 +334,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 		case 'trim': {
 			const trim = parseTrimSettings(message.trim);
 			return trim ? { type: 'trim', trim } : null;
+		}
+		case 'languages': {
+			const languages = parseLanguageSettings(message.languages);
+			return languages ? { type: 'languages', languages } : null;
 		}
 		case 'setLength':
 			return isText(message.entryId, 64) && isSongLength(message.length)

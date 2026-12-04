@@ -7,20 +7,30 @@ Songbird separates songs on the host's own computer. As an option that is off by
 ```
  This computer (room server)                         Rented GPU machine (Vast.ai)
  +---------------------------------+                 +--------------------------------------+
- | song prep (box/prep.ts)         |                 | audio.cpp's CUDA image, with a start |
- |   ProcessorSeparator            |                 | script that fetches the worker       |
+ | song prep (box/prep.ts)         |                 | Vast's cached base image, plus       |
+ |   ProcessorSeparator            |                 | Songbird's bundle fetched at start   |
  |     route() --> RentedGpu  -----+-- Vast.ai API -->  (songbird-processor gpu-worker)     |
  |     songbird-processor          |                 |                                      |
  |       separate --remote  =======+== locked TLS ===>  POST /separate: M4A in, stems out    |
  +---------------------------------+   link, direct  +--------------------------------------+
 ```
 
-1. When the host turns it on, the first song that needs separating rents a machine (or the host presses Start). Songbird picks the cheapest offer that fits the host's limits, counting storage and a night's data at that machine's prices (`pickOffer`, `src/lib/core/prep/rented-gpu.ts`).
-2. The machine runs audio.cpp's own CUDA image, pinned by digest (`WORKER_IMAGE`). Its start script downloads `songbird-processor` for Linux from the GitHub Release matching the app, checks its SHA-256, downloads the pinned HT-Demucs model (hash-checked as on this computer), and starts `songbird-processor gpu-worker`.
+1. When the host turns it on, the first song that needs separating rents machines (or the host presses Start). Songbird ranks the offers that fit the host's GPU tier, cheapest night first counting storage and data at each machine's prices, machines in the host's country first (`rankOffers`, `src/lib/core/prep/rented-gpu.ts`). It rents the top few at once (`machine.race` in `worker/profile.json`, 2 for now), keeps the first whose worker answers and deletes the rest. A machine that fails, or is not ready by `machine.startDeadlineSeconds`, is deleted and the next offer rented. Vast.ai does not bill while a machine loads ("Not charged during loading", [managing instances](https://docs.vast.ai/guides/instances/manage-instances.md)), so racing costs only the few seconds the losers run.
+2. The machine runs Vast.ai's base image as it is. Its start script fetches Songbird's bundle (see below), checks it against the digest the room server read when it rented, downloads the pinned models (hash-checked as on this computer) and starts `songbird-processor gpu-worker`.
 3. Each song's original recording (the M4A, about 1 MB a minute) goes straight to the machine, and the four stems come back (about 40 MB a minute of song, 16-bit WAV; our own arithmetic). This computer then checks every stem against its own decode of the recording, exactly as after a local run, and stores the package in the same cache.
 4. Songs wait for the machine while it starts, up to a limit (8 minutes by default), and then are separated here instead. A song the machine fails also falls back to this computer. Both fallbacks can be switched off ("rented GPU only", for a box too small to separate at all).
 
 Nothing goes through Cloudflare or the room relay: the laptop talks to the machine directly (Trevor, 2026-12-04: not routing through the Durable Object, and no R2).
+
+### The worker image and profile
+
+Everything about the machine is in one file, `worker/profile.json`, so a test that changes the picture is a one-file change (Trevor, 2026-12-04: "we can re-orient if something changes with the tests" and "design in a way that makes that easy"). The room server reads it through `src/lib/core/prep/worker-profile.ts`, which checks every field so a typo fails CI, and CI reads it to build the image.
+
+- **Image.** The machine rents Vast.ai's own base image, `vastai/base-image:cuda-12.8.1-auto`, as it is. Hosts keep it cached, so a machine starts in about 30 seconds instead of minutes ([managing instances](https://docs.vast.ai/guides/instances/manage-instances.md): "Normal for 30 seconds with cached images"; [base image](https://github.com/vast-ai/base-image)). Measured 2026-12-04: audio.cpp's own CUDA image took 3 minutes 19 seconds to start; the cached base image 13 to 31 seconds with two machines racing. `SONGBIRD_GPU_IMAGE` rents another image instead, for development.
+- **Bundle, not an image of our own.** The base image is under the [Vast.ai Elastic License](https://github.com/vast-ai/base-image/blob/main/LICENSE.md), which allows running it on Vast.ai but lets a modified copy be passed on only to Vast.ai users who accept the same terms. Publishing an image built on it would pass it on to anyone, so Songbird does not. Instead `.github/workflows/worker-bundle.yml` packs `songbird-processor`, `songbird-lyrics` and the pinned tools (Deno and audio.cpp's Vulkan build, from `songbird-processor tools install`) into one gzipped tar, and pushes it to `ghcr.io/phauks/songbird-worker` as an OCI artifact on each merge to main (`main` and `sha-<commit>` tags). When renting, the room server reads the tag's manifest for the archive's digest (`box/worker-bundle.ts`, [OCI distribution spec](https://github.com/opencontainers/distribution-spec/blob/main/spec.md)). The machine fetches it with an anonymous pull token and checks its SHA-256 before unpacking it into `/opt/songbird`. yt-dlp is not in the bundle: its standalone build is GPL-3.0 as built, so the machine fetches it from yt-dlp's own release at start with `songbird-processor tools install`, as the desktop app does. `SONGBIRD_GPU_BUNDLE` (`registry/repository:tag`) fetches another bundle, for development.
+- **Engine.** audio.cpp's pinned Linux release runs on NVIDIA through Vulkan (`engine.backend`). Measured 2026-12-04: 11 to 28 seconds to separate a 3.5 to 6 minute song on an RTX 3060, and 8 seconds on an RTX 4090.
+- **Machine.** Newest CUDA version, line speed, processor cores (the stems are encoded on the processor while the GPU times the words; libopus has no GPU encoder, and NVIDIA's hardware encoders do only video: [NVIDIA Video Codec SDK](https://developer.nvidia.com/video-codec-sdk)), disk, race size and start deadline.
+- **Tiers.** The host picks one with the `tier` setting. `budget` takes any GPU with 8 GB or more under $0.20 an hour; `fast` takes an RTX 4090 or 5090 under $1.20 an hour, for nights where people expect songs at once (Trevor, 2026-12-04: "users may expect a fast experience"). Vast.ai's offer search on 2026-12-04 (US, one GPU): RTX 4090 from $0.38 an hour (median $0.54, 30 offers), RTX 5090 from $0.51 (median $0.70, 28 offers). The tier's price cap replaces the host's own price setting.
 
 ### The locked link
 
@@ -72,7 +82,7 @@ Hosts also set their own data prices; the median for the RTX 3060 offers was abo
 
 Our own estimate for a 4-hour night with 40 songs on a $0.07 RTX 3060: 4 × ($0.07 + 20 GB of disk at $0.20 per GB-month ≈ $0.006) ≈ $0.30 of machine time, plus 40 × about 165 MB ≈ 6.6 GB of data, about $0.06. **About $0.36 a night.** The machine is billed while it runs, busy or not, which is why the idle limit matters.
 
-How fast the machine separates is not measured yet. A published benchmark had an RTX 3060 do a song in about 7 to 10 seconds with Demucs ([SBRT paper](https://biblioteca.sbrt.org.br/articlefile/4978.pdf)); with the download of the image and model, our estimate is a few minutes before the first song.
+Measured on rented machines on 2026-12-04 (our own test scripts): from the rent call to the first song's stems took 79 seconds on an RTX 3060, of which about 20 seconds was the machine starting. With a machine warm, a song took about 45 seconds on the GPU: about 10 seconds to download from YouTube, 20 to 28 seconds to separate, 3 to 10 seconds to time the words with the model kept loaded, and about 5 seconds to encode the four stems.
 
 ## Settings
 
@@ -80,13 +90,12 @@ Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (
 
 ## Not tested yet
 
-- **No machine has been rented.** Renting costs Trevor money, so everything was tested against stand-ins: the worker and client over the real TLS link on one machine with the test stand-in for audio.cpp (`processor/src/remote.rs` tests), and the Vast.ai adapter and failsafes against a fake Vast.ai API (`box/rented-gpu.test.ts`). The first real run should be a short one with a small Vast.ai balance.
-- Assumptions to check on that run: that Vast.ai's `ssh_proxy` run type runs `onstart` without an SSH key and still maps the worker's port; that the image pinned by digest is accepted; that `/app/audiocpp_cli` runs with `LD_LIBRARY_PATH=/app`; and how long the machine takes to start.
-- The worker program only exists once a release is published (the Release workflow uploads it). Until then, set `SONGBIRD_GPU_WORKER_URL` and `SONGBIRD_GPU_WORKER_SHA256` to a Linux x86-64 build of `songbird-processor` you host.
+- Rented machines were tested with our own scripts (start-up, YouTube downloads, separation, word timing, encoding), and `ssh_proxy` runs `onstart` without an SSH key and maps the worker's port. The published bundle has not yet run on a rented machine: the first one should be tried with a short run.
+- The GitHub container registry makes a new package private; it must be made public once (package settings) so machines can fetch it without a login.
 
 ## Taking it out
 
 Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective".
 
 - To drop Vast.ai only: delete `box/vast.ts` and its line in `box/gpu-providers.ts`.
-- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/prep/rented-gpu.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, and the "Publish the GPU worker" step in `.github/workflows/release.yml`. Local separation does not depend on any of it.
+- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/prep/rented-gpu.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, `worker/`, `box/worker-bundle.ts`, `src/lib/core/prep/worker-profile.ts`, and `.github/workflows/worker-bundle.yml`. Local separation does not depend on any of it.

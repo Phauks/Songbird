@@ -1,0 +1,92 @@
+# The rented GPU worker bundle (worker/profile.json `bundle`, docs/rented-gpu.md): songbird-processor,
+# songbird-lyrics and the pinned tools as one gzipped tar, pushed as an OCI artifact to the GitHub
+# container registry. A rented machine runs Vast.ai's own base image as it is and fetches this
+# archive, pinned by the digest the room server read when it rented (box/worker-bundle.ts).
+# Pull requests build the archive to prove it still builds; each push to main publishes it under
+# the profile's tag (`main`) and `sha-<commit>`.
+name: GPU worker bundle
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - worker/**
+      - processor/**
+      - lyrics/**
+      - Cargo.lock
+      - .github/workflows/worker-bundle.yml
+  push:
+    branches: [main]
+    paths:
+      - worker/**
+      - processor/**
+      - lyrics/**
+      - Cargo.lock
+      - .github/workflows/worker-bundle.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: worker-bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Build the worker bundle
+    # Built on the oldest supported Ubuntu so the programs run on the base image's glibc.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      # The repository uses SHA-256 object names, so it is cloned with plain git (see ci.yml).
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --quiet "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet origin "${GITHUB_REF}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log --oneline -1
+
+      - name: Read the profile
+        id: profile
+        run: |
+          echo "name=$(jq -r .bundle.name worker/profile.json)" >> "$GITHUB_OUTPUT"
+          echo "tag=$(jq -r .bundle.tag worker/profile.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the worker programs
+        run: cargo build --release --locked -p songbird-processor -p songbird-lyrics
+
+      # Tools come from their pinned, hash-checked releases (processor/engine.toml). yt-dlp is
+      # left out: its standalone build is GPL-3.0 as built, so the machine fetches it from yt-dlp's
+      # own release at start (`tools install`), as the desktop app does, rather than us passing it on.
+      - name: Pack the bundle
+        run: |
+          mkdir -p bundle/tools
+          cp target/release/songbird-processor target/release/songbird-lyrics bundle/
+          bundle/songbird-processor tools install --dir bundle/tools
+          mv bundle/tools/yt-dlp yt-dlp-not-bundled
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md bundle/
+          tar czf songbird-worker.tgz -C bundle .
+          ls -l songbird-worker.tgz
+          sha256sum songbird-worker.tgz
+
+      - uses: oras-project/setup-oras@v1
+
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          short=$(git rev-parse --short=12 HEAD)
+          oras push "${{ steps.profile.outputs.name }}:${{ steps.profile.outputs.tag }},sha-${short}" \
+            --artifact-type application/vnd.songbird.worker.v1 \
+            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            songbird-worker.tgz:application/vnd.songbird.worker.layer.v1.tar+gzip

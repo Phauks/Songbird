@@ -33,6 +33,7 @@
  * stopped when the balance reaches zero (docs.vast.ai billing). docs/rented-gpu.md says so.
  */
 import type { GpuAccount, GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
+import { WORKER_HOME } from '../src/lib/core/prep/worker-profile.ts';
 
 const API = 'https://console.vast.ai/api/v0';
 
@@ -95,6 +96,8 @@ export class VastRental implements GpuRental {
 			disk_space: { gte: filter.diskGb },
 			direct_port_count: { gte: 1 },
 			dph_total: { lte: filter.maxDollarsPerHour },
+			...(filter.gpus?.length ? { gpu_name: { in: filter.gpus } } : {}),
+			...(filter.minCpuCores ? { cpu_cores_effective: { gte: filter.minCpuCores } } : {}),
 			type: 'ondemand',
 			order: [['dph_total', 'asc']],
 			limit: 64
@@ -204,7 +207,8 @@ export function vastOffer(raw: unknown): GpuOffer | null {
 		downMbps: num(o.inet_down),
 		upMbps: num(o.inet_up),
 		cuda: num(o.cuda_max_good),
-		place: typeof o.geolocation === 'string' ? o.geolocation : ''
+		place: typeof o.geolocation === 'string' ? o.geolocation : '',
+		cpuCores: typeof o.cpu_cores_effective === 'number' ? o.cpu_cores_effective : undefined
 	};
 }
 
@@ -238,24 +242,30 @@ function quoted(text: string): string {
 }
 
 /**
- * The start script. It fetches the worker, checks its hash, gets the model and runs the worker
- * with the link keys; when the worker ends, for whatever reason, the machine deletes itself. A
- * background timer deletes it at the hard limit whatever happens. The link keys arrive as Base64
- * environment variables, so no line break has to survive the provider's settings.
+ * The start script. The worker is already in the image (worker/Dockerfile): it fetches the models
+ * and runs with the link keys; when the worker ends, for whatever reason, the machine deletes
+ * itself. A background timer deletes it at the hard limit whatever happens. The link keys arrive
+ * as Base64 environment variables, so no line break has to survive the provider's settings.
  */
 export function startScript(launch: WorkerLaunch): string {
 	const dir = '/tmp/songbird';
+	const worker = `${WORKER_HOME}/songbird-processor`;
 	const destroy =
 		'curl -fsS -X DELETE -H "Authorization: Bearer $CONTAINER_API_KEY" "https://console.vast.ai/api/v0/instances/$CONTAINER_ID/" -d {}';
+	const { registry, repository, digest } = launch.bundle;
+	const hex = digest.replace(/^sha256:/, '');
 	const lines = [
-		`D=${dir}; mkdir -p $D`,
+		`D=${dir}; mkdir -p $D ${WORKER_HOME}`,
 		`gone() { ${destroy}; }`,
 		`(sleep ${Math.round(launch.hardStopSeconds)}; gone) >/dev/null 2>&1 &`,
 		`export SONGBIRD_LINK_CA="$(echo "$SB_CA" | base64 -d)" SONGBIRD_LINK_CERT="$(echo "$SB_CERT" | base64 -d)" SONGBIRD_LINK_KEY="$(echo "$SB_KEY" | base64 -d)"`,
-		`export LD_LIBRARY_PATH=/app:\${LD_LIBRARY_PATH:-} SONGBIRD_AUDIOCPP=/app/audiocpp_cli`,
-		`curl -fsSL ${quoted(launch.workerUrl)} -o $D/worker && echo ${quoted(`${launch.workerSha256}  ${dir}/worker`)} | sha256sum -c - && chmod +x $D/worker` +
-			` && $D/worker install --models-dir $D/models >$D/install.log 2>&1` +
-			` && $D/worker gpu-worker ${launch.workerArgs.map(quoted).join(' ')} >$D/worker.log 2>&1`,
+		// Songbird's programs: an anonymous pull token, then the archive pinned by the room server.
+		`T=$(curl -fsS ${quoted(`https://${registry}/token?scope=repository:${repository}:pull`)} | sed -E 's/.*"token":"([^"]+)".*/\\1/')`,
+		`curl -fsSL -H "Authorization: Bearer $T" -o $D/bundle.tgz ${quoted(`https://${registry}/v2/${repository}/blobs/sha256:${hex}`)}` +
+			` && echo ${quoted(`${hex}  ${dir}/bundle.tgz`)} | sha256sum -c - >/dev/null && tar xzf $D/bundle.tgz -C ${WORKER_HOME}` +
+			` && ${worker} tools install --dir ${WORKER_HOME}/tools >$D/tools.log 2>&1` +
+			` && ${worker} install --models-dir $D/models >$D/install.log 2>&1` +
+			` && ${worker} gpu-worker ${launch.workerArgs.map(quoted).join(' ')} >$D/worker.log 2>&1`,
 		'gone'
 	];
 	return lines.join('\n');

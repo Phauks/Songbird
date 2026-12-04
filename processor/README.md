@@ -81,7 +81,7 @@ songbird-processor remote-keys --link .box-data/rented-gpu/link
 
 # On the GPU machine: keys in SONGBIRD_LINK_CA, SONGBIRD_LINK_CERT, SONGBIRD_LINK_KEY (PEM text).
 songbird-processor gpu-worker --port 8443 --work /tmp/songbird/work --models-dir /tmp/songbird/models \
-  --backend cuda --engine-version 5cfb72a-cuda12 --max-seconds 14700 --idle-seconds 1500
+  --backend vulkan --engine /opt/songbird/tools/audio.cpp/audiocpp_cli --max-seconds 14700 --idle-seconds 1500
 
 # Here: is it up, and separate one song there.
 songbird-processor remote-health --remote 203.0.113.7:33526 --link .box-data/rented-gpu/link

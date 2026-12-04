@@ -16,6 +16,7 @@
  * 4. Songbird deletes its machines when it closes, and any left over when it starts.
  */
 import type { GpuAccount, GpuOffer, GpuOfferFilter } from '../ports.ts';
+import { WORKER_HOME, WORKER_PROFILE, type GpuTier } from './worker-profile.ts';
 
 export interface RentedGpuSettings {
 	/** Off unless the host turns it on. */
@@ -42,6 +43,8 @@ export interface RentedGpuSettings {
 	 * (Trevor, 2026-12-04: "prefer US based gpu when possible").
 	 */
 	preferCountry: string;
+	/** A GPU tier in worker/profile.json, such as `budget` or `fast`. */
+	tier: string;
 }
 
 export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
@@ -54,11 +57,12 @@ export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	maxHours: 4,
 	idleMinutes: 20,
 	startWaitMinutes: 8,
-	// HT-Demucs needs far less; 8 GB leaves room for a RoFormer model later (our own estimate).
+	// HT-Demucs needs far less (the GPU models thread measured under 2 GB); a tier may ask for more.
 	minGpuRamGb: 8,
 	minReliability: 0.97,
 	fallbackToLocal: true,
-	preferCountry: 'US'
+	preferCountry: 'US',
+	tier: 'budget'
 };
 
 /** Limits on what the host may set, so a typo cannot rent a machine for a week. */
@@ -81,6 +85,7 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 	if (typeof raw.fallbackToLocal === 'boolean') out.fallbackToLocal = raw.fallbackToLocal;
 	if (typeof raw.provider === 'string' && /^[a-z0-9-]{1,32}$/.test(raw.provider)) out.provider = raw.provider;
 	if (typeof raw.preferCountry === 'string' && /^([A-Za-z]{2})?$/.test(raw.preferCountry)) out.preferCountry = raw.preferCountry.toUpperCase();
+	if (typeof raw.tier === 'string' && Object.hasOwn(WORKER_PROFILE.tiers, raw.tier)) out.tier = raw.tier;
 	for (const [key, [min, max]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) {
 		const value = raw[key];
 		if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, value));
@@ -91,26 +96,9 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 // ---------------------------------------------------------------------------------------------
 // The worker and what it runs on.
 
-/**
- * audio.cpp's own CUDA image (https://github.com/0xShug0/audio.cpp/blob/main/docs/docker.md),
- * pinned by digest. There is no image for the v0.9.7 release commit, so this is the first daily
- * build after it (2026-12-01, commit 5cfb72a); its packages are labelled with that build
- * (`WORKER_ENGINE_VERSION`), never as v0.9.7. Digest read from ghcr.io on 2026-12-04.
- */
-export const WORKER_IMAGE =
-	'ghcr.io/0xshug0/audio.cpp:full-cuda12-20261201-5cfb72a@sha256:5f438613fef68a68614144cae74648c951265655a7637425bb87d8b80fa6d956';
-export const WORKER_ENGINE_VERSION = '5cfb72a-cuda12';
-/** The image is built on CUDA 12.9.2 (its .devops/cuda.Dockerfile), so the driver must support it. */
-export const WORKER_MIN_CUDA = 12.9;
 export const WORKER_PORT = 8443;
-/** The image (about 4 GB, our own estimate), the model and a few songs' work files. */
-export const WORKER_DISK_GB = 20;
-/** The worker program is songbird-processor for Linux, published with each release. */
-export const WORKER_ASSET = 'songbird-processor-x86_64-unknown-linux-gnu';
-
-export function workerAssetUrl(repo: string, appVersion: string): string {
-	return `https://github.com/${repo}/releases/download/v${appVersion}/${WORKER_ASSET}`;
-}
+/** The image, the models and a few songs' work files (worker/profile.json). */
+export const WORKER_DISK_GB = WORKER_PROFILE.machine.diskGb;
 
 /**
  * A song's data in GB, by our own arithmetic: YouTube's M4A is about 1 MB a minute up, and four
@@ -126,15 +114,27 @@ export function hourlyCost(offer: GpuOffer, diskGb = WORKER_DISK_GB): number {
 	return offer.dollarsPerHour + (offer.storageDollarsPerGbMonth * diskGb) / (30 * 24);
 }
 
+/** The host's tier, or the budget one when the saved name is no longer in the profile. */
+export function gpuTier(settings: Pick<RentedGpuSettings, 'tier'>): GpuTier {
+	return WORKER_PROFILE.tiers[settings.tier] ?? WORKER_PROFILE.tiers.budget;
+}
+
+/**
+ * What a machine must have. The tier sets the price cap and GPUs (Trevor, 2026-12-04: a fast
+ * tier for people who expect a fast experience); the host's own price setting is not used here.
+ */
 export function offerFilter(settings: RentedGpuSettings): GpuOfferFilter {
+	const tier = gpuTier(settings);
 	return {
-		maxDollarsPerHour: settings.maxDollarsPerHour,
-		minGpuRamGb: settings.minGpuRamGb,
+		maxDollarsPerHour: tier.maxDollarsPerHour,
+		minGpuRamGb: Math.max(settings.minGpuRamGb, tier.minVramGb),
 		minReliability: settings.minReliability,
-		// Our own floor: at 100 Mbit/s, a 4-minute song's stems take about 13 s to come back.
-		minMbps: 100,
-		minCuda: WORKER_MIN_CUDA,
-		diskGb: WORKER_DISK_GB
+		// worker/profile.json: fast enough that the image and models arrive in seconds.
+		minMbps: WORKER_PROFILE.machine.minDownMbps,
+		minCuda: WORKER_PROFILE.machine.minCuda,
+		diskGb: WORKER_DISK_GB,
+		gpus: tier.gpus,
+		minCpuCores: WORKER_PROFILE.machine.minCpuCores
 	};
 }
 
@@ -146,23 +146,40 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
 		offer.reliability >= filter.minReliability &&
 		offer.downMbps >= filter.minMbps &&
 		offer.upMbps >= filter.minMbps &&
-		offer.cuda >= filter.minCuda
+		offer.cuda >= filter.minCuda &&
+		(!filter.gpus?.length || filter.gpus.includes(offer.gpu)) &&
+		(!filter.minCpuCores || offer.cpuCores === undefined || offer.cpuCores >= filter.minCpuCores)
 	);
 }
 
 /**
- * The offer to rent: the cheapest that fits, counting a 40-song night's data at the machine's
- * own data prices, then the more reliable. Machines in the preferred country come first when any
- * fits, and the rest only when none does. Null when none fits.
+ * The offers to rent, best first: the cheapest that fit, counting a 40-song night's data at each
+ * machine's own data prices, then the more reliable. Machines in the preferred country come first
+ * when any fits, then the rest.
  */
-export function pickOffer(offers: readonly GpuOffer[], settings: RentedGpuSettings): GpuOffer | null {
+export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSettings): GpuOffer[] {
 	const filter = offerFilter(settings);
 	const data = songDataGb(240);
 	const night = (offer: GpuOffer) =>
 		hourlyCost(offer) * 3 + 40 * (data.up * offer.uploadDollarsPerGb + data.down * offer.downloadDollarsPerGb);
 	const fitting = offers.filter((offer) => offerFits(offer, filter));
 	fitting.sort((a, b) => night(a) - night(b) || b.reliability - a.reliability);
-	return fitting.find((offer) => inCountry(offer, settings.preferCountry)) ?? fitting[0] ?? null;
+	const home = fitting.filter((offer) => inCountry(offer, settings.preferCountry));
+	return [...home, ...fitting.filter((offer) => !home.includes(offer))];
+}
+
+/** The single best offer, or null when none fits. */
+export function pickOffer(offers: readonly GpuOffer[], settings: RentedGpuSettings): GpuOffer | null {
+	return rankOffers(offers, settings)[0] ?? null;
+}
+
+/**
+ * Whether a machine that is still starting has had its chance: Vast.ai does not bill while an
+ * image loads (docs.vast.ai/guides/instances/manage-instances), so a slow one is simply dropped
+ * for the next offer (worker/profile.json, machine.startDeadlineSeconds).
+ */
+export function pastStartDeadline(clock: Pick<MachineClock, 'startedAt' | 'readyAt'>, now: number, deadlineSeconds: number): boolean {
+	return clock.readyAt === undefined && now - clock.startedAt >= deadlineSeconds * 1000;
 }
 
 /** Whether an offer's place ("Texas, US", "US") is in the country; every offer is in ''. */
@@ -271,8 +288,8 @@ export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 		'--port', String(WORKER_PORT),
 		'--work', `${dir}/work`,
 		'--models-dir', `${dir}/models`,
-		'--backend', 'cuda',
-		'--engine-version', WORKER_ENGINE_VERSION,
+		'--backend', WORKER_PROFILE.engine.backend,
+		'--engine', `${WORKER_HOME}/tools/audio.cpp/audiocpp_cli`,
 		'--max-seconds', String(timers.maxSeconds),
 		'--idle-seconds', String(timers.idleSeconds)
 	];

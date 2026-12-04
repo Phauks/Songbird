@@ -1,0 +1,30 @@
+{
+	"$comment": "The rented GPU worker in one place, read by the room server (src/lib/core/prep/worker-profile.ts) and by CI when it publishes the bundle (.github/workflows/worker-bundle.yml). Change a value here to re-orient after a test; docs/rented-gpu.md says what each one is and where it came from.",
+	"image": {
+		"$comment": "Rented as it is: Vast.ai's own base image starts in about 30 s on hosts that have it cached (docs.vast.ai/guides/instances/manage-instances). Its licence (Vast.ai Elastic License, github.com/vast-ai/base-image LICENSE.md) allows running it on Vast.ai but limits passing it on, so Songbird never publishes an image built on it; its own files come as the bundle below.",
+		"rent": "vastai/base-image:cuda-12.8.1-auto"
+	},
+	"bundle": {
+		"$comment": "songbird-processor, songbird-lyrics and the pinned tools (Deno, audio.cpp; yt-dlp is fetched from its own release at start, as its build is GPL-3.0) as one archive, published by CI to the GitHub container registry on each merge to main (.github/workflows/worker-bundle.yml). The room server pins the archive's SHA-256 when it rents; the machine checks it.",
+		"name": "ghcr.io/phauks/songbird-worker",
+		"tag": "main"
+	},
+	"engine": {
+		"$comment": "audio.cpp's pinned Linux release (processor/engine.toml), which runs on NVIDIA through Vulkan. Measured 2026-12-04 on an RTX 3060: 11 to 28 s for a 3.5 to 6 minute song.",
+		"backend": "vulkan"
+	},
+	"machine": {
+		"$comment": "What every machine must have. minCuda matches the base image; minDownMbps keeps image and model downloads short. minCpuCores: the four stems are encoded at once on the processor (libopus is CPU only; about 2.8 s per 4-minute stem on one core, measured 2026-12-04). race: how many offers are rented at once, keeping the first that is ready. startDeadlineSeconds: a machine not ready by then is deleted and the next offer tried (loading is not billed).",
+		"minCuda": 12.8,
+		"minDownMbps": 500,
+		"minCpuCores": 4,
+		"diskGb": 20,
+		"race": 2,
+		"startDeadlineSeconds": 180
+	},
+	"tiers": {
+		"$comment": "The host picks one (Trevor, 2026-12-04: users may expect a fast experience, so the fast tier must be ready too). gpus: Vast.ai GPU names allowed, empty for any. Prices are dollars an hour with storage, our own caps from Vast.ai's offer search on 2026-12-04 (US, one GPU, fast line: RTX 3060 from $0.06; RTX 4090 from $0.38, median $0.54, 30 offers; RTX 5090 from $0.51, median $0.70, 28 offers).",
+		"budget": { "gpus": [], "minVramGb": 8, "maxDollarsPerHour": 0.2 },
+		"fast": { "gpus": ["RTX 4090", "RTX 5090"], "minVramGb": 16, "maxDollarsPerHour": 1.2 }
+	}
+}

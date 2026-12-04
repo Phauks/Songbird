@@ -14,7 +14,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { GpuAccount, GpuOffer, GpuRental, RentedMachine, SecretStore } from '../src/lib/core/ports.ts';
+import type { GpuAccount, GpuOffer, GpuRental, RentedMachine, SecretStore, WorkerLaunch } from '../src/lib/core/ports.ts';
 import {
 	ACCOUNT_CHECK_MS,
 	cannotStart,
@@ -26,15 +26,14 @@ import {
 	machineLabel,
 	offerFilter,
 	parseRentedGpuSettings,
-	pickOffer,
+	pastStartDeadline,
+	rankOffers,
 	separationPlace,
 	songDataGb,
 	spentTonight,
 	WORKER_DISK_GB,
-	WORKER_IMAGE,
 	WORKER_PORT,
 	workerArgs,
-	workerAssetUrl,
 	workerTimers,
 	type MachineClock,
 	type MachinePhase,
@@ -45,10 +44,11 @@ import {
 	type SignInResult,
 	type StopReason
 } from '../src/lib/core/prep/rented-gpu.ts';
-import { APP_VERSION } from '../src/lib/core/updates/version.ts';
+import { bundleRef, WORKER_PROFILE, workerImage, type BundleRef, type WorkerProfile } from '../src/lib/core/prep/worker-profile.ts';
 import { errorText } from './config.ts';
 import type { GpuProvider } from './gpu-providers.ts';
 import { runProcessor, type RemoteSeparation } from './separator.ts';
+import { resolveBundle } from './worker-bundle.ts';
 
 /** Where song prep should separate one song. */
 export type SeparationRoute = { place: 'local' } | { place: 'rented'; address: string; linkDir: string } | { place: 'none' };
@@ -58,12 +58,14 @@ export interface RentedGpuOptions {
 	processorBin: string;
 	providers: GpuProvider[];
 	secrets: SecretStore;
-	/** GitHub repository the worker program is published in. */
-	repo?: string;
 	log?: (message: string, detail?: unknown) => void;
 	now?: () => number;
 	/** How long `route` sleeps between looks while a machine starts (tests make it short). */
 	waitStepMs?: number;
+	/** worker/profile.json unless a test passes its own. */
+	profile?: WorkerProfile;
+	/** Finds the bundle's archive digest (box/worker-bundle.ts); tests pass a stand-in. */
+	resolveBundle?: (ref: BundleRef) => Promise<string>;
 	/** Runs songbird-processor; tests pass a stand-in. */
 	run?: typeof runProcessor;
 }
@@ -97,7 +99,17 @@ export class RentedGpu implements RemoteSeparation {
 	readonly #file: string;
 	readonly #installId: string;
 	#runs: MachineRun[];
+	/** The machine songs go to, once one is ready. */
 	#machine: Current | null = null;
+	/**
+	 * Machines rented at once while starting (worker/profile.json, machine.race): the first ready
+	 * is kept and the rest deleted, since a host's image download time varies widely.
+	 */
+	#candidates: Current[] = [];
+	/** Offers not yet tried for this start, best first. */
+	#queue: { provider: GpuRental; offers: GpuOffer[]; bundle: WorkerLaunch['bundle'] } | null = null;
+	/** When this start began, for the overall start timeout. */
+	#startingSince = 0;
 	#phase: MachinePhase = 'none';
 	#starting: Promise<void> | null = null;
 	#lastStop?: RentedGpuStatus['lastStop'];
@@ -116,6 +128,10 @@ export class RentedGpu implements RemoteSeparation {
 		this.#runs = saved?.runs ?? [];
 		this.#save();
 		void this.#refreshKey().then(() => this.checkAccount());
+	}
+
+	get #profile(): WorkerProfile {
+		return this.#o.profile ?? WORKER_PROFILE;
 	}
 
 	get #now() {
@@ -158,7 +174,7 @@ export class RentedGpu implements RemoteSeparation {
 	}
 
 	status(): RentedGpuStatus {
-		const m = this.#machine;
+		const m = this.#machine ?? this.#candidates[0];
 		return {
 			settings: this.settings,
 			providers: this.#o.providers.map(({ id, name, keyPage }) => ({ id, name, keyPage })),
@@ -296,20 +312,12 @@ export class RentedGpu implements RemoteSeparation {
 		const key = await this.#key();
 		if (!provider || !key) return [];
 		const offers = await provider.create(key).offers(offerFilter(this.settings));
-		const best: GpuOffer[] = [];
-		let rest = offers;
-		for (let i = 0; i < 5; i++) {
-			const next = pickOffer(rest, this.settings);
-			if (!next) break;
-			best.push(next);
-			rest = rest.filter((o) => o !== next);
-		}
-		return best;
+		return rankOffers(offers, this.settings).slice(0, 5);
 	}
 
 	/** Rent a machine unless one is up or on its way. Never throws; problems land in status. */
 	start(): Promise<void> {
-		if (this.#machine) return Promise.resolve();
+		if (this.#machine || this.#candidates.length) return Promise.resolve();
 		this.#starting ??= this.#start().finally(() => {
 			this.#starting = null;
 		});
@@ -329,60 +337,150 @@ export class RentedGpu implements RemoteSeparation {
 		this.#phase = 'starting';
 		const provider = providerInfo.create(key);
 		try {
-			const offer = pickOffer(await provider.offers(offerFilter(this.settings)), this.settings);
-			if (!offer) {
+			const [found, bundle] = await Promise.all([provider.offers(offerFilter(this.settings)), this.#bundle()]);
+			const offers = rankOffers(found, this.settings);
+			if (!offers.length) {
 				this.#phase = 'failed';
 				return this.#fail('no-offer');
 			}
-			const worker = await this.#worker();
-			if (!worker) {
+			if (!bundle.ok) {
 				this.#phase = 'failed';
-				return this.#fail('no-worker', `No worker program for version ${APP_VERSION}`);
+				return this.#fail('no-worker', bundle.error);
 			}
-			const linkDir = join(this.#o.dataDir, 'rented-gpu', 'link');
-			rmSync(linkDir, { recursive: true, force: true });
-			const keys = await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-keys', '--link', linkDir]);
-			const ca = readFileSync(join(linkDir, 'ca.pem'), 'utf8');
-			const machine = await provider.start(offer, {
-				label: machineLabel(this.#installId),
-				image: WORKER_IMAGE,
-				diskGb: WORKER_DISK_GB,
-				port: WORKER_PORT,
-				workerUrl: worker.url,
-				workerSha256: worker.sha256,
-				workerArgs: workerArgs(this.settings, '/tmp/songbird'),
-				link: { ca, cert: String(keys.server_cert), key: String(keys.server_key) },
-				hardStopSeconds: workerTimers(this.settings).hardStopSeconds
-			});
-			const now = this.#now;
-			const run: MachineRun = { startedAt: now, dollarsPerHour: hourlyCost(offer) };
-			this.#runs.push(run);
-			this.#machine = { provider, id: machine.id, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run, linkDir, songs: 0 };
-			this.#save();
-			this.#o.log?.(`rented GPU: started ${offer.gpu} in ${offer.place} at $${run.dollarsPerHour.toFixed(3)}/h`, { id: machine.id });
+			this.#queue = { provider, offers, bundle: bundle.bundle };
+			this.#startingSince = this.#now;
+			const error = await this.#topUp();
+			if (!this.#candidates.length) {
+				this.#queue = null;
+				this.#phase = 'failed';
+				this.#fail('start-failed', error);
+			}
 		} catch (error) {
 			this.#phase = 'failed';
 			this.#fail('start-failed', error);
 		}
 	}
 
+	/** The image to rent: the profile's, or SONGBIRD_GPU_IMAGE for a development image. */
+	#image(): string {
+		return workerImage(this.#profile, process.env.SONGBIRD_GPU_IMAGE);
+	}
+
 	/**
-	 * The worker program for the GPU machine and its SHA-256: from SONGBIRD_GPU_WORKER_URL and
-	 * SONGBIRD_GPU_WORKER_SHA256 when set (development builds), else the release matching this app,
-	 * whose `.sha256` file is read here so the machine can check what it downloads.
+	 * Songbird's programs for the machine: the profile's bundle (or SONGBIRD_GPU_BUNDLE, a whole
+	 * `registry/repository:tag`, for development), pinned to the archive the tag points at now.
 	 */
-	async #worker(): Promise<{ url: string; sha256: string } | null> {
-		const url = process.env.SONGBIRD_GPU_WORKER_URL;
-		const sha = process.env.SONGBIRD_GPU_WORKER_SHA256;
-		if (url && sha && /^[0-9a-f]{64}$/i.test(sha)) return { url, sha256: sha.toLowerCase() };
-		const release = workerAssetUrl(this.#o.repo ?? 'Phauks/Songbird', APP_VERSION);
+	async #bundle(): Promise<{ ok: true; bundle: WorkerLaunch['bundle'] } | { ok: false; error: unknown }> {
+		const ref = bundleRef(this.#profile, process.env.SONGBIRD_GPU_BUNDLE);
+		if (!ref) return { ok: false, error: 'SONGBIRD_GPU_BUNDLE is not registry/repository:tag' };
 		try {
-			const response = await fetch(`${release}.sha256`, { signal: AbortSignal.timeout(20_000) });
-			if (!response.ok) return null;
-			const hash = (await response.text()).trim().split(/\s+/)[0];
-			return /^[0-9a-f]{64}$/i.test(hash) ? { url: release, sha256: hash.toLowerCase() } : null;
-		} catch {
-			return null;
+			const digest = await (this.#o.resolveBundle ?? resolveBundle)(ref);
+			return { ok: true, bundle: { registry: ref.registry, repository: ref.repository, digest } };
+		} catch (error) {
+			return { ok: false, error };
+		}
+	}
+
+	/**
+	 * Rent from the queue until the race is full or the offers run out. Returns the last error, if
+	 * a rental failed, for the problem shown when none could be rented.
+	 */
+	async #topUp(): Promise<unknown> {
+		let lastError: unknown;
+		while (this.#queue && this.#candidates.length < this.#profile.machine.race) {
+			const offer = this.#queue.offers.shift();
+			if (!offer) break;
+			try {
+				this.#candidates.push(await this.#rent(this.#queue.provider, offer, this.#queue.bundle));
+			} catch (error) {
+				lastError = error;
+				this.#o.log?.(`rented GPU: could not rent ${offer.gpu} in ${offer.place}`, errorText(error));
+			}
+		}
+		return lastError;
+	}
+
+	/** Rent one machine, with its own locked link. */
+	async #rent(provider: GpuRental, offer: GpuOffer, bundle: WorkerLaunch['bundle']): Promise<Current> {
+		const linkDir = join(this.#o.dataDir, 'rented-gpu', `link-${randomBytes(4).toString('hex')}`);
+		const keys = await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-keys', '--link', linkDir]);
+		const ca = readFileSync(join(linkDir, 'ca.pem'), 'utf8');
+		const machine = await provider.start(offer, {
+			label: machineLabel(this.#installId),
+			image: this.#image(),
+			bundle,
+			diskGb: WORKER_DISK_GB,
+			port: WORKER_PORT,
+			workerArgs: workerArgs(this.settings, '/tmp/songbird'),
+			link: { ca, cert: String(keys.server_cert), key: String(keys.server_key) },
+			hardStopSeconds: workerTimers(this.settings).hardStopSeconds
+		});
+		const now = this.#now;
+		const run: MachineRun = { startedAt: now, dollarsPerHour: hourlyCost(offer) };
+		this.#runs.push(run);
+		this.#save();
+		this.#o.log?.(`rented GPU: renting ${offer.gpu} in ${offer.place} at $${run.dollarsPerHour.toFixed(3)}/h`, { id: machine.id });
+		return { provider, id: machine.id, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run, linkDir, songs: 0 };
+	}
+
+	/** Delete a machine that is still starting. Never throws. */
+	async #drop(c: Current, why: string): Promise<void> {
+		this.#candidates = this.#candidates.filter((x) => x !== c);
+		c.run.endedAt = this.#now;
+		this.#save();
+		rmSync(c.linkDir, { recursive: true, force: true });
+		try {
+			await c.provider.stop(c.id);
+			this.#o.log?.(`rented GPU: deleted a starting machine (${why})`, { id: c.id });
+		} catch (error) {
+			this.#fail('provider', error);
+		}
+	}
+
+	/**
+	 * Follow the starting machines: keep the first whose worker answers and delete the rest; drop
+	 * one that failed or is past the start deadline and rent the next offer in its place.
+	 */
+	async #watchStarting(): Promise<void> {
+		const deadline = this.#profile.machine.startDeadlineSeconds;
+		for (const c of [...this.#candidates]) {
+			if (pastStartDeadline(c.clock, this.#now, deadline)) {
+				await this.#drop(c, `not ready after ${deadline} s`);
+				continue;
+			}
+			let machine: RentedMachine;
+			try {
+				machine = await c.provider.status(c.id);
+			} catch (error) {
+				this.#fail('provider', error);
+				continue;
+			}
+			if (machine.state === 'failed' || machine.state === 'stopped') {
+				await this.#drop(c, machine.message ?? machine.state);
+				continue;
+			}
+			if (machine.state !== 'running' || !machine.address) continue;
+			c.address = machine.address;
+			try {
+				await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-health', '--remote', machine.address, '--link', c.linkDir]);
+			} catch {
+				continue; // Still loading the models; the start deadline covers a hang.
+			}
+			for (const other of this.#candidates) if (other !== c) await this.#drop(other, 'another machine was ready first');
+			this.#candidates = [];
+			this.#queue = null;
+			c.clock.readyAt = this.#now;
+			c.clock.lastJobAt = this.#now;
+			this.#machine = c;
+			this.#phase = 'ready';
+			this.#o.log?.('rented GPU: ready', { address: machine.address, seconds: Math.round((this.#now - this.#startingSince) / 1000) });
+			return;
+		}
+		const error = await this.#topUp();
+		if (!this.#candidates.length) {
+			this.#queue = null;
+			this.#phase = 'failed';
+			this.#fail('start-failed', error ?? 'No machine started in time');
 		}
 	}
 
@@ -391,6 +489,8 @@ export class RentedGpu implements RemoteSeparation {
 		await this.#starting;
 		const m = this.#machine;
 		this.#machine = null;
+		this.#queue = null;
+		for (const c of [...this.#candidates]) await this.#drop(c, reason);
 		this.#phase = reason === 'failed' || reason === 'start-timeout' ? 'failed' : 'none';
 		if (!m) return;
 		m.run.endedAt = this.#now;
@@ -408,32 +508,17 @@ export class RentedGpu implements RemoteSeparation {
 	/** Every 30 s or so: this computer's failsafe, and following a machine as it starts. */
 	async tick(): Promise<void> {
 		if (this.#keySaved && this.#now - this.#accountTriedAt >= ACCOUNT_CHECK_MS) void this.checkAccount();
+		if (this.#candidates.length) {
+			if (this.#starting) return; // Still renting the first offers.
+			const starting: MachineClock = { startedAt: this.#startingSince, lastJobAt: this.#startingSince, busy: false };
+			const reason = failsafe(starting, this.settings, this.#spent(), this.#now);
+			if (reason) return this.stop(reason);
+			return this.#watchStarting();
+		}
 		const m = this.#machine;
 		if (!m) return;
 		const reason = failsafe(m.clock, this.settings, this.#spent(), this.#now);
 		if (reason) return this.stop(reason);
-		if (m.clock.readyAt !== undefined) return;
-		let machine: RentedMachine;
-		try {
-			machine = await m.provider.status(m.id);
-		} catch (error) {
-			return this.#fail('provider', error);
-		}
-		if (machine.state === 'failed' || machine.state === 'stopped') {
-			this.#fail('start-failed', machine.message ?? machine.state);
-			return this.stop('failed');
-		}
-		if (machine.state !== 'running' || !machine.address) return;
-		m.address = machine.address;
-		try {
-			await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-health', '--remote', machine.address, '--link', m.linkDir]);
-		} catch {
-			return; // Still fetching the worker or the model; the start timeout covers a hang.
-		}
-		m.clock.readyAt = this.#now;
-		m.clock.lastJobAt = this.#now;
-		this.#phase = 'ready';
-		this.#o.log?.('rented GPU: ready', { address: machine.address });
 	}
 
 	/** Where to separate the next song. Starts a machine when one is wanted and waits for it. */
@@ -445,7 +530,7 @@ export class RentedGpu implements RemoteSeparation {
 		// A failed start is tried again after a while rather than never.
 		if (this.#phase === 'failed' && (!this.#problem || this.#now - this.#problem.at > RETRY_AFTER_MS)) this.#phase = 'none';
 		for (;;) {
-			const reason = !this.#machine && !this.#starting ? cannotStart(this.settings, this.#spent(), this.#usableKey()) : null;
+			const reason = !this.#machine && !this.#candidates.length && !this.#starting ? cannotStart(this.settings, this.#spent(), this.#usableKey()) : null;
 			if ((reason === 'no-key' || reason === 'budget') && this.#problem?.code !== reason && this.#problem?.code !== 'key-refused')
 				this.#fail(reason);
 			const blocked = !!reason;
@@ -502,7 +587,7 @@ export class RentedGpu implements RemoteSeparation {
 		let stopped = 0;
 		try {
 			for (const machine of await rental.list(machineLabel(this.#installId))) {
-				if (machine.id === this.#machine?.id) continue;
+				if (machine.id === this.#machine?.id || this.#candidates.some((c) => c.id === machine.id)) continue;
 				await rental.stop(machine.id);
 				stopped++;
 			}

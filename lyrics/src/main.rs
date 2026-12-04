@@ -306,12 +306,7 @@ fn run(cli: Cli) -> Result<()> {
             let mono = downmix(&pcm);
             let mono = audio::resample(&mono, ALIGN_RATE);
             let work = tempdir_near(&out)?;
-            let aligner = Aligner {
-                cli,
-                model: model_path,
-                backend,
-                work_dir: work.clone(),
-            };
+            let aligner = Aligner::new(cli, model_path, backend, work.clone());
             let opts = Options {
                 language: language.into(),
                 max_span,
@@ -363,6 +358,8 @@ fn run(cli: Cli) -> Result<()> {
             emit(json!({ "event": "progress", "stage": "align", "language": language }));
             let (lines, report) =
                 time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+            // Stops the kept-loaded aligner before its folder goes.
+            drop(aligner);
             let _ = std::fs::remove_dir_all(&work);
             let doc = json!({
                 "lines": lines,

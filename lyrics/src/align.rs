@@ -1,11 +1,21 @@
-//! Forced alignment with audio.cpp: hand `audiocpp_cli --task align` a stretch of the vocal stem
-//! and the exact words sung in it, and read back when each word starts and ends.
+//! Forced alignment with audio.cpp: hand the aligner a stretch of the vocal stem and the exact
+//! words sung in it, and read back when each word starts and ends.
+//!
+//! A song takes 40 to 90 aligner calls (spans, then one per line). Each `audiocpp_cli` run starts
+//! a fresh program and loads the 1.1 GB model again, which was most of the time on a GPU (our
+//! measurement, docs/lyrics.md "Third round"). So the first call starts audio.cpp's own
+//! `audiocpp_server` next to the CLI, which keeps the model loaded, and every call after that is
+//! one request to it (`POST /v1/audio/alignments`, audio.cpp app/server/api.md at v0.9.7). If the
+//! server is missing or will not start, calls go to `audiocpp_cli` as before.
 //!
 //! Model: Qwen3-ForcedAligner-0.6B (Apache-2.0), run by audio.cpp's `qwen3_forced_aligner` family
 //! (audio.cpp docs/models/qwen3_forced_aligner.md at v0.9.7). It aligns one audio and transcript
 //! pair per call, up to about 5 minutes (Qwen model card, huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B).
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -41,9 +51,61 @@ pub struct Aligner {
     pub backend: String,
     /// Folder for the temporary WAV and JSON of each call.
     pub work_dir: PathBuf,
+    server: RefCell<Slot>,
+}
+
+/// The kept-loaded aligner: not tried yet, running, or not available (use the CLI).
+enum Slot {
+    Untried,
+    Running(Server),
+    Off,
 }
 
 impl Aligner {
+    pub fn new(cli: PathBuf, model: PathBuf, backend: String, work_dir: PathBuf) -> Self {
+        // Test runs only: SONGBIRD_ALIGN_SERVER=off keeps the old one-program-per-call way, to
+        // compare the two. The app never sets it.
+        let off = std::env::var("SONGBIRD_ALIGN_SERVER").is_ok_and(|v| v == "off");
+        Aligner {
+            cli,
+            model,
+            backend,
+            work_dir,
+            server: RefCell::new(if off { Slot::Off } else { Slot::Untried }),
+        }
+    }
+
+    /// Ask the kept-loaded server, starting it on first use. `None` means use the CLI for this
+    /// call: the server is not available, or it refused this one (the CLI then gives the same
+    /// answer or error it always did).
+    fn ask_server(&self, wav: &[u8], text: &str, language: &str) -> Option<String> {
+        let mut slot = self.server.borrow_mut();
+        if matches!(*slot, Slot::Untried) {
+            *slot = match Server::start(&self.cli, &self.model, &self.backend, &self.work_dir) {
+                Ok(s) => Slot::Running(s),
+                Err(e) => {
+                    eprintln!("aligner server not used, one program per call instead: {e:#}");
+                    Slot::Off
+                }
+            };
+        }
+        let Slot::Running(server) = &mut *slot else {
+            return None;
+        };
+        match server.align(wav, text, language) {
+            Ok(words) => Some(words),
+            Err(e) => {
+                if server.exited() {
+                    eprintln!("aligner server stopped, one program per call from now: {e:#}");
+                    *slot = Slot::Off;
+                } else {
+                    eprintln!("aligner server refused a call, using the CLI for it: {e:#}");
+                }
+                None
+            }
+        }
+    }
+
     /// Align `words` (display words of the lines sung here) to `audio[from..to]` seconds.
     /// `audio` must be mono at [`ALIGN_RATE`].
     pub fn align_span(
@@ -91,25 +153,35 @@ impl Aligner {
                 channels: vec![audio[a..b].to_vec()],
             },
         )?;
-        let args: Vec<String> = vec![
-            "--task".into(),
-            "align".into(),
-            "--family".into(),
-            "qwen3_forced_aligner".into(),
-            "--model".into(),
-            self.model.display().to_string(),
-            "--backend".into(),
-            self.backend.clone(),
-            "--audio".into(),
-            wav.display().to_string(),
-            "--text".into(),
-            text,
-            "--language".into(),
-            language.into(),
-            "--words-out".into(),
-            json.display().to_string(),
-        ];
-        run_cli(&self.cli, &args)?;
+        let off = matches!(*self.server.borrow(), Slot::Off);
+        let served = match off {
+            true => None,
+            false => self.ask_server(&std::fs::read(&wav)?, &text, language),
+        };
+        match served {
+            Some(words) => std::fs::write(&json, words)?,
+            None => {
+                let args: Vec<String> = vec![
+                    "--task".into(),
+                    "align".into(),
+                    "--family".into(),
+                    "qwen3_forced_aligner".into(),
+                    "--model".into(),
+                    self.model.display().to_string(),
+                    "--backend".into(),
+                    self.backend.clone(),
+                    "--audio".into(),
+                    wav.display().to_string(),
+                    "--text".into(),
+                    text,
+                    "--language".into(),
+                    language.into(),
+                    "--words-out".into(),
+                    json.display().to_string(),
+                ];
+                run_cli(&self.cli, &args)?;
+            }
+        }
         if let Some(p) = &cached {
             if let Some(dir) = p.parent() {
                 std::fs::create_dir_all(dir)?;
@@ -118,6 +190,195 @@ impl Aligner {
         }
         read_words(&json, ALIGN_RATE, offset)
     }
+}
+
+/// How long the server may take to answer its health check after starting.
+const SERVER_START: Duration = Duration::from_secs(60);
+/// How long one call may take, model load on the first call included.
+const SERVER_CALL: Duration = Duration::from_secs(300);
+/// Separates the parts of a request; long and odd enough not to turn up inside one.
+const BOUNDARY: &str = "songbird-align-7d1f0c9e3b5a4e21";
+/// Model id we give the aligner inside the server.
+const SERVER_MODEL_ID: &str = "align";
+
+/// `audiocpp_server` with the aligner loaded, on a local port only this process uses. Stopped
+/// when dropped.
+struct Server {
+    child: Child,
+    base: String,
+    agent: ureq::Agent,
+}
+
+/// The part of the server's answer we read: the same word entries `--words-out` writes, plus
+/// times in seconds we do not need (audio.cpp app/server/server_protocol.cpp,
+/// `alignment_result_json`).
+#[derive(Deserialize)]
+struct ServerAnswer {
+    words: serde_json::Value,
+}
+
+impl Server {
+    fn start(cli: &Path, model: &Path, backend: &str, work_dir: &Path) -> Result<Server> {
+        let exe = server_path(cli);
+        if !exe.is_file() {
+            bail!("{} not found", exe.display());
+        }
+        std::fs::create_dir_all(work_dir)?;
+        // Ask the system for a free port, then hand it to the server.
+        let port = std::net::TcpListener::bind(("127.0.0.1", 0))?
+            .local_addr()?
+            .port();
+        let log_path = work_dir.join("aligner-server.log");
+        let log = std::fs::File::create(&log_path)?;
+        // Flags from audio.cpp app/server/README.md, "Model startup without a config file":
+        // `--task align` is required for this family, and `--no-ui` serves the API only.
+        let child = Command::new(&exe)
+            .args(["--no-ui", "--host", "127.0.0.1", "--port"])
+            .arg(port.to_string())
+            .args(["--backend", backend])
+            // The server's default is one thread; audiocpp_cli uses every core.
+            .arg("--threads")
+            .arg(
+                std::thread::available_parallelism()
+                    .map_or(4, |n| n.get())
+                    .to_string(),
+            )
+            .args(["--task", "align", "--mode", "offline"])
+            .args([
+                "--family",
+                "qwen3_forced_aligner",
+                "--model-id",
+                SERVER_MODEL_ID,
+            ])
+            .arg("--model")
+            .arg(model)
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log)
+            .spawn()
+            .with_context(|| format!("start {}", exe.display()))?;
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .proxy(None)
+            .http_status_as_error(false)
+            .timeout_global(Some(SERVER_CALL))
+            .build()
+            .into();
+        let mut server = Server {
+            child,
+            base: format!("http://127.0.0.1:{port}"),
+            agent,
+        };
+        let began = Instant::now();
+        loop {
+            if let Some(status) = server.child.try_wait()? {
+                bail!(
+                    "{} exited ({status}): {}",
+                    exe.display(),
+                    log_tail(&log_path)
+                );
+            }
+            let health = server
+                .agent
+                .get(format!("{}/health", server.base))
+                .config()
+                .timeout_global(Some(Duration::from_secs(2)))
+                .build()
+                .call();
+            if health.is_ok_and(|r| r.status().is_success()) {
+                return Ok(server);
+            }
+            if began.elapsed() > SERVER_START {
+                bail!("no answer from {} after {SERVER_START:?}", exe.display());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// One alignment: the WAV file's bytes and the words sung in it. Returns the `words` array
+    /// as JSON text, in the same shape `--words-out` writes.
+    fn align(&mut self, wav: &[u8], text: &str, language: &str) -> Result<String> {
+        let body = multipart(
+            BOUNDARY,
+            &[
+                ("model", SERVER_MODEL_ID.as_bytes(), None),
+                ("language", language.as_bytes(), None),
+                ("text", text.as_bytes(), None),
+                ("file", wav, Some("span.wav")),
+            ],
+        );
+        let mut resp = self
+            .agent
+            .post(format!("{}/v1/audio/alignments", self.base))
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={BOUNDARY}"),
+            )
+            .send(&body[..])
+            .context("aligner server")?;
+        let status = resp.status();
+        let answer = resp
+            .body_mut()
+            .read_to_string()
+            .context("read aligner server answer")?;
+        if !status.is_success() {
+            bail!("aligner server answered {status}: {answer}");
+        }
+        let parsed: ServerAnswer =
+            serde_json::from_str(&answer).context("parse aligner server answer")?;
+        Ok(parsed.words.to_string())
+    }
+
+    fn exited(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// `audiocpp_server` sits next to `audiocpp_cli` in audio.cpp's release archives and images.
+fn server_path(cli: &Path) -> PathBuf {
+    let name = if cfg!(windows) {
+        "audiocpp_server.exe"
+    } else {
+        "audiocpp_server"
+    };
+    cli.with_file_name(name)
+}
+
+/// The last lines of the server's log, for an error message.
+fn log_tail(path: &Path) -> String {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(5)..].join("\n")
+}
+
+/// A `multipart/form-data` body (RFC 7578). Each part is a name, its bytes and, for a file, its
+/// file name.
+fn multipart(boundary: &str, parts: &[(&str, &[u8], Option<&str>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (name, data, file) in parts {
+        out.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        match file {
+            Some(f) => out.extend_from_slice(
+                format!(
+                    "Content-Disposition: form-data; name=\"{name}\"; filename=\"{f}\"\r\nContent-Type: audio/wav\r\n\r\n"
+                )
+                .as_bytes(),
+            ),
+            None => out.extend_from_slice(
+                format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes(),
+            ),
+        }
+        out.extend_from_slice(data);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    out
 }
 
 pub(crate) fn read_words(path: &Path, rate: u32, offset: f64) -> Result<Vec<AlignedWord>> {
@@ -307,6 +568,49 @@ mod tests {
         let d = s(&["a", "b"]);
         let f = fill_gaps(&d, &[Some((2.0, 2.5)), Some((1.0, 1.2))], (0.0, 5.0));
         assert!(f[1].0 >= f[0].0);
+    }
+
+    #[test]
+    fn multipart_body_has_each_part() {
+        let body = multipart(
+            "B",
+            &[
+                ("model", b"align", None),
+                ("file", b"RIFF", Some("span.wav")),
+            ],
+        );
+        let text = String::from_utf8(body).unwrap();
+        assert_eq!(
+            text,
+            "--B\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nalign\r\n\
+             --B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"span.wav\"\r\n\
+             Content-Type: audio/wav\r\n\r\nRIFF\r\n--B--\r\n"
+        );
+    }
+
+    #[test]
+    fn server_sits_next_to_cli() {
+        let p = server_path(Path::new("/opt/audiocpp/audiocpp_cli"));
+        assert_eq!(p.parent(), Some(Path::new("/opt/audiocpp")));
+        assert!(
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("audiocpp_server")
+        );
+    }
+
+    #[test]
+    fn missing_server_falls_back_to_cli() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = Aligner::new(
+            dir.path().join("audiocpp_cli"),
+            dir.path().join("m.gguf"),
+            "cpu".into(),
+            dir.path().to_path_buf(),
+        );
+        assert!(a.ask_server(b"RIFF", "hi", "English").is_none());
+        assert!(matches!(*a.server.borrow(), Slot::Off));
     }
 
     #[test]

@@ -1,37 +1,35 @@
-/** Finding the worker bundle in the registry, against a stand-in for ghcr.io. Run with `bun test box`. */
+/** Finding the worker bundle on GitHub Releases, against a stand-in. Run with `bun test box`. */
 import { describe, expect, test } from 'bun:test';
-import { BUNDLE_LAYER_TYPE, resolveBundle } from './worker-bundle.ts';
+import { resolveBundle } from './worker-bundle.ts';
 
-const ref = { registry: 'ghcr.io', repository: 'phauks/songbird-worker', tag: 'main' };
-const digest = `sha256:${'c'.repeat(64)}`;
+const hex = 'c'.repeat(64);
+const release = 'https://github.com/Phauks/Songbird/releases/download/v0.2.0/songbird-worker-linux-x64.tgz';
+const dev = 'https://github.com/Phauks/Songbird/releases/download/worker-dev/songbird-worker-linux-x64.tgz';
 
-function registry(manifest: unknown, tokenStatus = 200) {
-	const calls: { url: string; auth: string | null; accept: string | null }[] = [];
-	const fake = async (url: string, init?: RequestInit) => {
-		const headers = new Headers(init?.headers);
-		calls.push({ url, auth: headers.get('authorization'), accept: headers.get('accept') });
-		if (url.includes('/token?')) return tokenStatus === 200 ? Response.json({ token: 'anon' }) : new Response('no', { status: tokenStatus });
-		if (url.endsWith('/manifests/main')) return Response.json(manifest);
-		return new Response('nope', { status: 404 });
+function site(files: Record<string, string>) {
+	const asked: string[] = [];
+	const fake = async (url: string) => {
+		asked.push(url);
+		return url in files ? new Response(files[url]) : new Response('Not Found', { status: 404 });
 	};
-	return { fake, calls };
+	return { fake, asked };
 }
 
 describe('worker bundle', () => {
-	test('reads the archive digest the tag points at, with an anonymous token', async () => {
-		const { fake, calls } = registry({ layers: [{ mediaType: 'application/vnd.oci.empty.v1+json', digest: 'sha256:00' }, { mediaType: BUNDLE_LAYER_TYPE, digest }] });
-		expect(await resolveBundle(ref, fake)).toBe(digest);
-		expect(calls[0].url).toBe('https://ghcr.io/token?scope=repository:phauks/songbird-worker:pull');
-		expect(calls[1]).toMatchObject({ url: 'https://ghcr.io/v2/phauks/songbird-worker/manifests/main', auth: 'Bearer anon' });
-		expect(calls[1].accept).toContain('application/vnd.oci.image.manifest.v1+json');
+	test("takes this version's release first, reading the hash from its .sha256 file", async () => {
+		const { fake, asked } = site({ [`${release}.sha256`]: `${hex.toUpperCase()}  songbird-worker-linux-x64.tgz\n`, [`${dev}.sha256`]: 'd'.repeat(64) });
+		expect(await resolveBundle([release, dev], fake)).toEqual({ url: release, sha256: hex });
+		expect(asked).toEqual([`${release}.sha256`]);
 	});
 
-	test('fails plainly with no token, no archive layer or a strange digest', async () => {
-		await expect(resolveBundle(ref, registry({}, 403).fake)).rejects.toThrow('no pull token');
-		await expect(resolveBundle(ref, registry({ layers: [] }).fake)).rejects.toThrow('no archive layer');
-		await expect(resolveBundle(ref, registry({ layers: [{ mediaType: BUNDLE_LAYER_TYPE, digest: "sha256:'; rm" }] }).fake)).rejects.toThrow(
-			'no archive layer'
-		);
-		await expect(resolveBundle({ ...ref, tag: 'gone' }, registry({}).fake)).rejects.toThrow('No worker bundle');
+	test('falls back to the development prerelease when this version has no release', async () => {
+		const { fake } = site({ [`${dev}.sha256`]: hex });
+		expect(await resolveBundle([release, dev], fake)).toEqual({ url: dev, sha256: hex });
+	});
+
+	test('fails plainly when nothing is published or the hash is not one', async () => {
+		await expect(resolveBundle([release], site({}).fake)).rejects.toThrow('No worker bundle');
+		await expect(resolveBundle([release], site({ [`${release}.sha256`]: "x'; rm" }).fake)).rejects.toThrow('not a SHA-256');
+		await expect(resolveBundle([], site({}).fake)).rejects.toThrow('No address');
 	});
 });

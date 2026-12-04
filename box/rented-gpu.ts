@@ -44,7 +44,8 @@ import {
 	type SignInResult,
 	type StopReason
 } from '../src/lib/core/prep/rented-gpu.ts';
-import { bundleRef, WORKER_PROFILE, workerImage, type BundleRef, type WorkerProfile } from '../src/lib/core/prep/worker-profile.ts';
+import { bundleUrls, WORKER_PROFILE, workerImage, type WorkerProfile } from '../src/lib/core/prep/worker-profile.ts';
+import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 import { errorText } from './config.ts';
 import type { GpuProvider } from './gpu-providers.ts';
 import { runProcessor, type RemoteSeparation } from './separator.ts';
@@ -64,8 +65,8 @@ export interface RentedGpuOptions {
 	waitStepMs?: number;
 	/** worker/profile.json unless a test passes its own. */
 	profile?: WorkerProfile;
-	/** Finds the bundle's archive digest (box/worker-bundle.ts); tests pass a stand-in. */
-	resolveBundle?: (ref: BundleRef) => Promise<string>;
+	/** Finds the bundle and its SHA-256 (box/worker-bundle.ts); tests pass a stand-in. */
+	resolveBundle?: (urls: readonly string[]) => Promise<WorkerLaunch['bundle']>;
 	/** Runs songbird-processor; tests pass a stand-in. */
 	run?: typeof runProcessor;
 }
@@ -312,7 +313,7 @@ export class RentedGpu implements RemoteSeparation {
 		const key = await this.#key();
 		if (!provider || !key) return [];
 		const offers = await provider.create(key).offers(offerFilter(this.settings));
-		return rankOffers(offers, this.settings).slice(0, 5);
+		return rankOffers(offers, this.settings, this.#profile.machine.preferredMachines).slice(0, 5);
 	}
 
 	/** Rent a machine unless one is up or on its way. Never throws; problems land in status. */
@@ -338,7 +339,7 @@ export class RentedGpu implements RemoteSeparation {
 		const provider = providerInfo.create(key);
 		try {
 			const [found, bundle] = await Promise.all([provider.offers(offerFilter(this.settings)), this.#bundle()]);
-			const offers = rankOffers(found, this.settings);
+			const offers = rankOffers(found, this.settings, this.#profile.machine.preferredMachines);
 			if (!offers.length) {
 				this.#phase = 'failed';
 				return this.#fail('no-offer');
@@ -367,15 +368,14 @@ export class RentedGpu implements RemoteSeparation {
 	}
 
 	/**
-	 * Songbird's programs for the machine: the profile's bundle (or SONGBIRD_GPU_BUNDLE, a whole
-	 * `registry/repository:tag`, for development), pinned to the archive the tag points at now.
+	 * Songbird's programs for the machine: the bundle on this version's release (else the
+	 * development prerelease, or SONGBIRD_GPU_BUNDLE_URL for development), with its SHA-256.
 	 */
 	async #bundle(): Promise<{ ok: true; bundle: WorkerLaunch['bundle'] } | { ok: false; error: unknown }> {
-		const ref = bundleRef(this.#profile, process.env.SONGBIRD_GPU_BUNDLE);
-		if (!ref) return { ok: false, error: 'SONGBIRD_GPU_BUNDLE is not registry/repository:tag' };
+		const urls = bundleUrls(this.#profile, APP_VERSION, process.env.SONGBIRD_GPU_BUNDLE_URL);
+		if (!urls.length) return { ok: false, error: 'SONGBIRD_GPU_BUNDLE_URL is not an https address' };
 		try {
-			const digest = await (this.#o.resolveBundle ?? resolveBundle)(ref);
-			return { ok: true, bundle: { registry: ref.registry, repository: ref.repository, digest } };
+			return { ok: true, bundle: await (this.#o.resolveBundle ?? resolveBundle)(urls) };
 		} catch (error) {
 			return { ok: false, error };
 		}

@@ -20,7 +20,7 @@ import { rentRequest, rightsAllowDelete, startScript, VastRental, vastMachine, v
 const launch: WorkerLaunch = {
 	label: 'songbird-abc123abc123',
 	image: 'vastai/base-image:cuda-12.8.1-auto',
-	bundle: { registry: 'ghcr.io', repository: 'phauks/songbird-worker', digest: `sha256:${'a'.repeat(64)}` },
+	bundle: { url: 'https://github.com/Phauks/Songbird/releases/download/v0.2.0/songbird-worker-linux-x64.tgz', sha256: 'a'.repeat(64) },
 	diskGb: 20,
 	port: 8443,
 	workerArgs: ['--port', '8443', '--max-seconds', '14700', '--idle-seconds', '1500'],
@@ -69,8 +69,7 @@ describe('Vast.ai adapter', () => {
 		expect(script.trim().endsWith('gone')).toBe(true);
 		expect(script).toContain('$CONTAINER_API_KEY');
 		expect(script).toContain('instances/$CONTAINER_ID/');
-		expect(script).toContain("'https://ghcr.io/token?scope=repository:phauks/songbird-worker:pull'");
-		expect(script).toContain(`'https://ghcr.io/v2/phauks/songbird-worker/blobs/sha256:${'a'.repeat(64)}'`);
+		expect(script).toContain(`curl -fsSL -o $D/bundle.tgz '${launch.bundle.url}'`);
 		expect(script).toContain(`'${'a'.repeat(64)}  /tmp/songbird/bundle.tgz' | sha256sum -c -`);
 		expect(script).toContain('/opt/songbird/songbird-processor install --models-dir $D/models');
 		expect(script).toContain('/opt/songbird/songbird-processor gpu-worker');
@@ -242,7 +241,7 @@ describe('rented GPU manager', () => {
 		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 	});
 
-	const bundle = { digest: `sha256:${'b'.repeat(64)}` };
+	const bundle = { url: 'https://example.test/songbird-worker-linux-x64.tgz', sha256: 'b'.repeat(64) };
 
 	async function setup(key: string | null = 'k') {
 		const dir = mkdtempSync(join(tmpdir(), 'songbird-gpu-'));
@@ -261,8 +260,8 @@ describe('rented GPU manager', () => {
 			waitStepMs: 1,
 			profile,
 			resolveBundle: async () => {
-				if (!bundle.digest) throw new Error('No worker bundle');
-				return bundle.digest;
+				if (!bundle.sha256) throw new Error('No worker bundle');
+				return { ...bundle };
 			},
 			now: () => now,
 			run: (async (_bin: string, args: string[]) => {
@@ -296,7 +295,7 @@ describe('rented GPU manager', () => {
 		const launch = rental.launches[0];
 		expect(launch.label.startsWith('songbird-')).toBe(true);
 		expect(launch.image).toBe(WORKER_PROFILE.image.rent);
-		expect(launch.bundle).toEqual({ registry: 'ghcr.io', repository: 'phauks/songbird-worker', digest: `sha256:${'b'.repeat(64)}` });
+		expect(launch.bundle).toEqual(bundle);
 		expect(launch.workerArgs).toContain('--backend');
 		expect(launch.link).toEqual({ ca: 'CA', cert: 'CERT', key: 'KEY' });
 		expect(ran.map((a) => a[0])).toEqual(['remote-keys', 'remote-health']);
@@ -352,12 +351,12 @@ describe('rented GPU manager', () => {
 
 	test('rents nothing when the worker bundle cannot be found, and says so', async () => {
 		const { gpu, rental } = await setup();
-		const was = bundle.digest;
-		bundle.digest = '';
+		const was = bundle.sha256;
+		bundle.sha256 = '';
 		try {
 			await gpu.start();
 		} finally {
-			bundle.digest = was;
+			bundle.sha256 = was;
 		}
 		expect(rental.launches).toHaveLength(0);
 		expect(gpu.status()).toMatchObject({ phase: 'failed', problem: { code: 'no-worker' } });

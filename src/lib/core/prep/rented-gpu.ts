@@ -154,18 +154,22 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
 
 /**
  * The offers to rent, best first: the cheapest that fit, counting a 40-song night's data at each
- * machine's own data prices, then the more reliable. Machines in the preferred country come first
- * when any fits, then the rest.
+ * machine's own data prices, then the more reliable. Machines on the profile's preferred list come
+ * first, in its order (Trevor, 2026-12-04: "attempt with these" before going elsewhere), then
+ * machines in the preferred country, then the rest.
  */
-export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSettings): GpuOffer[] {
+export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSettings, preferred: readonly string[] = WORKER_PROFILE.machine.preferredMachines): GpuOffer[] {
 	const filter = offerFilter(settings);
 	const data = songDataGb(240);
 	const night = (offer: GpuOffer) =>
 		hourlyCost(offer) * 3 + 40 * (data.up * offer.uploadDollarsPerGb + data.down * offer.downloadDollarsPerGb);
 	const fitting = offers.filter((offer) => offerFits(offer, filter));
 	fitting.sort((a, b) => night(a) - night(b) || b.reliability - a.reliability);
-	const home = fitting.filter((offer) => inCountry(offer, settings.preferCountry));
-	return [...home, ...fitting.filter((offer) => !home.includes(offer))];
+	const listed = (offer: GpuOffer) => (offer.machineId === undefined ? -1 : preferred.indexOf(offer.machineId));
+	const first = fitting.filter((offer) => listed(offer) >= 0).sort((a, b) => listed(a) - listed(b));
+	const rest = fitting.filter((offer) => !first.includes(offer));
+	const home = rest.filter((offer) => inCountry(offer, settings.preferCountry));
+	return [...first, ...home, ...rest.filter((offer) => !home.includes(offer))];
 }
 
 /** The single best offer, or null when none fits. */

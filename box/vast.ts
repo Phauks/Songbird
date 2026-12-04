@@ -208,7 +208,8 @@ export function vastOffer(raw: unknown): GpuOffer | null {
 		upMbps: num(o.inet_up),
 		cuda: num(o.cuda_max_good),
 		place: typeof o.geolocation === 'string' ? o.geolocation : '',
-		cpuCores: typeof o.cpu_cores_effective === 'number' ? o.cpu_cores_effective : undefined
+		cpuCores: typeof o.cpu_cores_effective === 'number' ? o.cpu_cores_effective : undefined,
+		machineId: typeof o.machine_id === 'number' || typeof o.machine_id === 'string' ? String(o.machine_id) : undefined
 	};
 }
 
@@ -252,17 +253,14 @@ export function startScript(launch: WorkerLaunch): string {
 	const worker = `${WORKER_HOME}/songbird-processor`;
 	const destroy =
 		'curl -fsS -X DELETE -H "Authorization: Bearer $CONTAINER_API_KEY" "https://console.vast.ai/api/v0/instances/$CONTAINER_ID/" -d {}';
-	const { registry, repository, digest } = launch.bundle;
-	const hex = digest.replace(/^sha256:/, '');
 	const lines = [
 		`D=${dir}; mkdir -p $D ${WORKER_HOME}`,
 		`gone() { ${destroy}; }`,
 		`(sleep ${Math.round(launch.hardStopSeconds)}; gone) >/dev/null 2>&1 &`,
 		`export SONGBIRD_LINK_CA="$(echo "$SB_CA" | base64 -d)" SONGBIRD_LINK_CERT="$(echo "$SB_CERT" | base64 -d)" SONGBIRD_LINK_KEY="$(echo "$SB_KEY" | base64 -d)"`,
-		// Songbird's programs: an anonymous pull token, then the archive pinned by the room server.
-		`T=$(curl -fsS ${quoted(`https://${registry}/token?scope=repository:${repository}:pull`)} | sed -E 's/.*"token":"([^"]+)".*/\\1/')`,
-		`curl -fsSL -H "Authorization: Bearer $T" -o $D/bundle.tgz ${quoted(`https://${registry}/v2/${repository}/blobs/sha256:${hex}`)}` +
-			` && echo ${quoted(`${hex}  ${dir}/bundle.tgz`)} | sha256sum -c - >/dev/null && tar xzf $D/bundle.tgz -C ${WORKER_HOME}` +
+		// Songbird's programs, checked against the SHA-256 the room server read when it rented.
+		`curl -fsSL -o $D/bundle.tgz ${quoted(launch.bundle.url)}` +
+			` && echo ${quoted(`${launch.bundle.sha256}  ${dir}/bundle.tgz`)} | sha256sum -c - >/dev/null && tar xzf $D/bundle.tgz -C ${WORKER_HOME}` +
 			` && ${worker} tools install --dir ${WORKER_HOME}/tools >$D/tools.log 2>&1` +
 			` && ${worker} install --models-dir $D/models >$D/install.log 2>&1` +
 			` && ${worker} gpu-worker ${launch.workerArgs.map(quoted).join(' ')} >$D/worker.log 2>&1`,

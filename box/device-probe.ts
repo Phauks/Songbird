@@ -2,14 +2,15 @@
  * The DeviceProbe port (src/lib/core/ports.ts) on a laptop or Songbird Box: the hardware from the
  * system, and the rented GPU's account, offers and worker program, which all song prep runs on
  * (Trevor, 2026-12-04: "total rental"). It never rents a machine. Besides asking the GPU provider
- * for offers, it only asks the Songbird relay whether it answers and the container registry
- * whether the worker bundle is published (box/worker-bundle.ts).
+ * for offers, it only asks the Songbird relay whether it answers and GitHub whether the worker
+ * bundle is published (box/worker-bundle.ts).
  */
 import { statfsSync } from 'node:fs';
 import { cpus, freemem, platform, release, totalmem, version } from 'node:os';
 import type { DeviceProbe, GpuOffer, HardwareInfo, SetupInfo } from '../src/lib/core/ports.ts';
 import { hourlyCost, type RentedGpuStatus } from '../src/lib/core/prep/rented-gpu.ts';
-import { bundleRef, WORKER_PROFILE } from '../src/lib/core/prep/worker-profile.ts';
+import { bundleUrls, WORKER_PROFILE } from '../src/lib/core/prep/worker-profile.ts';
+import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 import { resolveBundle } from './worker-bundle.ts';
 
 /** What the probe needs from box/rented-gpu.ts. */
@@ -61,12 +62,10 @@ export class BoxDeviceProbe implements DeviceProbe {
 		return offers.map((offer) => ({ gpu: offer.gpu, dollarsPerHour: hourlyCost(offer) }));
 	}
 
-	/** The worker bundle (worker/profile.json, or SONGBIRD_GPU_BUNDLE) can be found in its registry. */
+	/** The worker bundle (worker/profile.json, or SONGBIRD_GPU_BUNDLE_URL) is published. */
 	async gpuWorkerPublished(): Promise<boolean> {
-		const ref = bundleRef(WORKER_PROFILE, process.env.SONGBIRD_GPU_BUNDLE);
-		if (!ref) return false;
 		try {
-			await resolveBundle(ref, this.#o.fetch ?? fetch);
+			await resolveBundle(bundleUrls(WORKER_PROFILE, APP_VERSION, process.env.SONGBIRD_GPU_BUNDLE_URL), this.#o.fetch ?? fetch);
 			return true;
 		} catch {
 			return false;

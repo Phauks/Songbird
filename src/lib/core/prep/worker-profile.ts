@@ -13,10 +13,12 @@ export interface WorkerProfile {
 		rent: string;
 	};
 	bundle: {
-		/** Registry and repository CI publishes the bundle to. */
-		name: string;
-		/** Tag the app fetches: `main` follows each merge. */
-		tag: string;
+		/** GitHub repository whose releases carry the bundle, as `owner/name`. */
+		repo: string;
+		/** The bundle's file name on each release; `<asset>.sha256` sits beside it. */
+		asset: string;
+		/** Prerelease CI updates on each merge to main, for versions not released yet. */
+		devTag: string;
 	};
 	engine: {
 		/** audio.cpp backend on the machine: `vulkan` for the pinned release, `cuda` for a CUDA build. */
@@ -34,6 +36,8 @@ export interface WorkerProfile {
 		race: number;
 		/** A machine not ready by then is deleted and the next offer tried. */
 		startDeadlineSeconds: number;
+		/** The provider's machine ids tried first, in order, when for rent and fitting the tier. */
+		preferredMachines: string[];
 	};
 	/** GPU tiers the host picks from: `budget` and `fast` at least. */
 	tiers: Record<string, GpuTier>;
@@ -60,8 +64,9 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 	const machine = o.machine ?? {};
 	const fields = {
 		'image.rent': text(image.rent, /^[a-z0-9./_-]+(:[A-Za-z0-9_.-]+)?(@sha256:[0-9a-f]{64})?$/),
-		'bundle.name': text(bundle.name, /^[a-z0-9.-]+\.[a-z]+(\/[a-z0-9._-]+)+$/),
-		'bundle.tag': text(bundle.tag, /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/),
+		'bundle.repo': text(bundle.repo, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+		'bundle.asset': text(bundle.asset, /^[A-Za-z0-9_.-]+$/),
+		'bundle.devTag': text(bundle.devTag, /^[A-Za-z0-9_.-]+$/),
 		'engine.backend': text(engine.backend, /^(vulkan|cuda)$/),
 		'machine.minCuda': num(machine.minCuda, 10, 20),
 		'machine.minDownMbps': num(machine.minDownMbps, 1, 100_000),
@@ -70,6 +75,12 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		'machine.race': num(machine.race, 1, 4),
 		'machine.startDeadlineSeconds': num(machine.startDeadlineSeconds, 30, 1800)
 	};
+	const preferred = machine.preferredMachines ?? [];
+	const preferredMachines =
+		Array.isArray(preferred) && preferred.length <= 100 && preferred.every((id) => (typeof id === 'number' || typeof id === 'string') && /^[0-9A-Za-z_-]{1,32}$/.test(String(id)))
+			? preferred.map(String)
+			: null;
+	if (!preferredMachines) throw new Error('worker/profile.json: machine.preferredMachines must be a list of machine ids');
 	const bad = Object.entries(fields).find(([, value]) => value === null);
 	if (bad) throw new Error(`worker/profile.json: ${bad[0]} is missing or out of range`);
 	const tiers: Record<string, GpuTier> = {};
@@ -85,7 +96,7 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 	if (!tiers.budget || !tiers.fast) throw new Error('worker/profile.json: tiers needs budget and fast');
 	return {
 		image: { rent: fields['image.rent']! },
-		bundle: { name: fields['bundle.name']!, tag: fields['bundle.tag']! },
+		bundle: { repo: fields['bundle.repo']!, asset: fields['bundle.asset']!, devTag: fields['bundle.devTag']! },
 		engine: { backend: fields['engine.backend']! },
 		machine: {
 			minCuda: fields['machine.minCuda']!,
@@ -93,7 +104,8 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 			minCpuCores: fields['machine.minCpuCores']!,
 			diskGb: fields['machine.diskGb']!,
 			race: Math.round(fields['machine.race']!),
-			startDeadlineSeconds: fields['machine.startDeadlineSeconds']!
+			startDeadlineSeconds: fields['machine.startDeadlineSeconds']!,
+			preferredMachines
 		},
 		tiers
 	};
@@ -106,21 +118,16 @@ export function workerImage(profile: WorkerProfile, override?: string): string {
 	return override?.trim() || profile.image.rent;
 }
 
-/** Where a bundle lives in an OCI registry such as ghcr.io. */
-export interface BundleRef {
-	registry: string;
-	repository: string;
-	tag: string;
-}
-
 /**
- * The bundle to fetch: the profile's, or `registry/repository:tag` given instead (development).
- * Null when the given one is not such a reference.
+ * Where to look for the bundle, in order: a whole https address given instead (development), or
+ * the release matching this app's version and then the rolling development prerelease. Empty when
+ * the given address is not https.
  */
-export function bundleRef(profile: WorkerProfile, override?: string): BundleRef | null {
-	const ref = override?.trim() || `${profile.bundle.name}:${profile.bundle.tag}`;
-	const m = /^([a-z0-9.-]+\.[a-z]+)\/([a-z0-9._-]+(?:\/[a-z0-9._-]+)*):([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$/.exec(ref);
-	return m ? { registry: m[1], repository: m[2], tag: m[3] } : null;
+export function bundleUrls(profile: WorkerProfile, version: string, override?: string): string[] {
+	const given = override?.trim();
+	if (given) return /^https:\/\/[^\s'"\\]+$/.test(given) ? [given] : [];
+	const base = `https://github.com/${profile.bundle.repo}/releases/download`;
+	return [`${base}/v${version}/${profile.bundle.asset}`, `${base}/${profile.bundle.devTag}/${profile.bundle.asset}`];
 }
 
 /** Where the bundle is unpacked on the machine. */

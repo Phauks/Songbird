@@ -224,12 +224,23 @@ jobs:
           updaterJsonPreferNsis: true
           uploadWorkflowArtifacts: ${{ env.IS_RELEASE != 'true' }}
           retryAttempts: 1
-      # The rented GPU worker is not published here: it ships in its own image
-      # (.github/workflows/worker-image.yml, docs/rented-gpu.md).
+
+  # The rented GPU worker bundle, attached to the same draft release (worker-bundle.yml,
+  # docs/rented-gpu.md); rented machines of this version fetch it from here.
+  worker:
+    name: GPU worker bundle
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/worker-bundle.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+      release_id: ${{ needs.prepare.outputs.release_id }}
 
   publish:
     name: Publish
-    needs: [prepare, build]
+    needs: [prepare, build, worker]
     if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-24.04
     permissions:

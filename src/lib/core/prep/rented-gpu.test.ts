@@ -321,3 +321,20 @@ describe('GPU tiers and the start race', () => {
 		expect(pastStartDeadline({ startedAt: 0, readyAt: 10 }, 999_000, 180)).toBe(false);
 	});
 });
+
+describe('preferred machines', () => {
+	it('tries listed machines first, in list order, then the usual ranking', () => {
+		const offers = [
+			offer('cheap', { machineId: '1' }),
+			offer('listed-second', { machineId: '20', dollarsPerHour: 0.12 }),
+			offer('listed-first', { machineId: '30', dollarsPerHour: 0.15 }),
+			offer('home', { machineId: '4', place: 'Texas, US', dollarsPerHour: 0.1 })
+		];
+		expect(rankOffers(offers, on, ['30', '20']).map((o) => o.id)).toEqual(['listed-first', 'listed-second', 'home', 'cheap']);
+		expect(rankOffers(offers, on, []).map((o) => o.id)).toEqual(['home', 'cheap', 'listed-second', 'listed-first']);
+	});
+
+	it('still skips a listed machine that does not fit the tier', () => {
+		expect(rankOffers([offer('dear', { machineId: '30', dollarsPerHour: 5 })], on, ['30'])).toEqual([]);
+	});
+});

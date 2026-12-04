@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import raw from '../../../../worker/profile.json' with { type: 'json' };
-import { bundleRef, parseWorkerProfile, WORKER_PROFILE, workerImage } from './worker-profile.ts';
+import { bundleUrls, parseWorkerProfile, WORKER_PROFILE, workerImage } from './worker-profile.ts';
 
 const copy = () => JSON.parse(JSON.stringify(raw)) as Record<string, Record<string, unknown>>;
 
@@ -18,12 +18,15 @@ describe('the GPU worker profile', () => {
 		expect(workerImage(WORKER_PROFILE, '')).toBe(WORKER_PROFILE.image.rent);
 	});
 
-	it('splits the bundle reference into registry, repository and tag', () => {
-		const [registry, ...rest] = WORKER_PROFILE.bundle.name.split('/');
-		expect(bundleRef(WORKER_PROFILE)).toEqual({ registry, repository: rest.join('/'), tag: WORKER_PROFILE.bundle.tag });
-		expect(bundleRef(WORKER_PROFILE, 'ghcr.io/me/worker:dev')).toEqual({ registry: 'ghcr.io', repository: 'me/worker', tag: 'dev' });
-		expect(bundleRef(WORKER_PROFILE, 'no-tag')).toBeNull();
-		expect(bundleRef(WORKER_PROFILE, "ghcr.io/me/w:x';rm")).toBeNull();
+	it("looks for the bundle on this version's release, then the development prerelease", () => {
+		const { repo, asset, devTag } = WORKER_PROFILE.bundle;
+		expect(bundleUrls(WORKER_PROFILE, '0.2.0')).toEqual([
+			`https://github.com/${repo}/releases/download/v0.2.0/${asset}`,
+			`https://github.com/${repo}/releases/download/${devTag}/${asset}`
+		]);
+		expect(bundleUrls(WORKER_PROFILE, '0.2.0', ' https://example.test/w.tgz ')).toEqual(['https://example.test/w.tgz']);
+		expect(bundleUrls(WORKER_PROFILE, '0.2.0', 'http://example.test/w.tgz')).toEqual([]);
+		expect(bundleUrls(WORKER_PROFILE, '0.2.0', "https://x/w';rm")).toEqual([]);
 	});
 
 	it('names the first bad field, so a typo fails CI', () => {
@@ -34,9 +37,18 @@ describe('the GPU worker profile', () => {
 		q.machine.race = 9;
 		expect(() => parseWorkerProfile(q)).toThrow('machine.race');
 		const r = copy();
-		r.bundle.name = 'Not A Bundle';
-		expect(() => parseWorkerProfile(r)).toThrow('bundle.name');
+		r.bundle.repo = 'not a repo';
+		expect(() => parseWorkerProfile(r)).toThrow('bundle.repo');
 		expect(() => parseWorkerProfile(null)).toThrow();
+	});
+
+	it('reads the preferred machines as ids, and refuses anything else', () => {
+		const p = copy();
+		p.machine.preferredMachines = [123, '456'];
+		expect(parseWorkerProfile(p).machine.preferredMachines).toEqual(['123', '456']);
+		const q = copy();
+		q.machine.preferredMachines = ['1; rm'];
+		expect(() => parseWorkerProfile(q)).toThrow('preferredMachines');
 	});
 
 	it('needs a budget and a fast tier, each complete', () => {

@@ -160,6 +160,8 @@ export interface GpuOffer {
 	place: string;
 	/** Processor cores the rental gets; unset when the provider does not say. */
 	cpuCores?: number;
+	/** The provider's id for the physical machine, which stays the same across its offers. */
+	machineId?: string;
 }
 
 /** Everything a provider needs to start the worker; built by box/rented-gpu.ts. */
@@ -169,10 +171,10 @@ export interface WorkerLaunch {
 	/** Docker image rented as it is (worker/profile.json, image.rent). */
 	image: string;
 	/**
-	 * Songbird's programs and tools as one gzipped tar in an OCI registry, pinned by the SHA-256
-	 * of the archive; the machine fetches it anonymously and checks it before unpacking.
+	 * Songbird's programs and tools as one gzipped tar (a release asset), with its SHA-256; the
+	 * machine checks it before unpacking.
 	 */
-	bundle: { registry: string; repository: string; digest: string };
+	bundle: { url: string; sha256: string };
 	diskGb: number;
 	/** Port the worker listens on inside the machine. */
 	port: number;

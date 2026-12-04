@@ -25,8 +25,8 @@ group('problem wording', () => {
 
 	it('shows the gentler public words on the stage and phones', () => {
 		const slow = problem({ code: 'prep-slow', subject: 'Valerie' });
-		expect(wordsFor(slow, 'stage')).toEqual({ title: 'Getting this song ready', fix: '' });
-		expect(wordsFor(slow, 'admin')?.title).toBe('Valerie is taking a while to get ready');
+		expect(wordsFor(slow, 'stage')).toEqual({ title: 'Preparing this song', fix: '' });
+		expect(wordsFor(slow, 'admin')?.title).toBe('Preparing Valerie is taking a while');
 		expect(wordsFor(slow, 'guest')).toBeNull();
 		expect(wordsFor(problem({ code: 'search-down' }), 'guest')).toEqual({
 			title: "Search isn't working right now",

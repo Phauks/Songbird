@@ -56,6 +56,7 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 | phone | device, client |
 | rented GPU | cloud, remote GPU, graphics card |
 | song downloader | yt-dlp (except in problem details for the host) |
+| prepare (a song) | get ready, make ready ("Get ready" is only the cue to start singing) |
 | queue | list, playlist |
 | tap | click |
 | feedback | squeal, howl |

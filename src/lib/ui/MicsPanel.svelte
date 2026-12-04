@@ -2,6 +2,7 @@
 	// Admin's "Who sings into what" card (approved WhoSings board, 2026-12-03): everyone singing or
 	// on a mic, their mic, its delay, and whether it is heard.
 	import { sameSinger, singersOf, type RoomState } from '#lib/core/queue.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { livePitch, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -23,7 +24,7 @@
 </script>
 
 <section class="card mics" aria-labelledby="mics-title">
-	<h2 id="mics-title">{m.admin_mics_title()}</h2>
+	<CardTitle id="mics-title">{m.admin_mics_title()}</CardTitle>
 	<p class="note">{m.admin_mics_note()}</p>
 	<ul class="microws">
 		{#each micRows as row (row.name)}
@@ -40,11 +41,6 @@
 </section>
 
 <style>
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.mics {
 		display: flex;
 		flex-direction: column;
@@ -92,6 +88,6 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 </style>

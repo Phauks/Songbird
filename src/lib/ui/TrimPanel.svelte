@@ -2,6 +2,8 @@
 	// Admin's "Skip and trim" card (approved trim mockups, 2026-12-03): long intros and breaks, song
 	// length, count-in, crossfade, lead-in, fade out, and the other cuts. Every cut can be off.
 	import type { RoomState } from '#lib/core/queue.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import type { TrimChoice, TrimSettings } from '#lib/core/trim.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { Scissors } from '#lib/ui/icons.ts';
@@ -22,7 +24,7 @@
 </script>
 
 <section class="card trim" aria-labelledby="trim-title">
-	<h2 id="trim-title"><Scissors size={20} aria-hidden="true" />{m.admin_trim_title()}</h2>
+	<CardTitle id="trim-title" icon={Scissors}>{m.admin_trim_title()}</CardTitle>
 	{#if live}
 		{@const trim = live.trim}
 		<div class="setting">
@@ -75,25 +77,15 @@
 				{#each [0, 1, 2, 4] as seconds (seconds)}<option value={String(seconds)}>{seconds === 0 ? m.admin_fade_stop() : m.admin_seconds({ seconds })}</option>{/each}
 			</select>
 		</label>
-		<label class="check"><input type="checkbox" checked={trim.outroFade} onchange={(event) => setTrim({ outroFade: event.currentTarget.checked })} />{m.admin_outro_fade()}</label>
-		<label class="check"><input type="checkbox" checked={trim.dropRepeats} onchange={(event) => setTrim({ dropRepeats: event.currentTarget.checked })} />{m.admin_drop_repeats()}</label>
-		<label class="check"><input type="checkbox" checked={trim.snapToBars} onchange={(event) => setTrim({ snapToBars: event.currentTarget.checked })} />{m.admin_snap_bars()}</label>
-		<label class="check"><input type="checkbox" checked={trim.phoneSkips} onchange={(event) => setTrim({ phoneSkips: event.currentTarget.checked })} />{m.admin_phone_skips()}</label>
+		<Checkbox checked={trim.outroFade} onchange={(checked) => setTrim({ outroFade: checked })}>{m.admin_outro_fade()}</Checkbox>
+		<Checkbox checked={trim.dropRepeats} onchange={(checked) => setTrim({ dropRepeats: checked })}>{m.admin_drop_repeats()}</Checkbox>
+		<Checkbox checked={trim.snapToBars} onchange={(checked) => setTrim({ snapToBars: checked })}>{m.admin_snap_bars()}</Checkbox>
+		<Checkbox checked={trim.phoneSkips} onchange={(checked) => setTrim({ phoneSkips: checked })}>{m.admin_phone_skips()}</Checkbox>
 		<p class="note">{m.admin_trim_note()}</p>
 	{/if}
 </section>
 
 <style>
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
-	.trim h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
 	.setting {
 		display: flex;
 		flex-direction: column;
@@ -121,21 +113,9 @@
 		border: 1px solid var(--border);
 		padding: 0 0.75rem;
 	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		flex: none;
-		accent-color: var(--accent);
-	}
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 </style>

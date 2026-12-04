@@ -2,6 +2,8 @@
 	// Admin's Scoring card (approved pitch and scoring mockups, 2026-12-03): finding the tune,
 	// scoring, phone mics, strictness, octave-free, and which parts of the score count.
 	import type { RoomState } from '#lib/core/queue.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -27,21 +29,12 @@
 </script>
 
 <section class="card scoring" aria-labelledby="scoring-title">
-	<h2 id="scoring-title">{m.admin_scoring_title()}</h2>
+	<CardTitle id="scoring-title">{m.admin_scoring_title()}</CardTitle>
 	{#if live}
-		<label class="check">
-			<input type="checkbox" checked={live.scoring.tune} onchange={(event) => setScoring({ tune: event.currentTarget.checked })} />
-			<span>{m.admin_find_tune()} <span class="note">{m.admin_find_tune_note()}</span></span>
-		</label>
-		<label class="check">
-			<input type="checkbox" checked={live.scoring.enabled} disabled={!live.scoring.tune} onchange={(event) => setScoring({ enabled: event.currentTarget.checked })} />
-			<span>{m.admin_score_songs()} <span class="note">{m.admin_score_songs_note()}</span></span>
-		</label>
+		<Checkbox checked={live.scoring.tune} note={m.admin_find_tune_note()} onchange={(checked) => setScoring({ tune: checked })}>{m.admin_find_tune()}</Checkbox>
+		<Checkbox checked={live.scoring.enabled} disabled={!live.scoring.tune} note={m.admin_score_songs_note()} onchange={(checked) => setScoring({ enabled: checked })}>{m.admin_score_songs()}</Checkbox>
 		{#if scoringOn(live.scoring)}
-			<label class="check">
-				<input type="checkbox" checked={live.scoring.phoneMics} onchange={(event) => setScoring({ phoneMics: event.currentTarget.checked })} />
-				<span>{m.admin_phone_mics()} <span class="note">{m.admin_phone_mics_note()}</span></span>
-			</label>
+			<Checkbox checked={live.scoring.phoneMics} note={m.admin_phone_mics_note()} onchange={(checked) => setScoring({ phoneMics: checked })}>{m.admin_phone_mics()}</Checkbox>
 			<div class="group" role="group" aria-label={m.admin_how_strict()}>
 				{#each STRICTNESS_CHOICES as [value, label, hint] (value)}
 					<button
@@ -52,16 +45,10 @@
 					>
 				{/each}
 			</div>
-			<label class="check">
-				<input type="checkbox" checked={live.scoring.octaveFree} onchange={(event) => setScoring({ octaveFree: event.currentTarget.checked })} />
-				<span>{m.admin_octave_free()} <span class="note">{m.admin_octave_free_note()}</span></span>
-			</label>
+			<Checkbox checked={live.scoring.octaveFree} note={m.admin_octave_free_note()} onchange={(checked) => setScoring({ octaveFree: checked })}>{m.admin_octave_free()}</Checkbox>
 			<span class="note">{m.admin_score_parts()}</span>
 			{#each SCORE_PARTS as [part, label, hint] (part)}
-				<label class="check">
-					<input type="checkbox" checked={live.scoring[part]} onchange={(event) => setScoring({ [part]: event.currentTarget.checked })} />
-					<span>{label()} <span class="note">{hint()}</span></span>
-				</label>
+				<Checkbox checked={live.scoring[part]} note={hint()} onchange={(checked) => setScoring({ [part]: checked })}>{label()}</Checkbox>
 			{/each}
 		{/if}
 		<span class="note">{m.admin_scoring_note()}</span>
@@ -69,23 +56,6 @@
 </section>
 
 <style>
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		flex: none;
-		accent-color: var(--accent);
-	}
 	.group {
 		display: flex;
 		flex-wrap: wrap;
@@ -101,6 +71,6 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 </style>

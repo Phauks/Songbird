@@ -25,6 +25,7 @@ export const config = {
 	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
 	downloadsDir: join(DATA_DIR, 'downloads'),
 	prepSettingsFile: join(DATA_DIR, 'prep-settings.json'),
+	placementFile: join(DATA_DIR, 'placement.json'),
 	mode: MODE,
 	/** Only the desktop app (or whoever reads this server's output) knows it. */
 	hostKey: process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url'),

@@ -37,3 +37,16 @@ export function micStatus(mic: Mic | undefined, pitch?: number | null): { text: 
 	if (pitch === undefined) return { text: m.mic_status_ready(), color: '#7bffb0' };
 	return pitch === null ? { text: m.mic_status_quiet(), color: 'var(--gold)' } : { text: m.mic_status_hearing(), color: '#7bffb0' };
 }
+
+/**
+ * The latest pitch heard on a mic during the song on stage, from the live score; undefined when
+ * that song is not being scored.
+ */
+export function livePitch(
+	scores: { entryId: string; mics: Record<string, { midi?: number | null }> } | null | undefined,
+	entryId: string | undefined,
+	micId: string
+): number | null | undefined {
+	if (!scores || scores.entryId !== entryId) return undefined;
+	return scores.mics[micId]?.midi;
+}

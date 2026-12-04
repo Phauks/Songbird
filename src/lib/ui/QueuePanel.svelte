@@ -1,0 +1,188 @@
+<script lang="ts">
+	// Admin's queue card (approved Admin mockup, 2026-12-03): each song's prep, its singers, its
+	// length (trim.ts), how long until it starts, move up, remove, and why it is not ready.
+	import type { HelpTopicId, Problem } from '#lib/core/problems.ts';
+	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/queue.ts';
+	import { singerNames } from '#lib/client/words.ts';
+	import { formatWait, type RoomConnection } from '#lib/client/room.svelte.ts';
+	import { ChevronUp, GripVertical, X } from '#lib/ui/icons.ts';
+	import { LENGTHS, lengthFrom, lengthKey } from '#lib/ui/song-length.ts';
+	import PrepStatus from '#lib/ui/PrepStatus.svelte';
+	import QueueProblem from '#lib/ui/QueueProblem.svelte';
+	import SongArt from '#lib/ui/SongArt.svelte';
+	import WhoSings from '#lib/ui/WhoSings.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+
+	let {
+		room,
+		live,
+		hostKey,
+		problems,
+		knownSingers,
+		onhelp
+	}: {
+		room: RoomConnection | null;
+		live: RoomState | null;
+		hostKey: string;
+		problems: Problem[];
+		knownSingers: string[];
+		onhelp: (topic: HelpTopicId) => void;
+	} = $props();
+
+	/** The entry whose singers are being changed, if any. */
+	let editing = $state<string | null>(null);
+
+	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
+		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
+	}
+</script>
+
+<section class="card queue" aria-labelledby="queue-title">
+	<div class="qhead">
+		<h2 id="queue-title">{m.admin_queue_title()}</h2>
+		<span>{m.admin_queue_hint()}</span>
+	</div>
+	{#if live}
+		<ol>
+			{#each live.queue as entry, index (entry.id)}
+				<li>
+					<GripVertical size={20} color="var(--faint)" aria-hidden="true" />
+					<span class="n">{index + 1}</span>
+					<SongArt song={entry.song} size={40} radius={8} />
+					<div class="qtext">
+						<strong dir="auto">{entry.song.title}</strong>
+						<span dir="auto">{entry.round > 0 ? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 }) : m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
+						<PrepStatus prep={room?.prep[entry.song.id]} {hostKey} reason={!problems.some((problem) => problem.songId === entry.song.id)} />
+					</div>
+					<button
+						class="btn ghost"
+						aria-label={m.admin_change_singers({ title: entry.song.title })}
+						aria-expanded={editing === entry.id}
+						onclick={() => (editing = editing === entry.id ? null : entry.id)}
+					>{m.admin_singers()}</button>
+					<label class="length">
+						<span class="visually-hidden">{m.admin_length_of({ title: entry.song.title })}</span>
+						<select
+							value={lengthKey(entry.length ?? live.trim.length)}
+							onchange={(event) => room?.send({ type: 'setLength', entryId: entry.id, length: lengthFrom(event.currentTarget.value) })}
+						>
+							{#each LENGTHS as [label, value] (value)}<option value={lengthKey(value)}>{label()}</option>{/each}
+						</select>
+					</label>
+					<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
+					<button
+						class="btn ghost icon"
+						aria-label={m.admin_move_up({ title: entry.song.title })}
+						disabled={index === 0}
+						onclick={() => room?.send({ type: 'move', entryId: entry.id, toIndex: index - 1 })}
+					>
+						<ChevronUp size={18} aria-hidden="true" />
+					</button>
+					<button
+						class="btn ghost icon remove"
+						aria-label={m.admin_remove({ title: entry.song.title })}
+						onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
+					>
+						<X size={18} aria-hidden="true" />
+					</button>
+					<QueueProblem songId={entry.song.id} {problems} {hostKey} {onhelp} />
+					{#if editing === entry.id}
+						<div class="editor">
+							<WhoSings {entry} known={knownSingers} onsingers={(singer, partners) => saveSingers(entry, singer, partners)} />
+						</div>
+					{/if}
+				</li>
+			{:else}
+				<li class="empty">{m.admin_queue_none()}</li>
+			{/each}
+		</ol>
+	{/if}
+</section>
+
+<style>
+	h2 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 1.25rem;
+	}
+	.queue {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.qhead {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
+	}
+	.qhead span {
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	ol li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.6rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+	}
+	ol li.empty {
+		color: var(--muted);
+	}
+	.n {
+		width: 1.5rem;
+		color: var(--faint);
+		font-weight: 700;
+	}
+	.qtext {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.qtext strong,
+	.qtext span {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.qtext span,
+	.wait {
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.remove {
+		color: var(--danger);
+	}
+	.editor {
+		flex-basis: 100%;
+		padding: 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface);
+		border: 1px solid var(--border-strong);
+	}
+	select {
+		min-height: var(--tap);
+		border-radius: var(--radius);
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		padding: 0 0.75rem;
+	}
+	@media (max-width: 640px) {
+		.wait {
+			display: none;
+		}
+	}
+</style>

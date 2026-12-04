@@ -4,7 +4,7 @@
 	// and re-encoded here first, which also drops its location and camera details.
 	import { onDestroy, onMount } from 'svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
-	import { MAX_WAITING_PER_PHONE, PHOTO_EDGE, type MyPhoto, type PhotoProblem } from '#lib/core/photos.ts';
+	import { MAX_WAITING_PER_PHONE, PHOTO_EDGE, type MyPhoto, type PhotoProblem } from '#lib/core/stage/photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ChevronLeft } from '#lib/ui/icons.ts';
 	import Camera from '@lucide/svelte/icons/camera';

@@ -1,6 +1,6 @@
 /**
  * The "My pictures and loops" look: a folder on the host's computer whose pictures and short
- * video loops the stage shows behind the lyrics (rules in src/lib/core/pictures.ts).
+ * video loops the stage shows behind the lyrics (rules in src/lib/core/stage/pictures.ts).
  *
  * Host only: the folder, its listing and its files need the host key, because the room can be
  * reached from outside the home through the tunnel and these are the host's own pictures.
@@ -13,7 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parsePictureFolder, pictureFiles, pictureKind, type PictureKind } from '../src/lib/core/pictures.ts';
+import { parsePictureFolder, pictureFiles, pictureKind, type PictureKind } from '../src/lib/core/stage/pictures.ts';
 
 const FILE = /^\/api\/pictures\/file\/([^/]{1,300})$/;
 

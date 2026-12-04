@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { waiting, type SongPrep } from '#lib/core/prep.ts';
-import { DEFAULT_SOUND, LOUDNESS_TAG, songLevel, type Loudness, type SoundSettings } from '#lib/core/sound.ts';
+import { waiting, type SongPrep } from '#lib/core/prep/prep.ts';
+import { DEFAULT_SOUND, LOUDNESS_TAG, songLevel, type Loudness, type SoundSettings } from '#lib/core/sound/sound.ts';
 import type { Fact } from '#lib/core/ports.ts';
 import { factText, meterWords, roomErrorWords, monitorDelayText, prepLine, prepWarnings, singerNames, slowText, songLevelText, timeLeft, timingWords } from './words.ts';
 

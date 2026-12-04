@@ -5,7 +5,7 @@
 	import HandMetal from '@lucide/svelte/icons/hand-metal';
 	import Heart from '@lucide/svelte/icons/heart';
 	import PartyPopper from '@lucide/svelte/icons/party-popper';
-	import type { Reaction } from '#lib/core/protocol.ts';
+	import type { Reaction } from '#lib/core/room/protocol.ts';
 
 	let { reaction, size = 24 }: { reaction: Reaction; size?: number } = $props();
 

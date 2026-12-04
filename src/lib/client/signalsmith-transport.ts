@@ -20,8 +20,8 @@
  * https://claude.ai/artifact/TNQfcbpWuY5gLC7eZSamHv
  */
 import type { PlayPlan, StemTransport } from '#lib/core/ports.ts';
-import { stemRoute, type KeyTempoSettings } from '#lib/core/key-tempo.ts';
-import { playedTimeAt, songTimeAt } from '#lib/core/trim.ts';
+import { stemRoute, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
+import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import type { StretchChange, StretchNode } from 'signalsmith-stretch';
 import { voicesFor } from './voices.ts';
 

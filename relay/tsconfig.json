@@ -11,5 +11,5 @@
 		"skipLibCheck": true,
 		"isolatedModules": true
 	},
-	"include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts", "../src/lib/core/relay.ts"]
+	"include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts", "../src/lib/core/joining/relay.ts"]
 }

@@ -1,6 +1,6 @@
 import { env, listDurableObjectIds, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { bodyFrames, decodeFrame, encodeFrame, RELAY_ROOM_TTL_MS } from '../../src/lib/core/relay.ts';
+import { bodyFrames, decodeFrame, encodeFrame, RELAY_ROOM_TTL_MS } from '../../src/lib/core/joining/relay.ts';
 
 const ORIGIN = 'https://songbird.trevorgoldsmith.dev';
 

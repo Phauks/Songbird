@@ -1,13 +1,13 @@
 <script lang="ts">
 	// "Who's singing", built from the approved WhoSings board (pitch and scoring mockups, 2026-12-03).
 	// For the song that is playing it also picks each singer's mic; for a queued song, only names.
-	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
+	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/room/queue.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
 	import { micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import { typing as typedText } from '#lib/client/keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { PartId, SongParts } from '#lib/core/parts.ts';
+	import type { PartId, SongParts } from '#lib/core/lyrics/parts.ts';
 	import { castName, partOption } from '#lib/ui/parts-format.ts';
 
 	let {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Admin's "Songs on disk" card, from the approved mockup (Trevor, 2026-12-03,
 	// https://claude.ai/artifact/3osFDJCj5jTMAYW3maiGTg): how much space songs take, when they are
-	// deleted, a size limit, what to keep, and "Delete songs now". Rules in src/lib/core/storage.ts,
+	// deleted, a size limit, what to keep, and "Delete songs now". Rules in src/lib/core/prep/storage.ts,
 	// sizes in docs/storage.md.
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
 	import Choices from '#lib/ui/kit/Choices.svelte';
@@ -17,7 +17,7 @@
 		type KeepUntil,
 		type StorageReport,
 		type StorageSettings
-	} from '#lib/core/storage.ts';
+	} from '#lib/core/prep/storage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { hostKey }: { hostKey: string } = $props();

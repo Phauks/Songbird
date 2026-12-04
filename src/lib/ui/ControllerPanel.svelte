@@ -6,7 +6,7 @@
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
-	import type { ConfirmButton, GlyphChoice, PadSettings } from '#lib/core/pad.ts';
+	import type { ConfirmButton, GlyphChoice, PadSettings } from '#lib/core/controller/pad.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Gamepad } from '#lib/ui/icons.ts';
 

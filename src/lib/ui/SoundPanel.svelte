@@ -8,10 +8,10 @@
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { songLevel, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound.ts';
+	import { songLevel, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound/sound.ts';
 	import { songLevelText } from '#lib/client/words.ts';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();

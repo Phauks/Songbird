@@ -14,8 +14,8 @@
 		type StemEnvelopes,
 		type StemSwitches,
 		type Visualizer
-	} from '#lib/core/look.ts';
-	import { slideAt } from '#lib/core/pictures.ts';
+	} from '#lib/core/stage/look.ts';
+	import { slideAt } from '#lib/core/stage/pictures.ts';
 	import type { PictureSource } from '#lib/client/pictures.svelte.ts';
 	import {
 		DRAW_HEIGHT,

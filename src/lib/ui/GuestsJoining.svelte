@@ -6,7 +6,7 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { refusalWords } from '#lib/client/problem-words.ts';
 	import { placeName } from '#lib/client/words.ts';
-	import type { JoinAddresses } from '#lib/core/queue.ts';
+	import type { JoinAddresses } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';

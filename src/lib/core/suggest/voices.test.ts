@@ -11,7 +11,7 @@ import {
 	singerId,
 	voiceViews
 } from './voices.ts';
-import type { MelodyNote } from '../melody.ts';
+import type { MelodyNote } from '../singing/melody.ts';
 
 const notes: MelodyNote[] = [50, 52, 55].map((midi, i) => ({ start: i, end: i + 1, midi, long: false }));
 function performance(at: number) {

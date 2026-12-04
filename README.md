@@ -53,3 +53,10 @@ src-tauri/       desktop app (Rust, Tauri 2)
 processor/       audio processor (Rust): decoding, audio.cpp separation, stem cache
 docs/            architecture and decisions
 ```
+
+## Licence
+
+Songbird is licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your
+option. Contributions are taken under the same terms. The projects Songbird uses, and the
+programs and models it downloads, are listed with their licences in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

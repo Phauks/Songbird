@@ -8,13 +8,13 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { NIGHT_GAP_MS, songKey, type Library } from '../src/lib/core/library.ts';
-import type { Melody } from '../src/lib/core/melody.ts';
+import { NIGHT_GAP_MS, songKey, type Library } from '../src/lib/core/songs/library.ts';
+import type { Melody } from '../src/lib/core/singing/melody.ts';
 import type { CatalogProvider, PopularityProvider, SimilarityProvider, SongRef, VoicePriorProvider } from '../src/lib/core/ports.ts';
-import { normalizeName, sameSinger, singersOf, type RoomState } from '../src/lib/core/queue.ts';
-import type { Role, ServerMessage } from '../src/lib/core/protocol.ts';
-import type { Song } from '../src/lib/core/songs.ts';
-import { foldForSearch } from '../src/lib/core/text.ts';
+import { normalizeName, sameSinger, singersOf, type RoomState } from '../src/lib/core/room/queue.ts';
+import type { Role, ServerMessage } from '../src/lib/core/room/protocol.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
+import { foldForSearch } from '../src/lib/core/languages/text.ts';
 import { FIT_RULES } from '../src/lib/core/suggest/fit.ts';
 import {
 	loadSuggestSettings,

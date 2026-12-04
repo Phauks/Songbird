@@ -11,7 +11,7 @@
  * Pure TypeScript, no DOM.
  */
 
-import { notePitch, type Melody, type MelodyNote } from '../melody.ts';
+import { notePitch, type Melody, type MelodyNote } from '../singing/melody.ts';
 
 export const SONG_PROFILE_VERSION = 1;
 

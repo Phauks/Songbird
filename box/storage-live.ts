@@ -1,5 +1,5 @@
 /**
- * What song files stay on disk while the server runs (rules in src/lib/core/storage.ts, files in
+ * What song files stay on disk while the server runs (rules in src/lib/core/prep/storage.ts, files in
  * box/storage.ts, docs/storage.md). Clears songs when the night is over, after a song is sung, or
  * when the size limit needs room, and answers the admin's storage card:
  *
@@ -9,8 +9,8 @@
  */
 import { mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { songsToPrepare } from '../src/lib/core/prep.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import { songsToPrepare } from '../src/lib/core/prep/prep.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import {
 	DEFAULT_STORAGE_SETTINGS,
 	parseStorageSettings,
@@ -23,7 +23,7 @@ import {
 	type Keepers,
 	type StorageReport,
 	type StorageSettings
-} from '../src/lib/core/storage.ts';
+} from '../src/lib/core/prep/storage.ts';
 import { errorText, hostOnly, type Handler, type ServerConfig } from './config.ts';
 import type { LiveLibrary } from './library-live.ts';
 import type { LiveRoom } from './live-room.ts';
@@ -74,7 +74,7 @@ export class LiveStorage {
 
 	/**
 	 * Under a size limit, getting favorites ready ahead only runs while the next one fits, so it
-	 * never pushes other favorites out in a loop (src/lib/core/storage.ts roomForAhead).
+	 * never pushes other favorites out in a loop (src/lib/core/prep/storage.ts roomForAhead).
 	 */
 	roomForAhead(wanted: Song[]): boolean {
 		if (!wanted.length || this.settings.limitGB === null) return true;
@@ -99,7 +99,7 @@ export class LiveStorage {
 		return out;
 	}
 
-	/** Clears the song files the storage rules say should go now (src/lib/core/storage.ts). */
+	/** Clears the song files the storage rules say should go now (src/lib/core/prep/storage.ts). */
 	tidy(moment: CleanupMoment) {
 		const { prep, library } = this;
 		if (!prep || !library) return;

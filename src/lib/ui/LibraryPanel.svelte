@@ -1,5 +1,7 @@
 <script lang="ts">
-	// Admin "Favorites and past nights" card, from the approved mockup (Trevor, 2026-12-03).
+	// The host's "Liked songs" and "History" cards, from the approved mockup (Trevor, 2026-12-03). They
+	// were one card with two tabs; the approved top search mockup (Trevor 2026-12-04) made them two
+	// cards in Songs, with "Favorites" renamed "Liked songs" and "Past nights" renamed "History".
 	import type { LibraryMessage, LibraryView } from '#lib/core/songs/library.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { SongPrep } from '#lib/core/prep/prep.ts';
@@ -12,12 +14,15 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 
 	let {
+		show,
 		library,
 		prep = {},
 		now,
 		send,
 		onqueue
 	}: {
+		/** Which card this is. */
+		show: 'liked' | 'history';
 		library: LibraryView | null;
 		/** Song preparation status by song id, to show "Preparing" and "Could not prepare". */
 		prep?: Record<string, SongPrep>;
@@ -27,10 +32,25 @@
 		onqueue: (song: Song, singer: string) => void;
 	} = $props();
 
-	let tab = $state<'favorites' | 'nights'>('favorites');
 	let open = $state<string | null>(null);
+	const titleId = $props.id();
 
 	const ready = $derived(library?.favorites.filter((favorite) => favorite.ready).length ?? 0);
+
+	/** Liked songs shown for one person who added them, or everyone's when null. */
+	let only = $state<string | null>(null);
+	const likers = $derived.by(() => {
+		const names: string[] = [];
+		for (const favorite of library?.favorites ?? [])
+			for (const name of favorite.by) if (!names.some((other) => other.toLowerCase() === name.toLowerCase())) names.push(name);
+		return names;
+	});
+	const shown = $derived(
+		only === null ? (library?.favorites ?? []) : (library?.favorites ?? []).filter((favorite) => favorite.by.some((name) => name.toLowerCase() === only?.toLowerCase()))
+	);
+	$effect(() => {
+		if (only !== null && !likers.some((name) => name.toLowerCase() === only?.toLowerCase())) only = null;
+	});
 
 	function singersOfNight(night: LibraryView['nights'][number]): string[] {
 		const names: string[] = [];
@@ -40,18 +60,12 @@
 	}
 </script>
 
-<section class="card library" aria-labelledby="library-title">
-	<div class="head">
-		<CardTitle id="library-title">{m.libpanel_title()}</CardTitle>
-		<div class="tabs" role="group" aria-label={m.libpanel_show()}>
-			<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>{m.libpanel_tab_favorites()}</button>
-			<button class:selected={tab === 'nights'} aria-pressed={tab === 'nights'} onclick={() => (tab = 'nights')}>{m.libpanel_tab_nights()}</button>
-		</div>
-	</div>
+<section class="card library" aria-labelledby={titleId}>
+	<CardTitle id={titleId}>{show === 'liked' ? m.libpanel_favorites_title() : m.libpanel_history_title()}</CardTitle>
 
 	{#if !library}
 		<p class="note">{m.library_loading()}</p>
-	{:else if tab === 'favorites'}
+	{:else if show === 'liked'}
 		<label class="prepare">
 			<input type="checkbox" checked={library.prepareAhead} onchange={(event) => send({ type: 'prepareAhead', on: event.currentTarget.checked })} />
 			<span class="text">
@@ -62,8 +76,16 @@
 				{/if}
 			</span>
 		</label>
+		{#if likers.length > 1}
+			<div class="chips" role="group" aria-label={m.libpanel_filter_label()}>
+				<button class="chip" class:selected={only === null} aria-pressed={only === null} onclick={() => (only = null)}>{m.libpanel_everyone()}</button>
+				{#each likers as name (name)}
+					<button class="chip" class:selected={only === name} aria-pressed={only === name} onclick={() => (only = name)} dir="auto">{name}</button>
+				{/each}
+			</div>
+		{/if}
 		<ul>
-			{#each library.favorites as favorite (songKey(favorite.song))}
+			{#each shown as favorite (songKey(favorite.song))}
 				{@const status = prep[favorite.song.id]}
 				<li>
 					<SongArt song={favorite.song} size={40} radius={8} />
@@ -153,33 +175,13 @@
 		flex-direction: column;
 		gap: 14px;
 	}
-	.head {
+	.chips {
 		display: flex;
-		align-items: center;
-		gap: 12px;
 		flex-wrap: wrap;
-	}
-	.tabs {
-		display: flex;
-		margin-inline-start: auto;
 		gap: 6px;
-		padding: 3px;
-		border-radius: 12px;
-		border: 1px solid var(--border);
-		background: var(--bg);
 	}
-	.tabs button {
+	.chip {
 		min-height: var(--tap);
-		padding: 0 14px;
-		border: none;
-		border-radius: 9px;
-		background: transparent;
-		color: var(--muted);
-	}
-	.tabs button.selected {
-		background: var(--accent-soft);
-		color: var(--pink);
-		font-weight: 700;
 	}
 	.prepare {
 		display: flex;

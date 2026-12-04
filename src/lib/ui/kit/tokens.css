@@ -68,6 +68,8 @@
 	--radius: 0.8rem;
 	--radius-card: 1.1rem;
 	--radius-pill: 999px;
+	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
+	--help-width: 440px;
 
 	/* Controls: the on/off switch and checkboxes (Switch.svelte, Checkbox.svelte). */
 	--switch-width: 56px;

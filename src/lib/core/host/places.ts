@@ -18,8 +18,8 @@ export const CARDS = [
 	'mix',
 	'singerDevices',
 	'guestPhotos',
-	'addSong',
-	'library',
+	'likedSongs',
+	'history',
 	'suggestions',
 	'even',
 	'keyTempo',
@@ -45,7 +45,8 @@ export type CardId = (typeof CARDS)[number];
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// The night itself: what is on stage, who sings, the queue and the live mix.
 	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'problems', 'mix', 'singerDevices', 'guestPhotos'],
-	songs: ['addSong', 'library', 'suggestions'],
+	// Song search is the bar at the top of every place, so Songs holds what to sing next.
+	songs: ['likedSongs', 'history', 'suggestions'],
 	sound: ['even', 'keyTempo', 'trims', 'audioProcessing', 'computerMics'],
 	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
 	games: ['scoring', 'partyGames'],
@@ -70,59 +71,3 @@ export function stepPlace(place: PlaceId, step: 1 | -1): PlaceId {
 
 /** Places on a phone's bottom bar; the rest sit behind More. */
 export const BAR_PLACES: readonly PlaceId[] = ['tonight', 'songs', 'sound', 'tv'];
-
-/** One card in the setting search, with the words shown on it: its title, then its setting names. */
-export interface SettingWords {
-	card: CardId;
-	words: readonly string[];
-}
-
-export interface SettingMatch {
-	card: CardId;
-	place: PlaceId;
-	/** The words that matched: the card title, or the setting name inside it. */
-	label: string;
-	/** True when the match is a setting inside the card, not the card's title. */
-	inside: boolean;
-}
-
-/**
- * Folds case and accents so "musica" finds "Música" and "ÉCRAN" finds "écran" (Spanish and other
- * languages, docs/languages.md).
- */
-export function foldText(text: string): string {
-	return text
-		.normalize('NFD')
-		.replace(/\p{M}/gu, '')
-		.toLocaleLowerCase()
-		.replace(/\s+/g, ' ')
-		.trim();
-}
-
-/**
- * Settings whose words hold every word typed, best first: a card title before a setting inside
- * a card, and a match at the start of a word before one in the middle. Each card shows once.
- */
-export function findSettings(index: readonly SettingWords[], query: string, limit = 8): SettingMatch[] {
-	const terms = foldText(query).split(' ').filter(Boolean);
-	if (!terms.length) return [];
-	const scored: { match: SettingMatch; score: number; order: number }[] = [];
-	index.forEach((entry, order) => {
-		let best: { label: string; score: number; inside: boolean } | null = null;
-		entry.words.forEach((label, position) => {
-			const folded = foldText(label);
-			if (!terms.every((term) => folded.includes(term))) return;
-			const atWordStart = terms.every((term) => folded.startsWith(term) || folded.includes(` ${term}`));
-			const score = (position === 0 ? 0 : 2) + (atWordStart ? 0 : 1);
-			if (!best || score < best.score) best = { label, score, inside: position > 0 };
-		});
-		if (best) {
-			const found: { label: string; score: number; inside: boolean } = best;
-			scored.push({ match: { card: entry.card, place: placeOf(entry.card), label: found.label, inside: found.inside }, score: found.score, order });
-		}
-	});
-	return scored
-		.sort((a, b) => a.score - b.score || a.order - b.order)
-		.slice(0, limit)
-		.map((item) => item.match);
-}

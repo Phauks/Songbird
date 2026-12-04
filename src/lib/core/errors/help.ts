@@ -12,11 +12,10 @@ import type { HelpTopicId } from './problems.ts';
 
 /** Things Songbird can do for the host from a help page. */
 export type HelpAction =
-	| 'update-downloader'
 	| 'retry-failed'
 	| 'export-diagnostics'
 	| 'test-mics'
-	| 'restart-tunnel'
+	| 'reconnect-relay'
 	| 'clear-old-songs'
 	/** Opens Report a crash (src/lib/core/errors/report.ts). */
 	| 'report-crash';
@@ -36,26 +35,16 @@ export interface HelpTopic {
 export const HELP: Record<HelpTopicId, HelpTopic> = {
 	youtube: {
 		id: 'youtube',
-		steps: [
-			{ action: 'update-downloader' },
-			{ action: 'retry-failed' },
-			{},
-			{ action: 'export-diagnostics' }
-		],
+		steps: [{ action: 'retry-failed' }, {}, { action: 'export-diagnostics' }],
 		sources: [
-			'https://github.com/yt-dlp/yt-dlp#update (the standalone release updates itself with -U)',
-			'https://github.com/yt-dlp/yt-dlp/wiki/FAQ (bot check; cookies as a last resort)'
+			'https://github.com/yt-dlp/yt-dlp/wiki/FAQ (bot check)',
+			'box/prep.ts: a song YouTube refuses is moved to a fresh rented machine once'
 		]
 	},
 	'slow-prep': {
 		id: 'slow-prep',
-		steps: [
-			{},
-			{},
-			{},
-			{}
-		],
-		sources: ['processor/README.md, "Measured": 7 min 28 s for a 4 min 3 s song on a 4-core cloud CPU without a GPU']
+		steps: [{}, {}, {}],
+		sources: ['vast-study/REPORT.md in the project files: machine start, download and separation times on rented GPUs']
 	},
 	'mic-not-heard': {
 		id: 'mic-not-heard',
@@ -76,22 +65,12 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 		steps: [
 			{},
 			{},
-			{ action: 'restart-tunnel' },
+			{ action: 'reconnect-relay' },
 			{}
 		],
 		sources: [
-			'https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/ (Quick Tunnel addresses change each start)',
-			'Client isolation on guest Wi-Fi: our own understanding of common routers, not checked per model'
-		]
-	},
-	'fixed-address': {
-		id: 'fixed-address',
-		steps: [{}, {}, {}, {}, {}],
-		sources: [
-			'https://developers.cloudflare.com/tunnel/get-started/ (a named tunnel needs a Cloudflare account and a domain on Cloudflare)',
-			'https://www.cloudflare.com/products/registrar/ (domains at cost)',
-			'https://web.dev/articles/install-criteria (installing needs https)',
-			'box/remote-access.ts tunnelSettings (remote-access.json) and box/server.ts serve (port fallback): our own code'
+			'Every guest joins through the Songbird relay (Trevor, 2026-12-04; relay/README.md)',
+			'box/relay-access.ts and box/join-access.ts: our own code (connects again by itself; a code ends with the night)'
 		]
 	},
 	'crash-recovery': {

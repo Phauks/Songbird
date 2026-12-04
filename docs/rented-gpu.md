@@ -1,6 +1,6 @@
-# Rented GPU separation (optional)
+# Song prep on a rented GPU
 
-Songbird separates songs on the host's own computer. As an option that is off by default, it can rent a GPU machine for the night and separate songs there instead. Trevor asked for this on 2026-12-04 ("would love to have it, even if never used"), so that a very cheap box, or a slow laptop, can still get songs ready quickly (Trevor, 2026-12-03: "I don't mind not being local if it allows for super cheap hardware options"). The first provider is [Vast.ai](https://vast.ai).
+Every song is prepared on a rented GPU machine: the YouTube download, vocal removal, Opus encoding, loudness, word timing, beats and melody. Nothing is prepared on the host's computer (Trevor, 2026-12-04: "we have moved to total rental"), so the app needs no helper programs and runs on cheap hardware (Trevor, 2026-12-03: "I don't mind not being local if it allows for super cheap hardware options"). The first provider is [Vast.ai](https://vast.ai).
 
 ## How it works
 
@@ -8,17 +8,19 @@ Songbird separates songs on the host's own computer. As an option that is off by
  This computer (room server)                         Rented GPU machine (Vast.ai)
  +---------------------------------+                 +--------------------------------------+
  | song prep (box/prep.ts)         |                 | Vast's cached base image, plus       |
- |   ProcessorSeparator            |                 | Songbird's bundle fetched at start   |
- |     route() --> RentedGpu  -----+-- Vast.ai API -->  (songbird-processor gpu-worker)     |
- |     songbird-processor          |                 |                                      |
- |       separate --remote  =======+== locked TLS ===>  POST /separate: M4A in, stems out    |
- +---------------------------------+   link, direct  +--------------------------------------+
+ |   worker() --> RentedGpu  ------+-- Vast.ai API -->  Songbird's bundle fetched at start   |
+ |                                 |                 |  (songbird-processor gpu-worker)     |
+ |   WorkerClient (gpu-link.ts) ===+== locked TLS ===>  POST /search, POST /jobs,            |
+ |     saves each song's files     |   link, direct  |  GET /jobs, GET /jobs/{id}/files/... |
+ +---------------------------------+                 +--------------------------------------+
 ```
 
-1. When the host turns it on, the first song that needs separating rents machines (or the host presses Start). Songbird ranks the offers that fit the host's GPU tier, cheapest night first counting storage and data at each machine's prices, machines in the host's country first (`rankOffers`, `src/lib/core/prep/rented-gpu.ts`). It rents the top few at once (`machine.race` in `worker/profile.json`, 3), adds one more if none is ready after `machine.raceExtraAfterSeconds` (60), keeps the first whose worker is ready and deletes the rest. "Ready" means the worker has its models, has warmed up the engine and has read a YouTube video (`worker.youtubeCheck`); a machine that fails any of these is dropped. See "Choosing machines" below. A machine that fails, or is not ready by `machine.startDeadlineSeconds`, is deleted and the next offer rented. Vast.ai does not bill while a machine loads ("Not charged during loading", [managing instances](https://docs.vast.ai/guides/instances/manage-instances.md)), so racing costs only the few seconds the losers run.
-2. The machine runs Vast.ai's base image as it is. Its start script fetches Songbird's bundle (see below), checks it against the digest the room server read when it rented, downloads the pinned models (hash-checked as on this computer) and starts `songbird-processor gpu-worker`.
-3. Each song's original recording (the M4A, about 1 MB a minute) goes straight to the machine, and the four stems come back (about 40 MB a minute of song, 16-bit WAV; our own arithmetic). This computer then checks every stem against its own decode of the recording, exactly as after a local run, and stores the package in the same cache.
-4. Songs wait for the machine while it starts, up to a limit (8 minutes by default), and then are separated here instead. A song the machine fails also falls back to this computer. Both fallbacks can be switched off ("rented GPU only", for a box too small to separate at all).
+1. The first song of the night rents machines (or the host presses Start). Songbird ranks the offers that fit the host's GPU tier, cheapest night first counting storage and data at each machine's prices, machines in the host's country first (`rankOffers`, `src/lib/core/prep/rented-gpu.ts`). It rents the top few at once (`machine.race` in `worker/profile.json`, 3), adds one more if none is ready after `machine.raceExtraAfterSeconds` (60), keeps the first whose worker is ready and deletes the rest. "Ready" means the worker has its models, has warmed up the engine and has read a YouTube video (`worker.youtubeCheck`); a machine that fails any of these is dropped. See "Choosing machines" below. A machine that fails, or is not ready by `machine.startDeadlineSeconds`, is deleted and the next offer rented. Vast.ai does not bill while a machine loads ("Not charged during loading", [managing instances](https://docs.vast.ai/guides/instances/manage-instances.md)), so racing costs only the few seconds the losers run.
+2. The machine runs Vast.ai's base image as it is. Its start script fetches Songbird's bundle (see below), checks it against the digest the room server read when it rented, downloads the pinned models (hash-checked) and starts `songbird-processor gpu-worker`.
+3. For each song the room server asks the worker to search YouTube (`POST /search`) and picks the recording with the usual rules (`src/lib/core/songs/audio-match.ts`). It then sends the whole song as a job (`POST /jobs`, built by `jobSpecFor` in `src/lib/core/prep/gpu-jobs.ts`): the YouTube id, a priority (tonight's queue in order, then favorites), the stem bitrate (128 kbps by default) and which steps the host's Audio processing switches allow. Several songs are on the machine at once.
+4. The room server follows the jobs (`GET /jobs`, held open until something changes) and saves each file as it is ready: the Opus stems, `package.json` and `loudness.json` first, so the song can play, then the lyrics, beats, melody and visuals files. Only plain file names are saved (`isServedFile`). Then it tells the worker to forget the song (`DELETE /jobs/{id}`). With vocal removal off, the worker sends the original M4A instead of stems.
+5. A machine is swapped for a fresh one (its host skipped for a while) when it stops answering three times in a row, when a song on it makes no progress for 4 minutes (`STALL_MS`, our own choice: a whole song measured 4 to 15 s to separate in vast-study/REPORT.md), or when YouTube refuses a song (once per song; then the song fails). The host can also ask for another machine (`SongPrep.swapMachine`; its button waits on the mockup). Songs that were on the old machine are sent to the new one.
+6. When no machine can be had (no key, over budget, turned off), songs fail with "No rented GPU for songs right now" and the Rented GPU card says why.
 
 Nothing goes through Cloudflare or the room relay: the laptop talks to the machine directly (Trevor, 2026-12-04: not routing through the Durable Object, and no R2).
 
@@ -72,7 +74,7 @@ From the host study (thread "Find what makes Vast hosts fast", 35 rentals on 202
 
 A Vast.ai machine is reached on a shared public IP address and a random public port (Vast.ai: [Networking and ports](https://docs.vast.ai/guides/instances/connect/networking), [Docker environment](https://docs.vast.ai/guides/instances/docker-environment)). Vast.ai's own HTTPS is a self-signed certificate for its Jupyter and instance portal ([instance portal](https://docs.vast.ai/guides/instances/connect/instance-portal), [base image](https://github.com/vast-ai/base-image)), and audio.cpp's server has no authentication of its own (its `app/server/api.md`), so Songbird brings its own:
 
-- For each machine, `songbird-processor remote-keys` makes a throwaway certificate authority, a server certificate for the worker and a client certificate for this computer, then forgets the authority's key (`processor/src/remote.rs`).
+- For each machine, the room server makes a throwaway certificate authority, a server certificate for the worker and a client certificate for itself (ECDSA P-256 through WebCrypto, `makeLinkKeys` in `box/gpu-link.ts`), then forgets the authority's key. The client end stays in memory only. Tested against the real worker's rustls: a client with other keys, or a worker from another authority, is refused.
 - Both ends check each other (TLS with client certificates, rustls). Nobody else can send the worker songs or read its stems, even though it listens on the open internet.
 - The worker's certificate and key reach the machine as environment values in Vast.ai's create call, which goes over HTTPS with the host's API key. The machine's owner can see them, as they could see the audio on their own machine anyway. Vast.ai's security FAQ says most hosts are individuals who "may have less formal security measures" ([Vast.ai FAQ](https://docs.vast.ai/guides/reference/faq/security)); the host should not use this option for audio they would not want a stranger to have. The only audio sent is the published recording from YouTube.
 
@@ -122,11 +124,11 @@ Measured on rented machines on 2026-12-04 (our own test scripts): from the rent 
 
 ## Settings
 
-Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (host only, `box/gpu-api.ts`): on or off, provider, highest price an hour, tonight's budget, time limit, idle limit, how long a song waits for a starting machine, smallest GPU memory, lowest reliability, and whether to fall back to this computer. The host changes them on the admin screen's Rented GPU card (`src/lib/ui/RentedGpuPanel.svelte`, from the mockup Trevor approved on 2026-12-04): the switch, the key, the machine's state with Stop now, Start now or Raise budget, tonight's spending, the four limits and the fallback switch. Its words for stop reasons and problems are in `src/lib/client/gpu-words.ts`, and its text in `messages/en.json` under `gpu_`.
+Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (host only, `box/gpu-api.ts`): on or off, provider, highest price an hour, tonight's budget, time limit, idle limit, how long a song waits for a starting machine, smallest GPU memory, lowest reliability. The host changes them on the admin screen's Rented GPU card (`src/lib/ui/RentedGpuPanel.svelte`, from the mockup Trevor approved on 2026-12-04): the switch, the key, the machine's state with Stop now, Start now or Raise budget, tonight's spending and the four limits. Its words for stop reasons and problems are in `src/lib/client/gpu-words.ts`, and its text in `messages/en.json` under `gpu_`.
 
 ## Not tested yet
 
-- The `/jobs` scheduling is tested with a stand-in machine (`processor/src/jobs.rs` tests), and the Opus files with ffmpeg. The whole-song path has not yet run on a rented machine; it will be tried once the room server uses it.
+- The `/jobs` scheduling is tested with a stand-in machine (`processor/src/jobs.rs` tests), and the Opus files with ffmpeg. The room server's side is tested against a stand-in worker (`box/prep.test.ts`). The whole-song path has not yet run end to end on a rented machine.
 - Rented machines were tested with our own scripts (start-up, YouTube downloads, separation, word timing, encoding), and `ssh_proxy` runs `onstart` without an SSH key and maps the worker's port. The published bundle has not yet run on a rented machine: the first one should be tried with a short run.
 
 ## Taking it out
@@ -134,4 +136,4 @@ Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (
 Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective".
 
 - To drop Vast.ai only: delete `box/vast.ts` and its line in `box/gpu-providers.ts`.
-- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/prep/rented-gpu.ts`, `src/lib/core/prep/gpu-history.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs`, `processor/src/jobs.rs`, `processor/src/opus_out.rs` (and the `opus-rs` and `ogg` crates) and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, `worker/`, `box/worker-bundle.ts`, `src/lib/core/prep/worker-profile.ts`, `.github/workflows/worker-bundle.yml`, and the `worker` job in `.github/workflows/release.yml`. Local separation does not depend on any of it.
+- Rented GPUs cannot be dropped any more without bringing back local song prep: since 2026-12-04 they are the only place songs are prepared. Local prep was removed in the PR that moved the room server to `/jobs` (git history has `box/separator.ts`, `box/youtube-source.ts`, `box/lyrics.ts`, `box/melody.ts`, `box/loudness.ts`, `box/tools.ts` and `box/prep-setup.ts`).

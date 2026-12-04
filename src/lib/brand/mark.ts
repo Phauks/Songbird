@@ -128,8 +128,8 @@ export const PHONE_ICONS = {
  * The web app manifest guests' phones read to put Songbird on the home screen
  * (https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest). Chrome needs a
  * name, a start address, a display mode and 192 and 512 pixel icons
- * (https://web.dev/articles/install-criteria). It opens the phone page full screen. The room
- * server serves it only on the named tunnel's fixed address (src/lib/core/joining/install.ts).
+ * (https://web.dev/articles/install-criteria). It opens the phone page full screen. The Songbird
+ * relay serves it to every phone (relay/src/home-screen.ts); the room server never does.
  */
 export function webManifest(): string {
 	const manifest = {

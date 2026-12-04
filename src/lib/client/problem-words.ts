@@ -19,7 +19,6 @@ export const PROBLEM_WORDS: Record<ProblemCode, { title: Words; fix: Words; publ
 	'ytdlp-outdated': { title: m.problem_ytdlp_outdated_title, fix: m.problem_ytdlp_outdated_fix },
 	'no-recording': { title: m.problem_no_recording_title, fix: m.problem_no_recording_fix },
 	'download-failed': { title: m.problem_download_failed_title, fix: m.problem_download_failed_fix },
-	'tools-missing': { title: m.problem_tools_missing_title, fix: m.problem_tools_missing_fix },
 	'separator-missing': { title: m.problem_separator_missing_title, fix: m.problem_separator_missing_fix },
 	'separation-failed': { title: m.problem_separation_failed_title, fix: m.problem_separation_failed_fix },
 	'disk-full': { title: m.problem_disk_full_title, fix: m.problem_disk_full_fix },
@@ -32,8 +31,8 @@ export const PROBLEM_WORDS: Record<ProblemCode, { title: Words; fix: Words; publ
 	'room-restored': { title: m.problem_room_restored_title, fix: m.problem_room_restored_fix },
 	'room-reset': { title: m.problem_room_reset_title, fix: m.problem_room_reset_fix },
 	'server-restarted': { title: m.problem_server_restarted_title, fix: m.problem_server_restarted_fix },
-	'tunnel-failed': { title: m.problem_tunnel_failed_title, fix: m.problem_tunnel_failed_fix },
-	'tunnel-changed': { title: m.problem_tunnel_changed_title, fix: m.problem_tunnel_changed_fix },
+	'relay-failed': { title: m.problem_relay_failed_title, fix: m.problem_relay_failed_fix },
+	'relay-changed': { title: m.problem_relay_changed_title, fix: m.problem_relay_changed_fix },
 	'mic-silent': { title: m.problem_mic_silent_title, fix: m.problem_mic_silent_fix },
 	'mic-blocked': { title: m.problem_mic_blocked_title, fix: m.problem_mic_blocked_fix, publicTitle: m.problem_mic_blocked_public_title, publicFix: m.problem_mic_blocked_public_fix },
 	unknown: { title: m.problem_unknown_title, fix: m.problem_unknown_fix },
@@ -74,15 +73,10 @@ function defaultSubject(code: ProblemCode): string {
 
 /** The words of each help page: a title, a summary, and one line per step in `HELP` (help.ts). */
 export const HELP_WORDS: Record<HelpTopicId, { title: () => string; summary: () => string; steps: (() => string)[] }> = {
-	youtube: { title: m.helptopic_youtube_title, summary: m.helptopic_youtube_summary, steps: [m.helptopic_youtube_step_1, m.helptopic_youtube_step_2, m.helptopic_youtube_step_3, m.helptopic_youtube_step_4] },
-	'slow-prep': { title: m.helptopic_slow_prep_title, summary: m.helptopic_slow_prep_summary, steps: [m.helptopic_slow_prep_step_1, m.helptopic_slow_prep_step_2, m.helptopic_slow_prep_step_3, m.helptopic_slow_prep_step_4] },
+	youtube: { title: m.helptopic_youtube_title, summary: m.helptopic_youtube_summary, steps: [m.helptopic_youtube_step_1, m.helptopic_youtube_step_2, m.helptopic_youtube_step_3] },
+	'slow-prep': { title: m.helptopic_slow_prep_title, summary: m.helptopic_slow_prep_summary, steps: [m.helptopic_slow_prep_step_1, m.helptopic_slow_prep_step_2, m.helptopic_slow_prep_step_3] },
 	'mic-not-heard': { title: m.helptopic_mic_not_heard_title, summary: m.helptopic_mic_not_heard_summary, steps: [m.helptopic_mic_not_heard_step_1, m.helptopic_mic_not_heard_step_2, m.helptopic_mic_not_heard_step_3, m.helptopic_mic_not_heard_step_4] },
 	'guests-cant-join': { title: m.helptopic_guests_cant_join_title, summary: m.helptopic_guests_cant_join_summary, steps: [m.helptopic_guests_cant_join_step_1, m.helptopic_guests_cant_join_step_2, m.helptopic_guests_cant_join_step_3, m.helptopic_guests_cant_join_step_4] },
 	'crash-recovery': { title: m.helptopic_crash_recovery_title, summary: m.helptopic_crash_recovery_summary, steps: [m.helptopic_crash_recovery_step_1, m.helptopic_crash_recovery_step_2, m.helptopic_crash_recovery_step_3] },
 	'disk-space': { title: m.helptopic_disk_space_title, summary: m.helptopic_disk_space_summary, steps: [m.helptopic_disk_space_step_1, m.helptopic_disk_space_step_2] },
-	'fixed-address': {
-		title: m.helptopic_fixed_address_title,
-		summary: m.helptopic_fixed_address_summary,
-		steps: [m.helptopic_fixed_address_step_1, m.helptopic_fixed_address_step_2, m.helptopic_fixed_address_step_3, m.helptopic_fixed_address_step_4, m.helptopic_fixed_address_step_5]
-	},
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterTunnelTry, chooseSavedRoom, newTunnelWatch, resumeAfterCrash, tunnelStep, tunnelWantedAtStart } from './recovery.ts';
+import { afterRelayTry, chooseSavedRoom, newRelayWatch, relayStep, resumeAfterCrash } from './recovery.ts';
 import { emptyRoom, type QueueEntry, type RoomState } from '../room/queue.ts';
 
 const parse = (text: string): RoomState | null => {
@@ -62,43 +62,35 @@ describe('resuming after a crash', () => {
 	});
 });
 
-describe('keeping join-from-anywhere up', () => {
-	it('reopens only when wanted, down, and the wait has passed', () => {
-		const watch = newTunnelWatch(true, 'https://a.trycloudflare.com');
-		expect(tunnelStep(watch, null, 0)).toBe('reopen');
-		expect(tunnelStep(watch, 'https://a.trycloudflare.com', 0)).toBe('none');
-		expect(tunnelStep(newTunnelWatch(false), null, 0)).toBe('none');
-		expect(tunnelStep({ ...watch, nextTryAt: 10 }, null, 5)).toBe('none');
+describe('keeping the room open through the relay', () => {
+	const A = 'https://songbird.example.com/join/KXPTRM';
+	const B = 'https://songbird.example.com/join/QWERTY';
+
+	it('connects again only while down and once the wait has passed', () => {
+		const watch = newRelayWatch(A);
+		expect(relayStep(watch, null, 0)).toBe('reopen');
+		expect(relayStep(watch, A, 0)).toBe('none');
+		expect(relayStep({ ...watch, nextTryAt: 10 }, null, 5)).toBe('none');
 	});
 
-	it('says the address changed when a Quick Tunnel comes back with a new one', () => {
-		const watch = newTunnelWatch(true, 'https://a.trycloudflare.com');
-		expect(afterTunnelTry(watch, { publicUrl: 'https://b.trycloudflare.com' }, 0)).toMatchObject({
-			tell: 'tunnel-changed',
-			watch: { lastUrl: 'https://b.trycloudflare.com', failures: 0 }
-		});
-		expect(afterTunnelTry(watch, { publicUrl: 'https://a.trycloudflare.com' }, 0).tell).toBe('tool-restarted');
+	it('says the address changed when the relay gives a new code', () => {
+		const watch = newRelayWatch(A);
+		expect(afterRelayTry(watch, { publicUrl: B }, 0)).toMatchObject({ tell: 'relay-changed', watch: { lastUrl: B, failures: 0 } });
+		expect(afterRelayTry(watch, { publicUrl: A }, 0).tell).toBe('tool-restarted');
+		expect(afterRelayTry(newRelayWatch(), { publicUrl: A }, 0).tell).toBe('tool-restarted');
 	});
 
 	it('waits longer after each failure and tells the host on the second', () => {
-		let watch = newTunnelWatch(true, 'https://a.trycloudflare.com');
+		let watch = newRelayWatch(A);
 		const tells: (string | null)[] = [];
 		const waits: number[] = [];
 		for (let index = 0; index < 5; index++) {
-			const next = afterTunnelTry(watch, { error: new Error('offline') }, 1000);
+			const next = afterRelayTry(watch, { error: new Error('offline') }, 1000);
 			tells.push(next.tell);
 			waits.push(next.watch.nextTryAt - 1000);
 			watch = next.watch;
 		}
-		expect(tells).toEqual([null, 'tunnel-failed', null, null, null]);
+		expect(tells).toEqual([null, 'relay-failed', null, null, null]);
 		expect(waits).toEqual([5_000, 15_000, 45_000, 120_000, 120_000]);
-	});
-});
-
-describe('opening remote access at start', () => {
-	it('opens when it was on before, and always with a named tunnel', () => {
-		expect(tunnelWantedAtStart(true, false)).toBe(true);
-		expect(tunnelWantedAtStart(false, true)).toBe(true);
-		expect(tunnelWantedAtStart(false, false)).toBe(false);
 	});
 });

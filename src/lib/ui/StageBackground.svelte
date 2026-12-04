@@ -4,6 +4,7 @@
 	// steps down by itself when the laptop cannot keep up, and holds still for reduced motion.
 	import { onMount } from 'svelte';
 	import {
+		CalmReaction,
 		chooseRenderer,
 		FlashGuard,
 		levelsAt,
@@ -128,6 +129,9 @@
 			ctx = target.getContext('2d');
 			painter = makeVisualizer(visualizer);
 		}
+		// Calm reactions: brightness stays nearly still and stems move the look slowly, never in
+		// flashes on the beat (Trevor, 2026-12-04). The flash guard stays as a backstop.
+		const calm = new CalmReaction();
 		const guard = new FlashGuard();
 		let last = performance.now();
 		let frame = requestAnimationFrame(function draw(now) {
@@ -135,8 +139,9 @@
 			last = now;
 			const next = governor.frame(dt * 1000);
 			if (next !== tier) tier = next;
-			const levels = levelsAt(envelopes, t, reactTo);
-			const brightness = guard.next(0.55 + 0.45 * levels.energy, now / 1000);
+			const gentle = calm.next(levelsAt(envelopes, t, reactTo), Math.min(dt, 0.1));
+			const levels = gentle.levels;
+			const brightness = guard.next(gentle.brightness, now / 1000);
 			const input = { t, dt: Math.min(dt, 0.1), levels, brightness, colors };
 			if (scene) scene.draw(input);
 			else if (ctx && painter) painter.draw(ctx, input);

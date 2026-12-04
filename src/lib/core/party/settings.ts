@@ -95,9 +95,6 @@ export type ShowCount = (typeof SHOW_COUNTS)[number];
 export const VOTE_STYLES = ['stars', 'thumbs'] as const;
 export type VoteStyle = (typeof VOTE_STYLES)[number];
 
-/** Which phones may vote: all in the room, or only those on the home Wi-Fi (not through the relay or a tunnel). */
-export const VOTERS = ['everyone', 'wifi'] as const;
-export type Voters = (typeof VOTERS)[number];
 
 export interface PartySettings {
 	/** The Party games switch. Off: nothing on any screen changes. */
@@ -113,9 +110,8 @@ export interface PartySettings {
 	show: ShowCount;
 	kind: boolean;
 	between: boolean;
-	/** Crowd vote: style, who may vote, and whether the stage shows the result while voting is open. */
+	/** Crowd vote: style, and whether the stage shows the result while voting is open. Every phone in the room may vote. */
 	voteStyle: VoteStyle;
-	voters: Voters;
 	voteLive: boolean;
 	/** Fairness in ranked songs: tempo stays at 1.00x, and the vocals fader at 0 so mics only hear the singer. */
 	sameSpeed: boolean;
@@ -159,7 +155,6 @@ export const DEFAULT_PARTY: PartySettings = {
 	kind: false,
 	between: true,
 	voteStyle: 'stars',
-	voters: 'everyone',
 	voteLive: false,
 	sameSpeed: true,
 	noGuide: true,
@@ -193,7 +188,6 @@ const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	score: SCORE_KINDS,
 	show: SHOW_COUNTS,
 	voteStyle: VOTE_STYLES,
-	voters: VOTERS,
 	battleFormat: BATTLE_FORMATS,
 	battleJudge: BATTLE_JUDGES,
 	battleRounds: BATTLE_ROUNDS,

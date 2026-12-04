@@ -13,8 +13,7 @@
 		exportDiagnostics,
 		helpStatus,
 		problemAction,
-		reopenTunnel,
-		updateDownloader,
+		reconnectRelay,
 		type HelperStatus,
 		type HelpStatus
 	} from '#lib/client/problems.ts';
@@ -62,7 +61,7 @@
 		room: m.help_helper_room,
 		downloader: m.help_helper_downloader,
 		separator: m.help_helper_separator,
-		tunnel: m.help_helper_tunnel
+		relay: m.help_helper_relay
 	};
 	const STATE_WORDS: Record<HelperStatus['state'], () => string> = {
 		ready: m.help_state_ready,
@@ -80,16 +79,14 @@
 
 	function label(action: HelpAction): string {
 		switch (action) {
-			case 'update-downloader':
-				return m.help_update_downloader();
 			case 'retry-failed':
 				return m.help_retry_songs({ count: failedSongs });
 			case 'export-diagnostics':
 				return m.help_export_diagnostics();
 			case 'test-mics':
 				return m.help_open_mics();
-			case 'restart-tunnel':
-				return m.help_restart_tunnel();
+			case 'reconnect-relay':
+				return m.help_reconnect_relay();
 			case 'clear-old-songs':
 				return m.help_clear_old_songs();
 			case 'report-crash':
@@ -102,10 +99,6 @@
 		message = null;
 		let result: { ok: boolean; error?: string } = { ok: true };
 		switch (action) {
-			case 'update-downloader':
-				result = await updateDownloader(hostKey);
-				if (result.ok) message = { text: m.help_downloader_updated(), error: false };
-				break;
 			case 'retry-failed':
 				result = await problemAction(hostKey, 'retry-failed');
 				if (result.ok) message = { text: m.help_retrying(), error: false };
@@ -117,9 +110,9 @@
 			case 'test-mics':
 				ontestmics();
 				break;
-			case 'restart-tunnel':
-				result = await reopenTunnel(hostKey);
-				if (result.ok) message = { text: m.help_tunnel_back(), error: false };
+			case 'reconnect-relay':
+				result = await reconnectRelay(hostKey);
+				if (result.ok) message = { text: m.help_relay_back(), error: false };
 				break;
 			case 'clear-old-songs':
 				break;
@@ -165,7 +158,7 @@
 								{#if canDo(step.action)}
 									{@const action = step.action}
 									<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>
-										{#if action === 'update-downloader' || action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
+										{#if action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
 										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />
 										{:else if action === 'report-crash'}<Bug size={16} aria-hidden="true" />{/if}
 										{label(action)}

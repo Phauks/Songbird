@@ -4,8 +4,10 @@
  *
  *   POST /_relay/rooms      a laptop asks for tonight's code; gets {code, secret}
  *   GET  /_relay/host       the laptop's one WebSocket to its room (secret as a Bearer token)
- *   GET  /<CODE>            a phone joins: sets the room cookie and goes to /
+ *   GET  /join/<CODE>       a phone joins: sets the room cookie and goes to /
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
+ *   GET  /manifest.webmanifest, /icons/*.png
+ *                           the home screen files, for every phone (src/home-screen.ts)
  *   anything else           a phone in a room (by cookie): passed to that room's Durable Object
  *
  * The Worker keeps nothing; each room is a Durable Object (src/room.ts) named by its code.
@@ -22,6 +24,7 @@ import {
 	relayCookie
 } from '../../src/lib/core/joining/relay.ts';
 import { fontResponse } from './fonts.ts';
+import { homeScreenResponse } from './home-screen.ts';
 import { codePage } from './page.ts';
 import type { Room } from './room.ts';
 
@@ -49,6 +52,8 @@ export default {
 
 		const font = request.method === 'GET' ? fontResponse(url.pathname) : null;
 		if (font) return font;
+		const homeScreen = request.method === 'GET' || request.method === 'HEAD' ? homeScreenResponse(url.pathname) : null;
+		if (homeScreen) return homeScreen;
 
 		if (url.pathname === RELAY_HOST_PATH) {
 			const code = url.searchParams.get('code') ?? '';
@@ -56,7 +61,7 @@ export default {
 			return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
 		}
 
-		const typed = /^\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
+		const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
 		if (typed && isRelayCode(typed)) return join(typed, visitor, env);
 		if (url.pathname === '/' && url.searchParams.has('join')) {
 			const code = readRelayCode(url.searchParams.get('join') ?? '');
@@ -103,7 +108,7 @@ async function createRoom(env: Env): Promise<Response> {
 	return text('No free code, try again', 503);
 }
 
-/** A phone opened /<CODE>: into the room if it is on, else back to the code page with a note. */
+/** A phone opened /join/<CODE>: into the room if it is on, else back to the code page with a note. */
 async function join(code: string, visitor: string, env: Env): Promise<Response> {
 	const open = await env.ROOMS.get(env.ROOMS.idFromName(code)).isOpen();
 	if (!open) {

@@ -8,7 +8,7 @@ import { refusalWords } from '#lib/client/problem-words.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export interface HelperStatus {
-	id: 'room' | 'downloader' | 'separator' | 'tunnel';
+	id: 'room' | 'downloader' | 'separator' | 'relay';
 	state: 'ready' | 'missing' | 'off' | 'reconnecting' | 'update';
 	detail: string;
 }
@@ -38,12 +38,8 @@ export function problemAction(key: string, action: 'retry' | 'dismiss' | 'retry-
 	return post(key, '/api/problems', { action, id });
 }
 
-export function updateDownloader(key: string) {
-	return post(key, '/api/help/update-downloader', {});
-}
-
-export function reopenTunnel(key: string) {
-	return post(key, '/api/remote', { on: true });
+export function reconnectRelay(key: string) {
+	return post(key, '/api/remote', { again: true });
 }
 
 export async function helpStatus(key: string): Promise<HelpStatus | null> {

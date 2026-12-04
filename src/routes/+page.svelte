@@ -50,6 +50,7 @@
 	import PhoneTwist from '#lib/ui/PhoneTwist.svelte';
 	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { Trophy } from '#lib/ui/icons.ts';
+	import { shownRoomCode } from '#lib/client/words.ts';
 
 	type Browse = 'popular' | 'duets';
 	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
@@ -85,12 +86,12 @@
 		return () => clearTimeout(timer);
 	});
 
-	/** How long a first connection may take before the phone says the room is closed (our own pick: a slow tunnel answers within a few seconds). */
+	/** How long a first connection may take before the phone says the room is closed (our own pick: a slow relay answers within a few seconds). */
 	const CLOSED_AFTER_MS = 4000;
 	let waited = $state(false);
 	/** Never reached the room since this page opened, for example from the home screen icon while the laptop is off (approved mockup 3). */
 	const closed = $derived(!!name && !!room && !room.connected && !room.everConnected && waited);
-	// The home screen card (approved mockups 1 and 2), only on the named tunnel's fixed address.
+	// The home screen card (approved mockups 1 and 2), only on pages that came through the relay.
 	const offer = $derived(
 		installOffer({
 			installable: install.installable,
@@ -214,7 +215,7 @@
 	$effect(() => {
 		if (!phonesOn) micOpen = false;
 	});
-	/** Phones may only use a mic on a secure page: the room's https address from the tunnel. */
+	/** Phones may only use a mic on a secure page: the room's https address on the relay. */
 	let micAllowed = $state(false);
 	onMount(() => (micAllowed = MicInput.available()));
 	const hasMic = $derived(!!live?.mics.some((x) => x.id === phoneMicId(device || 'none')));
@@ -306,7 +307,7 @@
 		<span class="end">
 			{#if name && live}
 				<span class="who">
-					{m.phone_header_room({ code: live.code })}
+					{m.phone_header_room({ code: shownRoomCode(live.join) })}
 					<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
 				</span>
 			{/if}
@@ -427,8 +428,8 @@
 						<strong>{hasMic ? m.phone_is_your_mic() : m.phone_sing_into()}</strong>
 						{#if micAllowed}
 							<span>{m.phone_mic_privacy()}</span>
-						{:else if live.join.remote}
-							{@const remote = live.join.remote}
+						{:else if live.join.url}
+							{@const remote = live.join.url}
 							<span
 								><ParaglideMessage message={m.phone_mic_open_address} inputs={{ address: remote.replace(/^https:\/\//, '') }}
 									>{#snippet link({ children })}<a href={remote}>{@render children?.()}</a>{/snippet}</ParaglideMessage

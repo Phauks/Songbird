@@ -1,12 +1,13 @@
 # Songbird relay
 
-Lets several Songbird rooms take guests from anywhere at once, on one address: songbird.trevorgoldsmith.dev. Each laptop gets a code for the night when the host turns on "Let guests join from anywhere", opens one WebSocket out to its room, and phones reach the room at `songbird.trevorgoldsmith.dev/<CODE>`. The relay keeps no room state: the laptop stays the source of truth, and Songbird works fully without the relay (`src/lib/core/prep/placement.ts`). Design and costs: https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz (Trevor approved it on 2026-12-04).
+Every guest joins a Songbird room through the relay, on one address: songbird.trevorgoldsmith.dev (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's just have it all go through the durable object"). Several rooms can run at once. Each laptop gets a code for the night when its room server starts, opens one WebSocket out to its room, and phones reach the room at `songbird.trevorgoldsmith.dev/join/<CODE>`. The relay keeps no room state: the laptop stays the source of truth. Design and costs: https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz (Trevor approved it on 2026-12-04).
 
 | Part | File |
 | --- | --- |
 | Worker: new codes, joining by code, routing by cookie, edge cache for hashed files | `src/index.ts` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
+| The home screen manifest and icons, for every phone, room or not (`docs/phones.md`) | `src/home-screen.ts` |
 | Durable Object, one per code: checks the laptop's secret, passes requests and room sockets, ends the room after the night | `src/room.ts` |
 | Rules shared with the laptop: codes, cookie, frame format, what phones may reach | `../src/lib/core/joining/relay.ts` |
 
@@ -21,7 +22,7 @@ bun run check
 bun run test    # runs in Cloudflare's local runtime (workerd); no account needed
 ```
 
-To try it with a real room on this computer: `bunx wrangler dev --port 8787` here, then start the room server with `SONGBIRD_RELAY=http://127.0.0.1:8787` and turn on "Let guests join from anywhere". Phones (or a browser) open `http://127.0.0.1:8787/<CODE>`.
+To try it with a real room on this computer: `bunx wrangler dev --port 8787 --local-upstream 127.0.0.1:8787` here, then start the room server with `SONGBIRD_RELAY=http://127.0.0.1:8787`. The admin screen shows tonight's code; phones (or a browser) open `http://127.0.0.1:8787/join/<CODE>`.
 
 ## Deploy (Trevor)
 

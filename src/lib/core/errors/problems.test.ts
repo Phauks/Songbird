@@ -75,8 +75,7 @@ group('classifying tool failures', () => {
 		[['processor', 1, 'Error: stem length differs by 3 s'], 'separation-failed'],
 		[['processor', null, ''], 'tool-crashed'],
 		[['processor', 1, 'There is not enough space on the disk.'], 'disk-full'],
-		[['lyrics', 1, 'no match on LRCLIB'], 'lyrics-missing'],
-		[['cloudflared', 1, 'The tunnel did not start.'], 'tunnel-failed']
+		[['lyrics', 1, 'no match on LRCLIB'], 'lyrics-missing']
 	];
 	it.each(cases)('%j is %s', (args, code) => {
 		expect(classifyToolFailure(...args)).toBe(code);
@@ -124,10 +123,9 @@ group('reading a problem from outside', () => {
 });
 
 group('trying again', () => {
-	it('gets a song ready again, reopens the tunnel, or clears the problem', () => {
+	it('gets a song ready again, connects to the relay again, or clears the problem', () => {
 		expect(retryTarget({ code: 'youtube-blocked', songId: 's1' })).toBe('song');
-		expect(retryTarget({ code: 'tunnel-failed' })).toBe('tunnel');
-		expect(retryTarget({ code: 'tools-missing' })).toBe('tools');
+		expect(retryTarget({ code: 'relay-failed' })).toBe('relay');
 		expect(retryTarget({ code: 'search-down' })).toBe('clear');
 	});
 

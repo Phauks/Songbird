@@ -1,11 +1,12 @@
 /**
  * The Songbird room server. The desktop app (src-tauri) starts it in the background and opens
  * its own windows on it; on a Songbird Box it runs on its own. It serves the built pages, runs
- * the room with the shared rules (src/lib/core/room/hub.ts) and lets phones on the Wi-Fi join.
+ * the room with the shared rules (src/lib/core/room/hub.ts) and lets phones join through the
+ * Songbird relay (box/join-access.ts).
  *
  *   bun run build && bun run box
  *
- * It prints the stage and admin addresses (with the host key) and the address phones use.
+ * It prints the stage and admin addresses (with the host key) and the relay phones use.
  *
  * This file only wires the parts together and starts them. Each area answers its own endpoints
  * in its own file, as a `Handler` (box/config.ts); a new area adds a file and one line to
@@ -15,12 +16,10 @@
  *   box/socket.ts        /api/socket
  *   box/song-data.ts     melodies, lyrics, song maps, stems, downloads
  *   box/prep-api.ts      prep retry and switches
- *   box/placement-api.ts where each job runs, in the host's order
- *   box/join-access.ts   Wi-Fi address and "join from anywhere"
+ *   box/join-access.ts   phones joining through the Songbird relay
  *   box/help-api.ts      problems, help, diagnostics
  *   box/report-api.ts    Report a problem, Report this crash, Suggest an idea (GitHub issue links)
  *   box/library-live.ts  favorites, history and the recap
- *   box/tools-api.ts     the desktop app's helper programs and the downloader's updates
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
  *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
@@ -28,14 +27,12 @@
 import { firstWorking } from '../src/lib/core/songs/catalog.ts';
 import { demoCatalog } from '../src/lib/core/songs/demo-catalog.ts';
 import { isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
-import { admit, isHostKey, isLoopback } from '../src/lib/core/room/hub.ts';
+import { admit, isHostKey } from '../src/lib/core/room/hub.ts';
 import { LiveScoring } from '../src/lib/core/singing/live-score.ts';
-import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
+import type { CatalogProvider } from '../src/lib/core/ports.ts';
 import { songsThatLeftStage } from '../src/lib/core/songs/library.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep/prep.ts';
-import { dropDownloadNow, nightIsOver } from '../src/lib/core/prep/storage.ts';
-import { PLACES, placesToTry, type Place } from '../src/lib/core/prep/placement.ts';
-import { firstThatOpens } from '../src/lib/core/joining/remote.ts';
+import { nightIsOver } from '../src/lib/core/prep/storage.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/updates/version.ts';
 import { basename, join } from 'node:path';
 import { DeezerCatalog } from './catalog-deezer.ts';
@@ -52,23 +49,20 @@ import { Log } from './log.ts';
 import { PartsApi } from './parts-api.ts';
 import { GuestPhotos } from './photos.ts';
 import { Pictures } from './pictures.ts';
-import { PlacementApi } from './placement-api.ts';
 import { PrepApi } from './prep-api.ts';
 import { gpuApi } from './gpu-api.ts';
 import { gpuProviders } from './gpu-providers.ts';
-import { createPrep, findTool } from './prep-setup.ts';
+import { SongPrep } from './prep.ts';
 import { RelayAccess } from './relay-access.ts';
 import { gpuKeyName, RentedGpu } from './rented-gpu.ts';
 import { ReportApi } from './report-api.ts';
 import { OsSecrets, secretEnvName } from './secrets.ts';
-import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { roomSocket, type SocketData } from './socket.ts';
 import { DOWNLOAD_PATH, SongData } from './song-data.ts';
 import { StageApi } from './stage-api.ts';
 import { LiveStorage } from './storage-live.ts';
 import { homeScreenFiles, serveFile } from './static-files.ts';
 import { Suggestions } from './suggestions.ts';
-import { DesktopTools } from './tools-api.ts';
 import { DeviceCheckApi } from './device-check-api.ts';
 import { BoxDeviceProbe } from './device-probe.ts';
 import { ALL_CHECKS } from '../src/lib/core/checks/index.ts';
@@ -96,48 +90,16 @@ const catalog: CatalogProvider = (() => {
 })();
 
 /**
- * Guests joining from anywhere, tried in the host's order (src/lib/core/prep/placement.ts): by default
- * the Songbird relay (box/relay-access.ts: a code for the night on songbird.trevorgoldsmith.dev),
- * then a named Cloudflare Tunnel when the host has set one up (stable address on their own
- * domain), then a Quick Tunnel. With every way switched
- * off, guests join on the Wi-Fi only. The token stays in this process; only the public address
- * reaches the screens.
+ * Every guest joins through the Songbird relay (box/relay-access.ts: a code for the night on
+ * songbird.trevorgoldsmith.dev; Trevor, 2026-12-04: "let's just have it all go through the
+ * durable object"). Only this room's secret for the night is held here.
  */
-const tunnel = tunnelSettings(config.dataDir);
-const placement = new PlacementApi(
-	config.placementFile,
-	isHost,
-	() => [...PLACES.remote.filter((place) => remoteWay(place) !== null), 'local'],
-	() => joining.updateJoin()
-);
-const namedTunnel = tunnel ? new NamedTunnel(tunnel) : null;
-const quickTunnel = new QuickTunnel();
-const relay = config.relay ? new RelayAccess(config.relay, config.relayNightFile) : null;
-/** The adapter for a place, or null when it is not set up on this computer. */
-function remoteWay(place: Place<'remote'>): RemoteAccess | null {
-	if (place === 'relay') return relay;
-	if (place === 'named-tunnel') return namedTunnel;
-	if (place === 'quick-tunnel') return quickTunnel;
-	return null;
-}
-const remote: RemoteAccess = firstThatOpens(
-	() => placesToTry(placement.settings, 'remote', (place) => remoteWay(place) !== null).map((place) => remoteWay(place)!),
-	(skipped, error) => console.warn(`${skipped.name} did not open, trying the next way: ${errorText(error)}`)
-);
-const joining = new JoinAccess(live, remote, isHost, {
-	fixedHost: tunnel?.hostname ?? null,
-	relayHost: config.relay ? new URL(config.relay).hostname : null,
-	describe: () => ({
-		via: PLACES.remote.find((place) => remoteWay(place)?.current() && remoteWay(place)?.current() === remote.current()) ?? null,
-		preferred: placesToTry(placement.settings, 'remote', (place) => remoteWay(place) !== null)[0] ?? null,
-		code: relay?.code ?? null
-	}),
-	newCode: async () => relay?.newCode()
+const relay = new RelayAccess(config.relay, config.relayNightFile);
+const joining = new JoinAccess(live, relay, isHost, {
+	relayUrl: config.relay,
+	code: () => relay.code,
+	newCode: () => relay.newCode()
 });
-
-/** yt-dlp, Deno and audio.cpp, fetched on first run in the desktop app (box/tools-api.ts). */
-const tools = new DesktopTools({ config, live, log, isHost });
-void tools.fetch();
 
 const prepApi = new PrepApi(config.prepSettingsFile, isHost);
 /** What songs keep on disk and when they go (src/lib/core/prep/storage.ts, docs/storage.md). */
@@ -148,67 +110,55 @@ const songs = new SongData(live, {
 	dataDir: config.dataDir,
 	stemsDir: config.stemsDir,
 	downloadsDir: config.downloadsDir,
-	processorBin: config.processorBin,
-	prepSettings: () => prepApi.settings,
 	scoring
 });
 /** Song facts, saved per song so they work offline (docs/facts.md). */
 const facts = new FactStore(join(config.dataDir, 'songs'));
 /** Stem loudness and romanized lyrics for the stage (box/stage-api.ts). */
-const stageApi = new StageApi({
-	dataDir: config.dataDir,
-	stemsDir: config.stemsDir,
-	modelsDir: config.modelsDir,
-	processor: config.processorBin,
-	measure: () => prepApi.settings.visuals
-});
+const stageApi = new StageApi({ dataDir: config.dataDir, stemsDir: config.stemsDir });
 /** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
 const pictures = new Pictures(config.dataDir, isHost);
 /** Photos guests send for the stage, shown only once the host chooses (box/photos.ts). */
 const photos = new GuestPhotos(config.dataDir, isHost, () => live.room.display.guestPhotos);
 
 /**
- * Separation on a rented GPU machine: off unless the host turns it on, with its own time and money
- * failsafes (box/rented-gpu.ts). Its API key stays in the system keychain (box/secrets.ts).
+ * The rented GPU machine that prepares every song, with its own time and money failsafes
+ * (box/rented-gpu.ts). Its API key stays in the system keychain (box/secrets.ts).
  */
 const secretStore = new OsSecrets();
 const gpu = new RentedGpu({
 	dataDir: config.dataDir,
-	processorBin: findTool('SONGBIRD_PROCESSOR', ['songbird-processor']),
 	providers: gpuProviders,
 	secrets: secretStore,
 	log: (msg, detail) => log.info('gpu', msg, detail === undefined ? undefined : { detail: JSON.stringify(detail) })
 });
 
 /**
- * Gets tonight's songs ready: find the recording, download, separate stems, melody, lyrics
- * (box/prep.ts). The song on stage waits, held, until its stems exist.
+ * Gets tonight's songs ready on the rented GPU: find the recording, download, stems, words,
+ * beats, melody (box/prep.ts). The song on stage waits, held, until its stems are here.
  */
 // Set just below; prep can report songs already on disk before that, so this cannot be a const.
 // eslint-disable-next-line prefer-const
 let library!: LiveLibrary;
-const prep = createPrep({
+const prep = new SongPrep({
 	dataDir: config.dataDir,
 	stemsDir: config.stemsDir,
-	toolsDir: tools.managed ? config.tools.dir : undefined,
-	ready: tools.ready,
-	remote: gpu,
+	downloadsDir: config.downloadsDir,
+	gpu,
 	settings: () => prepApi.settings,
 	downloadUrl: (path) => {
 		const file = basename(path);
 		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;
 	},
-	videoMode: () => live.room.display.video,
-	dropDownload: () => dropDownloadNow(storage.settings, prepApi.settings.separation),
 	onChange: (statuses) => {
 		live.publish({ type: 'prep', songs: statuses });
-		void tools.afterPrep(statuses);
 		songs.refreshPreparedMaps(statuses);
 		followPrep();
 		library?.announceIfFavoritesReady();
 	},
 	// Failures go into the shared error model: the admin's queue row and Problems card word them.
 	onFailed: (song, code, detail) => live.report(code, 'prep', { songId: song.id, subject: song.title, detail }),
+	log: (message, detail) => log.info('prep', message, detail === undefined ? undefined : { detail: JSON.stringify(detail) }),
 	onPlayable: (songId, seconds) => {
 		live.clearProblems({ songId });
 		const next = withRecordingLength(live.room, songId, seconds);
@@ -223,7 +173,6 @@ function retrySong(songId: string): boolean {
 	return retried;
 }
 prepApi.retry = retrySong;
-tools.retrySong = retrySong;
 /**
  * Song suggestions for phones (box/suggestions.ts): learns voices from scored songs and answers
  * each phone's For you lists.
@@ -278,8 +227,6 @@ async function followParts() {
 
 const help = new HelpApi({ config, live, join: joining, log, isHost });
 help.songRetry = async (songId) => void retrySong(songId);
-help.downloaderUpdate = tools.update;
-help.toolsRetry = () => void tools.fetch();
 
 /**
  * Device check (src/lib/core/checks/), run from Help: what this computer has, and whether the
@@ -310,9 +257,9 @@ const reports = new ReportApi({
 	secrets: async () => {
 		const keys = await Promise.all(gpuProviders.map((provider) => secretStore.get(gpuKeyName(provider.id)).catch(() => null)));
 		const fromEnv = Object.entries(process.env)
-			.filter(([name]) => name.startsWith(secretEnvName('')) || name.endsWith('TUNNEL_TOKEN'))
+			.filter(([name]) => name.startsWith(secretEnvName('')))
 			.map(([, value]) => value ?? '');
-		return [...keys.map((key) => key ?? ''), tunnel?.token ?? '', ...fromEnv];
+		return [...keys.map((key) => key ?? ''), ...fromEnv];
 	}
 });
 help.scrubList = (includeNames) => reports.scrubList(includeNames);
@@ -326,7 +273,7 @@ function followPrep() {
 	const next = applyPrepToPlayback(live.room, (songId) => prep.isPlayable(songId), Date.now());
 	if (next !== live.room) live.set(next);
 	// "Taking a while" on the admin and TV while the song on stage waits for its stems.
-	const slow = live.room.nowPlaying ? slowSongOnStage(live.room, prep.status(live.room.nowPlaying.song.id)) : null;
+	const slow = live.room.nowPlaying ? slowSongOnStage(live.room, prep.status(live.room.nowPlaying.song.id), Date.now()) : null;
 	const told = live.problems.some((problem) => problem.code === 'prep-slow');
 	if (slow && !told) live.report('prep-slow', 'prep', { songId: slow.song.id, subject: slow.song.title });
 	if (!slow && told) live.clearProblems({ code: 'prep-slow' });
@@ -350,12 +297,10 @@ const handlers: Handler[] = [
 			: null,
 	homeScreenFiles(config.buildDir, (request) => joining.installable(request)),
 	joining.handle,
-	placement.handle,
 	prepApi.handle,
 	storage.handle,
 	help.handle,
 	reports.handle,
-	tools.handle,
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),
@@ -374,9 +319,6 @@ function serve(port: number) {
 			const url = new URL(request.url);
 			if (url.pathname === '/api/socket') {
 				const admission = admit(url, config.hostKey);
-				// Phones on the home Wi-Fi reach the server directly; the relay and tunnels hand them
-				// over from this computer (party votes can be kept to the Wi-Fi).
-				if ('peer' in admission) admission.peer.onWifi = !isLoopback(server.requestIP(request)?.address);
 				if (server.upgrade(request, { data: { admission } })) return undefined;
 				return new Response('Expected a WebSocket', { status: 426 });
 			}
@@ -418,7 +360,7 @@ live.attach(server);
 joining.listen(server.port ?? config.port);
 
 joining.updateJoin();
-// Reopen "join from anywhere" if cloudflared stopped while it was on, or after a crash.
+// Open the room on the relay now, and again whenever the connection drops.
 setInterval(() => void joining.check(), 5_000);
 void joining.check();
 followPrep();
@@ -455,7 +397,7 @@ const local = `http://localhost:${server.port}`;
 log.info('room', `Songbird room ${live.room.code} is running (${config.mode}, app ${APP_VERSION}).`);
 console.log(`  Stage: ${local}/stage#key=${config.hostKey}`);
 console.log(`  Admin: ${local}/admin#key=${config.hostKey}`);
-console.log(`  Phones join at: ${live.room.join.local ?? local}`);
+console.log(`  Phones join through the relay: ${config.relay}`);
 // The desktop app reads this line to open its windows.
 console.log(`SONGBIRD_READY ${JSON.stringify({ port: server.port, key: config.hostKey, code: live.room.code })}`);
 

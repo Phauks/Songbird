@@ -50,7 +50,7 @@ describe('party tally', () => {
 
 	describe('votes', () => {
 		const tally: SongTally[] = recordSong([], on, entry, score, { cheers: 0 }, 0);
-		const voter = { deviceId: 'phone-cara-123', name: 'Cara', onWifi: true };
+		const voter = { deviceId: 'phone-cara-123', name: 'Cara' };
 
 		it('takes one vote per phone, which it can change while voting is open', () => {
 			let next = castVote(tally, on, { entryId: 'e1', value: 3 }, voter, 1000) as SongTally[];
@@ -67,12 +67,6 @@ describe('party tally', () => {
 			expect(castVote(tally, on, { entryId: 'nope', value: 5 }, voter, 0)).toBe('voting-closed');
 			expect(castVote(tally, on, { entryId: 'e1', value: 5 }, { name: 'Cara' }, 0)).toBe('no-device-id');
 			expect(castVote(tally, { ...on, vote: false }, { entryId: 'e1', value: 5 }, voter, 0)).toBe('votes-off');
-		});
-
-		it('can keep voting to phones on the home Wi-Fi', () => {
-			const wifi = { ...on, voters: 'wifi' as const };
-			expect(castVote(tally, wifi, { entryId: 'e1', value: 5 }, { ...voter, onWifi: false }, 0)).toBe('wifi-only');
-			expect(Array.isArray(castVote(tally, wifi, { entryId: 'e1', value: 5 }, voter, 0))).toBe(true);
 		});
 
 		it('counts thumbs up instead of averaging', () => {

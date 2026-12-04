@@ -4,13 +4,11 @@
  * rented GPU), and this file turns the measured runs into one row per device and place: time,
  * cost and quality, plus the difference between places.
  *
- * Pure TypeScript, so the laptop runner (`scripts/bench-prep.ts`) and the phone lab share it.
+ * Pure TypeScript, so the phone lab can use it (the laptop runner, `scripts/bench-prep.ts`, was
+ * removed with local song prep).
  * Design and reasoning: the "Songbird on a phone" design doc (docs/benchmark.md links it).
  */
-/**
- * Where a song was separated. The same ids as the separation job's places in the placement rule
- * (`PLACES.separation`, PR 50), kept here as plain strings so this file does not wait for it.
- */
+/** Where a song was separated: on this computer or on a rented GPU. */
 export type BenchPlace = 'local' | 'remote-gpu';
 
 /** The parts of one song's time to stems. Steps a place does not have are left out. */

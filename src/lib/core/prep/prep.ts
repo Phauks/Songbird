@@ -113,27 +113,6 @@ export function nextToPrepare(
 }
 
 /**
- * How long separation will take, from how fast this computer was before. `speed` is seconds of
- * work per second of song; the default 2 comes from the measured 1.85 on a 4-core CPU with no
- * GPU (processor/README.md, "Measured"), rounded up.
- */
-export const DEFAULT_SEPARATION_SPEED = 2;
-
-export function separationEstimate(songSeconds: number, elapsedSeconds: number, speed = DEFAULT_SEPARATION_SPEED) {
-	const total = Math.max(1, songSeconds * speed);
-	// Never claim done before the processor says so.
-	const progress = Math.min(0.95, Math.max(0, elapsedSeconds / total));
-	return { progress, secondsLeft: Math.max(0, Math.round(total - elapsedSeconds)) };
-}
-
-/** Learns this computer's speed: a running average that leans on the newest runs. */
-export function updateSpeed(previous: number | null, songSeconds: number, secondsTaken: number): number {
-	if (!(songSeconds > 0) || !(secondsTaken > 0)) return previous ?? DEFAULT_SEPARATION_SPEED;
-	const speed = secondsTaken / songSeconds;
-	return previous === null ? speed : previous * 0.6 + speed * 0.4;
-}
-
-/**
  * Holds the song on stage while its stems are not ready: playback is paused at the start and
  * marked `held`, so the stage shows "Getting this song ready" instead of playing silence. A song
  * still in its get-ready countdown is left alone until the countdown ends, so the last song's
@@ -170,17 +149,22 @@ export function applyPrepToPlayback(state: RoomState, isPlayable: (songId: strin
 	return releaseHold(holdForPrep(state, playable, now), playable, now);
 }
 
-/** A held song still more than this from ready is "taking a while". Our own threshold. */
+/**
+ * A song held on stage this long is "taking a while". Our own threshold: the first song of a night
+ * measured about a minute from asking for a machine to ready (vast-study/REPORT.md), and the rented
+ * GPU reports no time left while it separates, so the wait itself is the measure.
+ */
 export const SLOW_PREP_SECONDS = 60;
 
 /**
- * The song on stage, when it is held waiting for its stems and not close to ready, so the room
+ * The song on stage, when it has been held waiting for its stems for over a minute, so the room
  * server can say so ('prep-slow' in problems.ts). Null otherwise.
  */
-export function slowSongOnStage(state: RoomState, prep: SongPrep | undefined): QueueEntry | null {
+export function slowSongOnStage(state: RoomState, prep: SongPrep | undefined, now: number): QueueEntry | null {
 	const entry = state.nowPlaying;
-	if (!entry || !state.playback?.held || !prep || prep.playable || prep.step === 'failed') return null;
-	return prep.secondsLeft === null || prep.secondsLeft > SLOW_PREP_SECONDS ? entry : null;
+	const playback = state.playback;
+	if (!entry || !playback?.held || !prep || prep.playable || prep.step === 'failed') return null;
+	return now - (playback.pausedAt ?? now) > SLOW_PREP_SECONDS * 1000 ? entry : null;
 }
 
 /**

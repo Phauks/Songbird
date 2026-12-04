@@ -1,6 +1,6 @@
 <script lang="ts">
 	// "Keep Songbird on your home screen" on a guest's phone, from approved mockups 1 (Android)
-	// and 2 (iPhone steps), 2026-12-03. Shown only on the named tunnel's fixed address; the rule
+	// and 2 (iPhone steps), 2026-12-03. Shown only on pages that came through the relay; the rule
 	// is installOffer in src/lib/core/joining/install.ts.
 	import { m } from '#lib/paraglide/messages.js';
 	import { MARK_SHAPES, MARK_VIEWBOX, BRAND } from '#lib/brand/mark.ts';

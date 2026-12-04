@@ -22,7 +22,7 @@ So the admin screen, the TV and phones word a problem the same way, and the word
 
 Tool output never leaves the host: `forAudience` strips `detail` before anything goes to the stage or phones.
 
-`classifyToolFailure(tool, exitCode, output)` turns yt-dlp, processor, lyrics and cloudflared failures into codes, using the tools' own messages (tests in `problems.test.ts`). The YouTube bot check ("Sign in to confirm you're not a bot") is `youtube-blocked`; HTTP 403, "Requested format is not available" and a missing JavaScript runtime mean yt-dlp needs updating (https://github.com/yt-dlp/yt-dlp/wiki/FAQ, https://github.com/yt-dlp/yt-dlp/releases).
+`classifyToolFailure(tool, exitCode, output)` turns yt-dlp, processor and lyrics failures into codes, using the tools' own messages (tests in `problems.test.ts`). The YouTube bot check ("Sign in to confirm you're not a bot") is `youtube-blocked`; HTTP 403, "Requested format is not available" and a missing JavaScript runtime mean yt-dlp needs updating (https://github.com/yt-dlp/yt-dlp/wiki/FAQ, https://github.com/yt-dlp/yt-dlp/releases).
 
 Song prep (the "Play queued songs end to end" work, `box/prep.ts`) reports its failures as Problems with the song's id, so the admin queue badge, the help link and the log all agree. Lyrics and melody failures are warnings: the song still plays.
 
@@ -40,7 +40,7 @@ Trevor, 2026-12-04: "add ability to add crash reports/feature requests from with
 - Help has a "Report a problem or idea" card (Report a problem, Suggest an idea). Problems that come from something stopping (`CRASH_CODES` in `src/lib/core/errors/report.ts`: the room restarting, a helper program stopping, a restored or reset room) carry a Report this crash button, and so does the last step of "Songbird closed or restarted".
 - The report panel (`ReportSheet.svelte`) shows what goes in (version and system, problems showing now, the last 40 log lines, each with a tick box) and the whole report before anything leaves. Open on GitHub opens `github.com/Phauks/Songbird/issues/new` in the browser with an issue form from `.github/ISSUE_TEMPLATE` (problem, crash or idea) and its fields filled in by field `id` (https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-githubs-form-schema#keys). Labels come from the forms, since the link's `labels` parameter needs permission to label and answers 404 without it (https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue#creating-an-issue-from-a-url-query). Copy text gives the same report for anyone without a GitHub account.
 - Songbird sends nothing itself; GitHub makes the issue only when the host presses Create there.
-- The room server builds the report (`POST /api/report`, host only, `box/report-api.ts`) so every word, the host's own too, is scrubbed with the secrets only it holds: the host key, rented GPU keys from the keychain, the named tunnel token, `SONGBIRD_SECRET_*` values, the room code and join address. `scrub` also hides anything written as a key, token or password, `Bearer` values, JSON web tokens, GitHub tokens, runs of 32 or more hex digits (a Vast.ai key is 64), the user name in home folder paths, email addresses and singers' names. The diagnostics file goes through the same scrub, since it may be attached to a public issue.
+- The room server builds the report (`POST /api/report`, host only, `box/report-api.ts`) so every word, the host's own too, is scrubbed with the secrets only it holds: the host key, rented GPU keys from the keychain, `SONGBIRD_SECRET_*` values, the room codes and join address. `scrub` also hides anything written as a key, token or password, `Bearer` values, JSON web tokens, GitHub tokens, runs of 32 or more hex digits (a Vast.ai key is 64), the user name in home folder paths, email addresses and singers' names. The diagnostics file goes through the same scrub, since it may be attached to a public issue.
 - Links stay under 6,000 characters (`ISSUE_URL_LIMIT`): GitHub answers 414 for longer ones without publishing the limit, and our own test on 2026-12-04 got 414 between about 8,050 and 8,550 characters. When the log does not fit, the link carries the newest lines that do, and the panel asks the host to save the diagnostics file and drag it into the issue.
 - In the desktop app the link opens through Tauri's opener plugin (`src/lib/client/links.ts`, `src-tauri/capabilities/links.json`: admin window, https only, https://v2.tauri.app/plugin/opener/). The plugin also opens the admin screen's other https links (Releases, a provider's key page) in the browser.
 
@@ -53,7 +53,7 @@ Trevor, 2026-12-04: "add ability to add crash reports/feature requests from with
 
 ## Help
 
-`src/lib/core/errors/help.ts` holds short pages for the common problems: a song will not download (YouTube or yt-dlp), songs take long to get ready, a mic is not heard, guests cannot join, Songbird restarted, out of space. Steps that Songbird can do itself carry an action (update the downloader, retry failed songs, export diagnostics, test mics, restart the tunnel, clear old songs), which the admin screen shows as buttons.
+`src/lib/core/errors/help.ts` holds short pages for the common problems: a song will not download (YouTube or yt-dlp), songs take long to get ready, a mic is not heard, guests cannot join, Songbird restarted, out of space. Steps that Songbird can do itself carry an action (update the downloader, retry failed songs, export diagnostics, test mics, connect to the relay again, clear old songs), which the admin screen shows as buttons.
 
 ## On screen (approved mockups, 2026-12-03)
 
@@ -61,17 +61,16 @@ Trevor, 2026-12-04: "add ability to add crash reports/feature requests from with
 - Admin: a "needs you" banner (`ProblemsBanner`), the reason and buttons under a queue row whose song is not ready (`QueueProblem`), and a Problems card (`ProblemsPanel`), all built from `ProblemCard`. Help opens a full-screen page (`HelpView`) with the topics, diagnostics export and the helpers' state.
 - TV (`StageNotice`): no error words. "Back in a moment" while the room is unreachable; after a crash the song waits at its start with "Starts when the host presses play".
 - Phone: "Reconnecting to the room" after a drop, and the shared search-down wording with Try again.
-- Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`), `GET /api/help` (helpers and which help buttons work), `POST /api/help/update-downloader`.
-- "Join from anywhere" reopens by itself if cloudflared stops, and after a crash if it was on (`tunnelStep`, `afterTunnelTry`): waits 5 s, 15 s, 45 s, then every 2 minutes; the host hears about it on the second failure in a row, and when a Quick Tunnel comes back on a new address.
+- Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`), `GET /api/help` (helpers and which help buttons work).
+- The room opens on the Songbird relay at start and reconnects by itself when the connection drops (`relayStep`, `afterRelayTry`): waits 5 s, 15 s, 45 s, then every 2 minutes; the host hears about it on the second failure in a row (`relay-failed`), and when the relay gives the room a new code (`relay-changed`).
 
 ## Song prep
 
-- A song that cannot be made ready (`box/prep.ts`) reports a problem with its song id and title: the downloader's or processor's output picks the code through `classifyToolFailure`, and that output goes in `detail`. Its prep status carries the same code, so the queue row's "Not ready" badge and the problem agree.
+- A song that cannot be made ready (`box/prep.ts`) reports a problem with its song id and title: the GPU worker's error picks the code (`jobProblem` in `src/lib/core/prep/gpu-jobs.ts`, through `classifyToolFailure`), and that error goes in `detail`. With no rented machine to be had, songs fail as `separator-missing` with the reason from the Rented GPU card. Its prep status carries the same code, so the queue row's "Not ready" badge and the problem agree.
 - Try again on the song's problem, "Try N songs again" in Help, and Try again on its prep status all run song prep's `retry` and clear the song's problems (`retrySong` in `box/server.ts`). A song's problems also clear once its stems exist.
 - A queue row shows the reason once: from `QueueProblem` while the song has a problem, otherwise from `PrepStatus`.
 - Missing extras on a ready song (no notes lane, no lyrics, still visuals) are `PrepWarning` codes in its status, not problems: the song still plays.
-- While the song on stage waits for its stems and is more than a minute from ready, the admin gets a `prep-slow` notice (`slowSongOnStage` in `src/lib/core/prep/prep.ts`); it clears once the song can play.
-- `downloaderUpdate` (Update downloader in Help) is still not wired; until it is, that button does not show.
+- While the song on stage has waited over a minute for its stems, the admin gets a `prep-slow` notice (`slowSongOnStage` in `src/lib/core/prep/prep.ts`); it clears once the song can play.
 
 ## Still to build
 

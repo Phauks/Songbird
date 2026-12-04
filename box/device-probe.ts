@@ -22,8 +22,8 @@ export interface RentalView {
 
 export interface BoxProbeOptions {
 	dataDir: string;
-	/** The Songbird relay's address, or null when the host turned it off. */
-	relay: string | null;
+	/** The Songbird relay's address. */
+	relay: string;
 	gpu: RentalView;
 	fetch?: typeof fetch;
 }
@@ -73,7 +73,6 @@ export class BoxDeviceProbe implements DeviceProbe {
 	}
 
 	async #relay(): Promise<SetupInfo['relay']> {
-		if (!this.#o.relay) return 'off';
 		try {
 			const answer = await (this.#o.fetch ?? fetch)(this.#o.relay, { method: 'GET', signal: AbortSignal.timeout(5000) });
 			return answer.ok ? 'reachable' : 'unreachable';

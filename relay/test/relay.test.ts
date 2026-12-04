@@ -47,7 +47,7 @@ async function connectLaptop(code: string, secret: string): Promise<Laptop> {
 }
 
 async function joinCookie(code: string): Promise<string> {
-	const response = await SELF.fetch(`${ORIGIN}/${code.toLowerCase()}`, { redirect: 'manual' });
+	const response = await SELF.fetch(`${ORIGIN}/join/${code.toLowerCase()}`, { redirect: 'manual' });
 	expect(response.status).toBe(302);
 	expect(response.headers.get('location')).toBe('/');
 	return response.headers.get('set-cookie')!.split(';')[0];
@@ -65,7 +65,7 @@ describe('the relay', () => {
 
 	it('sends phones back to the code page while the laptop is not connected', async () => {
 		const { code } = await createRoom();
-		const response = await SELF.fetch(`${ORIGIN}/${code}`, { redirect: 'manual' });
+		const response = await SELF.fetch(`${ORIGIN}/join/${code}`, { redirect: 'manual' });
 		expect(response.status).toBe(302);
 		expect(response.headers.get('location')).toBe('/?code=wrong');
 		expect(response.headers.get('set-cookie')).toBeNull();
@@ -143,7 +143,11 @@ describe('the relay', () => {
 		const cookie = await joinCookie(code);
 		laptop.socket.close(1000, 'bye');
 		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect((await SELF.fetch(`${ORIGIN}/`, { headers: { cookie } })).status).toBe(503);
+		const notOn = await SELF.fetch(`${ORIGIN}/`, { headers: { cookie } });
+		expect(notOn.status).toBe(503);
+		expect(notOn.headers.get('x-relay-page')).toBe('not-on');
+		// Looks again by itself, so a home screen icon joins once the laptop is back.
+		expect(await notOn.text()).toContain('location.reload()');
 	});
 
 	it('frees the code when the night is over and clears the phone cookie', async () => {
@@ -157,6 +161,8 @@ describe('the relay', () => {
 		const response = await SELF.fetch(`${ORIGIN}/`, { headers: { cookie: `songbird_room=${code}` } });
 		expect(response.status).toBe(404);
 		expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+		// Marked as the relay's own page, so a home screen icon shows it instead of the saved room page.
+		expect(response.headers.get('x-relay-page')).toBe('closed');
 		expect(await response.text()).toContain('closed for the night');
 		expect((await listDurableObjectIds(env.ROOMS)).length).toBeGreaterThan(0);
 	});
@@ -176,6 +182,42 @@ describe('the relay', () => {
 		expect(page).toContain('maxlength="6"');
 		expect(page).toContain("font-family:'Pacifico'");
 		expect(page).not.toContain('Letters only');
+		expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest">');
+		expect(response.headers.get('x-relay-page')).toBe('code');
+		expect(page).not.toContain('location.reload()');
+	});
+
+	it('serves the home screen manifest and icons to every phone, room or not', async () => {
+		// Browsers fetch the manifest without cookies, so it must not depend on the room cookie.
+		const manifest = await SELF.fetch(`${ORIGIN}/manifest.webmanifest`);
+		expect(manifest.status).toBe(200);
+		expect(manifest.headers.get('content-type')).toBe('application/manifest+json');
+		const body = (await manifest.json()) as { start_url: string; display: string; icons: { src: string }[] };
+		expect(body.start_url).toBe('/');
+		expect(body.display).toBe('standalone');
+		for (const src of [...body.icons.map((icon) => icon.src), '/icons/apple-touch-icon.png']) {
+			const icon = await SELF.fetch(`${ORIGIN}${src}`);
+			expect(icon.status, src).toBe(200);
+			expect(icon.headers.get('content-type')).toBe('image/png');
+			const bytes = new Uint8Array(await icon.arrayBuffer());
+			expect([...bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+		}
+		expect((await SELF.fetch(`${ORIGIN}/icons/other.png`)).status).toBe(404);
+	});
+
+	it('never marks a page from the laptop as its own', async () => {
+		const { code, secret } = await createRoom();
+		const laptop = await connectLaptop(code, secret);
+		const cookie = await joinCookie(code);
+		const pending = SELF.fetch(`${ORIGIN}/`, { headers: { cookie } });
+		const request = await laptop.next('req');
+		const id = request.header.id as string;
+		laptop.socket.send(encodeFrame({ t: 'res', id, status: 200, headers: [['content-type', 'text/html'], ['x-relay-page', 'code']] }));
+		for (const frame of bodyFrames(id, new TextEncoder().encode('<p>room</p>'))) laptop.socket.send(frame);
+		const response = await pending;
+		expect(response.status).toBe(200);
+		expect(response.headers.get('x-relay-page')).toBeNull();
+		laptop.socket.close();
 	});
 
 	it("serves the page's own fonts, kept for a year", async () => {
@@ -187,6 +229,16 @@ describe('the relay', () => {
 			expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
 		}
 		expect((await SELF.fetch(`${ORIGIN}/_relay/fonts/other.woff2`)).status).toBe(404);
+	});
+
+	it('joins only at /join/<CODE>', async () => {
+		const { code, secret } = await createRoom();
+		const laptop = await connectLaptop(code, secret);
+		expect((await SELF.fetch(`${ORIGIN}/join/${code}`, { redirect: 'manual' })).status).toBe(302);
+		const old = await SELF.fetch(`${ORIGIN}/${code}`, { redirect: 'manual' });
+		expect(old.status).toBe(404);
+		expect(old.headers.get('set-cookie')).toBeNull();
+		laptop.socket.close();
 	});
 
 	it('takes a typed code from the page, in any case and with spaces', async () => {

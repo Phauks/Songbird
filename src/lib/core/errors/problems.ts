@@ -38,8 +38,7 @@ export const PROBLEM_CODES = [
 	'melody-failed',
 	'lyrics-missing',
 	'prep-slow',
-	// Helpers Songbird runs (yt-dlp, the processor, cloudflared)
-	'tools-missing',
+	// Helpers Songbird runs
 	'tool-crashed',
 	'tool-restarted',
 	// Search and the room
@@ -48,8 +47,8 @@ export const PROBLEM_CODES = [
 	'room-reset',
 	'server-restarted',
 	// Joining and mics
-	'tunnel-failed',
-	'tunnel-changed',
+	'relay-failed',
+	'relay-changed',
 	'mic-silent',
 	'mic-blocked',
 	'unknown'
@@ -85,7 +84,7 @@ export interface ProblemInfo {
 }
 
 /** Help pages (the text lives in help.ts). Kept here so describe() and help.ts agree. */
-export const HELP_TOPICS = ['youtube', 'slow-prep', 'mic-not-heard', 'guests-cant-join', 'crash-recovery', 'disk-space', 'fixed-address'] as const;
+export const HELP_TOPICS = ['youtube', 'slow-prep', 'mic-not-heard', 'guests-cant-join', 'crash-recovery', 'disk-space'] as const;
 export type HelpTopicId = (typeof HELP_TOPICS)[number];
 
 const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
@@ -112,14 +111,9 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		audiences: ['admin'],
 		help: 'youtube'
 	},
-	'tools-missing': {
-		severity: 'error',
-		retry: 'button',
-		audiences: ['admin']
-	},
 	'separator-missing': {
 		severity: 'error',
-		retry: 'none',
+		retry: 'button',
 		audiences: ['admin'],
 		help: 'slow-prep'
 	},
@@ -186,13 +180,13 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
-	'tunnel-failed': {
+	'relay-failed': {
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin'],
 		help: 'guests-cant-join'
 	},
-	'tunnel-changed': {
+	'relay-changed': {
 		severity: 'info',
 		retry: 'none',
 		audiences: ['admin'],
@@ -252,7 +246,7 @@ export function retryDelay(problem: Pick<Problem, 'code' | 'attempts'>): number 
 }
 
 /** The helpers Songbird runs as separate programs. */
-export type Tool = 'yt-dlp' | 'processor' | 'lyrics' | 'cloudflared';
+export type Tool = 'yt-dlp' | 'processor' | 'lyrics';
 
 /**
  * Turns a helper program's failure into a code, from its exit code and the end of what it
@@ -289,7 +283,6 @@ export function classifyToolFailure(tool: Tool, exitCode: number | null, output:
 		return 'separation-failed';
 	}
 	if (tool === 'lyrics') return 'lyrics-missing';
-	if (tool === 'cloudflared') return 'tunnel-failed';
 	return exitCode === null ? 'tool-crashed' : 'unknown';
 }
 
@@ -342,11 +335,9 @@ export function parseProblem(value: unknown): Problem | null {
 	return problem;
 }
 
-/** What "Try again" on a problem does: get its song ready again, reopen the tunnel, or just clear it. */
-export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'tunnel' | 'tools' | 'clear' {
-	if (problem.code === 'tunnel-failed') return 'tunnel';
-	// The desktop app fetching its helper programs on first run (box/tools.ts).
-	if (problem.code === 'tools-missing') return 'tools';
+/** What "Try again" on a problem does: get its song ready again, connect to the relay again, or just clear it. */
+export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'relay' | 'clear' {
+	if (problem.code === 'relay-failed') return 'relay';
 	if (problem.songId) return 'song';
 	return 'clear';
 }

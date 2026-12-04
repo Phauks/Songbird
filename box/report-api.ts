@@ -6,7 +6,7 @@
  *
  * Both are host only. The room server builds the report, not the screen, so every word of it
  * (the host's too) is scrubbed with the secrets only this process knows: the host key, the rented
- * GPU key, the tunnel token, the room code and join address. Nothing is sent from here: the
+ * GPU key, the room codes and join address. Nothing is sent from here: the
  * admin screen opens the link in the browser, and GitHub makes the issue only when the host
  * presses Create there.
  */
@@ -36,8 +36,8 @@ export interface ReportApiOptions {
 	log: Log;
 	isHost: (request: Request) => boolean;
 	/**
-	 * Secret values this process holds besides the host key: provider API keys from the keychain,
-	 * the named tunnel's token, secrets from the environment. The room server gathers them.
+	 * Secret values this process holds besides the host key: provider API keys from the keychain
+	 * and secrets from the environment. The room server gathers them.
 	 */
 	secrets: () => Promise<string[]>;
 }
@@ -91,7 +91,7 @@ export class ReportApi {
 	 */
 	async scrubList(includeNames: boolean): Promise<ScrubList> {
 		const { config, live } = this.options;
-		const secrets = [config.hostKey, live.room.code, live.room.join.remote ?? '', ...(await this.options.secrets().catch(() => []))];
+		const secrets = [config.hostKey, live.room.code, live.room.join.url ?? '', live.room.join.code ?? '', ...(await this.options.secrets().catch(() => []))];
 		const names = includeNames ? [] : (summarizeRoom(live.room, true).singers ?? []);
 		return { secrets: secrets.filter(Boolean), names };
 	}

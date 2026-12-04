@@ -427,6 +427,64 @@ export class FlashGuard {
 }
 
 /**
+ * Calm reactions (Trevor, 2026-12-04: visuals "shouldn't compete" with the lyrics, and beat-synced
+ * flashing "was really bad, especially when people are staring at a screen"). The stage's overall
+ * brightness stays almost still, and the music moves shape, size, speed and colour only slowly.
+ * The numbers are our own choices: brightness moves at most 8% a second, so it can never make a
+ * WCAG flash (an up-and-down swing of 10% or more) within one second, and stem levels follow the
+ * music over about a second rather than on each beat.
+ */
+export const CALM = {
+	/** The stage's brightness, 0 to 1: the base and how much the music can add on top. */
+	brightnessBase: 0.82,
+	brightnessRange: 0.1,
+	/** Fastest brightness change, per second. */
+	brightnessPerSecond: 0.08,
+	/** Seconds a stem level takes to rise, or fall, most of the way to the music's level. */
+	riseSeconds: 0.8,
+	fallSeconds: 1.6,
+	/** Fastest change of a stem level, per second. */
+	levelPerSecond: 0.6
+} as const;
+
+/** A value that follows a target smoothly and never changes faster than `perSecond`. */
+export class SlowValue {
+	constructor(
+		public value: number,
+		private perSecond: number,
+		private riseSeconds = 0,
+		private fallSeconds = riseSeconds
+	) {}
+
+	/** Moves towards `target` over `dt` seconds and returns the new value. */
+	next(target: number, dt: number): number {
+		if (!(dt > 0)) return this.value;
+		const seconds = target > this.value ? this.riseSeconds : this.fallSeconds;
+		// Easing: cover about 63% of the gap per `seconds`; then cap the speed.
+		const eased = seconds > 0 ? this.value + (target - this.value) * (1 - Math.exp(-dt / seconds)) : target;
+		const limit = this.perSecond * dt;
+		this.value += Math.max(-limit, Math.min(limit, eased - this.value));
+		return this.value;
+	}
+}
+
+/** Turns raw stem levels into calm ones, and gives the stage's steady brightness. */
+export class CalmReaction {
+	private stems = Object.fromEntries(
+		[...VISUAL_STEMS, 'energy'].map((stem) => [stem, new SlowValue(0, CALM.levelPerSecond, CALM.riseSeconds, CALM.fallSeconds)])
+	) as Record<VisualStem | 'energy', SlowValue>;
+	private light = new SlowValue(CALM.brightnessBase, CALM.brightnessPerSecond, 2, 2);
+
+	/** Takes this frame's raw levels and the seconds since the last frame. */
+	next(raw: StemLevels, dt: number): { levels: StemLevels; brightness: number } {
+		const levels = { ...raw };
+		for (const stem of [...VISUAL_STEMS, 'energy'] as const) levels[stem] = this.stems[stem].next(raw[stem], dt);
+		const brightness = this.light.next(CALM.brightnessBase + CALM.brightnessRange * levels.energy, dt);
+		return { levels, brightness };
+	}
+}
+
+/**
  * Per-stem loudness measured once when a song is prepared (`songbird-processor envelopes`), so
  * visuals stay in step with the song and cost almost nothing to draw. Values 0 to 255.
  */

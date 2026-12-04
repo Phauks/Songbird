@@ -20,7 +20,7 @@ group('problem wording', () => {
 	it('fills in the subject, or a sensible default', () => {
 		expect(wordsFor(problem({ subject: 'Valerie' }), 'admin')?.title).toBe('Removing the vocals from Valerie failed');
 		expect(wordsFor(problem(), 'admin')?.title).toBe('Removing the vocals from this song failed');
-		expect(wordsFor(problem({ code: 'mic-silent' }), 'admin')?.title).toBe('Songbird cannot hear the microphone');
+		expect(wordsFor(problem({ code: 'mic-silent' }), 'admin')?.title).toBe("Songbird can't hear the microphone");
 	});
 
 	it('shows the gentler public words on the stage and phones', () => {
@@ -29,7 +29,7 @@ group('problem wording', () => {
 		expect(wordsFor(slow, 'admin')?.title).toBe('Valerie is taking a while to get ready');
 		expect(wordsFor(slow, 'guest')).toBeNull();
 		expect(wordsFor(problem({ code: 'search-down' }), 'guest')).toEqual({
-			title: 'Search is not working right now',
+			title: "Search isn't working right now",
 			fix: 'Try again in a minute. Songs already in the queue still play.'
 		});
 	});

@@ -9,11 +9,9 @@ import {
 	parsePrepSettings,
 	prepBadge,
 	releaseHold,
-	separationEstimate,
 	slowSongOnStage,
 	songEndSeconds,
 	songsToPrepare,
-	updateSpeed,
 	waiting,
 	withRecordingLength,
 	youtubeCandidates,
@@ -82,18 +80,6 @@ describe('words', () => {
 	});
 });
 
-describe('separation estimate', () => {
-	it('grows with time and never reaches 100% on its own', () => {
-		expect(separationEstimate(200, 100, 2)).toEqual({ progress: 0.25, secondsLeft: 300 });
-		expect(separationEstimate(200, 1000, 2).progress).toBe(0.95);
-	});
-	it('learns the speed', () => {
-		expect(updateSpeed(null, 200, 370)).toBeCloseTo(1.85);
-		expect(updateSpeed(2, 200, 200)).toBeCloseTo(1.6);
-		expect(updateSpeed(2, 0, 10)).toBe(2);
-	});
-});
-
 describe('holding a song that is not ready', () => {
 	it('lets a countdown run out, then holds at the start', () => {
 		const state = room(entry('a'), [], { startedAt: 5000, pausedAt: null });
@@ -123,16 +109,17 @@ describe('holding a song that is not ready', () => {
 
 describe('slowSongOnStage', () => {
 	const held = room(entry('a'), [], { startedAt: 2000, pausedAt: 2000, held: true });
-	it('names the held song while it is far from ready', () => {
-		expect(slowSongOnStage(held, prep('a', 'separating', { secondsLeft: 170 }))?.id).toBe('a');
-		expect(slowSongOnStage(held, prep('a', 'finding'))?.id).toBe('a');
+	const later = 2000 + 61_000;
+	it('names the held song once it has waited over a minute', () => {
+		expect(slowSongOnStage(held, prep('a', 'separating'), later)?.id).toBe('a');
+		expect(slowSongOnStage(held, prep('a', 'finding'), later)?.id).toBe('a');
 	});
-	it('stays quiet when it is nearly ready, playing, failed or not held', () => {
-		expect(slowSongOnStage(held, prep('a', 'separating', { secondsLeft: 40 }))).toBeNull();
-		expect(slowSongOnStage(held, prep('a', 'melody'))).toBeNull();
-		expect(slowSongOnStage(held, prep('a', 'failed'))).toBeNull();
-		expect(slowSongOnStage(room(entry('a'), []), prep('a', 'separating', { secondsLeft: 170 }))).toBeNull();
-		expect(slowSongOnStage(held, undefined)).toBeNull();
+	it('stays quiet in the first minute, and when playing, failed or not held', () => {
+		expect(slowSongOnStage(held, prep('a', 'separating'), 2000 + 59_000)).toBeNull();
+		expect(slowSongOnStage(held, prep('a', 'melody'), later)).toBeNull();
+		expect(slowSongOnStage(held, prep('a', 'failed'), later)).toBeNull();
+		expect(slowSongOnStage(room(entry('a'), []), prep('a', 'separating'), later)).toBeNull();
+		expect(slowSongOnStage(held, undefined, later)).toBeNull();
 	});
 });
 

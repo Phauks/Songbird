@@ -1,15 +1,13 @@
 /**
  * When guests may keep Songbird on their phone's home screen (Trevor, 2026-12-03: "allow
- * non-host to be PWA"; he picked option A, the named tunnel's fixed address, in the proposal at
- * https://claude.ai/artifact/UjUhCURQH7oqgBwmgL6B5y).
+ * non-host to be PWA"; 2026-12-04: "make guest page a PWA").
  *
  * A home screen icon belongs to one address (origin), and so does what the phone remembers, such
- * as the guest's name. Installing also needs https (a secure context), which the Wi-Fi address
- * does not have (https://web.dev/articles/install-criteria,
- * https://developer.mozilla.org/en-US/docs/Web/Security/Secure_contexts). A Quick Tunnel gets a
- * new address every start (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/),
- * so its icon would be dead the next night. That leaves the named tunnel's hostname: until the
- * host has set one up, nothing here offers an install.
+ * as the guest's name. Installing also needs https (a secure context)
+ * (https://web.dev/articles/install-criteria,
+ * https://developer.mozilla.org/en-US/docs/Web/Security/Secure_contexts). Every guest joins
+ * through the Songbird relay (Trevor, 2026-12-04: "let's just have it all go through the durable
+ * object"), whose one https address is the same every night, so a page opened there may install.
  */
 
 /** Lowercase host name without a port or a trailing dot. */
@@ -21,36 +19,29 @@ export function hostName(host: string | null | undefined): string {
 	return trimmed.replace(/:\d+$/, '').replace(/\.$/, '');
 }
 
-export interface PageRequest {
-	/** The request's Host header. */
-	host: string | null;
-	/** X-Forwarded-Host, if a proxy set it. */
-	forwardedHost?: string | null;
-	/** Whether the request came through the tunnel (Cloudflare adds a cf-ray header to every request it forwards). */
-	viaTunnel: boolean;
-}
-
 /**
- * Whether a page request came in on the named tunnel's fixed address. cloudflared may forward the
- * public Host header or rewrite it to the local one (its `httpHostHeader` setting,
- * https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/),
- * so a request through the tunnel also counts while the open tunnel is the named one.
+ * Whether a page request came in through the relay: the relay sets X-Forwarded-Host on every
+ * request it passes to the laptop (relay/src/room.ts).
  */
-export function onFixedAddress(request: PageRequest, fixedHostname: string | null, tunnelIsFixed: boolean): boolean {
-	const fixed = hostName(fixedHostname);
-	if (!fixed) return false;
-	if (hostName(request.host) === fixed || hostName(request.forwardedHost) === fixed) return true;
-	return request.viaTunnel && tunnelIsFixed;
+export function onRelay(forwardedHost: string | null | undefined, relayUrl: string): boolean {
+	const relay = hostName(hostOf(relayUrl));
+	return relay !== '' && hostName(forwardedHost) === relay;
 }
 
-/** Whether the open tunnel's public address is the named tunnel's hostname. */
-export function isFixedAddress(publicUrl: string | null, fixedHostname: string | null): boolean {
-	if (!publicUrl || !fixedHostname) return false;
+/** Whether the relay's address is one a phone can install from: https. */
+export function relayInstallable(relayUrl: string): boolean {
 	try {
-		const url = new URL(publicUrl);
-		return url.protocol === 'https:' && hostName(url.host) === hostName(fixedHostname);
+		return new URL(relayUrl).protocol === 'https:';
 	} catch {
 		return false;
+	}
+}
+
+function hostOf(url: string): string {
+	try {
+		return new URL(url).host;
+	} catch {
+		return '';
 	}
 }
 
@@ -58,7 +49,7 @@ export function isFixedAddress(publicUrl: string | null, fixedHostname: string |
 export type InstallOffer = 'none' | 'prompt' | 'steps';
 
 export interface InstallSituation {
-	/** The room server said this page is on the fixed address (`/api/version` `install`). */
+	/** The room server said this page may install (`/api/version` `install`). */
 	installable: boolean;
 	/** Already opened from the home screen. */
 	standalone: boolean;
@@ -83,4 +74,22 @@ export function installOffer(situation: InstallSituation): InstallOffer {
 	if (situation.canPrompt) return 'prompt';
 	if (situation.ios) return 'steps';
 	return 'none';
+}
+
+/** What the service worker does with the network's answer to a page request. */
+export type PageAnswer = 'keep' | 'pass' | 'saved';
+
+/**
+ * How the service worker treats a page answer (src/service-worker/index.ts):
+ * - `pass`: a page the relay made (`RELAY_PAGE_HEADER`): the room-code page, also when the
+ *   night's room has closed or the laptop is off. Shown as it is and never saved, so a home
+ *   screen icon can always reach the box for tonight's code; the "not on right now" one reloads
+ *   by itself until the laptop is back (relay/src/page.ts);
+ * - `keep`: the room's own page; shown and saved as the page to fall back on;
+ * - `saved`: anything else that is not OK, such as an error page from Cloudflare; the saved room
+ *   page says "Songbird isn't on right now" and keeps trying.
+ */
+export function pageAnswer(answer: { status: number; relayPage: boolean }): PageAnswer {
+	if (answer.relayPage) return 'pass';
+	return answer.status >= 200 && answer.status < 300 ? 'keep' : 'saved';
 }

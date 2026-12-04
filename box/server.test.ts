@@ -178,7 +178,9 @@ describe('host-only endpoints', () => {
 		['GET', '/api/diagnostics'],
 		['GET', '/api/storage'],
 		['POST', '/api/storage'],
-		['POST', '/api/storage/clear']
+		['POST', '/api/storage/clear'],
+		['GET', '/api/tools'],
+		['POST', '/api/tools']
 	];
 
 	for (const [method, path] of hostOnly) {
@@ -200,6 +202,19 @@ describe('host-only endpoints', () => {
 	test('help lists the helper programs for the host', async () => {
 		const body = (await (await fetch(`${server.url}/api/help`, { headers: host })).json()) as { helpers: { id: string }[] };
 		expect(body.helpers.map((helper) => helper.id)).toContain('room');
+	});
+
+	test('the downloader setting is saved, and a Box keeps its own programs', async () => {
+		const response = await fetch(`${server.url}/api/tools`, {
+			method: 'POST',
+			headers: host,
+			body: JSON.stringify({ autoUpdateDownloader: false })
+		});
+		const body = (await response.json()) as { managed: boolean; settings: { autoUpdateDownloader: boolean } };
+		expect(body.managed).toBe(false);
+		expect(body.settings.autoUpdateDownloader).toBe(false);
+		const again = (await (await fetch(`${server.url}/api/tools`, { headers: host })).json()) as typeof body;
+		expect(again.settings.autoUpdateDownloader).toBe(false);
 	});
 
 	test('diagnostics leave out names unless asked', async () => {

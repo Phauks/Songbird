@@ -35,6 +35,8 @@ export class HelpApi {
 	songRetry: ((songId: string) => Promise<void>) | null = null;
 	/** Updates the downloader (yt-dlp) from Help. Song prep can set this, since it owns yt-dlp. */
 	downloaderUpdate: (() => Promise<string>) | null = null;
+	/** Fetches the desktop app's helper programs again after a failed first run (box/tools-api.ts). */
+	toolsRetry: (() => void) | null = null;
 
 	constructor(private readonly options: HelpApiOptions) {}
 
@@ -100,6 +102,10 @@ export class HelpApi {
 			case 'tunnel':
 				live.clearProblems({ id: problem.id });
 				join.retry();
+				return Response.json({ ok: true });
+			case 'tools':
+				live.clearProblems({ id: problem.id });
+				this.toolsRetry?.();
 				return Response.json({ ok: true });
 			case 'song':
 				if (!retry) return Response.json({ error: 'Songs cannot be retried yet.', reason: 'not-available' }, { status: 409 });
@@ -168,7 +174,7 @@ export class HelpApi {
 	}
 }
 
-function toolVersion(bin: string, args: string[]): string {
+export function toolVersion(bin: string, args: string[]): string {
 	try {
 		const result = Bun.spawnSync([bin, ...args], { stdout: 'pipe', stderr: 'pipe', timeout: 3000 });
 		const text = (result.stdout.toString() || result.stderr.toString()).trim().split('\n')[0] ?? '';

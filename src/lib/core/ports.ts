@@ -436,3 +436,20 @@ export interface ControllerSource {
 	/** A short buzz on a pad, where the system allows it. */
 	rumble?(padId: string): void;
 }
+
+/**
+ * The desktop app's own updates from GitHub Releases (docs/releasing.md). Adapter:
+ * `TauriAppUpdater` (src/lib/client/app-updates.svelte.ts), which calls the commands in
+ * src-tauri/src/updates.rs. A Songbird Box or an admin page in a plain browser has none.
+ * Rules for what the Updates card shows are in `updates.ts`.
+ */
+export interface AppUpdater {
+	status(): Promise<import('./updates.ts').UpdateStatus>;
+	/** "Check now". */
+	check(): Promise<import('./updates.ts').UpdateStatus>;
+	setSettings(settings: import('./updates.ts').UpdateSettings): Promise<import('./updates.ts').UpdateStatus>;
+	/** The Update button: download, then restart on the new version. Answers at once. */
+	install(): Promise<import('./updates.ts').UpdateStatus>;
+	/** Stops the Update button's download. */
+	cancel(): Promise<import('./updates.ts').UpdateStatus>;
+}

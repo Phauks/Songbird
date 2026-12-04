@@ -33,6 +33,8 @@ export { default as Moon } from '@lucide/svelte/icons/moon';
 export { default as Undo } from '@lucide/svelte/icons/undo-2';
 export { default as Users } from '@lucide/svelte/icons/users';
 export { default as Split } from '@lucide/svelte/icons/split';
+export { default as RefreshCw } from '@lucide/svelte/icons/refresh-cw';
+export { default as ExternalLink } from '@lucide/svelte/icons/external-link';
 export { default as Globe } from '@lucide/svelte/icons/globe';
 /** "Add to home screen" steps on iPhones: the Share button, the ⋯ menu, and Add to Home Screen. */
 export { default as Share } from '@lucide/svelte/icons/share';

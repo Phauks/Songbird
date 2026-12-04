@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostName, installOffer, isFixedAddress, onFixedAddress, type InstallSituation } from './install.ts';
+import { hostName, installOffer, isFixedAddress, onFixedAddress, pageAnswer, type InstallSituation } from './install.ts';
 
 describe('hostName', () => {
 	it('drops the port, case and a trailing dot', () => {
@@ -69,5 +69,23 @@ describe('installOffer', () => {
 		for (const change of [{ installable: false }, { standalone: true }, { dismissed: true }, { joined: false }]) {
 			expect(installOffer({ ...base, canPrompt: true, ios: true, ...change })).toBe('none');
 		}
+	});
+});
+
+describe('pageAnswer', () => {
+	it('keeps the room page when it loads', () => {
+		expect(pageAnswer({ status: 200, relayPage: false })).toBe('keep');
+	});
+
+	it('shows the relay room-code page as it is, so a closed night can take a new code', () => {
+		expect(pageAnswer({ status: 200, relayPage: true })).toBe('pass');
+		expect(pageAnswer({ status: 404, relayPage: true })).toBe('pass');
+		expect(pageAnswer({ status: 429, relayPage: true })).toBe('pass');
+		expect(pageAnswer({ status: 503, relayPage: true })).toBe('pass');
+	});
+
+	it('falls back to the saved page on any other error', () => {
+		expect(pageAnswer({ status: 502, relayPage: false })).toBe('saved');
+		expect(pageAnswer({ status: 404, relayPage: false })).toBe('saved');
 	});
 });

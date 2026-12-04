@@ -42,6 +42,11 @@ tar = "0.4"
 # not build without a cache feature, so the in-memory one stays on.
 yt-dlp = { version = "2.10.1", default-features = false, features = ["rustls", "cache-memory"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }
+# Optional separation on a rented GPU: a TLS link both ends prove with keys made
+# for one machine (src/remote.rs). The ring provider is named in code, as both ring and aws-lc are
+# already in the build through ureq and yt-dlp.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
 [dev-dependencies]
 tempfile = "3"

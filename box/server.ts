@@ -19,6 +19,7 @@
  *   box/help-api.ts      problems, help, diagnostics
  *   box/library-live.ts  favorites, history and the recap
  *   box/tools-api.ts     the desktop app's helper programs and the downloader's updates
+ *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
  */
 import { firstWorking } from '../src/lib/core/catalog.ts';
@@ -48,7 +49,11 @@ import { PartsApi } from './parts-api.ts';
 import { GuestPhotos } from './photos.ts';
 import { Pictures } from './pictures.ts';
 import { PrepApi } from './prep-api.ts';
-import { createPrep } from './prep-setup.ts';
+import { gpuApi } from './gpu-api.ts';
+import { gpuProviders } from './gpu-providers.ts';
+import { createPrep, findTool } from './prep-setup.ts';
+import { RentedGpu } from './rented-gpu.ts';
+import { OsSecrets } from './secrets.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { roomSocket, type SocketData } from './socket.ts';
 import { DOWNLOAD_PATH, SongData } from './song-data.ts';
@@ -126,6 +131,18 @@ const pictures = new Pictures(config.dataDir, isHost);
 const photos = new GuestPhotos(config.dataDir, isHost, () => live.room.display.guestPhotos);
 
 /**
+ * Separation on a rented GPU machine: off unless the host turns it on, with its own time and money
+ * failsafes (box/rented-gpu.ts). Its API key stays in the system keychain (box/secrets.ts).
+ */
+const gpu = new RentedGpu({
+	dataDir: config.dataDir,
+	processorBin: findTool('SONGBIRD_PROCESSOR', ['songbird-processor']),
+	providers: gpuProviders,
+	secrets: new OsSecrets(),
+	log: (msg, detail) => log.info('gpu', msg, detail === undefined ? undefined : { detail: JSON.stringify(detail) })
+});
+
+/**
  * Gets tonight's songs ready: find the recording, download, separate stems, melody, lyrics
  * (box/prep.ts). The song on stage waits, held, until its stems exist.
  */
@@ -137,6 +154,7 @@ const prep = createPrep({
 	stemsDir: config.stemsDir,
 	toolsDir: tools.managed ? config.tools.dir : undefined,
 	ready: tools.ready,
+	remote: gpu,
 	settings: () => prepApi.settings,
 	downloadUrl: (path) => {
 		const file = basename(path);
@@ -266,7 +284,8 @@ const handlers: Handler[] = [
 	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),
 	(request, url) => (url.pathname.startsWith('/api/photos') ? photos.handle(request, url) : null),
-	(request, url) => (url.pathname.startsWith('/api/pictures') ? pictures.handle(request, url) : null)
+	(request, url) => (url.pathname.startsWith('/api/pictures') ? pictures.handle(request, url) : null),
+	gpuApi(gpu, isHost)
 ];
 
 /** Starts on the configured port; in the desktop app, falls back to any free port if that one is taken. */
@@ -339,6 +358,10 @@ storage.clearLeftovers(Date.now());
 	storage.tidy(nightIsOver(last || null, busy, Date.now()) ? { kind: 'night-over' } : { kind: 'check' });
 }
 library.prepareFavoritesAhead();
+// A rented GPU machine left running by a crash or a closed laptop is deleted now; one in use is
+// checked against the host's limits every 30 seconds.
+void gpu.cleanUpLeftovers();
+setInterval(() => void gpu.tick(), 30_000);
 // The night's recap shows by itself after a quiet hour (library.ts updateRecap).
 setInterval(() => library.tick(Date.now()), 60_000);
 // Live scores go out four times a second while someone sings.
@@ -372,6 +395,7 @@ process.on('unhandledRejection', (reason) => {
  */
 async function shutDown(clean = true) {
 	await joining.close();
+	await gpu.close();
 	if (clean) live.markCleanExit();
 	log.info('room', clean ? 'Stopped cleanly.' : 'The desktop app went away; stopping.');
 	process.exit(0);

@@ -381,16 +381,12 @@ export function machineLabel(installId: string): string {
 // The admin card (src/lib/ui/RentedGpuPanel.svelte, approved mockup, Trevor 2026-12-04).
 
 /** Why a machine could not be had, as a code the admin screen words. */
-export type GpuProblem =
-	| 'no-key'
-	| 'key-refused'
-	| 'budget'
-	| 'no-offer'
-	| 'no-worker'
-	| 'start-failed'
-	| 'unreachable'
-	| 'keychain'
-	| 'provider';
+export const GPU_PROBLEMS = ['no-key', 'key-refused', 'budget', 'no-offer', 'no-worker', 'start-failed', 'unreachable', 'keychain', 'provider'] as const;
+export type GpuProblem = (typeof GPU_PROBLEMS)[number];
+
+export function isGpuProblem(value: unknown): value is GpuProblem {
+	return typeof value === 'string' && (GPU_PROBLEMS as readonly string[]).includes(value);
+}
 
 /** What `GET /api/gpu` answers (box/gpu-api.ts). The key itself is never in it. */
 export interface RentedGpuStatus {

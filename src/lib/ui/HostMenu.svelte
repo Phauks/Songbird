@@ -56,6 +56,7 @@
 	</button>
 {/snippet}
 
+<div class="railroom" aria-hidden="true"></div>
 <nav class="rail" aria-label={m.host_menu_label()}>
 	<span class="brand"><Logo size={24} /></span>
 	<div class="places">
@@ -102,10 +103,18 @@
 {/if}
 
 <style>
+	/* The menu is fixed, not sticky: Chrome redraws a sticky menu at a slightly different pixel
+	   while the page scrolls under Windows display scaling (125%, 150%), so its icons shook
+	   (Trevor, 2026-12-04). This empty box keeps its place in the page. */
+	.railroom {
+		width: 256px;
+		flex: none;
+	}
 	.rail {
-		position: sticky;
+		position: fixed;
 		top: 0;
-		align-self: flex-start;
+		inset-inline-start: 0;
+		z-index: 5;
 		width: 256px;
 		flex: none;
 		box-sizing: border-box;
@@ -180,7 +189,8 @@
 		display: none;
 	}
 	@media (max-width: 899px) {
-		.rail {
+		.rail,
+		.railroom {
 			display: none;
 		}
 		.bar {

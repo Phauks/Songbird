@@ -32,7 +32,7 @@
 		/** The sound playing now, 0 to 100, or null for no meter. */
 		meter?: number | null;
 		height?: string;
-		/** Shown faded, for a muted channel. */
+		/** Shown faded and grey, for a muted channel (Trevor picked "Faded strip", 2026-12-04). */
 		dim?: boolean;
 		/** The value as people read it, for screen readers. */
 		valueText?: (value: number) => string;
@@ -170,7 +170,17 @@
 		touch-action: pan-y;
 	}
 	.fader.dim {
-		opacity: 0.45;
+		opacity: 0.3;
+	}
+	.fader.dim .set {
+		background: var(--border);
+	}
+	.fader.dim .cap {
+		background: var(--faint);
+		border-color: var(--faint);
+	}
+	.fader.dim .cap span {
+		background: var(--faint);
 	}
 	.track {
 		position: absolute;

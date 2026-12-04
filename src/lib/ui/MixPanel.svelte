@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Admin's Mix card, laid out like an audio desk (approved mixer mockup, 2026-12-04,
-	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the four song
+	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the six song
 	// faders on one scale with Key and Tempo strips beside them; then a card for each wired mic.
 	// Only the faders change levels; the number under a fader mutes it. Trevor wants full control
-	// of all four stems, the vocals included.
+	// of every stem, the vocals included.
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
@@ -47,6 +47,8 @@
 		vocals: m.admin_mix_vocals,
 		drums: m.admin_mix_drums,
 		bass: m.admin_mix_bass,
+		guitar: m.admin_mix_guitar,
+		piano: m.admin_mix_piano,
 		other: m.admin_mix_other
 	};
 
@@ -266,16 +268,20 @@
 		min-width: 0;
 	}
 	.song {
-		flex: 4 1 24rem;
+		flex: 4 1 30rem;
 	}
 	.tempo {
 		flex: 2 1 12rem;
 	}
+	/* Six faders need about 26rem; a narrower screen scrolls them sideways rather than squeezing them
+	   (song parts mockup, 2026-12-04), which also leaves room for longer translated names. */
 	.strips {
 		display: grid;
-		grid-template-columns: 2.25rem repeat(var(--count), minmax(0, 1fr));
+		grid-template-columns: 2.25rem repeat(var(--count), minmax(3.75rem, 1fr));
 		gap: 0.75rem;
 		align-items: start;
+		overflow-x: auto;
+		padding-bottom: 0.25rem;
 	}
 	.steppers {
 		display: grid;

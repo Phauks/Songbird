@@ -234,7 +234,16 @@ describe('a night in the relay', () => {
 		expect(prep.songs[0]).toMatchObject({ songId: 'deezer:1', problem: 'separator-missing' });
 		let problems = await host.next('problems');
 		while (!problems.problems.length) problems = await host.next('problems');
-		expect(problems.problems[0]).toMatchObject({ code: 'separator-missing', songId: 'deezer:1' });
+		expect(problems.problems[0]).toMatchObject({ code: 'separator-missing', songId: 'deezer:1', cause: 'no-key' });
+
+		// The alert's Try again: host only, clears the problem and prepares the song again.
+		const id = problems.problems[0].id;
+		const ask = (body: unknown, headers: Record<string, string> = { cookie, 'x-songbird-key': key }) =>
+			SELF.fetch(`${ORIGIN}/api/problems`, { method: 'POST', headers, body: JSON.stringify(body) });
+		expect((await ask({ action: 'retry', id }, { cookie })).status).toBe(403);
+		expect((await ask({ action: 'dismiss', id })).status).toBe(409);
+		expect((await ask({ action: 'nonsense' })).status).toBe(400);
+		expect((await ask({ action: 'retry', id })).status).toBe(200);
 		host.socket.close();
 	});
 

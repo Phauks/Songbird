@@ -13,9 +13,9 @@ use serde_json::{Value, json};
 use crate::audio;
 use crate::engine::{self, Manifest};
 
-/// HT-Demucs: four stems, fastest of the pinned models (Trevor, 2026-12-03: "HT-Demucs is
-/// sufficient and really good").
-pub const DEFAULT_MODEL: &str = "htdemucs";
+/// HT-Demucs with six stems: vocals, drums, bass, guitar, piano and the rest (Trevor, 2026-12-03:
+/// "HT-Demucs is sufficient and really good"; 2026-12-04: "run the 6 stem model change").
+pub const DEFAULT_MODEL: &str = "htdemucs6";
 
 /// Largest end-length difference we silently fix. audio.cpp should return the input length; a
 /// larger gap means something is wrong and the package is refused rather than drifting.
@@ -329,7 +329,7 @@ pub(crate) mod tests {
         assert_eq!(pkg.frames, audio::converted_len(in_frames, 48_000, 44_100));
         assert_eq!(pkg.start_offset_seconds, 0.0);
         let dir = package_dir(&req.cache, &pkg.input_sha256, DEFAULT_MODEL);
-        assert_eq!(pkg.stems.len(), 4);
+        assert_eq!(pkg.stems.len(), 6);
         for (name, file) in &pkg.stems {
             let stem = audio::read_wav(&dir.join(file)).unwrap();
             assert_eq!(
@@ -363,7 +363,7 @@ pub(crate) mod tests {
         req.engine = Some(fake_engine_ending(dir.path(), &stems, 0, 139));
         let mut stages = Vec::new();
         let pkg = separate(&manifest, &req, |s, _| stages.push(s.to_string())).unwrap();
-        assert_eq!(pkg.stems.len(), 4);
+        assert_eq!(pkg.stems.len(), 6);
         assert!(
             stages.contains(&"engine-crashed-after-stems".to_string()),
             "{stages:?}"

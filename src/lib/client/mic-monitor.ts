@@ -212,7 +212,8 @@ export class WebAudioMicMonitor implements MicMonitor {
 		guard.connect(reverbSend).connect(convolver).connect(context.destination);
 		guard.connect(echoSend).connect(delay).connect(context.destination);
 		delay.connect(feedback).connect(delay);
-		const latency = (stream.getAudioTracks()[0]?.getSettings() as MediaTrackSettings & { latency?: number }).latency ?? 0.01;
+		const settings = stream.getAudioTracks()[0]?.getSettings() as (MediaTrackSettings & { latency?: number }) | undefined;
+		const latency = settings?.latency ?? 0.01;
 		const chain: WebChain = {
 			plan,
 			stream,

@@ -80,12 +80,13 @@ describe('song presets', () => {
 	it('reads saved presets, dropping malformed ones', () => {
 		expect(
 			parseSavedSongPresets([
-				{ name: 'Good', levels: { vocals: 1, drums: 2, bass: 3, other: 4 } },
-				{ name: 'Too loud', levels: { vocals: 101, drums: 2, bass: 3, other: 4 } },
+				{ name: 'Good', levels: { vocals: 1, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
+				{ name: 'Too loud', levels: { vocals: 101, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
+				{ name: 'Four parts', levels: { vocals: 1, drums: 2, bass: 3, other: 4 } },
 				{ name: '', levels: SONG_PRESET_LEVELS.standard },
 				'nonsense'
 			])
-		).toEqual([{ name: 'Good', levels: { vocals: 1, drums: 2, bass: 3, other: 4 } }]);
+		).toEqual([{ name: 'Good', levels: { vocals: 1, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } }]);
 		expect(parseSavedSongPresets(null)).toEqual([]);
 	});
 });

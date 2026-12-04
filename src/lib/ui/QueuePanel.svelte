@@ -1,15 +1,17 @@
 <script lang="ts">
-	// Admin's queue card (approved Admin mockup, 2026-12-03): each song's prep, its singers, its
-	// length (trim.ts), how long until it starts, move up, remove, and why it is not ready.
-	import type { HelpTopicId, Problem } from '#lib/core/errors/problems.ts';
+	// Admin's queue card (approved Admin mockup, 2026-12-03; row redesigned in the approved queue
+	// row mockup, Trevor 2026-12-04, https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu): each
+	// song's full title, its prep with one Try again (the reason is an alert in the top bar), its
+	// singers, its length (trim.ts), how long until it starts, and a "..." menu (QueueMenu.svelte)
+	// to move, like or remove it.
+	import type { Problem } from '#lib/core/errors/problems.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/room/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatWait, type RoomConnection } from '#lib/client/room.svelte.ts';
-	import { ChevronUp, GripVertical, X } from '#lib/ui/icons.ts';
 	import { LENGTHS, lengthFrom, lengthKey } from '#lib/ui/song-length.ts';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
-	import QueueProblem from '#lib/ui/QueueProblem.svelte';
+	import QueueMenu from '#lib/ui/QueueMenu.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import BattleSheet from '#lib/ui/BattleSheet.svelte';
@@ -25,15 +27,13 @@
 		live,
 		hostKey,
 		problems,
-		knownSingers,
-		onhelp
+		knownSingers
 	}: {
 		room: RoomConnection | null;
 		live: RoomState | null;
 		hostKey: string;
 		problems: Problem[];
 		knownSingers: string[];
-		onhelp: (topic: HelpTopicId) => void;
 	} = $props();
 
 	/** The entry whose singers are being changed, if any. */
@@ -83,61 +83,59 @@
 		<ol>
 			{#each live.queue as entry, index (entry.id)}
 				{@const team = teamFor(entry)}
+				{@const line = songLine(entry)}
 				<li>
-					<GripVertical size={20} color="var(--faint)" aria-hidden="true" />
 					<span class="n">{index + 1}</span>
-					<SongArt song={entry.song} size={40} radius={8} />
+					<span class="art"><SongArt song={entry.song} size={48} radius={10} /></span>
 					<div class="qtext">
 						<strong dir="auto">{entry.song.title}</strong>
-						<span dir="auto" class:battle={!!entry.battle} class:team={!!team} class:open={!entry.singer} style:--team={team ? `var(--${team.id})` : undefined}>{songLine(entry)}</span>
-						<PrepStatus prep={room?.prep[entry.song.id]} {hostKey} reason={!problems.some((problem) => problem.songId === entry.song.id)} />
+						<span dir="auto" class:battle={!!entry.battle} class:team={!!team} class:open={!entry.singer} style:--team={team ? `var(--${team.id})` : undefined}>{line}</span>
 					</div>
-					<button
-						class="btn ghost"
-						aria-label={m.admin_change_singers({ title: entry.song.title })}
-						aria-expanded={editing === entry.id}
-						onclick={() => (editing = editing === entry.id ? null : entry.id)}
-					>{entry.singer ? m.admin_singers() : m.queue_pick_singer()}</button>
-					{#if battles}
-						<button class="btn ghost" class:on={!!entry.battle} aria-label={m.battle_make_for({ title: entry.song.title })} onclick={() => (battling = entry.id)}
-							><Swords size={18} aria-hidden="true" />{m.battle_make()}</button
-						>
-					{/if}
-					{#if relays && team}
+					<div class="status"><PrepStatus prep={room?.prep[entry.song.id]} {hostKey} title={entry.song.title} {problems} /></div>
+					<div class="actions">
 						<button
-							class="btn ghost"
-							class:on={!!entry.team}
-							aria-label={entry.team ? m.teams_relay_undo_for({ title: entry.song.title }) : m.teams_relay_make_for({ title: entry.song.title })}
-							aria-pressed={!!entry.team}
-							onclick={() => room?.send({ type: 'teamRelay', entryId: entry.id, on: !entry.team })}><Users size={18} aria-hidden="true" />{m.teams_relay_make()}</button
-						>
-					{/if}
-					<label class="length">
-						<span class="visually-hidden">{m.admin_length_of({ title: entry.song.title })}</span>
-						<select
-							value={lengthKey(entry.length ?? live.trim.length)}
-							onchange={(event) => room?.send({ type: 'setLength', entryId: entry.id, length: lengthFrom(event.currentTarget.value) })}
-						>
-							{#each LENGTHS as [label, value] (value)}<option value={lengthKey(value)}>{label()}</option>{/each}
-						</select>
-					</label>
+							class="btn ghost singers"
+							aria-label={m.admin_change_singers({ title: entry.song.title })}
+							aria-expanded={editing === entry.id}
+							onclick={() => (editing = editing === entry.id ? null : entry.id)}
+						>{entry.singer ? m.admin_singers() : m.queue_pick_singer()}</button>
+						{#if battles}
+							<button class="btn ghost" class:on={!!entry.battle} aria-label={m.battle_make_for({ title: entry.song.title })} onclick={() => (battling = entry.id)}
+								><Swords size={18} aria-hidden="true" />{m.battle_make()}</button
+							>
+						{/if}
+						{#if relays && team}
+							<button
+								class="btn ghost"
+								class:on={!!entry.team}
+								aria-label={entry.team ? m.teams_relay_undo_for({ title: entry.song.title }) : m.teams_relay_make_for({ title: entry.song.title })}
+								aria-pressed={!!entry.team}
+								onclick={() => room?.send({ type: 'teamRelay', entryId: entry.id, on: !entry.team })}><Users size={18} aria-hidden="true" />{m.teams_relay_make()}</button
+							>
+						{/if}
+						<label class="length">
+							<span class="visually-hidden">{m.admin_length_of({ title: entry.song.title })}</span>
+							<select
+								value={lengthKey(entry.length ?? live.trim.length)}
+								onchange={(event) => room?.send({ type: 'setLength', entryId: entry.id, length: lengthFrom(event.currentTarget.value) })}
+							>
+								{#each LENGTHS as [label, value] (value)}<option value={lengthKey(value)}>{label()}</option>{/each}
+							</select>
+						</label>
+					</div>
 					<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
-					<button
-						class="btn ghost icon"
-						aria-label={m.admin_move_up({ title: entry.song.title })}
-						disabled={index === 0}
-						onclick={() => room?.send({ type: 'move', entryId: entry.id, toIndex: index - 1 })}
-					>
-						<ChevronUp size={18} aria-hidden="true" />
-					</button>
-					<button
-						class="btn ghost icon remove"
-						aria-label={m.admin_remove({ title: entry.song.title })}
-						onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
-					>
-						<X size={18} aria-hidden="true" />
-					</button>
-					<QueueProblem songId={entry.song.id} {problems} {hostKey} {onhelp} />
+					<div class="more">
+						<QueueMenu
+							{room}
+							{entry}
+							{index}
+							length={live.queue.length}
+							prep={room?.prep[entry.song.id]}
+							{hostKey}
+							{line}
+							onsingers={() => (editing = entry.id)}
+						/>
+					</div>
 					{#if editing === entry.id}
 						<div class="editor">
 							<WhoSings {entry} known={knownSingers} onsingers={(singer, partners) => saveSingers(entry, singer, partners)} />
@@ -163,6 +161,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
+		container-type: inline-size;
 	}
 	.qhead {
 		display: flex;
@@ -175,38 +174,57 @@
 		color: var(--muted);
 		font-size: 0.9rem;
 	}
+	/* Every row shares the list's columns (subgrid), so prep, singers and wait line up. */
 	ol {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
+		display: grid;
+		grid-template-columns: 1.5rem auto minmax(10rem, 1fr) auto auto auto auto;
+		gap: 0.5rem 0.75rem;
 	}
+	/* Wide: one line a song. The title gets the room it needs, up to two lines. */
 	ol li {
-		display: flex;
-		flex-wrap: wrap;
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: subgrid;
+		grid-template-areas: 'n art text status actions wait more';
 		align-items: center;
-		gap: 0.75rem;
-		padding: 0.6rem;
+		gap: 0.5rem 0.75rem;
+		padding: 0.6rem 0.75rem;
 		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	ol li.empty {
+		display: block;
 		color: var(--muted);
 	}
 	.n {
-		width: 1.5rem;
+		grid-area: n;
 		color: var(--faint);
 		font-weight: 700;
+		text-align: center;
+	}
+	.art {
+		grid-area: art;
+		display: flex;
 	}
 	.qtext {
-		flex: 1;
+		grid-area: text;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
+		gap: 2px;
 	}
-	.qtext strong,
+	.qtext strong {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		line-height: 1.25;
+	}
 	.qtext span {
 		white-space: nowrap;
 		overflow: hidden;
@@ -217,8 +235,27 @@
 		color: var(--muted);
 		font-size: 0.9rem;
 	}
-	.remove {
-		color: var(--danger);
+	.status {
+		grid-area: status;
+		min-width: 0;
+		max-width: 16rem;
+	}
+	.actions {
+		grid-area: actions;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.actions .btn {
+		white-space: nowrap;
+	}
+	.wait {
+		grid-area: wait;
+		white-space: nowrap;
+		text-align: end;
+	}
+	.more {
+		grid-area: more;
 	}
 	.qtext span.battle,
 	.btn.on {
@@ -228,15 +265,47 @@
 		color: var(--team);
 	}
 	.editor {
-		flex-basis: 100%;
+		grid-column: 1 / -1;
 		padding: 0.75rem;
 		border-radius: var(--radius);
 		background: var(--surface);
 		border: 1px solid var(--border-strong);
 	}
-	@media (max-width: 640px) {
-		.wait {
-			display: none;
+	/* Medium: the song, its wait and menu on top; its prep, singers and length under it. */
+	@container (max-width: 47.5rem) {
+		ol {
+			grid-template-columns: 1.5rem auto minmax(0, 1fr) auto auto;
+		}
+		ol li {
+			grid-template-areas:
+				'n art text wait more'
+				'. status status actions actions';
+		}
+		.status {
+			max-width: none;
+		}
+		.actions {
+			justify-content: flex-end;
+		}
+	}
+	/* Narrow: the song and its menu, then its prep and wait, then its singers and length. */
+	@container (max-width: 30rem) {
+		ol {
+			grid-template-columns: 1.5rem auto minmax(0, 1fr) auto;
+		}
+		ol li {
+			grid-template-areas:
+				'n art text more'
+				'status status status wait'
+				'actions actions actions actions';
+			padding: 0.6rem;
+		}
+		.actions {
+			flex-wrap: wrap;
+			justify-content: flex-start;
+		}
+		.actions .singers {
+			flex: 1;
 		}
 	}
 </style>

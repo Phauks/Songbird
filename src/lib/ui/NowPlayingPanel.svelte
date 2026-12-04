@@ -31,7 +31,7 @@
 			</span>
 			<strong>{entry.song.title}</strong>
 			<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
-			<PrepStatus prep={room?.prep[entry.song.id]} {hostKey} />
+			<PrepStatus prep={room?.prep[entry.song.id]} {hostKey} title={entry.song.title} problems={room?.problems ?? []} />
 		</div>
 		<div class="controls">
 			<button class="btn" onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>{paused ? m.admin_resume() : m.admin_pause()}</button>

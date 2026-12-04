@@ -6,7 +6,7 @@
  * What a song leaves:
  *   DATA_DIR/songs/<song folder>/package.json   pointer to the stems, a few hundred bytes
  *   DATA_DIR/songs/<song folder>/facts.json     song facts, a few KB (never cleared here)
- *   <stems>/<sha256>/<model>/*.opus             the four stems, about 4 MB each for 4 minutes at
+ *   <stems>/<sha256>/<model>/*.opus             the six stems, about 4 MB each for 4 minutes at
  *                                               128 kbps (*.wav, about 85 MB each, from before
  *                                               total rental)
  *   <stems>/<sha256>/<model>/*.json             melody, lyrics, loudness, visuals, romanization

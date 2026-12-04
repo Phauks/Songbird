@@ -8,6 +8,8 @@
 	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import PhonesMenu from '#lib/ui/PhonesMenu.svelte';
+	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
+	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
 	import { QrCode } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -16,7 +18,9 @@
 		known,
 		code,
 		joinOpen,
-		ontogglejoin
+		ontogglejoin,
+		hostKey,
+		onhelp
 	}: {
 		room: RoomConnection | null;
 		/** Everyone who has sung or queued tonight, for the singer picker. */
@@ -25,12 +29,16 @@
 		code: string | null;
 		joinOpen: boolean;
 		ontogglejoin: () => void;
+		hostKey: string;
+		/** Opens Help on a topic, from an alert's Get help. */
+		onhelp: (topic: HelpTopicId) => void;
 	} = $props();
 </script>
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
-	<span class="brand"><Logo size={22} /></span>
+	<span class="brand"><span class="full"><Logo size={22} /></span><span class="mark"><Logo size={22} name={false} /></span></span>
 	<div class="search"><HostSearch {room} {known} /></div>
+	<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
 	{#if code}
 		<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>
 			<span class="long" aria-hidden="true">{m.admin_room_code({ code })}</span>
@@ -62,7 +70,8 @@
 		min-width: 0;
 		display: flex;
 	}
-	.phones {
+	.phones,
+	.alerts {
 		flex: none;
 	}
 	.code {
@@ -96,10 +105,10 @@
 	@media (max-width: 899px) {
 		.topbar {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto auto;
+			grid-template-columns: minmax(0, 1fr) auto auto auto;
 			grid-template-areas:
-				'brand code phones'
-				'search search search';
+				'brand alerts code phones'
+				'search search search search';
 			gap: 0.6rem;
 			margin: -1rem -1rem 0;
 			padding: 0.75rem 1rem;
@@ -127,8 +136,23 @@
 		.qr {
 			display: none;
 		}
+		.alerts {
+			grid-area: alerts;
+		}
 		.phones {
 			grid-area: phones;
+		}
+	}
+	/* Room for the alerts button on the narrowest screens: the bird without its name. */
+	.mark {
+		display: none;
+	}
+	@media (max-width: 420px) {
+		.full {
+			display: none;
+		}
+		.mark {
+			display: flex;
 		}
 	}
 </style>

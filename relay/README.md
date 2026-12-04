@@ -31,4 +31,13 @@ Needs the Workers Paid plan (Durable Objects pricing: https://developers.cloudfl
 2. `cd relay && bun install && bunx wrangler login && bunx wrangler deploy`. On a computer whose Bun is older than the lockfile, `npm install` and `npx wrangler deploy` work too. This creates the Worker, the `Room` Durable Object class and the custom domain from `wrangler.jsonc`.
 3. Optional but recommended: set a Durable Objects spending limit (https://developers.cloudflare.com/durable-objects/platform/spend-management/).
 
+### Later deploys happen on their own
+
+Since 2026-12-04 the `songbird-relay` Worker is connected to this repository with Cloudflare Workers Builds (https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), so nobody runs `wrangler deploy` by hand any more. Every push to `main` that changes one of the relay's files builds and deploys it. Settings, in the dashboard under Workers & Pages, songbird-relay, Settings, Build:
+
+- Branch `main`, root directory `/relay`, no build command, deploy command `npx wrangler deploy`.
+- Build watch paths (https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/): `relay/*`, `src/lib/core/joining/*`, `src/lib/brand/*`, `src/lib/ui/kit/tokens.css`, `messages/en.json`. These are the files the relay imports from outside `relay/`; a new import from elsewhere needs its path added here too.
+
+Each build shows up as a check on the commit in GitHub.
+
 The app never holds a Cloudflare account token; a laptop only ever holds the secret for its own room, for one night.

@@ -4,6 +4,7 @@
 	// first-time tip, where mics come out, the howl guard, the delay test, the warnings, and each
 	// wired mic's effects. Phone mics are scored only. Every step can be switched off (Trevor, 2026-12-03).
 	import { onDestroy } from 'svelte';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -309,19 +310,13 @@
 					/>
 					<span class="value">{micVolume(mic, live.mix, settings)}</span>
 				</label>
-				<div class="choice">
-					<span class="label" id="effect-{mic.id}">{m.monitor_effect()}</span>
-					<div class="chips" role="group" aria-labelledby="effect-{mic.id}">
-						{#each PRESETS as preset (preset)}
-							<button
-								class="chip"
-								class:selected={fx.preset === preset}
-								aria-pressed={fx.preset === preset}
-								onclick={() => setFx(mic.id, presetChange(preset))}>{PRESET_LABELS[preset]()}</button
-							>
-						{/each}
-					</div>
-				</div>
+				<Choices
+					title={m.monitor_effect()}
+					look="chips"
+					value={fx.preset}
+					items={PRESETS.map((preset) => ({ value: preset, label: PRESET_LABELS[preset]() }))}
+					onpick={(preset) => setFx(mic.id, presetChange(preset))}
+				/>
 				<button
 					class="more"
 					aria-expanded={!!open[mic.id]}
@@ -353,32 +348,20 @@
 							/>
 							<span class="value">{fx.echo}</span>
 						</label>
-						<div class="choice">
-							<span class="label" id="speed-{mic.id}">{m.monitor_echo_speed()}</span>
-							<div class="chips" role="group" aria-labelledby="speed-{mic.id}">
-								{#each ECHO_SPEEDS as speed (speed)}
-									<button
-										class="chip"
-										class:selected={fx.echoSpeed === speed}
-										aria-pressed={fx.echoSpeed === speed}
-										onclick={() => fineTune(mic.id, { echoSpeed: speed })}>{SPEED_LABELS[speed]()}</button
-									>
-								{/each}
-							</div>
-						</div>
-						<div class="choice">
-							<span class="label" id="comp-{mic.id}">{m.monitor_evening_out()}</span>
-							<div class="chips" role="group" aria-labelledby="comp-{mic.id}">
-								{#each COMPRESSION as level (level)}
-									<button
-										class="chip"
-										class:selected={fx.compressor === level}
-										aria-pressed={fx.compressor === level}
-										onclick={() => setFx(mic.id, { compressor: level })}>{COMPRESSION_LABELS[level]()}</button
-									>
-								{/each}
-							</div>
-						</div>
+						<Choices
+							title={m.monitor_echo_speed()}
+							look="chips"
+							value={fx.echoSpeed}
+							items={ECHO_SPEEDS.map((speed) => ({ value: speed, label: SPEED_LABELS[speed]() }))}
+							onpick={(echoSpeed) => fineTune(mic.id, { echoSpeed })}
+						/>
+						<Choices
+							title={m.monitor_evening_out()}
+							look="chips"
+							value={fx.compressor}
+							items={COMPRESSION.map((level) => ({ value: level, label: COMPRESSION_LABELS[level]() }))}
+							onpick={(compressor) => setFx(mic.id, { compressor })}
+						/>
 						<div class="row">
 							<div class="text">
 								<strong id="rumble-{mic.id}">{m.monitor_cut_rumble()}</strong>
@@ -561,22 +544,6 @@
 		text-align: end;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-soft);
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-	.chip {
-		min-height: var(--tap);
-		padding: 0 0.9rem;
-		border-radius: var(--radius-pill);
-		border: 1px solid var(--border);
-		background: var(--surface-3);
-	}
-	.chip.selected {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
 	}
 	.more {
 		display: inline-flex;

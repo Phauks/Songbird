@@ -52,6 +52,7 @@
 	/* Color of the icon before a card title (CardTitle.svelte). */
 	--title-icon: var(--pink);
 	--text-note: 0.9rem;
+	--text-small: 0.85rem;
 
 	/* Shapes and touch. */
 	--tap: 44px;

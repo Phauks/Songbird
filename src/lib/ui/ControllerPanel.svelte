@@ -3,6 +3,7 @@
 	// https://claude.ai/artifact/1wi56nbKu8B6AE2irjiZCi). Every part can be switched off (Trevor,
 	// 2026-12-03). Settings belong to this device, so they are kept in its local storage.
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import type { ConfirmButton, GlyphChoice, PadSettings } from '#lib/core/pad.ts';
@@ -50,27 +51,21 @@
 	</div>
 
 	{#if settings.enabled}
-		<div class="choice">
-			<span class="label" id="pad-glyphs">{m.pad_settings_glyphs()}</span>
-			<div class="options" role="group" aria-labelledby="pad-glyphs">
-				{#each GLYPHS as option (option.value)}
-					<button class="option" class:selected={settings.glyphs === option.value} aria-pressed={settings.glyphs === option.value} onclick={() => set({ glyphs: option.value })}>
-						{option.label()}
-					</button>
-				{/each}
-			</div>
-		</div>
+		<Choices
+			title={m.pad_settings_glyphs()}
+			look="tiles"
+			value={settings.glyphs}
+			items={GLYPHS.map((option) => ({ value: option.value, label: option.label() }))}
+			onpick={(glyphs) => set({ glyphs })}
+		/>
 
-		<div class="choice">
-			<span class="label" id="pad-confirm">{m.pad_settings_confirm()}</span>
-			<div class="options" role="group" aria-labelledby="pad-confirm">
-				{#each CONFIRM as option (option.value)}
-					<button class="option" class:selected={settings.confirm === option.value} aria-pressed={settings.confirm === option.value} onclick={() => set({ confirm: option.value })}>
-						{option.label()}
-					</button>
-				{/each}
-			</div>
-		</div>
+		<Choices
+			title={m.pad_settings_confirm()}
+			look="tiles"
+			value={settings.confirm}
+			items={CONFIRM.map((option) => ({ value: option.value, label: option.label() }))}
+			onpick={(confirm) => set({ confirm })}
+		/>
 
 		{#each SWITCHES as item (item.key)}
 			<div class="row">
@@ -105,31 +100,5 @@
 		margin: 0;
 		color: var(--muted);
 		font-size: var(--text-note);
-	}
-	.choice {
-		display: flex;
-		flex-direction: column;
-		gap: 0.45rem;
-	}
-	.label {
-		font-weight: 700;
-		color: var(--text-soft);
-		font-size: 0.9rem;
-	}
-	.options {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-		gap: 0.4rem;
-	}
-	.option {
-		min-height: var(--tap);
-		padding: 0.4rem 0.6rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border);
-		background: var(--surface-2);
-	}
-	.option.selected {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
 	}
 </style>

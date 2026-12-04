@@ -3,6 +3,7 @@
 	// the background look, the visualizer and its stems, dimming and quality, and the folder for
 	// the pictures look.
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -123,11 +124,7 @@
 
 	<Checkbox checked={d.video} onchange={(checked) => set({ video: checked })}>{m.look_use_videos()}</Checkbox>
 	{#if d.video}
-		<div class="group" role="group" aria-label={m.look_video_label()}>
-			{#each VIDEO as [value, label] (value)}
-				<button class="btn ghost" class:selected={d.videoMode === value} aria-pressed={d.videoMode === value} onclick={() => set({ videoMode: value })}>{label()}</button>
-			{/each}
-		</div>
+		<Choices label={m.look_video_label()} value={d.videoMode} items={VIDEO.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => set({ videoMode: value })} />
 		<span class="note">{m.look_video_note()}</span>
 	{/if}
 

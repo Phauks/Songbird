@@ -2,6 +2,7 @@
 	// Admin's "Lyrics and reading" card, from the approved mockup (2026-12-03): presets, font,
 	// size, lines, position, highlight, colours, backdrop, motion and romanization.
 	import Type from '@lucide/svelte/icons/type';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { READING_PRESETS, type ReadingPreset } from '#lib/core/look.ts';
@@ -120,11 +121,7 @@
 
 	<div class="block">
 		<span class="label">{m.reading_presets()}</span>
-		<div class="group" role="group" aria-label={m.reading_presets()}>
-			{#each PRESETS as [id, label] (id)}
-				<button class="btn ghost" class:selected={matching === id} aria-pressed={matching === id} onclick={() => set({ ...READING_PRESETS[id] })}>{label()}</button>
-			{/each}
-		</div>
+		<Choices label={m.reading_presets()} value={matching} items={PRESETS.map(([id, label]) => ({ value: id, label: label() }))} onpick={(id) => set({ ...READING_PRESETS[id] })} />
 		<span class="note">{m.reading_presets_note()}</span>
 	</div>
 

@@ -3,6 +3,7 @@
 	// show, how often they change, which sources fill them, and the facts for the current song
 	// with a Hide button for any that are wrong or unwanted.
 	import Eye from '@lucide/svelte/icons/eye';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
@@ -49,11 +50,7 @@
 
 	<div class="part">
 		<span class="note">{m.facts_strip_title()}</span>
-		<div class="group" role="group" aria-label={m.facts_strip_label()}>
-			{#each STRIP as [value, label] (value)}
-				<button class="btn ghost" class:selected={settings.strip === value} aria-pressed={settings.strip === value} onclick={() => set({ strip: value })}>{label()}</button>
-			{/each}
-		</div>
+		<Choices label={m.facts_strip_label()} value={settings.strip} items={STRIP.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => set({ strip: value })} />
 		<span class="note">{m.facts_strip_note()}</span>
 	</div>
 
@@ -64,13 +61,12 @@
 
 	<div class="part">
 		<span class="note">{m.facts_interval()}</span>
-		<div class="group" role="group" aria-label={m.facts_interval()}>
-			{#each FACT_INTERVALS as seconds (seconds)}
-				<button class="btn ghost" class:selected={settings.interval === seconds} aria-pressed={settings.interval === seconds} onclick={() => set({ interval: seconds })}>
-					{seconds < 120 ? m.facts_seconds({ seconds }) : m.facts_minutes({ minutes: Math.round(seconds / 60) })}
-				</button>
-			{/each}
-		</div>
+		<Choices
+			label={m.facts_interval()}
+			value={settings.interval}
+			items={FACT_INTERVALS.map((seconds) => ({ value: seconds, label: seconds < 120 ? m.facts_seconds({ seconds }) : m.facts_minutes({ minutes: Math.round(seconds / 60) }) }))}
+			onpick={(seconds) => set({ interval: seconds })}
+		/>
 	</div>
 
 	<div class="part">
@@ -133,11 +129,6 @@
 		flex-direction: column;
 		gap: 0.4rem;
 		margin-top: 0.4rem;
-	}
-	.group {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
 	}
 	.note {
 		color: var(--muted);

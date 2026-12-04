@@ -3,6 +3,7 @@
 	// which lists phones get, the largest key change, how long voices are kept, outside sources,
 	// songs to prepare ahead and each singer's voice with Forget.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import { KEY_SHIFTS, type PrepareView, type SuggestSettings } from '#lib/core/suggest/messages.ts';
@@ -61,20 +62,24 @@
 			<Checkbox checked={settings.rangeCheck} onchange={(checked) => set({ rangeCheck: checked })}>{m.admin_suggest_range()}</Checkbox>
 
 			<span class="note">{m.admin_suggest_keys()}</span>
-			<div class="group" role="group" aria-label={m.admin_suggest_keys()}>
-				{#each KEY_SHIFTS as keys (keys)}
-					<button class="btn ghost" class:selected={settings.maxKeyShift === keys} aria-pressed={settings.maxKeyShift === keys} onclick={() => set({ maxKeyShift: keys })}>
-						{keys ? m.admin_suggest_keys_n({ keys }) : m.admin_suggest_keys_none()}
-					</button>
-				{/each}
-			</div>
+			<Choices
+				label={m.admin_suggest_keys()}
+				value={settings.maxKeyShift}
+				items={KEY_SHIFTS.map((keys) => ({ value: keys, label: keys ? m.admin_suggest_keys_n({ keys }) : m.admin_suggest_keys_none() }))}
+				onpick={(keys) => set({ maxKeyShift: keys })}
+			/>
 			<span class="note">{m.admin_suggest_keys_note()}</span>
 
 			<span class="note">{m.admin_suggest_remember()}</span>
-			<div class="group" role="group" aria-label={m.admin_suggest_remember()}>
-				<button class="btn ghost" class:selected={settings.remember === 'night'} aria-pressed={settings.remember === 'night'} onclick={() => set({ remember: 'night' })}>{m.admin_suggest_tonight()}</button>
-				<button class="btn ghost" class:selected={settings.remember === 'always'} aria-pressed={settings.remember === 'always'} onclick={() => set({ remember: 'always' })}>{m.admin_suggest_always()}</button>
-			</div>
+			<Choices
+				label={m.admin_suggest_remember()}
+				value={settings.remember}
+				items={[
+					{ value: 'night', label: m.admin_suggest_tonight() },
+					{ value: 'always', label: m.admin_suggest_always() }
+				] as const}
+				onpick={(remember) => set({ remember })}
+			/>
 		</div>
 
 		<div class="part">
@@ -160,11 +165,6 @@
 		flex-direction: column;
 		gap: 0.4rem;
 		margin-top: 0.4rem;
-	}
-	.group {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
 	}
 	.note {
 		color: var(--muted);

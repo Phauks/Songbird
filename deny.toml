@@ -23,15 +23,9 @@ allow = [
 ]
 confidence-threshold = 0.9
 
-# Known exceptions. Each one is a decision, not a default: remove it once the crate is gone.
-#
-# The `yt-dlp` crate (https://github.com/boul2gom/yt-dlp) and its `media-seek` part are
-# GPL-3.0-only. They are compiled into songbird-processor, so that program, as shipped, is a
-# GPL-3.0 combined work. Flagged in THIRD_PARTY_NOTICES.md; decision pending with Trevor.
-exceptions = [
-  { crate = "yt-dlp", allow = ["GPL-3.0-only"] },
-  { crate = "media-seek", allow = ["GPL-3.0-only"] },
-]
+# Known exceptions: none. If one is ever needed, list it here as
+# `exceptions = [{ crate = "name", allow = ["LICENCE"] }]`, with a comment saying why, and remove it
+# once the crate is gone.
 
 [licenses.private]
 # Our own crates are `publish = false` and MIT OR Apache-2.0; no need to check them.

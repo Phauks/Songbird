@@ -37,6 +37,6 @@ export default ts.config(
 		}
 	},
 	{
-		ignores: ['build/', '.svelte-kit/', 'src/lib/paraglide/', 'node_modules/', 'target/', 'src-tauri/']
+		ignores: ['build/', '.svelte-kit/', 'src/lib/paraglide/', 'node_modules/', 'target/', 'src-tauri/', 'relay/node_modules/', 'relay/.wrangler/']
 	}
 );

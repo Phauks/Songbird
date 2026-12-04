@@ -15,6 +15,7 @@
  *   box/socket.ts        /api/socket
  *   box/song-data.ts     melodies, lyrics, song maps, stems, downloads
  *   box/prep-api.ts      prep retry and switches
+ *   box/placement-api.ts where each job runs, in the host's order
  *   box/join-access.ts   Wi-Fi address and "join from anywhere"
  *   box/help-api.ts      problems, help, diagnostics
  *   box/library-live.ts  favorites, history and the recap
@@ -31,6 +32,7 @@ import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
 import { songsThatLeftStage } from '../src/lib/core/library.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
 import { dropDownloadNow, nightIsOver } from '../src/lib/core/storage.ts';
+import { PLACES, placesToTry, type Place } from '../src/lib/core/placement.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { basename, join } from 'node:path';
@@ -48,10 +50,12 @@ import { Log } from './log.ts';
 import { PartsApi } from './parts-api.ts';
 import { GuestPhotos } from './photos.ts';
 import { Pictures } from './pictures.ts';
+import { PlacementApi } from './placement-api.ts';
 import { PrepApi } from './prep-api.ts';
 import { gpuApi } from './gpu-api.ts';
 import { gpuProviders } from './gpu-providers.ts';
 import { createPrep, findTool } from './prep-setup.ts';
+import { RelayAccess } from './relay-access.ts';
 import { RentedGpu } from './rented-gpu.ts';
 import { OsSecrets } from './secrets.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
@@ -86,17 +90,44 @@ const catalog: CatalogProvider = (() => {
 })();
 
 /**
- * Guests joining from anywhere: a named Cloudflare Tunnel when the host has set one up (stable
- * address on their own domain), else a Quick Tunnel (Trevor, 2026-12-03). The token stays in
- * this process; only the public address reaches the screens.
+ * Guests joining from anywhere, tried in the host's order (src/lib/core/placement.ts): by default
+ * the Songbird relay (box/relay-access.ts: a code for the night on songbird.trevorgoldsmith.dev),
+ * then a named Cloudflare Tunnel when the host has set one up (stable address on their own
+ * domain), then a Quick Tunnel. With every way switched
+ * off, guests join on the Wi-Fi only. The token stays in this process; only the public address
+ * reaches the screens.
  */
 const tunnel = tunnelSettings(config.dataDir);
-const remote: RemoteAccess = tunnel
-	? firstThatOpens([new NamedTunnel(tunnel), new QuickTunnel()], (skipped, error) =>
-			console.warn(`${skipped.name} did not open, using a Quick Tunnel instead: ${errorText(error)}`)
-		)
-	: new QuickTunnel();
-const joining = new JoinAccess(live, remote, isHost, tunnel?.hostname ?? null);
+const placement = new PlacementApi(
+	config.placementFile,
+	isHost,
+	() => [...PLACES.remote.filter((place) => remoteWay(place) !== null), 'local'],
+	() => joining.updateJoin()
+);
+const namedTunnel = tunnel ? new NamedTunnel(tunnel) : null;
+const quickTunnel = new QuickTunnel();
+const relay = config.relay ? new RelayAccess(config.relay, config.relayNightFile) : null;
+/** The adapter for a place, or null when it is not set up on this computer. */
+function remoteWay(place: Place<'remote'>): RemoteAccess | null {
+	if (place === 'relay') return relay;
+	if (place === 'named-tunnel') return namedTunnel;
+	if (place === 'quick-tunnel') return quickTunnel;
+	return null;
+}
+const remote: RemoteAccess = firstThatOpens(
+	() => placesToTry(placement.settings, 'remote', (place) => remoteWay(place) !== null).map((place) => remoteWay(place)!),
+	(skipped, error) => console.warn(`${skipped.name} did not open, trying the next way: ${errorText(error)}`)
+);
+const joining = new JoinAccess(live, remote, isHost, {
+	fixedHost: tunnel?.hostname ?? null,
+	relayHost: config.relay ? new URL(config.relay).hostname : null,
+	describe: () => ({
+		via: PLACES.remote.find((place) => remoteWay(place)?.current() && remoteWay(place)?.current() === remote.current()) ?? null,
+		preferred: placesToTry(placement.settings, 'remote', (place) => remoteWay(place) !== null)[0] ?? null,
+		code: relay?.code ?? null
+	}),
+	newCode: async () => relay?.newCode()
+});
 
 /** yt-dlp, Deno and audio.cpp, fetched on first run in the desktop app (box/tools-api.ts). */
 const tools = new DesktopTools({ config, live, log, isHost });
@@ -276,6 +307,7 @@ const handlers: Handler[] = [
 			: null,
 	homeScreenFiles(config.buildDir, (request) => joining.installable(request)),
 	joining.handle,
+	placement.handle,
 	prepApi.handle,
 	storage.handle,
 	help.handle,

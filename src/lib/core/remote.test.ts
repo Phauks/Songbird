@@ -68,3 +68,21 @@ describe('sharing the room from anywhere', () => {
 		expect(remote.current()).toBeNull();
 	});
 });
+
+describe("sharing the room in the host's order", () => {
+	it('reads the order again on every open', async () => {
+		const named = fake('named', 'https://sing.example.com');
+		const quick = fake('quick', 'https://abc.trycloudflare.com');
+		let order = [named, quick];
+		const remote = firstThatOpens(() => order);
+		expect(await remote.open('http://localhost:8080')).toEqual({ publicUrl: 'https://sing.example.com' });
+		await remote.close();
+		order = [quick];
+		expect(await remote.open('http://localhost:8080')).toEqual({ publicUrl: 'https://abc.trycloudflare.com' });
+		expect(remote.name).toBe('quick');
+	});
+
+	it('says so when every way is switched off', async () => {
+		await expect(firstThatOpens(() => []).open('http://localhost:8080')).rejects.toThrow('switched off');
+	});
+});

@@ -48,6 +48,12 @@ jobs:
       - name: TypeScript tests
         run: bun run test
 
+      # The Songbird relay (relay/): a Cloudflare Worker tested in Cloudflare's local runtime,
+      # so no Cloudflare account is needed here.
+      - name: Relay tests
+        working-directory: relay
+        run: bun install --frozen-lockfile && bun run check && bun run test
+
       - name: Build the pages and the room server
         run: bun run build && bun run box:compile
 

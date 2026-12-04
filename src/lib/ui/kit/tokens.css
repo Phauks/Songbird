@@ -35,6 +35,13 @@
 	--hero: linear-gradient(135deg, #3a1a5c, #24143d);
 	/* The dim layer behind a sheet (Sheet.svelte). */
 	--scrim: rgba(8, 4, 16, 0.55);
+	/* Scrollbars on every screen (scrollbars.css): a purple bar on a clear track. Hover and held
+	   colors show only in browsers that need the WebKit parts; the size is for those too. */
+	--scrollbar-thumb: var(--border-strong);
+	--scrollbar-thumb-hover: var(--violet);
+	--scrollbar-thumb-active: var(--accent);
+	--scrollbar-track: transparent;
+	--scrollbar-size: 10px;
 
 	/* Status: good (ready, in tune), warn (needs a look, uses --gold), bad (failed, uses --danger), info. */
 	--good: #7bffb0;

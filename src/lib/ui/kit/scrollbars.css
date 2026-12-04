@@ -1,0 +1,51 @@
+/*
+ * One scrollbar look for every screen: a thin purple bar on a clear track, so the page behind
+ * shows through. Where only the WebKit parts work (older Safari) it also lightens under the
+ * pointer and turns pink while held. Colors and the WebKit bar size are tokens in tokens.css
+ * (--scrollbar-*). The app loads this file from src/app.css and the relay's own page bundles it
+ * as text (relay/src/page.ts).
+ *
+ * The standard properties work in Firefox 64+, Chrome and Edge 121+ and Safari 26.2+
+ * (https://caniuse.com/mdn-css_properties_scrollbar-color). scrollbar-color is inherited, so it is
+ * set once on the root; scrollbar-width is not, so every element gets it
+ * (https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-width). A part that hides its bar
+ * (for example a row of chips with `scrollbar-width: none`) still wins, since `*` adds no weight.
+ */
+:root {
+	scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+* {
+	scrollbar-width: thin;
+}
+
+/*
+ * Older Safari has only the ::-webkit-scrollbar parts. Chrome ignores them once the standard
+ * properties are set (https://developer.chrome.com/docs/css-ui/scrollbar-styling), and the
+ * @supports keeps them to browsers without scrollbar-color.
+ */
+@supports not (scrollbar-color: auto) {
+	::-webkit-scrollbar {
+		width: var(--scrollbar-size);
+		height: var(--scrollbar-size);
+	}
+
+	::-webkit-scrollbar-track,
+	::-webkit-scrollbar-corner {
+		background: var(--scrollbar-track);
+	}
+
+	::-webkit-scrollbar-thumb {
+		border: 2px solid transparent;
+		border-radius: var(--radius-pill);
+		background: var(--scrollbar-thumb) padding-box;
+	}
+
+	::-webkit-scrollbar-thumb:hover {
+		background-color: var(--scrollbar-thumb-hover);
+	}
+
+	::-webkit-scrollbar-thumb:active {
+		background-color: var(--scrollbar-thumb-active);
+	}
+}

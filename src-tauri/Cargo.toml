@@ -26,3 +26,11 @@ getrandom = "0.4"
 songbird-monitor = { path = "../monitor" }
 # Game controllers on Windows, macOS and Linux (src/gamepad.rs, docs/controllers.md).
 gilrs = "0.11"
+# Spike: the room server in Rust, inside this process, instead of the Bun sidecar (room/).
+songbird-room = { path = "../room", optional = true, default-features = false }
+
+[features]
+# `cargo build -p songbird-desktop --features rust-room` (rules ported to Rust) or
+# `--features rust-room-js` (the TypeScript rules in QuickJS).
+rust-room = ["dep:songbird-room", "songbird-room/native"]
+rust-room-js = ["dep:songbird-room", "songbird-room/js"]

@@ -127,6 +127,7 @@ group('trying again', () => {
 	it('gets a song ready again, reopens the tunnel, or clears the problem', () => {
 		expect(retryTarget({ code: 'youtube-blocked', songId: 's1' })).toBe('song');
 		expect(retryTarget({ code: 'tunnel-failed' })).toBe('tunnel');
+		expect(retryTarget({ code: 'tools-missing' })).toBe('tools');
 		expect(retryTarget({ code: 'search-down' })).toBe('clear');
 	});
 

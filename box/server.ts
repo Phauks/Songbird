@@ -84,7 +84,9 @@ import {
 } from '../src/lib/core/problems.ts';
 import type { HelpAction } from '../src/lib/core/help.ts';
 import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/diagnostics.ts';
-import { createPrep } from './prep-setup.ts';
+import { createPrep, findTool } from './prep-setup.ts';
+import { installTools, loadToolSettings, saveToolSettings, toolPaths, updateDownloader, type ToolSettings } from './tools.ts';
+import { autoUpdateDue, outdatedFailures } from '../src/lib/core/downloader.ts';
 import {
 	applyPrepToPlayback,
 	DEFAULT_PREP_SETTINGS,
@@ -236,9 +238,73 @@ let listeners = 0;
 let prepSettings: PrepSettings = loadPrepSettings();
 /** What songs keep on disk and when they go (src/lib/core/storage.ts, docs/storage.md). */
 let storageSettings: StorageSettings = loadStorageSettings();
+/**
+ * The desktop app's own helper programs (box/tools.ts, docs/releasing.md): yt-dlp, Deno and
+ * audio.cpp, plus the models, fetched hash-checked into the data folder on first run. Song prep
+ * waits for them. A variable such as SONGBIRD_YTDLP (development, a Box) leaves them alone.
+ */
+const TOOLS_DIR = join(DATA_DIR, 'tools');
+const MANAGED_TOOLS = MODE === 'desktop' && !process.env.SONGBIRD_YTDLP;
+const TOOL_SETTINGS_FILE = join(DATA_DIR, 'tool-settings.json');
+let toolSettings: ToolSettings = loadToolSettings(TOOL_SETTINGS_FILE);
+const TOOL_PROCESSOR = findTool('SONGBIRD_PROCESSOR', ['songbird-processor']);
+const YTDLP_BIN = process.env.SONGBIRD_YTDLP || (MANAGED_TOOLS ? toolPaths(TOOLS_DIR).ytdlp : 'yt-dlp');
+/** Song prep waits on this until the helper programs are there (a failed fetch keeps it waiting). */
+let toolsDone: () => void = () => {};
+const toolsReady = MANAGED_TOOLS ? new Promise<void>((resolve) => (toolsDone = resolve)) : undefined;
+let fetchingTools = false;
+async function fetchTools() {
+	if (fetchingTools) return;
+	fetchingTools = true;
+	try {
+		await installTools({
+			processor: TOOL_PROCESSOR,
+			lyrics: findTool('SONGBIRD_LYRICS', ['songbird-lyrics']),
+			toolsDir: TOOLS_DIR,
+			modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models')
+		});
+		log.info('tools', 'Helper programs and models are ready.');
+		clearAndSend({ code: 'tools-missing' });
+		toolsDone();
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(classifyToolFailure('processor', 1, detail) === 'disk-full' ? 'disk-full' : 'tools-missing', 'tools', { detail });
+	} finally {
+		fetchingTools = false;
+	}
+}
+if (MANAGED_TOOLS) void fetchTools();
+if (MANAGED_TOOLS) downloaderUpdate.run = async () => (await updateDownloader(TOOL_PROCESSOR, TOOLS_DIR)).version;
+
+/** When the last automatic downloader update ran, so it never repeats in a loop (src/lib/core/downloader.ts). */
+let lastAutoUpdate: number | null = null;
+let autoUpdating = false;
+/** "Update the downloader by itself when YouTube downloads stop working", then try those songs again. */
+async function autoUpdateDownloader(songs: readonly { songId: string; step: string; error?: string }[]) {
+	const run = downloaderUpdate.run;
+	if (!run || autoUpdating) return;
+	const failed = outdatedFailures(songs);
+	if (!autoUpdateDue(toolSettings.autoUpdateDownloader, failed.length, lastAutoUpdate, Date.now())) return;
+	autoUpdating = true;
+	lastAutoUpdate = Date.now();
+	try {
+		const version = await run();
+		log.info('yt-dlp', `Updated the downloader by itself to ${version} after a download failed.`);
+		clearAndSend({ code: 'ytdlp-outdated' });
+		for (const songId of failed) prep.retry(songId);
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		report(classifyToolFailure('yt-dlp', 1, detail), 'yt-dlp', { detail: `Update failed: ${detail}` });
+	} finally {
+		autoUpdating = false;
+	}
+}
+
 const prep = createPrep({
 	dataDir: DATA_DIR,
 	stemsDir: STEMS_DIR,
+	toolsDir: MANAGED_TOOLS ? TOOLS_DIR : undefined,
+	ready: toolsReady,
 	settings: () => prepSettings,
 	downloadUrl: (path) => {
 		const file = basename(path);
@@ -248,6 +314,7 @@ const prep = createPrep({
 	dropDownload: () => dropDownloadNow(storageSettings, prepSettings.separation),
 	onChange: (songs) => {
 		publish({ type: 'prep', songs });
+		void autoUpdateDownloader(songs);
 		followPrep();
 		refreshPreparedMaps(songs);
 		announceIfFavoritesReady();
@@ -784,6 +851,22 @@ function serve(port: number) {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				return Response.json(helpStatus());
 			}
+			if (url.pathname === '/api/tools') {
+				if (!isHost(request)) return new Response('Host only', { status: 403 });
+				if (request.method === 'POST') {
+					const body = (await request.json().catch(() => ({}))) as Partial<ToolSettings>;
+					if (typeof body.autoUpdateDownloader === 'boolean') {
+						toolSettings = { ...toolSettings, autoUpdateDownloader: body.autoUpdateDownloader };
+						saveToolSettings(TOOL_SETTINGS_FILE, toolSettings);
+					}
+				}
+				return Response.json({
+					managed: MANAGED_TOOLS,
+					canUpdate: downloaderUpdate.run !== null,
+					downloader: toolVersion(YTDLP_BIN, ['--version']),
+					settings: toolSettings
+				});
+			}
 			if (url.pathname === '/api/help/update-downloader' && request.method === 'POST') {
 				if (!isHost(request)) return new Response('Host only', { status: 403 });
 				if (!downloaderUpdate.run) return Response.json({ error: 'Not available yet.' }, { status: 409 });
@@ -1065,6 +1148,10 @@ async function handleProblemAction(action: string | undefined, id: string | unde
 			clearAndSend({ id: problem.id });
 			void watchTunnel();
 			return Response.json({ ok: true });
+		case 'tools':
+			clearAndSend({ id: problem.id });
+			void fetchTools();
+			return Response.json({ ok: true });
 		case 'song':
 			if (!songRetry.run) return Response.json({ error: 'Songs cannot be retried yet.' }, { status: 409 });
 			clearAndSend({ id: problem.id });
@@ -1089,7 +1176,7 @@ function helpStatus() {
 	return {
 		helpers: [
 			{ id: 'room', state: 'ready', detail: `Room ${room.code}` },
-			version('downloader', process.env.SONGBIRD_YTDLP ?? 'yt-dlp'),
+			version('downloader', YTDLP_BIN),
 			version('separator', process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor'),
 			{
 				id: 'tunnel',

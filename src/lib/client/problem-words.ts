@@ -18,6 +18,7 @@ export const PROBLEM_WORDS: Record<ProblemCode, { title: Words; fix: Words; publ
 	'ytdlp-outdated': { title: m.problem_ytdlp_outdated_title, fix: m.problem_ytdlp_outdated_fix },
 	'no-recording': { title: m.problem_no_recording_title, fix: m.problem_no_recording_fix },
 	'download-failed': { title: m.problem_download_failed_title, fix: m.problem_download_failed_fix },
+	'tools-missing': { title: m.problem_tools_missing_title, fix: m.problem_tools_missing_fix },
 	'separator-missing': { title: m.problem_separator_missing_title, fix: m.problem_separator_missing_fix },
 	'separation-failed': { title: m.problem_separation_failed_title, fix: m.problem_separation_failed_fix },
 	'disk-full': { title: m.problem_disk_full_title, fix: m.problem_disk_full_fix },

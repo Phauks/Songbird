@@ -4,7 +4,9 @@
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
 //! All audio stays on this machine (Trevor, 2026-12-03).
 
-use songbird_processor::{beats, engine, envelope, loudness, melody, package, roman, youtube};
+use songbird_processor::{
+    beats, engine, envelope, loudness, melody, package, roman, tools, youtube,
+};
 
 use std::path::PathBuf;
 
@@ -30,6 +32,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Helper programs in the tools folder: yt-dlp, Deno and audio.cpp (src/tools.rs).
+    Tools {
+        #[command(subcommand)]
+        action: ToolsCmd,
+    },
     /// List the pinned engine and models, and which models are installed.
     Models {
         #[arg(long)]
@@ -212,9 +219,60 @@ fn main() {
     }
 }
 
+#[derive(Subcommand)]
+enum ToolsCmd {
+    /// What is installed, where, and what this build wants.
+    Status {
+        #[arg(long)]
+        dir: PathBuf,
+    },
+    /// Download whatever is missing or at another pinned version (hash-checked).
+    Install {
+        #[arg(long)]
+        dir: PathBuf,
+    },
+    /// Update yt-dlp to the newest build on its channel.
+    UpdateYtdlp {
+        #[arg(long)]
+        dir: PathBuf,
+    },
+}
+
+fn run_tools(manifest: &Manifest, action: ToolsCmd) -> Result<()> {
+    let pins = &manifest.tools;
+    let mut last = (String::new(), 0u64);
+    let mut progress = |id: &str, done: u64, total: Option<u64>| {
+        if id != last.0 || done - last.1 >= 4 << 20 || Some(done) == total {
+            last = (id.to_string(), done);
+            emit(
+                json!({ "event": "progress", "stage": "download", "tool": id, "bytes": done, "total": total }),
+            );
+        }
+    };
+    match action {
+        ToolsCmd::Status { dir } => {
+            emit(
+                json!({ "event": "done", "target": tools::host_target(), "tools": tools::status(&dir, pins) }),
+            );
+        }
+        ToolsCmd::Install { dir } => {
+            let paths = tools::install(&dir, pins, &mut progress)?;
+            emit(json!({ "event": "done", "paths": paths, "tools": tools::status(&dir, pins) }));
+        }
+        ToolsCmd::UpdateYtdlp { dir } => {
+            let update = tools::update_ytdlp(&dir, pins, &mut progress)?;
+            emit(
+                json!({ "event": "done", "before": update.before, "after": update.after, "changed": update.changed }),
+            );
+        }
+    }
+    Ok(())
+}
+
 fn run(cli: Cli) -> Result<()> {
     let manifest = Manifest::load(cli.manifest.as_deref())?;
     match cli.command {
+        Cmd::Tools { action } => run_tools(&manifest, action)?,
         Cmd::Models { models_dir } => {
             let models: Vec<_> = manifest
                 .models

@@ -14,6 +14,8 @@ use sha2::{Digest, Sha256};
 pub struct Manifest {
     pub engine: EngineInfo,
     pub models: BTreeMap<String, ModelInfo>,
+    /// Helper programs fetched into the tools folder (tools.rs).
+    pub tools: crate::tools::ToolPins,
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,16 +121,35 @@ pub fn installed_model(models_dir: &Path, model: &ModelInfo) -> Result<Option<Pa
 pub fn install_model(
     models_dir: &Path,
     model: &ModelInfo,
-    mut progress: impl FnMut(u64, Option<u64>),
+    progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf> {
     if let Some(p) = installed_model(models_dir, model)? {
         return Ok(p);
     }
-    fs::create_dir_all(models_dir)?;
-    let part = models_dir.join(format!("{}.part", model.file));
-    let resp = ureq::get(&model.url)
+    let path = models_dir.join(&model.file);
+    download_checked(&model.url, &model.sha256, &path, progress)?;
+    Ok(path)
+}
+
+/// Downloads `url` to `path`, checking its SHA-256 before the file takes its final name, so a
+/// half or wrong download never sits where a good one is expected.
+pub fn download_checked(
+    url: &str,
+    sha256: &str,
+    path: &Path,
+    mut progress: impl FnMut(u64, Option<u64>),
+) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let part = path.with_file_name(format!("{name}.part"));
+    let resp = ureq::get(url)
         .call()
-        .with_context(|| format!("download {}", model.url))?;
+        .with_context(|| format!("download {url}"))?;
     let total = resp
         .headers()
         .get("content-length")
@@ -150,18 +171,14 @@ pub fn install_model(
         progress(done, total);
     }
     out.flush()?;
+    drop(out);
     let got = hex::encode(h.finalize());
-    if got != model.sha256 {
+    if !got.eq_ignore_ascii_case(sha256) {
         let _ = fs::remove_file(&part);
-        bail!(
-            "download of {} has hash {got}, expected {}",
-            model.file,
-            model.sha256
-        );
+        bail!("download of {name} has hash {got}, expected {sha256}");
     }
-    let path = models_dir.join(&model.file);
-    fs::rename(&part, &path)?;
-    Ok(path)
+    fs::rename(&part, path)?;
+    Ok(())
 }
 
 /// Where `audiocpp_cli` is: the given path, `$SONGBIRD_AUDIOCPP`, or the PATH.

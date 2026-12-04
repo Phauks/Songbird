@@ -25,7 +25,20 @@ select {
 	color: inherit;
 }
 
-button {
+/* Everything a person can click or tap shows the hand pointer (Trevor, 2026-12-04). */
+button,
+summary,
+select,
+[role='button'],
+[role='tab'],
+[role='option'],
+[role='radio'],
+[role='switch'],
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
 	cursor: pointer;
 }
 

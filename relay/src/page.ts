@@ -52,12 +52,12 @@ main{width:100%;max-width:440px;padding:max(40px,env(safe-area-inset-top)) 20px 
 h1{margin:0;font-size:26px;font-weight:700}
 p{margin:0;color:var(--muted)}
 label{font-weight:700;margin-top:4px}
-input{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 34px/1 var(--font-body);letter-spacing:.42em;text-indent:.42em;text-align:center;text-transform:uppercase;padding:0 8px;caret-color:var(--accent)}
+input{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 34px/1 var(--font-body);letter-spacing:.42em;text-align:left;text-transform:uppercase;padding:0 20px;caret-color:var(--accent)}
 input::placeholder{color:var(--border-strong);letter-spacing:.42em}
 input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
 input[aria-invalid=true]{border-color:var(--bad-border)}
 .problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
-button{min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
+button{cursor:pointer;min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
 .host{font-size:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
 .host .link{display:inline-flex;align-items:center;min-height:var(--tap);margin:0;padding:0 8px;background:none;box-shadow:none;border-radius:0;color:var(--pink);font:700 16px var(--font-body);text-decoration:underline}

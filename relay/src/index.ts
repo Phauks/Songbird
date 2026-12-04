@@ -4,6 +4,7 @@
  * serves (Trevor, 2026-12-04: "Yes, browser only"; plan
  * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r).
  *
+ *   GET  /host              the code page, whether or not this browser is in a room
  *   POST /host              starts a night: a new code, the room cookie, then the host page with
  *                           its key in the address (`/admin#key=…`), which only that browser keeps
  *   GET  /join/<CODE>       a phone joins: sets the room cookie and goes to /
@@ -18,22 +19,30 @@
  * The Worker keeps nothing itself. Durable Objects have no address of their own: a Worker always
  * picks the object for each request (https://developers.cloudflare.com/durable-objects/).
  */
-import { MusicBrainzCatalog } from '../../box/catalog-musicbrainz.ts';
-import { DeezerCatalog } from '../../box/catalog-deezer.ts';
-import { isRelayCode, newRelayCode, readRelayCode, relayCodeFromCookie, relayCookie } from '../../src/lib/core/joining/relay.ts';
-import type { CatalogProvider } from '../../src/lib/core/ports.ts';
-import { firstWorking } from '../../src/lib/core/songs/catalog.ts';
-import { demoCatalog } from '../../src/lib/core/songs/demo-catalog.ts';
+import {
+	hashSecret,
+	isRelayCode,
+	newRelayCode,
+	readRelayCode,
+	relayCodeFromCookie,
+	relayCookie,
+	relayHostCookie,
+	relayHostIdFromCookie
+} from '../../src/lib/core/joining/relay.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../../src/lib/core/updates/version.ts';
+import { catalog } from './catalog.ts';
 import { fontResponse } from './fonts.ts';
 import { homeScreenResponse } from './home-screen.ts';
 import { codePage } from './page.ts';
+import type { Host } from './host.ts';
 import type { Room } from './room.ts';
 
+export { Host } from './host.ts';
 export { Room } from './room.ts';
 
 export interface Env {
 	ROOMS: DurableObjectNamespace<Room>;
+	HOSTS: DurableObjectNamespace<Host>;
 	ASSETS: Fetcher;
 	CREATE_LIMIT: RateLimit;
 	CODE_LIMIT: RateLimit;
@@ -42,13 +51,6 @@ export interface Env {
 /** Where a host starts a night. */
 const HOST_PATH = '/host';
 
-/**
- * Song search: Deezer first (no key needed), then MusicBrainz if Deezer fails (Trevor,
- * 2026-12-03), then the sample list. Kept for the life of this Worker instance, so Deezer's
- * chart and MusicBrainz's pacing carry over between requests.
- */
-const catalog: CatalogProvider = firstWorking([new DeezerCatalog(), new MusicBrainzCatalog(''), demoCatalog]);
-
 export default {
 	async fetch(request, env): Promise<Response> {
 		const url = new URL(request.url);
@@ -56,9 +58,11 @@ export default {
 		const read = request.method === 'GET' || request.method === 'HEAD';
 
 		if (url.pathname === HOST_PATH) {
-			if (request.method !== 'POST') return new Response(null, { status: 303, headers: { location: '/', 'cache-control': 'no-store' } });
+			// A plain visit shows the code page with its "Start a new room" button, also to a browser
+			// that is still in a room, so a host can always start another night here.
+			if (request.method !== 'POST') return codePage(null, 200);
 			if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
-			return startNight(env, url.origin);
+			return startNight(env, url.origin, relayHostIdFromCookie(request.headers.get('cookie')));
 		}
 
 		const font = request.method === 'GET' ? fontResponse(url.pathname) : null;
@@ -102,14 +106,23 @@ function room(env: Env, code: string): DurableObjectStub<Room> {
 	return env.ROOMS.get(env.ROOMS.idFromName(code));
 }
 
-/** Makes tonight's code (trying a few in case one is taken) and sends the host to its page. */
-async function startNight(env: Env, origin: string): Promise<Response> {
+/**
+ * Makes tonight's code (trying a few in case one is taken) and sends the host to its page. A
+ * browser starting its first night gets a host id, which keeps its favorites and history for
+ * the nights after (src/host.ts).
+ */
+async function startNight(env: Env, origin: string, knownHost: string | null): Promise<Response> {
 	const secret = randomSecret();
+	const hostId = knownHost ?? randomSecret();
+	const hostName = await hashSecret(hostId);
 	for (let attempt = 0; attempt < 5; attempt++) {
 		const code = newRelayCode(randomBelow);
-		if (await room(env, code).claim(secret, code, origin)) {
+		if (await room(env, code).claim(secret, code, origin, hostName)) {
 			// The key travels after `#`, so it never reaches a server or a log; the page keeps it (hostKey in room.svelte.ts).
-			return new Response(null, { status: 303, headers: { location: `/admin#key=${secret}`, 'set-cookie': relayCookie(code), 'cache-control': 'no-store' } });
+			const headers = new Headers({ location: `/admin#key=${secret}`, 'cache-control': 'no-store' });
+			headers.append('set-cookie', relayCookie(code));
+			headers.append('set-cookie', relayHostCookie(hostId));
+			return new Response(null, { status: 303, headers });
 		}
 	}
 	return text('No free code, try again', 503);

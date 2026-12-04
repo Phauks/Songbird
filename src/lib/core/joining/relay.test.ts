@@ -16,6 +16,8 @@ import {
 	relayAllows,
 	relayCodeFromCookie,
 	relayCookie,
+	relayHostCookie,
+	relayHostIdFromCookie,
 	roomExpired,
 	sameHash
 } from './relay.ts';
@@ -47,6 +49,17 @@ describe('relay codes', () => {
 		expect(relayCodeFromCookie('theme=dark; songbird_room=KXPTRM')).toBe('KXPTRM');
 		expect(relayCodeFromCookie('songbird_room=../../etc')).toBeNull();
 		expect(relayCodeFromCookie(null)).toBeNull();
+	});
+
+	it("keeps a host's id for 400 days, and reads only a well-formed one", () => {
+		const id = 'a'.repeat(43);
+		const set = relayHostCookie(id);
+		expect(set).toContain(`songbird_host=${id}`);
+		expect(set).toContain('HttpOnly');
+		expect(set).toContain(`Max-Age=${400 * 24 * 60 * 60}`);
+		expect(relayHostIdFromCookie(`songbird_room=KXPTRM; songbird_host=${id}`)).toBe(id);
+		expect(relayHostIdFromCookie('songbird_host=short')).toBeNull();
+		expect(relayHostIdFromCookie(null)).toBeNull();
 	});
 
 	it('end the night after the laptop has been away for 12 hours', () => {

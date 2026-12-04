@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { RELAY_ROOM_TTL_MS } from '../../src/lib/core/joining/relay.ts';
+import { emptyLibrary, type Library } from '../../src/lib/core/songs/library.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
 import type { ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import { PROTOCOL_VERSION } from '../../src/lib/core/updates/version.ts';
@@ -10,15 +11,22 @@ const ORIGIN = 'https://songbird.trevorgoldsmith.dev';
 let hosts = 0;
 
 /** Starts a night the way the code page's "Start a new room" does. */
-async function startNight(): Promise<{ code: string; key: string; cookie: string }> {
+/**
+ * Starts a night the way the code page's "Start a new room" does. `hostCookie` is the browser's
+ * host id cookie from an earlier night, if any.
+ */
+async function startNight(hostCookie?: string): Promise<{ code: string; key: string; cookie: string; hostCookie: string }> {
 	// A new address each time, so the per-address limit on new rooms does not trip.
-	const response = await SELF.fetch(`${ORIGIN}/host`, { method: 'POST', redirect: 'manual', headers: { 'cf-connecting-ip': `10.0.0.${++hosts}` } });
+	const headers: Record<string, string> = { 'cf-connecting-ip': `10.0.0.${++hosts}` };
+	if (hostCookie) headers.cookie = hostCookie;
+	const response = await SELF.fetch(`${ORIGIN}/host`, { method: 'POST', redirect: 'manual', headers });
 	expect(response.status).toBe(303);
 	const key = /^\/admin#key=([A-Za-z0-9_-]{43})$/.exec(response.headers.get('location') ?? '')?.[1];
 	expect(key).toBeDefined();
-	const cookie = response.headers.get('set-cookie')!.split(';')[0];
+	const cookies = response.headers.getSetCookie().map((line) => line.split(';')[0]);
+	const cookie = cookies.find((line) => line.startsWith('songbird_room='))!;
 	const code = cookie.split('=')[1];
-	return { code, key: key!, cookie };
+	return { code, key: key!, cookie, hostCookie: cookies.find((line) => line.startsWith('songbird_host='))! };
 }
 
 interface Screen {
@@ -73,11 +81,12 @@ describe('a night in the relay', () => {
 		});
 	});
 
-	it('starts nights only from a form, never from a plain visit', async () => {
-		const visit = await SELF.fetch(`${ORIGIN}/host`, { redirect: 'manual' });
-		expect(visit.status).toBe(303);
-		expect(visit.headers.get('location')).toBe('/');
+	it('starts nights only from a form; a plain visit shows the form, even in a room', async () => {
+		const { cookie } = await startNight();
+		const visit = await SELF.fetch(`${ORIGIN}/host`, { redirect: 'manual', headers: { cookie } });
+		expect(visit.status).toBe(200);
 		expect(visit.headers.get('set-cookie')).toBeNull();
+		expect(await visit.text()).toContain('action="/host"');
 	});
 
 	it('runs the room: the host screen and phones share one queue', async () => {
@@ -143,7 +152,7 @@ describe('a night in the relay', () => {
 		const socket = await SELF.fetch(`${ORIGIN}/api/socket?v=${PROTOCOL_VERSION}&role=guest`, { headers: { upgrade: 'websocket', cookie } });
 		expect(socket.status).toBe(404);
 		// Free again: the same code can be claimed for a new night.
-		expect(await stub.claim('another-secret', code, ORIGIN)).toBe(true);
+		expect(await stub.claim('another-secret', code, ORIGIN, 'another-host')).toBe(true);
 	});
 
 	it('keeps the night going while a host screen is open', async () => {
@@ -163,6 +172,99 @@ describe('a night in the relay', () => {
 		const statuses: number[] = [];
 		for (let i = 0; i < 7; i++) statuses.push((await SELF.fetch(`${ORIGIN}/host`, { method: 'POST', redirect: 'manual', headers: { 'cf-connecting-ip': '10.9.9.9' } })).status);
 		expect(statuses).toContain(429);
+	});
+});
+
+describe("a host's own data", () => {
+	it('keeps favorites from night to night in the same browser, and only there', async () => {
+		const first = await startNight();
+		expect(first.hostCookie).toMatch(/^songbird_host=[A-Za-z0-9_-]{43}$/);
+		const phone = await connect(await joinCookie(first.code), { role: 'guest', name: 'Ana', device: 'phone-ana-1' });
+		const empty = await phone.next('library');
+		expect(empty.library.favorites).toEqual([]);
+		phone.send({ type: 'favorite', song: DEMO_SONGS[1], on: true });
+		const saved = await phone.next('library');
+		expect(saved.library.favorites.map((favorite) => [favorite.song.id, favorite.by])).toEqual([[DEMO_SONGS[1].id, ['Ana']]]);
+		phone.socket.close();
+
+		// The next night in the same browser keeps the same host id and sees the favorite.
+		const second = await startNight(first.hostCookie);
+		expect(second.hostCookie).toBe(first.hostCookie);
+		const host = await connect(second.cookie, { role: 'admin', key: second.key });
+		expect((await host.next('library')).library.favorites.map((favorite) => favorite.song.id)).toEqual([DEMO_SONGS[1].id]);
+		host.socket.close();
+
+		// Another browser starts with its own, empty library.
+		const other = await startNight();
+		expect(other.hostCookie).not.toBe(first.hostCookie);
+		const otherHost = await connect(other.cookie, { role: 'admin', key: other.key });
+		expect((await otherHost.next('library')).library.favorites).toEqual([]);
+		otherHost.socket.close();
+	});
+
+	it('lets only the host take favorites away or show the recap', async () => {
+		const { code, key, cookie } = await startNight();
+		const phone = await connect(await joinCookie(code), { role: 'guest', name: 'Ana' });
+		await phone.next('library');
+		phone.send({ type: 'unfavorite', key: 'anything' });
+		expect(await phone.next('error')).toEqual({ type: 'error', reason: 'not-allowed' });
+		const host = await connect(cookie, { role: 'admin', key });
+		await host.next('library');
+		host.send({ type: 'recap', on: true });
+		expect(await host.next('error')).toEqual({ type: 'error', reason: 'nothing-sung' });
+		phone.socket.close();
+		host.socket.close();
+	});
+
+	it("answers phones' song suggestions, and keeps the host's settings and singers' voices for the next night", async () => {
+		const first = await startNight();
+		const host = await connect(first.cookie, { role: 'admin', key: first.key });
+		expect(await host.next('suggestOn')).toEqual({ type: 'suggestOn', fits: true, taste: true, rangeCheck: true });
+		// Outside sources off, so the test stays off the network.
+		host.send({ type: 'suggestSettings', settings: { taste: false, listenbrainz: false, wikidata: false } });
+		expect(await host.next('suggestOn')).toEqual({ type: 'suggestOn', fits: true, taste: false, rangeCheck: true });
+
+		const phone = await connect(await joinCookie(first.code), { role: 'guest', name: 'Ana', device: 'phone-ana-2' });
+		phone.send({ type: 'rangeCheck', lowest: 52, highest: 74 });
+		phone.send({ type: 'suggest', mode: 'me' });
+		const answer = await phone.next('suggestions');
+		expect(answer.view.singer).toBe('Ana');
+		expect(answer.view.taste).toBe(false);
+		// The phone hears again when its voice is saved, also if the room slept in between.
+		const again = await phone.next('suggestions');
+		expect(again.view.voice).not.toBeNull();
+		phone.socket.close();
+		host.socket.close();
+
+		const second = await startNight(first.hostCookie);
+		const nextHost = await connect(second.cookie, { role: 'admin', key: second.key });
+		expect(await nextHost.next('suggestOn')).toEqual({ type: 'suggestOn', fits: true, taste: false, rangeCheck: true });
+		nextHost.send({ type: 'suggestAdmin' });
+		const admin = await nextHost.next('suggestAdmin');
+		expect(admin.view.singers.map((singer) => singer.name)).toEqual(['Ana']);
+		nextHost.socket.close();
+	});
+
+	it('keeps a library larger than one stored value', async () => {
+		const stub = env.HOSTS.get(env.HOSTS.idFromName('large-library-test'));
+		const library = emptyLibrary();
+		// About 3 MB of history, past the 2 MB a single stored value may hold.
+		library.nights = Array.from({ length: 150 }, (_, n) => ({
+			id: `night-${n}`,
+			startedAt: n,
+			lastAt: n,
+			sung: Array.from({ length: 200 }, (_, i) => ({ key: `deezer:${n}-${i}-${'x'.repeat(60)}`, singers: ['Ana'], at: i }))
+		}));
+		await stub.saveLibrary(library);
+		const back = (await stub.library()) as unknown as Library;
+		expect(back.nights).toHaveLength(150);
+		expect(back.nights[149].sung[199].key).toBe(library.nights[149].sung[199].key);
+		// Smaller again: pieces left from the larger one are removed.
+		await stub.saveLibrary(emptyLibrary());
+		expect(((await stub.library()) as unknown as Library).nights).toEqual([]);
+		await runInDurableObject(stub, async (_host, state) => {
+			expect([...(await state.storage.list()).keys()].sort()).toEqual(['library:0', 'library:pieces']);
+		});
 	});
 });
 

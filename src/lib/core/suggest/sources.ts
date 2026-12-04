@@ -1,5 +1,5 @@
 /**
- * Reading what the outside sources for suggestions answer (adapters in box/suggest-sources.ts).
+ * Reading what the outside sources for suggestions answer (adapters in relay/src/suggest-sources.ts).
  * Kept here so every rule is tested without the network. Pure TypeScript.
  *
  * Sources, checked 2026-12-03:

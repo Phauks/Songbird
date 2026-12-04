@@ -534,7 +534,7 @@ export interface SongRef {
 
 /**
  * Similar artists and their best-known songs, for "You might like". Adapters: ListenBrainz (no
- * key) and Last.fm with the host's own key (box/suggest-sources.ts).
+ * key) and Last.fm with the host's own key (relay/src/suggest-sources.ts).
  */
 export interface SimilarityProvider {
 	readonly id: string;
@@ -551,7 +551,7 @@ export interface PopularityProvider {
 
 /**
  * A lead singer's voice type, to guess the range of a song nobody has prepared yet
- * (`profileFromVoiceType`). Adapter: Wikidata voice type, P412 (box/suggest-sources.ts). Same-artist
+ * (`profileFromVoiceType`). Adapter: Wikidata voice type, P412 (relay/src/suggest-sources.ts). Same-artist
  * songs already prepared are tried first, in the room server, with no lookup.
  */
 export interface VoicePriorProvider {

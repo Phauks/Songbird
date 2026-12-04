@@ -18,7 +18,7 @@ import type { LiveLibrary } from './library-live.ts';
 import type { LiveRoom } from './live-room.ts';
 import type { SongPrep } from './prep.ts';
 import type { SongData } from './song-data.ts';
-import type { Suggestions } from './suggestions.ts';
+import type { Suggestions } from '../relay/src/suggestions.ts';
 
 export type SocketData = { admission: Admission };
 

@@ -5,7 +5,7 @@ Songbird suggests songs in two separate ways (Trevor, 2026-12-03: they "could be
 - **You'd sing this well:** voice fit, worked out locally from Songbird's own data.
 - **You might like this:** taste, from favorites, history, what the room sang tonight, and outside similarity and popularity data (Trevor, 2026-12-03: "we will likely need outside sources for similarity and popularity").
 
-The research and reasoning are in the proposal doc: https://claude.ai/artifact/NZHcojcnEoLv9WAaAh1jSe . This file describes what is built: the core in `src/lib/core/suggest/`, the room server part in `box/suggestions.ts` and `box/suggest-sources.ts`, and the screens from the mockups Trevor approved on 2026-12-03 (https://claude.ai/artifact/D3zCYpz8CUBsxkfd3ic4qG).
+The research and reasoning are in the proposal doc: https://claude.ai/artifact/NZHcojcnEoLv9WAaAh1jSe . This file describes what is built: the core in `src/lib/core/suggest/`, the room server part in `relay/src/suggestions.ts` and `relay/src/suggest-sources.ts`, and the screens from the mockups Trevor approved on 2026-12-03 (https://claude.ai/artifact/D3zCYpz8CUBsxkfd3ic4qG).
 
 ## Voice fit
 
@@ -38,7 +38,7 @@ A song added from a suggestion can carry a key change (`QueueEntry.key`): the ro
 
 ## Outside sources
 
-Behind the ports in `src/lib/core/ports.ts`; answers read in `sources.ts` (tested without the network), fetched in `box/suggest-sources.ts`. Every host gets at most one request a second, answers are kept for a day, and only artist names, MusicBrainz IDs and song names are sent. Checked 2026-12-03:
+Behind the ports in `src/lib/core/ports.ts`; answers read in `sources.ts` (tested without the network), fetched in `relay/src/suggest-sources.ts`. Every host gets at most one request a second, answers are kept for a day, and only artist names, MusicBrainz IDs and song names are sent. Checked 2026-12-03:
 
 | Port | Adapter | Source |
 | --- | --- | --- |

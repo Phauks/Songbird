@@ -60,7 +60,7 @@ export class SongData {
 	private readonly difficulties = new Map<string, number | null>();
 	readonly difficulty = (id: string): number | null => this.difficulties.get(id) ?? null;
 
-	/** A prepared song's melody.json as it is (box/suggestions.ts). */
+	/** A prepared song's melody.json as it is (relay/src/suggestions.ts). */
 	async storedMelody(song: Song): Promise<Melody | null> {
 		if (isDemoSong(song.id)) return demoMelody(song.id, song.duration);
 		const dir = await packageDirFor(this.options.dataDir, this.options.stemsDir, song.id);

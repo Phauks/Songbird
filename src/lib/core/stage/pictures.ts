@@ -1,33 +1,73 @@
 /**
- * The "My pictures and loops" stage look (approved Stage look mockup, 2026-12-03): pictures and
- * short video loops from a folder on the host's computer, shown one after another behind the
- * lyrics. Pure TypeScript: the room server lists and serves the folder (box/pictures.ts), the
- * stage shows them (src/lib/ui/StageBackground.svelte).
+ * The "My pictures and loops" stage look (approved Stage look mockup, 2026-12-03; uploads mockup
+ * approved by Trevor, 2026-12-04, https://claude.ai/artifact/Cnc3HW81NJ4zMgAhaxXDTp): pictures and
+ * short video loops the host uploads, shown one after another behind the lyrics. Pure
+ * TypeScript: the relay keeps them with the host's own data (relay/src/pictures.ts), the
+ * Soundstage shows them (src/lib/ui/StageBackground.svelte).
  */
 
-/** Picture and loop files the stage can show. Videos play muted and loop. */
-const IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i;
-const VIDEO = /\.(mp4|webm|m4v)$/i;
-
-/** Most files listed from one folder, so a huge folder cannot slow the stage. */
-export const MAX_PICTURES = 500;
+import { clipGraphemes } from '../languages/text.ts';
 
 export type PictureKind = 'image' | 'video';
 
-/** What a file is, or null when the stage does not show it (hidden files, other types). */
-export function pictureKind(name: string): PictureKind | null {
-	if (name.startsWith('.') || name.includes('/') || name.includes('\\')) return null;
-	if (IMAGE.test(name)) return 'image';
-	if (VIDEO.test(name)) return 'video';
+/** One uploaded picture or loop. `name` is its id; `title` is the file name it was uploaded as. */
+export interface Picture {
+	name: string;
+	title: string;
+	kind: PictureKind;
+	type: PictureType;
+	bytes: number;
+	/** When it was uploaded (ms); pictures show in this order. */
+	at: number;
+}
+
+export type PictureType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'image/avif' | 'video/mp4' | 'video/webm';
+
+/**
+ * Limits for one host (our own choice, approved with the mockup): enough for a long slideshow,
+ * well under the 10 GB a Durable Object holds on Workers Paid
+ * (https://developers.cloudflare.com/durable-objects/platform/limits/).
+ */
+export const MAX_PICTURES = 60;
+export const MAX_PICTURE_BYTES = 25_000_000;
+export const MAX_PICTURES_TOTAL = 500_000_000;
+
+/** The file type from its first bytes, never from its name or what the browser claims. */
+export function pictureType(bytes: Uint8Array): PictureType | null {
+	const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+	if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+	if (bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((b, i) => bytes[i] === b)) return 'image/png';
+	if (bytes.length >= 6 && (ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a')) return 'image/gif';
+	if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+	if (bytes.length >= 4 && [0x1a, 0x45, 0xdf, 0xa3].every((b, i) => bytes[i] === b)) return 'video/webm';
+	if (bytes.length >= 12 && ascii(4, 8) === 'ftyp') return /^avi[fs]$/.test(ascii(8, 12)) ? 'image/avif' : 'video/mp4';
 	return null;
 }
 
-/** The files of a folder listing the stage shows, in a steady order, at most MAX_PICTURES. */
-export function pictureFiles(names: readonly string[]): string[] {
-	return names
-		.filter((name) => pictureKind(name) !== null)
-		.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-		.slice(0, MAX_PICTURES);
+export function pictureKind(type: PictureType): PictureKind {
+	return type.startsWith('video/') ? 'video' : 'image';
+}
+
+export type PictureProblem = 'too-big' | 'not-a-picture' | 'too-many' | 'full';
+
+/** Why an upload of `size` bytes cannot be kept, or null when it can. */
+export function pictureProblem(pictures: readonly Picture[], size: number, type: PictureType | null): PictureProblem | null {
+	if (size > MAX_PICTURE_BYTES) return 'too-big';
+	if (!type) return 'not-a-picture';
+	if (pictures.length >= MAX_PICTURES) return 'too-many';
+	if (pictures.reduce((sum, picture) => sum + picture.bytes, 0) + size > MAX_PICTURES_TOTAL) return 'full';
+	return null;
+}
+
+/** A file name as it is kept for its label: no folders, trimmed, at most 120 characters. */
+export function pictureTitle(name: unknown): string {
+	if (typeof name !== 'string') return '';
+	return clipGraphemes((name.split(/[\\/]/).pop() ?? '').replace(/\s+/g, ' ').trim(), 120);
+}
+
+/** What the host screen shows under the grid. */
+export function picturesUsage(pictures: readonly Picture[]): { files: number; bytes: number } {
+	return { files: pictures.length, bytes: pictures.reduce((sum, picture) => sum + picture.bytes, 0) };
 }
 
 export interface Slide {
@@ -54,17 +94,4 @@ export function slideAt(count: number, now: number, seconds: number, reduced = f
 	const into = now - step * seconds;
 	const fade = reduced || count === 1 ? 0 : Math.max(0, Math.min(1, (into - (seconds - FADE_SECONDS)) / FADE_SECONDS));
 	return { index, next, fade };
-}
-
-/** Checks the folder setting the host sends: an absolute path, nothing else. */
-export function parsePictureFolder(value: unknown): string | null {
-	if (typeof value !== 'object' || value === null) return null;
-	const folder = (value as Record<string, unknown>).folder;
-	if (typeof folder !== 'string') return null;
-	const trimmed = folder.trim();
-	if (trimmed === '') return '';
-	if (trimmed.length > 1000 || trimmed.includes('\0')) return null;
-	// Absolute on any system: /home/..., ~ is not expanded, C:\... or \\server\share on Windows.
-	if (!/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(trimmed)) return null;
-	return trimmed;
 }

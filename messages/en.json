@@ -932,9 +932,6 @@
   "reading_font": "Font",
   "reading_custom_sung": "Sung words",
   "reading_custom_unsung": "Words to come",
-  "look_folder_missing": "Can't find that folder on this device. Check the path and try again.",
-  "look_folder_not_absolute": "Use the folder's full path, for example /home/sam/Pictures/party or C:\\Users\\Sam\\Pictures.",
-  "look_folder_failed": "Couldn't reach Songbird on this device. Try again in a moment.",
   "look_video_full": "Video full screen",
   "look_video_corner": "Video in a corner, look behind",
   "look_video_skip": "Skip the video, use the look",
@@ -947,7 +944,7 @@
   "look_plain": "Plain dark",
   "look_plain_text": "No movement at all. Best for reading and for older devices.",
   "look_pictures": "My pictures and loops",
-  "look_pictures_text": "Pictures and short video loops from a folder on this device, one after another.",
+  "look_pictures_text": "Your own pictures and short video loops, one after another.",
   "look_photos": "Guest photos",
   "look_photos_text": "Photos guests send from their devices, once you choose to show them. See Guest photos below.",
   "look_cost_light": "Light on the device",
@@ -973,26 +970,21 @@
   "look_video_label": "Music videos",
   "look_video_note": "Songs without a video always use the look below.",
   "look_background": "Background look",
-  "look_folder_title": "Pictures folder",
-  "look_folder_field": "Folder on this device",
-  "look_use_folder": "Use this folder",
-  "look_folder_hint": "Pictures (JPEG, PNG, WebP, GIF) and video loops (MP4, WebM) are shown in name order. Loops play without sound.",
-  "look_folder_empty": "No pictures or loops in that folder yet. Album glow shows until there are.",
-  "look_folder_found": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} picture or loop found. New ones turn up within a minute.",
-        "countPlural=*": "{count} pictures and loops found. New ones turn up within a minute."
-      }
-    }
-  ],
+  "look_pictures_title": "My pictures and loops",
+  "look_pictures_add": "Add pictures or loops",
+  "look_pictures_usage": "{count} of {max} files · {used} of {total}",
+  "look_pictures_loop": "Loop",
+  "look_pictures_remove": "Remove {name}",
+  "look_pictures_uploading": "Uploading {name}",
+  "look_pictures_empty": "No pictures or loops yet. Album glow shows until you add some.",
+  "look_pictures_hint": "Pictures (JPEG, PNG, WebP, GIF, AVIF) and video loops (MP4, WebM) show in the order you added them. Loops play without sound. Up to {size} a file.",
+  "look_pictures_kept": "Kept with your host data on the Songbird relay until you remove them. Only the Soundstage can open them.",
+  "look_pictures_too_big": "{name} is larger than {size}. Choose a smaller file.",
+  "look_pictures_not_picture": "Songbird can't show {name}. Choose a JPEG, PNG, WebP, GIF or AVIF picture, or an MP4 or WebM loop.",
+  "look_pictures_too_many": "You have {max} files, the most Songbird keeps. Remove some to add more.",
+  "look_pictures_full": "There isn't space for {name}. Remove some files to add more.",
+  "look_pictures_failed": "Couldn't upload {name}. Try again.",
+  "look_pictures_unreachable": "Couldn't reach the Songbird relay. Try again in a moment.",
   "look_picture_stays": "Each picture stays",
   "look_seconds": [
     {
@@ -1009,7 +1001,6 @@
       }
     }
   ],
-  "look_folder_private": "Only the Soundstage can open these files. Guest devices and the join link can't.",
   "look_viz_title": "Visualizer and stems",
   "look_viz_field": "Visualizer",
   "look_shader_field": "Shader scene",

@@ -11,7 +11,8 @@
  * key, and asks for the key itself only to rent (src/machines.ts). So are the Audio processing
  * switches (which prep steps run, src/lib/core/prep/prep.ts), and the parts the host saved for
  * duets and groups, by song id: parts belong to the song, so they stay from room to room. So do
- * each song's facts (src/facts.ts).
+ * each song's facts (src/facts.ts), and the host's own pictures and loops for the Soundstage
+ * (src/pictures.ts).
  */
 import { DurableObject } from 'cloudflare:workers';
 import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
@@ -19,6 +20,7 @@ import type { Env } from './index.ts';
 import type { SuggestStored } from './suggestions.ts';
 import { readJson, writeJson } from './stored-json.ts';
 import { GpuAccountDesk } from './gpu.ts';
+import { HostPictures, isPicturesPath } from './pictures.ts';
 import type { GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
 import { DEFAULT_PREP_SETTINGS, parsePrepSettings, type PrepSettings } from '../../src/lib/core/prep/prep.ts';
 import type { HostGpu } from './machines.ts';
@@ -29,8 +31,9 @@ import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.t
 const FACT_SONGS_KEPT = 500;
 
 export class Host extends DurableObject<Env> {
-	/** Only the room calls this, for /api/gpu requests it has checked are from the host. */
+	/** Only the room calls this, for /api/gpu and /api/pictures requests it has checked are from the host. */
 	async fetch(request: Request): Promise<Response> {
+		if (isPicturesPath(new URL(request.url).pathname)) return new HostPictures(this.ctx.storage).handle(request);
 		return new GpuAccountDesk(this.ctx.storage).handle(request);
 	}
 

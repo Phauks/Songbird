@@ -32,7 +32,8 @@
  * (src/song-data.ts). The same files feed the room rules: the song map plans skips and trims,
  * the melody scores the singers live, and the host's saved parts say who is scored on which lines.
  *
- * Not here yet: the pictures look's files. Their requests get "not found" for now.
+ * The host's own pictures and loops for the Soundstage live in the host's object (src/pictures.ts);
+ * the room passes those requests on after checking the host key.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
@@ -67,6 +68,7 @@ import { gpuProviders } from '../../box/gpu-providers.ts';
 import { RoomFacts, type FactShelf } from './facts.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';
+import { isPicturesPath } from './pictures.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
@@ -207,6 +209,7 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
 		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash));
+		if (isPicturesPath(url.pathname)) return this.pictures(request, secretHash);
 		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
@@ -377,6 +380,12 @@ export class Room extends DurableObject<Env> {
 	private async isHost(request: Request, secretHash: string): Promise<boolean> {
 		const given = request.headers.get('x-songbird-key') ?? '';
 		return !!given && sameHash(await hashSecret(given), secretHash);
+	}
+
+	/** The host's own pictures and loops (src/pictures.ts). Host only: they are the host's files. */
+	private async pictures(request: Request, secretHash: string): Promise<Response> {
+		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+		return (await this.host()).fetch(request);
 	}
 
 	/**

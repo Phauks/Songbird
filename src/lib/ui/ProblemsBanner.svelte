@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The "needs you" banner at the top of the admin screen (approved mockup, 2026-12-03). Only
 	// problems that need the host count; warnings and things Songbird fixed stay in the card.
-	import { needsHost, type Problem } from '#lib/core/problems.ts';
+	import { needsHost, type Problem } from '#lib/core/errors/problems.ts';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { CircleAlert } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,7 +30,7 @@
 
 {#if urgent.length}
 	<div class="banner" role="alert">
-		<CircleAlert size={22} color="#ff8a8a" aria-hidden="true" />
+		<CircleAlert size={22} color="var(--danger)" aria-hidden="true" />
 		<strong>{headline}</strong>
 		<span>{urgent.length > 1 ? m.problems_and_more({ detail, count: urgent.length - 1 }) : detail}</span>
 		<button class="btn primary" onclick={show}>{m.problems_show()}</button>
@@ -45,11 +45,11 @@
 		gap: 0.75rem;
 		padding: 0.75rem 1rem;
 		border-radius: var(--radius);
-		background: #3a1726;
-		border: 1px solid #7a2e4a;
+		background: var(--bad-bg);
+		border: 1px solid var(--bad-border);
 	}
 	span {
 		flex: 1 1 16rem;
-		color: #e6c9d4;
+		color: var(--bad-text-soft);
 	}
 </style>

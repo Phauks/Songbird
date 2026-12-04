@@ -4,8 +4,8 @@
 	// the TV.
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
-	import { visibleFacts } from '#lib/core/facts.ts';
-	import type { QueueEntry } from '#lib/core/queue.ts';
+	import { visibleFacts } from '#lib/core/songs/facts.ts';
+	import type { QueueEntry } from '#lib/core/room/queue.ts';
 	import { factKindWords, factText, singerNames } from '#lib/client/words.ts';
 	import type { SongFacts } from '#lib/client/facts.svelte.ts';
 	import SongArt from './SongArt.svelte';
@@ -82,7 +82,7 @@
 		gap: 12px;
 		padding: 14px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		background: var(--hero);
 		border: 1px solid var(--border-strong);
 	}
 	.now div {

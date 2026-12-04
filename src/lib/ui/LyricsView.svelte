@@ -2,8 +2,8 @@
 	// The lyric lines on the stage, drawn with the host's reading settings (approved "Lyrics and
 	// reading" mockup, 2026-12-03): size, lines, highlight, colours, backdrop, motion and
 	// romanization. Timing comes from the song's timed lyrics (lyricWindow in look.ts).
-	import { fitSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/look.ts';
-	import type { DisplaySettings } from '#lib/core/queue.ts';
+	import { fitSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/stage/look.ts';
+	import type { DisplaySettings } from '#lib/core/room/queue.ts';
 	import type { LineTag } from './parts-format.ts';
 
 	let {
@@ -169,7 +169,7 @@
 		margin-inline-end: 0.4em;
 		padding: 0.1em 0.45em;
 		border-radius: 0.3em;
-		color: #0f0a1c;
+		color: var(--bg-stage);
 		font-size: max(16px, 0.5em);
 		font-weight: 700;
 		text-transform: uppercase;
@@ -178,7 +178,7 @@
 	}
 	.tag.everyone {
 		background: rgba(255, 255, 255, 0.14);
-		color: #f6f0ff;
+		color: var(--text);
 	}
 	.heads {
 		display: flex;

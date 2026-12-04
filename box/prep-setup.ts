@@ -6,7 +6,7 @@
  *
  * - SONGBIRD_PROCESSOR: songbird-processor (processor/, `cargo build --release`)
  * - SONGBIRD_LYRICS: songbird-lyrics (lyrics/, `cargo build --release -p songbird-lyrics`); its aligner model
- *   goes in the same models folder (`songbird-lyrics install --models-dir ...`)
+ *   goes in the same models folder (`songbird-lyrics install --asr --models-dir ...`)
  * - SONGBIRD_YTDLP: the standalone yt-dlp binary (https://github.com/yt-dlp/yt-dlp/releases)
  * - SONGBIRD_DENO: Deno, which yt-dlp needs for YouTube (https://github.com/yt-dlp/yt-dlp/wiki/EJS)
  * - SONGBIRD_AUDIOCPP: audio.cpp's audiocpp_cli (processor/README.md, Setup)
@@ -24,7 +24,7 @@ import { ProcessorLoudness } from './loudness.ts';
 import { lyricsFor } from './lyrics.ts';
 import { ProcessorMelody } from './melody.ts';
 import { SongPrep, type LyricsStep, type PrepOptions } from './prep.ts';
-import { ProcessorSeparator, runProcessor } from './separator.ts';
+import { ProcessorSeparator, runProcessor, type RemoteSeparation } from './separator.ts';
 import { toolPaths } from './tools.ts';
 import { YouTubeSource } from './youtube-source.ts';
 
@@ -46,7 +46,14 @@ export function findTool(variable: string, names: string[]): string {
 }
 
 export function createPrep(
-	options: { dataDir: string; stemsDir: string; lyrics?: LyricsStep; toolsDir?: string } & Pick<
+	options: {
+		dataDir: string;
+		stemsDir: string;
+		lyrics?: LyricsStep;
+		toolsDir?: string;
+		/** A rented GPU machine, when the host turns one on (box/rented-gpu.ts). */
+		remote?: RemoteSeparation;
+	} & Pick<
 		PrepOptions,
 		'videoMode' | 'onChange' | 'onPlayable' | 'onFailed' | 'settings' | 'downloadUrl' | 'dropDownload' | 'ready'
 	>
@@ -75,7 +82,8 @@ export function createPrep(
 			cacheDir: options.stemsDir,
 			modelsDir,
 			engine,
-			backend: process.env.SONGBIRD_BACKEND
+			backend: process.env.SONGBIRD_BACKEND,
+			remote: options.remote
 		}),
 		melody: new ProcessorMelody(bin),
 		loudness: new ProcessorLoudness(bin),

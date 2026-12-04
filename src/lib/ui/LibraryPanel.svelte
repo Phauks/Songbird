@@ -1,9 +1,10 @@
 <script lang="ts">
 	// Admin "Favorites and past nights" card, from the approved mockup (Trevor, 2026-12-03).
-	import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
-	import type { SongPrep } from '#lib/core/prep.ts';
-	import { songKey } from '#lib/core/library.ts';
-	import type { Song } from '#lib/core/songs.ts';
+	import type { LibraryMessage, LibraryView } from '#lib/core/songs/library.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import type { SongPrep } from '#lib/core/prep/prep.ts';
+	import { songKey } from '#lib/core/songs/library.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import { Check, ChevronDown, ChevronUp, Clock, LoaderCircle, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
 	import { prepFailure } from '#lib/client/words.ts';
@@ -41,7 +42,7 @@
 
 <section class="card library" aria-labelledby="library-title">
 	<div class="head">
-		<h2 id="library-title">{m.libpanel_title()}</h2>
+		<CardTitle id="library-title">{m.libpanel_title()}</CardTitle>
 		<div class="tabs" role="group" aria-label={m.libpanel_show()}>
 			<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>{m.libpanel_tab_favorites()}</button>
 			<button class:selected={tab === 'nights'} aria-pressed={tab === 'nights'} onclick={() => (tab = 'nights')}>{m.libpanel_tab_nights()}</button>
@@ -158,14 +159,9 @@
 		gap: 12px;
 		flex-wrap: wrap;
 	}
-	h2 {
-		margin: 0;
-		flex: 1;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.tabs {
 		display: flex;
+		margin-inline-start: auto;
 		gap: 6px;
 		padding: 3px;
 		border-radius: 12px;
@@ -198,7 +194,6 @@
 		width: 22px;
 		height: 22px;
 		margin: 2px 0 0;
-		accent-color: var(--accent);
 		flex: none;
 	}
 	.text {
@@ -211,7 +206,7 @@
 		color: var(--muted);
 	}
 	.text .progress {
-		color: #7bffb0;
+		color: var(--good);
 	}
 	ul {
 		list-style: none;
@@ -251,7 +246,7 @@
 		color: var(--muted);
 	}
 	.status.ready {
-		color: #7bffb0;
+		color: var(--good);
 	}
 	.status.busy {
 		color: var(--gold);

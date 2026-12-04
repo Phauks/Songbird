@@ -3,39 +3,55 @@
 	// canvas, scaled to fit whatever screen the window is on.
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
-	import { listRows } from '#lib/client/language.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
-	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { formatDuration, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
-	import { stageLanguage } from '#lib/core/languages.ts';
+	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
-	import type { Melody } from '#lib/core/melody.ts';
-	import { READY_SECONDS, sameSinger, secondsUntil, singersOf, songSecondsAt } from '#lib/core/queue.ts';
-	import { STRICTNESS } from '#lib/core/scoring.ts';
-	import { scoringOn } from '#lib/core/live-score.ts';
+	import type { Melody } from '#lib/core/singing/melody.ts';
+	import { READY_SECONDS, sameSinger, singersOf, songSecondsAt } from '#lib/core/room/queue.ts';
+	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
+	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import GetReady from '#lib/ui/GetReady.svelte';
-	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
+	import StageStandings from '#lib/ui/StageStandings.svelte';
+	import StageTeams from '#lib/ui/StageTeams.svelte';
+	import StageTwist from '#lib/ui/StageTwist.svelte';
+	import { lyricsHidden, vanishSpan } from '#lib/core/party/twists.ts';
+	import StageBattle from '#lib/ui/StageBattle.svelte';
+	import StageBattleWin from '#lib/ui/StageBattleWin.svelte';
+	import StageWheel from '#lib/ui/StageWheel.svelte';
+	import { hiddenTitle, passesLeft } from '#lib/core/party/roulette.ts';
+	import { battleOutcome } from '#lib/core/party/battle.ts';
+	import { kingOn, STANDINGS_SECONDS, standingsBetweenSongs, teamsOn } from '#lib/core/party/settings.ts';
+	import { crownOf } from '#lib/core/party/king.ts';
+	import { entryTeam } from '#lib/core/party/teams.ts';
+	import { votingOpen } from '#lib/core/party/tally.ts';
+	import { crowdWords, teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import Qr from '#lib/ui/Qr.svelte';
-	import SongArt from '#lib/ui/SongArt.svelte';
+	import StageFactCards from '#lib/ui/StageFactCards.svelte';
+	import StageNowSinging from '#lib/ui/StageNowSinging.svelte';
+	import StagePreparing from '#lib/ui/StagePreparing.svelte';
+	import StageChannel from '#lib/ui/StageChannel.svelte';
+	import StageUpNext from '#lib/ui/StageUpNext.svelte';
+	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
-	import { factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
-	import { songEndSeconds } from '#lib/core/prep.ts';
-	import { factKindWords, factText, prepLine, singerNames } from '#lib/client/words.ts';
+	import { factAt, stripShowing, visibleFacts } from '#lib/core/songs/facts.ts';
+	import { songEndSeconds } from '#lib/core/prep/prep.ts';
+	import { singerNames } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
-	import { songLevel } from '#lib/core/sound.ts';
+	import { songLevel } from '#lib/core/sound/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
-	import { demoLyrics, isDemoSong } from '#lib/core/demo-stage.ts';
+	import { demoLyrics, isDemoSong } from '#lib/core/stage/demo-stage.ts';
 	import {
 		inLongBreak,
 		lookForSong,
@@ -46,13 +62,13 @@
 		reducedMotion,
 		type RomanLine,
 		type StemEnvelopes
-	} from '#lib/core/look.ts';
+	} from '#lib/core/stage/look.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
-	import { castFor, partsFor } from '#lib/core/parts.ts';
+	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
 	import { lineTags } from '#lib/ui/parts-format.ts';
-	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/trim.ts';
+	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -105,8 +121,6 @@
 		if (live) showRoomLanguage(stageLanguage(live.languages), { overChoice: true });
 	});
 	const entry = $derived(live?.nowPlaying ?? null);
-	const upNext = $derived(live?.queue.slice(0, 3) ?? []);
-	const more = $derived(Math.max(0, (live?.queue.length ?? 0) - 3));
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
 	/** Seconds the song plays for once intros, breaks and endings are trimmed (trim.ts). */
@@ -153,14 +167,56 @@
 	const songTime = $derived(live ? songSecondsAt(live, serverNow) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	const lastScore = $derived(live?.scores[0] ?? null);
+	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
+	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
+	const lastTally = $derived(live?.tally[0] ?? null);
+	/** King of the stage: whether someone singing now holds the crown. */
+	const crowned = $derived.by(() => {
+		if (!live || !entry || !kingOn(live.party)) return false;
+		const crown = crownOf(live.tally, live.party);
+		return !!crown && singersOf(entry).some((name) => sameSinger(name, crown.name));
+	});
+	/** Playing Teams: the team singing now, for its color on the Now singing label. */
+	const singingTeam = $derived.by(() => {
+		if (!live || !entry || !teamsOn(live.party)) return null;
+		const team = live.teams.find((t) => t.id === entryTeam(live.teams, entry));
+		return team ? { id: team.id, name: teamName(team) } : null;
+	});
+	/** A battle's last song just ended: who won (Party games, Battle). */
+	const lastBattle = $derived.by(() => {
+		if (!live || !lastTally?.battle || lastTally.entryId !== live.history[0]?.id) return null;
+		const outcome = battleOutcome(live.tally, lastTally.battle.id, serverNow);
+		return outcome?.done ? outcome : null;
+	});
+	/** The winner card takes the score card's place after a battle's last song. */
+	const showBattleWin = $derived(
+		!!lastBattle && !!lastTally && (entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastTally.at < 30_000)
+	);
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */
 	const showScore = $derived(
-		!!lastScore &&
+		!showBattleWin &&
+			!!lastScore &&
 			!!live &&
 			scoringOn(live.scoring) &&
 			lastScore.entryId === live.history[0]?.id &&
-			(entry ? countdown > READY_SECONDS : serverNow - lastScore.at < 30_000)
+			(entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastScore.at < (standingsSeconds ? 15_000 : 30_000))
 	);
+	/** The party leaderboard follows the score card (party modes mockup), or shows alone after an unscored song. */
+	const showStandings = $derived(
+		!!live &&
+			standingsSeconds > 0 &&
+			!showScore &&
+			!showBattleWin &&
+			!!lastTally &&
+			lastTally.entryId === live.history[0]?.id &&
+			(entry ? countdown > READY_SECONDS : serverNow - lastTally.at < 45_000)
+	);
+	/** The crowd's verdict on the score card, while or after phones vote (Party games, Crowd vote). */
+	const scoreCrowd = $derived.by(() => {
+		if (!live || !lastScore || !lastTally || lastTally.entryId !== lastScore.entryId || !live.party.on || !live.party.vote) return null;
+		if (!live.party.voteLive && votingOpen(lastTally, serverNow)) return m.party_voting_now();
+		return crowdWords(lastTally);
+	});
 	const singers = $derived(
 		entry
 			? singersOf(entry).map((name, i) => {
@@ -171,7 +227,8 @@
 				})
 			: []
 	);
-	const laneOn = $derived(!!live?.display.notesLane && !!melody && melodyFor === entry?.song.id);
+	// The Notes lane only twist shows the lane even when the host has it off.
+	const laneOn = $derived((!!live?.display.notesLane || (!!live?.party.on && entry?.twist?.kind === 'notesOnly')) && !!melody && melodyFor === entry?.song.id);
 
 	// Each song's melody, from the room server once the song is prepared.
 	$effect(() => {
@@ -239,7 +296,7 @@
 			room?.send({ type: 'next' });
 		}
 	});
-	// Stage look and lyric reading (approved mockups 2026-12-03, src/lib/core/look.ts).
+	// Stage look and lyric reading (approved mockups 2026-12-03, src/lib/core/stage/look.ts).
 	let envelopes = $state<StemEnvelopes | null>(null);
 	let lyrics = $state<TimedLyrics | null>(null);
 	let stageFilesFor = '';
@@ -315,7 +372,8 @@
 	const songParts = new SongPartsFetch();
 	$effect(() => songParts.follow(singers.length > 1 ? entry?.song.id : null, live?.partsRev ?? 0));
 	const duet = $derived.by(() => {
-		if (!entry || singers.length < 2 || !songParts.lines.length) return null;
+		// A side by side battle has no parts: everyone sings every line.
+		if (!entry || singers.length < 2 || !songParts.lines.length || entry.battle?.format === 'side') return null;
 		const song = partsFor(songParts.lines, songParts.saved, singers.length);
 		return { song, cast: castFor(singers.length, song.parts, entry.cast) };
 	});
@@ -325,12 +383,16 @@
 	const sides = $derived(!!duet && singers.length === 2 && display?.partsView === 'sides');
 	/** During a long instrumental gap the look comes forward. */
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
-	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/trim.ts).
+	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/playback/trim.ts).
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(entry?.song.id));
 	/** The server's song map, or sung lines from the timed lyrics until one exists. */
 	const mapNow = $derived(
 		songMap.map ?? (entry && lyrics?.lines.length ? plainMap(entry.song.duration, linesFromLyrics(lyrics.lines)) : null)
+	);
+	/** A twist (Party games) hides the lyrics: one chorus for Lyrics vanish, the whole song for Notes lane only. */
+	const twistHidesLyrics = $derived(
+		!!live?.party.on && !!entry?.twist && lyricsHidden(entry, songTime, entry.twist.kind === 'vanish' && mapNow ? vanishSpan(mapNow.lines) : null)
 	);
 	const singing = $derived(!!entry && songTime >= 0 && live?.playback?.pausedAt == null);
 	const countStyle = $derived(live?.trim.countIn ?? 'off');
@@ -404,55 +466,68 @@
 			{#if skipNotice}<div class="notice" role="status">{skipNotice}</div>{/if}
 			<div class="grid">
 				<main>
-					{#if showScore && lastScore && live}
+					{#if showBattleWin && lastBattle && lastTally}
+						<StageBattleWin
+							outcome={lastBattle}
+							title={lastTally.title}
+							thumbs={lastTally.voteStyle === 'thumbs'}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+						/>
+					{:else if showScore && lastScore && live}
 						<ScoreCard
 							score={lastScore}
 							scores={live.scores}
+							crowd={scoreCrowd}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+						/>
+					{:else if showStandings && live && teamsOn(live.party)}
+						<StageTeams
+							party={live.party}
+							teams={live.teams}
+							tally={live.tally}
+							next={entry}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+						/>
+					{:else if showStandings && live}
+						<StageStandings
+							party={live.party}
+							tally={live.tally}
+							now={serverNow}
 							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
 						/>
 					{:else if entry && countdown > 0 && live}
-						<GetReady {entry} mics={live.mics} seconds={countdown} />
-						{#if factSettings?.betweenSongs && nowList.length}
+						{#if entry.roulette && live.party.on}
+							{#key `${entry.id}:${entry.roulette.at}`}
+								<StageWheel {entry} seconds={countdown} passes={passesLeft(live, entry.singer)} {reduced} />
+							{/key}
+						{:else if entry.twist && live.party.on}
+							<StageTwist {entry} kinds={live.party.twistKinds} seconds={countdown} passes={passesLeft(live, entry.singer)} />
+						{:else}
+							<GetReady {entry} mics={live.mics} seconds={countdown} />
+						{/if}
+						{#if factSettings?.betweenSongs && nowList.length && !hiddenTitle(entry, false)}
 							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
-							<div class="cards" aria-label={m.stage_song_facts()}>
-								{#each nowList.slice(0, 3) as fact (fact.id)}
-									<article>
-										<span class="kind">{factKindWords(fact.kind)}</span>
-										<p>{factText(fact)}</p>
-										<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
-									</article>
-								{/each}
-							</div>
+							<StageFactCards facts={nowList.slice(0, 3)} />
 						{/if}
 					{:else if entry}
-						<section class="now" class:compact={laneOn}>
-							<SongArt song={entry.song} size={laneOn ? 92 : 168} radius={laneOn ? 16 : 22} glow />
-							<div>
-								<span class="label">{held ? m.stage_getting_ready() : live?.playback?.pausedAt != null ? m.stage_paused() : m.stage_now_singing()}</span>
-								<h1 dir="auto">{entry.song.title}</h1>
-								{#if !laneOn}<span class="artist" dir="auto">{entry.song.artist}</span>{/if}
-								<span class="singer">
-									<!-- Names joined the way the screen's language joins lists, each with its singer's dot. -->
-									{#each listRows(singers.map((s) => s.name)) as row, i (i)}
-										{#if row.before}<span class="and">{row.before}</span>{/if}<span class="dot" style:background={singers[i]?.color}></span><span
-											dir="auto">{row.name}{row.after}</span
-										>
-									{/each}
-								</span>
-							</div>
-							{#if live && scoringOn(live.scoring)}<div class="scores"><LiveScore {singers} /></div>{/if}
-						</section>
+						{#if entry.battle && live?.party.on}
+							<StageBattle {entry} {singers} party={live.party} tally={live.tally} scored={scoringOn(live.scoring)} />
+						{:else}
+							<StageNowSinging
+								{entry}
+								compact={laneOn}
+								{held}
+								paused={live?.playback?.pausedAt != null}
+								{singers}
+								scores={!!live && scoringOn(live.scoring)}
+								mix={live?.mix}
+								team={singingTeam}
+								crowned={crowned}
+							/>
+						{/if}
 
 						{#if held}
-							<section class="preparing" aria-label={m.stage_getting_ready()}>
-								{#if prep?.step === 'failed'}
-									<span class="line">{m.stage_prep_failed()}</span>
-								{:else}
-									<div class="bar"><div style:width="{Math.round((prep?.progress ?? 0) * 100)}%"></div></div>
-									<span class="line">{prepLine(prep)}</span>
-									<span class="hint">{m.stage_prep_hint()}</span>
-								{/if}
-							</section>
+							<StagePreparing {prep} />
 						{:else if laneOn && melody && live && live.display.laneStyle !== 'meter'}
 							<NotesLane
 								{melody}
@@ -494,7 +569,9 @@
 								</div>
 							{/if}
 							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()}>
-								{#if shownLines.length && display && colorsNow}
+								{#if twistHidesLyrics && entry?.twist}
+									<p class="waiting">{TWIST_WORDS[entry.twist.kind].head()}</p>
+								{:else if shownLines.length && display && colorsNow}
 									<LyricsView
 										lines={shownLines}
 										size={display.size}
@@ -536,68 +613,24 @@
 					{:else if room?.library?.recap}
 						<RecapStage recap={room.library.recap} />
 					{:else if idleItem}
-						<section class="channel" aria-label={m.stage_facts_channel()}>
-							<span class="badge">{m.stage_facts_channel()}</span>
-							<div class="channel-body">
-								<SongArt song={idleItem.song} size={300} radius={28} glow />
-								<div>
-									<strong dir="auto">{idleItem.song.title}</strong>
-									<span class="artist" dir="auto">{idleItem.song.artist}</span>
-									{#key idleItem.fact.id}<p>{factText(idleItem.fact)}</p>{/key}
-									<span class="via">{m.stage_channel_via({ source: idleItem.fact.sourceName })}</span>
-								</div>
-							</div>
-							<span class="visually-hidden">{m.stage_fact_position({ index: (idleIndex % library.length) + 1, total: library.length })}</span>
-						</section>
+						<StageChannel item={idleItem} position={(idleIndex % library.length) + 1} total={library.length} />
 					{:else}
 						<section class="idle">
 							<span class="label">{live?.queue.length ? m.stage_get_ready() : m.stage_queue_empty()}</span>
 							<h1 dir="auto">{live?.queue.length ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : m.stage_scan_to_pick()}</h1>
 							{#if live?.queue.length}<span class="artist" dir="auto">{m.stage_title_artist({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span>{/if}
 							{#if betweenFacts.length}
-								<div class="cards" aria-label={m.stage_song_facts()}>
-									{#each betweenFacts as fact (fact.id)}
-										<article>
-											<span class="kind">{factKindWords(fact.kind)}</span>
-											<p>{factText(fact)}</p>
-											<span class="via">{m.stage_via({ source: fact.sourceName })}</span>
-										</article>
-									{/each}
-								</div>
+								<StageFactCards facts={betweenFacts} />
 							{/if}
 						</section>
 					{/if}
 				</main>
 
 				<aside>
-					<section class="next">
-						<h2>{m.stage_up_next()}</h2>
-						{#each upNext as item, index (item.id)}
-							{@const wait = live ? formatWait(secondsUntil(live, item.id, room?.now) ?? 0) : ''}
-							<div class="item" class:first={index === 0}>
-								<SongArt song={item.song} size={52} radius={12} />
-								<div>
-									<strong dir="auto">{item.song.title}</strong>
-									<span dir="auto"
-										>{index === 0 && entry ? m.stage_wait_soon({ singers: singerNames(item), wait }) : m.stage_wait({ singers: singerNames(item), wait })}</span
-									>
-								</div>
-							</div>
-						{:else}
-							<p class="empty">{m.stage_nobody_yet()}</p>
-						{/each}
-						{#if more}<span class="more">{m.stage_and_more({ count: more })}</span>{/if}
-					</section>
+					<StageUpNext {live} now={room?.now} onStage={!!entry} />
 
 					{#if joinUrl && live}
-						<section class="join">
-							<Qr text={joinUrl} size={112} label={m.stage_qr_label({ code: live.code })} />
-							<div>
-								<strong>{m.stage_scan_to_sing()}</strong>
-								<span>{m.stage_or_open()}</span>
-								<span class="addr">{joinUrl.replace(/^https?:\/\//, '')}</span>
-							</div>
-						</section>
+						<StageJoin url={joinUrl} code={live.code} />
 					{/if}
 				</aside>
 			</div>
@@ -637,7 +670,7 @@
 		width: 1600px;
 		height: 900px;
 		padding: 36px 40px;
-		background: #0f0a1c;
+		background: var(--bg-stage);
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
@@ -667,7 +700,7 @@
 	.code {
 		text-transform: uppercase;
 		padding: 8px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		color: var(--text);
 		font-family: var(--font-display);
@@ -693,7 +726,6 @@
 		align-items: center;
 		gap: 28px;
 	}
-	.now > div,
 	.idle {
 		display: flex;
 		flex-direction: column;
@@ -735,14 +767,6 @@
 	.now.compact {
 		gap: 22px;
 	}
-	.now.compact h1 {
-		font-size: 40px;
-	}
-	.now .scores {
-		margin-left: auto;
-		display: flex;
-		gap: 12px;
-	}
 	.and {
 		margin: 0 4px;
 		color: var(--muted);
@@ -772,7 +796,7 @@
 		top: 0;
 		bottom: 0;
 		width: 2px;
-		background: #ff6fae;
+		background: var(--rose);
 	}
 	.lyrics {
 		flex: 1;
@@ -799,7 +823,7 @@
 		align-items: center;
 		gap: 18px;
 		padding: 8px 22px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: rgba(15, 10, 28, 0.7);
 		white-space: nowrap;
 	}
@@ -862,7 +886,7 @@
 		transform: translateX(-50%);
 		z-index: 3;
 		padding: 12px 24px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: rgba(20, 14, 40, 0.85);
 		border: 1px solid var(--border);
 		font-size: 22px;
@@ -885,15 +909,6 @@
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 20px;
-	}
-	.cards article {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 20px;
-		border-radius: 20px;
-		background: rgba(29, 18, 48, 0.9);
-		border: 1px solid var(--border);
 	}
 	.kind {
 		text-transform: uppercase;
@@ -935,17 +950,6 @@
 		align-items: center;
 		gap: 48px;
 	}
-	.channel-body > div {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.channel strong {
-		font-family: var(--font-display);
-		font-size: 40px;
-	}
 	.channel p {
 		margin: 10px 0 0;
 		font-family: var(--font-display);
@@ -965,24 +969,6 @@
 		gap: 16px;
 		max-width: 900px;
 		padding: 24px 0;
-	}
-	.preparing .bar {
-		flex: none;
-		height: 12px;
-		border-radius: 6px;
-	}
-	.preparing .bar div {
-		height: 12px;
-		border-radius: 6px;
-		background: var(--blue);
-	}
-	.preparing .line {
-		font-size: 30px;
-		color: var(--text-soft);
-	}
-	.preparing .hint {
-		font-size: 24px;
-		color: var(--muted);
 	}
 	.sound {
 		position: absolute;
@@ -1022,7 +1008,7 @@
 	.bar div {
 		height: 6px;
 		border-radius: 3px;
-		background: linear-gradient(90deg, #ff4f9a, #7c5cff);
+		background: linear-gradient(90deg, var(--accent), var(--violet));
 		transition: width 0.25s linear;
 	}
 	aside {
@@ -1041,11 +1027,6 @@
 		background: rgba(29, 18, 48, 0.85);
 		border: 1px solid var(--border);
 	}
-	h2 {
-		margin: 0 0 4px;
-		font-family: var(--font-display);
-		font-size: 24px;
-	}
 	.item {
 		display: flex;
 		align-items: center;
@@ -1056,19 +1037,6 @@
 	.item.first {
 		background: var(--surface-3);
 	}
-	.item div {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.item strong {
-		font-size: 20px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.item span,
 	.empty {
 		font-size: 17px;
 		color: var(--muted);
@@ -1086,25 +1054,6 @@
 		border-radius: 22px;
 		background: var(--text);
 		color: var(--surface);
-	}
-	.join div {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-	}
-	.join strong {
-		font-family: var(--font-display);
-		font-size: 22px;
-	}
-	.join span {
-		font-size: 17px;
-	}
-	.join .addr {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 20px;
-		word-break: break-all;
 	}
 	.float {
 		position: absolute;

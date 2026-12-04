@@ -4,8 +4,8 @@
  * adapters at start-up (desktop app or Songbird Box, Spotify or a local library, and so on).
  * See docs/architecture.md for the map of ports and their adapters.
  */
-import type { RoomState } from './queue.ts';
-import type { Song } from './songs.ts';
+import type { RoomState } from './room/queue.ts';
+import type { Song } from './songs/songs.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
 export interface CatalogProvider {
@@ -68,8 +68,8 @@ export interface FetchOptions {
  * Where the original recording comes from (Trevor, 2026-12-03): YouTube official uploads, or
  * later a watched local folder of owned files. Adapters run on the host computer. `find` is cheap
  * (search only); `fetch` downloads. First adapter: `YouTubeSource` (box/youtube-source.ts), which
- * runs `songbird-processor search` and `fetch` (the `yt-dlp` crate driving the standalone yt-dlp
- * binary, with Deno for YouTube's challenges).
+ * runs `songbird-processor search` and `fetch` (which start the standalone yt-dlp program
+ * themselves, with Deno for YouTube's challenges).
  */
 export interface AudioSource {
 	readonly id: string;
@@ -77,12 +77,149 @@ export interface AudioSource {
 	fetch(candidate: AudioCandidate, options?: FetchOptions): Promise<RawAudio>;
 }
 
-/** Splits a recording into stems: audio.cpp's prebuilt CLI or server, called by the Rust worker. */
+/**
+ * Splits a recording into stems: audio.cpp's prebuilt CLI, called by the Rust worker, on this
+ * computer or on a rented GPU machine (`GpuRental`).
+ */
 export interface StemSeparator {
 	readonly id: string;
 	/** Model name and version, recorded in each song package (see version.ts ModelSet). */
 	readonly model: string;
 	separate(audio: RawAudio): Promise<SongAudio>;
+}
+
+/**
+ * Rents a GPU machine for separation, optional and off by default (Trevor, 2026-12-04: "would love
+ * to have it, even if never used"; "design port and seams so it can easily be removed if deemed
+ * ineffective"). An adapter only rents, watches and deletes machines. Everything else (which offer,
+ * when to start, time and money limits, the locked link, the worker program) is the same for every
+ * provider and lives in `src/lib/core/prep/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
+ * `VastRental` (box/vast.ts), registered in box/gpu-providers.ts.
+ */
+export interface GpuRental {
+	readonly id: string;
+	/** The provider's name as people know it, such as "Vast.ai". */
+	readonly name: string;
+	/** Machines for rent now that pass the filter, any order. */
+	offers(filter: GpuOfferFilter): Promise<GpuOffer[]>;
+	/** Rent one and start the worker on it. Resolves once the provider has accepted. */
+	start(offer: GpuOffer, launch: WorkerLaunch): Promise<RentedMachine>;
+	status(machineId: string): Promise<RentedMachine>;
+	/** Delete the machine for good, so it stops costing anything. */
+	stop(machineId: string): Promise<void>;
+	/** This account's machines whose label starts with `labelPrefix`, to clean up after a crash. */
+	list(labelPrefix: string): Promise<RentedMachine[]>;
+	/**
+	 * Whose account the key opens, for signing in: null when the provider refuses the key. Throws
+	 * when the provider cannot be reached.
+	 */
+	account(): Promise<GpuAccount | null>;
+	/** Delete the key itself at the provider, so no copy of it works again (signing out). */
+	deleteKey(): Promise<void>;
+}
+
+/** The account behind a rental key, as the host sees it when signed in. */
+export interface GpuAccount {
+	email?: string;
+	/** Prepaid credit left, in dollars, when the provider says. */
+	balance?: number;
+	/** Whether this key may delete itself, so signing out can offer to. */
+	canDeleteKey: boolean;
+}
+
+export interface GpuOfferFilter {
+	maxDollarsPerHour: number;
+	minGpuRamGb: number;
+	/** 0 to 1, the provider's own measure of how often the machine stays up. */
+	minReliability: number;
+	minMbps: number;
+	/** Newest CUDA version the machine's driver must support, for the worker image's base. */
+	minCuda: number;
+	diskGb: number;
+	/** GPU names allowed, as the provider writes them ("RTX 4090"); empty or absent for any. */
+	gpus?: string[];
+	/** Fewest processor cores, for encoding stems while the GPU works (worker/profile.json). */
+	minCpuCores?: number;
+	/** Most the host may charge for data into the machine (its model and song downloads), $/GB. */
+	maxDataInDollarsPerGb?: number;
+	/** GPU names never rented. */
+	excludeGpus?: string[];
+	/** The provider's host ids never rented. */
+	avoidHosts?: string[];
+	/** Only these machines, or only machines of these hosts (the preferred lists). */
+	onlyMachines?: string[];
+	onlyHosts?: string[];
+}
+
+export interface GpuOffer {
+	id: string;
+	gpu: string;
+	gpuRamGb: number;
+	/** The machine itself, without storage or data. */
+	dollarsPerHour: number;
+	storageDollarsPerGbMonth: number;
+	/** Data from the machine to us, and from us to it. */
+	downloadDollarsPerGb: number;
+	uploadDollarsPerGb: number;
+	reliability: number;
+	downMbps: number;
+	upMbps: number;
+	cuda: number;
+	/** Where it is, as the provider words it, such as "Quebec, CA". */
+	place: string;
+	/** Processor cores the rental gets; unset when the provider does not say. */
+	cpuCores?: number;
+	/** The provider's id for the physical machine, which stays the same across its offers. */
+	machineId?: string;
+	/** The provider's id for whoever runs the machine, who may have several. */
+	hostId?: string;
+}
+
+/** Everything a provider needs to start the worker; built by box/rented-gpu.ts. */
+export interface WorkerLaunch {
+	/** Names this install's machines, so cleanup never touches anyone else's. */
+	label: string;
+	/** Docker image rented as it is (worker/profile.json, image.rent). */
+	image: string;
+	/**
+	 * Songbird's programs and tools as one gzipped tar (a release asset), with its SHA-256; the
+	 * machine checks it before unpacking.
+	 */
+	bundle: { url: string; sha256: string };
+	diskGb: number;
+	/** Port the worker listens on inside the machine. */
+	port: number;
+	/** Arguments after `songbird-processor gpu-worker`, port and limits included. */
+	workerArgs: string[];
+	/** The worker's end of the locked link, PEM text, given to it as environment variables. */
+	link: { ca: string; cert: string; key: string };
+	/** The machine deletes itself this long after starting, whatever happens. */
+	hardStopSeconds: number;
+}
+
+export type RentedMachineState = 'starting' | 'running' | 'stopped' | 'failed';
+
+export interface RentedMachine {
+	id: string;
+	label: string;
+	state: RentedMachineState;
+	/** host:port where the worker answers, once known. */
+	address?: string;
+	dollarsPerHour?: number;
+	gpu?: string;
+	place?: string;
+	/** The provider's own words when something went wrong. */
+	message?: string;
+}
+
+/**
+ * Keeps secrets the host types in, such as a GPU provider's API key, out of Songbird's own files.
+ * First adapter: `OsSecrets` (box/secrets.ts), the system keychain through Bun.secrets.
+ */
+export interface SecretStore {
+	get(name: string): Promise<string | null>;
+	set(name: string, value: string): Promise<void>;
+	delete(name: string): Promise<boolean>;
 }
 
 /** One sung word or syllable with its start and end in seconds. */
@@ -118,7 +255,7 @@ export interface TimedLyrics {
 export interface PartGuesser {
 	readonly id: string;
 	/** `singers` are the catalogue's main artists, which name the parts; `packageDir` is the song package. */
-	guess(lines: import('./parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./parts.ts').SongParts>;
+	guess(lines: import('./lyrics/parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./lyrics/parts.ts').SongParts>;
 }
 
 /**
@@ -254,8 +391,8 @@ export interface RoomStore {
  * (box/library-store.ts). Kept apart from RoomStore so a new room never loses them.
  */
 export interface LibraryStore {
-	load(): Promise<import('./library.ts').Library>;
-	save(library: import('./library.ts').Library): Promise<void>;
+	load(): Promise<import('./songs/library.ts').Library>;
+	save(library: import('./songs/library.ts').Library): Promise<void>;
 }
 
 /** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
@@ -289,7 +426,7 @@ export interface MelodyExtractor {
 	/** Tracker name and version, stored as ModelSet.pitch (version.ts). */
 	readonly version: string;
 	/** `packageDir` is the folder `separate` made: <cache>/<recording sha256>/<model>/. */
-	melodyFor(packageDir: string): Promise<import('./melody.ts').Melody>;
+	melodyFor(packageDir: string): Promise<import('./singing/melody.ts').Melody>;
 }
 
 /**
@@ -301,10 +438,10 @@ export interface PitchInput {
 	/** The room's Mic id this input feeds. */
 	readonly micId: string;
 	/** Start listening; frames arrive about every 10 ms, in the device's own clock. */
-	start(onFrames: (frames: import('./live-pitch.ts').LivePitchFrame[]) => void): Promise<void>;
+	start(onFrames: (frames: import('./singing/live-pitch.ts').LivePitchFrame[]) => void): Promise<void>;
 	stop(): void;
 	/** Delay check: listen for the planned beeps and return when each was heard, in device seconds. */
-	listenForBeeps(plan: import('./mic-sync.ts').BeepPlan, toDeviceSeconds: (serverSeconds: number) => number): Promise<number[]>;
+	listenForBeeps(plan: import('./singing/mic-sync.ts').BeepPlan, toDeviceSeconds: (serverSeconds: number) => number): Promise<number[]>;
 }
 
 /**
@@ -320,7 +457,7 @@ export interface SongMapper {
 	/** Tracker name and version, so maps made with an older one can be redone. */
 	readonly version: string;
 	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
-	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
+	mapFor(packageDir: string, lines: import('./playback/trim.ts').Span[]): Promise<import('./playback/trim.ts').SongMap>;
 }
 
 /**
@@ -336,8 +473,8 @@ export interface MicMonitor {
 	/** Shown to the host, for example "Songbird's own audio engine". */
 	readonly name: string;
 	/** Starts, changes or stops monitoring to match the plan. */
-	apply(plan: import('./mic-fx.ts').MonitorPlan): Promise<void>;
-	status(): Promise<import('./mic-fx.ts').MonitorStatus>;
+	apply(plan: import('./sound/mic-fx.ts').MonitorPlan): Promise<void>;
+	status(): Promise<import('./sound/mic-fx.ts').MonitorStatus>;
 	/** Speaker and output device names the host can pick for the mics. */
 	outputs(): Promise<string[]>;
 	/** Measures mic to speaker delay in ms (the native engine plays a click and listens for it). */
@@ -345,7 +482,7 @@ export interface MicMonitor {
 }
 
 /** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
-export type PlayPlan = import('./trim.ts').PlayPlan;
+export type PlayPlan = import('./playback/trim.ts').PlayPlan;
 
 /**
  * Plays a song's stems together on the stage, sample-locked to one audio clock. The first adapter
@@ -373,9 +510,9 @@ export interface StemTransport {
 export interface LoudnessMeter {
 	readonly id: string;
 	/** Measures a stem package (its stems added up) and stores loudness.json beside them. */
-	ofPackage(packageDir: string): Promise<import('./sound.ts').Loudness>;
+	ofPackage(packageDir: string): Promise<import('./sound/sound.ts').Loudness>;
 	/** Measures one audio file, such as the original when vocal removal is off. Nothing is stored. */
-	ofFile(path: string): Promise<import('./sound.ts').Loudness>;
+	ofFile(path: string): Promise<import('./sound/sound.ts').Loudness>;
 }
 
 /**
@@ -419,6 +556,24 @@ export interface VoicePriorProvider {
 	voiceType(artist: string): Promise<import('./suggest/song-profile.ts').VoiceType | null>;
 }
 
+/** A controller button going down or up, or a controller arriving or leaving (src/lib/core/controller/pad.ts). */
+export type PadEvent =
+	| { kind: 'down' | 'up'; button: import('./controller/pad.ts').PadButton; pad: import('./controller/pad.ts').PadInfo }
+	| { kind: 'connected' | 'disconnected'; pad: import('./controller/pad.ts').PadInfo };
+
+/**
+ * Game controllers (docs/controllers.md). Adapters in src/lib/client/pad-sources.ts: the desktop
+ * app reads controllers natively (gilrs, src-tauri/src/gamepad.rs); a page in a plain browser
+ * reads the browser's Gamepad API.
+ */
+export interface ControllerSource {
+	readonly id: string;
+	/** Starts listening; returns a function that stops. */
+	start(listener: (event: PadEvent) => void): () => void;
+	/** A short buzz on a pad, where the system allows it. */
+	rumble?(padId: string): void;
+}
+
 /**
  * The desktop app's own updates from GitHub Releases (docs/releasing.md). Adapter:
  * `TauriAppUpdater` (src/lib/client/app-updates.svelte.ts), which calls the commands in
@@ -426,12 +581,56 @@ export interface VoicePriorProvider {
  * Rules for what the Updates card shows are in `updates.ts`.
  */
 export interface AppUpdater {
-	status(): Promise<import('./updates.ts').UpdateStatus>;
+	status(): Promise<import('./updates/updates.ts').UpdateStatus>;
 	/** "Check now". */
-	check(): Promise<import('./updates.ts').UpdateStatus>;
-	setSettings(settings: import('./updates.ts').UpdateSettings): Promise<import('./updates.ts').UpdateStatus>;
+	check(): Promise<import('./updates/updates.ts').UpdateStatus>;
+	setSettings(settings: import('./updates/updates.ts').UpdateSettings): Promise<import('./updates/updates.ts').UpdateStatus>;
 	/** The Update button: download, then restart on the new version. Answers at once. */
-	install(): Promise<import('./updates.ts').UpdateStatus>;
+	install(): Promise<import('./updates/updates.ts').UpdateStatus>;
 	/** Stops the Update button's download. */
-	cancel(): Promise<import('./updates.ts').UpdateStatus>;
+	cancel(): Promise<import('./updates/updates.ts').UpdateStatus>;
+}
+
+/** What the device says about itself. Fields it cannot read are left out. */
+export interface HardwareInfo {
+	cpu: string;
+	cores: number;
+	memoryBytes: number;
+	freeMemoryBytes?: number;
+	freeDiskBytes?: number;
+	system: string;
+	batteryPercent?: number;
+	charging?: boolean;
+}
+
+/** The rented GPU account, as a device check sees it (box/rented-gpu.ts). */
+export interface RentalInfo {
+	/** The provider's name: "Vast.ai". */
+	provider: string;
+	/** No key kept, a key the provider accepts, or one it turned down. */
+	key: 'none' | 'kept' | 'refused';
+	/** Prepaid credit left, in dollars, when the provider says. */
+	balance?: number;
+}
+
+/** Parts of a check that depend on how the host set Songbird up, not on the hardware. */
+export interface SetupInfo {
+	/** The Songbird relay for guests joining from anywhere. */
+	relay?: 'reachable' | 'unreachable' | 'off';
+	/** The rented GPU account all song prep runs on (Trevor, 2026-12-04: "total rental"). */
+	rental?: RentalInfo;
+}
+
+/**
+ * What device checks can ask of the device they run on (Trevor, 2026-12-04: a modular in-app
+ * diagnostic). The room server answers it on a laptop or Box; the phone app's Rust commands on a
+ * phone. Nothing here rents a machine or spends money.
+ */
+export interface DeviceProbe {
+	hardware(): Promise<HardwareInfo>;
+	setup(): Promise<SetupInfo>;
+	/** Machines for rent now within the host's limits, cheapest first. Throws without a usable key. */
+	gpuOffers(): Promise<{ gpu: string; dollarsPerHour: number }[]>;
+	/** Whether the bundle a rented machine fetches (worker/profile.json) is published. */
+	gpuWorkerPublished(): Promise<boolean>;
 }

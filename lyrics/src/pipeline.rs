@@ -46,7 +46,9 @@ pub struct Options {
     /// In the refining pass, align each line in its own window around its placed start instead
     /// of in long spans.
     pub line_windows: bool,
-    /// Seconds of slack on each side of a line window.
+    /// Seconds of slack on each side of a line window. Less is better while the line times are
+    /// close: a window holding part of a neighbouring line's singing makes the aligner put this
+    /// line's first words on it (measured in docs/lyrics.md, "Second round").
     pub line_pad: f64,
 }
 
@@ -58,7 +60,7 @@ impl Default for Options {
             placement: Placement::Auto,
             refine: true,
             line_windows: true,
-            line_pad: 1.0,
+            line_pad: 0.25,
         }
     }
 }
@@ -146,7 +148,7 @@ pub fn time_lyrics(
                 .map(|(l, w)| (l.start.unwrap(), l.end, chars(w)))
                 .collect();
             // A music video may start up to 90 s before the album track's first note (the
-            // matcher's bound in src/lib/core/audio-match.ts) or skip up to 10 s of it.
+            // matcher's bound in src/lib/core/songs/audio-match.ts) or skip up to 10 s of it.
             voice::line_offset(&act, &lines, 15.0, 95.0).0
         };
         report.line_offset = Some(off);
@@ -175,16 +177,43 @@ pub fn time_lyrics(
         let found: Vec<Option<f64>> = first.clone();
         let est2: Vec<f64> = if use_times {
             let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
-            let diffs: Vec<f64> = found
-                .iter()
-                .zip(&lrc)
-                .filter_map(|(f, l)| f.map(|f| f - l))
-                .collect();
-            let off = if diffs.is_empty() {
-                report.line_offset.unwrap_or(0.0)
-            } else {
-                median(diffs)
+            let measure = |found: &[Option<f64>], fallback: f64| {
+                let diffs: Vec<f64> = found
+                    .iter()
+                    .zip(&lrc)
+                    .filter_map(|(f, l)| f.map(|f| f - l))
+                    .collect();
+                if diffs.is_empty() {
+                    fallback
+                } else {
+                    median(diffs)
+                }
             };
+            let mut prev = report.line_offset.unwrap_or(0.0);
+            let mut off = measure(&found, prev);
+            // When the first guess was off by a line or more (fast songs whose lines all look
+            // alike to the activity match), one pass only gets part of the way back. Measure
+            // again from where the words landed until the shift settles (our own rule: on the
+            // JamendoLyrics Spanish pop song with 0.6 s rough line times, the first guess was
+            // 8.7 s off and one pass left it 2.5 s off; docs/lyrics.md).
+            let mut rounds = 0;
+            while (off - prev).abs() > SETTLED && rounds < MAX_SHIFT_ROUNDS {
+                let again: Vec<f64> = lrc.iter().map(|t| t + off).collect();
+                let (_, found) = align_pass(
+                    aligner,
+                    vocals,
+                    &act,
+                    duration,
+                    &words,
+                    &again,
+                    false,
+                    opts,
+                    &mut report,
+                )?;
+                prev = off;
+                off = measure(&found, prev);
+                rounds += 1;
+            }
             report.line_offset = Some(off);
             lrc.iter().map(|t| t + off).collect()
         } else {
@@ -213,6 +242,11 @@ pub fn time_lyrics(
     }
     Ok((lines, std::mem::take(&mut report)))
 }
+
+/// A shift that moved less than this between two measurements has settled, in seconds (our choice).
+const SETTLED: f64 = 0.25;
+/// Extra span passes allowed to settle the shift (each is one aligner call per 30 s of song).
+const MAX_SHIFT_ROUNDS: usize = 3;
 
 fn chars(words: &[String]) -> usize {
     words.iter().map(|w| matching_key(w).len()).sum()

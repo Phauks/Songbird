@@ -4,7 +4,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import type { VersionInfo } from '../src/lib/core/version.ts';
+import type { VersionInfo } from '../src/lib/core/updates/version.ts';
 import { toolPaths } from './tools.ts';
 
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');
@@ -25,6 +25,14 @@ export const config = {
 	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
 	downloadsDir: join(DATA_DIR, 'downloads'),
 	prepSettingsFile: join(DATA_DIR, 'prep-settings.json'),
+	placementFile: join(DATA_DIR, 'placement.json'),
+	/**
+	 * The Songbird relay for guests joining from anywhere (relay/, box/relay-access.ts).
+	 * SONGBIRD_RELAY=off leaves it out; another https address points at another relay.
+	 */
+	relay: process.env.SONGBIRD_RELAY === 'off' ? null : (process.env.SONGBIRD_RELAY || 'https://songbird.trevorgoldsmith.dev'),
+	/** Tonight's relay code and its secret, for this night only. */
+	relayNightFile: join(DATA_DIR, 'relay-night.json'),
 	mode: MODE,
 	/** Only the desktop app (or whoever reads this server's output) knows it. */
 	hostKey: process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url'),

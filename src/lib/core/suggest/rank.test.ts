@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rankRoom, rankShelves, type Candidate, type Taste } from './rank.ts';
 import { voiceFromRangeCheck } from './singer-profile.ts';
 import { profileFromVoiceType, songProfile } from './song-profile.ts';
-import type { MelodyNote } from '../melody.ts';
+import type { MelodyNote } from '../singing/melody.ts';
 
 function profile(pitches: number[]) {
 	const notes: MelodyNote[] = pitches.map((midi, i) => ({ start: i, end: i + 1, midi, long: false }));

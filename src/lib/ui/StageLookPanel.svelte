@@ -3,10 +3,14 @@
 	// the background look, the visualizer and its stems, dimming and quality, and the folder for
 	// the pictures look.
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import Choices from '#lib/ui/kit/Choices.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/look.ts';
-	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
+	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/stage/look.ts';
+	import type { DisplaySettings, RoomState } from '#lib/core/room/queue.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -117,15 +121,11 @@
 </script>
 
 <section class="card look" aria-labelledby="look-title">
-	<h2 id="look-title"><Monitor size={22} aria-hidden="true" /> {m.look_title()}</h2>
+	<CardTitle id="look-title" icon={Monitor}>{m.look_title()}</CardTitle>
 
-	<label class="check"><input type="checkbox" checked={d.video} onchange={(event) => set({ video: event.currentTarget.checked })} /> {m.look_use_videos()}</label>
+	<Checkbox checked={d.video} onchange={(checked) => set({ video: checked })}>{m.look_use_videos()}</Checkbox>
 	{#if d.video}
-		<div class="group" role="group" aria-label={m.look_video_label()}>
-			{#each VIDEO as [value, label] (value)}
-				<button class="btn ghost" class:selected={d.videoMode === value} aria-pressed={d.videoMode === value} onclick={() => set({ videoMode: value })}>{label()}</button>
-			{/each}
-		</div>
+		<Choices label={m.look_video_label()} value={d.videoMode} items={VIDEO.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => set({ videoMode: value })} />
 		<span class="note">{m.look_video_note()}</span>
 	{/if}
 
@@ -156,10 +156,9 @@
 					void pictures(folder);
 				}}
 			>
-				<label class="field grow">
-					<span>{m.look_folder_field()}</span>
+				<Field label={m.look_folder_field()} grow>
 					<input type="text" bind:value={folder} placeholder="/home/sam/Pictures/party" autocomplete="off" spellcheck="false" />
-				</label>
+				</Field>
 				<button class="btn" type="submit" disabled={saving}><FolderOpen size={18} aria-hidden="true" /> {m.look_use_folder()}</button>
 			</form>
 			<span class="note" role="status">
@@ -173,12 +172,11 @@
 					{m.look_folder_found({ count: found })}
 				{/if}
 			</span>
-			<label class="field">
-				<span>{m.look_picture_stays()}</span>
+			<Field label={m.look_picture_stays()}>
 				<select value={d.pictureSeconds} onchange={(event) => set({ pictureSeconds: Number(event.currentTarget.value) as PictureSeconds })}>
 					{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{m.look_seconds({ count: seconds })}</option>{/each}
 				</select>
-			</label>
+			</Field>
 			<span class="note">{m.look_folder_private()}</span>
 		</fieldset>
 	{/if}
@@ -186,41 +184,34 @@
 	<div class="row">
 		<fieldset>
 			<legend>{m.look_viz_title()}</legend>
-			<label class="field">
-				<span>{m.look_viz_field()}</span>
+			<Field label={m.look_viz_field()}>
 				<select value={d.visualizer} onchange={(event) => set({ visualizer: event.currentTarget.value as Visualizer })}>
 					{#each VISUALIZER_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
-			</label>
-			<label class="field">
-				<span>{m.look_shader_field()}</span>
+			</Field>
+			<Field label={m.look_shader_field()}>
 				<select value={d.shader} onchange={(event) => set({ shader: event.currentTarget.value as Shader })}>
 					{#each SHADER_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
-			</label>
+			</Field>
 			<span class="note">{m.look_moves_with()}</span>
 			<div class="group">
 				{#each VISUAL_STEMS as stem (stem)}
-					<label class="check"
-						><input type="checkbox" checked={d.reactTo[stem]} onchange={(event) => set({ reactTo: { [stem]: event.currentTarget.checked } })} />
-						{STEM_NAMES[stem]()}</label
-					>
+					<Checkbox checked={d.reactTo[stem]} onchange={(checked) => set({ reactTo: { [stem]: checked } })}>{STEM_NAMES[stem]()}</Checkbox>
 				{/each}
 			</div>
 		</fieldset>
 		<fieldset>
 			<legend>{m.look_readability()}</legend>
-			<label class="field">
-				<span>{m.look_dim({ percent: formatPercent(d.dim / 100) })}</span>
+			<Field label={m.look_dim({ percent: formatPercent(d.dim / 100) })}>
 				<input type="range" min="0" max="100" step="5" value={d.dim} onchange={(event) => set({ dim: Number(event.currentTarget.value) })} />
-			</label>
-			<label class="field">
-				<span>{m.look_quality()}</span>
+			</Field>
+			<Field label={m.look_quality()}>
 				<select value={d.quality} onchange={(event) => set({ quality: event.currentTarget.value as Quality })}>
 					{#each QUALITY_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
-			</label>
-			<label class="check"><input type="checkbox" checked={d.cycleLooks} onchange={(event) => set({ cycleLooks: event.currentTarget.checked })} /> {m.look_cycle()}</label>
+			</Field>
+			<Checkbox checked={d.cycleLooks} onchange={(checked) => set({ cycleLooks: checked })}>{m.look_cycle()}</Checkbox>
 		</fieldset>
 	</div>
 	<span class="note">{m.look_flash_note()}</span>
@@ -232,22 +223,11 @@
 		flex-direction: column;
 		gap: 0.9rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
-	h2 :global(svg) {
-		color: var(--pink);
-	}
 	fieldset {
 		margin: 0;
 		padding: 0.9rem;
 		border: 1px solid var(--border);
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
@@ -267,7 +247,7 @@
 		flex-direction: column;
 		gap: 0.4rem;
 		padding: 0.7rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 		cursor: pointer;
@@ -293,7 +273,6 @@
 	.name input {
 		width: 1.2rem;
 		height: 1.2rem;
-		accent-color: var(--accent);
 	}
 	.text {
 		color: var(--muted);
@@ -303,7 +282,7 @@
 	.cost {
 		align-self: flex-start;
 		padding: 2px 10px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--bg);
 		color: var(--gold);
 		font-size: 0.8rem;
@@ -319,29 +298,15 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-	}
-	.field span,
 	.note {
 		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.field select,
-	.field input[type='range'] {
-		min-height: var(--tap);
-		accent-color: var(--accent);
+		font-size: var(--text-note);
 	}
 	.folder {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-end;
 		gap: 0.6rem;
-	}
-	.grow {
-		flex: 1 1 260px;
 	}
 	.folder input {
 		min-height: var(--tap);
@@ -351,16 +316,5 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
 	}
 </style>

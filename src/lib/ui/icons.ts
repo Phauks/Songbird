@@ -40,3 +40,32 @@ export { default as Globe } from '@lucide/svelte/icons/globe';
 export { default as Share } from '@lucide/svelte/icons/share';
 export { default as Ellipsis } from '@lucide/svelte/icons/ellipsis';
 export { default as SquarePlus } from '@lucide/svelte/icons/square-plus';
+/** PlayStation face buttons in controller hints (Kenney's free pack has no PlayStation set). */
+export { default as Circle } from '@lucide/svelte/icons/circle';
+export { default as Triangle } from '@lucide/svelte/icons/triangle';
+export { default as Gamepad } from '@lucide/svelte/icons/gamepad-2';
+export { default as Delete } from '@lucide/svelte/icons/delete';
+export { default as ArrowBigUp } from '@lucide/svelte/icons/arrow-big-up';
+export { default as UserPlus } from '@lucide/svelte/icons/user-plus';
+/** Device check (src/lib/ui/device-check). */
+export { default as Cpu } from '@lucide/svelte/icons/cpu';
+export { default as MemoryStick } from '@lucide/svelte/icons/memory-stick';
+export { default as Monitor } from '@lucide/svelte/icons/monitor';
+export { default as HardDrive } from '@lucide/svelte/icons/hard-drive';
+export { default as Laptop } from '@lucide/svelte/icons/laptop';
+export { default as Battery } from '@lucide/svelte/icons/battery';
+export { default as Gauge } from '@lucide/svelte/icons/gauge';
+export { default as MicVocal } from '@lucide/svelte/icons/mic-vocal';
+export { default as ListChecks } from '@lucide/svelte/icons/list-checks';
+export { default as CircleCheck } from '@lucide/svelte/icons/circle-check';
+export { default as CircleX } from '@lucide/svelte/icons/circle-x';
+export { default as CircleDashed } from '@lucide/svelte/icons/circle-dashed';
+export { default as Cloud } from '@lucide/svelte/icons/cloud';
+export { default as Play } from '@lucide/svelte/icons/play';
+export { default as FileDown } from '@lucide/svelte/icons/file-down';
+export { default as Stethoscope } from '@lucide/svelte/icons/stethoscope';
+/** Report a problem or idea (ReportSheet.svelte, HelpView.svelte, ProblemCard.svelte). */
+export { default as Bug } from '@lucide/svelte/icons/bug';
+export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
+export { default as Copy } from '@lucide/svelte/icons/copy';
+export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';

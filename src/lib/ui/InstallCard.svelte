@@ -1,10 +1,10 @@
 <script lang="ts">
 	// "Keep Songbird on your home screen" on a guest's phone, from approved mockups 1 (Android)
 	// and 2 (iPhone steps), 2026-12-03. Shown only on the named tunnel's fixed address; the rule
-	// is installOffer in src/lib/core/install.ts.
+	// is installOffer in src/lib/core/joining/install.ts.
 	import { m } from '#lib/paraglide/messages.js';
 	import { MARK_SHAPES, MARK_VIEWBOX, BRAND } from '#lib/brand/mark.ts';
-	import type { InstallOffer } from '#lib/core/install.ts';
+	import type { InstallOffer } from '#lib/core/joining/install.ts';
 	import { Check, Download, Ellipsis, Share, SquarePlus, X } from '#lib/ui/icons.ts';
 
 	let { offer, oninstall, ondismiss }: { offer: Exclude<InstallOffer, 'none'>; oninstall: () => void; ondismiss: () => void } = $props();
@@ -169,7 +169,7 @@
 	}
 	.note {
 		margin: 0;
-		font-size: 13px;
+		font-size: var(--text-note);
 		color: var(--muted);
 	}
 </style>

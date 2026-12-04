@@ -1,29 +1,7 @@
-/* Songbird design tokens, taken from the approved mockups (2026-12-03). */
-:root {
-	--bg: #120a1f;
-	--bg-stage: #0f0a1c;
-	--surface: #1d1230;
-	--surface-2: #241739;
-	--surface-3: #2a1b45;
-	--border: #3b2a5c;
-	--border-strong: #4b3575;
-	--text: #f6f0ff;
-	--text-soft: #d9cff0;
-	--muted: #c9bce3;
-	--faint: #8f80ad;
-	--accent: #ff4f9a;
-	--accent-ink: #1d0a14;
-	--accent-soft: #3a1a35;
-	--pink: #ff8fbf;
-	--gold: #ffd166;
-	--blue: #49b6ff;
-	--danger: #ff9b9b;
-	--tap: 44px;
-	--radius: 0.8rem;
-	--font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
-	--font-display: 'Space Grotesk', system-ui, sans-serif;
-	color-scheme: dark;
-}
+/* Global resets. Colors, sizes and fonts live in src/lib/ui/kit/tokens.css and the shared
+   button, chip and card classes in kit/classes.css (see the README there). */
+@import "./lib/ui/kit/tokens.css";
+@import "./lib/ui/kit/classes.css";
 
 *,
 *::before,
@@ -61,6 +39,18 @@ button:disabled {
 	outline-offset: 2px;
 }
 
+/* While a controller is in use, the focused control always shows its ring, larger, so it can be
+   seen from the couch (approved controller mockup, 2026-12-03; src/lib/client/pad-nav.svelte.ts). */
+html[data-pad] :focus {
+	outline: 3px solid var(--blue);
+	outline-offset: 2px;
+	box-shadow: 0 0 0 7px rgb(73 182 255 / 0.22);
+}
+
+html[data-pad] body {
+	padding-bottom: 3.6rem;
+}
+
 a {
 	color: var(--pink);
 }
@@ -72,67 +62,6 @@ a {
 	overflow: hidden;
 	clip: rect(0 0 0 0);
 	white-space: nowrap;
-}
-
-/* Buttons shared by the host and phone screens. */
-.btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.4rem;
-	min-height: var(--tap);
-	padding: 0 1rem;
-	border-radius: var(--radius);
-	border: 1px solid var(--border);
-	background: var(--surface-3);
-	text-decoration: none;
-	color: var(--text);
-}
-
-.btn.primary {
-	border: none;
-	background: var(--accent);
-	color: var(--accent-ink);
-	font-weight: 700;
-}
-
-.btn.ghost {
-	background: transparent;
-}
-
-.btn.icon {
-	min-width: var(--tap);
-	padding: 0;
-}
-
-.btn.selected,
-.chip.selected {
-	border-color: var(--accent);
-	background: var(--accent-soft);
-}
-
-.chip {
-	min-height: 40px;
-	padding: 0 14px;
-	border-radius: 999px;
-	border: 1px solid var(--border);
-	background: transparent;
-	white-space: nowrap;
-}
-
-.card {
-	padding: 1.25rem;
-	border-radius: 1.1rem;
-	background: var(--surface);
-	border: 1px solid var(--border);
-}
-
-.eyebrow {
-	font-size: 0.8rem;
-	letter-spacing: 0.14em;
-	color: var(--pink);
-	font-weight: 700;
-	text-transform: uppercase;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,6 +3,8 @@
 	// song's parts, and each lyric line's tag. Tap a tag to change who sings the line; in split mode
 	// tap a word to give the rest of the line to another part. Saved per song on the room server.
 	import { formatDuration } from '#lib/client/room.svelte.ts';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import {
 		MAX_PARTS,
 		nextTag,
@@ -13,7 +15,7 @@
 		type PartId,
 		type PartLine,
 		type SongParts
-	} from '#lib/core/parts.ts';
+	} from '#lib/core/lyrics/parts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Plus, Split, Undo, Users } from '#lib/ui/icons.ts';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -135,7 +137,7 @@
 
 <section class="parts" aria-labelledby="parts-{songId}">
 	<div class="head">
-		<h2 id="parts-{songId}"><Users size={20} aria-hidden="true" />{m.parts_editor_title()}</h2>
+		<CardTitle id="parts-{songId}" icon={Users}>{m.parts_editor_title()}</CardTitle>
 		<span class="note">
 			{#if work.source === 'saved'}{m.parts_source_saved()}{:else if work.source === 'none'}{m.parts_source_none()}{:else}{m.parts_source_rule()}{/if}
 			{#if toCheck}· {m.parts_to_check({ count: toCheck })}{/if}
@@ -145,7 +147,7 @@
 	<div class="rules">
 		<button class="btn" onclick={() => rule('verse')}>{m.parts_rule_verse()}</button>
 		<button class="btn" onclick={() => rule('line')}>{m.parts_rule_line()}</button>
-		<label class="check"><input type="checkbox" bind:checked={everyoneOnChorus} />{m.parts_rule_chorus()}</label>
+		<Checkbox bind:checked={everyoneOnChorus}>{m.parts_rule_chorus()}</Checkbox>
 	</div>
 
 	<div class="chips">
@@ -216,17 +218,9 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.note {
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	p.note {
 		margin: 0;
@@ -238,16 +232,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
-	}
-	.check {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 22px;
-		height: 22px;
 	}
 	.part {
 		display: inline-flex;

@@ -3,16 +3,17 @@
  * level and the mic monitor. Core decides; this file says it in the screen's language
  * (docs/languages.md, rule 5).
  */
-import type { MeterWord } from '#lib/core/lane.ts';
-import { timing } from '#lib/core/live-score.ts';
-import type { QueueEntry } from '#lib/core/queue.ts';
-import { singersOf } from '#lib/core/queue.ts';
-import { SLOW_MONITOR_MS, type Preset } from '#lib/core/mic-fx.ts';
-import type { PrepStep, PrepWarning, SongPrep } from '#lib/core/prep.ts';
+import type { MeterWord } from '#lib/core/singing/lane.ts';
+import { timing } from '#lib/core/singing/live-score.ts';
+import type { QueueEntry } from '#lib/core/room/queue.ts';
+import { singersOf } from '#lib/core/room/queue.ts';
+import { SLOW_MONITOR_MS, type Preset } from '#lib/core/sound/mic-fx.ts';
+import type { PrepStep, PrepWarning, SongPrep } from '#lib/core/prep/prep.ts';
 import { wordsFor } from '#lib/client/problem-words.ts';
-import type { Loudness, SongLevel } from '#lib/core/sound.ts';
-import type { RoomError, RoomErrorReason } from '#lib/core/room-errors.ts';
+import type { Loudness, SongLevel } from '#lib/core/sound/sound.ts';
+import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
+import type { Place } from '#lib/core/prep/placement.ts';
 import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -155,10 +156,34 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'night-gone': m.roomerr_night_gone,
 	'delay-timeout': m.roomerr_delay_timeout,
 	'host-key': m.roomerr_host_key,
-	'unknown-screen': m.roomerr_unknown_screen
+	'unknown-screen': m.roomerr_unknown_screen,
+	'votes-off': m.roomerr_votes_off,
+	'voting-closed': m.roomerr_voting_closed,
+	'own-song': m.roomerr_own_song,
+	'wifi-only': m.roomerr_wifi_only,
+	'pick-a-singer': m.roomerr_pick_a_singer,
+	'battles-off': m.roomerr_battles_off,
+	'challenges-off': m.roomerr_challenges_off,
+	'battle-singers': m.roomerr_battle_singers,
+	'challenge-self': m.roomerr_challenge_self,
+	'already-battle': m.roomerr_already_battle,
+	'no-challenge': m.roomerr_no_challenge,
+	'not-for-you': m.roomerr_not_for_you,
+	'roulette-off': m.roomerr_roulette_off,
+	'teams-off': m.roomerr_teams_off,
+	'no-such-team': m.roomerr_no_such_team,
+	'host-picks-teams': m.roomerr_host_picks_teams,
+	'no-team': m.roomerr_no_team,
+	'twists-off': m.roomerr_twists_off,
+	'no-twists': m.roomerr_no_twists,
+	'no-songs': m.roomerr_no_songs,
+	'no-singers': m.roomerr_no_singers,
+	'nothing-queued': m.roomerr_nothing_queued,
+	'no-passes': m.roomerr_no_passes,
+	'cannot-pass': m.roomerr_cannot_pass
 };
 
-/** Why the room turned a message down, from its reason code (src/lib/core/room-errors.ts). */
+/** Why the room turned a message down, from its reason code (src/lib/core/room/room-errors.ts). */
 export function roomErrorWords(error: RoomError): string {
 	if (error.reason === 'delay-heard') return m.roomerr_delay_heard({ heard: error.heard ?? 0 });
 	return (ROOM_ERROR_WORDS[error.reason] ?? m.roomerr_not_understood)();
@@ -221,4 +246,30 @@ export function factText(fact: Fact): string {
 		case 'recorded-at':
 			return m.fact_recorded_at({ places: listOf(w.places) });
 	}
+}
+
+const PLACE_NAMES: Record<Place, () => string> = {
+	relay: m.place_relay,
+	'named-tunnel': m.place_named_tunnel,
+	'quick-tunnel': m.place_quick_tunnel,
+	local: m.place_local,
+	'remote-gpu': m.place_remote_gpu
+};
+
+const PLACE_NOTES: Record<Place, () => string> = {
+	relay: m.place_relay_note,
+	'named-tunnel': m.place_named_tunnel_note,
+	'quick-tunnel': m.place_quick_tunnel_note,
+	local: m.place_local_note,
+	'remote-gpu': m.place_remote_gpu_note
+};
+
+/** A place a job can run (src/lib/core/prep/placement.ts), in words. */
+export function placeName(place: Place): string {
+	return PLACE_NAMES[place]();
+}
+
+/** One line on what a place is like. */
+export function placeNote(place: Place): string {
+	return PLACE_NOTES[place]();
 }

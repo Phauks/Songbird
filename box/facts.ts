@@ -1,7 +1,7 @@
 /**
  * Song facts on the room server: the MusicBrainz, Wikipedia and Wikidata adapters behind the
  * FactsProvider port, and a store that keeps each song's facts on disk so they work offline
- * (docs/facts.md). The text rules are pure and tested in src/lib/core/facts.ts; this file only
+ * (docs/facts.md). The text rules are pure and tested in src/lib/core/songs/facts.ts; this file only
  * fetches and saves.
  *
  * Every request names the app and a contact in its User-Agent, as MusicBrainz and Wikimedia
@@ -35,10 +35,10 @@ import {
 	type MbRecording,
 	type MbWork,
 	type SongFacts
-} from '../src/lib/core/facts.ts';
+} from '../src/lib/core/songs/facts.ts';
 import type { Fact, FactsProvider, SongIds } from '../src/lib/core/ports.ts';
-import type { Song } from '../src/lib/core/songs.ts';
-import { APP_VERSION } from '../src/lib/core/version.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
+import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 
 /** Who to contact about this app's requests; a Box owner can set their own. */
 const CONTACT = process.env.SONGBIRD_CONTACT ?? 'https://github.com/Phauks/Songbird';

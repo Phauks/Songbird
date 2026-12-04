@@ -58,7 +58,7 @@ export function setCargoVersion(text: string, version: string): string {
 	return out;
 }
 
-/** Sets APP_VERSION in src/lib/core/version.ts. */
+/** Sets APP_VERSION in src/lib/core/updates/version.ts. */
 export function setAppVersion(text: string, version: string): string {
 	const out = text.replace(/(export const APP_VERSION = ')[^']*(')/, `$1${version}$2`);
 	if (out === text && !text.includes(`APP_VERSION = '${version}'`)) throw new Error('No APP_VERSION found');

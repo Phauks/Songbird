@@ -5,8 +5,8 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
-	import { castFor, partsAt, partsFor, whoSings, type PartId } from '#lib/core/parts.ts';
-	import { sameSinger, singersOf, type QueueEntry } from '#lib/core/queue.ts';
+	import { castFor, partsAt, partsFor, whoSings, type PartId } from '#lib/core/lyrics/parts.ts';
+	import { sameSinger, singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { joinNames } from '#lib/ui/library-format.ts';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -229,7 +229,7 @@
 	}
 	.next {
 		padding: 4px 12px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--accent-soft);
 		color: var(--gold);
 		font-weight: 700;

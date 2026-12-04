@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Songbird's local audio worker: decodes a recording, runs audio.cpp separation, caches stems."
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [lib]
 name = "songbird_processor"
@@ -37,11 +37,15 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # audio.cpp ships its Linux and Mac programs as .tar.gz (src/tools.rs).
 flate2 = "1"
 tar = "0.4"
-# YouTube search and download through the standalone yt-dlp binary (Trevor, 2026-12-03).
-# rustls instead of the system TLS library, so no OpenSSL is needed on any platform. 2.10.1 does
-# not build without a cache feature, so the in-memory one stays on.
-yt-dlp = { version = "2.10.1", default-features = false, features = ["rustls", "cache-memory"] }
-tokio = { version = "1", features = ["rt-multi-thread"] }
+# Optional separation on a rented GPU: a TLS link both ends prove with keys made
+# for one machine (src/remote.rs). The ring provider is named in code; ureq uses ring
+# too.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+# Stems as Ogg Opus for the rented GPU worker (src/opus_out.rs): opus-rs is a pure-Rust libopus
+# port (BSD-3-Clause, https://github.com/restsend/opus-rs), ogg the container (BSD-3-Clause).
+opus-rs = "0.1.42"
+ogg = "0.9"
 
 [dev-dependencies]
 tempfile = "3"

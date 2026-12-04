@@ -1,0 +1,27 @@
+// The Songbird relay: lets several Songbird rooms take guests from anywhere at once.
+// Design: https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz. Deploy steps: relay/README.md.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "songbird-relay",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-15",
+	"workers_dev": false,
+	// The relay's one address. Deploying creates the DNS record, so any earlier record for this
+	// hostname (such as a named tunnel's) must be removed first.
+	"routes": [{ "pattern": "songbird.trevorgoldsmith.dev", "custom_domain": true }],
+	"durable_objects": {
+		"bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+	// Per Cloudflare location, approximate (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
+	"ratelimits": [
+		{ "name": "CREATE_LIMIT", "namespace_id": "4801", "simple": { "limit": 5, "period": 60 } },
+		{ "name": "CODE_LIMIT", "namespace_id": "4802", "simple": { "limit": 20, "period": 60 } }
+	],
+	// The page's fonts are bundled as bytes and the app's design tokens as text (src/fonts.ts, src/page.ts).
+	"rules": [
+		{ "type": "Data", "globs": ["**/*.woff2"] },
+		{ "type": "Text", "globs": ["**/*.css"] }
+	],
+	"observability": { "enabled": true }
+}

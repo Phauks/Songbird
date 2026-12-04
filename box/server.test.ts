@@ -11,10 +11,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ServerMessage } from '../src/lib/core/protocol.ts';
-import { PROTOCOL_VERSION } from '../src/lib/core/version.ts';
+import type { ServerMessage } from '../src/lib/core/room/protocol.ts';
+import { PROTOCOL_VERSION } from '../src/lib/core/updates/version.ts';
 
 const KEY = 'test-host-key';
+const GPU_KEY_ENV = 'SONGBIRD_SECRET_TEST_API_KEY';
+const GPU_KEY = 'gpu-key-Zx81kQ';
 const SERVER = join(import.meta.dir, 'server.ts');
 
 type Running = { url: string; port: number; stop: () => Promise<void> };
@@ -33,7 +35,10 @@ async function start(dir: string): Promise<Running> {
 			// Keep the test away from any real helper programs on this computer.
 			SONGBIRD_PROCESSOR: join(dir, 'no-processor'),
 			SONGBIRD_YTDLP: join(dir, 'no-ytdlp'),
-			CLOUDFLARED: join(dir, 'no-cloudflared')
+			CLOUDFLARED: join(dir, 'no-cloudflared'),
+			SONGBIRD_RELAY: 'off',
+			// A provider key held only in the environment, which reports must never show.
+			[GPU_KEY_ENV]: GPU_KEY
 		},
 		stdout: 'pipe',
 		stderr: 'pipe'
@@ -176,11 +181,15 @@ describe('host-only endpoints', () => {
 		['GET', '/api/help'],
 		['POST', '/api/help/update-downloader'],
 		['GET', '/api/diagnostics'],
+		['GET', '/api/report'],
+		['POST', '/api/report'],
 		['GET', '/api/storage'],
 		['POST', '/api/storage'],
 		['POST', '/api/storage/clear'],
 		['GET', '/api/tools'],
-		['POST', '/api/tools']
+		['POST', '/api/tools'],
+		['GET', '/api/placement'],
+		['POST', '/api/placement']
 	];
 
 	for (const [method, path] of hostOnly) {
@@ -224,6 +233,25 @@ describe('host-only endpoints', () => {
 		expect(JSON.stringify(body)).not.toContain(KEY);
 	});
 
+	test('a report shows what it can include, and its link hides the secrets the server holds', async () => {
+		const context = (await (await fetch(`${server.url}/api/report`, { headers: host })).json()) as { app: { version: string }; log: string[] };
+		expect(context.app.version).toBeTruthy();
+		expect(Array.isArray(context.log)).toBe(true);
+		const response = await fetch(`${server.url}/api/report`, {
+			method: 'POST',
+			headers: host,
+			body: JSON.stringify({ kind: 'crash', title: 'It stopped', details: `pasted ${KEY} and ${GPU_KEY}`, problemCode: 'server-restarted' })
+		});
+		const body = (await response.json()) as { url: string; text: string };
+		const url = new URL(body.url);
+		expect(url.origin + url.pathname).toBe('https://github.com/Phauks/Songbird/issues/new');
+		expect(url.searchParams.get('template')).toBe('crash_report.yml');
+		for (const secret of [KEY, GPU_KEY]) {
+			expect(decodeURIComponent(body.url)).not.toContain(secret);
+			expect(body.text).not.toContain(secret);
+		}
+	});
+
 	test('a problem that is gone answers 404', async () => {
 		const response = await fetch(`${server.url}/api/problems`, {
 			method: 'POST',
@@ -231,6 +259,23 @@ describe('host-only endpoints', () => {
 			body: JSON.stringify({ action: 'dismiss', id: 'no-such-problem' })
 		});
 		expect(response.status).toBe(404);
+	});
+});
+
+describe('where things run', () => {
+	test('lists the places set up here, and keeps a new order', async () => {
+		const first = (await (await fetch(`${server.url}/api/placement`, { headers: host })).json()) as { remote: { id: string; on: boolean }[]; ready: string[] };
+		expect(first.remote.map((choice) => choice.id)).toEqual(['relay', 'named-tunnel', 'quick-tunnel']);
+		// The relay is off in these tests and no named tunnel is set up.
+		expect(first.ready).toEqual(['quick-tunnel', 'local']);
+		const order = [
+			{ id: 'quick-tunnel', on: true },
+			{ id: 'relay', on: false },
+			{ id: 'named-tunnel', on: true }
+		];
+		const saved = await fetch(`${server.url}/api/placement`, { method: 'POST', headers: host, body: JSON.stringify({ remote: order }) });
+		expect(((await saved.json()) as { remote: unknown }).remote).toEqual(order);
+		expect((await fetch(`${server.url}/api/placement`, { method: 'POST', headers: host, body: JSON.stringify({ remote: [{ id: 'moon', on: true }] }) })).status).toBe(400);
 	});
 });
 

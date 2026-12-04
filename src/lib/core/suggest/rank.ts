@@ -10,8 +10,8 @@
  * The room server gathers the candidates (songs it knows, plus outside ones it could find in the
  * catalogue) and this ranks them. The weights are our own first guesses. Pure TypeScript.
  */
-import { foldForSearch } from '../text.ts';
-import type { Song } from '../songs.ts';
+import { foldForSearch } from '../languages/text.ts';
+import type { Song } from '../songs/songs.ts';
 import { fitSong, FIT_RULES, type FitResult, type FitRules } from './fit.ts';
 import { summarizeVoice, type SingerVoice } from './singer-profile.ts';
 import type { SongVocalProfile } from './song-profile.ts';

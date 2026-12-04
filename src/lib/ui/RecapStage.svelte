@@ -1,6 +1,6 @@
 <script lang="ts">
 	// End-of-night recap on the TV, from the approved mockup (Trevor, 2026-12-03).
-	import type { Recap } from '#lib/core/library.ts';
+	import type { Recap } from '#lib/core/songs/library.ts';
 	import { Flame, ListMusic, Trophy } from '#lib/ui/icons.ts';
 	import { formatScore, joinNames } from '#lib/ui/library-format.ts';
 	import { language } from '#lib/client/language.svelte.ts';

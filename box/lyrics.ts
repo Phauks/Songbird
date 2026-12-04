@@ -5,7 +5,7 @@
  * machine. Audio never leaves the device (Trevor, 2026-12-03).
  *
  *   cargo build --release -p songbird-lyrics
- *   target/release/songbird-lyrics install --models-dir .box-data/models
+ *   target/release/songbird-lyrics install --models-dir .box-data/models --asr
  */
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -17,10 +17,10 @@ import {
 	parseTimedLyrics,
 	timedLyricsProblems,
 	type FetchDone
-} from '../src/lib/core/lyrics.ts';
+} from '../src/lib/core/lyrics/lyrics.ts';
 import type { LyricsAligner, LyricsSource, LyricsText, TimedLyrics } from '../src/lib/core/ports.ts';
-import type { ProcessorEvent } from '../src/lib/core/separation.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import type { ProcessorEvent } from '../src/lib/core/prep/separation.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import { runProcessor } from './separator.ts';
 
 export interface LyricsOptions {

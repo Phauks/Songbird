@@ -4,11 +4,14 @@
 	// happens to very quiet songs, then mics through the speakers (MicMonitorPanel). Every step can be
 	// switched off (Trevor, 2026-12-03).
 	import Volume2 from '@lucide/svelte/icons/volume-2';
+	import Choices from '#lib/ui/kit/Choices.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { songLevel, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound.ts';
+	import { songLevel, type LoudnessTarget, type QuietSongMode, type SoundSettings } from '#lib/core/sound/sound.ts';
 	import { songLevelText } from '#lib/client/words.ts';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
@@ -35,58 +38,29 @@
 </script>
 
 <section class="card sound" aria-labelledby="sound-title">
-	<h2 id="sound-title"><Volume2 size={22} aria-hidden="true" /> {m.sound_title()}</h2>
+	<CardTitle id="sound-title" icon={Volume2}>{m.sound_title()}</CardTitle>
 
-	<div class="row">
-		<div class="text">
-			<strong id="even-title">{m.sound_even_title()}</strong>
-			<span class="note">{m.sound_even_note()}</span>
-		</div>
-		<button
-			class="switch"
-			role="switch"
-			aria-checked={sound.evenVolume}
-			aria-labelledby="even-title"
-			onclick={() => set({ evenVolume: !sound.evenVolume })}
-		>
-			<span></span>
-		</button>
-	</div>
+	<SwitchRow title={m.sound_even_title()} note={m.sound_even_note()} checked={sound.evenVolume} onclick={() => set({ evenVolume: !sound.evenVolume })} />
 
 	{#if sound.evenVolume}
-		<div class="choice">
-			<span class="label" id="target-title">{m.sound_how_loud()}</span>
-			<div class="options four" role="group" aria-labelledby="target-title">
-				{#each TARGETS as option (option.value)}
-					<button
-						class="option"
-						class:selected={sound.target === option.value}
-						aria-pressed={sound.target === option.value}
-						onclick={() => set({ target: option.value })}
-					>
-						<strong>{option.label()}</strong>
-						<span>{m.sound_lufs({ value: option.value })}</span>
-					</button>
-				{/each}
-			</div>
-		</div>
+		<Choices
+			title={m.sound_how_loud()}
+			look="tiles"
+			min="6rem"
+			value={sound.target}
+			items={TARGETS.map((option) => ({ value: option.value, label: option.label(), detail: m.sound_lufs({ value: option.value }) }))}
+			onpick={(target) => set({ target })}
+		/>
 
-		<div class="choice">
-			<span class="label" id="quiet-title">{m.sound_very_quiet()}</span>
-			<div class="options two" role="group" aria-labelledby="quiet-title">
-				{#each QUIET as option (option.value)}
-					<button
-						class="option start"
-						class:selected={sound.quietSongs === option.value}
-						aria-pressed={sound.quietSongs === option.value}
-						onclick={() => set({ quietSongs: option.value })}
-					>
-						<strong>{option.label()}</strong>
-						<span>{option.detail()}</span>
-					</button>
-				{/each}
-			</div>
-		</div>
+		<Choices
+			title={m.sound_very_quiet()}
+			look="tiles"
+			min="10rem"
+			align="start"
+			value={sound.quietSongs}
+			items={QUIET.map((option) => ({ value: option.value, label: option.label(), detail: option.detail() }))}
+			onpick={(quietSongs) => set({ quietSongs })}
+		/>
 	{/if}
 	{#if playing && nowLine}
 		<div class="now">
@@ -106,64 +80,10 @@
 		flex-direction: column;
 		gap: 0.9rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-	.text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-	}
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
+		font-size: var(--text-note);
 	}
 	.now {
 		display: flex;
@@ -173,51 +93,9 @@
 		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
-	.choice {
-		display: flex;
-		flex-direction: column;
-		gap: 0.45rem;
-	}
 	.label {
 		font-weight: 700;
 		color: var(--text-soft);
 		font-size: 0.9rem;
-	}
-	.options {
-		display: grid;
-		gap: 0.4rem;
-	}
-	.options.four {
-		grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
-	}
-	.options.two {
-		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-	}
-	.option {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 0.1rem;
-		min-height: 52px;
-		padding: 0.4rem 0.6rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border);
-		background: var(--surface-2);
-	}
-	.option.start {
-		align-items: flex-start;
-		text-align: start;
-	}
-	.option span {
-		font-size: 0.8rem;
-		color: var(--muted);
-	}
-	.option.selected {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
-	}
-	.option.selected span {
-		color: var(--pink);
 	}
 </style>

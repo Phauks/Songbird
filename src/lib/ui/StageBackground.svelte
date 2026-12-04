@@ -15,8 +15,8 @@
 		type StemEnvelopes,
 		type StemSwitches,
 		type Visualizer
-	} from '#lib/core/look.ts';
-	import { slideAt } from '#lib/core/pictures.ts';
+	} from '#lib/core/stage/look.ts';
+	import { slideAt } from '#lib/core/stage/pictures.ts';
 	import type { PictureSource } from '#lib/client/pictures.svelte.ts';
 	import {
 		DRAW_HEIGHT,
@@ -191,7 +191,7 @@
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
-		background: #0f0a1c;
+		background: var(--bg-stage);
 		pointer-events: none;
 	}
 	canvas {
@@ -277,16 +277,16 @@
 		bottom: 40px;
 		z-index: 1;
 		padding: 6px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: rgba(15, 10, 28, 0.8);
-		color: #f6f0ff;
+		color: var(--text);
 		font-size: 22px;
 		font-weight: 700;
 	}
 	.dim {
 		position: absolute;
 		inset: 0;
-		background: #0f0a1c;
+		background: var(--bg-stage);
 		transition: opacity 1.2s ease;
 	}
 </style>

@@ -2,9 +2,12 @@
 	// Admin's "Lyrics and reading" card, from the approved mockup (2026-12-03): presets, font,
 	// size, lines, position, highlight, colours, backdrop, motion and romanization.
 	import Type from '@lucide/svelte/icons/type';
+	import Choices from '#lib/ui/kit/Choices.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { READING_PRESETS, type ReadingPreset } from '#lib/core/look.ts';
-	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
+	import { READING_PRESETS, type ReadingPreset } from '#lib/core/stage/look.ts';
+	import type { DisplaySettings, RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
@@ -115,26 +118,21 @@
 </script>
 
 <section class="card reading" aria-labelledby="reading-title">
-	<h2 id="reading-title"><Type size={22} aria-hidden="true" /> {m.reading_title()}</h2>
+	<CardTitle id="reading-title" icon={Type}>{m.reading_title()}</CardTitle>
 
 	<div class="block">
 		<span class="label">{m.reading_presets()}</span>
-		<div class="group" role="group" aria-label={m.reading_presets()}>
-			{#each PRESETS as [id, label] (id)}
-				<button class="btn ghost" class:selected={matching === id} aria-pressed={matching === id} onclick={() => set({ ...READING_PRESETS[id] })}>{label()}</button>
-			{/each}
-		</div>
+		<Choices label={m.reading_presets()} value={matching} items={PRESETS.map(([id, label]) => ({ value: id, label: label() }))} onpick={(id) => set({ ...READING_PRESETS[id] })} />
 		<span class="note">{m.reading_presets_note()}</span>
 	</div>
 
-	<label class="field">
-		<span>{m.reading_font()}</span>
+	<Field label={m.reading_font()}>
 		<select value={d.font} onchange={(event) => set({ font: event.currentTarget.value as DisplaySettings['font'] })}>
 			<option>Space Grotesk</option>
 			<option>Atkinson Hyperlegible</option>
 			<option>Lexend</option>
 		</select>
-	</label>
+	</Field>
 
 	<div class="groups">
 		{#each GROUPS as group (group.key)}
@@ -172,17 +170,6 @@
 		flex-direction: column;
 		gap: 0.9rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
-	h2 :global(svg) {
-		color: var(--pink);
-	}
 	.groups {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -196,7 +183,7 @@
 	.groups .block {
 		padding: 0.8rem;
 		border: 1px solid var(--border);
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 	}
 	.label {
 		font-weight: 700;
@@ -206,19 +193,10 @@
 		flex-wrap: wrap;
 		gap: 0.4rem;
 	}
-	.note,
-	.field span {
+	.note {
 		color: var(--muted);
 		font-size: 0.9rem;
 		line-height: 1.35;
-	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-	}
-	.field select {
-		min-height: var(--tap);
 	}
 	.color {
 		display: flex;

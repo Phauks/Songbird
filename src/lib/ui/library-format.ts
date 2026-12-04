@@ -1,5 +1,5 @@
 /** Wording for favorites, past nights and the recap, shared by the phone, admin and stage screens. */
-import { NIGHT_GAP_MS } from '#lib/core/library.ts';
+import { NIGHT_GAP_MS } from '#lib/core/songs/library.ts';
 import { language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 

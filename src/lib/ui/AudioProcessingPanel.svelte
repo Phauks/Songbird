@@ -5,7 +5,9 @@
 	// switched off (Trevor, 2026-12-03). With vocal removal off the other steps have no stems to
 	// work on, so they grey out. Settings live on the room server (/api/prep/settings).
 	import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
-	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep/prep.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { hostKey }: { hostKey: string } = $props();
@@ -59,29 +61,16 @@
 </script>
 
 <section class="card audio" aria-labelledby="audioproc-title">
-	<h2 id="audioproc-title"><AudioWaveform size={22} aria-hidden="true" /> {m.audioproc_title()}</h2>
+	<CardTitle id="audioproc-title" icon={AudioWaveform}>{m.audioproc_title()}</CardTitle>
 	<p class="note">{m.audioproc_note()}</p>
 
 	{#each STEPS as step (step.key)}
 		{@const blocked = step.needsStems && !settings.separation}
 		{@const on = settings[step.key]}
-		<div class="row" class:blocked>
-			<div class="text">
-				<strong id="audioproc-{step.key}">{step.title()}</strong>
-				{#if blocked}<span class="needs">{m.audioproc_needs_separation()}</span>
-				{:else}<span class="note">{on ? step.on() : step.off()}</span>{/if}
-			</div>
-			<button
-				class="switch"
-				role="switch"
-				aria-checked={on && !blocked}
-				aria-labelledby="audioproc-{step.key}"
-				disabled={blocked || busy}
-				onclick={() => toggle(step.key)}
-			>
-				<span></span>
-			</button>
-		</div>
+		<SwitchRow divided dim={blocked} title={step.title()} checked={on && !blocked} disabled={blocked || busy} onclick={() => toggle(step.key)}>
+			{#if blocked}<span class="needs">{m.audioproc_needs_separation()}</span>
+			{:else}<span class="note">{on ? step.on() : step.off()}</span>{/if}
+		</SwitchRow>
 	{/each}
 
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -94,32 +83,10 @@
 		flex-direction: column;
 		gap: 0.75rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding-top: 0.75rem;
-		border-top: 1px solid var(--border);
-	}
-	.text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-	}
-	.blocked strong {
-		color: var(--faint);
-	}
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.needs {
 		color: var(--gold);
@@ -137,45 +104,5 @@
 		background: var(--surface-2);
 		color: var(--text-soft);
 		font-size: 0.9rem;
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
-	}
-	.switch:disabled {
-		opacity: 0.45;
 	}
 </style>

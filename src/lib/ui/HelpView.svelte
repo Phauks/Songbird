@@ -3,9 +3,12 @@
 	// topic's steps in the middle (with buttons for steps Songbird can do), diagnostics and the
 	// helper programs on the right. It covers the admin screen and closes with Back or Escape.
 	import { onMount } from 'svelte';
-	import { HELP, type HelpAction } from '#lib/core/help.ts';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import { HELP, type HelpAction } from '#lib/core/errors/help.ts';
+	import ReportSheet from '#lib/ui/ReportSheet.svelte';
+	import type { ReportKind } from '#lib/core/errors/report.ts';
 	import { HELP_WORDS } from '#lib/client/problem-words.ts';
-	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/problems.ts';
+	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/errors/problems.ts';
 	import {
 		exportDiagnostics,
 		helpStatus,
@@ -15,7 +18,8 @@
 		type HelperStatus,
 		type HelpStatus
 	} from '#lib/client/problems.ts';
-	import { ChevronLeft, Download, RotateCw } from '#lib/ui/icons.ts';
+	import DeviceCheckView from '#lib/ui/device-check/DeviceCheckView.svelte';
+	import { Bug, ChevronLeft, Download, Lightbulb, RotateCw, Stethoscope } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -37,6 +41,9 @@
 	let includeNames = $state(false);
 	let busy = $state<HelpAction | null>(null);
 	let message = $state<{ text: string; error: boolean } | null>(null);
+	let deviceCheck = $state(false);
+	/** Report a problem, a crash or an idea (ReportSheet), while its panel is open. */
+	let reporting = $state<ReportKind | null>(null);
 
 	const page = $derived(HELP[topic]);
 	const words = $derived(HELP_WORDS[topic]);
@@ -85,6 +92,8 @@
 				return m.help_restart_tunnel();
 			case 'clear-old-songs':
 				return m.help_clear_old_songs();
+			case 'report-crash':
+				return m.report_crash();
 		}
 	}
 
@@ -114,6 +123,9 @@
 				break;
 			case 'clear-old-songs':
 				break;
+			case 'report-crash':
+				reporting = 'crash';
+				break;
 		}
 		if (!result.ok) message = { text: result.error ?? m.common_did_not_work(), error: true };
 		busy = null;
@@ -121,7 +133,9 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && onclose()} />
+<svelte:window onkeydown={(event) => event.key === 'Escape' && !reporting && !deviceCheck && onclose()} />
+
+{#if deviceCheck}<DeviceCheckView {hostKey} onclose={() => (deviceCheck = false)} />{/if}
 
 <div class="help" role="dialog" aria-modal="true" aria-labelledby="help-title">
 	<div class="wrap">
@@ -152,7 +166,8 @@
 									{@const action = step.action}
 									<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>
 										{#if action === 'update-downloader' || action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
-										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />{/if}
+										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />
+										{:else if action === 'report-crash'}<Bug size={16} aria-hidden="true" />{/if}
 										{label(action)}
 									</button>
 								{/if}
@@ -164,12 +179,27 @@
 			</article>
 
 			<div class="side">
+				<section class="card" aria-labelledby="report-title">
+					<h2 id="report-title">{m.report_card_title()}</h2>
+					<p class="note">{m.report_card_note()}</p>
+					<button class="btn primary" onclick={() => (reporting = 'problem')}><Bug size={18} aria-hidden="true" />{m.report_problem()}</button>
+					<button class="btn" onclick={() => (reporting = 'idea')}><Lightbulb size={18} aria-hidden="true" />{m.report_idea()}</button>
+				</section>
+
 				<section class="card" aria-labelledby="diag-title">
 					<h2 id="diag-title">{m.help_diagnostics_title()}</h2>
 					<p class="note">{m.help_diagnostics_note()}</p>
-					<label class="check"><input type="checkbox" bind:checked={includeNames} /> {m.help_include_names()}</label>
+					<Checkbox bind:checked={includeNames}>{m.help_include_names()}</Checkbox>
 					<button class="btn primary" disabled={busy !== null} onclick={() => run('export-diagnostics')}>
 						<Download size={18} aria-hidden="true" />{m.help_export_diagnostics()}
+					</button>
+				</section>
+
+				<section class="card" aria-labelledby="device-check-open">
+					<h2 id="device-check-open">{m.device_check_help_title()}</h2>
+					<p class="note">{m.device_check_help_note()}</p>
+					<button class="btn" onclick={() => (deviceCheck = true)}>
+						<Stethoscope size={18} aria-hidden="true" />{m.device_check_open()}
 					</button>
 				</section>
 
@@ -193,6 +223,10 @@
 		</div>
 	</div>
 </div>
+
+{#if reporting}
+	<ReportSheet {hostKey} kind={reporting} title={reporting === 'crash' ? m.helptopic_crash_recovery_title() : ''} onclose={() => (reporting = null)} />
+{/if}
 
 <style>
 	.help {
@@ -223,7 +257,7 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	.grid {
 		display: grid;
@@ -239,7 +273,7 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 1.1rem;
+		border-radius: var(--radius-card);
 		padding: 1.25rem;
 		display: flex;
 		flex-direction: column;
@@ -288,7 +322,7 @@
 		flex-shrink: 0;
 		width: 1.75rem;
 		height: 1.75rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--accent-soft);
 		color: var(--pink);
 		font-weight: 700;
@@ -309,20 +343,9 @@
 	}
 	.note {
 		margin: 0;
-		font-size: 0.85rem;
+		font-size: var(--text-note);
 		line-height: 1.5;
 		color: var(--muted);
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
 	}
 	.helpers {
 		margin: 0;
@@ -336,19 +359,19 @@
 		justify-content: space-between;
 	}
 	.state.ready {
-		color: #9fd8a8;
+		color: var(--good-text);
 	}
 	.state.missing,
 	.state.reconnecting,
 	.state.update {
-		color: #f5c06b;
+		color: var(--gold);
 	}
 	.state.off {
 		color: var(--muted);
 	}
 	.message {
 		margin: 0;
-		color: #9fd8a8;
+		color: var(--good-text);
 	}
 	.message.error {
 		color: var(--danger);

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Songbird's live mic monitoring: wired mics through the speakers with echo, reverb, tone and a howl guard."
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [lib]
 name = "songbird_monitor"

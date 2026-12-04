@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The notes lane on the stage, in every style from the approved mockups (2026-12-03): A bars,
 	// B one line at a time, C words on the melody, D the singer's real line plus breaks, E a small
-	// meter beside the lyrics. Positions come from src/lib/core/lane.ts; this only draws them.
+	// meter beside the lyrics. Positions come from src/lib/core/singing/lane.ts; this only draws them.
 	import { m } from '#lib/paraglide/messages.js';
 	import { meterWords } from '#lib/client/words.ts';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
@@ -24,11 +24,11 @@
 		wordPitches,
 		type LaneNote,
 		type Polyline
-	} from '#lib/core/lane.ts';
-	import { notePitch, type Melody } from '#lib/core/melody.ts';
+	} from '#lib/core/singing/lane.ts';
+	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
-	import type { LaneStyle } from '#lib/core/queue.ts';
-	import { noteAt } from '#lib/core/scoring.ts';
+	import type { LaneStyle } from '#lib/core/room/queue.ts';
+	import { noteAt } from '#lib/core/singing/scoring.ts';
 
 	interface Singer {
 		name: string;
@@ -314,9 +314,9 @@
 		right: 18px;
 		top: 12px;
 		padding: 4px 12px;
-		border-radius: 999px;
-		background: #3a2a10;
-		color: #ffd166;
+		border-radius: var(--radius-pill);
+		background: var(--warn-bg);
+		color: var(--gold);
 		font-size: 15px;
 		font-weight: 700;
 	}
@@ -401,7 +401,7 @@
 		flex: 1;
 		width: 64px;
 		border-radius: 32px;
-		background: #1d1230;
+		background: var(--surface);
 		border: 1px solid var(--border);
 	}
 	.zone {
@@ -413,7 +413,7 @@
 		min-height: 24px;
 		border-radius: 22px;
 		background: rgba(123, 255, 176, 0.18);
-		border: 1px solid #7bffb0;
+		border: 1px solid var(--good);
 	}
 	.ball {
 		position: absolute;
@@ -429,6 +429,6 @@
 		color: var(--text);
 	}
 	.meter strong.good {
-		color: #7bffb0;
+		color: var(--good);
 	}
 </style>

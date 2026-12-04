@@ -5,7 +5,7 @@ import type { Handler } from './config.ts';
 
 /**
  * The home screen files, served only on the named tunnel's fixed address, so browsers never offer
- * an icon for a Quick Tunnel or Wi-Fi address that will not work tomorrow (src/lib/core/install.ts).
+ * an icon for a Quick Tunnel or Wi-Fi address that will not work tomorrow (src/lib/core/joining/install.ts).
  */
 export function homeScreenFiles(buildDir: string, installable: (request: Request) => boolean): Handler {
 	return (request, url) => {

@@ -1,9 +1,9 @@
 <script lang="ts">
 	// What the TV shows around a crash (approved mockup, 2026-12-03). No error words on the TV:
 	// "Back in a moment" while the room restarts, then the song waits at its start until the host
-	// presses play (src/lib/core/recovery.ts resumeAfterCrash).
+	// presses play (src/lib/core/errors/recovery.ts resumeAfterCrash).
 	import { m } from '#lib/paraglide/messages.js';
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { RotateCw } from '#lib/ui/icons.ts';
 
@@ -69,7 +69,7 @@
 		margin-top: 16px;
 		font-size: 26px;
 		border: 1px solid #5b4580;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		padding: 10px 26px;
 	}
 </style>

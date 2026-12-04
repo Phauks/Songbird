@@ -116,6 +116,11 @@ export function formatPercent(share: number): string {
 	return new Intl.NumberFormat(state.current, { style: 'percent', maximumFractionDigits: 0 }).format(share);
 }
 
+/** A whole number with its sign shown unless it is zero (+2, 0, -3), in the language's digits. */
+export function formatSigned(value: number): string {
+	return new Intl.NumberFormat(state.current, { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format(value);
+}
+
 /** A score with a fixed number of decimals, with the language's decimal mark. */
 export function formatDecimal(value: number, digits: number): string {
 	return new Intl.NumberFormat(state.current, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
@@ -147,4 +152,14 @@ export function listRows(names: readonly string[]): { name: string; before: stri
 /** A language Songbird has words for, from a select's value, or null for "same as the device". */
 export function toLocaleOrNull(value: string): Locale | null {
 	return value ? (toLocale(value) ?? null) : null;
+}
+
+/** "$0.06", "0,06 $US": US dollars, the currency GPU rental sites charge in. */
+export function formatDollars(value: number, maxDigits = 2): string {
+	return new Intl.NumberFormat(state.current, {
+		style: 'currency',
+		currency: 'USD',
+		minimumFractionDigits: 2,
+		maximumFractionDigits: Math.max(2, maxDigits)
+	}).format(value);
 }

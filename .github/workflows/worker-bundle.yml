@@ -1,0 +1,139 @@
+# The rented GPU worker bundle (worker/profile.json `bundle`, docs/rented-gpu.md): songbird-processor,
+# songbird-lyrics and the pinned tools as one gzipped tar with a .sha256 file beside it. A rented
+# machine runs Vast.ai's own base image as it is and fetches this archive (box/worker-bundle.ts).
+#
+# - Pull requests build it, to prove it still builds.
+# - The Release workflow calls this to attach it to the release it is making (Trevor, 2026-12-04:
+#   release assets rather than a container package).
+# - Each push to main refreshes the `worker-dev` prerelease (Trevor, 2026-12-04: "Yes, rolling
+#   worker-dev release"), which builds without a release of their own fall back to. It is a
+#   prerelease, so it is never the latest release the app updates from.
+name: GPU worker bundle
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - worker/**
+      - processor/**
+      - lyrics/**
+      - Cargo.lock
+      - .github/workflows/worker-bundle.yml
+  push:
+    branches: [main]
+    paths:
+      - worker/**
+      - processor/**
+      - lyrics/**
+      - Cargo.lock
+      - .github/workflows/worker-bundle.yml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      sha:
+        description: Commit to build.
+        type: string
+        required: true
+      release_id:
+        description: Draft release to attach the bundle to.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-bundle-${{ inputs.release_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bundle:
+    name: Build the worker bundle
+    # Built on the oldest supported Ubuntu so the programs run on the base image's glibc.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ inputs.sha || github.sha }}
+    steps:
+      # The repository uses SHA-256 object names, so it is cloned with plain git (see ci.yml).
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --quiet "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            git fetch --quiet origin "${GITHUB_REF}" && git checkout --quiet --detach FETCH_HEAD
+          else
+            git fetch --quiet origin "${SHA}" && git checkout --quiet --detach "${SHA}"
+          fi
+          git log --oneline -1
+
+      - name: Read the profile
+        id: profile
+        run: |
+          echo "asset=$(jq -r .bundle.asset worker/profile.json)" >> "$GITHUB_OUTPUT"
+          echo "dev=$(jq -r .bundle.devTag worker/profile.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the worker programs
+        run: cargo build --release --locked -p songbird-processor -p songbird-lyrics
+
+      # Tools come from their pinned, hash-checked releases (processor/engine.toml). yt-dlp is
+      # left out: its standalone build is GPL-3.0 as built, so the machine fetches it from yt-dlp's
+      # own release at start (`tools install`), as the desktop app does, rather than us passing it on.
+      - name: Pack the bundle
+        env:
+          ASSET: ${{ steps.profile.outputs.asset }}
+        run: |
+          mkdir -p bundle/tools
+          cp target/release/songbird-processor target/release/songbird-lyrics bundle/
+          bundle/songbird-processor tools install --dir bundle/tools
+          mv bundle/tools/yt-dlp yt-dlp-not-bundled
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md bundle/
+          tar czf "$ASSET" -C bundle .
+          sha256sum "$ASSET" > "$ASSET.sha256"
+          ls -l "$ASSET"
+          cat "$ASSET.sha256"
+
+      - name: Attach to the release
+        if: inputs.release_id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          ASSET: ${{ steps.profile.outputs.asset }}
+        run: |
+          for file in "$ASSET" "$ASSET.sha256"; do
+            gh api --method POST -H "Content-Type: application/octet-stream" \
+              "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${file}" \
+              --input "$file" --jq .name
+          done
+
+      - name: Refresh the development prerelease
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEV: ${{ steps.profile.outputs.dev }}
+          ASSET: ${{ steps.profile.outputs.asset }}
+        run: |
+          repo="repos/${GITHUB_REPOSITORY}"
+          if id=$(gh api "$repo/releases/tags/$DEV" --jq .id 2>/dev/null); then
+            gh api -X PATCH "$repo/git/refs/tags/$DEV" -f sha="$SHA" -F force=true --jq .object.sha
+            for old in $(gh api "$repo/releases/$id/assets" --jq '.[].id'); do
+              gh api -X DELETE "$repo/releases/assets/$old"
+            done
+          else
+            id=$(gh api "$repo/releases" -f tag_name="$DEV" -f target_commitish="$SHA" \
+              -f name="GPU worker (development)" -F prerelease=true -f make_latest=false --jq .id)
+          fi
+          gh api -X PATCH "$repo/releases/$id" \
+            -f body="The rented GPU worker bundle from ${SHA}, for testing before a release. Updated on each merge to main; not an app release." --jq .html_url
+          for file in "$ASSET" "$ASSET.sha256"; do
+            gh api --method POST -H "Content-Type: application/octet-stream" \
+              "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${id}/assets?name=${file}" \
+              --input "$file" --jq .name
+          done

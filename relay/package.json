@@ -1,0 +1,23 @@
+{
+	"name": "songbird-relay",
+	"private": true,
+	"license": "MIT OR Apache-2.0",
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev",
+		"deploy": "wrangler deploy",
+		"test": "vitest run",
+		"check": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "1.10.1",
+		"@cloudflare/workers-types": "5.20261129.1",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "4.169.1"
+	},
+	"dependencies": {
+		"@fontsource/atkinson-hyperlegible": "5.3.0",
+		"@fontsource/pacifico": "5.3.0"
+	}
+}

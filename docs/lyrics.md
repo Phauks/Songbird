@@ -60,12 +60,15 @@ Our own design, in `lyrics/src/pipeline.rs`:
      one where "lines being sung" best matches when the vocal stem is loud (`voice.rs`). Singing
      placed outside the recording counts against a shift, and among near-equal peaks the
      smallest shift wins, because songs repeat.
-   - *Transcript (optional).* Qwen3-ASR transcribes the stem; matched words pin lines, in the
-     spirit of WhisperX (Bain et al., Interspeech 2023, arxiv.org/abs/2303.00747).
-   - *Spread (no line times).* Lines share the singing time by their length.
+   - *Transcript (no line times).* Qwen3-ASR transcribes the stem; matched words pin lines, in
+     the spirit of WhisperX (Bain et al., Interspeech 2023, arxiv.org/abs/2303.00747). Done
+     automatically when the lyrics have no line times and the recogniser is installed
+     (`install --asr`); `--transcribe always|never` overrides it.
+   - *Spread (no line times, no recogniser).* Lines share the singing time by their length.
 2. **Cut** the song at quiet gaps into spans of at most 30 s and align each span's lines.
-3. **Refine.** Measure where each line actually started, recompute the shift (or take the found
-   starts), and align each line again in its own window with 1 s of slack.
+3. **Refine.** Measure where each line actually started and recompute the shift, repeating the
+   span pass until the shift moves less than 0.25 s (at most 3 more times); without line times,
+   take the found starts. Then align each line again in its own window with 0.25 s of slack.
 4. **Map back** the aligner's words to the words shown, by character, so punctuation and word
    splits differ safely. Words it missed share the gap between their neighbours.
 
@@ -131,11 +134,109 @@ LRCLIB entries may be rougher than the "rough" column; the shift finder and the 
 are what absorb that. One fix came from this test set (the shift finder picked a 63 s shift on
 "Baila"); the earlier runs for the other four songs gave the same shift with and without it.
 
+## Second round (2026-12-04)
+
+Trevor asked for better lyric timing ("look into tighter trims"). Same 5 songs, same scorer, plus
+3 songs from the same dataset that played no part in choosing the changes, to check they hold:
+Color Out "Falling Star" (rock), The Rinn "Voices" (metal) and Freifliegen "durch dick und
+dünn" (German rock). Everything was re-run from scratch on audio.cpp v0.9.7's prebuilt Linux
+CPU release; the old numbers came out the same (83% and 62% within 0.3 s). "Very rough line
+times" moves each line by up to 0.6 s instead of 0.3 s (our choice, to test the tighter windows
+against worse LRC).
+
+**What was found** (our own tests on "Embers", aligning single lines with `audiocpp_cli`):
+
+- A window that holds a second of the *previous* line's singing makes the aligner put this
+  line's first words on that singing. With 1 s of slack, many "Embers" lines started exactly at
+  the window's edge, 0.84 s early. So the slack before a line matters most: 2 s of slack scored
+  32% within 0.3 s, 1 s 53%, 0.5 s 60%, 0.25 s 65%. The slack after a line hardly mattered.
+- A window that cuts a line in half squeezes the words before the cut. Aligning each line
+  together with its neighbours as context (so no singing in the window is unexplained) did not
+  help: 47% on "Embers", because longer windows give the aligner more room to squeeze. Dropped.
+- With very rough line times on "Baila" (fast lines about 2 s apart), the first shift was 8.7 s
+  off and one refining pass only brought it to 2.5 s, so every line was a line early. Measuring
+  the shift again until it settles fixed it.
+- The transcript option did not run with the released audio.cpp: with word times it asks for a
+  Silero VAD model the release does not ship. Asking for fixed-length chunks
+  (`--audio-chunk-mode fixed`, audio.cpp `docs/models/qwen3_asr.md`) works.
+
+**Changes:** 0.25 s of slack around each line (was 1 s), the shift re-measured until it settles,
+transcripts used automatically for plain lyrics, and the VAD fix. The timing tag gains
+`/timing-2`, so songs prepared before are timed again.
+
+Share of words within 0.3 s, before → after (median error after). "All" pools every word.
+
+| Song (words) | Line times | Rough line times | Very rough line times | Plain lyrics only |
+| --- | --- | --- | --- | --- |
+| Give Me the Same (322) | 84% → 92% (0.054 s) | 84% → 90% | 84% → 86% | 69% → 83% |
+| Embers (189) | 53% → 64% (0.175 s) | 55% → 58% | 58% → **50%** | 19% → 56% |
+| Crowd Pleaser (521) | 88% → 100% (0.045 s) | 88% → 97% | 87% → 95% | 84% → 98% |
+| Peyote (147) | 93% → 93% (0.068 s) | 93% → 92% | 91% → 94% | 76% → 93% |
+| Baila (282) | 87% → 94% (0.057 s) | 88% → 94% | 27% → 94% | 34% → 85% |
+| **All 5 (1461)** | **83% → 92%** | **83% → 89%** | **72% → 87%** | **62% → 86%** |
+| Falling Star (224) | 80% → 87% | | 81% → 83% | 59% → 78% |
+| Voices (203) | 72% → 85% | | 75% → 80% | 20% → 80% |
+| durch dick und dünn (135) | 84% → 90% | | 83% → 81% | 52% → 87% |
+| **All 3 new (562)** | **78% → 87%** | | **80% → 81%** | **43% → 81%** |
+
+Within 1 s, line times: 94% → 96% on the 5 songs, 92% → 94% on the 3 new ones. Plain lyrics:
+70% → 91% and 51% → 90%.
+
+What this shows (our reading):
+
+- **Tighter windows help most when the line times are close.** With very rough line times the
+  gain mostly goes, and "Embers" gets worse (58% → 50%): a line whose time is 0.6 s late loses its
+  first word to the tight window. 0.5 s of slack did better there (56%) but worse elsewhere (88%
+  against 92% on the 5 songs, 82% against 87% on the 3 new ones), so 0.25 s is the default and
+  `--line-pad` can change it. How rough real LRCLIB entries are was not measured.
+- **Songs without line times are now close to songs with them** (86% against 92%) when the
+  speech recogniser is installed. It costs a 1.2 GB download and the transcription time below.
+- **Loud rock is still the weak spot** ("Embers" 64%), but the 3 new rock and metal songs reach
+  85 to 90%, so it is this song more than rock in general.
+
+**Speed** (4-core cloud CPU, no GPU, nothing else running, "Give Me the Same", 3 min 54 s):
+with line times 2 min 37 s (the old method: 2 min 50 s); plain lyrics with the transcript
+4 min 17 s, so the transcript adds about 1.5 minutes to a 4 minute song. One run each.
+
+## Third round: keeping the model loaded (2026-12-04)
+
+Song preparation moved to a rented GPU (docs/rented-gpu.md), and there word timing took far
+longer than vocal removal: 38 s to 77 s a song against 3 s to 16 s. The reason was start-up, not
+aligning. A song takes 40 to 90 aligner calls (spans while the line shift settles, then one per
+line; 69 for "Give Me the Same"), and each `audiocpp_cli` run started a new program, set up the
+GPU and loaded the 1.1 GB model again (our measurement and reading of it).
+
+Now the first call starts audio.cpp's own server, `audiocpp_server`, which ships next to the CLI
+in audio.cpp's releases and images, with the aligner loaded, and every call after that is one
+local request to it (`POST /v1/audio/alignments`, audio.cpp app/server/api.md at v0.9.7). The
+server lives only as long as the song's `songbird-lyrics align` run. If it is missing or will not
+start, calls go to the CLI as before.
+
+**Same results.** Word times came out byte for byte the same both ways, on the 4-core CPU (full
+mix) and on an RTX 3060 (vocal stem). On the 3060, the 8 test songs with line times scored 89.7%
+of words within 0.3 s, the same as the first GPU run with one program per call.
+
+**Speed**, "Give Me the Same" (3 min 54 s), line times, Mel-RoFormer vocal stem, one run each
+unless noted (rented Vast.ai machines, 2026-12-04):
+
+| GPU (host) | One program per call | Model kept loaded | Vocal removal (Mel-RoFormer) |
+| --- | --- | --- | --- |
+| RTX 2080 Ti (Maryland or Washington) | 104.5 s | 13.2 s, 13.0 s | 16.3 s |
+| RTX 3060 (Utah) | 73.6 s | 11.9 s, 11.6 s | 20.7 s |
+| RTX 4090 (California) | 64.3 s | 4.4 s, 4.1 s | 7.1 s |
+| RTX 5090 (Texas or Michigan) | 39.2 s | 3.3 s, 3.2 s | 4.9 s |
+
+The words scored the same both ways on every card (90.7% within 0.3 s; 90.4% on the 4090, whose
+numbers differ very slightly from the other cards but match between its own two ways). A GTX
+1080 Ti, only offered in South Korea that day, stalled downloading the models and was deleted
+before it measured anything.
+
+On the CPU the gain is smaller (237 s to 131 s), because there the aligning itself is most of
+the time.
+
 ## Options for later
 
-- A transcript to pin lines when there are no line times (built: `--transcribe`; measured on
-  one song only, where it misplaced repeated choruses: median 1.5 s off).
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).
 - A word-synced Lyricsfile from LRCLIB as extra hints, when an entry has one.
-- `audiocpp_server` to keep the model loaded.
 - A host "nudge lyrics" control (needs a mockup first).
+- Try the recogniser's transcript as a check on songs with line times too, to catch a wrong shift.

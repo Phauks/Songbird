@@ -10,3 +10,4 @@ src-tauri/gen/
 src-tauri/tauri.updater.conf.json
 .wrangler
 project.inlang/cache/
+bench-results/

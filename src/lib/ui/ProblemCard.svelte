@@ -1,11 +1,12 @@
 <script lang="ts">
 	// One problem, as in the approved Problems mockup (2026-12-03): red needs the host, amber still
 	// works but worse, blue fixed itself. The words come from the shared model (problems.ts).
-	import { describe, type Problem } from '#lib/core/problems.ts';
+	import { describe, type Problem } from '#lib/core/errors/problems.ts';
 	import { wordsFor } from '#lib/client/problem-words.ts';
-	import type { HelpTopicId } from '#lib/core/problems.ts';
+	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
 	import { timeOfDay } from '#lib/client/problems.ts';
-	import { CircleAlert, Info, RotateCw, TriangleAlert } from '#lib/ui/icons.ts';
+	import { isCrash } from '#lib/core/errors/report.ts';
+	import { Bug, CircleAlert, Info, RotateCw, TriangleAlert } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -14,7 +15,8 @@
 		compact = false,
 		onretry,
 		ondismiss,
-		onhelp
+		onhelp,
+		onreport
 	}: {
 		problem: Problem;
 		busy?: boolean;
@@ -23,6 +25,8 @@
 		onretry?: () => void;
 		ondismiss?: () => void;
 		onhelp?: (topic: HelpTopicId) => void;
+		/** Report this crash, offered on problems that come from something stopping (report.ts). */
+		onreport?: () => void;
 	} = $props();
 
 	const info = $derived(describe(problem.code));
@@ -44,6 +48,9 @@
 			<span class="when">{problem.attempts && problem.attempts > 1 ? m.problems_tries({ count: problem.attempts, time: timeOfDay(problem.at) }) : timeOfDay(problem.at)}</span>
 		{/if}
 		<div class="buttons">
+			{#if onreport && isCrash(problem.code)}
+				<button class="btn" onclick={onreport}><Bug size={16} aria-hidden="true" />{m.report_crash()}</button>
+			{/if}
 			{#if info.retry === 'button' && onretry}
 				<button class="btn" disabled={busy} onclick={onretry}><RotateCw size={16} aria-hidden="true" />{m.common_try_again()}</button>
 			{/if}
@@ -73,19 +80,19 @@
 		background: transparent;
 	}
 	.error {
-		background: #2c1530;
-		border-color: #7a2e4a;
-		--icon: #ff8a8a;
+		background: var(--bad-bg);
+		border-color: var(--bad-border);
+		--icon: var(--danger);
 	}
 	.warning {
-		background: #2a2218;
-		border-color: #6b5326;
-		--icon: #f5c06b;
+		background: var(--warn-bg);
+		border-color: var(--warn-border);
+		--icon: var(--gold);
 	}
 	.info {
-		background: #17203a;
-		border-color: #2d4470;
-		--icon: #8cc0ff;
+		background: var(--info-bg);
+		border-color: var(--info-border);
+		--icon: var(--info);
 	}
 	.head {
 		display: flex;
@@ -102,7 +109,7 @@
 		font-size: 0.95rem;
 	}
 	.compact p {
-		color: #e6c9d4;
+		color: var(--bad-text-soft);
 	}
 	.when {
 		font-size: 0.85rem;

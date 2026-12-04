@@ -1,4 +1,4 @@
-import type { Mic } from '#lib/core/queue.ts';
+import type { Mic } from '#lib/core/room/queue.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** Dot colours for singer slots, from the approved WhoSings board (2026-12-03). */
@@ -6,7 +6,7 @@ export const SLOT_COLORS = ['#49b6ff', '#ff9f43', '#ff6fae', '#3ad1c6'] as const
 
 /**
  * A mic's name in the screen's language. Core leaves the label empty for a mic nobody has named
- * (src/lib/core/queue.ts); rooms saved before that still say "Mic 1", which is worded here too.
+ * (src/lib/core/room/queue.ts); rooms saved before that still say "Mic 1", which is worded here too.
  */
 export function micName(mic: Mic): string {
 	if (mic.kind === 'phone') return mic.singer ? m.mic_phone_of({ name: mic.singer }) : m.mic_phone();
@@ -36,4 +36,17 @@ export function micStatus(mic: Mic | undefined, pitch?: number | null): { text: 
 	if (mic.delay === null) return { text: m.mic_status_needs_delay(), color: 'var(--gold)' };
 	if (pitch === undefined) return { text: m.mic_status_ready(), color: '#7bffb0' };
 	return pitch === null ? { text: m.mic_status_quiet(), color: 'var(--gold)' } : { text: m.mic_status_hearing(), color: '#7bffb0' };
+}
+
+/**
+ * The latest pitch heard on a mic during the song on stage, from the live score; undefined when
+ * that song is not being scored.
+ */
+export function livePitch(
+	scores: { entryId: string; mics: Record<string, { midi?: number | null }> } | null | undefined,
+	entryId: string | undefined,
+	micId: string
+): number | null | undefined {
+	if (!scores || scores.entryId !== entryId) return undefined;
+	return scores.mics[micId]?.midi;
 }

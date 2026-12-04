@@ -2,7 +2,7 @@
 	// Under the join address on the admin screen, from approved mockup 4 (2026-12-03): whether
 	// phones can keep Songbird on their home screen tonight, and how to make that possible.
 	import { m } from '#lib/paraglide/messages.js';
-	import type { JoinAddresses } from '#lib/core/queue.ts';
+	import type { JoinAddresses } from '#lib/core/room/queue.ts';
 
 	let { join, onhelp }: { join: JoinAddresses; onhelp: () => void } = $props();
 </script>
@@ -20,16 +20,16 @@
 		align-self: flex-start;
 		margin-top: 0.5rem;
 		padding: 0.2rem 0.7rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: 0.85rem;
 		font-weight: 700;
 	}
 	.ready {
-		background: #16302a;
-		color: #7ee0a8;
+		background: var(--good-bg);
+		color: var(--good-text);
 	}
 	.changes {
-		background: #3a3016;
+		background: var(--warn-bg);
 		color: var(--gold);
 	}
 	.hint {

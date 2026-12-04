@@ -1,0 +1,56 @@
+# Automatic dependency updates (docs/licenses.md). One pull request per ecosystem each week
+# gathers every minor and patch update; major updates come one per package, since they can need
+# code changes. Every update runs CI, licence check included, before it can merge.
+# Options: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+version: 2
+
+updates:
+  # The app, room server and pages (package.json, bun.lock). Dependabot reads the text bun.lock.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      app-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # SvelteKit needs TypeScript's JavaScript compiler API, which TypeScript 7.0 does not ship
+      # (https://svelte.dev/e/kit/typescript_compiler_api_missing; the 7.1 beta brings it back,
+      # https://www.infoq.com/news/2026/11/typescript-7-1-beta/). The app stays on 6 until
+      # SvelteKit and svelte-check support 7; relay/ has no Svelte and is on 7 already.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
+  # The Songbird relay, a Cloudflare Worker with its own lockfile (relay/).
+  - package-ecosystem: bun
+    directory: /relay
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      relay-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The Rust workspace: lyrics, processor, monitor and the desktop app (Cargo.toml, Cargo.lock).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      rust-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions used by .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        update-types: [minor, patch, major]

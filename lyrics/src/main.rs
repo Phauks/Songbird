@@ -18,6 +18,14 @@ use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
 use songbird_lyrics::{language, lrclib, voice};
 use songbird_processor::{audio, engine};
 
+/// When `align` transcribes the stem to place lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Transcribe {
+    Auto,
+    Always,
+    Never,
+}
+
 #[derive(Parser)]
 #[command(
     name = "songbird-lyrics",
@@ -89,13 +97,16 @@ enum Cmd {
         /// In the refining pass, keep long spans instead of one window per line.
         #[arg(long)]
         span_windows: bool,
-        /// Seconds of slack around each line window.
-        #[arg(long, default_value_t = 1.0)]
+        /// Seconds of slack around each line window. Tighter windows time words better when the
+        /// line times are close (docs/lyrics.md, "Second round").
+        #[arg(long, default_value_t = 0.25)]
         line_pad: f64,
-        /// Transcribe the stem with the speech recogniser to find where lines are sung. Needs
-        /// `install --asr`. Slow on a CPU (about the song's length or more).
-        #[arg(long)]
-        transcribe: bool,
+        /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
+        /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
+        /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
+        /// song's length).
+        #[arg(long, value_enum, default_value = "auto")]
+        transcribe: Transcribe,
         /// Keep the transcript in this JSON file and reuse it when it exists.
         #[arg(long)]
         transcript: Option<PathBuf>,
@@ -295,12 +306,7 @@ fn run(cli: Cli) -> Result<()> {
             let mono = downmix(&pcm);
             let mono = audio::resample(&mono, ALIGN_RATE);
             let work = tempdir_near(&out)?;
-            let aligner = Aligner {
-                cli,
-                model: model_path,
-                backend,
-                work_dir: work.clone(),
-            };
+            let aligner = Aligner::new(cli, model_path, backend, work.clone());
             let opts = Options {
                 language: language.into(),
                 max_span,
@@ -310,11 +316,23 @@ fn run(cli: Cli) -> Result<()> {
                 line_pad,
             };
             let started = std::time::Instant::now();
-            let heard = match (&transcript, transcribe) {
+            let asr = AlignModel::builtin_asr()?;
+            let asr_installed = asr.installed(&models_dir)?;
+            // Without line times, a transcript is what places lines: on the JamendoLyrics rock
+            // song it moved words within 0.3 s from 19% to 55% (docs/lyrics.md).
+            let wanted = match transcribe {
+                Transcribe::Always => true,
+                Transcribe::Never => false,
+                Transcribe::Auto => {
+                    !src.is_synced()
+                        && asr_installed.is_some()
+                        && matches!(placement, Placement::Auto | Placement::Transcript)
+                }
+            };
+            let heard = match (&transcript, wanted) {
                 (Some(p), _) if p.exists() => Some(read_transcript(p)?),
                 (_, true) => {
-                    let asr = AlignModel::builtin_asr()?;
-                    let asr_path = asr.installed(&models_dir)?.ok_or_else(|| {
+                    let asr_path = asr_installed.ok_or_else(|| {
                         anyhow!(
                             "speech recogniser not installed; run `songbird-lyrics install --asr --models-dir {}`",
                             models_dir.display()
@@ -340,6 +358,8 @@ fn run(cli: Cli) -> Result<()> {
             emit(json!({ "event": "progress", "stage": "align", "language": language }));
             let (lines, report) =
                 time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+            // Stops the kept-loaded aligner before its folder goes.
+            drop(aligner);
             let _ = std::fs::remove_dir_all(&work);
             let doc = json!({
                 "lines": lines,

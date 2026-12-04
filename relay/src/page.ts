@@ -1,0 +1,115 @@
+/**
+ * The relay's own page, from the approved mockups (2026-12-04, "Enter a room code" and "No room
+ * with that code" in https://claude.ai/artifact/Aeoz24yiM4fW6T8rxpesex), restyled at Trevor's
+ * ask (2026-12-04: the Songbird logo, Atkinson Hyperlegible, no letters hint, six letters at
+ * most): a phone with no room types tonight's code. It works without JavaScript: the form goes
+ * to /?join=<code>, and the Worker sends the phone on to /<CODE>. A few lines of script keep the
+ * box to letters, in capitals.
+ *
+ * Its words come from messages/en.json like every other screen (docs/languages.md). English only
+ * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
+ * The logo is drawn from src/lib/brand/mark.ts, the same source as the app's.
+ */
+import messages from '../../messages/en.json';
+import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
+import { RELAY_CODE_LENGTH } from '../../src/lib/core/joining/relay.ts';
+import tokens from '../../src/lib/ui/kit/tokens.css';
+import { FONT_PATH } from './fonts.ts';
+
+/** Why the phone is on this page. */
+export type PageNote = 'wrong' | 'closed' | 'not-on' | 'busy' | null;
+
+/** Where hosts get the desktop app (docs/releasing.md: releases are on GitHub). */
+const DOWNLOAD = 'https://github.com/phauks/songbird/releases/latest';
+
+const NOTES: Record<Exclude<PageNote, null>, string> = {
+	wrong: messages.relay_wrong_code,
+	closed: messages.relay_room_closed,
+	'not-on': messages.relay_room_not_on,
+	busy: messages.relay_too_many_tries
+};
+
+const MARK = `<svg class="mark" viewBox="${MARK_VIEWBOX}" aria-hidden="true">${markShapesSvg()}</svg>`;
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEWBOX}">${markShapesSvg()}</svg>`)}`;
+
+/**
+ * Colours, sizes and fonts come from the app's own src/lib/ui/kit/tokens.css, bundled in as text,
+ * so a change there changes this page too. The logo's neon look is Logo.svelte's "glow".
+ */
+const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,transparent)`;
+const STYLE = `${tokens}
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:swap;src:url(${FONT_PATH}atkinson-400.woff2) format('woff2')}
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:swap;src:url(${FONT_PATH}atkinson-700.woff2) format('woff2')}
+@font-face{font-family:'Pacifico';font-weight:400;font-display:swap;src:url(${FONT_PATH}pacifico-400.woff2) format('woff2')}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;min-height:100dvh;color:var(--text);font:18px/1.45 var(--font-body);background:radial-gradient(120% 60% at 50% -10%,var(--accent-soft) 0%,transparent 70%),var(--bg);display:flex;justify-content:center}
+main{width:100%;max-width:440px;padding:max(40px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:28px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.logo{display:inline-flex;align-items:center;gap:.3em;font-size:44px;line-height:1}
+.mark{width:1.9em;height:1.9em;flex:none;filter:drop-shadow(0 0 .12em ${glow(50)})}
+.name{font-family:'Pacifico','Brush Script MT',cursive;line-height:1.15;padding-bottom:.1em;color:var(--pink-soft);text-shadow:0 0 .1em var(--accent),0 0 .3em var(--accent),0 0 .6em ${glow(60)}}
+.caption{font-weight:700;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--info);text-shadow:0 0 .5em color-mix(in srgb,var(--blue) 70%,transparent)}
+.card{background:linear-gradient(180deg,var(--surface-2),var(--surface));border:1px solid var(--border);border-radius:var(--radius-card);padding:24px 20px;display:flex;flex-direction:column;gap:14px;box-shadow:0 18px 50px var(--scrim)}
+h1{margin:0;font-size:26px;font-weight:700}
+p{margin:0;color:var(--muted)}
+label{font-weight:700;margin-top:4px}
+input{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 34px/1 var(--font-body);letter-spacing:.42em;text-indent:.42em;text-align:center;text-transform:uppercase;padding:0 8px;caret-color:var(--accent)}
+input::placeholder{color:var(--border-strong);letter-spacing:.42em}
+input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
+input[aria-invalid=true]{border-color:var(--bad-border)}
+.problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
+button{min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
+button:active{transform:translateY(1px)}
+.host{font-size:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
+.host a{display:inline-flex;align-items:center;min-height:var(--tap);color:var(--pink);font-weight:700}
+@media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
+`;
+
+/** Keeps the box to letters, in capitals, at most six, also when a code like "kxp trm" is pasted. The form works without it. */
+const SCRIPT = `
+const box=document.getElementById('code');
+const clean=(text)=>text.replace(/[^a-z]/gi,'').toUpperCase().slice(0,${RELAY_CODE_LENGTH});
+box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;});
+box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
+`;
+
+export function codePage(note: PageNote, status: number, headers: Record<string, string> = {}): Response {
+	const problem = note ? NOTES[note] : null;
+	const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="${BRAND.colors.ink}">
+<title>${escape(messages.relay_page_title)}</title>
+<link rel="icon" href="${FAVICON}">
+<link rel="preload" href="${FONT_PATH}atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${FONT_PATH}pacifico-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>${STYLE}</style>
+</head>
+<body>
+<main>
+<div class="brand" role="img" aria-label="${escape(`${BRAND.name}: ${BRAND.caption}`)}">
+<span class="logo" aria-hidden="true">${MARK}<span class="name">${escape(BRAND.name)}</span></span>
+<span class="caption" aria-hidden="true">${escape(messages.relay_tagline)}</span>
+</div>
+<form class="card" method="get" action="/">
+<h1>${escape(messages.relay_join_title)}</h1>
+<p>${escape(messages.relay_join_note)}</p>
+<label for="code">${escape(messages.relay_code_label)}</label>
+<input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH}" pattern="[A-Za-z]{${RELAY_CODE_LENGTH}}" placeholder="${'·'.repeat(RELAY_CODE_LENGTH)}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
+${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}
+<button type="submit">${escape(note === 'wrong' ? messages.relay_try_again : messages.relay_join)}</button>
+</form>
+<p class="host"><span>${escape(messages.relay_hosting)}</span><a href="${DOWNLOAD}">${escape(messages.relay_get_app)}</a></p>
+</main>
+<script>${SCRIPT}</script>
+</body>
+</html>`;
+	return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+}
+
+function escape(text: string): string {
+	return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}

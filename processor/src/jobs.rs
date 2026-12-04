@@ -1,0 +1,1632 @@
+//! Whole songs on the rented GPU (thread "Move song prep to rented GPU"): the room server sends
+//! a YouTube id and gets back everything a song needs, as files it can fetch the moment each one
+//! exists. Several songs move through at once (Trevor, 2026-12-04: "why not make it fully that
+//! multiple videos/audio can be processed at the same time?"):
+//!
+//!   queued --download pool--> downloaded --GPU slots--> separating --> finishing --> done
+//!
+//! - Downloads start as soon as a song is queued, a few at a time: most of a YouTube download is
+//!   waiting on YouTube, and three at once took 10.6 s against 9 s for one (measured 2026-12-04,
+//!   docs/rented-gpu.md).
+//! - The song with the lowest `priority` goes first at every step ("next song first"); ties go
+//!   in the order the songs were sent.
+//! - `songs_at_once` songs separate on the GPU at the same time. A song leaves its GPU slot as
+//!   soon as its stems exist, so the next song separates while this one finishes.
+//! - Finishing runs everything at once: each stem's Opus encode (libopus-style coding is CPU
+//!   only, about 2.8 s per stem per core), the loudness, and word timing (on the GPU); then
+//!   beats, melody and the visuals' envelopes. The lyrics are looked up on LRCLIB while the song
+//!   downloads. Which steps run after the stems, and in which order, is our own choice: the
+//!   files that make a song playable come first.
+//!
+//! The heavy work is behind [`Work`], so the scheduling rules are tested with a fake.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::engine::Manifest;
+use crate::{beats, envelope, loudness, melody, opus_out, package, roman, youtube};
+
+/// Longest a status request may wait for a change.
+pub const MAX_WAIT: Duration = Duration::from_secs(25);
+
+// ---------------------------------------------------------------------------------------------
+// What the room server asks for.
+
+/// Which steps run after the stems. All on unless the host turned one off (its Audio processing
+/// card, src/lib/core/prep/prep.ts PrepSettings).
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Steps {
+    /// Vocal removal. Off: the recording is sent as it is, to be played as one track.
+    pub separation: bool,
+    pub loudness: bool,
+    pub lyrics: bool,
+    pub roman: bool,
+    pub beats: bool,
+    pub melody: bool,
+    pub envelopes: bool,
+}
+
+impl Default for Steps {
+    fn default() -> Self {
+        Steps {
+            separation: true,
+            loudness: true,
+            lyrics: true,
+            roman: true,
+            beats: true,
+            melody: true,
+            envelopes: true,
+        }
+    }
+}
+
+/// Where a song's words come from: looked up on LRCLIB here, or sent by the room server.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum LyricsSpec {
+    /// Lines as `songbird-lyrics fetch` prints them: `[{"text", "start"?, "end"?}]`.
+    Text {
+        lines: Vec<Value>,
+        #[serde(default)]
+        language: Option<String>,
+    },
+    Lookup {
+        title: String,
+        artist: String,
+        #[serde(default)]
+        album: Option<String>,
+        /// The catalogue length in seconds, which LRCLIB matches on.
+        #[serde(default)]
+        seconds: Option<f64>,
+    },
+}
+
+/// One song to prepare.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct JobSpec {
+    /// The room server's name for this job: letters, digits, `-` and `_`.
+    pub id: String,
+    /// The YouTube video id to download.
+    pub youtube: String,
+    /// Lower goes first. Sending the same id again changes only this.
+    #[serde(default)]
+    pub priority: i64,
+    #[serde(default = "default_model")]
+    pub model: String,
+    /// Opus bitrate per stem, in kbps (opus_out::BITRATES_KBPS).
+    #[serde(default = "default_kbps")]
+    pub kbps: u32,
+    #[serde(default)]
+    pub steps: Steps,
+    #[serde(default)]
+    pub lyrics: Option<LyricsSpec>,
+    /// Beat This! model: "full" or "small" (the host's setting, box/beats.ts).
+    #[serde(default = "default_beats")]
+    pub beats: String,
+}
+
+fn default_model() -> String {
+    package::DEFAULT_MODEL.to_string()
+}
+fn default_kbps() -> u32 {
+    opus_out::DEFAULT_KBPS
+}
+fn default_beats() -> String {
+    "full".into()
+}
+
+pub fn valid_job_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Read and check a job sent by the room server. The model is checked against the manifest by
+/// the caller.
+pub fn parse_spec(body: &[u8]) -> Result<JobSpec> {
+    let spec: JobSpec = serde_json::from_slice(body).context("job is not valid JSON")?;
+    if !valid_job_id(&spec.id) {
+        bail!("job id must be 1 to 64 letters, digits, - or _");
+    }
+    if !youtube::is_video_id(&spec.youtube) {
+        bail!("{:?} is not a YouTube video id", spec.youtube);
+    }
+    if !opus_out::valid_kbps(spec.kbps) {
+        bail!(
+            "{} kbps is not one of {:?}",
+            spec.kbps,
+            opus_out::BITRATES_KBPS
+        );
+    }
+    beats::Size::parse(&spec.beats)?;
+    Ok(spec)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The work itself.
+
+/// A finished download.
+#[derive(Debug, Clone)]
+pub struct Downloaded {
+    pub path: PathBuf,
+    /// What YouTube said about it: title, channel, duration, codec, bitrate.
+    pub info: Value,
+}
+
+/// A separated song: its stem package folder.
+#[derive(Debug, Clone)]
+pub struct Separated {
+    pub dir: PathBuf,
+    /// Stem name to WAV file name in `dir`.
+    pub stems: BTreeMap<String, String>,
+    pub seconds: f64,
+    /// package.json as the room server gets it: stems point at the Opus files.
+    pub package: Value,
+}
+
+/// One piece of finishing work.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Task {
+    /// One stem's Opus file.
+    Stem(String),
+    Loudness,
+    /// Word timing; carries the words (`fetch`'s `done` line, or the sent lines).
+    Lyrics,
+    Beats,
+    Melody,
+    Envelopes,
+    /// Vocal removal off: the recording as downloaded.
+    Original,
+}
+
+impl Task {
+    /// The key a task is tracked by in a job's status.
+    pub fn key(&self) -> String {
+        match self {
+            Task::Stem(name) => format!("stem:{name}"),
+            Task::Loudness => "loudness".into(),
+            Task::Lyrics => "lyrics".into(),
+            Task::Beats => "beats".into(),
+            Task::Melody => "melody".into(),
+            Task::Envelopes => "envelopes".into(),
+            Task::Original => "original".into(),
+        }
+    }
+
+    /// The warning a room shows when this task fails (src/lib/core/prep/prep.ts PrepWarning).
+    /// Stems and the original have none: without them there is no song.
+    pub fn warning(&self) -> Option<&'static str> {
+        match self {
+            Task::Stem(_) | Task::Original => None,
+            Task::Loudness => Some("no-loudness"),
+            Task::Lyrics => Some("no-timed-lyrics"),
+            Task::Beats => Some("no-beats"),
+            Task::Melody => Some("no-melody"),
+            Task::Envelopes => Some("no-visuals"),
+        }
+    }
+
+    /// Whether a song can play before this task is settled (done or failed).
+    pub fn needed_to_play(&self) -> bool {
+        matches!(self, Task::Stem(_) | Task::Loudness | Task::Original)
+    }
+}
+
+/// What a finishing task made.
+pub enum Made {
+    Files(Vec<(String, PathBuf)>),
+    /// Nothing to make, with the warning to show (for example a song with no lyrics found).
+    Nothing(&'static str),
+}
+
+/// The heavy work, so the scheduling is tested without YouTube or a GPU.
+pub trait Work: Send + Sync + 'static {
+    fn download(&self, spec: &JobSpec, progress: &(dyn Fn(f64) + Sync)) -> Result<Downloaded>;
+    fn separate(&self, spec: &JobSpec, input: &Path) -> Result<Separated>;
+    /// Look the words up; returns the `done` line of `songbird-lyrics fetch`.
+    fn find_lyrics(&self, spec: &JobSpec) -> Result<Value>;
+    /// Run one finishing task. `lyrics` is the looked-up or sent words, for `Task::Lyrics`.
+    fn finish(
+        &self,
+        task: &Task,
+        spec: &JobSpec,
+        input: Option<&Downloaded>,
+        song: Option<&Separated>,
+        lyrics: Option<&Value>,
+    ) -> Result<Made>;
+    /// Remove a song's files once the room server has them or gave up on them.
+    fn clean_up(&self, _download: Option<&Downloaded>, _song: Option<&Separated>) {}
+}
+
+// ---------------------------------------------------------------------------------------------
+// The board: every job and where it is.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Queued,
+    Downloading,
+    Downloaded,
+    Separating,
+    Finishing,
+    Done,
+    Failed,
+}
+
+impl Phase {
+    pub fn name(self) -> &'static str {
+        match self {
+            Phase::Queued => "queued",
+            Phase::Downloading => "downloading",
+            Phase::Downloaded => "downloaded",
+            Phase::Separating => "separating",
+            Phase::Finishing => "finishing",
+            Phase::Done => "done",
+            Phase::Failed => "failed",
+        }
+    }
+    pub fn active(self) -> bool {
+        !matches!(self, Phase::Done | Phase::Failed)
+    }
+}
+
+struct Job {
+    spec: JobSpec,
+    seq: u64,
+    phase: Phase,
+    progress: Option<f64>,
+    /// Served name to file.
+    files: BTreeMap<String, PathBuf>,
+    /// Tasks not yet settled.
+    pending: BTreeSet<Task>,
+    /// Tasks that failed, with why (the room server's log keeps it).
+    failed: BTreeMap<String, String>,
+    warnings: BTreeSet<&'static str>,
+    error: Option<String>,
+    timings: BTreeMap<&'static str, f64>,
+    download: Option<Downloaded>,
+    song: Option<Separated>,
+    /// The words: None until looked up; Some(Err) when the lookup failed.
+    lyrics: Option<Result<Value, String>>,
+}
+
+impl Job {
+    fn playable(&self) -> bool {
+        matches!(self.phase, Phase::Finishing | Phase::Done)
+            && !self.pending.iter().any(Task::needed_to_play)
+    }
+
+    fn status(&self, dir_of: impl Fn(&Path) -> Option<u64>) -> Value {
+        let files: BTreeMap<&String, u64> = self
+            .files
+            .iter()
+            .filter_map(|(name, path)| dir_of(path).map(|size| (name, size)))
+            .collect();
+        json!({
+            "id": self.spec.id,
+            "youtube": self.spec.youtube,
+            "priority": self.spec.priority,
+            "phase": self.phase.name(),
+            "progress": self.progress,
+            "playable": self.playable(),
+            "files": files,
+            "pending": self.pending.iter().map(Task::key).collect::<Vec<_>>(),
+            "warnings": self.warnings,
+            "failed": self.failed,
+            "error": self.error,
+            "seconds": self.song.as_ref().map(|s| s.seconds),
+            "source": self.download.as_ref().map(|d| d.info.clone()),
+            "timings": self.timings,
+        })
+    }
+}
+
+#[derive(Default)]
+struct Board {
+    jobs: BTreeMap<String, Job>,
+    version: u64,
+    next_seq: u64,
+}
+
+/// The job to start next from `phase`: lowest priority, then first sent.
+fn next_in(jobs: &BTreeMap<String, Job>, phase: Phase) -> Option<String> {
+    jobs.values()
+        .filter(|j| j.phase == phase)
+        .min_by_key(|j| (j.spec.priority, j.seq))
+        .map(|j| j.spec.id.clone())
+}
+
+/// How a submit went.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Submitted {
+    New,
+    /// The same id again: only its priority changed.
+    Reordered,
+}
+
+pub struct Limits {
+    pub songs_at_once: usize,
+    pub downloads_at_once: usize,
+}
+
+pub struct Jobs<W: Work> {
+    work: W,
+    limits: Limits,
+    board: Mutex<Board>,
+    changed: Condvar,
+    last_activity: Mutex<Instant>,
+}
+
+impl<W: Work> Jobs<W> {
+    /// Start the pools. They live as long as the worker.
+    pub fn start(work: W, limits: Limits) -> Arc<Self> {
+        let limits = Limits {
+            songs_at_once: limits.songs_at_once.max(1),
+            downloads_at_once: limits.downloads_at_once.max(1),
+        };
+        let jobs = Arc::new(Jobs {
+            work,
+            limits,
+            board: Mutex::new(Board::default()),
+            changed: Condvar::new(),
+            last_activity: Mutex::new(Instant::now()),
+        });
+        for _ in 0..jobs.limits.downloads_at_once {
+            let jobs = jobs.clone();
+            thread::spawn(move || jobs.download_loop());
+        }
+        for _ in 0..jobs.limits.songs_at_once {
+            let jobs = jobs.clone();
+            thread::spawn(move || jobs.separate_loop());
+        }
+        jobs
+    }
+
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+
+    /// Songs not yet done or failed.
+    pub fn active(&self) -> usize {
+        let board = self.board.lock().unwrap();
+        board.jobs.values().filter(|j| j.phase.active()).count()
+    }
+
+    /// When a song last moved, for the worker's idle limit.
+    pub fn last_activity(&self) -> Instant {
+        *self.last_activity.lock().unwrap()
+    }
+
+    fn touch(&self, board: &mut Board) {
+        board.version += 1;
+        *self.last_activity.lock().unwrap() = Instant::now();
+        self.changed.notify_all();
+    }
+
+    /// Queue a song, or change the priority of one already sent.
+    pub fn submit(self: &Arc<Self>, spec: JobSpec) -> Result<Submitted> {
+        let mut board = self.board.lock().unwrap();
+        if let Some(job) = board.jobs.get_mut(&spec.id) {
+            if job.spec.youtube != spec.youtube {
+                bail!(
+                    "job {} is already a different song ({})",
+                    spec.id,
+                    job.spec.youtube
+                );
+            }
+            job.spec.priority = spec.priority;
+            self.touch(&mut board);
+            return Ok(Submitted::Reordered);
+        }
+        // Two jobs on one recording and model would share a stem folder.
+        if let Some(other) = board.jobs.values().find(|j| {
+            j.phase.active() && j.spec.youtube == spec.youtube && j.spec.model == spec.model
+        }) {
+            bail!(
+                "job {} is already preparing {}",
+                other.spec.id,
+                spec.youtube
+            );
+        }
+        let seq = board.next_seq;
+        board.next_seq += 1;
+        let lyrics = match &spec.lyrics {
+            _ if !spec.steps.lyrics || !spec.steps.separation => None,
+            None => None,
+            Some(LyricsSpec::Text { lines, language }) => Some(Ok(
+                json!({ "found": true, "instrumental": false, "lines": lines, "language": language }),
+            )),
+            Some(LyricsSpec::Lookup { .. }) => None,
+        };
+        let look_up = spec.steps.lyrics
+            && spec.steps.separation
+            && matches!(spec.lyrics, Some(LyricsSpec::Lookup { .. }));
+        let id = spec.id.clone();
+        board.jobs.insert(
+            id.clone(),
+            Job {
+                spec: spec.clone(),
+                seq,
+                phase: Phase::Queued,
+                progress: None,
+                files: BTreeMap::new(),
+                pending: BTreeSet::new(),
+                failed: BTreeMap::new(),
+                warnings: BTreeSet::new(),
+                error: None,
+                timings: BTreeMap::new(),
+                download: None,
+                song: None,
+                lyrics,
+            },
+        );
+        self.touch(&mut board);
+        drop(board);
+        // The words are looked up while the song downloads; they are small and quick.
+        if look_up {
+            let jobs = self.clone();
+            thread::spawn(move || {
+                let started = Instant::now();
+                let found = jobs.work.find_lyrics(&spec).map_err(|e| format!("{e:#}"));
+                let mut board = jobs.board.lock().unwrap();
+                if let Some(job) = board.jobs.get_mut(&id) {
+                    job.timings
+                        .insert("lyricsLookup", started.elapsed().as_secs_f64());
+                    job.lyrics = Some(found);
+                    jobs.touch(&mut board);
+                }
+            });
+        }
+        Ok(Submitted::New)
+    }
+
+    /// Every job, after the board changes past `after` or `wait` passes.
+    pub fn statuses(&self, after: Option<u64>, wait: Duration) -> Value {
+        let mut board = self.board.lock().unwrap();
+        if let Some(after) = after {
+            let wait = wait.min(MAX_WAIT);
+            board = self
+                .changed
+                .wait_timeout_while(board, wait, |b| b.version == after)
+                .unwrap()
+                .0;
+        }
+        let mut jobs: Vec<&Job> = board.jobs.values().collect();
+        jobs.sort_by_key(|j| (j.spec.priority, j.seq));
+        json!({
+            "version": board.version,
+            "songsAtOnce": self.limits.songs_at_once,
+            "downloadsAtOnce": self.limits.downloads_at_once,
+            "jobs": jobs.iter().map(|j| j.status(|p| fs::metadata(p).ok().map(|m| m.len()))).collect::<Vec<_>>(),
+        })
+    }
+
+    /// A finished file of a job, by its served name.
+    pub fn file(&self, id: &str, name: &str) -> Option<PathBuf> {
+        let board = self.board.lock().unwrap();
+        board.jobs.get(id)?.files.get(name).cloned()
+    }
+
+    /// Forget a job and delete its files. Work still running on it stops at its next step.
+    pub fn remove(&self, id: &str) -> bool {
+        let mut board = self.board.lock().unwrap();
+        let Some(job) = board.jobs.remove(id) else {
+            return false;
+        };
+        self.touch(&mut board);
+        drop(board);
+        // A step still running cleans up after itself when it finds the job gone.
+        if !matches!(
+            job.phase,
+            Phase::Downloading | Phase::Separating | Phase::Finishing
+        ) {
+            self.work.clean_up(job.download.as_ref(), job.song.as_ref());
+        }
+        true
+    }
+
+    /// Take the next job in `from` once the pool has room, and move it to `to`.
+    fn take(&self, from: Phase, to: Phase) -> (JobSpec, Option<Downloaded>) {
+        let mut board = self.board.lock().unwrap();
+        loop {
+            if let Some(id) = next_in(&board.jobs, from) {
+                let job = board.jobs.get_mut(&id).unwrap();
+                job.phase = to;
+                job.progress = None;
+                let taken = (job.spec.clone(), job.download.clone());
+                self.touch(&mut board);
+                return taken;
+            }
+            board = self.changed.wait(board).unwrap();
+        }
+    }
+
+    /// Change a job if it is still there; false when it was removed meanwhile.
+    fn update(&self, id: &str, change: impl FnOnce(&mut Job)) -> bool {
+        let mut board = self.board.lock().unwrap();
+        let Some(job) = board.jobs.get_mut(id) else {
+            return false;
+        };
+        change(job);
+        self.touch(&mut board);
+        true
+    }
+
+    fn download_loop(self: Arc<Self>) {
+        loop {
+            let (spec, _) = self.take(Phase::Queued, Phase::Downloading);
+            let started = Instant::now();
+            let progress = |fraction: f64| {
+                let mut board = self.board.lock().unwrap();
+                if let Some(job) = board.jobs.get_mut(&spec.id) {
+                    // Whole percents only, so a status request is not woken for every line.
+                    let rounded = (fraction * 100.0).floor() / 100.0;
+                    if job.progress != Some(rounded) {
+                        job.progress = Some(rounded);
+                        self.touch(&mut board);
+                    }
+                }
+            };
+            let result = self.work.download(&spec, &progress);
+            let seconds = started.elapsed().as_secs_f64();
+            match result {
+                Ok(download) => {
+                    // Vocal removal off: no GPU, straight to finishing.
+                    let plain = !spec.steps.separation;
+                    let kept = self.update(&spec.id, |job| {
+                        job.timings.insert("download", seconds);
+                        job.download = Some(download.clone());
+                        job.progress = None;
+                        job.phase = if plain {
+                            Phase::Finishing
+                        } else {
+                            Phase::Downloaded
+                        };
+                    });
+                    if !kept {
+                        self.work.clean_up(Some(&download), None);
+                    } else if plain {
+                        let mut tasks = vec![Task::Original];
+                        if spec.steps.loudness {
+                            tasks.push(Task::Loudness);
+                        }
+                        self.clone().finish(spec, tasks);
+                    }
+                }
+                Err(e) => {
+                    self.update(&spec.id, |job| {
+                        job.timings.insert("download", seconds);
+                        job.phase = Phase::Failed;
+                        job.error = Some(format!("Download failed: {e:#}"));
+                    });
+                }
+            }
+        }
+    }
+
+    fn separate_loop(self: Arc<Self>) {
+        loop {
+            let (spec, download) = self.take(Phase::Downloaded, Phase::Separating);
+            let download = download.expect("a downloaded job has its download");
+            let started = Instant::now();
+            let result = self.work.separate(&spec, &download.path);
+            let seconds = started.elapsed().as_secs_f64();
+            match result {
+                Ok(song) => {
+                    let mut tasks: Vec<Task> =
+                        song.stems.keys().map(|n| Task::Stem(n.clone())).collect();
+                    let steps = &spec.steps;
+                    for (on, task) in [
+                        (steps.loudness, Task::Loudness),
+                        (steps.lyrics, Task::Lyrics),
+                        (steps.beats, Task::Beats),
+                        (steps.melody, Task::Melody),
+                        (steps.envelopes, Task::Envelopes),
+                    ] {
+                        if on {
+                            tasks.push(task);
+                        }
+                    }
+                    let package = song.dir.join("package.served.json");
+                    let written = fs::write(&package, song.package.to_string());
+                    let kept = self.update(&spec.id, |job| {
+                        job.timings.insert("separate", seconds);
+                        job.song = Some(song.clone());
+                        job.phase = Phase::Finishing;
+                        if written.is_ok() {
+                            job.files.insert("package.json".into(), package);
+                        }
+                    });
+                    if kept {
+                        self.clone().finish(spec, tasks);
+                    } else {
+                        self.work.clean_up(Some(&download), Some(&song));
+                    }
+                }
+                Err(e) => {
+                    self.update(&spec.id, |job| {
+                        job.timings.insert("separate", seconds);
+                        job.phase = Phase::Failed;
+                        job.error = Some(format!("Separation failed: {e:#}"));
+                    });
+                    self.work.clean_up(Some(&download), None);
+                }
+            }
+        }
+    }
+
+    /// Run a song's finishing tasks on a thread of their own, so its GPU slot is free at once.
+    fn finish(self: Arc<Self>, spec: JobSpec, tasks: Vec<Task>) {
+        self.update(&spec.id, |job| {
+            job.pending = tasks.iter().cloned().collect()
+        });
+        thread::spawn(move || {
+            let (download, song) = {
+                let board = self.board.lock().unwrap();
+                match board.jobs.get(&spec.id) {
+                    Some(job) => (job.download.clone(), job.song.clone()),
+                    None => return,
+                }
+            };
+            let (first, later): (Vec<Task>, Vec<Task>) = tasks
+                .into_iter()
+                .partition(|t| t.needed_to_play() || *t == Task::Lyrics);
+            thread::scope(|s| {
+                // What makes the song playable, and word timing (on the GPU), all at once.
+                let firsts: Vec<_> = first
+                    .iter()
+                    .map(|task| {
+                        let (jobs, spec, download, song) = (&self, &spec, &download, &song);
+                        s.spawn(move || jobs.run_task(task, spec, download.as_ref(), song.as_ref()))
+                    })
+                    .collect();
+                // Then the rest, once the Opus encodes have freed the cores.
+                let stems: Vec<_> = firsts.into_iter().collect();
+                let mut lyrics = None;
+                for (task, handle) in first.iter().zip(stems) {
+                    if *task == Task::Lyrics {
+                        lyrics = Some(handle);
+                    } else {
+                        let _ = handle.join();
+                    }
+                }
+                for task in &later {
+                    let (jobs, spec, download, song) = (&self, &spec, &download, &song);
+                    s.spawn(move || jobs.run_task(task, spec, download.as_ref(), song.as_ref()));
+                }
+                if let Some(handle) = lyrics {
+                    let _ = handle.join();
+                }
+            });
+            let still_here = self.update(&spec.id, |job| {
+                if job.phase == Phase::Finishing {
+                    job.phase = Phase::Done;
+                }
+            });
+            if !still_here {
+                self.work.clean_up(download.as_ref(), song.as_ref());
+            }
+        });
+    }
+
+    fn run_task(
+        &self,
+        task: &Task,
+        spec: &JobSpec,
+        download: Option<&Downloaded>,
+        song: Option<&Separated>,
+    ) {
+        let lyrics = if *task == Task::Lyrics {
+            match self.wait_for_lyrics(&spec.id) {
+                Some(Ok(value)) => Some(value),
+                Some(Err(e)) => {
+                    self.settle(spec, task, Err(anyhow!("lyrics lookup failed: {e}")), 0.0);
+                    return;
+                }
+                None => {
+                    self.settle(spec, task, Ok(Made::Nothing("no-lyrics")), 0.0);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let started = Instant::now();
+        let result = self
+            .work
+            .finish(task, spec, download, song, lyrics.as_ref());
+        self.settle(spec, task, result, started.elapsed().as_secs_f64());
+    }
+
+    /// The words for a job: waits for the lookup started when it was queued. None when the job
+    /// has none coming (no lyrics asked for) or is gone.
+    fn wait_for_lyrics(&self, id: &str) -> Option<Result<Value, String>> {
+        let mut board = self.board.lock().unwrap();
+        loop {
+            let job = board.jobs.get(id)?;
+            if let Some(found) = &job.lyrics {
+                return Some(found.clone());
+            }
+            if !matches!(job.spec.lyrics, Some(LyricsSpec::Lookup { .. })) {
+                return None;
+            }
+            board = self.changed.wait(board).unwrap();
+        }
+    }
+
+    fn settle(&self, spec: &JobSpec, task: &Task, result: Result<Made>, seconds: f64) {
+        self.update(&spec.id, |job| {
+            job.pending.remove(task);
+            if seconds > 0.0 {
+                let name: &'static str = match task {
+                    Task::Stem(_) => "opus",
+                    Task::Loudness => "loudness",
+                    Task::Lyrics => "lyrics",
+                    Task::Beats => "beats",
+                    Task::Melody => "melody",
+                    Task::Envelopes => "envelopes",
+                    Task::Original => "original",
+                };
+                // Stems run side by side: keep the longest.
+                let slot = job.timings.entry(name).or_insert(0.0);
+                *slot = slot.max(seconds);
+            }
+            match result {
+                Ok(Made::Files(files)) => job.files.extend(files),
+                Ok(Made::Nothing(warning)) => {
+                    job.warnings.insert(warning);
+                }
+                Err(e) => {
+                    job.failed.insert(task.key(), format!("{e:#}"));
+                    match task.warning() {
+                        Some(w) => {
+                            job.warnings.insert(w);
+                        }
+                        None => {
+                            job.phase = Phase::Failed;
+                            job.error = Some(format!("{} failed: {e:#}", task.key()));
+                        }
+                    }
+                }
+            }
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The real work on a GPU machine.
+
+pub struct MachineWork {
+    pub manifest: Arc<Manifest>,
+    /// Downloads, stems and served files.
+    pub work: PathBuf,
+    pub models_dir: PathBuf,
+    pub engine: Option<PathBuf>,
+    pub backend: String,
+    pub engine_version: Option<String>,
+    pub tools: youtube::Tools,
+    /// The songbird-lyrics program, for LRCLIB and word timing.
+    pub lyrics_bin: PathBuf,
+    /// Held while the word-timing and beat models download at start, so a song's first use
+    /// waits for them instead of racing the download.
+    pub lyrics_models: Arc<Mutex<()>>,
+    pub beat_models: Arc<Mutex<()>>,
+}
+
+impl MachineWork {
+    /// Fetch the models the finishing steps use while the first song downloads.
+    /// Fetch the models the finishing steps use while the first song downloads. `report` hears
+    /// how each ended ("lyrics-models", "beat-models"), for the worker's readiness checks.
+    pub fn warm_up(&self, report: Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync>) {
+        let (bin, dir, lock) = (
+            self.lyrics_bin.clone(),
+            self.models_dir.clone(),
+            self.lyrics_models.clone(),
+        );
+        let held = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = held.clone();
+        let say = report.clone();
+        thread::spawn(move || {
+            let _held = lock.lock().unwrap();
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let args = [
+                "install".into(),
+                "--models-dir".into(),
+                dir.display().to_string(),
+                "--asr".into(),
+            ];
+            say(
+                "lyrics-models",
+                run_tool(&bin, &args)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:#}")),
+            );
+        });
+        let (dir, lock) = (self.models_dir.clone(), self.beat_models.clone());
+        let count = held.clone();
+        thread::spawn(move || {
+            let _held = lock.lock().unwrap();
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let result = [beats::Size::Full, beats::Size::Small]
+                .into_iter()
+                .try_for_each(|size| beats::model_paths(&dir, size, true).map(|_| ()))
+                .map_err(|e| format!("{e:#}"));
+            report("beat-models", result);
+        });
+        // The locks must be held before any song can ask for them.
+        while held.load(std::sync::atomic::Ordering::SeqCst) < 2 {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn served_package(pkg: &package::Package, kbps: u32) -> Value {
+        let mut value = serde_json::to_value(pkg).unwrap_or(Value::Null);
+        let stems: BTreeMap<&String, String> = pkg
+            .stems
+            .keys()
+            .map(|name| (name, format!("{name}.opus")))
+            .collect();
+        value["stems"] = json!(stems);
+        value["encoding"] = json!({ "codec": "opus", "container": "ogg", "kbps": kbps, "rate": opus_out::OPUS_RATE });
+        value
+    }
+}
+
+impl Work for MachineWork {
+    fn download(&self, spec: &JobSpec, progress: &(dyn Fn(f64) + Sync)) -> Result<Downloaded> {
+        let out = self.work.join("downloads");
+        // yt-dlp's progress arrives on its own thread; it is passed on through a channel.
+        let (tx, rx) = std::sync::mpsc::channel::<f64>();
+        let tx = Mutex::new(tx);
+        let fetched = thread::scope(|s| {
+            let tools = &self.tools;
+            let handle = s.spawn(move || {
+                youtube::fetch(tools, &spec.youtube, &out, false, move |_, f| {
+                    let _ = tx.lock().unwrap().send(f);
+                })
+            });
+            for fraction in rx {
+                progress(fraction);
+            }
+            handle
+                .join()
+                .map_err(|_| anyhow!("download thread panicked"))?
+        })?;
+        Ok(Downloaded {
+            path: fetched.path.clone(),
+            info: json!({
+                "title": fetched.title, "channel": fetched.channel, "duration": fetched.duration,
+                "codec": fetched.codec, "bitrateKbps": fetched.bitrate_kbps,
+            }),
+        })
+    }
+
+    fn separate(&self, spec: &JobSpec, input: &Path) -> Result<Separated> {
+        let model = self.manifest.model(&spec.model)?;
+        let req = package::Request {
+            input: input.to_path_buf(),
+            cache: self.work.join("stems"),
+            models_dir: self.models_dir.clone(),
+            model: spec.model.clone(),
+            backend: self.backend.clone(),
+            overlap: None,
+            engine: self.engine.clone(),
+            force: false,
+            engine_version: self.engine_version.clone(),
+        };
+        let pkg = package::separate(&self.manifest, &req, |_, _| {})?;
+        let dir = package::package_dir(&req.cache, &pkg.input_sha256, &spec.model);
+        if pkg.stems.len() != model.stems.len() {
+            bail!("expected stems {:?}, got {:?}", model.stems, pkg.stems);
+        }
+        Ok(Separated {
+            package: Self::served_package(&pkg, spec.kbps),
+            stems: pkg.stems.clone(),
+            seconds: pkg.seconds,
+            dir,
+        })
+    }
+
+    fn find_lyrics(&self, spec: &JobSpec) -> Result<Value> {
+        let Some(LyricsSpec::Lookup {
+            title,
+            artist,
+            album,
+            seconds,
+        }) = &spec.lyrics
+        else {
+            bail!("no lookup asked for");
+        };
+        let mut args = vec![
+            "fetch".to_string(),
+            "--title".into(),
+            title.clone(),
+            "--artist".into(),
+            artist.clone(),
+        ];
+        if let Some(album) = album {
+            args.extend(["--album".into(), album.clone()]);
+        }
+        if let Some(seconds) = seconds.filter(|s| *s > 0.0) {
+            args.extend(["--duration".into(), format!("{}", seconds.round())]);
+        }
+        run_tool(&self.lyrics_bin, &args)
+    }
+
+    fn finish(
+        &self,
+        task: &Task,
+        spec: &JobSpec,
+        input: Option<&Downloaded>,
+        song: Option<&Separated>,
+        lyrics: Option<&Value>,
+    ) -> Result<Made> {
+        let song_dir = || song.map(|s| s.dir.clone()).context("no stems");
+        let one = |name: &str, path: PathBuf| Ok(Made::Files(vec![(name.to_string(), path)]));
+        match task {
+            Task::Stem(name) => {
+                let song = song.context("no stems")?;
+                let wav = song
+                    .stems
+                    .get(name)
+                    .with_context(|| format!("no stem {name}"))?;
+                let out = song.dir.join(format!("{name}.opus"));
+                opus_out::encode_file(&song.dir.join(wav), &out, spec.kbps)?;
+                one(&format!("{name}.opus"), out)
+            }
+            Task::Loudness => match song {
+                Some(song) => {
+                    let (_, path) = loudness::loudness_for_package(&song.dir, false, |_, _| {})?;
+                    one("loudness.json", path)
+                }
+                None => {
+                    let input = input.context("no download")?;
+                    let measured = loudness::loudness_of_file(&input.path)?;
+                    let path = input.path.with_extension("loudness.json");
+                    fs::write(&path, serde_json::to_vec(&measured)?)?;
+                    one("loudness.json", path)
+                }
+            },
+            Task::Original => {
+                let input = input.context("no download")?;
+                one("original.m4a", input.path.clone())
+            }
+            Task::Beats => {
+                let _ready = self.beat_models.lock().unwrap();
+                let size = beats::Size::parse(&spec.beats)?;
+                let (_, path) = beats::beats_for_package(
+                    &song_dir()?,
+                    &self.models_dir,
+                    size,
+                    false,
+                    |_, _| {},
+                )?;
+                one("beats.json", path)
+            }
+            Task::Melody => {
+                let (_, path) = melody::melody_for_package(&song_dir()?, false, |_, _| {})?;
+                one("melody.json", path)
+            }
+            Task::Envelopes => {
+                let (_, path) = envelope::envelopes_for_package(&song_dir()?, false)?;
+                one("envelopes.json", path)
+            }
+            Task::Lyrics => {
+                let song = song.context("no stems")?;
+                let found = lyrics.context("no words")?;
+                let Some(source) = lyrics_source(found) else {
+                    return Ok(Made::Nothing("no-lyrics"));
+                };
+                let vocals = song.stems.get("vocals").context("no vocal stem")?;
+                let source_path = song.dir.join("lyrics.source.json");
+                fs::write(&source_path, source.to_string())?;
+                let found_path = song.dir.join("lyrics.found.json");
+                fs::write(&found_path, found.to_string())?;
+                let out = song.dir.join("lyrics.json");
+                let mut args = vec![
+                    "align".to_string(),
+                    "--vocals".into(),
+                    song.dir.join(vocals).display().to_string(),
+                    "--lyrics".into(),
+                    source_path.display().to_string(),
+                    "--models-dir".into(),
+                    self.models_dir.display().to_string(),
+                    "--backend".into(),
+                    self.backend.clone(),
+                    "--out".into(),
+                    out.display().to_string(),
+                ];
+                if let Some(language) = found.get("language").and_then(Value::as_str) {
+                    args.extend(["--language".into(), language.to_string()]);
+                }
+                if let Some(engine) = &self.engine {
+                    args.extend(["--engine".into(), engine.display().to_string()]);
+                }
+                {
+                    let _ready = self.lyrics_models.lock().unwrap();
+                }
+                run_tool(&self.lyrics_bin, &args)?;
+                let mut files = vec![
+                    ("lyrics.json".to_string(), out),
+                    ("lyrics.found.json".to_string(), found_path),
+                ];
+                if spec.steps.roman {
+                    // Latin letters for non-Latin words; small, and only a nicety if it fails.
+                    if let Ok((_, path)) =
+                        roman::roman_for_package(&song.dir, Some(&self.models_dir), false)
+                    {
+                        files.push(("roman.json".into(), path));
+                    }
+                }
+                Ok(Made::Files(files))
+            }
+        }
+    }
+
+    fn clean_up(&self, download: Option<&Downloaded>, song: Option<&Separated>) {
+        if let Some(d) = download {
+            let _ = fs::remove_file(&d.path);
+            let _ = fs::remove_file(d.path.with_extension("loudness.json"));
+        }
+        if let Some(s) = song {
+            let _ = fs::remove_dir_all(&s.dir);
+        }
+    }
+}
+
+/// The lines to time, as `songbird-lyrics align --lyrics` reads them, from `fetch`'s `done`
+/// line or the lines the room server sent. None when there are no words to time (not found,
+/// instrumental, or only empty lines), as box/lyrics.ts lyricsTextFromFetch decides.
+pub fn lyrics_source(found: &Value) -> Option<Value> {
+    if found.get("found") != Some(&Value::Bool(true))
+        || found.get("instrumental") == Some(&Value::Bool(true))
+    {
+        return None;
+    }
+    let lines: Vec<Value> = found
+        .get("lines")?
+        .as_array()?
+        .iter()
+        .filter(|line| {
+            line.get("text")
+                .and_then(Value::as_str)
+                .is_some_and(|t| !t.trim().is_empty())
+        })
+        .cloned()
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    Some(json!({ "lines": lines }))
+}
+
+/// Run one of our programs that prints JSON lines, and return its `done` line.
+pub fn run_tool(bin: &Path, args: &[String]) -> Result<Value> {
+    let out = Command::new(bin)
+        .args(args)
+        .output()
+        .with_context(|| format!("run {}", bin.display()))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut done = None;
+    let mut error = None;
+    for line in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        match v.get("event").and_then(Value::as_str) {
+            Some("done") => done = Some(v),
+            Some("error") => error = v.get("message").and_then(Value::as_str).map(String::from),
+            _ => {}
+        }
+    }
+    if let Some(message) = error {
+        bail!("{message}");
+    }
+    match (out.status.success(), done) {
+        (true, Some(done)) => Ok(done),
+        _ => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let tail: Vec<&str> = stderr.lines().rev().take(5).collect();
+            bail!(
+                "{} {} exited with {}: {}",
+                bin.display(),
+                args.first().map(String::as_str).unwrap_or(""),
+                out.status,
+                tail.into_iter().rev().collect::<Vec<_>>().join(" / ")
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A fake machine: each step sleeps a little and records what ran at once.
+    #[derive(Default)]
+    struct Fake {
+        log: Mutex<Vec<String>>,
+        separating: AtomicUsize,
+        most_separating: AtomicUsize,
+        downloading: AtomicUsize,
+        most_downloading: AtomicUsize,
+        fail_download: Mutex<BTreeSet<String>>,
+        fail_task: Mutex<BTreeSet<String>>,
+        /// Held to stop downloads from finishing, so a test can queue songs first.
+        gate: Mutex<()>,
+        cleaned: AtomicUsize,
+    }
+
+    fn bump(now: &AtomicUsize, most: &AtomicUsize) {
+        let n = now.fetch_add(1, Ordering::SeqCst) + 1;
+        most.fetch_max(n, Ordering::SeqCst);
+    }
+
+    impl Work for Arc<Fake> {
+        fn download(&self, spec: &JobSpec, progress: &(dyn Fn(f64) + Sync)) -> Result<Downloaded> {
+            bump(&self.downloading, &self.most_downloading);
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("download {}", spec.id));
+            progress(0.5);
+            thread::sleep(Duration::from_millis(20));
+            drop(self.gate.lock().unwrap());
+            self.downloading.fetch_sub(1, Ordering::SeqCst);
+            if self.fail_download.lock().unwrap().contains(&spec.id) {
+                bail!("HTTP Error 403");
+            }
+            Ok(Downloaded {
+                path: PathBuf::from(format!("/x/{}.m4a", spec.youtube)),
+                info: json!({ "title": spec.id }),
+            })
+        }
+        fn separate(&self, spec: &JobSpec, _input: &Path) -> Result<Separated> {
+            bump(&self.separating, &self.most_separating);
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("separate {}", spec.id));
+            thread::sleep(Duration::from_millis(40));
+            self.separating.fetch_sub(1, Ordering::SeqCst);
+            Ok(Separated {
+                dir: PathBuf::from(format!("/x/{}", spec.id)),
+                stems: [("vocals", "vocals.wav"), ("drums", "drums.wav")]
+                    .into_iter()
+                    .map(|(a, b)| (a.to_string(), b.to_string()))
+                    .collect(),
+                seconds: 200.0,
+                package: json!({}),
+            })
+        }
+        fn find_lyrics(&self, _spec: &JobSpec) -> Result<Value> {
+            thread::sleep(Duration::from_millis(10));
+            Ok(json!({ "found": true, "lines": [{ "text": "la la" }] }))
+        }
+        fn finish(
+            &self,
+            task: &Task,
+            spec: &JobSpec,
+            _input: Option<&Downloaded>,
+            _song: Option<&Separated>,
+            lyrics: Option<&Value>,
+        ) -> Result<Made> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", task.key(), spec.id));
+            if self.fail_task.lock().unwrap().contains(&task.key()) {
+                bail!("broke");
+            }
+            if *task == Task::Lyrics {
+                assert!(lyrics.is_some());
+            }
+            thread::sleep(Duration::from_millis(5));
+            Ok(Made::Files(vec![(
+                format!("{}.out", task.key()),
+                PathBuf::from("/dev/null"),
+            )]))
+        }
+        fn clean_up(&self, _: Option<&Downloaded>, _: Option<&Separated>) {
+            self.cleaned.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn spec(id: &str, priority: i64) -> JobSpec {
+        let mut youtube = format!("{id:_<11}");
+        youtube.truncate(11);
+        JobSpec {
+            id: id.into(),
+            youtube,
+            priority,
+            model: "htdemucs".into(),
+            kbps: 128,
+            steps: Steps::default(),
+            lyrics: Some(LyricsSpec::Lookup {
+                title: "t".into(),
+                artist: "a".into(),
+                album: None,
+                seconds: Some(200.0),
+            }),
+            beats: "full".into(),
+        }
+    }
+
+    fn wait_all_done<W: Work>(jobs: &Jobs<W>) -> Value {
+        let started = Instant::now();
+        loop {
+            let s = jobs.statuses(None, Duration::ZERO);
+            let all = s["jobs"].as_array().unwrap();
+            if all
+                .iter()
+                .all(|j| j["phase"] == "done" || j["phase"] == "failed")
+            {
+                return s;
+            }
+            assert!(started.elapsed() < Duration::from_secs(10), "stuck: {s}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn job<'a>(s: &'a Value, id: &str) -> &'a Value {
+        s["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|j| j["id"] == id)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_job_is_checked_before_it_is_queued() {
+        let ok = br#"{"id":"song-1","youtube":"dQw4w9WgXcQ"}"#;
+        let s = parse_spec(ok).unwrap();
+        assert_eq!(s.kbps, 128);
+        assert_eq!(s.model, "htdemucs");
+        assert!(s.steps.separation && s.steps.lyrics);
+        for bad in [
+            r#"{"id":"../x","youtube":"dQw4w9WgXcQ"}"#,
+            r#"{"id":"a","youtube":"not-an-id"}"#,
+            r#"{"id":"a","youtube":"dQw4w9WgXcQ","kbps":100}"#,
+            r#"{"id":"a","youtube":"dQw4w9WgXcQ","beats":"huge"}"#,
+            r#"{"id":"a","youtube":"dQw4w9WgXcQ","surprise":1}"#,
+        ] {
+            assert!(parse_spec(bad.as_bytes()).is_err(), "{bad}");
+        }
+        let text = br#"{"id":"a","youtube":"dQw4w9WgXcQ","lyrics":{"lines":[{"text":"hi"}],"language":"en"},"steps":{"melody":false}}"#;
+        let s = parse_spec(text).unwrap();
+        assert!(matches!(s.lyrics, Some(LyricsSpec::Text { .. })));
+        assert!(!s.steps.melody && s.steps.beats);
+        let lookup = br#"{"id":"a","youtube":"dQw4w9WgXcQ","lyrics":{"title":"T","artist":"A"}}"#;
+        assert!(matches!(
+            parse_spec(lookup).unwrap().lyrics,
+            Some(LyricsSpec::Lookup { .. })
+        ));
+    }
+
+    #[test]
+    fn words_to_time_only_when_there_are_some() {
+        assert!(lyrics_source(&json!({ "found": false })).is_none());
+        assert!(lyrics_source(&json!({ "found": true, "instrumental": true })).is_none());
+        assert!(lyrics_source(&json!({ "found": true, "lines": [{ "text": "  " }] })).is_none());
+        let found =
+            json!({ "found": true, "lines": [{ "text": "" }, { "text": "hi", "start": 1.0 }] });
+        assert_eq!(
+            lyrics_source(&found).unwrap(),
+            json!({ "lines": [{ "text": "hi", "start": 1.0 }] })
+        );
+    }
+
+    #[test]
+    fn every_step_runs_and_the_song_is_ready() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 2,
+                downloads_at_once: 3,
+            },
+        );
+        assert_eq!(jobs.submit(spec("a", 0)).unwrap(), Submitted::New);
+        let s = wait_all_done(&jobs);
+        let a = job(&s, "a");
+        assert_eq!(a["phase"], "done", "{a}");
+        assert_eq!(a["playable"], true);
+        assert_eq!(a["warnings"], json!([]));
+        let files: Vec<&String> = a["files"].as_object().unwrap().keys().collect();
+        for name in [
+            "stem:vocals.out",
+            "stem:drums.out",
+            "loudness.out",
+            "lyrics.out",
+            "beats.out",
+            "melody.out",
+            "envelopes.out",
+        ] {
+            assert!(files.iter().any(|f| *f == name), "{name} in {files:?}");
+        }
+        for t in ["download", "separate", "opus", "lyrics", "lyricsLookup"] {
+            assert!(a["timings"][t].is_number(), "{t} timing in {a}");
+        }
+        assert_eq!(jobs.active(), 0);
+    }
+
+    #[test]
+    fn the_next_song_goes_first_and_songs_overlap() {
+        let fake = Arc::new(Fake::default());
+        let gate = fake.gate.lock().unwrap();
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 2,
+                downloads_at_once: 3,
+            },
+        );
+        // Sent in this order, but "first" is next on stage.
+        for (id, p) in [("late", 5), ("mid", 3), ("first", 1), ("later", 9)] {
+            jobs.submit(spec(id, p)).unwrap();
+        }
+        // Downloads start as soon as songs are queued, three at a time.
+        let started = Instant::now();
+        while fake.downloading.load(Ordering::SeqCst) < 3 {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            thread::sleep(Duration::from_millis(1));
+        }
+        drop(gate);
+        let s = wait_all_done(&jobs);
+        assert_eq!(fake.most_downloading.load(Ordering::SeqCst), 3);
+        assert_eq!(fake.most_separating.load(Ordering::SeqCst), 2);
+        // The three lowest went first; "later" waited for a free download.
+        let log = fake.log.lock().unwrap().clone();
+        let downloads: Vec<&str> = log
+            .iter()
+            .filter_map(|l| l.strip_prefix("download "))
+            .collect();
+        assert_eq!(downloads[3], "later", "{log:?}");
+        assert_eq!(
+            s["jobs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|j| j["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["first", "mid", "late", "later"],
+            "statuses list in priority order"
+        );
+    }
+
+    #[test]
+    fn a_new_priority_moves_a_waiting_song_up() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        let gate = fake.gate.lock().unwrap();
+        jobs.submit(spec("a", 1)).unwrap();
+        while fake.downloading.load(Ordering::SeqCst) < 1 {
+            thread::sleep(Duration::from_millis(1));
+        }
+        jobs.submit(spec("b", 2)).unwrap();
+        jobs.submit(spec("c", 3)).unwrap();
+        // The host's queue changed: c is next now.
+        assert_eq!(jobs.submit(spec("c", 0)).unwrap(), Submitted::Reordered);
+        drop(gate);
+        wait_all_done(&jobs);
+        let log = fake.log.lock().unwrap().clone();
+        let downloads: Vec<&str> = log
+            .iter()
+            .filter_map(|l| l.strip_prefix("download "))
+            .collect();
+        // "a" had already started; then c before b.
+        assert_eq!(downloads, ["a", "c", "b"], "{log:?}");
+        let mut other = spec("c", 0);
+        other.youtube = "zzzzzzzzzzz".into();
+        assert!(jobs.submit(other).is_err(), "an id is one song for good");
+    }
+
+    #[test]
+    fn a_song_is_playable_before_its_extras_finish() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        jobs.submit(spec("a", 0)).unwrap();
+        wait_all_done(&jobs);
+        let log = fake.log.lock().unwrap().clone();
+        let at = |what: &str| log.iter().position(|l| l == what).unwrap();
+        // Beats, melody and the envelopes wait for the Opus encodes; word timing does not.
+        assert!(at("stem:vocals a") < at("beats a"));
+        assert!(at("stem:drums a") < at("melody a"));
+        assert!(at("loudness a") < at("envelopes a"));
+    }
+
+    #[test]
+    fn a_failed_extra_is_a_warning_and_a_failed_stem_fails_the_song() {
+        let fake = Arc::new(Fake::default());
+        fake.fail_task.lock().unwrap().insert("melody".into());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        jobs.submit(spec("a", 0)).unwrap();
+        let s = wait_all_done(&jobs);
+        let a = job(&s, "a");
+        assert_eq!(a["phase"], "done");
+        assert_eq!(a["playable"], true);
+        assert_eq!(a["warnings"], json!(["no-melody"]));
+        assert_eq!(a["failed"]["melody"], "broke");
+
+        fake.fail_task.lock().unwrap().insert("stem:drums".into());
+        jobs.submit(spec("b", 0)).unwrap();
+        let s = wait_all_done(&jobs);
+        let b = job(&s, "b");
+        assert_eq!(b["phase"], "failed");
+        assert_eq!(b["playable"], false);
+        assert!(b["error"].as_str().unwrap().contains("stem:drums"));
+    }
+
+    #[test]
+    fn a_failed_download_fails_only_that_song() {
+        let fake = Arc::new(Fake::default());
+        fake.fail_download.lock().unwrap().insert("bad".into());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 2,
+            },
+        );
+        jobs.submit(spec("bad", 0)).unwrap();
+        jobs.submit(spec("good", 1)).unwrap();
+        let s = wait_all_done(&jobs);
+        assert_eq!(job(&s, "bad")["phase"], "failed");
+        assert!(
+            job(&s, "bad")["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("Download failed: HTTP Error 403")
+        );
+        assert_eq!(job(&s, "good")["phase"], "done");
+    }
+
+    #[test]
+    fn without_vocal_removal_the_recording_is_sent_as_it_is() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        let mut s = spec("plain", 0);
+        s.steps.separation = false;
+        jobs.submit(s).unwrap();
+        let s = wait_all_done(&jobs);
+        let plain = job(&s, "plain");
+        assert_eq!(plain["phase"], "done");
+        assert_eq!(plain["playable"], true);
+        let files: Vec<&String> = plain["files"].as_object().unwrap().keys().collect();
+        assert_eq!(files, ["loudness.out", "original.out"]);
+        let log = fake.log.lock().unwrap().clone();
+        assert!(!log.iter().any(|l| l.starts_with("separate")), "{log:?}");
+    }
+
+    #[test]
+    fn sent_words_are_timed_without_a_lookup_and_no_words_is_a_warning() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        let mut sent = spec("sent", 0);
+        sent.lyrics = Some(LyricsSpec::Text {
+            lines: vec![json!({ "text": "hi" })],
+            language: None,
+        });
+        let mut none = spec("none", 1);
+        none.lyrics = None;
+        jobs.submit(sent).unwrap();
+        jobs.submit(none).unwrap();
+        let s = wait_all_done(&jobs);
+        assert!(job(&s, "sent")["files"]["lyrics.out"].is_number());
+        assert!(job(&s, "sent")["timings"]["lyricsLookup"].is_null());
+        assert_eq!(job(&s, "none")["warnings"], json!(["no-lyrics"]));
+    }
+
+    #[test]
+    fn a_status_request_waits_for_a_change() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        let v = jobs.statuses(None, Duration::ZERO)["version"]
+            .as_u64()
+            .unwrap();
+        let started = Instant::now();
+        let same = jobs.statuses(Some(v), Duration::from_millis(50));
+        assert_eq!(same["version"].as_u64(), Some(v));
+        assert!(started.elapsed() >= Duration::from_millis(50));
+        let waiter = {
+            let jobs = jobs.clone();
+            thread::spawn(move || jobs.statuses(Some(v), Duration::from_secs(5)))
+        };
+        thread::sleep(Duration::from_millis(20));
+        jobs.submit(spec("a", 0)).unwrap();
+        let changed = waiter.join().unwrap();
+        assert!(changed["version"].as_u64().unwrap() > v);
+        wait_all_done(&jobs);
+    }
+
+    #[test]
+    fn a_removed_song_is_cleaned_up() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        jobs.submit(spec("a", 0)).unwrap();
+        wait_all_done(&jobs);
+        assert!(jobs.file("a", "loudness.out").is_some());
+        assert!(jobs.remove("a"));
+        assert!(!jobs.remove("a"));
+        assert!(jobs.file("a", "loudness.out").is_none());
+        assert_eq!(fake.cleaned.load(Ordering::SeqCst), 1);
+        // The same song may be sent again once the first is gone.
+        jobs.submit(spec("a", 0)).unwrap();
+        wait_all_done(&jobs);
+        let mut twin = spec("a2", 0);
+        twin.youtube = spec("a", 0).youtube;
+        jobs.submit(twin).unwrap();
+        wait_all_done(&jobs);
+        let mut busy = spec("a3", 0);
+        busy.youtube = spec("b", 0).youtube;
+        let fake2 = Arc::new(Fake::default());
+        let gate = fake2.gate.lock().unwrap();
+        let jobs2 = Jobs::start(
+            fake2.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        jobs2.submit(spec("b", 0)).unwrap();
+        assert!(jobs2.submit(busy).is_err(), "one job per song at a time");
+        drop(gate);
+        wait_all_done(&jobs2);
+    }
+}

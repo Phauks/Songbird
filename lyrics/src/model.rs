@@ -25,6 +25,11 @@ pub struct AlignModel {
 
 pub const BUILTIN: &str = include_str!("../aligner.toml");
 
+/// Version of the timing method in `pipeline.rs`. Raise it when a change should re-time songs
+/// already prepared. 2 (2026-12-04): tighter line windows, settling the shift, transcripts for
+/// plain lyrics (docs/lyrics.md, "Second round").
+pub const TIMING_METHOD: u32 = 2;
+
 impl AlignModel {
     pub fn builtin() -> Result<Self> {
         let f: File = toml::from_str(BUILTIN).context("parse aligner.toml")?;
@@ -37,15 +42,17 @@ impl AlignModel {
         Ok(f.asr)
     }
 
-    /// Recorded as `ModelSet.alignment` (src/lib/core/version.ts): engine, model and hash prefix.
+    /// Recorded as `ModelSet.alignment` (src/lib/core/updates/version.ts): engine, model and hash prefix,
+    /// and the timing method's version, so songs timed by an older method are timed again.
     pub fn tag(&self) -> Result<String> {
         let m = engine::Manifest::load(None)?;
         Ok(format!(
-            "{}@{}/{}@{}",
+            "{}@{}/{}@{}/timing-{}",
             m.engine.name,
             m.engine.version,
             self.id,
-            &self.sha256[..8]
+            &self.sha256[..8],
+            TIMING_METHOD
         ))
     }
 

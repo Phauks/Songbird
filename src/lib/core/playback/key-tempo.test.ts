@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import {
+	keyTempoChips,
+	rangeChoices,
+	stepKey,
+	stepRate,
+	allowedKey,
+	allowedRate,
+	changeRate,
+	DEFAULT_KEY_TEMPO,
+	parseKeyTempoSettings,
+	realSeconds,
+	playedSecondsAt,
+	stemRoute,
+	transportKind,
+	withKeyTempo
+} from './key-tempo.ts';
+
+const off = { ...DEFAULT_KEY_TEMPO, enabled: false };
+
+describe('switching key and tempo off', () => {
+	it('plays plain with no stretcher when the master switch is off', () => {
+		expect(transportKind(off)).toBe('plain');
+		expect(transportKind(DEFAULT_KEY_TEMPO)).toBe('live');
+		expect(transportKind({ ...DEFAULT_KEY_TEMPO, engine: 'rendered' })).toBe('rendered');
+	});
+	it('locks key at 0 and tempo at 1.00x when either is off', () => {
+		expect(allowedKey(off, 3)).toBe(0);
+		expect(allowedRate(off, 0.9)).toBe(1);
+		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, key: false }, 3)).toBe(0);
+		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, key: false }, 0.9)).toBe(0.9);
+		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9)).toBe(1);
+		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, tempo: false }, 3)).toBe(3);
+	});
+	it('routes every stem straight through when off', () => {
+		expect(stemRoute('vocals', off, 0.9)).toBe('direct');
+		expect(stemRoute('drums', off, 0.9)).toBe('direct');
+	});
+});
+
+describe('ranges', () => {
+	it('keeps the key a whole number within the range', () => {
+		expect(allowedKey(DEFAULT_KEY_TEMPO, 2.4)).toBe(2);
+		expect(allowedKey(DEFAULT_KEY_TEMPO, -9)).toBe(-6);
+		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, keyRange: 3 }, 5)).toBe(3);
+	});
+	it('keeps the tempo within the range, to 0.01', () => {
+		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.5)).toBe(0.8);
+		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.333)).toBe(1.2);
+		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.876)).toBe(0.88);
+		expect(allowedRate(DEFAULT_KEY_TEMPO, Number.NaN)).toBe(1);
+	});
+	it('always allows 1.00x when the host narrows the range', () => {
+		const s = withKeyTempo(DEFAULT_KEY_TEMPO, { minRate: 1.1, maxRate: 0.9 });
+		expect(s.minRate).toBe(1);
+		expect(s.maxRate).toBe(1);
+	});
+});
+
+describe('drums', () => {
+	it('never shifts the drums, and stretches them only for a tempo change', () => {
+		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1)).toBe('direct');
+		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 0.9)).toBe('stretch');
+		expect(stemRoute('bass', DEFAULT_KEY_TEMPO, 1)).toBe('shift');
+		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1)).toBe('shift');
+		expect(stemRoute('instrumental', DEFAULT_KEY_TEMPO, 1)).toBe('shift');
+	});
+	it('shifts the drums with the rest when the host turns that off', () => {
+		expect(stemRoute('drums', { ...DEFAULT_KEY_TEMPO, keepDrums: false }, 1)).toBe('shift');
+	});
+});
+
+describe('the song clock', () => {
+	it('runs at the rate, and stands still while paused', () => {
+		expect(playedSecondsAt({ startedAt: 1000, pausedAt: null }, 11_000)).toBe(10);
+		expect(playedSecondsAt({ startedAt: 1000, pausedAt: null, rate: 0.8 }, 11_000)).toBeCloseTo(8);
+		expect(playedSecondsAt({ startedAt: 1000, pausedAt: 6000, rate: 0.8 }, 11_000)).toBeCloseTo(4);
+		expect(playedSecondsAt({ startedAt: 5000, pausedAt: null }, 3000)).toBe(-2);
+	});
+	it('carries on from the same point after a tempo change', () => {
+		const before = { startedAt: 0, pausedAt: null };
+		const after = changeRate(before, 0.8, 20_000);
+		expect(playedSecondsAt(after, 20_000)).toBeCloseTo(20);
+		expect(playedSecondsAt(after, 30_000)).toBeCloseTo(28);
+		const back = changeRate(after, 1, 30_000);
+		expect(playedSecondsAt(back, 30_000)).toBeCloseTo(28);
+		expect(changeRate(after, 0.8, 99)).toBe(after);
+	});
+	it('keeps a paused song at the same point when the tempo changes', () => {
+		const paused = { startedAt: 0, pausedAt: 10_000 };
+		const slowed = changeRate(paused, 0.5, 50_000);
+		expect(playedSecondsAt(slowed, 50_000)).toBeCloseTo(10);
+		expect(slowed.pausedAt).toBe(10_000);
+	});
+	it('turns song seconds into real seconds', () => {
+		expect(realSeconds(90, 0.9)).toBeCloseTo(100);
+		expect(realSeconds(90)).toBe(90);
+	});
+});
+
+describe('parseKeyTempoSettings', () => {
+	it('takes only well-formed fields', () => {
+		expect(parseKeyTempoSettings({ enabled: false })).toEqual({ enabled: false });
+		expect(parseKeyTempoSettings({ engine: 'live-light', keyRange: 4, minRate: 0.754 })).toEqual({ engine: 'live-light', keyRange: 4, minRate: 0.75 });
+		expect(parseKeyTempoSettings({ engine: 'rubberband' })).toBeNull();
+		expect(parseKeyTempoSettings({ keyRange: 13 })).toBeNull();
+		expect(parseKeyTempoSettings({ maxRate: 3 })).toBeNull();
+		expect(parseKeyTempoSettings({ limiter: 'yes' })).toBeNull();
+		expect(parseKeyTempoSettings({})).toBeNull();
+		expect(parseKeyTempoSettings(null)).toBeNull();
+	});
+});
+
+describe('stepper controls', () => {
+	it('steps the key by a semitone, stopping at the range', () => {
+		expect(stepKey(DEFAULT_KEY_TEMPO, 0, 1)).toBe(1);
+		expect(stepKey(DEFAULT_KEY_TEMPO, -6, -1)).toBe(-6);
+		expect(stepKey({ ...DEFAULT_KEY_TEMPO, key: false }, 2, 1)).toBe(0);
+	});
+	it('steps the tempo by 0.05 on the grid, stopping at the range', () => {
+		expect(stepRate(DEFAULT_KEY_TEMPO, 1, -1)).toBe(0.95);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.9, 1)).toBe(0.95);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.8, -1)).toBe(0.8);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 1.2, 1)).toBe(1.2);
+		expect(stepRate({ ...DEFAULT_KEY_TEMPO, minRate: 0.83 }, 0.83, 1)).toBe(0.85);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.93, -1)).toBe(0.9);
+		expect(stepRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9, 1)).toBe(1);
+	});
+	it('offers ranges that always include the original', () => {
+		const choices = rangeChoices();
+		expect(choices.keyRange).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+		expect(choices.minRate[0]).toBe(0.5);
+		expect(choices.minRate.at(-1)).toBe(1);
+		expect(choices.maxRate).toEqual([1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5]);
+	});
+	it('shows chips only for a change', () => {
+		expect(keyTempoChips({ key: 0, tempo: 1 })).toEqual({ key: null, tempo: null });
+		expect(keyTempoChips({ key: 2, tempo: 0.9 })).toEqual({ key: 2, tempo: 0.9 });
+	});
+});

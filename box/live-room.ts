@@ -4,10 +4,10 @@
  * the state, saves it after every change (box/room-file.ts) and publishes it to the screens.
  */
 import type { Server } from 'bun';
-import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/protocol.ts';
-import { addProblem, clearProblems, forAudience, type Audience, type Problem, type ProblemCode } from '../src/lib/core/problems.ts';
-import { upgradeRoom, type RoomState } from '../src/lib/core/queue.ts';
-import { resumeAfterCrash } from '../src/lib/core/recovery.ts';
+import { isRoomCode, newRoomCode, type ServerMessage } from '../src/lib/core/room/protocol.ts';
+import { addProblem, clearProblems, forAudience, type Audience, type Problem, type ProblemCode } from '../src/lib/core/errors/problems.ts';
+import { upgradeRoom, type RoomState } from '../src/lib/core/room/queue.ts';
+import { resumeAfterCrash } from '../src/lib/core/errors/recovery.ts';
 import { errorText } from './config.ts';
 import type { Log } from './log.ts';
 import { RoomFile } from './room-file.ts';
@@ -19,7 +19,7 @@ export class LiveRoom {
 	room: RoomState;
 	/** Phones connected as guests; the stage and admin windows are not counted. */
 	listeners = 0;
-	/** Problems the room has now, newest first, in the shared model (src/lib/core/problems.ts). */
+	/** Problems the room has now, newest first, in the shared model (src/lib/core/errors/problems.ts). */
 	problems: Problem[] = [];
 	private server: Server<unknown> | null = null;
 	private readonly file: RoomFile;
@@ -92,7 +92,7 @@ export class LiveRoom {
 		for (const audience of AUDIENCES) this.server?.publish(`problems:${audience}`, JSON.stringify(this.problemsMessage(audience)));
 	}
 
-	/** The saved room, or the copy from before the last save, or a fresh room (src/lib/core/recovery.ts). */
+	/** The saved room, or the copy from before the last save, or a fresh room (src/lib/core/errors/recovery.ts). */
 	private load(restartedByApp: boolean): RoomState {
 		const loaded = this.file.load((text) => {
 			const saved = JSON.parse(text);

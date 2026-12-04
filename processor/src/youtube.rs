@@ -1,8 +1,8 @@
 //! YouTube as the `AudioSource` behind Songbird (Trevor, 2026-12-03: official "Topic" uploads,
-//! fetched with the standalone yt-dlp binary plus Deno, through the `yt-dlp` crate).
+//! fetched with the standalone yt-dlp program plus Deno).
 //!
 //! This module only searches and downloads. Which upload is the right recording is decided in
-//! TypeScript by `src/lib/core/audio-match.ts`, so the rules live in one tested place.
+//! TypeScript by `src/lib/core/songs/audio-match.ts`, so the rules live in one tested place.
 //!
 //! - `search` asks YouTube for a few queries and returns the flat results (id, title, channel,
 //!   length) without opening each video.
@@ -10,26 +10,30 @@
 //!   or remuxed, so the processor sees the same edit list and priming a browser would; with
 //!   `video` it also downloads the H.264 video stream (at most 1080p) as its own file.
 //!
+//! yt-dlp runs as a child process and we read its JSON and progress lines ourselves. We used to
+//! go through the `yt-dlp` crate, which does the same, but it is GPL-3.0-only and would have made
+//! our shipped programs GPL (THIRD_PARTY_NOTICES.md; Trevor chose to replace it, 2026-12-04).
+//! Options used: https://github.com/yt-dlp/yt-dlp#usage-and-options
+//!
 //! yt-dlp needs a JavaScript runtime to solve YouTube's challenges since 2025.11.12, and Deno is
-//! the one it enables by default (https://github.com/yt-dlp/yt-dlp/wiki/EJS). The crate starts
-//! yt-dlp as a child process, so putting Deno's folder first on PATH is enough.
+//! the one it enables by default (https://github.com/yt-dlp/yt-dlp/wiki/EJS), so putting Deno's
+//! folder first on PATH is enough.
 
 use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Serialize;
 use serde_json::{Value, json};
-use yt_dlp::Downloader;
-use yt_dlp::client::deps::Libraries;
-use yt_dlp::client::streams::selection::VideoSelection;
-use yt_dlp::model::selector::{
-    AudioCodecPreference, AudioQuality, VideoCodecPreference, VideoQuality,
-};
 
 /// Results asked for per query. Flat search is one request per query, so this is cheap.
 pub const RESULTS_PER_QUERY: usize = 10;
+
+/// Tallest video stream fetched for music-video mode.
+const MAX_VIDEO_HEIGHT: u64 = 1080;
 
 /// Where the tools are. `ffmpeg` is never run: Songbird downloads raw streams only.
 pub struct Tools {
@@ -85,7 +89,7 @@ pub fn is_video_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Put Deno's folder first on PATH, so yt-dlp (started by the crate) finds it.
+/// Put Deno's folder first on PATH, so yt-dlp finds it.
 pub fn use_deno(deno: &Path) -> Result<()> {
     let dir = deno
         .parent()
@@ -95,73 +99,285 @@ pub fn use_deno(deno: &Path) -> Result<()> {
         paths.extend(std::env::split_paths(&old));
     }
     let joined = std::env::join_paths(paths).context("build PATH")?;
-    // SAFETY: called from `main` before any thread is started (the tokio runtime comes later).
+    // SAFETY: called from `main` before any thread is started.
     unsafe { std::env::set_var("PATH", joined) };
     Ok(())
 }
 
-fn runtime() -> Result<tokio::runtime::Runtime> {
-    tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .context("start the async runtime")
-}
+/// Options on every call: no config files from the machine, so every host behaves the same; no
+/// warnings mixed into the output; one video, never a playlist it sits in.
+const COMMON: [&str; 3] = ["--ignore-config", "--no-warnings", "--no-playlist"];
 
-async fn downloader(tools: &Tools, out_dir: &Path) -> Result<Downloader> {
+fn ytdlp(tools: &Tools) -> Result<Command> {
     if !tools.ytdlp.exists() {
         bail!(
             "yt-dlp is not at {} (get the standalone binary from https://github.com/yt-dlp/yt-dlp/releases)",
             tools.ytdlp.display()
         );
     }
-    // ffmpeg is never started: only raw streams are downloaded. The crate wants a path anyway.
-    let libraries = Libraries::new(
-        tools.ytdlp.clone(),
-        tools.ytdlp.with_file_name("ffmpeg-unused"),
-    );
-    Downloader::builder(libraries, out_dir)
-        .build()
-        .await
-        .map_err(|e| anyhow!("{e}"))
+    let mut command = Command::new(&tools.ytdlp);
+    command.args(COMMON).stdin(Stdio::null());
+    Ok(command)
+}
+
+/// The last few lines yt-dlp wrote to stderr, for an error message.
+fn tail(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(3)..].join(" / ")
+}
+
+/// Runs yt-dlp and reads the one JSON document it prints.
+fn run_json(tools: &Tools, args: &[String]) -> Result<Value> {
+    let out = ytdlp(tools)?.args(args).output().context("start yt-dlp")?;
+    if !out.status.success() {
+        bail!("yt-dlp failed: {}", tail(&out.stderr));
+    }
+    serde_json::from_slice(&out.stdout).context("read yt-dlp's JSON")
+}
+
+/// The player client asked first. Its answers need no JavaScript challenge (so no Deno run)
+/// and came with no pre-roll ad, so yt-dlp skips its wait for the ad's skip time: downloads took
+/// 1.4 to 3.9 s instead of 7.3 to 10.8 s with yt-dlp's default clients on 12 of 13 rented
+/// machines (thread "Find what makes Vast hosts fast", 2026-12-04, vast-study/round2).
+pub const FAST_CLIENT: &str = "youtube:player_client=visionos";
+
+/// Arguments to read one video's details, with the fast client or with yt-dlp's own choice.
+pub fn info_args(url: &str, fast: bool) -> Vec<String> {
+    let mut args = Vec::new();
+    if fast {
+        args.extend(["--extractor-args".to_string(), FAST_CLIENT.to_string()]);
+    }
+    args.extend(["--dump-single-json".to_string(), url.to_string()]);
+    args
+}
+
+/// A video's details: from the fast client when it gives AAC audio, else from yt-dlp's default
+/// clients. Some machines get "Sign in to confirm you're not a bot" from the fast client only.
+fn read_info(tools: &Tools, url: &str) -> Result<Value> {
+    match run_json(tools, &info_args(url, true)) {
+        Ok(info) if pick_audio(&info).is_some() => Ok(info),
+        _ => run_json(tools, &info_args(url, false)),
+    }
+}
+
+/// Whether this machine can download from YouTube: reads one video's details and checks it
+/// offers audio Songbird can decode. Some machines' addresses are refused outright ("Sign in to
+/// confirm you're not a bot" for every song on one host, vast-study/REPORT.md).
+pub fn can_fetch(tools: &Tools, id: &str) -> Result<()> {
+    if !is_video_id(id) {
+        bail!("{id:?} is not a YouTube video id");
+    }
+    let info = read_info(tools, &format!("https://www.youtube.com/watch?v={id}"))?;
+    if pick_audio(&info).is_none() {
+        bail!("YouTube offers no AAC audio for {id}");
+    }
+    Ok(())
+}
+
+/// Arguments for one flat search.
+pub fn search_args(query: &str) -> Vec<String> {
+    vec![
+        "--flat-playlist".into(),
+        "--dump-single-json".into(),
+        // The query follows the prefix, so it can never be read as an option.
+        format!("ytsearch{RESULTS_PER_QUERY}:{query}"),
+    ]
+}
+
+fn text(value: &Value, key: &str) -> Option<String> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// The uploads in one flat search result, in order, skipping anything that is not a video.
+pub fn parse_search(result: &Value, query: &str) -> Vec<Found> {
+    let entries = result
+        .get("entries")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let id = text(entry, "id").filter(|id| is_video_id(id))?;
+            Some(Found {
+                id,
+                title: text(entry, "title").unwrap_or_default(),
+                channel: text(entry, "channel")
+                    .or_else(|| text(entry, "uploader"))
+                    .unwrap_or_default(),
+                duration: entry.get("duration").and_then(Value::as_f64),
+                query: query.to_string(),
+            })
+        })
+        .collect()
 }
 
 /// Search YouTube with each query and return every distinct upload, in the order found.
 pub fn search(tools: &Tools, title: &str, artist: &str, video: bool) -> Result<Vec<Found>> {
-    let tmp = std::env::temp_dir().join("songbird-search");
-    runtime()?.block_on(async {
-        let dl = downloader(tools, &tmp).await?;
-        let mut seen = BTreeSet::new();
-        let mut found = Vec::new();
-        let mut errors = Vec::new();
-        for query in queries(title, artist, video) {
-            match dl
-                .youtube_extractor()
-                .search(&query, RESULTS_PER_QUERY)
-                .await
-            {
-                Ok(list) => {
-                    for entry in list.entries {
-                        if !is_video_id(&entry.id) || !seen.insert(entry.id.clone()) {
-                            continue;
-                        }
-                        found.push(Found {
-                            id: entry.id,
-                            title: entry.title,
-                            channel: entry.uploader.unwrap_or_default(),
-                            duration: entry.duration,
-                            query: query.clone(),
-                        });
+    let mut seen = BTreeSet::new();
+    let mut found = Vec::new();
+    let mut errors = Vec::new();
+    for query in queries(title, artist, video) {
+        match run_json(tools, &search_args(&query)) {
+            Ok(result) => {
+                for entry in parse_search(&result, &query) {
+                    if seen.insert(entry.id.clone()) {
+                        found.push(entry);
                     }
                 }
-                Err(e) => errors.push(format!("{query}: {e}")),
             }
+            Err(e) => errors.push(format!("{query}: {e:#}")),
         }
-        if found.is_empty() && !errors.is_empty() {
-            bail!("YouTube search failed: {}", errors.join("; "));
+    }
+    if found.is_empty() && !errors.is_empty() {
+        bail!("YouTube search failed: {}", errors.join("; "));
+    }
+    Ok(found)
+}
+
+fn number(format: &Value, key: &str) -> f64 {
+    format.get(key).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+fn codec<'a>(format: &'a Value, key: &str) -> &'a str {
+    format.get(key).and_then(Value::as_str).unwrap_or("none")
+}
+
+fn formats(info: &Value) -> impl Iterator<Item = &Value> {
+    info.get("formats")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+}
+
+/// The audio-only stream to fetch: AAC in M4A, as symphonia has no Opus decoder
+/// (processor/README.md). Our own ranking: the plain stream before YouTube's "DRC"
+/// (dynamic range compressed) copy, the original language before dubs, then the highest bitrate.
+pub fn pick_audio(info: &Value) -> Option<&Value> {
+    formats(info)
+        .filter(|f| codec(f, "vcodec") == "none" && codec(f, "acodec").starts_with("mp4a"))
+        .filter(|f| matches!(text(f, "ext").as_deref(), Some("m4a" | "mp4")))
+        .max_by(|a, b| {
+            let key = |f: &Value| {
+                let drc = text(f, "format_id").is_some_and(|id| id.contains("drc"));
+                (!drc, number(f, "language_preference"), number(f, "abr"))
+            };
+            key(a)
+                .partial_cmp(&key(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+}
+
+/// The H.264 video-only stream for music-video mode: the tallest up to 1080 lines, then the
+/// highest bitrate.
+pub fn pick_video(info: &Value) -> Option<&Value> {
+    formats(info)
+        .filter(|f| codec(f, "vcodec").starts_with("avc1") && codec(f, "acodec") == "none")
+        .filter(|f| {
+            let height = number(f, "height");
+            height > 0.0 && height <= MAX_VIDEO_HEIGHT as f64
+        })
+        .max_by(|a, b| {
+            let key = |f: &Value| (number(f, "height"), number(f, "tbr"));
+            key(a)
+                .partial_cmp(&key(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+}
+
+/// The audio codecs YouTube offers, for the error when none is AAC.
+fn audio_codecs(info: &Value) -> String {
+    let set: BTreeSet<&str> = formats(info)
+        .filter(|f| codec(f, "vcodec") == "none")
+        .map(|f| codec(f, "acodec"))
+        .filter(|c| *c != "none")
+        .collect();
+    set.into_iter().collect::<Vec<_>>().join(", ")
+}
+
+/// Marks a progress line among yt-dlp's output.
+const PROGRESS: &str = "songbird-progress";
+
+/// yt-dlp's `-o` is a template where `%` starts a field, so a literal `%` in a path is doubled.
+fn template_path(path: &Path) -> String {
+    path.to_string_lossy().replace('%', "%%")
+}
+
+/// Arguments to download one chosen stream from the saved video details to `path`. yt-dlp writes
+/// `<path>.part` and renames it when done, so a file at `path` is always complete.
+pub fn download_args(info_json: &Path, format_id: &str, path: &Path) -> Vec<String> {
+    vec![
+        "--load-info-json".into(),
+        info_json.to_string_lossy().into_owned(),
+        "--format".into(),
+        format_id.into(),
+        "--output".into(),
+        template_path(path),
+        // The stream as YouTube serves it: no fix-ups, which would need ffmpeg and remux.
+        "--fixup".into(),
+        "never".into(),
+        "--quiet".into(),
+        "--progress".into(),
+        "--newline".into(),
+        "--progress-template".into(),
+        format!(
+            "download:{PROGRESS} %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"
+        ),
+    ]
+}
+
+/// The fraction done in one progress line, if it is one and the size is known.
+pub fn parse_progress(line: &str) -> Option<f64> {
+    let mut parts = line.trim().strip_prefix(PROGRESS)?.split_whitespace();
+    let done: f64 = parts.next()?.parse().ok()?;
+    let total = parts
+        .filter_map(|p| p.parse::<f64>().ok())
+        .find(|t| *t > 0.0)?;
+    Some((done / total).clamp(0.0, 1.0))
+}
+
+/// Downloads one stream, reporting progress, then checks the file is there.
+fn download(
+    tools: &Tools,
+    info_json: &Path,
+    format_id: &str,
+    path: &Path,
+    report: &dyn Fn(f64),
+) -> Result<()> {
+    let mut child = ytdlp(tools)?
+        .args(download_args(info_json, format_id, path))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("start yt-dlp")?;
+    // stderr is read on its own thread so a full pipe can never stall the download.
+    let mut stderr = child.stderr.take().expect("stderr is piped");
+    let errors = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stderr.read_to_end(&mut buf);
+        buf
+    });
+    let stdout = child.stdout.take().expect("stdout is piped");
+    for line in BufReader::new(stdout).lines() {
+        if let Some(fraction) = parse_progress(&line.context("read yt-dlp's output")?) {
+            report(fraction);
         }
-        Ok(found)
-    })
+    }
+    let status = child.wait().context("wait for yt-dlp")?;
+    let stderr = errors.join().unwrap_or_default();
+    if !status.success() {
+        bail!("yt-dlp failed: {}", tail(&stderr));
+    }
+    if !path.exists() {
+        bail!("yt-dlp finished but {} is missing", path.display());
+    }
+    report(1.0);
+    Ok(())
 }
 
 /// Download one upload's audio (and video, when asked) into `out_dir`, named by its id.
@@ -177,72 +393,65 @@ pub fn fetch(
         bail!("{id:?} is not a YouTube video id");
     }
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
-    let progress = Arc::new(progress);
-    runtime()?.block_on(async {
-        let dl = downloader(tools, out_dir).await?;
-        let url = format!("https://www.youtube.com/watch?v={id}");
-        let video = dl
-            .fetch_video_infos(&url)
-            .await
-            .map_err(|e| anyhow!("{e}"))?;
-        // Prefer AAC in M4A: symphonia has no Opus decoder (processor/README.md).
-        let format = video
-            .select_audio_format(AudioQuality::Best, AudioCodecPreference::AAC)
-            .ok_or_else(|| anyhow!("YouTube offers no audio stream for {id}"))?;
-        let ext = format.download_info.ext.to_string();
-        let codec = format
-            .codec_info
-            .audio_codec
-            .clone()
-            .unwrap_or_else(|| ext.clone());
-        let bitrate_kbps = format.rates_info.audio_rate.map(|r| r.into_inner());
-        if ext != "m4a" && ext != "mp4" {
-            bail!("YouTube only offers {ext} audio for {id}, which Songbird cannot decode yet");
-        }
+    let url = format!("https://www.youtube.com/watch?v={id}");
+    let info = read_info(tools, &url)?;
+
+    let audio = pick_audio(&info).ok_or_else(|| {
+        anyhow!(
+            "YouTube offers no AAC audio for {id} (only {}), which Songbird cannot decode yet",
+            audio_codecs(&info)
+        )
+    })?;
+    let codec = text(audio, "acodec").unwrap_or_else(|| "m4a".into());
+    let bitrate_kbps = audio.get("abr").and_then(Value::as_f64);
+    let audio_id = text(audio, "format_id").ok_or_else(|| anyhow!("audio stream has no id"))?;
+    let video_id = if with_video {
+        let video = pick_video(&info)
+            .ok_or_else(|| anyhow!("YouTube offers no H.264 video up to 1080p for {id}"))?;
+        Some(text(video, "format_id").ok_or_else(|| anyhow!("video stream has no id"))?)
+    } else {
+        None
+    };
+
+    // The details yt-dlp just read, so each download reuses them instead of asking YouTube again.
+    let info_json = out_dir.join(format!("{id}.info.json"));
+    std::fs::write(&info_json, serde_json::to_vec(&info)?)
+        .with_context(|| format!("write {}", info_json.display()))?;
+    let result = (|| {
         let audio_path = out_dir.join(format!("{id}.m4a"));
         if !audio_path.exists() {
-            let part = out_dir.join(format!("{id}.m4a.part"));
-            let cb = Arc::clone(&progress);
-            dl.download(&video, &part)
-                .audio_quality(AudioQuality::Best)
-                .audio_codec(AudioCodecPreference::AAC)
-                .with_progress(move |p| cb("audio", p))
-                .execute_audio_stream()
-                .await
-                .map_err(|e| anyhow!("download audio: {e}"))?;
-            std::fs::rename(&part, &audio_path).context("keep the downloaded audio")?;
+            download(tools, &info_json, &audio_id, &audio_path, &|f| {
+                progress("audio", f)
+            })
+            .context("download audio")?;
         }
         let mut video_path = None;
-        if with_video {
+        if let Some(video_id) = &video_id {
             let path = out_dir.join(format!("{id}.video.mp4"));
             if !path.exists() {
-                let part = out_dir.join(format!("{id}.video.mp4.part"));
-                let cb = Arc::clone(&progress);
-                dl.download(&video, &part)
-                    .video_quality(VideoQuality::CustomHeight(1080))
-                    .video_codec(VideoCodecPreference::AVC1)
-                    .with_progress(move |p| cb("video", p))
-                    .execute_video_stream()
-                    .await
-                    .map_err(|e| anyhow!("download video: {e}"))?;
-                std::fs::rename(&part, &path).context("keep the downloaded video")?;
+                download(tools, &info_json, video_id, &path, &|f| {
+                    progress("video", f)
+                })
+                .context("download video")?;
             }
             video_path = Some(path);
         }
-        Ok(Fetched {
-            id: id.to_string(),
-            path: audio_path,
-            codec,
-            bitrate_kbps,
-            video_path,
-            title: video.title.clone(),
-            channel: video
-                .channel
-                .clone()
-                .or(video.uploader.clone())
-                .unwrap_or_default(),
-            duration: video.duration.map(|d| d as f64),
-        })
+        Ok::<_, anyhow::Error>((audio_path, video_path))
+    })();
+    let _ = std::fs::remove_file(&info_json);
+    let (audio_path, video_path) = result?;
+
+    Ok(Fetched {
+        id: id.to_string(),
+        path: audio_path,
+        codec,
+        bitrate_kbps,
+        video_path,
+        title: text(&info, "title").unwrap_or_default(),
+        channel: text(&info, "channel")
+            .or_else(|| text(&info, "uploader"))
+            .unwrap_or_default(),
+        duration: info.get("duration").and_then(Value::as_f64),
     })
 }
 
@@ -272,6 +481,22 @@ pub fn throttle(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn the_fast_client_is_asked_first() {
+        let url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+        assert_eq!(
+            info_args(url, true),
+            [
+                "--extractor-args",
+                "youtube:player_client=visionos",
+                "--dump-single-json",
+                url
+            ]
+        );
+        assert_eq!(info_args(url, false), ["--dump-single-json", url]);
+    }
 
     #[test]
     fn video_ids() {
@@ -304,5 +529,98 @@ mod tests {
         t("audio", 0.11);
         t("video", 0.11);
         assert_eq!(sent.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn search_query_cannot_become_an_option() {
+        let args = search_args("--exec rm");
+        assert_eq!(args.last().unwrap(), "ytsearch10:--exec rm");
+        assert!(args.contains(&"--flat-playlist".to_string()));
+    }
+
+    #[test]
+    fn search_results_keep_videos_only() {
+        // Shape of yt-dlp's flat YouTube search output (`--flat-playlist -J ytsearchN:...`).
+        let result = json!({ "entries": [
+            { "id": "dQw4w9WgXcQ", "title": "Song", "channel": "Artist - Topic", "duration": 213.0 },
+            { "id": "UCEPMVbUzImPl4p8k4LkGevA", "title": "A channel" },
+            { "id": "a-b_c-d_e-f", "title": "Live", "uploader": "Someone" }
+        ]});
+        let found = parse_search(&result, "q");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].channel, "Artist - Topic");
+        assert_eq!(found[0].duration, Some(213.0));
+        assert_eq!(found[1].channel, "Someone");
+        assert_eq!(found[1].duration, None);
+        assert!(parse_search(&json!({}), "q").is_empty());
+    }
+
+    fn info() -> Value {
+        json!({ "formats": [
+            { "format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0 },
+            { "format_id": "139", "ext": "m4a", "acodec": "mp4a.40.5", "vcodec": "none", "abr": 48.0 },
+            { "format_id": "140-drc", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 130.0 },
+            { "format_id": "140", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.0 },
+            { "format_id": "137", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640028", "height": 1080, "tbr": 4000.0 },
+            { "format_id": "136", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4d401f", "height": 720, "tbr": 2000.0 },
+            { "format_id": "299", "ext": "mp4", "acodec": "none", "vcodec": "avc1.64002a", "height": 1080, "fps": 60, "tbr": 6000.0 },
+            { "format_id": "264", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640032", "height": 1440, "tbr": 9000.0 },
+            { "format_id": "248", "ext": "webm", "acodec": "none", "vcodec": "vp9", "height": 1080, "tbr": 3000.0 },
+            { "format_id": "18", "ext": "mp4", "acodec": "mp4a.40.2", "vcodec": "avc1.42001E", "height": 360 }
+        ]})
+    }
+
+    #[test]
+    fn audio_is_the_best_plain_aac_stream() {
+        let i = info();
+        assert_eq!(pick_audio(&i).unwrap()["format_id"], "140");
+    }
+
+    #[test]
+    fn audio_prefers_the_original_language() {
+        let i = json!({ "formats": [
+            { "format_id": "140-0", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.0, "language_preference": -1 },
+            { "format_id": "140-1", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 128.0, "language_preference": 10 }
+        ]});
+        assert_eq!(pick_audio(&i).unwrap()["format_id"], "140-1");
+    }
+
+    #[test]
+    fn no_aac_means_no_audio() {
+        let i = json!({ "formats": [
+            { "format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0 }
+        ]});
+        assert!(pick_audio(&i).is_none());
+        assert_eq!(audio_codecs(&i), "opus");
+    }
+
+    #[test]
+    fn video_is_h264_up_to_1080p() {
+        let i = info();
+        assert_eq!(pick_video(&i).unwrap()["format_id"], "299");
+        assert!(pick_video(&json!({})).is_none());
+    }
+
+    #[test]
+    fn download_writes_the_stream_as_is() {
+        let args = download_args(
+            Path::new("/d/x.info.json"),
+            "140",
+            Path::new("/d/100%/x.m4a"),
+        );
+        let at = |flag: &str| &args[args.iter().position(|a| a == flag).unwrap() + 1];
+        assert_eq!(at("--format"), "140");
+        assert_eq!(at("--output"), "/d/100%%/x.m4a");
+        assert_eq!(at("--fixup"), "never");
+        assert_eq!(at("--load-info-json"), "/d/x.info.json");
+    }
+
+    #[test]
+    fn progress_lines() {
+        assert_eq!(parse_progress("songbird-progress 50 200 NA"), Some(0.25));
+        assert_eq!(parse_progress("songbird-progress 50 NA 100"), Some(0.5));
+        assert_eq!(parse_progress("songbird-progress 50 NA NA"), None);
+        assert_eq!(parse_progress("[download] 50%"), None);
+        assert_eq!(parse_progress("songbird-progress 300 200 NA"), Some(1.0));
     }
 }

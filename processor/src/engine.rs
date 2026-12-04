@@ -72,14 +72,20 @@ impl Manifest {
         })
     }
 
-    /// The name recorded in each song package (ModelSet.separation in src/lib/core/version.ts):
+    /// The name recorded in each song package (ModelSet.separation in src/lib/core/updates/version.ts):
     /// engine version, model id and the first 8 hex of its hash, so any change to either is seen.
     pub fn model_tag(&self, id: &str) -> Result<String> {
+        self.model_tag_on(id, &self.engine.version)
+    }
+
+    /// The same tag for another build of the engine, such as the CUDA build a GPU machine runs
+    /// (src/remote.rs): the model part stays, so the model file is still checked.
+    pub fn model_tag_on(&self, id: &str, engine_version: &str) -> Result<String> {
         let m = self.model(id)?;
         Ok(format!(
             "{}@{}/{}@{}",
             self.engine.name,
-            self.engine.version,
+            engine_version,
             id,
             &m.sha256[..8]
         ))

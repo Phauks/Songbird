@@ -12,10 +12,10 @@
  */
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { demoEnvelopes, demoRoman, isDemoSong } from '../src/lib/core/demo-stage.ts';
-import { parseEnvelopes, parseRoman, type RomanLine, type StemEnvelopes } from '../src/lib/core/look.ts';
-import type { RoomState } from '../src/lib/core/queue.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import { demoEnvelopes, demoRoman, isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
+import { parseEnvelopes, parseRoman, type RomanLine, type StemEnvelopes } from '../src/lib/core/stage/look.ts';
+import type { RoomState } from '../src/lib/core/room/queue.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import { runProcessor } from './separator.ts';
 import { packageDirFor } from './song-packages.ts';
 

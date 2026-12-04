@@ -2,22 +2,23 @@
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
-	import { REACTIONS } from '#lib/core/protocol.ts';
-	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/queue.ts';
-	import type { Song } from '#lib/core/songs.ts';
+	import { REACTIONS } from '#lib/core/room/protocol.ts';
+	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
+	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
-	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
+	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
 	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
 	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
-	import { phoneStartLanguage } from '#lib/core/languages.ts';
+	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -29,19 +30,30 @@
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import { MicInput } from '#lib/client/mic-input.ts';
-	import { phoneMicId } from '#lib/core/room.ts';
-	import { scoringOn } from '#lib/core/live-score.ts';
+	import { phoneMicId } from '#lib/core/room/room.ts';
+	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import { install } from '#lib/client/install.svelte.ts';
-	import { installOffer } from '#lib/core/install.ts';
+	import { installOffer } from '#lib/core/joining/install.ts';
 	import InstallCard from '#lib/ui/InstallCard.svelte';
 	import RoomClosed from '#lib/ui/RoomClosed.svelte';
+	import PhoneVote from '#lib/ui/PhoneVote.svelte';
+	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
+	import { votingOpen } from '#lib/core/party/tally.ts';
+	import { battlesOn, judgeNeedsVotes, rouletteOn, teamsOn } from '#lib/core/party/settings.ts';
+	import PhoneChallenge from '#lib/ui/PhoneChallenge.svelte';
+	import PhoneBattle from '#lib/ui/PhoneBattle.svelte';
+	import PhoneSpin from '#lib/ui/PhoneSpin.svelte';
+	import PhoneTeamPick from '#lib/ui/PhoneTeamPick.svelte';
+	import PhoneTwist from '#lib/ui/PhoneTwist.svelte';
+	import { hiddenTitle } from '#lib/core/party/roulette.ts';
+	import { Trophy } from '#lib/ui/icons.ts';
 
 	type Browse = 'popular' | 'duets';
 	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
-	type Tab = 'search' | 'foryou' | 'favorites' | 'sung';
+	type Tab = 'search' | 'foryou' | 'favorites' | 'sung' | 'standings';
 	let tab = $state<Tab>('search');
 	/** The recap this phone has closed, so Done keeps it away until the next night's. */
 	let closedRecap = $state<string | null>(null);
@@ -90,6 +102,26 @@
 		})
 	);
 	onDestroy(() => room?.close());
+
+	// A controller's extra button jumps to the song search and opens the controller keyboard
+	// (approved controller mockup, 2026-12-03; docs/controllers.md).
+	let searchBox = $state<HTMLInputElement | null>(null);
+	onMount(() =>
+		pad.layer({
+			handlers: {
+				extra: () => {
+					tab = 'search';
+					setTimeout(() => searchBox && pad.openKeyboard(searchBox), 0);
+				}
+			},
+			hints: () => [
+				{ action: 'select', label: m.pad_hint_select() },
+				{ action: 'back', label: m.pad_hint_back() },
+				{ action: 'extra', label: m.pad_hint_find_song() },
+				{ action: 'nextSection', label: m.pad_hint_sections() }
+			]
+		})
+	);
 
 	function join() {
 		room?.close();
@@ -144,13 +176,25 @@
 			: []
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
+	/** A Roulette spin landed on this phone's person and has not started: "You're up". */
+	const spunForMe = $derived.by(() => {
+		if (!live || !name) return null;
+		const mine = (entry: QueueEntry | null | undefined) => !!entry?.roulette && singersOf(entry).some((n) => sameSinger(n, name));
+		if (singing && mine(singing) && songTime < 0) return singing;
+		const next = live.queue[0];
+		return mine(next) ? next : null;
+	});
+	/** This phone's next song where it is the main singer: the one a battle challenge would use. */
+	const myNext = $derived(mine.find(({ entry }) => sameSinger(entry.singer, name))?.entry ?? null);
 	// The singer's own view of intros and breaks (trim Phone mockup, approved 2026-12-03).
 	const onStage = $derived(!!singing && !!name && singersOf(singing).some((n) => sameSinger(n, name)));
 	// Duets and groups (approved duet mockups, 2026-12-03): the song this singer shares with others,
 	// on stage now or the next one they are in, for picking a part and following their lines.
 	const myDuet = $derived.by(() => {
 		if (!live || !name) return null;
-		const withMe = (entry: QueueEntry) => singersOf(entry).length > 1 && singersOf(entry).some((n) => sameSinger(n, name));
+		// A side by side battle has no parts: everyone sings the whole song.
+		const withMe = (entry: QueueEntry) =>
+			singersOf(entry).length > 1 && entry.battle?.format !== 'side' && singersOf(entry).some((n) => sameSinger(n, name));
 		if (singing && withMe(singing)) return singing;
 		return live.queue.find(withMe) ?? null;
 	});
@@ -204,6 +248,28 @@
 
 	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
 	const suggestOn = $derived(!!room?.suggestOn && (room.suggestOn.fits || room.suggestOn.taste));
+	/** Party games (src/lib/core/party): the Standings tab, and the crowd vote after someone else sings. */
+	const standingsOn = $derived(!!live?.party.on && (live.party.leaderboard || teamsOn(live.party) || live.party.game === 'king'));
+	/** Server time, ticking once a second while phones can vote, so the vote card goes when voting closes. */
+	let voteNow = $state(Date.now());
+	$effect(() => {
+		const until = live?.tally[0]?.voteUntil ?? 0;
+		if (!room || until <= room.serverNow()) return;
+		voteNow = room.serverNow();
+		const timer = setInterval(() => (voteNow = room?.serverNow() ?? Date.now()), 1000);
+		return () => clearInterval(timer);
+	});
+	const voteSong = $derived.by(() => {
+		const song = live?.tally[0];
+		if (!live || !song || !live.party.on || !(live.party.vote || judgeNeedsVotes(song.battle)) || !name || !room) return null;
+		const inIt = (song.battle?.singers ?? song.singers.map((s) => s.name)).some((singer) => sameSinger(singer, name));
+		if (!votingOpen(song, Math.max(voteNow, room.now)) || inIt) return null;
+		return song;
+	});
+	$effect(() => {
+		if (!standingsOn && tab === 'standings') tab = 'search';
+	});
+
 	$effect(() => {
 		if (!suggestOn && tab === 'foryou') tab = 'search';
 	});
@@ -277,7 +343,31 @@
 				<InstallCard {offer} oninstall={() => void install.install()} ondismiss={() => install.dismiss()} />
 			{/if}
 
-			{#if aboutOn && singing}
+			{#if voteSong && room && live}
+				<PhoneVote {room} song={voteSong} {device} voteLive={live.party.voteLive} />
+			{/if}
+
+			{#if onStage && singing?.battle && room && live?.party.on}
+				<PhoneBattle {room} {live} entry={singing} {name} />
+			{/if}
+
+			{#if room && live && name && rouletteOn(live.party)}
+				<PhoneSpin {room} {live} {name} spun={spunForMe} />
+			{/if}
+
+			{#if room && live && name && live.party.on && live.party.twists}
+				<PhoneTwist {room} {live} {name} now={room.now} />
+			{/if}
+
+			{#if room && live && name && teamsOn(live.party)}
+				<PhoneTeamPick {room} {live} {name} />
+			{/if}
+
+			{#if room && live && name && battlesOn(live.party)}
+				<PhoneChallenge {room} {live} {name} next={myNext} />
+			{/if}
+
+			{#if aboutOn && singing && !hiddenTitle(singing, songTime >= 0)}
 				<button class="playing" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />
 					<span class="text">
@@ -378,7 +468,7 @@
 						<div class="row">
 							<SongArt song={entry.song} />
 							<div class="text">
-								<strong dir="auto">{entry.song.title}</strong>
+								<strong dir="auto">{hiddenTitle(entry, false) ? m.roulette_mystery_song() : entry.song.title}</strong>
 								<span class:next={index === 0}>{waitText(index, entry.id)}</span>
 							</div>
 							<button
@@ -408,9 +498,16 @@
 				<button class:selected={tab === 'sung'} aria-pressed={tab === 'sung'} onclick={() => (tab = 'sung')}>
 					<History size={18} aria-hidden="true" />{m.phone_tab_sung()}
 				</button>
+				{#if standingsOn}
+					<button class:selected={tab === 'standings'} aria-pressed={tab === 'standings'} onclick={() => (tab = 'standings')}>
+						<Trophy size={18} aria-hidden="true" />{m.phone_tab_standings()}
+					</button>
+				{/if}
 			</div>
 
-			{#if tab === 'foryou' && room}
+			{#if tab === 'standings' && live}
+				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
+			{:else if tab === 'foryou' && room}
 				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
 			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
@@ -418,7 +515,7 @@
 			<label class="search">
 				<Search size={20} color="var(--muted)" aria-hidden="true" />
 				<span class="visually-hidden">{m.phone_search_label()}</span>
-				<input type="search" bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
+				<input type="search" bind:this={searchBox} bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
 			</label>
 
 			<div class="chips" role="group" aria-label={m.phone_browse()}>
@@ -430,7 +527,7 @@
 				<p class="empty">{m.phone_duets_coming()}</p>
 			{:else if searchError}
 				<div class="problem" role="status">
-					<strong><TriangleAlert size={18} color="#f5c06b" aria-hidden="true" />{searchDown?.title}</strong>
+					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
 					<span>{searchDown?.fix}</span>
 					<button class="btn" onclick={() => searchTry++}>{m.common_try_again()}</button>
 				</div>
@@ -492,7 +589,7 @@
 		padding: 16px;
 		border-radius: 16px;
 		background: linear-gradient(135deg, #2b1d55, #1b1236);
-		border: 1px solid #4b3575;
+		border: 1px solid var(--border-strong);
 	}
 	.yours .gap {
 		font-size: 14px;
@@ -517,12 +614,12 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
-		border: 2px solid #49b6ff;
+		border: 2px solid var(--blue);
 		opacity: 0.35;
 	}
 	.yours .dots span.lit {
 		opacity: 1;
-		background: #49b6ff;
+		background: var(--blue);
 	}
 	.yours .btn {
 		min-height: var(--tap);
@@ -541,8 +638,8 @@
 		gap: 12px;
 		padding: 14px 16px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
-		border: 1px solid #4b3575;
+		background: var(--hero);
+		border: 1px solid var(--border-strong);
 	}
 	.micbox .text {
 		flex: 1;
@@ -653,7 +750,7 @@
 	.mine {
 		padding: 14px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		background: var(--hero);
 		border: 1px solid var(--border-strong);
 		display: flex;
 		flex-direction: column;
@@ -790,7 +887,7 @@
 		position: sticky;
 		bottom: 0;
 		padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
-		border-top: 1px solid #2a1b45;
+		border-top: 1px solid var(--surface-3);
 		background: var(--bg);
 		display: flex;
 		flex-direction: column;
@@ -823,7 +920,7 @@
 		transform: translateX(-50%);
 		margin: 0;
 		padding: 10px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		border: 1px solid var(--border-strong);
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);

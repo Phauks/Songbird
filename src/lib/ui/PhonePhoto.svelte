@@ -3,7 +3,8 @@
 	// choose a photo, send it to the host, and see how earlier ones are doing. The photo is shrunk
 	// and re-encoded here first, which also drops its location and camera details.
 	import { onDestroy, onMount } from 'svelte';
-	import { MAX_WAITING_PER_PHONE, PHOTO_EDGE, type MyPhoto, type PhotoProblem } from '#lib/core/photos.ts';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import { MAX_WAITING_PER_PHONE, PHOTO_EDGE, type MyPhoto, type PhotoProblem } from '#lib/core/stage/photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ChevronLeft } from '#lib/ui/icons.ts';
 	import Camera from '@lucide/svelte/icons/camera';
@@ -133,7 +134,7 @@
 	</div>
 
 	{#if name}
-		<label class="check"><input type="checkbox" bind:checked={showName} /> <span dir="auto">{m.photo_show_name({ name })}</span></label>
+		<Checkbox bind:checked={showName}><span dir="auto">{m.photo_show_name({ name })}</span></Checkbox>
 	{/if}
 
 	{#if problem}
@@ -162,7 +163,7 @@
 		z-index: 20;
 		overflow-y: auto;
 		padding: 20px 18px 24px;
-		background: var(--bg, #120a1f);
+		background: var(--bg);
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -215,17 +216,6 @@
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 22px;
-		height: 22px;
-		accent-color: var(--accent);
 	}
 	.alert {
 		margin: 0;

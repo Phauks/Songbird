@@ -1,15 +1,15 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
+import type { LibraryMessage, LibraryView } from '#lib/core/songs/library.ts';
 import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
-import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
-import type { Problem } from '#lib/core/problems.ts';
-import type { TracePoint } from '#lib/core/lane.ts';
-import type { LiveScore } from '#lib/core/live-score.ts';
-import type { DelayCheckMessage } from '#lib/core/mic-protocol.ts';
-import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
-import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/queue.ts';
-import type { SongPrep } from '#lib/core/prep.ts';
-import { PROTOCOL_VERSION } from '#lib/core/version.ts';
+import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/room/protocol.ts';
+import type { Problem } from '#lib/core/errors/problems.ts';
+import type { TracePoint } from '#lib/core/singing/lane.ts';
+import type { LiveScore } from '#lib/core/singing/live-score.ts';
+import type { DelayCheckMessage } from '#lib/core/singing/mic-protocol.ts';
+import { clockOffset, type ClockSample } from '#lib/core/singing/mic-sync.ts';
+import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/room/queue.ts';
+import type { SongPrep } from '#lib/core/prep/prep.ts';
+import { PROTOCOL_VERSION } from '#lib/core/updates/version.ts';
 import { roomErrorWords } from '#lib/client/words.ts';
 
 export interface FloatingReaction {
@@ -54,7 +54,7 @@ export class RoomConnection {
 	reactions = $state<FloatingReaction[]>([]);
 	/** Favorites and past nights, kept by the room server between nights. */
 	library = $state<LibraryView | null>(null);
-	/** How each song is getting ready, by song id (src/lib/core/prep.ts). */
+	/** How each song is getting ready, by song id (src/lib/core/prep/prep.ts). */
 	prep = $state<Record<string, SongPrep>>({});
 	/** Ticks every quarter second while a song plays, so timers on screen move. */
 	now = $state(Date.now());
@@ -62,7 +62,7 @@ export class RoomConnection {
 	live = $state<{ entryId: string; mics: Record<string, SingerLive> } | null>(null);
 	/** Round trip of the best clock ping, in ms; null before any. */
 	roundTrip = $state<number | null>(null);
-	/** The room's problems this screen may see (src/lib/core/problems.ts), newest first. */
+	/** The room's problems this screen may see (src/lib/core/errors/problems.ts), newest first. */
 	problems = $state<Problem[]>([]);
 	/** Set once the room has answered at least once, so a later drop reads as "reconnecting". */
 	everConnected = $state(false);

@@ -1,9 +1,12 @@
 <script lang="ts">
 	// Admin's "Songs on disk" card, from the approved mockup (Trevor, 2026-12-03,
 	// https://claude.ai/artifact/3osFDJCj5jTMAYW3maiGTg): how much space songs take, when they are
-	// deleted, a size limit, what to keep, and "Delete songs now". Rules in src/lib/core/storage.ts,
+	// deleted, a size limit, what to keep, and "Delete songs now". Rules in src/lib/core/prep/storage.ts,
 	// sizes in docs/storage.md.
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
+	import Choices from '#lib/ui/kit/Choices.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
@@ -14,7 +17,7 @@
 		type KeepUntil,
 		type StorageReport,
 		type StorageSettings
-	} from '#lib/core/storage.ts';
+	} from '#lib/core/prep/storage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { hostKey }: { hostKey: string } = $props();
@@ -98,7 +101,7 @@
 </script>
 
 <section class="card storage" aria-labelledby="storage-title">
-	<h2 id="storage-title"><HardDrive size={20} aria-hidden="true" />{m.storage_title()}</h2>
+	<CardTitle id="storage-title" icon={HardDrive}>{m.storage_title()}</CardTitle>
 
 	{#if failed && !report}
 		<p class="note" role="alert">{m.storage_failed()}</p>
@@ -130,38 +133,18 @@
 		</div>
 
 		<div class="choice">
-			<span class="label" id="storage-when">{m.storage_when()}</span>
-			<div class="options" role="group" aria-labelledby="storage-when">
-				{#each MODES as mode (mode.value)}
-					<button
-						class="option"
-						class:selected={s.keepUntil === mode.value}
-						aria-pressed={s.keepUntil === mode.value}
-						onclick={() => chooseMode(mode.value)}
-					>
-						<strong>{mode.label()}</strong>
-						<span>{mode.note()}</span>
-					</button>
-				{/each}
-			</div>
+			<Choices
+				title={m.storage_when()}
+				look="tiles"
+				align="start"
+				value={s.keepUntil}
+				items={MODES.map((mode) => ({ value: mode.value, label: mode.label(), detail: mode.note() }))}
+				onpick={chooseMode}
+			/>
 			{#if s.keepUntil === 'limit' && s.limitGB === null}<p class="note">{m.storage_keep_until_deleted()}</p>{/if}
 		</div>
 
-		<div class="row">
-			<div class="text">
-				<strong id="storage-limit">{m.storage_limit_title()}</strong>
-				<span class="note">{s.limitGB === null ? m.storage_limit_off() : m.storage_limit_on_note()}</span>
-			</div>
-			<button
-				class="switch"
-				role="switch"
-				aria-checked={s.limitGB !== null}
-				aria-labelledby="storage-limit"
-				onclick={() => set({ limitGB: s.limitGB === null ? DEFAULT_LIMIT_GB : null })}
-			>
-				<span></span>
-			</button>
-		</div>
+		<SwitchRow divided title={m.storage_limit_title()} note={s.limitGB === null ? m.storage_limit_off() : m.storage_limit_on_note()} checked={s.limitGB !== null} onclick={() => set({ limitGB: s.limitGB === null ? DEFAULT_LIMIT_GB : null })} />
 		{#if s.limitGB !== null}
 			<div class="stepper">
 				<button aria-label={m.storage_limit_less()} onclick={() => set({ limitGB: stepLimit(s.limitGB!, -1) })}>
@@ -176,21 +159,7 @@
 		{/if}
 
 		{#each toggles as toggle (toggle.key)}
-			<div class="row">
-				<div class="text">
-					<strong id="storage-{toggle.key}">{toggle.title()}</strong>
-					<span class="note">{toggle.note()}</span>
-				</div>
-				<button
-					class="switch"
-					role="switch"
-					aria-checked={s[toggle.key]}
-					aria-labelledby="storage-{toggle.key}"
-					onclick={() => set({ [toggle.key]: !s[toggle.key] })}
-				>
-					<span></span>
-				</button>
-			</div>
+			<SwitchRow divided title={toggle.title()} note={toggle.note()} checked={s[toggle.key]} onclick={() => set({ [toggle.key]: !s[toggle.key] })} />
 		{/each}
 		{#if nearlyFull}<p class="note">{m.storage_ahead_paused()}</p>{/if}
 
@@ -223,12 +192,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
 	}
 	.meter {
 		position: relative;
@@ -319,16 +282,9 @@
 		background: var(--surface-2);
 		text-align: start;
 	}
-	.option span {
-		font-size: 0.85rem;
-		color: var(--muted);
-	}
 	.option.selected {
 		border: 2px solid var(--accent);
 		background: var(--accent-soft);
-	}
-	.option.selected span {
-		color: var(--pink);
 	}
 	.row {
 		display: flex;
@@ -346,44 +302,7 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
+		font-size: var(--text-note);
 	}
 	.stepper {
 		display: flex;

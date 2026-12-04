@@ -1,0 +1,55 @@
+{
+	"$comment": "The rented GPU worker in one place, read by the room server (src/lib/core/prep/worker-profile.ts) and by CI when it builds the bundle (.github/workflows/worker-bundle.yml). Change a value here to re-orient after a test; docs/rented-gpu.md says what each one is and where it came from.",
+	"image": {
+		"$comment": "Rented as it is: Vast.ai's own base image starts in about 30 s on hosts that have it cached (docs.vast.ai/guides/instances/manage-instances). Its licence (Vast.ai Elastic License, github.com/vast-ai/base-image LICENSE.md) allows running it on Vast.ai but limits passing it on, so Songbird never publishes an image built on it; its own files come as the bundle below.",
+		"rent": "vastai/base-image:cuda-12.8.1-auto"
+	},
+	"bundle": {
+		"$comment": "songbird-processor, songbird-lyrics and the pinned tools (Deno, audio.cpp; yt-dlp is fetched from its own release at start, as its build is GPL-3.0) as one archive, attached to each GitHub Release with a .sha256 file by the Release workflow (Trevor, 2026-12-04: release assets rather than a container package). The room server fetches the release matching its own version and reads the SHA-256 when it rents; the machine checks it. devTag: a prerelease CI updates on each merge to main (Trevor, 2026-12-04), used only when this version has no release yet, so worker changes can be tested before a release.",
+		"repo": "Phauks/Songbird",
+		"asset": "songbird-worker-linux-x64.tgz",
+		"devTag": "worker-dev"
+	},
+	"engine": {
+		"$comment": "audio.cpp's pinned Linux release (processor/engine.toml), which runs on NVIDIA through Vulkan. Measured 2026-12-04 on an RTX 3060: 11 to 28 s for a 3.5 to 6 minute song.",
+		"backend": "vulkan"
+	},
+	"worker": {
+		"$comment": "How the worker moves songs along (processor/src/jobs.rs). downloadsAtOnce: YouTube downloads at the same time; most of a download is waiting on YouTube, and three at once took 10.6 s against about 9 s for one (measured 2026-12-04 on a rented machine, docs/rented-gpu.md). youtubeCheck: a video the worker reads at start; a machine YouTube refuses is never kept (one host was refused for every song, vast-study/REPORT.md). Any long-lived official upload works.",
+		"downloadsAtOnce": 3,
+		"youtubeCheck": "dQw4w9WgXcQ"
+	},
+	"machine": {
+		"$comment": "What every machine must have, and how machines are chosen (thread \"Find what makes Vast hosts fast\", 35 rentals, 2026-12-04: vast-study/REPORT.md). minCuda matches the base image. minDownMbps 150: the best fast machine lists 193 Mbps and fetched the 1.14 GB aligner in 14 s, while 500 cut good hosts. minCpuCores: the four stems are encoded at once on the processor (about 2.8 s per 4-minute stem on one core). race: machines rented at once, keeping the first whose worker is ready (models, engine warm-up and a YouTube check done); raceExtraAfterSeconds: one more is rented if none is ready by then. Measured start-up plus model fetch, resampled (our own analysis): median to the first ready machine 44 s racing 2, 38 s racing 3, 34 s racing 4; over 60 s 25%, 12%, 6%. No offer field predicted start-up (|rho| at most 0.27). startDeadlineSeconds: a machine not ready by then is deleted and the next offer tried (loading is not billed). maxDataInDollarsPerGb: the host's price for data into the machine (Vast.ai inet_down_cost), which every racer pays for its 1.2 GB of models; it ranged from $0.4 to $39 per TB. Preferred machines and hosts are exempt. excludeGpus: Tesla T4 has no Vulkan device for audio.cpp's build. avoidHosts: hosts that never started, started in over 400 s, had no route to Hugging Face or YouTube, were refused by YouTube, or downloaded at 69 to 111 Mbps. avoidHostDays: a host whose machine failed, was slow to start or was refused by YouTube is also skipped for this long, learned on each computer.",
+		"minCuda": 12.8,
+		"minDownMbps": 150,
+		"minCpuCores": 4,
+		"diskGb": 20,
+		"race": 3,
+		"raceExtraAfterSeconds": 60,
+		"startDeadlineSeconds": 180,
+		"maxDataInDollarsPerGb": 0.025,
+		"excludeGpus": ["Tesla T4"],
+		"avoidHosts": ["557452", "553680", "154485", "683181", "90577", "375574", "87213", "862028", "519895"],
+		"avoidHostDays": 7
+	},
+	"tiers": {
+		"$comment": "The host picks one (Trevor, 2026-12-04: users may expect a fast experience, so the fast tier must be ready too). gpus: Vast.ai GPU names allowed, empty for any. songsAtOnce: songs separated on the GPU at the same time; our own starting value, not measured yet: HT-Demucs needs under 2 GB of GPU memory, and part of each separation is decoding and writing files while the GPU waits. Prices are dollars an hour with storage, our own caps from Vast.ai's offer search on 2026-12-04 (US, one GPU, fast line: RTX 3060 from $0.06; RTX 4090 from $0.38, median $0.54, 30 offers; RTX 5090 from $0.51, median $0.70, 28 offers). preferredMachines: Vast.ai machine ids tried first, in order, when for rent (Trevor, 2026-12-04: \"attempt with these\"); preferredHosts: then other machines of these hosts. Seeded from the host study: machines repeated their own start-up in all 7 re-rents, but are often rented by others, so the lists mean \"try first if free\". Machines this computer found ready within 90 s are added after them.",
+		"budget": {
+			"gpus": [],
+			"minVramGb": 8,
+			"maxDollarsPerHour": 0.2,
+			"songsAtOnce": 2,
+			"preferredMachines": ["147563", "154765", "49395", "43086", "148558"],
+			"preferredHosts": ["568639", "522460", "70142"]
+		},
+		"fast": {
+			"gpus": ["RTX 4090", "RTX 5090"],
+			"minVramGb": 16,
+			"maxDollarsPerHour": 1.2,
+			"songsAtOnce": 2,
+			"preferredMachines": ["11892", "114302", "150695", "56143", "157927", "159270"],
+			"preferredHosts": ["74292", "366851", "334262", "610803"]
+		}
+	}
+}

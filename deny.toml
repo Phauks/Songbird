@@ -1,0 +1,32 @@
+# Licence check for the Rust workspace (docs/licenses.md), run in CI as
+# `cargo deny check licenses`. Reference: https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html
+#
+# Every crate must carry a licence from this list. All are permissive, except MPL-2.0, which only
+# asks that changes to MPL files themselves stay open (we use symphonia and cssparser unchanged).
+[licenses]
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+# Known exceptions: none. If one is ever needed, list it here as
+# `exceptions = [{ crate = "name", allow = ["LICENCE"] }]`, with a comment saying why, and remove it
+# once the crate is gone.
+
+[licenses.private]
+# Our own crates are `publish = false` and MIT OR Apache-2.0; no need to check them.
+ignore = true

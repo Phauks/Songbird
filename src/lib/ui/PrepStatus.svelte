@@ -8,7 +8,7 @@
 	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { prepBadge, type SongPrep } from '#lib/core/prep.ts';
+	import { prepBadge, type SongPrep } from '#lib/core/prep/prep.ts';
 	import { prepLine, prepWarnings } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -73,7 +73,7 @@
 		align-items: center;
 		gap: 0.35rem;
 		padding: 0.3rem 0.75rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: 0.85rem;
 		font-weight: 700;
 		white-space: nowrap;
@@ -83,15 +83,15 @@
 		color: var(--text-soft);
 	}
 	.working {
-		background: #12304a;
-		color: #9bd6ff;
+		background: var(--info-bg);
+		color: var(--info);
 	}
 	.ready {
-		background: #173a2c;
-		color: #7bffb0;
+		background: var(--good-bg);
+		color: var(--good);
 	}
 	.failed {
-		background: #3f1a22;
+		background: var(--bad-bg);
 		color: var(--danger);
 	}
 	.progress {
@@ -122,7 +122,7 @@
 		color: var(--danger);
 	}
 	.note {
-		font-size: 0.85rem;
+		font-size: var(--text-note);
 		color: var(--muted);
 	}
 	.retry {

@@ -1,0 +1,79 @@
+/*
+ * Plain classes shared by every screen: buttons (`class="btn"`, plus `primary`, `ghost`, `icon`,
+ * `selected`), chips, cards, the pink eyebrow line and pick lists (select). Sizes and colors come from tokens.css.
+ */
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	min-height: var(--tap);
+	padding: 0 1rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	background: var(--surface-3);
+	text-decoration: none;
+	color: var(--text);
+}
+
+.btn.primary {
+	border: none;
+	background: var(--accent);
+	color: var(--accent-ink);
+	font-weight: 700;
+}
+
+.btn.ghost {
+	background: transparent;
+}
+
+.btn.icon {
+	min-width: var(--tap);
+	padding: 0;
+}
+
+.btn.selected,
+.chip.selected {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.chip {
+	min-height: 40px;
+	padding: 0 14px;
+	border-radius: var(--radius-pill);
+	border: 1px solid var(--border);
+	background: transparent;
+	white-space: nowrap;
+}
+
+.card {
+	padding: 1.25rem;
+	border-radius: var(--radius-card);
+	background: var(--surface);
+	border: 1px solid var(--border);
+}
+
+.eyebrow {
+	font-size: 0.8rem;
+	letter-spacing: 0.14em;
+	color: var(--pink);
+	font-weight: 700;
+	text-transform: uppercase;
+}
+
+/* Pick lists (select). Every one looks the same; put a label above with Field.svelte. */
+select {
+	min-height: var(--tap);
+	padding: 0 0.75rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: inherit;
+}
+
+/* Sliders, checkboxes and radio buttons take the accent color. */
+input {
+	accent-color: var(--accent);
+}

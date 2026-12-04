@@ -64,7 +64,10 @@ sha256 = "4b2f5edd2639b7470f034238b321d7002d8dfb4726d8558f52c17afac370eb2c"
 channel = "nightly"
 release = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/"
 sums = "SHA2-256SUMS"
-license = "Unlicense"
+# yt-dlp's source is Unlicense, but its standalone builds bundle GPLv3+ code, so the program
+# we download is GPL-3.0-or-later (https://github.com/yt-dlp/yt-dlp#licensing). It runs as a
+# separate program and is not shipped with Songbird (THIRD_PARTY_NOTICES.md).
+license = "GPL-3.0-or-later"
 [tools.ytdlp.files]
 x86_64-unknown-linux-gnu = "yt-dlp_linux"
 aarch64-unknown-linux-gnu = "yt-dlp_linux_aarch64"

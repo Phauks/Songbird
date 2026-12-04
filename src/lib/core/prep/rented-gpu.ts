@@ -1,0 +1,503 @@
+/**
+ * Rules for separating songs on a rented GPU machine instead of this computer (optional and off
+ * by default; Trevor, 2026-12-04: "would love to have it, even if never used"). Nothing here names
+ * a provider: the provider is an adapter behind the `GpuRental` port (box/gpu-providers.ts), so it
+ * can be removed or swapped without touching these rules (Trevor, 2026-12-04: "design port and
+ * seams so it can easily be removed if deemed ineffective").
+ *
+ * The laptop talks to the machine directly over a locked link (songbird-processor `remote-keys`);
+ * nothing goes through a relay (Trevor, 2026-12-04). Machines are stopped by several separate
+ * failsafes (Trevor, 2026-12-04: "need failsafes ... to kill machines if they go for too long"):
+ *
+ * 1. this computer stops the machine at the host's time, idle and money limits (`failsafe`);
+ * 2. the worker on the machine ends itself a little later on its own clocks, and its start
+ *    script then deletes the machine, so it ends even if this computer is off (`workerTimers`);
+ * 3. the start script also deletes the machine at a hard limit, whatever the worker does;
+ * 4. Songbird deletes its machines when it closes, and any left over when it starts.
+ */
+import type { GpuAccount, GpuOffer, GpuOfferFilter } from '../ports.ts';
+import { WORKER_HOME, WORKER_PROFILE, type GpuTier } from './worker-profile.ts';
+
+export interface RentedGpuSettings {
+	/** Off unless the host turns it on. */
+	on: boolean;
+	/** Which adapter rents machines (box/gpu-providers.ts). */
+	provider: string;
+	/** Never rent a machine that costs more an hour than this, storage included. */
+	maxDollarsPerHour: number;
+	/** Stop, and start no more, once tonight's machines have cost this much. */
+	nightBudget: number;
+	/** Stop a machine after this many hours, busy or not. */
+	maxHours: number;
+	/** Stop a machine after this many minutes without a song. */
+	idleMinutes: number;
+	/** How long a song waits for a machine to start before this computer does it instead. */
+	startWaitMinutes: number;
+	minGpuRamGb: number;
+	/** 0 to 1. */
+	minReliability: number;
+	/** When the machine fails or is not up in time, separate on this computer instead. */
+	fallbackToLocal: boolean;
+	/**
+	 * Two-letter country code whose machines are picked first when any fits; '' for anywhere
+	 * (Trevor, 2026-12-04: "prefer US based gpu when possible").
+	 */
+	preferCountry: string;
+	/** A GPU tier in worker/profile.json, such as `budget` or `fast`. */
+	tier: string;
+}
+
+export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
+	on: false,
+	provider: 'vast',
+	// Our own choice: about three times the cheapest RTX 3060 on Vast.ai on 2026-12-04 ($0.056 an
+	// hour, its public offer search), so a few dozen machines stay in reach.
+	maxDollarsPerHour: 0.25,
+	nightBudget: 2,
+	maxHours: 4,
+	idleMinutes: 20,
+	startWaitMinutes: 8,
+	// HT-Demucs needs far less (the GPU models thread measured under 2 GB); a tier may ask for more.
+	minGpuRamGb: 8,
+	minReliability: 0.97,
+	fallbackToLocal: true,
+	preferCountry: 'US',
+	tier: 'budget'
+};
+
+/** Limits on what the host may set, so a typo cannot rent a machine for a week. */
+const LIMITS = {
+	maxDollarsPerHour: [0.01, 5],
+	nightBudget: [0.1, 100],
+	maxHours: [0.25, 24],
+	idleMinutes: [5, 240],
+	startWaitMinutes: [1, 30],
+	minGpuRamGb: [4, 96],
+	minReliability: [0, 1]
+} as const;
+
+/** Changes the host sent, checked and clamped; null when nothing usable was sent. */
+export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSettings> | null {
+	if (!input || typeof input !== 'object') return null;
+	const raw = input as Record<string, unknown>;
+	const out: Partial<RentedGpuSettings> = {};
+	if (typeof raw.on === 'boolean') out.on = raw.on;
+	if (typeof raw.fallbackToLocal === 'boolean') out.fallbackToLocal = raw.fallbackToLocal;
+	if (typeof raw.provider === 'string' && /^[a-z0-9-]{1,32}$/.test(raw.provider)) out.provider = raw.provider;
+	if (typeof raw.preferCountry === 'string' && /^([A-Za-z]{2})?$/.test(raw.preferCountry)) out.preferCountry = raw.preferCountry.toUpperCase();
+	if (typeof raw.tier === 'string' && Object.hasOwn(WORKER_PROFILE.tiers, raw.tier)) out.tier = raw.tier;
+	for (const [key, [min, max]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) {
+		const value = raw[key];
+		if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, value));
+	}
+	return Object.keys(out).length ? out : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The worker and what it runs on.
+
+export const WORKER_PORT = 8443;
+/** The image, the models and a few songs' work files (worker/profile.json). */
+export const WORKER_DISK_GB = WORKER_PROFILE.machine.diskGb;
+
+/**
+ * A song's data in GB, by our own arithmetic: YouTube's M4A is about 1 MB a minute up, and four
+ * 16-bit stereo stems at 44.1 kHz are 4 x 44,100 x 2 x 2 bytes a second, about 40 MB a minute, down.
+ */
+export function songDataGb(seconds: number): { up: number; down: number } {
+	const minutes = seconds / 60;
+	return { up: minutes / 1024, down: (minutes * 4 * 44_100 * 2 * 2 * 60) / 1024 ** 3 };
+}
+
+/** What a machine costs an hour with the disk Songbird asks for. Months are taken as 30 days. */
+export function hourlyCost(offer: GpuOffer, diskGb = WORKER_DISK_GB): number {
+	return offer.dollarsPerHour + (offer.storageDollarsPerGbMonth * diskGb) / (30 * 24);
+}
+
+/** The host's tier, or the budget one when the saved name is no longer in the profile. */
+export function gpuTier(settings: Pick<RentedGpuSettings, 'tier'>): GpuTier {
+	return WORKER_PROFILE.tiers[settings.tier] ?? WORKER_PROFILE.tiers.budget;
+}
+
+/**
+ * What a machine must have. The tier sets the price cap and GPUs (Trevor, 2026-12-04: a fast
+ * tier for people who expect a fast experience); the host's own price setting is not used here.
+ */
+export function offerFilter(settings: RentedGpuSettings): GpuOfferFilter {
+	const tier = gpuTier(settings);
+	return {
+		maxDollarsPerHour: tier.maxDollarsPerHour,
+		minGpuRamGb: Math.max(settings.minGpuRamGb, tier.minVramGb),
+		minReliability: settings.minReliability,
+		// worker/profile.json: fast enough that the image and models arrive in seconds.
+		minMbps: WORKER_PROFILE.machine.minDownMbps,
+		minCuda: WORKER_PROFILE.machine.minCuda,
+		diskGb: WORKER_DISK_GB,
+		gpus: tier.gpus,
+		minCpuCores: WORKER_PROFILE.machine.minCpuCores,
+		maxDataInDollarsPerGb: WORKER_PROFILE.machine.maxDataInDollarsPerGb,
+		excludeGpus: WORKER_PROFILE.machine.excludeGpus,
+		avoidHosts: WORKER_PROFILE.machine.avoidHosts
+	};
+}
+
+/** Machines and hosts tried first, and hosts never rented. */
+export interface MachinePreferences {
+	machines: readonly string[];
+	hosts: readonly string[];
+	/** Hosts this computer learned to skip for now, on top of the profile's list. */
+	avoidHosts: readonly string[];
+}
+
+/**
+ * The tier's preferred machines and hosts from the profile, then the machines this computer
+ * learned are quick (src/lib/core/prep/gpu-history.ts), and the hosts it learned to skip.
+ */
+export function preferences(settings: Pick<RentedGpuSettings, 'tier'>, learnedMachines: readonly string[] = [], learnedAvoid: readonly string[] = []): MachinePreferences {
+	const tier = gpuTier(settings);
+	return {
+		machines: [...new Set([...tier.preferredMachines, ...learnedMachines])],
+		hosts: tier.preferredHosts,
+		avoidHosts: learnedAvoid
+	};
+}
+
+/**
+ * The searches to run: everything that fits, and the preferred machines and hosts on their own,
+ * which skip the data price cap (vast-study/REPORT.md: "preferred machines are exempt").
+ */
+export function offerSearches(settings: RentedGpuSettings, prefs: MachinePreferences): GpuOfferFilter[] {
+	const general = offerFilter(settings);
+	general.avoidHosts = [...new Set([...(general.avoidHosts ?? []), ...prefs.avoidHosts])];
+	const searches = [general];
+	if (prefs.machines.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyMachines: [...prefs.machines] });
+	if (prefs.hosts.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyHosts: [...prefs.hosts] });
+	return searches;
+}
+
+/** Whether one offer passes; providers filter too, but their filters are not trusted blindly. */
+export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
+	return (
+		hourlyCost(offer, filter.diskGb) <= filter.maxDollarsPerHour &&
+		offer.gpuRamGb >= filter.minGpuRamGb &&
+		offer.reliability >= filter.minReliability &&
+		offer.downMbps >= filter.minMbps &&
+		offer.upMbps >= filter.minMbps &&
+		offer.cuda >= filter.minCuda &&
+		(!filter.gpus?.length || filter.gpus.includes(offer.gpu)) &&
+		!filter.excludeGpus?.includes(offer.gpu) &&
+		(offer.hostId === undefined || !filter.avoidHosts?.includes(offer.hostId)) &&
+		(filter.maxDataInDollarsPerGb === undefined || offer.uploadDollarsPerGb <= filter.maxDataInDollarsPerGb) &&
+		(!filter.minCpuCores || offer.cpuCores === undefined || offer.cpuCores >= filter.minCpuCores)
+	);
+}
+
+/**
+ * The offers to rent, best first, each once: the preferred machines in their order (Trevor,
+ * 2026-12-04: "attempt with these" before going elsewhere), then other machines of the preferred
+ * hosts in theirs, then machines in the host's country, then the rest. Within each group the
+ * cheapest night comes first, counting a 40-song night's data at each machine's own prices, then
+ * the more reliable. Preferred machines and hosts may cost more for data than the cap.
+ */
+export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSettings, prefs: MachinePreferences = preferences(settings)): GpuOffer[] {
+	const filter = offerFilter(settings);
+	filter.avoidHosts = [...(filter.avoidHosts ?? []), ...prefs.avoidHosts];
+	const exempt = { ...filter, maxDataInDollarsPerGb: undefined };
+	const data = songDataGb(240);
+	const night = (offer: GpuOffer) =>
+		hourlyCost(offer) * 3 + 40 * (data.up * offer.uploadDollarsPerGb + data.down * offer.downloadDollarsPerGb);
+	const machineRank = (offer: GpuOffer) => (offer.machineId === undefined ? -1 : prefs.machines.indexOf(offer.machineId));
+	const hostRank = (offer: GpuOffer) => (offer.hostId === undefined ? -1 : prefs.hosts.indexOf(offer.hostId));
+	const unique = [...new Map(offers.map((offer) => [offer.id, offer])).values()];
+	const fitting = unique.filter((offer) => offerFits(offer, machineRank(offer) >= 0 || hostRank(offer) >= 0 ? exempt : filter));
+	fitting.sort((a, b) => night(a) - night(b) || b.reliability - a.reliability);
+	const first = fitting.filter((offer) => machineRank(offer) >= 0).sort((a, b) => machineRank(a) - machineRank(b));
+	const hosts = fitting.filter((offer) => !first.includes(offer) && hostRank(offer) >= 0).sort((a, b) => hostRank(a) - hostRank(b));
+	const rest = fitting.filter((offer) => !first.includes(offer) && !hosts.includes(offer));
+	const home = rest.filter((offer) => inCountry(offer, settings.preferCountry));
+	return [...first, ...hosts, ...home, ...rest.filter((offer) => !home.includes(offer))];
+}
+
+/**
+ * How many machines to race now: the profile's number, and one more once the start has gone on
+ * past `raceExtraAfterSeconds` with none ready (vast-study/REPORT.md: over 60 s for 12% of starts
+ * racing 3, against 6% racing 4).
+ */
+export function raceSize(race: number, extraAfterSeconds: number, startedAt: number, now: number): number {
+	return now - startedAt >= extraAfterSeconds * 1000 ? race + 1 : race;
+}
+
+/** What a starting worker's health says: keep it, drop it, or wait. Workers before checks are ready. */
+export function workerReadiness(health: unknown): 'ready' | 'failed' | 'pending' {
+	const ready = (health as { ready?: unknown } | null)?.ready;
+	if (ready === 'failed') return 'failed';
+	if (ready === 'pending') return 'pending';
+	return 'ready';
+}
+
+/** The single best offer, or null when none fits. */
+export function pickOffer(offers: readonly GpuOffer[], settings: RentedGpuSettings): GpuOffer | null {
+	return rankOffers(offers, settings)[0] ?? null;
+}
+
+/**
+ * Whether a machine that is still starting has had its chance: Vast.ai does not bill while an
+ * image loads (docs.vast.ai/guides/instances/manage-instances), so a slow one is simply dropped
+ * for the next offer (worker/profile.json, machine.startDeadlineSeconds).
+ */
+export function pastStartDeadline(clock: Pick<MachineClock, 'startedAt' | 'readyAt'>, now: number, deadlineSeconds: number): boolean {
+	return clock.readyAt === undefined && now - clock.startedAt >= deadlineSeconds * 1000;
+}
+
+/** Whether an offer's place ("Texas, US", "US") is in the country; every offer is in ''. */
+export function inCountry(offer: Pick<GpuOffer, 'place'>, country: string): boolean {
+	if (!country) return true;
+	const code = offer.place.split(',').at(-1)?.trim().toUpperCase();
+	return code === country.toUpperCase();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Time and money.
+
+/** One machine's run, for adding up tonight's spending. Times in ms. */
+export interface MachineRun {
+	startedAt: number;
+	endedAt?: number;
+	dollarsPerHour: number;
+	/** Data bought so far, in dollars. */
+	dataDollars?: number;
+}
+
+/** "Tonight" is the last 12 hours: a party never runs longer, and the next one starts fresh. */
+export const NIGHT_MS = 12 * 60 * 60 * 1000;
+
+export function runCost(run: MachineRun, now: number): number {
+	const end = run.endedAt ?? now;
+	const hours = Math.max(0, end - run.startedAt) / 3_600_000;
+	return hours * run.dollarsPerHour + (run.dataDollars ?? 0);
+}
+
+export function spentTonight(runs: readonly MachineRun[], now: number): number {
+	return runs.filter((run) => (run.endedAt ?? now) > now - NIGHT_MS).reduce((sum, run) => sum + runCost(run, now), 0);
+}
+
+/** Old runs are dropped once they no longer count for any night. */
+export function keepRecentRuns(runs: readonly MachineRun[], now: number): MachineRun[] {
+	return runs.filter((run) => (run.endedAt ?? now) > now - NIGHT_MS);
+}
+
+export type StopReason =
+	| 'max-hours'
+	| 'idle'
+	| 'budget'
+	| 'start-timeout'
+	| 'turned-off'
+	| 'host'
+	| 'closing'
+	| 'failed'
+	| 'leftover'
+	| 'signed-out';
+
+export interface MachineClock {
+	/** When the machine was rented. */
+	startedAt: number;
+	/** When it last finished a song; the start time when it has done none. */
+	lastJobAt: number;
+	/** When the worker first answered; unset while it is still starting. */
+	readyAt?: number;
+	busy: boolean;
+}
+
+/** How long a machine may take to start before it is given up: the image download and model. */
+export const START_TIMEOUT_MS = 15 * 60 * 1000;
+
+/** This computer's failsafe: the reason to stop the machine now, or null to keep it. */
+export function failsafe(
+	clock: MachineClock,
+	settings: RentedGpuSettings,
+	spent: number,
+	now: number
+): StopReason | null {
+	if (!settings.on) return 'turned-off';
+	if (spent >= settings.nightBudget) return 'budget';
+	if (now - clock.startedAt >= settings.maxHours * 3_600_000) return 'max-hours';
+	if (clock.readyAt === undefined) return now - clock.startedAt >= START_TIMEOUT_MS ? 'start-timeout' : null;
+	if (!clock.busy && now - clock.lastJobAt >= settings.idleMinutes * 60_000) return 'idle';
+	return null;
+}
+
+/** Why a machine may not be started now, or null when it may. */
+export function cannotStart(settings: RentedGpuSettings, spent: number, hasKey: boolean): 'off' | 'no-key' | 'budget' | null {
+	if (!settings.on) return 'off';
+	if (!hasKey) return 'no-key';
+	if (spent >= settings.nightBudget) return 'budget';
+	return null;
+}
+
+/**
+ * The machine's own limits, in seconds. Each comes a little after this computer's, so this
+ * computer normally stops the machine first and the machine's own clocks only matter when this
+ * computer is off, asleep or offline. The hard stop also covers a start that never finishes.
+ */
+export function workerTimers(settings: RentedGpuSettings): { maxSeconds: number; idleSeconds: number; hardStopSeconds: number } {
+	const maxSeconds = Math.round(settings.maxHours * 3600) + 300;
+	return {
+		maxSeconds,
+		idleSeconds: Math.round(settings.idleMinutes * 60) + 300,
+		hardStopSeconds: maxSeconds + START_TIMEOUT_MS / 1000
+	};
+}
+
+/** The worker's command line after `songbird-processor gpu-worker`. */
+export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
+	const timers = workerTimers(settings);
+	return [
+		'--port', String(WORKER_PORT),
+		'--work', `${dir}/work`,
+		'--models-dir', `${dir}/models`,
+		'--backend', WORKER_PROFILE.engine.backend,
+		'--engine', `${WORKER_HOME}/tools/audio.cpp/audiocpp_cli`,
+		'--tools-dir', `${WORKER_HOME}/tools`,
+		'--lyrics-bin', `${WORKER_HOME}/songbird-lyrics`,
+		'--songs-at-once', String(gpuTier(settings).songsAtOnce),
+		'--downloads-at-once', String(WORKER_PROFILE.worker.downloadsAtOnce),
+		'--youtube-check', WORKER_PROFILE.worker.youtubeCheck,
+		'--max-seconds', String(timers.maxSeconds),
+		'--idle-seconds', String(timers.idleSeconds)
+	];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Which machine does a song.
+
+export type MachinePhase = 'none' | 'starting' | 'ready' | 'failed';
+
+/**
+ * Where the next song is separated: on the rented machine, on this computer, wait for the machine
+ * to come up, or nowhere (rented only, and no machine can be had). `waitedMs` is how long this
+ * song has already waited.
+ */
+export function separationPlace(
+	settings: RentedGpuSettings,
+	phase: MachinePhase,
+	startBlocked: boolean,
+	waitedMs: number
+): 'rented' | 'local' | 'wait' | 'none' {
+	if (!settings.on) return 'local';
+	if (phase === 'ready') return 'rented';
+	if (phase === 'failed' || startBlocked) return settings.fallbackToLocal ? 'local' : 'none';
+	if (waitedMs < settings.startWaitMinutes * 60_000) return 'wait';
+	return settings.fallbackToLocal ? 'local' : 'wait';
+}
+
+/** The labels of this install's machines start with this, so cleanup never touches another's. */
+export function machineLabel(installId: string): string {
+	return `songbird-${installId}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The admin card (src/lib/ui/RentedGpuPanel.svelte, approved mockup, Trevor 2026-12-04).
+
+/** Why a machine could not be had, as a code the admin screen words. */
+export type GpuProblem =
+	| 'no-key'
+	| 'key-refused'
+	| 'budget'
+	| 'no-offer'
+	| 'no-worker'
+	| 'start-failed'
+	| 'unreachable'
+	| 'keychain'
+	| 'provider';
+
+/** What `GET /api/gpu` answers (box/gpu-api.ts). The key itself is never in it. */
+export interface RentedGpuStatus {
+	settings: RentedGpuSettings;
+	providers: { id: string; name: string; keyPage: string }[];
+	keySaved: boolean;
+	/** Whose account the saved key opens, from the last check; unset until one answers. */
+	account?: GpuAccount & { checkedAt: number };
+	phase: MachinePhase;
+	/** `dollarsPerHour` includes the disk; data prices are the machine's own, per GB. */
+	machine?: {
+		gpu?: string;
+		place?: string;
+		dollarsPerHour: number;
+		downloadDollarsPerGb: number;
+		uploadDollarsPerGb: number;
+		startedAt: number;
+		readyAt?: number;
+		songs: number;
+	};
+	spentTonight: number;
+	lastStop?: { reason: StopReason; at: number };
+	problem?: { code: GpuProblem; detail?: string; at: number };
+}
+
+/** The limits the card has + and - buttons for. */
+export type GpuLimit = 'maxDollarsPerHour' | 'nightBudget' | 'maxHours' | 'idleMinutes';
+
+/** Step sizes are our own choice: small enough to matter, few enough taps to reach the defaults. */
+const GPU_STEPS: Record<GpuLimit, { step: number; min: number; max: number }> = {
+	maxDollarsPerHour: {
+		step: 0.05,
+		min: 0.05,
+		max: LIMITS.maxDollarsPerHour[1]
+	},
+	nightBudget: { step: 0.5, min: 0.5, max: LIMITS.nightBudget[1] },
+	maxHours: { step: 0.5, min: 0.5, max: LIMITS.maxHours[1] },
+	idleMinutes: {
+		step: 5,
+		min: LIMITS.idleMinutes[0],
+		max: LIMITS.idleMinutes[1]
+	}
+};
+
+/** One tap of + or - on a limit: onto the next step, within the allowed range. */
+export function stepGpuLimit(limit: GpuLimit, value: number, direction: -1 | 1): number {
+	const { step, min, max } = GPU_STEPS[limit];
+	const next = Math.round(Math.round(value / step) + direction) * step;
+	return Math.min(max, Math.max(min, Math.round(next * 100) / 100));
+}
+
+/** What the card's status box shows. */
+export type GpuCardState = 'off' | 'starting' | 'running' | 'budget-used' | 'not-running';
+
+export function gpuCardState(status: Pick<RentedGpuStatus, 'settings' | 'phase' | 'spentTonight'>): GpuCardState {
+	if (!status.settings.on) return 'off';
+	if (status.phase === 'starting') return 'starting';
+	if (status.phase === 'ready') return 'running';
+	if (status.spentTonight >= status.settings.nightBudget) return 'budget-used';
+	return 'not-running';
+}
+
+/** How much of tonight's budget is spent, 0 to 1, for the meter. */
+export function budgetShare(spent: number, budget: number): number {
+	return budget > 0 ? Math.min(1, Math.max(0, spent / budget)) : 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Signing in (approved mockup, Trevor 2026-12-04: "sign into vast.ai from the app, so it isn't
+// attached to a single account"). Rental sites give apps no sign-in of their own (Vast.ai: every
+// request needs an API key, docs.vast.ai/api-reference/authentication), so each host signs in on
+// the site, makes a key, and pastes it; Songbird checks whose account it opens.
+
+/** How signing in went: `format` and `refused` mean the key is wrong, the others that it may be fine. */
+export type SignInResult = 'ok' | 'format' | 'refused' | 'unreachable' | 'keychain';
+
+/** A pasted key worth asking the site about: printable, no spaces, a sensible length. */
+export function keyLooksRight(key: string): boolean {
+	return /^[\x21-\x7e]{8,512}$/.test(key.trim());
+}
+
+/** How often a saved key is checked again, so a key deleted on the site shows up as signed out. */
+export const ACCOUNT_CHECK_MS = 10 * 60_000;
+
+/** "tr••••@gmail.com": enough to tell accounts apart on a screen others may see. */
+export function maskEmail(email: string): string {
+	const at = email.lastIndexOf('@');
+	if (at < 1) return email;
+	const name = [...email.slice(0, at)];
+	const shown = name.slice(0, Math.min(2, name.length - 1)).join('');
+	return `${shown}${'•'.repeat(Math.max(2, Math.min(4, name.length - shown.length)))}${email.slice(at)}`;
+}

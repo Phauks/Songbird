@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import {
+	DEFAULT_MIC_FX,
+	DEFAULT_MIC_MONITOR,
+	PRESET_FX,
+	changeMicMonitor,
+	fineTuneChange,
+	fxFor,
+	micVolume,
+	monitorPlan,
+	newHowls,
+	parseMicMonitorChange,
+	presetChange,
+	upgradeMicMonitor,
+	volumeGain,
+	type MicMonitorSettings,
+	type MonitorStatus
+} from './mic-fx.ts';
+import { DEFAULT_MICS, emptyRoom, type Mic } from '../room/queue.ts';
+import { parseClientMessage } from '../room/protocol.ts';
+import { applyMessage } from '../room/room.ts';
+
+const mix = { mic1: 70, mic2: 40 };
+const on = (change: Partial<MicMonitorSettings> = {}): MicMonitorSettings => ({ ...DEFAULT_MIC_MONITOR, on: true, ...change });
+
+describe('presets and fine tune', () => {
+	it('a preset sets reverb and echo but leaves tone and compressor alone', () => {
+		const settings = changeMicMonitor(on(), { fx: { mic1: { compressor: 'strong', lowCut: false } } });
+		const next = changeMicMonitor(settings, { fx: { mic1: presetChange('stadium') } });
+		expect(fxFor(next, 'mic1')).toMatchObject({ preset: 'stadium', ...PRESET_FX.stadium, compressor: 'strong', lowCut: false });
+	});
+
+	it('dry turns every effect off', () => {
+		expect(PRESET_FX.dry).toMatchObject({ reverb: 0, echo: 0 });
+	});
+
+	it('fine tune marks the mic custom unless it lands back on a preset', () => {
+		const hall = { ...DEFAULT_MIC_FX, ...presetChange('hall') };
+		expect(fineTuneChange(hall, { echo: 10 })).toEqual({ echo: 10, preset: 'custom' });
+		expect(fineTuneChange({ ...hall, preset: 'custom', echo: 10 }, { echo: 0 })).toEqual({ echo: 0, preset: 'hall' });
+	});
+
+	it('unknown mics use the defaults: Room, light compressor, rumble cut on', () => {
+		expect(fxFor(DEFAULT_MIC_MONITOR, 'mic9')).toEqual(DEFAULT_MIC_FX);
+		expect(DEFAULT_MIC_FX).toMatchObject({ preset: 'room', compressor: 'light', lowCut: true, presence: false });
+	});
+});
+
+describe('parsing and saving', () => {
+	it('accepts a valid change and refuses bad values', () => {
+		expect(parseMicMonitorChange({ on: true, output: 'Laptop speakers' })).toEqual({ on: true, output: 'Laptop speakers' });
+		expect(parseMicMonitorChange({ output: null })).toEqual({ output: null });
+		expect(parseMicMonitorChange({ fx: { mic1: { reverb: 35, space: 'hall' } } })).toEqual({ fx: { mic1: { reverb: 35, space: 'hall' } } });
+		expect(parseMicMonitorChange({ fx: { mic1: { reverb: 101 } } })).toBeNull();
+		expect(parseMicMonitorChange({ fx: { mic1: { space: 'cave' } } })).toBeNull();
+		expect(parseMicMonitorChange({ howlGuard: 'yes' })).toBeNull();
+		expect(parseMicMonitorChange({ output: '' })).toBeNull();
+		expect(parseMicMonitorChange({})).toBeNull();
+	});
+
+	it('keeps the good parts of saved settings', () => {
+		const saved = { on: true, howlGuard: 'broken', fx: { mic1: { reverb: 50 }, mic2: { reverb: 'loud' } } };
+		const settings = upgradeMicMonitor(saved);
+		expect(settings.on).toBe(true);
+		expect(settings.howlGuard).toBe(true);
+		expect(settings.fx.mic1.reverb).toBe(50);
+		expect(settings.fx.mic2).toBeUndefined();
+		expect(upgradeMicMonitor(null)).toEqual(DEFAULT_MIC_MONITOR);
+	});
+});
+
+describe('monitorPlan', () => {
+	const wired: Mic[] = [
+		{ id: 'mic1', label: 'Mic 1', kind: 'wired', singer: null, deviceId: 'dev-a', channel: 0, delay: null },
+		{ id: 'mic2', label: 'Mic 2', kind: 'wired', singer: null, deviceId: 'dev-a', channel: 1, delay: null },
+		{ id: 'phone1', label: 'Mic 3', kind: 'phone', singer: 'Alex', deviceId: 'phone-x', delay: null }
+	];
+
+	it('plays wired mics only, by device name, with the mixer faders as volume', () => {
+		const plan = monitorPlan(wired, mix, on({ fx: { mic2: { ...DEFAULT_MIC_FX, ...presetChange('echo') } } }), { 'dev-a': 'Scarlett 2i2 USB' });
+		expect(plan.enabled).toBe(true);
+		expect(plan.mics.map((m) => m.id)).toEqual(['mic1', 'mic2']);
+		expect(plan.mics[0]).toMatchObject({ input: 'Scarlett 2i2 USB', channel: 0, fx: { volume: 70, reverb: 20 } });
+		expect(plan.mics[1]).toMatchObject({ channel: 1, fx: { volume: 40, echo: 35 } });
+		expect('preset' in plan.mics[0].fx).toBe(false);
+	});
+
+	it('is off when switched off or when there are no wired mics', () => {
+		expect(monitorPlan(wired, mix, DEFAULT_MIC_MONITOR).enabled).toBe(false);
+		expect(monitorPlan(wired.slice(2), mix, on()).enabled).toBe(false);
+	});
+
+	it('uses the default input when the label is unknown', () => {
+		expect(monitorPlan(DEFAULT_MICS, mix, on()).mics[0].input).toBeNull();
+	});
+
+	it('other mics use their own volume', () => {
+		const settings = changeMicMonitor(on(), { fx: { mic3: { volume: 55 } } });
+		expect(micVolume({ id: 'mic3' }, mix, settings)).toBe(55);
+		expect(micVolume({ id: 'mic2' }, mix, settings)).toBe(40);
+	});
+});
+
+describe('status', () => {
+	const status = (howls: number): MonitorStatus => ({
+		running: true,
+		error: null,
+		output: 'Speakers',
+		latencyMs: 12,
+		underruns: 0,
+		mics: [{ id: 'mic1', input: 'USB', levelDb: -20, howls }]
+	});
+
+	it('spots a new howl', () => {
+		expect(newHowls(null, status(0))).toEqual([]);
+		expect(newHowls(status(0), status(1))).toEqual(['mic1']);
+		expect(newHowls(status(1), status(1))).toEqual([]);
+	});
+
+});
+
+describe('volume curve', () => {
+	it('matches the native engine: 0 silent, 70 unity, 100 about +6 dB', () => {
+		expect(volumeGain(0)).toBe(0);
+		expect(volumeGain(70)).toBeCloseTo(1, 6);
+		expect(20 * Math.log10(volumeGain(100))).toBeCloseTo(6, 6);
+		expect(20 * Math.log10(volumeGain(35))).toBeCloseTo(-20, 6);
+	});
+});
+
+describe('room', () => {
+	it('lets the host change mic settings through the sound message', () => {
+		const message = parseClientMessage(JSON.stringify({ type: 'sound', sound: { mics: { on: true, fx: { mic1: { reverb: 40 } } } } }));
+		if (!message) throw new Error('expected a message');
+		const changed = applyMessage(emptyRoom('ABCD'), message, 'admin', { now: 0, newId: () => 'x' });
+		if (changed.kind !== 'state') throw new Error('expected state');
+		expect(changed.state.sound.mics.on).toBe(true);
+		expect(changed.state.sound.mics.fx.mic1).toMatchObject({ reverb: 40, compressor: 'light' });
+		expect(changed.state.sound.evenVolume).toBe(true);
+		expect(applyMessage(emptyRoom('ABCD'), message, 'guest', { now: 0, newId: () => 'x' }).kind).toBe('error');
+	});
+});

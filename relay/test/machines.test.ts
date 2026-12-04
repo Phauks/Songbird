@@ -175,6 +175,29 @@ describe("the night's rented machines", () => {
 		expect(stored.candidates.find((c) => c.id === 'i1')).toMatchObject({ hello: { gpu: 'NVIDIA GeForce RTX 3060', freeGb: 12 - 1 / 1024 }, step: { name: 'bundle', bytes: 44, total: 88 } });
 	});
 
+	it('tells the host how the start goes: machines, steps, cost and a console', async () => {
+		const t = setup();
+		await t.machines.start();
+		await t.machines.report('hash-1', 'hello\nNVIDIA GeForce RTX 3060, 12288, 1, 0');
+		await t.machines.report('hash-1', 'step bundle 10 100');
+		await t.machines.report('hash-1', 'step bundle 20 100');
+		await t.machines.report('hash-1', 'step bundle 60 100');
+		await t.machines.report('hash-2', 'hello\nNVIDIA GeForce RTX 4090, 24564, 1, 0');
+		t.advance(30_000);
+		await t.machines.tick();
+		const rental = (await t.machines.status()).rental!;
+		expect(rental.machines.map((m) => [m.id, m.stage, m.percent])).toEqual([
+			['i1', 'bundle', 60],
+			['i3', 'machine', undefined],
+			['i4', 'machine', undefined]
+		]);
+		expect(rental.cost).toBeGreaterThan(0);
+		expect(rental.events.map((e) => e.code)).toEqual(['search', 'found', 'rented', 'rented', 'rented', 'hello', 'step', 'step', 'hello', 'dropped', 'rented']);
+		expect(rental.events.find((e) => e.code === 'dropped')).toMatchObject({ machine: 'i2', why: 'wrong-gpu' });
+		// 10% and 20% are one line; 60% passes a quarter mark.
+		expect(rental.events.filter((e) => e.code === 'step').map((e) => (e as { percent?: number }).percent)).toEqual([10, 60]);
+	});
+
 	it('drops a machine that has not said hello in time, and keeps one that has', async () => {
 		const t = setup();
 		await t.machines.start();

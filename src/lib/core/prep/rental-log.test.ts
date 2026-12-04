@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { addEvent, downloadLine, latestStart, leading, MAX_EVENTS, startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
+
+describe('rental log', () => {
+	it('keeps the newest lines, and the latest start from its search on', () => {
+		let events: RentalEvent[] = [];
+		for (let i = 0; i < MAX_EVENTS + 5; i++) events = addEvent(events, { at: i, code: 'found', count: i });
+		expect(events).toHaveLength(MAX_EVENTS);
+		expect(events[0]).toMatchObject({ count: 5 });
+
+		const two: RentalEvent[] = [
+			{ at: 1, code: 'search', price: 0.2, countries: ['US'] },
+			{ at: 2, code: 'none-found' },
+			{ at: 3, code: 'search', price: 0.2, countries: [] },
+			{ at: 4, code: 'found', count: 3 }
+		];
+		expect(latestStart(two).map((e) => e.at)).toEqual([3, 4]);
+		expect(latestStart([{ at: 1, code: 'found', count: 1 }])).toHaveLength(1);
+	});
+
+	it('logs the download at its start and at each quarter', () => {
+		expect(downloadLine(undefined, undefined)).toBe(true);
+		expect(downloadLine(undefined, 3)).toBe(true);
+		expect(downloadLine(3, 20)).toBe(false);
+		expect(downloadLine(20, 26)).toBe(true);
+		expect(downloadLine(26, 49)).toBe(false);
+		expect(downloadLine(74, 100)).toBe(true);
+		expect(downloadLine(40, undefined)).toBe(false);
+	});
+
+	it('places a machine on the six steps', () => {
+		expect(startStage({})).toEqual({ stage: 'machine', index: 2 });
+		expect(startStage({ hello: { at: 1 } })).toEqual({ stage: 'bundle', index: 3 });
+		expect(startStage({ hello: { at: 1 }, step: { name: 'bundle', bytes: 54, total: 88 } })).toEqual({ stage: 'bundle', index: 3, percent: 61 });
+		expect(startStage({ step: { name: 'models' } })).toEqual({ stage: 'setup', index: 4 });
+		expect(startStage({ step: { name: 'worker' } })).toEqual({ stage: 'checks', index: 5 });
+		expect(startStage({ step: { name: 'worker' }, readyAt: 5 })).toEqual({ stage: 'ready', index: 6 });
+	});
+
+	it('finds the machine closest to ready', () => {
+		const machines = [
+			{ id: 'a', index: 3, percent: 20 },
+			{ id: 'b', index: 3, percent: 62 },
+			{ id: 'c', index: 2 }
+		];
+		expect(leading(machines)?.id).toBe('b');
+		expect(leading([])).toBeNull();
+	});
+
+	it('works out the usual start and the clock', () => {
+		expect(usualReadySeconds([])).toBeNull();
+		expect(usualReadySeconds([90, 30, 60])).toBe(60);
+		expect(usualReadySeconds([30, 60, 90, 120])).toBe(75);
+		expect(startClock(72_400)).toBe('1:12');
+		expect(startClock(-5)).toBe('0:00');
+	});
+});

@@ -432,9 +432,14 @@ export class Room extends DurableObject<Env> {
 		if (route === 'POST /api/gpu/start') {
 			await machines.startNow();
 			await this.schedule();
+		} else if (route === 'POST /api/gpu/retry') {
+			// "Try other machines" while starting: let these go and search again.
+			await machines.stop('host');
+			await machines.startNow();
+			await this.schedule();
 		} else if (route === 'POST /api/gpu/stop') await machines.stop('host');
 		else if (route === 'DELETE /api/gpu/key') await machines.stop('signed-out');
-		const forward = route === 'POST /api/gpu/start' || route === 'POST /api/gpu/stop' ? new Request(new URL('/api/gpu', url), { headers: request.headers }) : request;
+		const forward = route === 'POST /api/gpu/start' || route === 'POST /api/gpu/retry' || route === 'POST /api/gpu/stop' ? new Request(new URL('/api/gpu', url), { headers: request.headers }) : request;
 		const answer = await (await this.host()).fetch(forward);
 		if (!(answer.headers.get('content-type') ?? '').includes('json') || url.pathname === '/api/gpu/offers' || url.pathname === '/api/gpu/cards') return answer;
 		const status = (await answer.json()) as Record<string, unknown>;

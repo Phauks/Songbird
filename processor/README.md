@@ -1,8 +1,11 @@
 # songbird-processor
 
-Songbird's local audio worker, in Rust. The Box server starts it to split a recording into
-stems with [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache-2.0). Everything runs on
-this machine; no audio is sent anywhere (Trevor, 2026-12-03).
+Songbird's song prep worker, in Rust. It runs only on a rented GPU machine
+(`songbird-processor gpu-worker`, docs/rented-gpu.md): it downloads a song, splits it into stems
+with [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache-2.0), times the lyrics, and encodes
+Opus stems. There is no song prep on the host's own device (Trevor, 2026-12-04: "we have moved to
+total rental"). The commands below still run on any Linux machine, which is how the worker is
+developed and tested.
 
 ## Setup
 

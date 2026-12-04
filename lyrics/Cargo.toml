@@ -3,7 +3,7 @@ name = "songbird-lyrics"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Songbird's lyric pipeline: fetch lyrics, then time every word against the song's own vocal stem, locally."
+description = "Songbird's lyric pipeline: fetch lyrics, then time every word against the song's own vocal stem, on the rented GPU."
 license = "MIT OR Apache-2.0"
 
 [lib]

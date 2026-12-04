@@ -12,10 +12,9 @@
 //! <dir>/<name>/VERSION                 (what is installed there)
 //! ```
 //!
-//! Deno and audio.cpp are pinned with SHA-256 and replaced only when the pin changes, which
-//! happens with an app update (docs/releasing.md). yt-dlp follows its nightly channel, because
-//! YouTube changes break older versions: the first copy is checked against the release's
-//! SHA2-256SUMS, and from then on it updates itself (`update_ytdlp`).
+//! Deno and audio.cpp are pinned with SHA-256 and go into the worker bundle with the release.
+//! yt-dlp follows its nightly channel, because YouTube changes break older versions: each machine
+//! fetches the newest one when it starts, checked against the release's SHA2-256SUMS.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -75,7 +74,7 @@ pub struct ToolPaths {
     pub audiocpp: PathBuf,
 }
 
-/// One program's state, for `tools status`.
+/// One program's state, reported when `tools install` finishes.
 #[derive(Debug, Serialize)]
 pub struct ToolState {
     pub id: &'static str,
@@ -254,47 +253,6 @@ pub fn checksum_for(sums: &str, name: &str) -> Option<String> {
     })
 }
 
-/// What `update_ytdlp` did.
-#[derive(Debug, Serialize)]
-pub struct YtdlpUpdate {
-    pub before: String,
-    pub after: String,
-    pub changed: bool,
-}
-
-/// Updates yt-dlp to the newest build on its channel with yt-dlp's own updater
-/// (`--update-to`, https://github.com/yt-dlp/yt-dlp#update), which checks what it downloads.
-pub fn update_ytdlp(dir: &Path, pins: &ToolPins, progress: Progress) -> Result<YtdlpUpdate> {
-    let program = paths(dir, pins).ytdlp;
-    if installed_version(&program).is_none() {
-        install_ytdlp(&pins.ytdlp, host_target(), &program, progress)?;
-        let after = program_version(&program)?;
-        return Ok(YtdlpUpdate {
-            before: String::new(),
-            after,
-            changed: true,
-        });
-    }
-    let before = program_version(&program)?;
-    let out = Command::new(&program)
-        .args(["--update-to", &pins.ytdlp.channel])
-        .output()
-        .with_context(|| format!("run {}", program.display()))?;
-    if !out.status.success() {
-        bail!(
-            "yt-dlp could not update itself: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    let after = program_version(&program)?;
-    fs::write(version_file(&program), &after)?;
-    Ok(YtdlpUpdate {
-        changed: after != before,
-        before,
-        after,
-    })
-}
-
 fn program_version(program: &Path) -> Result<String> {
     let out = Command::new(program)
         .arg("--version")
@@ -376,22 +334,17 @@ mod tests {
     use crate::engine::Manifest;
 
     #[test]
-    fn every_build_target_has_its_tools() {
+    fn the_gpu_machine_has_its_tools() {
         let manifest = Manifest::load(None).unwrap();
         let pins = &manifest.tools;
-        for target in [
-            "x86_64-unknown-linux-gnu",
-            "x86_64-pc-windows-msvc",
-            "aarch64-apple-darwin",
-            "x86_64-apple-darwin",
-        ] {
-            assert!(pins.deno.files.contains_key(target), "deno for {target}");
-            assert!(
-                pins.audiocpp.files.contains_key(target),
-                "audio.cpp for {target}"
-            );
-            assert!(pins.ytdlp.files.contains_key(target), "yt-dlp for {target}");
-        }
+        // The rented GPU machine is the only place the tools run (worker-bundle.yml).
+        let target = "x86_64-unknown-linux-gnu";
+        assert!(pins.deno.files.contains_key(target), "deno for {target}");
+        assert!(
+            pins.audiocpp.files.contains_key(target),
+            "audio.cpp for {target}"
+        );
+        assert!(pins.ytdlp.files.contains_key(target), "yt-dlp for {target}");
         for file in pins.deno.files.values().chain(pins.audiocpp.files.values()) {
             assert_eq!(file.sha256.len(), 64);
             assert!(file.url.starts_with("https://"));

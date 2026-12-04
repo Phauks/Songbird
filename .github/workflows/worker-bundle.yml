@@ -94,6 +94,12 @@ jobs:
           cp target/release/songbird-processor target/release/songbird-lyrics bundle/
           bundle/songbird-processor tools install --dir bundle/tools
           mv bundle/tools/yt-dlp yt-dlp-not-bundled
+          # Their licences travel with them: audio.cpp's archive has its LICENSE (Apache-2.0); Deno's
+          # zip holds only the program, so its MIT licence comes from the same tag.
+          test -f bundle/tools/audio.cpp/LICENSE
+          DENO_VERSION=$(sed -n '/^\[tools.deno\]/,/^\[/s/^version = "\(.*\)"/\1/p' processor/engine.toml)
+          curl -fsSL "https://raw.githubusercontent.com/denoland/deno/$DENO_VERSION/LICENSE.md" -o bundle/tools/deno/LICENSE.md
+          grep -q "MIT License" bundle/tools/deno/LICENSE.md
           cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md bundle/
           tar czf "$ASSET" -C bundle .
           sha256sum "$ASSET" > "$ASSET.sha256"

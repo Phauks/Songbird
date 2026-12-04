@@ -2,9 +2,9 @@
 
 Songbird's lyric pipeline, in Rust. It finds a song's words, then times every word against
 that song's own separated vocal stem, so the highlight follows the exact upload being played,
-including a music video's intro. Audio is only read from disk here. The lyrics lookup sends
-the song's title, artist, album and length to LRCLIB, and nothing else leaves the machine
-(Trevor, 2026-12-03).
+including a music video's intro. It runs on the rented GPU machine with the rest of song prep
+(docs/rented-gpu.md). The lyrics lookup sends the song's title, artist, album and length to
+LRCLIB, and the audio never leaves that machine.
 
 The timing runs on [audio.cpp](https://github.com/0xShug0/audio.cpp) v0.9.7, the same prebuilt
 `audiocpp_cli` the processor uses, with these models:

@@ -282,18 +282,8 @@ fn main() {
 
 #[derive(Subcommand)]
 enum ToolsCmd {
-    /// What is installed, where, and what this build wants.
-    Status {
-        #[arg(long)]
-        dir: PathBuf,
-    },
     /// Download whatever is missing or at another pinned version (hash-checked).
     Install {
-        #[arg(long)]
-        dir: PathBuf,
-    },
-    /// Update yt-dlp to the newest build on its channel.
-    UpdateYtdlp {
         #[arg(long)]
         dir: PathBuf,
     },
@@ -311,20 +301,9 @@ fn run_tools(manifest: &Manifest, action: ToolsCmd) -> Result<()> {
         }
     };
     match action {
-        ToolsCmd::Status { dir } => {
-            emit(
-                json!({ "event": "done", "target": tools::host_target(), "tools": tools::status(&dir, pins) }),
-            );
-        }
         ToolsCmd::Install { dir } => {
             let paths = tools::install(&dir, pins, &mut progress)?;
             emit(json!({ "event": "done", "paths": paths, "tools": tools::status(&dir, pins) }));
-        }
-        ToolsCmd::UpdateYtdlp { dir } => {
-            let update = tools::update_ytdlp(&dir, pins, &mut progress)?;
-            emit(
-                json!({ "event": "done", "before": update.before, "after": update.after, "changed": update.changed }),
-            );
         }
     }
     Ok(())

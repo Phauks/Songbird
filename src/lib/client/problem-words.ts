@@ -1,14 +1,14 @@
 /**
  * The words each screen shows for a problem code and for each help page, in the screen's
  * language (docs/languages.md). The codes, severities and help links live in
- * `#lib/core/problems.ts` and `#lib/core/help.ts`; the room server sends codes, never sentences.
+ * `#lib/core/errors/problems.ts` and `#lib/core/errors/help.ts`; the room server sends codes, never sentences.
  *
  * Wording follows Nielsen Norman Group's error-message guidelines: say what happened in plain
  * words, never blame the person, and offer a constructive next step
  * (https://www.nngroup.com/articles/error-message-guidelines/).
  */
-import { isHelpError, type HelpError } from '#lib/core/help.ts';
-import { describe, isProblemCode, type Audience, type HelpTopicId, type Problem, type ProblemCode } from '#lib/core/problems.ts';
+import { isHelpError, type HelpError } from '#lib/core/errors/help.ts';
+import { describe, isProblemCode, type Audience, type HelpTopicId, type Problem, type ProblemCode } from '#lib/core/errors/problems.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 type Words = (inputs: { subject: string }) => string;

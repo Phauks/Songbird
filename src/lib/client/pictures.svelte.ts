@@ -3,8 +3,8 @@
  * (box/pictures.ts) or the guest photos the host chose (box/photos.ts), and loads each picture
  * with the host key, keeping only the few around the one showing in memory.
  */
-import type { PictureKind } from '#lib/core/pictures.ts';
-import { photosOnStage, type GuestPhoto } from '#lib/core/photos.ts';
+import type { PictureKind } from '#lib/core/stage/pictures.ts';
+import { photosOnStage, type GuestPhoto } from '#lib/core/stage/photos.ts';
 
 export interface PictureEntry {
 	name: string;

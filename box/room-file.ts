@@ -1,6 +1,6 @@
 /**
  * Saving and loading the room so a crash or restart resumes where it left off (Trevor,
- * 2026-12-03). Rules are in src/lib/core/recovery.ts; this file only touches the disk.
+ * 2026-12-03). Rules are in src/lib/core/errors/recovery.ts; this file only touches the disk.
  *
  * - Saves are atomic: write room.json.tmp, flush it to disk, keep the old room.json as
  *   room.prev.json, then rename the new file into place. A crash at any point leaves either the
@@ -12,8 +12,8 @@
  */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { chooseSavedRoom, type LoadedRoom } from '../src/lib/core/recovery.ts';
-import type { RoomState } from '../src/lib/core/queue.ts';
+import { chooseSavedRoom, type LoadedRoom } from '../src/lib/core/errors/recovery.ts';
+import type { RoomState } from '../src/lib/core/room/queue.ts';
 
 export class RoomFile {
 	readonly main: string;

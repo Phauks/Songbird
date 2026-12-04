@@ -9,7 +9,7 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 - Text people see lives in `messages/en.json`. [Paraglide JS](https://paraglidejs.com) compiles it into typed functions in `src/lib/paraglide` (generated, not committed): `import { m } from '#lib/paraglide/messages.js'`, then `{m.whosings_add()}`. A missing or misspelled message fails `bun run check`.
 - `bun run messages` compiles them by hand; `bun run check`, `bun run dev`, `bun run build` and the tests do it themselves.
 - Each screen keeps its own language: the one picked on that device, else the device's own languages, else English (`scripts/paraglide-options.ts`). A guest's phone can be in Korean while the TV is in English.
-- Picking a language (approved mockup, 2026-12-04): phones have a globe button in the header that opens a language sheet (`LanguageSheet.svelte`); the host screen has a Languages card (`LanguagesPanel.svelte`). The room keeps the TV's language and what new phones start in (`src/lib/core/languages.ts`, the `languages` message). The TV follows the room's setting, never a pick stored on its computer. A phone uses the room's starting language only until its guest picks one, including "Same as this phone". Each list names a language in itself ("日本語") with this screen's name for it underneath, through `Intl.DisplayNames`, so a new language needs no extra message.
+- Picking a language (approved mockup, 2026-12-04): phones have a globe button in the header that opens a language sheet (`LanguageSheet.svelte`); the host screen has a Languages card (`LanguagesPanel.svelte`). The room keeps the TV's language and what new phones start in (`src/lib/core/languages/languages.ts`, the `languages` message). The TV follows the room's setting, never a pick stored on its computer. A phone uses the room's starting language only until its guest picks one, including "Same as this phone". Each list names a language in itself ("日本語") with this screen's name for it underneath, through `Intl.DisplayNames`, so a new language needs no extra message.
 - `src/lib/client/language.svelte.ts` holds the screen's language as Svelte state, so changing it updates every message in place: the stage never reloads mid-song. It also sets `<html lang dir>` and formats numbers (`formatPercent`, `formatDecimal`) for the language.
 - `src/lib/core` returns codes (a problem code, `timing()`, a meter word, a prep step); `src/lib/client/words.ts` and `problem-words.ts` turn them into words. Put new wording for a core code there.
 
@@ -30,16 +30,16 @@ English is the only language so far. Adding one means adding `messages/<code>.js
   `<input bind:value={name} {@attach typing({ onenter: save, onsettle: search, maxGraphemes: 24 })} />`.
   It ignores the Enter that confirms Japanese, Chinese or Korean characters (also Safari's late one, which the macOS app gets too), waits for an input method to finish before `onsettle`, limits by visible characters instead of `maxlength`, and sets `dir="auto"`. Sources are in the file.
 - Search runs on `onsettle`, so half-typed sounds such as "k" before it becomes "か" do not start searches.
-- Compare and search text with `foldForSearch` or `matchesAllWords` from `src/lib/core/text.ts`, which keep every script's letters (a filter like `[^a-z0-9]` drops whole Japanese titles). Cut text with `clipGraphemes`, not `.slice()`.
+- Compare and search text with `foldForSearch` or `matchesAllWords` from `src/lib/core/languages/text.ts`, which keep every script's letters (a filter like `[^a-z0-9]` drops whole Japanese titles). Cut text with `clipGraphemes`, not `.slice()`.
 - Keyboard shortcuts match `event.key` (the letter typed), not `event.code` (the key's position), so they work on AZERTY and other layouts.
 
 ## Codes, not sentences
 
 Every screen and panel takes its text from `messages/en.json`. Core and the room server send codes, and the screens word them:
 
-- Room rule refusals send a `reason` from `src/lib/core/room-errors.ts`; `roomErrorWords` in `src/lib/client/words.ts` words them.
-- Problems send a code from `src/lib/core/problems.ts`; `src/lib/client/problem-words.ts` words them. Song prep failures are problems too, and a ready song's warnings are `PrepWarning` codes (`src/lib/core/prep.ts`).
-- Refused help and problem calls answer with a `reason` from `HELP_ERRORS` (`src/lib/core/help.ts`) or a problem `code`; `refusalWords` words them.
+- Room rule refusals send a `reason` from `src/lib/core/room/room-errors.ts`; `roomErrorWords` in `src/lib/client/words.ts` words them.
+- Problems send a code from `src/lib/core/errors/problems.ts`; `src/lib/client/problem-words.ts` words them. Song prep failures are problems too, and a ready song's warnings are `PrepWarning` codes (`src/lib/core/prep/prep.ts`).
+- Refused help and problem calls answer with a `reason` from `HELP_ERRORS` (`src/lib/core/errors/help.ts`) or a problem `code`; `refusalWords` words them.
 - Facts carry structured `words` (`FactWords` in `src/lib/core/ports.ts`) that `factText` words; `text` stays as the English fallback for facts saved before, and for Wikipedia and Genius text, which is quoted as written.
 - A mic nobody named has an empty label; `micName` in `src/lib/ui/mics.ts` words it.
 

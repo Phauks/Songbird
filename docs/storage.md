@@ -1,6 +1,6 @@
 # Song files on disk
 
-What each prepared song leaves on the host's disk, how big it is, and when it goes. Rules are in `src/lib/core/storage.ts`, the disk work in `box/storage.ts`.
+What each prepared song leaves on the host's disk, how big it is, and when it goes. Rules are in `src/lib/core/prep/storage.ts`, the disk work in `box/storage.ts`.
 
 ## What a song leaves
 

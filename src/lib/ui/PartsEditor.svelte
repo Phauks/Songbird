@@ -15,7 +15,7 @@
 		type PartId,
 		type PartLine,
 		type SongParts
-	} from '#lib/core/parts.ts';
+	} from '#lib/core/lyrics/parts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Plus, Split, Undo, Users } from '#lib/ui/icons.ts';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';

@@ -2,8 +2,8 @@
 	// Admin's Guests card (approved Admin mockup, 2026-12-03; join states from the relay mockup,
 	// 2026-12-04): the card around GuestsJoining.svelte, which has the addresses, "Let guests join
 	// from anywhere" (box/join-access.ts), the relay code and the home screen note.
-	import type { HelpTopicId } from '#lib/core/problems.ts';
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import GuestsJoining from '#lib/ui/GuestsJoining.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { m } from '#lib/paraglide/messages.js';

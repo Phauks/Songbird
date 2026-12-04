@@ -4,7 +4,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import type { VersionInfo } from '../src/lib/core/version.ts';
+import type { VersionInfo } from '../src/lib/core/updates/version.ts';
 import { toolPaths } from './tools.ts';
 
 const DATA_DIR = process.env.SONGBIRD_DATA ?? join(import.meta.dir, '..', '.box-data');

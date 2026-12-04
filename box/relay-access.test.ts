@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decodeFrame, encodeFrame, type ToLaptop } from '../src/lib/core/relay.ts';
+import { decodeFrame, encodeFrame, type ToLaptop } from '../src/lib/core/joining/relay.ts';
 import { RelayAccess } from './relay-access.ts';
 
 type Frame = { header: Record<string, unknown>; payload: Uint8Array };

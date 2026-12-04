@@ -1,7 +1,7 @@
 <script lang="ts">
-	// While the song on stage waits for its stems (src/lib/core/prep.ts holdForPrep): progress, or
+	// While the song on stage waits for its stems (src/lib/core/prep/prep.ts holdForPrep): progress, or
 	// gentle words if it could not be made ready. The host sees why on the admin screen.
-	import type { SongPrep } from '#lib/core/prep.ts';
+	import type { SongPrep } from '#lib/core/prep/prep.ts';
 	import { prepLine } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

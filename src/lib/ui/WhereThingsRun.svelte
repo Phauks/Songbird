@@ -2,11 +2,11 @@
 	// "Where things run", from the approved mockup (Trevor, 2026-12-04,
 	// https://claude.ai/artifact/Aeoz24yiM4fW6T8rxpesex): for each job, the places in the host's
 	// order with an on switch each, and tonight's room code on the relay. Rules in
-	// src/lib/core/placement.ts; saved through /api/placement (box/placement-api.ts).
+	// src/lib/core/prep/placement.ts; saved through /api/placement (box/placement-api.ts).
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { ChevronDown, ChevronUp, RefreshCw } from '#lib/ui/icons.ts';
-	import { movePlace, switchPlace, type Job, type Place, type PlacementSettings } from '#lib/core/placement.ts';
-	import type { JoinAddresses } from '#lib/core/queue.ts';
+	import { movePlace, switchPlace, type Job, type Place, type PlacementSettings } from '#lib/core/prep/placement.ts';
+	import type { JoinAddresses } from '#lib/core/room/queue.ts';
 	import { placeName, placeNote } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Switch from '#lib/ui/kit/Switch.svelte';

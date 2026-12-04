@@ -10,8 +10,8 @@
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ProcessorEvent } from '../src/lib/core/separation.ts';
-import { parseLoudness, type Loudness } from '../src/lib/core/sound.ts';
+import type { ProcessorEvent } from '../src/lib/core/prep/separation.ts';
+import { parseLoudness, type Loudness } from '../src/lib/core/sound/sound.ts';
 import type { LoudnessMeter } from '../src/lib/core/ports.ts';
 import { runProcessor } from './separator.ts';
 

@@ -1,5 +1,5 @@
 /**
- * Guest photos on the room server (rules in src/lib/core/photos.ts). Photos are kept in
+ * Guest photos on the room server (rules in src/lib/core/stage/photos.ts). Photos are kept in
  * <data>/photos/ with an index, photos.json, and never leave this computer.
  *
  *   POST   /api/photos                   guest: the photo's bytes; headers x-songbird-device and,
@@ -23,7 +23,7 @@ import {
 	photosFrom,
 	photoType,
 	type GuestPhoto
-} from '../src/lib/core/photos.ts';
+} from '../src/lib/core/stage/photos.ts';
 
 const ID = /^[A-Za-z0-9_-]{16,32}$/;
 const DEVICE = /^[A-Za-z0-9_-]{8,64}$/;

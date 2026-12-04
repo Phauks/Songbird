@@ -4,7 +4,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { SuggestedSong } from '#lib/core/suggest/rank.ts';
 	import type { SuggestMode } from '#lib/core/suggest/messages.ts';
-	import { sameSinger } from '#lib/core/queue.ts';
+	import { sameSinger } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Plus } from '#lib/ui/icons.ts';
 	import Users from '@lucide/svelte/icons/users';

@@ -10,8 +10,8 @@
  * Pitches are whole MIDI notes in A = 440 Hz tuning. Pure TypeScript, no DOM.
  */
 
-import { notePitch, type Melody } from '../melody.ts';
-import { centsOff, countedNotes, noteAt, STRICTNESS, type Strictness, type SungFrame } from '../scoring.ts';
+import { notePitch, type Melody } from '../singing/melody.ts';
+import { centsOff, countedNotes, noteAt, STRICTNESS, type Strictness, type SungFrame } from '../singing/scoring.ts';
 import { quantile, type PitchSeconds } from './song-profile.ts';
 
 export const VOICE_VERSION = 1;

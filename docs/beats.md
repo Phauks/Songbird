@@ -1,6 +1,6 @@
 # Beats and bar lines
 
-Skipping an intro, trimming a break, ending early and the faded ending all cut the song and join two places with a short crossfade (`src/lib/core/trim.ts`). A cut sounds tight when both ends sit on bar lines, because the beat carries on through the joint. Without beats, a cut lands wherever the gap is and is covered by a 1.5 s fade. Count-ins also need the song's own beat.
+Skipping an intro, trimming a break, ending early and the faded ending all cut the song and join two places with a short crossfade (`src/lib/core/playback/trim.ts`). A cut sounds tight when both ends sit on bar lines, because the beat carries on through the joint. Without beats, a cut lands wherever the gap is and is covered by a 1.5 s fade. Count-ins also need the song's own beat.
 
 ## What runs
 

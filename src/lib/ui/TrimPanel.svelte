@@ -1,12 +1,12 @@
 <script lang="ts">
 	// Admin's "Skip and trim" card (approved trim mockups, 2026-12-03): long intros and breaks, song
 	// length, count-in, crossfade, lead-in, fade out, and the other cuts. Every cut can be off.
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
-	import type { TrimChoice, TrimSettings } from '#lib/core/trim.ts';
+	import type { TrimChoice, TrimSettings } from '#lib/core/playback/trim.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { Scissors } from '#lib/ui/icons.ts';
 	import { LENGTHS, lengthFrom, lengthKey } from '#lib/ui/song-length.ts';

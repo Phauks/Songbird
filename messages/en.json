@@ -1883,7 +1883,7 @@
   "relay_try_again": "Try again",
   "relay_room_closed": "That room has closed for the night. Type tonight's code from the TV.",
   "relay_too_many_tries": "Too many tries. Wait a minute, then try again.",
-  "relay_hosting": "Hosting tonight?",
+  "relay_or": "or",
   "relay_start_room": "Start a new room",
   "pad_hint_select": "Select",
   "pad_hint_back": "Back",

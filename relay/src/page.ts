@@ -4,13 +4,16 @@
  * ask (2026-12-04: the Songbird logo, Atkinson Hyperlegible, no letters hint, six letters at
  * most): a phone with no room types tonight's code. It works without JavaScript: the form goes
  * to /?join=<code>, and the Worker sends the phone on to /join/<CODE>. A host starts a night
- * from the link under it (POST /host). A few lines of script keep the
- * box to letters, in capitals, and show the code as six slots: letter n takes the place of dot n.
+ * from the button under it (POST /host), option B of the mockups Trevor picked on 2026-12-04
+ * (/mnt/project-files/songbird/screens/start-room/options.png), without the note under it. A few
+ * lines of script keep the box to letters, in capitals, and show the code as six slots: letter n
+ * takes the place of dot n.
  *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
  * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
  * The logo is drawn from src/lib/brand/mark.ts, the same source as the app's.
  */
+import { PartyPopper, type IconNode } from 'lucide';
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
 import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
@@ -29,6 +32,11 @@ const NOTES: Record<Exclude<PageNote, null>, string> = {
 };
 
 const MARK = `<svg class="mark" viewBox="${MARK_VIEWBOX}" aria-hidden="true">${markShapesSvg()}</svg>`;
+/** A Lucide icon (the app's icon pack, @lucide/svelte) drawn as plain SVG, since this page has no Svelte. */
+function icon(node: IconNode, className: string): string {
+	const parts = node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([key, value]) => `${key}="${value}"`).join(' ')}/>`).join('');
+	return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${parts}</svg>`;
+}
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEWBOX}">${markShapesSvg()}</svg>`)}`;
 
 /**
@@ -69,8 +77,12 @@ input[aria-invalid=true]{border-color:var(--bad-border)}
 .problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
 button{cursor:pointer;min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
-.host{font-size:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
-.host .link{display:inline-flex;align-items:center;min-height:var(--tap);margin:0;padding:0 8px;background:none;box-shadow:none;border-radius:0;color:var(--pink);font:700 16px var(--font-body);text-decoration:underline}
+.or{display:flex;align-items:center;gap:14px;margin:0;color:var(--muted);font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.or::before,.or::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--border-strong),transparent)}
+.host{display:flex;flex-direction:column}
+.host button{min-height:56px;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:8px 20px;background:linear-gradient(180deg,var(--surface-3),var(--surface-2));border:2px solid var(--border-strong);color:var(--text);font-size:19px;box-shadow:none}
+.host button:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
+.host button svg{width:24px;height:24px;flex:none;color:var(--pink)}
 @media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;
 
@@ -131,7 +143,10 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}
 <button type="submit">${escape(note === 'wrong' ? messages.relay_try_again : messages.relay_join)}</button>
 </form>
-<form class="host" method="post" action="/host"><span>${escape(messages.relay_hosting)}</span><button class="link" type="submit">${escape(messages.relay_start_room)}</button></form>
+<p class="or">${escape(messages.relay_or)}</p>
+<form class="host" method="post" action="/host">
+<button type="submit">${icon(PartyPopper, 'party')}${escape(messages.relay_start_room)}</button>
+</form>
 </main>
 <script>${SCRIPT}</script>
 </body>

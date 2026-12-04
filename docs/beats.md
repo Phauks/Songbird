@@ -62,8 +62,15 @@ This section is our own reasoning, not a measurement.
 | Essentia | C++, AGPL-3.0 (https://essentia.upf.edu/licensing_information.html) |
 | beat_this_cpp | C++ port of the same model (https://github.com/mosynthkey/beat_this_cpp) |
 
+## Shorter songs drop repeated choruses
+
+A song set to Shorter, or to an "Up to" length, also drops a chorus or verse that is sung three or more times, keeping the first and the last time (`repeatsToDrop` and `repeatCuts` in `trim.ts`). This is our own rule, so the song still ends on its final chorus. The host can turn it off (`TrimSettings.dropRepeats`, default on).
+
+- **Finding repeats** uses the timed lyrics only. Each line's words are simplified (lower case, letters and digits of any script), and two lines match when at least 80% of their words do. A run of at least 2 lines and 8 seconds that matches an earlier run is a repeat (`repeatsOf`). Lines with no words, as in a song timed from its melody, never match, so nothing is dropped there. The 80%, 2 lines and 8 s are our own starting guesses.
+- **Cuts** leave from a bar line before the repeat's first line and land the same number of bars before the line after it. The bar and the beat therefore carry on through the joint, and the music under the lead-in matches. Fewer bars are used where a line ends too close. A repeat that cannot be cut cleanly is kept.
+- **Checked on 10 well-known songs**, using LRCLIB's line-synced lyrics (https://lrclib.net) with line ends estimated from word counts (our own check, 2026-12-04). It dropped 1 or 2 repeats in 6 songs, saving 18 to 49 s each: Someone Like You, Shake It Off, Livin' On A Prayer, I Will Survive, Africa and I Wanna Dance with Somebody. It dropped nothing in the 4 songs with only two choruses (Don't Stop Believin', Mr. Brightside, Dancing Queen) or with none (Bohemian Rhapsody).
+
 ## Not done yet
 
-- Dropping repeated choruses and verses for the Shorter length. The beats are the grid it needs. Finding repeats is the next step: lyric text, section labels and beat-synced similarity, as planned in the trim proposal.
-- A switch for the `beats` prep step on the admin screen. It is in the prep settings API now; on-screen it needs a mockup first.
+- Switches on the admin screen for the `beats` prep step and for dropping repeats. Both work through the settings now (the prep settings API and the room's trim settings); on screen they need a mockup first.
 - Songs in 3/4 or odd meters were not measured separately. GTZAN is mostly 4/4.

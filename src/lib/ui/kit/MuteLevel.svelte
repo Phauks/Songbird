@@ -2,7 +2,9 @@
 	// The level under a fader, which is also its mute button (approved mixer mockup, 2026-12-04:
 	// "make clicking the numbers mute it, and only sliders allow change"). Muted, it shows only a
 	// crossed-out speaker in grey, and the fader above fades (Trevor picked "Faded strip",
-	// 2026-12-04). The fader keeps the level, so tapping again brings the same level back.
+	// 2026-12-04). The fader keeps the level, so tapping again brings the same level back. It is a
+	// soft pill with no border, so it doesn't look like a box to type in (Trevor picked "Soft
+	// pill", 2026-12-04).
 	import VolumeX from '@lucide/svelte/icons/volume-x';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -40,12 +42,13 @@
 		min-height: var(--tap);
 		box-sizing: border-box;
 		padding: 0 0.25rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--bg);
+		border-radius: var(--radius-pill);
+		border: none;
+		background: var(--surface-3);
 		color: var(--text);
 		font: inherit;
-		font-size: 1.05rem;
+		font-family: var(--font-display);
+		font-size: 1.1rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		display: inline-flex;
@@ -55,7 +58,6 @@
 		cursor: pointer;
 	}
 	.level.muted {
-		background: var(--surface-2);
 		color: var(--muted);
 	}
 	.level:disabled {

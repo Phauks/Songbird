@@ -302,7 +302,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 1.05rem;
+		font-family: var(--font-display);
+		font-size: 1.3rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-soft);

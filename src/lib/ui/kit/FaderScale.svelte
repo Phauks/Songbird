@@ -38,6 +38,7 @@
 		inset-inline-start: 0;
 		top: -0.65rem;
 		padding-inline-end: 0.35rem;
+		font-family: var(--font-display);
 		font-size: var(--text-small);
 		line-height: 1.3rem;
 		color: var(--muted);

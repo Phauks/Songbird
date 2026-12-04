@@ -1032,7 +1032,7 @@
   "look_dim": "Dim the look behind the lyrics: {percent}",
   "look_quality": "Quality",
   "look_cycle": "Change the look every song",
-  "look_flash_note": "Visuals never flash more than three times a second, and lift during long instrumental breaks.",
+  "look_flash_note": "Visuals never flash on the beat: brightness stays steady and the music moves them gently. They lift during long instrumental breaks.",
   "photo_problem_off": "The host has turned off guest photos for now.",
   "photo_problem_too_big": "That photo is too big to send. Try another one.",
   "photo_problem_not_photo": "That file isn't a photo Songbird can show. Try a JPEG or PNG.",

@@ -3,6 +3,7 @@
 	// topic's steps in the middle (with buttons for steps Songbird can do), diagnostics and the
 	// helper programs on the right. It covers the admin screen and closes with Back or Escape.
 	import { onMount } from 'svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import { HELP, type HelpAction } from '#lib/core/help.ts';
 	import { HELP_WORDS } from '#lib/client/problem-words.ts';
 	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/problems.ts';
@@ -167,7 +168,7 @@
 				<section class="card" aria-labelledby="diag-title">
 					<h2 id="diag-title">{m.help_diagnostics_title()}</h2>
 					<p class="note">{m.help_diagnostics_note()}</p>
-					<label class="check"><input type="checkbox" bind:checked={includeNames} /> {m.help_include_names()}</label>
+					<Checkbox bind:checked={includeNames}>{m.help_include_names()}</Checkbox>
 					<button class="btn primary" disabled={busy !== null} onclick={() => run('export-diagnostics')}>
 						<Download size={18} aria-hidden="true" />{m.help_export_diagnostics()}
 					</button>
@@ -223,7 +224,7 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	.grid {
 		display: grid;
@@ -239,7 +240,7 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 1.1rem;
+		border-radius: var(--radius-card);
 		padding: 1.25rem;
 		display: flex;
 		flex-direction: column;
@@ -288,7 +289,7 @@
 		flex-shrink: 0;
 		width: 1.75rem;
 		height: 1.75rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--accent-soft);
 		color: var(--pink);
 		font-weight: 700;
@@ -309,20 +310,9 @@
 	}
 	.note {
 		margin: 0;
-		font-size: 0.85rem;
+		font-size: var(--text-small);
 		line-height: 1.5;
 		color: var(--muted);
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
 	}
 	.helpers {
 		margin: 0;
@@ -341,7 +331,7 @@
 	.state.missing,
 	.state.reconnecting,
 	.state.update {
-		color: #f5c06b;
+		color: var(--warn-icon);
 	}
 	.state.off {
 		color: var(--muted);

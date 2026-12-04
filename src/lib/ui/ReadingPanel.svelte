@@ -178,7 +178,7 @@
 		gap: 0.5rem;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	h2 :global(svg) {
 		color: var(--pink);
@@ -196,7 +196,7 @@
 	.groups .block {
 		padding: 0.8rem;
 		border: 1px solid var(--border);
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 	}
 	.label {
 		font-weight: 700;

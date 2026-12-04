@@ -74,13 +74,13 @@
 	}
 	.error {
 		background: #2c1530;
-		border-color: #7a2e4a;
-		--icon: #ff8a8a;
+		border-color: var(--bad-border);
+		--icon: var(--bad);
 	}
 	.warning {
 		background: #2a2218;
 		border-color: #6b5326;
-		--icon: #f5c06b;
+		--icon: var(--warn-icon);
 	}
 	.info {
 		background: #17203a;
@@ -102,7 +102,7 @@
 		font-size: 0.95rem;
 	}
 	.compact p {
-		color: #e6c9d4;
+		color: var(--bad-text-soft);
 	}
 	.when {
 		font-size: 0.85rem;

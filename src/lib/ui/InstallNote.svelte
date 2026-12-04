@@ -20,7 +20,7 @@
 		align-self: flex-start;
 		margin-top: 0.5rem;
 		padding: 0.2rem 0.7rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: 0.85rem;
 		font-weight: 700;
 	}

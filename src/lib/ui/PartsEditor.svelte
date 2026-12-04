@@ -222,11 +222,11 @@
 		gap: 0.5rem;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	.note {
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	p.note {
 		margin: 0;

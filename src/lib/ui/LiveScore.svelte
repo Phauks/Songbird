@@ -80,6 +80,6 @@
 		color: var(--muted);
 	}
 	.gold {
-		color: var(--gold, #ffd166);
+		color: var(--gold);
 	}
 </style>

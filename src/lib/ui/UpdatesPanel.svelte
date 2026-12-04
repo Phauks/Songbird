@@ -212,7 +212,7 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 1.1rem;
+		border-radius: var(--radius-card);
 		padding: 1.25rem;
 		display: flex;
 		flex-direction: column;
@@ -221,7 +221,7 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -266,7 +266,7 @@
 		display: block;
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 		line-height: 1.4;
 	}
 	.check {
@@ -285,7 +285,7 @@
 	}
 	.bar {
 		height: 10px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		overflow: hidden;
 	}

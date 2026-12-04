@@ -1,0 +1,23 @@
+# The look of Songbird: where to change things
+
+Everything that decides how Songbird looks starts in this folder.
+
+| To change | Open | Notes |
+| --- | --- | --- |
+| A color everywhere (background, cards, text, pink accent, status colors) | `tokens.css` | Every screen reads these. Change `--accent` and every pink button, switch and checkbox follows. |
+| Card title, note and small text sizes | `tokens.css` (`--text-title`, `--text-note`, `--text-small`) | |
+| Fonts | `tokens.css` (`--font-body`, `--font-display`) | A new font also needs its `@fontsource` import in `src/routes/+layout.svelte`. |
+| Corner roundness, tap size | `tokens.css` (`--radius`, `--radius-card`, `--radius-pill`, `--tap`) | Keep `--tap` at 44px or more so fingers can hit it. |
+| The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
+| Checkboxes with words | `Checkbox.svelte` | |
+| Buttons (`.btn`, `.primary`, `.ghost`, `.icon`), chips, cards, the pink eyebrow line | `src/app.css` | These are plain classes, used as `class="btn primary"`. |
+| One screen's layout | that screen's part in `src/lib/ui`, or its page in `src/routes` | Pages: `src/routes/+page.svelte` (phones), `admin/` (host), `stage/` (TV). |
+
+## Rules for new screens
+
+- Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
+- Use the parts here (`Switch`, `Checkbox`) instead of copying their markup and styles.
+- Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
+- Text people see goes in `messages/en.json` (see `docs/languages.md`).
+
+The tokens' values come from the approved mockups (2026-12-03). Which tokens and parts exist, and that they are used in place of copies, is our own consolidation (2026-12-04).

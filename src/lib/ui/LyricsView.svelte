@@ -169,7 +169,7 @@
 		margin-inline-end: 0.4em;
 		padding: 0.1em 0.45em;
 		border-radius: 0.3em;
-		color: #0f0a1c;
+		color: var(--bg-stage);
 		font-size: max(16px, 0.5em);
 		font-weight: 700;
 		text-transform: uppercase;
@@ -178,7 +178,7 @@
 	}
 	.tag.everyone {
 		background: rgba(255, 255, 255, 0.14);
-		color: #f6f0ff;
+		color: var(--text);
 	}
 	.heads {
 		display: flex;

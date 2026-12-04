@@ -5,6 +5,7 @@
 	// switched off (Trevor, 2026-12-03). With vocal removal off the other steps have no stems to
 	// work on, so they grey out. Settings live on the room server (/api/prep/settings).
 	import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
+	import Switch from '#lib/ui/kit/Switch.svelte';
 	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -71,16 +72,12 @@
 				{#if blocked}<span class="needs">{m.audioproc_needs_separation()}</span>
 				{:else}<span class="note">{on ? step.on() : step.off()}</span>{/if}
 			</div>
-			<button
-				class="switch"
-				role="switch"
-				aria-checked={on && !blocked}
-				aria-labelledby="audioproc-{step.key}"
+			<Switch
+				checked={on && !blocked}
+				labelledby="audioproc-{step.key}"
 				disabled={blocked || busy}
 				onclick={() => toggle(step.key)}
-			>
-				<span></span>
-			</button>
+			/>
 		</div>
 	{/each}
 
@@ -119,7 +116,7 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.needs {
 		color: var(--gold);
@@ -137,45 +134,5 @@
 		background: var(--surface-2);
 		color: var(--text-soft);
 		font-size: 0.9rem;
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
-	}
-	.switch:disabled {
-		opacity: 0.45;
 	}
 </style>

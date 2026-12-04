@@ -4,6 +4,7 @@
 	// first-time tip, where mics come out, the howl guard, the delay test, the warnings, and each
 	// wired mic's effects. Phone mics are scored only. Every step can be switched off (Trevor, 2026-12-03).
 	import { onDestroy } from 'svelte';
+	import Switch from '#lib/ui/kit/Switch.svelte';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -199,9 +200,7 @@
 			<strong id="mics-title">{m.monitor_title()}</strong>
 			<span class="note">{m.monitor_note()}</span>
 		</div>
-		<button class="switch" role="switch" aria-checked={settings.on} aria-labelledby="mics-title" onclick={toggle}>
-			<span></span>
-		</button>
+		<Switch checked={settings.on} labelledby="mics-title" onclick={toggle} />
 	</div>
 
 	{#if tipOpen}
@@ -275,15 +274,11 @@
 					<strong id="howl-title">{m.monitor_howl_guard()}</strong>
 					<span class="note">{m.monitor_howl_guard_note()}</span>
 				</div>
-				<button
-					class="switch"
-					role="switch"
-					aria-checked={settings.howlGuard}
-					aria-labelledby="howl-title"
+				<Switch
+					checked={settings.howlGuard}
+					labelledby="howl-title"
 					onclick={() => change({ howlGuard: !settings.howlGuard })}
-				>
-					<span></span>
-				</button>
+				/>
 			</div>
 
 			<div class="row">
@@ -389,30 +384,22 @@
 								<strong id="rumble-{mic.id}">{m.monitor_cut_rumble()}</strong>
 								<span class="note">{m.monitor_cut_rumble_note()}</span>
 							</div>
-							<button
-								class="switch"
-								role="switch"
-								aria-checked={fx.lowCut}
-								aria-labelledby="rumble-{mic.id}"
+							<Switch
+								checked={fx.lowCut}
+								labelledby="rumble-{mic.id}"
 								onclick={() => setFx(mic.id, { lowCut: !fx.lowCut })}
-							>
-								<span></span>
-							</button>
+							/>
 						</div>
 						<div class="row">
 							<div class="text">
 								<strong id="presence-{mic.id}">{m.monitor_clearer()}</strong>
 								<span class="note">{m.monitor_clearer_note()}</span>
 							</div>
-							<button
-								class="switch"
-								role="switch"
-								aria-checked={fx.presence}
-								aria-labelledby="presence-{mic.id}"
+							<Switch
+								checked={fx.presence}
+								labelledby="presence-{mic.id}"
 								onclick={() => setFx(mic.id, { presence: !fx.presence })}
-							>
-								<span></span>
-							</button>
+							/>
 						</div>
 						{#if wired.length > 1}
 							<button class="button" onclick={() => copyToAll(mic.id)}>
@@ -467,47 +454,10 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.warn {
 		color: var(--gold);
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
 	}
 	.button {
 		display: inline-flex;
@@ -594,7 +544,7 @@
 	.hearing {
 		margin-inline-start: auto;
 		font-size: 0.8rem;
-		color: #7bffb0;
+		color: var(--good);
 	}
 	.slider {
 		display: grid;
@@ -620,7 +570,7 @@
 	.chip {
 		min-height: var(--tap);
 		padding: 0 0.9rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		border: 1px solid var(--border);
 		background: var(--surface-3);
 	}

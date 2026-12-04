@@ -229,7 +229,7 @@
 	}
 	.next {
 		padding: 4px 12px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--accent-soft);
 		color: var(--gold);
 		font-weight: 700;

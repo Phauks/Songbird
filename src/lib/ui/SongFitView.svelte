@@ -207,21 +207,21 @@
 	.badge {
 		align-self: flex-start;
 		padding: 2px 8px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: 12px !important;
 		font-weight: 700;
 	}
 	.badge.fits {
-		background: #1f3d2e;
-		color: #8ff0b8 !important;
+		background: var(--good-bg);
+		color: var(--good-text) !important;
 	}
 	.badge.key {
 		background: #3d3214;
 		color: var(--gold) !important;
 	}
 	.badge.stretch {
-		background: #3d1f2c;
-		color: #ffb3c8 !important;
+		background: var(--bad-bg);
+		color: var(--bad-text) !important;
 	}
 	.badge.unknown {
 		background: var(--surface-3);

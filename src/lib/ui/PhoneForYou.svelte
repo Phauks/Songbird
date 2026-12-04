@@ -261,7 +261,7 @@
 		gap: 8px;
 		min-height: var(--tap);
 		padding: 0 12px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		border: 1px solid var(--border);
 		background: transparent;
 	}
@@ -286,7 +286,7 @@
 		gap: 12px;
 		padding: 14px 16px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		background: var(--hero);
 		border: 1px solid var(--border-strong);
 	}
 	.offer .text {
@@ -366,21 +366,21 @@
 	.part {
 		align-self: flex-start;
 		padding: 2px 8px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: 12px;
 		font-weight: 700;
 	}
 	.badge.fits {
-		background: #1f3d2e;
-		color: #8ff0b8;
+		background: var(--good-bg);
+		color: var(--good-text);
 	}
 	.badge.key {
 		background: #3d3214;
 		color: var(--gold);
 	}
 	.badge.stretch {
-		background: #3d1f2c;
-		color: #ffb3c8;
+		background: var(--bad-bg);
+		color: var(--bad-text);
 	}
 	.badge.unknown {
 		background: var(--surface-3);
@@ -393,7 +393,7 @@
 	}
 	.part {
 		background: var(--accent-soft);
-		color: #ffc2dc;
+		color: var(--pink-soft);
 	}
 	.part.second {
 		background: #143d3a;

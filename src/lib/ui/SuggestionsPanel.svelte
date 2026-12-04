@@ -3,6 +3,7 @@
 	// which lists phones get, the largest key change, how long voices are kept, outside sources,
 	// songs to prepare ahead and each singer's voice with Forget.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import { KEY_SHIFTS, type PrepareView, type SuggestSettings } from '#lib/core/suggest/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -54,9 +55,9 @@
 	{:else}
 		<div class="part">
 			<h3>{m.admin_suggest_phones()}</h3>
-			<label class="check"><input type="checkbox" checked={settings.fits} onchange={(e) => set({ fits: e.currentTarget.checked })} /> {m.admin_suggest_fits()}</label>
-			<label class="check"><input type="checkbox" checked={settings.taste} onchange={(e) => set({ taste: e.currentTarget.checked })} /> {m.admin_suggest_taste()}</label>
-			<label class="check"><input type="checkbox" checked={settings.rangeCheck} onchange={(e) => set({ rangeCheck: e.currentTarget.checked })} /> {m.admin_suggest_range()}</label>
+			<Checkbox checked={settings.fits} onchange={(checked) => set({ fits: checked })}>{m.admin_suggest_fits()}</Checkbox>
+			<Checkbox checked={settings.taste} onchange={(checked) => set({ taste: checked })}>{m.admin_suggest_taste()}</Checkbox>
+			<Checkbox checked={settings.rangeCheck} onchange={(checked) => set({ rangeCheck: checked })}>{m.admin_suggest_range()}</Checkbox>
 
 			<span class="note">{m.admin_suggest_keys()}</span>
 			<div class="group" role="group" aria-label={m.admin_suggest_keys()}>
@@ -110,7 +111,7 @@
 					<h3>{m.admin_suggest_prepare()}</h3>
 					<span class="note">{m.admin_suggest_prepare_note()}</span>
 				</div>
-				<label class="check"><input type="checkbox" checked={settings.prepareAhead} onchange={(e) => set({ prepareAhead: e.currentTarget.checked })} /> {m.admin_suggest_prepare_idle()}</label>
+				<Checkbox checked={settings.prepareAhead} onchange={(checked) => set({ prepareAhead: checked })}>{m.admin_suggest_prepare_idle()}</Checkbox>
 			</div>
 			<ul>
 				{#each view.prepare as p (p.song.id)}
@@ -151,7 +152,7 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	h3 {
 		margin: 0;
@@ -171,17 +172,11 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: 0.85rem;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
+		font-size: var(--text-small);
 	}
 	input[type='checkbox'] {
-		width: 1.25rem;
-		height: 1.25rem;
+		width: var(--check-size);
+		height: var(--check-size);
 		accent-color: var(--accent);
 	}
 	.source {
@@ -190,7 +185,7 @@
 		align-items: center;
 		gap: 0.75rem;
 		padding: 0.5rem 0.6rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	.source > label {
@@ -254,7 +249,7 @@
 		align-items: center;
 		gap: 0.75rem;
 		padding: 0.6rem 0.75rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	li .text {

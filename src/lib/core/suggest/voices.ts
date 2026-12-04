@@ -1,6 +1,6 @@
 /**
  * Every singer's voice, kept by name: what suggestions learn from scored singing and from the
- * optional range check. The room server keeps one VoiceBook in a file (box/suggestions.ts); the
+ * optional range check. The room server keeps one VoiceBook in a file (relay/src/suggestions.ts); the
  * host picks whether it lasts between nights or only for tonight (approved Admin Suggestions
  * mockup, 2026-12-03), and can forget any singer.
  *

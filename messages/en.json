@@ -506,8 +506,6 @@
   "admin_connecting": "Connecting…",
   "admin_help": "Help",
   "admin_open_stage": "Open stage",
-  "admin_hide_join": "Hide join code",
-  "admin_show_join": "Show join code",
   "admin_join_code": "Join code",
   "admin_qr_label": "QR code to join room {code}",
   "admin_scan_to_sing": "Scan to sing",

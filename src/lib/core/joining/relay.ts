@@ -65,17 +65,40 @@ export function readRelayCode(typed: string): string | null {
 	return isRelayCode(code) ? code : null;
 }
 
-/** The room code in a request's cookie header, or null. */
-export function relayCodeFromCookie(header: string | null): string | null {
+/** One cookie's value from a request's cookie header, or null. */
+export function readCookie(header: string | null, name: string): string | null {
 	if (!header) return null;
 	for (const part of header.split(';')) {
-		const [name, ...rest] = part.trim().split('=');
-		if (name === RELAY_COOKIE) {
-			const code = rest.join('=');
-			return isRelayCode(code) ? code : null;
-		}
+		const [key, ...rest] = part.trim().split('=');
+		if (key === name) return rest.join('=');
 	}
 	return null;
+}
+
+/** The room code in a request's cookie header, or null. */
+export function relayCodeFromCookie(header: string | null): string | null {
+	const code = readCookie(header, RELAY_COOKIE);
+	return code && isRelayCode(code) ? code : null;
+}
+
+/**
+ * The cookie that names a host's own data (favorites and history) across nights: a random id
+ * the relay gives a browser the first time it starts a night. Only its hash names the data.
+ */
+export const RELAY_HOST_COOKIE = 'songbird_host';
+/** 400 days, the longest Chrome keeps a cookie (https://developer.chrome.com/blog/cookie-max-age-expires). */
+const HOST_COOKIE_SECONDS = 400 * 24 * 60 * 60;
+const HOST_ID = /^[A-Za-z0-9_-]{43}$/;
+
+/** The host id in a request's cookie header, or null. */
+export function relayHostIdFromCookie(header: string | null): string | null {
+	const id = readCookie(header, RELAY_HOST_COOKIE);
+	return id && HOST_ID.test(id) ? id : null;
+}
+
+/** The Set-Cookie value that keeps a host id in this browser. */
+export function relayHostCookie(id: string): string {
+	return `${RELAY_HOST_COOKIE}=${id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${HOST_COOKIE_SECONDS}`;
 }
 
 /** The Set-Cookie value that puts a phone in a room for the night, or takes it out (null). */

@@ -66,7 +66,7 @@ export class RoomConnection {
 	problems = $state<Problem[]>([]);
 	/** Set once the room has answered at least once, so a later drop reads as "reconnecting". */
 	everConnected = $state(false);
-	/** This phone's song suggestions, once asked for (box/suggestions.ts). */
+	/** This phone's song suggestions, once asked for (relay/src/suggestions.ts). */
 	suggestions = $state<SuggestionsView | null>(null);
 	/** Which suggestion lists the host has on. */
 	suggestOn = $state<{ fits: boolean; taste: boolean; rangeCheck: boolean } | null>(null);

@@ -32,7 +32,7 @@ export interface LiveLibraryOptions {
 	nightOver?: () => void;
 	/** Whether getting the next favorite ready fits under the size limit. */
 	roomForAhead?: (wanted: Song[]) => boolean;
-	/** More songs to get ready after favorites: suggestions for voices not known yet (box/suggestions.ts). */
+	/** More songs to get ready after favorites: suggestions for voices not known yet (relay/src/suggestions.ts). */
 	alsoAhead?: () => Song[];
 	/** Runs after every change to favorites and history (suggestions follow them). */
 	changed?: () => void;

@@ -9,7 +9,7 @@
  * https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy), so each
  * host gets at most one request a second and answers are kept for a day.
  */
-import type { PopularityProvider, SimilarityProvider, SongRef, VoicePriorProvider } from '../src/lib/core/ports.ts';
+import type { PopularityProvider, SimilarityProvider, SongRef, VoicePriorProvider } from '../../src/lib/core/ports.ts';
 import {
 	artistMbid,
 	lastFmSimilar,
@@ -19,10 +19,10 @@ import {
 	listenBrainzTop,
 	voiceTypeQuery,
 	wikidataVoiceType
-} from '../src/lib/core/suggest/sources.ts';
-import type { VoiceType } from '../src/lib/core/suggest/song-profile.ts';
-import { foldForSearch } from '../src/lib/core/languages/text.ts';
-import { APP_VERSION } from '../src/lib/core/updates/version.ts';
+} from '../../src/lib/core/suggest/sources.ts';
+import type { VoiceType } from '../../src/lib/core/suggest/song-profile.ts';
+import { foldForSearch } from '../../src/lib/core/languages/text.ts';
+import { APP_VERSION } from '../../src/lib/core/updates/version.ts';
 
 const GAP_MS = 1100;
 const CACHE_MS = 24 * 60 * 60_000;
@@ -35,7 +35,7 @@ export class PoliteFetch {
 	#next = new Map<string, number>();
 	#cache = new Map<string, { at: number; value: Promise<unknown> }>();
 
-	constructor(private readonly contact = process.env.SONGBIRD_CONTACT ?? '') {}
+	constructor(private readonly contact = '') {}
 
 	get agent(): string {
 		return `Songbird/${APP_VERSION}${this.contact ? ` ( ${this.contact} )` : ''}`;

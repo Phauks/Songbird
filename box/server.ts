@@ -63,7 +63,8 @@ import { DOWNLOAD_PATH, SongData } from './song-data.ts';
 import { StageApi } from './stage-api.ts';
 import { LiveStorage } from './storage-live.ts';
 import { homeScreenFiles, serveFile } from './static-files.ts';
-import { Suggestions } from './suggestions.ts';
+import { Suggestions } from '../relay/src/suggestions.ts';
+import { readSuggestFiles, saveSuggestFile } from './suggest-files.ts';
 import { DeviceCheckApi } from './device-check-api.ts';
 import { BoxDeviceProbe } from './device-probe.ts';
 import { ALL_CHECKS } from '../src/lib/core/checks/index.ts';
@@ -177,11 +178,13 @@ function retrySong(songId: string): boolean {
 prepApi.retry = retrySong;
 prepApi.swap = () => prep.swapMachine();
 /**
- * Song suggestions for phones (box/suggestions.ts): learns voices from scored songs and answers
+ * Song suggestions for phones (relay/src/suggestions.ts): learns voices from scored songs and answers
  * each phone's For you lists.
  */
 const suggestions = new Suggestions({
-	dataDir: config.dataDir,
+	stored: readSuggestFiles(config.dataDir),
+	save: saveSuggestFile(config.dataDir),
+	contact: process.env.SONGBIRD_CONTACT ?? '',
 	library: () => library.library,
 	room: () => live.room,
 	catalog,

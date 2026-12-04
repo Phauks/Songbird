@@ -1,21 +1,23 @@
 /**
- * Song suggestions on the room server: keeps singers' voices (DATA_DIR/voices.json) and the
- * host's settings, learns from every scored song, gathers candidate songs (the library, tonight's
- * queue, outside sources) and answers each phone with its two lists (src/lib/core/suggest/rank.ts).
+ * Song suggestions for a room: keeps singers' voices and the host's settings, learns from every
+ * scored song, gathers candidate songs (the library, tonight's queue, outside sources) and
+ * answers each phone with its two lists (src/lib/core/suggest/rank.ts).
  *
  * Outside lookups are slow (one call a second per service), so a phone is answered straight
  * away with what is known, and again when more arrives. Nothing here blocks the room.
+ *
+ * Runs in the relay's room (src/room.ts), which keeps the voices and settings in the host's own
+ * object, and in the Bun room server until it is removed (box/server.ts, files in its data
+ * folder). It uses only web features, so both can run it.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { NIGHT_GAP_MS, songKey, type Library } from '../src/lib/core/songs/library.ts';
-import type { Melody } from '../src/lib/core/singing/melody.ts';
-import type { CatalogProvider, PopularityProvider, SimilarityProvider, SongRef, VoicePriorProvider } from '../src/lib/core/ports.ts';
-import { normalizeName, sameSinger, singersOf, type RoomState } from '../src/lib/core/room/queue.ts';
-import type { Role, ServerMessage } from '../src/lib/core/room/protocol.ts';
-import type { Song } from '../src/lib/core/songs/songs.ts';
-import { foldForSearch } from '../src/lib/core/languages/text.ts';
-import { FIT_RULES } from '../src/lib/core/suggest/fit.ts';
+import { NIGHT_GAP_MS, songKey, type Library } from '../../src/lib/core/songs/library.ts';
+import type { Melody } from '../../src/lib/core/singing/melody.ts';
+import type { CatalogProvider, PopularityProvider, SimilarityProvider, SongRef, VoicePriorProvider } from '../../src/lib/core/ports.ts';
+import { normalizeName, sameSinger, singersOf, type RoomState } from '../../src/lib/core/room/queue.ts';
+import type { Role, ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import type { Song } from '../../src/lib/core/songs/songs.ts';
+import { foldForSearch } from '../../src/lib/core/languages/text.ts';
+import { FIT_RULES } from '../../src/lib/core/suggest/fit.ts';
 import {
 	loadSuggestSettings,
 	SUGGEST_ALLOWED,
@@ -24,11 +26,11 @@ import {
 	type SuggestMessage,
 	type SuggestSettings,
 	type SuggestionsView
-} from '../src/lib/core/suggest/messages.ts';
-import { rankRoom, rankShelves, type Candidate, type Shelves } from '../src/lib/core/suggest/rank.ts';
-import type { Performance } from '../src/lib/core/suggest/singer-profile.ts';
-import { profileFromArtist, profileFromVoiceType, songProfile, spansFromRanges, type SongVocalProfile, type VoiceType } from '../src/lib/core/suggest/song-profile.ts';
-import { librarySongs, singersTonight, tasteOf, tonightCounts } from '../src/lib/core/suggest/taste.ts';
+} from '../../src/lib/core/suggest/messages.ts';
+import { rankRoom, rankShelves, type Candidate, type Shelves } from '../../src/lib/core/suggest/rank.ts';
+import type { Performance } from '../../src/lib/core/suggest/singer-profile.ts';
+import { profileFromArtist, profileFromVoiceType, songProfile, spansFromRanges, type SongVocalProfile, type VoiceType } from '../../src/lib/core/suggest/song-profile.ts';
+import { librarySongs, singersTonight, tasteOf, tonightCounts } from '../../src/lib/core/suggest/taste.ts';
 import {
 	addRangeCheck,
 	emptyBook,
@@ -41,7 +43,7 @@ import {
 	voiceView,
 	voiceViews,
 	type VoiceBook
-} from '../src/lib/core/suggest/voices.ts';
+} from '../../src/lib/core/suggest/voices.ts';
 import { LastFmSimilarity, ListenBrainzPopularity, ListenBrainzSimilarity, PoliteFetch, WikidataVoiceType } from './suggest-sources.ts';
 
 /** Songs per list on a phone. */
@@ -54,14 +56,45 @@ const POPULAR_SONGS = 10;
 /** Most songs kept on the admin's Prepare ahead list. */
 const PREPARE_LIST = 30;
 
-type Socket = { send(text: string): unknown };
+export type Socket = { send(text: string): unknown };
 interface Peer {
 	role: Role;
 	name?: string;
 }
 
+/** What a socket is looking at: a phone's lists, or the admin's suggestions card. */
+export type SuggestWatch = { kind: 'phone'; peer: Peer; request: Extract<SuggestMessage, { type: 'suggest' }> } | { kind: 'admin' };
+
+/**
+ * Which sockets hear again when the lists change. The relay keeps this on each socket, so it
+ * lasts while the room sleeps between messages; elsewhere a Map does (`memoryWatchers`).
+ */
+export interface SuggestWatchers {
+	set(ws: Socket, watch: SuggestWatch): void;
+	delete(ws: Socket): void;
+	all(): Iterable<[Socket, SuggestWatch]>;
+}
+
+export function memoryWatchers(): SuggestWatchers {
+	const map = new Map<Socket, SuggestWatch>();
+	return { set: (ws, watch) => void map.set(ws, watch), delete: (ws) => void map.delete(ws), all: () => map.entries() };
+}
+
+/** What is kept between nights: the host's settings, singers' voices and an optional Last.fm key. */
+export interface SuggestStored {
+	settings: unknown;
+	voices: unknown;
+	lastfmKey: string;
+}
+
 export interface SuggestionDeps {
-	dataDir: string;
+	stored: SuggestStored;
+	/** Keeps a changed part of `stored`. */
+	save: <K extends keyof SuggestStored>(what: K, value: SuggestStored[K]) => Promise<void>;
+	/** Defaults to a Map (`memoryWatchers`). */
+	watchers?: SuggestWatchers;
+	/** Contact details for outside services' User-Agent (MusicBrainz asks for them). */
+	contact?: string;
 	library: () => Library;
 	room: () => RoomState;
 	catalog: CatalogProvider;
@@ -77,25 +110,11 @@ export interface SuggestionDeps {
 	publish: (message: ServerMessage) => void;
 }
 
-function readJson(file: string): unknown {
-	try {
-		return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
-	} catch {
-		return null;
-	}
-}
-
-function writeJson(file: string, value: unknown): void {
-	mkdirSync(join(file, '..'), { recursive: true });
-	writeFileSync(`${file}.tmp`, JSON.stringify(value));
-	renameSync(`${file}.tmp`, file);
-}
-
 export class Suggestions {
 	settings: SuggestSettings;
 	#book: VoiceBook;
 	#lastfmKey: string;
-	#files: { settings: string; voices: string; lastfm: string };
+	#watchers: SuggestWatchers;
 	#similar: SimilarityProvider[];
 	#popularity: PopularityProvider;
 	#voicePrior: VoicePriorProvider;
@@ -108,28 +127,18 @@ export class Suggestions {
 	#resolved = new Map<string, Song | null>();
 	/** Similar-artist candidates per folded taste artist. */
 	#similarSongs = new Map<string, Candidate[]>();
-	#popular: Candidate[] | null = null;
+	#popular: { at: number; songs: Candidate[] } | null = null;
 	#pending = new Set<string>();
-	#watchers = new Map<Socket, { peer: Peer; request: Extract<SuggestMessage, { type: 'suggest' }> }>();
-	#admins = new Set<Socket>();
 	/** Songs suggested lately without a measured range, for Prepare ahead. Newest last. */
 	#unmeasured = new Map<string, PrepareView>();
 	#refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(private readonly deps: SuggestionDeps) {
-		this.#files = {
-			settings: join(deps.dataDir, 'suggest-settings.json'),
-			voices: join(deps.dataDir, 'voices.json'),
-			lastfm: join(deps.dataDir, 'lastfm-key.txt')
-		};
-		this.settings = loadSuggestSettings(readJson(this.#files.settings));
-		this.#book = parseBook(readJson(this.#files.voices));
-		try {
-			this.#lastfmKey = existsSync(this.#files.lastfm) ? readFileSync(this.#files.lastfm, 'utf8').trim() : '';
-		} catch {
-			this.#lastfmKey = '';
-		}
-		const web = new PoliteFetch();
+		this.settings = loadSuggestSettings(deps.stored.settings);
+		this.#book = parseBook(deps.stored.voices);
+		this.#lastfmKey = deps.stored.lastfmKey.trim();
+		this.#watchers = deps.watchers ?? memoryWatchers();
+		const web = new PoliteFetch(deps.contact);
 		this.#similar = [new ListenBrainzSimilarity(web), new LastFmSimilarity(web, () => this.#lastfmKey)];
 		this.#popularity = new ListenBrainzPopularity(web);
 		this.#voicePrior = new WikidataVoiceType(web);
@@ -160,7 +169,6 @@ export class Suggestions {
 
 	close(ws: Socket): void {
 		this.#watchers.delete(ws);
-		this.#admins.delete(ws);
 	}
 
 	/** The library or the room changed (a song ended, a favorite was added): lists may change. */
@@ -178,7 +186,7 @@ export class Suggestions {
 		switch (message.type) {
 			case 'suggest':
 				if (!name) return;
-				this.#watchers.set(ws, { peer, request: message });
+				this.#watchers.set(ws, { kind: 'phone', peer, request: message });
 				return this.#answer(ws, peer, message);
 			case 'rangeCheck':
 				if (!name || !this.settings.rangeCheck) return;
@@ -191,7 +199,7 @@ export class Suggestions {
 			case 'suggestSettings': {
 				const before = this.settings;
 				this.settings = { ...this.settings, ...message.settings };
-				writeJson(this.#files.settings, this.settings);
+				this.#save('settings', this.settings);
 				if (before.remember !== this.settings.remember) this.#setBook(this.#book);
 				if (before.prepareAhead !== this.settings.prepareAhead) this.deps.prepareChanged();
 				this.deps.publish(this.flags());
@@ -200,8 +208,7 @@ export class Suggestions {
 			}
 			case 'lastfmKey':
 				this.#lastfmKey = message.key;
-				mkdirSync(this.deps.dataDir, { recursive: true });
-				writeFileSync(this.#files.lastfm, message.key, { mode: 0o600 });
+				this.#save('lastfmKey', message.key);
 				this.#similarSongs.clear();
 				this.#refreshSoon();
 				return;
@@ -212,7 +219,7 @@ export class Suggestions {
 				this.deps.prepareNow(message.song);
 				return;
 			case 'suggestAdmin':
-				this.#admins.add(ws);
+				this.#watchers.set(ws, { kind: 'admin' });
 				ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
 				return;
 		}
@@ -221,12 +228,12 @@ export class Suggestions {
 	#setBook(book: VoiceBook): void {
 		const kept = forgetOldNights(book, this.settings.remember, Date.now(), NIGHT_GAP_MS);
 		this.#book = kept;
-		try {
-			writeJson(this.#files.voices, kept);
-		} catch (error) {
-			console.error(`Could not save voices: ${error instanceof Error ? error.message : error}`);
-		}
+		this.#save('voices', kept);
 		this.#refreshSoon();
+	}
+
+	#save<K extends keyof SuggestStored>(what: K, value: SuggestStored[K]): void {
+		this.deps.save(what, value).catch((error) => console.error(`Could not save suggestion ${what}: ${error instanceof Error ? error.message : error}`));
 	}
 
 	#adminView(): SuggestAdminView {
@@ -245,8 +252,10 @@ export class Suggestions {
 	#refreshSoon(): void {
 		clearTimeout(this.#refreshTimer);
 		this.#refreshTimer = setTimeout(() => {
-			for (const [ws, { peer, request }] of this.#watchers) void this.#answer(ws, peer, request);
-			for (const ws of this.#admins) ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
+			for (const [ws, watch] of this.#watchers.all()) {
+				if (watch.kind === 'phone') void this.#answer(ws, watch.peer, watch.request);
+				else ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
+			}
 		}, 500);
 	}
 
@@ -418,16 +427,15 @@ export class Suggestions {
 
 	#popularSongs(): Candidate[] {
 		if (!this.settings.listenbrainz) return [];
-		if (this.#popular) return this.#popular;
+		// Charts move slowly; look again after a day.
+		if (this.#popular && Date.now() - this.#popular.at < 24 * 60 * 60_000) return this.#popular.songs;
 		this.#background('popular', async () => {
 			const out: Candidate[] = [];
 			for (const ref of await this.#popularity.topSongs(POPULAR_SONGS)) {
 				const song = await this.#resolve(ref);
 				if (song) out.push({ song, key: songKey(song), profile: null, outside: { kind: 'popular', listeners: ref.listeners ?? 0 } });
 			}
-			this.#popular = out;
-			// Charts move slowly; look again in a day.
-			setTimeout(() => (this.#popular = null), 24 * 60 * 60_000);
+			this.#popular = { at: Date.now(), songs: out };
 		});
 		return [];
 	}

@@ -226,7 +226,12 @@
 			<header>
 				<div class="title">
 					<span class="brand"><Logo size={26} /></span>
-					{#if live}<span class="pill strong">{m.admin_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
+					{#if live}
+						<!-- Tapping the room code shows or hides the QR code; there is no separate button (Trevor, 2026-12-04). -->
+						<button class="pill strong" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
+							{m.admin_room_code({ code: shownRoomCode(live.join) })}
+						</button>
+					{/if}
 					<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
 				</div>
 				<div class="actions">
@@ -236,9 +241,6 @@
 					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
 					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">{m.admin_open_stage()}</a>{/if}
 					{#if !showSearch}<button class="btn ghost" onclick={findSong}><Search size={18} aria-hidden="true" />{m.host_search_show()}</button>{/if}
-					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
-						{showJoin ? m.admin_hide_join() : m.admin_show_join()}
-					</button>
 				</div>
 			</header>
 
@@ -415,6 +417,8 @@
 		color: var(--muted);
 	}
 	.pill.strong {
+		min-height: var(--tap);
+		font: inherit;
 		text-transform: uppercase;
 		border: none;
 		background: var(--surface-3);

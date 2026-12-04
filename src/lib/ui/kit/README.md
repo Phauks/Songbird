@@ -17,6 +17,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, three looks: `buttons`, `chips`, `tiles`. |
 | A small label above a pick list, slider or text box | `Field.svelte` | Every pick list (`select`) shares one look, set in `classes.css`. |
 | A panel that slides up with a title and close button (Language, Where things run) | `Sheet.svelte` | `size="wide"` centers it on big screens. The dim layer behind it is `--scrim` in `tokens.css`. |
+| Pick lists (`select`): the box, its pink chevron and the open list with its rows and tick | `classes.css` (`select`, `::picker(select)`, `option`) | Colors are `--select-list-bg` and `--select-icon` in `tokens.css`. Use a plain `<select>`; Chrome, Edge and Safari 27 draw the open list in Songbird colors, other browsers show their own dark list. |
 | Buttons (`.btn`, `.primary`, `.ghost`, `.icon`), chips, cards, the pink eyebrow line, pick lists | `classes.css` | These are plain classes, used as `class="btn primary"`. |
 | One screen's layout | that screen's part in `src/lib/ui`, or its page in `src/routes` | Pages: `src/routes/+page.svelte` (phones), `admin/` (host), `stage/` (TV). |
 

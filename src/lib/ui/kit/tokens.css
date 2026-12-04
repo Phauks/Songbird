@@ -35,6 +35,9 @@
 	--hero: linear-gradient(135deg, #3a1a5c, #24143d);
 	/* The dim layer behind a sheet (Sheet.svelte). */
 	--scrim: rgba(8, 4, 16, 0.55);
+	/* Pick lists (select in classes.css): the open list's card and the chevron in the box. */
+	--select-list-bg: var(--surface);
+	--select-icon: var(--pink);
 
 	/* Status: good (ready, in tune), warn (needs a look, uses --gold), bad (failed, uses --danger), info. */
 	--good: #7bffb0;

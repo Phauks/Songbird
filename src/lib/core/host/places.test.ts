@@ -13,6 +13,9 @@ describe('host places', () => {
 		expect(placeOf('stageLook')).toBe('tv');
 		expect(placeOf('rentedGpu')).toBe('setup');
 		expect(placeOf('history')).toBe('songs');
+		expect(placeOf('mix')).toBe('sound');
+		expect(placeOf('computerMics')).toBe('sound');
+		expect(placeOf('audioProcessing')).toBe('setup');
 	});
 
 	it('reads a saved place and falls back to Tonight', () => {

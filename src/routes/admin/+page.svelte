@@ -23,15 +23,13 @@
 	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
-	import SoundPanel from '#lib/ui/SoundPanel.svelte';
-	import KeyTempoPanel from '#lib/ui/KeyTempoPanel.svelte';
 	import AudioProcessingPanel from '#lib/ui/AudioProcessingPanel.svelte';
 	import RentedGpuPanel from '#lib/ui/RentedGpuPanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LanguagesPanel from '#lib/ui/LanguagesPanel.svelte';
-	import LaptopMics from '#lib/ui/LaptopMics.svelte';
+	import NowPlayingBar from '#lib/ui/NowPlayingBar.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import PartsEditor from '#lib/ui/PartsEditor.svelte';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
@@ -263,7 +261,6 @@
 						<div class="slot" data-card="problems" tabindex="-1">
 							<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} onreport={(problem) => (reportingCrash = problem)} />
 						</div>
-						<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
 						<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
 						{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}
 					</div>
@@ -286,12 +283,12 @@
 					<div class="slot" data-card="suggestions" tabindex="-1"><SuggestionsPanel {room} /></div>
 				</div>
 
-				<div class="view cards" hidden={place !== 'sound' || !!browsing.current}>
-					{#if live}<div class="slot" data-card="even" tabindex="-1"><SoundPanel {room} {live} /></div>{/if}
-					{#if live}<div class="slot" data-card="keyTempo" tabindex="-1"><KeyTempoPanel {room} {live} /></div>{/if}
+				<!-- The mixer leads Sound (approved "Sound with the mixer" mockup, 2026-12-04); Mic setup
+				     (computerMics) is inside it. -->
+				<div class="view stack" hidden={place !== 'sound' || !!browsing.current}>
+					<div class="slot" data-card="nowBar" tabindex="-1"><NowPlayingBar {room} {live} /></div>
+					<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
 					<div class="slot" data-card="trims" tabindex="-1"><TrimPanel {room} {live} /></div>
-					{#if key}<div class="slot" data-card="audioProcessing" tabindex="-1"><AudioProcessingPanel hostKey={key} /></div>{/if}
-					{#if room && live}<div class="slot" data-card="computerMics" tabindex="-1"><LaptopMics {room} mics={live.mics} /></div>{/if}
 				</div>
 
 				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
@@ -308,6 +305,7 @@
 
 				<div class="view cards" hidden={place !== 'setup' || !!browsing.current}>
 					{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
+					{#if key}<div class="slot" data-card="audioProcessing" tabindex="-1"><AudioProcessingPanel hostKey={key} /></div>{/if}
 					<div class="slot" data-card="guestsJoining" tabindex="-1">
 						<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 					</div>
@@ -431,6 +429,12 @@
 	.side {
 		flex: 1 1 340px;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+	}
+	/* Sound: one full-width column, the mixer first. */
+	.stack {
 		display: flex;
 		flex-direction: column;
 		gap: 1.25rem;

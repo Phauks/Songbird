@@ -50,6 +50,7 @@ export { default as CircleX } from '@lucide/svelte/icons/circle-x';
 export { default as CircleDashed } from '@lucide/svelte/icons/circle-dashed';
 export { default as Cloud } from '@lucide/svelte/icons/cloud';
 export { default as Play } from '@lucide/svelte/icons/play';
+export { default as Pause } from '@lucide/svelte/icons/pause';
 export { default as Stethoscope } from '@lucide/svelte/icons/stethoscope';
 export { default as Volume2 } from '@lucide/svelte/icons/volume-2';
 export { default as Mic } from '@lucide/svelte/icons/mic';

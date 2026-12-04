@@ -1,5 +1,6 @@
 <script lang="ts">
-	// The join card on the TV (approved Stage mockup, 2026-12-03): QR code and address. Without
+	// The join card on the TV (approved Stage mockup, 2026-12-03): QR code, with the mark and the
+	// room code drawn into it (Trevor, 2026-12-04), and the address. Without
 	// an address the room is not open on the relay yet, so it says so (relay-only mockup,
 	// 2026-12-04: "Getting phones ready").
 	import Qr from '#lib/ui/Qr.svelte';
@@ -10,7 +11,7 @@
 
 <section class="join">
 	{#if url}
-		<Qr text={url} size={112} label={m.stage_qr_label({ code })} />
+		<Qr text={url} {code} size={150} label={m.stage_qr_label({ code })} />
 		<div>
 			<strong>{m.stage_scan_to_sing()}</strong>
 			<span>{m.stage_or_open()}</span>

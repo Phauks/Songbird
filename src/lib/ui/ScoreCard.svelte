@@ -1,11 +1,12 @@
 <script lang="ts">
 	// The score after a song (approved Results board, 2026-12-03).
-	import { bestTonight, earlierBest, type SongScore } from '#lib/core/live-score.ts';
+	import { bestTonight, earlierBest, type SongScore } from '#lib/core/singing/live-score.ts';
 	import { timingWords } from '#lib/client/words.ts';
 	import { formatDecimal, formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Star from '@lucide/svelte/icons/star';
 
-	let { score, scores, nextUp }: { score: SongScore; scores: SongScore[]; nextUp: string | null } = $props();
+	let { score, scores, nextUp, crowd = null }: { score: SongScore; scores: SongScore[]; nextUp: string | null; crowd?: string | null } = $props();
 
 	const top = $derived(score.singers[0]);
 	const others = $derived(score.singers.slice(1));
@@ -33,6 +34,7 @@
 		<div>
 			<span class="label">{m.scorecard_title()}</span>
 			<h1 dir="auto">{m.scorecard_heading({ singer: top.singer, title: score.title })}</h1>
+			{#if crowd}<p class="crowd"><Star size={22} aria-hidden="true" />{crowd}</p>{/if}
 		</div>
 		{#if nextUp}<span class="next" dir="auto">{nextUp}</span>{/if}
 	</header>
@@ -70,6 +72,14 @@
 </div>
 
 <style>
+	.crowd {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 6px 0 0;
+		font-size: 20px;
+		color: var(--gold);
+	}
 	.card {
 		flex: 1;
 		display: flex;

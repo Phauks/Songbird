@@ -21,8 +21,8 @@ import {
 	wikidataVoiceType
 } from '../src/lib/core/suggest/sources.ts';
 import type { VoiceType } from '../src/lib/core/suggest/song-profile.ts';
-import { foldForSearch } from '../src/lib/core/text.ts';
-import { APP_VERSION } from '../src/lib/core/version.ts';
+import { foldForSearch } from '../src/lib/core/languages/text.ts';
+import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 
 const GAP_MS = 1100;
 const CACHE_MS = 24 * 60 * 60_000;

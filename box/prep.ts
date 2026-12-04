@@ -7,7 +7,7 @@
  *
  * The song on stage comes first, then the queue in order, then favorites made ready ahead of
  * time. A song is playable once its stems exist; melody and lyrics failures are warnings only.
- * The rules (order, words, holding playback) are in src/lib/core/prep.ts; this file does the work.
+ * The rules (order, words, holding playback) are in src/lib/core/prep/prep.ts; this file does the work.
  *
  * Package pointer: DATA_DIR/songs/<songFolder(song id)>/package.json holds {sha256, model} and
  * the source, so the melody, lyrics and facts code can find a song's stems
@@ -15,10 +15,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findOriginal, type MatchMode } from '../src/lib/core/audio-match.ts';
+import { findOriginal, type MatchMode } from '../src/lib/core/songs/audio-match.ts';
 import type { AudioSource, LoudnessMeter, MelodyExtractor, RawAudio } from '../src/lib/core/ports.ts';
-import { classifyToolFailure, type ProblemCode } from '../src/lib/core/problems.ts';
-import { parseLoudness, type Loudness } from '../src/lib/core/sound.ts';
+import { classifyToolFailure, type ProblemCode } from '../src/lib/core/errors/problems.ts';
+import { parseLoudness, type Loudness } from '../src/lib/core/sound/sound.ts';
 import {
 	nextToPrepare,
 	noMatchProblem,
@@ -30,9 +30,9 @@ import {
 	updateSpeed,
 	waiting,
 	type SongPrep as PrepStatus
-} from '../src/lib/core/prep.ts';
-import { songAudioFromPackage, stemPath, type StemPackage } from '../src/lib/core/separation.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+} from '../src/lib/core/prep/prep.ts';
+import { songAudioFromPackage, stemPath, type StemPackage } from '../src/lib/core/prep/separation.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import { songFolder } from './facts.ts';
 import type { ProcessorSeparator } from './separator.ts';
 import type { YouTubeSource } from './youtube-source.ts';
@@ -68,7 +68,7 @@ export interface PrepOptions {
 	beats?: (packageDir: string) => Promise<unknown>;
 	/**
 	 * Whether to delete the downloaded recording once its stems exist (the host's storage
-	 * setting, src/lib/core/storage.ts). Never asked when vocal removal is off.
+	 * setting, src/lib/core/prep/storage.ts). Never asked when vocal removal is off.
 	 */
 	dropDownload?: () => boolean;
 	/** Which processing steps run, read at the start of each job. */
@@ -81,7 +81,7 @@ export interface PrepOptions {
 	onChange: (songs: PrepStatus[]) => void;
 	/**
 	 * Called when a song cannot be made ready, with a problem code and the tool's own output, so
-	 * the room server can report it in the shared error model (src/lib/core/problems.ts).
+	 * the room server can report it in the shared error model (src/lib/core/errors/problems.ts).
 	 */
 	onFailed?: (song: Song, code: ProblemCode, detail: string) => void;
 	/** Called once a song's stems exist, with its real length. */

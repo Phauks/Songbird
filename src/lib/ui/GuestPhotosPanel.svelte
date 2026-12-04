@@ -6,9 +6,9 @@
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { PICTURE_SECONDS, type PictureSeconds } from '#lib/core/look.ts';
-	import type { GuestPhoto } from '#lib/core/photos.ts';
-	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
+	import { PICTURE_SECONDS, type PictureSeconds } from '#lib/core/stage/look.ts';
+	import type { GuestPhoto } from '#lib/core/stage/photos.ts';
+	import type { DisplaySettings, RoomState } from '#lib/core/room/queue.ts';
 	import { Check, X } from '#lib/ui/icons.ts';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import { m } from '#lib/paraglide/messages.js';

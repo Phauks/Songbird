@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Admin "Favorites and past nights" card, from the approved mockup (Trevor, 2026-12-03).
-	import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
+	import type { LibraryMessage, LibraryView } from '#lib/core/songs/library.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import type { SongPrep } from '#lib/core/prep.ts';
-	import { songKey } from '#lib/core/library.ts';
-	import type { Song } from '#lib/core/songs.ts';
+	import type { SongPrep } from '#lib/core/prep/prep.ts';
+	import { songKey } from '#lib/core/songs/library.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import { Check, ChevronDown, ChevronUp, Clock, LoaderCircle, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
 	import { prepFailure } from '#lib/client/words.ts';

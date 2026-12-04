@@ -1,6 +1,6 @@
 /**
  * The phone page's service worker, used only on the named tunnel's fixed address, where guests
- * may keep Songbird on their home screen (src/lib/core/install.ts). The room server refuses this
+ * may keep Songbird on their home screen (src/lib/core/joining/install.ts). The room server refuses this
  * file anywhere else, and `src/lib/client/install.svelte.ts` registers it only there.
  *
  * Songbird on a phone is a remote for a room on the host's computer, so there is nothing to do

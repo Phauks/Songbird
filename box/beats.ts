@@ -12,7 +12,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SongMapper } from '../src/lib/core/ports.ts';
-import { parseBeats, songMapOf, type SongBeats, type SongMap, type Span } from '../src/lib/core/trim.ts';
+import { parseBeats, songMapOf, type SongBeats, type SongMap, type Span } from '../src/lib/core/playback/trim.ts';
 import { runProcessor } from './separator.ts';
 
 /** Which Beat This! model to run: SONGBIRD_BEATS=small picks the faster, smaller one. */

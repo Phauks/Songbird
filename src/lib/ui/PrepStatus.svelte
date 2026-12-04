@@ -8,7 +8,7 @@
 	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { prepBadge, type SongPrep } from '#lib/core/prep.ts';
+	import { prepBadge, type SongPrep } from '#lib/core/prep/prep.ts';
 	import { prepLine, prepWarnings } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

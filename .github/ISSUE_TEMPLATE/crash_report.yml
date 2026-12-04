@@ -1,0 +1,37 @@
+name: Report a crash
+description: Songbird, or one of its helper programs, stopped or restarted by itself.
+labels: ["bug", "crash"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. Reports started from Songbird (Report this crash) fill in these boxes for you; you can change anything before you press Create.
+        Please do not paste API keys, tokens or other private details. Songbird removes the ones it knows about.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What was happening just before it stopped? Does it happen again if you do the same thing?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Songbird version and system
+      description: Shown in Songbird under Updates, for example 0.1.0 on Windows 11.
+  - type: textarea
+    id: problems
+    attributes:
+      label: Problems showing
+      description: The problem the report was started from, and any others Songbird listed.
+  - type: textarea
+    id: log
+    attributes:
+      label: Recent log lines
+      description: Filled in by Songbird. Keys, tokens, folder user names and singers' names are taken out.
+      render: text
+  - type: textarea
+    id: files
+    attributes:
+      label: Diagnostics file
+      description: If Songbird asked you to, drag the diagnostics file it saved (in your Downloads folder) into this box.

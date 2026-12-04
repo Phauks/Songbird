@@ -13,7 +13,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Copy from '@lucide/svelte/icons/copy';
-	import type { RoomState, Mic as RoomMic } from '#lib/core/queue.ts';
+	import type { RoomState, Mic as RoomMic } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { MicMonitor } from '#lib/core/ports.ts';
 	import {
@@ -29,7 +29,7 @@
 		type MicFx,
 		type MicMonitorChange,
 		type MonitorStatus
-	} from '#lib/core/mic-fx.ts';
+	} from '#lib/core/sound/mic-fx.ts';
 	import { micName as wordMic, micTitle } from '#lib/ui/mics.ts';
 	import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
 	import { monitorDelayText, PRESET_LABELS, slowText } from '#lib/client/words.ts';

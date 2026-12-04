@@ -2,25 +2,36 @@
 	// Admin's "Rented GPU" card, from the approved mockup (Trevor, 2026-12-04, "Approve and build
 	// it"; project files songbird/screens/rented-gpu/admin-rented-gpu.png). Off by default: when on,
 	// songs are separated on a machine rented by the hour (docs/rented-gpu.md). The rules are in
-	// src/lib/core/rented-gpu.ts and the room server's side is box/gpu-api.ts. The key is sent once
-	// to be kept in the keychain and never comes back.
+	// src/lib/core/prep/rented-gpu.ts and the room server's side is box/gpu-api.ts.
+	//
+	// Signing in and out follows a second approved mockup (Trevor, 2026-12-04; project files
+	// songbird/screens/rented-gpu/vast-sign-in.png): each host signs in with their own account on
+	// the rental site, makes a key there and pastes it; the room server checks whose account it
+	// opens before keeping it in the keychain. The key never comes back to the screen.
 	import Cpu from '@lucide/svelte/icons/cpu';
-	import KeyRound from '@lucide/svelte/icons/key-round';
-	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Check from '@lucide/svelte/icons/check';
+	import Link from '@lucide/svelte/icons/link';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import LogIn from '@lucide/svelte/icons/log-in';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import UserRound from '@lucide/svelte/icons/user-round';
 	import CircleStop from '@lucide/svelte/icons/circle-stop';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Play from '@lucide/svelte/icons/play';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import {
 		budgetShare,
 		gpuCardState,
+		maskEmail,
 		stepGpuLimit,
 		type GpuLimit,
 		type RentedGpuSettings,
-		type RentedGpuStatus
-	} from '#lib/core/rented-gpu.ts';
+		type RentedGpuStatus,
+		type SignInResult
+	} from '#lib/core/prep/rented-gpu.ts';
 	import { formatDollars } from '#lib/client/language.svelte.ts';
 	import { clockTime, gpuProblemWords, hoursWords, machineWords, stopWords, uptimeWords } from '#lib/client/gpu-words.ts';
 	import { typing } from '#lib/client/keyboard.ts';
@@ -32,10 +43,18 @@
 	let failed = $state(false);
 	let busy = $state(false);
 	let keyText = $state('');
-	let keyBad = $state(false);
+	let signing = $state(false);
+	let signInError = $state<SignInResult | null>(null);
+	let confirmingOut = $state(false);
+	let deleteOnSite = $state(false);
+	/** Signed out, but the site would not delete the key. */
+	let keyKept = $state(false);
 	let now = $state(Date.now());
 
-	async function call(path: string, method = 'GET', body?: unknown): Promise<Response | null> {
+	type Answer = RentedGpuStatus & { reason?: SignInResult; deleted?: boolean };
+
+	/** Every answer that carries the status updates the card, errors included. */
+	async function call(path: string, method = 'GET', body?: unknown): Promise<Answer | null> {
 		if (!hostKey) return null;
 		try {
 			const response = await fetch(path, {
@@ -43,13 +62,11 @@
 				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
 				body: body === undefined ? undefined : JSON.stringify(body)
 			});
-			// A failed keychain save still answers with the status, which carries the problem.
-			if (response.ok || response.status === 500) {
-				const answer = (await response.json().catch(() => null)) as RentedGpuStatus | null;
-				if (answer?.settings) status = answer;
-			}
-			failed = !response.ok && response.status !== 400;
-			return response;
+			const answer = (await response.json().catch(() => null)) as Answer | null;
+			if (answer?.settings) status = answer;
+			// Signing in words its own refusals.
+			failed = !response.ok && !answer?.reason;
+			return answer;
 		} catch {
 			failed = true;
 			return null;
@@ -78,25 +95,47 @@
 		void act('/api/gpu/settings', 'POST', change);
 	}
 
-	async function saveKey() {
+	async function signIn() {
 		const key = keyText.trim();
-		if (!key) return;
-		busy = true;
-		const response = await call('/api/gpu/key', 'POST', { key });
-		busy = false;
-		keyBad = response?.status === 400;
-		if (response?.ok) keyText = '';
+		if (!key || signing) return;
+		signing = true;
+		signInError = null;
+		keyKept = false;
+		const answer = await call('/api/gpu/key', 'POST', { key });
+		signing = false;
+		if (answer?.reason) signInError = answer.reason;
+		else if (answer?.keySaved) keyText = '';
 	}
+
+	async function signOut() {
+		const andDelete = deleteOnSite && !!status?.account?.canDeleteKey;
+		busy = true;
+		const answer = await call(andDelete ? '/api/gpu/key?delete=1' : '/api/gpu/key', 'DELETE');
+		busy = false;
+		confirmingOut = false;
+		keyKept = andDelete && answer?.deleted === false;
+	}
+
+	const SIGN_IN_ERRORS: Record<Exclude<SignInResult, 'ok' | 'keychain'>, (p: { provider: string }) => string> = {
+		format: m.gpu_sign_in_format,
+		refused: m.gpu_sign_in_refused,
+		unreachable: m.gpu_sign_in_unreachable
+	};
 
 	const s = $derived(status?.settings);
 	const provider = $derived(status?.providers.find((p) => p.id === s?.provider) ?? status?.providers[0]);
 	const providerName = $derived(provider?.name ?? '');
 	const view = $derived(status ? gpuCardState(status) : 'off');
 	const machine = $derived(status?.machine);
+	/** The signed-in account's email, partly hidden: the host screen may be seen by others. */
+	const email = $derived(status?.account?.email ? maskEmail(status.account.email) : null);
 	const machineName = $derived(machineWords(machine));
-	/** A problem worth showing: the budget has its own box, and a missing key its own field. */
+	/** A problem worth showing: the budget has its own box, and the key its own place up top. */
 	const problem = $derived(
-		status?.problem && status.problem.code !== 'budget' && !(status.problem.code === 'no-key' && !status.keySaved)
+		status?.problem &&
+			status.problem.code !== 'budget' &&
+			status.problem.code !== 'key-refused' &&
+			!(status.problem.code === 'no-key' && !status.keySaved)
 			? gpuProblemWords(status.problem.code, providerName)
 			: null
 	);
@@ -137,16 +176,62 @@
 	{:else if status && s}
 		{#if !s.on}<p class="note">{m.gpu_note()}</p>{/if}
 
-		<SwitchRow divided title={m.gpu_use_title()} checked={s.on} disabled={busy} onclick={() => set({ on: !s.on })}>
-			{#if status.keySaved}
-				<span class="note">
-					{m.gpu_key_saved({ provider: providerName })} ·
-					<button class="inline" disabled={busy} onclick={() => act('/api/gpu/key', 'DELETE')}>{m.gpu_forget_key()}</button>
-				</span>
-			{:else if !s.on}
-				<span class="note">{m.gpu_use_off()}</span>
+		{#if status.keySaved}
+			<div class="who">
+				<span class="avatar"><UserRound size={18} aria-hidden="true" /></span>
+				<div class="text">
+					<strong>
+						{#if email}<span dir="ltr">{email.slice(0, email.lastIndexOf('@'))}<wbr />{email.slice(email.lastIndexOf('@'))}</span>
+						{:else}{m.gpu_signed_in({ provider: providerName })}{/if}
+					</strong>
+					{#if status.account?.balance !== undefined}
+						<span class="note">{m.gpu_balance({ provider: providerName, balance: formatDollars(status.account.balance) })}</span>
+					{/if}
+				</div>
+				<button
+					class="btn"
+					disabled={busy || confirmingOut}
+					onclick={() => {
+						confirmingOut = true;
+						deleteOnSite = false;
+					}}
+				>
+					<LogOut size={18} aria-hidden="true" />{m.gpu_sign_out()}
+				</button>
+			</div>
+			{#if confirmingOut}
+				<div class="confirm" role="alertdialog" aria-labelledby="gpu-out-title" aria-describedby="gpu-out-note">
+					<strong id="gpu-out-title">{m.gpu_sign_out_title({ provider: providerName })}</strong>
+					<span class="note" id="gpu-out-note">{m.gpu_sign_out_note()}</span>
+					{#if status.account?.canDeleteKey}
+						<Checkbox bind:checked={deleteOnSite} note={m.gpu_sign_out_delete_note()}>{m.gpu_sign_out_delete({ provider: providerName })}</Checkbox>
+					{/if}
+					<div class="actions">
+						<button class="btn primary" disabled={busy} onclick={signOut}><LogOut size={18} aria-hidden="true" />{m.gpu_sign_out()}</button>
+						<button class="btn" disabled={busy} onclick={() => (confirmingOut = false)}>{m.common_cancel()}</button>
+					</div>
+				</div>
+			{:else if status.problem?.code === 'key-refused'}
+				<span class="warn" role="alert">{gpuProblemWords('key-refused', providerName)}</span>
+			{:else if status.account}
+				<span class="ok"><Check size={16} aria-hidden="true" />{m.gpu_key_works()}</span>
 			{/if}
-		</SwitchRow>
+		{/if}
+		{#if keyKept && provider}
+			<span class="warn" role="alert">
+				{m.gpu_signed_out_kept({ provider: providerName })}
+				<a href={provider.keyPage} target="_blank" rel="noreferrer">{m.gpu_open_keys({ provider: providerName })}</a>
+			</span>
+		{/if}
+
+		<SwitchRow
+			divided
+			title={m.gpu_use_title()}
+			note={s.on ? m.gpu_use_on() : m.gpu_use_off()}
+			checked={s.on}
+			disabled={busy}
+			onclick={() => set({ on: !s.on })}
+		/>
 
 		{#if !status.keySaved}
 			<div class="row setup">
@@ -158,30 +243,39 @@
 						{/each}
 					</select>
 				</label>
-				<label class="field-label" for="gpu-key">{m.gpu_key_label({ provider: providerName })}</label>
+				{#if provider}
+					<a class="btn primary" href={provider.keyPage} target="_blank" rel="noreferrer">
+						<LogIn size={18} aria-hidden="true" />{m.gpu_sign_in({ provider: providerName })}
+					</a>
+				{/if}
+				<ol class="steps">
+					<li>{m.gpu_sign_in_step_site({ provider: providerName })}</li>
+					<li>{m.gpu_sign_in_step_key()}</li>
+					<li>{m.gpu_sign_in_step_paste()}</li>
+				</ol>
 				<div class="field">
 					<input
-						id="gpu-key"
 						type="password"
 						autocomplete="off"
 						spellcheck="false"
-						placeholder={m.gpu_key_placeholder()}
+						aria-label={m.gpu_key_paste({ provider: providerName })}
+						placeholder={m.gpu_key_paste({ provider: providerName })}
+						disabled={signing}
 						bind:value={keyText}
-						{@attach typing({ onenter: () => void saveKey() })}
+						{@attach typing({ onenter: () => void signIn() })}
 					/>
-					<button class="btn" disabled={busy || !keyText.trim()} onclick={saveKey}>
-						<KeyRound size={18} aria-hidden="true" />{m.gpu_key_save()}
+					<button class="btn" disabled={signing || !keyText.trim()} onclick={signIn}>
+						{#if signing}<LoaderCircle class="spin" size={18} aria-hidden="true" />{m.gpu_key_checking()}
+						{:else}<Link size={18} aria-hidden="true" />{m.gpu_key_connect()}{/if}
 					</button>
 				</div>
-				{#if keyBad}<span class="warn" role="alert">{m.gpu_key_bad({ provider: providerName })}</span>
+				{#if signInError === 'keychain'}<span class="warn" role="alert">{gpuProblemWords('keychain', providerName)}</span>
+				{:else if signInError && signInError !== 'ok'}<span class="warn" role="alert">{SIGN_IN_ERRORS[signInError]({ provider: providerName })}</span>
 				{:else if s.on}<span class="warn">{m.gpu_problem_no_key({ provider: providerName })}</span>{/if}
-				{#if provider}
-					<a class="link" href={provider.keyPage} target="_blank" rel="noreferrer">
-						<ExternalLink size={16} aria-hidden="true" />{m.gpu_make_key({ provider: providerName })}
-					</a>
-				{/if}
 			</div>
-			<p class="foot">{m.gpu_key_foot({ provider: providerName })}</p>
+			<p class="foot">{m.gpu_sign_in_foot({ provider: providerName })}</p>
+		{:else}
+			<p class="foot">{m.gpu_balance_foot({ provider: providerName })}</p>
 		{/if}
 
 		{#if s.on && status.keySaved}
@@ -306,14 +400,57 @@
 		color: var(--gold);
 		font-size: var(--text-note);
 	}
-	.inline {
-		min-height: var(--tap);
-		padding: 0;
-		border: none;
-		background: none;
+	.who {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+	}
+	.who strong {
+		overflow-wrap: anywhere;
+	}
+	.avatar {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+		background: var(--surface-3);
+		color: var(--title-icon);
+	}
+	.ok {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		color: var(--good-text);
+		font-size: var(--text-note);
+	}
+	.confirm {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 0.75rem;
+		border-radius: var(--radius);
+		border: 1px solid var(--accent);
+		background: var(--accent-soft);
+	}
+	.steps {
+		margin: 0;
+		padding-inline-start: 1.4rem;
 		color: var(--text-soft);
-		text-decoration: underline;
-		font: inherit;
+		font-size: var(--text-note);
+		line-height: 1.5;
+	}
+	.field button :global(.spin) {
+		animation: spin 1s linear infinite;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 	.between {
 		display: flex;
@@ -323,9 +460,6 @@
 	}
 	select {
 		min-width: 9rem;
-	}
-	.field-label {
-		font-weight: 700;
 	}
 	.field {
 		display: flex;
@@ -344,14 +478,6 @@
 	.btn {
 		font-weight: 700;
 		white-space: nowrap;
-	}
-	.link {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		min-height: var(--tap);
-		color: var(--text-soft);
-		font-size: var(--text-note);
 	}
 	.status {
 		display: flex;

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The reason under a queue row when its song is not ready (approved mockup, 2026-12-03). The
 	// "Not ready" badge itself is song prep's; this adds why and what to do.
-	import { describe, type HelpTopicId, type Problem } from '#lib/core/problems.ts';
+	import { describe, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import { problemAction } from '#lib/client/problems.ts';
 	import ProblemCard from './ProblemCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';

@@ -7,16 +7,20 @@
 	import Logo from '#lib/brand/Logo.svelte';
 	import { formatDuration, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
-	import { stageLanguage } from '#lib/core/languages.ts';
+	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
-	import type { Melody } from '#lib/core/melody.ts';
-	import { READY_SECONDS, sameSinger, singersOf, songSecondsAt } from '#lib/core/queue.ts';
-	import { STRICTNESS } from '#lib/core/scoring.ts';
-	import { scoringOn } from '#lib/core/live-score.ts';
+	import type { Melody } from '#lib/core/singing/melody.ts';
+	import { READY_SECONDS, sameSinger, singersOf, songSecondsAt } from '#lib/core/room/queue.ts';
+	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
+	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import GetReady from '#lib/ui/GetReady.svelte';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import ScoreCard from '#lib/ui/ScoreCard.svelte';
+	import StageStandings from '#lib/ui/StageStandings.svelte';
+	import { STANDINGS_SECONDS, standingsBetweenSongs } from '#lib/core/party/settings.ts';
+	import { votingOpen } from '#lib/core/party/tally.ts';
+	import { crowdWords } from '#lib/client/party-words.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import StageFactCards from '#lib/ui/StageFactCards.svelte';
@@ -29,15 +33,15 @@
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import FactStrip from '#lib/ui/FactStrip.svelte';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
-	import { factAt, stripShowing, visibleFacts } from '#lib/core/facts.ts';
-	import { songEndSeconds } from '#lib/core/prep.ts';
+	import { factAt, stripShowing, visibleFacts } from '#lib/core/songs/facts.ts';
+	import { songEndSeconds } from '#lib/core/prep/prep.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
-	import { songLevel } from '#lib/core/sound.ts';
+	import { songLevel } from '#lib/core/sound/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
-	import { demoLyrics, isDemoSong } from '#lib/core/demo-stage.ts';
+	import { demoLyrics, isDemoSong } from '#lib/core/stage/demo-stage.ts';
 	import {
 		inLongBreak,
 		lookForSong,
@@ -48,13 +52,13 @@
 		reducedMotion,
 		type RomanLine,
 		type StemEnvelopes
-	} from '#lib/core/look.ts';
+	} from '#lib/core/stage/look.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
-	import { castFor, partsFor } from '#lib/core/parts.ts';
+	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
 	import { lineTags } from '#lib/ui/parts-format.ts';
-	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/trim.ts';
+	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -153,14 +157,32 @@
 	const songTime = $derived(live ? songSecondsAt(live, serverNow) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	const lastScore = $derived(live?.scores[0] ?? null);
+	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
+	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */
 	const showScore = $derived(
 		!!lastScore &&
 			!!live &&
 			scoringOn(live.scoring) &&
 			lastScore.entryId === live.history[0]?.id &&
-			(entry ? countdown > READY_SECONDS : serverNow - lastScore.at < 30_000)
+			(entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastScore.at < (standingsSeconds ? 15_000 : 30_000))
 	);
+	/** The party leaderboard follows the score card (party modes mockup), or shows alone after an unscored song. */
+	const lastTally = $derived(live?.tally[0] ?? null);
+	const showStandings = $derived(
+		!!live &&
+			standingsSeconds > 0 &&
+			!showScore &&
+			!!lastTally &&
+			lastTally.entryId === live.history[0]?.id &&
+			(entry ? countdown > READY_SECONDS : serverNow - lastTally.at < 45_000)
+	);
+	/** The crowd's verdict on the score card, while or after phones vote (Party games, Crowd vote). */
+	const scoreCrowd = $derived.by(() => {
+		if (!live || !lastScore || !lastTally || lastTally.entryId !== lastScore.entryId || !live.party.on || !live.party.vote) return null;
+		if (!live.party.voteLive && votingOpen(lastTally, serverNow)) return m.party_voting_now();
+		return crowdWords(lastTally);
+	});
 	const singers = $derived(
 		entry
 			? singersOf(entry).map((name, i) => {
@@ -239,7 +261,7 @@
 			room?.send({ type: 'next' });
 		}
 	});
-	// Stage look and lyric reading (approved mockups 2026-12-03, src/lib/core/look.ts).
+	// Stage look and lyric reading (approved mockups 2026-12-03, src/lib/core/stage/look.ts).
 	let envelopes = $state<StemEnvelopes | null>(null);
 	let lyrics = $state<TimedLyrics | null>(null);
 	let stageFilesFor = '';
@@ -325,7 +347,7 @@
 	const sides = $derived(!!duet && singers.length === 2 && display?.partsView === 'sides');
 	/** During a long instrumental gap the look comes forward. */
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
-	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/trim.ts).
+	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/playback/trim.ts).
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(entry?.song.id));
 	/** The server's song map, or sung lines from the timed lyrics until one exists. */
@@ -408,6 +430,14 @@
 						<ScoreCard
 							score={lastScore}
 							scores={live.scores}
+							crowd={scoreCrowd}
+							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+						/>
+					{:else if showStandings && live}
+						<StageStandings
+							party={live.party}
+							tally={live.tally}
+							now={serverNow}
 							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
 						/>
 					{:else if entry && countdown > 0 && live}

@@ -64,3 +64,8 @@ export { default as Cloud } from '@lucide/svelte/icons/cloud';
 export { default as Play } from '@lucide/svelte/icons/play';
 export { default as FileDown } from '@lucide/svelte/icons/file-down';
 export { default as Stethoscope } from '@lucide/svelte/icons/stethoscope';
+/** Report a problem or idea (ReportSheet.svelte, HelpView.svelte, ProblemCard.svelte). */
+export { default as Bug } from '@lucide/svelte/icons/bug';
+export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
+export { default as Copy } from '@lucide/svelte/icons/copy';
+export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';

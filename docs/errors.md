@@ -4,7 +4,7 @@ Trevor, 2026-12-03: "We should have unified error reporting and help for the cra
 
 ## One error model
 
-Every failure anywhere in Songbird becomes a `Problem` (`src/lib/core/problems.ts`): a code, a time, and optionally the song it is about, a subject to fill into the words, the raw tool output (`detail`) and an attempt count.
+Every failure anywhere in Songbird becomes a `Problem` (`src/lib/core/errors/problems.ts`): a code, a time, and optionally the song it is about, a subject to fill into the words, the raw tool output (`detail`) and an attempt count.
 
 The code decides everything people see, through `describe(code)`:
 
@@ -15,7 +15,7 @@ The code decides everything people see, through `describe(code)`:
 | `severity` | `error` (will not happen until someone acts), `warning` (works, but worse), `info` (Songbird fixed it by itself). |
 | `retry` | `auto` (Songbird tries again at 5 s, 15 s, 45 s, then every 2 min, six tries), `button` (host presses Try again) or `none`. |
 | `audiences` | Which screens show it: admin always; the stage and phones only when it concerns them. |
-| `help` | The help page that explains it (`src/lib/core/help.ts`). |
+| `help` | The help page that explains it (`src/lib/core/errors/help.ts`). |
 | `publicTitle` | Gentler words for the TV and phones. |
 
 So the admin screen, the TV and phones word a problem the same way, and the wording lives in one tested file. The style follows Nielsen Norman Group's error-message guidelines: plain words, precise, constructive, no blame (https://www.nngroup.com/articles/error-message-guidelines/).
@@ -29,9 +29,20 @@ Song prep (the "Play queued songs end to end" work, `box/prep.ts`) reports its f
 ## The local log and diagnostics
 
 - `box/log.ts` writes JSON lines to `<data>/logs/songbird.log`, rotating at 2 MB and keeping three files. Every Problem goes through `log.problem`.
-- Secrets are removed before a line is written: the host key, `key=` in addresses, the `x-songbird-key` header, cookies and tokens (`redact` in `src/lib/core/diagnostics.ts`).
+- Secrets are removed before a line is written: the host key, `key=` in addresses, the `x-songbird-key` header, cookies and tokens (`redact` in `src/lib/core/errors/diagnostics.ts`).
 - `GET /api/diagnostics` (host key needed; add `?names=1` to include singers' names) returns one JSON file: app and protocol versions, system, tool versions, a room summary without names, current problems and the last 500 log lines. It is made only when the host asks and stays on the computer until they share it.
-- No telemetry: nothing is sent anywhere.
+- No telemetry: nothing is sent anywhere. Keys, tokens and folder user names are taken out of the file as in a report (below).
+
+## Reporting a problem or an idea
+
+Trevor, 2026-12-04: "add ability to add crash reports/feature requests from within the app, even if that just points to opening a github issue." Approved mockup: https://claude.ai/artifact/Xsk71w5Hp6GHCEvdLbRDuq.
+
+- Help has a "Report a problem or idea" card (Report a problem, Suggest an idea). Problems that come from something stopping (`CRASH_CODES` in `src/lib/core/errors/report.ts`: the room restarting, a helper program stopping, a restored or reset room) carry a Report this crash button, and so does the last step of "Songbird closed or restarted".
+- The report panel (`ReportSheet.svelte`) shows what goes in (version and system, problems showing now, the last 40 log lines, each with a tick box) and the whole report before anything leaves. Open on GitHub opens `github.com/Phauks/Songbird/issues/new` in the browser with an issue form from `.github/ISSUE_TEMPLATE` (problem, crash or idea) and its fields filled in by field `id` (https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-githubs-form-schema#keys). Labels come from the forms, since the link's `labels` parameter needs permission to label and answers 404 without it (https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue#creating-an-issue-from-a-url-query). Copy text gives the same report for anyone without a GitHub account.
+- Songbird sends nothing itself; GitHub makes the issue only when the host presses Create there.
+- The room server builds the report (`POST /api/report`, host only, `box/report-api.ts`) so every word, the host's own too, is scrubbed with the secrets only it holds: the host key, rented GPU keys from the keychain, the named tunnel token, `SONGBIRD_SECRET_*` values, the room code and join address. `scrub` also hides anything written as a key, token or password, `Bearer` values, JSON web tokens, GitHub tokens, runs of 32 or more hex digits (a Vast.ai key is 64), the user name in home folder paths, email addresses and singers' names. The diagnostics file goes through the same scrub, since it may be attached to a public issue.
+- Links stay under 6,000 characters (`ISSUE_URL_LIMIT`): GitHub answers 414 for longer ones without publishing the limit, and our own test on 2026-12-04 got 414 between about 8,050 and 8,550 characters. When the log does not fit, the link carries the newest lines that do, and the panel asks the host to save the diagnostics file and drag it into the issue.
+- In the desktop app the link opens through Tauri's opener plugin (`src/lib/client/links.ts`, `src-tauri/capabilities/links.json`: admin window, https only, https://v2.tauri.app/plugin/opener/). The plugin also opens the admin screen's other https links (Releases, a provider's key page) in the browser.
 
 ## Crash recovery
 
@@ -42,7 +53,7 @@ Song prep (the "Play queued songs end to end" work, `box/prep.ts`) reports its f
 
 ## Help
 
-`src/lib/core/help.ts` holds short pages for the common problems: a song will not download (YouTube or yt-dlp), songs take long to get ready, a mic is not heard, guests cannot join, Songbird restarted, out of space. Steps that Songbird can do itself carry an action (update the downloader, retry failed songs, export diagnostics, test mics, restart the tunnel, clear old songs), which the admin screen shows as buttons.
+`src/lib/core/errors/help.ts` holds short pages for the common problems: a song will not download (YouTube or yt-dlp), songs take long to get ready, a mic is not heard, guests cannot join, Songbird restarted, out of space. Steps that Songbird can do itself carry an action (update the downloader, retry failed songs, export diagnostics, test mics, restart the tunnel, clear old songs), which the admin screen shows as buttons.
 
 ## On screen (approved mockups, 2026-12-03)
 
@@ -59,7 +70,7 @@ Song prep (the "Play queued songs end to end" work, `box/prep.ts`) reports its f
 - Try again on the song's problem, "Try N songs again" in Help, and Try again on its prep status all run song prep's `retry` and clear the song's problems (`retrySong` in `box/server.ts`). A song's problems also clear once its stems exist.
 - A queue row shows the reason once: from `QueueProblem` while the song has a problem, otherwise from `PrepStatus`.
 - Missing extras on a ready song (no notes lane, no lyrics, still visuals) are `PrepWarning` codes in its status, not problems: the song still plays.
-- While the song on stage waits for its stems and is more than a minute from ready, the admin gets a `prep-slow` notice (`slowSongOnStage` in `src/lib/core/prep.ts`); it clears once the song can play.
+- While the song on stage waits for its stems and is more than a minute from ready, the admin gets a `prep-slow` notice (`slowSongOnStage` in `src/lib/core/prep/prep.ts`); it clears once the song can play.
 - `downloaderUpdate` (Update downloader in Help) is still not wired; until it is, that button does not show.
 
 ## Still to build

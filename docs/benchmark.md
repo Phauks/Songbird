@@ -22,7 +22,7 @@ Every song is separated into a fresh, empty cache, so nothing is served from an 
 
 ## What it reports
 
-One row per device and place (`summarize` in `src/lib/core/bench.ts`), using medians so one slow song does not move a row:
+One row per device and place (`summarize` in `src/lib/core/prep/bench.ts`), using medians so one slow song does not move a row:
 
 | Column | Meaning |
 | --- | --- |

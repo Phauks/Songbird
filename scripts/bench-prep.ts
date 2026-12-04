@@ -1,6 +1,6 @@
 // Song prep comparison test: the same songs through each place vocal removal can run, with time,
 // cost and quality side by side (Trevor, 2026-12-04: "see delta between local and vast running").
-// docs/benchmark.md explains the song sets and the measures; the rules are src/lib/core/bench.ts.
+// docs/benchmark.md explains the song sets and the measures; the rules are src/lib/core/prep/bench.ts.
 //
 //   bun run bench --quality <dir> --timing <dir> [--places local,remote-gpu] [--device laptop]
 //     [--models .box-data/models] [--out bench-results] [--merge phone.json ...] [--limit 5]
@@ -33,8 +33,8 @@ import {
 	type BenchRun,
 	type BenchSession,
 	type BenchSteps
-} from '../src/lib/core/bench.ts';
-import type { StemPackage } from '../src/lib/core/separation.ts';
+} from '../src/lib/core/prep/bench.ts';
+import type { StemPackage } from '../src/lib/core/prep/separation.ts';
 
 const { values } = parseArgs({
 	options: {

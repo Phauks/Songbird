@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Admin's queue card (approved Admin mockup, 2026-12-03): each song's prep, its singers, its
 	// length (trim.ts), how long until it starts, move up, remove, and why it is not ready.
-	import type { HelpTopicId, Problem } from '#lib/core/problems.ts';
+	import type { HelpTopicId, Problem } from '#lib/core/errors/problems.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/queue.ts';
+	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/room/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatWait, type RoomConnection } from '#lib/client/room.svelte.ts';
 	import { ChevronUp, GripVertical, X } from '#lib/ui/icons.ts';

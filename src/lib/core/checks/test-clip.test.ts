@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeWav } from '../bench.ts';
+import { decodeWav } from '../prep/bench.ts';
 import { encodeWav, fitTiming, makeTestClip } from './test-clip.ts';
 
 describe('test clip', () => {

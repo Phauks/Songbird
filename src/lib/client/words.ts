@@ -3,17 +3,17 @@
  * level and the mic monitor. Core decides; this file says it in the screen's language
  * (docs/languages.md, rule 5).
  */
-import type { MeterWord } from '#lib/core/lane.ts';
-import { timing } from '#lib/core/live-score.ts';
-import type { QueueEntry } from '#lib/core/queue.ts';
-import { singersOf } from '#lib/core/queue.ts';
-import { SLOW_MONITOR_MS, type Preset } from '#lib/core/mic-fx.ts';
-import type { PrepStep, PrepWarning, SongPrep } from '#lib/core/prep.ts';
+import type { MeterWord } from '#lib/core/singing/lane.ts';
+import { timing } from '#lib/core/singing/live-score.ts';
+import type { QueueEntry } from '#lib/core/room/queue.ts';
+import { singersOf } from '#lib/core/room/queue.ts';
+import { SLOW_MONITOR_MS, type Preset } from '#lib/core/sound/mic-fx.ts';
+import type { PrepStep, PrepWarning, SongPrep } from '#lib/core/prep/prep.ts';
 import { wordsFor } from '#lib/client/problem-words.ts';
-import type { Loudness, SongLevel } from '#lib/core/sound.ts';
-import type { RoomError, RoomErrorReason } from '#lib/core/room-errors.ts';
+import type { Loudness, SongLevel } from '#lib/core/sound/sound.ts';
+import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
-import type { Place } from '#lib/core/placement.ts';
+import type { Place } from '#lib/core/prep/placement.ts';
 import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -156,10 +156,14 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'night-gone': m.roomerr_night_gone,
 	'delay-timeout': m.roomerr_delay_timeout,
 	'host-key': m.roomerr_host_key,
-	'unknown-screen': m.roomerr_unknown_screen
+	'unknown-screen': m.roomerr_unknown_screen,
+	'votes-off': m.roomerr_votes_off,
+	'voting-closed': m.roomerr_voting_closed,
+	'own-song': m.roomerr_own_song,
+	'wifi-only': m.roomerr_wifi_only
 };
 
-/** Why the room turned a message down, from its reason code (src/lib/core/room-errors.ts). */
+/** Why the room turned a message down, from its reason code (src/lib/core/room/room-errors.ts). */
 export function roomErrorWords(error: RoomError): string {
 	if (error.reason === 'delay-heard') return m.roomerr_delay_heard({ heard: error.heard ?? 0 });
 	return (ROOM_ERROR_WORDS[error.reason] ?? m.roomerr_not_understood)();
@@ -240,7 +244,7 @@ const PLACE_NOTES: Record<Place, () => string> = {
 	'remote-gpu': m.place_remote_gpu_note
 };
 
-/** A place a job can run (src/lib/core/placement.ts), in words. */
+/** A place a job can run (src/lib/core/prep/placement.ts), in words. */
 export function placeName(place: Place): string {
 	return PLACE_NAMES[place]();
 }

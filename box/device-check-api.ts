@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { checksFor, measuredSpeedFactor, parseResults, runChecks, type CheckCost, type CheckResult, type DeviceCheck, type DeviceCheckStatus, type Platform } from '../src/lib/core/checks/device-check.ts';
 import { SCREEN_CHECK_IDS } from '../src/lib/core/checks/index.ts';
 import type { DeviceProbe } from '../src/lib/core/ports.ts';
-import { APP_VERSION } from '../src/lib/core/version.ts';
+import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 import { errorText, hostOnly, type Handler } from './config.ts';
 
 export interface DeviceCheckApiOptions {

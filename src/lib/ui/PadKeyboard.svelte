@@ -4,7 +4,7 @@
 	// handling (docs/languages.md) still runs. Latin letters only for now; any real keyboard or
 	// input method keeps working alongside it. Switchable in the Controller card.
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { KEYBOARD_ROWS } from '#lib/core/pad.ts';
+	import { KEYBOARD_ROWS } from '#lib/core/controller/pad.ts';
 	import { pad, type TextBox } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ArrowBigUp, Check, Delete, X } from '#lib/ui/icons.ts';

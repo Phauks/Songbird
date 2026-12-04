@@ -2,7 +2,7 @@
 //! fetched with the standalone yt-dlp binary plus Deno, through the `yt-dlp` crate).
 //!
 //! This module only searches and downloads. Which upload is the right recording is decided in
-//! TypeScript by `src/lib/core/audio-match.ts`, so the rules live in one tested place.
+//! TypeScript by `src/lib/core/songs/audio-match.ts`, so the rules live in one tested place.
 //!
 //! - `search` asks YouTube for a few queries and returns the flat results (id, title, channel,
 //!   length) without opening each video.

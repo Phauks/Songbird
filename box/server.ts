@@ -1,7 +1,7 @@
 /**
  * The Songbird room server. The desktop app (src-tauri) starts it in the background and opens
  * its own windows on it; on a Songbird Box it runs on its own. It serves the built pages, runs
- * the room with the shared rules (src/lib/core/hub.ts) and lets phones on the Wi-Fi join.
+ * the room with the shared rules (src/lib/core/room/hub.ts) and lets phones on the Wi-Fi join.
  *
  *   bun run build && bun run box
  *
@@ -18,24 +18,25 @@
  *   box/placement-api.ts where each job runs, in the host's order
  *   box/join-access.ts   Wi-Fi address and "join from anywhere"
  *   box/help-api.ts      problems, help, diagnostics
+ *   box/report-api.ts    Report a problem, Report this crash, Suggest an idea (GitHub issue links)
  *   box/library-live.ts  favorites, history and the recap
  *   box/tools-api.ts     the desktop app's helper programs and the downloader's updates
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
  *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
  */
-import { firstWorking } from '../src/lib/core/catalog.ts';
-import { demoCatalog } from '../src/lib/core/demo-catalog.ts';
-import { isDemoSong } from '../src/lib/core/demo-stage.ts';
-import { admit, isHostKey } from '../src/lib/core/hub.ts';
-import { LiveScoring } from '../src/lib/core/live-score.ts';
+import { firstWorking } from '../src/lib/core/songs/catalog.ts';
+import { demoCatalog } from '../src/lib/core/songs/demo-catalog.ts';
+import { isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
+import { admit, isHostKey, isLoopback } from '../src/lib/core/room/hub.ts';
+import { LiveScoring } from '../src/lib/core/singing/live-score.ts';
 import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
-import { songsThatLeftStage } from '../src/lib/core/library.ts';
-import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
-import { dropDownloadNow, nightIsOver } from '../src/lib/core/storage.ts';
-import { PLACES, placesToTry, type Place } from '../src/lib/core/placement.ts';
-import { firstThatOpens } from '../src/lib/core/remote.ts';
-import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
+import { songsThatLeftStage } from '../src/lib/core/songs/library.ts';
+import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep/prep.ts';
+import { dropDownloadNow, nightIsOver } from '../src/lib/core/prep/storage.ts';
+import { PLACES, placesToTry, type Place } from '../src/lib/core/prep/placement.ts';
+import { firstThatOpens } from '../src/lib/core/joining/remote.ts';
+import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/updates/version.ts';
 import { basename, join } from 'node:path';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
@@ -57,8 +58,9 @@ import { gpuApi } from './gpu-api.ts';
 import { gpuProviders } from './gpu-providers.ts';
 import { createPrep, findTool } from './prep-setup.ts';
 import { RelayAccess } from './relay-access.ts';
-import { RentedGpu } from './rented-gpu.ts';
-import { OsSecrets } from './secrets.ts';
+import { gpuKeyName, RentedGpu } from './rented-gpu.ts';
+import { ReportApi } from './report-api.ts';
+import { OsSecrets, secretEnvName } from './secrets.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { roomSocket, type SocketData } from './socket.ts';
 import { DOWNLOAD_PATH, SongData } from './song-data.ts';
@@ -95,7 +97,7 @@ const catalog: CatalogProvider = (() => {
 })();
 
 /**
- * Guests joining from anywhere, tried in the host's order (src/lib/core/placement.ts): by default
+ * Guests joining from anywhere, tried in the host's order (src/lib/core/prep/placement.ts): by default
  * the Songbird relay (box/relay-access.ts: a code for the night on songbird.trevorgoldsmith.dev),
  * then a named Cloudflare Tunnel when the host has set one up (stable address on their own
  * domain), then a Quick Tunnel. With every way switched
@@ -139,9 +141,9 @@ const tools = new DesktopTools({ config, live, log, isHost });
 void tools.fetch();
 
 const prepApi = new PrepApi(config.prepSettingsFile, isHost);
-/** What songs keep on disk and when they go (src/lib/core/storage.ts, docs/storage.md). */
+/** What songs keep on disk and when they go (src/lib/core/prep/storage.ts, docs/storage.md). */
 const storage = new LiveStorage({ config, live, log, isHost });
-/** Scoring during the song on stage (src/lib/core/live-score.ts). */
+/** Scoring during the song on stage (src/lib/core/singing/live-score.ts). */
 const scoring = new LiveScoring();
 const songs = new SongData(live, {
 	dataDir: config.dataDir,
@@ -170,11 +172,12 @@ const photos = new GuestPhotos(config.dataDir, isHost, () => live.room.display.g
  * Separation on a rented GPU machine: off unless the host turns it on, with its own time and money
  * failsafes (box/rented-gpu.ts). Its API key stays in the system keychain (box/secrets.ts).
  */
+const secretStore = new OsSecrets();
 const gpu = new RentedGpu({
 	dataDir: config.dataDir,
 	processorBin: findTool('SONGBIRD_PROCESSOR', ['songbird-processor']),
 	providers: gpuProviders,
-	secrets: new OsSecrets(),
+	secrets: secretStore,
 	log: (msg, detail) => log.info('gpu', msg, detail === undefined ? undefined : { detail: JSON.stringify(detail) })
 });
 
@@ -302,8 +305,27 @@ const deviceCheck = new DeviceCheckApi({
 });
 
 /**
+ * Report a problem or idea as a GitHub issue link (box/report-api.ts). Every secret this process
+ * holds is hidden from the report and from the diagnostics file the host may attach to it.
+ */
+const reports = new ReportApi({
+	config,
+	live,
+	log,
+	isHost,
+	secrets: async () => {
+		const keys = await Promise.all(gpuProviders.map((provider) => secretStore.get(gpuKeyName(provider.id)).catch(() => null)));
+		const fromEnv = Object.entries(process.env)
+			.filter(([name]) => name.startsWith(secretEnvName('')) || name.endsWith('TUNNEL_TOKEN'))
+			.map(([, value]) => value ?? '');
+		return [...keys.map((key) => key ?? ''), tunnel?.token ?? '', ...fromEnv];
+	}
+});
+help.scrubList = (includeNames) => reports.scrubList(includeNames);
+
+/**
  * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
- * until its stems exist (src/lib/core/prep.ts).
+ * until its stems exist (src/lib/core/prep/prep.ts).
  */
 function followPrep() {
 	prep.want(songsToPrepare(live.room));
@@ -338,6 +360,7 @@ const handlers: Handler[] = [
 	prepApi.handle,
 	storage.handle,
 	help.handle,
+	reports.handle,
 	tools.handle,
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),
@@ -356,7 +379,11 @@ function serve(port: number) {
 		async fetch(request, server) {
 			const url = new URL(request.url);
 			if (url.pathname === '/api/socket') {
-				if (server.upgrade(request, { data: { admission: admit(url, config.hostKey) } })) return undefined;
+				const admission = admit(url, config.hostKey);
+				// Phones on the home Wi-Fi reach the server directly; the relay and tunnels hand them
+				// over from this computer (party votes can be kept to the Wi-Fi).
+				if ('peer' in admission) admission.peer.onWifi = !isLoopback(server.requestIP(request)?.address);
+				if (server.upgrade(request, { data: { admission } })) return undefined;
 				return new Response('Expected a WebSocket', { status: 426 });
 			}
 			for (const handle of handlers) {

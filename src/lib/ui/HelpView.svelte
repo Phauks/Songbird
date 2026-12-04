@@ -4,9 +4,11 @@
 	// helper programs on the right. It covers the admin screen and closes with Back or Escape.
 	import { onMount } from 'svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
-	import { HELP, type HelpAction } from '#lib/core/help.ts';
+	import { HELP, type HelpAction } from '#lib/core/errors/help.ts';
+	import ReportSheet from '#lib/ui/ReportSheet.svelte';
+	import type { ReportKind } from '#lib/core/errors/report.ts';
 	import { HELP_WORDS } from '#lib/client/problem-words.ts';
-	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/problems.ts';
+	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/errors/problems.ts';
 	import {
 		exportDiagnostics,
 		helpStatus,
@@ -17,7 +19,7 @@
 		type HelpStatus
 	} from '#lib/client/problems.ts';
 	import DeviceCheckView from '#lib/ui/device-check/DeviceCheckView.svelte';
-	import { ChevronLeft, Download, RotateCw, Stethoscope } from '#lib/ui/icons.ts';
+	import { Bug, ChevronLeft, Download, Lightbulb, RotateCw, Stethoscope } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -40,6 +42,8 @@
 	let busy = $state<HelpAction | null>(null);
 	let message = $state<{ text: string; error: boolean } | null>(null);
 	let deviceCheck = $state(false);
+	/** Report a problem, a crash or an idea (ReportSheet), while its panel is open. */
+	let reporting = $state<ReportKind | null>(null);
 
 	const page = $derived(HELP[topic]);
 	const words = $derived(HELP_WORDS[topic]);
@@ -88,6 +92,8 @@
 				return m.help_restart_tunnel();
 			case 'clear-old-songs':
 				return m.help_clear_old_songs();
+			case 'report-crash':
+				return m.report_crash();
 		}
 	}
 
@@ -117,6 +123,9 @@
 				break;
 			case 'clear-old-songs':
 				break;
+			case 'report-crash':
+				reporting = 'crash';
+				break;
 		}
 		if (!result.ok) message = { text: result.error ?? m.common_did_not_work(), error: true };
 		busy = null;
@@ -124,7 +133,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && !deviceCheck && onclose()} />
+<svelte:window onkeydown={(event) => event.key === 'Escape' && !reporting && !deviceCheck && onclose()} />
 
 {#if deviceCheck}<DeviceCheckView {hostKey} onclose={() => (deviceCheck = false)} />{/if}
 
@@ -157,7 +166,8 @@
 									{@const action = step.action}
 									<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>
 										{#if action === 'update-downloader' || action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
-										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />{/if}
+										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />
+										{:else if action === 'report-crash'}<Bug size={16} aria-hidden="true" />{/if}
 										{label(action)}
 									</button>
 								{/if}
@@ -169,6 +179,13 @@
 			</article>
 
 			<div class="side">
+				<section class="card" aria-labelledby="report-title">
+					<h2 id="report-title">{m.report_card_title()}</h2>
+					<p class="note">{m.report_card_note()}</p>
+					<button class="btn primary" onclick={() => (reporting = 'problem')}><Bug size={18} aria-hidden="true" />{m.report_problem()}</button>
+					<button class="btn" onclick={() => (reporting = 'idea')}><Lightbulb size={18} aria-hidden="true" />{m.report_idea()}</button>
+				</section>
+
 				<section class="card" aria-labelledby="diag-title">
 					<h2 id="diag-title">{m.help_diagnostics_title()}</h2>
 					<p class="note">{m.help_diagnostics_note()}</p>
@@ -206,6 +223,10 @@
 		</div>
 	</div>
 </div>
+
+{#if reporting}
+	<ReportSheet {hostKey} kind={reporting} title={reporting === 'crash' ? m.helptopic_crash_recovery_title() : ''} onclose={() => (reporting = null)} />
+{/if}
 
 <style>
 	.help {

@@ -4,8 +4,8 @@
 	// the TV.
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
-	import { visibleFacts } from '#lib/core/facts.ts';
-	import type { QueueEntry } from '#lib/core/queue.ts';
+	import { visibleFacts } from '#lib/core/songs/facts.ts';
+	import type { QueueEntry } from '#lib/core/room/queue.ts';
 	import { factKindWords, factText, singerNames } from '#lib/client/words.ts';
 	import type { SongFacts } from '#lib/client/facts.svelte.ts';
 	import SongArt from './SongArt.svelte';

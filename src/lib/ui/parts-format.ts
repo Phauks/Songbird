@@ -1,8 +1,8 @@
 /**
- * Wording and colours for song parts (duets and groups, src/lib/core/parts.ts), shared by the
+ * Wording and colours for song parts (duets and groups, src/lib/core/lyrics/parts.ts), shared by the
  * stage, admin and phone screens. Approved duet mockups, 2026-12-03.
  */
-import { whoSings, type PartId, type SongPart, type SongParts } from '#lib/core/parts.ts';
+import { whoSings, type PartId, type SongPart, type SongParts } from '#lib/core/lyrics/parts.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { joinNames } from './library-format.ts';
 

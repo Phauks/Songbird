@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FIT_RULES, fitSong } from './fit.ts';
 import { emptyVoice, voiceFromRangeCheck } from './singer-profile.ts';
 import { profileFromVoiceType, songProfile } from './song-profile.ts';
-import type { MelodyNote } from '../melody.ts';
+import type { MelodyNote } from '../singing/melody.ts';
 
 /** A song of one-second notes at these pitches; `long` marks every note held. */
 function song(pitches: number[], long = false) {

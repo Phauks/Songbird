@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEY_TEMPO } from '#lib/core/key-tempo.ts';
+import { DEFAULT_KEY_TEMPO } from '#lib/core/playback/key-tempo.ts';
 import type { PlayPlan } from '#lib/core/ports.ts';
 import { AHEAD, SignalsmithTransport, splitStems } from './signalsmith-transport.ts';
 

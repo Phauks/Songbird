@@ -1,14 +1,14 @@
 /**
  * How guests join: the Wi-Fi address, and "Let guests join from anywhere" through the
  * RemoteAccess port (box/remote-access.ts). Keeps the tunnel up, also after a crash
- * (src/lib/core/recovery.ts), and answers POST /api/remote from the admin screen.
+ * (src/lib/core/errors/recovery.ts), and answers POST /api/remote from the admin screen.
  */
 import { networkInterfaces } from 'node:os';
-import { isFixedAddress, onFixedAddress } from '../src/lib/core/install.ts';
-import { classifyToolFailure } from '../src/lib/core/problems.ts';
-import type { Place } from '../src/lib/core/placement.ts';
+import { isFixedAddress, onFixedAddress } from '../src/lib/core/joining/install.ts';
+import { classifyToolFailure } from '../src/lib/core/errors/problems.ts';
+import type { Place } from '../src/lib/core/prep/placement.ts';
 import type { RemoteAccess } from '../src/lib/core/ports.ts';
-import { afterTunnelTry, newTunnelWatch, tunnelStep, tunnelWantedAtStart } from '../src/lib/core/recovery.ts';
+import { afterTunnelTry, newTunnelWatch, tunnelStep, tunnelWantedAtStart } from '../src/lib/core/errors/recovery.ts';
 import { errorText, hostOnly, type Handler } from './config.ts';
 import type { LiveRoom } from './live-room.ts';
 
@@ -39,7 +39,7 @@ export class JoinAccess {
 	) {
 		this.fixedHost = options.fixedHost ?? null;
 		this.relayHost = options.relayHost ?? null;
-		// With a named tunnel it opens at start, so home screen icons find the room (src/lib/core/install.ts).
+		// With a named tunnel it opens at start, so home screen icons find the room (src/lib/core/joining/install.ts).
 		const wanted = tunnelWantedAtStart(live.room.join.remote !== null, this.fixedHost !== null);
 		this.watch = newTunnelWatch(wanted, live.room.join.remote);
 	}
@@ -74,7 +74,7 @@ export class JoinAccess {
 
 	/**
 	 * Whether this request came in on a fixed address: the named tunnel's or the relay's
-	 * (src/lib/core/install.ts). The relay sets X-Forwarded-Host on what it passes on.
+	 * (src/lib/core/joining/install.ts). The relay sets X-Forwarded-Host on what it passes on.
 	 */
 	installable(request: Request): boolean {
 		const page = {

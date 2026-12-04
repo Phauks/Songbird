@@ -3,9 +3,9 @@
 	// https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji). Trevor, 2026-12-03: "if the host screen
 	// has no song search, we need to create it". Same search as the phones (/api/search), then the
 	// host picks one singer or a group and the song joins the queue by the usual fair rotation.
-	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger } from '#lib/core/queue.ts';
+	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger } from '#lib/core/room/queue.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import type { Song } from '#lib/core/songs.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';

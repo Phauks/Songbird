@@ -14,7 +14,7 @@
  *   (https://www.last.fm/api/show/artist.getSimilar, https://www.last.fm/api/show/artist.getTopTracks).
  */
 import type { SongRef } from '../ports.ts';
-import { foldForSearch } from '../text.ts';
+import { foldForSearch } from '../languages/text.ts';
 import { VOICE_TYPE_RANGES, type VoiceType } from './song-profile.ts';
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

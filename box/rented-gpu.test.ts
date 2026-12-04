@@ -6,12 +6,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
-import { DEFAULT_RENTED_GPU_SETTINGS, machineLabel } from '../src/lib/core/rented-gpu.ts';
+import type { GpuAccount, GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
+import { DEFAULT_RENTED_GPU_SETTINGS, machineLabel } from '../src/lib/core/prep/rented-gpu.ts';
 import type { GpuProvider } from './gpu-providers.ts';
 import { RentedGpu } from './rented-gpu.ts';
 import { MemorySecrets } from './secrets.ts';
-import { rentRequest, startScript, VastRental, vastMachine, vastOffer } from './vast.ts';
+import { rentRequest, rightsAllowDelete, startScript, VastRental, vastMachine, vastOffer } from './vast.ts';
 
 const launch: WorkerLaunch = {
 	label: 'songbird-abc123abc123',
@@ -108,6 +108,38 @@ describe('Vast.ai adapter', () => {
 			'no credit'
 		);
 	});
+
+	test('signs in: whose account the key opens, and whether it may delete itself', async () => {
+		const calls: { url: string; method: string }[] = [];
+		const answer = (rights: unknown, status = 200) => async (url: string, init?: RequestInit) => {
+			calls.push({ url, method: init?.method ?? 'GET' });
+			if (status !== 200) return Response.json({ success: false, msg: 'bad key' }, { status });
+			if (url.endsWith('/users/current')) return Response.json({ id: 1, key_id: 42, email: 'trevor@example.com', balance: 4.2 });
+			if (url.endsWith('/auth/apikeys')) return Response.json({ apikeys: [{ id: 7, rights: null }, { id: 42, rights }] });
+			if (url.endsWith('/auth/apikeys/42') && init?.method === 'DELETE') return Response.json({ success: true });
+			return new Response('nope', { status: 404 });
+		};
+		const base = 'https://vast.test/api/v0';
+		expect(await new VastRental('k', answer(null), base).account()).toEqual({ email: 'trevor@example.com', balance: 4.2, canDeleteKey: true });
+		const scoped = { api: { instance_read: {}, instance_write: {}, user_read: {} } };
+		expect((await new VastRental('k', answer(scoped), base).account())?.canDeleteKey).toBe(false);
+		// A refused key is not an error: it is no account.
+		expect(await new VastRental('k', answer(null, 401), base).account()).toBeNull();
+		expect(await new VastRental('k', answer(null, 403), base).account()).toBeNull();
+		await expect(new VastRental('k', answer(null, 500), base).account()).rejects.toThrow('500');
+		calls.length = 0;
+		await new VastRental('k', answer(null), base).deleteKey();
+		expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`GET ${base}/users/current`, `DELETE ${base}/auth/apikeys/42`]);
+	});
+
+	test('reads key rights the ways Vast.ai documents them', () => {
+		expect(rightsAllowDelete(null)).toBe(true);
+		expect(rightsAllowDelete({})).toBe(true);
+		expect(rightsAllowDelete({ api: { user_write: {} } })).toBe(true);
+		expect(rightsAllowDelete(JSON.stringify({ api: { user_write: {} } }))).toBe(true);
+		expect(rightsAllowDelete({ api: { instance_write: {}, user_read: {} } })).toBe(false);
+		expect(rightsAllowDelete('{"read": true, "write": false}')).toBe(false);
+	});
 });
 
 /** A provider that rents pretend machines and records what happened to them. */
@@ -118,6 +150,16 @@ class FakeRental implements GpuRental {
 	stopped: string[] = [];
 	launches: WorkerLaunch[] = [];
 	next = 1;
+	/** What `account` answers: null refuses the key, an Error means the provider is unreachable. */
+	who: GpuAccount | null | Error = { email: 'host@example.com', balance: 5, canDeleteKey: true };
+	keysDeleted = 0;
+	async account(): Promise<GpuAccount | null> {
+		if (this.who instanceof Error) throw this.who;
+		return this.who;
+	}
+	async deleteKey() {
+		this.keysDeleted++;
+	}
 	async offers(): Promise<GpuOffer[]> {
 		return [
 			{ id: 'o1', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.06, storageDollarsPerGbMonth: 0.2, downloadDollarsPerGb: 0.01, uploadDollarsPerGb: 0.01, reliability: 0.99, downMbps: 900, upMbps: 900, cuda: 13, place: 'Here' }
@@ -266,6 +308,49 @@ describe('rented GPU manager', () => {
 		expect(await gpu.cleanUpLeftovers()).toBe(1);
 		expect(rental.stopped).toEqual(['1', '2', '9']);
 		expect(rental.machines.has('10')).toBe(true);
+	});
+
+	test('signs in only with a key the provider takes, and shows whose account it is', async () => {
+		const { gpu, rental, secrets } = await setup(null);
+		expect(gpu.status().keySaved).toBe(false);
+		expect(await gpu.signIn('x')).toBe('format');
+		rental.who = null;
+		expect(await gpu.signIn('refused-key-123')).toBe('refused');
+		rental.who = new Error('offline');
+		expect(await gpu.signIn('good-key-123')).toBe('unreachable');
+		expect(await secrets.get('fake-api-key')).toBeNull();
+		rental.who = { email: 'host@example.com', balance: 5, canDeleteKey: true };
+		expect(await gpu.signIn(' good-key-123 ')).toBe('ok');
+		expect(await secrets.get('fake-api-key')).toBe('good-key-123');
+		expect(gpu.status()).toMatchObject({ keySaved: true, account: { email: 'host@example.com', balance: 5, canDeleteKey: true } });
+	});
+
+	test('signing out stops the machine, can delete the key at the provider, and forgets it here', async () => {
+		const { gpu, rental, secrets } = await setup();
+		await gpu.route();
+		expect(await gpu.signOut(true)).toEqual({ deleted: true });
+		expect(rental.stopped).toEqual(['1']);
+		expect(rental.keysDeleted).toBe(1);
+		expect(gpu.status()).toMatchObject({ keySaved: false, lastStop: { reason: 'signed-out' } });
+		expect(gpu.status().account).toBeUndefined();
+		expect(await secrets.get('fake-api-key')).toBeNull();
+		// Without asking, the key is only forgotten here.
+		await gpu.signIn('another-key-1');
+		expect(await gpu.signOut(false)).toEqual({ deleted: false });
+		expect(rental.keysDeleted).toBe(1);
+	});
+
+	test('a key the provider stops taking rents nothing and says so', async () => {
+		const { gpu, rental, advance } = await setup();
+		await gpu.checkAccount();
+		rental.who = null;
+		advance(11 * 60_000);
+		await gpu.tick();
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(gpu.status().problem?.code).toBe('key-refused');
+		expect(await gpu.route()).toEqual({ place: 'local' });
+		expect(rental.launches).toHaveLength(0);
+		expect(gpu.status().problem?.code).toBe('key-refused');
 	});
 
 	test('never sends the key back, and keeps settings and spending across a restart', async () => {

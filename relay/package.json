@@ -1,6 +1,7 @@
 {
 	"name": "songbird-relay",
 	"private": true,
+	"license": "MIT OR Apache-2.0",
 	"type": "module",
 	"scripts": {
 		"dev": "wrangler dev",
@@ -14,5 +15,9 @@
 		"typescript": "^6.0.0",
 		"vitest": "^5.1.2",
 		"wrangler": "4.164.0"
+	},
+	"dependencies": {
+		"@fontsource/atkinson-hyperlegible": "5.3.0",
+		"@fontsource/pacifico": "5.3.0"
 	}
 }

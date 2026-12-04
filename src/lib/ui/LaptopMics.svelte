@@ -6,8 +6,8 @@
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { checkDelay, MicInput, streamPitch } from '#lib/client/mic-input.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import type { Mic } from '#lib/core/queue.ts';
-	import { scoringOn } from '#lib/core/live-score.ts';
+	import type { Mic } from '#lib/core/room/queue.ts';
+	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import { delayText, micName } from '#lib/ui/mics.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

@@ -8,7 +8,7 @@
  *   asking often while something is happening and rarely otherwise.
  */
 import type { AppUpdater } from '#lib/core/ports.ts';
-import type { UpdateSettings, UpdateStatus } from '#lib/core/updates.ts';
+import type { UpdateSettings, UpdateStatus } from '#lib/core/updates/updates.ts';
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 

@@ -1,0 +1,38 @@
+# Licence check for the Rust workspace (docs/licenses.md), run in CI as
+# `cargo deny check licenses`. Reference: https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html
+#
+# Every crate must carry a licence from this list. All are permissive, except MPL-2.0, which only
+# asks that changes to MPL files themselves stay open (we use symphonia and cssparser unchanged).
+[licenses]
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+# Known exceptions. Each one is a decision, not a default: remove it once the crate is gone.
+#
+# The `yt-dlp` crate (https://github.com/boul2gom/yt-dlp) and its `media-seek` part are
+# GPL-3.0-only. They are compiled into songbird-processor, so that program, as shipped, is a
+# GPL-3.0 combined work. Flagged in THIRD_PARTY_NOTICES.md; decision pending with Trevor.
+exceptions = [
+  { crate = "yt-dlp", allow = ["GPL-3.0-only"] },
+  { crate = "media-seek", allow = ["GPL-3.0-only"] },
+]
+
+[licenses.private]
+# Our own crates are `publish = false` and MIT OR Apache-2.0; no need to check them.
+ignore = true

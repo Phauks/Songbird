@@ -169,6 +169,9 @@ async fn tokio_sleep(duration: Duration) {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        // https links in the admin window open in the browser: Report a problem, Releases
+        // (src/lib/client/links.ts). Which addresses may open is in capabilities/links.json.
+        .plugin(tauri_plugin_opener::init())
         .manage(RoomServer {
             child: Mutex::new(None),
             quitting: AtomicBool::new(false),

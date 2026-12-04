@@ -6,7 +6,7 @@
  */
 import type { DeviceCheck } from '#lib/core/checks/device-check.ts';
 import { makeTestClip } from '#lib/core/checks/test-clip.ts';
-import { SHADERS } from '#lib/core/look.ts';
+import { SHADERS } from '#lib/core/stage/look.ts';
 import { DRAW_HEIGHT, DRAW_WIDTH, makeShaderScene } from '#lib/client/visuals.ts';
 import type { StretchFactory } from '#lib/client/signalsmith-transport.ts';
 

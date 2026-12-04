@@ -15,7 +15,7 @@ Songbird separates songs on the host's own computer. As an option that is off by
  +---------------------------------+   link, direct  +--------------------------------------+
 ```
 
-1. When the host turns it on, the first song that needs separating rents a machine (or the host presses Start). Songbird picks the cheapest offer that fits the host's limits, counting storage and a night's data at that machine's prices (`pickOffer`, `src/lib/core/rented-gpu.ts`).
+1. When the host turns it on, the first song that needs separating rents a machine (or the host presses Start). Songbird picks the cheapest offer that fits the host's limits, counting storage and a night's data at that machine's prices (`pickOffer`, `src/lib/core/prep/rented-gpu.ts`).
 2. The machine runs audio.cpp's own CUDA image, pinned by digest (`WORKER_IMAGE`). Its start script downloads `songbird-processor` for Linux from the GitHub Release matching the app, checks its SHA-256, downloads the pinned HT-Demucs model (hash-checked as on this computer), and starts `songbird-processor gpu-worker`.
 3. Each song's original recording (the M4A, about 1 MB a minute) goes straight to the machine, and the four stems come back (about 40 MB a minute of song, 16-bit WAV; our own arithmetic). This computer then checks every stem against its own decode of the recording, exactly as after a local run, and stores the package in the same cache.
 4. Songs wait for the machine while it starts, up to a limit (8 minutes by default), and then are separated here instead. A song the machine fails also falls back to this computer. Both fallbacks can be switched off ("rented GPU only", for a box too small to separate at all).
@@ -30,9 +30,16 @@ A Vast.ai machine is reached on a shared public IP address and a random public p
 - Both ends check each other (TLS with client certificates, rustls). Nobody else can send the worker songs or read its stems, even though it listens on the open internet.
 - The worker's certificate and key reach the machine as environment values in Vast.ai's create call, which goes over HTTPS with the host's API key. The machine's owner can see them, as they could see the audio on their own machine anyway. Vast.ai's security FAQ says most hosts are individuals who "may have less formal security measures" ([Vast.ai FAQ](https://docs.vast.ai/guides/reference/faq/security)); the host should not use this option for audio they would not want a stranger to have. The only audio sent is the published recording from YouTube.
 
-### The API key
+### Signing in
 
-The host makes a key on Vast.ai's [keys page](https://cloud.vast.ai/manage-keys/) and pastes it into Songbird's settings. It is kept in the system keychain (Keychain on a Mac, Credential Manager on Windows, libsecret on Linux) through [Bun.secrets](https://bun.com/docs/runtime/secrets), never in Songbird's files, logs or diagnostics, and never sent back to a screen (`box/secrets.ts`). A Songbird Box with no keychain can set `SONGBIRD_SECRET_VAST_API_KEY` instead.
+Each host signs in with their own Vast.ai account; Songbird ships with no account and no key (Trevor, 2026-12-04: "sign into vast.ai from the app, so it isn't attached to a single account"). Vast.ai has no sign-in for apps such as OAuth: "Every request to the Vast.ai API must include an API key" ([authentication](https://docs.vast.ai/api-reference/authentication)). So signing in, on the Rented GPU card (mockup approved 2026-12-04), goes like this:
+
+1. **Sign in to Vast.ai** opens Vast.ai's [Keys page](https://cloud.vast.ai/manage-keys/) in the browser. The host signs in there (or makes an account), presses +New and copies the key.
+2. The host pastes it into the card. Songbird asks Vast.ai whose account the key opens (`GET /api/v0/users/current`, which answers the email and balance: [show user](https://docs.vast.ai/api-reference/accounts/show-user)) and keeps the key only if Vast.ai takes it. The card then shows the email, partly hidden, and the balance.
+3. The key is checked again every 10 minutes. A key deleted on Vast.ai shows as "no longer takes this key", and no machine is rented with it.
+4. **Sign out** stops any machine and removes the key from this computer. If the key is allowed to delete keys (the `user_write` permission: [permissions](https://docs.vast.ai/api-reference/permissions-and-authorization)), the host can also delete it on Vast.ai, so no copy of it works again ([delete key](https://docs.vast.ai/api-reference/accounts/delete-api-key)). Vast.ai does not document how a full-access key's permissions are listed; Songbird takes empty permissions as full access (our own reading, `rightsAllowDelete` in `box/vast.ts`). If Vast.ai will not delete it, the card says so and links to the Keys page.
+
+The key is kept in the system keychain (Keychain on a Mac, Credential Manager on Windows, libsecret on Linux) through [Bun.secrets](https://bun.com/docs/runtime/secrets), never in Songbird's files, logs or diagnostics, and never sent back to a screen (`box/secrets.ts`). A Songbird Box with no keychain can set `SONGBIRD_SECRET_VAST_API_KEY` instead. A key that can only rent machines and read the account is enough; Vast.ai recommends scoping keys "to the minimum permissions they need" ([API keys](https://docs.vast.ai/guides/reference/api-keys)).
 
 ## Failsafes
 
@@ -74,7 +81,7 @@ Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (
 ## Not tested yet
 
 - **No machine has been rented.** Renting costs Trevor money, so everything was tested against stand-ins: the worker and client over the real TLS link on one machine with the test stand-in for audio.cpp (`processor/src/remote.rs` tests), and the Vast.ai adapter and failsafes against a fake Vast.ai API (`box/rented-gpu.test.ts`). The first real run should be a short one with a small Vast.ai balance.
-- Assumptions to check on that run: that Vast.ai's `ssh_proxy` run type runs `onstart` without an SSH key and still maps the worker's port; that the image pinned by digest is accepted; that `/app/audiocpp_cli` runs with `LD_LIBRARY_PATH=/app`; and how long the machine takes to start.
+- Assumptions to check on that run: that signing in reads the email and balance from `users/current`, and how a full-access key's `rights` look in the key list; that Vast.ai's `ssh_proxy` run type runs `onstart` without an SSH key and still maps the worker's port; that the image pinned by digest is accepted; that `/app/audiocpp_cli` runs with `LD_LIBRARY_PATH=/app`; and how long the machine takes to start.
 - The worker program only exists once a release is published (the Release workflow uploads it). Until then, set `SONGBIRD_GPU_WORKER_URL` and `SONGBIRD_GPU_WORKER_SHA256` to a Linux x86-64 build of `songbird-processor` you host.
 
 ## Taking it out
@@ -82,4 +89,4 @@ Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (
 Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective".
 
 - To drop Vast.ai only: delete `box/vast.ts` and its line in `box/gpu-providers.ts`.
-- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/rented-gpu.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, and the "Publish the GPU worker" step in `.github/workflows/release.yml`. Local separation does not depend on any of it.
+- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/prep/rented-gpu.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, and the "Publish the GPU worker" step in `.github/workflows/release.yml`. Local separation does not depend on any of it.

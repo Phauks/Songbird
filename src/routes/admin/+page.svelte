@@ -3,7 +3,7 @@
 	// src/lib/ui; this page lays them out and holds what several cards share.
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
-	import { singersOf, type QueueEntry } from '#lib/core/queue.ts';
+	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -14,6 +14,7 @@
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
+	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
@@ -29,14 +30,16 @@
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import PartsEditor from '#lib/ui/PartsEditor.svelte';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
-	import { castFor, partsFor } from '#lib/core/parts.ts';
+	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
+	import ReportSheet from '#lib/ui/ReportSheet.svelte';
+	import { wordsFor } from '#lib/client/problem-words.ts';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { CircleHelp, Search } from '#lib/ui/icons.ts';
-	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
+	import { describe as describeProblem, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
@@ -45,7 +48,7 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
-	import { headerShowsUpdate } from '#lib/core/updates.ts';
+	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
 	import { Download } from '#lib/ui/icons.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -80,6 +83,8 @@
 	}
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
+	/** The problem "Report this crash" was pressed on, while its report panel is open. */
+	let reportingCrash = $state<Problem | null>(null);
 	const problems = $derived(room?.problems ?? []);
 	function songTitle(songId: string): string | null {
 		const entries = [live?.nowPlaying, ...(live?.queue ?? [])];
@@ -299,7 +304,7 @@
 				</div>
 
 				<div class="side">
-					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
+					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} onreport={(problem) => (reportingCrash = problem)} />
 					<MixPanel {room} {live} />
 
 					{#if live}<SoundPanel {room} {live} />{/if}
@@ -320,6 +325,7 @@
 					{#if live}<LanguagesPanel {room} {live} />{/if}
 
 					<ScoringPanel {room} {live} />
+					{#if live}<PartyGamesPanel {room} {live} />{/if}
 
 					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 
@@ -332,6 +338,15 @@
 			</div>
 		</div>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
+		{#if reportingCrash}
+			<ReportSheet
+				hostKey={key}
+				kind="crash"
+				problemCode={reportingCrash.code}
+				title={wordsFor(reportingCrash, 'admin')?.title ?? ''}
+				onclose={() => (reportingCrash = null)}
+			/>
+		{/if}
 		{#if helpTopic}
 			<HelpView
 				hostKey={key}

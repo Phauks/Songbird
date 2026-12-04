@@ -6,8 +6,8 @@
  *
  * Pure TypeScript, no DOM.
  */
-import { normalizeName } from '../queue.ts';
-import { foldForSearch } from '../text.ts';
+import { normalizeName } from '../room/queue.ts';
+import { foldForSearch } from '../languages/text.ts';
 import {
 	addPerformance,
 	emptyVoice,

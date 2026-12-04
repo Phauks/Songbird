@@ -7,12 +7,12 @@
  *   and a Songbird Box opened in a browser. Browsers only report pads using the "standard"
  *   mapping in a known button order, and only after a button is pressed on the page.
  *
- * Sticks become d-pad presses here, through `stickDirection` in src/lib/core/pad.ts, so the
+ * Sticks become d-pad presses here, through `stickDirection` in src/lib/core/controller/pad.ts, so the
  * screens only ever see buttons.
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { STANDARD_BUTTONS, stickDirection, type Direction, type PadInfo } from '#lib/core/pad.ts';
+import { STANDARD_BUTTONS, stickDirection, type Direction, type PadInfo } from '#lib/core/controller/pad.ts';
 import type { ControllerSource, PadEvent } from '#lib/core/ports.ts';
 
 type Listener = (event: PadEvent) => void;

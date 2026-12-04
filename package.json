@@ -1,6 +1,7 @@
 {
 	"name": "songbird",
 	"private": true,
+	"license": "MIT OR Apache-2.0",
 	"version": "0.1.0",
 	"type": "module",
 	"description": "Home karaoke: a desktop app runs the stage, the host view and the room; phones join over Wi-Fi.",
@@ -19,7 +20,8 @@
 		"tauri": "tauri",
 		"icons": "bun scripts/make-icons.ts",
 		"messages": "bun scripts/compile-messages.ts",
-		"bench": "bun scripts/bench-prep.ts"
+		"bench": "bun scripts/bench-prep.ts",
+		"licenses": "bun scripts/check-licenses.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "9.39.5",

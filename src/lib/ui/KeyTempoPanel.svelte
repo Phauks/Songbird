@@ -5,8 +5,8 @@
 	// are, with no stretcher loaded (key-tempo.ts transportKind).
 	import Music2 from '@lucide/svelte/icons/music-2';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import type { RoomState } from '#lib/core/queue.ts';
-	import { rangeChoices, type KeyTempoEngine, type KeyTempoSettings } from '#lib/core/key-tempo.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
+	import { rangeChoices, type KeyTempoEngine, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';

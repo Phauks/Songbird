@@ -23,7 +23,7 @@ pub fn gain_to_db(gain: f32) -> f32 {
 }
 
 // ----------------------------------------------------------------------------------------------
-// Settings, as the room's sound settings send them (src/lib/core/sound.ts, `monitorPlan`).
+// Settings, as the room's sound settings send them (src/lib/core/sound/sound.ts, `monitorPlan`).
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

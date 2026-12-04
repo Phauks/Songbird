@@ -8,7 +8,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DEFAULT_PREP_SETTINGS, parsePrepSettings, type PrepSettings } from '../src/lib/core/prep.ts';
+import { DEFAULT_PREP_SETTINGS, parsePrepSettings, type PrepSettings } from '../src/lib/core/prep/prep.ts';
 import { hostOnly, type Handler } from './config.ts';
 
 export class PrepApi {

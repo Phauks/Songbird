@@ -1,5 +1,5 @@
 /**
- * The built-in test clip the key and tempo check plays through the stretcher. It is made, not
+ * The built-in test tune "Ready to host?" plays (ready.ts). It is made, not
  * shipped: a short song-like stereo mix (a held chord, a bass line, a sung-like tone with vibrato
  * and a kick on every beat), so no recording needs a licence.
  */

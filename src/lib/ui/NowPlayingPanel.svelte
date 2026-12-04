@@ -46,12 +46,6 @@
 		if (entry && countdown > 0 && (countFrom.id !== entry.id || countdown > countFrom.seconds)) countFrom = { id: entry.id, seconds: countdown };
 	});
 	const countDone = $derived(countFrom.seconds > 0 ? Math.min(1, 1 - countdown / countFrom.seconds) : 0);
-
-	let menuOpen = $state(false);
-	function pick(run: () => void) {
-		run();
-		menuOpen = false;
-	}
 </script>
 
 {#if entry && countdown > 0}
@@ -79,14 +73,16 @@
 					<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
 					<PrepStatus {prep} {hostKey} title={entry.song.title} problems={room?.problems ?? []} />
 				</div>
-				<Menu label={m.player_more()} bind:open={menuOpen}>
-					<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'restart' }))}><RotateCcw size={18} aria-hidden="true" />{m.player_restart()}</button>
-					<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'after-line' }))}><Square size={18} aria-hidden="true" />{m.admin_end_after_line()}</button>
-					<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'now' }))}><VolumeX size={18} aria-hidden="true" />{m.admin_fade_now()}</button>
-					<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('mix'))}><Music size={18} aria-hidden="true" />{m.player_key_tempo()}</button>
-					<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
-					<hr />
-					<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'stop' }))}><Square size={18} aria-hidden="true" />{m.player_end_now()}</button>
+				<Menu label={m.player_more()}>
+					{#snippet children(pick)}
+						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'restart' }))}><RotateCcw size={18} aria-hidden="true" />{m.player_restart()}</button>
+						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'after-line' }))}><Square size={18} aria-hidden="true" />{m.admin_end_after_line()}</button>
+						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'now' }))}><VolumeX size={18} aria-hidden="true" />{m.admin_fade_now()}</button>
+						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('mix'))}><Music size={18} aria-hidden="true" />{m.player_key_tempo()}</button>
+						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
+						<hr />
+						<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'stop' }))}><Square size={18} aria-hidden="true" />{m.player_end_now()}</button>
+					{/snippet}
 				</Menu>
 			</div>
 			<SongTimeline {parts} {duration} position={time} onseek={(to) => room?.send({ type: 'seek', to })} />

@@ -36,8 +36,6 @@
 		onsingers: () => void;
 	} = $props();
 
-	let open = $state(false);
-
 	const badge = $derived(prepBadge(prep));
 	const moves = $derived(queueMoves(index, length));
 	const key = $derived(songKey(entry.song));
@@ -57,67 +55,54 @@
 			body: JSON.stringify(body ?? {})
 		}).catch(() => undefined);
 	}
-
-	/** Runs a menu choice, then closes the menu. */
-	function pick(run: () => void) {
-		run();
-		open = false;
-	}
 </script>
 
-<Menu label={m.queue_more_label({ title: entry.song.title })} bind:open>
+<Menu label={m.queue_more_label({ title: entry.song.title })}>
 	{#snippet head()}
-		<span class="song">
-			<SongArt song={entry.song} size={44} radius={10} />
-			<span class="text">
-				<strong dir="auto">{entry.song.title}</strong>
-				<span dir="auto">{line}</span>
-			</span>
+		<SongArt song={entry.song} size={44} radius={10} />
+		<span class="text">
+			<strong dir="auto">{entry.song.title}</strong>
+			<span dir="auto">{line}</span>
 		</span>
 	{/snippet}
-	{#if badge === 'failed'}
-		<button role="menuitem" onclick={() => pick(() => post('/api/prep/retry', { songId: entry.song.id }))}><RotateCw size={18} aria-hidden="true" />{m.common_try_again()}</button>
-	{/if}
-	{#if badge === 'working'}
-		<button role="menuitem" onclick={() => pick(() => post('/api/prep/swap'))}><Cpu size={18} aria-hidden="true" />{m.queue_swap()}</button>
-	{/if}
-	<!-- Songs go in right away and singers are fixed later (Trevor 2026-12-04), so both are one tap here. -->
-	<button role="menuitem" onclick={() => pick(onsingers)}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
-	{#if entry.singer}
-		<button role="menuitem" onclick={() => pick(onsingers)}><UserPlus size={18} aria-hidden="true" />{m.queue_add_partner()}</button>
-	{/if}
-	{#if moves.length}
+	{#snippet children(pick)}
+		{#if badge === 'failed'}
+			<button role="menuitem" onclick={() => pick(() => post('/api/prep/retry', { songId: entry.song.id }))}><RotateCw size={18} aria-hidden="true" />{m.common_try_again()}</button>
+		{/if}
+		{#if badge === 'working'}
+			<button role="menuitem" onclick={() => pick(() => post('/api/prep/swap'))}><Cpu size={18} aria-hidden="true" />{m.queue_swap()}</button>
+		{/if}
+		<!-- Songs go in right away and singers are fixed later (Trevor 2026-12-04), so both are one tap here. -->
+		<button role="menuitem" onclick={() => pick(onsingers)}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
+		{#if entry.singer}
+			<button role="menuitem" onclick={() => pick(onsingers)}><UserPlus size={18} aria-hidden="true" />{m.queue_add_partner()}</button>
+		{/if}
+		{#if moves.length}
+			<hr />
+			{#each moves as { move, toIndex } (move)}
+				{@const Icon = MOVE_ICONS[move]}
+				<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'move', entryId: entry.id, toIndex }))}><Icon size={18} aria-hidden="true" />{MOVE_WORDS[move]()}</button>
+			{/each}
+		{/if}
 		<hr />
-		{#each moves as { move, toIndex } (move)}
-			{@const Icon = MOVE_ICONS[move]}
-			<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'move', entryId: entry.id, toIndex }))}><Icon size={18} aria-hidden="true" />{MOVE_WORDS[move]()}</button>
-		{/each}
-	{/if}
-	<hr />
-	{#if liked}
-		<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'unfavorite', key }))}><HeartOff size={18} aria-hidden="true" />{m.queue_unlike()}</button>
-	{:else}
-		<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'favorite', song: entry.song, on: true }))}><Heart size={18} aria-hidden="true" />{m.queue_like()}</button>
-	{/if}
-	<hr />
-	<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'remove', entryId: entry.id }))}><Trash size={18} aria-hidden="true" />{m.queue_remove()}</button>
+		{#if liked}
+			<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'unfavorite', key }))}><HeartOff size={18} aria-hidden="true" />{m.queue_unlike()}</button>
+		{:else}
+			<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'favorite', song: entry.song, on: true }))}><Heart size={18} aria-hidden="true" />{m.queue_like()}</button>
+		{/if}
+		<hr />
+		<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'remove', entryId: entry.id }))}><Trash size={18} aria-hidden="true" />{m.queue_remove()}</button>
+	{/snippet}
 </Menu>
 
 <style>
-	.song {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-	.song .text {
+	.text {
 		flex: 1;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
 	}
-	.song .text span {
+	.text span {
 		color: var(--muted);
 		font-size: var(--text-small);
 	}

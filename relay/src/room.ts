@@ -32,7 +32,8 @@
  * (src/song-data.ts). The same files feed the room rules: the song map plans skips and trims,
  * the melody scores the singers live, and the host's saved parts say who is scored on which lines.
  *
- * Not here yet: the pictures look's files. Their requests get "not found" for now.
+ * The host's own pictures and loops for the Soundstage live in the host's object (src/pictures.ts);
+ * the room passes those requests on after checking the host key.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
@@ -68,9 +69,11 @@ import { gpuProviders } from '../../box/gpu-providers.ts';
 import { RoomFacts, type FactShelf } from './facts.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';
+import { isPicturesPath } from './pictures.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
+import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
@@ -208,6 +211,7 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
 		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash));
+		if (isPicturesPath(url.pathname)) return this.pictures(request, secretHash);
 		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
@@ -404,6 +408,12 @@ export class Room extends DurableObject<Env> {
 		return !!given && sameHash(await hashSecret(given), secretHash);
 	}
 
+	/** The host's own pictures and loops (src/pictures.ts). Host only: they are the host's files. */
+	private async pictures(request: Request, secretHash: string): Promise<Response> {
+		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+		return (await this.host()).fetch(request);
+	}
+
 	/**
 	 * The host's rented GPU card. The account (key, settings) is kept in the host's own object
 	 * (src/gpu.ts); tonight's machines are the room's (src/machines.ts), so the room adds them to
@@ -526,10 +536,20 @@ export class Room extends DurableObject<Env> {
 	 * closed.
 	 */
 	private async machineSocket(request: Request): Promise<Response> {
-		if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+		const report = request.method === 'POST' && request.headers.get('upgrade') !== 'websocket';
+		if (!report && request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
 		const token = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(request.headers.get('authorization') ?? '')?.[1];
-		const machine = token ? await (await this.machines()).machineForToken(await hashSecret(token)) : null;
-		if (!machine) return new Response('Not one of tonight\'s machines', { status: 403 });
+		const hash = token ? await hashSecret(token) : null;
+		const machines = await this.machines();
+		const machine = hash ? await machines.machineForToken(hash) : null;
+		if (!machine || !hash) return new Response('Not one of tonight\'s machines', { status: 403 });
+		// The start script's hello and steps, before the worker connects (src/lib/core/prep/machine-report.ts).
+		if (report) {
+			const text = Number(request.headers.get('content-length') ?? 0) > MAX_REPORT_BYTES ? '' : await request.text();
+			const known = await machines.report(hash, text);
+			if (known) await this.schedule();
+			return new Response(known ? 'ok' : 'Not a report', { status: known ? 200 : 400 });
+		}
 		for (const old of this.ctx.getWebSockets(`m:${machine}`)) old.close(4000, 'replaced');
 		this.link(machine).closed('the machine connected again');
 		const pair = new WebSocketPair();

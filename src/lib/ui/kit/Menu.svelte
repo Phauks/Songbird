@@ -1,13 +1,14 @@
 <script lang="ts">
-	// A "..." button that opens a list of choices (approved queue row and player mockups,
-	// 2026-12-04, https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu): below the button on wide
-	// screens, a panel at the bottom of the screen on narrow ones, with a dim layer behind it.
-	// Choices are `<button role="menuitem">` (add class `danger` for one that removes something);
-	// `<hr>` draws a line between groups. `kind="dialog"` is for settings (switches, steppers)
-	// rather than choices. `head` is shown at the top of the bottom panel only, for example the song.
+	// A "..." button with a menu (approved queue row and player mockups, 2026-12-04,
+	// https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu, and the song menu in the "Add menu and
+	// browsing" mockup, https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse).
+	// Below the button on wide screens (above it when there is no room below); a panel at the
+	// bottom of the screen on narrow ones, with `head` (for example the song's art and name) or
+	// `title` at its top. Items are `<button role="menuitem">`, with `<hr />` between groups and
+	// class `danger` for one that removes something; `pick(run)` runs a choice and closes the menu.
+	// `kind="dialog"` is for a few settings (switches, steppers) rather than choices.
 	import type { Snippet } from 'svelte';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import X from '@lucide/svelte/icons/x';
+	import { Ellipsis, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -17,21 +18,50 @@
 		title,
 		head,
 		width = '280px',
+		look = 'ghost',
 		children
 	}: {
-		/** Names the button and the list, for screen readers. */
+		/** Names the button and the menu, for example "More for Dancing Queen". */
 		label: string;
 		open?: boolean;
 		kind?: 'menu' | 'dialog';
-		/** A heading shown at the top of the bottom panel, when there is no `head`. */
+		/** A heading at the top of the bottom panel on narrow screens, when there is no `head`. */
 		title?: string;
+		/** Shown at the top of the bottom panel on narrow screens. */
 		head?: Snippet;
 		width?: string;
-		children: Snippet;
+		/** `ghost` is a bare button; `boxed` has the bordered button look of song rows. */
+		look?: 'ghost' | 'boxed';
+		children: Snippet<[pick: (run: () => void) => void]>;
 	} = $props();
 
 	let root = $state<HTMLElement | null>(null);
-	const id = $props.id();
+	/** Opens above the button when there is no room below it (near the bottom of a list or the screen). */
+	let up = $state(false);
+	const menuId = $props.id();
+	/** Room the menu needs: about six rows (our own measure). */
+	const MENU_HEIGHT = 320;
+
+	function toggle() {
+		if (!open && root) {
+			const button = root.getBoundingClientRect();
+			let bottom = window.innerHeight;
+			for (let parent = root.parentElement; parent; parent = parent.parentElement) {
+				const overflow = getComputedStyle(parent).overflowY;
+				if (overflow === 'auto' || overflow === 'scroll') {
+					bottom = Math.min(bottom, parent.getBoundingClientRect().bottom);
+					break;
+				}
+			}
+			up = bottom - button.bottom < MENU_HEIGHT && button.top > MENU_HEIGHT;
+		}
+		open = !open;
+	}
+
+	function pick(run: () => void) {
+		open = false;
+		run();
+	}
 </script>
 
 <svelte:window
@@ -45,25 +75,26 @@
 
 <div class="kitmenu" bind:this={root}>
 	<button
-		class="btn ghost icon more"
+		class="btn icon more"
+		class:ghost={look === 'ghost'}
 		class:on={open}
 		aria-label={label}
 		aria-haspopup={kind}
 		aria-expanded={open}
-		aria-controls={id}
-		onclick={() => (open = !open)}
+		aria-controls={menuId}
+		onclick={toggle}
 	>
 		<Ellipsis size={20} aria-hidden="true" />
 	</button>
 
 	{#if open}
 		<div class="scrim" aria-hidden="true"></div>
-		<div class="panel" {id} role={kind} aria-label={label} style:--menu-width={width}>
-			<div class="top">
+		<div class="menu" class:up id={menuId} role={kind} aria-label={label} style:--menu-width={width}>
+			<div class="head">
 				{#if head}{@render head()}{:else if title}<strong class="title">{title}</strong>{/if}
-				<button class="btn ghost icon" aria-label={m.common_close()} onclick={() => (open = false)}><X size={18} aria-hidden="true" /></button>
+				<button class="btn ghost icon close" aria-label={m.common_close()} onclick={() => (open = false)}><X size={18} aria-hidden="true" /></button>
 			</div>
-			{@render children()}
+			{@render children(pick)}
 		</div>
 	{/if}
 </div>
@@ -80,7 +111,7 @@
 	.scrim {
 		display: none;
 	}
-	.panel {
+	.menu {
 		position: absolute;
 		top: calc(100% + 6px);
 		inset-inline-end: 0;
@@ -96,7 +127,11 @@
 		box-shadow: 0 18px 40px var(--scrim);
 		text-align: start;
 	}
-	.top {
+	.menu.up {
+		top: auto;
+		bottom: calc(100% + 6px);
+	}
+	.head {
 		display: none;
 	}
 	.title {
@@ -104,7 +139,7 @@
 		font-family: var(--font-display);
 		font-size: 1.1rem;
 	}
-	.panel :global([role='menuitem']) {
+	.menu :global([role='menuitem']) {
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -118,23 +153,23 @@
 		text-align: start;
 		cursor: pointer;
 	}
-	.panel :global([role='menuitem'] svg) {
+	.menu :global([role='menuitem'] svg) {
 		flex: none;
 		color: var(--pink);
 	}
-	.panel :global([role='menuitem']:hover),
-	.panel :global([role='menuitem']:focus-visible) {
+	.menu :global([role='menuitem']:hover),
+	.menu :global([role='menuitem']:focus-visible) {
 		background: var(--accent-soft);
 	}
-	.panel :global([role='menuitem']:disabled) {
+	.menu :global([role='menuitem']:disabled) {
 		opacity: 0.5;
 		cursor: default;
 	}
-	.panel :global(.danger),
-	.panel :global(.danger svg) {
+	.menu :global(.danger),
+	.menu :global(.danger svg) {
 		color: var(--danger);
 	}
-	.panel :global(hr) {
+	.menu :global(hr) {
 		width: calc(100% - 16px);
 		margin: 4px 8px;
 		border: 0;
@@ -148,7 +183,8 @@
 			z-index: 24;
 			background: var(--scrim);
 		}
-		.panel {
+		.menu,
+		.menu.up {
 			position: fixed;
 			top: auto;
 			bottom: 0;
@@ -160,7 +196,7 @@
 			border-radius: var(--radius-card) var(--radius-card) 0 0;
 			background: var(--surface);
 		}
-		.top {
+		.head {
 			display: flex;
 			align-items: center;
 			gap: 10px;
@@ -168,7 +204,10 @@
 			margin-bottom: 4px;
 			border-bottom: 1px solid var(--border);
 		}
-		.panel :global([role='menuitem']) {
+		.close {
+			margin-inline-start: auto;
+		}
+		.menu :global([role='menuitem']) {
 			min-height: 48px;
 		}
 	}

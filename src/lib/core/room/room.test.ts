@@ -20,6 +20,22 @@ describe('room messages', () => {
 		expect(applyMessage(queued.state, { type: 'remove', entryId: id }, 'guest', context('ana')).kind).toBe('state');
 	});
 
+	it('lets only the host add a song to the front of the queue', () => {
+		let state = emptyRoom('ABCD');
+		for (const singer of ['Ana', 'Ben']) {
+			const out = applyMessage(state, { type: 'enqueue', song, singer }, 'guest', context(singer));
+			if (out.kind !== 'state') throw new Error('expected state');
+			state = out.state;
+		}
+		const front = applyMessage(state, { type: 'enqueue', song: DEMO_SONGS[1], singer: 'Cy', front: true }, 'admin', context());
+		if (front.kind !== 'state') throw new Error('expected state');
+		expect(front.state.queue.map((entry) => entry.singer)).toEqual(['Cy', 'Ana', 'Ben']);
+		expect(applyMessage(state, { type: 'enqueue', song, singer: 'Cy', front: true }, 'guest', context('Cy'))).toMatchObject({ kind: 'error', reason: 'not-allowed' });
+		expect(parseClientMessage(JSON.stringify({ type: 'enqueue', song, singer: 'Ana', front: true }))).toMatchObject({ front: true });
+		expect(parseClientMessage(JSON.stringify({ type: 'enqueue', song, singer: 'Ana', front: false }))).not.toHaveProperty('front');
+		expect(parseClientMessage(JSON.stringify({ type: 'enqueue', song, singer: 'Ana', front: 'yes' }))).toBeNull();
+	});
+
 	it('ties a song to the phone that queued it, not just the name', () => {
 		const queued = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana' }, 'guest', context('Ana', 'phone-ana-1'));
 		if (queued.kind !== 'state') throw new Error('expected state');

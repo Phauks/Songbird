@@ -5,6 +5,7 @@
  * with MusicBrainz as the fallback (Trevor, 2026-12-03, after Deezer's terms of 27 Oct 2026
  * reserved API access to approved developers: https://developers.deezer.com/termsofuse).
  */
+import { foldForSearch, matchesAllWords } from '../languages/text.ts';
 import type { CatalogProvider } from '../ports.ts';
 import type { Song } from './songs.ts';
 
@@ -217,4 +218,44 @@ export function dedupeSongs(songs: readonly Song[]): Song[] {
 		seen.add(key);
 		return true;
 	});
+}
+
+/** Deezer's popularity score for a track (`rank`), or 0 when it gives none (https://developers.deezer.com/api/track). */
+function deezerRank(value: unknown): number {
+	const rank = typeof value === 'object' && value !== null ? (value as Record<string, unknown>).rank : undefined;
+	return typeof rank === 'number' && Number.isFinite(rank) && rank > 0 ? rank : 0;
+}
+
+/**
+ * Orders a Deezer search so the songs people most likely mean come first (Trevor, 2026-12-04:
+ * "can we get access to the most popular songs to, to make ranking better"). Tiers: every typed
+ * word in the title; then the artist's whole name typed; then every typed word in the title and
+ * artist together; then the rest. Inside a tier Deezer's own order stays, which already weighs
+ * popularity. Copies with the same title and artist keep only the one with the highest Deezer
+ * `rank` (its popularity score), so an original beats a compilation copy, placed where Deezer
+ * listed the first copy.
+ *
+ * `rank` alone is not used for order: it leans toward what is popular in France, where Deezer
+ * is based. Searching "adele" on 2026-12-04, Adèle Castillon's "Sdk" scored 997,215 against
+ * 755,366 for Adele's "Set Fire to the Rain". The tiers are our own choice, tried on "dancing
+ * queen", "dancing queen abba", "bohemian", "shallow" and "adele" that day.
+ */
+export function rankDeezerSearch(query: string, tracks: readonly unknown[]): Song[] {
+	const best = new Map<string, { song: Song; rank: number; order: number }>();
+	tracks.forEach((track, order) => {
+		const song = songFromDeezer(track);
+		if (!song) return;
+		const rank = deezerRank(track);
+		const key = `${song.artist}\u0000${song.title}`.toLowerCase();
+		const seen = best.get(key);
+		if (!seen) best.set(key, { song, rank, order });
+		else if (rank > seen.rank) best.set(key, { song, rank, order: seen.order });
+	});
+	const typed = foldForSearch(query);
+	const tier = (song: Song) =>
+		matchesAllWords(song.title, query) ? 0 : foldForSearch(song.artist) === typed ? 1 : matchesAllWords(`${song.title} ${song.artist}`, query) ? 2 : 3;
+	return [...best.values()]
+		.map((item) => ({ ...item, tier: tier(item.song) }))
+		.sort((a, b) => a.tier - b.tier || a.order - b.order)
+		.map((item) => item.song);
 }

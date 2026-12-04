@@ -5,6 +5,8 @@
  * See docs/architecture.md for the map of ports and their adapters.
  */
 import type { RoomState } from './room/queue.ts';
+import type { About } from './songs/about.ts';
+import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
 import type { Song } from './songs/songs.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
@@ -13,6 +15,28 @@ export interface CatalogProvider {
 	readonly name: string;
 	search(query: string): Promise<Song[]>;
 	get(id: string): Promise<Song | undefined>;
+}
+
+/**
+ * Browsing the catalogue by artist and album, and a song's own page (src/lib/core/songs/browse.ts).
+ * Deezer today (relay/src/browse.ts). Each gives null for an id it does not know.
+ */
+export interface CatalogBrowser {
+	/** Artists and albums for a search; songs come from CatalogProvider.search. */
+	find(query: string): Promise<BrowseResults>;
+	artist(id: string): Promise<ArtistPage | null>;
+	album(id: string): Promise<AlbumPage | null>;
+	song(id: string): Promise<SongPage | null>;
+}
+
+/**
+ * More about an artist or album for its page: Wikipedia's opening paragraph and picture, and
+ * years, country and genres (src/lib/core/songs/about.ts). MusicBrainz, Wikidata and Wikipedia
+ * today (relay/src/about.ts). The names find it when no catalogue link is recorded.
+ */
+export interface AboutProvider {
+	artist(id: string, name: string): Promise<About | null>;
+	album(id: string, title: string, artist: string): Promise<About | null>;
 }
 
 /**
@@ -589,48 +613,4 @@ export interface AppUpdater {
 	install(): Promise<import('./updates/updates.ts').UpdateStatus>;
 	/** Stops the Update button's download. */
 	cancel(): Promise<import('./updates/updates.ts').UpdateStatus>;
-}
-
-/** What the device says about itself. Fields it cannot read are left out. */
-export interface HardwareInfo {
-	cpu: string;
-	cores: number;
-	memoryBytes: number;
-	freeMemoryBytes?: number;
-	freeDiskBytes?: number;
-	system: string;
-	batteryPercent?: number;
-	charging?: boolean;
-}
-
-/** The rented GPU account, as a device check sees it (box/rented-gpu.ts). */
-export interface RentalInfo {
-	/** The provider's name: "Vast.ai". */
-	provider: string;
-	/** No key kept, a key the provider accepts, or one it turned down. */
-	key: 'none' | 'kept' | 'refused';
-	/** Prepaid credit left, in dollars, when the provider says. */
-	balance?: number;
-}
-
-/** Parts of a check that depend on how the host set Songbird up, not on the hardware. */
-export interface SetupInfo {
-	/** The Songbird relay every guest joins through. */
-	relay?: 'reachable' | 'unreachable';
-	/** The rented GPU account all song prep runs on (Trevor, 2026-12-04: "total rental"). */
-	rental?: RentalInfo;
-}
-
-/**
- * What device checks can ask of the device they run on (Trevor, 2026-12-04: a modular in-app
- * diagnostic). The room server answers it on a laptop or Box; the phone app's Rust commands on a
- * phone. Nothing here rents a machine or spends money.
- */
-export interface DeviceProbe {
-	hardware(): Promise<HardwareInfo>;
-	setup(): Promise<SetupInfo>;
-	/** Machines for rent now within the host's limits, cheapest first. Throws without a usable key. */
-	gpuOffers(): Promise<{ gpu: string; dollarsPerHour: number }[]>;
-	/** Whether the bundle a rented machine fetches (worker/profile.json) is published. */
-	gpuWorkerPublished(): Promise<boolean>;
 }

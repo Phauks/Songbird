@@ -1,4 +1,4 @@
-import { dedupeSongs, songFromDeezer } from '../src/lib/core/songs/catalog.ts';
+import { dedupeSongs, rankDeezerSearch, songFromDeezer } from '../src/lib/core/songs/catalog.ts';
 import type { CatalogProvider } from '../src/lib/core/ports.ts';
 import type { Song } from '../src/lib/core/songs/songs.ts';
 
@@ -17,8 +17,9 @@ export class DeezerCatalog implements CatalogProvider {
 	async search(query: string): Promise<Song[]> {
 		const text = query.trim();
 		if (!text) return this.#popular();
-		const data = await get(`/search?q=${encodeURIComponent(text)}&limit=30`);
-		return songs(data);
+		const data = (await get(`/search?q=${encodeURIComponent(text)}&limit=30`)) as { data?: unknown };
+		// Most likely song first, by title match then Deezer's popularity (rankDeezerSearch).
+		return rankDeezerSearch(text, Array.isArray(data?.data) ? data.data : []);
 	}
 
 	async get(id: string): Promise<Song | undefined> {

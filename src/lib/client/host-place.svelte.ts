@@ -2,6 +2,7 @@
 // tab, so a reload comes back to the same place. Parts that point the host at a card (the
 // problems banner, Help) call `reveal`, which opens the card's place first.
 import { tick } from 'svelte';
+import { browsing } from '#lib/client/browse.svelte.ts';
 import { parsePlace, placeOf, type CardId, type PlaceId } from '#lib/core/host/places.ts';
 
 const KEY = 'songbird.hostPlace';
@@ -18,7 +19,9 @@ class HostPlace {
 		}
 	}
 
+	/** Opens a place, closing any artist, album or song page in front of it. */
 	go(place: PlaceId) {
+		browsing.close();
 		this.current = place;
 		try {
 			sessionStorage.setItem(KEY, place);

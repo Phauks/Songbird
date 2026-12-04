@@ -2,21 +2,31 @@
 	// The host's song search, from the approved host search mockup (2026-12-03,
 	// https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji). It sits in the top bar of every place
 	// (top search mockup, Trevor 2026-12-04: "a search bar at the top that can always search a song";
-	// songs only, no settings). Same search as the phones (/api/search); results open below the box,
-	// then the host picks one singer or a group and the song joins the end of the queue.
-	// "No singer yet" adds it for any phone to take (approved mockup 2026-12-04).
-	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger } from '#lib/core/room/queue.ts';
+	// songs only, no settings). Same search as guest devices (/api/search). From the "Add menu and
+	// browsing" mockup (Trevor 2026-12-04, https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse):
+	// + adds a song at once with no singer yet (picked later in the queue), "..." holds the rest,
+	// and All, Songs, Artists and Albums chips show artists and albums too, which open their pages.
 	import type { Song } from '#lib/core/songs/songs.ts';
+	import type { BrowseResults } from '#lib/core/songs/browse.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
-	import { language } from '#lib/client/language.svelte.ts';
+	import { browsing, findBrowse } from '#lib/client/browse.svelte.ts';
+	import { hostActions } from '#lib/client/song-actions.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Plus, Search, UserPlus, X } from '#lib/ui/icons.ts';
+	import { Search, X } from '#lib/ui/icons.ts';
 	import { preview } from '#lib/client/preview.svelte.ts';
-	import PreviewArt from './PreviewArt.svelte';
+	import BrowseCards from './BrowseCards.svelte';
+	import SongRow from './SongRow.svelte';
 
-	let { room, known }: { room: RoomConnection | null; known: readonly string[] } = $props();
+	let { room }: { room: RoomConnection | null } = $props();
+
+	type Show = 'all' | 'songs' | 'artists' | 'albums';
+	const SHOWS: { show: Show; label: () => string }[] = [
+		{ show: 'all', label: m.browse_all },
+		{ show: 'songs', label: m.browse_songs },
+		{ show: 'artists', label: m.browse_artists },
+		{ show: 'albums', label: m.browse_albums }
+	];
 
 	let root = $state<HTMLElement | null>(null);
 	let box = $state<HTMLInputElement | null>(null);
@@ -26,22 +36,14 @@
 	let query = $state('');
 	let settled = $state('');
 	let results = $state<Song[]>([]);
+	let found = $state<BrowseResults>({ artists: [], albums: [] });
+	let show = $state<Show>('all');
 	let searching = $state(false);
 	let failed = $state(false);
 	let retry = $state(0);
-	/** The result being added, by song id. */
-	let open = $state<string | null>(null);
-	/** Singers picked, lead first. Kept between songs, so a run of songs for one person is quick. */
-	let picked = $state<string[]>([]);
-	/** The song goes in with no singer yet; any phone can take it. */
-	let noSinger = $state(false);
-	/** Names typed in "Someone new" tonight, offered beside the room's names. */
-	let added = $state<string[]>([]);
-	let draft = $state('');
-	let status = $state<string | null>(null);
 
-	const names = $derived([...known, ...added.filter((name) => !known.some((other) => sameSinger(other, name)))]);
-	const maxSingers = MAX_PARTNERS + 1;
+	const actions = hostActions(() => room, (text) => browsing.say(text));
+	const typed = $derived(settled.trim());
 
 	/** Puts the cursor in the search box. */
 	export function startTyping() {
@@ -51,74 +53,48 @@
 	}
 
 	// Searches a moment after typing stops and after any input method has finished (docs/languages.md).
-	// An empty search gives the catalogue's chart, as on the phones.
+	// An empty search gives the catalogue's chart, as on guest devices.
 	$effect(() => {
-		const text = settled.trim();
+		const text = typed;
 		void retry;
 		searching = true;
 		const timer = setTimeout(async () => {
 			try {
 				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
 				const body = (await response.json()) as { songs: Song[]; error?: string };
-				if (text !== settled.trim()) return;
+				if (text !== typed) return;
 				results = body.songs;
 				failed = false;
 			} catch {
-				if (text === settled.trim()) failed = true;
+				if (text === typed) failed = true;
 			} finally {
-				if (text === settled.trim()) searching = false;
+				if (text === typed) searching = false;
 			}
 		}, text ? 300 : 0);
 		return () => clearTimeout(timer);
 	});
 
-	function toggle(name: string) {
-		noSinger = false;
-		const index = picked.findIndex((other) => sameSinger(other, name));
-		if (index >= 0) picked = picked.filter((_, i) => i !== index);
-		else if (picked.length < maxSingers) picked = [...picked, name];
-	}
-
-	function addName() {
-		const name = normalizeName(draft);
-		draft = '';
-		if (!name) return;
-		if (!names.some((other) => sameSinger(other, name))) added = [...added, name];
-		noSinger = false;
-		if (!picked.some((other) => sameSinger(other, name)) && picked.length < maxSingers) picked = [...picked, name];
-	}
-
-	function pickNoSinger() {
-		noSinger = !noSinger;
-		if (noSinger) picked = [];
-	}
-
-	function queueSong(song: Song) {
-		if (!room) return;
-		preview.stop();
-		if (noSinger) {
-			room.send({ type: 'enqueue', song, singer: '' });
-			status = m.host_search_added_no_singer({ title: song.title });
-			open = null;
-			return;
-		}
-		const [singer, ...partners] = picked;
-		if (!singer) return;
-		room.send({ type: 'enqueue', song, singer, ...(partners.length ? { partners } : {}) });
-		status = m.host_search_added({ title: song.title, names: list(picked) });
-		open = null;
-	}
+	// Artists and albums for the same words; none for the chart.
+	$effect(() => {
+		const text = typed;
+		found = { artists: [], albums: [] };
+		if (!text) return;
+		const timer = setTimeout(async () => {
+			const answer = await findBrowse(text);
+			if (answer && text === typed) found = answer;
+		}, 300);
+		return () => clearTimeout(timer);
+	});
 
 	function close() {
 		showing = false;
-		open = null;
 		preview.stop();
 	}
 
 	function clear() {
 		query = '';
 		settled = '';
-		status = null;
+		show = 'all';
 		box?.focus();
 	}
 
@@ -132,22 +108,9 @@
 	}
 
 	function onWindowPointer(event: PointerEvent) {
+		// A tap in an open song menu's bottom panel is still part of the search.
 		if (showing && root && !root.contains(event.target as Node)) close();
 	}
-
-	function list(items: string[]): string {
-		return new Intl.ListFormat(language(), { type: 'conjunction' }).format(items);
-	}
-
-	const who = $derived(
-		noSinger
-			? m.host_search_no_singer_note()
-			: picked.length === 0
-			? m.host_search_pick()
-			: picked.length === 1
-				? m.host_search_solo({ name: picked[0] })
-				: m.host_search_group({ lead: picked[0], others: list(picked.slice(1)) })
-	);
 </script>
 
 <svelte:window onkeydown={onWindowKey} onpointerdown={onWindowPointer} />
@@ -160,7 +123,7 @@
 			type="search"
 			bind:this={box}
 			bind:value={query}
-			{@attach typing({ onsettle: (text) => (settled = text), onenter: () => results[0] && (open = results[0].id) })}
+			{@attach typing({ onsettle: (text) => (settled = text) })}
 			onfocus={() => (showing = true)}
 			onkeydown={(event) => {
 				// Escape hides the results and keeps the words typed (a search box would clear them).
@@ -183,73 +146,39 @@
 
 	{#if showing}
 	<div class="panel" id={panelId}>
-	<span class="label panelhead">{settled.trim() ? m.host_search_songs() : m.host_search_popular()}</span>
-	{#if status}<p class="status" role="status" dir="auto">{status}</p>{/if}
-
-	{#if failed}
-		<div class="problem" role="status">
-			<span>{m.host_search_failed()}</span>
-			<button class="btn" onclick={() => retry++}>{m.common_try_again()}</button>
-		</div>
-	{:else}
-		<ul class="results">
-			{#each results as song (song.id)}
-				<li class:open={open === song.id}>
-					<div class="row">
-						<PreviewArt {song} />
-						<div class="text">
-							<strong dir="auto">{song.title}</strong>
-							<span dir="auto">{song.artist}</span>
-						</div>
-						{#if song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
-						{#if open !== song.id}
-							<button class="btn" aria-label={m.host_search_add_label({ title: song.title })} onclick={() => (open = song.id)}>
-								<Plus size={16} aria-hidden="true" />{m.host_search_add()}
-							</button>
-						{/if}
-					</div>
-					{#if open === song.id}
-						<div class="who">
-							<span class="label" id="who-{song.id}">{m.host_search_who()}</span>
-							<div class="chips" role="group" aria-labelledby="who-{song.id}">
-								<button class="chip" class:selected={noSinger} aria-pressed={noSinger} onclick={pickNoSinger}>{m.no_singer_yet()}</button>
-								{#each names as name (name)}
-									{@const at = picked.findIndex((other) => sameSinger(other, name))}
-									<button
-										class="chip"
-										class:selected={at >= 0}
-										aria-pressed={at >= 0}
-										disabled={at < 0 && picked.length >= maxSingers}
-										onclick={() => toggle(name)}
-										dir="auto"
-									>
-										{#if at >= 0}<span class="order">{at + 1}</span>{/if}{name}
-									</button>
-								{/each}
-							</div>
-							<div class="new">
-								<input
-									bind:value={draft}
-									{@attach typing({ onenter: addName, maxGraphemes: MAX_NAME_LENGTH })}
-									placeholder={m.host_search_new_placeholder()}
-									aria-label={m.host_search_new_placeholder()}
-								/>
-								<button class="btn" disabled={!draft.trim()} onclick={addName}><UserPlus size={16} aria-hidden="true" />{m.host_search_new_add()}</button>
-							</div>
-							<div class="foot">
-								<span class="note" dir="auto">{who}</span>
-								<button class="btn ghost" onclick={() => (open = null)}>{m.common_cancel()}</button>
-								<button class="btn primary" disabled={picked.length === 0 && !noSinger} onclick={() => queueSong(song)}>
-									<Plus size={16} aria-hidden="true" />{m.host_search_queue()}
-								</button>
-							</div>
-						</div>
-					{/if}
-				</li>
-			{:else}
-				<li class="empty">{searching ? m.host_search_searching() : m.host_search_none({ query })}</li>
+	{#if typed}
+		<div class="chips" role="group" aria-label={m.browse_show()}>
+			{#each SHOWS as item (item.show)}
+				<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
 			{/each}
-		</ul>
+		</div>
+	{/if}
+	{#if browsing.notice && !browsing.current}<p class="status" role="status" dir="auto">{browsing.notice}</p>{/if}
+
+	{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
+		<BrowseCards artists={found.artists.slice(0, 1)} albums={found.albums.slice(0, found.artists.length ? 2 : 3)} row onopen={close} />
+	{:else if typed && show === 'artists'}
+		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
+	{:else if typed && show === 'albums'}
+		{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} onopen={close} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
+	{/if}
+
+	{#if show === 'all' || show === 'songs' || !typed}
+		<span class="label panelhead">{typed ? m.host_search_songs() : m.host_search_popular()}</span>
+		{#if failed}
+			<div class="problem" role="status">
+				<span>{m.host_search_failed()}</span>
+				<button class="btn" onclick={() => retry++}>{m.common_try_again()}</button>
+			</div>
+		{:else}
+			<ul class="results">
+				{#each results as song (song.id)}
+					<li><SongRow {song} {actions} line={song.album ? m.song_line_album({ artist: song.artist, album: song.album }) : song.artist} onopen={close} /></li>
+				{:else}
+					<li class="empty">{searching ? m.host_search_searching() : m.host_search_none({ query })}</li>
+				{/each}
+			</ul>
+		{/if}
 	{/if}
 	</div>
 	{/if}
@@ -378,45 +307,10 @@
 		flex-direction: column;
 		gap: 0.4rem;
 	}
-	.results li {
+	.empty {
+		margin: 0;
 		padding: 0.5rem 0.6rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
-	}
-	.results li.open {
-		outline: 2px solid var(--accent);
-		outline-offset: -1px;
-	}
-	.results li.empty {
 		color: var(--muted);
-		background: none;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-	}
-	.text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		line-height: 1.25;
-	}
-	.text span,
-	.len {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.len {
-		white-space: nowrap;
-	}
-	.who {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		margin-top: 0.6rem;
-		padding-top: 0.6rem;
-		border-top: 1px solid var(--border);
 	}
 	.label {
 		font-weight: 700;
@@ -429,42 +323,6 @@
 		gap: 0.4rem;
 	}
 	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
 		min-height: var(--tap);
-	}
-	.order {
-		display: inline-grid;
-		place-items: center;
-		min-width: 18px;
-		height: 18px;
-		border-radius: 9px;
-		background: var(--accent);
-		color: var(--accent-ink);
-		font: 700 0.75rem var(--font-display);
-	}
-	.new {
-		display: flex;
-		gap: 0.4rem;
-	}
-	.new input {
-		flex: 1;
-		min-height: var(--tap);
-		padding: 0 0.7rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border);
-		background: var(--bg);
-	}
-	.foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.note {
-		flex: 1;
-		color: var(--muted);
-		font-size: var(--text-note);
 	}
 </style>

@@ -291,8 +291,11 @@ export class SongPrep {
 		} finally {
 			clearInterval(tick);
 		}
-		this.#speed = updateSpeed(this.#speed, pkg.seconds, pkg.seconds_taken);
-		this.#saveSpeed();
+		// Only this computer's own runs teach it how fast it is; a rented GPU's would mislead.
+		if (!pkg.backend.startsWith('remote:')) {
+			this.#speed = updateSpeed(this.#speed, pkg.seconds, pkg.seconds_taken);
+			this.#saveSpeed();
+		}
 
 		// The stems hold everything the song needs now; the download is only needed again for a
 		// fresh split, which downloads it again (storage setting, on by default).

@@ -30,6 +30,9 @@ pub struct Request {
     pub overlap: Option<u32>,
     pub engine: Option<PathBuf>,
     pub force: bool,
+    /// Label the package with this engine version instead of engine.toml's, for a GPU machine
+    /// whose audio.cpp is another build (src/remote.rs). None for every local run.
+    pub engine_version: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -68,7 +71,10 @@ pub fn separate(
 ) -> Result<Package> {
     let started = Instant::now();
     let model = manifest.model(&req.model)?.clone();
-    let model_tag = manifest.model_tag(&req.model)?;
+    let model_tag = match &req.engine_version {
+        Some(v) => manifest.model_tag_on(&req.model, v)?,
+        None => manifest.model_tag(&req.model)?,
+    };
 
     progress("hash", json!({}));
     let input_sha256 = engine::sha256_file(&req.input)?;
@@ -172,18 +178,24 @@ pub fn separate(
         tmp_dir.join("package.json"),
         serde_json::to_string_pretty(&pkg)?,
     )?;
-    if keep_beside {
-        carry_over(&dir, &tmp_dir)?;
-    }
-    // Swap the finished package in whole, so a reader never sees half of one.
-    if dir.exists() {
-        fs::remove_dir_all(&dir)?;
-    }
-    fs::create_dir_all(dir.parent().unwrap())?;
-    fs::rename(&tmp_dir, &dir)?;
+    swap_in(&dir, &tmp_dir, keep_beside)?;
     fs::remove_dir_all(&work)?;
     progress("stored", json!({ "dir": dir }));
     Ok(pkg)
+}
+
+/// Put a finished package folder in place of `dir` in one step, so a reader never sees half of
+/// one. With `keep_beside`, the old package's small JSON files move over first.
+pub fn swap_in(dir: &Path, tmp_dir: &Path, keep_beside: bool) -> Result<()> {
+    if keep_beside {
+        carry_over(dir, tmp_dir)?;
+    }
+    if dir.exists() {
+        fs::remove_dir_all(dir)?;
+    }
+    fs::create_dir_all(dir.parent().unwrap())?;
+    fs::rename(tmp_dir, dir)?;
+    Ok(())
 }
 
 /// Moves the files in an old package that the new one does not have (its small JSON files, not
@@ -206,7 +218,7 @@ fn carry_over(old: &Path, new: &Path) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use audio::Pcm;
 
@@ -246,7 +258,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn setup(short_by: usize) -> (tempfile::TempDir, Manifest, Request, usize) {
+    pub(crate) fn setup(short_by: usize) -> (tempfile::TempDir, Manifest, Request, usize) {
         let dir = tempfile::tempdir().unwrap();
         let manifest = Manifest::parse(crate::engine::BUILTIN_MANIFEST).unwrap();
         // Pretend the model is installed: point the manifest hash at a small file we write.
@@ -281,6 +293,7 @@ mod tests {
             overlap: None,
             engine: Some(engine),
             force: false,
+            engine_version: None,
         };
         (dir, manifest, req, frames)
     }

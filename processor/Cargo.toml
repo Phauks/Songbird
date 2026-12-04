@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+# Beat This! beat and downbeat tracking, pure Rust on rten (MIT, https://crates.io/crates/beat-this).
+beat-this = { version = "1.1.0", default-features = false }
 clap = { version = "4", features = ["derive"] }
 ebur128 = "0.1.11"
 hex = "0.4"

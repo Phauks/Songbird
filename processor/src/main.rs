@@ -4,7 +4,7 @@
 //! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
 //! All audio stays on this machine (Trevor, 2026-12-03).
 
-use songbird_processor::{engine, envelope, loudness, melody, package, roman, youtube};
+use songbird_processor::{beats, engine, envelope, loudness, melody, package, roman, youtube};
 
 use std::path::PathBuf;
 
@@ -112,6 +112,24 @@ enum Cmd {
         #[arg(long)]
         models_dir: Option<PathBuf>,
         /// Romanize again even if roman.json is already there for this version.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Find beats and bar starts with Beat This! and store them as beats.json in the package,
+    /// or print them for one file. The model is downloaded hash-checked the first time.
+    Beats {
+        /// A stem package folder (its stems are added up and tracked).
+        #[arg(long, conflicts_with = "input")]
+        package: Option<PathBuf>,
+        /// Any audio file instead, printed and not stored.
+        #[arg(long)]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        models_dir: PathBuf,
+        /// Beat This! model: full (most accurate) or small (faster).
+        #[arg(long, default_value = "full")]
+        size: String,
+        /// Track again even if beats.json is already there for this tracker.
         #[arg(long)]
         force: bool,
     },
@@ -343,6 +361,43 @@ fn run(cli: Cli) -> Result<()> {
             emit(
                 json!({ "event": "done", "path": path, "tag": e.tag, "stems": e.stems.keys().collect::<Vec<_>>() }),
             );
+        }
+        Cmd::Beats {
+            package,
+            input,
+            models_dir,
+            size,
+            force,
+        } => {
+            let size = beats::Size::parse(&size)?;
+            match (package, input) {
+                (Some(dir), _) => {
+                    let (b, path) = beats::beats_for_package(
+                        &dir,
+                        &models_dir,
+                        size,
+                        force,
+                        |stage, extra| {
+                            let mut v = json!({ "event": "progress", "stage": stage });
+                            if let (Some(obj), serde_json::Value::Object(more)) =
+                                (v.as_object_mut(), extra)
+                            {
+                                obj.extend(more);
+                            }
+                            emit(v);
+                        },
+                    )?;
+                    emit(json!({
+                        "event": "done", "path": path, "beats_tag": b.beats_tag, "beats": b.beats.len(),
+                        "downbeats": b.downbeats.len(), "bpm": b.bpm, "seconds_taken": b.seconds_taken,
+                    }));
+                }
+                (None, Some(file)) => {
+                    let b = beats::beats_of_file(&file, &models_dir, size, true)?;
+                    emit(json!({ "event": "done", "beats": b }));
+                }
+                (None, None) => anyhow::bail!("give --package DIR or --input FILE"),
+            }
         }
         Cmd::Romanize {
             package,

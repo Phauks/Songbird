@@ -7,6 +7,7 @@
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
+	import ShareJoin from '#lib/ui/ShareJoin.svelte';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NowPlayingPanel from '#lib/ui/NowPlayingPanel.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
@@ -243,11 +244,12 @@
 				{#if showJoin && live}
 					<section class="card joincard" aria-label={m.admin_join_code()}>
 						{#if joinUrl}
-							<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
+							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={150} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
 							<div>
 								<strong>{m.admin_scan_to_sing()}</strong>
 								<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
 								<InstallNote join={live.join} />
+								<ShareJoin url={joinUrl} code={shownRoomCode(live.join)} />
 							</div>
 						{:else}
 							<p role="status">{m.admin_relay_connecting()}</p>

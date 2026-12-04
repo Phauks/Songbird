@@ -5,7 +5,7 @@
  * machine. Audio never leaves the device (Trevor, 2026-12-03).
  *
  *   cargo build --release -p songbird-lyrics
- *   target/release/songbird-lyrics install --models-dir .box-data/models
+ *   target/release/songbird-lyrics install --models-dir .box-data/models --asr
  */
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';

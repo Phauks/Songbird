@@ -6,7 +6,7 @@
  *
  * - SONGBIRD_PROCESSOR: songbird-processor (processor/, `cargo build --release`)
  * - SONGBIRD_LYRICS: songbird-lyrics (lyrics/, `cargo build --release -p songbird-lyrics`); its aligner model
- *   goes in the same models folder (`songbird-lyrics install --models-dir ...`)
+ *   goes in the same models folder (`songbird-lyrics install --asr --models-dir ...`)
  * - SONGBIRD_YTDLP: the standalone yt-dlp binary (https://github.com/yt-dlp/yt-dlp/releases)
  * - SONGBIRD_DENO: Deno, which yt-dlp needs for YouTube (https://github.com/yt-dlp/yt-dlp/wiki/EJS)
  * - SONGBIRD_AUDIOCPP: audio.cpp's audiocpp_cli (processor/README.md, Setup)

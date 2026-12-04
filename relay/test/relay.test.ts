@@ -267,7 +267,7 @@ describe('a night in the relay', () => {
 		expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
 		// Marked as the relay's own page, so a home screen icon shows it instead of the saved room page.
 		expect(response.headers.get('x-relay-page')).toBe('closed');
-		expect(await response.text()).toContain('closed for the night');
+		expect(await response.text()).toContain('That room has closed.');
 		const socket = await SELF.fetch(`${ORIGIN}/api/socket?v=${PROTOCOL_VERSION}&role=guest`, { headers: { upgrade: 'websocket', cookie } });
 		expect(socket.status).toBe(404);
 		// Free again: the same code can be claimed for a new night.

@@ -5,6 +5,7 @@
  * See docs/architecture.md for the map of ports and their adapters.
  */
 import type { RoomState } from './room/queue.ts';
+import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
 import type { Song } from './songs/songs.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
@@ -13,6 +14,18 @@ export interface CatalogProvider {
 	readonly name: string;
 	search(query: string): Promise<Song[]>;
 	get(id: string): Promise<Song | undefined>;
+}
+
+/**
+ * Browsing the catalogue by artist and album, and a song's own page (src/lib/core/songs/browse.ts).
+ * Deezer today (relay/src/browse.ts). Each gives null for an id it does not know.
+ */
+export interface CatalogBrowser {
+	/** Artists and albums for a search; songs come from CatalogProvider.search. */
+	find(query: string): Promise<BrowseResults>;
+	artist(id: string): Promise<ArtistPage | null>;
+	album(id: string): Promise<AlbumPage | null>;
+	song(id: string): Promise<SongPage | null>;
 }
 
 /**

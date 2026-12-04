@@ -8,6 +8,7 @@ import type { ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import { PROTOCOL_VERSION } from '../../src/lib/core/updates/version.ts';
 
 const ORIGIN = 'https://songbird.trevorgoldsmith.dev';
+const PART = 'A';
 
 let hosts = 0;
 
@@ -118,6 +119,50 @@ describe('a night in the relay', () => {
 		});
 		host.socket.close();
 		phone.socket.close();
+	});
+
+	it("answers a song's lyrics, song map and parts, and keeps the host's parts for the next room", async () => {
+		const first = await startNight();
+		const host = await connect(first.cookie, { role: 'admin', key: first.key });
+		await host.next('state');
+		const song = DEMO_SONGS[0];
+		const songUrl = (what: string) => `${ORIGIN}/api/songs/${encodeURIComponent(song.id)}/${what}`;
+		// Only songs in the room are answered.
+		expect((await SELF.fetch(songUrl('lyrics'), { headers: { cookie: first.cookie } })).status).toBe(404);
+		host.send({ type: 'enqueue', song, singer: 'Ana' });
+		await host.next('state');
+
+		const lyrics = (await (await SELF.fetch(songUrl('lyrics'), { headers: { cookie: first.cookie } })).json()) as { lines: unknown[] };
+		expect(lyrics.lines.length).toBeGreaterThan(0);
+		for (const what of ['melody', 'songmap', 'envelopes', 'roman']) {
+			expect((await SELF.fetch(songUrl(what), { headers: { cookie: first.cookie } })).status, what).toBe(200);
+		}
+		const read = (await (await SELF.fetch(songUrl('parts'), { headers: { cookie: first.cookie } })).json()) as { lines: { text: string }[]; saved: unknown };
+		expect(read.lines.length).toBeGreaterThan(0);
+		expect(read.saved).toBeNull();
+
+		const parts = { version: 1, parts: [{ id: PART, label: 'Ana' }], lines: read.lines.map((line) => ({ text: line.text, parts: [PART] })), source: 'guess' };
+		const put = (key: string) =>
+			SELF.fetch(songUrl('parts'), {
+				method: 'PUT',
+				headers: { cookie: first.cookie, 'x-songbird-key': key, 'content-type': 'application/json' },
+				body: JSON.stringify(parts)
+			});
+		expect((await put('wrong')).status).toBe(403);
+		expect((await put(first.key)).status).toBe(200);
+		// Every screen hears that the parts changed.
+		expect((await host.next('state')).state.partsRev).toBe(1);
+		host.socket.close();
+
+		// Parts belong to the song, so the same host's next room has them.
+		const next = await startNight(first.hostCookie);
+		const nextHost = await connect(next.cookie, { role: 'admin', key: next.key });
+		await nextHost.next('state');
+		nextHost.send({ type: 'enqueue', song, singer: 'Ana' });
+		await nextHost.next('state');
+		const again = (await (await SELF.fetch(songUrl('parts'), { headers: { cookie: next.cookie } })).json()) as { saved: { source: string } | null };
+		expect(again.saved?.source).toBe('saved');
+		nextHost.socket.close();
 	});
 
 	it('lists the phones for the host, and lets the host remove or block one', async () => {
@@ -468,7 +513,7 @@ describe('the relay pages', () => {
 	it('sends other room requests to the room by cookie', async () => {
 		expect((await SELF.fetch(`${ORIGIN}/api/songs/x/lyrics`)).status).toBe(404);
 		const { cookie } = await startNight();
-		const response = await SELF.fetch(`${ORIGIN}/api/songs/x/lyrics`, { headers: { cookie } });
+		const response = await SELF.fetch(`${ORIGIN}/api/nothing-here`, { headers: { cookie } });
 		expect(response.status).toBe(404);
 		expect(await response.json()).toEqual({ error: 'not-found' });
 	});

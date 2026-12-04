@@ -78,7 +78,11 @@ async function stretcherFor(
 	shifts: boolean
 ): Promise<Stretcher> {
 	const channels = stems.length * 2;
-	const node = await factory(context, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [channels] });
+	// One input, left unconnected. With none, signalsmith-stretch 1.3.2 reads `inputList[0].length`
+	// while stopped, throws in its worklet and goes silent for good: every stem but the drums was
+	// lost (seen in Chromium as a processorerror, "Cannot read properties of undefined").
+	const node = await factory(context, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [channels] });
+	node.onprocessorerror = () => console.error('Key and tempo engine stopped with an error');
 	if (settings.engine === 'live-light') await node.configure({ blockMs: null, preset: 'cheaper' });
 	await node.addBuffers(stems.flatMap((stem) => stereo(buffers.get(stem)!)));
 	const fade = context.createGain();

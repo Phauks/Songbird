@@ -9,7 +9,8 @@
  * The rented GPU account (key, settings, what was learned about machines) is here too
  * (src/gpu.ts); the room passes the host page's /api/gpu requests on after checking the host
  * key, and asks for the key itself only to rent (src/machines.ts). So are the Audio processing
- * switches (which prep steps run, src/lib/core/prep/prep.ts).
+ * switches (which prep steps run, src/lib/core/prep/prep.ts), and the parts the host saved for
+ * duets and groups, by song id: parts belong to the song, so they stay from room to room.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
@@ -20,6 +21,7 @@ import { GpuAccountDesk } from './gpu.ts';
 import type { GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
 import { DEFAULT_PREP_SETTINGS, parsePrepSettings, type PrepSettings } from '../../src/lib/core/prep/prep.ts';
 import type { HostGpu } from './machines.ts';
+import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 
 export class Host extends DurableObject<Env> {
 	/** Only the room calls this, for /api/gpu requests it has checked are from the host. */
@@ -74,5 +76,16 @@ export class Host extends DurableObject<Env> {
 		// Voices grow with every singer, so they are kept in pieces like the library.
 		if (what === 'voices') return writeJson(this.ctx.storage, 'suggest:voices', value);
 		await this.ctx.storage.put(`suggest:${what}`, value);
+	}
+
+	/** The parts the host saved for a song, or null when the quick rules apply. */
+	async songParts(songId: string): Promise<SongParts | null> {
+		return parseSongParts(await this.ctx.storage.get(`parts:${songId}`));
+	}
+
+	/** Saves a song's parts, or forgets them with null. */
+	async saveSongParts(songId: string, parts: SongParts | null): Promise<void> {
+		if (parts) await this.ctx.storage.put(`parts:${songId}`, parts);
+		else await this.ctx.storage.delete(`parts:${songId}`);
 	}
 }

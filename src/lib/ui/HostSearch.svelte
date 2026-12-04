@@ -14,7 +14,9 @@
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Plus, Search, UserPlus, X } from '#lib/ui/icons.ts';
-	import SongArt from './SongArt.svelte';
+	import { preview } from '#lib/client/preview.svelte.ts';
+	import PreviewArt from './PreviewArt.svelte';
+	import PreviewTime from './PreviewTime.svelte';
 
 	let { room, known }: { room: RoomConnection | null; known: readonly string[] } = $props();
 
@@ -96,6 +98,7 @@
 
 	function queueSong(song: Song) {
 		if (!room) return;
+		preview.stop();
 		if (noSinger) {
 			room.send({ type: 'enqueue', song, singer: '' });
 			status = m.host_search_added_no_singer({ title: song.title });
@@ -112,6 +115,7 @@
 	function close() {
 		showing = false;
 		open = null;
+		preview.stop();
 	}
 
 	function clear() {
@@ -195,10 +199,11 @@
 			{#each results as song (song.id)}
 				<li class:open={open === song.id}>
 					<div class="row">
-						<SongArt {song} size={40} radius={8} />
+						<PreviewArt {song} />
 						<div class="text">
 							<strong dir="auto">{song.title}</strong>
 							<span dir="auto">{song.artist}</span>
+							<PreviewTime id={song.id} />
 						</div>
 						{#if song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
 						{#if open !== song.id}

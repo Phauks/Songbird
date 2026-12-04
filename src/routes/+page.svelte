@@ -25,6 +25,9 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import PreviewArt from '#lib/ui/PreviewArt.svelte';
+	import PreviewTime from '#lib/ui/PreviewTime.svelte';
+	import { preview } from '#lib/client/preview.svelte.ts';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import PhoneParts from '#lib/ui/PhoneParts.svelte';
 	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
@@ -249,6 +252,7 @@
 	}
 
 	function sing(song: Song) {
+		preview.stop();
 		room?.send({ type: 'enqueue', song, singer: name });
 		flash(m.phone_added({ title: song.title }));
 	}
@@ -549,10 +553,11 @@
 				<ul class="songs">
 					{#each results as song (song.id)}
 						<li>
-							<SongArt {song} />
+							<PreviewArt {song} />
 							<div class="text">
 								<strong dir="auto">{song.title}</strong>
 								<span dir="auto">{song.artist}</span>
+								<PreviewTime id={song.id} />
 							</div>
 							<button
 								class="heart"

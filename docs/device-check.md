@@ -28,7 +28,7 @@ Every prep check runs the same program song prep runs, on a test clip Songbird m
 - The clips are separated into `<tmp>/songbird-device-check/` and reused by the beats, melody and even volume checks, so only vocal removal is timed twice.
 - After a run, the vocal removal speed is song prep's first guess for its progress bar, until a real song has been separated on this computer (`SongPrep.seedSpeed`).
 
-Measured here (2026-12-04, a 4-core cloud Xeon, audio.cpp v0.9.7 on the CPU): vocal removal about 11 s to start and about 1 s of work per second of song, about 4 to 4.5 minutes for a 4-minute song, so Slow; melody about 5 s and even volume about 2 s a song. The comparison test (docs/benchmark.md) measured a speed factor of 1.31 on real songs on the same machine.
+Measured here (2026-12-04, a 4-core cloud Xeon, audio.cpp v0.9.7 on the CPU): the quick vocal removal check said about 11 s to start and 4 min 31 s for a 4-minute song; the whole-song speed test then took 6 min 25 s. So on this machine the quick check guessed about 30% low (our own reading: a long clip may run slower per second than two short ones, and a shared cloud CPU varies; the comparison test, docs/benchmark.md, measured 1.31 seconds of work per second on real songs here). Both say Slow. Treat the quick time as a floor until the phone and laptop runs show whether the gap holds; if it does, the quick check should scale by it. Melody took about 5 s and even volume about 2 s a song.
 
 ## What each check looks at
 

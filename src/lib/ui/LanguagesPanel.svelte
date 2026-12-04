@@ -73,8 +73,6 @@
 			</label>
 		{/each}
 	</fieldset>
-
-	<p class="note">{m.admin_languages_footer()}</p>
 </section>
 
 <style>
@@ -90,9 +88,6 @@
 		color: var(--muted);
 		font-size: var(--text-note);
 		line-height: 1.35;
-	}
-	p.note {
-		margin: 0;
 	}
 	fieldset {
 		margin: 0;

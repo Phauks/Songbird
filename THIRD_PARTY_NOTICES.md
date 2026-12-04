@@ -46,7 +46,6 @@ Fetched on first use into the data folder's tools/ and checked against a pinned 
 | audio.cpp (`audiocpp_cli`) | v0.9.7 | Apache-2.0 | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/LICENSE), "Copyright 2026 ShugoAI LLC" |
 | Deno | v2.9.8 | MIT | [LICENSE.md](https://github.com/denoland/deno/blob/v2.9.8/LICENSE.md), "Copyright 2018-2026 the Deno authors" |
 | yt-dlp (standalone builds) | nightly | GPL-3.0-or-later as built; source Unlicense | [README, Licensing](https://github.com/yt-dlp/yt-dlp#licensing) |
-| cloudflared (only if already installed, for Quick Tunnels) | any | Apache-2.0 | [LICENSE](https://github.com/cloudflare/cloudflared/blob/master/LICENSE) |
 
 ### On a rented GPU machine
 

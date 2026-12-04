@@ -21,7 +21,6 @@
 		type RankBy,
 		type ScoreKind,
 		type ShowCount,
-		type Voters,
 		type VoteStyle,
 		TWISTS,
 		type TwistKind,
@@ -70,10 +69,6 @@
 	const STYLES: [VoteStyle, () => string][] = [
 		['stars', m.party_vote_stars],
 		['thumbs', m.party_vote_thumbs]
-	];
-	const VOTER_CHOICES: [Voters, () => string][] = [
-		['everyone', m.party_voters_everyone],
-		['wifi', m.party_voters_wifi]
 	];
 	const GAMES: [PartyGame, () => string, () => string][] = [
 		['none', m.party_game_none, m.party_game_none_note],
@@ -190,11 +185,6 @@
 			<div class="options">
 				<div class="pair">
 					<Choices look="chips" title={m.party_vote_style()} value={party.voteStyle} items={STYLES.map(([value, label]) => ({ value, label: label() }))} onpick={(voteStyle) => set({ voteStyle })} />
-					<Field label={m.party_voters()} grow>
-						<select value={party.voters} onchange={(event) => set({ voters: event.currentTarget.value as Voters })}>
-							{#each VOTER_CHOICES as [value, label] (value)}<option {value}>{label()}</option>{/each}
-						</select>
-					</Field>
 				</div>
 				<SwitchRow divided title={m.party_vote_live()} note={m.party_vote_live_note()} checked={party.voteLive} onclick={() => set({ voteLive: !party.voteLive })} />
 			</div>

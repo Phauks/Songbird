@@ -13,7 +13,7 @@
 		exportDiagnostics,
 		helpStatus,
 		problemAction,
-		reopenTunnel,
+		reconnectRelay,
 		updateDownloader,
 		type HelperStatus,
 		type HelpStatus
@@ -62,7 +62,7 @@
 		room: m.help_helper_room,
 		downloader: m.help_helper_downloader,
 		separator: m.help_helper_separator,
-		tunnel: m.help_helper_tunnel
+		relay: m.help_helper_relay
 	};
 	const STATE_WORDS: Record<HelperStatus['state'], () => string> = {
 		ready: m.help_state_ready,
@@ -88,8 +88,8 @@
 				return m.help_export_diagnostics();
 			case 'test-mics':
 				return m.help_open_mics();
-			case 'restart-tunnel':
-				return m.help_restart_tunnel();
+			case 'reconnect-relay':
+				return m.help_reconnect_relay();
 			case 'clear-old-songs':
 				return m.help_clear_old_songs();
 			case 'report-crash':
@@ -117,9 +117,9 @@
 			case 'test-mics':
 				ontestmics();
 				break;
-			case 'restart-tunnel':
-				result = await reopenTunnel(hostKey);
-				if (result.ok) message = { text: m.help_tunnel_back(), error: false };
+			case 'reconnect-relay':
+				result = await reconnectRelay(hostKey);
+				if (result.ok) message = { text: m.help_relay_back(), error: false };
 				break;
 			case 'clear-old-songs':
 				break;

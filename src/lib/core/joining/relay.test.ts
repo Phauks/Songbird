@@ -9,6 +9,7 @@ import {
 	newRelayCode,
 	pickHeaders,
 	readRelayCode,
+	relayJoinUrl,
 	RELAY_CHUNK,
 	RELAY_REQUEST_HEADERS,
 	RELAY_ROOM_TTL_MS,
@@ -51,6 +52,13 @@ describe('relay codes', () => {
 	it('end the night after the laptop has been away for 12 hours', () => {
 		expect(roomExpired(0, RELAY_ROOM_TTL_MS - 1)).toBe(false);
 		expect(roomExpired(0, RELAY_ROOM_TTL_MS)).toBe(true);
+	});
+});
+
+describe('join address', () => {
+	it('is /join/<CODE> on the relay', () => {
+		expect(relayJoinUrl('https://songbird.example.com', 'KXPTRM')).toBe('https://songbird.example.com/join/KXPTRM');
+		expect(relayJoinUrl('http://127.0.0.1:8787', 'KXPTRM')).toBe('http://127.0.0.1:8787/join/KXPTRM');
 	});
 });
 

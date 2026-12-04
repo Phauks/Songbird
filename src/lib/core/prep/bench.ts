@@ -7,10 +7,7 @@
  * Pure TypeScript, so the laptop runner (`scripts/bench-prep.ts`) and the phone lab share it.
  * Design and reasoning: the "Songbird on a phone" design doc (docs/benchmark.md links it).
  */
-/**
- * Where a song was separated. The same ids as the separation job's places in the placement rule
- * (`PLACES.separation`, PR 50), kept here as plain strings so this file does not wait for it.
- */
+/** Where a song was separated: on this computer or on a rented GPU. */
 export type BenchPlace = 'local' | 'remote-gpu';
 
 /** The parts of one song's time to stems. Steps a place does not have are left out. */

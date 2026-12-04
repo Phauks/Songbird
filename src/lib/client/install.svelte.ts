@@ -1,6 +1,6 @@
 /**
- * Putting Songbird on a guest's home screen (Trevor, 2026-12-03, option A: the named tunnel's
- * fixed address). The rules are in src/lib/core/joining/install.ts; this file holds what only a browser
+ * Putting Songbird on a guest's home screen from the Songbird relay's address (Trevor,
+ * 2026-12-03 and 2026-12-04). The rules are in src/lib/core/joining/install.ts; this file holds what only a browser
  * knows: the install prompt, whether the page runs from the home screen, and the service worker.
  */
 import type { VersionInfo } from '#lib/core/updates/version.ts';
@@ -14,7 +14,7 @@ interface BeforeInstallPromptEvent extends Event {
 const DISMISSED_KEY = 'songbird:install-dismissed';
 
 class InstallState {
-	/** The room server says this page is on the fixed address. */
+	/** The room server says this page came through the relay. */
 	installable = $state(false);
 	/** Chrome's install prompt, held until the guest presses the card's button. */
 	prompt = $state<BeforeInstallPromptEvent | null>(null);

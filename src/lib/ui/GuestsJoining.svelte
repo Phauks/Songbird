@@ -1,35 +1,33 @@
 <script lang="ts">
 	// Admin's "Guests joining" card, in the three states of the approved mockup (Trevor,
-	// 2026-12-04, https://claude.ai/artifact/Aeoz24yiM4fW6T8rxpesex): through the relay with
-	// tonight's code, fallen back to another way with "Try again", and Wi-Fi only. "Change how
-	// guests join" opens Where things run (WhereThingsRun.svelte).
+	// 2026-12-04, /mnt/project-files/songbird/screens/relay-only/): open on the relay with
+	// tonight's code, connecting, and the relay out of reach. Every guest joins through the relay
+	// (Trevor, 2026-12-04: "let's just have it all go through the durable object").
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { refusalWords } from '#lib/client/problem-words.ts';
-	import { placeName } from '#lib/client/words.ts';
 	import type { JoinAddresses } from '#lib/core/room/queue.ts';
+	import type { Problem } from '#lib/core/errors/problems.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
-	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
-	import WhereThingsRun from '#lib/ui/WhereThingsRun.svelte';
 
-	let { join, hostKey, onhelp }: { join: JoinAddresses; hostKey: string; onhelp: () => void } = $props();
+	let { join, problems, hostKey, onhelp }: { join: JoinAddresses; problems: readonly Problem[]; hostKey: string; onhelp: () => void } = $props();
 
 	let busy = $state(false);
 	let error = $state<string | null>(null);
-	let placing = $state(false);
 
-	/** Turns join from anywhere on or off; `again` starts from the top of the host's order. */
-	async function setRemote(on: boolean, extra: { again?: boolean; newCode?: boolean } = {}) {
+	/** "Try again" connects to the relay now; "Make a new code" drops tonight's code first. */
+	async function connect(change: { again?: boolean; newCode?: boolean }) {
 		busy = true;
 		error = null;
 		try {
 			const response = await fetch('/api/remote', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
-				body: JSON.stringify({ on, ...extra })
+				body: JSON.stringify(change)
 			});
+			// The relay-failed problem says the rest; only other refusals need words here.
 			const body = (await response.json().catch(() => ({}))) as { code?: unknown };
-			if (!response.ok) error = refusalWords(body);
+			if (!response.ok && body.code !== 'relay-failed') error = refusalWords(body);
 		} catch {
 			error = m.common_server_unreachable();
 		} finally {
@@ -37,50 +35,29 @@
 		}
 	}
 
-	const fellBack = $derived(!!join.remote && !!join.via && !!join.preferred && join.via !== join.preferred);
+	/** Out of reach once the room server has said so; until then it is still connecting. */
+	const unreachable = $derived(!join.url && problems.some((problem) => problem.code === 'relay-failed'));
+	/** "Phones join at" shows the address without https://, as the TV does. */
+	const shown = $derived(join.url?.replace(/^https?:\/\//, '') ?? '');
 </script>
 
-<p class="note">
-	<ParaglideMessage message={m.admin_on_wifi} inputs={{ address: join.local ?? m.admin_no_network() }}
-		>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage
-	>
-</p>
-<Checkbox checked={!!join.remote} disabled={busy} onchange={(on) => setRemote(on)}>{m.admin_join_anywhere()}</Checkbox>
-{#if busy}<span class="note" role="status">{m.admin_starting()}</span>{/if}
-{#if join.remote}
+{#if join.url}
 	<p class="note">
-		<ParaglideMessage message={m.admin_from_anywhere} inputs={{ address: join.remote }}
+		<ParaglideMessage message={m.admin_join_at} inputs={{ address: shown }}
 			>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage
 		>
 	</p>
 	{#if join.code}<p class="note">{m.admin_relay_code({ code: join.code })}</p>{/if}
-	{#if fellBack}
-		<p class="fell">
-			{m.admin_fell_back({ preferred: placeName(join.preferred!), via: placeName(join.via!) })}
-			{#if !join.fixed}{m.admin_fell_back_changes()}{/if}
-		</p>
-		<button class="btn" disabled={busy} onclick={() => setRemote(true, { again: true })}>{m.admin_try_again({ place: placeName(join.preferred!) })}</button>
-	{:else}
-		<InstallNote {join} {onhelp} />
-	{/if}
-{:else if !busy}
-	<p class="note">{m.admin_wifi_only_note()}</p>
+	<InstallNote {join} />
+	<button class="btn" disabled={busy} onclick={() => connect({ newCode: true })}>{m.admin_new_code()}</button>
+{:else if unreachable}
+	<p class="fell">{m.admin_relay_unreachable()}</p>
+	<button class="btn" disabled={busy} onclick={() => connect({ again: true })}>{m.common_try_again()}</button>
+	<button class="link" onclick={onhelp}>{m.admin_relay_help()}</button>
+{:else}
+	<p class="note" role="status">{m.admin_relay_connecting()}</p>
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-<button class="link" onclick={() => (placing = true)}>{m.admin_change_how_join()}</button>
-
-{#if placing}
-	<WhereThingsRun
-		{hostKey}
-		{join}
-		onclose={() => (placing = false)}
-		onhelp={() => {
-			placing = false;
-			onhelp();
-		}}
-		onnewcode={() => setRemote(true, { newCode: true })}
-	/>
-{/if}
 
 <style>
 	.note {

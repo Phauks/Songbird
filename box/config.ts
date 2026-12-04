@@ -25,12 +25,11 @@ export const config = {
 	modelsDir: process.env.SONGBIRD_MODELS ?? join(DATA_DIR, 'models'),
 	downloadsDir: join(DATA_DIR, 'downloads'),
 	prepSettingsFile: join(DATA_DIR, 'prep-settings.json'),
-	placementFile: join(DATA_DIR, 'placement.json'),
 	/**
-	 * The Songbird relay for guests joining from anywhere (relay/, box/relay-access.ts).
-	 * SONGBIRD_RELAY=off leaves it out; another https address points at another relay.
+	 * The Songbird relay every guest joins through (relay/, box/relay-access.ts). SONGBIRD_RELAY
+	 * points at another one, such as `wrangler dev` on this computer.
 	 */
-	relay: process.env.SONGBIRD_RELAY === 'off' ? null : (process.env.SONGBIRD_RELAY || 'https://songbird.trevorgoldsmith.dev'),
+	relay: process.env.SONGBIRD_RELAY || 'https://songbird.trevorgoldsmith.dev',
 	/** Tonight's relay code and its secret, for this night only. */
 	relayNightFile: join(DATA_DIR, 'relay-night.json'),
 	mode: MODE,
@@ -47,8 +46,7 @@ export const config = {
 		dir: TOOLS_DIR,
 		settingsFile: join(DATA_DIR, 'tool-settings.json'),
 		ytdlp: process.env.SONGBIRD_YTDLP || (MANAGED_TOOLS ? toolPaths(TOOLS_DIR).ytdlp : 'yt-dlp'),
-		processor: process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor',
-		cloudflared: process.env.CLOUDFLARED ?? 'cloudflared'
+		processor: process.env.SONGBIRD_PROCESSOR ?? 'songbird-processor'
 	},
 	/** SONGBIRD_CATALOG=demo uses only the sample list; =musicbrainz skips Deezer. */
 	catalog: process.env.SONGBIRD_CATALOG ?? ''

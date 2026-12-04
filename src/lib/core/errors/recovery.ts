@@ -50,14 +50,12 @@ export function resumeAfterCrash(state: RoomState, now: number): RoomState {
 }
 
 /**
- * Keeps "Let guests join from anywhere" up: if the tunnel helper (cloudflared) stops while the
- * host wants it on, it is opened again with growing waits. Also used at start-up, so a tunnel
- * that was on before a crash comes back. The server calls `tunnelStep` every few seconds.
+ * Keeps the room open to phones through the Songbird relay: every guest joins that way (Trevor,
+ * 2026-12-04), so the room server opens it at start and, whenever the connection drops, opens it
+ * again with growing waits. The server calls `relayStep` every few seconds.
  */
-export interface TunnelWatch {
-	/** The host turned it on (and has not turned it off). */
-	wanted: boolean;
-	/** The last public address guests were given, to tell whether it changed. */
+export interface RelayWatch {
+	/** The last join address guests were given, to tell whether it changed. */
 	lastUrl: string | null;
 	/** Failed tries in a row. */
 	failures: number;
@@ -65,40 +63,30 @@ export interface TunnelWatch {
 	nextTryAt: number;
 }
 
-export const TUNNEL_RETRY_MS = [5_000, 15_000, 45_000, 120_000] as const;
+export const RELAY_RETRY_MS = [5_000, 15_000, 45_000, 120_000] as const;
 
-export function newTunnelWatch(wanted = false, lastUrl: string | null = null): TunnelWatch {
-	return { wanted, lastUrl, failures: 0, nextTryAt: 0 };
+export function newRelayWatch(lastUrl: string | null = null): RelayWatch {
+	return { lastUrl, failures: 0, nextTryAt: 0 };
 }
 
-/**
- * Whether the room server opens remote access when it starts: when it was on before (a crash or
- * restart), and always when the host has a named tunnel, so guests who keep Songbird on their home
- * screen find the room at its fixed address every night (Trevor, 2026-12-03, option A in
- * src/lib/core/joining/install.ts). The host can still turn it off for the night.
- */
-export function tunnelWantedAtStart(wasOn: boolean, namedTunnelSetUp: boolean): boolean {
-	return wasOn || namedTunnelSetUp;
-}
-
-/** Whether to reopen the tunnel now. */
-export function tunnelStep(watch: TunnelWatch, current: string | null, now: number): 'reopen' | 'none' {
-	if (!watch.wanted || current !== null || now < watch.nextTryAt) return 'none';
+/** Whether to connect to the relay again now. */
+export function relayStep(watch: RelayWatch, current: string | null, now: number): 'reopen' | 'none' {
+	if (current !== null || now < watch.nextTryAt) return 'none';
 	return 'reopen';
 }
 
 /** After a reopen try: what changed for the host to hear about, and the next wait. */
-export function afterTunnelTry(
-	watch: TunnelWatch,
+export function afterRelayTry(
+	watch: RelayWatch,
 	result: { publicUrl: string } | { error: unknown },
 	now: number
-): { watch: TunnelWatch; tell: 'tunnel-changed' | 'tool-restarted' | 'tunnel-failed' | null } {
+): { watch: RelayWatch; tell: 'relay-changed' | 'tool-restarted' | 'relay-failed' | null } {
 	if ('publicUrl' in result) {
-		const tell = watch.lastUrl === null || watch.lastUrl === result.publicUrl ? 'tool-restarted' : 'tunnel-changed';
+		const tell = watch.lastUrl === null || watch.lastUrl === result.publicUrl ? 'tool-restarted' : 'relay-changed';
 		return { watch: { ...watch, lastUrl: result.publicUrl, failures: 0, nextTryAt: 0 }, tell };
 	}
 	const failures = watch.failures + 1;
-	const wait = TUNNEL_RETRY_MS[Math.min(failures - 1, TUNNEL_RETRY_MS.length - 1)];
+	const wait = RELAY_RETRY_MS[Math.min(failures - 1, RELAY_RETRY_MS.length - 1)];
 	// Tell the host once, on the second failure in a row; a single blip fixes itself.
-	return { watch: { ...watch, failures, nextTryAt: now + wait }, tell: failures === 2 ? 'tunnel-failed' : null };
+	return { watch: { ...watch, failures, nextTryAt: now + wait }, tell: failures === 2 ? 'relay-failed' : null };
 }

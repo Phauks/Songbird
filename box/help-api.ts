@@ -105,7 +105,7 @@ export class HelpApi {
 		}
 		if (action !== 'retry') return Response.json({ error: 'Unknown action.', reason: 'unknown-action' }, { status: 400 });
 		switch (retryTarget(problem)) {
-			case 'tunnel':
+			case 'relay':
 				live.clearProblems({ id: problem.id });
 				join.retry();
 				return Response.json({ ok: true });
@@ -132,7 +132,7 @@ export class HelpApi {
 			const missing = text === 'not found' || text.startsWith('not working');
 			return { id: name, state: missing ? 'missing' : 'ready', detail: missing ? text : text.slice(0, 60) };
 		};
-		const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'restart-tunnel', 'report-crash'];
+		const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'reconnect-relay', 'report-crash'];
 		if (this.songRetry) actions.push('retry-failed');
 		if (this.downloaderUpdate) actions.push('update-downloader');
 		return {
@@ -141,8 +141,8 @@ export class HelpApi {
 				version('downloader', config.tools.ytdlp),
 				version('separator', config.tools.processor),
 				{
-					id: 'tunnel',
-					state: join.current() ? 'ready' : join.wanted ? 'reconnecting' : 'off',
+					id: 'relay',
+					state: join.current() ? 'ready' : 'reconnecting',
 					detail: join.current() ?? ''
 				}
 			],
@@ -174,7 +174,6 @@ export class HelpApi {
 			system: { os: `${platform()} ${release()}`, arch: arch(), cpus: cpus().length, memoryGb: Math.round(totalmem() / 1e9), freeDiskGb },
 			tools: {
 				'yt-dlp': toolVersion(config.tools.ytdlp, ['--version']),
-				cloudflared: toolVersion(config.tools.cloudflared, ['--version']),
 				processor: toolVersion(config.tools.processor, ['--version'])
 			},
 			room: summarizeRoom(live.room, includeNames),

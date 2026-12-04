@@ -401,10 +401,10 @@ export interface RoomTransportUrl {
 }
 
 /**
- * How guests off the home Wi-Fi reach the room (Trevor, 2026-12-03: Quick Tunnel for now, behind
- * a port so it can be swapped). The first adapter runs Cloudflare's `cloudflared` Quick Tunnel,
- * which gives a temporary https address; a hotspot, a named tunnel or a WebRTC relay could
- * replace it. Only the room's pages and messages pass through it, never processing.
+ * How phones reach the room. Every guest joins through the Songbird relay (box/relay-access.ts;
+ * Trevor, 2026-12-04: "let's just have it all go through the durable object"); behind a port so
+ * it can be swapped (Trevor, 2026-12-03). Only the room's pages and messages pass through it,
+ * never processing.
  */
 export interface RemoteAccess {
 	readonly id: string;
@@ -615,8 +615,8 @@ export interface RentalInfo {
 
 /** Parts of a check that depend on how the host set Songbird up, not on the hardware. */
 export interface SetupInfo {
-	/** The Songbird relay for guests joining from anywhere. */
-	relay?: 'reachable' | 'unreachable' | 'off';
+	/** The Songbird relay every guest joins through. */
+	relay?: 'reachable' | 'unreachable';
 	/** The rented GPU account all song prep runs on (Trevor, 2026-12-04: "total rental"). */
 	rental?: RentalInfo;
 }

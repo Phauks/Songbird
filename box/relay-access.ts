@@ -1,7 +1,7 @@
 /**
  * RemoteAccess through the Songbird relay (relay/, design:
  * https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz). The laptop asks the relay for a code for
- * the night, opens one WebSocket out to its room there, and phones join at <relay>/<CODE>.
+ * the night, opens one WebSocket out to its room there, and phones join at <relay>/join/<CODE>.
  *
  * Phones' requests and room sockets arrive as frames (src/lib/core/joining/relay.ts) and are replayed
  * against this room server on localhost; the answers go back the same way. The relay keeps no
@@ -21,6 +21,7 @@ import {
 	RELAY_HOST_PATH,
 	RELAY_MAX_BODY,
 	relayAllows,
+	relayJoinUrl,
 	roomExpired,
 	type FromLaptop
 } from '../src/lib/core/joining/relay.ts';
@@ -139,7 +140,7 @@ export class RelayAccess implements RemoteAccess {
 				clearTimeout(timer);
 				opened = true;
 				this.#socket = socket;
-				this.#url = new URL(`/${night.code}`, this.relay).toString();
+				this.#url = relayJoinUrl(this.relay, night.code);
 				this.seen(night);
 				this.#ping = setInterval(() => socket.readyState === WebSocket.OPEN && socket.send('ping'), PING_MS);
 				resolve({ publicUrl: this.#url });

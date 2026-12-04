@@ -33,6 +33,30 @@ Everything about the machine is in one file, `worker/profile.json`, so a test th
 - **Machine.** Newest CUDA version, line speed, processor cores (the stems are encoded on the processor while the GPU times the words; libopus has no GPU encoder, and NVIDIA's hardware encoders do only video: [NVIDIA Video Codec SDK](https://developer.nvidia.com/video-codec-sdk)), disk, race size, start deadline, and a list of preferred machines tried first (`machine.preferredMachines`, Vast.ai machine ids, in order; Trevor, 2026-12-04: "attempt with these" before going elsewhere).
 - **Tiers.** The host picks one with the `tier` setting. `budget` takes any GPU with 8 GB or more under $0.20 an hour; `fast` takes an RTX 4090 or 5090 under $1.20 an hour, for nights where people expect songs at once (Trevor, 2026-12-04: "users may expect a fast experience"). Vast.ai's offer search on 2026-12-04 (US, one GPU): RTX 4090 from $0.38 an hour (median $0.54, 30 offers), RTX 5090 from $0.51 (median $0.70, 28 offers). The tier's price cap replaces the host's own price setting.
 
+### Whole songs on the machine (`/jobs`)
+
+The worker can also prepare whole songs, so a host that cannot run yt-dlp or audio.cpp (a phone, Trevor, 2026-12-04) only plays the result. The room server sends a YouTube id and gets back every file a song needs, each one the moment it exists (`processor/src/jobs.rs`). The room server's side of this comes in the next change; `/separate` stays until then.
+
+```
+ queued --(downloads, 3 at once)--> downloaded --(GPU, songsAtOnce)--> separating --> finishing --> done
+                                                                                       |
+     Opus stems, loudness, word timing at once; then beats, melody, visuals --------+
+```
+
+- `POST /jobs` takes `{id, youtube, priority, kbps, model, steps, lyrics, beats}`. Lower `priority` goes first at every step ("next song first"); sending the same `id` again only changes its priority. `kbps` is the Opus bitrate per stem: 64, 96, 128 or 160, default 128 (Trevor, 2026-12-04: "allow users to decide the bitrate ... or at least aim for 128kb"). `lyrics` is either `{title, artist, album, seconds}`, looked up on LRCLIB while the song downloads, or the `lines` to time. `steps` turns off any of `separation`, `loudness`, `lyrics`, `roman`, `beats`, `melody` and `envelopes`, following the host's Audio processing card; with separation off the recording itself is sent as `original.m4a`.
+- `GET /jobs?after=<version>&wait=<seconds>` answers at once, or waits up to 25 seconds for a change after `version`, so the room server hears of each file without polling. Each job lists its `phase`, `files` (name and size), `playable` (the stems and loudness are there), `warnings` (the same codes as `PrepWarning`), `timings`, and what YouTube said about the recording.
+- `GET /jobs/<id>/files/<name>` sends a file. A `Range: bytes=N-` header sends the rest of a file after a cut line (RFC 9110 section 14), so a slow connection never starts over.
+- `DELETE /jobs/<id>` deletes a song's files once the room server has them.
+- `POST /search` with `{title, artist, video}` runs the YouTube search, so the room server can pick the recording with its usual rules (`findOriginal`).
+- `GET /health` also says how many songs are in hand, how many it does at once, and `warmed_seconds` once the warm-up below is done.
+
+How much runs at once lives in `worker/profile.json`: `worker.downloadsAtOnce` (3) and each tier's `songsAtOnce` (2, our own starting value, not measured yet). A song leaves its GPU slot as soon as its stems exist, so the next song separates while this one is encoded and timed. The Opus encodes, the loudness and the word timing start together, since they decide when a song can play; beats, melody and the stage envelopes follow once the encodes have freed the processor. That order is our own choice.
+
+- **Opus.** Stems are coded by [opus-rs](https://github.com/restsend/opus-rs) (BSD-3-Clause), a pure-Rust port of libopus that its authors test bit for bit against libopus, so nothing on either side builds C. Its README says much of it was written with an AI model; the bit-for-bit tests are why we rely on it. Files follow RFC 7845 (Ogg Opus): the head's pre-skip drops the encoder's lookahead and the last page's granule position trims the padding, so a stem decodes to exactly its own length and stays in time with the lyrics. Checked 2026-12-04 on a 4-minute stereo stem: ffmpeg's libopus decoder gave back exactly 11,520,000 samples at 48 kHz (240.000 s) and 129 kbps asked at 128; encoding took 2.6 s on one core of this container, including the resample from 44.1 kHz. With four stems and the loudness at once on 4 cores, the song was playable 3.9 s after its stems existed.
+- **YouTube.** The worker asks YouTube's `visionos` player client first (`--extractor-args youtube:player_client=visionos`), which needs no JavaScript challenge and came with no pre-roll ad, so yt-dlp neither runs Deno nor waits out the ad: 1.4 to 3.9 s per song instead of 7.3 to 10.8 s on 12 of 13 rented machines (thread "Find what makes Vast hosts fast", 2026-12-04, `vast-study/round2`). When that client is refused ("Sign in to confirm you're not a bot" on 2 machines) or offers no AAC audio, yt-dlp's default clients are asked.
+- **Warm-up.** On a fresh machine the first engine run spent 4 to 14 s warming up Vulkan and later runs about 0.5 to 1 s (same study), so the worker separates one second of silence as soon as it starts, while the first song downloads.
+- **Engine crashes.** audio.cpp crashed (signal 11) after writing all four stems correctly on 3 of 13 machines (same study). A failed run whose stems are all there is now checked like any other; the usual length check refuses stems cut short.
+
 ### The locked link
 
 A Vast.ai machine is reached on a shared public IP address and a random public port (Vast.ai: [Networking and ports](https://docs.vast.ai/guides/instances/connect/networking), [Docker environment](https://docs.vast.ai/guides/instances/docker-environment)). Vast.ai's own HTTPS is a self-signed certificate for its Jupyter and instance portal ([instance portal](https://docs.vast.ai/guides/instances/connect/instance-portal), [base image](https://github.com/vast-ai/base-image)), and audio.cpp's server has no authentication of its own (its `app/server/api.md`), so Songbird brings its own:
@@ -91,6 +115,7 @@ Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (
 
 ## Not tested yet
 
+- The `/jobs` scheduling is tested with a stand-in machine (`processor/src/jobs.rs` tests), and the Opus files with ffmpeg. The whole-song path has not yet run on a rented machine; it will be tried once the room server uses it.
 - Rented machines were tested with our own scripts (start-up, YouTube downloads, separation, word timing, encoding), and `ssh_proxy` runs `onstart` without an SSH key and maps the worker's port. The published bundle has not yet run on a rented machine: the first one should be tried with a short run.
 
 ## Taking it out
@@ -98,4 +123,4 @@ Kept in `<data>/rented-gpu.json` (all but the key), changed through `/api/gpu` (
 Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective".
 
 - To drop Vast.ai only: delete `box/vast.ts` and its line in `box/gpu-providers.ts`.
-- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/prep/rented-gpu.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs` and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, `worker/`, `box/worker-bundle.ts`, `src/lib/core/prep/worker-profile.ts`, `.github/workflows/worker-bundle.yml`, and the `worker` job in `.github/workflows/release.yml`. Local separation does not depend on any of it.
+- To drop rented GPUs entirely: also delete `box/rented-gpu.ts`, `box/gpu-api.ts`, `src/lib/core/prep/rented-gpu.ts`, `src/lib/ui/RentedGpuPanel.svelte` and its line in `src/routes/admin/+page.svelte`, `src/lib/client/gpu-words.ts`, the `gpu_` messages, `processor/src/remote.rs`, `processor/src/jobs.rs`, `processor/src/opus_out.rs` (and the `opus-rs` and `ogg` crates) and their tests, the `GpuRental` port, the four lines in `box/server.ts`, the `remote` option in `box/separator.ts` and `box/prep-setup.ts`, the `--remote` arguments in `processor/src/main.rs`, `worker/`, `box/worker-bundle.ts`, `src/lib/core/prep/worker-profile.ts`, `.github/workflows/worker-bundle.yml`, and the `worker` job in `.github/workflows/release.yml`. Local separation does not depend on any of it.

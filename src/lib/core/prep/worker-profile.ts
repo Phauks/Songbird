@@ -24,6 +24,10 @@ export interface WorkerProfile {
 		/** audio.cpp backend on the machine: `vulkan` for the pinned release, `cuda` for a CUDA build. */
 		backend: string;
 	};
+	worker: {
+		/** YouTube downloads at the same time on one machine. */
+		downloadsAtOnce: number;
+	};
 	machine: {
 		/** Newest CUDA version the host's driver must support, for the base image. */
 		minCuda: number;
@@ -49,6 +53,8 @@ export interface GpuTier {
 	minVramGb: number;
 	/** Dollars an hour, storage included. */
 	maxDollarsPerHour: number;
+	/** Songs separated on the GPU at the same time. */
+	songsAtOnce: number;
 }
 
 const num = (value: unknown, min: number, max: number): number | null =>
@@ -62,12 +68,14 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 	const bundle = o.bundle ?? {};
 	const engine = o.engine ?? {};
 	const machine = o.machine ?? {};
+	const worker = o.worker ?? {};
 	const fields = {
 		'image.rent': text(image.rent, /^[a-z0-9./_-]+(:[A-Za-z0-9_.-]+)?(@sha256:[0-9a-f]{64})?$/),
 		'bundle.repo': text(bundle.repo, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
 		'bundle.asset': text(bundle.asset, /^[A-Za-z0-9_.-]+$/),
 		'bundle.devTag': text(bundle.devTag, /^[A-Za-z0-9_.-]+$/),
 		'engine.backend': text(engine.backend, /^(vulkan|cuda)$/),
+		'worker.downloadsAtOnce': num(worker.downloadsAtOnce, 1, 8),
 		'machine.minCuda': num(machine.minCuda, 10, 20),
 		'machine.minDownMbps': num(machine.minDownMbps, 1, 100_000),
 		'machine.minCpuCores': num(machine.minCpuCores, 1, 64),
@@ -89,15 +97,17 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		const gpus = Array.isArray(t.gpus) && t.gpus.every((g) => typeof g === 'string' && g.length < 40) ? (t.gpus as string[]) : null;
 		const minVramGb = num(t.minVramGb, 1, 200);
 		const maxDollarsPerHour = num(t.maxDollarsPerHour, 0.01, 10);
-		if (!/^[a-z]{1,16}$/.test(id) || !gpus || minVramGb === null || maxDollarsPerHour === null)
+		const songsAtOnce = num(t.songsAtOnce, 1, 8);
+		if (!/^[a-z]{1,16}$/.test(id) || !gpus || minVramGb === null || maxDollarsPerHour === null || songsAtOnce === null)
 			throw new Error(`worker/profile.json: tier ${id} is missing a field or out of range`);
-		tiers[id] = { gpus, minVramGb, maxDollarsPerHour };
+		tiers[id] = { gpus, minVramGb, maxDollarsPerHour, songsAtOnce: Math.round(songsAtOnce) };
 	}
 	if (!tiers.budget || !tiers.fast) throw new Error('worker/profile.json: tiers needs budget and fast');
 	return {
 		image: { rent: fields['image.rent']! },
 		bundle: { repo: fields['bundle.repo']!, asset: fields['bundle.asset']!, devTag: fields['bundle.devTag']! },
 		engine: { backend: fields['engine.backend']! },
+		worker: { downloadsAtOnce: Math.round(fields['worker.downloadsAtOnce']!) },
 		machine: {
 			minCuda: fields['machine.minCuda']!,
 			minDownMbps: fields['machine.minDownMbps']!,

@@ -16,6 +16,11 @@
 //! work or read the stems, even though the worker listens on a public address. Nothing goes
 //! through a relay (Trevor, 2026-12-04: no routing through the Durable Object).
 //!
+//! The worker also prepares whole songs (`/jobs`, src/jobs.rs): it downloads the recording
+//! from YouTube itself, separates it, and serves Opus stems, timed lyrics and the rest as files
+//! the room server fetches as soon as each one exists. `/separate` stays for a room server that
+//! still sends the recording.
+//!
 //! The worker also ends itself: after `--max-seconds` in total or `--idle-seconds` without a job
 //! it exits, and whatever started it (for a rented machine, its start script) deletes the machine.
 
@@ -35,7 +40,9 @@ use serde_json::{Value, json};
 
 use crate::audio;
 use crate::engine::{self, Manifest};
+use crate::jobs::{self, Jobs, Limits, MachineWork};
 use crate::package::{self, Package};
+use crate::youtube;
 
 /// The name in the worker's certificate. The client connects to an address but checks this name,
 /// so the certificate never needs the rented machine's address, which is unknown when it is made.
@@ -44,6 +51,8 @@ pub const SERVER_NAME: &str = "songbird-gpu";
 /// Largest recording the worker accepts. A 10-minute M4A is about 10 MB; this leaves room for
 /// WAV or FLAC originals without letting a stray request fill the disk.
 const MAX_UPLOAD: u64 = 512 << 20;
+/// Largest JSON body: a job with its lyrics sent along, or a search.
+const MAX_JSON: u64 = 1 << 20;
 
 /// Largest answer the client reads: four 16-bit stereo stems of a 20-minute song are about 850 MB.
 const MAX_ANSWER: u64 = 2 << 30;
@@ -213,11 +222,127 @@ impl Head {
 }
 
 fn write_head(w: &mut impl Write, status: &str, content_type: &str, len: u64) -> Result<()> {
+    write_head_with(w, status, content_type, len, &[])
+}
+
+fn write_head_with(
+    w: &mut impl Write,
+    status: &str,
+    content_type: &str,
+    len: u64,
+    extra: &[(&str, String)],
+) -> Result<()> {
     write!(
         w,
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {len}\r\nConnection: close\r\n"
     )?;
+    for (name, value) in extra {
+        write!(w, "{name}: {value}\r\n")?;
+    }
+    write!(w, "\r\n")?;
     Ok(())
+}
+
+/// The part of a file a `Range` header asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByteRange {
+    Whole,
+    /// First and last byte, inclusive.
+    Part(u64, u64),
+    /// Starts past the end (416 Range Not Satisfiable, RFC 9110 section 15.5.17).
+    Unsatisfiable,
+}
+
+/// Only the single ranges a resumed download sends (`bytes=N-` and `bytes=N-M`) are read;
+/// anything else gets the whole file, which RFC 9110 section 14.2 allows.
+pub fn byte_range(header: Option<&str>, len: u64) -> ByteRange {
+    let Some(spec) = header.and_then(|h| h.trim().strip_prefix("bytes=")) else {
+        return ByteRange::Whole;
+    };
+    let Some((first, last)) = spec.split_once('-').filter(|_| !spec.contains(',')) else {
+        return ByteRange::Whole;
+    };
+    let Ok(first) = first.trim().parse::<u64>() else {
+        return ByteRange::Whole;
+    };
+    if first >= len {
+        return ByteRange::Unsatisfiable;
+    }
+    match last.trim() {
+        "" => ByteRange::Part(first, len - 1),
+        text => match text.parse::<u64>() {
+            Ok(n) if n >= first => ByteRange::Part(first, n.min(len - 1)),
+            _ => ByteRange::Whole,
+        },
+    }
+}
+
+/// Media type of a served job file, by its name.
+fn content_type(name: &str) -> &'static str {
+    match name.rsplit('.').next() {
+        Some("json") => "application/json",
+        Some("opus") => "audio/ogg; codecs=opus",
+        Some("m4a") => "audio/mp4",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Send one job file, or the part a resumed download asks for.
+fn send_file(w: &mut impl Write, path: &Path, name: &str, range: Option<&str>) -> Result<()> {
+    let mut file = fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let ctype = content_type(name);
+    match byte_range(range, len) {
+        ByteRange::Unsatisfiable => write_head_with(
+            w,
+            "416 Range Not Satisfiable",
+            ctype,
+            0,
+            &[("Content-Range", format!("bytes */{len}"))],
+        )?,
+        ByteRange::Whole => {
+            write_head_with(
+                w,
+                "200 OK",
+                ctype,
+                len,
+                &[("Accept-Ranges", "bytes".into())],
+            )?;
+            std::io::copy(&mut file, w)?;
+        }
+        ByteRange::Part(first, last) => {
+            use std::io::Seek;
+            file.seek(std::io::SeekFrom::Start(first))?;
+            let part = last - first + 1;
+            write_head_with(
+                w,
+                "206 Partial Content",
+                ctype,
+                part,
+                &[
+                    ("Accept-Ranges", "bytes".into()),
+                    ("Content-Range", format!("bytes {first}-{last}/{len}")),
+                ],
+            )?;
+            std::io::copy(&mut file.take(part), w)?;
+        }
+    }
+    w.flush()?;
+    Ok(())
+}
+
+/// A JSON request body of at most MAX_JSON bytes.
+fn read_json_body(reader: &mut impl Read, head: &Head) -> Result<Vec<u8>> {
+    let len = head.length()?;
+    if len > MAX_JSON {
+        bail!("body too large");
+    }
+    let mut body = Vec::with_capacity(len as usize);
+    reader.take(len).read_to_end(&mut body)?;
+    if body.len() as u64 != len {
+        bail!("body cut short");
+    }
+    Ok(body)
 }
 
 fn write_json(w: &mut impl Write, status: &str, body: &Value) -> Result<()> {
@@ -248,6 +373,13 @@ pub struct WorkerOptions {
     pub max_seconds: u64,
     /// Exit after this long without a job.
     pub idle_seconds: u64,
+    /// yt-dlp and Deno, for `/search` and `/jobs` downloads.
+    pub tools: youtube::Tools,
+    /// The songbird-lyrics program, for word timing.
+    pub lyrics_bin: PathBuf,
+    /// Songs separated at the same time, and downloads at the same time (worker/profile.json).
+    pub songs_at_once: usize,
+    pub downloads_at_once: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,6 +410,8 @@ struct WorkerState {
     last_job: Instant,
     busy: bool,
     jobs: u64,
+    /// Seconds the warm-up separation took, once it is done.
+    warmed: Option<f64>,
 }
 
 /// The tag a package made on this worker is labelled with.
@@ -308,28 +442,71 @@ pub fn serve(
         last_job: now,
         busy: false,
         jobs: 0,
+        warmed: None,
     }));
-    let emit = Arc::new(emit);
-    let opts = Arc::new(opts);
+    let emit: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(emit);
     let manifest = Arc::new(manifest);
+    let work = MachineWork {
+        manifest: manifest.clone(),
+        work: opts.work.join("jobs"),
+        models_dir: opts.models_dir.clone(),
+        engine: opts.engine.clone(),
+        backend: opts.backend.clone(),
+        engine_version: opts.engine_version.clone(),
+        tools: youtube::Tools {
+            ytdlp: opts.tools.ytdlp.clone(),
+            deno: opts.tools.deno.clone(),
+        },
+        lyrics_bin: opts.lyrics_bin.clone(),
+        lyrics_models: Arc::default(),
+        beat_models: Arc::default(),
+    };
+    work.warm_up(emit.clone());
+    let jobs = Jobs::start(
+        work,
+        Limits {
+            songs_at_once: opts.songs_at_once,
+            downloads_at_once: opts.downloads_at_once,
+        },
+    );
+    let opts = Arc::new(opts);
+    {
+        let (state, opts, manifest, emit) =
+            (state.clone(), opts.clone(), manifest.clone(), emit.clone());
+        std::thread::spawn(move || match warm_up_engine(&manifest, &opts) {
+            Ok(seconds) => {
+                state.lock().unwrap().warmed = Some(seconds);
+                emit(json!({ "event": "progress", "stage": "warmed", "seconds": seconds }));
+            }
+            Err(e) => emit(
+                json!({ "event": "progress", "stage": "warm-up-failed", "message": format!("{e:#}") }),
+            ),
+        });
+    }
     emit(json!({ "event": "progress", "stage": "listening", "port": opts.port }));
 
     // Connections are taken on their own thread; this one only watches the clock.
     {
-        let (state, opts, manifest, emit) =
-            (state.clone(), opts.clone(), manifest.clone(), emit.clone());
+        let (state, opts, manifest, emit, jobs) = (
+            state.clone(),
+            opts.clone(),
+            manifest.clone(),
+            emit.clone(),
+            jobs.clone(),
+        );
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
-                let (state, opts, manifest, emit, config) = (
+                let (state, opts, manifest, emit, config, jobs) = (
                     state.clone(),
                     opts.clone(),
                     manifest.clone(),
                     emit.clone(),
                     config.clone(),
+                    jobs.clone(),
                 );
                 std::thread::spawn(move || {
-                    if let Err(e) = handle(stream, config, &state, &opts, &manifest) {
+                    if let Err(e) = handle(stream, config, &state, &opts, &manifest, &jobs) {
                         emit(
                             json!({ "event": "progress", "stage": "request-failed", "message": format!("{e:#}") }),
                         );
@@ -341,10 +518,11 @@ pub fn serve(
     loop {
         std::thread::sleep(Duration::from_secs(2));
         let s = state.lock().unwrap();
+        let since_last_job = s.last_job.elapsed().min(jobs.last_activity().elapsed());
         if let Some(stop) = should_stop(
             s.started.elapsed(),
-            s.last_job.elapsed(),
-            s.busy,
+            since_last_job,
+            s.busy || jobs.active() > 0,
             opts.max_seconds,
             opts.idle_seconds,
         ) {
@@ -362,13 +540,31 @@ fn handle(
     state: &Mutex<WorkerState>,
     opts: &WorkerOptions,
     manifest: &Manifest,
+    jobs: &Arc<Jobs<MachineWork>>,
 ) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(120)))?;
     stream.set_write_timeout(Some(Duration::from_secs(120)))?;
     let conn = rustls::ServerConnection::new(config)?;
     let tls = rustls::StreamOwned::new(conn, stream);
     let mut reader = BufReader::new(tls);
-    let head = read_head(&mut reader)?;
+    let answered = answer(&mut reader, state, opts, manifest, jobs);
+    // End the TLS session cleanly, so a client reading to the end sees a whole answer.
+    let tls = reader.get_mut();
+    tls.conn.send_close_notify();
+    let _ = tls.flush();
+    answered
+}
+
+type ServerStream = BufReader<rustls::StreamOwned<rustls::ServerConnection, TcpStream>>;
+
+fn answer(
+    reader: &mut ServerStream,
+    state: &Mutex<WorkerState>,
+    opts: &WorkerOptions,
+    manifest: &Manifest,
+    jobs: &Arc<Jobs<MachineWork>>,
+) -> Result<()> {
+    let head = read_head(reader)?;
     let mut parts = head.first.split_whitespace();
     let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
@@ -377,7 +573,116 @@ fn handle(
         .filter_map(|kv| kv.split_once('='))
         .collect();
 
+    let job_path: Vec<&str> = path
+        .strip_prefix("/jobs/")
+        .map(|rest| rest.split('/').collect())
+        .unwrap_or_default();
+
     match (method, path) {
+        ("GET", "/jobs") => {
+            let after = query.get("after").and_then(|v| v.parse().ok());
+            let wait = query
+                .get("wait")
+                .and_then(|v| v.parse().ok())
+                .map(Duration::from_secs)
+                .unwrap_or(Duration::ZERO);
+            let body = jobs.statuses(after, wait);
+            write_json(reader.get_mut(), "200 OK", &body)
+        }
+        ("POST", "/jobs") => {
+            let spec = read_json_body(reader, &head).and_then(|b| jobs::parse_spec(&b));
+            let spec = match spec {
+                Ok(spec) if manifest.model(&spec.model).is_ok() => spec,
+                Ok(spec) => {
+                    return write_json(
+                        reader.get_mut(),
+                        "400 Bad Request",
+                        &json!({ "error": format!("unknown model {}", spec.model) }),
+                    );
+                }
+                Err(e) => {
+                    return write_json(
+                        reader.get_mut(),
+                        "400 Bad Request",
+                        &json!({ "error": format!("{e:#}") }),
+                    );
+                }
+            };
+            let id = spec.id.clone();
+            match jobs.submit(spec) {
+                Ok(jobs::Submitted::New) => {
+                    write_json(reader.get_mut(), "201 Created", &json!({ "id": id }))
+                }
+                Ok(jobs::Submitted::Reordered) => write_json(
+                    reader.get_mut(),
+                    "200 OK",
+                    &json!({ "id": id, "reordered": true }),
+                ),
+                Err(e) => write_json(
+                    reader.get_mut(),
+                    "409 Conflict",
+                    &json!({ "error": format!("{e:#}") }),
+                ),
+            }
+        }
+        ("GET", _) if job_path.len() == 3 && job_path[1] == "files" => {
+            match jobs.file(job_path[0], job_path[2]) {
+                Some(file) => {
+                    let range = head.headers.get("range").map(String::as_str);
+                    send_file(reader.get_mut(), &file, job_path[2], range)
+                }
+                None => write_json(
+                    reader.get_mut(),
+                    "404 Not Found",
+                    &json!({ "error": "no such file yet" }),
+                ),
+            }
+        }
+        ("DELETE", _) if job_path.len() == 1 => {
+            if jobs.remove(job_path[0]) {
+                write_json(
+                    reader.get_mut(),
+                    "200 OK",
+                    &json!({ "removed": job_path[0] }),
+                )
+            } else {
+                write_json(
+                    reader.get_mut(),
+                    "404 Not Found",
+                    &json!({ "error": "no such job" }),
+                )
+            }
+        }
+        ("POST", "/search") => {
+            #[derive(Deserialize)]
+            struct Search {
+                title: String,
+                artist: String,
+                #[serde(default)]
+                video: bool,
+            }
+            let asked = read_json_body(reader, &head).and_then(|b| {
+                serde_json::from_slice::<Search>(&b).context("search is not valid JSON")
+            });
+            let asked = match asked {
+                Ok(asked) => asked,
+                Err(e) => {
+                    return write_json(
+                        reader.get_mut(),
+                        "400 Bad Request",
+                        &json!({ "error": format!("{e:#}") }),
+                    );
+                }
+            };
+            match youtube::search(&opts.tools, &asked.title, &asked.artist, asked.video) {
+                Ok(found) => write_json(reader.get_mut(), "200 OK", &json!({ "found": found })),
+                Err(e) => write_json(
+                    reader.get_mut(),
+                    "502 Bad Gateway",
+                    &json!({ "error": format!("{e:#}") }),
+                ),
+            }
+        }
         ("GET", "/health") => {
             let s = state.lock().unwrap();
             let tags: BTreeMap<&String, String> = manifest
@@ -395,6 +700,13 @@ fn handle(
                 "jobs": s.jobs,
                 "model_tags": tags,
                 "seconds_left": opts.max_seconds.saturating_sub(s.started.elapsed().as_secs()),
+                "warmed_seconds": s.warmed,
+                // The whole-song API (src/jobs.rs) and how much it does at once.
+                "songs": {
+                    "active": jobs.active(),
+                    "songsAtOnce": jobs.limits().songs_at_once,
+                    "downloadsAtOnce": jobs.limits().downloads_at_once,
+                },
             });
             drop(s);
             write_json(reader.get_mut(), "200 OK", &body)
@@ -441,7 +753,7 @@ fn handle(
                 }
                 s.busy = true;
             }
-            let result = separate_job(&mut reader, len, &model, &ext, opts, manifest);
+            let result = separate_job(reader, len, &model, &ext, opts, manifest);
             {
                 let mut s = state.lock().unwrap();
                 s.busy = false;
@@ -471,6 +783,39 @@ fn handle(
             &json!({ "error": "not found" }),
         ),
     }
+}
+
+/// Separate one second of silence, so the first song does not pay the GPU's start-up: on a fresh
+/// machine the first engine run spent 4 to 14 s warming up Vulkan, and later runs about 0.5 to
+/// 1 s (vast-study/round2, 2026-12-04). Returns how long it took.
+fn warm_up_engine(manifest: &Manifest, opts: &WorkerOptions) -> Result<f64> {
+    let started = Instant::now();
+    let dir = opts.work.join("warm-up");
+    fs::create_dir_all(&dir)?;
+    let input = dir.join("silence.wav");
+    let rate = manifest.engine.sample_rate;
+    audio::write_wav(
+        &input,
+        &audio::Pcm {
+            rate,
+            channels: vec![vec![0.0; rate as usize]; 2],
+        },
+    )?;
+    let req = package::Request {
+        input,
+        cache: dir.join("cache"),
+        models_dir: opts.models_dir.clone(),
+        model: package::DEFAULT_MODEL.into(),
+        backend: opts.backend.clone(),
+        overlap: None,
+        engine: opts.engine.clone(),
+        force: true,
+        engine_version: opts.engine_version.clone(),
+    };
+    let result = package::separate(manifest, &req, |_, _| {});
+    fs::remove_dir_all(&dir).ok();
+    result?;
+    Ok(started.elapsed().as_secs_f64())
 }
 
 /// Receive one recording, separate it, and pack the package into a tar file.
@@ -782,6 +1127,33 @@ fn unpack(r: &mut impl Read, dir: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
+/// A job board for tests of the link, with no tools: its songs would fail to download.
+#[cfg(test)]
+fn test_jobs(opts: &WorkerOptions) -> Arc<Jobs<MachineWork>> {
+    let manifest = Arc::new(Manifest::parse(engine::BUILTIN_MANIFEST).unwrap());
+    Jobs::start(
+        MachineWork {
+            manifest,
+            work: opts.work.join("jobs"),
+            models_dir: opts.models_dir.clone(),
+            engine: opts.engine.clone(),
+            backend: opts.backend.clone(),
+            engine_version: opts.engine_version.clone(),
+            tools: youtube::Tools {
+                ytdlp: opts.tools.ytdlp.clone(),
+                deno: None,
+            },
+            lyrics_bin: opts.lyrics_bin.clone(),
+            lyrics_models: Arc::default(),
+            beat_models: Arc::default(),
+        },
+        Limits {
+            songs_at_once: 1,
+            downloads_at_once: 1,
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -849,6 +1221,43 @@ mod tests {
     /// The whole link on this machine: keys, worker, client. A stranger's keys are refused, and
     /// the worker's answers reach the client intact.
     #[test]
+    fn a_resumed_download_gets_the_rest_of_the_file() {
+        assert_eq!(byte_range(None, 100), ByteRange::Whole);
+        assert_eq!(byte_range(Some("bytes=40-"), 100), ByteRange::Part(40, 99));
+        assert_eq!(byte_range(Some("bytes=0-9"), 100), ByteRange::Part(0, 9));
+        assert_eq!(
+            byte_range(Some("bytes=90-500"), 100),
+            ByteRange::Part(90, 99)
+        );
+        assert_eq!(
+            byte_range(Some("bytes=100-"), 100),
+            ByteRange::Unsatisfiable
+        );
+        // Ranges a resumed download never sends get the whole file.
+        assert_eq!(byte_range(Some("bytes=-20"), 100), ByteRange::Whole);
+        assert_eq!(byte_range(Some("bytes=0-1,5-6"), 100), ByteRange::Whole);
+        assert_eq!(byte_range(Some("bytes=9-3"), 100), ByteRange::Whole);
+        assert_eq!(byte_range(Some("items=1-2"), 100), ByteRange::Whole);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vocals.opus");
+        fs::write(&path, b"0123456789").unwrap();
+        let mut out = Vec::new();
+        send_file(&mut out, &path, "vocals.opus", Some("bytes=7-")).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.starts_with("HTTP/1.1 206 Partial Content\r\n"),
+            "{text}"
+        );
+        assert!(text.contains("Content-Range: bytes 7-9/10\r\n"));
+        assert!(text.contains("Content-Type: audio/ogg; codecs=opus\r\n"));
+        assert!(text.ends_with("\r\n\r\n789"));
+        let mut out = Vec::new();
+        send_file(&mut out, &path, "vocals.opus", None).unwrap();
+        assert!(String::from_utf8(out).unwrap().ends_with("0123456789"));
+    }
+
+    #[test]
     fn only_this_computers_keys_open_the_link() {
         let keys = make_link_keys().unwrap();
         let dir = tempfile::tempdir().unwrap();
@@ -869,6 +1278,7 @@ mod tests {
             last_job: now,
             busy: false,
             jobs: 0,
+            warmed: None,
         }));
         let opts = Arc::new(WorkerOptions {
             port: 0,
@@ -882,13 +1292,21 @@ mod tests {
             engine_version: Some("test".into()),
             max_seconds: 60,
             idle_seconds: 60,
+            tools: youtube::Tools {
+                ytdlp: PathBuf::from("/nonexistent/yt-dlp"),
+                deno: None,
+            },
+            lyrics_bin: PathBuf::from("/nonexistent/songbird-lyrics"),
+            songs_at_once: 1,
+            downloads_at_once: 1,
         });
         {
             let (state, opts) = (state.clone(), opts.clone());
             let m = Manifest::parse(engine::BUILTIN_MANIFEST).unwrap();
+            let jobs = test_jobs(&opts);
             std::thread::spawn(move || {
-                for stream in listener.incoming().take(3) {
-                    let _ = handle(stream.unwrap(), config.clone(), &state, &opts, &m);
+                for stream in listener.incoming() {
+                    let _ = handle(stream.unwrap(), config.clone(), &state, &opts, &m, &jobs);
                 }
             });
         }
@@ -900,6 +1318,64 @@ mod tests {
         let h = health(&remote).unwrap();
         assert!(h.ok && !h.busy);
         assert!(h.model_tags["htdemucs"].starts_with("audio.cpp@test/"));
+
+        // The whole-song API answers over the same link.
+        let ask = |method: &str, path: &str, body: &str| -> (String, Value) {
+            let mut tls = connect(&remote, Duration::from_secs(20)).unwrap();
+            write!(
+                tls,
+                "{method} {path} HTTP/1.1\r\nHost: {SERVER_NAME}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            tls.flush().unwrap();
+            let mut reader = BufReader::new(tls);
+            let head = read_head(&mut reader).unwrap();
+            let mut text = String::new();
+            reader.read_to_string(&mut text).unwrap();
+            (
+                head.first,
+                serde_json::from_str(&text).unwrap_or(Value::Null),
+            )
+        };
+        let (status, body) = ask("GET", "/jobs", "");
+        assert!(status.contains(" 200 "), "{status}");
+        assert_eq!(body["jobs"], json!([]));
+        assert!(body["version"].is_u64());
+        let (status, body) = ask("POST", "/jobs", r#"{"id":"../up","youtube":"dQw4w9WgXcQ"}"#);
+        assert!(status.contains(" 400 "), "{status} {body}");
+        let (status, _) = ask(
+            "POST",
+            "/jobs",
+            r#"{"id":"a","youtube":"dQw4w9WgXcQ","model":"nope"}"#,
+        );
+        assert!(status.contains(" 400 "), "{status}");
+        let (status, _) = ask("GET", "/jobs/a/files/vocals.opus", "");
+        assert!(status.contains(" 404 "), "{status}");
+        let (status, _) = ask("DELETE", "/jobs/a", "");
+        assert!(status.contains(" 404 "), "{status}");
+        let (status, _) = ask("POST", "/search", "{");
+        assert!(status.contains(" 400 "), "{status}");
+        // A real job is taken; with no yt-dlp here its download fails, and says why.
+        let (status, _) = ask("POST", "/jobs", r#"{"id":"a","youtube":"dQw4w9WgXcQ"}"#);
+        assert!(status.contains(" 201 "), "{status}");
+        let started = Instant::now();
+        loop {
+            let (_, body) = ask("GET", "/jobs", "");
+            if body["jobs"][0]["phase"] == "failed" {
+                assert!(
+                    body["jobs"][0]["error"]
+                        .as_str()
+                        .unwrap()
+                        .contains("yt-dlp")
+                );
+                break;
+            }
+            assert!(started.elapsed() < Duration::from_secs(10), "{body}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let (status, _) = ask("DELETE", "/jobs/a", "");
+        assert!(status.contains(" 200 "), "{status}");
 
         // A client cert from another key set is refused by the worker, even when the client
         // trusts the right authority.
@@ -960,6 +1436,7 @@ mod end_to_end {
             last_job: now,
             busy: false,
             jobs: 0,
+            warmed: None,
         }));
         let opts = Arc::new(WorkerOptions {
             port: 0,
@@ -973,14 +1450,27 @@ mod end_to_end {
             engine_version: Some("abc1234-cuda12".into()),
             max_seconds: 600,
             idle_seconds: 600,
+            tools: youtube::Tools {
+                ytdlp: PathBuf::from("/nonexistent/yt-dlp"),
+                deno: None,
+            },
+            lyrics_bin: PathBuf::from("/nonexistent/songbird-lyrics"),
+            songs_at_once: 1,
+            downloads_at_once: 1,
         });
         {
             let (state, opts, manifest) = (state.clone(), opts.clone(), manifest.clone());
+            let jobs = test_jobs(&opts);
             std::thread::spawn(move || {
                 for stream in listener.incoming() {
-                    if let Err(e) =
-                        handle(stream.unwrap(), config.clone(), &state, &opts, &manifest)
-                    {
+                    if let Err(e) = handle(
+                        stream.unwrap(),
+                        config.clone(),
+                        &state,
+                        &opts,
+                        &manifest,
+                        &jobs,
+                    ) {
                         eprintln!("worker: {e:#}");
                     }
                 }

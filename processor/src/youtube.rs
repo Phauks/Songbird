@@ -136,6 +136,31 @@ fn run_json(tools: &Tools, args: &[String]) -> Result<Value> {
     serde_json::from_slice(&out.stdout).context("read yt-dlp's JSON")
 }
 
+/// The player client asked first. Its answers need no JavaScript challenge (so no Deno run)
+/// and came with no pre-roll ad, so yt-dlp skips its wait for the ad's skip time: downloads took
+/// 1.4 to 3.9 s instead of 7.3 to 10.8 s with yt-dlp's default clients on 12 of 13 rented
+/// machines (thread "Find what makes Vast hosts fast", 2026-12-04, vast-study/round2).
+pub const FAST_CLIENT: &str = "youtube:player_client=visionos";
+
+/// Arguments to read one video's details, with the fast client or with yt-dlp's own choice.
+pub fn info_args(url: &str, fast: bool) -> Vec<String> {
+    let mut args = Vec::new();
+    if fast {
+        args.extend(["--extractor-args".to_string(), FAST_CLIENT.to_string()]);
+    }
+    args.extend(["--dump-single-json".to_string(), url.to_string()]);
+    args
+}
+
+/// A video's details: from the fast client when it gives AAC audio, else from yt-dlp's default
+/// clients. Some machines get "Sign in to confirm you're not a bot" from the fast client only.
+fn read_info(tools: &Tools, url: &str) -> Result<Value> {
+    match run_json(tools, &info_args(url, true)) {
+        Ok(info) if pick_audio(&info).is_some() => Ok(info),
+        _ => run_json(tools, &info_args(url, false)),
+    }
+}
+
 /// Arguments for one flat search.
 pub fn search_args(query: &str) -> Vec<String> {
     vec![
@@ -355,7 +380,7 @@ pub fn fetch(
     }
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
     let url = format!("https://www.youtube.com/watch?v={id}");
-    let info = run_json(tools, &["--dump-single-json".into(), url])?;
+    let info = read_info(tools, &url)?;
 
     let audio = pick_audio(&info).ok_or_else(|| {
         anyhow!(
@@ -443,6 +468,21 @@ pub fn throttle(
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    #[test]
+    fn the_fast_client_is_asked_first() {
+        let url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+        assert_eq!(
+            info_args(url, true),
+            [
+                "--extractor-args",
+                "youtube:player_client=visionos",
+                "--dump-single-json",
+                url
+            ]
+        );
+        assert_eq!(info_args(url, false), ["--dump-single-json", url]);
+    }
 
     #[test]
     fn video_ids() {

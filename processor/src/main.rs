@@ -118,6 +118,19 @@ enum Cmd {
         /// Stop after this many seconds without a song.
         #[arg(long)]
         idle_seconds: u64,
+        /// The tools folder `tools install` filled (yt-dlp and Deno, for whole-song jobs);
+        /// else $SONGBIRD_YTDLP and $SONGBIRD_DENO, else the PATH.
+        #[arg(long)]
+        tools_dir: Option<PathBuf>,
+        /// The songbird-lyrics program; else the one beside this program.
+        #[arg(long)]
+        lyrics_bin: Option<PathBuf>,
+        /// Songs separated on the GPU at the same time (worker/profile.json, per tier).
+        #[arg(long, default_value_t = 1)]
+        songs_at_once: usize,
+        /// Songs downloaded from YouTube at the same time.
+        #[arg(long, default_value_t = 3)]
+        downloads_at_once: usize,
     },
     /// Read the sung melody from a package's vocal stem and store it as melody.json beside it.
     /// With --input instead, track any vocal file and print the melody (nothing is stored).
@@ -427,7 +440,33 @@ fn run(cli: Cli) -> Result<()> {
             engine_version,
             max_seconds,
             idle_seconds,
+            tools_dir,
+            lyrics_bin,
+            songs_at_once,
+            downloads_at_once,
         } => {
+            let tools = match tools_dir {
+                Some(dir) => {
+                    let paths = tools::paths(&dir, &manifest.tools);
+                    ToolArgs {
+                        ytdlp: Some(paths.ytdlp),
+                        deno: Some(paths.deno),
+                    }
+                }
+                None => ToolArgs {
+                    ytdlp: None,
+                    deno: None,
+                },
+            }
+            .resolve()?;
+            let lyrics_bin = match lyrics_bin {
+                Some(bin) => bin,
+                None => std::env::current_exe()?.with_file_name(if cfg!(windows) {
+                    "songbird-lyrics.exe"
+                } else {
+                    "songbird-lyrics"
+                }),
+            };
             let pem = |name: &str| -> Result<Vec<u8>> {
                 std::env::var(name)
                     .map(|v| v.into_bytes())
@@ -445,6 +484,10 @@ fn run(cli: Cli) -> Result<()> {
                 engine_version,
                 max_seconds,
                 idle_seconds,
+                tools,
+                lyrics_bin,
+                songs_at_once,
+                downloads_at_once,
             };
             let stop = remote::serve(manifest, opts, emit)?;
             emit(json!({ "event": "done", "stopped": format!("{stop:?}") }));

@@ -134,10 +134,25 @@ pub fn separate(
         &req.backend,
         req.overlap,
     );
-    engine::run_cli(&cli, &args)?;
+    // audio.cpp sometimes crashes (signal 11) after writing every stem correctly, on 3 of 13
+    // rented machines at random (vast-study/round2, 2026-12-04). So the stems decide: a run that
+    // failed but left every stem is checked like any other, and the length check below refuses
+    // stems cut short.
+    let ran = engine::run_cli(&cli, &args);
 
     progress("check", json!({}));
-    let found = engine::collect_stems(&work.join("out"), &model.stems)?;
+    let found = match (engine::collect_stems(&work.join("out"), &model.stems), ran) {
+        (Ok(found), Ok(())) => found,
+        (Ok(found), Err(e)) => {
+            progress(
+                "engine-crashed-after-stems",
+                json!({ "message": format!("{e:#}") }),
+            );
+            found
+        }
+        (Err(_), Err(e)) => return Err(e),
+        (Err(e), Ok(())) => return Err(e),
+    };
     let tmp_dir = work.join("package");
     fs::create_dir_all(&tmp_dir)?;
     let mut stems = BTreeMap::new();
@@ -226,15 +241,22 @@ pub(crate) mod tests {
     /// optionally a few frames short, so the whole pipeline runs without the real engine.
     #[cfg(unix)]
     fn fake_engine(dir: &Path, stems: &[&str], short_by: usize) -> PathBuf {
+        fake_engine_ending(dir, stems, short_by, 0)
+    }
+
+    /// The fake engine, ending with `exit` after writing `stems`.
+    #[cfg(unix)]
+    fn fake_engine_ending(dir: &Path, stems: &[&str], short_by: usize, exit: i32) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let bin = std::env::current_exe().unwrap();
-        let script = dir.join("audiocpp_cli");
+        let script = dir.join(format!("audiocpp_cli_{exit}_{}", stems.len()));
         let names = stems.join(" ");
         fs::write(
             &script,
             format!(
                 "#!/bin/sh\nwhile [ $# -gt 0 ]; do case $1 in --audio) A=$2;; --out-dir) O=$2;; esac; shift; done\n\
-                 for s in {names}; do FAKE_IN=$A FAKE_OUT=$O/mix_$s.wav FAKE_SHORT={short_by} {bin} --exact --ignored package::tests::fake_stem_writer >/dev/null || exit 1; done\n",
+                 for s in {names}; do FAKE_IN=$A FAKE_OUT=$O/mix_$s.wav FAKE_SHORT={short_by} {bin} --exact --ignored package::tests::fake_stem_writer >/dev/null || exit 1; done\n\
+                 exit {exit}\n",
                 bin = bin.display()
             ),
         )
@@ -327,6 +349,34 @@ pub(crate) mod tests {
                 "{name}: click moved to frame {peak}"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_crash_after_every_stem_is_written_still_makes_the_package() {
+        let (dir, manifest, mut req, _) = setup(0);
+        let stems: Vec<&str> = manifest.models[DEFAULT_MODEL]
+            .stems
+            .iter()
+            .map(String::as_str)
+            .collect();
+        req.engine = Some(fake_engine_ending(dir.path(), &stems, 0, 139));
+        let mut stages = Vec::new();
+        let pkg = separate(&manifest, &req, |s, _| stages.push(s.to_string())).unwrap();
+        assert_eq!(pkg.stems.len(), 4);
+        assert!(
+            stages.contains(&"engine-crashed-after-stems".to_string()),
+            "{stages:?}"
+        );
+
+        // A crash with a stem missing is still a failure.
+        let (dir, manifest, mut req, _) = setup(0);
+        req.engine = Some(fake_engine_ending(dir.path(), &stems[..3], 0, 139));
+        let err = separate(&manifest, &req, |_, _| {}).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("audiocpp_cli failed"),
+            "{err:#}"
+        );
     }
 
     #[cfg(unix)]

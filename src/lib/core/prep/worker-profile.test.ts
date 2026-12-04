@@ -59,4 +59,16 @@ describe('the GPU worker profile', () => {
 		(q.tiers as Record<string, Record<string, unknown>>).budget.maxDollarsPerHour = 50;
 		expect(() => parseWorkerProfile(q)).toThrow('tier budget');
 	});
+
+	it('says how much a machine does at once', () => {
+		expect(WORKER_PROFILE.worker.downloadsAtOnce).toBeGreaterThanOrEqual(1);
+		expect(WORKER_PROFILE.tiers.budget.songsAtOnce).toBeGreaterThanOrEqual(1);
+		expect(WORKER_PROFILE.tiers.fast.songsAtOnce).toBeGreaterThanOrEqual(1);
+		const p = copy();
+		(p.tiers as Record<string, Record<string, unknown>>).fast.songsAtOnce = 0;
+		expect(() => parseWorkerProfile(p)).toThrow('tier fast');
+		const q = copy();
+		(q as Record<string, Record<string, unknown>>).worker.downloadsAtOnce = 20;
+		expect(() => parseWorkerProfile(q)).toThrow('worker.downloadsAtOnce');
+	});
 });

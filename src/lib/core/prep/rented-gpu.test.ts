@@ -167,6 +167,11 @@ describe("the machine's own failsafe", () => {
 		const args = workerArgs(on, '/tmp/songbird');
 		expect(args.join(' ')).toContain(`--max-seconds ${workerTimers(on).maxSeconds}`);
 		expect(args.join(' ')).toContain(`--backend ${WORKER_PROFILE.engine.backend}`);
+		expect(args.join(' ')).toContain(`--songs-at-once ${WORKER_PROFILE.tiers.budget.songsAtOnce}`);
+		expect(workerArgs({ ...on, tier: 'fast' }, '/tmp/songbird').join(' ')).toContain(`--songs-at-once ${WORKER_PROFILE.tiers.fast.songsAtOnce}`);
+		expect(args.join(' ')).toContain(`--downloads-at-once ${WORKER_PROFILE.worker.downloadsAtOnce}`);
+		expect(args.join(' ')).toContain('--tools-dir /opt/songbird/tools');
+		expect(args.join(' ')).toContain('--lyrics-bin /opt/songbird/songbird-lyrics');
 		expect(machineLabel('abc')).toBe('songbird-abc');
 	});
 });

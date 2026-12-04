@@ -5,6 +5,7 @@ import {
 	buttonFor,
 	DEFAULT_PAD_SETTINGS,
 	glyphsFor,
+	padLayout,
 	ignoredPads,
 	isPadButton,
 	PAD_BUTTONS,
@@ -59,7 +60,9 @@ describe('settings', () => {
 	it('keeps defaults for missing or broken values', () => {
 		expect(parsePadSettings(null)).toEqual(DEFAULT_PAD_SETTINGS);
 		expect(parsePadSettings({ hints: 'yes', glyphs: 'sega', confirm: 'north' })).toEqual(DEFAULT_PAD_SETTINGS);
-		expect(parsePadSettings({ enabled: false, glyphs: 'words', confirm: 'east' })).toMatchObject({ enabled: false, glyphs: 'words', confirm: 'east' });
+		expect(parsePadSettings({ enabled: false, glyphs: 'switch', confirm: 'east' })).toMatchObject({ enabled: false, glyphs: 'switch', confirm: 'east' });
+		// The words choice was removed (Trevor, 2026-12-04); a saved one goes back to matching the controller.
+		expect(parsePadSettings({ glyphs: 'words' }).glyphs).toBe('auto');
 	});
 
 	it('shows the pinned pictures, else the ones for the pad in use', () => {
@@ -124,5 +127,39 @@ describe('repeatsBy', () => {
 		expect(repeatsBy(0, REPEAT_DELAY_MS - 1)).toBe(0);
 		expect(repeatsBy(0, REPEAT_DELAY_MS)).toBe(1);
 		expect(repeatsBy(0, REPEAT_DELAY_MS + REPEAT_EVERY_MS)).toBe(2);
+	});
+});
+
+describe('padLayout', () => {
+	const used = (rows: { part: string; action: unknown }[]) => Object.fromEntries(rows.map((row) => [row.part, row.action]));
+
+	it('names what every button does, side by side', () => {
+		const layout = padLayout(DEFAULT_PAD_SETTINGS);
+		expect(used(layout.left)).toEqual({ lt: 'scrollUp', lb: 'previousSection', select: 'help', dpad: 'move', leftStick: 'move', lstick: null });
+		expect(used(layout.right)).toEqual({
+			rt: 'scrollDown',
+			rb: 'nextSection',
+			start: 'pause',
+			north: 'extra',
+			west: 'grab',
+			east: 'back',
+			south: 'select',
+			rightStick: null,
+			rstick: null,
+			guide: null
+		});
+	});
+
+	it('swaps select and back with the Nintendo-style setting', () => {
+		const right = used(padLayout({ confirm: 'east' }).right);
+		expect(right.east).toBe('select');
+		expect(right.south).toBe('back');
+	});
+
+	it('agrees with the button rules for every button it shows', () => {
+		const { left, right } = padLayout(DEFAULT_PAD_SETTINGS);
+		for (const row of [...left, ...right]) {
+			if (isPadButton(row.part)) expect(row.action).toBe(actionFor(row.part, DEFAULT_PAD_SETTINGS));
+		}
 	});
 });

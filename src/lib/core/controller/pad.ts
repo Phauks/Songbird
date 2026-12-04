@@ -119,7 +119,7 @@ export function ignoredPads<T extends Pick<PadInfo, 'id' | 'name' | 'vendor' | '
 // ------------------------------------------------------------------------------------------------
 // Settings. Every one can be switched off (Trevor, 2026-12-03: everything configurable).
 
-export type GlyphChoice = 'auto' | PadBrand | 'words';
+export type GlyphChoice = 'auto' | PadBrand;
 /** Which face button selects: the bottom one (Xbox, PlayStation, Steam Deck) or the right one (Nintendo). */
 export type ConfirmButton = 'south' | 'east';
 
@@ -145,7 +145,7 @@ export const DEFAULT_PAD_SETTINGS: PadSettings = {
 	rumble: false
 };
 
-const GLYPH_CHOICES: readonly GlyphChoice[] = ['auto', ...PAD_BRANDS, 'words'];
+const GLYPH_CHOICES: readonly GlyphChoice[] = ['auto', ...PAD_BRANDS];
 
 /** Reads saved settings, keeping defaults for anything missing or wrong. */
 export function parsePadSettings(value: unknown): PadSettings {
@@ -161,7 +161,7 @@ export function parsePadSettings(value: unknown): PadSettings {
 }
 
 /** The picture family to show: the pinned one, or the controller in use. */
-export function glyphsFor(settings: PadSettings, inUse: PadBrand | null): PadBrand | 'words' {
+export function glyphsFor(settings: PadSettings, inUse: PadBrand | null): PadBrand {
 	if (settings.glyphs !== 'auto') return settings.glyphs;
 	return inUse ?? 'xbox';
 }
@@ -230,6 +230,43 @@ export function actionFor(button: PadButton, settings: Pick<PadSettings, 'confir
 /** The button that does an action, for button hints. */
 export function buttonFor(action: PadAction, settings: Pick<PadSettings, 'confirm'>): PadButton | null {
 	return PAD_BUTTONS.find((button) => actionFor(button, settings) === action) ?? null;
+}
+
+/** A part of the controller in the button layout: a button, the whole d-pad, or a stick moved. */
+export type PadPart = PadButton | 'dpad' | 'leftStick' | 'rightStick';
+
+export interface PadLayoutRow {
+	part: PadPart;
+	/** What it does, 'move' for moving the focus ring, or null when Songbird leaves it alone. */
+	action: PadAction | 'move' | null;
+}
+
+export interface PadLayout {
+	/** The controller's left half, top to bottom. */
+	left: PadLayoutRow[];
+	/** The right half, top to bottom; the face buttons go top, left, right, bottom. */
+	right: PadLayoutRow[];
+}
+
+const LEFT_PARTS: readonly PadPart[] = ['lt', 'lb', 'select', 'dpad', 'leftStick', 'lstick'];
+const RIGHT_PARTS: readonly PadPart[] = ['rt', 'rb', 'start', 'north', 'west', 'east', 'south', 'rightStick', 'rstick', 'guide'];
+
+function partAction(part: PadPart, settings: Pick<PadSettings, 'confirm'>): PadLayoutRow['action'] {
+	if (part === 'dpad' || part === 'leftStick') return 'move';
+	// Only the left stick moves the ring (src/lib/client/pad-sources.ts).
+	if (part === 'rightStick') return null;
+	return actionFor(part, settings);
+}
+
+/**
+ * Every part of the controller and what it does, laid out by side so a screen can draw the
+ * controller with the used buttons named and the rest dimmed (Trevor, 2026-12-04: "for controller
+ * button pictures, show what buttons would be used"). Follows the select-button setting, so the
+ * bottom and right buttons swap with it.
+ */
+export function padLayout(settings: Pick<PadSettings, 'confirm'>): PadLayout {
+	const rows = (parts: readonly PadPart[]) => parts.map((part) => ({ part, action: partAction(part, settings) }));
+	return { left: rows(LEFT_PARTS), right: rows(RIGHT_PARTS) };
 }
 
 // ------------------------------------------------------------------------------------------------

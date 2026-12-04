@@ -1,0 +1,19 @@
+name: Suggest an idea
+description: Something Songbird could do, or do better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the idea. Put it in a few words in the title above.
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help with
+      description: Who would use it, and when? What do you do today instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Songbird version and system
+      description: Filled in when you start from Songbird (Help · Suggest an idea).

@@ -47,3 +47,8 @@ export { default as Gamepad } from '@lucide/svelte/icons/gamepad-2';
 export { default as Delete } from '@lucide/svelte/icons/delete';
 export { default as ArrowBigUp } from '@lucide/svelte/icons/arrow-big-up';
 export { default as UserPlus } from '@lucide/svelte/icons/user-plus';
+/** Report a problem or idea (ReportSheet.svelte, HelpView.svelte, ProblemCard.svelte). */
+export { default as Bug } from '@lucide/svelte/icons/bug';
+export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
+export { default as Copy } from '@lucide/svelte/icons/copy';
+export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';

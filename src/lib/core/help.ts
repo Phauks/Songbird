@@ -11,7 +11,15 @@
 import type { HelpTopicId } from './problems.ts';
 
 /** Things Songbird can do for the host from a help page. */
-export type HelpAction = 'update-downloader' | 'retry-failed' | 'export-diagnostics' | 'test-mics' | 'restart-tunnel' | 'clear-old-songs';
+export type HelpAction =
+	| 'update-downloader'
+	| 'retry-failed'
+	| 'export-diagnostics'
+	| 'test-mics'
+	| 'restart-tunnel'
+	| 'clear-old-songs'
+	/** Opens Report a crash (src/lib/core/report.ts). */
+	| 'report-crash';
 
 /** One step of a help page; its words are in HELP_WORDS (src/lib/client/problem-words.ts). */
 export interface HelpStep {
@@ -91,7 +99,7 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 		steps: [
 			{},
 			{},
-			{ action: 'export-diagnostics' }
+			{ action: 'report-crash' }
 		]
 	},
 	'disk-space': {

@@ -85,7 +85,9 @@ interface Current {
 	songs: number;
 }
 
-const keyName = (provider: string) => `${provider}-api-key`;
+/** The keychain entry holding a provider's API key (also hidden from reports, box/report-api.ts). */
+export const gpuKeyName = (provider: string) => `${provider}-api-key`;
+const keyName = gpuKeyName;
 /** After a machine fails to start, songs stay on this computer this long before another try. */
 const RETRY_AFTER_MS = 10 * 60_000;
 

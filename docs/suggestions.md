@@ -19,7 +19,7 @@ Songs nobody has processed get a labelled guess: `profileFromArtist` averages pr
 
 ## Learning voices
 
-When a scored song ends, `LiveScoring.finish` keeps each singer's frames (`takePerformances`), and the room server adds them to that singer's voice (`voices.ts`, saved in `DATA_DIR/voices.json`). Singers are kept by name, folded like search text, so "Ana" and "ana " are one person. The optional range check on the phone (`range-check.ts`: a note counts once held steady for two seconds) seeds a voice before the first song; real singing is added on top. The host picks "Tonight only" (voices not heard for the library's night gap, six hours, are dropped) or "Between nights", and can forget any singer. "Not for me" hides a song from that singer.
+When a scored song ends, `LiveScoring.finish` keeps each singer's frames (`takePerformances`), and the room server adds them to that singer's voice (`voices.ts`, saved in `DATA_DIR/voices.json`). Singers are kept by name, folded like search text, so "Ana" and "ana " are one person. The optional range check on the phone (`range-check.ts`: a note counts once held steady for two seconds) seeds a voice before the first song; real singing is added on top. The host picks "This session only" (voices not heard for the library's session gap, six hours, are dropped) or "Between sessions", and can forget any singer. "Not for me" hides a song from that singer.
 
 Song ranges are read from each prepared song's `melody.json` (`songProfile`), never made just for suggestions. They are kept in memory, since they are quick to work out again.
 
@@ -28,7 +28,7 @@ Song ranges are read from each prepared song's `melody.json` (`songProfile`), ne
 `rank.ts` makes two lists that never share a song:
 
 - **You'd sing these well**: songs whose fit is "fits", then "stretch", best fit first. A guessed range counts 0.9 of a measured one, so measured songs come first.
-- **You might like**: ordered by taste only, with the fit as a badge. Reasons, strongest shown: hearted it (3), an artist they hearted or sang (2.5), similar to one of their artists (up to 2), sung tonight (1, plus 0.5 each time after), sang it before (1), popular this month (up to 1, by listeners on a log scale). The other reasons add a quarter of their weight. These weights are our own first guesses.
+- **You might like**: ordered by taste only, with the fit as a badge. Reasons, strongest shown: hearted it (3), an artist they hearted or sang (2.5), similar to one of their artists (up to 2), sung in this session (1, plus 0.5 each time after), sang it before (1), popular this month (up to 1, by listeners on a log scale). The other reasons add a quarter of their weight. These weights are our own first guesses.
 
 **Duet** uses both voices at one key (`fitSong` with two voices); each singer gets their own octave and is judged on their own part. The parts are the song's saved or default duet parts (`parts.ts`, the same split the stage and scoring use), turned into time spans with `spansFromRanges`; a song without timed lyrics is judged whole for both. Learning a voice in a duet only books the notes in that singer's part, so the other part never counts as missed. **The room** puts first the songs that fit the most of tonight's singers, each judged alone, and lists tonight's and popular songs.
 

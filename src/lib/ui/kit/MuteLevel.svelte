@@ -1,7 +1,10 @@
 <script lang="ts">
 	// The level under a fader, which is also its mute button (approved mixer mockup, 2026-12-04:
-	// "make clicking the numbers mute it, and only sliders allow change"). Muted, it shows a
-	// crossed-out speaker and the level struck through, so the level is still there to come back to.
+	// "make clicking the numbers mute it, and only sliders allow change"). Muted, it shows only a
+	// crossed-out speaker in grey, and the fader above fades (Trevor picked "Faded strip",
+	// 2026-12-04). The fader keeps the level, so tapping again brings the same level back. It is a
+	// soft pill with no border, so it doesn't look like a box to type in (Trevor picked "Soft
+	// pill", 2026-12-04).
 	import VolumeX from '@lucide/svelte/icons/volume-x';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,8 +33,7 @@
 	{disabled}
 	{onclick}
 >
-	{#if muted}<VolumeX size={16} aria-hidden="true" />{/if}
-	<span>{formatPercent(level / 100)}</span>
+	{#if muted}<VolumeX size={20} aria-hidden="true" />{:else}<span>{formatPercent(level / 100)}</span>{/if}
 </button>
 
 <style>
@@ -40,12 +42,13 @@
 		min-height: var(--tap);
 		box-sizing: border-box;
 		padding: 0 0.25rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--bg);
+		border-radius: var(--radius-pill);
+		border: none;
+		background: var(--surface-3);
 		color: var(--text);
 		font: inherit;
-		font-size: 1.05rem;
+		font-family: var(--font-display);
+		font-size: 1.1rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		display: inline-flex;
@@ -55,13 +58,7 @@
 		cursor: pointer;
 	}
 	.level.muted {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
-		color: var(--pink);
-		font-size: 0.95rem;
-	}
-	.level.muted span {
-		text-decoration: line-through;
+		color: var(--muted);
 	}
 	.level:disabled {
 		opacity: 0.5;

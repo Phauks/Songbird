@@ -7,7 +7,7 @@
 	import type { SongPrep } from '#lib/core/prep/prep.ts';
 	import { songKey } from '#lib/core/songs/library.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
-	import { Check, ChevronDown, ChevronUp, LoaderCircle, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
+	import { Check, ChevronDown, ChevronUp, LoaderCircle, Plus, Repeat, Trophy, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
 	import { prepFailure } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -115,7 +115,7 @@
 			{:else}
 				<span>{m.libpanel_recap_hint()}</span>
 				<button class="btn" disabled={!library.nights.length} onclick={() => send({ type: 'recap', on: true })}>
-					<Moon size={16} aria-hidden="true" />{m.libpanel_end_night()}
+					<Trophy size={16} aria-hidden="true" />{m.libpanel_end_night()}
 				</button>
 			{/if}
 		</div>

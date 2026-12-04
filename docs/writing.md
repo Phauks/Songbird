@@ -29,7 +29,7 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 ## Switches, checkboxes and choices
 
 - **Name what is on**, as a short phrase that reads true when the switch is on: "Prefer music videos", "Install updates automatically", "Let guests join from anywhere". Details go in the note under it, not in brackets.
-- **Choices in one group share a shape:** "At the end of the night", "Right after each song", "At the size limit".
+- **Choices in one group share a shape:** "This session only", "Between sessions"; "Right after each song", "At the size limit".
 - Touch first (CLAUDE.md): say "tap", not "click".
 
 ## Notes, help and problems
@@ -52,6 +52,13 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 - **The stage screen is the Soundstage** (Trevor, 2026-12-04: "open stage on TV is wrong, assumes TV. Just Say Open Soundstage"). It is a name, so it keeps its capital: "Open Soundstage", "Show on the Soundstage".
 - Name a device or system only in a step that applies to that one, and say so: "On a Mac, allow Songbird in System Settings…", "In browsers other than Chrome and Edge…".
 
+## Time, place and keeping data
+
+- **Never assume the time of day, the place or the occasion** (Trevor, 2026-12-04: "stop denoting things by 'night'. this is an assumption on time, place, and data retention"). People sing in the afternoon, at work, in a classroom or across a weekend. No night, tonight, evening, overnight or "end of the night"; no "party" or "the party" in sentences (Party games is a feature name and keeps it).
+- **Room** is what guests join with a code. It closes 12 hours after the host screen and the Soundstage were last open, and then its song files, blocked devices and other room data are deleted (`RELAY_ROOM_TTL_MS`, `relay/README.md`). Say "in this room", "until the room closes".
+- **Session** is a stretch of singing in history and the recap: a new one starts after six hours with no song sung (`NIGHT_GAP_MS` in `src/lib/core/songs/library.ts`). Say "this session", "an earlier session", "Session recap".
+- **Say what is kept, and for how long, as it really happens.** Check the code before writing about deleting or keeping anything, and give the real limit: "deleted within a day", "Last 12 hours", "until the room closes". When nothing needs a time, leave it out: "Clear the standings?", not "Clear tonight's standings?".
+
 ## Words we use
 
 | Use | Not |
@@ -69,14 +76,15 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 | automatically | by itself, on their own |
 | sign in, sign out | log in, log out |
 | liked songs (Trevor, 2026-12-04) | favorites |
-| history (songs sung on earlier nights) | past nights, sung before |
+| history (songs sung in earlier sessions) | past nights, sung before |
+| room (what guests join with a code) · session (a stretch of singing, in history and the recap) | night, tonight, evening, party (in sentences) |
 
 ## Writing for translation
 
 Songbird will be translated, starting with Spanish (Trevor, 2026-12-04: "simple language so translation into spanish will be easy"). Plain English is easier for people and machine translation alike. These rules come from Microsoft's [global communications writing tips](https://learn.microsoft.com/en-us/style-guide/global-communications/writing-tips) unless marked otherwise.
 
 - **Short, simple sentences** in the usual order: subject, verb, object. Microsoft: "Write short, simple sentences" and use "standard word order (that is, subject + verb + object)." Link two clauses at most.
-- **No idioms, slang or culture-specific references.** Microsoft: "Avoid idioms, colloquial expressions, and culture-specific references." Write "End of the night", not "That's a wrap"; "comfortable", not "comfy"; "feedback", not "squeal".
+- **No idioms, slang or culture-specific references.** Microsoft: "Avoid idioms, colloquial expressions, and culture-specific references." Write "Session recap", not "That's a wrap"; "comfortable", not "comfy"; "feedback", not "squeal".
 - **One verb instead of a phrasal verb** where a plain one exists (our rule, because phrasal verbs are a kind of idiom and translate word by word badly): "appear", not "show up"; "automatically", not "by itself"; "remove", not "take down".
 - **One word for one idea, every time.** Microsoft: "Use one word for a concept, and use it consistently." The word list above is the list of those words.
 - **Add the verb when a word could be a noun or a verb.** Microsoft: "If necessary for clarity, include verbs in short headings and UI labels." A button says "Add to queue", not "Queue".

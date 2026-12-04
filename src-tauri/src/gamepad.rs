@@ -31,12 +31,26 @@ pub struct PadInfo {
 #[derive(Clone, Serialize, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PadMessage {
-    Down { button: &'static str, pad: PadInfo },
-    Up { button: &'static str, pad: PadInfo },
+    Down {
+        button: &'static str,
+        pad: PadInfo,
+    },
+    Up {
+        button: &'static str,
+        pad: PadInfo,
+    },
     /// A stick moved; `value` runs from -1 to 1 with up and left negative, as on the web.
-    Axis { axis: &'static str, value: f32, pad: PadInfo },
-    Connected { pad: PadInfo },
-    Disconnected { pad: PadInfo },
+    Axis {
+        axis: &'static str,
+        value: f32,
+        pad: PadInfo,
+    },
+    Connected {
+        pad: PadInfo,
+    },
+    Disconnected {
+        pad: PadInfo,
+    },
 }
 
 /// What the pages can ask: whether native reading works, and which pads are there now.
@@ -58,7 +72,10 @@ pub struct Pads {
 
 impl Pads {
     pub fn new() -> Self {
-        Pads { status: Mutex::new(PadStatus::default()), requests: Mutex::new(None) }
+        Pads {
+            status: Mutex::new(PadStatus::default()),
+            requests: Mutex::new(None),
+        }
     }
 }
 
@@ -100,7 +117,12 @@ pub fn axis_value(axis: Axis, value: f32) -> Option<(&'static str, f32)> {
 
 fn info(gilrs: &Gilrs, id: GamepadId) -> PadInfo {
     let pad = gilrs.gamepad(id);
-    PadInfo { id: usize::from(id).to_string(), name: pad.name().to_string(), vendor: pad.vendor_id(), product: pad.product_id() }
+    PadInfo {
+        id: usize::from(id).to_string(),
+        name: pad.name().to_string(),
+        vendor: pad.vendor_id(),
+        product: pad.product_id(),
+    }
 }
 
 fn send(app: &AppHandle, message: &PadMessage) {
@@ -114,14 +136,20 @@ fn send(app: &AppHandle, message: &PadMessage) {
 }
 
 fn rumble(gilrs: &mut Gilrs, pad: &str) -> Option<gilrs::ff::Effect> {
-    let id = gilrs.gamepads().find(|(id, _)| usize::from(*id).to_string() == pad).map(|(id, _)| id)?;
+    let id = gilrs
+        .gamepads()
+        .find(|(id, _)| usize::from(*id).to_string() == pad)
+        .map(|(id, _)| id)?;
     if !gilrs.gamepad(id).is_ff_supported() {
         return None;
     }
     let effect = EffectBuilder::new()
         .add_effect(BaseEffect {
             kind: BaseEffectType::Weak { magnitude: 24_000 },
-            scheduling: Replay { play_for: Ticks::from_ms(60), ..Default::default() },
+            scheduling: Replay {
+                play_for: Ticks::from_ms(60),
+                ..Default::default()
+            },
             ..Default::default()
         })
         .gamepads(&[id])
@@ -140,12 +168,20 @@ fn run(app: AppHandle, mut gilrs: Gilrs, requests: Receiver<Request>) {
                 Request::Rumble(pad) => _playing = rumble(&mut gilrs, &pad),
             }
         }
-        let Some(event) = gilrs.next_event_blocking(Some(Duration::from_millis(50))) else { continue };
+        let Some(event) = gilrs.next_event_blocking(Some(Duration::from_millis(50))) else {
+            continue;
+        };
         let pad = info(&gilrs, event.id);
         let message = match event.event {
-            EventType::ButtonPressed(button, _) => button_name(button).map(|button| PadMessage::Down { button, pad }),
-            EventType::ButtonReleased(button, _) => button_name(button).map(|button| PadMessage::Up { button, pad }),
-            EventType::AxisChanged(axis, value, _) => axis_value(axis, value).map(|(axis, value)| PadMessage::Axis { axis, value, pad }),
+            EventType::ButtonPressed(button, _) => {
+                button_name(button).map(|button| PadMessage::Down { button, pad })
+            }
+            EventType::ButtonReleased(button, _) => {
+                button_name(button).map(|button| PadMessage::Up { button, pad })
+            }
+            EventType::AxisChanged(axis, value, _) => {
+                axis_value(axis, value).map(|(axis, value)| PadMessage::Axis { axis, value, pad })
+            }
             EventType::Connected => {
                 update_pads(&app, &gilrs);
                 Some(PadMessage::Connected { pad })
@@ -163,7 +199,11 @@ fn run(app: AppHandle, mut gilrs: Gilrs, requests: Receiver<Request>) {
 }
 
 fn update_pads(app: &AppHandle, gilrs: &Gilrs) {
-    let pads = gilrs.gamepads().filter(|(_, pad)| pad.is_connected()).map(|(id, _)| info(gilrs, id)).collect();
+    let pads = gilrs
+        .gamepads()
+        .filter(|(_, pad)| pad.is_connected())
+        .map(|(id, _)| info(gilrs, id))
+        .collect();
     app.state::<Pads>().status.lock().unwrap().pads = pads;
 }
 
@@ -242,8 +282,17 @@ mod tests {
 
     #[test]
     fn sends_the_shape_the_pages_read() {
-        let pad = PadInfo { id: "0".into(), name: "Pad".into(), vendor: Some(0x054c), product: None };
-        let json = serde_json::to_value(PadMessage::Down { button: "south", pad }).unwrap();
+        let pad = PadInfo {
+            id: "0".into(),
+            name: "Pad".into(),
+            vendor: Some(0x054c),
+            product: None,
+        };
+        let json = serde_json::to_value(PadMessage::Down {
+            button: "south",
+            pad,
+        })
+        .unwrap();
         assert_eq!(json["kind"], "down");
         assert_eq!(json["button"], "south");
         assert_eq!(json["pad"]["vendor"], 0x054c);

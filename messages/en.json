@@ -1611,6 +1611,117 @@
   "admin_suggest_forget": "Forget",
   "admin_suggest_forget_label": "Forget {name}'s voice",
   "admin_suggest_no_voices": "No voices yet. They're learned from scored songs and range checks.",
+  "storage_title": "Songs on disk",
+  "storage_used": [
+    {
+      "declarations": [
+        "input count",
+        "input size",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{size} · {count} song",
+        "countPlural=*": "{size} · {count} songs"
+      }
+    }
+  ],
+  "storage_used_of": [
+    {
+      "declarations": [
+        "input count",
+        "input used",
+        "input limit",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{used} of {limit} · {count} song",
+        "countPlural=*": "{used} of {limit} · {count} songs"
+      }
+    }
+  ],
+  "storage_gb": "{size} GB",
+  "storage_mb": "{size} MB",
+  "storage_free": "{size} free on this computer",
+  "storage_oldest_first": "Oldest go first when full",
+  "storage_key_tonight": "On stage or queued",
+  "storage_key_favorite": "Favorites",
+  "storage_key_other": "Other songs",
+  "storage_when": "Delete songs",
+  "storage_night": "At the end of the night",
+  "storage_night_note": "When the recap shows. A song sung again tonight starts right away.",
+  "storage_sung": "Right after each song",
+  "storage_sung_note": "Uses the least space. Singing it again tonight takes about 10 minutes to get ready.",
+  "storage_limit_mode": "Only when space runs out",
+  "storage_limit_mode_note": "Keeps songs between nights, oldest out first.",
+  "storage_keep_until_deleted": "With no size limit, songs stay until you delete them.",
+  "storage_limit_title": "Size limit",
+  "storage_limit_off": "Off · no limit",
+  "storage_limit_on_note": "Songs on stage or queued are never deleted",
+  "storage_limit_less": "Smaller limit",
+  "storage_limit_more": "Bigger limit",
+  "storage_fit": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "About {count} song",
+        "countPlural=*": "About {count} songs"
+      }
+    }
+  ],
+  "storage_favorites_title": "Keep favorites",
+  "storage_favorites_note": "Also kept while “Get favorites ready ahead of time” is on",
+  "storage_favorites_limit_note": "Other songs go first; favorites only if still full",
+  "storage_timings_title": "Keep lyric timings",
+  "storage_timings_note": "About 250 KB a song. Saves 1 to 5 minutes when a song comes back",
+  "storage_download_title": "Delete the download once vocals are removed",
+  "storage_download_note": "Saves about 4 MB a song",
+  "storage_ahead_paused": "Getting favorites ready ahead pauses while the next one would not fit.",
+  "storage_delete_now": "Delete songs now",
+  "storage_delete_confirm": [
+    {
+      "declarations": [
+        "input count",
+        "input size",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Delete {count} song ({size})? Songs on stage or queued stay.",
+        "countPlural=*": "Delete {count} songs ({size})? Songs on stage or queued stay."
+      }
+    }
+  ],
+  "storage_delete_button": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Delete {count} song",
+        "countPlural=*": "Delete {count} songs"
+      }
+    }
+  ],
+  "storage_nothing_to_delete": "Nothing to delete: every song is on stage, queued or kept.",
+  "storage_failed": "Could not reach the room server. Try again.",
   "pad_hint_select": "Select",
   "pad_hint_back": "Back",
   "pad_hint_sections": "Sections",

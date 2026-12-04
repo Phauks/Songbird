@@ -9,17 +9,21 @@ use anyhow::{Context, Result, anyhow};
 use clap::{Parser, Subcommand};
 use serde_json::json;
 
-use songbird_lyrics::align::{ALIGN_RATE, Aligner};
-use songbird_lyrics::model::AlignModel;
 use songbird_lyrics::align::AlignedWord;
+use songbird_lyrics::align::{ALIGN_RATE, Aligner};
 use songbird_lyrics::anchor;
+use songbird_lyrics::model::AlignModel;
 use songbird_lyrics::pipeline::{Options, Placement, time_lyrics};
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
 use songbird_lyrics::{language, lrclib, voice};
 use songbird_processor::{audio, engine};
 
 #[derive(Parser)]
-#[command(name = "songbird-lyrics", version, about = "Songbird's lyric fetch and word timing")]
+#[command(
+    name = "songbird-lyrics",
+    version,
+    about = "Songbird's lyric fetch and word timing"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Cmd,
@@ -141,12 +145,21 @@ fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
                 .lines
                 .into_iter()
                 .filter(|l| !l.text.trim().is_empty())
-                .map(|l| SourceLine { text: l.text, start: l.start, end: l.end, section: l.section })
+                .map(|l| SourceLine {
+                    text: l.text,
+                    start: l.start,
+                    end: l.end,
+                    section: l.section,
+                })
                 .collect(),
         });
     }
     let lrc = parse_lrc(&text);
-    Ok(if lrc.lines.is_empty() { parse_plain(&text) } else { lrc })
+    Ok(if lrc.lines.is_empty() {
+        parse_plain(&text)
+    } else {
+        lrc
+    })
 }
 
 fn run(cli: Cli) -> Result<()> {
@@ -175,25 +188,42 @@ fn run(cli: Cli) -> Result<()> {
                         emit(json!({ "event": "progress", "stage": "download", "model": m.id, "bytes": done, "total": total }));
                     }
                 })?;
-                emit(json!({ "event": "progress", "stage": "installed", "model": m.id, "path": path }));
+                emit(
+                    json!({ "event": "progress", "stage": "installed", "model": m.id, "path": path }),
+                );
             }
             emit(json!({ "event": "done", "tag": AlignModel::builtin()?.tag()? }));
         }
-        Cmd::Fetch { title, artist, album, duration, base_url } => {
-            let q = lrclib::Query { title, artist, album, duration };
+        Cmd::Fetch {
+            title,
+            artist,
+            album,
+            duration,
+            base_url,
+        } => {
+            let q = lrclib::Query {
+                title,
+                artist,
+                album,
+                duration,
+            };
             match lrclib::find(&base_url, &q)? {
                 None => emit(json!({ "event": "done", "found": false })),
-                Some(lrclib::Found::Instrumental { id }) => {
-                    emit(json!({ "event": "done", "found": true, "instrumental": true, "lrclibId": id }))
-                }
+                Some(lrclib::Found::Instrumental { id }) => emit(
+                    json!({ "event": "done", "found": true, "instrumental": true, "lrclibId": id }),
+                ),
                 Some(lrclib::Found::Lyrics { id, lyrics }) => {
                     let lines: Vec<_> = lyrics
                         .lines
                         .iter()
                         .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section }))
                         .collect();
-                    let all: String =
-                        lyrics.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+                    let all: String = lyrics
+                        .lines
+                        .iter()
+                        .map(|l| l.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n");
                     emit(json!({
                         "event": "done", "found": true, "instrumental": false, "lrclibId": id,
                         "synced": lyrics.is_synced(), "language": language::guess(&all), "lines": lines
@@ -211,7 +241,13 @@ fn run(cli: Cli) -> Result<()> {
             let lines: Vec<(f64, Option<f64>, usize)> = src
                 .lines
                 .iter()
-                .map(|l| (l.start.unwrap(), l.end, songbird_lyrics::text::matching_key(&l.text).len()))
+                .map(|l| {
+                    (
+                        l.start.unwrap(),
+                        l.end,
+                        songbird_lyrics::text::matching_key(&l.text).len(),
+                    )
+                })
                 .collect();
             let (offset, confidence) = voice::line_offset(&act, &lines, 15.0, 95.0);
             emit(json!({ "event": "done", "offset": offset, "confidence": confidence }));
@@ -234,21 +270,37 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let model = AlignModel::builtin()?;
             let model_path = model.installed(&models_dir)?.ok_or_else(|| {
-                anyhow!("alignment model not installed; run `songbird-lyrics install --models-dir {}`", models_dir.display())
+                anyhow!(
+                    "alignment model not installed; run `songbird-lyrics install --models-dir {}`",
+                    models_dir.display()
+                )
             })?;
             let cli = engine::find_cli(engine_path.as_deref())?;
             let src = load_lyrics(&lyrics)?;
-            let all: String = src.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+            let all: String = src
+                .lines
+                .iter()
+                .map(|l| l.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
             let language = match lang {
-                Some(l) => language::normalize(&l).ok_or_else(|| anyhow!("language {l} is not one the aligner supports"))?,
-                None => language::guess(&all).ok_or_else(|| anyhow!("could not tell the lyrics' language; pass --language"))?,
+                Some(l) => language::normalize(&l)
+                    .ok_or_else(|| anyhow!("language {l} is not one the aligner supports"))?,
+                None => language::guess(&all).ok_or_else(|| {
+                    anyhow!("could not tell the lyrics' language; pass --language")
+                })?,
             };
             emit(json!({ "event": "progress", "stage": "decode" }));
             let pcm = audio::decode(&vocals)?;
             let mono = downmix(&pcm);
             let mono = audio::resample(&mono, ALIGN_RATE);
             let work = tempdir_near(&out)?;
-            let aligner = Aligner { cli, model: model_path, backend, work_dir: work.clone() };
+            let aligner = Aligner {
+                cli,
+                model: model_path,
+                backend,
+                work_dir: work.clone(),
+            };
             let opts = Options {
                 language: language.into(),
                 max_span,
@@ -286,7 +338,8 @@ fn run(cli: Cli) -> Result<()> {
                 _ => None,
             };
             emit(json!({ "event": "progress", "stage": "align", "language": language }));
-            let (lines, report) = time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+            let (lines, report) =
+                time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
             let _ = std::fs::remove_dir_all(&work);
             let doc = json!({
                 "lines": lines,
@@ -296,7 +349,9 @@ fn run(cli: Cli) -> Result<()> {
                 "report": report,
             });
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
-            emit(json!({ "event": "done", "out": out, "seconds": started.elapsed().as_secs_f64(), "report": report }));
+            emit(
+                json!({ "event": "done", "out": out, "seconds": started.elapsed().as_secs_f64(), "report": report }),
+            );
         }
     }
     Ok(())
@@ -311,11 +366,17 @@ fn downmix(pcm: &audio::Pcm) -> audio::Pcm {
             *m += x / c;
         }
     }
-    audio::Pcm { rate: pcm.rate, channels: vec![mono] }
+    audio::Pcm {
+        rate: pcm.rate,
+        channels: vec![mono],
+    }
 }
 
 fn tempdir_near(out: &std::path::Path) -> Result<PathBuf> {
-    let base = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let base = out
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
     let dir = base.join(format!(".songbird-lyrics-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
@@ -323,11 +384,16 @@ fn tempdir_near(out: &std::path::Path) -> Result<PathBuf> {
 
 fn read_transcript(path: &std::path::Path) -> Result<Vec<AlignedWord>> {
     let v: Vec<(String, f64, f64)> = serde_json::from_str(&std::fs::read_to_string(path)?)?;
-    Ok(v.into_iter().map(|(text, start, end)| AlignedWord { text, start, end }).collect())
+    Ok(v.into_iter()
+        .map(|(text, start, end)| AlignedWord { text, start, end })
+        .collect())
 }
 
 fn write_transcript(path: &std::path::Path, words: &[AlignedWord]) -> Result<()> {
-    let v: Vec<(&str, f64, f64)> = words.iter().map(|w| (w.text.as_str(), w.start, w.end)).collect();
+    let v: Vec<(&str, f64, f64)> = words
+        .iter()
+        .map(|w| (w.text.as_str(), w.start, w.end))
+        .collect();
     std::fs::write(path, serde_json::to_string(&v)?)?;
     Ok(())
 }

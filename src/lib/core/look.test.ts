@@ -76,10 +76,9 @@ describe('look settings', () => {
 
 	it('has presets that only use allowed values', () => {
 		for (const preset of Object.values(READING_PRESETS)) {
-			const { font, size, highlight, ...look } = preset as Record<string, unknown>;
+			const { font: _font, size: _size, highlight: _highlight, ...look } = preset as Record<string, unknown>;
 			expect(parseLookSettings(look)).not.toBeNull();
 			expect(parseClientMessage(JSON.stringify({ type: 'display', display: preset }))).not.toBeNull();
-			void font, size, highlight;
 		}
 		expect(DEFAULT_DISPLAY.look).toBe('glow');
 	});

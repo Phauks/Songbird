@@ -95,7 +95,10 @@ pub fn line_offset(
     for &(start, end, chars) in lines {
         let guess = start + 0.5 + chars as f64 * 0.07;
         let stop = end.map_or(guess, |e| e.min(guess));
-        spans.push(((start / FRAME_SECONDS) as i64, (stop / FRAME_SECONDS) as i64));
+        spans.push((
+            (start / FRAME_SECONDS) as i64,
+            (stop / FRAME_SECONDS) as i64,
+        ));
     }
     // Activity as +1 / -1 around its mean, so long overlaps are not rewarded for length alone.
     let mean = act.iter().filter(|a| **a).count() as f64 / n as f64;
@@ -119,7 +122,10 @@ pub fn line_offset(
         let s: f64 = spans.iter().map(|&(a, b)| sum(a + lag, b + lag)).sum();
         scores.push((lag, s));
     }
-    let top = scores.iter().cloned().fold((0, f64::MIN), |m, x| if x.1 > m.1 { x } else { m });
+    let top = scores
+        .iter()
+        .cloned()
+        .fold((0, f64::MIN), |m, x| if x.1 > m.1 { x } else { m });
     // Songs repeat, so other shifts can score almost as well. Prefer the smallest shift within 3%
     // of the best: official uploads usually line up with the album, and a video's intro is the
     // exception (our own rule, from the JamendoLyrics runs in docs/lyrics.md).
@@ -141,7 +147,13 @@ pub fn line_offset(
         .filter(|(l, _)| (l - best.0).abs() >= away)
         .map(|x| x.1)
         .fold(f64::MIN, f64::max);
-    let conf = if second > 0.0 { best.1 / second } else if best.1 > 0.0 { 10.0 } else { 1.0 };
+    let conf = if second > 0.0 {
+        best.1 / second
+    } else if best.1 > 0.0 {
+        10.0
+    } else {
+        1.0
+    };
     (best.0 as f64 * FRAME_SECONDS, conf)
 }
 
@@ -176,8 +188,12 @@ mod tests {
     fn prefers_no_shift_when_a_repeat_scores_the_same() {
         // Identical phrases every 10 s: shifts of 0 and 10 s fit equally well inside the song,
         // but a 10 s shift pushes the last phrase past the end.
-        let lines: Vec<(f64, Option<f64>, usize)> = (0..6).map(|k| (5.0 + 10.0 * k as f64, None, 30)).collect();
-        let sung: Vec<(f64, f64)> = lines.iter().map(|l| (l.0, l.0 + 0.5 + 30.0 * 0.07)).collect();
+        let lines: Vec<(f64, Option<f64>, usize)> =
+            (0..6).map(|k| (5.0 + 10.0 * k as f64, None, 30)).collect();
+        let sung: Vec<(f64, f64)> = lines
+            .iter()
+            .map(|l| (l.0, l.0 + 0.5 + 30.0 * 0.07))
+            .collect();
         let act = act_from(&sung, 62.0);
         let (off, _) = line_offset(&act, &lines, 15.0, 30.0);
         assert!(off.abs() < 0.05, "{off}");
@@ -186,9 +202,16 @@ mod tests {
     #[test]
     fn finds_shift_of_an_intro() {
         // Lines at 10, 20, 31, 45 s on the album; the video adds a 13.4 s intro.
-        let lines = [(10.0, Some(20.0), 30), (20.0, Some(31.0), 25), (31.0, Some(45.0), 40), (45.0, None, 20)];
-        let sung: Vec<(f64, f64)> =
-            lines.iter().map(|&(s, _, c)| (s + 13.4, s + 13.4 + 0.5 + c as f64 * 0.07)).collect();
+        let lines = [
+            (10.0, Some(20.0), 30),
+            (20.0, Some(31.0), 25),
+            (31.0, Some(45.0), 40),
+            (45.0, None, 20),
+        ];
+        let sung: Vec<(f64, f64)> = lines
+            .iter()
+            .map(|&(s, _, c)| (s + 13.4, s + 13.4 + 0.5 + c as f64 * 0.07))
+            .collect();
         let act = act_from(&sung, 90.0);
         let (off, conf) = line_offset(&act, &lines, 30.0, 60.0);
         assert!((off - 13.4).abs() < 0.05, "{off}");

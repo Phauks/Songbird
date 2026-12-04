@@ -38,17 +38,32 @@ fn main() {
                 .skip(1)
                 .map(|r| r.split(',').next().unwrap().parse().unwrap())
                 .collect();
-            let doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(&args[3]).unwrap()).unwrap();
+            let doc: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(&args[3]).unwrap()).unwrap();
             let ours: Vec<f64> = doc["lines"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .flat_map(|l| l["words"].as_array().unwrap().iter().map(|w| w["start"].as_f64().unwrap()))
+                .flat_map(|l| {
+                    l["words"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|w| w["start"].as_f64().unwrap())
+                })
                 .collect();
             if ours.len() != truth.len() {
-                eprintln!("word count differs: ours {} truth {}", ours.len(), truth.len());
+                eprintln!(
+                    "word count differs: ours {} truth {}",
+                    ours.len(),
+                    truth.len()
+                );
             }
-            let mut err: Vec<f64> = ours.iter().zip(&truth).map(|(a, b)| (a - b).abs()).collect();
+            let mut err: Vec<f64> = ours
+                .iter()
+                .zip(&truth)
+                .map(|(a, b)| (a - b).abs())
+                .collect();
             let n = err.len() as f64;
             let mean = err.iter().sum::<f64>() / n;
             err.sort_by(|a, b| a.total_cmp(b));
@@ -56,7 +71,11 @@ fn main() {
             let within = |t: f64| 100.0 * err.iter().filter(|e| **e <= t).count() as f64 / n;
             println!(
                 "{{\"words\":{},\"mean_abs_s\":{:.3},\"median_abs_s\":{:.3},\"within_0_3s_pct\":{:.1},\"within_1s_pct\":{:.1}}}",
-                err.len(), mean, median, within(0.3), within(1.0)
+                err.len(),
+                mean,
+                median,
+                within(0.3),
+                within(1.0)
             );
         }
         _ => eprintln!("usage: jamendo lrc LINES.csv SHIFT | jamendo score WORDS.csv TIMED.json"),

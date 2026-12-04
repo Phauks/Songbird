@@ -4,8 +4,11 @@
  *
  *   GET    /api/gpu            status: settings, phase, machine, tonight's spending, problems
  *   POST   /api/gpu/settings   change settings (src/lib/core/rented-gpu.ts parseRentedGpuSettings)
- *   POST   /api/gpu/key        {key}: keep the provider's API key in the system keychain
- *   DELETE /api/gpu/key        forget it
+ *   POST   /api/gpu/key        {key}: sign in. The provider is asked whose account the key opens,
+ *                              and only a key it takes is kept, in the system keychain. Answers
+ *                              the status, or {reason} (SignInResult) with 400, 502 or 500
+ *   DELETE /api/gpu/key        sign out: stop any machine and forget the key; with ?delete=1 also
+ *                              delete the key at the provider. Answers the status and {deleted}
  *   GET    /api/gpu/offers     a few machines for rent now within the limits, cheapest first
  *   POST   /api/gpu/start      rent a machine now instead of at the first song
  *   POST   /api/gpu/stop       delete the machine now
@@ -29,13 +32,15 @@ export function gpuApi(gpu: RentedGpu, isHost: (request: Request) => boolean): H
 			}
 			case 'POST /api/gpu/key': {
 				const { key } = (await request.json().catch(() => ({}))) as { key?: unknown };
-				if (typeof key !== 'string' || !/^[\x21-\x7e]{8,512}$/.test(key.trim())) return new Response('Bad key', { status: 400 });
-				const saved = await gpu.saveKey(key.trim());
-				return saved ? Response.json(gpu.status()) : Response.json({ ...gpu.status(), saved: false }, { status: 500 });
+				const result = typeof key === 'string' ? await gpu.signIn(key) : 'format';
+				if (result === 'ok') return Response.json(gpu.status());
+				const status = result === 'unreachable' ? 502 : result === 'keychain' ? 500 : 400;
+				return Response.json({ ...gpu.status(), reason: result }, { status });
 			}
-			case 'DELETE /api/gpu/key':
-				await gpu.forgetKey();
-				return Response.json(gpu.status());
+			case 'DELETE /api/gpu/key': {
+				const { deleted } = await gpu.signOut(url.searchParams.get('delete') === '1');
+				return Response.json({ ...gpu.status(), deleted });
+			}
 			case 'GET /api/gpu/offers':
 				try {
 					return Response.json({ offers: await gpu.preview() });

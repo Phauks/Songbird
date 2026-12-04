@@ -23,7 +23,7 @@
 		"licenses": "bun scripts/check-licenses.ts"
 	},
 	"devDependencies": {
-		"@eslint/js": "9.39.5",
+		"@eslint/js": "10.0.1",
 		"@inlang/paraglide-js": "3.2.2",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.4.1",

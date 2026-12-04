@@ -369,7 +369,7 @@
 				.catch(() => {});
 	});
 	const display = $derived(live?.display ?? null);
-	// The host's pictures folder, read only while the pictures look is chosen.
+	// The host's pictures and loops, read only while the pictures look is chosen.
 	let stageKey = $state('');
 	let pictures = $state<PictureSource | null>(null);
 	$effect(() => {

@@ -143,14 +143,11 @@
   "phone_tab_favorites": "Liked songs",
   "phone_tab_sung": "History",
   "phone_search_label": "Search songs",
-  "phone_search_placeholder": "Search songs or artists",
+  "phone_search_placeholder": "Search for a song, artist or album",
   "phone_browse": "Browse",
-  "phone_results": "Results",
   "phone_popular": "Popular now",
   "phone_duets": "Duets",
   "phone_duets_coming": "Duet picks are coming. To sing one now, queue the song and the host can add your partner.",
-  "phone_favorite_remove_label": "Remove {title} from your liked songs",
-  "phone_favorite_add_label": "Add {title} to your liked songs",
   "phone_sing_label": "Sing {title}",
   "phone_sing": "Sing",
   "phone_searching": "Searching…",
@@ -931,9 +928,6 @@
   "reading_font": "Font",
   "reading_custom_sung": "Sung words",
   "reading_custom_unsung": "Words to come",
-  "look_folder_missing": "Can't find that folder on this device. Check the path and try again.",
-  "look_folder_not_absolute": "Use the folder's full path, for example /home/sam/Pictures/party or C:\\Users\\Sam\\Pictures.",
-  "look_folder_failed": "Couldn't reach Songbird on this device. Try again in a moment.",
   "look_video_full": "Video full screen",
   "look_video_corner": "Video in a corner, look behind",
   "look_video_skip": "Skip the video, use the look",
@@ -946,7 +940,7 @@
   "look_plain": "Plain dark",
   "look_plain_text": "No movement at all. Best for reading and for older devices.",
   "look_pictures": "My pictures and loops",
-  "look_pictures_text": "Pictures and short video loops from a folder on this device, one after another.",
+  "look_pictures_text": "Your own pictures and short video loops, one after another.",
   "look_photos": "Guest photos",
   "look_photos_text": "Photos guests send from their devices, once you choose to show them. See Guest photos below.",
   "look_cost_light": "Light on the device",
@@ -972,26 +966,22 @@
   "look_video_label": "Music videos",
   "look_video_note": "Songs without a video always use the look below.",
   "look_background": "Background look",
-  "look_folder_title": "Pictures folder",
-  "look_folder_field": "Folder on this device",
-  "look_use_folder": "Use this folder",
-  "look_folder_hint": "Pictures (JPEG, PNG, WebP, GIF) and video loops (MP4, WebM) are shown in name order. Loops play without sound.",
-  "look_folder_empty": "No pictures or loops in that folder yet. Album glow shows until there are.",
-  "look_folder_found": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} picture or loop found. New ones turn up within a minute.",
-        "countPlural=*": "{count} pictures and loops found. New ones turn up within a minute."
-      }
-    }
-  ],
+  "look_pictures_title": "My pictures and loops",
+  "look_pictures_add": "Add pictures or loops",
+  "look_pictures_drop": "or drop files here",
+  "look_pictures_usage": "{count} of {max} files · {used} of {total}",
+  "look_pictures_loop": "Loop",
+  "look_pictures_remove": "Remove {name}",
+  "look_pictures_uploading": "Uploading {name}",
+  "look_pictures_empty": "No pictures or loops yet. Album glow shows until you add some.",
+  "look_pictures_hint": "Pictures (JPEG, PNG, WebP, GIF, AVIF) and video loops (MP4, WebM) show in the order you added them. Loops play without sound. Up to {size} a file.",
+  "look_pictures_kept": "Kept with your host data on the Songbird relay until you remove them, so every room you start from this browser can use them. Only the Soundstage can open them. Guest devices and the join link can't.",
+  "look_pictures_too_big": "{name} is larger than {size}. Choose a smaller file.",
+  "look_pictures_not_picture": "Songbird can't show {name}. Choose a JPEG, PNG, WebP, GIF or AVIF picture, or an MP4 or WebM loop.",
+  "look_pictures_too_many": "You have {max} files, the most Songbird keeps. Remove some to add more.",
+  "look_pictures_full": "There isn't space for {name}. Remove some files to add more.",
+  "look_pictures_failed": "Couldn't upload {name}. Try again.",
+  "look_pictures_unreachable": "Couldn't reach the Songbird relay. Try again in a moment.",
   "look_picture_stays": "Each picture stays",
   "look_seconds": [
     {
@@ -1008,7 +998,6 @@
       }
     }
   ],
-  "look_folder_private": "Only the Soundstage can open these files. Guest devices and the join link can't.",
   "look_viz_title": "Visualizer and stems",
   "look_viz_field": "Visualizer",
   "look_shader_field": "Shader scene",
@@ -1746,22 +1735,10 @@
   "relay_too_many_tries": "Too many tries. Wait a minute, then try again.",
   "relay_or": "or",
   "relay_start_room": "Start a new room",
-  "host_search_label": "Search for a song or artist",
+  "host_search_label": "Search for a song, artist or album",
   "host_search_searching": "Searching…",
   "host_search_none": "No songs match \"{query}\".",
   "host_search_failed": "Song search isn't working right now.",
-  "host_search_add": "Add",
-  "host_search_add_label": "Add {title}",
-  "host_search_who": "Singers",
-  "host_search_new_placeholder": "Someone new",
-  "host_search_new_add": "Add name",
-  "host_search_pick": "Pick singers",
-  "host_search_solo": "{name} sings this",
-  "host_search_group": "{lead} leads, with {others}",
-  "host_search_queue": "Add to queue",
-  "host_search_added": "Added {title} for {names}.",
-  "host_search_added_no_singer": "Added {title} with no singer yet.",
-  "host_search_no_singer_note": "Anyone can take a song with no singer from their own device, or you can pick a singer later.",
   "no_singer_yet": "No singer yet",
   "queue_pick_singer": "Pick a singer",
   "phone_open_songs_title": "Songs with no singer",
@@ -2673,5 +2650,74 @@
   "queue_unlike": "Remove from liked songs",
   "queue_remove": "Remove from the queue",
   "preview_play_label": "Play a preview of {title}",
-  "preview_stop_label": "Stop the preview of {title}"
+  "preview_stop_label": "Stop the preview of {title}",
+  "song_more_label": "More for {title}",
+  "song_add_label": "Add {title} to the queue",
+  "song_add_front": "Add to the front of the queue",
+  "song_open_page": "Open song page",
+  "song_open_artist": "Open artist",
+  "song_open_album": "Open album",
+  "song_added": "Added {title}. Pick a singer in the queue.",
+  "song_added_front": "Added {title} to the front of the queue.",
+  "song_liked": "Added {title} to liked songs.",
+  "song_unliked": "Removed {title} from liked songs.",
+  "song_line_album": "{artist} · {album}",
+  "browse_show": "Show",
+  "browse_all": "All",
+  "browse_songs": "Songs",
+  "browse_artists": "Artists",
+  "browse_albums": "Albums",
+  "browse_kind_artist": "Artist",
+  "browse_kind_album": "Album",
+  "browse_kind_song": "Song",
+  "browse_album_line": "Album · {artist}",
+  "browse_back": "Back",
+  "browse_top_songs": "Top songs",
+  "browse_more_by": "More by {artist}",
+  "browse_tap_art": "Tap the art to hear a preview.",
+  "browse_loading": "Loading…",
+  "browse_missing": "This page can't be shown right now.",
+  "browse_no_artists": "No artists match \"{query}\".",
+  "browse_no_albums": "No albums match \"{query}\".",
+  "browse_album_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} album",
+        "countPlural=*": "{count} albums"
+      }
+    }
+  ],
+  "browse_song_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} song",
+        "countPlural=*": "{count} songs"
+      }
+    }
+  ],
+  "browse_about": "About",
+  "browse_about_credit": "From {#link}Wikipedia{/link}, under CC BY-SA 4.0",
+  "browse_about_musicbrainz": "More on MusicBrainz",
+  "browse_fact_formed": "Started",
+  "browse_fact_born": "Born",
+  "browse_fact_ended": "Ended",
+  "browse_fact_died": "Died",
+  "browse_fact_country": "Country",
+  "browse_fact_genres": "Genres",
+  "browse_fact_released": "Released",
+  "song_add_to_queue": "Add to queue"
 }

@@ -24,8 +24,13 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
-	import PreviewArt from '#lib/ui/PreviewArt.svelte';
 	import { preview } from '#lib/client/preview.svelte.ts';
+	import SongRow from '#lib/ui/SongRow.svelte';
+	import BrowseCards from '#lib/ui/BrowseCards.svelte';
+	import BrowsePage from '#lib/ui/BrowsePage.svelte';
+	import { browsing, findBrowse } from '#lib/client/browse.svelte.ts';
+	import { guestActions } from '#lib/client/song-actions.ts';
+	import type { BrowseResults } from '#lib/core/songs/browse.ts';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import PhoneParts from '#lib/ui/PhoneParts.svelte';
 	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
@@ -73,6 +78,16 @@
 	/** The query once typing has settled: Japanese, Chinese or Korean input only counts once the characters are picked. */
 	let settledQuery = $state('');
 	let browse = $state<Browse>('popular');
+	/** With words typed: songs, artists and albums, or one of them (approved "Add menu and browsing" mockup, 2026-12-04). */
+	type Show = 'all' | 'songs' | 'artists' | 'albums';
+	let show = $state<Show>('all');
+	const SHOWS: { show: Show; label: () => string }[] = [
+		{ show: 'all', label: m.browse_all },
+		{ show: 'songs', label: m.browse_songs },
+		{ show: 'artists', label: m.browse_artists },
+		{ show: 'albums', label: m.browse_albums }
+	];
+	let found = $state<BrowseResults>({ artists: [], albums: [] });
 	let results = $state<Song[]>([]);
 	let searching = $state(false);
 	let searchError = $state<string | null>(null);
@@ -145,6 +160,18 @@
 				if (text === settledQuery.trim()) searching = false;
 			}
 		}, text ? 300 : 0);
+		return () => clearTimeout(timer);
+	});
+
+	// Artists and albums for the same words; none for the chart.
+	$effect(() => {
+		const text = settledQuery.trim();
+		found = { artists: [], albums: [] };
+		if (!text || !name) return;
+		const timer = setTimeout(async () => {
+			const answer = await findBrowse(text);
+			if (answer && text === settledQuery.trim()) found = answer;
+		}, 300);
 		return () => clearTimeout(timer);
 	});
 
@@ -262,19 +289,13 @@
 
 	const library = $derived(room?.library ?? null);
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
-	/** Whether this person has hearted a song (favorites are shared, each heart has a name). */
-	function hearted(song: Song): boolean {
-		return !!library?.favorites.some(
-			(favorite) =>
-				(favorite.song.id === song.id || (!!song.isrc && favorite.song.isrc === song.isrc)) &&
-				favorite.by.some((other) => sameSinger(other, name))
-		);
-	}
-
 	function heart(song: Song, on: boolean) {
 		room?.send({ type: 'favorite', song, on });
 		flash(on ? m.phone_favorite_added({ title: song.title }) : m.phone_favorite_removed({ title: song.title }));
 	}
+
+	/** Song rows in search and on artist, album and song pages: Sing, and the heart in the "..." menu. */
+	const actions = guestActions(() => room, () => name, flash);
 </script>
 
 <svelte:head>
@@ -318,6 +339,10 @@
 		</main>
 	{:else if showAbout && singing && live}
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
+	{:else if browsing.current}
+		<main>
+			<BrowsePage target={browsing.current} {actions} />
+		</main>
 	{:else}
 		<main>
 			<!-- Pinned at the top so a song is always one tap away (approved top search mockup, Trevor 2026-12-04). -->
@@ -509,13 +534,32 @@
 			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
 			{:else}
-			<div class="chips" role="group" aria-label={m.phone_browse()}>
-				<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{query.trim() ? m.phone_results() : m.phone_popular()}</button>
-				<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>{m.phone_duets()}</button>
-			</div>
+			{@const typed = settledQuery.trim()}
+			{#if typed}
+				<div class="chips" role="group" aria-label={m.browse_show()}>
+					{#each SHOWS as item (item.show)}
+						<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
+					{/each}
+				</div>
+			{:else}
+				<div class="chips" role="group" aria-label={m.phone_browse()}>
+					<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{m.phone_popular()}</button>
+					<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>{m.phone_duets()}</button>
+				</div>
+			{/if}
 
-			{#if browse === 'duets'}
+			{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
+				<BrowseCards artists={found.artists.slice(0, 1)} albums={found.albums.slice(0, found.artists.length ? 2 : 3)} row />
+			{:else if typed && show === 'artists'}
+				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
+			{:else if typed && show === 'albums'}
+				{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
+			{/if}
+
+			{#if !typed && browse === 'duets'}
 				<p class="empty">{m.phone_duets_coming()}</p>
+			{:else if typed && (show === 'artists' || show === 'albums')}
+				<!-- Artists or albums only. -->
 			{:else if searchError}
 				<div class="problem" role="status">
 					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
@@ -525,23 +569,7 @@
 			{:else}
 				<ul class="songs">
 					{#each results as song (song.id)}
-						<li>
-							<PreviewArt {song} />
-							<div class="text">
-								<strong dir="auto">{song.title}</strong>
-								<span dir="auto">{song.artist}</span>
-							</div>
-							<button
-								class="heart"
-								class:on={hearted(song)}
-								aria-pressed={hearted(song)}
-								aria-label={hearted(song) ? m.phone_favorite_remove_label({ title: song.title }) : m.phone_favorite_add_label({ title: song.title })}
-								onclick={() => heart(song, !hearted(song))}
-							>
-								<Heart size={22} fill={hearted(song) ? 'currentColor' : 'none'} aria-hidden="true" />
-							</button>
-							<button class="btn primary" onclick={() => sing(song)} aria-label={m.phone_sing_label({ title: song.title })}>{m.phone_sing()}</button>
-						</li>
+						<li><SongRow {song} {actions} /></li>
 					{:else}
 						<li class="empty">{searching ? m.phone_searching() : m.phone_no_match({ query })}</li>
 					{/each}
@@ -743,8 +771,7 @@
 		flex-direction: column;
 		gap: 10px;
 	}
-	.row,
-	.songs li {
+	.row {
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -835,20 +862,6 @@
 		color: var(--pink);
 		font-weight: 700;
 	}
-	.heart {
-		flex: none;
-		width: var(--tap);
-		height: var(--tap);
-		border: none;
-		border-radius: 10px;
-		background: transparent;
-		color: var(--muted);
-		display: grid;
-		place-items: center;
-	}
-	.heart.on {
-		color: var(--accent);
-	}
 	.chips {
 		display: flex;
 		gap: 8px;
@@ -863,23 +876,9 @@
 		flex-direction: column;
 		gap: 6px;
 	}
-	.songs li {
-		padding: 8px;
-		border-radius: 12px;
-		background: var(--surface);
-	}
-	.songs .text strong {
-		font-size: 15px;
-	}
-	.songs .text span {
-		font-size: 13px;
-	}
 	.empty {
 		color: var(--muted);
 		margin: 8px 0;
-	}
-	.songs li.empty {
-		background: none;
 	}
 	.cheer {
 		position: sticky;

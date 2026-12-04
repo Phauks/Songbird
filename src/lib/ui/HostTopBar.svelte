@@ -15,7 +15,6 @@
 
 	let {
 		room,
-		known,
 		code,
 		joinOpen,
 		ontogglejoin,
@@ -23,8 +22,6 @@
 		onhelp
 	}: {
 		room: RoomConnection | null;
-		/** Everyone who has sung or queued tonight, for the singer picker. */
-		known: readonly string[];
 		/** The room code as shown, or null before the room is known. */
 		code: string | null;
 		joinOpen: boolean;
@@ -37,7 +34,7 @@
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
 	<BrandBar tag="div" logo="narrow" compact>
-		<div class="search"><HostSearch {room} {known} /></div>
+		<div class="search"><HostSearch {room} /></div>
 		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
 		{#if code}
 			<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>

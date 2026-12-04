@@ -95,31 +95,41 @@ function cleanPartners(singer: string, partners: readonly string[]): string[] {
 		.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
 }
 
+/** A song joins the queue at its fair place: fair rotation, or teams taking turns. */
+function enqueue(state: RoomState, message: Extract<ClientMessage, { type: 'enqueue' }>, role: Role, context: MessageContext): Outcome {
+	const { song } = message;
+	const singer = normalizeName(message.singer);
+	// Only the host adds a song with no singer yet; phones take it with claimSong.
+	if (!singer && role !== 'admin') return { kind: 'error', reason: 'name-first' };
+	if (state.queue.length >= MAX_QUEUE) return { kind: 'error', reason: 'queue-full' };
+	const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
+	const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
+	// It waits its turn like a newcomer would, and has no team until someone takes it.
+	if (!singer) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
+	const partners = cleanPartners(singer, message.partners ?? []);
+	if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
+	if (message.key) entry.key = message.key;
+	if (!teamsOn(state.party)) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
+	// Teams: with Shuffle evenly, a newcomer joins the smallest team; then teams take turns.
+	let teamed = state;
+	const smallest = smallestTeam(state.teams);
+	if (state.party.teamJoin === 'shuffle' && !teamOf(state.teams, singer) && smallest) {
+		const teams = joinTeam(state.teams, singer, smallest);
+		if (typeof teams !== 'string') teamed = { ...state, teams };
+	}
+	return { kind: 'state', state: { ...teamed, queue: teamInsert(teamed, entry) } };
+}
+
 function applyRule(state: RoomState, message: ClientMessage, role: Role, context: MessageContext): Outcome {
 	if (!ALLOWED[role].includes(message.type)) return { kind: 'error', reason: 'not-allowed' };
 	switch (message.type) {
 		case 'enqueue': {
-			const { song } = message;
-			const singer = normalizeName(message.singer);
-			// Only the host adds a song with no singer yet; phones take it with claimSong.
-			if (!singer && role !== 'admin') return { kind: 'error', reason: 'name-first' };
-			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', reason: 'queue-full' };
-			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
-			const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
-			// It waits its turn like a newcomer would, and has no team until someone takes it.
-			if (!singer) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
-			const partners = cleanPartners(singer, message.partners ?? []);
-			if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
-			if (message.key) entry.key = message.key;
-			if (!teamsOn(state.party)) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
-			// Teams: with Shuffle evenly, a newcomer joins the smallest team; then teams take turns.
-			let teamed = state;
-			const smallest = smallestTeam(state.teams);
-			if (state.party.teamJoin === 'shuffle' && !teamOf(state.teams, singer) && smallest) {
-				const teams = joinTeam(state.teams, singer, smallest);
-				if (typeof teams !== 'string') teamed = { ...state, teams };
-			}
-			return { kind: 'state', state: { ...teamed, queue: teamInsert(teamed, entry) } };
+			// The front of the queue is the host's call, like moving a song by hand.
+			if (message.front && role !== 'admin') return { kind: 'error', reason: 'not-allowed' };
+			const outcome = enqueue(state, message, role, context);
+			if (!message.front || outcome.kind !== 'state') return outcome;
+			const added = outcome.state.queue.find((entry) => !state.queue.some((old) => old.id === entry.id));
+			return added ? { kind: 'state', state: { ...outcome.state, queue: moveEntry(outcome.state.queue, added.id, 0) } } : outcome;
 		}
 		case 'remove': {
 			const entry = state.queue.find((item) => item.id === message.entryId);

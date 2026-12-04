@@ -80,3 +80,28 @@ describe('cold-start guesses', () => {
 		expect(profileFromVoiceType('bass').tessitura.median).toBeLessThan(profileFromVoiceType('soprano').tessitura.median);
 	});
 });
+
+describe('spansFromRanges', () => {
+	it('splits time into each part and both', async () => {
+		const { spansFromRanges } = await import('./song-profile.ts');
+		expect(
+			spansFromRanges(
+				[
+					[0, 10],
+					[20, 30]
+				],
+				[
+					[10, 25],
+					[40, 50]
+				]
+			)
+		).toEqual([
+			{ start: 0, end: 10, part: 0 },
+			{ start: 10, end: 20, part: 1 },
+			{ start: 20, end: 25, part: 'both' },
+			{ start: 25, end: 30, part: 0 },
+			{ start: 40, end: 50, part: 1 }
+		]);
+		expect(spansFromRanges([], [])).toEqual([]);
+	});
+});

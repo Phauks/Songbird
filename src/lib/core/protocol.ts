@@ -7,6 +7,7 @@ import { MAX_KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSetting
 import type { SongPrep } from './prep.ts';
 import { parseLookSettings } from './look.ts';
 import { parseSoundSettings, type SoundChange } from './sound.ts';
+import { parseLanguageSettings, type LanguageSettings } from './languages.ts';
 import type { Song } from './songs.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from './trim.ts';
 import { isPartId, MAX_PARTS } from './parts.ts';
@@ -18,8 +19,7 @@ export const REACTIONS = ['applause', 'fire', 'love', 'tambourine', 'party'] as 
 export type Reaction = (typeof REACTIONS)[number];
 
 export type ClientMessage =
-	/** `partners` is for the host only: a group song added in one step (host song search, 2026-12-03). */
-	| { type: 'enqueue'; song: Song; singer: string; partners?: string[] }
+	| { type: 'enqueue'; song: Song; singer: string; partners?: string[]; key?: number }
 	| { type: 'remove'; entryId: string }
 	| { type: 'move'; entryId: string; toIndex: number }
 	| { type: 'next' }
@@ -53,6 +53,8 @@ export type ClientMessage =
 	| { type: 'hideFact'; factId: string; hidden: boolean }
 	| { type: 'sound'; sound: SoundChange }
 	| { type: 'trim'; trim: Partial<TrimSettings> }
+	/** The TV's language, what new phones start in, and the host screen's own language. */
+	| { type: 'languages'; languages: Partial<LanguageSettings> }
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }
 	| { type: 'endEarly'; mode: EndMode };
@@ -69,6 +71,11 @@ export type ServerMessage =
 	| { type: 'library'; library: import('./library.ts').LibraryView }
 	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
 	| { type: 'prep'; songs: SongPrep[] }
+	/** Song suggestions for one phone (suggest/messages.ts). */
+	| { type: 'suggestions'; view: import('./suggest/messages.ts').SuggestionsView }
+	| { type: 'suggestAdmin'; view: import('./suggest/messages.ts').SuggestAdminView }
+	/** Which suggestion lists the host has on, for the phones. */
+	| { type: 'suggestOn'; fits: boolean; taste: boolean; rangeCheck: boolean }
 	| { type: 'reload' }
 	| ScoreMessage
 	| DelayCheckMessage
@@ -106,7 +113,8 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'trim',
 		'setLength',
 		'skip',
-		'endEarly'
+		'endEarly',
+		'languages'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
 	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart']
@@ -219,11 +227,21 @@ export function parseClientMessage(text: string): ClientMessage | null {
 	switch (message.type) {
 		case 'enqueue': {
 			const song = parseSong(message.song);
-			const partners = message.partners ?? [];
-			if (!Array.isArray(partners) || partners.length > MAX_PARTNERS || !partners.every((name) => isText(name, MAX_NAME_LENGTH * 2))) return null;
-			return song && isText(message.singer, MAX_NAME_LENGTH * 2)
-				? { type: 'enqueue', song, singer: message.singer as string, ...(partners.length ? { partners: partners as string[] } : {}) }
-				: null;
+			if (!song || !isText(message.singer, MAX_NAME_LENGTH * 2)) return null;
+			const out: ClientMessage = { type: 'enqueue', song, singer: message.singer as string };
+			// Optional: duet partners and a key change, from a suggestion.
+			if (message.partners !== undefined) {
+				const partners = message.partners;
+				if (!Array.isArray(partners) || partners.length > MAX_PARTNERS || !partners.every((p) => isText(p, MAX_NAME_LENGTH * 2)))
+					return null;
+				if (partners.length) out.partners = partners as string[];
+			}
+			if (message.key !== undefined) {
+				const key = message.key;
+				if (typeof key !== 'number' || !Number.isInteger(key) || key < -6 || key > 6) return null;
+				if (key !== 0) out.key = key;
+			}
+			return out;
 		}
 		case 'remove':
 			return isText(message.entryId, 64) ? { type: 'remove', entryId: message.entryId as string } : null;
@@ -316,6 +334,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 		case 'trim': {
 			const trim = parseTrimSettings(message.trim);
 			return trim ? { type: 'trim', trim } : null;
+		}
+		case 'languages': {
+			const languages = parseLanguageSettings(message.languages);
+			return languages ? { type: 'languages', languages } : null;
 		}
 		case 'setLength':
 			return isText(message.entryId, 64) && isSongLength(message.length)

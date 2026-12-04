@@ -169,6 +169,7 @@ describe('host-only endpoints', () => {
 	const hostOnly: [string, string][] = [
 		['POST', '/api/remote'],
 		['POST', '/api/prep/retry'],
+		['POST', '/api/prep/swap'],
 		['POST', '/api/prep/settings'],
 		['POST', '/api/problems'],
 		['GET', '/api/help'],
@@ -325,5 +326,12 @@ describe('restarts', () => {
 		expect(restored.state.code).toBe(state.state.code);
 		expect(restored.state.queue.length + (restored.state.nowPlaying ? 1 : 0)).toBeGreaterThan(0);
 		again.ws.close();
+	});
+});
+
+describe('the GPU swap', () => {
+	test('answers 409 for the host when no rented machine has songs', async () => {
+		const response = await fetch(`${server.url}/api/prep/swap`, { method: 'POST', headers: host });
+		expect(response.status).toBe(409);
 	});
 });

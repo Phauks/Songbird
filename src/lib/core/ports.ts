@@ -618,6 +618,6 @@ export interface DeviceProbe {
 	setup(): Promise<SetupInfo>;
 	/** Machines for rent now within the host's limits, cheapest first. Throws without a usable key. */
 	gpuOffers(): Promise<{ gpu: string; dollarsPerHour: number }[]>;
-	/** Whether the program a rented machine runs is published for this version of Songbird. */
+	/** Whether the bundle a rented machine fetches (worker/profile.json) is published. */
 	gpuWorkerPublished(): Promise<boolean>;
 }

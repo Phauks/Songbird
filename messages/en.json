@@ -2716,6 +2716,6 @@
   "device_check_detail_offers": "{count} for rent now · cheapest {gpu} at {price} an hour",
   "device_check_detail_no_offers": "None for rent within your price limit right now",
   "device_check_detail_offers_need_key": "Sign in to see machines for rent",
-  "device_check_detail_worker_ready": "Released for this version of Songbird",
-  "device_check_detail_no_worker": "Not released for this version yet, so a machine has nothing to run"
+  "device_check_detail_worker_ready": "Published and ready to fetch",
+  "device_check_detail_no_worker": "Not found, so a machine would have nothing to run"
 }

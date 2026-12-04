@@ -117,15 +117,15 @@ describe('box probe', () => {
 				return new Response('', { status: 404 });
 			}) as typeof fetch
 		});
-		const savedUrl = process.env.SONGBIRD_GPU_WORKER_URL;
-		delete process.env.SONGBIRD_GPU_WORKER_URL;
+		const saved = process.env.SONGBIRD_GPU_BUNDLE;
+		delete process.env.SONGBIRD_GPU_BUNDLE;
 		try {
 			expect(await p.gpuOffers()).toEqual([{ gpu: 'RTX 3060', dollarsPerHour: 0.06 }]);
 			expect(await p.gpuWorkerPublished()).toBe(false);
-			expect(asked[0]).toContain('/releases/download/');
+			expect(asked[0]).toContain('/token?scope=repository:');
 			expect((await p.setup()).relay).toBe('off');
 		} finally {
-			if (savedUrl !== undefined) process.env.SONGBIRD_GPU_WORKER_URL = savedUrl;
+			if (saved !== undefined) process.env.SONGBIRD_GPU_BUNDLE = saved;
 		}
 	});
 });

@@ -92,6 +92,9 @@ enum Cmd {
         /// Seconds of slack around each line window.
         #[arg(long, default_value_t = 1.0)]
         line_pad: f64,
+        /// Lines of context aligned on each side of each line window (0: the line alone).
+        #[arg(long, default_value_t = 1)]
+        context_lines: usize,
         /// Transcribe the stem with the speech recogniser to find where lines are sung. Needs
         /// `install --asr`. Slow on a CPU (about the song's length or more).
         #[arg(long)]
@@ -262,6 +265,7 @@ fn run(cli: Cli) -> Result<()> {
             no_refine,
             span_windows,
             line_pad,
+            context_lines,
             transcribe,
             transcript,
             backend,
@@ -308,6 +312,7 @@ fn run(cli: Cli) -> Result<()> {
                 refine: !no_refine,
                 line_windows: !span_windows,
                 line_pad,
+                context_lines,
             };
             let started = std::time::Instant::now();
             let heard = match (&transcript, transcribe) {

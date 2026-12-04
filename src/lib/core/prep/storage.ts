@@ -1,9 +1,11 @@
 /**
  * Which song files stay on disk, and when they go.
  *
- * A prepared song is mostly its four stems: 32-bit float WAV at 44.1 kHz stereo, 352,800 bytes a
- * second each, so about 85 MB per stem and 340 MB a song for 4 minutes (processor/src/audio.rs
- * write_wav; measured on a 240 s package, docs/storage.md). Trevor (2026-12-03): songs go at the
+ * A prepared song is mostly its four stems: Ogg Opus from the rented GPU at the stem bitrate,
+ * 128 kbps by default (gpu-jobs.ts DEFAULT_KBPS, processor/src/opus_out.rs), so 16,000 bytes a
+ * second each and about 15 MB a song for 4 minutes (docs/storage.md). Songs prepared on the
+ * host's own computer before total rental had 32-bit float WAV stems, about 22 times bigger;
+ * those are measured from the disk like any other song. Trevor (2026-12-03): songs go at the
  * end of the night by default, and a small Songbird Box may need a size limit. Every choice here
  * is a host setting.
  *
@@ -13,6 +15,7 @@
  * needs the download and vocal removal again.
  */
 import { AUTO_RECAP_MS } from '../songs/library.ts';
+import { DEFAULT_KBPS } from './gpu-jobs.ts';
 
 /** When a song's big files go. */
 export type KeepUntil =
@@ -44,7 +47,7 @@ export const DEFAULT_STORAGE_SETTINGS: StorageSettings = {
 };
 
 const KEEP_UNTIL: readonly KeepUntil[] = ['night', 'sung', 'limit'];
-/** Smallest limit the host can set: room for about three 4-minute songs with stems. */
+/** Smallest limit the host can set: room for about sixty 4-minute songs with 128 kbps stems. */
 export const MIN_LIMIT_GB = 1;
 export const MAX_LIMIT_GB = 10_000;
 
@@ -151,8 +154,10 @@ export function songsToClear(
 	return stored.filter((song) => clear.has(song.key)).map((song) => song.key);
 }
 
-/** Bytes a second of one 32-bit float stereo stem at 44.1 kHz (processor/src/audio.rs). */
-export const STEM_BYTES_PER_SECOND = 44_100 * 2 * 4;
+/** Bytes a second of one Opus stem at `kbps` (the worker encodes each stem at that bitrate). */
+export function stemBytesPerSecond(kbps: number = DEFAULT_KBPS): number {
+	return (kbps * 1000) / 8;
+}
 /** YouTube's AAC audio is about 128 kbps (itag 140, community format lists). */
 export const DOWNLOAD_BYTES_PER_SECOND = 128_000 / 8;
 /** Our own rough figure for a 1080p H.264 music video, about 3 Mbps. */
@@ -161,11 +166,11 @@ export const VIDEO_BYTES_PER_SECOND = 3_000_000 / 8;
 /** About how many bytes one song will take once prepared. */
 export function songBytesEstimate(
 	seconds: number,
-	options: { stems?: number; download?: boolean; video?: boolean } = {}
+	options: { stems?: number; kbps?: number; download?: boolean; video?: boolean } = {}
 ): number {
-	const { stems = 4, download = false, video = false } = options;
+	const { stems = 4, kbps = DEFAULT_KBPS, download = false, video = false } = options;
 	const perSecond =
-		stems * STEM_BYTES_PER_SECOND + (download ? DOWNLOAD_BYTES_PER_SECOND : 0) + (video ? VIDEO_BYTES_PER_SECOND : 0);
+		stems * stemBytesPerSecond(kbps) + (download ? DOWNLOAD_BYTES_PER_SECOND : 0) + (video ? VIDEO_BYTES_PER_SECOND : 0);
 	return Math.round(Math.max(0, seconds) * perSecond);
 }
 
@@ -207,7 +212,10 @@ export function storageUsage(stored: readonly StoredSong[], settings: StorageSet
 	};
 }
 
-/** The limit the host's "Size limit" switch starts at: room for about 23 four-minute songs. */
+/**
+ * The limit the host's "Size limit" switch starts at: room for about 500 four-minute songs with
+ * 128 kbps stems, or about 75 with music videos (our own arithmetic from songBytesEstimate).
+ */
 export const DEFAULT_LIMIT_GB = 8;
 
 /** The limit one step down or up from `gb`: 1 GB steps to 10, 5 GB to 50, then 10 GB. */

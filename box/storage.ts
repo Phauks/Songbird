@@ -6,14 +6,15 @@
  * What a song leaves:
  *   DATA_DIR/songs/<song folder>/package.json   pointer to the stems, a few hundred bytes
  *   DATA_DIR/songs/<song folder>/facts.json     song facts, a few KB (never cleared here)
- *   <stems>/<sha256>/<model>/*.wav              the four stems, about 85 MB each for 4 minutes
+ *   <stems>/<sha256>/<model>/*.opus             the four stems, about 4 MB each for 4 minutes at
+ *                                               128 kbps (*.wav, about 85 MB each, from before
+ *                                               total rental)
  *   <stems>/<sha256>/<model>/*.json             melody, lyrics, loudness, visuals, romanization
  *   DATA_DIR/downloads/<video id>.m4a           the downloaded recording, about 4 MB
  *   DATA_DIR/downloads/<video id>.video.mp4     the music video, in video mode
  *
  * Clearing removes the big files. With "keep timings" on, the pointer and the small JSON files
- * stay, and the processor makes the stems again into the same folder when the song is sung
- * again (processor/src/package.rs keeps the JSON files when the recording is the same).
+ * stay, and the rented GPU makes the stems again when the song is sung again.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';

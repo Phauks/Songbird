@@ -214,6 +214,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ env.IS_RELEASE == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.IS_RELEASE == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          # Optimise the desktop app for size (Cargo.toml [profile.release] has the rest).
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: s
         with:
           tauriScript: bun tauri
           releaseId: ${{ needs.prepare.outputs.release_id }}

@@ -198,10 +198,45 @@ What this shows (our reading):
 with line times 2 min 37 s (the old method: 2 min 50 s); plain lyrics with the transcript
 4 min 17 s, so the transcript adds about 1.5 minutes to a 4 minute song. One run each.
 
+## Third round: keeping the model loaded (2026-12-04)
+
+Song preparation moved to a rented GPU (docs/rented-gpu.md), and there word timing took far
+longer than vocal removal: 38 s to 77 s a song against 3 s to 16 s. The reason was start-up, not
+aligning. A song takes 40 to 90 aligner calls (spans while the line shift settles, then one per
+line; 69 for "Give Me the Same"), and each `audiocpp_cli` run started a new program, set up the
+GPU and loaded the 1.1 GB model again (our measurement and reading of it).
+
+Now the first call starts audio.cpp's own server, `audiocpp_server`, which ships next to the CLI
+in audio.cpp's releases and images, with the aligner loaded, and every call after that is one
+local request to it (`POST /v1/audio/alignments`, audio.cpp app/server/api.md at v0.9.7). The
+server lives only as long as the song's `songbird-lyrics align` run. If it is missing or will not
+start, calls go to the CLI as before.
+
+**Same results.** Word times came out byte for byte the same both ways, on the 4-core CPU (full
+mix) and on an RTX 3060 (vocal stem). On the 3060, the 8 test songs with line times scored 89.7%
+of words within 0.3 s, the same as the first GPU run with one program per call.
+
+**Speed**, "Give Me the Same" (3 min 54 s), line times, Mel-RoFormer vocal stem, one run each
+unless noted (rented Vast.ai machines, 2026-12-04):
+
+| GPU (host) | One program per call | Model kept loaded | Vocal removal (Mel-RoFormer) |
+| --- | --- | --- | --- |
+| RTX 2080 Ti (Maryland or Washington) | 104.5 s | 13.2 s, 13.0 s | 16.3 s |
+| RTX 3060 (Utah) | 73.6 s | 11.9 s, 11.6 s | 20.7 s |
+| RTX 4090 (California) | 64.3 s | 4.4 s, 4.1 s | 7.1 s |
+| RTX 5090 (Texas or Michigan) | 39.2 s | 3.3 s, 3.2 s | 4.9 s |
+
+The words scored the same both ways on every card (90.7% within 0.3 s; 90.4% on the 4090, whose
+numbers differ very slightly from the other cards but match between its own two ways). A GTX
+1080 Ti, only offered in South Korea that day, stalled downloading the models and was deleted
+before it measured anything.
+
+On the CPU the gain is smaller (237 s to 131 s), because there the aligning itself is most of
+the time.
+
 ## Options for later
 
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).
 - A word-synced Lyricsfile from LRCLIB as extra hints, when an entry has one.
-- `audiocpp_server` to keep the model loaded.
 - A host "nudge lyrics" control (needs a mockup first).
 - Try the recogniser's transcript as a check on songs with line times too, to catch a wrong shift.

@@ -236,6 +236,13 @@ impl Server {
             .args(["--no-ui", "--host", "127.0.0.1", "--port"])
             .arg(port.to_string())
             .args(["--backend", backend])
+            // The server's default is one thread; audiocpp_cli uses every core.
+            .arg("--threads")
+            .arg(
+                std::thread::available_parallelism()
+                    .map_or(4, |n| n.get())
+                    .to_string(),
+            )
             .args(["--task", "align", "--mode", "offline"])
             .args([
                 "--family",

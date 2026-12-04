@@ -140,6 +140,15 @@ export interface GpuOfferFilter {
 	gpus?: string[];
 	/** Fewest processor cores, for encoding stems while the GPU works (worker/profile.json). */
 	minCpuCores?: number;
+	/** Most the host may charge for data into the machine (its model and song downloads), $/GB. */
+	maxDataInDollarsPerGb?: number;
+	/** GPU names never rented. */
+	excludeGpus?: string[];
+	/** The provider's host ids never rented. */
+	avoidHosts?: string[];
+	/** Only these machines, or only machines of these hosts (the preferred lists). */
+	onlyMachines?: string[];
+	onlyHosts?: string[];
 }
 
 export interface GpuOffer {
@@ -162,6 +171,8 @@ export interface GpuOffer {
 	cpuCores?: number;
 	/** The provider's id for the physical machine, which stays the same across its offers. */
 	machineId?: string;
+	/** The provider's id for whoever runs the machine, who may have several. */
+	hostId?: string;
 }
 
 /** Everything a provider needs to start the worker; built by box/rented-gpu.ts. */

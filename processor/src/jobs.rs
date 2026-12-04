@@ -827,15 +827,17 @@ pub struct MachineWork {
 
 impl MachineWork {
     /// Fetch the models the finishing steps use while the first song downloads.
-    pub fn warm_up(&self, emit: Arc<dyn Fn(Value) + Send + Sync>) {
+    /// Fetch the models the finishing steps use while the first song downloads. `report` hears
+    /// how each ended ("lyrics-models", "beat-models"), for the worker's readiness checks.
+    pub fn warm_up(&self, report: Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync>) {
         let (bin, dir, lock) = (
             self.lyrics_bin.clone(),
             self.models_dir.clone(),
             self.lyrics_models.clone(),
         );
-        let say = emit.clone();
         let held = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let count = held.clone();
+        let say = report.clone();
         thread::spawn(move || {
             let _held = lock.lock().unwrap();
             count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -845,24 +847,23 @@ impl MachineWork {
                 dir.display().to_string(),
                 "--asr".into(),
             ];
-            if let Err(e) = run_tool(&bin, &args) {
-                say(
-                    json!({ "event": "progress", "stage": "lyrics-models-failed", "message": format!("{e:#}") }),
-                );
-            }
+            say(
+                "lyrics-models",
+                run_tool(&bin, &args)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:#}")),
+            );
         });
         let (dir, lock) = (self.models_dir.clone(), self.beat_models.clone());
         let count = held.clone();
         thread::spawn(move || {
             let _held = lock.lock().unwrap();
             count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            for size in [beats::Size::Full, beats::Size::Small] {
-                if let Err(e) = beats::model_paths(&dir, size, true) {
-                    emit(
-                        json!({ "event": "progress", "stage": "beat-models-failed", "message": format!("{e:#}") }),
-                    );
-                }
-            }
+            let result = [beats::Size::Full, beats::Size::Small]
+                .into_iter()
+                .try_for_each(|size| beats::model_paths(&dir, size, true).map(|_| ()))
+                .map_err(|e| format!("{e:#}"));
+            report("beat-models", result);
         });
         // The locks must be held before any song can ask for them.
         while held.load(std::sync::atomic::Ordering::SeqCst) < 2 {

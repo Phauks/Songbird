@@ -161,6 +161,20 @@ fn read_info(tools: &Tools, url: &str) -> Result<Value> {
     }
 }
 
+/// Whether this machine can download from YouTube: reads one video's details and checks it
+/// offers audio Songbird can decode. Some machines' addresses are refused outright ("Sign in to
+/// confirm you're not a bot" for every song on one host, vast-study/REPORT.md).
+pub fn can_fetch(tools: &Tools, id: &str) -> Result<()> {
+    if !is_video_id(id) {
+        bail!("{id:?} is not a YouTube video id");
+    }
+    let info = read_info(tools, &format!("https://www.youtube.com/watch?v={id}"))?;
+    if pick_audio(&info).is_none() {
+        bail!("YouTube offers no AAC audio for {id}");
+    }
+    Ok(())
+}
+
 /// Arguments for one flat search.
 pub fn search_args(query: &str) -> Vec<String> {
     vec![

@@ -96,8 +96,12 @@ export class VastRental implements GpuRental {
 			disk_space: { gte: filter.diskGb },
 			direct_port_count: { gte: 1 },
 			dph_total: { lte: filter.maxDollarsPerHour },
-			...(filter.gpus?.length ? { gpu_name: { in: filter.gpus } } : {}),
 			...(filter.minCpuCores ? { cpu_cores_effective: { gte: filter.minCpuCores } } : {}),
+			// Data into the machine is the offer's inet_down_cost (see vastOffer).
+			...(filter.maxDataInDollarsPerGb !== undefined ? { inet_down_cost: { lte: filter.maxDataInDollarsPerGb } } : {}),
+			...field('gpu_name', filter.gpus, filter.excludeGpus),
+			...field('host_id', filter.onlyHosts && vastIds(filter.onlyHosts), filter.avoidHosts && vastIds(filter.avoidHosts)),
+			...field('machine_id', filter.onlyMachines && vastIds(filter.onlyMachines), undefined),
 			type: 'ondemand',
 			order: [['dph_total', 'asc']],
 			limit: 64
@@ -183,6 +187,19 @@ export function rightsAllowDelete(rights: unknown): boolean {
 	return JSON.stringify(value).includes('"user_write"');
 }
 
+/** Ids as Vast.ai stores them: numbers when they are numbers. */
+function vastIds(ids: readonly string[]): (string | number)[] {
+	return ids.map((id) => (/^\d+$/.test(id) ? Number(id) : id));
+}
+
+/** One search field with `in` and `notin` lists (operators as vast-cli writes them), or nothing. */
+function field(name: string, only: readonly unknown[] | undefined, never: readonly unknown[] | undefined): Record<string, Record<string, unknown>> {
+	const ops: Record<string, unknown> = {};
+	if (only?.length) ops.in = only;
+	if (never?.length) ops.notin = never;
+	return Object.keys(ops).length ? { [name]: ops } : {};
+}
+
 function num(value: unknown): number {
 	return typeof value === 'number' && Number.isFinite(value) ? value : Number(value) || 0;
 }
@@ -209,7 +226,8 @@ export function vastOffer(raw: unknown): GpuOffer | null {
 		cuda: num(o.cuda_max_good),
 		place: typeof o.geolocation === 'string' ? o.geolocation : '',
 		cpuCores: typeof o.cpu_cores_effective === 'number' ? o.cpu_cores_effective : undefined,
-		machineId: typeof o.machine_id === 'number' || typeof o.machine_id === 'string' ? String(o.machine_id) : undefined
+		machineId: typeof o.machine_id === 'number' || typeof o.machine_id === 'string' ? String(o.machine_id) : undefined,
+		hostId: typeof o.host_id === 'number' || typeof o.host_id === 'string' ? String(o.host_id) : undefined
 	};
 }
 
@@ -257,9 +275,14 @@ export function startScript(launch: WorkerLaunch): string {
 		`D=${dir}; mkdir -p $D ${WORKER_HOME}`,
 		`gone() { ${destroy}; }`,
 		`(sleep ${Math.round(launch.hardStopSeconds)}; gone) >/dev/null 2>&1 &`,
+		// GitHub caps each download connection, so the bundle comes in 8 byte ranges at once: 87.5 MB
+		// took 46 s instead of 125 s, and 1.0 s instead of 11.2 s (vast-study/REPORT.md). On a
+		// flaky line ranges were slower, so any failure or a range past 90 s falls back to one stream.
+		// The size comes from a one-byte range (Content-Range), since the release's storage refuses HEAD.
+		'get() { n=$(curl -fsSL -r 0-0 -D - -o /dev/null "$1" | tr -d \'\\r\' | awk -F/ \'tolower($0)~/^content-range:/{l=$2} END{print l+0}\'); if [ "$n" -gt 8000000 ]; then p=$(((n+7)/8)); w=; for i in 0 1 2 3 4 5 6 7; do curl -fsSL --max-time 90 -r $((i*p))-$((i*p+p-1)) -o "$2.$i" "$1" & w="$w $!"; done; k=1; for x in $w; do wait $x || k=0; done; if [ $k = 1 ] && cat "$2".0 "$2".1 "$2".2 "$2".3 "$2".4 "$2".5 "$2".6 "$2".7 > "$2"; then rm -f "$2".?; return 0; fi; rm -f "$2".?; fi; curl -fsSL -o "$2" "$1"; }',
 		`export SONGBIRD_LINK_CA="$(echo "$SB_CA" | base64 -d)" SONGBIRD_LINK_CERT="$(echo "$SB_CERT" | base64 -d)" SONGBIRD_LINK_KEY="$(echo "$SB_KEY" | base64 -d)"`,
 		// Songbird's programs, checked against the SHA-256 the room server read when it rented.
-		`curl -fsSL -o $D/bundle.tgz ${quoted(launch.bundle.url)}` +
+		`get ${quoted(launch.bundle.url)} $D/bundle.tgz` +
 			` && echo ${quoted(`${launch.bundle.sha256}  ${dir}/bundle.tgz`)} | sha256sum -c - >/dev/null && tar xzf $D/bundle.tgz -C ${WORKER_HOME}` +
 			` && ${worker} tools install --dir ${WORKER_HOME}/tools >$D/tools.log 2>&1` +
 			` && ${worker} install --models-dir $D/models >$D/install.log 2>&1` +

@@ -16,10 +16,13 @@ import {
 	NIGHT_MS,
 	offerFilter,
 	offerFits,
+	offerSearches,
 	parseRentedGpuSettings,
 	gpuTier,
 	pastStartDeadline,
 	pickOffer,
+	preferences,
+	raceSize,
 	rankOffers,
 	runCost,
 	separationPlace,
@@ -27,7 +30,9 @@ import {
 	spentTonight,
 	START_TIMEOUT_MS,
 	workerArgs,
+	workerReadiness,
 	workerTimers,
+	type MachinePreferences,
 	type RentedGpuSettings
 } from './rented-gpu.ts';
 import { WORKER_PROFILE } from './worker-profile.ts';
@@ -328,18 +333,72 @@ describe('GPU tiers and the start race', () => {
 });
 
 describe('preferred machines', () => {
-	it('tries listed machines first, in list order, then the usual ranking', () => {
+	const fast = { ...on, tier: 'fast' };
+	const prefs = (machines: string[], hosts: string[] = [], avoidHosts: string[] = []): MachinePreferences => ({ machines, hosts, avoidHosts });
+
+	it('tries listed machines first, in list order, then listed hosts, then the usual ranking', () => {
 		const offers = [
 			offer('cheap', { machineId: '1' }),
 			offer('listed-second', { machineId: '20', dollarsPerHour: 0.12 }),
 			offer('listed-first', { machineId: '30', dollarsPerHour: 0.15 }),
-			offer('home', { machineId: '4', place: 'Texas, US', dollarsPerHour: 0.1 })
+			offer('home', { machineId: '4', place: 'Texas, US', dollarsPerHour: 0.1 }),
+			offer('host-mate', { machineId: '5', hostId: '700', dollarsPerHour: 0.11 })
 		];
-		expect(rankOffers(offers, on, ['30', '20']).map((o) => o.id)).toEqual(['listed-first', 'listed-second', 'home', 'cheap']);
-		expect(rankOffers(offers, on, []).map((o) => o.id)).toEqual(['home', 'cheap', 'listed-second', 'listed-first']);
+		expect(rankOffers(offers, on, prefs(['30', '20'], ['700'])).map((o) => o.id)).toEqual(['listed-first', 'listed-second', 'host-mate', 'home', 'cheap']);
+		expect(rankOffers(offers, on, prefs([])).map((o) => o.id)).toEqual(['home', 'cheap', 'host-mate', 'listed-second', 'listed-first']);
 	});
 
 	it('still skips a listed machine that does not fit the tier', () => {
-		expect(rankOffers([offer('dear', { machineId: '30', dollarsPerHour: 5 })], on, ['30'])).toEqual([]);
+		expect(rankOffers([offer('dear', { machineId: '30', dollarsPerHour: 5 })], on, prefs(['30']))).toEqual([]);
+	});
+
+	it('lets only preferred machines and hosts cost more than the data cap, and lists each offer once', () => {
+		const cap = WORKER_PROFILE.machine.maxDataInDollarsPerGb;
+		const dear = { uploadDollarsPerGb: cap * 2 };
+		const offers = [offer('dear', { ...dear, machineId: '1' }), offer('dear-listed', { ...dear, machineId: '30' }), offer('dear-host', { ...dear, hostId: '700' })];
+		expect(rankOffers([...offers, offers[1]], on, prefs(['30'], ['700'])).map((o) => o.id)).toEqual(['dear-listed', 'dear-host']);
+	});
+
+	it('never rents an avoided host or an excluded GPU', () => {
+		const avoided = WORKER_PROFILE.machine.avoidHosts[0];
+		const offers = [
+			offer('profile-avoided', { hostId: avoided }),
+			offer('learned-avoided', { hostId: '900' }),
+			offer('t4', { gpu: WORKER_PROFILE.machine.excludeGpus[0], gpuRamGb: 16 }),
+			offer('fine', { hostId: '901' })
+		];
+		expect(rankOffers(offers, on, prefs(['900'], [], ['900'])).map((o) => o.id)).toEqual(['fine']);
+	});
+
+	it('searches the preferred machines and hosts on their own, without the data cap', () => {
+		const [general, machines, hosts] = offerSearches(on, prefs(['30'], ['700'], ['900']));
+		expect(general.maxDataInDollarsPerGb).toBe(WORKER_PROFILE.machine.maxDataInDollarsPerGb);
+		expect(general.avoidHosts).toEqual([...WORKER_PROFILE.machine.avoidHosts, '900']);
+		expect(general.excludeGpus).toEqual(WORKER_PROFILE.machine.excludeGpus);
+		expect(machines).toMatchObject({ onlyMachines: ['30'], maxDataInDollarsPerGb: undefined });
+		expect(hosts).toMatchObject({ onlyHosts: ['700'], maxDataInDollarsPerGb: undefined });
+		expect(offerSearches(on, prefs([]))).toHaveLength(1);
+	});
+
+	it("starts from the tier's seed lists, then quick machines this computer learned", () => {
+		const p = preferences(fast, ['77', WORKER_PROFILE.tiers.fast.preferredMachines[0]], ['900']);
+		expect(p.machines).toEqual([...WORKER_PROFILE.tiers.fast.preferredMachines, '77']);
+		expect(p.hosts).toEqual(WORKER_PROFILE.tiers.fast.preferredHosts);
+		expect(p.avoidHosts).toEqual(['900']);
+	});
+});
+
+describe('racing', () => {
+	it('adds one machine once none is ready by the extra time', () => {
+		expect(raceSize(3, 60, 0, 59_000)).toBe(3);
+		expect(raceSize(3, 60, 0, 60_000)).toBe(4);
+	});
+
+	it('keeps a ready worker, drops a failed one, and waits on one still checking', () => {
+		expect(workerReadiness({ ok: true, ready: 'ready' })).toBe('ready');
+		expect(workerReadiness({ ok: true, ready: 'failed' })).toBe('failed');
+		expect(workerReadiness({ ok: true, ready: 'pending' })).toBe('pending');
+		// A worker from before the checks answers health only once it is up.
+		expect(workerReadiness({ ok: true })).toBe('ready');
 	});
 });

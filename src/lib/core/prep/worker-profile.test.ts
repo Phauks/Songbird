@@ -42,13 +42,28 @@ describe('the GPU worker profile', () => {
 		expect(() => parseWorkerProfile(null)).toThrow();
 	});
 
-	it('reads the preferred machines as ids, and refuses anything else', () => {
+	it('reads the preferred machines and avoided hosts as ids, and refuses anything else', () => {
 		const p = copy();
-		p.machine.preferredMachines = [123, '456'];
-		expect(parseWorkerProfile(p).machine.preferredMachines).toEqual(['123', '456']);
+		(p.tiers as Record<string, Record<string, unknown>>).fast.preferredMachines = [123, '456'];
+		expect(parseWorkerProfile(p).tiers.fast.preferredMachines).toEqual(['123', '456']);
 		const q = copy();
-		q.machine.preferredMachines = ['1; rm'];
-		expect(() => parseWorkerProfile(q)).toThrow('preferredMachines');
+		(q.tiers as Record<string, Record<string, unknown>>).budget.preferredHosts = ['1; rm'];
+		expect(() => parseWorkerProfile(q)).toThrow('preferredMachines and preferredHosts');
+		const r = copy();
+		r.machine.avoidHosts = ['x y'];
+		expect(() => parseWorkerProfile(r)).toThrow('avoidHosts');
+		const t = copy();
+		t.worker.youtubeCheck = 'not an id';
+		expect(() => parseWorkerProfile(t)).toThrow('worker.youtubeCheck');
+	});
+
+	it('holds the host study values', () => {
+		const m = WORKER_PROFILE.machine;
+		expect(m.race).toBeGreaterThanOrEqual(1);
+		expect(m.excludeGpus).toContain('Tesla T4');
+		expect(m.avoidHosts.length).toBeGreaterThan(0);
+		expect(WORKER_PROFILE.tiers.budget.preferredMachines.length).toBeGreaterThan(0);
+		expect(WORKER_PROFILE.tiers.fast.preferredHosts.length).toBeGreaterThan(0);
 	});
 
 	it('needs a budget and a fast tier, each complete', () => {

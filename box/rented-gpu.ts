@@ -24,9 +24,11 @@ import {
 	keepRecentRuns,
 	keyLooksRight,
 	machineLabel,
-	offerFilter,
+	offerSearches,
 	parseRentedGpuSettings,
 	pastStartDeadline,
+	preferences,
+	raceSize,
 	rankOffers,
 	separationPlace,
 	songDataGb,
@@ -34,8 +36,10 @@ import {
 	WORKER_DISK_GB,
 	WORKER_PORT,
 	workerArgs,
+	workerReadiness,
 	workerTimers,
 	type MachineClock,
+	type MachinePreferences,
 	type MachinePhase,
 	type MachineRun,
 	type GpuProblem,
@@ -44,6 +48,7 @@ import {
 	type SignInResult,
 	type StopReason
 } from '../src/lib/core/prep/rented-gpu.ts';
+import { emptyHistory, hostsToAvoid, parseGpuHistory, quickMachines, recordFailure, recordReady, type GpuHistory } from '../src/lib/core/prep/gpu-history.ts';
 import { bundleUrls, WORKER_PROFILE, workerImage, type WorkerProfile } from '../src/lib/core/prep/worker-profile.ts';
 import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 import { errorText } from './config.ts';
@@ -117,6 +122,9 @@ export class RentedGpu implements RemoteSeparation {
 	#problem?: RentedGpuStatus['problem'];
 	#keySaved = false;
 	#account?: RentedGpuStatus['account'];
+	/** What this computer learned from its rentals (src/lib/core/prep/gpu-history.ts). */
+	#history: GpuHistory;
+	readonly #historyFile: string;
 	/** When the saved key was last checked with the provider, answered or not. */
 	#accountTriedAt = -Infinity;
 
@@ -127,6 +135,8 @@ export class RentedGpu implements RemoteSeparation {
 		this.#installId = saved?.installId ?? randomBytes(6).toString('hex');
 		this.settings = { ...DEFAULT_RENTED_GPU_SETTINGS, ...(saved?.settings ?? {}) };
 		this.#runs = saved?.runs ?? [];
+		this.#historyFile = join(options.dataDir, 'gpu-history.json');
+		this.#history = loadHistory(this.#historyFile);
 		this.#save();
 		void this.#refreshKey().then(() => this.checkAccount());
 	}
@@ -163,6 +173,41 @@ export class RentedGpu implements RemoteSeparation {
 		mkdirSync(dirname(this.#file), { recursive: true });
 		writeFileSync(`${this.#file}.tmp`, JSON.stringify(saved));
 		renameSync(`${this.#file}.tmp`, this.#file);
+	}
+
+	#saveHistory(change: (h: GpuHistory) => GpuHistory) {
+		this.#history = change(this.#history);
+		try {
+			writeFileSync(`${this.#historyFile}.tmp`, JSON.stringify(this.#history));
+			renameSync(`${this.#historyFile}.tmp`, this.#historyFile);
+		} catch (error) {
+			this.#o.log?.('rented GPU: could not save what was learned', errorText(error));
+		}
+	}
+
+	/** The tier's preferred machines and hosts, plus what this computer learned. */
+	#prefs(): MachinePreferences {
+		return preferences(
+			this.settings,
+			quickMachines(this.#history, this.#now),
+			hostsToAvoid(this.#history, this.#now, this.#profile.machine.avoidHostDays)
+		);
+	}
+
+	/**
+	 * Every offer that fits, best first: one search for everything, and one each for the preferred
+	 * machines and hosts, which may cost more for data. Only the first must answer.
+	 */
+	async #search(provider: GpuRental): Promise<GpuOffer[]> {
+		const prefs = this.#prefs();
+		const [general, ...preferred] = await Promise.allSettled(offerSearches(this.settings, prefs).map((filter) => provider.offers(filter)));
+		if (general.status === 'rejected') throw general.reason;
+		const found = [...general.value];
+		for (const result of preferred) {
+			if (result.status === 'fulfilled') found.push(...result.value);
+			else this.#o.log?.('rented GPU: preferred machines search failed', errorText(result.reason));
+		}
+		return rankOffers(found, this.settings, prefs);
 	}
 
 	#spent(): number {
@@ -312,8 +357,7 @@ export class RentedGpu implements RemoteSeparation {
 		const provider = this.#provider();
 		const key = await this.#key();
 		if (!provider || !key) return [];
-		const offers = await provider.create(key).offers(offerFilter(this.settings));
-		return rankOffers(offers, this.settings, this.#profile.machine.preferredMachines).slice(0, 5);
+		return (await this.#search(provider.create(key))).slice(0, 5);
 	}
 
 	/** Rent a machine unless one is up or on its way. Never throws; problems land in status. */
@@ -338,8 +382,7 @@ export class RentedGpu implements RemoteSeparation {
 		this.#phase = 'starting';
 		const provider = providerInfo.create(key);
 		try {
-			const [found, bundle] = await Promise.all([provider.offers(offerFilter(this.settings)), this.#bundle()]);
-			const offers = rankOffers(found, this.settings, this.#profile.machine.preferredMachines);
+			const [offers, bundle] = await Promise.all([this.#search(provider), this.#bundle()]);
 			if (!offers.length) {
 				this.#phase = 'failed';
 				return this.#fail('no-offer');
@@ -387,7 +430,9 @@ export class RentedGpu implements RemoteSeparation {
 	 */
 	async #topUp(): Promise<unknown> {
 		let lastError: unknown;
-		while (this.#queue && this.#candidates.length < this.#profile.machine.race) {
+		const { race, raceExtraAfterSeconds } = this.#profile.machine;
+		const size = raceSize(race, raceExtraAfterSeconds, this.#startingSince, this.#now);
+		while (this.#queue && this.#candidates.length < size) {
 			const offer = this.#queue.offers.shift();
 			if (!offer) break;
 			try {
@@ -423,8 +468,12 @@ export class RentedGpu implements RemoteSeparation {
 		return { provider, id: machine.id, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run, linkDir, songs: 0 };
 	}
 
-	/** Delete a machine that is still starting. Never throws. */
-	async #drop(c: Current, why: string): Promise<void> {
+	/**
+	 * Delete a machine that is still starting. Never throws. With `blame`, its host is skipped for
+	 * a while (machine.avoidHostDays): it failed, was too slow, or YouTube refused it.
+	 */
+	async #drop(c: Current, why: string, blame = false): Promise<void> {
+		if (blame) this.#saveHistory((h) => recordFailure(h, c.offer.hostId, why, this.#now));
 		this.#candidates = this.#candidates.filter((x) => x !== c);
 		c.run.endedAt = this.#now;
 		this.#save();
@@ -445,7 +494,7 @@ export class RentedGpu implements RemoteSeparation {
 		const deadline = this.#profile.machine.startDeadlineSeconds;
 		for (const c of [...this.#candidates]) {
 			if (pastStartDeadline(c.clock, this.#now, deadline)) {
-				await this.#drop(c, `not ready after ${deadline} s`);
+				await this.#drop(c, `not ready after ${deadline} s`, true);
 				continue;
 			}
 			let machine: RentedMachine;
@@ -456,21 +505,33 @@ export class RentedGpu implements RemoteSeparation {
 				continue;
 			}
 			if (machine.state === 'failed' || machine.state === 'stopped') {
-				await this.#drop(c, machine.message ?? machine.state);
+				await this.#drop(c, machine.message ?? machine.state, machine.state === 'failed');
 				continue;
 			}
 			if (machine.state !== 'running' || !machine.address) continue;
 			c.address = machine.address;
+			let health: unknown;
 			try {
-				await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-health', '--remote', machine.address, '--link', c.linkDir]);
+				const done = await (this.#o.run ?? runProcessor)(this.#o.processorBin, ['remote-health', '--remote', machine.address, '--link', c.linkDir]);
+				health = (done as { health?: unknown }).health;
 			} catch {
-				continue; // Still loading the models; the start deadline covers a hang.
+				continue; // Still fetching its programs; the start deadline covers a hang.
+			}
+			// Ready means models, engine warm-up and a YouTube check done (vast-study/REPORT.md).
+			const readiness = workerReadiness(health);
+			if (readiness === 'pending') continue;
+			if (readiness === 'failed') {
+				const checks = (health as { checks?: Record<string, string> }).checks ?? {};
+				const failed = Object.entries(checks).filter(([, v]) => v !== 'ok' && v !== 'pending');
+				await this.#drop(c, `start-up check failed: ${failed.map(([k, v]) => `${k} ${v}`).join('; ')}`, true);
+				continue;
 			}
 			for (const other of this.#candidates) if (other !== c) await this.#drop(other, 'another machine was ready first');
 			this.#candidates = [];
 			this.#queue = null;
 			c.clock.readyAt = this.#now;
 			c.clock.lastJobAt = this.#now;
+			this.#saveHistory((h) => recordReady(h, c.offer.machineId, (this.#now - c.clock.startedAt) / 1000, this.#now));
 			this.#machine = c;
 			this.#phase = 'ready';
 			this.#o.log?.('rented GPU: ready', { address: machine.address, seconds: Math.round((this.#now - this.#startingSince) / 1000) });
@@ -606,6 +667,14 @@ export class RentedGpu implements RemoteSeparation {
 	/** When Songbird closes. */
 	async close(): Promise<void> {
 		await Promise.race([this.stop('closing'), new Promise((resolve) => setTimeout(resolve, 8000))]);
+	}
+}
+
+function loadHistory(file: string): GpuHistory {
+	try {
+		return parseGpuHistory(JSON.parse(readFileSync(file, 'utf8')));
+	} catch {
+		return emptyHistory();
 	}
 }
 

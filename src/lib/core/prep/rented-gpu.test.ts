@@ -3,6 +3,7 @@ import type { GpuOffer } from '../ports.ts';
 import {
 	DEFAULT_RENTED_GPU_SETTINGS as DEFAULTS,
 	budgetShare,
+	inCountry,
 	keyLooksRight,
 	maskEmail,
 	gpuCardState,
@@ -248,5 +249,46 @@ describe('signing in', () => {
 		expect(maskEmail('ab@x.io')).toBe('a••@x.io');
 		expect(maskEmail('a@x.io')).toBe('••@x.io');
 		expect(maskEmail('no-at-sign')).toBe('no-at-sign');
+	});
+});
+
+describe('where the machine is', () => {
+	const offer = (id: string, place: string, dollarsPerHour: number): GpuOffer => ({
+		id,
+		gpu: 'RTX 3060',
+		gpuRamGb: 12,
+		dollarsPerHour,
+		storageDollarsPerGbMonth: 0.2,
+		downloadDollarsPerGb: 0.01,
+		uploadDollarsPerGb: 0.01,
+		reliability: 0.99,
+		downMbps: 500,
+		upMbps: 500,
+		cuda: 13,
+		place
+	});
+	const on = { ...DEFAULTS, on: true };
+
+	it('prefers the chosen country when a machine there fits, even if dearer', () => {
+		const offers = [offer('kr', 'South Korea, KR', 0.04), offer('us', 'Texas, US', 0.08), offer('us2', 'US', 0.09)];
+		expect(pickOffer(offers, on)?.id).toBe('us');
+		expect(pickOffer(offers, { ...on, preferCountry: '' })?.id).toBe('kr');
+	});
+
+	it('falls back to anywhere when nothing fits there', () => {
+		expect(pickOffer([offer('kr', 'South Korea, KR', 0.04), offer('us', 'Texas, US', 9)], on)?.id).toBe('kr');
+	});
+
+	it('reads the country from the end of the place', () => {
+		expect(inCountry({ place: 'Quebec, CA' }, 'CA')).toBe(true);
+		expect(inCountry({ place: 'US' }, 'us')).toBe(true);
+		expect(inCountry({ place: '' }, 'US')).toBe(false);
+		expect(inCountry({ place: 'Norway, NO' }, '')).toBe(true);
+	});
+
+	it('keeps a country code or anywhere', () => {
+		expect(parseRentedGpuSettings({ preferCountry: 'ca' })).toEqual({ preferCountry: 'CA' });
+		expect(parseRentedGpuSettings({ preferCountry: '' })).toEqual({ preferCountry: '' });
+		expect(parseRentedGpuSettings({ preferCountry: 'USA' })).toBeNull();
 	});
 });

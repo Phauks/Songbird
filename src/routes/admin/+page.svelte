@@ -29,6 +29,7 @@
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import QueueProblem from '#lib/ui/QueueProblem.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
+	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { CircleHelp, Search } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
@@ -331,6 +332,7 @@
 					<div>
 						<strong>{m.admin_scan_to_sing()}</strong>
 						<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
+						<InstallNote join={live.join} onhelp={() => (helpTopic = 'fixed-address')} />
 					</div>
 				</section>
 			{/if}
@@ -676,6 +678,7 @@
 							</label>
 							{#if remoteBusy}<span class="note" role="status">{m.admin_starting()}</span>{/if}
 							{#if live.join.remote}<p class="note"><ParaglideMessage message={m.admin_from_anywhere} inputs={{ address: live.join.remote }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>{/if}
+							<InstallNote join={live.join} onhelp={() => (helpTopic = 'fixed-address')} />
 							{#if remoteError}<p class="error" role="alert">{remoteError}</p>{/if}
 						{/if}
 					</section>

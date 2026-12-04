@@ -76,6 +76,16 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 			'Client isolation on guest Wi-Fi: our own understanding of common routers, not checked per model'
 		]
 	},
+	'fixed-address': {
+		id: 'fixed-address',
+		steps: [{}, {}, {}, {}, {}],
+		sources: [
+			'https://developers.cloudflare.com/tunnel/get-started/ (a named tunnel needs a Cloudflare account and a domain on Cloudflare)',
+			'https://www.cloudflare.com/products/registrar/ (domains at cost)',
+			'https://web.dev/articles/install-criteria (installing needs https)',
+			'box/remote-access.ts tunnelSettings (remote-access.json) and box/server.ts serve (port fallback): our own code'
+		]
+	},
 	'crash-recovery': {
 		id: 'crash-recovery',
 		steps: [

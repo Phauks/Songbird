@@ -33,6 +33,10 @@ export { default as Moon } from '@lucide/svelte/icons/moon';
 export { default as Undo } from '@lucide/svelte/icons/undo-2';
 export { default as Users } from '@lucide/svelte/icons/users';
 export { default as Split } from '@lucide/svelte/icons/split';
+/** "Add to home screen" steps on iPhones: the Share button, the ⋯ menu, and Add to Home Screen. */
+export { default as Share } from '@lucide/svelte/icons/share';
+export { default as Ellipsis } from '@lucide/svelte/icons/ellipsis';
+export { default as SquarePlus } from '@lucide/svelte/icons/square-plus';
 /** PlayStation face buttons in controller hints (Kenney's free pack has no PlayStation set). */
 export { default as Circle } from '@lucide/svelte/icons/circle';
 export { default as Triangle } from '@lucide/svelte/icons/triangle';

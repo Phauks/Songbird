@@ -1,0 +1,42 @@
+/*
+ * Scrollbars in the app's colors, for every screen: the host, guest phones, the stage and the
+ * relay's own page (relay/src/page.ts). Colors and size come from tokens.css (--scrollbar-*).
+ *
+ * scrollbar-color and scrollbar-width are the standard properties: Chrome and Edge 121, Firefox 64
+ * and Safari 26.2 (https://web-platform-dx.github.io/web-features-explorer/features/scrollbar-color/).
+ * Older Safari only knows the ::-webkit-scrollbar parts, so they are used only where the standard
+ * property is missing; Chrome ignores them once scrollbar-color is set
+ * (https://developer.chrome.com/docs/css-ui/scrollbar-styling).
+ */
+
+/* scrollbar-color is inherited, so one value on the page reaches every scrolling box. */
+:root {
+	scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* scrollbar-width is not inherited. A box that hides its bar (scrollbar-width: none) still wins. */
+* {
+	scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+	::-webkit-scrollbar {
+		width: var(--scrollbar-size);
+		height: var(--scrollbar-size);
+	}
+
+	::-webkit-scrollbar-track,
+	::-webkit-scrollbar-corner {
+		background: var(--scrollbar-track);
+	}
+
+	::-webkit-scrollbar-thumb {
+		border: 2px solid transparent;
+		border-radius: var(--radius-pill);
+		background: var(--scrollbar-thumb) padding-box;
+	}
+
+	::-webkit-scrollbar-thumb:hover {
+		background: var(--scrollbar-thumb-hover) padding-box;
+	}
+}

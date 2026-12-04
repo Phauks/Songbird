@@ -88,6 +88,17 @@
 		{ show: 'albums', label: m.browse_albums }
 	];
 	let found = $state<BrowseResults>({ artists: [], albums: [] });
+	let pinned = $state<HTMLElement | null>(null);
+	let resultsStart = $state<HTMLElement | null>(null);
+	/** The words whose results are showing, so a new search starts at the top of the list (Trevor, 2026-12-04). */
+	let shownQuery = '';
+
+	/** Scrolls back up to the first result when the page is scrolled past it, keeping it under the pinned search box. */
+	function scrollToResults() {
+		if (!pinned || !resultsStart) return;
+		const gap = resultsStart.getBoundingClientRect().top - pinned.getBoundingClientRect().bottom;
+		if (gap < 0) window.scrollBy({ top: gap - 8 });
+	}
 	let results = $state<Song[]>([]);
 	let searching = $state(false);
 	let searchError = $state<string | null>(null);
@@ -153,6 +164,8 @@
 				const body = (await response.json()) as { songs: Song[] };
 				if (text !== settledQuery.trim()) return;
 				results = body.songs;
+				if (text !== shownQuery) scrollToResults();
+				shownQuery = text;
 				searchError = response.ok ? null : m.problem_search_down_public_title();
 			} catch {
 				if (text === settledQuery.trim()) searchError = m.phone_search_failed();
@@ -347,7 +360,7 @@
 	{:else}
 		<main>
 			<!-- Pinned at the top so a song is always one tap away (approved top search mockup, Trevor 2026-12-04). -->
-			<div class="pinned">
+			<div class="pinned" bind:this={pinned}>
 				<label class="search">
 					<Search size={20} color="var(--muted)" aria-hidden="true" />
 					<span class="visually-hidden">{m.phone_search_label()}</span>
@@ -537,13 +550,13 @@
 			{:else}
 			{@const typed = settledQuery.trim()}
 			{#if typed}
-				<div class="chips" role="group" aria-label={m.browse_show()}>
+				<div class="chips" role="group" aria-label={m.browse_show()} bind:this={resultsStart}>
 					{#each SHOWS as item (item.show)}
 						<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
 					{/each}
 				</div>
 			{:else}
-				<div class="chips" role="group" aria-label={m.phone_browse()}>
+				<div class="chips" role="group" aria-label={m.phone_browse()} bind:this={resultsStart}>
 					<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{m.phone_popular()}</button>
 					<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>{m.phone_duets()}</button>
 				</div>

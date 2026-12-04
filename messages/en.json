@@ -2695,6 +2695,5 @@
   "mix_preset_custom_name": "Custom",
   "mix_preset_not_saved": "Not saved",
   "preview_play_label": "Play a preview of {title}",
-  "preview_stop_label": "Stop the preview of {title}",
-  "preview_time": "Preview · {time} of {length}"
+  "preview_stop_label": "Stop the preview of {title}"
 }

@@ -28,7 +28,6 @@
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PreviewArt from '#lib/ui/PreviewArt.svelte';
-	import PreviewTime from '#lib/ui/PreviewTime.svelte';
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import PhoneParts from '#lib/ui/PhoneParts.svelte';
@@ -561,7 +560,6 @@
 							<div class="text">
 								<strong dir="auto">{song.title}</strong>
 								<span dir="auto">{song.artist}</span>
-								<PreviewTime id={song.id} />
 							</div>
 							<button
 								class="heart"

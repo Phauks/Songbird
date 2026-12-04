@@ -1,9 +1,9 @@
 <script lang="ts">
 	// An artist, album or song page (approved "Add menu and browsing" mockup, Trevor 2026-12-04:
-	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse). On the host screen it fills
+	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse). On the host screen it fills
 	// the main area under the top bar; on guest devices it fills the screen. Back goes to the page
 	// before, or back to where browsing started.
-	import type { AlbumPage, ArtistPage, SongPage } from '#lib/core/songs/browse.ts';
+	import type { AlbumPage, AlbumRef, ArtistPage, SongPage } from '#lib/core/songs/browse.ts';
 	import { browsing, loadPage, type BrowseTarget } from '#lib/client/browse.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
@@ -42,6 +42,10 @@
 		};
 	});
 
+	/** Songs and albums an artist page shows before Show all (Trevor, 2026-12-04: "2 rows of 3"). */
+	const TOP_SHOWN = 5;
+	const ALBUMS_SHOWN = 6;
+
 	function year(value: number | undefined): string {
 		return value ? String(value) : '';
 	}
@@ -54,10 +58,37 @@
 
 <svelte:window bind:innerWidth={width} />
 
+<!-- No Back row (Trevor, 2026-12-04: "it takes a lot of space up"): a small round back arrow in the page's top corner,
+     beside the picture rather than over it ("Just always show the back arrow"). -->
+{#snippet navButton()}
+	<button class="btn ghost icon navbtn" aria-label={m.browse_back()} onclick={() => browsing.back()}><ChevronLeft size={20} aria-hidden="true" /></button>
+{/snippet}
+
+{#snippet albumGrid(list: AlbumRef[], all: boolean)}
+	<ul class="albums" class:all>
+		{#each list as album (album.id)}
+			<li>
+				<button class="album" onclick={() => browsing.open({ kind: 'album', id: album.id })}>
+					<span class="pic" style:--a={album.colors[0]} style:--b={album.colors[1]}>
+						{#if album.cover}<img src={album.cover} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
+					</span>
+					<strong dir="auto">{album.title}</strong>
+					{#if album.year}<span>{album.year}</span>{/if}
+				</button>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
 <div class="browsepage" bind:this={root}>
-	<button class="btn ghost back" onclick={() => browsing.back()}><ChevronLeft size={20} aria-hidden="true" />{m.browse_back()}</button>
 	{#if notice}<p class="notice" role="status" dir="auto">{notice}</p>{/if}
 
+	{#if failed || !loaded || target.all}
+		<div class="allhead">
+			{@render navButton()}
+			{#if loaded?.kind === 'artist' && target.all}<h1 class="alltitle" dir="auto">{loaded.page.artist.name}</h1>{/if}
+		</div>
+	{/if}
 	{#if failed}
 		<div class="problem" role="status">
 			<span>{m.browse_missing()}</span>
@@ -67,48 +98,68 @@
 		<p class="loading" role="status">{m.browse_loading()}</p>
 	{:else if loaded.kind === 'artist'}
 		{@const { artist, top, albums, albumCount } = loaded.page}
-		<header class="hero">
-			<span class="pic round" style:--a={artist.colors[0]} style:--b={artist.colors[1]}>
-				{#if artist.picture}<img src={artist.picture} alt="" referrerpolicy="no-referrer" />{/if}
-			</span>
-			<div class="titles">
-				<span class="eyebrow">{m.browse_kind_artist()}</span>
-				<h1 dir="auto">{artist.name}</h1>
-				{#if albumCount}<span class="line">{m.browse_album_count({ count: albumCount })}</span>{/if}
-			</div>
-		</header>
-		<BrowseAbout id={artist.id} name={artist.name} />
-		<div class="columns">
-			<section>
-				<h2>{m.browse_top_songs()}</h2>
-				<div class="rows">
-					{#each top as song (song.id)}
-						<SongRow {song} {actions} line={song.album ?? ''} here="artist" />
-					{/each}
-				</div>
-			</section>
-			{#if albums.length}
+		{#if target.all}
+			<!-- "Show all": the full list, with Back to the artist (Trevor, 2026-12-04). -->
+			{#if target.all === 'songs'}
+				<section>
+					<h2>{m.browse_top_songs()}</h2>
+					<div class="rows">
+						{#each top as song (song.id)}
+							<SongRow {song} {actions} line={song.album ?? ''} here="artist" />
+						{/each}
+					</div>
+				</section>
+			{:else}
 				<section>
 					<h2>{m.browse_albums()}</h2>
-					<ul class="albums">
-						{#each albums as album (album.id)}
-							<li>
-								<button class="album" onclick={() => browsing.open({ kind: 'album', id: album.id })}>
-									<span class="pic" style:--a={album.colors[0]} style:--b={album.colors[1]}>
-										{#if album.cover}<img src={album.cover} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
-									</span>
-									<strong dir="auto">{album.title}</strong>
-									{#if album.year}<span>{album.year}</span>{/if}
-								</button>
-							</li>
-						{/each}
-					</ul>
+					{@render albumGrid(albums, true)}
 				</section>
 			{/if}
-		</div>
+		{:else}
+			<header class="hero">
+				{@render navButton()}
+				<span class="pic round" style:--a={artist.colors[0]} style:--b={artist.colors[1]}>
+					{#if artist.picture}<img src={artist.picture} alt="" referrerpolicy="no-referrer" />{/if}
+				</span>
+				<div class="titles">
+					<span class="eyebrow">{m.browse_kind_artist()}</span>
+					<h1 dir="auto">{artist.name}</h1>
+					{#if albumCount}<span class="line">{m.browse_album_count({ count: albumCount })}</span>{/if}
+				</div>
+				<BrowseAbout id={artist.id} name={artist.name} inHero />
+			</header>
+			<!-- Five songs and two rows of three albums, about the same height; Show all opens the rest (Trevor, 2026-12-04). -->
+			<div class="columns">
+				<section>
+					<div class="sectionhead">
+						<h2>{m.browse_top_songs()}</h2>
+						{#if top.length > TOP_SHOWN}
+							<button class="btn" onclick={() => browsing.open({ kind: 'artist', id: artist.id, all: 'songs' })}>{m.browse_show_all_songs()}</button>
+						{/if}
+					</div>
+					<div class="rows">
+						{#each top.slice(0, TOP_SHOWN) as song (song.id)}
+							<SongRow {song} {actions} line={song.album ?? ''} here="artist" />
+						{/each}
+					</div>
+				</section>
+				{#if albums.length}
+					<section>
+						<div class="sectionhead">
+							<h2>{m.browse_albums()}</h2>
+							{#if albums.length > ALBUMS_SHOWN}
+								<button class="btn" onclick={() => browsing.open({ kind: 'artist', id: artist.id, all: 'albums' })}>{m.browse_show_all_count({ count: albums.length })}</button>
+							{/if}
+						</div>
+						{@render albumGrid(albums.slice(0, ALBUMS_SHOWN), false)}
+					</section>
+				{/if}
+			</div>
+		{/if}
 	{:else if loaded.kind === 'album'}
 		{@const { album, songs, duration } = loaded.page}
 		<header class="hero">
+			{@render navButton()}
 			<span class="pic" style:--a={album.colors[0]} style:--b={album.colors[1]}>
 				{#if album.cover}<img src={album.cover} alt="" referrerpolicy="no-referrer" />{/if}
 			</span>
@@ -122,8 +173,8 @@
 					{dots(year(album.year), m.browse_song_count({ count: songs.length }), duration ? formatDuration(duration) : '')}
 				</span>
 			</div>
+			<BrowseAbout id={album.id} name={album.title} artist={album.artist} inHero />
 		</header>
-		<BrowseAbout id={album.id} name={album.title} artist={album.artist} />
 		<section>
 			<h2>{m.browse_songs()}</h2>
 			<div class="rows">
@@ -136,6 +187,7 @@
 		{@const { song, artist, album, more } = loaded.page}
 		{@const liked = actions.liked(song)}
 		<header class="hero songhero">
+			{@render navButton()}
 			<PreviewArt {song} size={narrow ? 220 : 280} />
 			<div class="titles">
 				<span class="eyebrow">{m.browse_kind_song()}</span>
@@ -185,8 +237,19 @@
 		gap: 1rem;
 		scroll-margin-top: 6rem;
 	}
-	.back {
+	.navbtn {
+		flex: none;
 		align-self: flex-start;
+		border-radius: 50%;
+		background: var(--surface);
+	}
+	.allhead {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.allhead h1 {
+		margin: 0;
 	}
 	.notice {
 		margin: 0;
@@ -204,8 +267,8 @@
 	.hero {
 		display: flex;
 		align-items: center;
-		gap: 1.5rem;
-		padding: 1.25rem 1.5rem;
+		gap: 1.25rem;
+		padding: 0.75rem 1.5rem 1.25rem 0.75rem;
 		border-radius: var(--radius-card);
 		background: linear-gradient(135deg, var(--surface-3), var(--surface));
 	}
@@ -232,6 +295,8 @@
 		display: block;
 	}
 	.titles {
+		flex: none;
+		max-width: 40%;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
@@ -302,8 +367,24 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-		gap: 0.75rem;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.6rem;
+	}
+	.albums.all {
+		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+	}
+	.sectionhead {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.5rem;
+	}
+	.sectionhead h2 {
+		margin: 0;
+	}
+	.alltitle {
+		font-size: clamp(1.5rem, 3vw, 2rem);
 	}
 	.album {
 		width: 100%;
@@ -343,26 +424,44 @@
 	}
 	/* Guest devices and other narrow screens: everything stacks and centers, as in the phone mockup. */
 	@media (max-width: 640px) {
+		/* The name beside the picture, then About across the band (phone mockup). */
 		.hero {
-			flex-direction: column;
-			text-align: center;
-			padding: 1rem;
+			flex-wrap: wrap;
+			gap: 0.75rem;
+			padding: 0.75rem;
 		}
 		.hero .pic {
-			width: 96px;
-			height: 96px;
+			width: 76px;
+			height: 76px;
+		}
+		.hero .titles {
+			flex: 1;
+			max-width: none;
+		}
+		.hero .navbtn {
+			margin: -0.25rem -0.25rem 0 -0.25rem;
 		}
 		.songhero {
+			position: relative;
+			flex-direction: column;
+			align-items: center;
+			text-align: center;
+			padding: 0;
+		}
+		.songhero .navbtn {
+			position: absolute;
+			top: 0;
+			inset-inline-start: 0;
+			margin: 0;
+		}
+		.songhero .titles {
 			align-items: center;
 		}
-		.titles {
-			align-items: center;
+		.songhero .line {
+			justify-content: center;
 		}
 		.eyebrow {
 			display: none;
-		}
-		.line {
-			justify-content: center;
 		}
 		.actions {
 			align-self: stretch;

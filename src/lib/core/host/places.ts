@@ -35,7 +35,6 @@ export const CARDS = [
 	'scoring',
 	'partyGames',
 	'rentedGpu',
-	'guestsJoining',
 	'languages',
 	'updates'
 ] as const;
@@ -52,8 +51,11 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	games: ['scoring', 'partyGames']
 };
 
-/** The cards behind the Settings cog, in the order they show. */
-export const SETTINGS_CARDS: readonly CardId[] = ['rentedGpu', 'guestsJoining', 'languages', 'updates'];
+/**
+ * The cards behind the Settings cog, in the order they show. The join link, QR and guests are the
+ * room menu in the top bar (RoomMenu.svelte), not a card.
+ */
+export const SETTINGS_CARDS: readonly CardId[] = ['rentedGpu', 'languages', 'updates'];
 
 /** Where a card is: one of the places, or Settings. */
 export function cardHome(card: CardId): PlaceId | 'settings' {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Artist and album cards in search (approved "Add menu and browsing" mockup, Trevor 2026-12-04:
-	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse). "All" shows the best few in
+	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse). "All" shows the best few in
 	// one row above the songs; "Artists" and "Albums" show every match. A tap opens the page.
 	import type { AlbumRef, ArtistRef } from '#lib/core/songs/browse.ts';
 	import { browsing } from '#lib/client/browse.svelte.ts';

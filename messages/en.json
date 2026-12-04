@@ -473,22 +473,6 @@
   "admin_page_title": "Songbird host",
   "admin_locked_title": "Host screen",
   "admin_locked_note": "Open this screen from the link you got when you started the room.",
-  "admin_room_code": "Room {code}",
-  "admin_phones_connected": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} guest device connected",
-        "countPlural=*": "{count} guest devices connected"
-      }
-    }
-  ],
   "admin_connecting": "Connecting…",
   "admin_help": "Help",
   "tv_open": "Open Soundstage",
@@ -503,7 +487,6 @@
   "tv_blocked": "Songbird can not see your other screens. Allow \"Window management\" for this site in the browser settings, then try again.",
   "tv_other_browsers": "In browsers other than Chrome and Edge, the Soundstage opens in a new window. Move it to the screen you want, then tap it to show it full screen.",
   "tv_new_window": "Open in a new window",
-  "admin_join_code": "Join code",
   "admin_qr_label": "QR code to join room {code}",
   "share_join_button": "Share",
   "share_join_download": "Download image",
@@ -511,8 +494,6 @@
   "share_join_copied": "Link copied",
   "share_join_title": "Songbird room {code}",
   "share_join_text": "Join room {code} and sing with us. Scan the QR code or open {address}",
-  "admin_scan_to_sing": "Scan to sing",
-  "admin_or_open": "or open {#addr}{address}{/addr}",
   "admin_paused_time": "Paused · {elapsed} of {length}",
   "admin_singing_time": "Now singing · {elapsed} of {length}",
   "admin_song_line": "{artist} · {singers}",
@@ -594,7 +575,7 @@
   "admin_tv_join_always": "Always",
   "admin_tv_join_between": "Between songs",
   "admin_tv_join_hidden": "Hidden",
-  "admin_tv_join_note": "Tap the room code at the top of this page to show it for one minute, even when it is hidden.",
+  "admin_tv_join_note": "To show it for one minute, even when it is hidden, open the room at the top of this page and select Show on the Soundstage.",
   "admin_show_lane": "Show the notes lane",
   "admin_lane_needs_tune": "Needs \"Find each song's tune\" in Pitch and scoring.",
   "admin_lane_style": "Notes lane style",
@@ -611,7 +592,6 @@
   "admin_octave_free_note": "So anyone can sing any song",
   "admin_score_parts": "Parts of the score beside pitch:",
   "admin_scoring_note": "Pitch is worked out on the device each mic is on. No sound is sent anywhere. Changes apply from the next song.",
-  "admin_guests_title": "Guests joining",
   "problems_diagnostics_failed": "Songbird couldn't make the file.",
   "helperr_not_available": "This Songbird can't do that yet.",
   "helperr_update_failed": "The update didn't work. Check the internet connection.",
@@ -1159,7 +1139,7 @@
   "helptopic_mic_not_heard_step_4": "On a guest device, tap Allow when the browser asks for the microphone. Guests join on a secure (https) address through the relay, so the browser can offer the microphone.",
   "helptopic_guests_cant_join_title": "Guests can't join",
   "helptopic_guests_cant_join_summary": "Every guest joins through the Songbird relay on the internet. Guests scan the QR code on the Soundstage or open its address, so the host's device and the guest's device both need to be online.",
-  "helptopic_guests_cant_join_step_1": "Check that this device is online. While it can't reach the relay, the Guests joining card says so.",
+  "helptopic_guests_cant_join_step_1": "Check that this device is online. While it can't reach the relay, the room menu at the top of the host screen says so.",
   "helptopic_guests_cant_join_step_2": "Check that the guest's device is online, on any Wi-Fi or on mobile data.",
   "helptopic_guests_cant_join_step_3": "Scan the QR code on the Soundstage again. After a new code, older links stop working.",
   "helptopic_crash_recovery_title": "Songbird closed or restarted",
@@ -1342,7 +1322,6 @@
   "phone_removed_body": "You can join again.",
   "phone_removed_blocked": "This device can't join this room again.",
   "phone_join_again": "Join again",
-  "admin_install_ready": "Guests can install Songbird",
   "phone_tab_for_you": "For you",
   "suggest_for_label": "Suggest for",
   "suggest_mode_me": "Just me",
@@ -1714,12 +1693,7 @@
   "updates_unavailable": "This copy of Songbird can't update itself. The newest one is on GitHub Releases.",
   "updates_open_releases": "Open GitHub releases",
   "updates_error": "Couldn't check or download the update. Check the internet connection and try again.",
-  "admin_relay_code": "Room code {code} · lasts until the room closes",
-  "admin_join_at": "Guests join at {#addr}{address}{/addr}",
-  "admin_new_code": "Make a new code",
   "admin_relay_connecting": "Opening the room to guests…",
-  "admin_relay_unreachable": "This device can't reach the Songbird relay, so guests can't join yet. Check the internet connection.",
-  "admin_relay_help": "Get help",
   "stage_phones_getting_ready": "Opening the room to guests",
   "stage_phones_need_internet": "Guests can join when this device is online",
   "relay_page_title": "Join a Songbird room",
@@ -2458,7 +2432,6 @@
   "host_search_songs": "Songs",
   "host_search_popular": "Popular songs",
   "host_top_label": "Room and song search",
-  "phones_title": "Guest devices in the room",
   "phones_newest": "Newest first",
   "phones_no_name": "No name yet",
   "phones_singing": "Singing now",
@@ -2480,8 +2453,7 @@
   "phones_no_songs": "No songs in the queue",
   "phones_joined": "Joined at {time}",
   "phones_remove_label": "Remove {name}",
-  "phones_none": "No guest devices yet. Show the join code so guests can scan it.",
-  "phones_note": "Names come from the guest page. A device shows here while its page is open.",
+  "phones_none": "No guests yet. They show here as they join.",
   "phones_remove_title": "Remove {name}?",
   "phones_remove_note": "The device leaves the room right away and sees a short note that the host removed it.",
   "phones_drop_songs": [
@@ -2505,6 +2477,62 @@
   "phones_block": "Block this device",
   "phones_block_note": "The code stops working on this device until the room closes.",
   "phones_remove": "Remove",
+  "room_menu_word": "Room",
+  "room_menu_guests": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} guest",
+        "countPlural=*": "{count} guests"
+      }
+    }
+  ],
+  "room_menu_label": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Room {code}, {count} guest",
+        "countPlural=*": "Room {code}, {count} guests"
+      }
+    }
+  ],
+  "room_menu_title": "Room {code}",
+  "room_join_link": "Join link",
+  "room_show_on_stage": "Show on the Soundstage",
+  "room_show_on_stage_note": "Shows the QR code there for one minute.",
+  "room_showing_on_stage": "On the Soundstage now",
+  "room_guests_title": "Guests · {count}",
+  "room_close": "Close room",
+  "room_close_title": "Close room {code}?",
+  "room_close_note": "Every guest device leaves the room, the queue is cleared, the rented GPU stops and the code stops working. Liked songs and History stay.",
+  "room_closing": "Closing the room…",
+  "room_close_auto": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "The room also closes by itself {count} hour after the host screen was last open.",
+        "countPlural=*": "The room also closes by itself {count} hours after the host screen was last open."
+      }
+    }
+  ],
   "mix_song": "Song",
   "mix_key_tempo": "Key and tempo",
   "mix_mics": "Mics",
@@ -2735,5 +2763,9 @@
   "browse_fact_country": "Country",
   "browse_fact_genres": "Genres",
   "browse_fact_released": "Released",
-  "song_add_to_queue": "Add to queue"
+  "song_add_to_queue": "Add to queue",
+  "browse_show_all_songs": "Show all songs",
+  "browse_show_all_count": "Show all {count}",
+  "browse_more": "More",
+  "browse_less": "Less"
 }

@@ -4,13 +4,11 @@
 	// Host view, built from the approved Admin mockup (2026-12-03). Each card is its own part in
 	// src/lib/ui; this page lays them out and holds what several cards share. Cards sit in six places
 	// picked from a side menu (approved side-menu mockup, option A, Trevor 2026-12-04); which card goes
-	// where is src/lib/core/host/places.ts. The song search and room code sit in the top bar of every
-	// place (approved top search mockup, Trevor 2026-12-04).
+	// where is src/lib/core/host/places.ts. The song search and the room (code, join link, QR and guests)
+	// sit in the top bar of every place (approved top search and room menu mockups, Trevor 2026-12-04).
 	import { onDestroy, onMount } from 'svelte';
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
-	import Qr from '#lib/ui/Qr.svelte';
-	import ShareJoin from '#lib/ui/ShareJoin.svelte';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NowPlayingPanel from '#lib/ui/NowPlayingPanel.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
@@ -21,7 +19,6 @@
 	import OpenStageOnTv from '#lib/ui/OpenStageOnTv.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
 	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
-	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
 	import KeyTempoPanel from '#lib/ui/KeyTempoPanel.svelte';
@@ -42,7 +39,6 @@
 	import HelpView from '#lib/ui/HelpView.svelte';
 	import ReportSheet from '#lib/ui/ReportSheet.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
-	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
@@ -51,7 +47,6 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
 	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
@@ -59,7 +54,6 @@
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
-	import { shownRoomCode } from '#lib/client/words.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
@@ -68,12 +62,6 @@
 	let missingKey = $state(false);
 	/** Inside the desktop app the stage has its own window already. */
 	let inApp = $state(false);
-	let showJoin = $state(false);
-	function toggleJoin() {
-		showJoin = !showJoin;
-		// Opening the join code here also shows the scan code on the TV for a minute, even when the TV hides it.
-		if (showJoin) room?.send({ type: 'showJoinCode' });
-	}
 	const place = $derived(hostPlace.current);
 	/** What song rows on artist, album and song pages do here: + adds with no singer yet. */
 	const browseActions = hostActions(() => room, (text) => browsing.say(text));
@@ -132,8 +120,6 @@
 
 	const live = $derived(room?.state ?? null);
 
-	const joinUrl = $derived(live?.join.url ?? '');
-
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
 	}
@@ -189,9 +175,6 @@
 		<main class="content">
 			<HostTopBar
 				{room}
-				code={live ? shownRoomCode(live.join) : null}
-				joinOpen={showJoin}
-				ontogglejoin={toggleJoin}
 				hostKey={key}
 				onhelp={(topic) => (helpTopic = topic)}
 			/>
@@ -202,22 +185,6 @@
 					<header>
 						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
 					</header>
-				{/if}
-
-				{#if showJoin && live}
-					<section class="card joincard" aria-label={m.admin_join_code()}>
-						{#if joinUrl}
-							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={170} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
-							<div>
-								<strong>{m.admin_scan_to_sing()}</strong>
-								<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
-								<InstallNote join={live.join} />
-								<ShareJoin url={joinUrl} code={shownRoomCode(live.join)} />
-							</div>
-						{:else}
-							<p role="status">{m.admin_relay_connecting()}</p>
-						{/if}
-					</section>
 				{/if}
 
 				<ProblemsBanner {problems} {songTitle} />
@@ -328,9 +295,6 @@
 		{#if hostPlace.settingsOpen}
 			<SettingsPanel>
 				{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
-				<div class="slot" data-card="guestsJoining" tabindex="-1">
-					<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
-				</div>
 				{#if live}<div class="slot" data-card="languages" tabindex="-1"><LanguagesPanel {room} {live} /></div>{/if}
 				{#if updates}<div class="slot" data-card="updates" tabindex="-1"><UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} /></div>{/if}
 			</SettingsPanel>
@@ -394,24 +358,6 @@
 	.btn.update {
 		border-color: var(--accent);
 		background: var(--accent-soft);
-	}
-	.joincard {
-		display: flex;
-		align-items: center;
-		gap: 1.25rem;
-	}
-	.joincard strong {
-		font-family: var(--font-display);
-		font-size: var(--text-title);
-	}
-	.joincard p {
-		margin: 0.3rem 0 0;
-		color: var(--muted);
-	}
-	.addr {
-		color: var(--text);
-		font-weight: 700;
-		word-break: break-all;
 	}
 	.view[hidden] {
 		display: none;

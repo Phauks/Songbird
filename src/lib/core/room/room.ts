@@ -29,10 +29,11 @@ import {
 	type RoomState
 } from './queue.ts';
 import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/key-tempo.ts';
-import { battlesOn, ranked } from '../party/settings.ts';
+import { battlesOn, ranked, teamsOn } from '../party/settings.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
 import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
 import { passSpin, spin, volunteer, type SpinInput } from '../party/roulette.ts';
+import { fitTeams, joinTeam, lastTeam, MAX_TEAM_NAME, plainRelay, relayEntry, shuffleTeams, smallestTeam, teamInsert, teamOf, teamTurns } from '../party/teams.ts';
 
 export type Outcome =
 	| { kind: 'state'; state: RoomState }
@@ -55,6 +56,10 @@ export interface MessageContext {
 	onWifi?: boolean;
 	/** What a Roulette spin picks from (party/roulette.ts), from the room server; no spins without it. */
 	roulette?: () => SpinInput;
+	/** Names of the phones in the room now, from the room server (Teams, Shuffle evenly). */
+	present?: () => string[];
+	/** A random number source, from the room server (Teams, Shuffle evenly). */
+	random?: () => number;
 }
 
 /**
@@ -101,8 +106,15 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			const partners = cleanPartners(singer, message.partners ?? []);
 			if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
 			if (message.key) entry.key = message.key;
-			const queue = fairInsert(state.queue, entry, sungTonight(state));
-			return { kind: 'state', state: { ...state, queue } };
+			if (!teamsOn(state.party)) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
+			// Teams: with Shuffle evenly, a newcomer joins the smallest team; then teams take turns.
+			let teamed = state;
+			const smallest = smallestTeam(state.teams);
+			if (state.party.teamJoin === 'shuffle' && !teamOf(state.teams, singer) && smallest) {
+				const teams = joinTeam(state.teams, singer, smallest);
+				if (typeof teams !== 'string') teamed = { ...state, teams };
+			}
+			return { kind: 'state', state: { ...teamed, queue: teamInsert(teamed, entry) } };
 		}
 		case 'remove': {
 			const entry = state.queue.find((item) => item.id === message.entryId);
@@ -288,7 +300,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, lastSkip: { kind: 'end', saved, at: context.now } } } };
 		}
 		case 'party': {
-			const next = { ...state, party: { ...state.party, ...message.party } };
+			const next = withTeams(state, { ...state, party: { ...state.party, ...message.party } }, context);
 			// Turning ranking on applies the fairness locks to the mix right away.
 			return { kind: 'state', state: withMix(next, next.mix, context.now) };
 		}
@@ -316,6 +328,12 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (!me) return { kind: 'error', reason: 'name-first' };
 			return { kind: 'state', state: volunteer(state, me, message.on) };
 		}
+		case 'teamName':
+		case 'teamMove':
+		case 'teamShuffle':
+		case 'teamRelay':
+		case 'joinTeam':
+			return teamRule(state, message, context);
 		case 'vote': {
 			const tally = castVote(state.tally, state.party, message, { deviceId: context.deviceId, name: context.sender, onWifi: context.onWifi }, context.now);
 			if (typeof tally === 'string') return { kind: 'error', reason: tally };
@@ -381,6 +399,76 @@ function challengeRule(
 	return { kind: 'state', state: { ...state, queue, challenges: rest.filter((c) => c.entryId !== entry.id) } };
 }
 
+/**
+ * After a change to the party settings: playing Teams, the night's teams follow the team count,
+ * and Shuffle evenly deals everyone out when it is picked (or when Teams starts with it). Teams
+ * then take turns in the queue.
+ */
+function withTeams(before: RoomState, state: RoomState, context: MessageContext): RoomState {
+	if (!teamsOn(state.party)) return state;
+	let teams = fitTeams(state.teams, state.party.teamCount);
+	const shuffleNow = state.party.teamJoin === 'shuffle' && (!teamsOn(before.party) || before.party.teamJoin !== 'shuffle');
+	if (shuffleNow) teams = shuffleTeams(teams, everyone(state, context), context.random ?? Math.random);
+	const teamed = { ...state, teams };
+	return { ...teamed, queue: teamTurns(state.queue, teams, lastTeam(teamed)) };
+}
+
+/** Everyone here or singing tonight, and everyone on a team: who Shuffle evenly deals out. */
+function everyone(state: RoomState, context: MessageContext): string[] {
+	const entries = [...(state.nowPlaying ? [state.nowPlaying] : []), ...state.queue, ...state.history];
+	return [...(context.present?.() ?? []), ...entries.flatMap(singersOf), ...state.teams.flatMap((team) => team.members)];
+}
+
+/** Teams: the host renames, moves, shuffles and makes relay songs; phones join a team. */
+function teamRule(
+	state: RoomState,
+	message: Extract<ClientMessage, { type: 'teamName' | 'teamMove' | 'teamShuffle' | 'teamRelay' | 'joinTeam' }>,
+	context: MessageContext
+): Outcome {
+	if (!teamsOn(state.party)) return { kind: 'error', reason: 'teams-off' };
+	const reorder = (teams: RoomState['teams']): Outcome => {
+		const next = { ...state, teams };
+		return { kind: 'state', state: { ...next, queue: teamTurns(state.queue, teams, lastTeam(next)) } };
+	};
+	switch (message.type) {
+		case 'teamName': {
+			if (!state.teams.some((team) => team.id === message.team)) return { kind: 'error', reason: 'no-such-team' };
+			const name = normalizeName(message.name).slice(0, MAX_TEAM_NAME);
+			return { kind: 'state', state: { ...state, teams: state.teams.map((team) => (team.id === message.team ? { ...team, name } : team)) } };
+		}
+		case 'teamMove': {
+			const name = normalizeName(message.name);
+			if (!name) return { kind: 'error', reason: 'needs-singer' };
+			const teams = joinTeam(state.teams, name, message.team);
+			return typeof teams === 'string' ? { kind: 'error', reason: teams } : reorder(teams);
+		}
+		case 'teamShuffle':
+			return reorder(shuffleTeams(state.teams, everyone(state, context), context.random ?? Math.random));
+		case 'teamRelay': {
+			const entry = state.queue.find((item) => item.id === message.entryId);
+			if (!entry) return { kind: 'error', reason: 'not-in-queue' };
+			let changed = plainRelay(entry);
+			if (message.on) {
+				const team = teamOf(state.teams, entry.singer);
+				if (!team) return { kind: 'error', reason: 'no-team' };
+				changed = relayEntry(entry, team);
+			}
+			return { kind: 'state', state: { ...state, queue: state.queue.map((item) => (item === entry ? changed : item)) } };
+		}
+		case 'joinTeam': {
+			const me = normalizeName(context.sender ?? '');
+			if (!me) return { kind: 'error', reason: 'name-first' };
+			const join = state.party.teamJoin;
+			// Picking is for phones only when people pick; otherwise a phone can only ask to be put somewhere.
+			if (join === 'host' || (join === 'shuffle' && (message.team || teamOf(state.teams, me)))) return { kind: 'error', reason: 'host-picks-teams' };
+			const id = message.team ?? smallestTeam(state.teams);
+			if (!id) return { kind: 'error', reason: 'no-such-team' };
+			const teams = joinTeam(state.teams, me, id);
+			return typeof teams === 'string' ? { kind: 'error', reason: teams } : reorder(teams);
+		}
+	}
+}
+
 /** Skip intro or Skip break, from the host or (when allowed) the singers' own phones. */
 function skipRule(state: RoomState, role: Role, context: MessageContext): Outcome {
 	const entry = state.nowPlaying;
@@ -423,11 +511,11 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 }
 
 /**
- * Whether the song now is a contest, so the fairness locks apply: songs are ranked, or a battle
- * is on stage.
+ * Whether the song now is a contest, so the fairness locks apply: songs are ranked, teams are
+ * playing, or a battle is on stage.
  */
 function contest(state: RoomState): boolean {
-	return ranked(state.party) || (state.party.on && !!state.nowPlaying?.battle);
+	return ranked(state.party) || teamsOn(state.party) || (state.party.on && !!state.nowPlaying?.battle);
 }
 
 /**

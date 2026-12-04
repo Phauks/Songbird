@@ -14,8 +14,10 @@
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import BattleSheet from '#lib/ui/BattleSheet.svelte';
 	import Swords from '@lucide/svelte/icons/swords';
-	import { battlesOn } from '#lib/core/party/settings.ts';
-	import { battleNames, battleStep, FORMAT_WORDS } from '#lib/client/party-words.ts';
+	import { battlesOn, teamsOn } from '#lib/core/party/settings.ts';
+	import { battleNames, battleStep, FORMAT_WORDS, teamName } from '#lib/client/party-words.ts';
+	import { entryTeam } from '#lib/core/party/teams.ts';
+	import Users from '@lucide/svelte/icons/users';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -43,6 +45,13 @@
 	let battling = $state<string | null>(null);
 	const battleFor = $derived(live?.queue.find((entry) => entry.id === battling) ?? null);
 	const battles = $derived(!!live && battlesOn(live.party));
+	/** Playing Teams: each song shows its team, and the host can make one a team relay. */
+	const teams = $derived(!!live && teamsOn(live.party));
+	const relays = $derived(teams && !!live?.party.teamRelay);
+	function teamFor(entry: QueueEntry) {
+		const id = teams && live ? entryTeam(live.teams, entry) : null;
+		return id ? (live?.teams.find((team) => team.id === id) ?? null) : null;
+	}
 
 	/** The song's second line: artist and singers, or the battle with its round or turn. */
 	function songLine(entry: QueueEntry): string {
@@ -52,6 +61,11 @@
 			return step ? `${line} · ${step}` : line;
 		}
 		if (entry.roulette) return `${m.roulette_eyebrow()} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
+		const team = teamFor(entry);
+		if (team) {
+			const label = entry.team ? m.teams_relay_line({ team: teamName(team) }) : teamName(team);
+			return `${label} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
+		}
 		return entry.round > 0
 			? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 })
 			: m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) });
@@ -70,13 +84,14 @@
 	{#if live}
 		<ol>
 			{#each live.queue as entry, index (entry.id)}
+				{@const team = teamFor(entry)}
 				<li data-pad-entry={entry.id} class:held={held === entry.id}>
 					<GripVertical size={20} color="var(--faint)" aria-hidden="true" />
 					<span class="n">{index + 1}</span>
 					<SongArt song={entry.song} size={40} radius={8} />
 					<div class="qtext">
 						<strong dir="auto">{entry.song.title}</strong>
-						<span dir="auto" class:battle={!!entry.battle}>{songLine(entry)}</span>
+						<span dir="auto" class:battle={!!entry.battle} class:team={!!team} style:--team={team ? `var(--${team.id})` : undefined}>{songLine(entry)}</span>
 						<PrepStatus prep={room?.prep[entry.song.id]} {hostKey} reason={!problems.some((problem) => problem.songId === entry.song.id)} />
 					</div>
 					<button
@@ -88,6 +103,15 @@
 					{#if battles}
 						<button class="btn ghost" class:on={!!entry.battle} aria-label={m.battle_make_for({ title: entry.song.title })} onclick={() => (battling = entry.id)}
 							><Swords size={18} aria-hidden="true" />{m.battle_make()}</button
+						>
+					{/if}
+					{#if relays && team}
+						<button
+							class="btn ghost"
+							class:on={!!entry.team}
+							aria-label={entry.team ? m.teams_relay_undo_for({ title: entry.song.title }) : m.teams_relay_make_for({ title: entry.song.title })}
+							aria-pressed={!!entry.team}
+							onclick={() => room?.send({ type: 'teamRelay', entryId: entry.id, on: !entry.team })}><Users size={18} aria-hidden="true" />{m.teams_relay_make()}</button
 						>
 					{/if}
 					<label class="length">
@@ -201,6 +225,9 @@
 	.qtext span.battle,
 	.btn.on {
 		color: var(--pink);
+	}
+	.qtext span.team {
+		color: var(--team);
 	}
 	.editor {
 		flex-basis: 100%;

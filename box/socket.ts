@@ -83,7 +83,9 @@ export function roomSocket({ live, library, songs, scoring, prep, suggestions, a
 					songs: rouletteSongs(library.library, (song) => prep.isPrepared(song.id), live.room.party),
 					present: [...present.values()],
 					random: Math.random
-				})
+				}),
+				present: () => [...present.values()],
+				random: Math.random
 			});
 			if (result.state) {
 				const before = live.room;

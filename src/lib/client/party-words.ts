@@ -8,6 +8,7 @@ import type { BattleFormat, BattleJudge, PartySettings } from '#lib/core/party/s
 import type { Battle } from '#lib/core/party/battle.ts';
 import type { AwardKind } from '#lib/core/party/standings.ts';
 import { crowdResult, type SongTally } from '#lib/core/party/tally.ts';
+import type { Team, TeamColor } from '#lib/core/party/teams.ts';
 
 const AWARD_WORDS: Record<AwardKind, () => string> = {
 	steadiest: m.award_steadiest,
@@ -68,4 +69,43 @@ export function battleStep(battle: Battle): string {
 	if (battle.rounds === 3) parts.push(m.battle_round_of({ round: battle.round }));
 	if (battle.format === 'turns') parts.push(m.battle_turn_of({ name: battle.singers[battle.turn] }));
 	return parts.join(' · ');
+}
+
+const TEAM_DEFAULT_NAMES: Record<TeamColor, () => string> = {
+	blue: m.team_blue,
+	gold: m.team_gold,
+	pink: m.team_pink,
+	violet: m.team_violet
+};
+
+/** A team's name: what the host called it, else "Blue team" and so on. */
+export function teamName(team: Pick<Team, 'id' | 'name'>): string {
+	return team.name || TEAM_DEFAULT_NAMES[team.id]();
+}
+
+/** A team score: scores and star averages with one decimal, cheers and totals of whole numbers whole. */
+export function teamValue(value: number): string {
+	return Number.isInteger(value) ? formatDecimal(value, 0) : formatDecimal(value, 1);
+}
+
+/** The small words after a team's score on the host card: "avg · 5 songs". */
+export function teamValueNote(songs: number, party: Pick<PartySettings, 'teamScore'>): string {
+	if (party.teamScore === 'total') return m.teams_value_total({ count: songs });
+	if (party.teamScore === 'best3') return m.teams_value_best3({ count: songs });
+	return m.teams_value_average({ count: songs });
+}
+
+/** The line under a team's score on the TV: "Average of 5 songs · Ana, Chris, Dee". */
+export function teamLine(songs: number, members: readonly string[], party: Pick<PartySettings, 'teamScore'>): string {
+	const names = members.join(', ');
+	if (party.teamScore === 'total') return m.teams_line_total({ count: songs, names });
+	if (party.teamScore === 'best3') return m.teams_line_best3({ count: songs, names });
+	return m.teams_line_average({ count: songs, names });
+}
+
+/** What the phone's team picker says a team's score is. */
+export function teamPickNote(party: Pick<PartySettings, 'teamScore'>): string {
+	if (party.teamScore === 'total') return m.teams_pick_note_total();
+	if (party.teamScore === 'best3') return m.teams_pick_note_best3();
+	return m.teams_pick_note_average();
 }

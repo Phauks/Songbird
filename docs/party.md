@@ -9,7 +9,7 @@ This file describes what is built. Open questions in the design doc were not ans
 - **Leaderboard.** Standings for the night, on the stage between songs (6 s, `STANDINGS_SECONDS`) and on a Standings tab on phones. Ranked by best song, average of the top 3, total, cheers or crowd votes. The score can be song-fair, plain, or placings (3, 2, 1 points per rotation round). Ties go to more cheers, then whoever sang first. "Kind mode" hides the places below the top 3.
 - **Crowd vote.** For 15 s after a song (`VOTE_SECONDS`), phones can give 1 to 5 stars or a thumbs up. A singer can't vote on their own song, one vote per phone (kept by a hash of the device id, never the id itself), and the host can limit votes to phones on the home Wi-Fi. Phones that reach the room through the relay or a tunnel connect from this computer's loopback address, which is how Wi-Fi is told apart (`isLoopback` in `src/lib/core/room/hub.ts`).
 - **Awards.** Steadiest voice, On the beat, Best vibrato and Crowd favorite, from the scoring extras and the votes.
-- **Fairness while ranked.** With the leaderboard on, "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds the vocals fader at 0 (`withMix` in `src/lib/core/room/room.ts`). Key changes stay allowed, since they help a voice without making the song easier to score.
+- **Fairness while ranked.** With the leaderboard on (or Teams playing), "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds the vocals fader at 0 (`withMix` in `src/lib/core/room/room.ts`). Key changes stay allowed, since they help a voice without making the song easier to score.
 
 ## Battle
 
@@ -35,6 +35,17 @@ Pick **Roulette** as the game. A spin decides who sings, what, or both, and puts
 - **Mystery song.** The title stays hidden on the TV's up next, the reveal and phones until the song starts.
 - **Screens.** Stage: a reel of names (or titles) that spins and lands under the pointer during the get ready countdown, then the reveal; with motion set to Reduce it shows the result straight away. Phones: "You're up" with Sing it or Use a pass, and the "I'm in" switch.
 
+## Teams
+
+Pick **Teams** as the game. Two to four teams, each with a color (blue, gold, pink, violet) and a name the host can change, take turns singing, with the normal fair rotation inside each team. Rules are in `src/lib/core/party/teams.ts`.
+
+- **Joining.** People pick a team on their phone (default), the host assigns them, or Shuffle evenly deals everyone here and everyone singing tonight out at random, so team sizes differ by at most one. With Shuffle evenly, someone who arrives later goes to the team with the fewest people, from their phone or when they add a song. The host can move anyone to the next team, and shuffle again at any time.
+- **Turns.** Each time a song is added, or the teams change, the queue is dealt out one song from each team in turn, starting with the team after the one that sang last. Songs from people on no team come after each round of teams. The host can still move songs by hand between additions.
+- **Team score.** The average of the team's songs (default), their total, or the average of its best 3. Points come from scores (default; song-fair unless the leaderboard is set to plain), crowd votes, or cheers. A song counts for the team it was sung for (`SongTally.team`), so moving someone later leaves their earlier songs with their old team: our own choice.
+- **Team relay.** With the switch on, the host can make a queued song a team relay: the whole team sings it, up to four singers, the queued singer first, with the lines split by the usual parts rules (`src/lib/core/lyrics/parts.ts`).
+- **Fairness.** Teams playing take the same tempo and guide vocal locks as ranked songs, even with the leaderboard off.
+- **Screens.** Stage: the team scoreboard between songs (even with the leaderboard off), which team is up, and the team's color on the Now singing label. Phones: Pick your team, the team you are on, and team scores on the Standings tab. Admin: the team settings sit in the Party games card rather than the mockup's separate sheet, like the other games' settings. End teams sets the game back to None.
+
 ## Song-fair score
 
 Our own design, not taken from a source; the numbers are first guesses to tune after real nights (`src/lib/core/party/fair-score.ts`).
@@ -45,10 +56,10 @@ Our own design, not taken from a source; the numbers are first guesses to tune a
 
 ## Where it lives
 
-- Rules: `src/lib/core/party/` (`settings.ts`, `tally.ts`, `standings.ts`, `fair-score.ts`, `fair-input.ts`, `battle.ts`, `roulette.ts`, `roulette-pool.ts`), each with Vitest tests, plus `room-party.test.ts` for the room messages.
-- Room state: `RoomState.party` (settings), `RoomState.tally` (the night's scored songs, at most 100) and `RoomState.challenges` (open battle challenges) and `RoomState.roulette` (volunteers, passes used); a battle or spin rides on its queue entry (`QueueEntry.battle`, `QueueEntry.roulette`). The hub records a song into the tally when it ends with party games on. Messages: `party`, `partyReset`, `battle` and `spin` (host), `vote`, `challenge`, `answerChallenge`, `pass` and `volunteer` (guests).
-- Screens: `PartyGamesPanel`, `RouletteOptions` and `BattleSheet` (admin), `StageStandings`, `StageBattle`, `StageBattleWin` and `StageWheel` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge`, `PhoneBattle` and `PhoneSpin` (phones).
+- Rules: `src/lib/core/party/` (`settings.ts`, `tally.ts`, `standings.ts`, `fair-score.ts`, `fair-input.ts`, `battle.ts`, `roulette.ts`, `roulette-pool.ts`, `teams.ts`), each with Vitest tests, plus `room-party.test.ts` for the room messages.
+- Room state: `RoomState.party` (settings), `RoomState.tally` (the night's scored songs, at most 100) and `RoomState.challenges` (open battle challenges) , `RoomState.roulette` (volunteers, passes used) and `RoomState.teams` (tonight's teams); a battle, spin or team relay rides on its queue entry (`QueueEntry.battle`, `QueueEntry.roulette`, `QueueEntry.team`). The hub records a song into the tally when it ends with party games on. Messages: `party`, `partyReset`, `battle`, `spin`, `teamName`, `teamMove`, `teamShuffle` and `teamRelay` (host), `vote`, `challenge`, `answerChallenge`, `pass`, `volunteer` and `joinTeam` (guests).
+- Screens: `PartyGamesPanel`, `RouletteOptions`, `TeamsOptions` and `BattleSheet` (admin), `StageStandings`, `StageTeams`, `StageBattle`, `StageBattleWin` and `StageWheel` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge`, `PhoneBattle`, `PhoneSpin` and `PhoneTeamPick` (phones).
 
 ## Still to build
 
-In this order: Teams and team relay, then Twists and King of the stage.
+Twists and King of the stage.

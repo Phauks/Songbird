@@ -2535,5 +2535,147 @@
     }
   ],
   "roulette_im_in": "I'm in",
-  "roulette_im_in_note": "Put me in the spin when it picks volunteers"
+  "roulette_im_in_note": "Put me in the spin when it picks volunteers",
+  "roomerr_teams_off": "Teams are not on right now.",
+  "roomerr_no_such_team": "That team is not in tonight's game.",
+  "roomerr_host_picks_teams": "The host puts people on teams tonight.",
+  "roomerr_no_team": "That singer is not on a team yet.",
+  "party_game_teams": "Teams",
+  "party_game_teams_note": "Teams take turns and share a score",
+  "team_blue": "Blue team",
+  "team_gold": "Gold team",
+  "team_pink": "Pink team",
+  "team_violet": "Violet team",
+  "teams_title": "Teams",
+  "teams_count": "Teams",
+  "teams_score": "Team score",
+  "teams_score_average": "Average of songs",
+  "teams_score_total": "Total",
+  "teams_score_best3": "Best 3",
+  "teams_join": "How people join",
+  "teams_join_pick": "They pick on their phone",
+  "teams_join_host": "I assign",
+  "teams_join_shuffle": "Shuffle evenly",
+  "teams_relay": "Team relay songs",
+  "teams_relay_note": "A whole team sings one song, lines split between them",
+  "teams_points": "Points come from",
+  "teams_points_score": "Scores",
+  "teams_points_votes": "Crowd votes",
+  "teams_points_cheers": "Cheers",
+  "teams_shuffle": "Shuffle evenly",
+  "teams_end": "End teams",
+  "teams_rename": "Rename {team}",
+  "teams_name_label": "Name for {team}",
+  "teams_move": "Move {name} to the next team",
+  "teams_not_picked": "Not on a team yet: {names}",
+  "teams_nobody": "Nobody yet",
+  "teams_value_average": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "avg · {count} song",
+        "countPlural=*": "avg · {count} songs"
+      }
+    }
+  ],
+  "teams_value_total": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "total · {count} song",
+        "countPlural=*": "total · {count} songs"
+      }
+    }
+  ],
+  "teams_value_best3": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "best 3 · {count} song",
+        "countPlural=*": "best 3 · {count} songs"
+      }
+    }
+  ],
+  "teams_line_average": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Average of {count} song · {names}",
+        "countPlural=*": "Average of {count} songs · {names}"
+      }
+    }
+  ],
+  "teams_line_total": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Total of {count} song · {names}",
+        "countPlural=*": "Total of {count} songs · {names}"
+      }
+    }
+  ],
+  "teams_line_best3": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Best 3 of {count} song · {names}",
+        "countPlural=*": "Best 3 of {count} songs · {names}"
+      }
+    }
+  ],
+  "teams_leading": "Leading",
+  "teams_up": "{team} is up",
+  "teams_last_song": "Last song: {name} scored {score} for {team}",
+  "teams_eyebrow": "Team night",
+  "teams_pick_title": "Pick your team",
+  "teams_pick_note_average": "Teams take turns singing. Your team's score is the average of its songs.",
+  "teams_pick_note_total": "Teams take turns singing. Your team's score is the total of its songs.",
+  "teams_pick_note_best3": "Teams take turns singing. Your team's score is the average of its best 3 songs.",
+  "teams_join_button": "Join {team}",
+  "teams_host_can_move": "The host can move you later",
+  "teams_waiting_host": "The host will put you on a team.",
+  "teams_you_are_on": "You're on {team}",
+  "teams_standings": "Team scores",
+  "teams_relay_make": "Team relay",
+  "teams_relay_line": "Team relay · {team}",
+  "teams_relay_undo": "Make it a normal song",
+  "teams_relay_make_for": "Make {title} a team relay",
+  "teams_relay_undo_for": "Make {title} a normal song",
+  "teams_your_team": "{team} · your team"
 }

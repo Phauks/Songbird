@@ -5,6 +5,8 @@ import type { FairInput } from '../party/fair-score.ts';
 import { recordSong } from '../party/tally.ts';
 import { followUp } from '../party/battle.ts';
 import { autoSpin, type SpinInput } from '../party/roulette.ts';
+import { entryTeam } from '../party/teams.ts';
+import { teamsOn } from '../party/settings.ts';
 import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from '../updates/version.ts';
@@ -54,6 +56,9 @@ export function handleSocketText(
 		party?: PartyFacts;
 		/** What a Roulette spin picks from (party/roulette.ts). */
 		roulette?: () => SpinInput;
+		/** Names of the phones in the room now, and a random source (Teams, Shuffle evenly). */
+		present?: () => string[];
+		random?: () => number;
 	}
 ): HubResult {
 	const message = parseClientMessage(text);
@@ -69,7 +74,8 @@ export function handleSocketText(
 		state = withScore(state, score);
 		// With Party games on, the song joins the night's tally for the leaderboard, votes and awards.
 		if (state.party.on) {
-			const extras = { cheers: context.party?.cheers(ended.id) ?? 0, fair: context.party?.fair(ended) ?? null };
+			const team = teamsOn(state.party) ? entryTeam(state.teams, ended) : null;
+			const extras = { cheers: context.party?.cheers(ended.id) ?? 0, fair: context.party?.fair(ended) ?? null, team };
 			state = { ...state, tally: recordSong(state.tally, state.party, ended, score, extras, context.now) };
 			// A battle's next turn or round goes to the front of the queue, so it comes straight after.
 			const next = followUp(state.tally, ended, context.newId);
@@ -85,7 +91,9 @@ export function handleSocketText(
 		deviceId: peer.deviceId,
 		songMap: context.songMap,
 		onWifi: peer.onWifi,
-		roulette: context.roulette
+		roulette: context.roulette,
+		present: context.present,
+		random: context.random
 	});
 	switch (outcome.kind) {
 		case 'error':

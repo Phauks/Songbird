@@ -7,6 +7,7 @@ import type { Place } from '../prep/placement.ts';
 import { DEFAULT_PARTY, STANDINGS_SECONDS, standingsBetweenSongs, upgradeParty, type PartySettings } from '../party/settings.ts';
 import type { Battle, Challenge } from '../party/battle.ts';
 import type { RouletteState, Spun } from '../party/roulette.ts';
+import type { Team, TeamColor } from '../party/teams.ts';
 import type { SongTally } from '../party/tally.ts';
 import type { Song } from '../songs/songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from '../sound/sound.ts';
@@ -48,6 +49,8 @@ export interface QueueEntry {
 	battle?: Battle;
 	/** A Roulette spin made or picked this entry (party/roulette.ts): the wheel, and passes. */
 	roulette?: Spun;
+	/** A team relay song (party/teams.ts): the team that sings it together. */
+	team?: TeamColor;
 }
 
 export const MAX_PARTNERS = 3;
@@ -178,6 +181,8 @@ export interface RoomState {
 	challenges: Challenge[];
 	/** Roulette's night: volunteers, passes used, songs since the last spin (party/roulette.ts). */
 	roulette: RouletteState;
+	/** Tonight's teams, when playing Teams (party/teams.ts). */
+	teams: Team[];
 }
 
 export interface JoinAddresses {
@@ -255,7 +260,8 @@ export function emptyRoom(code: string): RoomState {
 		party: { ...DEFAULT_PARTY },
 		tally: [],
 		challenges: [],
-		roulette: { volunteers: [], passesUsed: {}, sinceSpin: 0 }
+		roulette: { volunteers: [], passesUsed: {}, sinceSpin: 0 },
+		teams: []
 	};
 }
 
@@ -280,7 +286,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		party: upgradeParty(saved.party),
 		tally: Array.isArray(saved.tally) ? saved.tally : [],
 		challenges: Array.isArray(saved.challenges) ? saved.challenges : [],
-		roulette: { ...fresh.roulette, ...saved.roulette }
+		roulette: { ...fresh.roulette, ...saved.roulette },
+		teams: Array.isArray(saved.teams) ? saved.teams : []
 	};
 }
 

@@ -18,7 +18,8 @@
 		paused,
 		singers,
 		scores,
-		mix
+		mix,
+		team = null
 	}: {
 		entry: QueueEntry;
 		/** Smaller while the notes lane is showing. */
@@ -29,6 +30,8 @@
 		scores: boolean;
 		/** The room's key and tempo: chips show while either is changed. */
 		mix?: { key: number; tempo: number };
+		/** Playing Teams: the team singing, shown in its color by the label. */
+		team?: { id: string; name: string } | null;
 	} = $props();
 
 	const chips = $derived(mix ? keyTempoChips(mix) : { key: null, tempo: null });
@@ -37,7 +40,11 @@
 <section class="now" class:compact>
 	<SongArt song={entry.song} size={compact ? 92 : 168} radius={compact ? 16 : 22} glow />
 	<div>
-		<span class="label">{held ? m.stage_getting_ready() : paused ? m.stage_paused() : m.stage_now_singing()}</span>
+		<span class="label"
+			>{held ? m.stage_getting_ready() : paused ? m.stage_paused() : m.stage_now_singing()}{#if team}<span class="team" style:--team="var(--{team.id})" dir="auto"
+					>{team.name}</span
+				>{/if}</span
+		>
 		<h1 dir="auto">{entry.song.title}</h1>
 		{#if !compact}<span class="artist" dir="auto">{entry.song.artist}</span>{/if}
 		<span class="singer">
@@ -60,6 +67,13 @@
 </section>
 
 <style>
+	.team {
+		margin-inline-start: 0.75rem;
+		padding: 0.1rem 0.75rem;
+		border-radius: 999px;
+		border: 2px solid var(--team);
+		color: var(--team);
+	}
 	.now {
 		display: flex;
 		align-items: center;

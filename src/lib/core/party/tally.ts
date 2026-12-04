@@ -7,6 +7,7 @@
 import type { SongScore } from '../singing/live-score.ts';
 import { sameSinger, singersOf, type QueueEntry } from '../room/queue.ts';
 import type { Battle } from './battle.ts';
+import type { TeamColor } from './teams.ts';
 import { fairScore, type FairInput } from './fair-score.ts';
 import { judgeNeedsVotes, type PartySettings, type VoteStyle } from './settings.ts';
 
@@ -49,12 +50,16 @@ export interface SongTally {
 	voteUntil: number;
 	/** The battle this song was part of (battle.ts). */
 	battle?: Battle;
+	/** The team it was sung for, when playing Teams (teams.ts). */
+	team?: TeamColor;
 }
 
 export interface SongExtras {
 	cheers: number;
 	/** What the song-fair score needs for this song; without it the fair score is the plain one. */
 	fair?: FairInput | null;
+	/** The team the song was sung for, when playing Teams. */
+	team?: TeamColor | null;
 }
 
 /**
@@ -98,6 +103,7 @@ export function recordSong(
 		voteUntil: party.vote || judgeNeedsVotes(entry.battle) ? now + VOTE_SECONDS * 1000 : 0
 	};
 	if (entry.battle) song.battle = entry.battle;
+	if (extras.team) song.team = extras.team;
 	return [song, ...tally].slice(0, MAX_TALLY);
 }
 

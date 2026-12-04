@@ -9,7 +9,7 @@
  */
 
 /** The game the room plays; one at a time. More games join this list as they are built. */
-export const PARTY_GAMES = ['none', 'battle', 'roulette'] as const;
+export const PARTY_GAMES = ['none', 'battle', 'roulette', 'teams'] as const;
 export type PartyGame = (typeof PARTY_GAMES)[number];
 
 /**
@@ -46,6 +46,19 @@ export type SpinWhen = (typeof SPIN_WHEN)[number];
 /** Roulette passes each person gets tonight. */
 export const SPIN_PASSES = [0, 1, 2, 3] as const;
 export type SpinPasses = (typeof SPIN_PASSES)[number];
+
+/** Teams: how many, how people join, how a team's songs make its score, and what gives points. */
+export const TEAM_COUNTS = [2, 3, 4] as const;
+export type TeamCount = (typeof TEAM_COUNTS)[number];
+/** People pick a team on their phone, the host puts them on one, or Songbird shuffles them evenly. */
+export const TEAM_JOINS = ['pick', 'host', 'shuffle'] as const;
+export type TeamJoin = (typeof TEAM_JOINS)[number];
+/** A team's score: the average of its songs, their total, or the average of its best 3. */
+export const TEAM_SCORES = ['average', 'total', 'best3'] as const;
+export type TeamScore = (typeof TEAM_SCORES)[number];
+/** What a team song is worth: its score, the crowd's votes, or cheers. */
+export const TEAM_POINTS = ['score', 'votes', 'cheers'] as const;
+export type TeamPoints = (typeof TEAM_POINTS)[number];
 
 /** Best of 1 or best of 3 rounds. */
 export const BATTLE_ROUNDS = [1, 3] as const;
@@ -109,6 +122,12 @@ export interface PartySettings {
 	passes: SpinPasses;
 	spinWhen: SpinWhen;
 	mystery: boolean;
+	/** Teams: how many, how people join, the team score, team relay songs, and what gives points. */
+	teamCount: TeamCount;
+	teamJoin: TeamJoin;
+	teamScore: TeamScore;
+	teamRelay: boolean;
+	teamPoints: TeamPoints;
 }
 
 export const DEFAULT_PARTY: PartySettings = {
@@ -138,10 +157,15 @@ export const DEFAULT_PARTY: PartySettings = {
 	spinSingers: 'everyone',
 	passes: 1,
 	spinWhen: 'tap',
-	mystery: false
+	mystery: false,
+	teamCount: 2,
+	teamJoin: 'pick',
+	teamScore: 'average',
+	teamRelay: false,
+	teamPoints: 'score'
 };
 
-const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery'] as const;
+const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery', 'teamRelay'] as const;
 const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	game: PARTY_GAMES,
 	rankBy: RANK_BY,
@@ -155,7 +179,11 @@ const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	spinWhat: SPIN_WHAT,
 	spinSingers: SPIN_SINGERS,
 	passes: SPIN_PASSES,
-	spinWhen: SPIN_WHEN
+	spinWhen: SPIN_WHEN,
+	teamCount: TEAM_COUNTS,
+	teamJoin: TEAM_JOINS,
+	teamScore: TEAM_SCORES,
+	teamPoints: TEAM_POINTS
 };
 
 /** Checks a change from the host screen; anything unknown or out of range drops the whole message. */
@@ -204,10 +232,18 @@ export function battlesOn(party: PartySettings): boolean {
 	return party.on && party.game === 'battle';
 }
 
+/** Whether the host has picked Teams as tonight's game. */
+export function teamsOn(party: PartySettings): boolean {
+	return party.on && party.game === 'teams';
+}
+
 /** Seconds the stage shows the leaderboard between songs (party modes mockup). */
 export const STANDINGS_SECONDS = 6;
 
-/** Whether the stage shows the leaderboard between songs, given how many songs the night's tally has. */
+/**
+ * Whether the stage shows the leaderboard (or, playing Teams, the team scoreboard) between songs,
+ * given how many songs the night's tally has.
+ */
 export function standingsBetweenSongs(party: PartySettings, talliedSongs: number): boolean {
-	return party.on && party.leaderboard && party.between && talliedSongs > 0;
+	return party.on && (party.leaderboard || party.game === 'teams') && party.between && talliedSongs > 0;
 }

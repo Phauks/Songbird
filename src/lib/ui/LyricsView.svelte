@@ -4,6 +4,7 @@
 	// romanization. Timing comes from the song's timed lyrics (lyricWindow in look.ts).
 	import { fitSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/look.ts';
 	import type { DisplaySettings } from '#lib/core/queue.ts';
+	import type { LineTag } from './parts-format.ts';
 
 	let {
 		lines,
@@ -14,7 +15,10 @@
 		singerColor,
 		backdrop,
 		romanization,
-		reduced
+		reduced,
+		tags,
+		sides = false,
+		heads = []
 	}: {
 		lines: ShownLine[];
 		size: DisplaySettings['size'];
@@ -26,13 +30,26 @@
 		backdrop: Backdrop;
 		romanization: Romanization;
 		reduced: boolean;
+		/** Duets and groups: who sings each line, by line index (approved duet mockups, 2026-12-03). */
+		tags?: ReadonlyMap<number, LineTag>;
+		/** Two singers: each line sits on its singer's side, everyone lines in the middle (mockup B). */
+		sides?: boolean;
+		/** With sides: the two singers, named over their side. */
+		heads?: readonly { name: string; color: string }[];
 	} = $props();
 
 	const sung = $derived(palette.sung ?? singerColor);
+	/** In a duet each singer's words light in their own colour; everyone lines keep the scheme's. */
+	function litColor(tag: LineTag | undefined, word: number): string {
+		if (!tag) return sung;
+		const own = tag.wordColors ? tag.wordColors[word] : tag.everyone ? null : tag.color;
+		return own ?? palette.sung ?? EVERYONE;
+	}
+	const EVERYONE = '#f6f0ff';
 	const px = $derived(LYRIC_SIZES[size]);
 
-	/** How a word looks for its progress, under the chosen highlight. */
-	function wordStyle(progress: number): string {
+	/** How a word looks for its progress, under the chosen highlight, in the colour of whoever sings it. */
+	function wordStyle(progress: number, sung: string): string {
 		if (highlight === 'wipe' && !reduced && progress > 0 && progress < 1) {
 			const at = (progress * 100).toFixed(1);
 			return `background: linear-gradient(90deg, ${sung} ${at}%, ${palette.unsung} ${at}%); -webkit-background-clip: text; background-clip: text; color: transparent;`;
@@ -44,25 +61,46 @@
 	const fontStack = $derived(`'${font}', system-ui, sans-serif`);
 </script>
 
-<div class="lyrics {backdrop}" style:font-family={fontStack} aria-live="off">
+<div class="lyrics {backdrop}" class:sides style:font-family={fontStack} aria-live="off">
+	{#if sides && heads.length === 2}
+		<div class="heads">
+			{#each heads as head, i (i)}<span class="head" style:color={head.color}><span class="dot" style:background={head.color}></span><span dir="auto"
+						>{head.name}</span
+					></span
+				>{/each}
+		</div>
+	{/if}
 	{#each lines as line (line.index)}
 		{@const romanOnly = romanization === 'instead'}
 		{@const hasRoman = romanization !== 'off' && (line.roman !== undefined || line.words.some((w) => w.roman !== undefined))}
 		{@const letters = line.words.reduce((n, w) => n + w.text.length + 1, 0)}
-		<div class="line" class:current={line.current} style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
+		{@const tag = tags?.get(line.index)}
+		{@const side = sides && tag ? tag.side : 'middle'}
+		{@const edge = tag && !tag.everyone ? tag.color : 'transparent'}
+		<div
+			class="line {side}"
+			class:current={line.current}
+			style:--edge={edge}
+			style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
 			<p class="text" dir="auto" style:color={line.current ? palette.unsung : palette.next}>
+				{#if tag && !sides}<span class="tag" class:everyone={tag.everyone} style:background={tag.everyone ? null : tag.color}
+						>{#if tag.everyone}{#each tag.dots as dot, d (d)}<span class="dot" style:background={dot}></span>{/each}{/if}<span
+							dir="auto">{tag.label}</span
+						></span
+					>{/if}
 				{#each line.words as word, i (i)}
+					{@const wordColor = litColor(tag, i)}
 					{@const shown = romanOnly && word.roman ? word.roman : word.text}
 					{@const active = line.current && word.progress > 0 && word.progress < 1}
 					<span
 						class="word"
 						class:under={highlight === 'underline' && line.current && word.progress > 0}
-						style={line.current ? wordStyle(word.progress) : ''}
-						style:text-decoration-color={sung}
+						style={line.current ? wordStyle(word.progress, wordColor) : ''}
+						style:text-decoration-color={wordColor}
 						>{#if highlight === 'ball' && active}<span
 								class="ball"
 								class:still={reduced}
-								style:background={sung}
+								style:background={wordColor}
 								style:transform={reduced ? '' : `translateY(${-Math.sin(word.progress * Math.PI) * 0.35}em)`}
 							></span>{/if}{shown}</span
 					>{' '}
@@ -94,6 +132,9 @@
 		border-radius: 28px;
 		text-align: center;
 	}
+	.lyrics.sides {
+		align-self: stretch;
+	}
 	.soft {
 		background: rgba(15, 10, 28, 0.55);
 	}
@@ -105,6 +146,60 @@
 		flex-direction: column;
 		gap: 4px;
 		line-height: 1.12;
+	}
+	.line.start,
+	.line.end {
+		max-width: 62%;
+		padding-inline: 18px;
+	}
+	.line.start {
+		align-self: flex-start;
+		text-align: start;
+		border-inline-start: 6px solid var(--edge);
+	}
+	.line.end {
+		align-self: flex-end;
+		text-align: end;
+		border-inline-end: 6px solid var(--edge);
+	}
+	.tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin-inline-end: 0.4em;
+		padding: 0.1em 0.45em;
+		border-radius: 0.3em;
+		color: #0f0a1c;
+		font-size: max(16px, 0.5em);
+		font-weight: 700;
+		text-transform: uppercase;
+		vertical-align: middle;
+		line-height: 1.3;
+	}
+	.tag.everyone {
+		background: rgba(255, 255, 255, 0.14);
+		color: #f6f0ff;
+	}
+	.heads {
+		display: flex;
+		justify-content: space-between;
+		align-self: stretch;
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.head {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.head .dot {
+		width: 14px;
+		height: 14px;
+	}
+	.dot {
+		width: 0.6em;
+		height: 0.6em;
+		border-radius: 50%;
 	}
 	.line.current .text {
 		font-weight: 700;

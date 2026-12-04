@@ -8,4 +8,4 @@ src-tauri/target
 src-tauri/binaries/
 src-tauri/gen/
 .wrangler
-project.inlang/cache
+project.inlang/cache/

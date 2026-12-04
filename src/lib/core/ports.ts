@@ -98,8 +98,6 @@ export interface TimedLine {
 	/** The section label this line follows in the source ("Chorus", "Verse 2: Theo"). */
 	section?: string;
 	words: TimedWord[];
-	/** Which singer part sings it in a duet: 0, 1, or "both". */
-	part?: 0 | 1 | 'both';
 }
 
 export interface TimedLyrics {
@@ -107,6 +105,33 @@ export interface TimedLyrics {
 	source: string;
 	/** Alignment model tag (engine, model and hash prefix), stored as ModelSet.alignment. */
 	aligner?: string;
+}
+
+/**
+ * Guesses which part sings each lyric line of a duet or group song, for the host to check.
+ * Saved parts and hand edits always win over a guess (see parts.ts). First adapter: the rules in
+ * parts.ts (take turns by verse, everyone on the chorus). A later, optional adapter can listen to
+ * the separated vocal stem and group lines by voice; published singer diarization still gets
+ * roughly a quarter of lines wrong (Ng, arXiv 2611.33247; Munakata et al., Interspeech 2024),
+ * so its lines come back marked unsure.
+ */
+export interface PartGuesser {
+	readonly id: string;
+	/** `singers` are the catalogue's main artists, which name the parts; `packageDir` is the song package. */
+	guess(lines: import('./parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./parts.ts').SongParts>;
+}
+
+/**
+ * Lyrics with section labels that say who sings, such as "[Verse 1: Danny]" or
+ * "[Pre-Chorus: Danny, Sandy & Both]" (parts.ts reads them with labelledLines and applyLabels).
+ * Planned adapter: Genius, opt-in, on the host's computer. Genius pages label duet sections this
+ * way (Trevor's example, 2026-12-03), but its API returns no lyrics, so the adapter has to read the
+ * song's page (https://lyricsgenius.readthedocs.io); Trevor to confirm Genius's terms allow that.
+ */
+export interface PartLabelSource {
+	readonly id: string;
+	/** The labelled lyrics as plain text, one line per line, or null when the song is not found. */
+	labelledLyrics(song: Song): Promise<string | null>;
 }
 
 /**

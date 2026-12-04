@@ -46,6 +46,9 @@
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
+	import BrowsePage from '#lib/ui/BrowsePage.svelte';
+	import { browsing } from '#lib/client/browse.svelte.ts';
+	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
@@ -71,6 +74,8 @@
 		if (showJoin) room?.send({ type: 'showJoinCode' });
 	}
 	const place = $derived(hostPlace.current);
+	/** What song rows on artist, album and song pages do here: + adds with no singer yet. */
+	const browseActions = hostActions(() => room, (text) => browsing.say(text));
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
@@ -176,7 +181,6 @@
 		<main class="content">
 			<HostTopBar
 				{room}
-				known={knownSingers}
 				code={live ? shownRoomCode(live.join) : null}
 				joinOpen={showJoin}
 				ontogglejoin={toggleJoin}
@@ -210,8 +214,13 @@
 
 				<ProblemsBanner {problems} {songTitle} />
 
+				<!-- Artist, album and song pages open here, under the top bar; the places stay on the page, hidden. -->
+				{#if browsing.current}
+					<BrowsePage target={browsing.current} actions={browseActions} notice={browsing.notice} />
+				{/if}
+
 				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->
-				<div class="view columns" hidden={place !== 'tonight'}>
+				<div class="view columns" hidden={place !== 'tonight' || !!browsing.current}>
 					<div class="main">
 						<div class="slot" data-card="nowPlaying" tabindex="-1"><NowPlayingPanel {room} {live} hostKey={key} /></div>
 
@@ -260,7 +269,7 @@
 					</div>
 				</div>
 
-				<div class="view cards" hidden={place !== 'songs'}>
+				<div class="view cards" hidden={place !== 'songs' || !!browsing.current}>
 					<!-- Liked songs and History are two cards (approved top search mockup, Trevor 2026-12-04). -->
 					{#each ['likedSongs', 'history'] as const as card (card)}
 						<div class="slot" data-card={card} tabindex="-1">
@@ -277,7 +286,7 @@
 					<div class="slot" data-card="suggestions" tabindex="-1"><SuggestionsPanel {room} /></div>
 				</div>
 
-				<div class="view cards" hidden={place !== 'sound'}>
+				<div class="view cards" hidden={place !== 'sound' || !!browsing.current}>
 					{#if live}<div class="slot" data-card="even" tabindex="-1"><SoundPanel {room} {live} /></div>{/if}
 					{#if live}<div class="slot" data-card="keyTempo" tabindex="-1"><KeyTempoPanel {room} {live} /></div>{/if}
 					<div class="slot" data-card="trims" tabindex="-1"><TrimPanel {room} {live} /></div>
@@ -285,19 +294,19 @@
 					{#if room && live}<div class="slot" data-card="computerMics" tabindex="-1"><LaptopMics {room} mics={live.mics} /></div>{/if}
 				</div>
 
-				<div class="view cards" hidden={place !== 'tv'}>
+				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
 					<div class="slot" data-card="tvDisplay" tabindex="-1"><DisplayPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="stageLook" tabindex="-1"><StageLookPanel {room} {live} hostKey={key} /></div>{/if}
 					{#if live}<div class="slot" data-card="reading" tabindex="-1"><ReadingPanel {room} {live} /></div>{/if}
 					{#if live}<div class="slot" data-card="facts" tabindex="-1"><FactsPanel {room} {live} hostKey={key} /></div>{/if}
 				</div>
 
-				<div class="view cards" hidden={place !== 'games'}>
+				<div class="view cards" hidden={place !== 'games' || !!browsing.current}>
 					<div class="slot" data-card="scoring" tabindex="-1"><ScoringPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="partyGames" tabindex="-1"><PartyGamesPanel {room} {live} /></div>{/if}
 				</div>
 
-				<div class="view cards" hidden={place !== 'setup'}>
+				<div class="view cards" hidden={place !== 'setup' || !!browsing.current}>
 					{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
 					<div class="slot" data-card="guestsJoining" tabindex="-1">
 						<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />

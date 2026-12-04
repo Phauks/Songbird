@@ -306,7 +306,7 @@ export function mergeFacts(lists: readonly (readonly Fact[])[]): Fact[] {
 // ---------------------------------------------------------------------------------------------
 // MusicBrainz (https://musicbrainz.org/doc/MusicBrainz_API; core data CC0)
 
-interface MbRelation {
+export interface MbRelation {
 	type?: string;
 	'target-type'?: string;
 	url?: { resource?: string };

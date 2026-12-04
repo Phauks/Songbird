@@ -25,7 +25,8 @@ export const REACTIONS = ['applause', 'fire', 'love', 'tambourine', 'party'] as 
 export type Reaction = (typeof REACTIONS)[number];
 
 export type ClientMessage =
-	| { type: 'enqueue'; song: Song; singer: string; partners?: string[]; key?: number }
+	/** `front`: the host puts the song at the front of the queue instead of its fair place (Trevor, 2026-12-04). */
+	| { type: 'enqueue'; song: Song; singer: string; partners?: string[]; key?: number; front?: boolean }
 	| { type: 'remove'; entryId: string }
 	| { type: 'move'; entryId: string; toIndex: number }
 	| { type: 'next' }
@@ -312,6 +313,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 				const key = message.key;
 				if (typeof key !== 'number' || !Number.isInteger(key) || key < -6 || key > 6) return null;
 				if (key !== 0) out.key = key;
+			}
+			if (message.front !== undefined) {
+				if (typeof message.front !== 'boolean') return null;
+				if (message.front) out.front = true;
 			}
 			return out;
 		}

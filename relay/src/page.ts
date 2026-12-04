@@ -14,6 +14,7 @@
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
 import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
+import scrollbars from '../../src/lib/ui/kit/scrollbars.css';
 import tokens from '../../src/lib/ui/kit/tokens.css';
 import { FONT_PATH } from './fonts.ts';
 import { APPLE_TOUCH_ICON_PATH, MANIFEST_PATH } from './home-screen.ts';
@@ -31,11 +32,12 @@ const MARK = `<svg class="mark" viewBox="${MARK_VIEWBOX}" aria-hidden="true">${m
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEWBOX}">${markShapesSvg()}</svg>`)}`;
 
 /**
- * Colours, sizes and fonts come from the app's own src/lib/ui/kit/tokens.css, bundled in as text,
- * so a change there changes this page too. The logo's neon look is Logo.svelte's "glow".
+ * Colours, sizes and fonts come from the app's own src/lib/ui/kit/tokens.css, and scrollbars from
+ * kit/scrollbars.css, bundled in as text, so a change there changes this page too. The logo's neon look is Logo.svelte's "glow".
  */
 const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,transparent)`;
 const STYLE = `${tokens}
+${scrollbars}
 @font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:swap;src:url(${FONT_PATH}atkinson-400.woff2) format('woff2')}
 @font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:swap;src:url(${FONT_PATH}atkinson-700.woff2) format('woff2')}
 @font-face{font-family:'Pacifico';font-weight:400;font-display:swap;src:url(${FONT_PATH}pacifico-400.woff2) format('woff2')}

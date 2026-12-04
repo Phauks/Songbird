@@ -37,6 +37,11 @@ export function formatPercent(share: number): string {
 	return new Intl.NumberFormat(state.current, { style: 'percent', maximumFractionDigits: 0 }).format(share);
 }
 
+/** A whole number with its sign shown unless it is zero (+2, 0, -3), in the language's digits. */
+export function formatSigned(value: number): string {
+	return new Intl.NumberFormat(state.current, { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format(value);
+}
+
 /** A score with a fixed number of decimals, with the language's decimal mark. */
 export function formatDecimal(value: number, digits: number): string {
 	return new Intl.NumberFormat(state.current, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);

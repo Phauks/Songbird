@@ -1279,5 +1279,55 @@
   "phone_parts_you": "You",
   "phone_parts_first_lines": "Your first lines",
   "phone_parts_host_can_change": "The host can change parts at any time.",
-  "phone_parts_your_line_in": "Your line in {seconds}"
+  "phone_parts_your_line_in": "Your line in {seconds}",
+  "admin_mix_tempo": "Tempo",
+  "admin_key_down": "Key down",
+  "admin_key_up": "Key up",
+  "admin_tempo_slower": "Slower",
+  "admin_tempo_faster": "Faster",
+  "admin_tempo_value": "{rate}x",
+  "admin_mix_original": "Original",
+  "admin_key_reset": "Back to the original key",
+  "admin_tempo_reset": "Back to the original tempo",
+  "admin_keytempo_hint_drums": "Drums stay in the original key. Steps: 1 semitone, 0.05x.",
+  "admin_keytempo_hint": "Steps: 1 semitone, 0.05x.",
+  "admin_keytempo_off": "Key and tempo are off. Turn them on in Key and tempo settings.",
+  "keytempo_title": "Key and tempo",
+  "keytempo_enabled": "Key and tempo change",
+  "keytempo_enabled_note": "Off plays the song exactly as prepared.",
+  "keytempo_key": "Key change",
+  "keytempo_tempo": "Tempo change",
+  "keytempo_drums": "Leave drums in the original key",
+  "keytempo_drums_note": "Keeps drums crisp. Off shifts the whole song, like a karaoke machine.",
+  "keytempo_formant": "Keep the original singer's voice natural",
+  "keytempo_formant_note": "For the Original vocals fader. Uses a little more power.",
+  "keytempo_limiter": "Protect speakers from loud peaks",
+  "keytempo_limiter_note": "Shifted music can peak higher. Off adds no limiter.",
+  "keytempo_engine": "How it runs",
+  "keytempo_engine_live": "Live",
+  "keytempo_engine_light": "Live, lighter",
+  "keytempo_engine_rendered": "Prepare before the song",
+  "keytempo_engine_later": "Coming later",
+  "keytempo_engine_note": "Live changes within a moment. Lighter uses less power. Prepare works on any computer but waits a few seconds before the song.",
+  "keytempo_ranges": "Ranges",
+  "keytempo_key_range": "Key change each way",
+  "keytempo_slowest": "Slowest tempo",
+  "keytempo_fastest": "Fastest tempo",
+  "keytempo_semitones": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} semitone",
+        "countPlural=*": "{count} semitones"
+      }
+    }
+  ],
+  "stage_chip_key": "Key {value}",
+  "stage_chip_tempo": "Tempo {rate}x"
 }

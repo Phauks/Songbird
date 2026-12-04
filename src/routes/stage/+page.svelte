@@ -3,7 +3,7 @@
 	// canvas, scaled to fit whatever screen the window is on.
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
-	import { listRows } from '#lib/client/language.svelte.ts';
+	import { formatDecimal, formatSigned, listRows } from '#lib/client/language.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
@@ -31,6 +31,9 @@
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 	import { songLevel } from '#lib/core/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
+	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+	import Gauge from '@lucide/svelte/icons/gauge';
+	import { keyTempoChips } from '#lib/core/key-tempo.ts';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
 	import { demoLyrics, isDemoSong } from '#lib/core/demo-stage.ts';
@@ -165,6 +168,7 @@
 				})
 			: []
 	);
+	const chips = $derived(live ? keyTempoChips(live.mix) : { key: null, tempo: null });
 	const laneOn = $derived(!!live?.display.notesLane && !!melody && melodyFor === entry?.song.id);
 
 	// Each song's melody, from the room server once the song is prepared.
@@ -433,6 +437,13 @@
 										>
 									{/each}
 								</span>
+								{#if chips.key !== null || chips.tempo !== null}
+									<!-- Key and tempo chips (approved controls mockup, board C): why the song sounds different. -->
+									<span class="chips">
+										{#if chips.key !== null}<span class="chip"><ArrowUpDown size={18} aria-hidden="true" />{m.stage_chip_key({ value: formatSigned(chips.key) })}</span>{/if}
+										{#if chips.tempo !== null}<span class="chip"><Gauge size={18} aria-hidden="true" />{m.stage_chip_tempo({ rate: formatDecimal(chips.tempo, 2) })}</span>{/if}
+									</span>
+								{/if}
 							</div>
 							{#if live && scoringOn(live.scoring)}<div class="scores"><LiveScore {singers} /></div>{/if}
 						</section>
@@ -711,6 +722,23 @@
 	.artist {
 		font-size: 24px;
 		color: var(--muted);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 8px;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 12px;
+		border-radius: 999px;
+		background: var(--accent-soft);
+		color: var(--pink);
+		font-size: 20px;
+		font-weight: 700;
 	}
 	.singer {
 		display: inline-flex;

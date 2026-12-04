@@ -336,7 +336,6 @@ export class ScoreSession {
 		const hits = notes.reduce((a, n) => a + n.hits, 0);
 		const pitch = frames ? hits / frames : 0;
 
-		const onsets = notes.filter((n) => n.onset !== null);
 		const timingOf = (o: number) =>
 			Math.max(0, Math.min(1, (rules.timingZero - Math.abs(o)) / (rules.timingZero - rules.timingFull)));
 		// Notes never sung in tune have no onset; they count as late so silence cannot score well.

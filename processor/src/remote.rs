@@ -42,6 +42,7 @@ use crate::audio;
 use crate::engine::{self, Manifest};
 use crate::jobs::{self, Jobs, Limits, MachineWork};
 use crate::package::{self, Package};
+use crate::tunnel;
 use crate::youtube;
 
 /// The name in the worker's certificate. The client connects to an address but checks this name,
@@ -359,6 +360,9 @@ fn write_json(w: &mut impl Write, status: &str, body: &Value) -> Result<()> {
 
 pub struct WorkerOptions {
     pub port: u16,
+    /// The night's room to connect out to (Songbird in the browser, src/tunnel.rs). When set the
+    /// worker listens on no port, and the link keys below are not used.
+    pub room: Option<tunnel::RoomLink>,
     pub ca: Vec<u8>,
     pub cert: Vec<u8>,
     pub key: Vec<u8>,
@@ -470,9 +474,15 @@ pub fn serve(
     opts: WorkerOptions,
     emit: impl Fn(Value) + Send + Sync + 'static,
 ) -> Result<Stop> {
-    let config = server_config(&opts.ca, &opts.cert, &opts.key)?;
-    let listener = TcpListener::bind(("0.0.0.0", opts.port))
-        .with_context(|| format!("listen on port {}", opts.port))?;
+    // A worker for a room in the browser connects out and listens on nothing.
+    let listen = match opts.room {
+        Some(_) => None,
+        None => Some((
+            server_config(&opts.ca, &opts.cert, &opts.key)?,
+            TcpListener::bind(("0.0.0.0", opts.port))
+                .with_context(|| format!("listen on port {}", opts.port))?,
+        )),
+    };
     fs::create_dir_all(&opts.work)?;
     let now = Instant::now();
     let state = Arc::new(Mutex::new(WorkerState {
@@ -544,10 +554,17 @@ pub fn serve(
             report("engine", result.map(|_| ()).map_err(|e| format!("{e:#}")));
         });
     }
-    emit(json!({ "event": "progress", "stage": "listening", "port": opts.port }));
-
     // Connections are taken on their own thread; this one only watches the clock.
-    {
+    if let Some(room) = opts.room.clone() {
+        let (state, opts, manifest, jobs) =
+            (state.clone(), opts.clone(), manifest.clone(), jobs.clone());
+        let handler: tunnel::Handler =
+            Arc::new(move |reader| answer(reader, &state, &opts, &manifest, &jobs));
+        let emit = emit.clone();
+        std::thread::spawn(move || tunnel::run(room, handler, emit));
+    }
+    if let Some((config, listener)) = listen {
+        emit(json!({ "event": "progress", "stage": "listening", "port": opts.port }));
         let (state, opts, manifest, emit, jobs) = (
             state.clone(),
             opts.clone(),
@@ -616,10 +633,9 @@ fn handle(
     answered
 }
 
-type ServerStream = BufReader<rustls::StreamOwned<rustls::ServerConnection, TcpStream>>;
-
-fn answer(
-    reader: &mut ServerStream,
+/// Answers one request: over the locked link, or from the room through [`tunnel`].
+fn answer<S: Read + Write>(
+    reader: &mut BufReader<S>,
     state: &Mutex<WorkerState>,
     opts: &WorkerOptions,
     manifest: &Manifest,
@@ -1364,6 +1380,7 @@ mod tests {
             checks: BTreeMap::new(),
         }));
         let opts = Arc::new(WorkerOptions {
+            room: None,
             port: 0,
             ca: vec![],
             cert: vec![],
@@ -1524,6 +1541,7 @@ mod end_to_end {
             checks: BTreeMap::new(),
         }));
         let opts = Arc::new(WorkerOptions {
+            room: None,
             port: 0,
             ca: vec![],
             cert: vec![],

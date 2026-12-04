@@ -94,9 +94,11 @@ enum Cmd {
         #[arg(long)]
         link: PathBuf,
     },
-    /// Run on a GPU machine: separate songs sent by `separate --remote` until a time limit.
-    /// The link keys come from $SONGBIRD_LINK_CA, $SONGBIRD_LINK_CERT and $SONGBIRD_LINK_KEY
-    /// (PEM text), never from the command line.
+    /// Run on a GPU machine: prepare the songs a room sends until a time limit. With
+    /// $SONGBIRD_ROOM_URL and $SONGBIRD_ROOM_TOKEN it connects out to that room (Songbird in the
+    /// browser) and listens on no port; otherwise it listens on --port behind the link keys from
+    /// $SONGBIRD_LINK_CA, $SONGBIRD_LINK_CERT and $SONGBIRD_LINK_KEY (PEM text). Neither comes
+    /// from the command line.
     GpuWorker {
         #[arg(long, default_value_t = 8443)]
         port: u16,
@@ -476,11 +478,30 @@ fn run(cli: Cli) -> Result<()> {
                     .map(|v| v.into_bytes())
                     .map_err(|_| anyhow::anyhow!("${name} is not set"))
             };
+            // A machine rented for a room in the browser connects out to it (src/tunnel.rs); the
+            // token comes from the environment so it is not in the process list.
+            let room = match (
+                std::env::var("SONGBIRD_ROOM_URL"),
+                std::env::var("SONGBIRD_ROOM_TOKEN"),
+            ) {
+                (Ok(url), Ok(token)) if !url.is_empty() && !token.is_empty() => {
+                    Some(songbird_processor::tunnel::RoomLink { url, token })
+                }
+                _ => None,
+            };
+            let pem_or_none = |name: &str| -> Result<Vec<u8>> {
+                if room.is_some() {
+                    Ok(Vec::new())
+                } else {
+                    pem(name)
+                }
+            };
             let opts = remote::WorkerOptions {
                 port,
-                ca: pem("SONGBIRD_LINK_CA")?,
-                cert: pem("SONGBIRD_LINK_CERT")?,
-                key: pem("SONGBIRD_LINK_KEY")?,
+                ca: pem_or_none("SONGBIRD_LINK_CA")?,
+                cert: pem_or_none("SONGBIRD_LINK_CERT")?,
+                key: pem_or_none("SONGBIRD_LINK_KEY")?,
+                room,
                 work,
                 models_dir,
                 engine,

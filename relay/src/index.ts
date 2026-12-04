@@ -11,6 +11,7 @@
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
  *   GET  /api/version       which kind of Songbird this is
  *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list)
+ *   /_relay/machine/<CODE>  a rented GPU machine's socket to its room (its token is checked there)
  *   /api/*                  the room's own requests and its socket, passed to the room by cookie
  *   GET  /manifest.webmanifest, /icons/*.png, /_relay/fonts/*
  *                           the home screen files and the code page's fonts
@@ -46,6 +47,9 @@ export interface Env {
 	ASSETS: Fetcher;
 	CREATE_LIMIT: RateLimit;
 	CODE_LIMIT: RateLimit;
+	/** Development only: another worker bundle (an https address) or image for rented machines. */
+	GPU_BUNDLE_URL?: string;
+	GPU_IMAGE?: string;
 }
 
 /** Where a host starts a night. */
@@ -69,6 +73,12 @@ export default {
 		if (font) return font;
 		const homeScreen = read ? homeScreenResponse(url.pathname) : null;
 		if (homeScreen) return homeScreen;
+		// A rented machine connects out to its room here (src/machines.ts, processor/src/tunnel.rs).
+		const machineRoom = /^\/_relay\/machine\/([A-Z]{6})$/.exec(url.pathname)?.[1];
+		if (machineRoom && isRelayCode(machineRoom)) {
+			const response = await room(env, machineRoom).fetch(new Request(new URL('/_relay/machine', url), request));
+			return response.headers.get('x-relay') === 'gone' ? text('This room has closed.', 404) : response;
+		}
 		if (url.pathname.startsWith('/_relay/')) return text('Not found', 404);
 
 		if (url.pathname === '/api/version') {

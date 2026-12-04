@@ -11,7 +11,11 @@ A night starts when a host taps "Start a new room" on the code page (`POST /host
 | Durable Object, one per host: favorites, history, recap, suggestion settings and singers' voices, from night to night | `src/host.ts` |
 | Song suggestions for phones, and their outside sources (ListenBrainz, Last.fm, Wikidata) | `src/suggestions.ts`, `src/suggest-sources.ts` |
 | Song search (Deezer, then MusicBrainz, then the sample list) | `src/catalog.ts` |
-| The host's rented GPU account (Vast.ai key, settings, account check, offers), kept in the host's object; renting machines comes with song prep | `src/gpu.ts` |
+| The host's rented GPU account (Vast.ai key, settings, account check, offers, what was learned about machines), kept in the host's object | `src/gpu.ts` |
+| Tonight's rented GPU machines: renting a race of machines with the host's key, keeping the first ready one, failsafes on the room's alarm, stopping them when the night ends | `src/machines.ts` |
+| A machine's socket to its room: the machine connects out to `/_relay/machine/<CODE>` with a one-off token and the room sends the worker's requests down it | `src/machine-link.ts`, `../processor/src/tunnel.rs` |
+| Song prep: finding each song, sending it to the worker, keeping its files, swapping a machine that stalls | `src/prep.ts` |
+| Tonight's song files (stems, words, beats, music videos) in the room's SQLite storage, served to the stage at `/api/stems/…` and `/api/downloads/…` with byte ranges | `src/song-files.ts` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
 | The home screen manifest and icons, for every phone, room or not (`docs/phones.md`) | `src/home-screen.ts` |
@@ -21,7 +25,11 @@ Favorites, song history, the recap and song suggestions belong to the host, not 
 
 The host can take a phone out of the room: the room sends the host screens a list of the phones in the room (`phones`), and `removeGuest` closes that phone's sockets and can drop its songs. A blocked phone's device id is kept until the night ends, so it is turned away if it comes back (rules in `../src/lib/core/room/phones.ts`).
 
-Not here yet (later steps of the plan): song prep on the rented GPU, song files (so suggestions use guesses, not measured song ranges), photos and pictures, lyrics and facts. The host page asks for some of these and gets "not found" for now.
+Every song is prepared on a rented GPU machine that the room rents with the host's Vast.ai key, kept in the host's object (Trevor, 2026-12-04: the key stays on the relay, so the room can rent while the host page is closed). The machine cannot be reached from a Worker, so it connects out to its room over a WebSocket (`/_relay/machine/<CODE>`, `Authorization: Bearer <token>`); the room keeps only a hash of each machine's token. The room asks the worker for songs over that socket and keeps every file in its own storage until the night ends (`docs/rented-gpu.md`). The room's alarm comes every 30 s while a machine is up or songs are being prepared, for the time and money failsafes. Files last for the night only: the next night prepares its songs again.
+
+For development, two Worker variables change what is rented: `GPU_BUNDLE_URL` (an https address of another worker bundle) and `GPU_IMAGE`.
+
+Not here yet (later steps of the plan): lyrics, melody and the other song files by song id (`/api/songs/<id>/…`, so suggestions use guesses, not measured song ranges), photos and pictures, and facts. The host page asks for some of these and gets "not found" for now.
 
 ## Test
 

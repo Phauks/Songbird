@@ -87,8 +87,21 @@ describe('the rented GPU account in the relay', () => {
 		expect(calls).toHaveLength(2);
 	});
 
-	it('does not rent machines yet', async () => {
+	it('gives the key to the night\'s room only, never to a page', async () => {
 		const desk = new GpuAccountDesk(memory(), [fakeProvider([])]);
-		expect((await call(desk, 'POST', '/api/gpu/start')).status).toBe(501);
+		expect((await desk.forRoom()).key).toBeNull();
+		await call(desk, 'POST', '/api/gpu/key', { key: 'good-key-123' });
+		const forRoom = await desk.forRoom();
+		expect(forRoom).toMatchObject({ key: 'good-key-123', refused: false });
+		expect(JSON.stringify(await (await call(desk, 'GET', '/api/gpu')).json())).not.toContain('good-key-123');
+		// Starting and stopping machines is the room's (src/room.ts); the account desk does not know them.
+		expect((await call(desk, 'POST', '/api/gpu/start')).status).toBe(404);
+	});
+
+	it('keeps what was learned about machines from night to night', async () => {
+		const desk = new GpuAccountDesk(memory(), [fakeProvider([])]);
+		expect(await desk.history()).toEqual({ machines: {}, hosts: {} });
+		await desk.saveHistory({ machines: { '123': { readySeconds: 40, at: 5 } }, hosts: { '9': { failedAt: 6, why: 'slow' } } });
+		expect((await desk.history()).machines['123'].readySeconds).toBe(40);
 	});
 });

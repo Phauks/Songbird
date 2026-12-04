@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { RELAY_ROOM_TTL_MS } from '../../src/lib/core/joining/relay.ts';
+import { hashSecret, RELAY_ROOM_TTL_MS } from '../../src/lib/core/joining/relay.ts';
+import type { MachineLink } from '../src/machine-link.ts';
 import { emptyLibrary, type Library } from '../../src/lib/core/songs/library.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
 import type { ServerMessage } from '../../src/lib/core/room/protocol.ts';
@@ -163,6 +164,78 @@ describe('a night in the relay', () => {
 		const host = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie, 'x-songbird-key': key } });
 		expect(host.status).toBe(200);
 		expect(await host.json()).toMatchObject({ keySaved: false, phase: 'none', providers: [{ id: 'vast', name: 'Vast.ai' }] });
+	});
+
+	it('lets only one of tonight\'s machines connect, and talks to its worker over that socket', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		const token = 'machine-token-0123456789abcdef';
+		await runInDurableObject(stub, async (_room, state) => {
+			const offer = { id: '1', gpu: 'RTX 3060', place: 'Texas, US', hostId: 'h1', downloadDollarsPerGb: 0, uploadDollarsPerGb: 0 };
+			await state.storage.put('machines', {
+				phase: 'starting',
+				machine: null,
+				candidates: [{ id: 'i1', provider: 'vast', offer, clock: { startedAt: Date.now(), lastJobAt: Date.now(), busy: false }, run: 0, tokenHash: await hashSecret(token), songs: 0 }],
+				offers: [],
+				bundle: null,
+				startingSince: Date.now(),
+				runs: [{ startedAt: Date.now(), dollarsPerHour: 0.1 }]
+			});
+		});
+		const refused = await SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { headers: { upgrade: 'websocket', authorization: 'Bearer not-the-machine-token-123' } });
+		expect(refused.status).toBe(403);
+		expect((await SELF.fetch(`${ORIGIN}/_relay/machine/AAAAAA`, { headers: { upgrade: 'websocket', authorization: `Bearer ${token}` } })).status).toBe(404);
+
+		const response = await SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { headers: { upgrade: 'websocket', authorization: `Bearer ${token}` } });
+		expect(response.status).toBe(101);
+		const machine = response.webSocket!;
+		machine.accept();
+		// The stand-in worker answers every request with its health, in two parts.
+		machine.addEventListener('message', (event) => {
+			const asked = JSON.parse(event.data as string) as { id: number; path: string };
+			machine.send(JSON.stringify({ id: asked.id, status: 200, headers: { 'content-type': 'application/json' } }));
+			const body = new TextEncoder().encode(JSON.stringify({ ok: true, ready: 'ready', path: asked.path }));
+			for (const part of [body.subarray(0, 4), body.subarray(4)]) {
+				const frame = new Uint8Array(4 + part.length);
+				new DataView(frame.buffer).setUint32(0, asked.id);
+				frame.set(part, 4);
+				machine.send(frame.buffer);
+			}
+			machine.send(JSON.stringify({ id: asked.id, end: true }));
+		});
+		const health = await runInDurableObject(stub, async (room) => (room as unknown as { link(id: string): MachineLink }).link('i1').health());
+		expect(health).toEqual({ ok: true, ready: 'ready', path: '/health' });
+		machine.close();
+	});
+
+	it('keeps the Audio processing switches with the host, changed by the host only', async () => {
+		const { key, cookie } = await startNight();
+		expect(await (await SELF.fetch(`${ORIGIN}/api/prep/settings`, { headers: { cookie } })).json()).toMatchObject({ separation: true, lyrics: true });
+		const asPhone = await SELF.fetch(`${ORIGIN}/api/prep/settings`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ lyrics: false }) });
+		expect(asPhone.status).toBe(403);
+		const changed = await SELF.fetch(`${ORIGIN}/api/prep/settings`, { method: 'POST', headers: { cookie, 'x-songbird-key': key }, body: JSON.stringify({ lyrics: false }) });
+		expect(await changed.json()).toMatchObject({ lyrics: false, separation: true });
+		expect(await (await SELF.fetch(`${ORIGIN}/api/prep/settings`, { headers: { cookie } })).json()).toMatchObject({ lyrics: false });
+		expect((await SELF.fetch(`${ORIGIN}/api/prep/retry`, { method: 'POST', headers: { cookie, 'x-songbird-key': key }, body: '{"songId":"x"}' })).status).toBe(409);
+	});
+
+	it('says why no machine starts without a key, and fails songs that need one', async () => {
+		const { key, cookie } = await startNight();
+		const started = await SELF.fetch(`${ORIGIN}/api/gpu/start`, { method: 'POST', headers: { cookie, 'x-songbird-key': key } });
+		expect(started.status).toBe(200);
+		expect(await started.json()).toMatchObject({ keySaved: false, phase: 'none', problem: { code: 'no-key' } });
+
+		const host = await connect(cookie, { role: 'admin', key });
+		await host.next('state');
+		const song = { id: 'deezer:1', title: 'Dancing Queen', artist: 'ABBA', duration: 231, colors: ['#000000', '#ffffff'] };
+		host.send({ type: 'enqueue', song, singer: 'Ana' });
+		let prep = await host.next('prep');
+		while (!prep.songs.some((s) => s.step === 'failed')) prep = await host.next('prep');
+		expect(prep.songs[0]).toMatchObject({ songId: 'deezer:1', problem: 'separator-missing' });
+		let problems = await host.next('problems');
+		while (!problems.problems.length) problems = await host.next('problems');
+		expect(problems.problems[0]).toMatchObject({ code: 'separator-missing', songId: 'deezer:1' });
+		host.socket.close();
 	});
 
 	it('turns away host screens with the wrong key, and screens from another version', async () => {

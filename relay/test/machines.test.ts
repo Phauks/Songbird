@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { RoomMachines, roomMachineLabel, type HostGpu, type MachinesOptions } from '../src/machines.ts';
+import type { GpuProvider } from '../../box/gpu-providers.ts';
+import type { GpuOffer, GpuRental, RentedMachine, WorkerLaunch } from '../../src/lib/core/ports.ts';
+import { DEFAULT_RENTED_GPU_SETTINGS } from '../../src/lib/core/prep/rented-gpu.ts';
+import { emptyHistory, type GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
+import type { WorkerApi } from '../src/machine-link.ts';
+
+function memory() {
+	const data = new Map<string, unknown>();
+	return {
+		data,
+		get: async <T>(key: string) => structuredClone(data.get(key)) as T | undefined,
+		put: async <T>(key: string, value: T) => void data.set(key, structuredClone(value))
+	};
+}
+
+const offer = (id: string): GpuOffer => ({
+	id,
+	gpu: 'RTX 3060',
+	gpuRamGb: 12,
+	dollarsPerHour: 0.1,
+	storageDollarsPerGbMonth: 0.1,
+	downloadDollarsPerGb: 0.001,
+	uploadDollarsPerGb: 0.001,
+	reliability: 0.99,
+	downMbps: 800,
+	upMbps: 800,
+	cuda: 12.8,
+	place: 'Texas, US',
+	cpuCores: 8,
+	machineId: `m${id}`,
+	hostId: `h${id}`
+});
+
+/** A provider with a few offers; machines start "running" and are deleted on stop. */
+function fakeProvider() {
+	const launches: WorkerLaunch[] = [];
+	const machines = new Map<string, RentedMachine>();
+	const stopped: string[] = [];
+	const rental: GpuRental = {
+		id: 'vast',
+		name: 'Fake',
+		offers: async () => ['1', '2', '3', '4', '5'].map(offer),
+		start: async (o, launch) => {
+			launches.push(launch);
+			const machine: RentedMachine = { id: `i${o.id}`, label: launch.label, state: 'running' };
+			machines.set(machine.id, machine);
+			return machine;
+		},
+		status: async (id) => machines.get(id) ?? { id, label: '', state: 'stopped' },
+		stop: async (id) => {
+			stopped.push(id);
+			machines.delete(id);
+		},
+		list: async (prefix) => [...machines.values()].filter((m) => m.label.startsWith(prefix)),
+		account: async () => ({ canDeleteKey: false }),
+		deleteKey: async () => undefined
+	};
+	const provider: GpuProvider = { id: 'vast', name: 'Fake', keyPage: 'https://example.com', create: () => rental };
+	return { provider, launches, machines, stopped };
+}
+
+/** Workers that answer once "connected", ready or not. */
+function fakeWorkers() {
+	const connected = new Set<string>();
+	const ready = new Map<string, string>();
+	const worker = (id: string): WorkerApi & { connected: boolean } => ({
+		get connected() {
+			return connected.has(id);
+		},
+		health: async () => ({ ready: ready.get(id) ?? 'pending', checks: { engine: ready.get(id) === 'failed' ? 'failed: no GPU' : 'ok' } }),
+		jobs: async () => ({ version: 1, songsAtOnce: 2, downloadsAtOnce: 3, jobs: [] }),
+		submit: async (spec) => ({ id: spec.id }),
+		remove: async () => ({}),
+		search: async () => ({ found: [] }),
+		file: async () => {
+			throw new Error('not used');
+		}
+	});
+	return { connected, ready, worker };
+}
+
+function setup(host: Partial<HostGpu> = {}) {
+	let now = 1_000_000;
+	const storage = memory();
+	const gpu = fakeProvider();
+	const workers = fakeWorkers();
+	let history: GpuHistory = emptyHistory();
+	const hostGpu: HostGpu = { settings: { ...DEFAULT_RENTED_GPU_SETTINGS }, key: 'good-key', refused: false, ...host };
+	let tokens = 0;
+	const options: MachinesOptions = {
+		storage,
+		host: async () => hostGpu,
+		history: async () => history,
+		saveHistory: async (change) => void (history = change(history)),
+		worker: workers.worker,
+		roomUrl: 'wss://relay.test/_relay/machine/ABCDEF',
+		label: roomMachineLabel('0123456789abcdef', 'ABCDEF'),
+		newToken: async () => ({ token: `token-${++tokens}`, hash: `hash-${tokens}` }),
+		providers: [gpu.provider],
+		now: () => now,
+		resolveBundle: async (urls) => ({ url: urls[0], sha256: 'a'.repeat(64) }),
+		waitStepMs: 1
+	};
+	const machines = new RoomMachines(options);
+	return { machines, gpu, workers, storage, hostGpu, options, advance: (ms: number) => (now += ms), history: () => history };
+}
+
+describe("the night's rented machines", () => {
+	it('rents a race of machines that connect out to the room, and keeps the first ready one', async () => {
+		const t = setup();
+		await t.machines.start();
+		expect(t.gpu.launches).toHaveLength(3);
+		// Each machine gets the room's address and a token of its own, and no locked link keys.
+		expect(t.gpu.launches.map((l) => l.link)).toEqual([
+			{ roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: 'token-1' },
+			{ roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: 'token-2' },
+			{ roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: 'token-3' }
+		]);
+		expect(t.gpu.launches[0].label).toBe('songbird-0123456789ab-ABCDEF');
+		expect(await t.machines.machineForToken('hash-2')).toBe('i2');
+		expect(await t.machines.machineForToken('nope')).toBeNull();
+		expect((await t.machines.status()).phase).toBe('starting');
+
+		// Connected but still loading: nothing changes.
+		t.workers.connected.add('i2');
+		await t.machines.tick();
+		expect((await t.machines.status()).phase).toBe('starting');
+
+		t.workers.ready.set('i2', 'ready');
+		await t.machines.tick();
+		const status = await t.machines.status();
+		expect(status.phase).toBe('ready');
+		expect(t.gpu.stopped.sort()).toEqual(['i1', 'i3']);
+		expect(await t.machines.machineForToken('hash-1')).toBeNull();
+		expect(t.history().machines['m2']).toBeDefined();
+
+		const route = await t.machines.worker();
+		expect(route).toMatchObject({ place: 'rented', machine: 'i2' });
+	});
+
+	it('picks up where it was after the object wakes again', async () => {
+		const t = setup();
+		await t.machines.start();
+		const again = new RoomMachines(t.options);
+		expect(await again.machineForToken('hash-3')).toBe('i3');
+		expect((await again.status()).phase).toBe('starting');
+	});
+
+	it('drops a machine whose start-up checks failed and rents the next offer', async () => {
+		const t = setup();
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'failed');
+		await t.machines.tick();
+		expect(t.gpu.stopped).toEqual(['i1']);
+		expect(t.gpu.launches).toHaveLength(4);
+		expect(t.history().hosts['h1']).toBeDefined();
+	});
+
+	it('rents nothing without a key, and says why', async () => {
+		const t = setup({ key: null });
+		expect(await t.machines.worker()).toEqual({ place: 'none', why: 'no-key' });
+		expect(t.gpu.launches).toHaveLength(0);
+		expect((await t.machines.status()).problem?.code).toBe('no-key');
+	});
+
+	it('stops an idle machine at the host limit, and everything when the night ends', async () => {
+		const t = setup();
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'ready');
+		await t.machines.tick();
+		expect(await t.machines.active()).toBe(true);
+		t.advance(t.hostGpu.settings.idleMinutes * 60_000 + 1);
+		await t.machines.tick();
+		expect((await t.machines.status()).lastStop?.reason).toBe('idle');
+		expect(await t.machines.active()).toBe(false);
+		expect(t.gpu.machines.size).toBe(0);
+
+		await t.machines.start();
+		await t.machines.stop('closing');
+		expect(t.gpu.machines.size).toBe(0);
+		expect((await t.machines.status()).spentTonight).toBeGreaterThan(0);
+	});
+
+	it('deletes machines with the room label it lost track of', async () => {
+		const t = setup();
+		t.gpu.machines.set('stray', { id: 'stray', label: 'songbird-0123456789ab-ABCDEF', state: 'running' });
+		t.gpu.machines.set('other', { id: 'other', label: 'songbird-0123456789ab-ZZZZZZ', state: 'running' });
+		expect(await t.machines.cleanUp()).toBe(1);
+		expect([...t.gpu.machines.keys()]).toEqual(['other']);
+	});
+});

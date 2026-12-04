@@ -22,7 +22,7 @@ Every song is prepared on a rented GPU machine: the YouTube download, vocal remo
 5. A machine is swapped for a fresh one (its host skipped for a while) when it stops answering three times in a row, when a song on it makes no progress for 4 minutes (`STALL_MS`, our own choice: a whole song measured 4 to 15 s to separate in vast-study/REPORT.md), or when YouTube refuses a song (once per song; then the song fails). The host can also ask for another machine (`POST /api/prep/swap`, `SongPrep.swapMachine`; its button waits on the mockup). Songs that were on the old machine are sent to the new one.
 6. When no machine can be had (no key, over budget, turned off), songs fail with "No rented GPU for songs right now" and the Rented GPU card says why.
 
-Nothing goes through Cloudflare or the room relay: the laptop talks to the machine directly (Trevor, 2026-12-04: not routing through the Durable Object, and no R2).
+In the browser (Trevor, 2026-12-04: "Yes, browser only"), the night's room in the relay rents and follows the machines instead of the laptop (`relay/src/machines.ts`, `relay/src/prep.ts`). A Durable Object cannot open a connection to a machine or take part in the locked link below, so the machine connects out instead: the start script gives the worker `SONGBIRD_ROOM_URL` (`wss://…/_relay/machine/<CODE>`) and `SONGBIRD_ROOM_TOKEN`, a one-off token the room made when it rented the machine and keeps only as a hash. The worker then listens on no port and answers the room's requests over that WebSocket with the same routes (`processor/src/tunnel.rs`): each answer is a JSON head, then the body in binary messages of up to 1 MiB, then an end mark. The room keeps the files in its own storage for the night (`relay/src/song-files.ts`; a Durable Object takes WebSocket messages up to 32 MiB and keeps up to 10 GB, [limits](https://developers.cloudflare.com/durable-objects/platform/limits/)). The desktop room server still uses the locked link until it is removed.
 
 ### The worker image and profile
 
@@ -70,7 +70,7 @@ From the host study (thread "Find what makes Vast hosts fast", 35 rentals on 202
 - **Line speed.** `machine.minDownMbps` is 150: the best fast machine lists 193 Mbps and fetched the 1.14 GB aligner in 14 s, and hosts at 69 to 111 Mbps took 223 to 275 s.
 - **Bundle.** GitHub caps each download connection, so the start script fetches the bundle in 8 byte ranges at once and falls back to one stream if any range fails or passes 90 s (87.5 MB: 46 s instead of 125 s in the study; 140 MB in 2.3 s instead of 5.7 s from this container). Models from Hugging Face stay one stream, where ranges gained nothing.
 
-### The locked link
+### The locked link (desktop room server)
 
 A Vast.ai machine is reached on a shared public IP address and a random public port (Vast.ai: [Networking and ports](https://docs.vast.ai/guides/instances/connect/networking), [Docker environment](https://docs.vast.ai/guides/instances/docker-environment)). Vast.ai's own HTTPS is a self-signed certificate for its Jupyter and instance portal ([instance portal](https://docs.vast.ai/guides/instances/connect/instance-portal), [base image](https://github.com/vast-ai/base-image)), and audio.cpp's server has no authentication of its own (its `app/server/api.md`), so Songbird brings its own:
 

@@ -192,8 +192,12 @@ export interface WorkerLaunch {
 	port: number;
 	/** Arguments after `songbird-processor gpu-worker`, port and limits included. */
 	workerArgs: string[];
-	/** The worker's end of the locked link, PEM text, given to it as environment variables. */
-	link: { ca: string; cert: string; key: string };
+	/**
+	 * How the worker is reached: the worker's end of the locked link (PEM text, for the desktop room
+	 * server), or the night's room it connects out to with a one-off token (Songbird in the
+	 * browser, processor/src/tunnel.rs). Given to it as environment variables.
+	 */
+	link: { ca: string; cert: string; key: string } | { roomUrl: string; token: string };
 	/** The machine deletes itself this long after starting, whatever happens. */
 	hardStopSeconds: number;
 }

@@ -6,8 +6,10 @@
  * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). The night's room (src/room.ts) reads it when
  * it wakes and writes it after each change; the rules run there, not here.
  *
- * The rented GPU account (key, settings) is here too (src/gpu.ts); the room passes the host page's
- * /api/gpu requests on after checking the host key.
+ * The rented GPU account (key, settings, what was learned about machines) is here too
+ * (src/gpu.ts); the room passes the host page's /api/gpu requests on after checking the host
+ * key, and asks for the key itself only to rent (src/machines.ts). So are the Audio processing
+ * switches (which prep steps run, src/lib/core/prep/prep.ts).
  */
 import { DurableObject } from 'cloudflare:workers';
 import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
@@ -15,11 +17,40 @@ import type { Env } from './index.ts';
 import type { SuggestStored } from './suggestions.ts';
 import { readJson, writeJson } from './stored-json.ts';
 import { GpuAccountDesk } from './gpu.ts';
+import type { GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
+import { DEFAULT_PREP_SETTINGS, parsePrepSettings, type PrepSettings } from '../../src/lib/core/prep/prep.ts';
+import type { HostGpu } from './machines.ts';
 
 export class Host extends DurableObject<Env> {
 	/** Only the room calls this, for /api/gpu requests it has checked are from the host. */
 	async fetch(request: Request): Promise<Response> {
 		return new GpuAccountDesk(this.ctx.storage).handle(request);
+	}
+
+	/** The key and settings, for the night's room to rent with. Never sent on to a page. */
+	gpuForRoom(): Promise<HostGpu> {
+		return new GpuAccountDesk(this.ctx.storage).forRoom();
+	}
+
+	gpuHistory(): Promise<GpuHistory> {
+		return new GpuAccountDesk(this.ctx.storage).history();
+	}
+
+	saveGpuHistory(history: GpuHistory): Promise<void> {
+		return new GpuAccountDesk(this.ctx.storage).saveHistory(history);
+	}
+
+	async prepSettings(): Promise<PrepSettings> {
+		return { ...DEFAULT_PREP_SETTINGS, ...(parsePrepSettings(await this.ctx.storage.get('prepSettings')) ?? {}) };
+	}
+
+	/** Changes some switches; null when the change is not valid. */
+	async changePrepSettings(input: unknown): Promise<PrepSettings | null> {
+		const change = parsePrepSettings(input);
+		if (!change) return null;
+		const next = { ...(await this.prepSettings()), ...change };
+		await this.ctx.storage.put('prepSettings', next);
+		return next;
 	}
 
 	async library(): Promise<Library> {

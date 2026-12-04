@@ -1,17 +1,26 @@
 <script lang="ts">
-	// Share buttons under the join QR code on the host screen (Trevor, 2026-12-04: "make it
-	// something that can be shared as well"). Where the browser can share, Share sends the QR
-	// picture with the join link (Web Share API); elsewhere Download image saves the picture.
-	// Copy link is always there.
-	import { Copy, Download, Share } from '#lib/ui/icons.ts';
+	// The join link in the room menu (approved room menu mockup, Trevor 2026-12-04): the address
+	// with a copy button beside it ("instead of copy link, just have a copy symbol next to the
+	// url") and Share under it. Where the browser can share, Share sends the QR picture with the
+	// join link (Web Share API); elsewhere Download image saves the picture.
+	import { Check, Copy, Download, Share } from '#lib/ui/icons.ts';
 	import { joinQrPng, shareWay } from '#lib/client/qr-image.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { url, code }: { url: string; code: string } = $props();
 
 	let file = $state<File | null>(null);
-	let status = $state<{ text: string; error: boolean } | null>(null);
+	let copied = $state(false);
+	let failed = $state(false);
+	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 	const way = $derived(typeof navigator === 'undefined' ? 'none' : shareWay(navigator, file));
+	/** The address without https://, in pieces that may wrap after a dot or before a slash. */
+	const pieces = $derived(
+		url
+			.replace(/^https?:\/\//, '')
+			.replace(/[./]/g, (mark) => (mark === '.' ? '.\n' : '\n/'))
+			.split('\n')
+	);
 
 	// Made ahead, so a tap shares at once: browsers only share straight after a tap
 	// (https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share#security).
@@ -28,7 +37,7 @@
 	});
 
 	async function share() {
-		status = null;
+		failed = false;
 		const text = m.share_join_text({ code, address: url });
 		const title = m.share_join_title({ code });
 		try {
@@ -36,7 +45,7 @@
 			else await navigator.share({ title, text, url });
 		} catch (error) {
 			// Closing the share sheet is not a problem.
-			if (!(error instanceof DOMException && error.name === 'AbortError')) status = { text: m.common_did_not_work(), error: true };
+			if (!(error instanceof DOMException && error.name === 'AbortError')) failed = true;
 		}
 	}
 
@@ -50,38 +59,74 @@
 	}
 
 	async function copy() {
+		failed = false;
 		try {
 			await navigator.clipboard.writeText(url);
-			status = { text: m.share_join_copied(), error: false };
+			copied = true;
+			if (copiedTimer) clearTimeout(copiedTimer);
+			copiedTimer = setTimeout(() => (copied = false), 2000);
 		} catch {
-			status = { text: m.common_did_not_work(), error: true };
+			failed = true;
 		}
 	}
 </script>
 
-<div class="share">
+<div class="joinlink">
+	<div class="url">
+		<span class="address">{#each pieces as piece, index (index)}{#if index}<wbr />{/if}{piece}{/each}</span>
+		<button class="btn ghost icon copy" class:done={copied} aria-label={m.share_join_copy()} onclick={copy}>
+			{#if copied}<Check size={18} aria-hidden="true" />{:else}<Copy size={18} aria-hidden="true" />{/if}
+		</button>
+	</div>
 	{#if way === 'none'}
-		<button class="btn" onclick={download} disabled={!file}><Download size={18} aria-hidden="true" />{m.share_join_download()}</button>
+		<button class="btn primary" onclick={download} disabled={!file}><Download size={18} aria-hidden="true" />{m.share_join_download()}</button>
 	{:else}
-		<button class="btn" onclick={share}><Share size={18} aria-hidden="true" />{m.share_join_button()}</button>
+		<button class="btn primary" onclick={share}><Share size={18} aria-hidden="true" />{m.share_join_button()}</button>
 	{/if}
-	<button class="btn" onclick={copy}><Copy size={18} aria-hidden="true" />{m.share_join_copy()}</button>
-	{#if status}
-		<span class="status" class:error={status.error} role="status">{status.text}</span>
-	{/if}
+	<span class="status" class:error={failed} role="status">{failed ? m.common_did_not_work() : copied ? m.share_join_copied() : ''}</span>
 </div>
 
 <style>
-	.share {
+	.joinlink {
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+		min-width: 0;
+	}
+	.url {
+		align-self: stretch;
+		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		margin-top: 0.75rem;
+		gap: 6px;
+		padding: 4px 4px 4px 12px;
+		border-radius: var(--radius);
+		background: var(--surface);
+	}
+	.address {
+		flex: 1;
+		min-width: 0;
+		font-weight: 700;
+		font-size: var(--text-note);
+		line-height: 1.35;
+	}
+	.copy {
+		flex: none;
+		border: none;
+		color: var(--pink);
+	}
+	.copy.done {
+		color: var(--good-text);
+	}
+	.primary {
+		min-width: 8rem;
 	}
 	.status {
-		font-size: 0.9rem;
+		font-size: var(--text-small);
 		color: var(--good-text);
+	}
+	.status:empty {
+		display: none;
 	}
 	.status.error {
 		color: var(--bad-text);

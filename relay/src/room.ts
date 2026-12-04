@@ -17,6 +17,8 @@
  * Song suggestions (src/suggestions.ts) also run here; their settings and singers' voices are
  * kept in the host's object too.
  *
+ * The host can close the room early (`closeRoom`), which ends it as the alarm does.
+ *
  * The host can take a phone out of the room (`removeGuest`): its sockets close, and a blocked
  * phone's device id is kept until the night ends, so it cannot come back tonight. The host's
  * screens get the list of phones (`phones`) whenever one comes or goes.
@@ -297,6 +299,8 @@ export class Room extends DurableObject<Env> {
 		await this.prep();
 		await this.followSong(room);
 		const removing = peer.role === 'admin' ? parseClientMessage(message) : null;
+		// The host closes the room now (Trevor, 2026-12-04), as when its time runs out.
+		if (removing?.type === 'closeRoom') return this.end();
 		const result = handleSocketText(room, message, peer, {
 			now,
 			newId: () => crypto.randomUUID(),
@@ -356,6 +360,8 @@ export class Room extends DurableObject<Env> {
 		if (machine) return this.link(machine).closed();
 		const peer = (ws.deserializeAttachment() as Attachment | null)?.peer;
 		if (!peer) return;
+		// The room ended (closed by the host or over): nothing to tell, and the code stays free.
+		if (!(await this.isOpen())) return;
 		if (peer.role !== 'guest') await this.seen();
 		this.announce(await this.load(), ws);
 		if (peer.role === 'guest') this.sendPhones(ws);
@@ -858,19 +864,32 @@ export class Room extends DurableObject<Env> {
 		const hostScreens = this.ctx.getWebSockets('admin').length + this.ctx.getWebSockets('stage').length;
 		if (hostScreens) return this.seen();
 		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
-		if (roomExpired(seenAt, now)) {
-			await machines.stop('closing');
-			await machines.cleanUp();
-			for (const socket of this.ctx.getWebSockets()) socket.close(1001, 'room closed');
-			await this.ctx.storage.deleteAll();
-			this.room = null;
-			this.library = null;
-			this.cheers = null;
-			this.suggesting = null;
-			this.forgetSongPrep();
-			return;
-		}
+		if (roomExpired(seenAt, now)) return this.end();
 		await this.schedule();
+	}
+
+	/**
+	 * Ends the room: tonight's machines stop, every screen is closed and the room is deleted, so
+	 * its code is free again. Screens then find no room and go to the room-code page
+	 * (room.svelte.ts checkRoom). Liked songs and History stay in the host's own object.
+	 */
+	private async end(): Promise<void> {
+		const machines = await this.machines();
+		await machines.stop('closing');
+		await machines.cleanUp();
+		for (const socket of this.ctx.getWebSockets()) {
+			try {
+				socket.close(1001, 'room closed');
+			} catch {
+				// Already gone.
+			}
+		}
+		await this.ctx.storage.deleteAll();
+		this.room = null;
+		this.library = null;
+		this.cheers = null;
+		this.suggesting = null;
+		this.forgetSongPrep();
 	}
 
 	private async load(): Promise<RoomState> {

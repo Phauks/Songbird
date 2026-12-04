@@ -312,6 +312,9 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'ping':
 			// Handled by the hub with the room's live scoring (hub.ts); they never change state here.
 			return { kind: 'broadcast-only' };
+		case 'closeRoom':
+			// Closing every socket and deleting the room are the room server's part (relay/src/room.ts).
+			return { kind: 'broadcast-only' };
 		case 'removeGuest':
 			// Closing the phone's sockets and the block list are the room server's part (relay/src/room.ts).
 			return { kind: 'state', state: message.dropSongs ? dropPhoneSongs(state, message.deviceId) : state };

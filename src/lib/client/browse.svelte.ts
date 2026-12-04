@@ -1,5 +1,5 @@
 // Artist, album and song pages (approved "Add menu and browsing" mockup, Trevor 2026-12-04:
-// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse). One stack of open pages per
+// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse). One stack of open pages per
 // screen, so Back goes to the page before. The relay answers /api/browse* from the catalogue
 // (relay/src/browse.ts); "about" comes from MusicBrainz and Wikipedia (relay/src/about.ts).
 import type { About } from '#lib/core/songs/about.ts';
@@ -11,6 +11,8 @@ export type BrowseKind = 'artist' | 'album' | 'song';
 export interface BrowseTarget {
 	kind: BrowseKind;
 	id: string;
+	/** An artist's full list of songs or albums ("Show all"), on the same page data. */
+	all?: 'songs' | 'albums';
 }
 
 export interface BrowsePages {
@@ -72,7 +74,7 @@ class Browsing {
 
 	open(target: BrowseTarget) {
 		const top = this.stack.at(-1);
-		if (top?.kind === target.kind && top.id === target.id) return;
+		if (top?.kind === target.kind && top.id === target.id && top.all === target.all) return;
 		this.stack = [...this.stack, target];
 	}
 

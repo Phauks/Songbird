@@ -3,7 +3,7 @@
 	// https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji). It sits in the top bar of every place
 	// (top search mockup, Trevor 2026-12-04: "a search bar at the top that can always search a song";
 	// songs only, no settings). Same search as guest devices (/api/search). From the "Add menu and
-	// browsing" mockup (Trevor 2026-12-04, https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse):
+	// browsing" mockup (Trevor 2026-12-04, https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse):
 	// + adds a song at once with no singer yet (picked later in the queue), "..." holds the rest,
 	// and All, Songs, Artists and Albums chips show artists and albums too, which open their pages.
 	import type { Song } from '#lib/core/songs/songs.ts';

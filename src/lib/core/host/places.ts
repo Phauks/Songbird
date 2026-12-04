@@ -32,7 +32,6 @@ export const CARDS = [
 	'scoring',
 	'partyGames',
 	'rentedGpu',
-	'guestsJoining',
 	'languages',
 	'updates'
 ] as const;
@@ -50,8 +49,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	sound: ['nowBar', 'mix', 'computerMics', 'trims'],
 	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
 	games: ['scoring', 'partyGames'],
+	// The join link, QR and guests are the room menu in the top bar (RoomMenu.svelte), not a card.
 	// Audio processing changes how songs are prepared, so it sits beside the rented GPU.
-	setup: ['rentedGpu', 'audioProcessing', 'guestsJoining', 'languages', 'updates']
+	setup: ['rentedGpu', 'audioProcessing', 'languages', 'updates']
 };
 
 /** The place a card lives in. */

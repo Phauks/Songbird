@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One song in search and on artist, album and song pages (approved "Add menu and browsing"
-	// mockup, Trevor 2026-12-04: https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse).
+	// mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
 	// Tap the art to hear a preview, the title to open the song's page. On the host screen, +
 	// adds the song at once and "..." holds the rest; guests get "..." and Sing.
 	import type { Song } from '#lib/core/songs/songs.ts';

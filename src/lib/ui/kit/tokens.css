@@ -30,6 +30,10 @@
 	--gold: #ffd166;
 	--blue: #49b6ff;
 	--rose: #ff6fae;
+
+	/* The player's song timeline (SongTimeline.svelte): sung parts not played yet, gaps played. */
+	--timeline-sung: #6a4c99;
+	--timeline-gap-played: #b0477a;
 	--violet: #7c5cff;
 	/* The purple glow behind song art and hero cards. */
 	--hero: linear-gradient(135deg, #3a1a5c, #24143d);

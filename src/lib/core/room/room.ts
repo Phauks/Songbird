@@ -5,10 +5,12 @@ import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from '../singing/live-score.ts';
 import { changeSound } from '../sound/sound.ts';
 import { changeFactSettings, setHidden } from '../songs/facts.ts';
-import { endEarly, fullPlan, gapAt, planEnd, planPlayback, plainMap, playedLength, skip, type SongMap } from '../playback/trim.ts';
+import { endEarly, fullPlan, gapAt, planEnd, planPlayback, plainMap, playedLength, seekIn, skip, type SongMap } from '../playback/trim.ts';
+import { playedSecondsAt } from '../playback/key-tempo.ts';
 import { mergeLook } from '../stage/look.ts';
 import {
 	advance,
+	appendEntry,
 	fairInsert,
 	leadBeforeNext,
 	SCORE_SECONDS,
@@ -31,6 +33,7 @@ import {
 	type RoomState
 } from './queue.ts';
 import { dropPhoneSongs } from './phones.ts';
+import { shuffled } from './queue-moves.ts';
 import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/key-tempo.ts';
 import { battlesOn, kingOn, ranked, teamsOn } from '../party/settings.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
@@ -88,6 +91,11 @@ export function withPlan(state: RoomState, context: Pick<MessageContext, 'songMa
 	return { ...state, playback: { ...playback, plan: planPlayback(map, state.trim, entry.length ?? state.trim.length) } };
 }
 
+/** Where a new song goes: at the end, or with New singers first on, ahead of singers with more songs (queue.ts fairInsert). */
+function placeEntry(state: RoomState, entry: Omit<QueueEntry, 'round'>): QueueEntry[] {
+	return (state.queueSettings.newSingersFirst ? fairInsert : appendEntry)(state.queue, entry, sungTonight(state));
+}
+
 /** Partner names tidied: blanks, the lead singer and repeats dropped. */
 function cleanPartners(singer: string, partners: readonly string[]): string[] {
 	return partners
@@ -105,11 +113,11 @@ function enqueue(state: RoomState, message: Extract<ClientMessage, { type: 'enqu
 	const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
 	const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
 	// It waits its turn like a newcomer would, and has no team until someone takes it.
-	if (!singer) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
+	if (!singer) return { kind: 'state', state: { ...state, queue: placeEntry(state, entry) } };
 	const partners = cleanPartners(singer, message.partners ?? []);
 	if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
 	if (message.key) entry.key = message.key;
-	if (!teamsOn(state.party)) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
+	if (!teamsOn(state.party)) return { kind: 'state', state: { ...state, queue: placeEntry(state, entry) } };
 	// Teams: with Shuffle evenly, a newcomer joins the smallest team; then teams take turns.
 	let teamed = state;
 	const smallest = smallestTeam(state.teams);
@@ -172,6 +180,19 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'restart':
 			if (!state.nowPlaying) return { kind: 'error', reason: 'nothing-playing' };
 			return { kind: 'state', state: { ...state, playback: startPlayback(state, context.now) } };
+		case 'seek':
+			return seekRule(state, message, context);
+		case 'waitNext': {
+			const entry = state.nowPlaying;
+			if (!entry || !state.playback) return { kind: 'error', reason: 'nothing-playing' };
+			if (playedSecondsAt(state.playback, context.now) >= 0) return { kind: 'error', reason: 'song-started' };
+			// The song that was counting down goes back to the front, and nothing starts until the host says.
+			return { kind: 'state', state: { ...state, nowPlaying: null, playback: null, queue: [entry, ...state.queue] } };
+		}
+		case 'shuffleQueue':
+			return { kind: 'state', state: { ...state, queue: shuffled(state.queue, context.random ?? Math.random) } };
+		case 'queueSettings':
+			return { kind: 'state', state: { ...state, queueSettings: { ...state.queueSettings, ...message.settings } } };
 		case 'display':
 			return { kind: 'state', state: { ...state, display: mergeLook(state.display, message.display) } };
 		case 'showJoinCode':
@@ -513,6 +534,27 @@ function teamRule(
 			return typeof teams === 'string' ? { kind: 'error', reason: teams } : reorder(teams);
 		}
 	}
+}
+
+/**
+ * The host's seek bar and its back and forward 15 s (approved player mockup, 2026-12-04): the
+ * song moves to a song time, paused or not, and every screen follows from the new start time. A
+ * point the play plan skips is put back (trim.ts seekIn). Never right at the end, which would end
+ * the song; during the countdown it starts the song at once from that point.
+ */
+function seekRule(state: RoomState, message: Extract<ClientMessage, { type: 'seek' }>, context: MessageContext): Outcome {
+	const entry = state.nowPlaying;
+	const playback = state.playback;
+	if (!entry || !playback || playback.held) return { kind: 'error', reason: 'nothing-playing' };
+	const duration = context.songMap?.(entry.song.id)?.duration ?? entry.song.duration;
+	const from = Math.max(0, songSecondsAt(state, context.now));
+	const wanted = message.to ?? from + (message.by ?? 0);
+	const t = Math.max(0, Math.min(duration - 1, wanted));
+	const { plan, lastSkip: _skip, ...rest } = playback;
+	const sought = plan ? seekIn(plan, t, duration) : { plan: undefined, played: t };
+	const at = playback.pausedAt ?? context.now;
+	const startedAt = at - (sought.played * 1000) / (playback.rate ?? 1);
+	return { kind: 'state', state: { ...state, playback: { ...rest, ...(sought.plan ? { plan: sought.plan } : {}), startedAt } } };
 }
 
 /** Skip intro or Skip break, from the host or (when allowed) the singers' own phones. */

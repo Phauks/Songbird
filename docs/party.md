@@ -16,7 +16,7 @@ This file describes what is built. Open questions in the design doc were not ans
 
 Pick **Battle** as the game on the Party games card. Two to four singers sing the same song, the fairest contest since song, key, speed and mix are the same for everyone (design doc, Fairness). Rules are in `src/lib/core/party/battle.ts`.
 
-- **Starting one.** The host taps Battle on a queued song and sets it up in the Battle sheet, or a phone challenges someone from its next queued song ("Challenge someone"); the other phone gets Accept or Not this time, and an unanswered challenge lapses after 5 minutes. The battle keeps the song's place in the fair rotation. The host can turn challenges from phones off.
+- **Starting one.** The host taps Battle on a queued song and sets it up in the Battle sheet, or a phone challenges someone from its next queued song ("Challenge someone"); the other phone gets Accept or Not this time, and an unanswered challenge lapses after 5 minutes. The battle keeps the song's place in the queue. The host can turn challenges from phones off.
 - **Formats.** Side by side: everyone sings the whole song at once, each on their own mic, so scoring ignores song parts. Take turns: the song back to back, one singer each, the shorter version unless the host picked a length. Trade lines: the lines are split with the usual parts rules (`src/lib/core/lyrics/parts.ts`).
 - **Who wins.** Score (default), crowd vote, half of each, or cheers. Cheers judge Take turns only, since a cheer from a phone is for the whole song. With a crowd judge, voting opens after each battle song even when the Crowd vote extra is off, and on a side by side or trade lines song each singer gets their own vote. Ties go to the higher share in tune, then more cheers, then whoever sang first.
 - **Rounds.** Best of 1 or Best of 3, on the same song. Score and cheers know each round's winner straight away, so a Best of 3 stops once someone has two wins; a crowd judge counts votes after the song, so all three rounds are sung and most round wins takes it. Our own choice, to avoid holding the next song for votes.
@@ -38,7 +38,7 @@ Pick **Roulette** as the game. A spin decides who sings, what, or both, and puts
 
 ## Teams
 
-Pick **Teams** as the game. Two to four teams, each with a color (blue, gold, pink, violet) and a name the host can change, take turns singing, with the normal fair rotation inside each team. Rules are in `src/lib/core/party/teams.ts`.
+Pick **Teams** as the game. Two to four teams, each with a color (blue, gold, pink, violet) and a name the host can change, take turns singing, with singers who have sung less going first inside each team. Rules are in `src/lib/core/party/teams.ts`.
 
 - **Joining.** People pick a team on their phone (default), the host assigns them, or Shuffle evenly deals everyone here and everyone singing tonight out at random, so team sizes differ by at most one. With Shuffle evenly, someone who arrives later goes to the team with the fewest people, from their phone or when they add a song. The host can move anyone to the next team, and shuffle again at any time.
 - **Turns.** Each time a song is added, or the teams change, the queue is dealt out one song from each team in turn, starting with the team after the one that sang last. Songs from people on no team come after each round of teams. The host can still move songs by hand between additions.

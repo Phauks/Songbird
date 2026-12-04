@@ -14,6 +14,7 @@
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
+	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
@@ -320,6 +321,7 @@
 					{#if live}<LanguagesPanel {room} {live} />{/if}
 
 					<ScoringPanel {room} {live} />
+					{#if live}<PartyGamesPanel {room} {live} />{/if}
 
 					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 

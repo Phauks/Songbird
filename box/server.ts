@@ -26,7 +26,7 @@
 import { firstWorking } from '../src/lib/core/songs/catalog.ts';
 import { demoCatalog } from '../src/lib/core/songs/demo-catalog.ts';
 import { isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
-import { admit, isHostKey } from '../src/lib/core/room/hub.ts';
+import { admit, isHostKey, isLoopback } from '../src/lib/core/room/hub.ts';
 import { LiveScoring } from '../src/lib/core/singing/live-score.ts';
 import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
 import { songsThatLeftStage } from '../src/lib/core/songs/library.ts';
@@ -328,7 +328,11 @@ function serve(port: number) {
 		async fetch(request, server) {
 			const url = new URL(request.url);
 			if (url.pathname === '/api/socket') {
-				if (server.upgrade(request, { data: { admission: admit(url, config.hostKey) } })) return undefined;
+				const admission = admit(url, config.hostKey);
+				// Phones on the home Wi-Fi reach the server directly; the relay and tunnels hand them
+				// over from this computer (party votes can be kept to the Wi-Fi).
+				if ('peer' in admission) admission.peer.onWifi = !isLoopback(server.requestIP(request)?.address);
+				if (server.upgrade(request, { data: { admission } })) return undefined;
 				return new Response('Expected a WebSocket', { status: 426 });
 			}
 			for (const handle of handlers) {

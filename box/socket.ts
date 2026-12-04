@@ -6,6 +6,7 @@
 import type { WebSocketHandler } from 'bun';
 import { handleSocketText, type Admission, type Peer } from '../src/lib/core/room/hub.ts';
 import { parseLibraryMessage } from '../src/lib/core/songs/library.ts';
+import { fairInputFor } from '../src/lib/core/party/fair-input.ts';
 import type { LiveScoring } from '../src/lib/core/singing/live-score.ts';
 import type { Audience } from '../src/lib/core/errors/problems.ts';
 import type { ServerMessage } from '../src/lib/core/room/protocol.ts';
@@ -67,7 +68,11 @@ export function roomSocket({ live, library, songs, scoring, prep, suggestions, a
 				newId: () => crypto.randomUUID(),
 				listeners: live.listeners,
 				scoring,
-				songMap: songs.songMap
+				songMap: songs.songMap,
+				party: {
+					cheers: (id) => library.cheersFor(id),
+					fair: (entry) => fairInputFor(library.library, entry.song, songs.difficulty(entry.song.id))
+				}
 			});
 			if (result.state) {
 				const before = live.room;

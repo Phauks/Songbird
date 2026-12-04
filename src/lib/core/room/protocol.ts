@@ -12,6 +12,7 @@ import { parseLanguageSettings, type LanguageSettings } from '../languages/langu
 import type { Song } from '../songs/songs.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from '../playback/trim.ts';
 import { isPartId, MAX_PARTS } from '../lyrics/parts.ts';
+import { parsePartySettings, type PartySettings } from '../party/settings.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -58,7 +59,13 @@ export type ClientMessage =
 	| { type: 'languages'; languages: Partial<LanguageSettings> }
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }
-	| { type: 'endEarly'; mode: EndMode };
+	| { type: 'endEarly'; mode: EndMode }
+	/** Party games settings from the host (party/settings.ts). */
+	| { type: 'party'; party: Partial<PartySettings> }
+	/** Clears tonight's standings. */
+	| { type: 'partyReset' }
+	/** A phone's crowd vote on a song that just ended: 1 to 5 stars (a thumbs up sends 5). */
+	| { type: 'vote'; entryId: string; value: number };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -115,10 +122,12 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'setLength',
 		'skip',
 		'endEarly',
-		'languages'
+		'languages',
+		'party',
+		'partyReset'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -348,6 +357,18 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return { type: 'skip' };
 		case 'endEarly':
 			return message.mode === 'after-line' || message.mode === 'now' ? { type: 'endEarly', mode: message.mode } : null;
+		case 'party': {
+			const party = parsePartySettings(message.party);
+			return party ? { type: 'party', party } : null;
+		}
+		case 'partyReset':
+			return { type: 'partyReset' };
+		case 'vote': {
+			const value = message.value;
+			return isText(message.entryId, 64) && typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5
+				? { type: 'vote', entryId: message.entryId as string, value }
+				: null;
+		}
 		default:
 			return null;
 	}

@@ -11,10 +11,16 @@ Everything that decides how Songbird looks starts in this folder.
 | Status colors (ready, needs a look, failed, info) | `tokens.css` (`--good*`, `--warn*`, `--danger`, `--bad*`, `--info*`) | One text, background and border color per status. |
 | Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
-| A slider with its name and value in one row (Mix, mic volume, reverb, echo) | `Slider.svelte` | The slider color is `--accent`, set once for every input in `classes.css`. |
+| A slider with its name and value in one row | `Slider.svelte` | The slider color is `--accent`, set once for every input in `classes.css`. |
+| An upright mixer fader with its set level, an optional live meter and a value under it (Mix card) | `Fader.svelte` | The 0 to 100 lines behind a row of faders are `FaderScale.svelte`. |
+| The level under a fader that mutes and unmutes it | `MuteLevel.svelte` | |
+| An upright + and − stepper that stands beside faders (Key, Tempo) | `StepStrip.svelte` | |
+| Preset tiles with small level bars, a tick on the one in use and a Save tile | `PresetTiles.svelte` | Tiles wrap; they never scroll sideways. |
+| A part of a card that folds away, showing what is picked while folded | `Fold.svelte` | `remember` keeps it open or folded in this browser. |
+| A heading inside a card with an icon square and a line (Song, Mics) | `SectionTitle.svelte` | |
 | A setting row: title, note and switch (for example Even volume, Cut rumble) | `SwitchRow.svelte` | `divided` adds the thin line above rows in a list. |
 | Checkboxes with words | `Checkbox.svelte` | |
-| Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, three looks: `buttons`, `chips`, `tiles`. |
+| Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, four looks: `buttons`, `chips`, `tiles`, `segments` (a joined bar, as in Echo speed). |
 | A small label above a pick list, slider or text box | `Field.svelte` | Every pick list (`select`) shares one look, set in `classes.css`. |
 | A panel that slides up with a title and close button (Language, Where things run) | `Sheet.svelte` | `size="wide"` centers it on big screens. The dim layer behind it is `--scrim` in `tokens.css`. |
 | Pick lists (`select`): the box, its pink chevron and the open list with its rows and tick | `classes.css` (`select`, `::picker(select)`, `option`) | Colors are `--select-list-bg` and `--select-icon` in `tokens.css`. Use a plain `<select>`; Chrome, Edge and Safari 27 draw the open list in Songbird colors, other browsers show their own dark list. |
@@ -25,7 +31,7 @@ Everything that decides how Songbird looks starts in this folder.
 ## Rules for new screens
 
 - Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
-- Use the parts here (`CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Slider`) instead of copying their markup and styles.
+- Use the parts here (`CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Slider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
 - Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
 - Text people see goes in `messages/en.json` (see `docs/languages.md`).
 

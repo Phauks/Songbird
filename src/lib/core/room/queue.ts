@@ -11,6 +11,7 @@ import { twistMix, type Twist } from '../party/twist-mix.ts';
 import type { SongTally } from '../party/tally.ts';
 import type { Song } from '../songs/songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from '../sound/sound.ts';
+import { parseMuted } from '../sound/mixer.ts';
 import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from '../playback/trim.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -157,6 +158,11 @@ export interface MixSettings {
 	/** Key change in semitones, and tempo as a playback rate (1 = as recorded); key-tempo.ts checks both. */
 	key: number;
 	tempo: number;
+	/**
+	 * Channels (stem names or mic ids) muted by tapping their level; each keeps its fader level
+	 * for when it is unmuted (mixer mockup, 2026-12-04). sound/mixer.ts has the rules.
+	 */
+	muted: string[];
 }
 
 export interface RoomState {
@@ -233,21 +239,22 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
-export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1 };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1, muted: [] };
 
 /** The four stem levels, in the order the mixer shows them. */
 export const STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
 
 /** Reads saved levels, turning the older two faders (music, guide vocal) into the four stems. */
 function upgradeMix(saved: unknown): MixSettings {
-	const mix: MixSettings = { ...DEFAULT_MIX };
+	const mix: MixSettings = { ...DEFAULT_MIX, muted: [] };
 	if (typeof saved !== 'object' || saved === null) return mix;
 	const old = saved as Record<string, unknown>;
 	const level = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 	const music = level(old.music);
 	if (music !== undefined) mix.drums = mix.bass = mix.other = music;
 	mix.vocals = level(old.guide) ?? mix.vocals;
-	for (const key of Object.keys(DEFAULT_MIX) as (keyof MixSettings)[]) mix[key] = level(old[key]) ?? mix[key];
+	for (const key of ['vocals', 'drums', 'bass', 'other', 'mic1', 'mic2', 'key', 'tempo'] as const) mix[key] = level(old[key]) ?? mix[key];
+	mix.muted = parseMuted(old.muted) ?? [];
 	return mix;
 }
 

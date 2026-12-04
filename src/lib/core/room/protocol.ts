@@ -8,6 +8,7 @@ import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
 import { MAX_KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSettings } from '../playback/key-tempo.ts';
 import type { SongPrep } from '../prep/prep.ts';
 import { parseLookSettings } from '../stage/look.ts';
+import { parseMuted } from '../sound/mixer.ts';
 import { parseSoundSettings, type SoundChange } from '../sound/sound.ts';
 import { parseLanguageSettings, type LanguageSettings } from '../languages/languages.ts';
 import type { Song } from '../songs/songs.ts';
@@ -272,6 +273,11 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 		const tempo = input.tempo;
 		if (typeof tempo !== 'number' || !Number.isFinite(tempo) || tempo < RATE_LIMITS.min || tempo > RATE_LIMITS.max) return null;
 		out.tempo = Math.round(tempo * 100) / 100;
+	}
+	if ('muted' in input) {
+		const muted = parseMuted(input.muted);
+		if (!muted) return null;
+		out.muted = muted;
 	}
 	return Object.keys(out).length ? out : null;
 }

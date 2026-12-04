@@ -20,7 +20,7 @@ import { DEFAULT_MICS, emptyRoom, type Mic } from '../room/queue.ts';
 import { parseClientMessage } from '../room/protocol.ts';
 import { applyMessage } from '../room/room.ts';
 
-const mix = { mic1: 70, mic2: 40 };
+const mix = { mic1: 70, mic2: 40, muted: [] as string[] };
 const on = (change: Partial<MicMonitorSettings> = {}): MicMonitorSettings => ({ ...DEFAULT_MIC_MONITOR, on: true, ...change });
 
 describe('presets and fine tune', () => {

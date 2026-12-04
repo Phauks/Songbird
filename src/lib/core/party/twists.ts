@@ -50,7 +50,7 @@ export function possibleTwists(state: RoomState, entry: QueueEntry, map: SongMap
 			case 'ballad':
 				return !sameSpeed && allowedRate(state.keyTempo, BALLAD_RATE) === BALLAD_RATE;
 			case 'noGuide':
-				return !(locked(state) && party.noGuide) && state.mix.vocals > 0;
+				return !(locked(state) && party.noGuide) && state.mix.vocals > 0 && !state.mix.muted.includes('vocals');
 			case 'vanish':
 				return !!map && !!vanishSpan(map.lines);
 			case 'notesOnly':

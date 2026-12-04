@@ -253,7 +253,7 @@
 				{#if showJoin && live}
 					<section class="card joincard" aria-label={m.admin_join_code()}>
 						{#if joinUrl}
-							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={150} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
+							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={170} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
 							<div>
 								<strong>{m.admin_scan_to_sing()}</strong>
 								<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>

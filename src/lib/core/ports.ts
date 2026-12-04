@@ -109,6 +109,22 @@ export interface GpuRental {
 	stop(machineId: string): Promise<void>;
 	/** This account's machines whose label starts with `labelPrefix`, to clean up after a crash. */
 	list(labelPrefix: string): Promise<RentedMachine[]>;
+	/**
+	 * Whose account the key opens, for signing in: null when the provider refuses the key. Throws
+	 * when the provider cannot be reached.
+	 */
+	account(): Promise<GpuAccount | null>;
+	/** Delete the key itself at the provider, so no copy of it works again (signing out). */
+	deleteKey(): Promise<void>;
+}
+
+/** The account behind a rental key, as the host sees it when signed in. */
+export interface GpuAccount {
+	email?: string;
+	/** Prepaid credit left, in dollars, when the provider says. */
+	balance?: number;
+	/** Whether this key may delete itself, so signing out can offer to. */
+	canDeleteKey: boolean;
 }
 
 export interface GpuOfferFilter {

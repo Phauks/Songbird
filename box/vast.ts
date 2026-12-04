@@ -13,6 +13,14 @@
  *   `ports["8443/tcp"][0].HostPort` is the public port (as vast-cli reads it). An instance whose
  *   status becomes `exited`, `unknown` or `offline` "will never reach running".
  * - `DELETE /api/v0/instances/{id}/` deletes it for good.
+ * - Signing in: Vast.ai has no sign-in for apps, only API keys (api-reference/authentication).
+ *   `GET /api/v0/users/current` answers `email`, `balance` and `key_id` for the key that asks
+ *   (accounts/show-user; the authentication page calls the balance `credit`, so both are read).
+ *   `GET /api/v0/auth/apikeys` lists keys with their `rights`, and
+ *   `DELETE /api/v0/auth/apikeys/{id}` deletes one, which needs the `user_write` permission
+ *   (accounts/show-api-keys, accounts/delete-api-key, permissions-and-authorization). How a
+ *   full-access key's `rights` look is not documented: we take empty rights as full access, and
+ *   anything else must name `user_write` (our own reading, untested against the live API).
  *
  * The machine's own failsafe: every instance gets `CONTAINER_API_KEY`, a key that can only start,
  * stop or destroy that one instance, and `CONTAINER_ID` (docs.vast.ai docker-environment). The
@@ -22,11 +30,21 @@
  * Vast.ai has no spending cap of its own: its prepaid credit is the cap, since instances are
  * stopped when the balance reaches zero (docs.vast.ai billing). docs/rented-gpu.md says so.
  */
-import type { GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
+import type { GpuAccount, GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
 
 const API = 'https://console.vast.ai/api/v0';
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Vast.ai said no; `status` tells a refused key (401, 403) from other trouble. */
+export class VastError extends Error {
+	constructor(
+		readonly status: number,
+		message: string
+	) {
+		super(message);
+	}
+}
 
 export class VastRental implements GpuRental {
 	readonly id = 'vast';
@@ -54,7 +72,7 @@ export class VastRental implements GpuRental {
 		}
 		if (!response.ok || json.success === false) {
 			const said = typeof json.msg === 'string' ? json.msg : typeof json.error === 'string' ? json.error : text.slice(0, 200);
-			throw new Error(`Vast.ai answered ${response.status}: ${said}`);
+			throw new VastError(response.status, `Vast.ai answered ${response.status}: ${said}`);
 		}
 		return json;
 	}
@@ -115,6 +133,57 @@ export class VastRental implements GpuRental {
 		}
 		return found;
 	}
+
+	async account(): Promise<GpuAccount | null> {
+		let user: Record<string, unknown>;
+		try {
+			user = await this.#call('GET', '/users/current');
+		} catch (error) {
+			if (error instanceof VastError && (error.status === 401 || error.status === 403)) return null;
+			throw error;
+		}
+		const balance = user.balance ?? user.credit;
+		return {
+			email: typeof user.email === 'string' && user.email ? user.email : undefined,
+			balance: typeof balance === 'number' && Number.isFinite(balance) ? balance : undefined,
+			canDeleteKey: await this.#canDeleteKey(user.key_id)
+		};
+	}
+
+	/** Whether this key may delete itself; false whenever that cannot be told. */
+	async #canDeleteKey(keyId: unknown): Promise<boolean> {
+		if (typeof keyId !== 'number' && typeof keyId !== 'string') return false;
+		try {
+			const json = await this.#call('GET', '/auth/apikeys');
+			const keys = Array.isArray(json.apikeys) ? (json.apikeys as Record<string, unknown>[]) : [];
+			const mine = keys.find((key) => String(key.id) === String(keyId));
+			return mine ? rightsAllowDelete(mine.rights) : false;
+		} catch {
+			return false;
+		}
+	}
+
+	async deleteKey(): Promise<void> {
+		const user = await this.#call('GET', '/users/current');
+		const keyId = user.key_id;
+		if (typeof keyId !== 'number' && typeof keyId !== 'string') throw new Error('Vast.ai did not say which key this is');
+		await this.#call('DELETE', `/auth/apikeys/${encodeURIComponent(String(keyId))}`);
+	}
+}
+
+/** Whether a key's `rights` include deleting keys: empty rights are a full-access key. */
+export function rightsAllowDelete(rights: unknown): boolean {
+	if (rights === null || rights === undefined || rights === '') return true;
+	let value = rights;
+	if (typeof rights === 'string') {
+		try {
+			value = JSON.parse(rights);
+		} catch {
+			return rights.includes('user_write');
+		}
+	}
+	if (value && typeof value === 'object' && Object.keys(value).length === 0) return true;
+	return JSON.stringify(value).includes('"user_write"');
 }
 
 function num(value: unknown): number {

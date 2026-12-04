@@ -54,6 +54,10 @@ jobs:
         working-directory: relay
         run: bun install --frozen-lockfile && bun run check && bun run test
 
+      # Licence allow-list for every npm package in the app and relay/ (docs/licenses.md).
+      - name: npm licences
+        run: bun run licenses
+
       - name: Build the pages and the room server
         run: bun run build && bun run box:compile
 
@@ -69,6 +73,14 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
+
+      # Licence allow-list for every Rust crate, deny.toml (docs/licenses.md).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Rust licences
+        run: cargo deny --locked check licenses
 
       # Formatting and lint gate (https://doc.rust-lang.org/clippy/continuous_integration/).
       - name: Rust format

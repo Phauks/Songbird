@@ -81,6 +81,19 @@ describe('LiveScoring', () => {
 		expect(scoring.entryId).toBeNull();
 	});
 
+	it('keeps what each singer sang for learning their voice, once', () => {
+		const scoring = new LiveScoring();
+		scoring.setSong('e1', melody);
+		for (const m of sung('mic1', 0, 3)) scoring.frames(playing(), m);
+		scoring.finish(entry, 42, 3);
+		const [performance, ...rest] = scoring.takePerformances();
+		expect(rest).toEqual([]);
+		expect(performance).toMatchObject({ singer: 'Maya', at: 42, upTo: 3, keyShift: 0, hop: 0.01 });
+		expect(performance.frames.length).toBe(300);
+		expect(performance.melody).toBe(melody);
+		expect(scoring.takePerformances()).toEqual([]);
+	});
+
 	it('counts only the notes played when a song ends early', () => {
 		const scoring = new LiveScoring();
 		scoring.setSong('e1', melody);

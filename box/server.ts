@@ -74,6 +74,9 @@ import {
 	type PrepSettings
 } from '../src/lib/core/prep.ts';
 import { basename } from 'node:path';
+import { Suggestions } from './suggestions.ts';
+import { parseSuggestMessage } from '../src/lib/core/suggest/messages.ts';
+import { parseSong } from '../src/lib/core/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BUILD_DIR = process.env.SONGBIRD_BUILD ?? join(import.meta.dir, '..', 'build');
@@ -385,6 +388,7 @@ function changeLibrary(next: Library) {
 	});
 	server.publish('room', JSON.stringify(libraryMessage()));
 	prepareFavoritesAhead();
+	suggestions.changed();
 }
 
 /**
@@ -393,8 +397,34 @@ function changeLibrary(next: Library) {
  * With the switch off the list is empty, which also stops any background work.
  */
 function prepareFavoritesAhead() {
-	prep.prepareInBackground(favoritesToPrepare(library, isPrepared));
+	const favorites = favoritesToPrepare(library, isPrepared);
+	const seen = new Set(favorites.map((song) => song.id));
+	prep.prepareInBackground([...favorites, ...suggestions.toPrepare().filter((song) => !seen.has(song.id))]);
 }
+
+/**
+ * Song suggestions for phones (box/suggestions.ts): learns voices from scored songs and answers
+ * each phone's For you lists.
+ */
+const suggestions = new Suggestions({
+	dataDir: DATA_DIR,
+	library: () => library,
+	room: () => room,
+	catalog,
+	isPrepared: (song) => prep.isPrepared(song.id) || isDemoSong(song.id),
+	readMelody: async (song) => {
+		if (isDemoSong(song.id)) return demoMelody(song.id, song.duration);
+		const dir = await packageDirFor(DATA_DIR, STEMS_DIR, song.id);
+		const file = dir ? Bun.file(join(dir, 'melody.json')) : null;
+		return file && (await file.exists()) ? parseMelody(await file.json()) : null;
+	},
+	prepareChanged: () => prepareFavoritesAhead(),
+	prepareNow: (song) => {
+		const rest = [...favoritesToPrepare(library, isPrepared), ...suggestions.toPrepare()].filter((other) => other.id !== song.id);
+		prep.prepareInBackground([song, ...rest]);
+	},
+	publish: (message) => publish(message)
+});
 
 function handleLibrary(ws: { send(text: string): unknown }, message: LibraryMessage, peer: Peer) {
 	const now = Date.now();
@@ -621,12 +651,15 @@ function serve(port: number) {
 				announce();
 				ws.send(JSON.stringify(libraryMessage()));
 				ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
+				ws.send(JSON.stringify(suggestions.flags()));
 			},
 			message(ws, text) {
 				const { admission } = ws.data;
 				if (typeof text !== 'string' || !('peer' in admission)) return;
 				const libraryRequest = parseLibraryMessage(text);
 				if (libraryRequest) return handleLibrary(ws, libraryRequest, admission.peer as Peer);
+				const suggestRequest = parseSuggestMessage(text, parseSong);
+				if (suggestRequest) return void suggestions.handle(ws, suggestRequest, admission.peer as Peer);
 				const now = Date.now();
 				const result = handleSocketText(room, text, admission.peer as Peer, {
 					now,
@@ -642,6 +675,8 @@ function serve(port: number) {
 						score: finalScore(after.scores, entry.id)
 					}));
 					changeLibrary(updateRecap(recorded, after, now));
+					// Each scored singer's voice learns from the song that just ended.
+					suggestions.learn(scoring.takePerformances());
 					for (const id of cheersBySong.keys()) if (id !== result.state.nowPlaying?.id) cheersBySong.delete(id);
 					room = result.state;
 					saveRoom();
@@ -663,6 +698,7 @@ function serve(port: number) {
 				const { admission } = ws.data;
 				if (!('peer' in admission)) return;
 				if (admission.peer.role === 'guest') listeners = Math.max(0, listeners - 1);
+				suggestions.close(ws);
 				announce();
 			}
 		}

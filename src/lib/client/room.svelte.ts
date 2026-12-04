@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { LibraryMessage, LibraryView } from '#lib/core/library.ts';
+import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/protocol.ts';
 import type { Problem } from '#lib/core/problems.ts';
 import type { TracePoint } from '#lib/core/lane.ts';
@@ -64,6 +65,12 @@ export class RoomConnection {
 	problems = $state<Problem[]>([]);
 	/** Set once the room has answered at least once, so a later drop reads as "reconnecting". */
 	everConnected = $state(false);
+	/** This phone's song suggestions, once asked for (box/suggestions.ts). */
+	suggestions = $state<SuggestionsView | null>(null);
+	/** Which suggestion lists the host has on. */
+	suggestOn = $state<{ fits: boolean; taste: boolean; rangeCheck: boolean } | null>(null);
+	/** The admin page's Suggestions view. */
+	suggestAdmin = $state<SuggestAdminView | null>(null);
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
@@ -106,7 +113,7 @@ export class RoomConnection {
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
 	}
 
-	send(message: ClientMessage | LibraryMessage): void {
+	send(message: ClientMessage | LibraryMessage | SuggestMessage): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
 		else this.#showError('Not connected yet. Trying again.');
 	}
@@ -191,6 +198,15 @@ export class RoomConnection {
 				break;
 			case 'library':
 				this.library = message.library;
+				break;
+			case 'suggestions':
+				this.suggestions = message.view;
+				break;
+			case 'suggestOn':
+				this.suggestOn = { fits: message.fits, taste: message.taste, rangeCheck: message.rangeCheck };
+				break;
+			case 'suggestAdmin':
+				this.suggestAdmin = message.view;
 				break;
 			case 'prep':
 				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));

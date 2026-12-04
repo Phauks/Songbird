@@ -27,6 +27,11 @@ export interface QueueEntry {
 	 * it never changes, so favorites and history can show who added a song.
 	 */
 	addedBy?: string;
+	/**
+	 * Key change in semitones picked when it was added (a suggestion's "Add at -2 keys"). The room's
+	 * key moves to it when the song starts; songs without one go back to the written key.
+	 */
+	key?: number;
 }
 
 export const MAX_PARTNERS = 3;
@@ -285,8 +290,11 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const history = sungTonight(state).slice(0, MAX_HISTORY);
 	const [next, ...queue] = state.queue;
 	if (!next) return { ...state, nowPlaying: null, playback: null, history };
+	// A song added at a key sets the room's key; the song after it goes back to as written.
+	const key = next.key ?? (state.nowPlaying?.key !== undefined ? 0 : state.mix.key);
 	return {
 		...state,
+		mix: key === state.mix.key ? state.mix : { ...state.mix, key },
 		nowPlaying: next,
 		playback: { startedAt: now + lead, pausedAt: null },
 		queue,

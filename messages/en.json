@@ -368,5 +368,295 @@
   "phonemic_level_label": "Mic level",
   "phonemic_level": "Level",
   "phonemic_hold_tip": "Hold the phone about a hand's width from your mouth. Only your pitch is sent to the room, never your voice. Keep this screen open.",
-  "phonemic_check_again": "Check delay again"
+  "phonemic_check_again": "Check delay again",
+  "phone_tab_for_you": "For you",
+  "suggest_for_label": "Suggest for",
+  "suggest_mode_me": "Just me",
+  "suggest_mode_duet": "Duet",
+  "suggest_mode_room": "The room",
+  "suggest_off": "The host has turned suggestions off.",
+  "suggest_loading": "Finding songs for you…",
+  "suggest_well_title": "You'd sing these well",
+  "suggest_well_from_songs": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "From {count} song you've sung · gets better each time",
+        "countPlural=*": "From {count} songs you've sung · gets better each time"
+      }
+    }
+  ],
+  "suggest_well_from_check": "From your range check · gets better each time you sing",
+  "suggest_well_empty_new": "Sing a scored song, or find your range below, and songs that suit your voice show up here.",
+  "suggest_well_empty": "Nothing we know fits yet. More songs show up as songs get prepared.",
+  "suggest_like_title": "You might like",
+  "suggest_like_artists": "Like your favorites {first} and {second}",
+  "suggest_like_artist": "Like your favorite {artist}",
+  "suggest_like_general": "From what the room sings and what's popular",
+  "suggest_like_empty": "Heart a few songs or sing one, and more ideas show up here.",
+  "suggest_add_label": "Add {title} to the queue",
+  "suggest_add_duet_label": "Add {title} as a duet",
+  "suggest_open_label": "How {title} fits you",
+  "suggest_added": "Added {title}",
+  "suggest_fits": "Fits you",
+  "suggest_fits_key": [
+    {
+      "declarations": [
+        "input keys",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Fits you at {keys} key",
+        "countPlural=*": "Fits you at {keys} keys"
+      }
+    }
+  ],
+  "suggest_fits_octave_down": "Fits you an octave down",
+  "suggest_fits_octave_up": "Fits you an octave up",
+  "suggest_fits_guess": "Probably fits you",
+  "suggest_stretch": "A stretch for you",
+  "suggest_hard": "Hard for you",
+  "suggest_unknown": "Range not known yet",
+  "suggest_fits_both": "Fits you both",
+  "suggest_fits_both_key": [
+    {
+      "declarations": [
+        "input keys",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Fits you both at {keys} key",
+        "countPlural=*": "Fits you both at {keys} keys"
+      }
+    }
+  ],
+  "suggest_stretch_duet": "A stretch for one of you",
+  "suggest_hard_duet": "Hard for one of you",
+  "suggest_room_fits": [
+    {
+      "declarations": [
+        "input of",
+        "local ofPlural = of: plural"
+      ],
+      "selectors": [
+        "ofPlural"
+      ],
+      "match": {
+        "ofPlural=one": "Fits {fits} of {of} singer tonight",
+        "ofPlural=*": "Fits {fits} of {of} singers tonight"
+      }
+    }
+  ],
+  "suggest_why_best": "{artist} · your best: {score} points",
+  "suggest_why_sung": "{artist} · you sang it before",
+  "suggest_why_favorite": "{artist} · you favorited it",
+  "suggest_why_artist": "More from {artist}",
+  "suggest_why_similar": "Fans of {artist} play this",
+  "suggest_why_tonight": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Sung once tonight",
+        "countPlural=*": "Sung {count} times tonight"
+      }
+    }
+  ],
+  "suggest_why_popular": "Popular this month",
+  "suggest_room_well_title": "Songs that suit the room",
+  "suggest_room_well_note": "Songs that fit the most people singing tonight",
+  "suggest_room_like_title": "Popular tonight",
+  "suggest_room_empty": "Once a few people have sung, songs that suit most of the room show up here.",
+  "suggest_duet_with": "Sing with",
+  "suggest_duet_partner": "Duet partner",
+  "suggest_duet_title": "Duets for {me} and {partner}",
+  "suggest_duet_pick": "Pick who you'd like to sing with.",
+  "suggest_duet_nobody": "Nobody else has joined tonight yet.",
+  "suggest_duet_note": "One key for both; we pick the one that suits you.",
+  "suggest_duet_no_voice": "Songs that suit both of you show up once you've both sung a scored song or found your range.",
+  "suggest_part_written": "{name}: as written",
+  "suggest_part_down": "{name}: octave down",
+  "suggest_part_up": "{name}: octave up",
+  "suggest_duet_footer": "Each of you sings the whole song in your own octave. Split the lines between you however you like.",
+  "suggest_range_offer_title": "Find your range",
+  "suggest_range_offer": "About 20 seconds. It gives you good suggestions before your first song.",
+  "suggest_range_start": "Start",
+  "suggest_range_title": "Find your range",
+  "suggest_range_optional": "Optional",
+  "suggest_range_intro": "About 20 seconds. It gives you good suggestions before your first song. Singing songs keeps improving them.",
+  "suggest_range_step": "Step {step} of 2",
+  "suggest_range_low_eyebrow": "Step 1 · low",
+  "suggest_range_high_eyebrow": "Step 2 · high",
+  "suggest_range_low_task": "Sing \"ah\", sliding down to your lowest comfy note",
+  "suggest_range_high_task": "Sing \"ah\", sliding up to your highest comfy note",
+  "suggest_range_lowest_so_far": "Lowest held so far",
+  "suggest_range_highest_so_far": "Highest held so far",
+  "suggest_range_hearing": "Hearing",
+  "suggest_range_hold": "Hold a note for 2 seconds to count it",
+  "suggest_range_hold_label": "Live pitch, held for {percent} of 2 seconds",
+  "suggest_range_privacy": "Listening on this phone · only numbers are sent",
+  "suggest_range_low_next": "That's my lowest, next",
+  "suggest_range_high_done": "That's my highest, done",
+  "suggest_range_skip": "Skip",
+  "suggest_range_mic_failed": "Could not open the mic. Check that this page may use it.",
+  "suggest_range_saved": "Range saved. Your suggestions are updating.",
+  "suggest_fit_title": "How it fits you",
+  "suggest_back": "Back to For you",
+  "suggest_ranges": "Ranges",
+  "suggest_scale": "{low} to {high}",
+  "suggest_you_range": "You · {low} to {high} comfortable, up to {top}",
+  "suggest_you_unknown": "You · not enough singing yet",
+  "suggest_as_written": "As written · {low} to {high}",
+  "suggest_at_keys": [
+    {
+      "declarations": [
+        "input keys",
+        "input count",
+        "input low",
+        "input high",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "At {keys} key · {low} to {high}",
+        "countPlural=*": "At {keys} keys · {low} to {high}"
+      }
+    }
+  ],
+  "suggest_octave_lower": "An octave lower · {low} to {high}",
+  "suggest_octave_higher": "An octave higher · {low} to {high}",
+  "suggest_bars_note": "Bright part of each bar: where most of the singing sits.",
+  "suggest_why_title": "Why we suggest it",
+  "suggest_why_comfort": "{percent} of the singing sits in your comfortable range.",
+  "suggest_why_top_above": "The highest note, {note}, is above your top note, {top}.",
+  "suggest_why_top_ok": "The highest note is {note}, within your top note, {top}.",
+  "suggest_why_expected_songs": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Expected pitch score: about {score}, from how you sang {count} song.",
+        "countPlural=*": "Expected pitch score: about {score}, from how you sang {count} songs."
+      }
+    }
+  ],
+  "suggest_why_expected_check": "Expected pitch score: about {score}, from your range check.",
+  "suggest_why_guess_artist": "The song's range is a guess from other songs by {artist} until it's prepared.",
+  "suggest_why_guess_voice": "The song's range is a guess from the singer's voice type until it's prepared.",
+  "suggest_why_unknown": "The song's range isn't known until it's prepared.",
+  "suggest_add_at_keys": [
+    {
+      "declarations": [
+        "input keys",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Add at {keys} key",
+        "countPlural=*": "Add at {keys} keys"
+      }
+    }
+  ],
+  "suggest_add": "Add to the queue",
+  "suggest_add_as_written": "Add as written",
+  "suggest_not_for_me": "Not for me",
+  "suggest_hidden": "{title} won't be suggested to you again",
+  "admin_tab_suggestions": "Suggestions",
+  "admin_suggest_phones": "Suggestions on phones",
+  "admin_suggest_fits": "You'd sing these well (from scored singing)",
+  "admin_suggest_taste": "You might like (favorites, history, similar artists)",
+  "admin_suggest_range": "Offer new singers the range check",
+  "admin_suggest_keys": "Largest key change to suggest",
+  "admin_suggest_keys_none": "None",
+  "admin_suggest_keys_n": "{keys} keys",
+  "admin_suggest_keys_note": "The music itself changes key once key change is built. Until then the notes lane and scoring move, the backing does not.",
+  "admin_suggest_remember": "Remember singers' voices",
+  "admin_suggest_tonight": "Tonight only",
+  "admin_suggest_always": "Between nights",
+  "admin_suggest_sources": "Outside sources",
+  "admin_suggest_lb": "ListenBrainz",
+  "admin_suggest_lb_detail": "Similar artists and popular songs · no key",
+  "admin_suggest_wd": "Wikidata",
+  "admin_suggest_wd_detail": "Singer voice type, for songs not prepared yet · no key",
+  "admin_suggest_lfm": "Last.fm",
+  "admin_suggest_lfm_detail": "More similar artists · your own free key",
+  "admin_suggest_lfm_key": "Last.fm API key",
+  "admin_suggest_lfm_paste": "Paste here",
+  "admin_suggest_lfm_saved": "Key saved",
+  "admin_suggest_lfm_clear": "Remove key",
+  "admin_suggest_privacy": "Only song and artist names are looked up. No audio and no singers' names leave this computer.",
+  "admin_suggest_prepare": "Prepare ahead",
+  "admin_suggest_prepare_note": "Suggested songs whose range isn't known until they're prepared",
+  "admin_suggest_prepare_idle": "Overnight, while idle",
+  "admin_suggest_prepare_now": "Prepare now",
+  "admin_suggest_prepare_now_label": "Prepare {title} now",
+  "admin_suggest_prepare_empty": "Nothing waiting. Songs show up here once they've been suggested.",
+  "admin_suggest_why_to": "Suggested to {names}",
+  "admin_suggest_why_popular": "Popular this month",
+  "admin_suggest_why_similar": "Like {artist}",
+  "admin_suggest_voices": "Singers' voices",
+  "admin_suggest_voice_range_songs": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{low} to {high} comfortable · up to {top} · from {count} song",
+        "countPlural=*": "{low} to {high} comfortable · up to {top} · from {count} songs"
+      }
+    }
+  ],
+  "admin_suggest_voice_range_check": "{low} to {high} comfortable · up to {top} · from a range check",
+  "admin_suggest_voice_range_both": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{low} to {high} comfortable · up to {top} · from {count} song and a range check",
+        "countPlural=*": "{low} to {high} comfortable · up to {top} · from {count} songs and a range check"
+      }
+    }
+  ],
+  "admin_suggest_voice_none": "Not enough singing yet · taste suggestions only",
+  "admin_suggest_forget": "Forget",
+  "admin_suggest_forget_label": "Forget {name}'s voice",
+  "admin_suggest_no_voices": "No voices yet. They're learned from scored songs and range checks."
 }

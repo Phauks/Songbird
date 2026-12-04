@@ -25,6 +25,7 @@
 	import { CircleHelp } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
+	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
@@ -536,6 +537,8 @@
 					</section>
 
 					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
+
+					<SuggestionsPanel {room} />
 
 					<section class="card guests" aria-labelledby="guests-title">
 						<h2 id="guests-title">Guests joining</h2>

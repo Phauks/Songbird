@@ -243,6 +243,11 @@ export class ScoreSession {
 		return Math.abs(centsOff(midi, this.targets[note], this.options.octaveFree)) <= this.tolerance;
 	}
 
+	/** Every frame received so far, in time order (a copy), for learning the singer's voice. */
+	sungFrames(): SungFrame[] {
+		return [...this.ordered()];
+	}
+
 	private ordered(): SungFrame[] {
 		if (!this.sorted) {
 			this.frames.sort((a, b) => a.t - b.t);

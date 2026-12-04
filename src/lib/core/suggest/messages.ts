@@ -1,0 +1,184 @@
+/**
+ * Suggestion settings and the socket messages for suggestions, kept apart from the room's own
+ * messages like the library's (library.ts). The room server parses these first.
+ *
+ * Settings follow the approved Admin Suggestions mockup (2026-12-03): each list can be turned off,
+ * the range check is optional, the largest key change is the host's choice, voices last tonight
+ * or between nights, and each outside source can be turned off. Pure TypeScript.
+ */
+import { MAX_NAME_LENGTH } from '../queue.ts';
+import type { Role } from '../protocol.ts';
+import { RANGE_RULES } from './range-check.ts';
+import type { Shelves } from './rank.ts';
+import type { Remember, SingerVoiceView } from './voices.ts';
+import type { Song } from '../songs.ts';
+
+export const KEY_SHIFTS = [0, 2, 4, 6] as const;
+export type KeyShiftLimit = (typeof KEY_SHIFTS)[number];
+
+export interface SuggestSettings {
+	/** "You'd sing these well", from scored singing. */
+	fits: boolean;
+	/** "You might like", from favorites, history and similar artists. */
+	taste: boolean;
+	/** Offer new singers the 20-second range check. */
+	rangeCheck: boolean;
+	/**
+	 * Largest key change a suggestion may offer, semitones. None until the music itself can
+	 * change key (the key and tempo work; the stage's player cannot yet).
+	 */
+	maxKeyShift: KeyShiftLimit;
+	remember: Remember;
+	/** Outside sources (docs/suggestions.md). Only song and artist names are sent. */
+	listenbrainz: boolean;
+	wikidata: boolean;
+	lastfm: boolean;
+	/** Get suggested songs ready while the computer is idle, so their range becomes known. */
+	prepareAhead: boolean;
+}
+
+export const DEFAULT_SUGGEST_SETTINGS: SuggestSettings = {
+	fits: true,
+	taste: true,
+	rangeCheck: true,
+	maxKeyShift: 0,
+	remember: 'always',
+	listenbrainz: true,
+	wikidata: true,
+	lastfm: false,
+	prepareAhead: false
+};
+
+const SWITCHES = ['fits', 'taste', 'rangeCheck', 'listenbrainz', 'wikidata', 'lastfm', 'prepareAhead'] as const;
+
+/** A partial change from the admin page; null when anything in it is wrong. */
+export function parseSuggestSettings(value: unknown): Partial<SuggestSettings> | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const input = value as Record<string, unknown>;
+	const out: Partial<SuggestSettings> = {};
+	for (const [key, v] of Object.entries(input)) {
+		if ((SWITCHES as readonly string[]).includes(key)) {
+			if (typeof v !== 'boolean') return null;
+			out[key as (typeof SWITCHES)[number]] = v;
+		} else if (key === 'maxKeyShift') {
+			if (!KEY_SHIFTS.includes(v as KeyShiftLimit)) return null;
+			out.maxKeyShift = v as KeyShiftLimit;
+		} else if (key === 'remember') {
+			if (v !== 'night' && v !== 'always') return null;
+			out.remember = v;
+		} else return null;
+	}
+	return out;
+}
+
+/** Saved settings, with anything missing or broken back to the default. */
+export function loadSuggestSettings(value: unknown): SuggestSettings {
+	const settings = { ...DEFAULT_SUGGEST_SETTINGS };
+	if (typeof value !== 'object' || value === null) return settings;
+	for (const [key, v] of Object.entries(value)) {
+		const one = parseSuggestSettings({ [key]: v });
+		if (one) Object.assign(settings, one);
+	}
+	return settings;
+}
+
+export type SuggestMode = 'me' | 'duet' | 'room';
+
+export type SuggestMessage =
+	/** A phone asks for its lists. A duet names the partner. */
+	| { type: 'suggest'; mode: SuggestMode; partner?: string }
+	/** The range check's lowest and highest held notes (MIDI). */
+	| { type: 'rangeCheck'; lowest: number; highest: number }
+	| { type: 'notForMe'; key: string }
+	| { type: 'suggestSettings'; settings: Partial<SuggestSettings> }
+	/** The host's own Last.fm API key; empty clears it. Never sent back to any screen. */
+	| { type: 'lastfmKey'; key: string }
+	| { type: 'forgetVoice'; name: string }
+	/** Get one suggested song ready now. */
+	| { type: 'prepareSuggested'; song: Song }
+	/** The admin page asks for its Suggestions view. */
+	| { type: 'suggestAdmin' };
+
+export const SUGGEST_ALLOWED: Record<Role, readonly SuggestMessage['type'][]> = {
+	stage: [],
+	admin: ['suggestSettings', 'lastfmKey', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
+	guest: ['suggest', 'rangeCheck', 'notForMe']
+};
+
+const MODES: readonly SuggestMode[] = ['me', 'duet', 'room'];
+
+/** Parses a suggestion message; anything else (including room messages) gives null. */
+export function parseSuggestMessage(text: string, parseSong: (value: unknown) => Song | null): SuggestMessage | null {
+	let data: unknown;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (typeof data !== 'object' || data === null) return null;
+	const m = data as Record<string, unknown>;
+	const isText = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+	const isNote = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= RANGE_RULES.lowest && v <= RANGE_RULES.highest;
+	switch (m.type) {
+		case 'suggest':
+			if (!MODES.includes(m.mode as SuggestMode)) return null;
+			if (m.mode === 'duet') return isText(m.partner, MAX_NAME_LENGTH * 2) ? { type: 'suggest', mode: 'duet', partner: m.partner as string } : null;
+			return { type: 'suggest', mode: m.mode as SuggestMode };
+		case 'rangeCheck':
+			return isNote(m.lowest) && isNote(m.highest) && (m.lowest as number) <= (m.highest as number)
+				? { type: 'rangeCheck', lowest: m.lowest as number, highest: m.highest as number }
+				: null;
+		case 'notForMe':
+			return isText(m.key, 200) ? { type: 'notForMe', key: m.key as string } : null;
+		case 'suggestSettings': {
+			const settings = parseSuggestSettings(m.settings);
+			return settings ? { type: 'suggestSettings', settings } : null;
+		}
+		case 'lastfmKey':
+			return typeof m.key === 'string' && /^[0-9a-f]{0,64}$/i.test(m.key.trim()) ? { type: 'lastfmKey', key: m.key.trim() } : null;
+		case 'forgetVoice':
+			return isText(m.name, MAX_NAME_LENGTH * 2) ? { type: 'forgetVoice', name: m.name as string } : null;
+		case 'prepareSuggested': {
+			const song = parseSong(m.song);
+			return song ? { type: 'prepareSuggested', song } : null;
+		}
+		case 'suggestAdmin':
+			return { type: 'suggestAdmin' };
+		default:
+			return null;
+	}
+}
+
+/** What a phone gets back for one request. */
+export interface SuggestionsView {
+	mode: SuggestMode;
+	/** Who the lists are for, as the room knows them. */
+	singer: string;
+	partner?: string;
+	/** People to pick a duet partner from: tonight's singers. */
+	partners: string[];
+	/** Songs learned from and whether a range check seeded the voice; null when nothing yet. */
+	voice: SingerVoiceView | null;
+	partnerVoice?: SingerVoiceView | null;
+	/** Artists behind "You might like", for its subtitle (folded names never shown). */
+	likeArtists: string[];
+	/** The phone-facing parts of the settings. */
+	fits: boolean;
+	taste: boolean;
+	rangeCheck: boolean;
+	shelves: Shelves;
+}
+
+/** A song on the admin page's Prepare ahead list. */
+export interface PrepareView {
+	song: Song;
+	/** Who it was suggested to, or why. */
+	why: { kind: 'suggested'; to: string[] } | { kind: 'popular' } | { kind: 'similar'; artist: string };
+}
+
+export interface SuggestAdminView {
+	settings: SuggestSettings;
+	lastfmKeySet: boolean;
+	singers: SingerVoiceView[];
+	prepare: PrepareView[];
+}

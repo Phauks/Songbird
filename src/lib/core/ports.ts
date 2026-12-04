@@ -333,58 +333,42 @@ export interface LoudnessMeter {
 }
 
 /**
- * Song suggestions (docs/suggestions.md). Two separate engines (Trevor, 2026-12-03: what you
- * would sing well and what you might like "could be separate things"): voice fit, worked out
- * locally in suggest/fit.ts, and taste, from favorites, history and outside similarity data.
- * A suggester puts them on shelves; either half can run without the other.
+ * Song suggestions (docs/suggestions.md) come from two separate engines (Trevor, 2026-12-03: what
+ * you would sing well and what you might like "could be separate things"). Voice fit is worked
+ * out locally (suggest/fit.ts, suggest/rank.ts); taste uses outside data through these ports.
+ * Only song and artist names go out; outside songs are looked up in the catalogue before they
+ * are offered.
  */
-export interface SongSuggester {
-	readonly id: string;
-	suggest(request: SuggestRequest): Promise<Suggestion[]>;
-}
-
-export interface SuggestRequest {
-	/** Singer ids: one, or two for a duet. Empty means the whole room. */
-	singers: string[];
-	shelf: 'fits' | 'hits' | 'like-favorites' | 'room';
-	limit: number;
-}
-
-export interface Suggestion {
-	song: Song;
-	/** Voice fit, with the key to pre-set when queued; null when the song's range is not known yet. */
-	fit: import('./suggest/fit.ts').FitResult | null;
-	reasons: SuggestionReason[];
-}
-
-export type SuggestionReason =
-	| { kind: 'fits'; keyShift: number }
-	| { kind: 'sung-before'; bestScore: number }
-	| { kind: 'like'; artist: string }
-	| { kind: 'popular'; source: string }
-	| { kind: 'tonight'; tag: string };
-
-/** Similar artists and tags, for the taste half. First adapter planned: ListenBrainz (no key). */
-export interface SimilarityProvider {
-	readonly id: string;
-	similarArtists(song: Song, limit: number): Promise<{ name: string; mbid?: string; score: number }[]>;
-	tags(song: Song): Promise<string[]>;
-}
-
-/** How well known songs are. First adapter planned: ListenBrainz popularity (no key, 1 call a second). */
-export interface PopularityProvider {
-	readonly id: string;
-	/** Listeners per song id; songs it does not know are left out. */
-	popularity(songs: readonly Song[]): Promise<Map<string, number>>;
-	topSongs(range: 'month' | 'year' | 'all_time', limit: number): Promise<Song[]>;
+export interface SongRef {
+	title: string;
+	artist: string;
+	/** People who played it, when the source says. */
+	listeners?: number;
 }
 
 /**
- * A rough vocal profile for a song nobody has processed yet. Adapters planned: same-artist songs
- * in the library (`profileFromArtist`), then the lead singer's voice type on Wikidata
- * (P412, `profileFromVoiceType`).
+ * Similar artists and their best-known songs, for "You might like". Adapters: ListenBrainz (no
+ * key) and Last.fm with the host's own key (box/suggest-sources.ts).
+ */
+export interface SimilarityProvider {
+	readonly id: string;
+	/** Artists like this one, score 0 to 1, best first. */
+	similarArtists(artist: string, limit: number): Promise<{ name: string; score: number }[]>;
+	topSongs(artist: string, limit: number): Promise<SongRef[]>;
+}
+
+/** What is popular now. Adapter: ListenBrainz sitewide statistics. */
+export interface PopularityProvider {
+	readonly id: string;
+	topSongs(limit: number): Promise<SongRef[]>;
+}
+
+/**
+ * A lead singer's voice type, to guess the range of a song nobody has prepared yet
+ * (`profileFromVoiceType`). Adapter: Wikidata voice type, P412 (box/suggest-sources.ts). Same-artist
+ * songs already prepared are tried first, in the room server, with no lookup.
  */
 export interface VoicePriorProvider {
 	readonly id: string;
-	priorFor(song: Song): Promise<import('./suggest/song-profile.ts').SongVocalProfile | null>;
+	voiceType(artist: string): Promise<import('./suggest/song-profile.ts').VoiceType | null>;
 }

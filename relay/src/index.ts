@@ -57,6 +57,8 @@ export interface Env {
 
 /** Where a host starts a night. */
 const HOST_PATH = '/host';
+/** Pages that only work in tonight's room. */
+const HOST_PAGES = new Set(['/admin', '/stage']);
 
 export default {
 	async fetch(request, env): Promise<Response> {
@@ -105,6 +107,17 @@ export default {
 			const response = await room(env, code).fetch(request);
 			if (response.headers.get('x-relay') === 'gone') return gone(false);
 			return response;
+		}
+
+		// The host screen and the Soundstage need tonight's room: without one, the room-code page,
+		// where the person can join a room or start a new one, never a page that can't connect.
+		if (request.method === 'GET' && HOST_PAGES.has(url.pathname.replace(/\/$/, ''))) {
+			const open = code ? await room(env, code).isOpen() : false;
+			if (!open) {
+				const headers: Record<string, string> = { location: '/', 'cache-control': 'no-store' };
+				if (code) headers['set-cookie'] = relayCookie(null);
+				return new Response(null, { status: 302, headers });
+			}
 		}
 
 		if (page) {

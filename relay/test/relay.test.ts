@@ -409,9 +409,26 @@ describe('the relay pages', () => {
 		expect(phone.status).toBe(200);
 		expect(phone.headers.get('x-relay-page')).toBeNull();
 		expect(await phone.text()).toContain('/_app/');
-		const admin = await SELF.fetch(`${ORIGIN}/admin`);
+		const admin = await SELF.fetch(`${ORIGIN}/admin`, { headers: { cookie } });
 		expect(admin.status).toBe(200);
 		expect(await admin.text()).toContain('/_app/');
+	});
+
+	it('sends the host screen and Soundstage to the room-code page when there is no room', async () => {
+		for (const path of ['/admin', '/stage', '/admin/']) {
+			const none = await SELF.fetch(`${ORIGIN}${path}`, { redirect: 'manual' });
+			expect(none.status).toBe(302);
+			expect(none.headers.get('location')).toBe('/');
+		}
+		const stale = await SELF.fetch(`${ORIGIN}/admin`, { redirect: 'manual', headers: { cookie: 'songbird_room=QQQQQQ' } });
+		expect(stale.status).toBe(302);
+		expect(stale.headers.get('set-cookie')).toContain('songbird_room=;');
+		// A screen that lost its room learns it from the socket address: 404 only without a room.
+		expect((await SELF.fetch(`${ORIGIN}/api/socket`)).status).toBe(404);
+		const { cookie } = await startNight();
+		const open = await SELF.fetch(`${ORIGIN}/api/socket`, { headers: { cookie } });
+		expect(open.status).toBe(426);
+		await open.text();
 	});
 
 	it('opens the installed app on the host screen for the browser that started the night, and on the guest page for others', async () => {

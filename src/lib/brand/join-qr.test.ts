@@ -1,7 +1,21 @@
 import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
 import { relayJoinUrl } from '../core/joining/relay.ts';
-import { JOIN_QR_BORDER, joinQrLayout, joinQrSvg } from './join-qr.ts';
+import { JOIN_QR_BORDER, JOIN_QR_COLORS, joinQrLayout, joinQrSvg } from './join-qr.ts';
+
+/** WCAG relative luminance of a #rrggbb color (https://www.w3.org/TR/WCAG22/#dfn-relative-luminance). */
+function luminance(hex: string): number {
+	const [r, g, b] = [1, 3, 5].map((i) => {
+		const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+	return (hi + 0.05) / (lo + 0.05);
+}
 
 const RELAY = 'https://songbird.trevorgoldsmith.dev';
 const ADDRESSES = [relayJoinUrl(RELAY, 'KXPTRM'), relayJoinUrl(RELAY, 'ZZZZZZ'), relayJoinUrl('http://localhost:8787', 'ABCDEF')];
@@ -45,6 +59,11 @@ describe('join QR code', () => {
 		expect(scan(text, () => false)).toBe(text);
 		expect(scan(text, () => true)).toBe(text);
 		expect(scan(text, (x, y) => (x * 7 + y * 13) % 3 === 0)).toBe(text);
+	});
+
+	it('keeps every dark color well apart from the light, so cameras still read it', () => {
+		const { light, modules, eyes, eyeCenters } = JOIN_QR_COLORS;
+		for (const color of [modules, eyes, eyeCenters]) expect(contrast(color, light)).toBeGreaterThan(4.5);
 	});
 
 	it('draws the room code under the code and the mark in the middle', () => {

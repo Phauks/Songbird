@@ -26,6 +26,12 @@ export const RELAY_COOKIE = 'songbird_room';
 /** Where the laptop asks for a code, and where it connects its socket. */
 export const RELAY_CREATE_PATH = '/_relay/rooms';
 export const RELAY_HOST_PATH = '/_relay/host';
+/**
+ * Marks a page the relay made itself (the room-code page), not one from a laptop. A laptop cannot
+ * send it, since only RELAY_RESPONSE_HEADERS pass. The phone page's service worker shows such a
+ * page as it is instead of the saved room page (`pageAnswer` in install.ts).
+ */
+export const RELAY_PAGE_HEADER = 'x-relay-page';
 /** Largest phone request body the relay passes on: photos are shrunk on the phone first. */
 export const RELAY_MAX_BODY = 12 * 1024 * 1024;
 /** Bodies travel in pieces this size, well under the 32 MiB a Durable Object can receive. */

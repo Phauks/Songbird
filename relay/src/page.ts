@@ -12,9 +12,10 @@
  */
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
-import { RELAY_CODE_LENGTH } from '../../src/lib/core/joining/relay.ts';
+import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
 import tokens from '../../src/lib/ui/kit/tokens.css';
 import { FONT_PATH } from './fonts.ts';
+import { APPLE_TOUCH_ICON_PATH, MANIFEST_PATH } from './home-screen.ts';
 
 /** Why the phone is on this page. */
 export type PageNote = 'wrong' | 'closed' | 'not-on' | 'busy' | null;
@@ -74,6 +75,13 @@ box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
 `;
 
+/**
+ * On "This room is not on right now": looks again every 10 seconds (the room page's own pace,
+ * src/lib/ui/RoomClosed.svelte) while the box is empty, so the phone, or its home screen icon,
+ * joins by itself once the host's computer is back, and a guest typing a new code is left alone.
+ */
+const RETRY = `setInterval(()=>{if(!box.value&&document.visibilityState==='visible')location.reload();},10000);`;
+
 export function codePage(note: PageNote, status: number, headers: Record<string, string> = {}): Response {
 	const problem = note ? NOTES[note] : null;
 	const html = `<!doctype html>
@@ -84,6 +92,9 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 <meta name="theme-color" content="${BRAND.colors.ink}">
 <title>${escape(messages.relay_page_title)}</title>
 <link rel="icon" href="${FAVICON}">
+<link rel="manifest" href="${MANIFEST_PATH}">
+<link rel="apple-touch-icon" href="${APPLE_TOUCH_ICON_PATH}">
+<meta name="apple-mobile-web-app-title" content="${escape(BRAND.name)}">
 <link rel="preload" href="${FONT_PATH}atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${FONT_PATH}pacifico-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>${STYLE}</style>
@@ -104,10 +115,11 @@ ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : 
 </form>
 <p class="host"><span>${escape(messages.relay_hosting)}</span><a href="${DOWNLOAD}">${escape(messages.relay_get_app)}</a></p>
 </main>
-<script>${SCRIPT}</script>
+<script>${SCRIPT}${note === 'not-on' ? RETRY : ''}</script>
 </body>
 </html>`;
-	return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+	// Marked as the relay's own page, so a home screen icon shows it rather than the saved room page (src/service-worker/index.ts).
+	return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', [RELAY_PAGE_HEADER]: note ?? 'code', ...headers } });
 }
 
 function escape(text: string): string {

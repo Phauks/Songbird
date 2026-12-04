@@ -1,5 +1,5 @@
 /**
- * The phone page's service worker, used only on the named tunnel's fixed address, where guests
+ * The phone page's service worker, used only on a fixed address (the relay's or a named tunnel's), where guests
  * may keep Songbird on their home screen (src/lib/core/joining/install.ts). The room server refuses this
  * file anywhere else, and `src/lib/client/install.svelte.ts` registers it only there.
  *
@@ -8,7 +8,9 @@
  * and can say "Songbird isn't on right now" while the room is closed:
  * - pages: the network first, so an app update reaches phones as before; the saved page when the
  *   network fails or the answer is not OK, such as an error page from Cloudflare while the
- *   laptop is off;
+ *   laptop is off. The relay's own room-code page is shown as it is and never saved
+ *   (`pageAnswer` in src/lib/core/joining/install.ts), so after the night's room closes the icon
+ *   still reaches the box for tonight's code;
  * - built files, whose names change with every build: from the cache first;
  * - nothing under /api (songs, searches, stems, photos) is ever stored.
  * Service worker behaviour: https://svelte.dev/docs/kit/service-workers and
@@ -16,6 +18,8 @@
  */
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
+import { pageAnswer } from '#lib/core/joining/install.ts';
+import { RELAY_PAGE_HEADER } from '#lib/core/joining/relay.ts';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `songbird-${version}`;
@@ -63,7 +67,9 @@ async function page(request: Request): Promise<Response> {
 	const cache = await caches.open(CACHE);
 	try {
 		const response = await fetch(request);
-		if (response.ok) {
+		const answer = pageAnswer({ status: response.status, relayPage: response.headers.has(RELAY_PAGE_HEADER) });
+		if (answer === 'pass') return response;
+		if (answer === 'keep') {
 			await cache.put(SHELL, response.clone());
 			return response;
 		}

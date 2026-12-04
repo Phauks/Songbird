@@ -8,7 +8,6 @@
 	import {
 		changeLanguage,
 		chosenLanguage,
-		deviceLanguage,
 		followDevice,
 		locales,
 		nativeName,
@@ -52,7 +51,7 @@
 
 	<Field label={m.admin_languages_host()}>
 		<select value={chosenLanguage() ?? ''} onchange={(event) => pickHost(event.currentTarget.value)}>
-			<option value="">{m.admin_languages_host_same({ language: nativeName(deviceLanguage()) })}</option>
+			<option value="">{m.language_device_default()}</option>
 			{#each locales as code (code)}<option value={code} lang={code}>{nativeName(code)}</option>{/each}
 		</select>
 	</Field>

@@ -15,10 +15,10 @@ A night starts when a host taps "Start a new room" on the code page (`POST /host
 | Tonight's rented GPU machines: renting a race of machines with the host's key, keeping the first ready one, failsafes on the room's alarm, stopping them when the night ends | `src/machines.ts` |
 | A machine's socket to its room: the machine connects out to `/_relay/machine/<CODE>` with a one-off token and the room sends the worker's requests down it | `src/machine-link.ts`, `../processor/src/tunnel.rs` |
 | Song prep: finding each song, sending it to the worker, keeping its files, swapping a machine that stalls | `src/prep.ts` |
-| Tonight's song files (stems, words, beats, music videos) in the room's SQLite storage, served to the stage at `/api/stems/…` and `/api/downloads/…` with byte ranges | `src/song-files.ts` |
+| Tonight's song files (stems, words, beats, music videos) in the room's SQLite storage, served to the stage at `/api/stems/…` and `/api/downloads/…` with byte ranges. Past 800 MB (`ROOM_SONG_FILES_MB`; a room holds 1 GB on Workers Free, 10 GB on Workers Paid, per https://developers.cloudflare.com/durable-objects/platform/limits/) the songs prepared longest ago that are not queued are deleted | `src/song-files.ts`, `RoomPrep.free` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
-| The home screen manifest and icons, for every phone, room or not (`docs/phones.md`) | `src/home-screen.ts` |
+| The app manifest and icons, for every device, room or not (`docs/phones.md`). Guest, host and Soundstage are one installed app: it opens at `/?app`, which sends the browser that started tonight's room to `/admin` and everyone else to the guest page | `src/home-screen.ts`, `src/index.ts` |
 | Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 
 Favorites, song history, the recap and song suggestions belong to the host, not the night. The first night a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from night to night (`src/host.ts`). A host who opens `/host` in the same browser starts the next night with the same data. Another browser starts with none.
@@ -29,7 +29,7 @@ Every song is prepared on a rented GPU machine that the room rents with the host
 
 For development, two Worker variables change what is rented: `GPU_BUNDLE_URL` (an https address of another worker bundle) and `GPU_IMAGE`.
 
-Not here yet (later steps of the plan): lyrics, melody and the other song files by song id (`/api/songs/<id>/…`, so suggestions use guesses, not measured song ranges), photos and pictures, and facts. The host page asks for some of these and gets "not found" for now.
+Not here yet (later steps of the plan): lyrics, melody and the other song files by song id (`/api/songs/<id>/…`, so suggestions use guesses, not measured song ranges), photos and pictures, facts, Device check, diagnostics and bug reports. The host page asks for some of these and gets "not found" for now.
 
 ## Test
 

@@ -45,9 +45,10 @@ import {
 } from '../../src/lib/core/prep/gpu-jobs.ts';
 import { songAudioFromPackage, stemPath, syncProblems, type StemPackage } from '../../src/lib/core/prep/separation.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
+import { DEFAULT_STORAGE_SETTINGS, songsToClear, type StoredSong } from '../../src/lib/core/prep/storage.ts';
 import { WorkerError, type WorkerApi } from './machine-link.ts';
 import type { WorkerRoute } from './machines.ts';
-import type { SongFiles } from './song-files.ts';
+import { storedPathFor, type SongFiles } from './song-files.ts';
 
 /** What song prep needs from tonight's machines (src/machines.ts), so it never sees a provider. */
 export interface PrepMachines {
@@ -116,6 +117,23 @@ const VIDEO_TIMEOUT_MS = 10 * 60_000;
 /** Link failures in a row before the machine is swapped (our own choice). */
 const LINK_FAILURES_TO_SWAP = 3;
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/;
+
+/**
+ * The stored folders a prepared song's files are in: its stem package folder, and the download
+ * and music video of its YouTube upload (`downloads/<id>.`).
+ */
+export function songFolders(status: PrepStatus): string[] {
+	const folders = new Set<string>();
+	const urls = [...Object.values(status.audio?.stems ?? {}), status.audio?.video].filter((url): url is string => !!url);
+	for (const url of urls) {
+		const path = storedPathFor(url);
+		if (!path) continue;
+		if (path.startsWith('stems/')) folders.add(path.slice(0, path.lastIndexOf('/') + 1));
+		else folders.add(path.replace(/^(downloads\/[^.]+\.).*$/, '$1'));
+	}
+	if (status.source && YOUTUBE_ID.test(status.source.ref)) folders.add(`downloads/${status.source.ref}.`);
+	return [...folders];
+}
 
 /** A worker search as an AudioSource, so the matching rules stay in audio-match.ts. */
 class WorkerSearch implements AudioSource {
@@ -524,6 +542,39 @@ export class RoomPrep {
 	#set(prep: PrepStatus): void {
 		this.#statuses.set(prep.songId, prep);
 		this.#changed();
+	}
+
+	/**
+	 * Frees room storage when song files pass `limitBytes`: the songs prepared longest ago that
+	 * are not in `keep` (on stage or queued) and not in work lose their files and their status, so
+	 * they are prepared again if someone queues them. Returns the song ids freed.
+	 */
+	free(keep: ReadonlySet<string>, limitBytes: number): string[] {
+		if (this.o.files.bytesUnder('') <= limitBytes) return [];
+		const tonight = new Set(keep);
+		for (const flight of this.#flights.values()) tonight.add(flight.song.id);
+		const folders = new Map<string, string[]>();
+		for (const status of this.#statuses.values()) folders.set(status.songId, songFolders(status));
+		const stored: StoredSong[] = [...this.#statuses.values()]
+			.filter((status) => folders.get(status.songId)!.length)
+			.map((status) => ({
+				key: status.songId,
+				songIds: [status.songId],
+				bytes: folders.get(status.songId)!.reduce((sum, folder) => sum + this.o.files.bytesUnder(folder), 0),
+				lastUsed: status.updatedAt
+			}));
+		const settings = { ...DEFAULT_STORAGE_SETTINGS, keepUntil: 'limit' as const, limitGB: limitBytes / 1e9 };
+		const freed = songsToClear(stored, settings, { tonight, favorites: new Set(), prepareAhead: false }, { kind: 'check' });
+		if (!freed.length) return [];
+		const gone = new Set(freed);
+		// Two songs can share one recording; its files stay while a kept song uses them.
+		const used = new Set([...folders].filter(([songId]) => !gone.has(songId)).flatMap(([, list]) => list));
+		for (const songId of freed) {
+			for (const folder of folders.get(songId)!) if (!used.has(folder)) this.o.files.removeUnder(folder);
+			this.#statuses.delete(songId);
+		}
+		this.#changed();
+		return freed;
 	}
 
 	/** Tell the screens, and keep where things stand (storage writes are coalesced by the object). */

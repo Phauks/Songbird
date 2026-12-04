@@ -52,8 +52,6 @@ export function stopWords(stop: { reason: StopReason; at: number }, settings: Re
 			return m.gpu_stop_budget({ time });
 		case 'start-timeout':
 			return m.gpu_stop_start_timeout({ time });
-		case 'turned-off':
-			return m.gpu_stop_turned_off({ time });
 		case 'host':
 			return m.gpu_stop_host({ time });
 		case 'closing':

@@ -68,6 +68,10 @@ describe('pageAnswer', () => {
 		expect(pageAnswer({ status: 503, relayPage: true })).toBe('pass');
 	});
 
+	it("follows the relay's redirect from the app's start page to the host screen", () => {
+		expect(pageAnswer({ status: 0, relayPage: false, redirect: true })).toBe('pass');
+	});
+
 	it('falls back to the saved page on any other error', () => {
 		expect(pageAnswer({ status: 502, relayPage: false })).toBe('saved');
 		expect(pageAnswer({ status: 404, relayPage: false })).toBe('saved');

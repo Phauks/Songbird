@@ -455,7 +455,6 @@ export class RoomMachines {
 	async worker(): Promise<WorkerRoute> {
 		const step = this.o.waitStepMs ?? 5000;
 		const host = await this.o.host();
-		if (!host.settings.on) return { place: 'none', why: 'off' };
 		const s = await this.#load();
 		// A failed start is tried again after a while rather than never.
 		if (s.phase === 'failed' && (!s.problem || this.#now - s.problem.at > RETRY_AFTER_MS)) s.phase = 'none';
@@ -466,7 +465,7 @@ export class RoomMachines {
 				await this.#save();
 			}
 			if (!reason && !s.machine && s.phase !== 'failed') void this.start();
-			const place = separationPlace(host.settings, s.phase, !!reason);
+			const place = separationPlace(s.phase, !!reason);
 			const m = s.machine;
 			const worker = m ? this.o.worker(m.id) : null;
 			if (place === 'rented' && m && worker) return { place, client: worker, machine: m.id };

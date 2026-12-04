@@ -296,11 +296,6 @@
 
 <svelte:head>
 	<title>Songbird</title>
-	{#if install.installable}
-		<link rel="manifest" href="/manifest.webmanifest" />
-		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-		<meta name="apple-mobile-web-app-title" content="Songbird" />
-	{/if}
 </svelte:head>
 
 <div class="phone">

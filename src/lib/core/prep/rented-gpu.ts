@@ -1,6 +1,6 @@
 /**
- * Rules for separating songs on a rented GPU machine instead of this computer (optional and off
- * by default; Trevor, 2026-12-04: "would love to have it, even if never used"). Nothing here names
+ * Rules for preparing songs on a rented GPU machine. Every song is prepared on one; there is no
+ * switch to turn it off (Trevor, 2026-12-04: "you must use a rented GPU"). Nothing here names
  * a provider: the provider is an adapter behind the `GpuRental` port (box/gpu-providers.ts), so it
  * can be removed or swapped without touching these rules (Trevor, 2026-12-04: "design port and
  * seams so it can easily be removed if deemed ineffective").
@@ -19,8 +19,6 @@ import type { GpuAccount, GpuOffer, GpuOfferFilter } from '../ports.ts';
 import { WORKER_HOME, WORKER_PROFILE, type GpuTier } from './worker-profile.ts';
 
 export interface RentedGpuSettings {
-	/** Off unless the host turns it on. */
-	on: boolean;
 	/** Which adapter rents machines (box/gpu-providers.ts). */
 	provider: string;
 	/** Never rent a machine that costs more an hour than this, storage included. */
@@ -46,8 +44,6 @@ export interface RentedGpuSettings {
 }
 
 export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
-	// On: every song is prepared on a rented GPU (Trevor, 2026-12-04: "total rental").
-	on: true,
 	provider: 'vast',
 	// Our own choice: about three times the cheapest RTX 3060 on Vast.ai on 2026-12-04 ($0.056 an
 	// hour, its public offer search), so a few dozen machines stay in reach.
@@ -79,7 +75,6 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 	if (!input || typeof input !== 'object') return null;
 	const raw = input as Record<string, unknown>;
 	const out: Partial<RentedGpuSettings> = {};
-	if (typeof raw.on === 'boolean') out.on = raw.on;
 	if (typeof raw.provider === 'string' && /^[a-z0-9-]{1,32}$/.test(raw.provider)) out.provider = raw.provider;
 	if (typeof raw.preferCountry === 'string' && /^([A-Za-z]{2})?$/.test(raw.preferCountry)) out.preferCountry = raw.preferCountry.toUpperCase();
 	if (typeof raw.tier === 'string' && Object.hasOwn(WORKER_PROFILE.tiers, raw.tier)) out.tier = raw.tier;
@@ -288,7 +283,6 @@ export type StopReason =
 	| 'idle'
 	| 'budget'
 	| 'start-timeout'
-	| 'turned-off'
 	| 'host'
 	| 'closing'
 	| 'failed'
@@ -315,7 +309,6 @@ export function failsafe(
 	spent: number,
 	now: number
 ): StopReason | null {
-	if (!settings.on) return 'turned-off';
 	if (spent >= settings.nightBudget) return 'budget';
 	if (now - clock.startedAt >= settings.maxHours * 3_600_000) return 'max-hours';
 	if (clock.readyAt === undefined) return now - clock.startedAt >= START_TIMEOUT_MS ? 'start-timeout' : null;
@@ -324,8 +317,7 @@ export function failsafe(
 }
 
 /** Why a machine may not be started now, or null when it may. */
-export function cannotStart(settings: RentedGpuSettings, spent: number, hasKey: boolean): 'off' | 'no-key' | 'budget' | null {
-	if (!settings.on) return 'off';
+export function cannotStart(settings: RentedGpuSettings, spent: number, hasKey: boolean): 'no-key' | 'budget' | null {
 	if (!hasKey) return 'no-key';
 	if (spent >= settings.nightBudget) return 'budget';
 	return null;
@@ -374,8 +366,7 @@ export type MachinePhase = 'none' | 'starting' | 'ready' | 'failed';
  * off, or no machine can be had). Songs are never prepared on this computer (Trevor, 2026-12-04:
  * "we have moved to total rental").
  */
-export function separationPlace(settings: RentedGpuSettings, phase: MachinePhase, startBlocked: boolean): 'rented' | 'wait' | 'none' {
-	if (!settings.on) return 'none';
+export function separationPlace(phase: MachinePhase, startBlocked: boolean): 'rented' | 'wait' | 'none' {
 	if (phase === 'ready') return 'rented';
 	if (phase === 'failed' || startBlocked) return 'none';
 	return 'wait';
@@ -452,10 +443,9 @@ export function stepGpuLimit(limit: GpuLimit, value: number, direction: -1 | 1):
 }
 
 /** What the card's status box shows. */
-export type GpuCardState = 'off' | 'starting' | 'running' | 'budget-used' | 'not-running';
+export type GpuCardState = 'starting' | 'running' | 'budget-used' | 'not-running';
 
 export function gpuCardState(status: Pick<RentedGpuStatus, 'settings' | 'phase' | 'spentTonight'>): GpuCardState {
-	if (!status.settings.on) return 'off';
 	if (status.phase === 'starting') return 'starting';
 	if (status.phase === 'ready') return 'running';
 	if (status.spentTonight >= status.settings.nightBudget) return 'budget-used';

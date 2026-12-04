@@ -259,7 +259,7 @@ export class RentedGpu implements GpuWorkers {
 			await this.#refreshKey();
 			await this.checkAccount();
 		}
-		if (!this.settings.on || providerChanged) await this.stop(this.settings.on ? 'host' : 'turned-off');
+		if (providerChanged) await this.stop('host');
 		return this.status();
 	}
 
@@ -588,7 +588,6 @@ export class RentedGpu implements GpuWorkers {
 	/** The worker for tonight's songs. Starts a machine when none is running and waits for it. */
 	async worker(): Promise<WorkerRoute> {
 		const step = this.#o.waitStepMs ?? 5000;
-		if (!this.settings.on) return { place: 'none', why: 'off' };
 		await this.#refreshKey();
 		// A failed start is tried again after a while rather than never.
 		if (this.#phase === 'failed' && (!this.#problem || this.#now - this.#problem.at > RETRY_AFTER_MS)) this.#phase = 'none';
@@ -597,8 +596,8 @@ export class RentedGpu implements GpuWorkers {
 			if ((reason === 'no-key' || reason === 'budget') && this.#problem?.code !== reason && this.#problem?.code !== 'key-refused')
 				this.#fail(reason);
 			const blocked = !!reason;
-			if (!blocked && this.settings.on && !this.#machine && this.#phase !== 'failed') void this.start();
-			const place = separationPlace(this.settings, this.#phase, blocked);
+			if (!blocked && !this.#machine && this.#phase !== 'failed') void this.start();
+			const place = separationPlace(this.#phase, blocked);
 			const m = this.#machine;
 			if (place === 'rented' && m?.address) return { place, client: this.#client(m), machine: m.id };
 			if (place === 'none') return { place, why: reason ?? this.#problem?.code ?? this.#phase };

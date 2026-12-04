@@ -204,6 +204,27 @@ describe("song prep in the night's room", () => {
 		expect(result.readyAgain).toBe(true);
 	});
 
+	it('frees room storage from songs no longer wanted, never from queued ones', async () => {
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const { o } = options(storage, machines, true);
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => machines.done.length > 0, 'the song to be finished');
+			const used = o.files.bytesUnder('');
+			const kept = prep.free(new Set([song.id]), 1);
+			const roomy = prep.free(new Set(), used);
+			const freed = prep.free(new Set(), 1);
+			return { used, kept, roomy, freed, left: o.files.bytesUnder(''), status: prep.status(song.id) };
+		});
+		expect(result.used).toBeGreaterThan(0);
+		expect(result.kept).toEqual([]);
+		expect(result.roomy).toEqual([]);
+		expect(result.freed).toEqual([song.id]);
+		expect(result.left).toBe(0);
+		expect(result.status).toBeUndefined();
+	});
+
 	it('fails every song when no machine can be had', async () => {
 		const result = await inRoom(async (storage) => {
 			const { o, failed } = options(storage, new FakeMachines([finishes], true));

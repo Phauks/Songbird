@@ -125,6 +125,18 @@ export class SongFiles {
 		return parts.map((row, i) => decoder.decode(new Uint8Array(row.data), { stream: i < parts.length - 1 })).join('');
 	}
 
+	/** Bytes kept under a path prefix, such as one package's stem folder. */
+	bytesUnder(prefix: string): number {
+		const row = this.sql.exec<{ bytes: number | null }>(`SELECT sum(size) AS bytes FROM song_files WHERE substr(path, 1, ?) = ?`, prefix.length, prefix).toArray()[0];
+		return row?.bytes ?? 0;
+	}
+
+	/** Removes every file under a path prefix. */
+	removeUnder(prefix: string): void {
+		this.sql.exec(`DELETE FROM song_file_parts WHERE substr(path, 1, ?) = ?`, prefix.length, prefix);
+		this.sql.exec(`DELETE FROM song_files WHERE substr(path, 1, ?) = ?`, prefix.length, prefix);
+	}
+
 	remove(path: string): void {
 		this.sql.exec(`DELETE FROM song_file_parts WHERE path = ?`, path);
 		this.sql.exec(`DELETE FROM song_files WHERE path = ?`, path);

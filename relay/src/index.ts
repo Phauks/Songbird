@@ -30,6 +30,7 @@ import {
 	relayHostCookie,
 	relayHostIdFromCookie
 } from '../../src/lib/core/joining/relay.ts';
+import { APP_START } from '../../src/lib/brand/mark.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../../src/lib/core/updates/version.ts';
 import { catalog } from './catalog.ts';
 import { fontResponse } from './fonts.ts';
@@ -50,6 +51,8 @@ export interface Env {
 	/** Development only: another worker bundle (an https address) or image for rented machines. */
 	GPU_BUNDLE_URL?: string;
 	GPU_IMAGE?: string;
+	/** Most megabytes of song files one room keeps (src/room.ts songFilesLimit); 800 unless set. */
+	ROOM_SONG_FILES_MB?: string;
 }
 
 /** Where a host starts a night. */
@@ -98,7 +101,7 @@ export default {
 		if (page && url.searchParams.get('code') === 'wrong') return codePage('wrong', 404);
 
 		if (url.pathname.startsWith('/api/')) {
-			if (!code) return text('Open the address shown on the TV, or scan its QR code, to join a Songbird room.', 404);
+			if (!code) return text('Open the address shown on the Soundstage, or scan its QR code, to join a Songbird room.', 404);
 			const response = await room(env, code).fetch(request);
 			if (response.headers.get('x-relay') === 'gone') return gone(false);
 			return response;
@@ -107,6 +110,14 @@ export default {
 		if (page) {
 			if (!code) return codePage(null, 200);
 			if (!(await room(env, code).isOpen())) return gone(true);
+			// The installed app opens at /?app (webManifest in src/lib/brand/mark.ts): the browser that
+			// started tonight's room goes to the host screen, which keeps its key in this browser.
+			if (url.searchParams.has(APP_START)) {
+				const hostId = relayHostIdFromCookie(request.headers.get('cookie'));
+				if (hostId && (await room(env, code).startedBy(await hashSecret(hostId)))) {
+					return new Response(null, { status: 302, headers: { location: '/admin', 'cache-control': 'no-store' } });
+				}
+			}
 		}
 		return env.ASSETS.fetch(request);
 	}

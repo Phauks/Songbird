@@ -20,7 +20,6 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Play from '@lucide/svelte/icons/play';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import {
 		budgetShare,
@@ -174,8 +173,6 @@
 	{#if failed && !status}
 		<p class="note" role="alert">{m.common_server_unreachable()}</p>
 	{:else if status && s}
-		{#if !s.on}<p class="note">{m.gpu_note()}</p>{/if}
-
 		{#if status.keySaved}
 			<div class="who">
 				<span class="avatar"><UserRound size={18} aria-hidden="true" /></span>
@@ -224,15 +221,6 @@
 			</span>
 		{/if}
 
-		<SwitchRow
-			divided
-			title={m.gpu_use_title()}
-			note={s.on ? m.gpu_use_on() : m.gpu_use_off()}
-			checked={s.on}
-			disabled={busy}
-			onclick={() => set({ on: !s.on })}
-		/>
-
 		{#if !status.keySaved}
 			<div class="row setup">
 				<label class="between">
@@ -271,14 +259,14 @@
 				</div>
 				{#if signInError === 'keychain'}<span class="warn" role="alert">{gpuProblemWords('keychain', providerName)}</span>
 				{:else if signInError && signInError !== 'ok'}<span class="warn" role="alert">{SIGN_IN_ERRORS[signInError]({ provider: providerName })}</span>
-				{:else if s.on}<span class="warn">{m.gpu_problem_no_key({ provider: providerName })}</span>{/if}
+				{:else}<span class="warn">{m.gpu_problem_no_key({ provider: providerName })}</span>{/if}
 			</div>
 			<p class="foot">{m.gpu_sign_in_foot({ provider: providerName })}</p>
 		{:else}
 			<p class="foot">{m.gpu_balance_foot({ provider: providerName })}</p>
 		{/if}
 
-		{#if s.on && status.keySaved}
+		{#if status.keySaved}
 			<div class="status" aria-live="polite">
 				{#if view === 'starting'}
 					<div class="head"><span class="dot wait"></span>{machineName ? m.gpu_starting_on({ machine: machineName }) : m.gpu_starting()}</div>
@@ -332,33 +320,31 @@
 			</div>
 		{/if}
 
-		{#if s.on}
-			<h3 class="sec">{m.gpu_limits()}</h3>
-			{#each LIMITS as limit (limit.key)}
-				<div class="limit">
-					<span class="text" id="gpu-{limit.key}">{limit.title()}</span>
-					<div class="stepper" role="group" aria-labelledby="gpu-{limit.key}">
-						<button
-							aria-label={m.gpu_less({ name: limit.title() })}
-							disabled={busy}
-							onclick={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], -1) })}
-						>
-							<Minus size={18} aria-hidden="true" />
-						</button>
-						<output aria-live="polite">{limit.value(s[limit.key])}</output>
-						<button
-							aria-label={m.gpu_more({ name: limit.title() })}
-							disabled={busy}
-							onclick={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], 1) })}
-						>
-							<Plus size={18} aria-hidden="true" />
-						</button>
-					</div>
+		<h3 class="sec">{m.gpu_limits()}</h3>
+		{#each LIMITS as limit (limit.key)}
+			<div class="limit">
+				<span class="text" id="gpu-{limit.key}">{limit.title()}</span>
+				<div class="stepper" role="group" aria-labelledby="gpu-{limit.key}">
+					<button
+						aria-label={m.gpu_less({ name: limit.title() })}
+						disabled={busy}
+						onclick={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], -1) })}
+					>
+						<Minus size={18} aria-hidden="true" />
+					</button>
+					<output aria-live="polite">{limit.value(s[limit.key])}</output>
+					<button
+						aria-label={m.gpu_more({ name: limit.title() })}
+						disabled={busy}
+						onclick={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], 1) })}
+					>
+						<Plus size={18} aria-hidden="true" />
+					</button>
 				</div>
-			{/each}
+			</div>
+		{/each}
 
-			<p class="foot">{m.gpu_limits_foot()}</p>
-		{/if}
+		<p class="foot">{m.gpu_limits_foot()}</p>
 
 		{#if failed}<p class="note" role="alert">{m.common_did_not_work()}</p>{/if}
 	{/if}

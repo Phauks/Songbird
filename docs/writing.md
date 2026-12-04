@@ -1,6 +1,6 @@
 # Writing screen text
 
-How Songbird words what people read on its screens. It follows the [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/welcome/), the closest fit for a desktop app that runs mostly on Windows, with plain-words advice from the [GOV.UK guide to writing for user interfaces](https://www.gov.uk/service-manual/design/writing-for-user-interfaces). Trevor asked for one guide to follow and for sentence case (2026-12-04, thread "Review all user-facing text"). Where the two guides disagree, Microsoft wins. Songbird's own rules are marked as Trevor's or as ours.
+How Songbird words what people read on its screens. It follows the [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/welcome/), the closest fit for an app with buttons, settings and notes, with plain-words advice from the [GOV.UK guide to writing for user interfaces](https://www.gov.uk/service-manual/design/writing-for-user-interfaces). Trevor asked for one guide to follow and for sentence case (2026-12-04, thread "Review all user-facing text"). Where the two guides disagree, Microsoft wins. Songbird's own rules are marked as Trevor's or as ours.
 
 How text is stored and translated is in [languages.md](languages.md). Every piece of text lives in `messages/en.json`.
 
@@ -46,14 +46,19 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 - A box hint (placeholder) is a short example or prompt with no period: "Describe the problem", "Song or artist". It never replaces the label above the box, because it disappears while typing (our rule).
 - A screen reader label says the action and the item, so rows can be told apart: "Change singers for {title}", "Remove {title}".
 
+## Devices
+
+- **Never assume the device** (Trevor, 2026-12-04: "never assume platform"). Songbird runs in a browser, so the host, the stage and guests can be on a phone, tablet, computer, TV or projector. Say "device" ("this device", "your device", "guest devices"), not phone, computer or laptop, and "Soundstage", not TV.
+- **The stage screen is the Soundstage** (Trevor, 2026-12-04: "open stage on TV is wrong, assumes TV. Just Say Open Soundstage"). It is a name, so it keeps its capital: "Open Soundstage", "Show on the Soundstage".
+- Name a device or system only in a step that applies to that one, and say so: "On a Mac, allow Songbird in System Settings…", "In browsers other than Chrome and Edge…".
+
 ## Words we use
 
 | Use | Not |
 | --- | --- |
-| computer | laptop (except advice that is only about laptops, such as batteries) |
-| TV (the big screen, in settings) · on stage (what is showing there) | TV stage |
+| device (this device, your device, guest devices) | phone, computer, laptop, tablet, client |
+| Soundstage (the stage screen) · on stage (what is showing there) | TV, stage screen, big screen |
 | host screen | admin, admin page |
-| phone | device, client |
 | rented GPU | cloud, remote GPU, graphics card |
 | song downloader | yt-dlp (except in problem details for the host) |
 | prepare (a song) | get ready, make ready ("Get ready" is only the cue to start singing) |
@@ -79,5 +84,5 @@ Songbird will be translated, starting with Spanish (Trevor, 2026-12-04: "simple 
 - **No stacks of nouns.** Microsoft: "Avoid modifier stacks." Write "Address for joining from anywhere", not "Join from anywhere address".
 - **Contractions: common ones only, and never mixed.** Microsoft: "Don't mix contractions and their spelled-out equivalents in UI text" and "Avoid ambiguous or awkward contractions, such as there'd, it'll, and they'd" ([use contractions](https://learn.microsoft.com/en-us/style-guide/word-choice/use-contractions)). Use can't, don't, isn't, couldn't, you're and it's.
 - **Whole sentences with parameters**, never joined pieces, so a translator can move words around. This is already rule 2 in [languages.md](languages.md).
-- **Common abbreviations only:** USB, GPU, TV, QR. Microsoft: "Use only common abbreviations."
+- **Common abbreviations only:** USB, GPU, QR. Microsoft: "Use only common abbreviations."
 - **Leave room for longer text.** Translations run longer than English, and short strings grow the most. The W3C cites IBM figures of 200 to 300% for English strings of up to 10 characters translated into European languages ([Text size in translation](https://www.w3.org/International/articles/article-text-size)). Buttons and labels must wrap or grow, never cut off.

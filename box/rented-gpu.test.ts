@@ -281,18 +281,9 @@ describe('rented GPU manager', () => {
 					link
 				}) as never
 		});
-		await gpu.update({ provider: 'fake', on: true });
+		await gpu.update({ provider: 'fake' });
 		return { gpu, rental, dir, ran, healths, advance: (ms: number) => (now += ms), secrets };
 	}
-
-	test('is on by default, and turned off no song is prepared anywhere', async () => {
-		const dir = mkdtempSync(join(tmpdir(), 'songbird-gpu-'));
-		dirs.push(dir);
-		const gpu = new RentedGpu({ dataDir: dir, providers: [], secrets: new MemorySecrets() });
-		expect(gpu.settings.on).toBe(true);
-		await gpu.update({ on: false });
-		expect(await gpu.worker()).toEqual({ place: 'none', why: 'off' });
-	});
 
 	test('rents a machine for the first song and sends songs to it once it answers', async () => {
 		const { gpu, rental, ran } = await setup();
@@ -391,7 +382,7 @@ describe('rented GPU manager', () => {
 		rental.behaviour.set('o1', 'starting');
 		rental.behaviour.set('o2', 'starting');
 		await gpu.start();
-		await gpu.update({ on: false });
+		await gpu.stop('host');
 		expect(rental.stopped).toEqual(['1', '2']);
 		expect(gpu.status().machine).toBeUndefined();
 	});
@@ -463,13 +454,12 @@ describe('rented GPU manager', () => {
 		expect(rental.stopped).toEqual(['2', '1', '4']);
 	});
 
-	test('turning it off, closing Songbird, and machines left from before are all stopped', async () => {
+	test('stopping it, closing Songbird, and machines left from before are all stopped', async () => {
 		const { gpu, rental } = await setup();
 		await gpu.worker();
-		await gpu.update({ on: false });
+		await gpu.stop('host');
 		expect(rental.stopped).toEqual(['1']);
 
-		await gpu.update({ on: true });
 		await gpu.worker();
 		await gpu.close();
 		expect(rental.stopped).toEqual(['1', '2']);
@@ -532,7 +522,7 @@ describe('rented GPU manager', () => {
 		gpu.songDone(240);
 		expect(JSON.stringify(gpu.status())).not.toContain('"k"');
 		const again = new RentedGpu({ dataDir: dir, providers: [], secrets: new MemorySecrets() });
-		expect(again.settings).toMatchObject({ on: true, provider: 'fake' });
+		expect(again.settings).toMatchObject({ provider: 'fake' });
 		expect(again.status().spentTonight).toBeGreaterThan(0);
 	});
 });

@@ -1,7 +1,7 @@
 /**
- * The phone page's service worker, used only on pages that came through the Songbird relay, where guests
- * may keep Songbird on their home screen (src/lib/core/joining/install.ts). The room server refuses this
- * file anywhere else, and `src/lib/client/install.svelte.ts` registers it only there.
+ * Songbird's service worker, used only on pages that came through the Songbird relay, where guest,
+ * host and Soundstage pages are one installed app (src/lib/core/joining/install.ts). The room server
+ * refuses this file anywhere else, and `src/lib/client/install.svelte.ts` registers it only there.
  *
  * Songbird on a phone is a remote for a room on the host's computer, so there is nothing to do
  * offline (our own analysis). This worker only keeps the page's own files, so the icon opens fast
@@ -67,7 +67,7 @@ async function page(request: Request): Promise<Response> {
 	const cache = await caches.open(CACHE);
 	try {
 		const response = await fetch(request);
-		const answer = pageAnswer({ status: response.status, relayPage: response.headers.has(RELAY_PAGE_HEADER) });
+		const answer = pageAnswer({ status: response.status, relayPage: response.headers.has(RELAY_PAGE_HEADER), redirect: response.type === 'opaqueredirect' });
 		if (answer === 'pass') return response;
 		if (answer === 'keep') {
 			await cache.put(SHELL, response.clone());

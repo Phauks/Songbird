@@ -12,13 +12,14 @@ Everything that decides how Songbird looks starts in this folder.
 | Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
 | Checkboxes with words | `Checkbox.svelte` | |
+| Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, three looks: `buttons`, `chips`, `tiles`. |
 | Buttons (`.btn`, `.primary`, `.ghost`, `.icon`), chips, cards, the pink eyebrow line | `classes.css` | These are plain classes, used as `class="btn primary"`. |
 | One screen's layout | that screen's part in `src/lib/ui`, or its page in `src/routes` | Pages: `src/routes/+page.svelte` (phones), `admin/` (host), `stage/` (TV). |
 
 ## Rules for new screens
 
 - Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
-- Use the parts here (`CardTitle`, `Switch`, `Checkbox`) instead of copying their markup and styles.
+- Use the parts here (`CardTitle`, `Switch`, `Checkbox`, `Choices`) instead of copying their markup and styles.
 - Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
 - Text people see goes in `messages/en.json` (see `docs/languages.md`).
 

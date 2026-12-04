@@ -9,7 +9,7 @@
 - No em dash or pipe in text people see; use words or a middle dot.
 - Text people see goes in `messages/en.json` and is used as `m.name()`; name and search boxes use the `typing()` attachment. Read `docs/languages.md` before adding text or a text box (Trevor, 2026-12-03: "multilanguage ... and support for different kinds of keyboards").
 - Touch first: tap targets of at least 44px (`var(--tap)`).
-- Looks come from `src/lib/ui/kit`: colors, sizes and fonts are tokens in `kit/tokens.css`, and shared parts (`CardTitle`, `Switch`, `Checkbox`) are parts there. Use a token, never a typed hex color, and a kit part instead of copying one (Trevor, 2026-12-04: consolidated components so his visual changes are made in one place). See `kit/README.md`.
+- Looks come from `src/lib/ui/kit`: colors, sizes and fonts are tokens in `kit/tokens.css`, and shared parts (`CardTitle`, `Switch`, `Checkbox`, `Choices`) are parts there. Use a token, never a typed hex color, and a kit part instead of copying one (Trevor, 2026-12-04: consolidated components so his visual changes are made in one place). See `kit/README.md`.
 - Claims in docs and research cite their source; reasoning of our own says so.
 - Bun is the package manager and runs the room server; `bun run box:compile` makes the sidecar the desktop app bundles.
 - Rust code is one Cargo workspace (root `Cargo.toml`): `lyrics`, `processor`, `monitor` (live mic monitoring) and `src-tauri`.

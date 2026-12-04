@@ -11,6 +11,7 @@ A night starts when a host taps "Start a new room" on the code page (`POST /host
 | Durable Object, one per host: favorites, history, recap, suggestion settings and singers' voices, from night to night | `src/host.ts` |
 | Song suggestions for phones, and their outside sources (ListenBrainz, Last.fm, Wikidata) | `src/suggestions.ts`, `src/suggest-sources.ts` |
 | Song search (Deezer, then MusicBrainz, then the sample list) | `src/catalog.ts` |
+| The host's rented GPU account (Vast.ai key, settings, account check, offers), kept in the host's object; renting machines comes with song prep | `src/gpu.ts` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`, colours from `src/lib/ui/kit/tokens.css`, logo from `src/lib/brand/mark.ts`) | `src/page.ts` |
 | The page's fonts, Atkinson Hyperlegible and Pacifico, served at `/_relay/fonts/` | `src/fonts.ts` |
 | The home screen manifest and icons, for every phone, room or not (`docs/phones.md`) | `src/home-screen.ts` |

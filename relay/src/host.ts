@@ -5,14 +5,23 @@
  * (`songbird_host`), so only that browser's nights reach it (plan step 2,
  * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). The night's room (src/room.ts) reads it when
  * it wakes and writes it after each change; the rules run there, not here.
+ *
+ * The rented GPU account (key, settings) is here too (src/gpu.ts); the room passes the host page's
+ * /api/gpu requests on after checking the host key.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
 import type { Env } from './index.ts';
 import type { SuggestStored } from './suggestions.ts';
 import { readJson, writeJson } from './stored-json.ts';
+import { GpuAccountDesk } from './gpu.ts';
 
 export class Host extends DurableObject<Env> {
+	/** Only the room calls this, for /api/gpu requests it has checked are from the host. */
+	async fetch(request: Request): Promise<Response> {
+		return new GpuAccountDesk(this.ctx.storage).handle(request);
+	}
+
 	async library(): Promise<Library> {
 		return upgradeLibrary(await readJson(this.ctx.storage, 'library'));
 	}

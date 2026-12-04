@@ -135,6 +135,7 @@ export class Room extends DurableObject<Env> {
 		const secretHash = await this.ctx.storage.get<string>('secretHash');
 		if (!secretHash) return new Response('This room has closed.', { status: 404, headers: { 'x-relay': 'gone' } });
 		if (url.pathname === '/api/socket') return this.openSocket(request, url, secretHash);
+		if (url.pathname === '/api/gpu' || url.pathname.startsWith('/api/gpu/')) return this.gpu(request, secretHash);
 		return Response.json({ error: 'not-found' }, { status: 404 });
 	}
 
@@ -282,6 +283,15 @@ export class Room extends DurableObject<Env> {
 				// A host screen that went away.
 			}
 		}
+	}
+
+	/** The host's rented GPU account, kept in the host's own object (src/gpu.ts). Host only: it spends their money. */
+	private async gpu(request: Request, secretHash: string): Promise<Response> {
+		const given = request.headers.get('x-songbird-key') ?? '';
+		if (!given || !sameHash(await hashSecret(given), secretHash)) return Response.json({ error: 'host-only' }, { status: 403 });
+		const host = await this.ctx.storage.get<string>('host');
+		if (!host) return Response.json({ error: 'no-host' }, { status: 404 });
+		return this.env.HOSTS.get(this.env.HOSTS.idFromName(host)).fetch(request);
 	}
 
 	/** Song suggestions for this room, made once per wake. */

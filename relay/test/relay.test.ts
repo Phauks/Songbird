@@ -154,6 +154,17 @@ describe('a night in the relay', () => {
 		back.socket.close();
 	});
 
+	it('answers the rented GPU card for the host only, from the host\'s own data', async () => {
+		const { key, cookie } = await startNight();
+		const asPhone = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie } });
+		expect(asPhone.status).toBe(403);
+		const wrong = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie, 'x-songbird-key': 'not-the-key' } });
+		expect(wrong.status).toBe(403);
+		const host = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie, 'x-songbird-key': key } });
+		expect(host.status).toBe(200);
+		expect(await host.json()).toMatchObject({ keySaved: false, phase: 'none', providers: [{ id: 'vast', name: 'Vast.ai' }] });
+	});
+
 	it('turns away host screens with the wrong key, and screens from another version', async () => {
 		const { cookie } = await startNight();
 		const other = await startNight();

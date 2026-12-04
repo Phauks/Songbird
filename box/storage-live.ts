@@ -3,10 +3,11 @@
  * box/storage.ts, docs/storage.md). Clears songs when the night is over, after a song is sung, or
  * when the size limit needs room, and answers the admin's storage card:
  *
- *   GET  /api/storage   host only: the settings and how much the songs use
- *   POST /api/storage   host only: changes the settings, kept in <data>/storage-settings.json
+ *   GET  /api/storage         host only: the settings, how much the songs use, and free space
+ *   POST /api/storage         host only: changes the settings, kept in <data>/storage-settings.json
+ *   POST /api/storage/clear   host only: clears what may go now (the Songs on disk card)
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { songsToPrepare } from '../src/lib/core/prep.ts';
 import type { Song } from '../src/lib/core/songs.ts';
@@ -16,9 +17,11 @@ import {
 	roomForAhead,
 	songBytesEstimate,
 	songsToClear,
+	storageReport,
 	storageUsage,
 	type CleanupMoment,
 	type Keepers,
+	type StorageReport,
 	type StorageSettings
 } from '../src/lib/core/storage.ts';
 import { errorText, hostOnly, type Handler, type ServerConfig } from './config.ts';
@@ -126,7 +129,28 @@ export class LiveStorage {
 		this.files.clearLeftovers(now);
 	}
 
+	/** What the host's Songs on disk card shows. */
+	report(): StorageReport {
+		let free: number | null = null;
+		try {
+			mkdirSync(this.options.config.stemsDir, { recursive: true });
+			const disk = statfsSync(this.options.config.stemsDir);
+			free = disk.bavail * disk.bsize;
+		} catch {
+			// Unknown on this system; the card leaves the line out.
+		}
+		const { prep, library } = this;
+		const keepers: Keepers =
+			prep && library ? this.keepers(prep, library) : { tonight: new Set(), favorites: new Set(), prepareAhead: false };
+		return storageReport(this.files.scan(), this.settings, keepers, free);
+	}
+
 	readonly handle: Handler = async (request, url) => {
+		if (url.pathname === '/api/storage/clear' && request.method === 'POST') {
+			if (!this.options.isHost(request)) return hostOnly();
+			this.tidy({ kind: 'now' });
+			return Response.json(this.report());
+		}
 		if (url.pathname !== '/api/storage') return null;
 		if (!this.options.isHost(request)) return hostOnly();
 		if (request.method === 'POST') {
@@ -138,7 +162,7 @@ export class LiveStorage {
 			this.tidy({ kind: 'check' });
 			this.library?.prepareFavoritesAhead();
 		} else if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
-		return Response.json({ settings: this.settings, usage: storageUsage(this.files.scan(), this.settings) });
+		return Response.json(this.report());
 	};
 
 	private keepers(prep: SongPrep, library: LiveLibrary): Keepers {

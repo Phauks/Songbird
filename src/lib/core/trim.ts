@@ -415,6 +415,42 @@ export function plainMap(duration: number, lines: Span[]): SongMap {
 	return { duration, lines, beats: [], downbeats: [] };
 }
 
+/** Beats and bar starts as the SongMapper stores them (beats.json beside the stems). */
+export interface SongBeats {
+	beats: number[];
+	downbeats: number[];
+}
+
+/** Reads a saved beats.json; anything malformed gives null. Times are sorted and kept to the millisecond. */
+export function parseBeats(value: unknown): SongBeats | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const v = value as Record<string, unknown>;
+	const times = (x: unknown): number[] | null =>
+		Array.isArray(x) && x.every((t) => typeof t === 'number' && Number.isFinite(t) && t >= 0)
+			? [...new Set((x as number[]).map((t) => Math.round(t * 1000) / 1000))].sort((a, b) => a - b)
+			: null;
+	const beats = times(v.beats);
+	const downbeats = times(v.downbeats ?? []);
+	return beats && downbeats ? { beats, downbeats } : null;
+}
+
+/**
+ * A song's map from its sung lines and, when the song has them, its beats. Times past the end of
+ * the recording are dropped. Fewer than 2 bar starts cannot place a cut, so the map then has none
+ * and cuts use plain times; fewer than 3 beats likewise (crossfadeFor needs 3). Our own rule.
+ */
+export function songMapOf(duration: number, lines: Span[], beats?: SongBeats | null): SongMap {
+	const inside = (times: readonly number[]) => times.filter((t) => t <= duration);
+	const beatTimes = beats ? inside(beats.beats) : [];
+	const barTimes = beats ? inside(beats.downbeats) : [];
+	return {
+		duration,
+		lines,
+		beats: beatTimes.length >= 3 ? beatTimes : [],
+		downbeats: barTimes.length >= 2 ? barTimes : []
+	};
+}
+
 /** Reads a saved songmap.json; anything malformed gives null. */
 export function parseSongMap(value: unknown): SongMap | null {
 	if (typeof value !== 'object' || value === null) return null;

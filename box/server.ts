@@ -136,8 +136,9 @@ const prep = createPrep({
 	},
 	videoMode: () => live.room.display.video,
 	dropDownload: () => dropDownloadNow(storage.settings, prepApi.settings.separation),
-	onChange: (songs) => {
-		live.publish({ type: 'prep', songs });
+	onChange: (statuses) => {
+		live.publish({ type: 'prep', songs: statuses });
+		songs.refreshPreparedMaps(statuses);
 		followPrep();
 		library?.announceIfFavoritesReady();
 	},

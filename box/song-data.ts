@@ -20,7 +20,8 @@ import type { PrepSettings } from '../src/lib/core/prep.ts';
 import { songSecondsAt } from '../src/lib/core/queue.ts';
 import { withPlan } from '../src/lib/core/room.ts';
 import type { Song } from '../src/lib/core/songs.ts';
-import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, type SongMap } from '../src/lib/core/trim.ts';
+import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, songMapOf, type SongMap } from '../src/lib/core/trim.ts';
+import { readBeats } from './beats.ts';
 import { errorText, type Handler } from './config.ts';
 import type { LiveRoom } from './live-room.ts';
 import { ProcessorMelody } from './melody.ts';
@@ -95,8 +96,9 @@ export class SongData {
 	}
 
 	/**
-	 * A song's map: songmap.json in its package when song prep made one (beats and bars from the
-	 * SongMapper port), else sung lines from its melody with no beats, so skips use plain fades.
+	 * A song's map: songmap.json in its package if one was written by hand, else its sung lines (from
+	 * the timed lyrics, else the melody) joined with its beats and bar starts from beats.json (made by
+	 * the SongMapper during song prep, box/beats.ts). Without beats, skips use plain fades.
 	 */
 	async loadSongMap(song: Song): Promise<SongMap | null> {
 		const dir = await packageDirFor(this.options.dataDir, this.options.stemsDir, song.id);
@@ -106,11 +108,45 @@ export class SongData {
 				const map = parseSongMap(await file.json());
 				if (map) return map;
 			}
+			const lines = await this.sungLines(song, dir);
+			// song.duration is the recording's own length once its stems exist (withRecordingLength).
+			if (lines) return songMapOf(song.duration, lines, await readBeats(dir));
 		}
 		const melody = await this.melodyFor(song);
 		if (melody) return plainMap(song.duration, linesFromNotes(melody.notes));
 		// The invented demo songs have invented lyrics, so skips can be tried before any song is prepared.
 		return isDemoSong(song.id) ? plainMap(song.duration, linesFromLyrics(demoLyrics(song.id, song.duration).lines)) : null;
+	}
+
+	/**
+	 * Sung lines for a prepared song: from the timed lyrics when there are any (the words say exactly
+	 * when singing starts and stops), else from the melody's notes. Null when it has neither yet.
+	 */
+	private async sungLines(song: Song, dir: string) {
+		const lyricsFile = Bun.file(join(dir, 'lyrics.json'));
+		if (await lyricsFile.exists()) {
+			try {
+				const lines = linesFromLyrics(parseTimedLyrics(await lyricsFile.json()).lines);
+				if (lines.length) return lines;
+			} catch (error) {
+				console.error(`Bad lyrics for ${song.id}: ${errorText(error)}`);
+			}
+		}
+		const melody = await this.melodyFor(song);
+		return melody ? linesFromNotes(melody.notes) : null;
+	}
+
+	/** Songs whose map was read again after their prep finished (beats and lyrics may be new). */
+	private readonly mapsAfterPrep = new Set<string>();
+
+	/** Forgets a song's map once its prep is done, so the next read picks up its beats and lyrics. */
+	refreshPreparedMaps(songs: readonly { songId: string; step: string }[]) {
+		for (const { songId, step } of songs) {
+			if (step !== 'ready' || this.mapsAfterPrep.has(songId)) continue;
+			this.mapsAfterPrep.add(songId);
+			this.songMaps.delete(songId);
+		}
+		this.followSongMaps();
 	}
 
 	/** Reads the maps of the song on stage and the next few, and plans the song on stage once its map arrives. */

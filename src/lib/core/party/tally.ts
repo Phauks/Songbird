@@ -126,7 +126,7 @@ export function voterKey(deviceId: string): string {
 	return hash.toString(36);
 }
 
-export type VoteRefusal = 'votes-off' | 'voting-closed' | 'no-device-id' | 'own-song' | 'wifi-only' | 'pick-a-singer';
+export type VoteRefusal = 'votes-off' | 'voting-closed' | 'no-device-id' | 'own-song' | 'pick-a-singer';
 
 /** Whether a song's votes go to each singer apart: a battle song with everyone singing at once or trading lines. */
 export function votesPerSinger(song: Pick<SongTally, 'battle' | 'singers'>): boolean {
@@ -142,14 +142,13 @@ export function castVote(
 	tally: readonly SongTally[],
 	party: PartySettings,
 	vote: { entryId: string; value: number; singer?: number },
-	voter: { deviceId?: string; name?: string; onWifi?: boolean },
+	voter: { deviceId?: string; name?: string },
 	now: number
 ): SongTally[] | VoteRefusal {
 	const song = tally.find((s) => s.entryId === vote.entryId);
 	if (!party.on || !(party.vote || judgeNeedsVotes(song?.battle))) return 'votes-off';
 	if (!song || now >= song.voteUntil) return 'voting-closed';
 	if (!voter.deviceId) return 'no-device-id';
-	if (party.voters === 'wifi' && !voter.onWifi) return 'wifi-only';
 	if (voter.name && (song.battle?.singers ?? song.singers.map((s) => s.name)).some((name) => sameSinger(name, voter.name!)))
 		return 'own-song';
 	const apart = votesPerSinger(song);

@@ -59,7 +59,7 @@ describe('checks', () => {
 	it('guests from anywhere follow the relay', async () => {
 		expect(await verdict(guestsAnywhereCheck, probe({ relay: 'reachable' }))).toBe('cloud');
 		expect(await verdict(guestsAnywhereCheck, probe({ relay: 'unreachable' }))).toBe('failed');
-		expect(await verdict(guestsAnywhereCheck, probe({ relay: 'off' }))).toBe('not-set-up');
+		expect(await verdict(guestsAnywhereCheck, probe({}))).toBe('not-set-up');
 	});
 });
 

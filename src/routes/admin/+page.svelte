@@ -50,6 +50,7 @@
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
 	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
 	import { Download } from '#lib/ui/icons.ts';
+	import { shownRoomCode } from '#lib/client/words.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	let key = $state('');
@@ -178,7 +179,7 @@
 			}
 		})
 	);
-	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? (typeof location === 'undefined' ? '' : location.origin));
+	const joinUrl = $derived(live?.join.url ?? '');
 
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
@@ -225,7 +226,7 @@
 			<header>
 				<div class="title">
 					<span class="brand"><Logo size={26} /></span>
-					{#if live}<span class="pill strong">{m.admin_room_code({ code: live.code })}</span>{/if}
+					{#if live}<span class="pill strong">{m.admin_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
 					<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
 				</div>
 				<div class="actions">
@@ -243,12 +244,16 @@
 
 			{#if showJoin && live}
 				<section class="card joincard" aria-label={m.admin_join_code()}>
-					<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: live.code })} />
-					<div>
-						<strong>{m.admin_scan_to_sing()}</strong>
-						<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
-						<InstallNote join={live.join} onhelp={() => (helpTopic = 'fixed-address')} />
-					</div>
+					{#if joinUrl}
+						<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
+						<div>
+							<strong>{m.admin_scan_to_sing()}</strong>
+							<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
+							<InstallNote join={live.join} />
+						</div>
+					{:else}
+						<p role="status">{m.admin_relay_connecting()}</p>
+					{/if}
 				</section>
 			{/if}
 
@@ -332,7 +337,7 @@
 					<ControllerPanel />
 					<SuggestionsPanel {room} />
 
-					<GuestsPanel {live} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
+					<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 					{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} />{/if}
 				</div>
 			</div>

@@ -3,7 +3,7 @@
  * video loops the stage shows behind the lyrics (rules in src/lib/core/stage/pictures.ts).
  *
  * Host only: the folder, its listing and its files need the host key, because the room can be
- * reached from outside the home through the tunnel and these are the host's own pictures.
+ * reached from outside the home through the Songbird relay and these are the host's own pictures.
  * Files are served only by a name in the folder's current listing, never by a path.
  *
  *   GET  /api/pictures                 -> { folder, files: [{ name, kind }] }

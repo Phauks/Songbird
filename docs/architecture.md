@@ -1,6 +1,6 @@
 # Architecture
 
-Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no Cloudflare website). Everything runs there, and the one optional cloud part is the Songbird relay (`relay/`) that lets guests join from anywhere: the stage on the TV, the host's controls, downloading and processing songs, and the room that phones join. Every part that might change is behind a port.
+Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no Cloudflare website). Everything runs there: the stage on the TV, the host's controls and the room that phones join. Phones always join through the Songbird relay (`relay/`, a Cloudflare Worker), from any Wi-Fi or mobile data (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's just have it all go through the durable object"), so the host computer needs the internet for guests to join. Every part that might change is behind a port.
 
 ## How it runs
 
@@ -9,8 +9,8 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
  +----------------------------------------------+
  | Tauri app (src-tauri/, Rust)                  |
  |   admin window  --+                           |
- |   stage window  --+--> room server :8080 <----+--- Wi-Fi, the Songbird relay,
- |                      (box/server.ts, Bun,     |    or a tunnel (RemoteAccess port)
+ |   stage window  --+--> room server :8080 <----+--- the Songbird relay
+ |                      (box/server.ts, Bun,     |    (RemoteAccess port)
  |                       bundled as a sidecar)   |
  |                         |                     |
  |                         +--> locked TLS link --> rented GPU worker (Vast.ai)
@@ -21,7 +21,7 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
 - **The room server** (`box/server.ts`, compiled with `bun build --compile`) holds one room, saved to a file after every change. It serves the built pages and answers:
   - `/api/socket?v=<protocol>&role=stage|admin|guest&name=…&device=…&key=…` opens a room socket. Stage and admin need the host key, which only the app's own windows get (`#key=` in their address, then kept in session storage). A screen built for another protocol is told to reload.
   - `/api/version` says the mode (`desktop` or `box`), app version and protocol version.
-  - `/api/remote` (host key in `x-songbird-key`) turns "Let guests join from anywhere" on or off.
+  - `/api/remote` (host key in `x-songbird-key`) connects to the relay again now (`{again: true}`) or makes a new room code (`{newCode: true}`). The room server opens the room on the relay by itself at start and after a dropped connection.
   - `/api/search?q=` searches songs through the catalogue (an empty search gives Deezer's chart).
   - `/api/stems/<sha256>/<model>/<file>.opus` serves the stems saved from the rented GPU (older `.wav` packages too).
   - `/api/prep/retry` (host key) tries a failed song again. Prep status reaches every screen as a `prep` socket message.
@@ -31,12 +31,12 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/songs/<song id>/roman` gives Latin letters for non-Latin lyrics (made by the GPU worker from the timed lyrics, kept as `roman.json` beside `lyrics.json`). The stage asks for it only while romanization is on.
   - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
 - **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/errors/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
-- **Guests can keep Songbird on their home screen** as a web app, only from a fixed https address: the relay's or the named tunnel's (Trevor, 2026-12-03). With a named tunnel set up, the room server opens it at start; the manifest and service worker are served only on that address. See [phones.md](phones.md).
+- **Guests can keep Songbird on their home screen** as a web app, from the relay's https address (Trevor, 2026-12-03 and 2026-12-04). The relay serves the manifest and icons; the room server serves the service worker only to pages that came through the relay. See [phones.md](phones.md).
 - **A Songbird Box** is the same room server on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
 Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/room/hub.ts` and only stores the state and sends what they return.
 
-Songs are downloaded and prepared on a rented GPU machine, not on the host computer (Trevor, 2026-12-04: "we have moved to total rental"); the host receives the stems over a locked link. The relay or tunnel, when on, carries the room's pages and messages, never audio; the relay lets phones reach only pages and the guest side of the room (`relayAllows` in `src/lib/core/joining/relay.ts`, checked on the relay and again on the laptop). The rented machine is reached directly (never through the relay) and is described in [rented-gpu.md](rented-gpu.md) (Trevor, 2026-12-03: "I don't mind not being local if it allows for super cheap hardware options").
+Songs are downloaded and prepared on a rented GPU machine, not on the host computer (Trevor, 2026-12-04: "we have moved to total rental"); the host receives the stems over a locked link. The relay carries the room's pages and messages, never audio; the relay lets phones reach only pages and the guest side of the room (`relayAllows` in `src/lib/core/joining/relay.ts`, checked on the relay and again on the laptop). The rented machine is reached directly (never through the relay) and is described in [rented-gpu.md](rented-gpu.md) (Trevor, 2026-12-03: "I don't mind not being local if it allows for super cheap hardware options").
 
 ## Core folders
 
@@ -52,7 +52,7 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `singing/` | Melody, the notes lane, scoring, live pitch and mic timing |
 | `lyrics/` | Lyrics and duet or group parts |
 | `stage/` | The stage look, my pictures, guest photos, the demo stage |
-| `joining/` | Guests joining from anywhere (relay, tunnels) and installing on a phone |
+| `joining/` | Guests joining through the relay and installing on a phone |
 | `controller/` | Game controllers and d-pad moves |
 | `errors/` | Problems, help, the log, crash recovery and reports (GitHub issue links) |
 | `languages/` | Languages and text helpers for every script |
@@ -84,11 +84,11 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `RoomStore` | Keep room state | A JSON file in the app's data folder, saved atomically with a backup (`box/room-file.ts`) | |
 | `LibraryStore` | Keep favorites and song history between nights | `JsonLibraryStore` (`box/library-store.ts`): `library.json` in the app's data folder, apart from the room so a new room never loses it. It keeps title, artist, length, ISRC and catalogue id, never album art or other Deezer fields (Trevor's choice after Deezer's developer terms of 27 Oct 2026); art is looked up again in memory when shown | |
 | `DeviceProbe` | What Device check asks of the device: its hardware, what the host set up (relay, rented GPU account), machines for rent and whether the GPU program is published ([device-check.md](device-check.md)) | `BoxDeviceProbe` (`box/device-probe.ts`): Node's `os` and `statfs`, the rented GPU's status and offers, and the release's `.sha256` file | The phone app's Rust commands (phase 2 of the phone plan) |
-| `RemoteAccess` | Let guests off the home Wi-Fi join | `RelayAccess` (`box/relay-access.ts`): the Songbird relay on songbird.trevorgoldsmith.dev (`relay/`, a Cloudflare Worker with one Durable Object per room). The laptop gets a code for the night, opens one WebSocket out to its room there, and phones join at `<relay>/<CODE>`; several laptops can each have a room at once. `SONGBIRD_RELAY` points at another relay, or `off`. `QuickTunnel` (`box/remote-access.ts`): Cloudflare's `cloudflared` Quick Tunnel, free, no account, a new https address each start, no uptime guarantee, up to 200 in-flight requests, no Server-Sent Events, "for testing and development" (https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). The room's live updates use WebSockets, not SSE. `NamedTunnel`: a Cloudflare Tunnel on the host's own domain, run with the dashboard token in `TUNNEL_TOKEN`; on when `remote-access.json` exists in the data folder (`{"hostname","token"}`) or `SONGBIRD_TUNNEL_HOSTNAME` with `SONGBIRD_TUNNEL_TOKEN(_FILE)` is set, and falls back to a Quick Tunnel if it fails (`firstThatOpens`, `src/lib/core/joining/remote.ts`). Needs a Cloudflare account and a domain on Cloudflare (https://developers.cloudflare.com/tunnel/get-started/) | A laptop hotspot or a WebRTC relay (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better"; named tunnel once he has a domain, Quick Tunnel for now) |
+| `RemoteAccess` | Let phones reach the room | `RelayAccess` (`box/relay-access.ts`): the Songbird relay on songbird.trevorgoldsmith.dev (`relay/`, a Cloudflare Worker with one Durable Object per room). The laptop gets a code for the night, opens one WebSocket out to its room there, and phones join at `<relay>/join/<CODE>`; several laptops can each have a room at once. `SONGBIRD_RELAY` points at another relay, such as `wrangler dev` on this computer. The only way phones join (Trevor, 2026-12-04); the Wi-Fi address, Quick Tunnel and named tunnel were removed | Something else that carries the room's pages and sockets (Trevor, 2026-12-03: "make as port and seams so it can be changed if we find something better") |
 | `ControllerSource` | Game controller presses for every screen (docs/controllers.md) | `NativePadSource`: the desktop app reads pads with gilrs (`src-tauri/src/gamepad.rs`), since WebKitGTK on Linux may lack the Gamepad API (https://github.com/4o66/sunshine-apps-ui/issues/91). `WebPadSource`: the browser's Gamepad API for phones and a Box in a browser | |
 | Room transport | Screens reach their room | WebSocket on the page's own host | |
 
-**Where each job runs** (Trevor, 2026-12-04: "this should totally work without cloudflare ... build both, duplicate areas where things can run? with preference for certain locations?"). Every job that could run somewhere other than this computer keeps a local way behind the same port, and Songbird works fully with none of the others. `src/lib/core/prep/placement.ts` holds, per job, the places in the host's order with an on switch each; Songbird uses the first that is on, set up and working, then falls back down the list (`placesToTry`, `firstPlaceThatWorks`). The settings are in `<data>/placement.json` behind `/api/placement` (host key, `box/placement-api.ts`). Jobs today: guests joining from anywhere (`relay`, `named-tunnel`, `quick-tunnel`; with all off, guests join on the Wi-Fi only). Stem separation is listed too (`local`, `remote-gpu`), but since 2026-12-04 songs are only prepared on the rented GPU, which keeps its own switch and limits on its card (`box/rented-gpu.ts`). Only the remote list is used and shown (Where things run, `src/lib/ui/WhereThingsRun.svelte`). The relay design is https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz; how it works and how to deploy it are in `relay/README.md`.
+**Guests joining** (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's just have it all go through the durable object"). This replaced the earlier rule that Songbird works fully without Cloudflare and the host's order of places for joining (relay, named tunnel, Quick Tunnel, Wi-Fi). Without the internet the stage and admin screens still work on the host computer, but phones cannot join. The relay design is https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz; how it works and how to deploy it are in `relay/README.md`.
 
 Party games (docs/party.md): an optional Party games card in admin turns on a leaderboard, crowd votes from phones and awards for the night. Rules are in `src/lib/core/party/`; the room keeps the settings in `RoomState.party` and the night's scored songs in `RoomState.tally`, and holds tempo and guide vocals steady while ranked so the contest is even.
 

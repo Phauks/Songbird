@@ -45,7 +45,7 @@
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { factAt, stripShowing, visibleFacts } from '#lib/core/songs/facts.ts';
 	import { songEndSeconds } from '#lib/core/prep/prep.ts';
-	import { singerNames } from '#lib/client/words.ts';
+	import { shownRoomCode, singerNames } from '#lib/client/words.ts';
 	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 	import { songLevel } from '#lib/core/sound/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
@@ -121,7 +121,7 @@
 		if (live) showRoomLanguage(stageLanguage(live.languages), { overChoice: true });
 	});
 	const entry = $derived(live?.nowPlaying ?? null);
-	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? '');
+	const joinUrl = $derived(live?.join.url ?? '');
 	const elapsed = $derived(room?.elapsed ?? 0);
 	/** Seconds the song plays for once intros, breaks and endings are trimmed (trim.ts). */
 	const playLength = $derived(room?.playLength ?? 0);
@@ -459,7 +459,7 @@
 				</div>
 				<div class="meta">
 					<span>{room?.connected ? m.stage_phones_connected({ count: room.listeners }) : m.stage_connecting()}</span>
-					{#if live}<span class="code">{m.stage_room_code({ code: live.code })}</span>{/if}
+					{#if live}<span class="code">{m.stage_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
 				</div>
 			</header>
 
@@ -629,8 +629,8 @@
 				<aside>
 					<StageUpNext {live} now={room?.now} onStage={!!entry} />
 
-					{#if joinUrl && live}
-						<StageJoin url={joinUrl} code={live.code} />
+					{#if live}
+						<StageJoin url={joinUrl} code={shownRoomCode(live.join)} />
 					{/if}
 				</aside>
 			</div>

@@ -53,8 +53,6 @@ export interface MessageContext {
 	 * the room server has none yet. Without it, songs play whole and skips are refused.
 	 */
 	songMap?: (songId: string) => SongMap | null;
-	/** A guest on the home Wi-Fi, not through the relay or a tunnel (party votes can be Wi-Fi only). */
-	onWifi?: boolean;
 	/** What a Roulette spin picks from (party/roulette.ts), from the room server; no spins without it. */
 	roulette?: () => SpinInput;
 	/** Names of the phones in the room now, from the room server (Teams, Shuffle evenly). */
@@ -348,7 +346,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'joinTeam':
 			return teamRule(state, message, context);
 		case 'vote': {
-			const tally = castVote(state.tally, state.party, message, { deviceId: context.deviceId, name: context.sender, onWifi: context.onWifi }, context.now);
+			const tally = castVote(state.tally, state.party, message, { deviceId: context.deviceId, name: context.sender }, context.now);
 			if (typeof tally === 'string') return { kind: 'error', reason: tally };
 			return { kind: 'state', state: { ...state, tally } };
 		}

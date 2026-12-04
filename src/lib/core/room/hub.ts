@@ -19,8 +19,6 @@ export interface Peer {
 	name?: string;
 	/** A random id the phone keeps, so it can remove the songs it queued. */
 	deviceId?: string;
-	/** A guest on the home Wi-Fi rather than through the relay or a tunnel (set by the room server). */
-	onWifi?: boolean;
 }
 
 /** What the room server knows about a song as it ends, for the party tally (party/tally.ts). */
@@ -96,7 +94,6 @@ export function handleSocketText(
 		sender: peer.name,
 		deviceId: peer.deviceId,
 		songMap: context.songMap,
-		onWifi: peer.onWifi,
 		roulette: context.roulette,
 		present: context.present,
 		random: context.random
@@ -160,7 +157,7 @@ export type Admission = { peer: Peer } | { reject: 'reload' | 'role' | 'host-key
 /**
  * Decides who a new socket is, from its URL: `?v=1&role=guest&name=Ana&device=…`.
  * The stage and admin screens need the host key, which only the desktop app knows and puts in
- * the address of its own windows; anyone else on the Wi-Fi is a guest. A screen built for
+ * the address of its own windows; anyone else is a guest. A screen built for
  * another protocol version is told to reload.
  */
 export function admit(url: URL, hostKey: string): Admission {
@@ -180,13 +177,4 @@ export function isHostKey(given: string, expected: string): boolean {
 	let difference = 0;
 	for (let i = 0; i < given.length; i++) difference |= given.charCodeAt(i) ^ expected.charCodeAt(i);
 	return difference === 0;
-}
-
-/**
- * Whether a socket's address is this computer itself. Phones on the home Wi-Fi connect from their
- * own address; the relay and tunnels hand phones over from this computer (box/relay-access.ts).
- */
-export function isLoopback(address: string | undefined): boolean {
-	if (!address) return true;
-	return address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.');
 }

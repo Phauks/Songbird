@@ -57,7 +57,7 @@ export const gpuWorkerCheck: DeviceCheck = {
 	}
 };
 
-/** Guests joining from anywhere, through the Songbird relay (relay/). */
+/** Guests joining, all through the Songbird relay (relay/). */
 export const guestsAnywhereCheck: DeviceCheck = {
 	id: 'guests-anywhere',
 	area: 'mics-guests',

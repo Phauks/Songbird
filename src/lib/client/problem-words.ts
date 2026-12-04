@@ -31,8 +31,8 @@ export const PROBLEM_WORDS: Record<ProblemCode, { title: Words; fix: Words; publ
 	'room-restored': { title: m.problem_room_restored_title, fix: m.problem_room_restored_fix },
 	'room-reset': { title: m.problem_room_reset_title, fix: m.problem_room_reset_fix },
 	'server-restarted': { title: m.problem_server_restarted_title, fix: m.problem_server_restarted_fix },
-	'tunnel-failed': { title: m.problem_tunnel_failed_title, fix: m.problem_tunnel_failed_fix },
-	'tunnel-changed': { title: m.problem_tunnel_changed_title, fix: m.problem_tunnel_changed_fix },
+	'relay-failed': { title: m.problem_relay_failed_title, fix: m.problem_relay_failed_fix },
+	'relay-changed': { title: m.problem_relay_changed_title, fix: m.problem_relay_changed_fix },
 	'mic-silent': { title: m.problem_mic_silent_title, fix: m.problem_mic_silent_fix },
 	'mic-blocked': { title: m.problem_mic_blocked_title, fix: m.problem_mic_blocked_fix, publicTitle: m.problem_mic_blocked_public_title, publicFix: m.problem_mic_blocked_public_fix },
 	unknown: { title: m.problem_unknown_title, fix: m.problem_unknown_fix },
@@ -79,9 +79,4 @@ export const HELP_WORDS: Record<HelpTopicId, { title: () => string; summary: () 
 	'guests-cant-join': { title: m.helptopic_guests_cant_join_title, summary: m.helptopic_guests_cant_join_summary, steps: [m.helptopic_guests_cant_join_step_1, m.helptopic_guests_cant_join_step_2, m.helptopic_guests_cant_join_step_3, m.helptopic_guests_cant_join_step_4] },
 	'crash-recovery': { title: m.helptopic_crash_recovery_title, summary: m.helptopic_crash_recovery_summary, steps: [m.helptopic_crash_recovery_step_1, m.helptopic_crash_recovery_step_2, m.helptopic_crash_recovery_step_3] },
 	'disk-space': { title: m.helptopic_disk_space_title, summary: m.helptopic_disk_space_summary, steps: [m.helptopic_disk_space_step_1, m.helptopic_disk_space_step_2] },
-	'fixed-address': {
-		title: m.helptopic_fixed_address_title,
-		summary: m.helptopic_fixed_address_summary,
-		steps: [m.helptopic_fixed_address_step_1, m.helptopic_fixed_address_step_2, m.helptopic_fixed_address_step_3, m.helptopic_fixed_address_step_4, m.helptopic_fixed_address_step_5]
-	},
 };

@@ -78,7 +78,7 @@ export function checkDetail(result: CheckResult): string {
 		case 'guests-anywhere': {
 			const relay = fact(result, 'relay');
 			if (relay === 'reachable') return m.device_check_detail_relay_reachable();
-			return relay === 'unreachable' ? m.device_check_detail_relay_unreachable() : m.device_check_detail_relay_off();
+			return m.device_check_detail_relay_unreachable();
 		}
 		case 'stage-visuals': {
 			const fps = fact(result, 'fps');

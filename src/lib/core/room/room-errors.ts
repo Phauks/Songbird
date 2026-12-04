@@ -37,7 +37,6 @@ export const ROOM_ERRORS = [
 	'votes-off',
 	'voting-closed',
 	'own-song',
-	'wifi-only',
 	'pick-a-singer',
 	'battles-off',
 	'challenges-off',

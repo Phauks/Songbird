@@ -117,10 +117,10 @@ async function start(file = join(dir, `night-${Math.random()}.json`)) {
 	return { file, opened: await access.open(room.url) };
 }
 
-describe('joining from anywhere through the relay', () => {
+describe('joining through the relay', () => {
 	test("gets a code for the night and keeps it only in this room's data", async () => {
 		const { file, opened } = await start();
-		expect(opened.publicUrl).toBe(`${relay.url}/ABCDEF`);
+		expect(opened.publicUrl).toBe(`${relay.url}/join/ABCDEF`);
 		expect(access.current()).toBe(opened.publicUrl);
 		expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ code: 'ABCDEF', secret: 'secret-ABCDEF' });
 	});
@@ -166,11 +166,11 @@ describe('joining from anywhere through the relay', () => {
 		const { file } = await start();
 		await access.close();
 		const again = new RelayAccess(relay.url, file);
-		expect((await again.open(room.url)).publicUrl).toBe(`${relay.url}/ABCDEF`);
+		expect((await again.open(room.url)).publicUrl).toBe(`${relay.url}/join/ABCDEF`);
 		await again.close();
 		relay.codes.delete('ABCDEF');
 		const later = new RelayAccess(relay.url, file);
-		expect((await later.open(room.url)).publicUrl).toBe(`${relay.url}/GHJKMN`);
+		expect((await later.open(room.url)).publicUrl).toBe(`${relay.url}/join/GHJKMN`);
 		await later.close();
 	});
 
@@ -178,6 +178,6 @@ describe('joining from anywhere through the relay', () => {
 		await start();
 		relay.dropLaptop();
 		while (access.current() !== null) await Bun.sleep(5);
-		expect((await access.open(room.url)).publicUrl).toBe(`${relay.url}/ABCDEF`);
+		expect((await access.open(room.url)).publicUrl).toBe(`${relay.url}/join/ABCDEF`);
 	});
 });

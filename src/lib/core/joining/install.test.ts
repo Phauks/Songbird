@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostName, installOffer, isFixedAddress, onFixedAddress, pageAnswer, type InstallSituation } from './install.ts';
+import { hostName, installOffer, onRelay, pageAnswer, relayInstallable, type InstallSituation } from './install.ts';
 
 describe('hostName', () => {
 	it('drops the port, case and a trailing dot', () => {
@@ -11,42 +11,26 @@ describe('hostName', () => {
 	});
 });
 
-describe('onFixedAddress', () => {
-	const fixed = 'sing.example.com';
+describe('onRelay', () => {
+	const relay = 'https://songbird.example.com';
 
-	it('is never on when no named tunnel is set up', () => {
-		expect(onFixedAddress({ host: 'sing.example.com', viaTunnel: true }, null, false)).toBe(false);
-		expect(onFixedAddress({ host: 'abc.trycloudflare.com', viaTunnel: true }, null, false)).toBe(false);
+	it('is on for requests the relay passed on', () => {
+		expect(onRelay('songbird.example.com', relay)).toBe(true);
+		expect(onRelay('SONGBIRD.example.com:443', relay)).toBe(true);
 	});
 
-	it('is on for the named hostname, from Host or X-Forwarded-Host', () => {
-		expect(onFixedAddress({ host: 'sing.example.com', viaTunnel: true }, fixed, true)).toBe(true);
-		expect(onFixedAddress({ host: 'localhost:8080', forwardedHost: 'SING.example.com', viaTunnel: true }, fixed, true)).toBe(true);
-	});
-
-	it('is on for a tunnel request with a rewritten Host while the named tunnel is the open one', () => {
-		expect(onFixedAddress({ host: 'localhost:8080', viaTunnel: true }, fixed, true)).toBe(true);
-	});
-
-	it('is off for a Quick Tunnel, even with a named tunnel set up', () => {
-		expect(onFixedAddress({ host: 'random-words.trycloudflare.com', viaTunnel: true }, fixed, false)).toBe(false);
-		expect(onFixedAddress({ host: 'localhost:8080', viaTunnel: true }, fixed, false)).toBe(false);
-	});
-
-	it('is off on the Wi-Fi address and on the host computer', () => {
-		expect(onFixedAddress({ host: '192.168.1.20:8080', viaTunnel: false }, fixed, true)).toBe(false);
-		expect(onFixedAddress({ host: 'localhost:8080', viaTunnel: false }, fixed, true)).toBe(false);
+	it('is off for anything else', () => {
+		expect(onRelay(null, relay)).toBe(false);
+		expect(onRelay('192.168.1.20:8080', relay)).toBe(false);
+		expect(onRelay('songbird.example.com', 'not a url')).toBe(false);
 	});
 });
 
-describe('isFixedAddress', () => {
-	it('matches only the named hostname over https', () => {
-		expect(isFixedAddress('https://sing.example.com', 'sing.example.com')).toBe(true);
-		expect(isFixedAddress('https://random-words.trycloudflare.com', 'sing.example.com')).toBe(false);
-		expect(isFixedAddress('http://sing.example.com', 'sing.example.com')).toBe(false);
-		expect(isFixedAddress(null, 'sing.example.com')).toBe(false);
-		expect(isFixedAddress('https://sing.example.com', null)).toBe(false);
-		expect(isFixedAddress('not a url', 'sing.example.com')).toBe(false);
+describe('relayInstallable', () => {
+	it('needs https', () => {
+		expect(relayInstallable('https://songbird.example.com')).toBe(true);
+		expect(relayInstallable('http://127.0.0.1:8787')).toBe(false);
+		expect(relayInstallable('nonsense')).toBe(false);
 	});
 });
 
@@ -65,7 +49,7 @@ describe('installOffer', () => {
 		expect(installOffer(base)).toBe('none');
 	});
 
-	it('shows nothing off the fixed address, once installed, after Not now, or before joining', () => {
+	it('shows nothing where it cannot install, once installed, after Not now, or before joining', () => {
 		for (const change of [{ installable: false }, { standalone: true }, { dismissed: true }, { joined: false }]) {
 			expect(installOffer({ ...base, canPrompt: true, ios: true, ...change })).toBe('none');
 		}

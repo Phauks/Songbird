@@ -6,10 +6,10 @@
  * The laptop opens one WebSocket out to its room's Durable Object. Phones reach the relay's
  * address, and the Durable Object passes their requests and room sockets to the laptop as frames
  * on that one socket. Nothing about the room is kept in the cloud: the laptop stays the source of
- * truth, and Songbird works fully without the relay (src/lib/core/prep/placement.ts).
+ * truth. Every guest joins this way (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's
+ * just have it all go through the durable object").
  *
- * Room codes are made on demand when the host lets guests join from anywhere, and end with the
- * night (Trevor, 2026-12-04: "i don't think assigning a permanent id is a good idea, just create
+ * Room codes are made on demand when the room server starts, and end with the night (Trevor, 2026-12-04: "i don't think assigning a permanent id is a good idea, just create
  * on demand?").
  *
  * Pure TypeScript, run by Bun on the laptop and by the Workers runtime on Cloudflare.
@@ -26,6 +26,13 @@ export const RELAY_COOKIE = 'songbird_room';
 /** Where the laptop asks for a code, and where it connects its socket. */
 export const RELAY_CREATE_PATH = '/_relay/rooms';
 export const RELAY_HOST_PATH = '/_relay/host';
+/** Phones join at /join/<CODE> (Trevor, 2026-12-04: "url should likely be /join/[code]"). */
+export const RELAY_JOIN_PATH = '/join/';
+
+/** The address phones open for a room code, such as https://songbird.trevorgoldsmith.dev/join/KXPTRM. */
+export function relayJoinUrl(relay: string, code: string): string {
+	return new URL(`${RELAY_JOIN_PATH}${code}`, relay).toString();
+}
 /**
  * Marks a page the relay made itself (the room-code page), not one from a laptop. A laptop cannot
  * send it, since only RELAY_RESPONSE_HEADERS pass. The phone page's service worker shows such a

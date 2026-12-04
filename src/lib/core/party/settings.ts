@@ -9,7 +9,7 @@
  */
 
 /** The game the room plays; one at a time. More games join this list as they are built. */
-export const PARTY_GAMES = ['none', 'battle'] as const;
+export const PARTY_GAMES = ['none', 'battle', 'roulette'] as const;
 export type PartyGame = (typeof PARTY_GAMES)[number];
 
 /**
@@ -27,6 +27,25 @@ export type BattleJudge = (typeof BATTLE_JUDGES)[number];
 export function judgeNeedsVotes(battle: { judge: BattleJudge } | undefined): boolean {
 	return battle?.judge === 'vote' || battle?.judge === 'half';
 }
+
+/**
+ * Roulette: what a spin picks. Both: a singer and a song. Singer: whose queued song plays next.
+ * Song: a song for whoever is up next. Partner: someone to join the next song.
+ */
+export const SPIN_WHAT = ['both', 'singer', 'song', 'partner'] as const;
+export type SpinWhat = (typeof SPIN_WHAT)[number];
+
+/** Roulette: who can come up. Everyone here, people who tapped "I'm in", or those who waited longest. */
+export const SPIN_SINGERS = ['everyone', 'volunteers', 'longest'] as const;
+export type SpinSingers = (typeof SPIN_SINGERS)[number];
+
+/** Roulette: when it spins. When the host taps Spin, before every song, or before every third song. */
+export const SPIN_WHEN = ['tap', 'every', 'third'] as const;
+export type SpinWhen = (typeof SPIN_WHEN)[number];
+
+/** Roulette passes each person gets tonight. */
+export const SPIN_PASSES = [0, 1, 2, 3] as const;
+export type SpinPasses = (typeof SPIN_PASSES)[number];
 
 /** Best of 1 or best of 3 rounds. */
 export const BATTLE_ROUNDS = [1, 3] as const;
@@ -81,6 +100,15 @@ export interface PartySettings {
 	battleFormat: BattleFormat;
 	battleJudge: BattleJudge;
 	battleRounds: BattleRounds;
+	/** Roulette: what spins, where songs and singers come from, passes, when, and mystery songs. */
+	spinWhat: SpinWhat;
+	spinFavorites: boolean;
+	spinSung: boolean;
+	spinNotReady: boolean;
+	spinSingers: SpinSingers;
+	passes: SpinPasses;
+	spinWhen: SpinWhen;
+	mystery: boolean;
 }
 
 export const DEFAULT_PARTY: PartySettings = {
@@ -102,10 +130,18 @@ export const DEFAULT_PARTY: PartySettings = {
 	challenges: true,
 	battleFormat: 'side',
 	battleJudge: 'score',
-	battleRounds: 1
+	battleRounds: 1,
+	spinWhat: 'both',
+	spinFavorites: true,
+	spinSung: true,
+	spinNotReady: false,
+	spinSingers: 'everyone',
+	passes: 1,
+	spinWhen: 'tap',
+	mystery: false
 };
 
-const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges'] as const;
+const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery'] as const;
 const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	game: PARTY_GAMES,
 	rankBy: RANK_BY,
@@ -115,7 +151,11 @@ const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	voters: VOTERS,
 	battleFormat: BATTLE_FORMATS,
 	battleJudge: BATTLE_JUDGES,
-	battleRounds: BATTLE_ROUNDS
+	battleRounds: BATTLE_ROUNDS,
+	spinWhat: SPIN_WHAT,
+	spinSingers: SPIN_SINGERS,
+	passes: SPIN_PASSES,
+	spinWhen: SPIN_WHEN
 };
 
 /** Checks a change from the host screen; anything unknown or out of range drops the whole message. */
@@ -152,6 +192,11 @@ export function upgradeParty(saved: unknown): PartySettings {
  */
 export function ranked(party: PartySettings): boolean {
 	return party.on && party.leaderboard;
+}
+
+/** Whether the host has picked Roulette as tonight's game. */
+export function rouletteOn(party: PartySettings): boolean {
+	return party.on && party.game === 'roulette';
 }
 
 /** Whether the host has picked Battle as tonight's game, so battles can be set up and challenged. */

@@ -13,7 +13,9 @@ import type { RoomErrorReason } from '../room/room-errors.ts';
 import { normalizeName, sameSinger, singersOf, type QueueEntry, type RoomState } from '../room/queue.ts';
 import type { Role } from '../room/protocol.ts';
 import { parseSong } from '../room/protocol.ts';
-import type { Song } from './songs.ts';
+import { songKey, type Song } from './songs.ts';
+
+export { songKey };
 
 /** The part of a song the library keeps. */
 export interface SavedSong {
@@ -91,10 +93,6 @@ export const NIGHTS_SHOWN = 30;
 
 export function emptyLibrary(): Library {
 	return { v: 1, songs: {}, favorites: [], nights: [], prepareAhead: false, recap: null, recapped: null };
-}
-
-export function songKey(song: Pick<Song, 'id' | 'isrc'>): string {
-	return song.isrc ? `isrc:${song.isrc.toUpperCase()}` : song.id;
 }
 
 export function saveSong(song: Song): SavedSong {

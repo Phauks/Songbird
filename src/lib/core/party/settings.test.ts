@@ -31,6 +31,8 @@ describe('party settings', () => {
 			challenges: false
 		});
 		expect(parsePartySettings({ battleRounds: 2 })).toBeNull();
+		expect(parsePartySettings({ game: 'roulette', spinWhat: 'partner', passes: 3, spinWhen: 'third', mystery: true })).not.toBeNull();
+		expect(parsePartySettings({ passes: 4 })).toBeNull();
 		expect(parsePartySettings({ battleFormat: 'duel' })).toBeNull();
 		expect(battlesOn({ ...DEFAULT_PARTY, game: 'battle' })).toBe(false);
 		expect(battlesOn({ ...DEFAULT_PARTY, on: true, game: 'battle' })).toBe(true);

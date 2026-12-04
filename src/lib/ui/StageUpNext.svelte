@@ -5,6 +5,7 @@
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatWait } from '#lib/client/room.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { live, now, onStage }: { live: RoomState | null; now: number | undefined; onStage: boolean } = $props();
@@ -17,10 +18,11 @@
 	<h2>{m.stage_up_next()}</h2>
 	{#each upNext as item, index (item.id)}
 		{@const wait = live ? formatWait(secondsUntil(live, item.id, now) ?? 0) : ''}
+		{@const mystery = hiddenTitle(item, false)}
 		<div class="item" class:first={index === 0}>
-			<SongArt song={item.song} size={52} radius={12} />
+			<SongArt song={mystery ? { ...item.song, art: undefined } : item.song} size={52} radius={12} />
 			<div>
-				<strong dir="auto">{item.song.title}</strong>
+				<strong dir="auto">{mystery ? m.roulette_mystery_song() : item.song.title}</strong>
 				<span dir="auto"
 					>{index === 0 && onStage ? m.stage_wait_soon({ singers: singerNames(item), wait }) : m.stage_wait({ singers: singerNames(item), wait })}</span
 				>

@@ -32,6 +32,7 @@ import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/k
 import { battlesOn, ranked } from '../party/settings.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
 import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
+import { passSpin, spin, volunteer, type SpinInput } from '../party/roulette.ts';
 
 export type Outcome =
 	| { kind: 'state'; state: RoomState }
@@ -52,6 +53,8 @@ export interface MessageContext {
 	songMap?: (songId: string) => SongMap | null;
 	/** A guest on the home Wi-Fi, not through the relay or a tunnel (party votes can be Wi-Fi only). */
 	onWifi?: boolean;
+	/** What a Roulette spin picks from (party/roulette.ts), from the room server; no spins without it. */
+	roulette?: () => SpinInput;
 }
 
 /**
@@ -296,6 +299,23 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'challenge':
 		case 'answerChallenge':
 			return challengeRule(state, message, context);
+		case 'spin': {
+			if (!context.roulette) return { kind: 'error', reason: 'no-songs' };
+			const spun = spin(state, context.roulette(), context);
+			return typeof spun === 'string' ? { kind: 'error', reason: spun } : { kind: 'state', state: spun };
+		}
+		case 'pass': {
+			const me = normalizeName(context.sender ?? '');
+			if (!me) return { kind: 'error', reason: 'name-first' };
+			if (!context.roulette) return { kind: 'error', reason: 'no-songs' };
+			const passed = passSpin(state, me, context.roulette(), context);
+			return typeof passed === 'string' ? { kind: 'error', reason: passed } : { kind: 'state', state: passed };
+		}
+		case 'volunteer': {
+			const me = normalizeName(context.sender ?? '');
+			if (!me) return { kind: 'error', reason: 'name-first' };
+			return { kind: 'state', state: volunteer(state, me, message.on) };
+		}
 		case 'vote': {
 			const tally = castVote(state.tally, state.party, message, { deviceId: context.deviceId, name: context.sender, onWifi: context.onWifi }, context.now);
 			if (typeof tally === 'string') return { kind: 'error', reason: tally };

@@ -2357,5 +2357,98 @@
   "battle_no_one": "Nobody else has sung or queued yet.",
   "battle_you": "You",
   "battle_vote_for": "Vote for {name}",
-  "battle_phone_title": "Battle · {title}"
+  "battle_phone_title": "Battle · {title}",
+  "roomerr_roulette_off": "Roulette is off. The host can pick Roulette in Party games.",
+  "roomerr_no_songs": "No songs to spin yet. Roulette picks from favorites and songs sung before that are ready.",
+  "roomerr_no_singers": "Nobody to spin yet.",
+  "roomerr_nothing_queued": "The queue has no song to spin for.",
+  "roomerr_no_passes": "You have no passes left tonight.",
+  "roomerr_cannot_pass": "You have no spun song to pass on.",
+  "party_game_roulette": "Roulette",
+  "party_game_roulette_note": "A spin picks who sings, what, or both",
+  "roulette_what": "What spins",
+  "roulette_what_both": "Both",
+  "roulette_what_singer": "Singer",
+  "roulette_what_song": "Song",
+  "roulette_what_partner": "Duet partner",
+  "roulette_what_both_note": "A singer and a song, first in the queue.",
+  "roulette_what_singer_note": "Whose queued song plays next.",
+  "roulette_what_song_note": "A song for whoever is up next.",
+  "roulette_what_partner_note": "Someone to join the next song.",
+  "roulette_songs_from": "Songs come from",
+  "roulette_from_favorites": "Favorites",
+  "roulette_from_sung": "Sung before",
+  "roulette_ready_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ready",
+        "countPlural=*": "{count} ready"
+      }
+    }
+  ],
+  "roulette_ready_note": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Only songs ready on this computer can come up: {count} tonight. Getting a new song ready takes a few minutes.",
+        "countPlural=*": "Only songs ready on this computer can come up: {count} tonight. Getting a new song ready takes a few minutes."
+      }
+    }
+  ],
+  "roulette_not_ready": "Allow songs that aren't ready",
+  "roulette_not_ready_note": "The stage shows the wait",
+  "roulette_singers": "Singers come from",
+  "roulette_singers_everyone": "Everyone here",
+  "roulette_singers_volunteers": "Volunteers",
+  "roulette_singers_longest": "Waited longest",
+  "roulette_passes": "Passes each",
+  "roulette_when": "When it spins",
+  "roulette_when_tap": "When I tap Spin",
+  "roulette_when_every": "Every song",
+  "roulette_when_third": "Every 3rd song",
+  "roulette_mystery": "Mystery song",
+  "roulette_mystery_note": "Title stays hidden until the singer is on stage",
+  "roulette_spin_now": "Spin now",
+  "roulette_eyebrow": "Roulette",
+  "roulette_sings": "{name} sings",
+  "roulette_joins": "{name} joins in",
+  "roulette_song_landed": "{title} it is",
+  "roulette_from_favorites_line": "from favorites",
+  "roulette_from_sung_line": "sung on an earlier night",
+  "roulette_mystery_song": "Mystery song",
+  "roulette_can_pass": "{name} can pass and spin again from their phone",
+  "roulette_starts_unless": "Starts in {seconds} unless {name} passes",
+  "roulette_youre_up": "You're up",
+  "roulette_sing_it": "Sing it",
+  "roulette_use_pass": "Use a pass and spin again",
+  "roulette_passes_left": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} pass left tonight",
+        "countPlural=*": "{count} passes left tonight"
+      }
+    }
+  ],
+  "roulette_im_in": "I'm in",
+  "roulette_im_in_note": "Put me in the spin when it picks volunteers"
 }

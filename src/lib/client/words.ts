@@ -168,7 +168,13 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'challenge-self': m.roomerr_challenge_self,
 	'already-battle': m.roomerr_already_battle,
 	'no-challenge': m.roomerr_no_challenge,
-	'not-for-you': m.roomerr_not_for_you
+	'not-for-you': m.roomerr_not_for_you,
+	'roulette-off': m.roomerr_roulette_off,
+	'no-songs': m.roomerr_no_songs,
+	'no-singers': m.roomerr_no_singers,
+	'nothing-queued': m.roomerr_nothing_queued,
+	'no-passes': m.roomerr_no_passes,
+	'cannot-pass': m.roomerr_cannot_pass
 };
 
 /** Why the room turned a message down, from its reason code (src/lib/core/room/room-errors.ts). */

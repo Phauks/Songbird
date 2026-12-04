@@ -45,7 +45,13 @@ export const ROOM_ERRORS = [
 	'challenge-self',
 	'already-battle',
 	'no-challenge',
-	'not-for-you'
+	'not-for-you',
+	'roulette-off',
+	'no-songs',
+	'no-singers',
+	'nothing-queued',
+	'no-passes',
+	'cannot-pass'
 ] as const;
 
 export type RoomErrorReason = (typeof ROOM_ERRORS)[number];

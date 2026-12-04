@@ -75,7 +75,13 @@ export type ClientMessage =
 	/** A phone challenges someone to sing its next queued song with it as a battle. */
 	| { type: 'challenge'; entryId: string; to: string }
 	/** The challenged phone accepts or turns it down; the challenger can call it off (accept false). */
-	| { type: 'answerChallenge'; challengeId: string; accept: boolean };
+	| { type: 'answerChallenge'; challengeId: string; accept: boolean }
+	/** The host spins the Roulette (party/roulette.ts). */
+	| { type: 'spin' }
+	/** A phone uses a Roulette pass on its spun song. */
+	| { type: 'pass' }
+	/** A phone's "I'm in" switch for Roulette volunteers. */
+	| { type: 'volunteer'; on: boolean };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -135,10 +141,11 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'languages',
 		'party',
 		'partyReset',
-		'battle'
+		'battle',
+		'spin'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -414,6 +421,12 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.entryId, 64) && isText(message.to, MAX_NAME_LENGTH * 2)
 				? { type: 'challenge', entryId: message.entryId as string, to: message.to as string }
 				: null;
+		case 'spin':
+			return { type: 'spin' };
+		case 'pass':
+			return { type: 'pass' };
+		case 'volunteer':
+			return typeof message.on === 'boolean' ? { type: 'volunteer', on: message.on } : null;
 		case 'answerChallenge':
 			return isText(message.challengeId, 64) && typeof message.accept === 'boolean'
 				? { type: 'answerChallenge', challengeId: message.challengeId as string, accept: message.accept }

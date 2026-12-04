@@ -20,6 +20,8 @@
 	import StageStandings from '#lib/ui/StageStandings.svelte';
 	import StageBattle from '#lib/ui/StageBattle.svelte';
 	import StageBattleWin from '#lib/ui/StageBattleWin.svelte';
+	import StageWheel from '#lib/ui/StageWheel.svelte';
+	import { hiddenTitle, passesLeft } from '#lib/core/party/roulette.ts';
 	import { battleOutcome } from '#lib/core/party/battle.ts';
 	import { STANDINGS_SECONDS, standingsBetweenSongs } from '#lib/core/party/settings.ts';
 	import { votingOpen } from '#lib/core/party/tally.ts';
@@ -464,8 +466,14 @@
 							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
 						/>
 					{:else if entry && countdown > 0 && live}
-						<GetReady {entry} mics={live.mics} seconds={countdown} />
-						{#if factSettings?.betweenSongs && nowList.length}
+						{#if entry.roulette && live.party.on}
+							{#key `${entry.id}:${entry.roulette.at}`}
+								<StageWheel {entry} seconds={countdown} passes={passesLeft(live, entry.singer)} {reduced} />
+							{/key}
+						{:else}
+							<GetReady {entry} mics={live.mics} seconds={countdown} />
+						{/if}
+						{#if factSettings?.betweenSongs && nowList.length && !hiddenTitle(entry, false)}
 							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
 							<StageFactCards facts={nowList.slice(0, 3)} />
 						{/if}

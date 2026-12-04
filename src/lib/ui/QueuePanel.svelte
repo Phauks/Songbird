@@ -51,6 +51,7 @@
 			const line = m.battle_queue_line({ singers: battleNames(entry.battle.singers), format: FORMAT_WORDS[entry.battle.format].name() });
 			return step ? `${line} · ${step}` : line;
 		}
+		if (entry.roulette) return `${m.roulette_eyebrow()} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
 		return entry.round > 0
 			? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 })
 			: m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) });

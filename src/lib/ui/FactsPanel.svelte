@@ -5,7 +5,8 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { FACT_INTERVALS, FACT_KIND_LABELS, type FactSettings, type FactSource } from '#lib/core/facts.ts';
+	import { FACT_INTERVALS, type FactSettings, type FactSource } from '#lib/core/facts.ts';
+	import { factKindWords, factText } from '#lib/client/words.ts';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -96,8 +97,8 @@
 				{#each songFacts.facts as fact (fact.id)}
 					{@const isHidden = hidden.has(fact.id)}
 					<li class:hidden={isHidden}>
-						<span class="kind">{FACT_KIND_LABELS[fact.kind]}</span>
-						<span class="text">{fact.text}<span class="note">{fact.license ? m.facts_source_license({ source: fact.sourceName, license: fact.license }) : fact.sourceName}</span></span>
+						<span class="kind">{factKindWords(fact.kind)}</span>
+						<span class="text">{factText(fact)}<span class="note">{fact.license ? m.facts_source_license({ source: fact.sourceName, license: fact.license }) : fact.sourceName}</span></span>
 						<button
 							class="btn ghost"
 							aria-pressed={isHidden}
@@ -206,6 +207,7 @@
 		display: block;
 	}
 	.kind {
+		text-transform: uppercase;
 		grid-column: 1;
 		justify-self: start;
 		padding: 0.2rem 0.5rem;

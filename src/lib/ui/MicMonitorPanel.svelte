@@ -27,7 +27,7 @@
 		type MicMonitorChange,
 		type MonitorStatus
 	} from '#lib/core/mic-fx.ts';
-	import { micTitle } from '#lib/ui/mics.ts';
+	import { micName as wordMic, micTitle } from '#lib/ui/mics.ts';
 	import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
 	import { monitorDelayText, PRESET_LABELS, slowText } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -189,7 +189,7 @@
 	const slow = $derived(slowText(delay));
 	const micName = (id: string) => {
 		const mic = live.mics.find((item) => item.id === id);
-		return mic ? mic.label : id;
+		return mic ? wordMic(mic) : id;
 	};
 </script>
 

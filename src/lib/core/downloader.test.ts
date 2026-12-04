@@ -4,10 +4,11 @@ import { AUTO_UPDATE_GAP_MS, autoUpdateDue, outdatedFailures } from './downloade
 describe('outdatedFailures', () => {
 	it('picks songs that failed the way a newer yt-dlp fixes', () => {
 		const statuses = [
-			{ songId: 'a', step: 'failed', error: "Couldn't download the recording: ERROR: HTTP Error 403: Forbidden" },
-			{ songId: 'b', step: 'failed', error: "Couldn't download the recording: Sign in to confirm you're not a bot" },
+			{ songId: 'a', step: 'failed', problem: 'ytdlp-outdated' as const },
+			{ songId: 'b', step: 'failed', problem: 'youtube-blocked' as const },
 			{ songId: 'c', step: 'ready' },
-			{ songId: 'd', step: 'failed', error: 'nsig extraction failed: Some formats may be missing' }
+			{ songId: 'd', step: 'failed', problem: 'ytdlp-outdated' as const },
+			{ songId: 'e', step: 'downloading', problem: 'ytdlp-outdated' as const }
 		];
 		expect(outdatedFailures(statuses)).toEqual(['a', 'd']);
 	});

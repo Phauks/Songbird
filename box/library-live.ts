@@ -130,7 +130,7 @@ export class LiveLibrary {
 			sender: peer.name
 		});
 		if (outcome.kind === 'error') {
-			ws.send(JSON.stringify({ type: 'error', message: outcome.message } satisfies ServerMessage));
+			ws.send(JSON.stringify({ type: 'error', reason: outcome.reason } satisfies ServerMessage));
 			return;
 		}
 		if (outcome.room) this.live.set(outcome.room);

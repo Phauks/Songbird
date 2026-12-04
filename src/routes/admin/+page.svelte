@@ -5,6 +5,7 @@
 	import type { DisplaySettings, MixSettings } from '#lib/core/queue.ts';
 	import { sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
+	import { refusalWords } from '#lib/client/problem-words.ts';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { ChevronUp, FastForward, GripVertical, Scissors, SkipForward, Square, X } from '#lib/ui/icons.ts';
@@ -15,6 +16,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
+	import AudioProcessingPanel from '#lib/ui/AudioProcessingPanel.svelte';
 	import StoragePanel from '#lib/ui/StoragePanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
@@ -233,8 +235,8 @@
 				headers: { 'content-type': 'application/json', 'x-songbird-key': key },
 				body: JSON.stringify({ on })
 			});
-			const body = (await response.json()) as { error?: string };
-			if (!response.ok) remoteError = body.error ?? m.common_did_not_work();
+			const body = (await response.json().catch(() => ({}))) as { code?: unknown };
+			if (!response.ok) remoteError = refusalWords(body);
 		} catch {
 			remoteError = m.common_server_unreachable();
 		} finally {
@@ -379,7 +381,7 @@
 										<div class="qtext">
 											<strong dir="auto">{entry.song.title}</strong>
 											<span dir="auto">{entry.round > 0 ? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 }) : m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
-											<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} />
+											<PrepStatus prep={room?.prep[entry.song.id]} hostKey={key} reason={!problems.some((problem) => problem.songId === entry.song.id)} />
 										</div>
 										<button
 											class="btn ghost"
@@ -458,6 +460,7 @@
 					</section>
 
 					{#if live}<SoundPanel {room} {live} />{/if}
+					{#if key}<AudioProcessingPanel hostKey={key} />{/if}
 					{#if key}<StoragePanel hostKey={key} />{/if}
 
 					<section class="card mics" aria-labelledby="mics-title">
@@ -532,6 +535,7 @@
 								</select>
 							</label>
 							<label class="check"><input type="checkbox" checked={trim.outroFade} onchange={(event) => setTrim({ outroFade: event.currentTarget.checked })} />{m.admin_outro_fade()}</label>
+							<label class="check"><input type="checkbox" checked={trim.dropRepeats} onchange={(event) => setTrim({ dropRepeats: event.currentTarget.checked })} />{m.admin_drop_repeats()}</label>
 							<label class="check"><input type="checkbox" checked={trim.snapToBars} onchange={(event) => setTrim({ snapToBars: event.currentTarget.checked })} />{m.admin_snap_bars()}</label>
 							<label class="check"><input type="checkbox" checked={trim.phoneSkips} onchange={(event) => setTrim({ phoneSkips: event.currentTarget.checked })} />{m.admin_phone_skips()}</label>
 							<p class="note">{m.admin_trim_note()}</p>

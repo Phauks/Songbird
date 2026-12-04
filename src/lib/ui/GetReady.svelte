@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The countdown before a song, with who sings on which mic (approved StageReady board, 2026-12-03).
 	import { sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
-	import { micStatus, SLOT_COLORS } from '#lib/ui/mics.ts';
+	import { micName, micStatus, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { entry, mics, seconds }: { entry: QueueEntry; mics: Mic[]; seconds: number } = $props();
@@ -9,7 +9,7 @@
 	const rows = $derived(
 		singersOf(entry).map((name, i) => {
 			const mic = mics.find((x) => x.singer !== null && sameSinger(x.singer, name));
-			return { name, color: SLOT_COLORS[i % SLOT_COLORS.length], mic: mic ? (mic.kind === 'phone' ? m.mic_own_phone() : mic.label) : m.mic_none(), status: micStatus(mic) };
+			return { name, color: SLOT_COLORS[i % SLOT_COLORS.length], mic: mic ? (mic.kind === 'phone' ? m.mic_own_phone() : micName(mic)) : m.mic_none(), status: micStatus(mic) };
 		})
 	);
 </script>

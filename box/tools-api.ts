@@ -81,7 +81,7 @@ export class DesktopTools {
 	 * "Update the downloader by itself when YouTube downloads stop working", then try those songs
 	 * again (src/lib/core/downloader.ts). Called whenever song prep changes.
 	 */
-	async afterPrep(songs: readonly { songId: string; step: string; error?: string }[]): Promise<void> {
+	async afterPrep(songs: Parameters<typeof outdatedFailures>[0]): Promise<void> {
 		const run = this.update;
 		if (!run || this.#autoUpdating) return;
 		const failed = outdatedFailures(songs);

@@ -199,7 +199,26 @@ export interface Fact {
 	license?: string;
 	/** A Genius note tied to a lyric fragment; `at` is filled in once lyrics are aligned. */
 	lyric?: { fragment: string; at?: number };
+	/**
+	 * For facts Songbird writes itself (from MusicBrainz and Wikidata): what the sentence says, so
+	 * each screen words it in its own language (src/lib/client/words.ts factText). `text` keeps the
+	 * English for the fact's id and for files saved before this.
+	 */
+	words?: FactWords;
 }
+
+/** The sentences Songbird builds from structured data. Names and dates are data, not words. */
+export type FactWords =
+	| { id: 'written-by'; names: string[] }
+	| { id: 'music-words-by'; music: string[]; lyrics: string[] }
+	| { id: 'produced-by'; names: string[] }
+	/** `date` is "1987", "1987-07" or "1987-07-27"; `first` for MusicBrainz's first release. */
+	| { id: 'released'; date: string; first: boolean }
+	| { id: 'number-ones'; count: number; chart: string }
+	| { id: 'chart-peak'; rank: number; chart: string; year: string | null }
+	| { id: 'award-won'; award: string; year: string | null }
+	| { id: 'award-nominated'; award: string }
+	| { id: 'recorded-at'; places: string[] };
 
 /** The IDs one source finds for a song, handed to the next so it need not guess by title. */
 export interface SongIds {

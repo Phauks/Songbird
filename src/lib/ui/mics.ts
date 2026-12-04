@@ -4,10 +4,21 @@ import { m } from '#lib/paraglide/messages.js';
 /** Dot colours for singer slots, from the approved WhoSings board (2026-12-03). */
 export const SLOT_COLORS = ['#49b6ff', '#ff9f43', '#ff6fae', '#3ad1c6'] as const;
 
-/** "Mic 1 (input 1)" for a wired mic, "Mic 3 (phone)" for a phone. */
+/**
+ * A mic's name in the screen's language. Core leaves the label empty for a mic nobody has named
+ * (src/lib/core/queue.ts); rooms saved before that still say "Mic 1", which is worded here too.
+ */
+export function micName(mic: Mic): string {
+	if (mic.kind === 'phone') return mic.singer ? m.mic_phone_of({ name: mic.singer }) : m.mic_phone();
+	const numbered = /^Mic (\d+)$/.exec(mic.label);
+	if (mic.label && !numbered) return mic.label;
+	return m.mic_numbered({ number: numbered ? Number(numbered[1]) : (mic.channel ?? 0) + 1 });
+}
+
+/** "Mic 1 (input 1)" for a wired mic, "Ana's phone (phone)" for a phone. */
 export function micTitle(mic: Mic): string {
-	if (mic.kind === 'phone') return m.mic_title_phone({ label: mic.label });
-	return mic.channel === undefined ? mic.label : m.mic_title_input({ label: mic.label, number: mic.channel + 1 });
+	if (mic.kind === 'phone') return m.mic_title_phone({ label: micName(mic) });
+	return mic.channel === undefined ? micName(mic) : m.mic_title_input({ label: micName(mic), number: mic.channel + 1 });
 }
 
 /** "Delay 41 ms" once the beep check has run. */

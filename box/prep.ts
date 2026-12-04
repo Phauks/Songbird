@@ -17,13 +17,16 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { findOriginal, type MatchMode } from '../src/lib/core/audio-match.ts';
 import type { AudioSource, LoudnessMeter, MelodyExtractor, RawAudio } from '../src/lib/core/ports.ts';
+import { classifyToolFailure, type ProblemCode } from '../src/lib/core/problems.ts';
 import { parseLoudness, type Loudness } from '../src/lib/core/sound.ts';
 import {
 	nextToPrepare,
+	noMatchProblem,
 	noMatchReason,
 	ORIGINAL_STEM,
 	type PrepSettings,
 	separationEstimate,
+	type PrepWarning,
 	updateSpeed,
 	waiting,
 	type SongPrep as PrepStatus
@@ -76,6 +79,11 @@ export interface PrepOptions {
 	videoMode: () => boolean;
 	/** Called whenever any song's status changes. */
 	onChange: (songs: PrepStatus[]) => void;
+	/**
+	 * Called when a song cannot be made ready, with a problem code and the tool's own output, so
+	 * the room server can report it in the shared error model (src/lib/core/problems.ts).
+	 */
+	onFailed?: (song: Song, code: ProblemCode, detail: string) => void;
 	/** Called once a song's stems exist, with its real length. */
 	onPlayable?: (songId: string, seconds: number) => void;
 	now?: () => number;
@@ -231,9 +239,9 @@ export class SongPrep {
 		try {
 			found = await findOriginal(song, this.#o.sources, mode);
 		} catch (error) {
-			return this.#fail(id, `Couldn't search for the recording: ${message(error)}`);
+			return this.#fail(song, classifyToolFailure('yt-dlp', 1, fullText(error)), `Search failed: ${message(error)}`);
 		}
-		if (!found.source) return this.#fail(id, noMatchReason(found.rejected, found.errors));
+		if (!found.source) return this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));
 		const { candidate } = found.match;
 		const source = { sourceId: candidate.sourceId, ref: candidate.ref, title: candidate.title, kind: candidate.kind };
 		this.#update(id, { step: 'downloading', progress: 0, source });
@@ -246,13 +254,13 @@ export class SongPrep {
 				? await yt.fetchWithProgress(candidate, { video: fetchVideo }, (progress) => this.#update(id, { progress }))
 				: await found.source.fetch(candidate, { video: fetchVideo });
 		} catch (error) {
-			return this.#fail(id, `Couldn't download the recording: ${message(error)}`);
+			return this.#fail(song, classifyToolFailure('yt-dlp', 1, fullText(error)), `Download failed: ${message(error)}`);
 		}
 
 		if (!this.#o.settings().separation) {
 			// Vocal removal is off: the stage plays the recording as it is, one track.
 			const url = this.#o.downloadUrl(raw.path);
-			if (!url) return this.#fail(id, 'Vocal removal is off and this download cannot be played as it is.');
+			if (!url) return this.#fail(song, 'unknown', `Vocal removal is off and the download cannot be served: ${raw.path}`);
 			const loudness = await this.#measure(id, () => this.#o.loudness?.ofFile(raw.path));
 			this.#update(id, {
 				loudness,
@@ -262,7 +270,7 @@ export class SongPrep {
 				playable: true,
 				audio: { stems: { [ORIGINAL_STEM]: url } },
 				seconds: candidate.duration,
-				warnings: ['Vocal removal is off, so the original vocals play.']
+				warnings: ['original-vocals']
 			});
 			this.#o.onPlayable?.(id, candidate.duration);
 			return;
@@ -279,7 +287,7 @@ export class SongPrep {
 		try {
 			pkg = await this.#o.separator.package(raw);
 		} catch (error) {
-			return this.#fail(id, `Couldn't remove the vocals: ${message(error)}`);
+			return this.#fail(song, classifyToolFailure('processor', 1, fullText(error)), `Separation failed: ${message(error)}`);
 		} finally {
 			clearInterval(tick);
 		}
@@ -328,7 +336,7 @@ export class SongPrep {
 		const pointer = this.#loadPointer(id);
 		if (!pointer) return;
 		const dir = this.#packageDir(pointer);
-		const warnings: string[] = [];
+		const warnings: PrepWarning[] = [];
 		const settings = this.#o.settings();
 		if (this.#o.loudness && !this.#statuses.get(id)?.loudness) {
 			const loudness = await this.#measure(id, () => this.#o.loudness?.ofPackage(dir));
@@ -339,7 +347,7 @@ export class SongPrep {
 			try {
 				await this.#o.beats(dir);
 			} catch (error) {
-				warnings.push(`Cuts in this song won't land on the beat: ${message(error)}`);
+				warnings.push('no-beats');
 				this.#o.log?.('beats failed', { song: id, error: message(error) });
 			}
 		}
@@ -348,7 +356,7 @@ export class SongPrep {
 			try {
 				await this.#o.melody.melodyFor(dir);
 			} catch (error) {
-				warnings.push(`No notes lane: ${message(error)}`);
+				warnings.push('no-melody');
 				this.#o.log?.('melody failed', { song: id, error: message(error) });
 			}
 		}
@@ -357,9 +365,9 @@ export class SongPrep {
 			this.#update(id, { step: 'lyrics', progress: null, secondsLeft: null });
 			try {
 				const lyrics = await this.#o.lyrics(song, dir);
-				if (lyrics === null) warnings.push('No lyrics found for this song.');
+				if (lyrics === null) warnings.push('no-lyrics');
 			} catch (error) {
-				warnings.push(`No timed lyrics: ${message(error)}`);
+				warnings.push('no-timed-lyrics');
 				this.#o.log?.('lyrics failed', { song: id, error: message(error) });
 			}
 		}
@@ -368,7 +376,7 @@ export class SongPrep {
 			try {
 				await this.#o.envelopes(dir);
 			} catch (error) {
-				warnings.push(`Visuals won't move with this song: ${message(error)}`);
+				warnings.push('no-visuals');
 				this.#o.log?.('envelopes failed', { song: id, error: message(error) });
 			}
 		}
@@ -385,9 +393,10 @@ export class SongPrep {
 		}
 	}
 
-	#fail(songId: string, error: string): void {
-		this.#o.log?.('prep failed', { song: songId, error });
-		this.#update(songId, { step: 'failed', progress: null, secondsLeft: null, playable: false, error });
+	#fail(song: Song, problem: ProblemCode, detail: string): void {
+		this.#o.log?.('prep failed', { song: song.id, problem, detail });
+		this.#update(song.id, { step: 'failed', progress: null, secondsLeft: null, playable: false, problem });
+		this.#o.onFailed?.(song, problem, detail);
 	}
 
 	#update(songId: string, change: Partial<PrepStatus>): void {
@@ -485,7 +494,7 @@ export class SongPrep {
 
 function message(error: unknown): string {
 	const text = error instanceof Error ? error.message : String(error);
-	// The admin sees this; keep the first line of a tool's output and not a page of it.
+	// The host's log and diagnostics keep this; the first line of a tool's output, not a page of it.
 	return text.split('\n')[0].slice(0, 300);
 }
 
@@ -496,4 +505,9 @@ function readLoudnessSync(dir: string): Loudness | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/** All of an error's text, for telling which problem it is (classifyToolFailure reads the end). */
+function fullText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }

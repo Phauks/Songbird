@@ -5,16 +5,14 @@
  * mockup, 2026-12-03), and not more than once in a while, so a fault an update can't fix never
  * turns into a loop. The failed songs are then tried again.
  */
-import { classifyToolFailure } from './problems.ts';
+import type { ProblemCode } from './problems.ts';
 
 /** At most one automatic update this often. Our own choice: nightly builds come out once a day. */
 export const AUTO_UPDATE_GAP_MS = 30 * 60_000;
 
-/** The songs whose download failed in a way a newer downloader should fix. */
-export function outdatedFailures(statuses: readonly { songId: string; step: string; error?: string }[]): string[] {
-	return statuses
-		.filter((status) => status.step === 'failed' && classifyToolFailure('yt-dlp', 1, status.error ?? '') === 'ytdlp-outdated')
-		.map((status) => status.songId);
+/** The songs whose download failed in a way a newer downloader should fix (song prep's problem code). */
+export function outdatedFailures(statuses: readonly { songId: string; step: string; problem?: ProblemCode }[]): string[] {
+	return statuses.filter((status) => status.step === 'failed' && status.problem === 'ytdlp-outdated').map((status) => status.songId);
 }
 
 export function autoUpdateDue(on: boolean, failures: number, lastTry: number | null, now: number): boolean {

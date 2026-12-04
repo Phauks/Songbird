@@ -5,7 +5,7 @@
  * most): a phone with no room types tonight's code. It works without JavaScript: the form goes
  * to /?join=<code>, and the Worker sends the phone on to /join/<CODE>. A host starts a night
  * from the link under it (POST /host). A few lines of script keep the
- * box to letters, in capitals.
+ * box to letters, in capitals, and show the code as six slots: letter n takes the place of dot n.
  *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
  * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
@@ -58,6 +58,14 @@ input{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--borde
 input::placeholder{color:var(--border-strong);letter-spacing:.42em}
 input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
 input[aria-invalid=true]{border-color:var(--bad-border)}
+.code{position:relative}
+.slots{display:none}
+.slotted input,.slotted input::placeholder{color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent}
+.slotted input::selection{background:transparent}
+.slotted .slots{display:grid;grid-template-columns:repeat(${RELAY_CODE_LENGTH},1fr);position:absolute;inset:2px 10px;pointer-events:none}
+.slot{position:relative;display:flex;align-items:center;justify-content:center;font:700 min(34px,9vw)/1 var(--font-body);color:var(--border-strong)}
+.slot.filled{color:var(--text)}
+.code:focus-within .slot.next::after{content:"";position:absolute;left:28%;right:28%;bottom:12px;height:3px;border-radius:2px;background:var(--accent)}
 .problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
 button{cursor:pointer;min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
@@ -66,12 +74,27 @@ button:active{transform:translateY(1px)}
 @media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;
 
-/** Keeps the box to letters, in capitals, at most six, also when a code like "kxp trm" is pasted. The form works without it. */
+/**
+ * Keeps the box to letters, in capitals, at most six, also when a code like "kxp trm" is pasted.
+ * It also hides the box's own text and shows six slots over it, each one a dot until its letter is
+ * typed; the cursor is kept at the end, so letters fill the slots from left to right and Backspace
+ * takes the last one away. The form works without it: the box then shows its own text and dots.
+ */
 const SCRIPT = `
 const box=document.getElementById('code');
+const slots=[...document.querySelectorAll('.slot')];
 const clean=(text)=>text.replace(/[^a-z]/gi,'').toUpperCase().slice(0,${RELAY_CODE_LENGTH});
-box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;});
-box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
+const show=()=>{const v=box.value;slots.forEach((slot,i)=>{slot.textContent=v[i]??'·';slot.classList.toggle('filled',i<v.length);slot.classList.toggle('next',i===v.length);});};
+const toEnd=()=>{const n=box.value.length;if(document.activeElement===box&&(box.selectionStart!==n||box.selectionEnd!==n))box.setSelectionRange(n,n);};
+box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;show();toEnd();});
+box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));show();toEnd();});
+for(const name of ['click','keyup','select'])box.addEventListener(name,toEnd);
+box.addEventListener('keydown',(event)=>{if(/^(Arrow|Home$|End$|Page)/.test(event.key))event.preventDefault();});
+box.addEventListener('focus',()=>setTimeout(toEnd));
+document.addEventListener('selectionchange',toEnd);
+addEventListener('pageshow',()=>{box.value=clean(box.value);show();});
+box.parentElement.classList.add('slotted');
+show();
 `;
 
 export function codePage(note: PageNote, status: number, headers: Record<string, string> = {}): Response {
@@ -101,7 +124,10 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 <h1>${escape(messages.relay_join_title)}</h1>
 <p>${escape(messages.relay_join_note)}</p>
 <label for="code">${escape(messages.relay_code_label)}</label>
+<div class="code">
 <input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH}" pattern="[A-Za-z]{${RELAY_CODE_LENGTH}}" placeholder="${'·'.repeat(RELAY_CODE_LENGTH)}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
+<span class="slots" aria-hidden="true">${'<span class="slot">·</span>'.repeat(RELAY_CODE_LENGTH)}</span>
+</div>
 ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}
 <button type="submit">${escape(note === 'wrong' ? messages.relay_try_again : messages.relay_join)}</button>
 </form>

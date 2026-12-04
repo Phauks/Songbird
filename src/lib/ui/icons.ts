@@ -40,12 +40,7 @@ export { default as Globe } from '@lucide/svelte/icons/globe';
 export { default as Share } from '@lucide/svelte/icons/share';
 export { default as Ellipsis } from '@lucide/svelte/icons/ellipsis';
 export { default as SquarePlus } from '@lucide/svelte/icons/square-plus';
-/** PlayStation face buttons in controller hints (Kenney's free pack has no PlayStation set). */
-export { default as Circle } from '@lucide/svelte/icons/circle';
-export { default as Triangle } from '@lucide/svelte/icons/triangle';
 export { default as Gamepad } from '@lucide/svelte/icons/gamepad-2';
-export { default as Delete } from '@lucide/svelte/icons/delete';
-export { default as ArrowBigUp } from '@lucide/svelte/icons/arrow-big-up';
 export { default as UserPlus } from '@lucide/svelte/icons/user-plus';
 /** Device check (src/lib/ui/device-check). */
 export { default as Cpu } from '@lucide/svelte/icons/cpu';

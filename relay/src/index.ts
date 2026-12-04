@@ -11,6 +11,7 @@
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
  *   GET  /api/version       which kind of Songbird this is
  *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list)
+ *   GET  /api/preview       a redirect to a song's 30-second preview (src/previews.ts)
  *   /_relay/machine/<CODE>  a rented GPU machine's socket to its room (its token is checked there)
  *   /api/*                  the room's own requests and its socket, passed to the room by cookie
  *   GET  /manifest.webmanifest, /icons/*.png, /_relay/fonts/*
@@ -35,6 +36,7 @@ import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../../src/lib/c
 import { catalog } from './catalog.ts';
 import { fontResponse } from './fonts.ts';
 import { homeScreenResponse } from './home-screen.ts';
+import { previewResponse } from './previews.ts';
 import { codePage } from './page.ts';
 import type { Host } from './host.ts';
 import type { Room } from './room.ts';
@@ -88,6 +90,7 @@ export default {
 			return Response.json({ mode: 'web', app: APP_VERSION, protocol: PROTOCOL_VERSION, install: true } satisfies VersionInfo, { headers: { 'cache-control': 'no-store' } });
 		}
 		if (url.pathname === '/api/search' && read) return search(url);
+		if (url.pathname === '/api/preview' && read) return previewResponse(url);
 
 		const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
 		if (typed && isRelayCode(typed)) return join(typed, visitor, env);

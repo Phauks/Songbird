@@ -1,6 +1,6 @@
 /**
  * The stage's side of the pictures and guest photos looks: reads the host's folder listing
- * (box/pictures.ts) or the guest photos the host chose (box/photos.ts), and loads each picture
+ * (box/pictures.ts) or the guest photos the host chose (relay/src/photos.ts), and loads each picture
  * with the host key, keeping only the few around the one showing in memory.
  */
 import type { PictureKind } from '#lib/core/stage/pictures.ts';

@@ -36,6 +36,14 @@ Last audited 2026-12-04 (worker bundle licence texts added the same day).
   never deployed; allowed as a named exception in scripts/licenses.ts.
 - **MPL-2.0** (symphonia, cssparser, lightningcss) asks only that changes to its own files stay
   open. We use them unchanged.
+- **Vite+** (`vite-plus`, the build, test and lint tool) is MIT
+  ([LICENSE](https://github.com/voidzero-dev/vite-plus/blob/main/LICENSE)). VoidZero first planned a
+  paid licence for companies, then dropped it and released Vite+ under MIT
+  ([Vite+ Alpha](https://voidzero.dev/posts/announcing-vite-plus-alpha)); Vite+ 1.0 is "free, open
+  source under MIT" ([Vite+ 1.0](https://voidzero.dev/posts/announcing-vite-plus-1-0)). What it
+  installs is MIT (its Vite core, Oxlint, Oxfmt, Vitest) or Apache-2.0 (tsrs), per each package's
+  npm `license` field (checked 2026-12-04). It is a development tool only; nothing of it ships in
+  the app.
 
 ## Programs Songbird downloads
 

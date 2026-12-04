@@ -171,7 +171,22 @@ describe('the relay', () => {
 		const response = await SELF.fetch(`${ORIGIN}/`);
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toContain('text/html');
-		expect(await response.text()).toContain('Type the 6 letters shown on the TV');
+		const page = await response.text();
+		expect(page).toContain('Type the 6 letters shown on the TV');
+		expect(page).toContain('maxlength="6"');
+		expect(page).toContain("font-family:'Pacifico'");
+		expect(page).not.toContain('Letters only');
+	});
+
+	it("serves the page's own fonts, kept for a year", async () => {
+		for (const name of ['atkinson-400', 'atkinson-700', 'pacifico-400']) {
+			const font = await SELF.fetch(`${ORIGIN}/_relay/fonts/${name}.woff2`);
+			expect(font.status).toBe(200);
+			expect(font.headers.get('content-type')).toBe('font/woff2');
+			expect(font.headers.get('cache-control')).toContain('immutable');
+			expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
+		}
+		expect((await SELF.fetch(`${ORIGIN}/_relay/fonts/other.woff2`)).status).toBe(404);
 	});
 
 	it('takes a typed code from the page, in any case and with spaces', async () => {

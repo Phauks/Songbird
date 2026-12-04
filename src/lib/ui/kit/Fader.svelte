@@ -4,11 +4,16 @@
 	// pink fill up to the handle is the level that is set, and the green bar inside it, when
 	// `meter` is given, is the sound playing now. It moves smoothly and never flashes.
 	//
-	// Under the handle sits a plain range input turned upright, so touch, mouse, keyboard and
-	// controller (left and right, pad-nav.svelte.ts) all work the way a slider does. While it is
-	// dragged the fader shows its own value, so `readout` updates live, not only when let go, and
-	// it goes back to `value` once the room has caught up. `oninput` fires while dragging,
-	// `onchange` when let go.
+	// A plain range input turned upright lies along the track, so keyboard, controller (left and
+	// right, pad-nav.svelte.ts) and screen readers work the way a slider does. Pointers don't use
+	// it: on a touch screen only the handle drags (it doesn't scroll the page), and a swipe that
+	// starts anywhere else on the fader scrolls the page and leaves the level alone (Trevor,
+	// 2026-12-04: "need better touch differentiation when using touch controls versus
+	// scrolling"). A mouse can also click the track to move the handle there.
+	//
+	// While it is dragged the fader shows its own value, so `readout` updates live, not only when
+	// let go, and it goes back to `value` once the room has caught up. `oninput` fires while
+	// dragging, `onchange` when let go.
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -41,6 +46,8 @@
 	/** The value while it is being dragged, until the room shows it too. Our own way to avoid jumps. */
 	let held = $state<number | null>(null);
 	let letGo: ReturnType<typeof setTimeout> | undefined;
+	/** The handle's height in pixels; the same as --cap below. */
+	const CAP = 24;
 	const shown = $derived(held ?? value);
 
 	$effect(() => {
@@ -56,23 +63,93 @@
 	}
 
 	function change(event: Event & { currentTarget: HTMLInputElement }) {
-		const next = Number(event.currentTarget.value);
+		release(Number(event.currentTarget.value));
+	}
+
+	function release(next: number) {
 		held = next;
 		onchange?.(next);
 		// If the room keeps another value (a party lock, say), show it again after a moment.
 		clearTimeout(letGo);
 		letGo = setTimeout(() => (held = null), 1500);
 	}
+
+	// ---- Dragging with a finger, pen or mouse.
+	let box = $state<HTMLDivElement | null>(null);
+	let range = $state<HTMLInputElement | null>(null);
+	let drag: { pointer: number; startY: number; startValue: number; value: number } | null = null;
+
+	/** Pixels the handle's middle travels from 0 to 100. */
+	function travel(): number {
+		return Math.max(1, (box?.getBoundingClientRect().height ?? 0) - CAP);
+	}
+
+	function clamp(value: number): number {
+		return Math.max(0, Math.min(100, Math.round(value)));
+	}
+
+	function moveTo(next: number) {
+		if (!drag || next === drag.value) return;
+		drag.value = next;
+		clearTimeout(letGo);
+		held = next;
+		oninput?.(next);
+	}
+
+	function begin(event: PointerEvent, startValue: number) {
+		event.preventDefault();
+		range?.focus({ preventScroll: true });
+		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+		drag = { pointer: event.pointerId, startY: event.clientY, startValue, value: shown };
+		moveTo(startValue);
+	}
+
+	/** The handle drags with any pointer. */
+	function grab(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.stopPropagation();
+		begin(event, shown);
+	}
+
+	/** A mouse click on the track moves the handle there; a finger or pen on the track does nothing, so the page can scroll. */
+	function press(event: PointerEvent) {
+		if (event.button !== 0 || event.pointerType !== 'mouse' || !box) return;
+		const rect = box.getBoundingClientRect();
+		begin(event, clamp(((rect.bottom - CAP / 2 - event.clientY) / travel()) * 100));
+	}
+
+	function move(event: PointerEvent) {
+		if (!drag || event.pointerId !== drag.pointer) return;
+		moveTo(clamp(drag.startValue + ((drag.startY - event.clientY) / travel()) * 100));
+	}
+
+	function end(event: PointerEvent) {
+		if (!drag || event.pointerId !== drag.pointer) return;
+		const { value: last } = drag;
+		drag = null;
+		release(last);
+	}
 </script>
 
 <div class="strip">
-	<div class="fader" class:dim style:--h={height} style:--at={shown}>
+	<div class="fader" role="presentation" class:dim style:--h={height} style:--at={shown} bind:this={box} onpointerdown={press} onpointermove={move} onpointerup={end} onpointercancel={end}>
 		<div class="track" aria-hidden="true">
 			<div class="set"></div>
 			{#if meter !== null}<div class="meter" style:--meter={Math.max(0, Math.min(100, meter))}></div>{/if}
 		</div>
-		<input type="range" min="0" max="100" step="1" value={shown} aria-label={label} aria-valuetext={valueText?.(shown)} oninput={input} onchange={change} />
-		<div class="cap" aria-hidden="true"><span></span></div>
+		<input
+			bind:this={range}
+			type="range"
+			min="0"
+			max="100"
+			step="1"
+			value={shown}
+			aria-label={label}
+			aria-valuetext={valueText?.(shown)}
+			oninput={input}
+			onchange={change}
+		/>
+		<div class="cap" aria-hidden="true" onpointerdown={grab}><span></span></div>
 	</div>
 	{@render readout?.(shown)}
 </div>
@@ -90,6 +167,8 @@
 		position: relative;
 		width: 60px;
 		height: var(--h);
+		/* A swipe on the fader, away from the handle, scrolls the page up and down. */
+		touch-action: pan-y;
 	}
 	.fader.dim {
 		opacity: 0.45;
@@ -133,7 +212,19 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		pointer-events: none;
+		cursor: grab;
+		/* Dragging the handle never scrolls the page. */
+		touch-action: none;
+	}
+	/* The handle is easier to catch than it looks: a 44px tall area across the whole fader. */
+	.cap::before {
+		content: '';
+		position: absolute;
+		inset-inline: -4px;
+		inset-block: calc((var(--cap) - var(--tap)) / 2);
+	}
+	.cap:active {
+		cursor: grabbing;
 	}
 	.cap span {
 		width: 30px;
@@ -150,7 +241,8 @@
 		margin: 0;
 		transform: translate(-50%, -50%) rotate(-90deg);
 		opacity: 0;
-		cursor: grab;
+		/* Pointers use the handle and the track instead (see the top of this file). */
+		pointer-events: none;
 		appearance: none;
 		-webkit-appearance: none;
 		background: transparent;

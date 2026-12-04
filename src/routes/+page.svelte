@@ -205,6 +205,10 @@
 		return live.queue.find(withMe) ?? null;
 	});
 	const songMap = new SongMapFetch();
+	// The night's room closed, or this browser lost its room: the relay shows the room-code page.
+	$effect(() => {
+		if (room?.lost === 'no-room') location.reload();
+	});
 	$effect(() => songMap.follow(onStage ? singing?.song.id : null));
 	const songTime = $derived(room?.songTime ?? 0);
 	const running = $derived(onStage && !!live?.playback && live.playback.pausedAt === null && songTime >= 0);

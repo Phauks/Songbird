@@ -77,6 +77,12 @@ export class RoomConnection {
 	phones = $state<PhoneInfo[]>([]);
 	/** Set when the host took this phone out of the room; it does not reconnect by itself. */
 	removed = $state<{ blocked: boolean } | null>(null);
+	/**
+	 * Set when this screen can't be in the room: the host key was refused, or there is no room
+	 * (closed for the night, or this browser lost its room cookie). It stops trying; the page
+	 * sends the person to the room-code page (`leaveRoom`).
+	 */
+	lost = $state<'host-key' | 'no-room' | null>(null);
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
@@ -113,6 +119,7 @@ export class RoomConnection {
 		socket.onclose = (event) => {
 			this.connected = false;
 			if (this.#closed || event.code === 4001) return;
+			void this.#checkRoom();
 			// Back off up to 10 seconds, so a phone that slept or a restarted app rejoins by itself.
 			const delay = Math.min(10_000, 500 * 2 ** this.#retry++);
 			this.#retryTimer = setTimeout(() => {
@@ -121,6 +128,22 @@ export class RoomConnection {
 			}, delay);
 		};
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
+	}
+
+	/**
+	 * After a drop, asks whether the room is still there: the relay answers a plain request for the
+	 * socket with 404 only when this browser has no open room (relay/src/index.ts), and the room
+	 * server with 426.
+	 */
+	async #checkRoom(): Promise<void> {
+		try {
+			const response = await fetch('/api/socket', { cache: 'no-store' });
+			if (response.status !== 404 || this.#closed) return;
+			this.lost = 'no-room';
+			this.close();
+		} catch {
+			// Offline: keep trying.
+		}
 	}
 
 	/** "Try again": connects now instead of waiting for the next try. */
@@ -234,6 +257,7 @@ export class RoomConnection {
 				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));
 				break;
 			case 'error':
+				if (message.reason === 'host-key') this.lost = 'host-key';
 				this.#showError(roomErrorWords(message));
 				break;
 			case 'problems':
@@ -281,6 +305,22 @@ export class RoomConnection {
 			mics[score.micId] = { score, trace: from > 0 ? trace.slice(from) : trace, shares, hit, midi };
 		}
 		this.live = { entryId, mics };
+	}
+}
+
+/**
+ * Takes a host screen or Soundstage that can't be in a room to the room-code page, where the
+ * person can join a room or start a new one (Trevor, 2026-12-04: "i deleted cookies and ended up
+ * at /admin with no flow out"). Only on the Songbird relay, which has that page; the desktop app
+ * keeps its own locked screen.
+ */
+export async function leaveRoom(): Promise<void> {
+	try {
+		const response = await fetch('/api/version', { cache: 'no-store' });
+		const info = (await response.json()) as { mode?: string };
+		if (info.mode === 'web') location.replace('/host');
+	} catch {
+		// Offline: stay on the locked screen.
 	}
 }
 

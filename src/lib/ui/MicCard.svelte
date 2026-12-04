@@ -108,11 +108,10 @@
 	}
 
 	// ---- Presets for this mic: the five built-in effects, then the host's own.
-	let picked = $state<string | null>(null);
 	let saving = $state(false);
 
 	const saved = $derived(mixPresets.mic);
-	const tiles = $derived([
+	const presetTiles = $derived([
 		...PRESETS.map((preset) => ({
 			id: `built:${preset}`,
 			name: PRESET_LABELS[preset](),
@@ -128,13 +127,25 @@
 			on: matchesMicPreset(preset, fx, level)
 		}))
 	]);
-	const matching = $derived(tiles.find((tile) => tile.on));
-	const summary = $derived(
-		matching ? matching.name : picked ? m.mix_preset_changed({ name: tiles.find((tile) => tile.id === picked)?.name ?? '' }) : ''
+	const matching = $derived(presetTiles.find((tile) => tile.on));
+	// A sound that matches no preset is "Custom" (Trevor, 2026-12-04), shown as a tile of its own.
+	const tiles = $derived(
+		matching
+			? presetTiles
+			: [
+					...presetTiles,
+					{
+						id: 'custom',
+						name: m.mix_preset_custom_name(),
+						detail: m.mix_preset_not_saved(),
+						bars: [{ level }, { level: fx.reverb, gap: true }, { level: fx.echo }],
+						on: true
+					}
+				]
 	);
+	const summary = $derived(matching ? matching.name : m.mix_preset_custom_name());
 
 	function pick(id: string) {
-		picked = id;
 		const builtIn = PRESETS.find((preset) => id === `built:${preset}`);
 		if (builtIn) return change(presetChange(builtIn));
 		const preset = saved.find((item) => id === `saved:${item.name}`);

@@ -5,7 +5,7 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
-	import { formatDuration, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { formatDuration, hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
@@ -98,12 +98,18 @@
 		canvasHeight = innerHeight / scale;
 	}
 
+	// Not this room's host, or no room: off to the room-code page rather than a dead end.
+	$effect(() => {
+		if (room?.lost) void leaveRoom();
+	});
+
 	onMount(() => {
 		fit();
 		tvWindow = new URLSearchParams(location.search).has('tv');
 		const key = hostKey();
 		if (!key) {
 			missingKey = true;
+			void leaveRoom();
 			return;
 		}
 		stageKey = key;

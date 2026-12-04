@@ -36,5 +36,9 @@
 		{ "type": "Data", "globs": ["**/*.woff2", "**/*.png"], "fallthrough": true },
 		{ "type": "Text", "globs": ["**/*.css"], "fallthrough": true }
 	],
+	// The relay runs on Workers Paid, where a room holds up to 10 GB; keep song files under 8 GB and
+	// leave the rest for everything else the room keeps (src/room.ts songFilesLimit,
+	// https://developers.cloudflare.com/durable-objects/platform/limits/).
+	"vars": { "ROOM_SONG_FILES_MB": "8000" },
 	"observability": { "enabled": true }
 }

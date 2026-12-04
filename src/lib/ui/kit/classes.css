@@ -184,3 +184,7 @@ select:hover:not(:disabled, :open) {
 input {
 	accent-color: var(--accent);
 }
+/* A sideways slider takes sideways drags; an up and down swipe that starts on it still scrolls the page. */
+input[type='range'] {
+	touch-action: pan-y;
+}

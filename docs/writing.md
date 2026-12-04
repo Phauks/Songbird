@@ -58,4 +58,23 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 | song downloader | yt-dlp (except in problem details for the host) |
 | queue | list, playlist |
 | tap | click |
+| feedback | squeal, howl |
+| appear | show up |
+| automatically | by itself, on their own |
 | sign in, sign out | log in, log out |
+
+## Writing for translation
+
+Songbird will be translated, starting with Spanish (Trevor, 2026-12-04: "simple language so translation into spanish will be easy"). Plain English is easier for people and machine translation alike. These rules come from Microsoft's [global communications writing tips](https://learn.microsoft.com/en-us/style-guide/global-communications/writing-tips) unless marked otherwise.
+
+- **Short, simple sentences** in the usual order: subject, verb, object. Microsoft: "Write short, simple sentences" and use "standard word order (that is, subject + verb + object)." Link two clauses at most.
+- **No idioms, slang or culture-specific references.** Microsoft: "Avoid idioms, colloquial expressions, and culture-specific references." Write "End of the night", not "That's a wrap"; "comfortable", not "comfy"; "feedback", not "squeal".
+- **One verb instead of a phrasal verb** where a plain one exists (our rule, because phrasal verbs are a kind of idiom and translate word by word badly): "appear", not "show up"; "automatically", not "by itself"; "remove", not "take down".
+- **One word for one idea, every time.** Microsoft: "Use one word for a concept, and use it consistently." The word list above is the list of those words.
+- **Add the verb when a word could be a noun or a verb.** Microsoft: "If necessary for clarity, include verbs in short headings and UI labels." A button says "Add to queue", not "Queue".
+- **Keep "the", "that" and "who"** in sentences, even when English reads fine without them. Microsoft: "Include articles, such as *the*" and "Include *that* and *who*."
+- **No stacks of nouns.** Microsoft: "Avoid modifier stacks." Write "Address for joining from anywhere", not "Join from anywhere address".
+- **Contractions: common ones only, and never mixed.** Microsoft: "Don't mix contractions and their spelled-out equivalents in UI text" and "Avoid ambiguous or awkward contractions, such as there'd, it'll, and they'd" ([use contractions](https://learn.microsoft.com/en-us/style-guide/word-choice/use-contractions)). Use can't, don't, isn't, couldn't, you're and it's.
+- **Whole sentences with parameters**, never joined pieces, so a translator can move words around. This is already rule 2 in [languages.md](languages.md).
+- **Common abbreviations only:** USB, GPU, TV, QR. Microsoft: "Use only common abbreviations."
+- **Leave room for longer text.** Translations run longer than English, and short strings grow the most. The W3C cites IBM figures of 200 to 300% for English strings of up to 10 characters translated into European languages ([Text size in translation](https://www.w3.org/International/articles/article-text-size)). Buttons and labels must wrap or grow, never cut off.

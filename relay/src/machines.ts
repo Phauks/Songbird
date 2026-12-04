@@ -28,6 +28,7 @@ import {
 	hourlyCost,
 	machineLabel,
 	offerSearches,
+	widerSearch,
 	pastStartDeadline,
 	preferences,
 	raceSize,
@@ -305,9 +306,12 @@ export class RoomMachines {
 
 	/** Every offer that fits, best first; only the general search must answer. */
 	async #search(rental: GpuRental, settings: RentedGpuSettings, prefs: ReturnType<typeof preferences>): Promise<GpuOffer[]> {
-		const [general, ...preferred] = await Promise.allSettled(offerSearches(settings, prefs).map((filter) => rental.offers(filter)));
+		const searches = offerSearches(settings, prefs);
+		const [general, ...preferred] = await Promise.allSettled(searches.map((filter) => rental.offers(filter)));
 		if (general.status === 'rejected') throw general.reason;
-		const found = [...general.value, ...preferred.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))];
+		const wider = widerSearch(settings, searches[0]!, general.value.length);
+		const more = wider ? await rental.offers(wider).catch(() => []) : [];
+		const found = [...general.value, ...more, ...preferred.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))];
 		return rankOffers(found, settings, prefs);
 	}
 

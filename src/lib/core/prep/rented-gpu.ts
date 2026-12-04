@@ -237,22 +237,36 @@ export function preferences(settings: Pick<RentedGpuSettings, 'tier'>, learnedMa
  */
 /**
  * Rows asked for when a start searches offers. Every row counts against the provider's daily
- * search allowance (Vast.ai: 20,000 rows a day, 2026-12-04), and one start rents 3 or 4 machines
- * plus a few replacements from the same list, so 32 leaves room (our own choice; it was 64).
+ * search allowance (Vast.ai: 20,000 rows a day, 2026-12-04). Every rule a machine must meet is in
+ * the search itself (cards, price, memory, reliability, line speed, CUDA, disk, cores, data price,
+ * hosts never rented, and the host's countries first), so the cheapest 16 are all usable; one
+ * start rents 3 or 4 plus a few replacements from them (our own choice; it was 64).
  */
-export const START_SEARCH_ROWS = 32;
+export const START_SEARCH_ROWS = 16;
 /** Rows for the preferred hosts' machines, which are few. */
-export const PREFERRED_HOST_ROWS = 10;
+export const PREFERRED_HOST_ROWS = 6;
+/** Fewer offers than this in the host's countries also searches everywhere, unless only those countries are allowed. */
+export const ENOUGH_OFFERS = 8;
 /** Rows for each RTX series when showing today's card prices. */
 export const CARD_PRICE_ROWS = 32;
 
 export function offerSearches(settings: RentedGpuSettings, prefs: MachinePreferences): GpuOfferFilter[] {
-	const general = { ...offerFilter(settings), limit: START_SEARCH_ROWS };
-	general.avoidHosts = [...new Set([...(general.avoidHosts ?? []), ...prefs.avoidHosts])];
+	const base = offerFilter(settings);
+	base.avoidHosts = [...new Set([...(base.avoidHosts ?? []), ...prefs.avoidHosts])];
+	// The host's countries come first, so they are searched first (`widerSearch` adds the rest).
+	const general = { ...base, ...(settings.countries.length ? { countries: settings.countries } : {}), limit: START_SEARCH_ROWS };
 	const searches = [general];
-	if (prefs.machines.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyMachines: [...prefs.machines], limit: prefs.machines.length });
-	if (prefs.hosts.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyHosts: [...prefs.hosts], limit: PREFERRED_HOST_ROWS });
+	if (prefs.machines.length) searches.push({ ...base, maxDataInDollarsPerGb: undefined, onlyMachines: [...prefs.machines], limit: prefs.machines.length });
+	if (prefs.hosts.length) searches.push({ ...base, maxDataInDollarsPerGb: undefined, onlyHosts: [...prefs.hosts], limit: PREFERRED_HOST_ROWS });
 	return searches;
+}
+
+/** The same search in every country, when the host's countries had too few offers and others are allowed. */
+export function widerSearch(settings: Pick<RentedGpuSettings, 'countries' | 'onlyCountries'>, general: GpuOfferFilter, found: number): GpuOfferFilter | null {
+	if (settings.onlyCountries || !settings.countries.length || found >= ENOUGH_OFFERS) return null;
+	const wider = { ...general };
+	delete wider.countries;
+	return wider;
 }
 
 /** Whether one offer passes; providers filter too, but their filters are not trusted blindly. */

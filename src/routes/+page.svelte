@@ -47,6 +47,7 @@
 	import PhoneBattle from '#lib/ui/PhoneBattle.svelte';
 	import PhoneSpin from '#lib/ui/PhoneSpin.svelte';
 	import PhoneTeamPick from '#lib/ui/PhoneTeamPick.svelte';
+	import PhoneTwist from '#lib/ui/PhoneTwist.svelte';
 	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { Trophy } from '#lib/ui/icons.ts';
 
@@ -248,7 +249,7 @@
 	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
 	const suggestOn = $derived(!!room?.suggestOn && (room.suggestOn.fits || room.suggestOn.taste));
 	/** Party games (src/lib/core/party): the Standings tab, and the crowd vote after someone else sings. */
-	const standingsOn = $derived(!!live?.party.on && (live.party.leaderboard || teamsOn(live.party)));
+	const standingsOn = $derived(!!live?.party.on && (live.party.leaderboard || teamsOn(live.party) || live.party.game === 'king'));
 	/** Server time, ticking once a second while phones can vote, so the vote card goes when voting closes. */
 	let voteNow = $state(Date.now());
 	$effect(() => {
@@ -352,6 +353,10 @@
 
 			{#if room && live && name && rouletteOn(live.party)}
 				<PhoneSpin {room} {live} {name} spun={spunForMe} />
+			{/if}
+
+			{#if room && live && name && live.party.on && live.party.twists}
+				<PhoneTwist {room} {live} {name} now={room.now} />
 			{/if}
 
 			{#if room && live && name && teamsOn(live.party)}

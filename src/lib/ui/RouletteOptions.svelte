@@ -24,7 +24,8 @@
 		both: [m.roulette_what_both, m.roulette_what_both_note],
 		singer: [m.roulette_what_singer, m.roulette_what_singer_note],
 		song: [m.roulette_what_song, m.roulette_what_song_note],
-		partner: [m.roulette_what_partner, m.roulette_what_partner_note]
+		partner: [m.roulette_what_partner, m.roulette_what_partner_note],
+		twist: [m.roulette_what_twist, m.roulette_what_twist_note]
 	};
 	const SINGERS: Record<SpinSingers, () => string> = {
 		everyone: m.roulette_singers_everyone,
@@ -68,7 +69,7 @@
 		<SwitchRow title={m.roulette_not_ready()} note={m.roulette_not_ready_note()} checked={party.spinNotReady} onclick={() => set({ spinNotReady: !party.spinNotReady })} />
 	{/if}
 
-	{#if party.spinWhat !== 'singer'}
+	{#if party.spinWhat !== 'singer' && party.spinWhat !== 'twist'}
 		<Choices look="chips" title={m.roulette_singers()} value={party.spinSingers} items={SPIN_SINGERS.map((value) => ({ value, label: SINGERS[value]() }))} onpick={(spinSingers) => set({ spinSingers })} />
 	{/if}
 	{#if party.spinWhat === 'both' || party.spinWhat === 'song'}

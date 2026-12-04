@@ -8,8 +8,9 @@ import type { SongScore } from '../singing/live-score.ts';
 import { sameSinger, singersOf, type QueueEntry } from '../room/queue.ts';
 import type { Battle } from './battle.ts';
 import type { TeamColor } from './teams.ts';
+import { TWIST_BONUS } from './twist-mix.ts';
 import { fairScore, type FairInput } from './fair-score.ts';
-import { judgeNeedsVotes, type PartySettings, type VoteStyle } from './settings.ts';
+import { judgeNeedsVotes, type PartySettings, type TwistKind, type VoteStyle } from './settings.ts';
 
 /** Songs kept: plenty for one night. */
 export const MAX_TALLY = 100;
@@ -52,6 +53,8 @@ export interface SongTally {
 	battle?: Battle;
 	/** The team it was sung for, when playing Teams (teams.ts). */
 	team?: TeamColor;
+	/** The twist it was sung with (twists.ts), for the Bravest award. */
+	twist?: TwistKind;
 }
 
 export interface SongExtras {
@@ -76,13 +79,15 @@ export function recordSong(
 ): SongTally[] {
 	if (!party.on || tally.some((song) => song.entryId === entry.id)) return [...tally];
 	const scored = score && score.entryId === entry.id ? score : null;
+	// A twisted song earns a bonus on the song-fair score when the host turns it on; the plain score stays as sung.
+	const bonus = entry.twist && party.twistBonus ? TWIST_BONUS : 0;
 	const singers = singersOf(entry).map((name): TallySinger => {
 		const result = scored?.singers.find((s) => sameSinger(s.singer, name));
 		if (!result) return { name, score: null, fair: null };
 		return {
 			name,
 			score: result.total,
-			fair: extras.fair ? fairScore(result.total, extras.fair) : result.total,
+			fair: (extras.fair ? fairScore(result.total, extras.fair) : result.total) + bonus,
 			pitch: result.pitch,
 			steadiness: result.steadiness,
 			timing: result.timing,
@@ -104,6 +109,7 @@ export function recordSong(
 	};
 	if (entry.battle) song.battle = entry.battle;
 	if (extras.team) song.team = extras.team;
+	if (entry.twist) song.twist = entry.twist.kind;
 	return [song, ...tally].slice(0, MAX_TALLY);
 }
 

@@ -10,10 +10,12 @@
 	import Heart from '@lucide/svelte/icons/heart';
 	import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
 	import Star from '@lucide/svelte/icons/star';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import { crownNews, crownOf } from '#lib/core/party/king.ts';
 	import type { PartySettings } from '#lib/core/party/settings.ts';
 	import { awards, standings, type AwardKind } from '#lib/core/party/standings.ts';
 	import { votingOpen, type SongTally } from '#lib/core/party/tally.ts';
-	import { awardWords, crowdWords, standingsEyebrow, standingValue } from '#lib/client/party-words.ts';
+	import { awardWords, crowdWords, crownSong, crownWords, standingsEyebrow, standingValue } from '#lib/client/party-words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { party, tally, now, nextUp }: { party: PartySettings; tally: SongTally[]; now: number; nextUp: string | null } = $props();
@@ -25,7 +27,10 @@
 	const last = $derived(tally[0] ?? null);
 	const crowd = $derived(last && party.vote && (party.voteLive || !votingOpen(last, now)) ? crowdWords(last) : null);
 	const voting = $derived(!!last && party.vote && !party.voteLive && votingOpen(last, now));
-	const AWARD_ICONS: Record<AwardKind, typeof Award> = { steadiest: Award, 'on-beat': Timer, vibrato: AudioWaveform, crowd: Heart };
+	const AWARD_ICONS: Record<AwardKind, typeof Award> = { steadiest: Award, 'on-beat': Timer, vibrato: AudioWaveform, crowd: Heart, bravest: Sparkles };
+	/** King of the stage: who holds the crown, and what the last song did to it. */
+	const crown = $derived(party.game === 'king' ? crownOf(tally, party) : null);
+	const news = $derived(party.game === 'king' ? crownNews(tally, party) : null);
 </script>
 
 <div class="standings">
@@ -46,6 +51,13 @@
 		</ol>
 	</div>
 	<aside>
+		{#if party.game === 'king'}
+			<div class="card king">
+				<p class="eyebrow">{m.king_title()}</p>
+				<p class="award"><Crown size={28} aria-hidden="true" /><b dir="auto">{crownWords(crown, news)}</b></p>
+				{#if crown}<p class="small" dir="auto">{crownSong(crown)}</p>{/if}
+			</div>
+		{/if}
 		{#if titles.length}
 			<div class="card">
 				<p class="eyebrow">{m.party_awards_so_far()}</p>
@@ -71,6 +83,12 @@
 </div>
 
 <style>
+	.king {
+		border: 1px solid var(--gold);
+	}
+	.king :global(svg) {
+		color: var(--gold);
+	}
 	.standings {
 		display: flex;
 		gap: 48px;

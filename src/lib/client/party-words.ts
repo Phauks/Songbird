@@ -4,17 +4,19 @@
  */
 import { m } from '#lib/paraglide/messages.js';
 import { formatDecimal, language } from '#lib/client/language.svelte.ts';
-import type { BattleFormat, BattleJudge, PartySettings } from '#lib/core/party/settings.ts';
+import type { BattleFormat, BattleJudge, PartySettings, TwistKind } from '#lib/core/party/settings.ts';
 import type { Battle } from '#lib/core/party/battle.ts';
 import type { AwardKind } from '#lib/core/party/standings.ts';
 import { crowdResult, type SongTally } from '#lib/core/party/tally.ts';
 import type { Team, TeamColor } from '#lib/core/party/teams.ts';
+import type { Crown, CrownNews } from '#lib/core/party/king.ts';
 
 const AWARD_WORDS: Record<AwardKind, () => string> = {
 	steadiest: m.award_steadiest,
 	'on-beat': m.award_on_beat,
 	vibrato: m.award_vibrato,
-	crowd: m.award_crowd
+	crowd: m.award_crowd,
+	bravest: m.award_bravest
 };
 
 export function awardWords(kind: AwardKind): string {
@@ -108,4 +110,27 @@ export function teamPickNote(party: Pick<PartySettings, 'teamScore'>): string {
 	if (party.teamScore === 'total') return m.teams_pick_note_total();
 	if (party.teamScore === 'best3') return m.teams_pick_note_best3();
 	return m.teams_pick_note_average();
+}
+
+export const TWIST_WORDS: Record<TwistKind, { name: () => string; head: () => string; note: () => string }> = {
+	keyUp: { name: m.twist_keyUp, head: m.twist_keyUp_head, note: m.twist_keyUp_note },
+	faster: { name: m.twist_faster, head: m.twist_faster_head, note: m.twist_faster_note },
+	vanish: { name: m.twist_vanish, head: m.twist_vanish_head, note: m.twist_vanish_note },
+	noGuide: { name: m.twist_noGuide, head: m.twist_noGuide_head, note: m.twist_noGuide_note },
+	notesOnly: { name: m.twist_notesOnly, head: m.twist_notesOnly_head, note: m.twist_notesOnly_note },
+	ballad: { name: m.twist_ballad, head: m.twist_ballad_head, note: m.twist_ballad_note }
+};
+
+/** What the last song did to the crown, in words, or who holds it (King of the stage). */
+export function crownWords(crown: Crown | null, news: CrownNews | null): string {
+	if (!crown) return m.king_none();
+	if (news?.kind === 'taken') return m.king_taken({ name: crown.name, from: news.from });
+	if (news?.kind === 'first') return m.king_first({ name: crown.name });
+	if (news?.kind === 'kept') return m.king_kept({ name: crown.name });
+	return m.king_holds({ name: crown.name });
+}
+
+/** The score and song that won the crown: "88.2 on Mamma Mia". */
+export function crownSong(crown: Crown): string {
+	return m.king_with({ value: formatDecimal(crown.value, 1), title: crown.song.title });
 }

@@ -9,6 +9,11 @@
 import { MAX_PARTNERS, READY_SECONDS, normalizeName, sameSinger, singersOf, songSecondsAt, startPlayback, type QueueEntry, type RoomState } from '../room/queue.ts';
 import { songKey, type Song } from '../songs/songs.ts';
 import { rouletteOn, type SpinWhat } from './settings.ts';
+import { passesLeft, usePass } from './passes.ts';
+import { possibleTwists, withTwist } from './twists.ts';
+import type { SongMap } from '../playback/trim.ts';
+
+export { passesLeft };
 
 /** Where a spun song came from. */
 export const POOL_SOURCES = ['favorites', 'sung'] as const;
@@ -29,6 +34,8 @@ export interface SpinInput {
 	/** Names of the phones in the room now. */
 	present: string[];
 	random: () => number;
+	/** A prepared song's map, so a twist spin knows whether Lyrics vanish has a chorus to hide. */
+	map?: (songId: string) => SongMap | null;
 }
 
 /** The night's roulette record: who volunteered, passes used, and songs since the last spin. */
@@ -45,7 +52,7 @@ export const EMPTY_ROULETTE: RouletteState = { volunteers: [], passesUsed: {}, s
 export interface Spun {
 	id: string;
 	what: SpinWhat;
-	/** Names (singer, both, partner) or song titles (song) the wheel shows; the winner is among them. */
+	/** Names (singer, both, partner), song titles (song) or twist kinds (twist) the wheel shows; the winner is among them. */
 	wheel: string[];
 	/** The wheel's winner: a name, or the song title. */
 	landed: string;
@@ -59,7 +66,7 @@ export interface Spun {
 /** Most names or titles the wheel shows. */
 export const WHEEL_SIZE = 8;
 
-export type SpinRefusal = 'roulette-off' | 'no-songs' | 'no-singers' | 'nothing-queued';
+export type SpinRefusal = 'roulette-off' | 'no-songs' | 'no-singers' | 'nothing-queued' | 'no-twists';
 export type PassRefusal = 'roulette-off' | 'cannot-pass' | 'no-passes' | 'no-songs';
 
 /** Everyone singing tonight: on stage, queued and sung, main singers and partners. */
@@ -166,6 +173,15 @@ export function spin(state: RoomState, input: SpinInput, context: { now: number;
 			const entry = { ...state.queue[index], roulette: { ...base, wheel: wheelOf(candidates, singer), landed: singer } };
 			return done([entry, ...state.queue.filter((_, i) => i !== index)]);
 		}
+		case 'twist': {
+			const target = state.queue[0];
+			if (!target || target.battle) return 'nothing-queued';
+			const kinds = possibleTwists(state, target, input.map?.(target.song.id) ?? null);
+			if (!kinds.length) return 'no-twists';
+			const kind = pick(kinds, input.random);
+			const entry = { ...withTwist(target, kind, context.now), roulette: { ...base, wheel: wheelOf(kinds, kind), landed: kind } };
+			return done([entry, ...state.queue.slice(1)]);
+		}
 		case 'partner': {
 			const target = state.queue[0];
 			if (!target || singersOf(target).length > MAX_PARTNERS) return 'nothing-queued';
@@ -182,10 +198,6 @@ export function spin(state: RoomState, input: SpinInput, context: { now: number;
 	}
 }
 
-/** Passes a person has left tonight. */
-export function passesLeft(state: Pick<RoomState, 'party' | 'roulette'>, name: string): number {
-	return Math.max(0, state.party.passes - (state.roulette.passesUsed[normalizeName(name).toLowerCase()] ?? 0));
-}
 
 /** The spun song a person can still pass on: theirs, and not started yet. */
 export function passable(state: RoomState, name: string, now: number): QueueEntry | null {
@@ -212,9 +224,7 @@ export function passSpin(state: RoomState, name: string, input: SpinInput, conte
 		roulette.wheel = wheelOf(input.songs.map((s) => s.song.title), chosen.song.title);
 	}
 	const swapped: QueueEntry = { ...entry, id: context.newId(), song: chosen.song, roulette };
-	const key = normalizeName(name).toLowerCase();
-	const used = { ...state.roulette.passesUsed, [key]: (state.roulette.passesUsed[key] ?? 0) + 1 };
-	const next = { ...state, roulette: { ...state.roulette, passesUsed: used } };
+	const next = usePass(state, name);
 	if (entry === state.nowPlaying) return { ...next, nowPlaying: swapped, playback: startPlayback(state, context.now + READY_SECONDS * 1000) };
 	return { ...next, queue: state.queue.map((item) => (item === entry ? swapped : item)) };
 }

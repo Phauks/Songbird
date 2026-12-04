@@ -507,6 +507,7 @@
 								</select>
 							</label>
 							<label class="check"><input type="checkbox" checked={trim.outroFade} onchange={(event) => setTrim({ outroFade: event.currentTarget.checked })} />{m.admin_outro_fade()}</label>
+							<label class="check"><input type="checkbox" checked={trim.dropRepeats} onchange={(event) => setTrim({ dropRepeats: event.currentTarget.checked })} />{m.admin_drop_repeats()}</label>
 							<label class="check"><input type="checkbox" checked={trim.snapToBars} onchange={(event) => setTrim({ snapToBars: event.currentTarget.checked })} />{m.admin_snap_bars()}</label>
 							<label class="check"><input type="checkbox" checked={trim.phoneSkips} onchange={(event) => setTrim({ phoneSkips: event.currentTarget.checked })} />{m.admin_phone_skips()}</label>
 							<p class="note">{m.admin_trim_note()}</p>

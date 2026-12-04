@@ -230,6 +230,15 @@ describe('a night in the relay', () => {
 		const refused = await SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { headers: { upgrade: 'websocket', authorization: 'Bearer not-the-machine-token-123' } });
 		expect(refused.status).toBe(403);
 		expect((await SELF.fetch(`${ORIGIN}/_relay/machine/AAAAAA`, { headers: { upgrade: 'websocket', authorization: `Bearer ${token}` } })).status).toBe(404);
+		// The start script's reports come to the same address, with the same token.
+		const report = (body: string, secret = token) => SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { method: 'POST', headers: { authorization: `Bearer ${secret}` }, body });
+		expect((await report('step bundle 44 88')).status).toBe(200);
+		expect((await report('not a report')).status).toBe(400);
+		expect((await report('step tools', 'not-the-machine-token-123')).status).toBe(403);
+		await runInDurableObject(stub, async (_room, state) => {
+			const stored = await state.storage.get<{ candidates: { step?: unknown }[] }>('machines');
+			expect(stored?.candidates[0]?.step).toMatchObject({ name: 'bundle', bytes: 44, total: 88 });
+		});
 
 		const response = await SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { headers: { upgrade: 'websocket', authorization: `Bearer ${token}` } });
 		expect(response.status).toBe(101);

@@ -44,6 +44,8 @@ export interface WorkerProfile {
 		raceExtraAfterSeconds: number;
 		/** A machine not ready by then is deleted and the next offer tried. */
 		startDeadlineSeconds: number;
+		/** A machine that has not said hello by then is deleted and the next offer tried (src/lib/core/prep/machine-report.ts). */
+		helloSeconds: number;
 		/** Most a host may charge for data into the machine, in $/GB; preferred ones are exempt. */
 		maxDataInDollarsPerGb: number;
 		/** GPU names never rented. */
@@ -117,6 +119,7 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		'machine.race': num(machine.race, 1, 4),
 		'machine.raceExtraAfterSeconds': num(machine.raceExtraAfterSeconds, 10, 1800),
 		'machine.startDeadlineSeconds': num(machine.startDeadlineSeconds, 30, 1800),
+		'machine.helloSeconds': num(machine.helloSeconds, 20, 1800),
 		'machine.maxDataInDollarsPerGb': num(machine.maxDataInDollarsPerGb, 0, 1),
 		'machine.avoidHostDays': num(machine.avoidHostDays, 0, 365)
 	};
@@ -166,6 +169,7 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 			race: Math.round(fields['machine.race']!),
 			raceExtraAfterSeconds: fields['machine.raceExtraAfterSeconds']!,
 			startDeadlineSeconds: fields['machine.startDeadlineSeconds']!,
+			helloSeconds: fields['machine.helloSeconds']!,
 			maxDataInDollarsPerGb: fields['machine.maxDataInDollarsPerGb']!,
 			excludeGpus: excludeGpus as string[],
 			avoidHosts,

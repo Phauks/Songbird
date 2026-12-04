@@ -23,6 +23,7 @@ import type { GpuOffer, GpuRental, RentedMachine, WorkerLaunch } from '../../src
 import {
 	cannotStart,
 	failsafe,
+	gpuTier,
 	hourlyCost,
 	machineLabel,
 	offerSearches,
@@ -52,6 +53,7 @@ import { APP_VERSION } from '../../src/lib/core/updates/version.ts';
 import { resolveBundle } from '../../box/worker-bundle.ts';
 import type { GpuProvider } from '../../box/gpu-providers.ts';
 import type { WorkerApi } from './machine-link.ts';
+import { helloProblem, missedHello, parseMachineReport, type HelloProblem, type StartStep } from '../../src/lib/core/prep/machine-report.ts';
 
 /** What the room keeps about its machines. */
 export interface MachinesStored {
@@ -80,6 +82,10 @@ export interface MachineRecord {
 	/** SHA-256 of the token the machine connects with. */
 	tokenHash: string;
 	songs: number;
+	/** What the start script said first of all (src/lib/core/prep/machine-report.ts). */
+	hello?: { at: number; gpu?: string; freeGb?: number; problem?: HelloProblem; error?: string };
+	/** The start-up step it reported last. */
+	step?: { name: StartStep; at: number; bytes?: number; total?: number };
 }
 
 /** The host's side, from the host's object (src/gpu.ts). */
@@ -203,6 +209,36 @@ export class RoomMachines {
 	async machineForToken(hash: string): Promise<string | null> {
 		const s = await this.#load();
 		return [s.machine, ...s.candidates].find((m) => m && m.tokenHash === hash)?.id ?? null;
+	}
+
+	/**
+	 * A report from a starting machine's start script: its hello or a step. False when the token
+	 * is not one of tonight's machines or the text is not a report. A hello that shows the machine
+	 * will not do has it dropped on the next tick, which comes now.
+	 */
+	async report(hash: string, text: string): Promise<boolean> {
+		const report = parseMachineReport(text);
+		const s = await this.#load();
+		const m = [s.machine, ...s.candidates].find((c) => c && c.tokenHash === hash);
+		if (!report || !m) return false;
+		if (report.kind === 'step') {
+			m.step = { name: report.step, at: this.#now, ...(report.bytes === undefined ? {} : { bytes: report.bytes }), ...(report.total ? { total: report.total } : {}) };
+			await this.#save();
+			return true;
+		}
+		const host = await this.o.host();
+		const problem = helloProblem(report, m.offer.gpu, gpuTier(host.settings).minVramGb) ?? undefined;
+		const gpu = report.gpus[0];
+		m.hello = {
+			at: this.#now,
+			...(gpu ? { gpu: gpu.name, freeGb: Math.max(0, gpu.totalGb - gpu.usedGb) } : {}),
+			...(problem ? { problem } : {}),
+			...(report.error ? { error: report.error } : {})
+		};
+		await this.#save();
+		this.o.log?.(`rented GPU: hello from ${m.offer.gpu}${problem ? ` (${problem})` : ''}`, { id: m.id, gpus: report.gpus, error: report.error });
+		if (problem && s.candidates.includes(m)) void this.tick();
+		return true;
 	}
 
 	/** Rent a machine unless one is up or on its way. Never throws; problems land in status. */
@@ -343,11 +379,20 @@ export class RoomMachines {
 
 	/** Follow the starting machines: keep the first whose worker is ready, delete the rest. */
 	async #watchStarting(s: MachinesStored, host: HostGpu): Promise<void> {
-		const deadline = this.#profile.machine.startDeadlineSeconds;
+		const { startDeadlineSeconds: deadline, helloSeconds } = this.#profile.machine;
 		const key = host.key;
 		for (const c of [...s.candidates]) {
 			if (pastStartDeadline(c.clock, this.#now, deadline)) {
 				await this.#drop(s, key, c, `not ready after ${deadline} s`, true);
+				continue;
+			}
+			// The hello check (Trevor, 2026-12-04: "check if they would stall from the get-go").
+			if (c.hello?.problem) {
+				await this.#drop(s, key, c, `hello: ${c.hello.problem}${c.hello.error ? ` (${c.hello.error})` : ''}`, true);
+				continue;
+			}
+			if (missedHello({ startedAt: c.clock.startedAt, helloAt: c.hello?.at }, this.#now, helloSeconds)) {
+				await this.#drop(s, key, c, `no hello after ${helloSeconds} s`, true);
 				continue;
 			}
 			const rental = key ? this.#rental(c, key) : null;

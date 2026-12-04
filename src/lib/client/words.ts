@@ -156,7 +156,11 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'night-gone': m.roomerr_night_gone,
 	'delay-timeout': m.roomerr_delay_timeout,
 	'host-key': m.roomerr_host_key,
-	'unknown-screen': m.roomerr_unknown_screen
+	'unknown-screen': m.roomerr_unknown_screen,
+	'votes-off': m.roomerr_votes_off,
+	'voting-closed': m.roomerr_voting_closed,
+	'own-song': m.roomerr_own_song,
+	'wifi-only': m.roomerr_wifi_only
 };
 
 /** Why the room turned a message down, from its reason code (src/lib/core/room-errors.ts). */

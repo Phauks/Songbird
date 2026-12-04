@@ -1,0 +1,131 @@
+/**
+ * Party games: the host's settings (Admin, Party games card). Design and mockups approved by
+ * Trevor, 2026-12-04 ("look cool. get it in"): https://claude.ai/artifact/QMFh8kiaw7pUCrcsHzzXNc
+ * and https://claude.ai/artifact/EgPJ6xaAokKaoezH5esTYK.
+ *
+ * Everything is off until the host turns Party games on; with it off every screen behaves as
+ * before (Trevor, 2026-12-03: every feature can be switched off). Inside, each extra has its own
+ * switch, and every way of ranking is a setting rather than one locked-in choice. Pure TypeScript.
+ */
+
+/** The game the room plays; one at a time. More games join this list as they are built. */
+export const PARTY_GAMES = ['none'] as const;
+export type PartyGame = (typeof PARTY_GAMES)[number];
+
+/** What the leaderboard ranks people by. */
+export const RANK_BY = ['best', 'top3', 'total', 'cheers', 'votes'] as const;
+export type RankBy = (typeof RANK_BY)[number];
+
+/**
+ * Which number stands for a song when ranking by score: song-fair (fair-score.ts), the plain
+ * score, or placings (3, 2 and 1 points within each round of turns).
+ */
+export const SCORE_KINDS = ['fair', 'plain', 'placings'] as const;
+export type ScoreKind = (typeof SCORE_KINDS)[number];
+
+/** How many places the stage shows; 0 means everyone. */
+export const SHOW_COUNTS = [3, 5, 0] as const;
+export type ShowCount = (typeof SHOW_COUNTS)[number];
+
+/** How phones vote after a song: 1 to 5 stars, or a thumbs up. */
+export const VOTE_STYLES = ['stars', 'thumbs'] as const;
+export type VoteStyle = (typeof VOTE_STYLES)[number];
+
+/** Which phones may vote: all in the room, or only those on the home Wi-Fi (not through the relay or a tunnel). */
+export const VOTERS = ['everyone', 'wifi'] as const;
+export type Voters = (typeof VOTERS)[number];
+
+export interface PartySettings {
+	/** The Party games switch. Off: nothing on any screen changes. */
+	on: boolean;
+	game: PartyGame;
+	/** Extras, each on its own switch. */
+	leaderboard: boolean;
+	vote: boolean;
+	awards: boolean;
+	/** Leaderboard: what it ranks by, which score, how many places, kind mode, and whether the stage shows it between songs. */
+	rankBy: RankBy;
+	score: ScoreKind;
+	show: ShowCount;
+	kind: boolean;
+	between: boolean;
+	/** Crowd vote: style, who may vote, and whether the stage shows the result while voting is open. */
+	voteStyle: VoteStyle;
+	voters: Voters;
+	voteLive: boolean;
+	/** Fairness in ranked songs: tempo stays at 1.00x, and the vocals fader at 0 so mics only hear the singer. */
+	sameSpeed: boolean;
+	noGuide: boolean;
+}
+
+export const DEFAULT_PARTY: PartySettings = {
+	on: false,
+	game: 'none',
+	leaderboard: true,
+	vote: true,
+	awards: true,
+	rankBy: 'best',
+	score: 'fair',
+	show: 5,
+	kind: false,
+	between: true,
+	voteStyle: 'stars',
+	voters: 'everyone',
+	voteLive: false,
+	sameSpeed: true,
+	noGuide: true
+};
+
+const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide'] as const;
+const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
+	game: PARTY_GAMES,
+	rankBy: RANK_BY,
+	score: SCORE_KINDS,
+	show: SHOW_COUNTS,
+	voteStyle: VOTE_STYLES,
+	voters: VOTERS
+};
+
+/** Checks a change from the host screen; anything unknown or out of range drops the whole message. */
+export function parsePartySettings(value: unknown): Partial<PartySettings> | null {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+	const input = value as Record<string, unknown>;
+	const out: Record<string, unknown> = {};
+	for (const [key, given] of Object.entries(input)) {
+		if ((SWITCHES as readonly string[]).includes(key)) {
+			if (typeof given !== 'boolean') return null;
+		} else {
+			const allowed = PICKS[key as keyof PartySettings];
+			if (!allowed || !allowed.includes(given)) return null;
+		}
+		out[key] = given;
+	}
+	return Object.keys(out).length ? (out as Partial<PartySettings>) : null;
+}
+
+/** Reads saved settings, keeping only what is still valid and filling in the rest. */
+export function upgradeParty(saved: unknown): PartySettings {
+	const party: PartySettings = { ...DEFAULT_PARTY };
+	if (typeof saved !== 'object' || saved === null) return party;
+	for (const [key, value] of Object.entries(saved)) {
+		const one = parsePartySettings({ [key]: value });
+		if (one) Object.assign(party, one);
+	}
+	return party;
+}
+
+/**
+ * Whether songs are ranked tonight, so the fairness locks apply: Party games on with the
+ * leaderboard on. Crowd votes alone judge the performance, not the pitch, so they lock nothing.
+ */
+export function ranked(party: PartySettings): boolean {
+	return party.on && party.leaderboard;
+}
+
+/** Seconds the stage shows the leaderboard between songs (party modes mockup). */
+export const STANDINGS_SECONDS = 6;
+
+/** Whether the stage shows the leaderboard between songs, given how many songs the night's tally has. */
+export function standingsBetweenSongs(party: PartySettings, talliedSongs: number): boolean {
+	return party.on && party.leaderboard && party.between && talliedSongs > 0;
+}

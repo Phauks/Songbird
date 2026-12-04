@@ -16,6 +16,7 @@ import { demoMelody } from '../src/lib/core/demo-melody.ts';
 import type { LiveScoring } from '../src/lib/core/live-score.ts';
 import { parseTimedLyrics } from '../src/lib/core/lyrics.ts';
 import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
+import { melodyDifficulty } from '../src/lib/core/party/fair-score.ts';
 import type { PrepSettings } from '../src/lib/core/prep.ts';
 import { songSecondsAt } from '../src/lib/core/queue.ts';
 import { withPlan } from '../src/lib/core/room.ts';
@@ -58,6 +59,9 @@ export class SongData {
 
 	/** For the room rules: a song's map if it has been read, without waiting. */
 	readonly songMap = (id: string): SongMap | null => this.songMaps.get(id) ?? null;
+	/** How hard each song's melody looks (party/fair-score.ts), once its melody has been read. */
+	private readonly difficulties = new Map<string, number | null>();
+	readonly difficulty = (id: string): number | null => this.difficulties.get(id) ?? null;
 
 	/** A prepared song's melody.json as it is, never running the processor (box/suggestions.ts). */
 	async storedMelody(song: Song): Promise<Melody | null> {
@@ -90,7 +94,10 @@ export class SongData {
 			});
 			this.melodies.set(song.id, found);
 			// A song prepared later is looked up again.
-			found.then((melody) => melody ?? setTimeout(() => this.melodies.delete(song.id), 30_000));
+			found.then((melody) => {
+				if (melody) this.difficulties.set(song.id, melodyDifficulty(melody));
+				else setTimeout(() => this.melodies.delete(song.id), 30_000);
+			});
 		}
 		return found;
 	}

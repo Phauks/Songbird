@@ -4,6 +4,8 @@ import { DEFAULT_FACT_SETTINGS, type FactSettings } from './facts.ts';
 import { allowedKey, allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from './key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from './look.ts';
 import type { Place } from './placement.ts';
+import { DEFAULT_PARTY, STANDINGS_SECONDS, standingsBetweenSongs, upgradeParty, type PartySettings } from './party/settings.ts';
+import type { SongTally } from './party/tally.ts';
 import type { Song } from './songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from './sound.ts';
 import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from './trim.ts';
@@ -162,6 +164,10 @@ export interface RoomState {
 	 * server (parts are kept with the song, not in the room).
 	 */
 	partsRev: number;
+	/** Party games: the host's settings (party/settings.ts), off by default. */
+	party: PartySettings;
+	/** Songs sung tonight with Party games on, newest first, for the leaderboard, votes and awards (party/tally.ts). */
+	tally: SongTally[];
 }
 
 export interface JoinAddresses {
@@ -235,7 +241,9 @@ export function emptyRoom(code: string): RoomState {
 		sound: { ...DEFAULT_SOUND },
 		trim: { ...DEFAULT_TRIM },
 		languages: { ...DEFAULT_LANGUAGES },
-		partsRev: 0
+		partsRev: 0,
+		party: { ...DEFAULT_PARTY },
+		tally: []
 	};
 }
 
@@ -256,7 +264,9 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {}),
 		sound: upgradeSound(saved.sound),
 		trim: { ...fresh.trim, ...saved.trim },
-		languages: upgradeLanguages(saved.languages)
+		languages: upgradeLanguages(saved.languages),
+		party: upgradeParty(saved.party),
+		tally: Array.isArray(saved.tally) ? saved.tally : []
 	};
 }
 
@@ -322,10 +332,14 @@ export const READY_SECONDS = 8;
 /** Extra seconds before that when the song that just ended has a score to show. */
 export const SCORE_SECONDS = 10;
 
-/** How long to wait before starting the next song, in ms: get ready, plus the score card if any. */
+/**
+ * How long to wait before starting the next song, in ms: get ready, plus the score card if any,
+ * plus the leaderboard when Party games shows it between songs.
+ */
 export function leadBeforeNext(state: RoomState): number {
 	const scored = !!state.nowPlaying && state.scores[0]?.entryId === state.nowPlaying.id;
-	return (READY_SECONDS + (scored ? SCORE_SECONDS : 0)) * 1000;
+	const standings = standingsBetweenSongs(state.party, state.tally.length) ? STANDINGS_SECONDS : 0;
+	return (READY_SECONDS + (scored ? SCORE_SECONDS : 0) + standings) * 1000;
 }
 
 /**

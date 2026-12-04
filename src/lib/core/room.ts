@@ -28,6 +28,8 @@ import {
 	type RoomState
 } from './queue.ts';
 import { allowedKey, allowedRate, changeRate, withKeyTempo } from './key-tempo.ts';
+import { ranked } from './party/settings.ts';
+import { castVote } from './party/tally.ts';
 
 export type Outcome =
 	| { kind: 'state'; state: RoomState }
@@ -46,6 +48,8 @@ export interface MessageContext {
 	 * the room server has none yet. Without it, songs play whole and skips are refused.
 	 */
 	songMap?: (songId: string) => SongMap | null;
+	/** A guest on the home Wi-Fi, not through the relay or a tunnel (party votes can be Wi-Fi only). */
+	onWifi?: boolean;
 }
 
 /**
@@ -270,6 +274,18 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			const saved = playedLength(plan) - playedLength(ended);
 			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, lastSkip: { kind: 'end', saved, at: context.now } } } };
 		}
+		case 'party': {
+			const next = { ...state, party: { ...state.party, ...message.party } };
+			// Turning ranking on applies the fairness locks to the mix right away.
+			return { kind: 'state', state: withMix(next, next.mix, context.now) };
+		}
+		case 'partyReset':
+			return { kind: 'state', state: { ...state, tally: [] } };
+		case 'vote': {
+			const tally = castVote(state.tally, state.party, message, { deviceId: context.deviceId, name: context.sender, onWifi: context.onWifi }, context.now);
+			if (typeof tally === 'string') return { kind: 'error', reason: tally };
+			return { kind: 'state', state: { ...state, tally } };
+		}
 	}
 }
 
@@ -317,10 +333,15 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 /** A phone owns an entry it queued; an entry from before device ids falls back to the name. */
 /**
  * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and a
- * tempo change applied to the song playing now, which carries on from the same point.
+ * tempo change applied to the song playing now, which carries on from the same point. While songs
+ * are ranked (Party games), the host's fairness locks keep the tempo at 1.00x and the guide
+ * vocals at 0, so nobody is ranked on a slowed song or with the original singer in their mic.
  */
 function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
-	const next = { ...mix, key: allowedKey(state.keyTempo, mix.key), tempo: allowedRate(state.keyTempo, mix.tempo) };
+	const locked = ranked(state.party);
+	const tempo = locked && state.party.sameSpeed ? 1 : allowedRate(state.keyTempo, mix.tempo);
+	const vocals = locked && state.party.noGuide ? 0 : mix.vocals;
+	const next = { ...mix, vocals, key: allowedKey(state.keyTempo, mix.key), tempo };
 	const playback = state.playback ? changeRate(state.playback, next.tempo, now) : null;
 	return { ...state, mix: next, playback };
 }

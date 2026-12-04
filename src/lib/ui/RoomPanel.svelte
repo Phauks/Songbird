@@ -24,6 +24,11 @@
 	let dropSongs = $state(true);
 	/** Close room's question shows; then, once sent, the room is closing. */
 	let closing = $state<'ask' | 'sent' | null>(null);
+	let confirmBox = $state<HTMLElement | null>(null);
+	// The question opens at the bottom of the menu; bring it into view when the menu scrolls.
+	$effect(() => {
+		confirmBox?.scrollIntoView({ block: 'nearest' });
+	});
 
 	const code = $derived(shownRoomCode(live.join));
 	const rows = $derived(phoneRows(room.phones, live));
@@ -54,18 +59,7 @@
 	}
 </script>
 
-{#if closing}
-	<h2>{m.room_close_title({ code })}</h2>
-	{#if closing === 'sent'}
-		<p class="note" role="status">{m.room_closing()}</p>
-	{:else}
-		<p class="note">{m.room_close_note()}</p>
-		<div class="foot end">
-			<button class="btn ghost" onclick={() => (closing = null)}>{m.common_cancel()}</button>
-			<button class="btn danger" onclick={close}><DoorClosed size={18} aria-hidden="true" />{m.room_close()}</button>
-		</div>
-	{/if}
-{:else if removing}
+{#if removing}
 	<h2>{m.phones_remove_title({ name: nameOf(removing) })}</h2>
 	<p class="note">{m.phones_remove_note()}</p>
 	{#if removing.queued > 0}
@@ -130,10 +124,26 @@
 	</ul>
 
 	<hr />
-	<div class="foot">
-		<p class="note faint">{m.room_close_auto({ count: closeHours })}</p>
-		<button class="btn danger-soft" onclick={() => (closing = 'ask')}><DoorClosed size={18} aria-hidden="true" />{m.room_close()}</button>
-	</div>
+	<!-- Close room asks right here, in the same spot, so nothing above it moves (Trevor, 2026-12-04: "don't reflow the confirm close"). -->
+	{#if closing}
+		<div class="confirm" role="group" aria-label={m.room_close_title({ code })} bind:this={confirmBox}>
+			<strong>{m.room_close_title({ code })}</strong>
+			{#if closing === 'sent'}
+				<p class="note" role="status">{m.room_closing()}</p>
+			{:else}
+				<p class="note">{m.room_close_note()}</p>
+				<div class="foot end">
+					<button class="btn ghost" onclick={() => (closing = null)}>{m.common_cancel()}</button>
+					<button class="btn danger" onclick={close}><DoorClosed size={18} aria-hidden="true" />{m.room_close()}</button>
+				</div>
+			{/if}
+		</div>
+	{:else}
+		<div class="foot">
+			<p class="note faint">{m.room_close_auto({ count: closeHours })}</p>
+			<button class="btn danger-soft" onclick={() => (closing = 'ask')}><DoorClosed size={18} aria-hidden="true" />{m.room_close()}</button>
+		</div>
+	{/if}
 {/if}
 
 <style>
@@ -246,6 +256,18 @@
 	}
 	.foot.end {
 		justify-content: flex-end;
+	}
+	.confirm {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 14px;
+		border: 1px solid var(--bad-border);
+		border-radius: var(--radius);
+		background: var(--bad-bg);
+	}
+	.confirm .note {
+		color: var(--bad-text-soft);
 	}
 	.foot .note {
 		flex: 1;

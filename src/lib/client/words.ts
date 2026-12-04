@@ -70,7 +70,8 @@ const WARNING_WORDS: Record<PrepWarning, () => string> = {
 	'no-lyrics': m.prep_warning_no_lyrics,
 	'no-timed-lyrics': m.prep_warning_no_timed_lyrics,
 	'no-visuals': m.prep_warning_no_visuals,
-	'no-beats': m.prep_warning_no_beats
+	'no-beats': m.prep_warning_no_beats,
+	'no-video': m.prep_warning_no_video
 };
 
 /** "No notes lane for this song · The lyrics could not be timed" under a ready song. */

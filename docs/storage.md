@@ -10,7 +10,7 @@ Sizes for a 4-minute song. "Measured" means a file was made and its size read; "
 | --- | --- | --- | --- |
 | Four stems (vocals, drums, bass, other) | `<stems>/<sha256>/<model>/*.wav` | 84.7 MB each, 339 MB together | Measured: a 240 s package of 32-bit float stereo WAV at 44.1 kHz, the format `write_wav` in `processor/src/audio.rs` writes (352,800 bytes a second per stem). `processor/README.md` also says "about 85 MB per stem". |
 | Downloaded recording | `DATA_DIR/downloads/<video id>.m4a` | about 3.9 MB | Measured on a 240 s AAC file at 128 kbps, the rate of YouTube's AAC audio stream (itag 140 in community format lists, for example https://gist.github.com/AgentOak/34d47c65b1d28829bb17c24c04a0096f). |
-| Music video (video mode only) | `DATA_DIR/downloads/<video id>.video.mp4` | roughly 60 to 120 MB | Worked out, our own estimate: 1080p H.264 (`processor/src/youtube.rs` asks for at most 1080p AVC) at the 2 to 4 Mbit/s that community format lists give for itag 137. Not measured. |
+| Music video (video mode only) | `DATA_DIR/downloads/<video id>.video.mp4` | roughly 30 to 75 MB | Worked out, our own estimate: 720p H.264 (the job asks for at most 720p, `VIDEO_HEIGHT` in `src/lib/core/prep/gpu-jobs.ts`) at about 1 to 2.5 Mbit/s for a 240 s video, around 60% of the 2 to 4 Mbit/s that community format lists give for 1080p (itag 137). Not measured. |
 | Melody | `melody.json` beside the stems | 132 KB | Measured (`songbird-processor melody` on the 240 s package, 7 s). |
 | Stage visuals | `envelopes.json` | 114 KB | Measured (`songbird-processor envelopes`, 2 s). |
 | Even volume | `loudness.json` | under 1 KB | Measured (`songbird-processor loudness`, 2 s). |

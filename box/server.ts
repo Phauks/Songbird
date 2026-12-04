@@ -178,6 +178,7 @@ const prep = new SongPrep({
 	downloadsDir: config.downloadsDir,
 	gpu,
 	settings: () => prepApi.settings,
+	videoMode: () => live.room.display.video,
 	downloadUrl: (path) => {
 		const file = basename(path);
 		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;

@@ -9,6 +9,7 @@
  *   /api/songs/<song id>/songmap    songmap.json, or sung lines from the melody
  *   /api/stems/<sha256>/<model>/<file>.opus (.wav for songs prepared before total rental)
  *   /api/downloads/<video id>.m4a   the original, played as it is when vocal removal is off
+ *   /api/downloads/<video id>.video.mp4   the music video, in video mode (byte ranges, for seeking)
  */
 import { join } from 'node:path';
 import { demoLyrics, isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
@@ -32,7 +33,7 @@ const SONG_LYRICS = new RegExp(`^/api/songs/${SONG_ID}/lyrics$`);
 const SONG_MAP = new RegExp(`^/api/songs/${SONG_ID}/songmap$`);
 const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za-z0-9_-]{1,64}\.(?:wav|opus))$/;
 /** Downloaded originals, played as they are when vocal removal is off. */
-export const DOWNLOAD_PATH = /^\/api\/downloads\/([A-Za-z0-9_-]{11}\.m4a)$/;
+export const DOWNLOAD_PATH = /^\/api\/downloads\/([A-Za-z0-9_-]{11}(?:\.m4a|\.video\.mp4))$/;
 
 export interface SongDataOptions {
 	dataDir: string;
@@ -193,10 +194,10 @@ export class SongData {
 		return [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
 	}
 
-	readonly handle: Handler = async (_request, url) => {
+	readonly handle: Handler = async (request, url) => {
 		const { pathname } = url;
 		const download = DOWNLOAD_PATH.exec(pathname);
-		if (download) return fileOr404(join(this.options.downloadsDir, download[1]));
+		if (download) return fileOr404(join(this.options.downloadsDir, download[1]), request.headers.get('range'));
 
 		const stem = STEM_PATH.exec(pathname);
 		if (stem) return fileOr404(join(this.options.stemsDir, stem[1], stem[2], stem[3]));
@@ -235,7 +236,28 @@ export class SongData {
 	};
 }
 
-async function fileOr404(path: string): Promise<Response> {
+async function fileOr404(path: string, range: string | null = null): Promise<Response> {
 	const file = Bun.file(path);
-	return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
+	if (!(await file.exists())) return new Response('Not found', { status: 404 });
+	if (range === null) return new Response(file, { headers: { 'accept-ranges': 'bytes' } });
+	// A video element asks for parts of the file to seek (RFC 9110, section 14).
+	const part = byteRange(range, file.size);
+	if (!part) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${file.size}` } });
+	return new Response(file.slice(part.start, part.end + 1), {
+		status: 206,
+		headers: { 'accept-ranges': 'bytes', 'content-range': `bytes ${part.start}-${part.end}/${file.size}`, 'content-type': file.type }
+	});
+}
+
+/** One byte range from a Range header ("bytes=0-", "bytes=100-199", "bytes=-500"), or null. */
+export function byteRange(header: string, size: number): { start: number; end: number } | null {
+	const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+	if (!match || size <= 0 || (match[1] === '' && match[2] === '')) return null;
+	if (match[1] === '') {
+		const last = Math.min(Number(match[2]), size);
+		return last > 0 ? { start: size - last, end: size - 1 } : null;
+	}
+	const start = Number(match[1]);
+	const end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1);
+	return start < size && start <= end ? { start, end } : null;
 }

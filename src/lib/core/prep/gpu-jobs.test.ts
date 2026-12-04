@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../songs/songs.ts';
-import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, stepFromJob, DEFAULT_KBPS, type WorkerJob } from './gpu-jobs.ts';
+import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
 import { DEFAULT_PREP_SETTINGS } from './prep.ts';
 
 const song: Song = { id: 'deezer:123', title: 'Dancing Queen', artist: 'ABBA', duration: 231.4, album: 'Arrival', colors: ['#000', '#fff'] };
@@ -67,6 +67,12 @@ describe('what the worker is asked for', () => {
 		const spec = jobSpecFor({ ...song, album: undefined, duration: 0 }, 'v', 0, DEFAULT_PREP_SETTINGS);
 		expect(spec.lyrics).toEqual({ title: 'Dancing Queen', artist: 'ABBA' });
 	});
+
+	it('asks for the music video at 720p only in video mode', () => {
+		expect(jobSpecFor(song, 'v', 0, DEFAULT_PREP_SETTINGS, { video: true }).video).toBe(VIDEO_HEIGHT);
+		expect(VIDEO_HEIGHT).toBe(720);
+		expect(jobSpecFor(song, 'v', 0, DEFAULT_PREP_SETTINGS).video).toBeUndefined();
+	});
 });
 
 describe('files saved from the worker', () => {
@@ -74,6 +80,7 @@ describe('files saved from the worker', () => {
 		expect(isServedFile('vocals.opus')).toBe(true);
 		expect(isServedFile('package.json')).toBe(true);
 		expect(isServedFile('original.m4a')).toBe(true);
+		expect(isServedFile('video.mp4')).toBe(true);
 		expect(isServedFile('../evil.json')).toBe(false);
 		expect(isServedFile('a/b.json')).toBe(false);
 		expect(isServedFile('run.sh')).toBe(false);

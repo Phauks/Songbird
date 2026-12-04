@@ -33,8 +33,9 @@ export type PrepStep = (typeof PREP_STEPS)[number];
  * - no-timed-lyrics: lyrics were found but could not be timed.
  * - no-visuals: the stage visuals will not move with the song.
  * - no-beats: skips and trims in the song will not land on bar lines.
+ * - no-video: video mode is on but the music video could not be downloaded.
  */
-export const PREP_WARNINGS = ['original-vocals', 'no-melody', 'no-lyrics', 'no-timed-lyrics', 'no-visuals', 'no-beats'] as const;
+export const PREP_WARNINGS = ['original-vocals', 'no-melody', 'no-lyrics', 'no-timed-lyrics', 'no-visuals', 'no-beats', 'no-video'] as const;
 export type PrepWarning = (typeof PREP_WARNINGS)[number];
 
 /** What the screens know about one song's preparation. */

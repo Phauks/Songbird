@@ -17,6 +17,8 @@ export interface JobSpec {
 	steps?: Partial<Record<'separation' | 'loudness' | 'lyrics' | 'roman' | 'beats' | 'melody' | 'envelopes', boolean>>;
 	lyrics?: { title: string; artist: string; album?: string; seconds?: number } | { lines: unknown[]; language?: string };
 	beats?: 'full' | 'small';
+	/** Also fetch the music video, at most this many lines tall (video mode). */
+	video?: number;
 }
 
 export type JobPhase = 'queued' | 'downloading' | 'downloaded' | 'separating' | 'finishing' | 'done' | 'failed';
@@ -50,6 +52,12 @@ export interface WorkerBoard {
 
 /** Stem bitrate when the host has not picked one (Trevor, 2026-12-04: "aim for 128kb"). */
 export const DEFAULT_KBPS = 128;
+
+/**
+ * Tallest music video fetched for video mode (Trevor, 2026-12-04: video comes from the rented GPU,
+ * capped at 720p). Our own estimate: 30 to 60 MB for a 4-minute song.
+ */
+export const VIDEO_HEIGHT = 720;
 
 /**
  * Tonight's songs go first, in queue order, then favorites made ready ahead. The worker runs
@@ -87,7 +95,7 @@ export function jobSpecFor(
 	youtube: string,
 	priority: number,
 	settings: PrepSettings,
-	options: { kbps?: number; beats?: 'full' | 'small' } = {}
+	options: { kbps?: number; beats?: 'full' | 'small'; video?: boolean } = {}
 ): JobSpec {
 	const spec: JobSpec = {
 		id: jobIdFor(song.id),
@@ -105,6 +113,7 @@ export function jobSpecFor(
 		},
 		beats: options.beats ?? 'full'
 	};
+	if (options.video) spec.video = VIDEO_HEIGHT;
 	if (settings.lyrics) {
 		spec.lyrics = { title: song.title, artist: song.artist };
 		if (song.album) spec.lyrics.album = song.album;
@@ -115,7 +124,7 @@ export function jobSpecFor(
 
 /** Only plain names are saved from the worker, so no answer can write outside a song's folder. */
 export function isServedFile(name: string): boolean {
-	return /^[A-Za-z0-9_-]{1,64}\.(opus|json|m4a)$/.test(name) && name !== 'package.served.json';
+	return /^[A-Za-z0-9_-]{1,64}\.(opus|json|m4a|mp4)$/.test(name) && name !== 'package.served.json';
 }
 
 /** What a song's status card says while the worker has it. */

@@ -50,11 +50,13 @@
 	import { songLevel } from '#lib/core/sound/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
+	import StageVideo from '#lib/ui/StageVideo.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
 	import { demoLyrics, isDemoSong } from '#lib/core/stage/demo-stage.ts';
 	import {
 		inLongBreak,
 		lookForSong,
+		videoLayout,
 		lyricWindow,
 		palette,
 		parseEnvelopes,
@@ -366,6 +368,13 @@
 	const reduced = $derived(display ? reducedMotion(display.motion, systemReduced) : systemReduced);
 	const colorsNow = $derived(display ? palette(display) : null);
 	const lookNow = $derived(display ? lookForSong(display, live?.history.length ?? 0) : null);
+	// Video mode: the song's music video, saved by the room server from the rented GPU (prep.ts).
+	const videoSrc = $derived(entry && prep?.playable ? prep.audio?.video : undefined);
+	const videoWhere = $derived(display ? videoLayout(display, !!videoSrc) : 'none');
+	const videoClock = $derived.by(() => {
+		const position = positionOf(live?.playback ?? null);
+		return { time: songTime, playing: position.playing, rate: position.playing ? position.rate : 1 };
+	});
 	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman) : []);
 	// Duets and groups (approved duet mockups, 2026-12-03): each line tagged with who sings it, in
 	// their colour, or (two singers) placed on their side. Parts come from the room server.
@@ -436,7 +445,7 @@
 		<div class="canvas" style:transform="translate(-50%, -50%) scale({scale})" style={laneVars}>
 			{#if display && lookNow}
 				<StageBackground
-					look={entry ? lookNow.look : display.look === 'plain' || display.look === 'pictures' || display.look === 'photos' ? display.look : 'glow'}
+					look={videoWhere === 'full' ? 'plain' : entry ? lookNow.look : display.look === 'plain' || display.look === 'pictures' || display.look === 'photos' ? display.look : 'glow'}
 					visualizer={lookNow.visualizer}
 					shader={lookNow.shader}
 					quality={display.quality}
@@ -453,6 +462,7 @@
 					showNames={display.photoNames}
 				/>
 			{/if}
+			{#if videoSrc && videoWhere === 'full'}<StageVideo src={videoSrc} layout="full" song={videoClock} dim={dimNow} />{/if}
 			<header>
 				<div class="brand">
 					<Logo size={30} neon="flicker" />
@@ -627,6 +637,7 @@
 				</main>
 
 				<aside>
+					{#if videoSrc && videoWhere === 'corner'}<StageVideo src={videoSrc} layout="corner" song={videoClock} />{/if}
 					<StageUpNext {live} now={room?.now} onStage={!!entry} />
 
 					{#if joinUrl && live}

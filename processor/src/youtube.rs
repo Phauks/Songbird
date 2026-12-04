@@ -32,8 +32,8 @@ use serde_json::{Value, json};
 /// Results asked for per query. Flat search is one request per query, so this is cheap.
 pub const RESULTS_PER_QUERY: usize = 10;
 
-/// Tallest video stream fetched for music-video mode.
-const MAX_VIDEO_HEIGHT: u64 = 1080;
+/// Tallest video stream music-video mode may ask for.
+pub const MAX_VIDEO_HEIGHT: u32 = 1080;
 
 /// Where the tools are. `ffmpeg` is never run: Songbird downloads raw streams only.
 pub struct Tools {
@@ -273,14 +273,14 @@ pub fn pick_audio(info: &Value) -> Option<&Value> {
         })
 }
 
-/// The H.264 video-only stream for music-video mode: the tallest up to 1080 lines, then the
-/// highest bitrate.
-pub fn pick_video(info: &Value) -> Option<&Value> {
+/// The H.264 video-only stream for music-video mode: the tallest up to `max_height` lines, then
+/// the highest bitrate.
+pub fn pick_video(info: &Value, max_height: u32) -> Option<&Value> {
     formats(info)
         .filter(|f| codec(f, "vcodec").starts_with("avc1") && codec(f, "acodec") == "none")
         .filter(|f| {
             let height = number(f, "height");
-            height > 0.0 && height <= MAX_VIDEO_HEIGHT as f64
+            height > 0.0 && height <= f64::from(max_height)
         })
         .max_by(|a, b| {
             let key = |f: &Value| (number(f, "height"), number(f, "tbr"));
@@ -380,13 +380,13 @@ fn download(
     Ok(())
 }
 
-/// Download one upload's audio (and video, when asked) into `out_dir`, named by its id.
-/// A file already there is kept: downloads are cached like stems.
+/// Download one upload's audio (and its video, at most `video` lines tall, when asked) into
+/// `out_dir`, named by its id. A file already there is kept: downloads are cached like stems.
 pub fn fetch(
     tools: &Tools,
     id: &str,
     out_dir: &Path,
-    with_video: bool,
+    video: Option<u32>,
     progress: impl Fn(&str, f64) + Send + Sync + 'static,
 ) -> Result<Fetched> {
     if !is_video_id(id) {
@@ -405,9 +405,9 @@ pub fn fetch(
     let codec = text(audio, "acodec").unwrap_or_else(|| "m4a".into());
     let bitrate_kbps = audio.get("abr").and_then(Value::as_f64);
     let audio_id = text(audio, "format_id").ok_or_else(|| anyhow!("audio stream has no id"))?;
-    let video_id = if with_video {
-        let video = pick_video(&info)
-            .ok_or_else(|| anyhow!("YouTube offers no H.264 video up to 1080p for {id}"))?;
+    let video_id = if let Some(height) = video {
+        let video = pick_video(&info, height)
+            .ok_or_else(|| anyhow!("YouTube offers no H.264 video up to {height}p for {id}"))?;
         Some(text(video, "format_id").ok_or_else(|| anyhow!("video stream has no id"))?)
     } else {
         None
@@ -597,8 +597,8 @@ mod tests {
     #[test]
     fn video_is_h264_up_to_1080p() {
         let i = info();
-        assert_eq!(pick_video(&i).unwrap()["format_id"], "299");
-        assert!(pick_video(&json!({})).is_none());
+        assert_eq!(pick_video(&i, 1080).unwrap()["format_id"], "299");
+        assert!(pick_video(&json!({}), 1080).is_none());
     }
 
     #[test]

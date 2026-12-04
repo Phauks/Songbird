@@ -4,6 +4,7 @@
 	import { describe, type HelpTopicId, type Problem } from '#lib/core/problems.ts';
 	import { problemAction } from '#lib/client/problems.ts';
 	import ProblemCard from './ProblemCard.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		songId,
@@ -29,7 +30,7 @@
 		if (!problem) return;
 		busy = true;
 		const result = await problemAction(hostKey, action, problem.id);
-		error = result.ok ? null : (result.error ?? 'That did not work.');
+		error = result.ok ? null : (result.error ?? m.common_did_not_work());
 		busy = false;
 	}
 </script>
@@ -44,7 +45,7 @@
 <style>
 	.why {
 		flex-basis: 100%;
-		padding-left: 2.2rem;
+		padding-inline-start: 2.2rem;
 	}
 	.error {
 		margin: 0.4rem 0 0;

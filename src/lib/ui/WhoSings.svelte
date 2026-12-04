@@ -5,6 +5,8 @@
 	import { micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import { typing as typedText } from '#lib/client/keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { PartId, SongParts } from '#lib/core/parts.ts';
+	import { castName, partOption } from '#lib/ui/parts-format.ts';
 
 	let {
 		entry,
@@ -13,7 +15,10 @@
 		onsingers,
 		onassign,
 		onswap,
-		pitchOf = () => undefined
+		pitchOf = () => undefined,
+		parts = null,
+		cast = [],
+		onpart
 	}: {
 		entry: QueueEntry;
 		/** Everyone who has sung or queued tonight, offered in the name menus. */
@@ -25,7 +30,25 @@
 		onswap?: (a: string, b: string) => void;
 		/** The latest pitch heard on a mic this song, for "Hearing them" or "Quiet". */
 		pitchOf?: (micId: string) => number | null | undefined;
+		/** Duets and groups: the song's parts, and the parts each singer takes now (duet mockups, 2026-12-03). */
+		parts?: SongParts | null;
+		cast?: PartId[][];
+		onpart?: (singer: string, parts: PartId[]) => void;
 	} = $props();
+
+	/** The Part menu: each part, all parts together, and everyone lines only. */
+	const partChoices = $derived.by(() => {
+		if (!parts || !onpart || parts.parts.length === 0) return [];
+		const single = parts.parts.map((p) => ({ value: p.id, text: partOption(p) }));
+		const all = parts.parts.length > 1 ? [{ value: parts.parts.map((p) => p.id).join(','), text: m.parts_all() }] : [];
+		return [...single, ...all, { value: '', text: m.parts_everyone_only() }];
+	});
+
+	function choicesFor(slot: number) {
+		const now = (cast[slot] ?? []).join(',');
+		if (!parts || partChoices.some((choice) => choice.value === now)) return partChoices;
+		return [{ value: now, text: castName(parts, cast[slot] ?? []) }, ...partChoices];
+	}
 
 	const ROLES = [m.whosings_role_1, m.whosings_role_2, m.whosings_role_3, m.whosings_role_4];
 	const role = (slot: number) => (ROLES[slot] ?? m.whosings_role_other)();
@@ -128,6 +151,17 @@
 						{#if slot > 0}<option value={REMOVE}>{m.whosings_take_off()}</option>{/if}
 					</select>
 				</label>
+				{#if partChoices.length && names.length > 1 && name}
+					<label class="field grow">
+						<span>{m.parts_part()}</span>
+						<select
+							value={(cast[slot] ?? []).join(',')}
+							onchange={(event) => onpart?.(name, event.currentTarget.value ? event.currentTarget.value.split(',') : [])}
+						>
+							{#each choicesFor(slot) as choice (choice.value)}<option value={choice.value}>{choice.text}</option>{/each}
+						</select>
+					</label>
+				{/if}
 				{#if mics}
 					<label class="field grow">
 						<span>{m.whosings_mic()}</span>

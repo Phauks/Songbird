@@ -59,3 +59,14 @@ describe('mic messages', () => {
 		expect(r.delay).toBeCloseTo(0.1);
 	});
 });
+
+describe('songFrames at a tempo change', () => {
+	it('places sung frames on the song clock, stepping back by the mic delay in real time', async () => {
+		const { songFrames } = await import('./mic-protocol.ts');
+		const message = { type: 'pitchFrames' as const, micId: 'm', t0: 20_000, hop: 10, cents: [6000] };
+		const [frame] = songFrames(message, { startedAt: 0, pausedAt: null, rate: 0.5 }, 0.2);
+		expect(frame.t).toBeCloseTo(9.9);
+		const [plain] = songFrames(message, { startedAt: 0, pausedAt: null }, 0.2);
+		expect(plain.t).toBeCloseTo(19.8);
+	});
+});

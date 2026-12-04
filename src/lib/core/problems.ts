@@ -1,14 +1,11 @@
 /**
  * One error model for all of Songbird (Trevor, 2026-12-03: "unified error reporting and help").
  *
- * A Problem is a code plus a little context. Everything people read (title, what to do, whether
- * there is a Try again button, which screens show it, which help page explains it) comes from the
- * code through `describe`, so the admin screen, the TV and phones always word a problem the same
- * way. Raw tool output stays in `detail`, which only the host's log and diagnostics see.
- *
- * Wording follows Nielsen Norman Group's error-message guidelines: say what happened in plain
- * words, never blame the person, and offer a constructive next step
- * (https://www.nngroup.com/articles/error-message-guidelines/).
+ * A Problem is a code plus a little context. How it behaves (whether there is a Try again button,
+ * which screens show it, which help page explains it) comes from the code through `describe`. The
+ * words come from the code too, on each screen in its own language (`wordsFor` in
+ * src/lib/client/problem-words.ts), so the admin screen, the TV and phones always word a problem
+ * the same way. Raw tool output stays in `detail`, which only the host's log and diagnostics see.
  */
 
 /** Which screen a problem shows on. */
@@ -78,20 +75,12 @@ export interface Problem {
 
 /** The fixed wording and behaviour of each code. */
 export interface ProblemInfo {
-	/** One short line: what happened. `{subject}` is replaced with the problem's subject. */
-	title: string;
-	/** What to do about it, in one or two sentences. */
-	fix: string;
 	severity: Severity;
 	retry: RetryKind;
 	/** The screens it shows on. Admin sees everything the stage and phones see. */
 	audiences: readonly Audience[];
 	/** The help page that explains it (help.ts), if any. */
 	help?: HelpTopicId;
-	/** What the stage or phones show instead of the host's wording, when it should be gentler. */
-	publicTitle?: string;
-	/** The line under `publicTitle` on the stage or phones, if any. */
-	publicFix?: string;
 }
 
 /** Help pages (the text lives in help.ts). Kept here so describe() and help.ts agree. */
@@ -100,169 +89,122 @@ export type HelpTopicId = (typeof HELP_TOPICS)[number];
 
 const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 	'youtube-blocked': {
-		title: 'YouTube would not let Songbird download {subject}',
-		fix: 'YouTube sometimes blocks downloads for a while. Updating yt-dlp usually fixes it; otherwise wait a few minutes and try again.',
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin'],
 		help: 'youtube'
 	},
 	'ytdlp-outdated': {
-		title: 'The YouTube downloader needs an update',
-		fix: 'YouTube changed something and yt-dlp has not caught up on this computer. Update it from Help, then try the song again.',
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin'],
 		help: 'youtube'
 	},
 	'no-recording': {
-		title: 'No original recording found for {subject}',
-		fix: 'Songbird only plays official uploads, and none matched this song. Try another version of it in search, or remove it from the queue.',
 		severity: 'error',
 		retry: 'none',
 		audiences: ['admin']
 	},
 	'download-failed': {
-		title: 'The download of {subject} stopped',
-		fix: 'Usually the internet connection dropped. Songbird will try again by itself.',
 		severity: 'error',
 		retry: 'auto',
 		audiences: ['admin'],
 		help: 'youtube'
 	},
 	'separator-missing': {
-		title: 'The vocal remover is missing',
-		fix: 'Songbird cannot find its vocal remover (audio.cpp) or its model file. Reinstalling Songbird puts them back.',
 		severity: 'error',
 		retry: 'none',
 		audiences: ['admin'],
 		help: 'slow-prep'
 	},
 	'separation-failed': {
-		title: 'Removing the vocals from {subject} failed',
-		fix: 'Try again. If it fails twice, export diagnostics from Help so the cause can be found.',
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin'],
 		help: 'slow-prep'
 	},
 	'disk-full': {
-		title: 'This computer is out of space',
-		fix: 'Songbird needs room to store songs. Clear old songs from Settings, or free space on the drive, then try again.',
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin'],
 		help: 'disk-space'
 	},
 	'melody-failed': {
-		title: '{subject} will play without the notes lane',
-		fix: 'The sung melody could not be read, so there is no pitch guide or score for this song. It still plays.',
 		severity: 'warning',
 		retry: 'button',
 		audiences: ['admin']
 	},
 	'lyrics-missing': {
-		title: '{subject} will play without lyrics',
-		fix: 'No timed lyrics were found for this song. It still plays with the music and the notes lane.',
 		severity: 'warning',
 		retry: 'button',
 		audiences: ['admin']
 	},
 	'prep-slow': {
-		title: '{subject} is taking a while to get ready',
-		fix: 'Removing vocals is heavy work on this computer. The next songs are prepared ahead, so this usually only happens at the start of the night.',
 		severity: 'info',
 		retry: 'none',
 		audiences: ['admin', 'stage'],
 		help: 'slow-prep',
-		publicTitle: 'Getting this song ready'
 	},
 	'tool-crashed': {
-		title: '{subject} stopped working',
-		fix: 'Songbird restarts it by itself. If this keeps happening, export diagnostics from Help.',
 		severity: 'error',
 		retry: 'auto',
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
 	'tool-restarted': {
-		title: '{subject} was restarted',
-		fix: 'It stopped unexpectedly and Songbird started it again. Nothing was lost.',
 		severity: 'info',
 		retry: 'none',
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
 	'search-down': {
-		title: 'Song search is not working right now',
-		fix: 'Check the internet connection. Songs already in the queue still play.',
 		severity: 'warning',
 		retry: 'auto',
 		audiences: ['admin', 'guest'],
-		publicTitle: 'Search is not working right now',
-		publicFix: 'Try again in a minute. Songs already in the queue still play.'
 	},
 	'room-restored': {
-		title: 'Picked up where you left off',
-		fix: 'Songbird closed unexpectedly. The queue, singers and settings are back; the song that was playing is paused at the start.',
 		severity: 'info',
 		retry: 'none',
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
 	'room-reset': {
-		title: 'The saved room could not be read',
-		fix: 'Songbird started a fresh room. The damaged file was kept so diagnostics can include it.',
 		severity: 'warning',
 		retry: 'none',
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
 	'server-restarted': {
-		title: 'Songbird restarted its room',
-		fix: 'It stopped unexpectedly and came back by itself with the queue as it was. The song on stage is paused at its start, and phones reconnect on their own.',
 		severity: 'info',
 		retry: 'none',
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
 	'tunnel-failed': {
-		title: 'Joining from anywhere is not working',
-		fix: 'Guests on the home Wi-Fi can still join. Check the internet connection and turn "Let guests join from anywhere" off and on.',
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin'],
 		help: 'guests-cant-join'
 	},
 	'tunnel-changed': {
-		title: 'The join address changed',
-		fix: 'The link for guests away from the Wi-Fi was renewed. The QR code on the TV already shows the new one.',
 		severity: 'info',
 		retry: 'none',
 		audiences: ['admin'],
 		help: 'guests-cant-join'
 	},
 	'mic-silent': {
-		title: 'Songbird cannot hear {subject}',
-		fix: 'Check the mic is switched on and plugged in, and that the right input is picked in Microphones.',
 		severity: 'warning',
 		retry: 'none',
 		audiences: ['admin'],
 		help: 'mic-not-heard'
 	},
 	'mic-blocked': {
-		title: 'Songbird is not allowed to use {subject}',
-		fix: 'Allow microphone access for Songbird in the system or browser settings, then try again.',
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin', 'guest'],
 		help: 'mic-not-heard',
-		publicTitle: 'Allow the microphone to sing with this phone',
-		publicFix: "Tap Allow when your browser asks. If you said no before, allow it in the browser's site settings."
 	},
 	unknown: {
-		title: 'Something went wrong',
-		fix: 'Try again. If it keeps happening, export diagnostics from Help.',
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin']
@@ -275,22 +217,6 @@ export function isProblemCode(value: unknown): value is ProblemCode {
 
 export function describe(code: ProblemCode): ProblemInfo {
 	return PROBLEMS[code] ?? PROBLEMS.unknown;
-}
-
-/** The words a given screen shows for a problem. Null when that screen does not show it. */
-export function wordsFor(problem: Problem, audience: Audience): { title: string; fix: string } | null {
-	const info = describe(problem.code);
-	if (!info.audiences.includes(audience)) return null;
-	const subject = problem.subject?.trim() || defaultSubject(problem.code);
-	const fill = (text: string) => text.replaceAll('{subject}', subject);
-	if (audience !== 'admin' && info.publicTitle) return { title: fill(info.publicTitle), fix: fill(info.publicFix ?? '') };
-	return { title: fill(info.title), fix: fill(info.fix) };
-}
-
-function defaultSubject(code: ProblemCode): string {
-	if (code === 'mic-silent' || code === 'mic-blocked') return 'the microphone';
-	if (code === 'tool-crashed' || code === 'tool-restarted') return 'A helper program';
-	return 'this song';
 }
 
 /**

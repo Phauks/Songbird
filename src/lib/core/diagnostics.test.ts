@@ -30,9 +30,9 @@ describe('log lines', () => {
 		expect(parsed.detail.endsWith('END')).toBe(true);
 	});
 
-	it('record problems in the same words the screens use', () => {
+	it('record problems by code and subject', () => {
 		const entry = problemEntry({ id: 'p', code: 'lyrics-missing', at: 0, subject: 'Valerie', songId: 's1' }, 'prep');
-		expect(entry).toMatchObject({ level: 'warn', area: 'prep', msg: 'Valerie will play without lyrics', code: 'lyrics-missing', songId: 's1' });
+		expect(entry).toMatchObject({ level: 'warn', area: 'prep', msg: 'lyrics-missing: Valerie', code: 'lyrics-missing', songId: 's1' });
 		expect(entry.t).toBe('1970-01-01T00:00:00.000Z');
 	});
 });
@@ -61,9 +61,8 @@ describe('the room in a diagnostics bundle', () => {
 });
 
 describe('help pages', () => {
-	it('are short and use no em dash or pipe', () => {
+	it('are short', () => {
 		for (const topic of Object.values(HELP)) {
-			for (const text of [topic.title, topic.summary, ...topic.steps.map((step) => step.text)]) expect(text, topic.id).not.toMatch(/[—|]/);
 			expect(topic.steps.length, topic.id).toBeLessThanOrEqual(5);
 		}
 	});

@@ -110,12 +110,13 @@ export interface SongScore {
 /** Scores kept for the night, newest first. */
 export const MAX_SCORES = 50;
 
-/** Words for timing, from the mean onset in seconds. Our own thresholds. */
-export function timingWords(onset: number | null): string {
-	if (onset === null) return 'No notes caught yet';
-	if (onset < -0.06) return 'A little early';
-	if (onset > 0.06) return 'A little late';
-	return 'On the beat';
+/** How a singer's timing went, from the mean onset in seconds. Our own thresholds. The screen words it. */
+export type Timing = 'none' | 'early' | 'late' | 'on-beat';
+export function timing(onset: number | null): Timing {
+	if (onset === null) return 'none';
+	if (onset < -0.06) return 'early';
+	if (onset > 0.06) return 'late';
+	return 'on-beat';
 }
 
 /** The best score tonight on any song, and a singer's best earlier tonight on one song. */
@@ -157,12 +158,23 @@ export class LiveScoring {
 	private song: Song | null = null;
 	private tracks = new Map<string, Track>();
 	private checks = new Map<string, { plan: BeepPlan; until: number }>();
+	/** The stretches each singer is scored on, by name (song parts, parts.ts); undefined scores the whole song. */
+	private ranges: (singer: string) => readonly [number, number][] | undefined = () => undefined;
 
 	/** The song now on stage and its melody (null when it has none yet: nothing is scored). */
 	setSong(entryId: string | null, melody: Melody | null): void {
 		if (this.song?.entryId === entryId && this.song.melody === melody) return;
 		this.tracks.clear();
 		this.song = entryId && melody ? { entryId, melody, hop: 0.01 } : null;
+	}
+
+	/**
+	 * Which stretches of the song each singer sings, for duets and groups: each singer is scored
+	 * only on their own lines. Applies to singers already being scored too.
+	 */
+	setRanges(ranges: (singer: string) => readonly [number, number][] | undefined): void {
+		this.ranges = ranges;
+		for (const track of this.tracks.values()) track.session.setRanges(ranges(track.singer));
 	}
 
 	/** The entry currently being scored, if any. */
@@ -188,7 +200,8 @@ export class LiveScoring {
 					octaveFree: settings.octaveFree,
 					keyShift: state.mix.key,
 					hop: message.hop / 1000,
-					parts: { timing: settings.timing, steadiness: settings.steadiness, bonus: settings.bonus }
+					parts: { timing: settings.timing, steadiness: settings.steadiness, bonus: settings.bonus },
+					ranges: this.ranges(mic.singer)
 				}),
 				hits: new Map(),
 				frames: [],
@@ -198,7 +211,12 @@ export class LiveScoring {
 			};
 			this.tracks.set(key, track);
 		}
-		const judged = track.session.push(songFrames(message, state.playback, mic.delay ?? 0));
+		// A key change mid-song: the session judges against the key it started in, so sung pitch is
+		// moved back by the difference (key-tempo.ts; the notes lane shifts by mix.key).
+		const moved = state.mix.key - track.session.options.keyShift;
+		let sung = songFrames(message, state.playback, mic.delay ?? 0);
+		if (moved) sung = sung.map((f) => (f.midi === null ? f : { ...f, midi: f.midi - moved }));
+		const judged = track.session.push(sung);
 		for (const j of judged) {
 			track.frames.push(Math.round(j.t * 100) / 100, j.midi === null ? 0 : Math.round(j.midi * 100), j.hit === null ? -1 : j.hit ? 1 : 0);
 			if (j.midi !== null) track.voiced++;

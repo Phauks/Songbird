@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRoom, upgradeRoom } from './queue.ts';
-import { newRoomCode, isRoomCode, parseClientMessage } from './protocol.ts';
+import { emptyRoom, upgradeRoom, type RoomState } from './queue.ts';
+import { newRoomCode, isRoomCode, parseClientMessage, type ClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
+import { playedSecondsAt } from './key-tempo.ts';
 import { DEFAULT_SCORING_SETTINGS } from './live-score.ts';
 import { DEMO_SONGS } from './songs.ts';
 
@@ -80,6 +81,8 @@ describe('protocol', () => {
 			display: { laneStyle: 'ribbon' }
 		});
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'confetti' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'sides' } }))).toEqual({ type: 'display', display: { partsView: 'sides' } });
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'circle' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
 	});
 
@@ -178,6 +181,41 @@ describe('choosing who sings', () => {
 		const trio = applyMessage(swapped.state, { type: 'setSingers', entryId: id, singer: 'Lee', partners: ['Maya', 'Sam'] }, 'admin', context());
 		expect(trio.kind === 'state' && trio.state.mics.map((mic) => mic.singer)).toEqual(['Lee', 'Maya']);
 	});
+	it('lets singers pick their part and the host set anyone\'s', () => {
+		const room = start();
+		const id = room.queue[0].id;
+		const duet = applyMessage(room, { type: 'setSingers', entryId: id, singer: 'Maya', partners: ['Jonah'] }, 'admin', context());
+		if (duet.kind !== 'state') throw new Error('expected state');
+		const mine = applyMessage(duet.state, { type: 'setPart', entryId: id, singer: 'jonah', parts: ['A', 'A'] }, 'guest', context('Jonah'));
+		if (mine.kind !== 'state') throw new Error('expected state');
+		expect(mine.state.queue[0].cast).toEqual([null, ['A']]);
+		expect(applyMessage(mine.state, { type: 'setPart', entryId: id, singer: 'Maya', parts: ['B'] }, 'guest', context('Jonah')).kind).toBe('error');
+		expect(applyMessage(mine.state, { type: 'setPart', entryId: id, singer: 'Priya', parts: ['B'] }, 'admin', context()).kind).toBe('error');
+		const host = applyMessage(mine.state, { type: 'setPart', entryId: id, singer: 'Maya', parts: [] }, 'admin', context());
+		expect(host.kind === 'state' && host.state.queue[0].cast).toEqual([[], ['A']]);
+		expect(parseClientMessage(JSON.stringify({ type: 'setPart', entryId: id, singer: 'Maya', parts: null }))).toEqual({ type: 'setPart', entryId: id, singer: 'Maya', parts: null });
+		expect(parseClientMessage(JSON.stringify({ type: 'setPart', entryId: id, singer: 'Maya', parts: ['Z'] }))).toBeNull();
+	});
+
+	it('moves parts with people when the host changes who sings', () => {
+		const room = start();
+		const started = applyMessage(room, { type: 'next' }, 'admin', context());
+		if (started.kind !== 'state') throw new Error('expected state');
+		const id = started.state.nowPlaying!.id;
+		let state = started.state;
+		for (const message of [
+			{ type: 'setSingers', entryId: id, singer: 'Maya', partners: ['Jonah', 'Priya'] },
+			{ type: 'setPart', entryId: id, singer: 'Jonah', parts: ['B'] },
+			{ type: 'setPart', entryId: id, singer: 'Priya', parts: [] },
+			// Sam takes Jonah's place, so Sam sings Part B; Priya keeps singing Everyone lines only.
+			{ type: 'setSingers', entryId: id, singer: 'Maya', partners: ['Sam', 'Priya'] }
+		] satisfies ClientMessage[]) {
+			const result = applyMessage(state, message, 'admin', context());
+			if (result.kind !== 'state') throw new Error(`expected state after ${message.type}`);
+			state = result.state;
+		}
+		expect(state.nowPlaying!.cast).toEqual([null, ['B'], []]);
+	});
 });
 
 describe('scoring and phone mics', () => {
@@ -268,5 +306,53 @@ describe('song facts settings', () => {
 		const upgraded = upgradeRoom({ code: 'ABCD' } as never);
 		expect(upgraded.facts.strip).toBe('intro');
 		expect(upgraded.hiddenFacts).toEqual([]);
+	});
+});
+
+describe('key and tempo', () => {
+	const ctx = (now: number) => ({ now, newId: () => 'id', deviceId: undefined });
+	const playing = (): RoomState => {
+		const room = emptyRoom('ABCD');
+		return { ...room, nowPlaying: { id: 'e', song: { duration: 200 } as never, singer: 'Ana', addedAt: 0, round: 0 }, playback: { startedAt: 0, pausedAt: null } };
+	};
+	const state = (o: ReturnType<typeof applyMessage>) => {
+		if (o.kind !== 'state') throw new Error(o.kind);
+		return o.state;
+	};
+
+	it('slows the song without jumping', () => {
+		const room = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 0.9 } }, 'admin', ctx(30_000)));
+		expect(room.mix.tempo).toBe(0.9);
+		expect(playedSecondsAt(room.playback!, 30_000)).toBeCloseTo(30);
+		expect(playedSecondsAt(room.playback!, 40_000)).toBeCloseTo(39);
+	});
+
+	it('keeps key and tempo inside what the host allows', () => {
+		const room = state(applyMessage(playing(), { type: 'mix', mix: { key: 9, tempo: 0.6 } }, 'admin', ctx(0)));
+		expect(room.mix.key).toBe(6);
+		expect(room.mix.tempo).toBe(0.8);
+	});
+
+	it('turning key and tempo off resets both and the song plays at its own speed', () => {
+		let room = state(applyMessage(playing(), { type: 'mix', mix: { key: 2, tempo: 0.9 } }, 'admin', ctx(10_000)));
+		room = state(applyMessage(room, { type: 'keyTempo', keyTempo: { enabled: false } }, 'admin', ctx(20_000)));
+		expect(room.mix.key).toBe(0);
+		expect(room.mix.tempo).toBe(1);
+		expect(playedSecondsAt(room.playback!, 20_000)).toBeCloseTo(19);
+		expect(playedSecondsAt(room.playback!, 30_000)).toBeCloseTo(29);
+	});
+
+	it('keeps the tempo through a pause and starts the next song at it', () => {
+		let room = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 0.9 } }, 'admin', ctx(0)));
+		room = state(applyMessage(room, { type: 'pause' }, 'admin', ctx(10_000)));
+		room = state(applyMessage(room, { type: 'resume' }, 'admin', ctx(15_000)));
+		expect(room.playback!.rate).toBe(0.9);
+		expect(playedSecondsAt(room.playback!, 15_000)).toBeCloseTo(9);
+		room = state(applyMessage(room, { type: 'restart' }, 'admin', ctx(20_000)));
+		expect(room.playback!.rate).toBe(0.9);
+	});
+
+	it('is a host setting only', () => {
+		expect(applyMessage(playing(), { type: 'keyTempo', keyTempo: { enabled: false } }, 'guest', ctx(0)).kind).toBe('error');
 	});
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handleSocketText } from './hub.ts';
-import { bestTonight, earlierBest, finalScore, LiveScoring, scoringOn, timingWords, type SongScore } from './live-score.ts';
+import { bestTonight, earlierBest, finalScore, LiveScoring, scoringOn, timing, type SongScore } from './live-score.ts';
 import type { Melody } from './melody.ts';
 import type { PitchFramesMessage } from './mic-protocol.ts';
 import { emptyRoom, type RoomState } from './queue.ts';
@@ -90,6 +90,17 @@ describe('LiveScoring', () => {
 		expect(score!.singers[0].total).toBeGreaterThan(95);
 	});
 
+	it('follows a key change mid-song: the singer is judged in the new key', () => {
+		const scoring = new LiveScoring();
+		const room = playing();
+		scoring.setSong('e1', melody);
+		for (const m of sung('mic1', 0, 3)) scoring.frames(room, m);
+		scoring.flush();
+		const up = { ...room, mix: { ...room.mix, key: 2 } };
+		for (const m of sung('mic1', 3.5, 5.5)) scoring.frames(up, { ...m, cents: m.cents.map((c) => (c ? c + 200 : 0)) });
+		const note = scoring.flush()!.scores[0].notes.find(([i]) => i === 2);
+		expect(note?.[1]).toBeGreaterThan(0.9);
+	});
 	it('scores nothing when scoring is off, the mic has nobody, or another song plays', () => {
 		const scoring = new LiveScoring();
 		scoring.setSong('e1', melody);
@@ -133,10 +144,10 @@ describe('LiveScoring', () => {
 
 describe('score words and bests', () => {
 	it('describes timing', () => {
-		expect(timingWords(null)).toBe('No notes caught yet');
-		expect(timingWords(-0.1)).toBe('A little early');
-		expect(timingWords(0.02)).toBe('On the beat');
-		expect(timingWords(0.1)).toBe('A little late');
+		expect(timing(null)).toBe('none');
+		expect(timing(-0.1)).toBe('early');
+		expect(timing(0.02)).toBe('on-beat');
+		expect(timing(0.1)).toBe('late');
 	});
 
 	it('finds the best tonight and a singer’s earlier best on a song', () => {

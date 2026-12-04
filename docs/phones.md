@@ -18,7 +18,7 @@ Trevor, 2026-12-03: "allow non-host to be PWA". Only the host's laptop runs the 
 | Manifest and icons | `webManifest()` and `PHONE_ICONS` in `src/lib/brand/mark.ts`, written by `bun run icons` | Name, colours, `display: standalone`, start at the phone page; 192 and 512 px icons, a maskable 512 px one and a 180 px iPhone icon ([maskable icons](https://web.dev/articles/maskable-icon)). |
 | Service worker | `src/service-worker/index.ts` | Registered by the phone page only on the fixed address (`src/lib/client/install.svelte.ts`). Pages come from the network first, so app updates reach phones as before; the saved page is used when the network fails or the answer is not OK. Built files come from the cache. Nothing under `/api` is ever stored. |
 | Phone screens | `src/lib/ui/InstallCard.svelte`, `src/lib/ui/RoomClosed.svelte` | Approved mockups 1 to 3 (2026-12-03): the "Keep Songbird on your home screen" card, the iPhone steps, and "Songbird isn't on right now" when the room cannot be reached. |
-| Admin | `src/lib/ui/InstallNote.svelte`, help page `fixed-address` in `src/lib/core/help.ts` | Approved mockup 4: under the join address, "Phones can install Songbird" or "Address changes each night" with a link to the setup steps. |
+| Admin | `src/lib/ui/InstallNote.svelte`, help page `fixed-address` (`src/lib/core/help.ts`, words in `messages/en.json`) | Approved mockup 4: under the join address, "Phones can install Songbird" or "Address changes each night" with a link to the setup steps. |
 
 ## Browsers
 

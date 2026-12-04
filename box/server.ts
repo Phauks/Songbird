@@ -174,6 +174,7 @@ function retrySong(songId: string): boolean {
 	return retried;
 }
 prepApi.retry = retrySong;
+prepApi.swap = () => prep.swapMachine();
 /**
  * Song suggestions for phones (box/suggestions.ts): learns voices from scored songs and answers
  * each phone's For you lists.

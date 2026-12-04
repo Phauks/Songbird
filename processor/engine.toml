@@ -67,9 +67,23 @@ sha256 = "b0f532ac6e5f373aeb11fa0df73253251e133832d9c8b9942dc58f50bc5b4388"
 license = "MIT"
 stems = ["vocals", "drums", "bass", "other"]
 
-# Only HT-Demucs ships for now (Trevor, 2026-12-03): it is fast enough on a CPU to stay local.
-# The RoFormers below are slower but cleaner on vocals; they only make sense on a machine with a
-# dedicated GPU. Uncomment one to offer it; nothing else changes.
+# The default (Trevor, 2026-12-04: "run the 6 stem model change"): the same HT-Demucs design with
+# guitar and piano split out of "other" (Demucs checkpoint 5c90dfd2). audio.cpp v0.9.7 runs it as
+# family htdemucs_6stems (model_specs/htdemucs_6stems.json at that tag); its README notes the piano
+# part has more bleed than the others (https://github.com/adefossez/demucs). Measured 13 s for a
+# 4-minute song on an RTX 3060 against 12 s for the 4-part model (GPU model tests, 2026-12-04).
+# The 4-part model above stays pinned for `separate --model htdemucs`; workers install only this one.
+[models.htdemucs6]
+label = "HT-Demucs (6 parts)"
+family = "htdemucs_6stems"
+file = "htdemucs-6stems-q8_0.gguf"
+url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/HTDemucs-6stems-GGUF/htdemucs-6stems-q8_0.gguf"
+sha256 = "71f3d65681a25c28fbf6278fee579f810312eae47d3b26eb04bcd77c77934c0d"
+license = "MIT"
+stems = ["vocals", "drums", "bass", "other", "guitar", "piano"]
+
+# The RoFormers below are cleaner on vocals but give only vocals and the rest. Uncomment one to
+# offer it; nothing else changes.
 #
 # [models.mel-roformer]
 # label = "Mel-RoFormer"

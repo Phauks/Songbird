@@ -1,7 +1,7 @@
 /**
- * Plays a song's four stems on the stage, in sync with the room's clock, each through its own
- * volume so the host's mixer (vocals, drums, bass, other) works live (Trevor, 2026-12-03: full
- * control of all four stems).
+ * Plays a song's stems on the stage, in sync with the room's clock, each through its own
+ * volume so the host's mixer (vocals, drums, bass, guitar, piano, other) works live (Trevor,
+ * 2026-12-03: full control of every stem).
  *
  *   transport (one buffer source per stem) -> stem gain -> songLevel -> [limiter] -> speakers
  *
@@ -29,7 +29,7 @@ import { curve, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
 export { RESTART_FADE, voicesFor, type Voice };
 
 /** The stems the mixer has faders for. A package with others plays them at full level. */
-export const MIXER_STEMS = ['vocals', 'drums', 'bass', 'other'] as const;
+export const MIXER_STEMS = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 
 /** How far playback may drift from the room's clock before it is started again, in seconds. */
 export const MAX_DRIFT_SECONDS = 0.08;

@@ -70,7 +70,7 @@ says its licence names "follow audio.cpp's model license reference".
 
 | Model | Used for | Licence | Source |
 | --- | --- | --- | --- |
-| HT-Demucs (`htdemucs-q8_0.gguf`) | Vocal removal | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) ("Yes" for commercial use); [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE), "Copyright (c) Meta Platforms, Inc. and affiliates" |
+| HT-Demucs 6-stem (`htdemucs-6stems-q8_0.gguf`, the default) and 4-stem (`htdemucs-q8_0.gguf`) | Vocal removal and the mixer's parts | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) ("Yes" for commercial use); [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE), "Copyright (c) Meta Platforms, Inc. and affiliates" |
 | Qwen3-ForcedAligner 0.6B | Word timing | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B) |
 | Qwen3-ASR 0.6B | Finding where plain lyrics are sung | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) (`license: apache-2.0`) |
 | Beat This! (small and large, mel front end) | Beats and bars | MIT | "The code and the published model weights are released under the MIT license" ([CPJKU/beat_this](https://github.com/CPJKU/beat_this#license)); Rust port [danigb/beat-this-rs](https://github.com/danigb/beat-this-rs) is MIT |

@@ -1,7 +1,7 @@
 /**
  * Song facts: turning what MusicBrainz, Wikidata and Wikipedia say about a song into short
  * lines for the TV and phones, and choosing which one shows when (docs/facts.md). Pure, so the
- * room server and the screens share it and Vitest covers it. Network calls live in box/facts.ts.
+ * relay and the screens share it and Vitest covers it. Network calls live in relay/src/facts.ts.
  */
 import type { Fact, FactKind, FactWords, SongIds } from '../ports.ts';
 import type { Song } from './songs.ts';
@@ -52,7 +52,7 @@ export const DEFAULT_FACT_SETTINGS: FactSettings = {
 	sources: { musicbrainz: true, wikidata: true, wikipedia: true }
 };
 
-/** What is saved for one song, so its facts work offline (DATA_DIR/songs/<id>/facts.json). */
+/** What is kept for one song, in the host's own object on the relay (relay/src/host.ts). */
 export interface SongFacts {
 	song: Song;
 	/** When the sources were asked, in milliseconds since 1970. */

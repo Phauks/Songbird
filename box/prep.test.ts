@@ -286,7 +286,7 @@ test('the saved pointer names the song and its package', async () => {
 	const { prep, options } = setup(gpu);
 	prep.want([song]);
 	await until(() => step(prep) === 'ready', 'the song to be ready');
-	const { songFolder } = await import('./facts.ts');
+	const { songFolder } = await import('./song-packages.ts');
 	const pointer = JSON.parse(readFileSync(join(options.dataDir, 'songs', songFolder(song.id), 'package.json'), 'utf8'));
 	expect(pointer).toMatchObject({ songId: song.id, sha256: pkg.input_sha256, model: pkg.model, seconds: 10 });
 });

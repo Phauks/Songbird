@@ -32,11 +32,11 @@ Genius (lyric notes), Last.fm and TheAudioDB are later phases and need keys.
 
 ## Saving and offline use
 
-The room server collects facts (`box/facts.ts`) and saves them per song at `DATA_DIR/songs/<song folder>/facts.json`, the same folder the song's stems use. Saved facts work offline and are never fetched again unless the host taps Refresh. If a source failed, the file notes it as incomplete and the server tries again in the background after 10 minutes. When a song is queued, the server collects facts for it and the next few songs in the background.
+The room on the relay collects facts (`relay/src/facts.ts`, rules in `src/lib/core/songs/fact-collect.ts`) and keeps them per song in the host's own object (`relay/src/host.ts`), so they last from room to room and fill the facts channel. Kept facts are never fetched again unless the host taps Refresh. If a source failed, the facts are noted as incomplete and the relay tries again in the background after 10 minutes. After each change to the room, it collects facts for the song on stage and the next five in the queue.
 
-## Room server addresses (`box/facts-api.ts`)
+## Relay addresses (`relay/src/facts.ts`)
 
-- `GET /api/facts?song=<id>`: facts for a song now playing, queued or already sung tonight. Other songs get 404, so a phone cannot make the server look anything up.
+- `GET /api/facts?song=<id>`: facts for a song now playing, queued or already sung in this room. Other songs get 404, so a guest device cannot make the relay look anything up.
 - `POST /api/facts/refresh?song=<id>`: host only (`x-songbird-key`), asks the sources again.
 - `GET /api/facts/library?count=N`: shuffled facts from saved songs, for the facts channel.
 

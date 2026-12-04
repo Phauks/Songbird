@@ -62,6 +62,7 @@ import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.
 import { withPlan } from '../../src/lib/core/room/room.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from '../../box/gpu-providers.ts';
+import { RoomFacts, type FactShelf } from './facts.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
@@ -128,6 +129,8 @@ export class Room extends DurableObject<Env> {
 	private readonly parts = new Map<string, SongParts | null>();
 	/** Live scores go out at most four times a second while someone sings. */
 	private scoreTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Song facts (src/facts.ts), made once per wake. */
+	private factsNow: RoomFacts | null = null;
 	/** The night's problems (src/lib/core/errors/problems.ts), read once per wake. */
 	private problems: Problem[] | null = null;
 	/** Whether a song is ready to sing tonight. The sample songs play on the stage without prep. */
@@ -200,6 +203,7 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname.startsWith('/api/prep/')) return this.prepRequest(request, url, secretHash);
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
+		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
 		const songPath = SONG_DATA_PATH.exec(url.pathname);
@@ -437,6 +441,12 @@ export class Room extends DurableObject<Env> {
 		});
 	}
 
+	private songFacts(): RoomFacts {
+		// RPC results lose readonly tuples in their type; the values are the SongFacts the host keeps.
+		this.factsNow ??= new RoomFacts(async () => (await this.host()) as unknown as FactShelf, undefined, (message, detail) => this.note('facts', message, detail));
+		return this.factsNow;
+	}
+
 	/** The room's log (src/room-log.ts), also written to the Worker's own logs. */
 	private roomLog(): RoomLog {
 		return new RoomLog(this.ctx.storage.sql);
@@ -593,6 +603,7 @@ export class Room extends DurableObject<Env> {
 	private async followPrep(): Promise<void> {
 		const prep = await this.prep();
 		const room = await this.load();
+		this.ctx.waitUntil(this.songFacts().ahead(room));
 		const tonight = songsToPrepare(room).filter((song) => !isDemoSong(song.id));
 		prep.want(tonight);
 		const freed = prep.free(new Set(tonight.map((song) => song.id)), songFilesLimit(this.env));

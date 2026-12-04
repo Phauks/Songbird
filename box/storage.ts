@@ -19,7 +19,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { StoredSong } from '../src/lib/core/prep/storage.ts';
-import { songFolder } from './facts.ts';
+import { songFolder } from './song-packages.ts';
 import type { PackagePointer } from './prep.ts';
 
 export interface StorageOptions {

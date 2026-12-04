@@ -48,7 +48,7 @@ import {
 } from '../src/lib/core/prep/gpu-jobs.ts';
 import { songAudioFromPackage, stemPath, syncProblems, type StemPackage } from '../src/lib/core/prep/separation.ts';
 import type { Song } from '../src/lib/core/songs/songs.ts';
-import { songFolder } from './facts.ts';
+import { songFolder } from './song-packages.ts';
 import { WorkerError, type WorkerClient } from './gpu-link.ts';
 
 /** What DATA_DIR/songs/<folder>/package.json holds. */

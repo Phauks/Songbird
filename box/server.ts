@@ -20,7 +20,7 @@
  *   box/library-live.ts  favorites, history and the recap
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
- *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
+ *   box/stage-api.ts, box/photos.ts, box/pictures.ts
  */
 import { firstWorking } from '../src/lib/core/songs/catalog.ts';
 import { demoCatalog } from '../src/lib/core/songs/demo-catalog.ts';
@@ -36,8 +36,6 @@ import { basename, join } from 'node:path';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { config, errorText, HOST_KEY_HEADER, type Handler } from './config.ts';
-import { handleFacts, prefetchFacts } from './facts-api.ts';
-import { FactStore } from './facts.ts';
 import { JoinAccess } from './join-access.ts';
 import { LiveLibrary } from './library-live.ts';
 import { JsonLibraryStore } from './library-store.ts';
@@ -110,8 +108,6 @@ const songs = new SongData(live, {
 	downloadsDir: config.downloadsDir,
 	scoring
 });
-/** Song facts, saved per song so they work offline (docs/facts.md). */
-const facts = new FactStore(join(config.dataDir, 'songs'));
 /** Stem loudness and romanized lyrics for the stage (box/stage-api.ts). */
 const stageApi = new StageApi({ dataDir: config.dataDir, stemsDir: config.stemsDir });
 /** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
@@ -270,7 +266,6 @@ const handlers: Handler[] = [
 			return Response.json({ songs: [], error: 'Song search is not available right now.', code: 'search-down' }, { status: 502 });
 		}
 	},
-	(request, url) => (url.pathname.startsWith('/api/facts') ? handleFacts(request, url, live.room, facts, isHost(request)) : null),
 	(_request, url) =>
 		url.pathname === '/api/version'
 			? Response.json({ mode: config.mode, app: APP_VERSION, protocol: PROTOCOL_VERSION, install: joining.installable(_request) } satisfies VersionInfo)
@@ -318,7 +313,6 @@ function serve(port: number) {
 				void songs.followSong();
 				void followParts();
 				songs.followSongMaps();
-				prefetchFacts(live.room, facts);
 				followPrep();
 				const leftStage = songsThatLeftStage(before, after, now).map((entry) => entry.song.id);
 				if (leftStage.length) storage.tidy({ kind: 'sung', songIds: leftStage });

@@ -120,7 +120,7 @@ Hosts also set their own data prices; the median for the RTX 3060 offers was abo
 
 Our own estimate for a 4-hour night with 40 songs on a $0.07 RTX 3060: 4 × ($0.07 + 20 GB of disk at $0.20 per GB-month ≈ $0.006) ≈ $0.30 of machine time, plus 40 × about 165 MB ≈ 6.6 GB of data, about $0.06. **About $0.36 a night.** The machine is billed while it runs, busy or not, which is why the idle limit matters.
 
-Measured on rented machines on 2026-12-04 (our own test scripts): from the rent call to the first song's stems took 79 seconds on an RTX 3060, of which about 20 seconds was the machine starting. With a machine warm, a song took about 45 seconds on the GPU: about 10 seconds to download from YouTube, 20 to 28 seconds to separate, 3 to 10 seconds to time the words with the model kept loaded, and about 5 seconds to encode the four stems.
+Measured on rented machines on 2026-12-04 (our own test scripts): from the rent call to the first song's stems took 79 seconds on an RTX 3060, of which about 20 seconds was the machine starting. With a machine warm, a song took about 45 seconds on the GPU: about 10 seconds to download from YouTube, 20 to 28 seconds to separate, 3 to 10 seconds to time the words with the model kept loaded, and about 5 seconds to encode the four stems. Songs now have six stems (guitar and piano split out, 2026-12-04); HT-Demucs 6-stem measured 13 s against 12 s for the 4-stem model on an RTX 3060, and the two extra encodes run beside the others.
 
 ## Settings
 

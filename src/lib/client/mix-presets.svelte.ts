@@ -1,6 +1,6 @@
 /**
  * The host's own mixer presets, kept in this browser (approved mixer mockup, 2026-12-04): song
- * presets with the four song levels, and mic presets with one mic's level and effects. The
+ * presets with the song levels, and mic presets with one mic's level and effects. The
  * rules (names, limits, what matches) are in src/lib/core/sound/mixer.ts.
  */
 import {

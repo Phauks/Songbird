@@ -49,7 +49,7 @@ export const PICTURE_SECONDS = [8, 15, 30, 60] as const;
 export type PictureSeconds = (typeof PICTURE_SECONDS)[number];
 export type Romanization = (typeof ROMANIZATIONS)[number];
 
-/** The four stems the separator makes, which the visuals can follow. */
+/** The stems the visuals can follow; guitar and piano count as "other" (parseEnvelopes). */
 export const VISUAL_STEMS = ['bass', 'drums', 'vocals', 'other'] as const;
 export type VisualStem = (typeof VISUAL_STEMS)[number];
 export type StemSwitches = Record<VisualStem, boolean>;
@@ -495,6 +495,17 @@ export interface StemEnvelopes {
 	stems: Partial<Record<VisualStem, number[]>>;
 }
 
+/**
+ * Stems the visuals count as the rest of the band: HT-Demucs 6-stem splits guitar and piano out
+ * of "other" (processor/engine.toml), and the look's switches still name four stems.
+ */
+const FOLDED_INTO_OTHER: readonly string[] = ['guitar', 'piano'];
+
+/** Frame by frame, the louder of two envelopes; the longer one's tail is kept. */
+function louder(a: number[], b: number[]): number[] {
+	return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => Math.max(a[i] ?? 0, b[i] ?? 0));
+}
+
 export function parseEnvelopes(value: unknown): StemEnvelopes | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
@@ -502,9 +513,11 @@ export function parseEnvelopes(value: unknown): StemEnvelopes | null {
 	if (typeof input.stems !== 'object' || input.stems === null) return null;
 	const stems: StemEnvelopes['stems'] = {};
 	for (const [name, values] of Object.entries(input.stems)) {
-		if (!VISUAL_STEMS.includes(name as VisualStem)) continue;
+		const stem = (FOLDED_INTO_OTHER.includes(name) ? 'other' : name) as VisualStem;
+		if (!VISUAL_STEMS.includes(stem)) continue;
 		if (!Array.isArray(values) || !values.every((v) => typeof v === 'number' && v >= 0 && v <= 255)) return null;
-		stems[name as VisualStem] = values;
+		const had = stems[stem];
+		stems[stem] = had ? louder(had, values) : values;
 	}
 	return { version: 1, fps: input.fps, stems };
 }

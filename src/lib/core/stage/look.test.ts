@@ -239,6 +239,13 @@ describe('stem envelopes', () => {
 		expect(levelsAt(null, 1, on).energy).toBe(0);
 	});
 
+	it('count guitar and piano as the rest of the band, frame by frame the loudest', () => {
+		const env = parseEnvelopes({ version: 1, fps: 10, stems: { other: [10, 200], guitar: [100, 0, 30], piano: [50, 50] } })!;
+		expect(env.stems.other).toEqual([100, 200, 30]);
+		expect(Object.keys(env.stems)).toEqual(['other']);
+		expect(parseEnvelopes({ version: 1, fps: 10, stems: { guitar: [300] } })).toBeNull();
+	});
+
 	it('refuses malformed files', () => {
 		expect(parseEnvelopes({ version: 2, fps: 10, stems: {} })).toBeNull();
 		expect(parseEnvelopes({ version: 1, fps: 0, stems: {} })).toBeNull();

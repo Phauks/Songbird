@@ -543,12 +543,10 @@
   "admin_guests_add": "Guests add songs from their own devices.",
   "admin_start_next": "Start next song",
   "admin_queue_title": "Queue",
-  "admin_queue_hint": "Fair rotation on · use the arrows to reorder",
+  "admin_queue_hint": "Fair rotation is on",
   "admin_change_singers": "Change singers for {title}",
   "admin_singers": "Singers",
   "admin_length_of": "Length of {title}",
-  "admin_move_up": "Move {title} up",
-  "admin_remove": "Remove {title}",
   "admin_queue_none": "No songs yet. Show the join code so guests can add some.",
   "admin_mix_title": "Mix",
   "admin_mics_title": "Singer devices",
@@ -1130,8 +1128,8 @@
   "problem_no_recording_fix": "Songbird only plays official uploads, and none matched this song. Try another version of it in search, or remove it from the queue.",
   "problem_download_failed_title": "The download of {subject} stopped",
   "problem_download_failed_fix": "Usually the internet connection dropped. Songbird tries again automatically.",
-  "problem_separator_missing_title": "No rented GPU for songs right now",
-  "problem_separator_missing_fix": "Songs are only prepared on a rented GPU. The Rented GPU card on the admin page shows the reason. Fix it there, then press Try again.",
+  "problem_separator_missing_title": "Songbird can't rent a GPU machine",
+  "problem_separator_missing_fix": "Songs are prepared on a rented GPU machine, and none could start. Check the Rented GPU card in Setup, then try again.",
   "problem_separation_failed_title": "Removing the vocals from {subject} failed",
   "problem_separation_failed_fix": "Try again. If it fails twice, export diagnostics from Help so the cause can be found.",
   "problem_disk_full_title": "This device is out of space",
@@ -2696,6 +2694,61 @@
   "mix_drums_keep_key": "Drums stay in the original key.",
   "mix_preset_custom_name": "Custom",
   "mix_preset_not_saved": "Not saved",
+  "gpu_cause_no_key": "No rental account is signed in yet. Sign in on the Rented GPU card in Setup.",
+  "gpu_cause_key_refused": "The rental account didn't accept the saved key. Sign in again on the Rented GPU card in Setup.",
+  "gpu_cause_budget": "The 12-hour budget is used up. Raise it on the Rented GPU card in Setup.",
+  "gpu_cause_no_offer": "No machine matches the cards and price you allow. Allow more cards or a higher price on the Rented GPU card in Setup.",
+  "gpu_cause_no_worker": "Songbird couldn't fetch its programs for the GPU machine. Try again in a few minutes.",
+  "gpu_cause_start_failed": "The machine didn't start. Songbird tries again after 10 minutes, or you can try again now.",
+  "gpu_cause_unreachable": "Songbird couldn't reach the machine. It tries again after 10 minutes, or you can try again now.",
+  "gpu_cause_keychain": "Songbird couldn't keep the key. Sign in again on the Rented GPU card in Setup.",
+  "gpu_cause_provider": "The rental site didn't answer. Check the key and the account balance, then try again.",
+  "alerts_title": "Alerts",
+  "alerts_button": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} alert",
+        "countPlural=*": "{count} alerts"
+      }
+    }
+  ],
+  "alerts_none": "Nothing needs you right now. Problems show here when they happen.",
+  "alerts_songs_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} song is waiting",
+        "countPlural=*": "{count} songs are waiting"
+      }
+    }
+  ],
+  "alerts_open_gpu": "Open Rented GPU",
+  "queue_not_ready_label": "{title} is not ready. Show the reason",
+  "queue_retry_label": "Try {title} again",
+  "queue_more_label": "More for {title}",
+  "queue_change_singers": "Change singers",
+  "queue_add_partner": "Add a duet partner",
+  "queue_swap": "Prepare on another machine",
+  "queue_move_top": "Move to the top",
+  "queue_move_up": "Move up one",
+  "queue_move_down": "Move down one",
+  "queue_move_bottom": "Move to the bottom",
+  "queue_like": "Add to liked songs",
+  "queue_unlike": "Remove from liked songs",
+  "queue_remove": "Remove from the queue",
   "preview_play_label": "Play a preview of {title}",
   "preview_stop_label": "Stop the preview of {title}"
 }

@@ -52,7 +52,9 @@ import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { parseSuggestMessage } from '../../src/lib/core/suggest/messages.ts';
 import { parseSong } from '../../src/lib/core/room/protocol.ts';
 import { finalScore, LiveScoring } from '../../src/lib/core/singing/live-score.ts';
-import { addProblem, clearProblems, forAudience, type Problem, type ProblemCode } from '../../src/lib/core/errors/problems.ts';
+import { addProblem, clearProblems, describe as describeProblem, forAudience, type Problem, type ProblemCode } from '../../src/lib/core/errors/problems.ts';
+import { isGpuProblem } from '../../src/lib/core/prep/rented-gpu.ts';
+import { problemsToRetry } from '../../src/lib/core/errors/alerts.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../../src/lib/core/prep/prep.ts';
 import { gpuProviders } from '../../box/gpu-providers.ts';
 import { MachineLink } from './machine-link.ts';
@@ -175,6 +177,7 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname === '/_relay/machine') return this.machineSocket(request);
 		if (url.pathname === '/api/gpu' || url.pathname.startsWith('/api/gpu/')) return this.gpu(request, url, secretHash);
 		if (url.pathname.startsWith('/api/prep/')) return this.prepRequest(request, url, secretHash);
+		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
 		return Response.json({ error: 'not-found' }, { status: 404 });
@@ -388,6 +391,35 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
+	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte), as box/help-api.ts:
+	 *
+	 *   POST /api/problems {action: 'retry', id}     tries again: a song problem gets its song
+	 *        prepared again (every song, for a shared cause like no GPU machine); others clear
+	 *   POST /api/problems {action: 'dismiss', id}   hides a warning or a note
+	 *   POST /api/problems {action: 'retry-failed'}  tries every failed song again
+	 */
+	private async problemsRequest(request: Request, secretHash: string): Promise<Response> {
+		if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+		const { action, id } = (await request.json().catch(() => ({}))) as { action?: unknown; id?: unknown };
+		const list = await this.loadProblems();
+		if (action === 'dismiss') {
+			const problem = list.find((item) => item.id === id);
+			if (!problem || describeProblem(problem.code).severity === 'error') return Response.json({ error: 'not-dismissable' }, { status: 409 });
+			await this.changeProblems((all) => clearProblems(all, { id: problem.id }));
+			return Response.json({ ok: true });
+		}
+		const targets = action === 'retry' && typeof id === 'string' ? problemsToRetry(list, id) : action === 'retry-failed' ? list.filter((item) => item.songId) : null;
+		if (!targets) return Response.json({ error: 'bad-request' }, { status: 400 });
+		const prep = await this.prep();
+		for (const problem of targets) if (problem.songId) prep.retry(problem.songId);
+		const ids = new Set(targets.map((problem) => problem.id));
+		await this.changeProblems((all) => all.filter((problem) => !ids.has(problem.id)));
+		await this.schedule();
+		return Response.json({ ok: true });
+	}
+
+	/**
 	 * A rented machine connecting out to the room (processor/src/tunnel.rs). Its token, made when
 	 * it was rented, must match one of tonight's machines; an older socket of the same machine is
 	 * closed.
@@ -465,7 +497,8 @@ export class Room extends DurableObject<Env> {
 					this.broadcast({ type: 'prep', songs });
 					this.ctx.waitUntil(this.followPrep());
 				},
-				onFailed: (song, code, detail) => this.ctx.waitUntil(this.report(code, { songId: song.id, subject: song.title, detail })),
+				onFailed: (song, code, detail, cause) =>
+					this.ctx.waitUntil(this.report(code, { songId: song.id, subject: song.title, detail, ...(isGpuProblem(cause) ? { cause } : {}) })),
 				onPlayable: (songId, seconds) =>
 					this.ctx.waitUntil(
 						(async () => {

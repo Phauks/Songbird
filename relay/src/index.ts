@@ -4,7 +4,7 @@
  *
  *   POST /_relay/rooms      a laptop asks for tonight's code; gets {code, secret}
  *   GET  /_relay/host       the laptop's one WebSocket to its room (secret as a Bearer token)
- *   GET  /<CODE>            a phone joins: sets the room cookie and goes to /
+ *   GET  /join/<CODE>       a phone joins: sets the room cookie and goes to /
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
  *   GET  /manifest.webmanifest, /icons/*.png
  *                           the home screen files, for every phone (src/home-screen.ts)
@@ -61,7 +61,7 @@ export default {
 			return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
 		}
 
-		const typed = /^\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
+		const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
 		if (typed && isRelayCode(typed)) return join(typed, visitor, env);
 		if (url.pathname === '/' && url.searchParams.has('join')) {
 			const code = readRelayCode(url.searchParams.get('join') ?? '');
@@ -108,7 +108,7 @@ async function createRoom(env: Env): Promise<Response> {
 	return text('No free code, try again', 503);
 }
 
-/** A phone opened /<CODE>: into the room if it is on, else back to the code page with a note. */
+/** A phone opened /join/<CODE>: into the room if it is on, else back to the code page with a note. */
 async function join(code: string, visitor: string, env: Env): Promise<Response> {
 	const open = await env.ROOMS.get(env.ROOMS.idFromName(code)).isOpen();
 	if (!open) {

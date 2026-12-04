@@ -2,3 +2,13 @@
 [workspace]
 members = ["lyrics", "monitor", "processor", "room", "src-tauri"]
 resolver = "3"
+
+# Smaller release programs (https://v2.tauri.app/concept/size/). Measured on the Linux desktop app,
+# 2026-12-04: 26.0 MB as built before, 13.2 MB with these three settings. The release workflow adds
+# opt-level "s" for the desktop app only (10.1 MB), so the GPU worker's own build keeps full speed.
+# panic = "abort" was left out: it made the file smaller but compressed worse, and a panic in one
+# thread would close the whole app.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

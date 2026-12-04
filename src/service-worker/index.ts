@@ -1,5 +1,5 @@
 /**
- * The phone page's service worker, used only on a fixed address (the relay's or a named tunnel's), where guests
+ * The phone page's service worker, used only on pages that came through the Songbird relay, where guests
  * may keep Songbird on their home screen (src/lib/core/joining/install.ts). The room server refuses this
  * file anywhere else, and `src/lib/client/install.svelte.ts` registers it only there.
  *

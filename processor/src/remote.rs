@@ -283,6 +283,7 @@ fn content_type(name: &str) -> &'static str {
         Some("json") => "application/json",
         Some("opus") => "audio/ogg; codecs=opus",
         Some("m4a") => "audio/mp4",
+        Some("mp4") => "video/mp4",
         _ => "application/octet-stream",
     }
 }

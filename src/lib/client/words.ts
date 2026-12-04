@@ -13,7 +13,6 @@ import { wordsFor } from '#lib/client/problem-words.ts';
 import type { Loudness, SongLevel } from '#lib/core/sound/sound.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
-import type { Place } from '#lib/core/prep/placement.ts';
 import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -70,7 +69,8 @@ const WARNING_WORDS: Record<PrepWarning, () => string> = {
 	'no-lyrics': m.prep_warning_no_lyrics,
 	'no-timed-lyrics': m.prep_warning_no_timed_lyrics,
 	'no-visuals': m.prep_warning_no_visuals,
-	'no-beats': m.prep_warning_no_beats
+	'no-beats': m.prep_warning_no_beats,
+	'no-video': m.prep_warning_no_video
 };
 
 /** "No notes lane for this song · The lyrics could not be timed" under a ready song. */
@@ -160,7 +160,6 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'votes-off': m.roomerr_votes_off,
 	'voting-closed': m.roomerr_voting_closed,
 	'own-song': m.roomerr_own_song,
-	'wifi-only': m.roomerr_wifi_only,
 	'pick-a-singer': m.roomerr_pick_a_singer,
 	'battles-off': m.roomerr_battles_off,
 	'challenges-off': m.roomerr_challenges_off,
@@ -248,28 +247,7 @@ export function factText(fact: Fact): string {
 	}
 }
 
-const PLACE_NAMES: Record<Place, () => string> = {
-	relay: m.place_relay,
-	'named-tunnel': m.place_named_tunnel,
-	'quick-tunnel': m.place_quick_tunnel,
-	local: m.place_local,
-	'remote-gpu': m.place_remote_gpu
-};
-
-const PLACE_NOTES: Record<Place, () => string> = {
-	relay: m.place_relay_note,
-	'named-tunnel': m.place_named_tunnel_note,
-	'quick-tunnel': m.place_quick_tunnel_note,
-	local: m.place_local_note,
-	'remote-gpu': m.place_remote_gpu_note
-};
-
-/** A place a job can run (src/lib/core/prep/placement.ts), in words. */
-export function placeName(place: Place): string {
-	return PLACE_NAMES[place]();
-}
-
-/** One line on what a place is like. */
-export function placeNote(place: Place): string {
-	return PLACE_NOTES[place]();
+/** Tonight's relay code as screens show it, or six middle dots while the room is not open on the relay yet. */
+export function shownRoomCode(join: { code: string | null }): string {
+	return join.code ?? '······';
 }

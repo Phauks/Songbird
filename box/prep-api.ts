@@ -3,6 +3,9 @@
  * audio step can be switched off):
  *
  *   POST /api/prep/retry {songId}   host only: tries a failed song again
+ *   POST /api/prep/swap             host only: gives up on the rented machine and sends its songs
+ *                                   to a fresh one (Trevor, 2026-12-04: the host can force a swap
+ *                                   when a song isn't loading)
  *   GET  /api/prep/settings         the prep switches
  *   POST /api/prep/settings         host only: changes them, kept in <data>/prep-settings.json
  */
@@ -15,6 +18,8 @@ export class PrepApi {
 	settings: PrepSettings;
 	/** Set once song prep exists: tries a song again, false when there is nothing to retry. */
 	retry: (songId: string) => boolean = () => false;
+	/** Set once song prep exists: swaps the rented machine, false when no machine has songs. */
+	swap: () => Promise<boolean> = async () => false;
 
 	constructor(
 		private readonly file: string,
@@ -29,6 +34,10 @@ export class PrepApi {
 			const { songId } = (await request.json().catch(() => ({}))) as { songId?: unknown };
 			if (typeof songId !== 'string' || !this.retry(songId)) return new Response('Nothing to retry', { status: 409 });
 			return Response.json({ ok: true });
+		}
+		if (url.pathname === '/api/prep/swap' && request.method === 'POST') {
+			if (!this.isHost(request)) return hostOnly();
+			return (await this.swap()) ? Response.json({ ok: true }) : new Response('No machine has songs', { status: 409 });
 		}
 		if (url.pathname === '/api/prep/settings') {
 			if (request.method === 'GET') return Response.json(this.settings);

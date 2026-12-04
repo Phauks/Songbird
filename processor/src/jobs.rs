@@ -114,6 +114,10 @@ pub struct JobSpec {
     /// Beat This! model: "full" or "small" (the host's setting, box/beats.ts).
     #[serde(default = "default_beats")]
     pub beats: String,
+    /// Also fetch the upload's music video, at most this many lines tall, for the stage's video
+    /// mode. It comes after everything else and is never needed to play.
+    #[serde(default)]
+    pub video: Option<u32>,
 }
 
 fn default_model() -> String {
@@ -152,6 +156,14 @@ pub fn parse_spec(body: &[u8]) -> Result<JobSpec> {
         );
     }
     beats::Size::parse(&spec.beats)?;
+    if let Some(height) = spec.video
+        && !(144..=youtube::MAX_VIDEO_HEIGHT).contains(&height)
+    {
+        bail!(
+            "video height {height} is not between 144 and {}",
+            youtube::MAX_VIDEO_HEIGHT
+        );
+    }
     Ok(spec)
 }
 
@@ -190,6 +202,8 @@ pub enum Task {
     Envelopes,
     /// Vocal removal off: the recording as downloaded.
     Original,
+    /// The music video of the same upload, for video mode.
+    Video,
 }
 
 impl Task {
@@ -203,6 +217,7 @@ impl Task {
             Task::Melody => "melody".into(),
             Task::Envelopes => "envelopes".into(),
             Task::Original => "original".into(),
+            Task::Video => "video".into(),
         }
     }
 
@@ -216,6 +231,7 @@ impl Task {
             Task::Beats => Some("no-beats"),
             Task::Melody => Some("no-melody"),
             Task::Envelopes => Some("no-visuals"),
+            Task::Video => Some("no-video"),
         }
     }
 
@@ -602,6 +618,9 @@ impl<W: Work> Jobs<W> {
                         if spec.steps.loudness {
                             tasks.push(Task::Loudness);
                         }
+                        if spec.video.is_some() {
+                            tasks.push(Task::Video);
+                        }
                         self.clone().finish(spec, tasks);
                     }
                 }
@@ -634,6 +653,7 @@ impl<W: Work> Jobs<W> {
                         (steps.beats, Task::Beats),
                         (steps.melody, Task::Melody),
                         (steps.envelopes, Task::Envelopes),
+                        (spec.video.is_some(), Task::Video),
                     ] {
                         if on {
                             tasks.push(task);
@@ -778,6 +798,7 @@ impl<W: Work> Jobs<W> {
                     Task::Melody => "melody",
                     Task::Envelopes => "envelopes",
                     Task::Original => "original",
+                    Task::Video => "video",
                 };
                 // Stems run side by side: keep the longest.
                 let slot = job.timings.entry(name).or_insert(0.0);
@@ -893,7 +914,7 @@ impl Work for MachineWork {
         let fetched = thread::scope(|s| {
             let tools = &self.tools;
             let handle = s.spawn(move || {
-                youtube::fetch(tools, &spec.youtube, &out, false, move |_, f| {
+                youtube::fetch(tools, &spec.youtube, &out, None, move |_, f| {
                     let _ = tx.lock().unwrap().send(f);
                 })
             });
@@ -1003,6 +1024,18 @@ impl Work for MachineWork {
                 let input = input.context("no download")?;
                 one("original.m4a", input.path.clone())
             }
+            Task::Video => {
+                let height = spec.video.context("no video asked for")?;
+                // The audio is already there, so only the video stream is downloaded.
+                let fetched = youtube::fetch(
+                    &self.tools,
+                    &spec.youtube,
+                    &self.work.join("downloads"),
+                    Some(height),
+                    |_, _| {},
+                )?;
+                one("video.mp4", fetched.video_path.context("no video file")?)
+            }
             Task::Beats => {
                 let _ready = self.beat_models.lock().unwrap();
                 let size = beats::Size::parse(&spec.beats)?;
@@ -1079,6 +1112,7 @@ impl Work for MachineWork {
         if let Some(d) = download {
             let _ = fs::remove_file(&d.path);
             let _ = fs::remove_file(d.path.with_extension("loudness.json"));
+            let _ = fs::remove_file(d.path.with_extension("video.mp4"));
         }
         if let Some(s) = song {
             let _ = fs::remove_dir_all(&s.dir);
@@ -1262,6 +1296,7 @@ mod tests {
                 seconds: Some(200.0),
             }),
             beats: "full".into(),
+            video: None,
         }
     }
 
@@ -1487,6 +1522,47 @@ mod tests {
         assert_eq!(b["phase"], "failed");
         assert_eq!(b["playable"], false);
         assert!(b["error"].as_str().unwrap().contains("stem:drums"));
+    }
+
+    #[test]
+    fn a_music_video_comes_last_and_never_holds_the_song_back() {
+        let fake = Arc::new(Fake::default());
+        fake.fail_task.lock().unwrap().insert("video".into());
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        let mut with_video = spec("a", 0);
+        with_video.video = Some(720);
+        jobs.submit(with_video).unwrap();
+        let s = wait_all_done(&jobs);
+        let a = job(&s, "a");
+        assert_eq!(a["phase"], "done");
+        assert_eq!(a["playable"], true);
+        assert_eq!(a["warnings"], json!(["no-video"]));
+        let log = fake.log.lock().unwrap().clone();
+        let at = |line: &str| log.iter().position(|l| l == line).unwrap();
+        assert!(at("stem:vocals a") < at("video a"));
+        assert!(!Task::Video.needed_to_play());
+
+        // Without video mode the step does not run.
+        fake.log.lock().unwrap().clear();
+        jobs.submit(spec("b", 0)).unwrap();
+        wait_all_done(&jobs);
+        assert!(!fake.log.lock().unwrap().iter().any(|l| l == "video b"));
+    }
+
+    #[test]
+    fn a_video_height_outside_144_to_1080_is_refused() {
+        let ok = br#"{"id":"song-1","youtube":"dQw4w9WgXcQ","video":720}"#;
+        assert_eq!(parse_spec(ok).unwrap().video, Some(720));
+        for bad in [100, 2160] {
+            let body = format!(r#"{{"id":"song-1","youtube":"dQw4w9WgXcQ","video":{bad}}}"#);
+            assert!(parse_spec(body.as_bytes()).is_err());
+        }
     }
 
     #[test]

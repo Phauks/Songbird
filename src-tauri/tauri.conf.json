@@ -6,7 +6,7 @@
 	"build": {
 		"beforeBuildCommand": "bun run build && bun run box:compile",
 		"beforeDevCommand": "bun run build && bun run box:compile",
-		"frontendDist": "../build"
+		"frontendDist": "shell"
 	},
 	"app": {
 		"windows": [],

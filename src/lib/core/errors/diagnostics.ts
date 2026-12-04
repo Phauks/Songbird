@@ -12,7 +12,7 @@ export interface LogEntry {
 	/** ISO time. */
 	t: string;
 	level: LogLevel;
-	/** Which part wrote it: "room", "prep", "yt-dlp", "processor", "tunnel", "app". */
+	/** Which part wrote it: "room", "prep", "yt-dlp", "processor", "relay", "app". */
 	area: string;
 	msg: string;
 	/** A problem code, when the entry records a problem. */
@@ -66,8 +66,6 @@ export interface DiagnosticsBundle {
 	createdAt: string;
 	app: { version: string; protocol: number; mode: string };
 	system: { os: string; arch: string; cpus: number; memoryGb: number; freeDiskGb: number | null };
-	/** Versions of yt-dlp, the processor, audio.cpp and cloudflared, or why they could not be read. */
-	tools: Record<string, string>;
 	room: RoomSummary;
 	problems: Problem[];
 	/** The last log lines, newest last, already redacted. */

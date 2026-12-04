@@ -43,7 +43,7 @@ export interface ConnectionOptions {
 
 /**
  * A live connection to the room on the server that served this page (the desktop app, a
- * Songbird Box, or a tunnel to either). Reconnects by itself and reloads the page when the
+ * Songbird Box, or the Songbird relay in front of either). Reconnects by itself and reloads the page when the
  * server runs a newer protocol.
  */
 export class RoomConnection {

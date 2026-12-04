@@ -562,7 +562,13 @@ fn run(cli: Cli) -> Result<()> {
             tools,
         } => {
             let tools = tools.resolve()?;
-            let fetched = youtube::fetch(&tools, &id, &out, video, youtube::throttle(emit))?;
+            let fetched = youtube::fetch(
+                &tools,
+                &id,
+                &out,
+                video.then_some(youtube::MAX_VIDEO_HEIGHT),
+                youtube::throttle(emit),
+            )?;
             emit(json!({ "event": "done", "fetched": fetched }));
         }
         Cmd::Envelopes { package, force } => {

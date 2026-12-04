@@ -17,12 +17,11 @@ export const config = {
 	stemsDir: process.env.SONGBIRD_STEMS ?? join(DATA_DIR, 'stems'),
 	downloadsDir: join(DATA_DIR, 'downloads'),
 	prepSettingsFile: join(DATA_DIR, 'prep-settings.json'),
-	placementFile: join(DATA_DIR, 'placement.json'),
 	/**
-	 * The Songbird relay for guests joining from anywhere (relay/, box/relay-access.ts).
-	 * SONGBIRD_RELAY=off leaves it out; another https address points at another relay.
+	 * The Songbird relay every guest joins through (relay/, box/relay-access.ts). SONGBIRD_RELAY
+	 * points at another one, such as `wrangler dev` on this computer.
 	 */
-	relay: process.env.SONGBIRD_RELAY === 'off' ? null : (process.env.SONGBIRD_RELAY || 'https://songbird.trevorgoldsmith.dev'),
+	relay: process.env.SONGBIRD_RELAY || 'https://songbird.trevorgoldsmith.dev',
 	/** Tonight's relay code and its secret, for this night only. */
 	relayNightFile: join(DATA_DIR, 'relay-night.json'),
 	mode: MODE,
@@ -30,10 +29,6 @@ export const config = {
 	hostKey: process.env.SONGBIRD_HOST_KEY || randomBytes(18).toString('base64url'),
 	/** How many times the desktop app has restarted this server (src-tauri/src/lib.rs). */
 	restarts: Number(process.env.SONGBIRD_RESTARTS ?? 0),
-	/** Helper programs, for Help and diagnostics. Songs are prepared on the rented GPU, not here. */
-	tools: {
-		cloudflared: process.env.CLOUDFLARED ?? 'cloudflared'
-	},
 	/** SONGBIRD_CATALOG=demo uses only the sample list; =musicbrainz skips Deezer. */
 	catalog: process.env.SONGBIRD_CATALOG ?? ''
 };

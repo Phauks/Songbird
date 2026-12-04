@@ -12,7 +12,7 @@ import {
 	songsToClear,
 	stepLimit,
 	storageReport,
-	STEM_BYTES_PER_SECOND,
+	stemBytesPerSecond,
 	type StorageSettings,
 	storageUsage,
 	type StoredSong
@@ -136,10 +136,12 @@ describe('songsToClear', () => {
 });
 
 describe('sizes and room', () => {
-	it('estimates a 4-minute song at about 340 MB of float stems', () => {
-		expect(STEM_BYTES_PER_SECOND).toBe(352_800);
-		expect(songBytesEstimate(240)).toBe(338_688_000);
-		expect(songBytesEstimate(240, { download: true })).toBe(338_688_000 + 3_840_000);
+	it('estimates a 4-minute song at about 15 MB of 128 kbps Opus stems', () => {
+		expect(stemBytesPerSecond()).toBe(16_000);
+		expect(stemBytesPerSecond(64)).toBe(8_000);
+		expect(songBytesEstimate(240)).toBe(15_360_000);
+		expect(songBytesEstimate(240, { kbps: 160 })).toBe(19_200_000);
+		expect(songBytesEstimate(240, { download: true })).toBe(15_360_000 + 3_840_000);
 		expect(songBytesEstimate(240, { video: true })).toBeGreaterThan(songBytesEstimate(240));
 	});
 
@@ -202,7 +204,7 @@ describe('size limit steps', () => {
 	});
 
 	it('says about how many four-minute songs fit', () => {
-		expect(songsThatFit(8, { dropDownload: true })).toBe(23);
-		expect(songsThatFit(1, { dropDownload: false })).toBe(2);
+		expect(songsThatFit(8, { dropDownload: true })).toBe(520);
+		expect(songsThatFit(1, { dropDownload: false })).toBe(52);
 	});
 });

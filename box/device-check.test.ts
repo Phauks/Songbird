@@ -105,7 +105,7 @@ describe('box probe', () => {
 		const asked: string[] = [];
 		const p = new BoxDeviceProbe({
 			dataDir: tmpdir(),
-			relay: null,
+			relay: 'https://relay.example',
 			gpu: {
 				status: () => status({}),
 				preview: async () => [
@@ -123,7 +123,7 @@ describe('box probe', () => {
 			expect(await p.gpuOffers()).toEqual([{ gpu: 'RTX 3060', dollarsPerHour: 0.06 }]);
 			expect(await p.gpuWorkerPublished()).toBe(false);
 			expect(asked[0]).toContain('/releases/download/');
-			expect((await p.setup()).relay).toBe('off');
+			expect((await p.setup()).relay).toBe('unreachable');
 		} finally {
 			if (saved !== undefined) process.env.SONGBIRD_GPU_BUNDLE_URL = saved;
 		}

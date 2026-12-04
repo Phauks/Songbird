@@ -15,7 +15,7 @@ export type HelpAction =
 	| 'retry-failed'
 	| 'export-diagnostics'
 	| 'test-mics'
-	| 'restart-tunnel'
+	| 'reconnect-relay'
 	| 'clear-old-songs'
 	/** Opens Report a crash (src/lib/core/errors/report.ts). */
 	| 'report-crash';
@@ -65,22 +65,12 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 		steps: [
 			{},
 			{},
-			{ action: 'restart-tunnel' },
+			{ action: 'reconnect-relay' },
 			{}
 		],
 		sources: [
-			'https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/ (Quick Tunnel addresses change each start)',
-			'Client isolation on guest Wi-Fi: our own understanding of common routers, not checked per model'
-		]
-	},
-	'fixed-address': {
-		id: 'fixed-address',
-		steps: [{}, {}, {}, {}, {}],
-		sources: [
-			'https://developers.cloudflare.com/tunnel/get-started/ (a named tunnel needs a Cloudflare account and a domain on Cloudflare)',
-			'https://www.cloudflare.com/products/registrar/ (domains at cost)',
-			'https://web.dev/articles/install-criteria (installing needs https)',
-			'box/remote-access.ts tunnelSettings (remote-access.json) and box/server.ts serve (port fallback): our own code'
+			'Every guest joins through the Songbird relay (Trevor, 2026-12-04; relay/README.md)',
+			'box/relay-access.ts and box/join-access.ts: our own code (connects again by itself; a code ends with the night)'
 		]
 	},
 	'crash-recovery': {
@@ -98,7 +88,7 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 			{ action: 'retry-failed' }
 		],
 		sources: [
-			'Our own arithmetic: the processor writes four 32-bit float stereo WAV stems at 44.1 kHz (processor/src/audio.rs write_wav), so 240 s x 44100 x 2 channels x 4 bytes x 4 stems = about 340 MB'
+			'Our own arithmetic: the rented GPU sends four Ogg Opus stems at 128 kbps by default (processor/src/opus_out.rs, src/lib/core/prep/gpu-jobs.ts DEFAULT_KBPS), so 240 s x 16,000 bytes x 4 stems = about 15 MB'
 		]
 	}
 };

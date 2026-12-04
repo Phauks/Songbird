@@ -273,6 +273,11 @@ export function songEndSeconds(entry: QueueEntry, prep: SongPrep | undefined): n
  */
 export interface PrepSettings {
 	separation: boolean;
+	/**
+	 * Split the lead singer from the backing vocals first, so the mixer has a Backing vocals fader
+	 * (Trevor, 2026-12-04, picked the GPL karaoke model for the best quality). Needs separation.
+	 */
+	backing: boolean;
 	melody: boolean;
 	lyrics: boolean;
 	/** Measure each stem's loudness so the stage visuals move with the song (envelopes.json). */
@@ -281,7 +286,7 @@ export interface PrepSettings {
 	beats: boolean;
 }
 
-export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, melody: true, lyrics: true, visuals: true, beats: true };
+export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, backing: true, melody: true, lyrics: true, visuals: true, beats: true };
 
 /** Checks a settings change from the host; unknown keys are dropped, a bad value refuses all. */
 export function parsePrepSettings(value: unknown): Partial<PrepSettings> | null {

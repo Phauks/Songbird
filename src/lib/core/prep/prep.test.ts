@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pickCandidate } from '../songs/audio-match.ts';
 import {
 	applyPrepToPlayback,
+	DEFAULT_PREP_SETTINGS,
 	holdForPrep,
 	nextToPrepare,
 	noMatchProblem,
@@ -199,9 +200,14 @@ describe('noMatchProblem', () => {
 });
 
 describe('parsePrepSettings', () => {
+	it('splits off the backing vocals by default', () => {
+		expect(DEFAULT_PREP_SETTINGS.backing).toBe(true);
+	});
+
 	it('keeps known switches and refuses bad values', () => {
 		expect(parsePrepSettings({ melody: false, other: 1 })).toEqual({ melody: false });
 		expect(parsePrepSettings({ visuals: false })).toEqual({ visuals: false });
+		expect(parsePrepSettings({ backing: false })).toEqual({ backing: false });
 		expect(parsePrepSettings({ separation: 'no' })).toBeNull();
 		expect(parsePrepSettings(null)).toBeNull();
 	});

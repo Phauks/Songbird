@@ -196,15 +196,16 @@ export const CARD_PRICE_CAP = 5;
  */
 export function cardPriceSearches(settings: RentedGpuSettings): GpuOfferFilter[] {
 	const series = [...new Set(WORKER_PROFILE.cards.map((card) => card.series))];
-	return series.map((n) =>
-		offerFilter({
+	return series.map((n) => ({
+		...offerFilter({
 			...settings,
 			tier: CUSTOM_TIER,
 			maxDollarsPerHour: CARD_PRICE_CAP,
 			gpus: WORKER_PROFILE.cards.filter((card) => card.series === n).map((card) => card.name),
 			onlyCountries: settings.countries.length > 0
-		})
-	);
+		}),
+		limit: CARD_PRICE_ROWS
+	}));
 }
 
 /** The lowest hourly cost (storage included) for each card among these offers. */
@@ -234,13 +235,38 @@ export function preferences(settings: Pick<RentedGpuSettings, 'tier'>, learnedMa
  * The searches to run: everything that fits, and the preferred machines and hosts on their own,
  * which skip the data price cap (vast-study/REPORT.md: "preferred machines are exempt").
  */
+/**
+ * Rows asked for when a start searches offers. Every row counts against the provider's daily
+ * search allowance (Vast.ai: 20,000 rows a day, 2026-12-04). Every rule a machine must meet is in
+ * the search itself (cards, price, memory, reliability, line speed, CUDA, disk, cores, data price,
+ * hosts never rented, and the host's countries first), so the cheapest 16 are all usable; one
+ * start rents 3 or 4 plus a few replacements from them (our own choice; it was 64).
+ */
+export const START_SEARCH_ROWS = 16;
+/** Rows for the preferred hosts' machines, which are few. */
+export const PREFERRED_HOST_ROWS = 6;
+/** Fewer offers than this in the host's countries also searches everywhere, unless only those countries are allowed. */
+export const ENOUGH_OFFERS = 8;
+/** Rows for each RTX series when showing today's card prices. */
+export const CARD_PRICE_ROWS = 32;
+
 export function offerSearches(settings: RentedGpuSettings, prefs: MachinePreferences): GpuOfferFilter[] {
-	const general = offerFilter(settings);
-	general.avoidHosts = [...new Set([...(general.avoidHosts ?? []), ...prefs.avoidHosts])];
+	const base = offerFilter(settings);
+	base.avoidHosts = [...new Set([...(base.avoidHosts ?? []), ...prefs.avoidHosts])];
+	// The host's countries come first, so they are searched first (`widerSearch` adds the rest).
+	const general = { ...base, ...(settings.countries.length ? { countries: settings.countries } : {}), limit: START_SEARCH_ROWS };
 	const searches = [general];
-	if (prefs.machines.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyMachines: [...prefs.machines] });
-	if (prefs.hosts.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyHosts: [...prefs.hosts] });
+	if (prefs.machines.length) searches.push({ ...base, maxDataInDollarsPerGb: undefined, onlyMachines: [...prefs.machines], limit: prefs.machines.length });
+	if (prefs.hosts.length) searches.push({ ...base, maxDataInDollarsPerGb: undefined, onlyHosts: [...prefs.hosts], limit: PREFERRED_HOST_ROWS });
 	return searches;
+}
+
+/** The same search in every country, when the host's countries had too few offers and others are allowed. */
+export function widerSearch(settings: Pick<RentedGpuSettings, 'countries' | 'onlyCountries'>, general: GpuOfferFilter, found: number): GpuOfferFilter | null {
+	if (settings.onlyCountries || !settings.countries.length || found >= ENOUGH_OFFERS) return null;
+	const wider = { ...general };
+	delete wider.countries;
+	return wider;
 }
 
 /** Whether one offer passes; providers filter too, but their filters are not trusted blindly. */
@@ -466,8 +492,17 @@ export function machineLabel(installId: string): string {
 // The admin card (src/lib/ui/RentedGpuPanel.svelte, approved mockup, Trevor 2026-12-04).
 
 /** Why a machine could not be had, as a code the admin screen words. */
-export const GPU_PROBLEMS = ['no-key', 'key-refused', 'budget', 'no-offer', 'no-worker', 'start-failed', 'unreachable', 'keychain', 'provider'] as const;
+export const GPU_PROBLEMS = ['no-key', 'key-refused', 'budget', 'no-offer', 'no-worker', 'start-failed', 'unreachable', 'keychain', 'provider', 'search-limit'] as const;
 export type GpuProblem = (typeof GPU_PROBLEMS)[number];
+
+/**
+ * The provider refused for too many requests (HTTP 429). Vast.ai also answers 429 with "Daily
+ * search row quota exhausted" once an account has searched too many offers in a day (relay log,
+ * 2026-12-04); trying again soon cannot help, so it is its own problem.
+ */
+export function isRateLimited(error: unknown): boolean {
+	return typeof error === 'object' && error !== null && (error as { status?: unknown }).status === 429;
+}
 
 export function isGpuProblem(value: unknown): value is GpuProblem {
 	return typeof value === 'string' && (GPU_PROBLEMS as readonly string[]).includes(value);

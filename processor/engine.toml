@@ -82,6 +82,131 @@ sha256 = "71f3d65681a25c28fbf6278fee579f810312eae47d3b26eb04bcd77c77934c0d"
 license = "MIT"
 stems = ["vocals", "drums", "bass", "other", "guitar", "piano"]
 
+# Lead vocals (Trevor, 2026-12-04, picked "GPL model, best quality"): anvuew's BS-RoFormer karaoke
+# model splits the lead singer from everything else; HT-Demucs 6-stem then splits that rest, and
+# its vocals become the backing vocals (package.rs). Licence GPL-3.0, stated on the model card
+# (https://huggingface.co/anvuew/karaoke_bs_roformer). Like yt-dlp it is fetched only on the rented
+# machine and never shipped with Songbird (THIRD_PARTY_NOTICES.md).
+#
+# No GGUF of it is published, so `url` and `sha256` name the PyTorch checkpoint, pinned to one
+# repository revision. The rented machine turns it into a q8_0 GGUF with audio.cpp's own
+# `audiocpp_gguf` (it reads the checkpoint directly) and the config below, and checks the result
+# against `convert.sha256`. audiocpp_gguf writes the folder's name and the checkpoint's file name
+# into the GGUF, so engine.rs always converts `source.ckpt` in a folder named `model`. The config is the checkpoint's YAML in the shape audio.cpp's
+# bs_roformer_weights_prepare.py writes it; that GGUF separated a test clip byte for byte the same
+# as one made with audio.cpp's Python converter (our test, 2026-12-04).
+#
+# Measured 2026-12-04 per 4-minute song with 4 passes: RTX 5090 9 to 11 s (CUDA), 14 to 16 s
+# (Vulkan); RTX 5060 Ti 35 to 38 s (CUDA), 55 to 61 s (Vulkan). 2 passes halve those times
+# (https://claude.ai/artifact/6VKxbt8EsJ2YsQfcMYiE1X). Songbird runs 2: on the ABBA test song the
+# lead stayed within 16 to 24 dB of the 4-pass result, where 1 pass drifted to 9 to 20 dB.
+[models.karaoke]
+label = "BS-RoFormer karaoke (lead vocals)"
+family = "bs_roformer"
+file = "karaoke-bs-roformer-anvuew-q8_0.gguf"
+url = "https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/0d4423d42e12cf2ba39ae09171028507b8a2a7be/karaoke_bs_roformer_anvuew.ckpt"
+sha256 = "206d04757cb5f75ca3b55f8a0a48f5c26aa2351d4ff3c7adbfc9affa30ea3ae4"
+license = "GPL-3.0"
+stems = ["vocals", "instrumental"]
+overlap = 2
+[models.karaoke.convert]
+quant = "q8_0"
+sha256 = "c87e507c106f15a0888a9ebaa47f6046494586175398f8332edbf4aaa5cea763"
+# config.json for audiocpp_gguf, byte for byte, since it is embedded in the GGUF and so in its hash.
+config = '''
+{
+  "model_type": "bs_roformer",
+  "sample_rate": 44100,
+  "stereo": true,
+  "chunk_size": 640000,
+  "batch_size": 2,
+  "num_overlap": 4,
+  "normalize": false,
+  "dim": 256,
+  "depth": 12,
+  "num_stems": 1,
+  "instruments": [
+    "Vocals"
+  ],
+  "time_transformer_depth": 1,
+  "freq_transformer_depth": 1,
+  "linear_transformer_depth": 0,
+  "freqs_per_bands": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    24,
+    24,
+    24,
+    24,
+    24,
+    24,
+    24,
+    24,
+    48,
+    48,
+    48,
+    48,
+    48,
+    48,
+    48,
+    48,
+    128,
+    129
+  ],
+  "dim_head": 64,
+  "heads": 8,
+  "n_fft": 2048,
+  "hop_length": 512,
+  "win_length": 2048,
+  "stft_normalized": false,
+  "mask_estimator_depth": 2,
+  "mlp_expansion_factor": 4,
+  "skip_connection": false
+}
+'''
+
 # The RoFormers below are cleaner on vocals but give only vocals and the rest. Uncomment one to
 # offer it; nothing else changes.
 #

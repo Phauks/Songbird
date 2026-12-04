@@ -59,6 +59,13 @@ export interface GpuStorage {
 
 const STORE_KEY = 'gpu';
 const HISTORY_KEY = 'gpuHistory';
+/** How long today's card prices are shown before they are looked up again. */
+const CARD_PRICES_KEEP_MS = 15 * 60_000;
+/**
+ * The last card prices, kept in the Worker's memory: a desk is made per request, and prices are
+ * the same for every account (they are the market's), so one copy serves all.
+ */
+let cardCache: { asked: string; at: number; prices: Record<string, number> } | null = null;
 
 export class GpuAccountDesk {
 	constructor(
@@ -222,10 +229,17 @@ export class GpuAccountDesk {
 		const provider = this.provider(stored);
 		const key = provider ? stored.keys[provider.id] : undefined;
 		if (!provider || !key) return {};
+		// Each look is four offer searches, and the provider counts the rows an account searches in a
+		// day (Vast.ai's "Daily search row quota", hit on 2026-12-04), so prices are kept a while.
+		const asked = `${provider.id} ${stored.settings.countries.join()}`;
+		const cached = cardCache;
+		if (cached && cached.asked === asked && this.now() - cached.at < CARD_PRICES_KEEP_MS) return cached.prices;
 		const rental = provider.create(key);
 		const found = await Promise.allSettled(cardPriceSearches(stored.settings).map((filter) => rental.offers(filter)));
 		if (found.every((result) => result.status === 'rejected')) throw (found[0] as PromiseRejectedResult).reason;
-		return lowestByCard(found.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])));
+		const prices = lowestByCard(found.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])));
+		cardCache = { asked, at: this.now(), prices };
+		return prices;
 	}
 
 	async preview(): Promise<GpuOffer[]> {

@@ -86,5 +86,7 @@ export function gpuProblemWords(code: GpuProblem, provider: string): string {
 			return m.gpu_problem_keychain();
 		case 'provider':
 			return m.gpu_problem_provider({ provider });
+		case 'search-limit':
+			return m.gpu_problem_search_limit({ provider });
 	}
 }

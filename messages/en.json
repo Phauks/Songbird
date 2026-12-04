@@ -456,6 +456,8 @@
   "admin_part_bonus": "Bonus points",
   "admin_part_bonus_hint": "Vibrato and long notes held",
   "admin_mix_vocals": "Vocals",
+  "admin_mix_lead": "Lead vocals",
+  "admin_mix_backing": "Backing vocals",
   "admin_mix_drums": "Drums",
   "admin_mix_bass": "Bass",
   "admin_mix_guitar": "Guitar",
@@ -601,57 +603,6 @@
   "prep_badge_ready": "Ready",
   "prep_badge_failed": "Not ready",
   "prep_retry_failed": "Couldn't try again. Reload the host screen.",
-  "problems_title": "Problems",
-  "problems_newest_first": "Newest first",
-  "problems_note": "Fixed problems leave the list automatically. Everything here is also in the log, which stays on this device.",
-  "problems_songs_need_you": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} song needs you",
-        "countPlural=*": "{count} songs need you"
-      }
-    }
-  ],
-  "problems_things_need_you": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} thing needs you",
-        "countPlural=*": "{count} things need you"
-      }
-    }
-  ],
-  "problems_and_more": "{detail}, and {count} more",
-  "problems_show": "Show",
-  "problems_tries": [
-    {
-      "declarations": [
-        "input count",
-        "input time",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} try · {time}",
-        "countPlural=*": "{count} tries · {time}"
-      }
-    }
-  ],
   "problems_what_can_i_do": "Get help",
   "problems_ok": "OK",
   "problems_dismiss": "Dismiss",
@@ -1147,7 +1098,7 @@
   "helptopic_crash_recovery_step_2": "Guest devices reconnect automatically. If one doesn't, reload its page or scan the QR code again.",
   "helptopic_crash_recovery_step_3": "If it keeps happening, report it. You see everything that goes in the report first.",
   "helptopic_disk_space_title": "Out of space",
-  "helptopic_disk_space_summary": "Each prepared song keeps its separated parts, about 23 MB for a four-minute song. Songs with music videos take more.",
+  "helptopic_disk_space_summary": "Each prepared song keeps its separated parts, about 27 MB for a four-minute song. Songs with music videos take more.",
   "helptopic_disk_space_step_1": "Clear songs nobody has sung for a while. Liked songs are kept.",
   "helptopic_disk_space_step_2": "Free space on the drive, then try the failed songs again.",
   "timing_none": "No notes caught yet",
@@ -1167,6 +1118,9 @@
   "audioproc_separation": "Remove the vocals",
   "audioproc_separation_on": "Splits each song into vocals, drums, bass, guitar, piano and other instruments, so the mix faders work. The slowest step.",
   "audioproc_separation_off": "Off: the original recording plays, vocals and all. Songs are ready as soon as they download.",
+  "audioproc_backing": "Backing vocals fader",
+  "audioproc_backing_on": "Gives backing vocals their own fader, so the room can still hear the harmonies. Each song takes longer to prepare.",
+  "audioproc_backing_off": "Off: lead and backing vocals share one Vocals fader.",
   "audioproc_melody": "Notes lane and pitch scores",
   "audioproc_melody_on": "Reads the tune from the vocals for the notes lane and scoring.",
   "audioproc_melody_off": "Off: no notes lane and no pitch scores.",
@@ -1771,6 +1725,7 @@
   "gpu_problem_no_offer": "No machine for rent fits your limits right now. A higher price an hour finds more.",
   "gpu_problem_start_failed": "The machine didn't start. Songbird tries again after 10 minutes.",
   "gpu_problem_unreachable": "Couldn't reach the machine. Songbird tries again after 10 minutes.",
+  "gpu_problem_search_limit": "{provider} limits how many machine searches an account can make in a day, and the limit is used up. Songbird tries again after 10 minutes.",
   "gpu_problem_keychain": "Couldn't keep the key on the Songbird server.",
   "gpu_problem_provider": "{provider} didn't answer. Check the key and your balance there.",
   "gpu_machines": "Machines",
@@ -1784,9 +1739,8 @@
   "gpu_newer": "Prefer newer cards",
   "gpu_newer_note": "When prices are close, rent an RTX 50 or 40 card first.",
   "gpu_location": "Server location",
-  "gpu_location_add": "Add a country",
-  "gpu_location_pick": "Select a country",
-  "gpu_location_only": "Only these countries",
+  "gpu_location_any": "Any country",
+  "gpu_location_only": "Only this country",
   "gpu_location_note_any": "Machines in any country can be rented.",
   "gpu_location_note_only": "Only machines in {countries} are rented.",
   "gpu_location_note_first": "Machines in {countries} are rented first. Other countries are used if no machine is free.",
@@ -1825,7 +1779,7 @@
   "keytempo_drums": "Leave drums in the original key",
   "keytempo_drums_note": "Keeps drums crisp. Off shifts the whole song, like a karaoke machine.",
   "keytempo_formant": "Keep the original singer's voice natural",
-  "keytempo_formant_note": "For the Vocals fader. Uses a little more power.",
+  "keytempo_formant_note": "For the vocals. Uses a little more power.",
   "keytempo_limiter": "Protect speakers from loud peaks",
   "keytempo_limiter_note": "Shifted music can peak higher. Off adds no limiter.",
   "keytempo_engine": "Engine",
@@ -2617,6 +2571,7 @@
   "gpu_cause_no_worker": "Songbird couldn't fetch its programs for the GPU machine. Try again in a few minutes.",
   "gpu_cause_start_failed": "The machine didn't start. Songbird tries again after 10 minutes, or you can try again now.",
   "gpu_cause_unreachable": "Songbird couldn't reach the machine. It tries again after 10 minutes, or you can try again now.",
+  "gpu_cause_search_limit": "The rental site limits how many machine searches an account can make in a day, and the limit is used up. Songbird tries again after 10 minutes.",
   "gpu_cause_keychain": "Songbird couldn't keep the key. Sign in again on the Rented GPU card in Setup.",
   "gpu_cause_provider": "The rental site didn't answer. Check the key and the account balance, then try again.",
   "alerts_title": "Alerts",

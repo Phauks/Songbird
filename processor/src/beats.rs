@@ -74,6 +74,8 @@ pub fn mel_model() -> ModelInfo {
         sha256: "fdd59e65c515331308e4c8841edf99972deca646bdf6197744c2a5b7755e3de9".into(),
         license: "MIT".into(),
         stems: Vec::new(),
+        overlap: None,
+        convert: None,
     }
 }
 
@@ -89,6 +91,8 @@ pub fn beat_model(size: Size) -> ModelInfo {
             sha256: "5f810debe53459b559127fb55bbad40035bb47cc567b20e501670f968c770f02".into(),
             license: "MIT".into(),
             stems: Vec::new(),
+            overlap: None,
+            convert: None,
         },
         Size::Small => ModelInfo {
             label: "Beat This! small (small1)".into(),
@@ -100,6 +104,8 @@ pub fn beat_model(size: Size) -> ModelInfo {
             sha256: "a5f8d39d989f31859454ba27afe61c5317ca95e4d9373e6853e5361b8937172f".into(),
             license: "MIT".into(),
             stems: Vec::new(),
+            overlap: None,
+            convert: None,
         },
     }
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Admin's Mix card, laid out like an audio desk (approved mixer mockup, 2026-12-04,
-	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the six song
+	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the song
 	// faders on one scale with Key and Tempo strips beside them; then a card for each wired mic.
 	// It leads the Sound place, and each part keeps its own settings folded under it: even volume
 	// under Song, the key and tempo settings under Key and tempo, Mic setup under Mics (approved
@@ -25,6 +25,7 @@
 		type SongPreset
 	} from '#lib/core/sound/mixer.ts';
 	import { mixPresets } from '#lib/client/mix-presets.svelte.ts';
+	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep/prep.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SectionTitle from '#lib/ui/kit/SectionTitle.svelte';
 	import Fold from '#lib/ui/kit/Fold.svelte';
@@ -47,8 +48,22 @@
 
 	const FADER_HEIGHT = '15rem';
 
+	// Lead and backing vocals have faders of their own only while the host has that split on
+	// (Audio processing, /api/prep/settings); otherwise one Vocals fader holds every voice.
+	let backingOn = $state(DEFAULT_PREP_SETTINGS.backing);
+	$effect(() => {
+		void fetch('/api/prep/settings')
+			.then((response) => (response.ok ? (response.json() as Promise<Partial<PrepSettings>>) : null))
+			.then((settings) => {
+				if (settings) backingOn = (settings.separation ?? true) && (settings.backing ?? true);
+			})
+			.catch(() => {});
+	});
+	const shown = $derived(SONG_LEVELS.filter((key) => key !== 'backing' || backingOn));
+
 	const CHANNELS: Record<SongLevel, () => string> = {
-		vocals: m.admin_mix_vocals,
+		vocals: () => (backingOn ? m.admin_mix_lead() : m.admin_mix_vocals()),
+		backing: m.admin_mix_backing,
 		drums: m.admin_mix_drums,
 		bass: m.admin_mix_bass,
 		guitar: m.admin_mix_guitar,
@@ -123,11 +138,11 @@
 			id: preset.id,
 			name: preset.name,
 			detail: preset.detail,
-			bars: SONG_LEVELS.map((key) => ({ level: preset.levels[key] })),
+			bars: shown.map((key) => ({ level: preset.levels[key] })),
 			on: preset.id === matching?.id
 		})),
 		...(current && !matching
-			? [{ id: 'custom', name: m.mix_preset_custom_name(), detail: m.mix_preset_not_saved(), bars: SONG_LEVELS.map((key) => ({ level: current[key] })), on: true }]
+			? [{ id: 'custom', name: m.mix_preset_custom_name(), detail: m.mix_preset_not_saved(), bars: shown.map((key) => ({ level: current[key] })), on: true }]
 			: [])
 	]);
 
@@ -138,7 +153,7 @@
 	}
 
 	function levelsLine(levels: SongLevels): string {
-		return SONG_LEVELS.map((key) => formatPercent(levels[key] / 100)).join(' · ');
+		return shown.map((key) => formatPercent(levels[key] / 100)).join(' · ');
 	}
 
 	// ---- Key and tempo.
@@ -167,12 +182,12 @@
 		<div class="desk">
 			<div class="group song" role="group" aria-labelledby="mix-song">
 				<SectionTitle id="mix-song" icon={AudioLines}>{m.mix_song()}</SectionTitle>
-				<div class="strips" style:--count={SONG_LEVELS.length}>
-					{#each SONG_LEVELS as key, index (key)}
+				<div class="strips" style:--count={shown.length}>
+					{#each shown as key, index (key)}
 						<span class="name" style:grid-column={index + 2}>{CHANNELS[key]()}</span>
 					{/each}
 					<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
-					{#each SONG_LEVELS as key, index (key)}
+					{#each shown as key, index (key)}
 						{@const muted = isMuted(live.mix, key)}
 						<div class="fader" style:grid-column={index + 2}>
 							<Fader
@@ -262,7 +277,7 @@
 {#if saving && current}
 	<MixPresetSheet
 		title={m.mix_save_song_title()}
-		keeps={SONG_LEVELS.map((key) => m.mix_preset_line({ name: CHANNELS[key](), level: formatPercent(current[key] / 100) }))}
+		keeps={shown.map((key) => m.mix_preset_line({ name: CHANNELS[key](), level: formatPercent(current[key] / 100) }))}
 		note={m.mix_song_built_in_note()}
 		saved={mixPresets.song.map((preset) => ({ name: preset.name, detail: levelsLine(preset.levels) }))}
 		onsave={(name) => mixPresets.saveSong({ name, levels: current })}
@@ -295,7 +310,7 @@
 	.tempo {
 		flex: 2 1 12rem;
 	}
-	/* Six faders need about 26rem. Narrower, they lose the scale and get slimmer so all six fit on a
+	/* Seven faders need about 26rem. Narrower, they lose the scale and get slimmer so all of them fit on a
 	   phone (approved "Sound with the mixer" mockup, 2026-12-04); only when even that is too wide do
 	   they scroll sideways (song parts mockup, 2026-12-04), which leaves room for longer names. */
 	.strips {
@@ -308,18 +323,18 @@
 	}
 	@container (max-width: 26rem) {
 		.strips {
-			grid-template-columns: 0 repeat(var(--count), minmax(2.75rem, 1fr));
+			grid-template-columns: 0 repeat(var(--count), minmax(2.45rem, 1fr));
 			gap: 0.75rem 0.3rem;
-			--fader-width: 2.75rem;
+			--fader-width: 2.45rem;
 		}
 		.scale {
 			display: none;
 		}
 		.strips .name {
-			font-size: var(--text-small);
+			font-size: 0.75rem;
 		}
 		.strips :global(.level) {
-			font-size: 0.95rem;
+			font-size: 0.85rem;
 		}
 	}
 	.steppers {

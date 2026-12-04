@@ -35,6 +35,36 @@ pub struct ModelInfo {
     pub sha256: String,
     pub license: String,
     pub stems: Vec<String>,
+    /// RoFormer passes to run when the caller does not ask for a number (audio.cpp's
+    /// `num_overlap`); the package's own default when unset.
+    #[serde(default)]
+    pub overlap: Option<u32>,
+    /// Set when no GGUF is published: `url` and `sha256` then name the source checkpoint, which
+    /// `audiocpp_gguf` turns into `file` on the machine (install_model_with).
+    #[serde(default)]
+    pub convert: Option<Convert>,
+}
+
+/// How a checkpoint becomes the GGUF that audio.cpp runs.
+#[derive(Debug, Deserialize, Clone)]
+pub struct Convert {
+    /// `audiocpp_gguf --type`, such as `q8_0`.
+    pub quant: String,
+    /// sha256 of the GGUF it makes: the same engine and inputs always give the same file.
+    pub sha256: String,
+    /// The model's config.json, byte for byte, since audiocpp_gguf embeds it in the GGUF.
+    pub config: String,
+}
+
+impl ModelInfo {
+    /// The hash the installed `file` must have.
+    pub fn file_sha256(&self) -> &str {
+        self.convert.as_ref().map_or(&self.sha256, |c| &c.sha256)
+    }
+}
+
+fn is_sha256(s: &str) -> bool {
+    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// The manifest compiled into the binary, so a release always knows its own pins.
@@ -44,8 +74,15 @@ impl Manifest {
     pub fn parse(text: &str) -> Result<Self> {
         let m: Manifest = toml::from_str(text).context("parse engine.toml")?;
         for (id, model) in &m.models {
-            if model.sha256.len() != 64 || !model.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+            if !is_sha256(&model.sha256) {
                 bail!("model {id}: sha256 must be 64 hex characters");
+            }
+            if let Some(c) = &model.convert {
+                if !is_sha256(&c.sha256) {
+                    bail!("model {id}: convert.sha256 must be 64 hex characters");
+                }
+                serde_json::from_str::<serde_json::Value>(&c.config)
+                    .with_context(|| format!("model {id}: convert.config is not JSON"))?;
             }
             if model.stems.is_empty() {
                 bail!("model {id}: no stems listed");
@@ -113,11 +150,11 @@ pub fn installed_model(models_dir: &Path, model: &ModelInfo) -> Result<Option<Pa
         return Ok(None);
     }
     let got = sha256_file(&path)?;
-    if got != model.sha256 {
+    if got != model.file_sha256() {
         bail!(
             "{} has hash {got}, expected {}; delete it and run install again",
             path.display(),
-            model.sha256
+            model.file_sha256()
         );
     }
     Ok(Some(path))
@@ -129,12 +166,84 @@ pub fn install_model(
     model: &ModelInfo,
     progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf> {
+    install_model_with(models_dir, model, None, progress)
+}
+
+/// The same, for any model: one with `convert` needs audio.cpp's `audiocpp_gguf`, found next to
+/// the given `audiocpp_cli`. Its checkpoint is downloaded and checked, converted beside the final
+/// file, checked again, and deleted.
+pub fn install_model_with(
+    models_dir: &Path,
+    model: &ModelInfo,
+    cli: Option<&Path>,
+    progress: impl FnMut(u64, Option<u64>),
+) -> Result<PathBuf> {
     if let Some(p) = installed_model(models_dir, model)? {
         return Ok(p);
     }
     let path = models_dir.join(&model.file);
-    download_checked(&model.url, &model.sha256, &path, progress)?;
-    Ok(path)
+    let Some(convert) = &model.convert else {
+        download_checked(&model.url, &model.sha256, &path, progress)?;
+        return Ok(path);
+    };
+    let tool = gguf_tool(&find_cli(cli)?);
+    let top = models_dir.join(format!(".convert-{}", model.file));
+    if top.exists() {
+        fs::remove_dir_all(&top)?;
+    }
+    // audiocpp_gguf writes this folder's name and the checkpoint's file name into the GGUF, so
+    // both stay the same everywhere and the result's hash can be pinned.
+    let work = top.join("model");
+    fs::create_dir_all(&work)?;
+    let source = work.join("source.ckpt");
+    download_checked(&model.url, &model.sha256, &source, progress)?;
+    let made = convert_checkpoint(model, convert, &source, &work, &tool);
+    let result = made.and_then(|made| Ok(fs::rename(made, &path)?));
+    fs::remove_dir_all(&top).ok();
+    result.map(|()| path)
+}
+
+/// Runs `audiocpp_gguf` on a downloaded checkpoint in `work` and checks the GGUF it makes.
+fn convert_checkpoint(
+    model: &ModelInfo,
+    convert: &Convert,
+    source: &Path,
+    work: &Path,
+    tool: &Path,
+) -> Result<PathBuf> {
+    fs::write(work.join("config.json"), &convert.config)?;
+    let made = work.join("model.gguf");
+    let args: Vec<String> = vec![
+        "--input".into(),
+        format!("weights={}", source.display()),
+        "--root".into(),
+        work.display().to_string(),
+        "--family".into(),
+        model.family.clone(),
+        "--output".into(),
+        made.display().to_string(),
+        "--type".into(),
+        convert.quant.clone(),
+    ];
+    run_tool(tool, &args)?;
+    let got = sha256_file(&made)?;
+    if got != convert.sha256 {
+        bail!(
+            "converting {} made a file with hash {got}, expected {}",
+            model.file,
+            convert.sha256
+        );
+    }
+    Ok(made)
+}
+
+/// `audiocpp_gguf`, which audio.cpp's release archives and images put beside `audiocpp_cli`.
+pub fn gguf_tool(cli: &Path) -> PathBuf {
+    cli.with_file_name(if cfg!(windows) {
+        "audiocpp_gguf.exe"
+    } else {
+        "audiocpp_gguf"
+    })
 }
 
 /// Downloads `url` to `path`, checking its SHA-256 before the file takes its final name, so a
@@ -239,7 +348,7 @@ pub fn sep_args(
         "--out-format".into(),
         "float32".into(),
     ];
-    if let Some(n) = overlap
+    if let Some(n) = overlap.or(model.overlap)
         && model.family.ends_with("roformer")
     {
         args.push("--session-option".into());
@@ -249,13 +358,19 @@ pub fn sep_args(
 }
 
 pub fn run_cli(cli: &Path, args: &[String]) -> Result<()> {
-    let out = Command::new(cli)
+    run_tool(cli, args)
+}
+
+/// Runs one of audio.cpp's programs and fails with its output when it does.
+fn run_tool(exe: &Path, args: &[String]) -> Result<()> {
+    let out = Command::new(exe)
         .args(args)
         .output()
-        .with_context(|| format!("start {}", cli.display()))?;
+        .with_context(|| format!("start {}", exe.display()))?;
     if !out.status.success() {
         bail!(
-            "audiocpp_cli failed ({}):\n{}\n{}",
+            "{} failed ({}):\n{}\n{}",
+            exe.file_name().unwrap_or_default().to_string_lossy(),
             out.status,
             String::from_utf8_lossy(&out.stdout).trim_end(),
             String::from_utf8_lossy(&out.stderr).trim_end()
@@ -312,6 +427,11 @@ mod tests {
         assert_eq!(m.engine.sample_rate, 44_100);
         assert!(m.models.contains_key("htdemucs"));
         for model in m.models.values() {
+            if model.convert.is_some() {
+                // A checkpoint from its own repository, pinned to one revision.
+                assert!(model.url.contains("/resolve/") && model.url.ends_with(".ckpt"));
+                continue;
+            }
             assert!(
                 model
                     .url
@@ -321,6 +441,13 @@ mod tests {
             );
             assert!(model.url.ends_with(&model.file));
         }
+        let karaoke = m.model("karaoke").unwrap();
+        assert_eq!(karaoke.stems, ["vocals", "instrumental"]);
+        assert_eq!(karaoke.license, "GPL-3.0");
+        assert_eq!(
+            karaoke.file_sha256(),
+            &karaoke.convert.as_ref().unwrap().sha256
+        );
         assert_eq!(
             m.model_tag("htdemucs").unwrap(),
             "audio.cpp@v0.9.7/htdemucs@b0f532ac"
@@ -352,6 +479,57 @@ mod tests {
         assert!(a.contains(&"mel_band_roformer.num_overlap=2".to_string()));
         let d = sep_args(m.model("htdemucs").unwrap(), p, p, p, "best", Some(2));
         assert!(!d.iter().any(|s| s.contains("num_overlap")));
+    }
+
+    /// A stand-in for audiocpp_gguf that writes `bytes` to its --output and keeps its arguments.
+    #[cfg(unix)]
+    fn fake_gguf(dir: &Path, bytes: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let tool = dir.join("audiocpp_gguf");
+        let script = format!(
+            "#!/bin/sh\necho \"$@\" > \"{}\"\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output ] && printf '{bytes}' > \"$2\"; shift; done\n",
+            dir.join("args.txt").display()
+        );
+        fs::write(&tool, script).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        tool
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_checkpoint_is_converted_and_its_result_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = Manifest::parse(BUILTIN_MANIFEST).unwrap();
+        let model = m.model("karaoke").unwrap();
+        let mut convert = model.convert.clone().unwrap();
+        convert.sha256 = hex::encode(Sha256::digest(b"gguf"));
+        let source = dir.path().join("source.ckpt");
+        fs::write(&source, b"ckpt").unwrap();
+        let tool = fake_gguf(dir.path(), "gguf");
+        let made = convert_checkpoint(model, &convert, &source, dir.path(), &tool).unwrap();
+        assert_eq!(fs::read(&made).unwrap(), b"gguf");
+        // The config goes beside it byte for byte, and the tool is told the family and type.
+        assert_eq!(
+            fs::read_to_string(dir.path().join("config.json")).unwrap(),
+            convert.config
+        );
+        let args = fs::read_to_string(dir.path().join("args.txt")).unwrap();
+        assert!(args.contains("--family bs_roformer") && args.contains("--type q8_0"));
+        assert!(args.contains(&format!("weights={}", source.display())));
+        // A different result is refused.
+        let tool = fake_gguf(dir.path(), "other");
+        assert!(convert_checkpoint(model, &convert, &source, dir.path(), &tool).is_err());
+    }
+
+    #[test]
+    fn the_karaoke_model_runs_two_passes_unless_asked() {
+        let m = Manifest::parse(BUILTIN_MANIFEST).unwrap();
+        let p = Path::new("x");
+        let karaoke = m.model("karaoke").unwrap();
+        let a = sep_args(karaoke, p, p, p, "vulkan", None);
+        assert!(a.contains(&"bs_roformer.num_overlap=2".to_string()));
+        let b = sep_args(karaoke, p, p, p, "vulkan", Some(4));
+        assert!(b.contains(&"bs_roformer.num_overlap=4".to_string()));
     }
 
     #[test]

@@ -75,3 +75,4 @@ export { default as Tv } from '@lucide/svelte/icons/tv';
 export { default as Settings2 } from '@lucide/svelte/icons/settings-2';
 export { default as QrCode } from '@lucide/svelte/icons/qr-code';
 export { default as Smartphone } from '@lucide/svelte/icons/smartphone';
+export { default as UserX } from '@lucide/svelte/icons/user-x';

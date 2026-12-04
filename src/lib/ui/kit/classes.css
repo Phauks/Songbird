@@ -24,6 +24,14 @@
 	font-weight: 700;
 }
 
+/* For a step that takes something away, such as removing a phone. */
+.btn.danger {
+	border: none;
+	background: var(--danger);
+	color: var(--accent-ink);
+	font-weight: 700;
+}
+
 .btn.ghost {
 	background: transparent;
 }

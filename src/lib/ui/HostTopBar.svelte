@@ -2,11 +2,13 @@
 	// The host screen's top bar (approved top search mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-search): the song search on every place,
 	// the room code (Trevor: "room code may benefit from being in top, with new search") and the
-	// phones count. On phones the logo, room code and phones share a row above the search.
+	// phones count, which opens the phones list. On phones the logo, room code and phones share a
+	// row above the search.
 	import Logo from '#lib/brand/Logo.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { QrCode, Smartphone } from '#lib/ui/icons.ts';
+	import PhonesMenu from '#lib/ui/PhonesMenu.svelte';
+	import { QrCode } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -37,20 +39,13 @@
 	<span class="brand"><Logo size={22} /></span>
 	<div class="search"><HostSearch bind:this={search} {room} {known} /></div>
 	{#if code}
-		<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen}>
-			<span>{m.admin_room_code({ code })}</span>
+		<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>
+			<span class="long" aria-hidden="true">{m.admin_room_code({ code })}</span>
+			<span class="short" aria-hidden="true">{code}</span>
 			<span class="qr"><QrCode size={18} aria-hidden="true" /></span>
 		</button>
 	{/if}
-	<span class="phones" role="status">
-		<Smartphone size={18} aria-hidden="true" />
-		{#if room?.connected}
-			<span class="long">{m.admin_phones_connected({ count: room.listeners })}</span>
-			<span class="short" aria-hidden="true">{room.listeners}</span>
-		{:else}
-			<span>{m.admin_connecting()}</span>
-		{/if}
-	</span>
+	<div class="phones"><PhonesMenu {room} /></div>
 </div>
 
 <style>
@@ -74,8 +69,10 @@
 		min-width: 0;
 		display: flex;
 	}
-	.code,
 	.phones {
+		flex: none;
+	}
+	.code {
 		flex: none;
 		display: flex;
 		align-items: center;
@@ -97,22 +94,16 @@
 	.code[aria-expanded='true'] {
 		background: var(--accent-soft);
 	}
-	.phones {
-		gap: 8px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-pill);
-		color: var(--muted);
+	.qr {
+		display: flex;
 	}
 	.short {
 		display: none;
 	}
-	.qr {
-		display: flex;
-	}
 	@media (max-width: 899px) {
 		.topbar {
 			display: grid;
-			grid-template-columns: 1fr auto auto;
+			grid-template-columns: minmax(0, 1fr) auto auto;
 			grid-template-areas:
 				'brand code phones'
 				'search search search';
@@ -123,6 +114,14 @@
 		.brand {
 			display: flex;
 			grid-area: brand;
+			min-width: 0;
+			overflow: hidden;
+		}
+		.long {
+			display: none;
+		}
+		.short {
+			display: inline;
 		}
 		.search {
 			grid-area: search;
@@ -137,17 +136,6 @@
 		}
 		.phones {
 			grid-area: phones;
-			min-height: var(--tap);
-		}
-		.long {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-		}
-		.short {
-			display: inline;
 		}
 	}
 </style>

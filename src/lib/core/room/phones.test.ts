@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropPhoneSongs, MAX_BLOCKED, phoneList, withBlocked } from './phones.ts';
+import { dropPhoneSongs, MAX_BLOCKED, phoneList, phoneRows, withBlocked } from './phones.ts';
 import { emptyRoom, type RoomState } from './queue.ts';
 import { parseClientMessage, type ClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
@@ -60,5 +60,28 @@ describe('removing a phone', () => {
 		});
 		expect(parseClientMessage(JSON.stringify({ type: 'removeGuest', deviceId: 'x', block: true, dropSongs: false }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'removeGuest', deviceId: 'phone-ana-1', block: 'yes', dropSongs: false }))).toBeNull();
+	});
+});
+
+describe('phone rows for the host', () => {
+	it('lists newest first with what each phone is doing', () => {
+		let state = emptyRoom('ABCD');
+		state = apply(state, { type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ana' }, 'guest', context('Ana', 'phone-ana'));
+		state = apply(state, { type: 'enqueue', song: DEMO_SONGS[1], singer: 'Ana' }, 'guest', context('Ana', 'phone-ana'));
+		state = apply(state, { type: 'enqueue', song: DEMO_SONGS[2], singer: 'Ben' }, 'guest', context('Ben', 'phone-ben'));
+		state = { ...state, nowPlaying: state.queue.find((entry) => entry.deviceId === 'phone-ben') ?? null, queue: state.queue.filter((entry) => entry.deviceId !== 'phone-ben') };
+		const rows = phoneRows(
+			[
+				{ deviceId: 'phone-ana', name: 'Ana', joinedAt: 10 },
+				{ deviceId: 'phone-ben', name: 'Ben', joinedAt: 20 },
+				{ deviceId: 'phone-cy', name: '', joinedAt: 30 }
+			],
+			state
+		);
+		expect(rows.map((row) => [row.name, row.singing, row.queued])).toEqual([
+			['', false, 0],
+			['Ben', true, 0],
+			['Ana', false, 2]
+		]);
 	});
 });

@@ -2704,5 +2704,52 @@
   "host_search_clear": "Clear the search",
   "host_search_songs": "Songs",
   "host_search_popular": "Popular songs",
-  "host_top_label": "Room and song search"
+  "host_top_label": "Room and song search",
+  "phones_title": "Phones in the room",
+  "phones_newest": "Newest first",
+  "phones_no_name": "No name yet",
+  "phones_singing": "Singing now",
+  "phones_queued": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} song in the queue",
+        "countPlural=*": "{count} songs in the queue"
+      }
+    }
+  ],
+  "phones_no_songs": "No songs in the queue",
+  "phones_joined": "Joined at {time}",
+  "phones_remove_label": "Remove {name}",
+  "phones_none": "No phones yet. Show the join code so guests can scan it.",
+  "phones_note": "Names come from the guest page. A phone shows here while its page is open.",
+  "phones_remove_title": "Remove {name}?",
+  "phones_remove_note": "The phone leaves the room right away and sees a short note that the host removed it.",
+  "phones_drop_songs": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Also remove their song from the queue",
+        "countPlural=*": "Also remove their {count} songs from the queue"
+      }
+    }
+  ],
+  "phones_after_label": "After removing",
+  "phones_rejoin": "Let them join again",
+  "phones_rejoin_note": "They can scan the code and come back.",
+  "phones_block": "Block this phone for tonight",
+  "phones_block_note": "The code stops working on this phone until the night ends.",
+  "phones_remove": "Remove"
 }

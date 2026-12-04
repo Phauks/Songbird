@@ -93,7 +93,7 @@ describe('summarize and compare', () => {
 			run({ order: 2, totalSeconds: 560 }),
 			run({ order: 3, set: 'quality', songSeconds: 8, totalSeconds: 20, vocalSdrDb: 7 }),
 			run({ order: 4, error: 'audiocpp_cli failed' }),
-			run({ place: 'remote-gpu', order: 0, totalSeconds: 30, steps: { upload: 3, separate: 20, download: 7 }, bytesUp: 4e6, bytesDown: 168e6 }),
+			run({ place: 'remote-gpu', order: 0, totalSeconds: 30, agreementDb: 82, steps: { upload: 3, separate: 20, download: 7 }, bytesUp: 4e6, bytesDown: 168e6 }),
 			run({ place: 'remote-gpu', order: 1, totalSeconds: 30, steps: { upload: 3, separate: 20, download: 7 }, bytesUp: 4e6, bytesDown: 168e6 }),
 			run({ place: 'remote-gpu', order: 2, set: 'quality', songSeconds: 8, totalSeconds: 6, vocalSdrDb: 7.2, steps: { separate: 4 }, modelTag: 'audio.cpp@5cfb72a-cuda12/htdemucs@b0f532ac' })
 		],
@@ -106,7 +106,8 @@ describe('summarize and compare', () => {
 		expect(local.speedFactor).toBe(2);
 		expect(local.slowdown).toBeCloseTo(560 / 400);
 		expect(local.night).toEqual({ whilePreparing: 0, keptOn: 0 });
-		expect(rented).toMatchObject({ place: 'remote-gpu', songs: 3, totalSeconds: 30, startSeconds: 300, gpu: 'RTX 3060' });
+		expect(rented).toMatchObject({ place: 'remote-gpu', songs: 3, totalSeconds: 30, startSeconds: 300, gpu: 'RTX 3060', agreementDb: 82 });
+		expect(local.agreementDb).toBeNaN();
 		expect(rented.night.whilePreparing).toBeGreaterThan(0);
 		expect(rented.modelTags).toHaveLength(2);
 	});
@@ -138,7 +139,7 @@ describe('summarize and compare', () => {
 describe('parseReport', () => {
 	const good = {
 		version: 1,
-		runs: [run({ vocalSdrDb: 6.5, batteryStart: 90, batteryEnd: 88 })],
+		runs: [run({ vocalSdrDb: 6.5, agreementDb: 80.5, batteryStart: 90, batteryEnd: 88 })],
 		sessions: [{ device: 'phone', place: 'remote-gpu', startSeconds: 210, price: PRICE }]
 	};
 

@@ -44,8 +44,10 @@ export interface BenchRun {
 	bytesDown: number;
 	/** The engine, model and hash the stems were made with (StemPackage.model_tag). */
 	modelTag: string;
-	/** Vocal stem against the clean vocal, in dB (quality set only). */
+	/** Vocal stem against the clean vocal, in dB (only for songs that come with one). */
 	vocalSdrDb?: number;
+	/** Vocal stem against the first place's vocal stem for the same song, in dB (agreementDb). */
+	agreementDb?: number;
 	/** Battery percent at the start and end of this song, when the device reports it. */
 	batteryStart?: number;
 	batteryEnd?: number;
@@ -176,6 +178,8 @@ export interface BenchRow {
 	speedFactor: number;
 	/** Median vocal SDR, quality set only. */
 	vocalSdrDb: number;
+	/** Median agreement with the first place's stems; NaN for the first place itself. */
+	agreementDb: number;
 	/** Machine start, once per night. 0 for local. */
 	startSeconds: number;
 	/** Median dollars per song. */
@@ -219,6 +223,7 @@ export function summarize(report: BenchReport, night: { songs: number; hours: nu
 			totalSeconds: median(timing.map((run) => run.totalSeconds)),
 			speedFactor: median(timing.map(speedFactor)),
 			vocalSdrDb: median(quality.flatMap((run) => (run.vocalSdrDb === undefined ? [] : [run.vocalSdrDb]))),
+			agreementDb: median(ok.flatMap((run) => (run.agreementDb === undefined ? [] : [run.agreementDb]))),
 			startSeconds: place === 'local' || !session ? 0 : session.startSeconds,
 			songDollars: place === 'local' ? 0 : median(priced.map((run) => songDollars(run, session?.price))),
 			night:
@@ -306,7 +311,7 @@ function parseRun(value: unknown): BenchRun | null {
 	if (typeof r.songId !== 'string' || typeof r.device !== 'string' || typeof r.modelTag !== 'string') return null;
 	if (!PLACES.includes(r.place as BenchPlace) || (r.set !== 'quality' && r.set !== 'timing')) return null;
 	if (![r.songSeconds, r.order, r.totalSeconds, r.bytesUp, r.bytesDown].every(nonNegative)) return null;
-	if (!optional(r.vocalSdrDb, num) || !optional(r.batteryStart, num) || !optional(r.batteryEnd, num)) return null;
+	if (![r.vocalSdrDb, r.agreementDb, r.batteryStart, r.batteryEnd].every((v) => optional(v, num))) return null;
 	if (!optional(r.error, (v) => typeof v === 'string')) return null;
 	const steps = parseSteps(r.steps);
 	if (!steps) return null;
@@ -323,6 +328,7 @@ function parseRun(value: unknown): BenchRun | null {
 		bytesDown: r.bytesDown as number,
 		modelTag: r.modelTag,
 		...(r.vocalSdrDb !== undefined && { vocalSdrDb: r.vocalSdrDb as number }),
+		...(r.agreementDb !== undefined && { agreementDb: r.agreementDb as number }),
 		...(r.batteryStart !== undefined && { batteryStart: r.batteryStart as number }),
 		...(r.batteryEnd !== undefined && { batteryEnd: r.batteryEnd as number }),
 		...(r.error !== undefined && { error: r.error as string })

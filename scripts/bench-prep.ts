@@ -5,13 +5,14 @@
 //   bun run bench --quality <dir> --timing <dir> [--places local,remote-gpu] [--device laptop]
 //     [--models .box-data/models] [--out bench-results] [--merge phone.json ...] [--limit 5]
 //
-// --quality is a folder with mixes/ and vocals/ holding WAV files of the same names (the MIR-1K
-// clips in project files, songbird/pitch-test/). --timing is a folder of full-length songs in any
+// --quality is a folder with mixes/ and, optionally, vocals/ holding WAV files of the same names;
+// vocals/ should be the singer recorded alone (docs/benchmark.md says which sets qualify). Every
+// later place is also checked against the first place's vocal stems. --timing is a folder of full-length songs in any
 // format the processor reads. Every song is separated into a fresh, empty cache so nothing is
 // served from an earlier run. --merge adds reports saved on other devices (the phone lab) to the
 // table. Only `local` runs today; `remote-gpu` joins once the rented GPU adapter is merged.
 import { parseArgs } from 'node:util';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { findTool } from '../box/prep-setup.ts';
@@ -123,57 +124,76 @@ function target(place: string): BenchTarget {
 	throw new Error(`Unknown place "${place}". Use local or remote-gpu.`);
 }
 
-/** Vocal stem against the clean vocal, when both decode at the same rate. */
-function vocalSdr(song: BenchSong, result: SeparatedSong): number | undefined {
-	const stem = result.pkg.stems.vocals;
-	if (!song.cleanVocal || !stem) return undefined;
-	const clean = decodeWav(readFileSync(song.cleanVocal));
-	const ours = decodeWav(readFileSync(join(result.dir, stem)));
-	if (!clean || !ours || clean.rate !== ours.rate) {
+/** A vocal stem against a reference WAV, when both decode at the same rate. */
+function compareVocal(song: BenchSong, reference: string | undefined, stem: string | undefined): number | undefined {
+	if (!reference || !stem) return undefined;
+	const ref = decodeWav(readFileSync(reference));
+	const ours = decodeWav(readFileSync(stem));
+	if (!ref || !ours || ref.rate !== ours.rate) {
 		console.warn(`  ${song.id}: cannot compare the vocal (unreadable file or different sample rates)`);
 		return undefined;
 	}
-	return sdrDb(clean.channels, ours.channels);
+	const db = sdrDb(ref.channels, ours.channels);
+	return Number.isNaN(db) ? undefined : db;
 }
+
+/** Infinity (identical stems) is kept as a large finite number so the report stays valid JSON. */
+const finite = (db: number | undefined) => (db === undefined ? undefined : Math.min(db, 200));
 
 async function measure(): Promise<BenchReport> {
 	const list = songs();
 	const report: BenchReport = { version: 1, runs: [], sessions: [] };
 	if (list.length === 0) return report;
-	for (const place of values.places!.split(',').map((p) => p.trim()).filter(Boolean)) {
-		const t = target(place);
-		if (t.start) report.sessions.push({ device: values.device!, place: t.place, ...(await t.start()) });
-		try {
-			for (const [order, song] of list.entries()) {
-				const scratch = mkdtempSync(join(tmpdir(), 'songbird-bench-'));
-				const began = performance.now();
-				const base = { songId: song.id, set: song.set, device: values.device!, place: t.place, order };
-				try {
-					const result = await t.separate(song, scratch);
-					const run: BenchRun = {
-						...base,
-						songSeconds: result.pkg.seconds,
-						totalSeconds: (performance.now() - began) / 1000,
-						steps: result.steps,
-						bytesUp: result.bytesUp,
-						bytesDown: result.bytesDown,
-						modelTag: result.pkg.model_tag
-					};
-					const sdr = vocalSdr(song, result);
-					if (sdr !== undefined && Number.isFinite(sdr)) run.vocalSdrDb = sdr;
-					report.runs.push(run);
-					console.log(`${t.place} ${song.id}: ${run.totalSeconds.toFixed(1)} s for ${run.songSeconds.toFixed(1)} s${sdr === undefined ? '' : `, vocal SDR ${sdr.toFixed(2)} dB`}`);
-				} catch (error) {
-					const message = error instanceof Error ? error.message : String(error);
-					report.runs.push({ ...base, songSeconds: 0, totalSeconds: 0, steps: { separate: 0 }, bytesUp: 0, bytesDown: 0, modelTag: '', error: message });
-					console.warn(`${t.place} ${song.id}: failed, ${message}`);
-				} finally {
-					rmSync(scratch, { recursive: true, force: true });
+	// The first place's vocal stems, kept so later places can be checked against them.
+	const firstVocals = mkdtempSync(join(tmpdir(), 'songbird-bench-vocals-'));
+	const firstVocal = new Map<string, string>();
+	try {
+		for (const place of values.places!.split(',').map((p) => p.trim()).filter(Boolean)) {
+			const t = target(place);
+			if (t.start) report.sessions.push({ device: values.device!, place: t.place, ...(await t.start()) });
+			try {
+				for (const [order, song] of list.entries()) {
+					const scratch = mkdtempSync(join(tmpdir(), 'songbird-bench-'));
+					const began = performance.now();
+					const base = { songId: song.id, set: song.set, device: values.device!, place: t.place, order };
+					try {
+						const result = await t.separate(song, scratch);
+						const run: BenchRun = {
+							...base,
+							songSeconds: result.pkg.seconds,
+							totalSeconds: (performance.now() - began) / 1000,
+							steps: result.steps,
+							bytesUp: result.bytesUp,
+							bytesDown: result.bytesDown,
+							modelTag: result.pkg.model_tag
+						};
+						const stem = result.pkg.stems.vocals ? join(result.dir, result.pkg.stems.vocals) : undefined;
+						const sdr = finite(compareVocal(song, song.cleanVocal, stem));
+						if (sdr !== undefined) run.vocalSdrDb = sdr;
+						const agreement = finite(compareVocal(song, firstVocal.get(song.id), stem));
+						if (agreement !== undefined) run.agreementDb = agreement;
+						if (stem && !firstVocal.has(song.id)) {
+							const kept = join(firstVocals, `${order}.wav`);
+							copyFileSync(stem, kept);
+							firstVocal.set(song.id, kept);
+						}
+						report.runs.push(run);
+						const notes = [sdr === undefined ? '' : `, vocal SDR ${sdr.toFixed(2)} dB`, agreement === undefined ? '' : `, matches the first place at ${agreement.toFixed(1)} dB`].join('');
+						console.log(`${t.place} ${song.id}: ${run.totalSeconds.toFixed(1)} s for ${run.songSeconds.toFixed(1)} s${notes}`);
+					} catch (error) {
+						const message = error instanceof Error ? error.message : String(error);
+						report.runs.push({ ...base, songSeconds: 0, totalSeconds: 0, steps: { separate: 0 }, bytesUp: 0, bytesDown: 0, modelTag: '', error: message });
+						console.warn(`${t.place} ${song.id}: failed, ${message}`);
+					} finally {
+						rmSync(scratch, { recursive: true, force: true });
+					}
 				}
+			} finally {
+				await t.stop?.();
 			}
-		} finally {
-			await t.stop?.();
 		}
+	} finally {
+		rmSync(firstVocals, { recursive: true, force: true });
 	}
 	return report;
 }
@@ -183,10 +203,10 @@ const dollars = (n: number) => (Number.isFinite(n) ? `$${n < 0.01 && n > 0 ? n.t
 
 /** The report as a Markdown table, for project files. */
 function table(rows: BenchRow[]): string {
-	const head = '| Device | Place | Songs (failed) | Time to stems, s | Speed factor | Vocal SDR, dB | Machine start, s | $ per song | $ per night, while preparing | $ per night, kept on | Slowdown last vs first |';
-	const line = '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+	const head = '| Device | Place | Songs (failed) | Time to stems, s | Speed factor | Vocal SDR, dB | Matches first place, dB | Machine start, s | $ per song | $ per night, while preparing | $ per night, kept on | Slowdown last vs first |';
+	const line = '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
 	const body = rows.map((r) =>
-		`| ${r.device} | ${r.place}${r.gpu ? ` (${r.gpu})` : ''} | ${r.songs} (${r.failed}) | ${fixed(r.totalSeconds)} | ${fixed(r.speedFactor, 2)} | ${fixed(r.vocalSdrDb, 2)} | ${fixed(r.startSeconds, 0)} | ${dollars(r.songDollars)} | ${dollars(r.night.whilePreparing)} | ${dollars(r.night.keptOn)} | ${fixed(r.slowdown, 2)} |`
+		`| ${r.device} | ${r.place}${r.gpu ? ` (${r.gpu})` : ''} | ${r.songs} (${r.failed}) | ${fixed(r.totalSeconds)} | ${fixed(r.speedFactor, 2)} | ${fixed(r.vocalSdrDb, 2)} | ${fixed(r.agreementDb, 1)} | ${fixed(r.startSeconds, 0)} | ${dollars(r.songDollars)} | ${dollars(r.night.whilePreparing)} | ${dollars(r.night.keptOn)} | ${fixed(r.slowdown, 2)} |`
 	);
 	const deltas = compare(rows).map(
 		(d) =>

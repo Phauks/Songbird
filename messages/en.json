@@ -1228,6 +1228,7 @@
   "prep_warning_no_lyrics": "No lyrics found for this song",
   "prep_warning_no_timed_lyrics": "The lyrics couldn't be timed",
   "prep_warning_no_visuals": "The visuals won't move with this song",
+  "prep_warning_no_video": "The music video couldn't be downloaded",
   "prep_warning_no_beats": "Cuts in this song won't land on the beat",
   "prep_left_under_minute": "under a minute left",
   "prep_left_minutes": [

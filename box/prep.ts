@@ -13,7 +13,8 @@
  *
  * Package pointer: DATA_DIR/songs/<songFolder(song id)>/package.json holds {sha256, model} and
  * the source, so the melody, lyrics and facts code can find a song's files
- * (<stems cache>/<sha256>/<model>/).
+ * (<stems cache>/<sha256>/<model>/). In video mode the music video is saved last, as
+ * DOWNLOADS/<video id>.video.mp4, and the pointer names it.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -58,7 +59,7 @@ export interface PackagePointer {
 	model: string;
 	seconds: number;
 	source?: PrepStatus['source'];
-	/** The music video file, when the room showed video for this song (older nights only). */
+	/** The music video file, when the room showed video for this song. */
 	videoPath?: string;
 	preparedAt: number;
 }
@@ -86,6 +87,8 @@ export interface PrepOptions {
 	gpu: GpuWorkers;
 	/** Which processing steps run, read when each song is sent. */
 	settings: () => PrepSettings;
+	/** True when the stage shows music videos (the room's display settings), read when each song is found. */
+	videoMode?: () => boolean;
 	/** Stem bitrate in kbps (64, 96, 128 or 160); default 128. */
 	kbps?: () => number;
 	/** URL path the stage fetches a downloaded original from, for songs played unseparated. */
@@ -125,7 +128,14 @@ interface Flight {
 	movedAt: number;
 	/** Machines swapped because YouTube refused this song; one swap, then it fails. */
 	refusals: number;
+	/** The music video is asked for (video mode, and the match is a music video). */
+	video?: boolean;
+	/** The music video is being saved, on the side so other songs keep moving; then how it ended. */
+	videoSave?: 'saving' | 'saved' | 'failed';
 }
+
+/** A music video download may take this long (our own choice: 60 MB at 2 Mbps is 4 minutes). */
+const VIDEO_TIMEOUT_MS = 10 * 60_000;
 
 /** Link failures in a row before the machine is swapped (our own choice). */
 const LINK_FAILURES_TO_SWAP = 3;
@@ -133,9 +143,12 @@ const LINK_FAILURES_TO_SWAP = 3;
 /** A worker search as an AudioSource, so the matching rules stay in audio-match.ts. */
 class WorkerSearch implements AudioSource {
 	readonly id = 'youtube';
-	constructor(private readonly client: WorkerClient) {}
+	constructor(
+		private readonly client: WorkerClient,
+		private readonly video: boolean
+	) {}
 	async find(song: Song): Promise<AudioCandidate[]> {
-		const { found } = await this.client.search(song.title, song.artist);
+		const { found } = await this.client.search(song.title, song.artist, this.video);
 		return youtubeCandidates(found as YouTubeFound[]);
 	}
 	fetch(): never {
@@ -337,7 +350,8 @@ export class SongPrep {
 			}
 			if (!flight.candidate) {
 				this.#update(song.id, { step: 'finding', progress: null, secondsLeft: null });
-				const found = await findOriginal(song, [new WorkerSearch(client)], 'audio');
+				const videoMode = this.#o.videoMode?.() ?? false;
+				const found = await findOriginal(song, [new WorkerSearch(client, videoMode)], videoMode ? 'video' : 'audio');
 				if (!found.source) {
 					this.#flights.delete(jobId);
 					this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));
@@ -345,11 +359,13 @@ export class SongPrep {
 				}
 				const { candidate } = found.match;
 				flight.candidate = candidate;
+				// The audio and the video come from one upload, so they share a timeline.
+				flight.video = videoMode && candidate.kind === 'music-video';
 				flight.source = { sourceId: candidate.sourceId, ref: candidate.ref, title: candidate.title, kind: candidate.kind };
 				this.#update(song.id, { step: 'downloading', progress: 0, source: flight.source });
 			}
 			if (flight.machine === machine && flight.priority === priority) continue;
-			const spec = jobSpecFor(song, flight.candidate.ref, priority, this.#o.settings(), { kbps: this.#o.kbps?.() });
+			const spec = jobSpecFor(song, flight.candidate.ref, priority, this.#o.settings(), { kbps: this.#o.kbps?.(), video: flight.video });
 			await client.submit(spec);
 			if (flight.machine !== machine) flight.movedAt = this.#now;
 			flight.machine = machine;
@@ -392,7 +408,18 @@ export class SongPrep {
 			if (!this.#statuses.get(id)?.playable && !job.playable) this.#update(id, stepFromJob(job));
 			if (job.playable && !this.#statuses.get(id)?.playable) await this.#makePlayable(client, flight, job);
 			if (flight.dir) await this.#saveExtras(client, flight, job);
-			if (job.phase === 'done') await this.#finish(client, flight, job);
+			if (job.files['video.mp4'] !== undefined && this.#statuses.get(id)?.playable && !flight.videoSave) {
+				flight.videoSave = 'saving';
+				void this.#saveVideo(client, flight, job).then(
+					() => (flight.videoSave = 'saved'),
+					(error) => {
+						flight.videoSave = 'failed';
+						this.#o.log?.('the music video could not be saved', { song: id, error: String(error) });
+					}
+				);
+			}
+			// The worker keeps the song until its video is saved here.
+			if (job.phase === 'done' && flight.videoSave !== 'saving') await this.#finish(client, flight, job);
 			else if (this.#statuses.get(id)?.playable) this.#update(id, stepFromJob(job));
 		}
 	}
@@ -471,10 +498,25 @@ export class SongPrep {
 	/** Save the words, beats, melody and visuals as they are ready. */
 	async #saveExtras(client: WorkerClient, flight: Flight, job: WorkerJob): Promise<void> {
 		for (const name of Object.keys(job.files)) {
-			if (flight.saved.has(name) || !isServedFile(name) || name === 'package.json' || name === 'original.m4a') continue;
+			if (flight.saved.has(name) || !isServedFile(name) || name === 'package.json' || name === 'original.m4a' || name === 'video.mp4') continue;
 			await client.download(job.id, name, join(flight.dir!, name));
 			flight.saved.add(name);
 		}
+	}
+
+	/** Save the music video next to the downloads and let the stage play it. */
+	async #saveVideo(client: WorkerClient, flight: Flight, job: WorkerJob): Promise<void> {
+		const path = join(this.#o.downloadsDir, `${job.youtube}.video.mp4`);
+		mkdirSync(this.#o.downloadsDir, { recursive: true });
+		await client.download(job.id, 'video.mp4', path, VIDEO_TIMEOUT_MS);
+		flight.saved.add('video.mp4');
+		const url = this.#o.downloadUrl(path);
+		if (!url) return;
+		const id = flight.song.id;
+		const audio = this.#statuses.get(id)?.audio;
+		if (audio) this.#update(id, { audio: { ...audio, video: url } });
+		const pointer = this.#readPointer(id);
+		if (pointer) this.#savePointer(id, { ...pointer, videoPath: path });
 	}
 
 	async #finish(client: WorkerClient, flight: Flight, job: WorkerJob): Promise<void> {
@@ -482,6 +524,7 @@ export class SongPrep {
 		this.#flights.delete(job.id);
 		await client.remove(job.id).catch((error) => this.#o.log?.('the worker kept a finished song', { error: String(error) }));
 		const warnings = jobWarnings(job);
+		if (flight.videoSave === 'failed' && !warnings.includes('no-video')) warnings.push('no-video');
 		if (this.#statuses.get(id)?.warnings?.includes('original-vocals')) warnings.unshift('original-vocals');
 		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, warnings: warnings.length ? warnings : undefined });
 		for (const [task, why] of Object.entries(job.failed)) this.#o.log?.(`${task} failed on the worker`, { song: id, why });
@@ -495,6 +538,7 @@ export class SongPrep {
 		for (const flight of this.#flights.values()) {
 			flight.machine = undefined;
 			flight.motion = undefined;
+			if (flight.videoSave === 'failed') flight.videoSave = undefined;
 			if (!this.#statuses.get(flight.song.id)?.playable) {
 				flight.saved.clear();
 				this.#update(flight.song.id, { step: 'downloading', progress: 0, secondsLeft: null });
@@ -540,6 +584,15 @@ export class SongPrep {
 		return join(this.#o.stemsDir, pointer.sha256, pointer.model);
 	}
 
+	/** The pointer as saved, whether or not its stems are still there. */
+	#readPointer(songId: string): PackagePointer | null {
+		try {
+			return JSON.parse(readFileSync(this.#pointerFile(songId), 'utf8')) as PackagePointer;
+		} catch {
+			return null;
+		}
+	}
+
 	#loadPointer(songId: string): PackagePointer | null {
 		try {
 			const pointer = JSON.parse(readFileSync(this.#pointerFile(songId), 'utf8')) as PackagePointer;
@@ -570,11 +623,15 @@ export class SongPrep {
 			return null;
 		}
 		if (!Object.values(pkg.stems).every((file) => existsSync(join(dir, file)))) return null;
+		const audio = songAudioFromPackage(pkg, stemPath);
+		// The music video, when one was saved and storage has not cleared it.
+		const video = pointer.videoPath && existsSync(pointer.videoPath) ? this.#o.downloadUrl(pointer.videoPath) : null;
+		if (video) audio.video = video;
 		return {
 			...waiting(songId, this.#now),
 			step: 'ready',
 			playable: true,
-			audio: songAudioFromPackage(pkg, stemPath),
+			audio,
 			seconds: pkg.seconds,
 			source: pointer.source,
 			loudness: readLoudnessSync(dir)

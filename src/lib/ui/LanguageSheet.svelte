@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The phone's language sheet, from the approved language picker mockup (2026-12-04): "Same as
 	// this phone" first, then each language in its own name with this screen's name for it under.
-	import { Check, X } from '#lib/ui/icons.ts';
+	import Sheet from '#lib/ui/kit/Sheet.svelte';
+	import { Check } from '#lib/ui/icons.ts';
 	import {
 		changeLanguage,
 		chosenLanguage,
@@ -17,11 +18,6 @@
 
 	let { onclose }: { onclose: () => void } = $props();
 
-	let dialog: HTMLDialogElement;
-	$effect(() => {
-		dialog.showModal();
-		return () => dialog.close();
-	});
 
 	function pick(locale: Locale | null) {
 		if (locale) changeLanguage(locale);
@@ -30,11 +26,7 @@
 	}
 </script>
 
-<dialog bind:this={dialog} class="sheet" aria-labelledby="language-title" oncancel={onclose} onclick={(event) => event.target === dialog && onclose()}>
-	<div class="top">
-		<h1 id="language-title">{m.phone_language_title()}</h1>
-		<button class="btn ghost icon" aria-label={m.common_close()} onclick={onclose}><X size={18} aria-hidden="true" /></button>
-	</div>
+<Sheet title={m.phone_language_title()} {onclose}>
 	<p>{m.phone_language_note()}</p>
 	<ul>
 		<li>
@@ -58,43 +50,9 @@
 			</li>
 		{/each}
 	</ul>
-</dialog>
+</Sheet>
 
 <style>
-	.sheet {
-		margin: auto 0 0;
-		width: 100%;
-		max-width: 100%;
-		max-height: calc(100dvh - 96px);
-		padding: 18px 18px 24px;
-		border: none;
-		border-top: 1px solid var(--border-strong);
-		border-radius: 22px 22px 0 0;
-		background: var(--surface);
-		color: var(--text);
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.sheet::backdrop {
-		background: rgba(8, 4, 16, 0.55);
-	}
-	@media (min-width: 560px) {
-		.sheet {
-			max-width: 520px;
-			margin-inline: auto;
-		}
-	}
-	.top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-	h1 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 22px;
-	}
 	p {
 		margin: 0;
 		font-size: 14px;

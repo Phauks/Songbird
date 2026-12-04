@@ -82,8 +82,6 @@
 	}
 
 	// ---- Song presets: the built-in ones, then the host's own from this browser.
-	/** The last preset picked here, for "Changed from Standard" once a fader moves. */
-	let picked = $state<string | null>(null);
 	let saving = $state(false);
 
 	const songPresets = $derived([
@@ -92,23 +90,24 @@
 	]);
 	const current = $derived(live ? songLevels(live.mix) : null);
 	const matching = $derived(current ? songPresets.find((preset) => sameSongLevels(preset.levels, current)) : undefined);
-	const songSummary = $derived(
-		matching ? matching.name : picked ? m.mix_preset_changed({ name: songPresets.find((preset) => preset.id === picked)?.name ?? '' }) : ''
-	);
-	const tiles = $derived(
-		songPresets.map((preset) => ({
+	// Levels that match no preset are "Custom" (Trevor, 2026-12-04), shown as a tile of their own.
+	const songSummary = $derived(matching ? matching.name : m.mix_preset_custom_name());
+	const tiles = $derived([
+		...songPresets.map((preset) => ({
 			id: preset.id,
 			name: preset.name,
 			detail: preset.detail,
 			bars: SONG_LEVELS.map((key) => ({ level: preset.levels[key] })),
 			on: preset.id === matching?.id
-		}))
-	);
+		})),
+		...(current && !matching
+			? [{ id: 'custom', name: m.mix_preset_custom_name(), detail: m.mix_preset_not_saved(), bars: SONG_LEVELS.map((key) => ({ level: current[key] })), on: true }]
+			: [])
+	]);
 
 	function pickSong(id: string) {
 		const preset = songPresets.find((item) => item.id === id);
 		if (!preset) return;
-		picked = id;
 		send({ ...preset.levels });
 	}
 

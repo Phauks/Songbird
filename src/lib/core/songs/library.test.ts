@@ -19,7 +19,6 @@ import {
 	setFavorite,
 	songKey,
 	songsThatLeftStage,
-	songsToPrepare,
 	sungBefore,
 	upgradeLibrary,
 	type Library
@@ -185,17 +184,6 @@ describe('end-of-night recap', () => {
 	});
 });
 
-describe('getting favorites ready ahead', () => {
-	it('lists favorites not yet prepared, only when switched on', () => {
-		let library = setFavorite(setFavorite(emptyLibrary(), a, 'Maya', true, 1), b, 'Maya', true, 2);
-		expect(songsToPrepare(library, () => false)).toEqual([]);
-		library = { ...library, prepareAhead: true };
-		const ready = (song: Song) => song.id === b.id;
-		expect(songsToPrepare(library, ready).map((song) => song.id)).toEqual([a.id]);
-		expect(libraryView(library, ready).favorites.map((favorite) => favorite.ready)).toEqual([true, false]);
-	});
-});
-
 describe('library messages', () => {
 	it('parses only well-formed library messages', () => {
 		expect(parseLibraryMessage(JSON.stringify({ type: 'favorite', song: a, on: true }))).toMatchObject({ type: 'favorite', on: true });
@@ -210,7 +198,6 @@ describe('library messages', () => {
 		expect(hearted.kind === 'changed' && hearted.library?.favorites[0].by).toEqual(['Maya']);
 		for (const message of [
 			{ type: 'unfavorite', key: a.id },
-			{ type: 'prepareAhead', on: true },
 			{ type: 'queueNight', nightId: 'x' }
 		] as const)
 			expect(applyLibraryMessage(emptyLibrary(), room, message, { now: 1, newId, role: 'guest', sender: 'Maya' }).kind).toBe('error');

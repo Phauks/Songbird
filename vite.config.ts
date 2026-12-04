@@ -18,7 +18,10 @@ export default defineConfig({
 			adapter: adapter({ fallback: 'index.html' }),
 			// src/service-worker runs only on pages that came through the Songbird relay, so the phone page
 			// registers it itself after asking the room (src/lib/client/install.svelte.ts).
-			serviceWorker: { register: false }
+			serviceWorker: { register: false },
+			// Open pages look for a new build every minute, not every hour, and reload by themselves
+			// between songs (src/lib/client/new-builds.svelte.ts).
+			version: { pollInterval: 60_000 }
 		})
 	],
 	server: {

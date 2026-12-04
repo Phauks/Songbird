@@ -568,7 +568,7 @@ export class RoomPrep {
 				lastUsed: status.updatedAt
 			}));
 		const settings = { ...DEFAULT_STORAGE_SETTINGS, keepUntil: 'limit' as const, limitGB: limitBytes / 1e9 };
-		const freed = songsToClear(stored, settings, { tonight, favorites: new Set(), prepareAhead: false }, { kind: 'check' });
+		const freed = songsToClear(stored, settings, { tonight, favorites: new Set() }, { kind: 'check' });
 		if (!freed.length) return [];
 		const gone = new Set(freed);
 		// Two songs can share one recording; its files stay while a kept song uses them.

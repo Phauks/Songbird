@@ -8,7 +8,7 @@
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** The first address whose `.sha256` file answers, with that hash. Throws when none does. */
-export async function resolveBundle(urls: readonly string[], fetchImpl: Fetch = fetch): Promise<{ url: string; sha256: string }> {
+export async function resolveBundle(urls: readonly string[], fetchImpl: Fetch = (url, init) => fetch(url, init)): Promise<{ url: string; sha256: string }> {
 	let last = 'No address for the worker bundle';
 	for (const url of urls) {
 		try {

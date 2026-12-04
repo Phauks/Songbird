@@ -141,7 +141,7 @@ export class LiveStorage {
 		}
 		const { prep, library } = this;
 		const keepers: Keepers =
-			prep && library ? this.keepers(prep, library) : { tonight: new Set(), favorites: new Set(), prepareAhead: false };
+			prep && library ? this.keepers(prep, library) : { tonight: new Set(), favorites: new Set() };
 		return storageReport(this.files.scan(), this.settings, keepers, free);
 	}
 
@@ -171,7 +171,7 @@ export class LiveStorage {
 		for (const id of prep.working) tonight.add(id);
 		const lib = library.library;
 		const favorites = new Set(lib.favorites.flatMap((favorite) => (lib.songs[favorite.key] ? [lib.songs[favorite.key].catalogId] : [])));
-		return { tonight, favorites, prepareAhead: lib.prepareAhead };
+		return { tonight, favorites };
 	}
 }
 

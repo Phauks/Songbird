@@ -460,7 +460,21 @@ export function budgetShare(spent: number, budget: number): number {
 // the site, makes a key, and pastes it; Songbird checks whose account it opens.
 
 /** How signing in went: `format` and `refused` mean the key is wrong, the others that it may be fine. */
-export type SignInResult = 'ok' | 'format' | 'refused' | 'unreachable' | 'keychain';
+/**
+ * How signing in went. `unreachable`: the provider could not be reached; `provider`: it answered
+ * with an error other than refusing the key; `failed`: something else went wrong in Songbird.
+ */
+export type SignInResult = 'ok' | 'format' | 'refused' | 'unreachable' | 'provider' | 'failed' | 'keychain';
+
+/** Sorts an error from asking the provider about a key, for the sign-in answer. */
+export function signInFailure(error: unknown): 'unreachable' | 'provider' | 'failed' {
+	if (error && typeof error === 'object' && typeof (error as { status?: unknown }).status === 'number') return 'provider';
+	const name = error instanceof Error ? error.name : '';
+	const message = error instanceof Error ? error.message : '';
+	// fetch rejects with a TypeError when the network fails, and AbortSignal.timeout with a TimeoutError.
+	if (name === 'TimeoutError' || (name === 'TypeError' && !/illegal invocation/i.test(message))) return 'unreachable';
+	return 'failed';
+}
 
 /** A pasted key worth asking the site about: printable, no spaces, a sensible length. */
 export function keyLooksRight(key: string): boolean {

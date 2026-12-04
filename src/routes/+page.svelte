@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { followNewBuilds } from '#lib/client/new-builds.svelte.ts';
+	import { songPlaying } from '#lib/core/updates/reload.ts';
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
@@ -25,6 +27,9 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import PreviewArt from '#lib/ui/PreviewArt.svelte';
+	import PreviewTime from '#lib/ui/PreviewTime.svelte';
+	import { preview } from '#lib/client/preview.svelte.ts';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import PhoneParts from '#lib/ui/PhoneParts.svelte';
 	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
@@ -66,6 +71,8 @@
 	let draftName = $state('');
 	let device = $state('');
 	let room = $state<RoomConnection | null>(null);
+	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
+	onMount(() => followNewBuilds(() => songPlaying(room?.state)));
 	let query = $state('');
 	/** The query once typing has settled: Japanese, Chinese or Korean input only counts once the characters are picked. */
 	let settledQuery = $state('');
@@ -249,6 +256,7 @@
 	}
 
 	function sing(song: Song) {
+		preview.stop();
 		room?.send({ type: 'enqueue', song, singer: name });
 		flash(m.phone_added({ title: song.title }));
 	}
@@ -549,10 +557,11 @@
 				<ul class="songs">
 					{#each results as song (song.id)}
 						<li>
-							<SongArt {song} />
+							<PreviewArt {song} />
 							<div class="text">
 								<strong dir="auto">{song.title}</strong>
 								<span dir="auto">{song.artist}</span>
+								<PreviewTime id={song.id} />
 							</div>
 							<button
 								class="heart"

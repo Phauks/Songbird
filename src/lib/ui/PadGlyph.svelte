@@ -45,34 +45,15 @@
 			case 'dpad':
 				return { file: '/pad/xbox/dpad.svg' };
 			default: {
-				const name = partName(button, 'playstation');
+				const name = partName(button);
 				return name ? { text: name } : null;
 			}
 		}
 	}
 
-	/** Names for parts that have no picture: the sticks and the guide button. */
-	function partName(button: PadPart, family: PadBrand): string | null {
-		switch (button) {
-			case 'leftStick':
-				return m.pad_part_left_stick();
-			case 'rightStick':
-				return m.pad_part_right_stick();
-			case 'lstick':
-				return m.pad_part_left_stick_press();
-			case 'rstick':
-				return m.pad_part_right_stick_press();
-			case 'guide':
-				return family === 'playstation'
-					? m.pad_part_guide_playstation()
-					: family === 'switch'
-						? m.pad_part_guide_switch()
-						: family === 'steamdeck'
-							? m.pad_part_guide_steamdeck()
-							: m.pad_part_guide_xbox();
-			default:
-				return null;
-		}
+	/** Names for parts that have no picture: the left stick. */
+	function partName(button: PadPart): string | null {
+		return button === 'leftStick' ? m.pad_part_left_stick() : null;
 	}
 
 	const family = $derived(glyphsFor(pad.settings, pad.brand));
@@ -85,7 +66,7 @@
 		if (family === 'playstation') return playstation(button);
 		const file = FILES[family][button as PadButton | 'dpad'];
 		if (file) return { file: `/pad/${family}/${file}.svg` };
-		const name = partName(button, family);
+		const name = partName(button);
 		return name ? { text: name } : null;
 	});
 </script>

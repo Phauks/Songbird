@@ -31,6 +31,7 @@ Songbird is a desktop app on the host's computer (Trevor, 2026-12-03: Tauri, no 
   - `/api/songs/<song id>/roman` gives Latin letters for non-Latin lyrics (`songbird-processor romanize`, kept as `roman.json` beside `lyrics.json`). The stage asks for it only while romanization is on.
   - `/api/diagnostics` (host key) returns the diagnostics bundle the host can export (docs/errors.md).
 - **Errors, the log and crash recovery** follow one model: every failure is a `Problem` (`src/lib/core/problems.ts`) with shared wording, a local log stays on the computer, the room file is saved atomically, and the desktop app restarts the room server if it stops. See [errors.md](errors.md).
+- **Guests can keep Songbird on their home screen** as a web app, only from the named tunnel's fixed https address (Trevor, 2026-12-03). With a named tunnel set up, the room server opens it at start; the manifest and service worker are served only on that address. See [phones.md](phones.md).
 - **A Songbird Box** is the same room server and processor on a small dedicated computer, without the Tauri windows: `bun run box`, then open the printed stage and admin addresses.
 
 Room rules live only in `src/lib/core`. The server calls `admit` and `handleSocketText` in `src/lib/core/hub.ts` and only stores the state and sends what they return.
@@ -125,7 +126,7 @@ Romanization is made in Rust (`processor/src/roman.rs`) from the timed lyrics, o
 Three things update, each with a version.
 
 1. **The desktop app.** Releases go on GitHub Releases; Tauri's updater plugin checks for a newer signed build and installs it (planned, https://v2.tauri.app/plugin/updater/). It only restarts between songs.
-2. **Phones.** Their page comes from the room server, so an app update updates them. A phone left open on an older build gets `reload` when it reconnects (`PROTOCOL_VERSION` in `src/lib/core/version.ts`), so it never talks an old protocol to a new room.
+2. **Phones.** Their page comes from the room server, so an app update updates them. On the fixed address, where phones may have a service worker, pages still come from the network first ([phones.md](phones.md)). A phone left open on an older build gets `reload` when it reconnects (`PROTOCOL_VERSION` in `src/lib/core/version.ts`), so it never talks an old protocol to a new room.
 3. **Processing models.** Each song package records the `ModelSet` it was made with (`src/lib/core/version.ts`). When a new separation, pitch or alignment model is installed, `staleSongs` lists the packages made with older ones, and the app can re-process them in the background, most-sung first.
 
 ## Conventions

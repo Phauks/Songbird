@@ -61,4 +61,9 @@ export const HELP_WORDS: Record<HelpTopicId, { title: () => string; summary: () 
 	'guests-cant-join': { title: m.helptopic_guests_cant_join_title, summary: m.helptopic_guests_cant_join_summary, steps: [m.helptopic_guests_cant_join_step_1, m.helptopic_guests_cant_join_step_2, m.helptopic_guests_cant_join_step_3, m.helptopic_guests_cant_join_step_4] },
 	'crash-recovery': { title: m.helptopic_crash_recovery_title, summary: m.helptopic_crash_recovery_summary, steps: [m.helptopic_crash_recovery_step_1, m.helptopic_crash_recovery_step_2, m.helptopic_crash_recovery_step_3] },
 	'disk-space': { title: m.helptopic_disk_space_title, summary: m.helptopic_disk_space_summary, steps: [m.helptopic_disk_space_step_1, m.helptopic_disk_space_step_2] },
+	'fixed-address': {
+		title: m.helptopic_fixed_address_title,
+		summary: m.helptopic_fixed_address_summary,
+		steps: [m.helptopic_fixed_address_step_1, m.helptopic_fixed_address_step_2, m.helptopic_fixed_address_step_3, m.helptopic_fixed_address_step_4, m.helptopic_fixed_address_step_5]
+	},
 };

@@ -17,7 +17,7 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 
 1. Every piece of text people see goes in `messages/en.json`, including `aria-label`, `placeholder` and `title`. Name it by screen or feature, then what it is, in snake case: `phone_search_placeholder`, `admin_mics_title`, `problem_disk_full_title`. Reuse `common_save` and `common_cancel`.
 2. Put values in with parameters (`"Up next: {name}"`), never by joining pieces of sentences: word order differs between languages. Counts use plural variants (see `score_streak_notes`).
-3. Write messages in sentence case. Capitals for labels come from CSS `text-transform: uppercase`, not from the text or `toUpperCase()`.
+3. Write messages in sentence case, worded by [writing.md](writing.md). Capitals for labels come from CSS `text-transform: uppercase`, not from the text or `toUpperCase()`.
 4. Never change a message's case or cut it up in code (`.toLowerCase()`, `.split()`): that breaks in other languages. Add another message instead.
 5. The room server and `src/lib/core` send codes and numbers, not finished sentences; the screen turns them into words. `Problem` codes already work this way (`problems.ts`).
 6. Song titles, artists, lyrics and singers' names are never translated. Show them with `dir="auto"` so Arabic or Hebrew text sits right.

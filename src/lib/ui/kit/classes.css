@@ -1,6 +1,6 @@
 /*
  * Plain classes shared by every screen: buttons (`class="btn"`, plus `primary`, `ghost`, `icon`,
- * `selected`), chips, cards and the pink eyebrow line. Sizes and colors come from tokens.css.
+ * `selected`), chips, cards, the pink eyebrow line and pick lists (select). Sizes and colors come from tokens.css.
  */
 
 .btn {
@@ -61,4 +61,14 @@
 	color: var(--pink);
 	font-weight: 700;
 	text-transform: uppercase;
+}
+
+/* Pick lists (select). Every one looks the same; put a label above with Field.svelte. */
+select {
+	min-height: var(--tap);
+	padding: 0 0.75rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: inherit;
 }

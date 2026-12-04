@@ -6,6 +6,7 @@
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/look.ts';
@@ -155,10 +156,9 @@
 					void pictures(folder);
 				}}
 			>
-				<label class="field grow">
-					<span>{m.look_folder_field()}</span>
+				<Field label={m.look_folder_field()} grow>
 					<input type="text" bind:value={folder} placeholder="/home/sam/Pictures/party" autocomplete="off" spellcheck="false" />
-				</label>
+				</Field>
 				<button class="btn" type="submit" disabled={saving}><FolderOpen size={18} aria-hidden="true" /> {m.look_use_folder()}</button>
 			</form>
 			<span class="note" role="status">
@@ -172,12 +172,11 @@
 					{m.look_folder_found({ count: found })}
 				{/if}
 			</span>
-			<label class="field">
-				<span>{m.look_picture_stays()}</span>
+			<Field label={m.look_picture_stays()}>
 				<select value={d.pictureSeconds} onchange={(event) => set({ pictureSeconds: Number(event.currentTarget.value) as PictureSeconds })}>
 					{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{m.look_seconds({ count: seconds })}</option>{/each}
 				</select>
-			</label>
+			</Field>
 			<span class="note">{m.look_folder_private()}</span>
 		</fieldset>
 	{/if}
@@ -185,18 +184,16 @@
 	<div class="row">
 		<fieldset>
 			<legend>{m.look_viz_title()}</legend>
-			<label class="field">
-				<span>{m.look_viz_field()}</span>
+			<Field label={m.look_viz_field()}>
 				<select value={d.visualizer} onchange={(event) => set({ visualizer: event.currentTarget.value as Visualizer })}>
 					{#each VISUALIZER_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
-			</label>
-			<label class="field">
-				<span>{m.look_shader_field()}</span>
+			</Field>
+			<Field label={m.look_shader_field()}>
 				<select value={d.shader} onchange={(event) => set({ shader: event.currentTarget.value as Shader })}>
 					{#each SHADER_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
-			</label>
+			</Field>
 			<span class="note">{m.look_moves_with()}</span>
 			<div class="group">
 				{#each VISUAL_STEMS as stem (stem)}
@@ -206,16 +203,14 @@
 		</fieldset>
 		<fieldset>
 			<legend>{m.look_readability()}</legend>
-			<label class="field">
-				<span>{m.look_dim({ percent: formatPercent(d.dim / 100) })}</span>
+			<Field label={m.look_dim({ percent: formatPercent(d.dim / 100) })}>
 				<input type="range" min="0" max="100" step="5" value={d.dim} onchange={(event) => set({ dim: Number(event.currentTarget.value) })} />
-			</label>
-			<label class="field">
-				<span>{m.look_quality()}</span>
+			</Field>
+			<Field label={m.look_quality()}>
 				<select value={d.quality} onchange={(event) => set({ quality: event.currentTarget.value as Quality })}>
 					{#each QUALITY_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
-			</label>
+			</Field>
 			<Checkbox checked={d.cycleLooks} onchange={(checked) => set({ cycleLooks: checked })}>{m.look_cycle()}</Checkbox>
 		</fieldset>
 	</div>
@@ -304,29 +299,15 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-	}
-	.field span,
 	.note {
 		color: var(--muted);
 		font-size: var(--text-note);
-	}
-	.field select,
-	.field input[type='range'] {
-		min-height: var(--tap);
-		accent-color: var(--accent);
 	}
 	.folder {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-end;
 		gap: 0.6rem;
-	}
-	.grow {
-		flex: 1 1 260px;
 	}
 	.folder input {
 		min-height: var(--tap);

@@ -7,12 +7,12 @@
  * so the stage never reloads mid-song (https://paraglidejs.com/basics).
  *
  * The pick made on this device is kept here, not by Paraglide: Paraglide's localStorage strategy
- * saves whatever language it first detects, so "Same as this phone" could not be told apart from
+ * saves whatever language it first detects, so "Device default" could not be told apart from
  * a real pick, and a room's starting language would never apply.
  */
 import { baseLocale, extractLocaleFromNavigator, getLocale, getTextDirection, locales, overwriteGetLocale, toLocale, type Locale } from '#lib/paraglide/runtime.js';
 
-/** This device's pick: a language code, or "device" once someone chose "Same as this phone". */
+/** This device's pick: a language code, or "device" once someone chose "Device default". */
 const STORAGE_KEY = 'SONGBIRD_LANGUAGE';
 const DEVICE = 'device';
 
@@ -59,7 +59,7 @@ export function changeLanguage(locale: Locale): void {
 	if (typeof document !== 'undefined') applyLanguage();
 }
 
-/** The language picked on this device, or null when it follows the device ("Same as this phone"). */
+/** The language picked on this device, or null when it follows the device ("Device default"). */
 export function chosenLanguage(): Locale | null {
 	return state.chosen;
 }
@@ -84,7 +84,7 @@ export function followDevice(): void {
 /**
  * Shows a language the room asked for, without remembering it on this device. The stage uses the
  * room's TV language; a phone uses the room's starting language only until its guest picks one.
- * A guest who picked "Same as this phone" keeps the device's language. A language Songbird has
+ * A guest who picked "Device default" keeps the device's language. A language Songbird has
  * no words for yet falls back to the device's own.
  */
 export function showRoomLanguage(tag: string | null, { overChoice = false } = {}): void {
@@ -97,15 +97,6 @@ export function showRoomLanguage(tag: string | null, { overChoice = false } = {}
 export function nativeName(code: string): string {
 	try {
 		return new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
-	} catch {
-		return code;
-	}
-}
-
-/** A language's name in this screen's language: "Japanese" on an English screen. */
-export function localName(code: string): string {
-	try {
-		return new Intl.DisplayNames([state.current], { type: 'language' }).of(code) ?? code;
 	} catch {
 		return code;
 	}

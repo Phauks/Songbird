@@ -1,7 +1,8 @@
 /* Global resets. Colors, sizes and fonts live in src/lib/ui/kit/tokens.css and the shared
-   button, chip and card classes in kit/classes.css (see the README there). */
+   button, chip and card classes in kit/classes.css, scrollbars in kit/scrollbars.css (see the README there). */
 @import "./lib/ui/kit/tokens.css";
 @import "./lib/ui/kit/classes.css";
+@import "./lib/ui/kit/scrollbars.css";
 
 *,
 *::before,

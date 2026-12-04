@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { language, listRows, localName, nativeName, showRoomLanguage, toLocaleOrNull } from './language.svelte.ts';
+import { language, listRows, nativeName, showRoomLanguage, toLocaleOrNull } from './language.svelte.ts';
 
 describe('listRows', () => {
 	it('splits joining words from punctuation', () => {
@@ -13,10 +13,9 @@ describe('listRows', () => {
 });
 
 describe('language picker helpers', () => {
-	it('names languages in their own words and in this screen', () => {
+	it('names languages in their own words', () => {
 		expect(nativeName('ja')).toBe('日本語');
 		expect(nativeName('ar')).toBe('العربية');
-		expect(localName('ja')).toBe('Japanese');
 	});
 
 	it('reads a select value as a language or "same as the device"', () => {

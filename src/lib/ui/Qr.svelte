@@ -1,20 +1,20 @@
 <script lang="ts">
-	import { renderSVG } from 'uqr';
+	// The join QR code with the Songbird mark in the middle and the room code under it
+	// (`joinQrSvg` in src/lib/brand/join-qr.ts). `size` is its width; it is taller by the caption.
+	import { joinQrSvg } from '#lib/brand/join-qr.ts';
 
-	let { text, size = 112, label }: { text: string; size?: number; label: string } = $props();
-	const svg = $derived(renderSVG(text, { border: 1, whiteColor: '#f6f0ff', blackColor: '#1d1230' }));
+	let { text, code = '', size = 112, label }: { text: string; code?: string; size?: number; label: string } = $props();
+	const picture = $derived(joinQrSvg(text, code));
 </script>
 
-<div class="qr" role="img" aria-label={label} style:width="{size}px" style:height="{size}px">
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -- uqr draws this SVG here from our own join address -->
-	{@html svg}
+<div class="qr" role="img" aria-label={label} style:width="{size}px" style:aspect-ratio="{picture.width} / {picture.height}">
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- joinQrSvg draws this SVG here from our own join address and room code -->
+	{@html picture.svg}
 </div>
 
 <style>
 	.qr {
 		flex: none;
-		border-radius: 8px;
-		overflow: hidden;
 	}
 	.qr :global(svg) {
 		width: 100%;

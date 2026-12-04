@@ -39,6 +39,7 @@
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageUpNext from '#lib/ui/StageUpNext.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
+	import { stageParts } from '#lib/core/stage/stage-parts.ts';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import FactStrip from '#lib/ui/FactStrip.svelte';
@@ -82,6 +83,15 @@
 
 	// The canvas keeps at least 1600 by 900 design pixels and grows on the longer side, so it
 	// fills a window of any shape with no dark bars at the edges.
+	// Opened from "Open stage on the TV": the window already covers the TV, and its first click
+	// (which also turns on sound) makes it full screen, since only a click in this page can do that.
+	let tvWindow = $state(false);
+	let fullScreen = $state(false);
+	function stageClick() {
+		stageAudio();
+		if (tvWindow && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+	}
+
 	function fit() {
 		scale = Math.min(innerWidth / 1600, innerHeight / 900);
 		canvasWidth = innerWidth / scale;
@@ -90,6 +100,7 @@
 
 	onMount(() => {
 		fit();
+		tvWindow = new URLSearchParams(location.search).has('tv');
 		const key = hostKey();
 		if (!key) {
 			missingKey = true;
@@ -174,6 +185,8 @@
 	 */
 	const songTime = $derived(live ? songSecondsAt(live, serverNow) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
+	// Parts of the TV the host shows or hides (TV display card, mockup approved 2026-12-04).
+	const parts = $derived(live ? stageParts(live.display, !!entry && countdown <= 0, live.joinShownUntil, serverNow) : null);
 	const lastScore = $derived(live?.scores[0] ?? null);
 	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
 	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
@@ -264,7 +277,8 @@
 	const nextFacts = new SongFacts();
 	let library = $state<LibraryFact[]>([]);
 	let idleSince = $state(0);
-	const factSettings = $derived(live?.facts ?? null);
+	// The TV display card can switch song facts off on the TV; the Song facts card keeps the details.
+	const factSettings = $derived(live?.display.facts ? live.facts : null);
 	const hidden = $derived(live?.hiddenFacts ?? []);
 	const nextEntry = $derived(!entry ? (live?.queue[0] ?? null) : null);
 	$effect(() => void nowFacts.load(entry?.song.id ?? null));
@@ -377,6 +391,7 @@
 	// Video mode: the song's music video, saved by the room server from the rented GPU (prep.ts).
 	const videoSrc = $derived(entry && prep?.playable ? prep.audio?.video : undefined);
 	const videoWhere = $derived(display ? videoLayout(display, !!videoSrc) : 'none');
+	const showAside = $derived(!parts || parts.upNext || parts.joinCode || (!!videoSrc && videoWhere === 'corner'));
 	const videoClock = $derived.by(() => {
 		const position = positionOf(live?.playback ?? null);
 		return { time: songTime, playing: position.playing, rate: position.playing ? position.rate : 1 };
@@ -439,7 +454,8 @@
 
 <svelte:head><title>{m.stage_page_title()}</title></svelte:head>
 <!-- Browsers only play sound after a tap; the desktop app's window can play straight away. -->
-<svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
+<svelte:window onresize={fit} onpointerdown={stageClick} />
+<svelte:document onfullscreenchange={() => (fullScreen = !!document.fullscreenElement)} />
 
 {#if missingKey}
 	<main class="locked">
@@ -479,13 +495,14 @@
 					<Logo size={30} neon="flicker" />
 				</div>
 				<div class="meta">
-					<span>{room?.connected ? m.stage_phones_connected({ count: room.listeners }) : m.stage_connecting()}</span>
-					{#if live}<span class="code">{m.stage_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
+					{#if !room?.connected}<span>{m.stage_connecting()}</span>
+					{:else if parts?.phones !== false}<span>{m.stage_phones_connected({ count: room.listeners })}</span>{/if}
+					{#if live && parts?.roomCode}<span class="code">{m.stage_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
 				</div>
 			</header>
 
 			{#if skipNotice}<div class="notice" role="status">{skipNotice}</div>{/if}
-			<div class="grid">
+			<div class="grid" class:wide={!showAside}>
 				<main>
 					{#if showBattleWin && lastBattle && lastTally}
 						<StageBattleWin
@@ -638,8 +655,10 @@
 					{:else}
 						<section class="idle">
 							<span class="label">{live?.queue.length ? m.stage_get_ready() : m.stage_queue_empty()}</span>
-							<h1 dir="auto">{live?.queue.length ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : m.stage_scan_to_pick()}</h1>
-							{#if live?.queue.length}<span class="artist" dir="auto">{m.stage_title_artist({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span>{/if}
+							<h1 dir="auto">{live?.queue.length ? (live.queue[0].singer ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : m.stage_anyone_can_sing()) : parts?.joinCode === false ? m.stage_pick_on_phone() : m.stage_scan_to_pick()}</h1>
+							{#if live?.queue.length}<span class="artist" dir="auto"
+									>{(live.queue[0].singer ? m.stage_title_artist : m.stage_take_from_phone)({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span
+								>{/if}
 							{#if betweenFacts.length}
 								<StageFactCards facts={betweenFacts} />
 							{/if}
@@ -647,17 +666,17 @@
 					{/if}
 				</main>
 
-				<aside>
-					{#if videoSrc && videoWhere === 'corner'}<StageVideo src={videoSrc} layout="corner" song={videoClock} />{/if}
-					<StageUpNext {live} now={room?.now} onStage={!!entry} />
-
-					{#if live}
-						<StageJoin url={joinUrl} code={shownRoomCode(live.join)} />
-					{/if}
-				</aside>
+				{#if showAside}
+					<aside>
+						{#if videoSrc && videoWhere === 'corner'}<StageVideo src={videoSrc} layout="corner" song={videoClock} />{/if}
+						{#if parts?.upNext !== false}<StageUpNext {live} now={room?.now} onStage={!!entry} />{/if}
+						{#if live && parts?.joinCode}<StageJoin url={joinUrl} code={shownRoomCode(live.join)} />{/if}
+					</aside>
+				{/if}
 			</div>
 
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
+			{#if tvWindow && !fullScreen}<p class="full-hint">{m.stage_click_full_screen()}</p>{/if}
 			{#if soundBlocked && entry}
 				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
 			{/if}
@@ -735,6 +754,9 @@
 		grid-template-columns: minmax(0, 1fr) 400px;
 		gap: 36px;
 		min-height: 0;
+	}
+	.grid.wide {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	main {
 		display: flex;
@@ -1005,6 +1027,18 @@
 		border: 2px solid var(--accent);
 		background: var(--accent-soft);
 		font-size: 24px;
+	}
+	.full-hint {
+		position: absolute;
+		left: 50%;
+		bottom: 36px;
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 12px 24px;
+		border-radius: var(--radius-pill);
+		background: var(--surface-3);
+		color: var(--text);
+		font-size: 22px;
 	}
 	.audio-error {
 		position: absolute;

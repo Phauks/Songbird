@@ -1,6 +1,7 @@
 import type { Problem } from '../errors/problems.ts';
 import type { RoomErrorReason } from './room-errors.ts';
-import { LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import type { PhoneInfo } from './phones.ts';
+import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from '../singing/live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from '../singing/mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
@@ -32,10 +33,16 @@ export type ClientMessage =
 	| { type: 'resume' }
 	| { type: 'restart' }
 	| { type: 'display'; display: Partial<DisplaySettings> }
+	/** Shows the scan code on the TV for a minute, whatever the TV display card says. */
+	| { type: 'showJoinCode' }
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	/** Host settings for key and tempo change (key-tempo.ts). */
 	| { type: 'keyTempo'; keyTempo: Partial<KeyTempoSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	/** The host takes a phone out of the room (phones.ts); the room server closes its sockets. */
+	| { type: 'removeGuest'; deviceId: string; block: boolean; dropSongs: boolean }
+	/** A phone takes a song the host added with no singer; the first phone to ask gets it. */
+	| { type: 'claimSong'; entryId: string }
 	/** Which parts one singer of a song takes; null goes back to the default split. */
 	| { type: 'setPart'; entryId: string; singer: string; parts: string[] | null }
 	| { type: 'assignMic'; micId: string; singer: string | null }
@@ -116,6 +123,10 @@ export type ServerMessage =
 	/** Which suggestion lists the host has on, for the phones. */
 	| { type: 'suggestOn'; fits: boolean; taste: boolean; rangeCheck: boolean }
 	| { type: 'reload' }
+	/** The phones in the room, for the host only (phones.ts). */
+	| { type: 'phones'; phones: PhoneInfo[] }
+	/** Sent to a phone the host removed, just before its socket closes; `blocked` is for the rest of the night. */
+	| { type: 'removed'; blocked: boolean }
 	| ScoreMessage
 	| DelayCheckMessage
 	| { type: 'pong'; sent: number; server: number };
@@ -133,6 +144,8 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'resume',
 		'restart',
 		'display',
+		'showJoinCode',
+		'removeGuest',
 		'mix',
 		'keyTempo',
 		'setSingers',
@@ -164,7 +177,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'teamRelay'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam', 'askTwist', 'dropTwist']
+	guest: ['enqueue', 'claimSong', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam', 'askTwist', 'dropTwist']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -212,7 +225,11 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 		if (!PARTS_VIEWS.includes(input.partsView as DisplaySettings['partsView'])) return null;
 		out.partsView = input.partsView as DisplaySettings['partsView'];
 	}
-	for (const key of ['notesLane', 'video'] as const)
+	if ('joinCode' in input) {
+		if (!JOIN_CODE_SHOWS.includes(input.joinCode as DisplaySettings['joinCode'])) return null;
+		out.joinCode = input.joinCode as DisplaySettings['joinCode'];
+	}
+	for (const key of ['notesLane', 'video', 'upNext', 'roomCode', 'phones', 'facts'] as const)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
 			out[key] = input[key] as boolean;
@@ -275,7 +292,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 	switch (message.type) {
 		case 'enqueue': {
 			const song = parseSong(message.song);
-			if (!song || !isText(message.singer, MAX_NAME_LENGTH * 2)) return null;
+			// An empty singer is a song with no singer yet; only the host may add one (room.ts).
+			if (!song || typeof message.singer !== 'string' || message.singer.length > MAX_NAME_LENGTH * 2) return null;
 			const out: ClientMessage = { type: 'enqueue', song, singer: message.singer as string };
 			// Optional: duet partners and a key change, from a suggestion.
 			if (message.partners !== undefined) {
@@ -371,6 +389,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const facts = parseFactSettings(message.facts);
 			return facts ? { type: 'factSettings', facts } : null;
 		}
+		case 'removeGuest':
+			return typeof message.deviceId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(message.deviceId) && typeof message.block === 'boolean' && typeof message.dropSongs === 'boolean'
+				? { type: 'removeGuest', deviceId: message.deviceId, block: message.block, dropSongs: message.dropSongs }
+				: null;
+		case 'claimSong':
+			return isText(message.entryId, 64) ? { type: 'claimSong', entryId: message.entryId as string } : null;
+		case 'showJoinCode':
+			return { type: 'showJoinCode' };
 		case 'hideFact':
 			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
 				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }

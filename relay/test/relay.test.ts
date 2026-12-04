@@ -119,6 +119,52 @@ describe('a night in the relay', () => {
 		phone.socket.close();
 	});
 
+	it('lists the phones for the host, and lets the host remove or block one', async () => {
+		const { code, key, cookie } = await startNight();
+		const host = await connect(cookie, { role: 'admin', key });
+		expect((await host.next('phones')).phones).toEqual([]);
+		const guestCookie = await joinCookie(code);
+		const ana = await connect(guestCookie, { role: 'guest', name: 'Ana', device: 'phone-ana-1' });
+		expect((await host.next('phones')).phones.map((phone) => phone.name)).toEqual(['Ana']);
+		const ben = await connect(guestCookie, { role: 'guest', name: 'Ben', device: 'phone-ben-1' });
+		expect((await host.next('phones')).phones.map((phone) => phone.name)).toEqual(['Ana', 'Ben']);
+		ben.send({ type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ben' });
+		await host.next('state');
+
+		// Removed: told why, closed, songs dropped when asked; the phone can come back.
+		host.send({ type: 'removeGuest', deviceId: 'phone-ben-1', block: false, dropSongs: true });
+		expect(await ben.next('removed')).toEqual({ type: 'removed', blocked: false });
+		expect((await ben.closed).code).toBe(4001);
+		expect((await host.next('state')).state.queue).toEqual([]);
+		const back = await connect(guestCookie, { role: 'guest', name: 'Ben', device: 'phone-ben-1' });
+		await back.next('state');
+
+		// Blocked: stays out for the rest of the night.
+		host.send({ type: 'removeGuest', deviceId: 'phone-ana-1', block: true, dropSongs: false });
+		expect(await ana.next('removed')).toEqual({ type: 'removed', blocked: true });
+		expect((await ana.closed).code).toBe(4001);
+		const again = await connect(guestCookie, { role: 'guest', name: 'Ana', device: 'phone-ana-1' });
+		expect(await again.next('removed')).toEqual({ type: 'removed', blocked: true });
+		expect((await again.closed).code).toBe(4001);
+
+		// Only the host can do this.
+		back.send({ type: 'removeGuest', deviceId: 'phone-ana-1', block: false, dropSongs: false });
+		expect((await back.next('error')).reason).toBe('not-allowed');
+		host.socket.close();
+		back.socket.close();
+	});
+
+	it('answers the rented GPU card for the host only, from the host\'s own data', async () => {
+		const { key, cookie } = await startNight();
+		const asPhone = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie } });
+		expect(asPhone.status).toBe(403);
+		const wrong = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie, 'x-songbird-key': 'not-the-key' } });
+		expect(wrong.status).toBe(403);
+		const host = await SELF.fetch(`${ORIGIN}/api/gpu`, { headers: { cookie, 'x-songbird-key': key } });
+		expect(host.status).toBe(200);
+		expect(await host.json()).toMatchObject({ keySaved: false, phase: 'none', providers: [{ id: 'vast', name: 'Vast.ai' }] });
+	});
+
 	it('turns away host screens with the wrong key, and screens from another version', async () => {
 		const { cookie } = await startNight();
 		const other = await startNight();
@@ -276,6 +322,7 @@ describe('the relay pages', () => {
 		const page = await response.text();
 		expect(page).toContain('Type the 6 letters shown on the TV');
 		expect(page).toContain('maxlength="6"');
+		expect(page).toContain('<span class="slots" aria-hidden="true">');
 		expect(page).toContain("font-family:'Pacifico'");
 		expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest">');
 		expect(page).toContain('<form class="host" method="post" action="/host">');

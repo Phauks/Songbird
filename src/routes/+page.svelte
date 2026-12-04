@@ -15,12 +15,13 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
-	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
-	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
+	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
+	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -39,6 +40,7 @@
 	import { installOffer } from '#lib/core/joining/install.ts';
 	import InstallCard from '#lib/ui/InstallCard.svelte';
 	import RoomClosed from '#lib/ui/RoomClosed.svelte';
+	import PhoneRemoved from '#lib/ui/PhoneRemoved.svelte';
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';
 	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
 	import { votingOpen } from '#lib/core/party/tally.ts';
@@ -164,7 +166,6 @@
 
 	const live = $derived(room?.state ?? null);
 	/** The language sheet (approved language picker mockup, 2026-12-04). */
-	let showLanguages = $state(false);
 	// Until the guest picks a language, the phone starts in the one the host set for new phones.
 	$effect(() => {
 		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
@@ -311,12 +312,13 @@
 					<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
 				</span>
 			{/if}
-			<button class="btn ghost icon globe" aria-label={m.phone_language_button()} onclick={() => (showLanguages = true)}><Globe size={20} aria-hidden="true" /></button>
+			<LanguagePicker />
 		</span>
 	</header>
-	{#if showLanguages}<LanguageSheet onclose={() => (showLanguages = false)} />{/if}
 
-	{#if closed}
+	{#if room?.removed}
+		<PhoneRemoved blocked={room.removed.blocked} onjoin={() => room?.retryNow()} />
+	{:else if closed}
 		<RoomClosed onretry={() => room?.retryNow()} />
 	{:else if !name}
 		<form class="join card" onsubmit={submitName}>
@@ -461,6 +463,8 @@
 			{#if micOpen && phonesOn && room}
 				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
 			{/if}
+
+			{#if live && room}<PhoneOpenSongs {room} {live} />{/if}
 
 			{#if mine.length}
 				<section class="mine" aria-labelledby="mine-title">

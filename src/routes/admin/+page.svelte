@@ -7,6 +7,7 @@
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
+	import ShareJoin from '#lib/ui/ShareJoin.svelte';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NowPlayingPanel from '#lib/ui/NowPlayingPanel.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
@@ -14,6 +15,7 @@
 	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
+	import OpenStageOnTv from '#lib/ui/OpenStageOnTv.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
 	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
@@ -49,7 +51,7 @@
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
 	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
-	import { Download, ExternalLink, Search } from '#lib/ui/icons.ts';
+	import { Download, Search } from '#lib/ui/icons.ts';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName, placeNote } from '#lib/ui/host-settings.ts';
@@ -61,6 +63,11 @@
 	/** Inside the desktop app the stage has its own window already. */
 	let inApp = $state(false);
 	let showJoin = $state(false);
+	function toggleJoin() {
+		showJoin = !showJoin;
+		// Opening the join code here also shows the scan code on the TV for a minute, even when the TV hides it.
+		if (showJoin) room?.send({ type: 'showJoinCode' });
+	}
 	/** The "Add a song" card (host search mockup, 2026-12-03), in Songs. */
 	let hostSearch = $state<{ startTyping: () => void } | null>(null);
 	/** Opens Songs and puts the cursor (or the controller keyboard) in the song search. */
@@ -215,13 +222,13 @@
 			onplace={(next) => hostPlace.go(next)}
 			code={live ? shownRoomCode(live.join) : null}
 			joinOpen={showJoin}
-			ontogglejoin={() => (showJoin = !showJoin)}
+			ontogglejoin={toggleJoin}
 			alerts={needsHost(problems).length}
 			onhelp={() => (helpTopic = 'youtube')}
 			onfind={(card) => hostPlace.reveal(card)}
 		>
 			{#snippet stage()}
-				{#if !inApp}<a class="stagelink" href="/stage#key={key}" target="_blank"><ExternalLink size={22} aria-hidden="true" />{m.admin_open_stage()}</a>{/if}
+				{#if !inApp}<OpenStageOnTv stageUrl="/stage#key={key}" look="row" />{/if}
 			{/snippet}
 		</HostMenu>
 
@@ -243,11 +250,12 @@
 				{#if showJoin && live}
 					<section class="card joincard" aria-label={m.admin_join_code()}>
 						{#if joinUrl}
-							<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
+							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={150} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
 							<div>
 								<strong>{m.admin_scan_to_sing()}</strong>
 								<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
 								<InstallNote join={live.join} />
+								<ShareJoin url={joinUrl} code={shownRoomCode(live.join)} />
 							</div>
 						{:else}
 							<p role="status">{m.admin_relay_connecting()}</p>
@@ -433,19 +441,6 @@
 		border-radius: var(--radius-pill);
 		border: 1px solid var(--border);
 		color: var(--muted);
-	}
-	.stagelink {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 48px;
-		padding: 0 14px;
-		border-radius: var(--radius);
-		color: var(--muted);
-		text-decoration: none;
-	}
-	.stagelink:hover {
-		background: var(--surface-2);
 	}
 	.joincard {
 		display: flex;

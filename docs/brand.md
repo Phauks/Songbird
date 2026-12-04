@@ -9,6 +9,7 @@ The logo is the only custom drawing in the app. Buttons and other symbols come f
 | File | What it is |
 | --- | --- |
 | `src/lib/brand/mark.ts` | The one source: name, caption, colours and the mark's shapes, plus the functions that write the icon SVGs. |
+| `src/lib/brand/join-qr.ts` | The join QR code with the mark in the middle and the room code under it (level H error correction; `join-qr.test.ts` decodes it). The stage, the host screen and the shared image (`src/lib/client/qr-image.ts`) all draw it. |
 | `src/lib/brand/Logo.svelte` | The logo in the app: mark, name, optional caption, optional neon glow or flicker. |
 | `scripts/make-icons.ts` | `bun run icons`: writes the files below from `mark.ts`. |
 | `src-tauri/icons/app-icon.svg` | The app icon source (mark on a rounded dark tile, 1024 px). |

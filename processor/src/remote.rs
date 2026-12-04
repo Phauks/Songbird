@@ -380,6 +380,8 @@ pub struct WorkerOptions {
     /// Songs separated at the same time, and downloads at the same time (worker/profile.json).
     pub songs_at_once: usize,
     pub downloads_at_once: usize,
+    /// A YouTube video id to read at start, so a machine YouTube refuses is never kept.
+    pub youtube_check: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -412,6 +414,41 @@ struct WorkerState {
     jobs: u64,
     /// Seconds the warm-up separation took, once it is done.
     warmed: Option<f64>,
+    /// Start-up checks by name: "pending", "ok", or "failed: <why>".
+    checks: BTreeMap<&'static str, String>,
+}
+
+/// Where the start-up checks stand: "pending" while any runs, then "failed" if any failed, else
+/// "ready". A room server keeps the first machine that is ready, and drops one that failed
+/// (vast-study/REPORT.md: choose the winner on "worker ready", not on "running").
+pub fn readiness<'a>(checks: impl IntoIterator<Item = &'a String>) -> &'static str {
+    let mut failed = false;
+    for value in checks {
+        if value == "pending" {
+            return "pending";
+        }
+        failed |= value != "ok";
+    }
+    if failed { "failed" } else { "ready" }
+}
+
+/// The checks a starting worker runs before it counts as ready.
+fn start_checks(youtube: bool) -> BTreeMap<&'static str, String> {
+    let mut names = vec!["engine", "lyrics-models", "beat-models"];
+    if youtube {
+        names.push("youtube");
+    }
+    names
+        .into_iter()
+        .map(|n| (n, "pending".to_string()))
+        .collect()
+}
+
+fn check_result(result: &Result<(), String>) -> String {
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("failed: {}", e.chars().take(300).collect::<String>()),
+    }
 }
 
 /// The tag a package made on this worker is labelled with.
@@ -443,6 +480,7 @@ pub fn serve(
         busy: false,
         jobs: 0,
         warmed: None,
+        checks: start_checks(opts.youtube_check.is_some()),
     }));
     let emit: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(emit);
     let manifest = Arc::new(manifest);
@@ -461,7 +499,30 @@ pub fn serve(
         lyrics_models: Arc::default(),
         beat_models: Arc::default(),
     };
-    work.warm_up(emit.clone());
+    let report: Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync> = {
+        let (state, emit) = (state.clone(), emit.clone());
+        Arc::new(move |name, result| {
+            let value = check_result(&result);
+            emit(json!({ "event": "progress", "stage": "check", "check": name, "result": value }));
+            state.lock().unwrap().checks.insert(name, value);
+        })
+    };
+    work.warm_up(report.clone());
+    if let Some(id) = opts.youtube_check.clone() {
+        let (report, tools) = (
+            report.clone(),
+            youtube::Tools {
+                ytdlp: opts.tools.ytdlp.clone(),
+                deno: opts.tools.deno.clone(),
+            },
+        );
+        std::thread::spawn(move || {
+            report(
+                "youtube",
+                youtube::can_fetch(&tools, &id).map_err(|e| format!("{e:#}")),
+            )
+        });
+    }
     let jobs = Jobs::start(
         work,
         Limits {
@@ -473,14 +534,13 @@ pub fn serve(
     {
         let (state, opts, manifest, emit) =
             (state.clone(), opts.clone(), manifest.clone(), emit.clone());
-        std::thread::spawn(move || match warm_up_engine(&manifest, &opts) {
-            Ok(seconds) => {
+        std::thread::spawn(move || {
+            let result = warm_up_engine(&manifest, &opts);
+            if let Ok(seconds) = result {
                 state.lock().unwrap().warmed = Some(seconds);
                 emit(json!({ "event": "progress", "stage": "warmed", "seconds": seconds }));
             }
-            Err(e) => emit(
-                json!({ "event": "progress", "stage": "warm-up-failed", "message": format!("{e:#}") }),
-            ),
+            report("engine", result.map(|_| ()).map_err(|e| format!("{e:#}")));
         });
     }
     emit(json!({ "event": "progress", "stage": "listening", "port": opts.port }));
@@ -701,6 +761,8 @@ fn answer(
                 "model_tags": tags,
                 "seconds_left": opts.max_seconds.saturating_sub(s.started.elapsed().as_secs()),
                 "warmed_seconds": s.warmed,
+                "ready": readiness(s.checks.values()),
+                "checks": s.checks,
                 // The whole-song API (src/jobs.rs) and how much it does at once.
                 "songs": {
                     "active": jobs.active(),
@@ -912,6 +974,11 @@ pub struct Health {
     pub jobs: u64,
     pub model_tags: BTreeMap<String, String>,
     pub seconds_left: u64,
+    /// "pending", "ready" or "failed" (`readiness`); absent from workers before checks existed.
+    #[serde(default)]
+    pub ready: Option<String>,
+    #[serde(default)]
+    pub checks: BTreeMap<String, String>,
 }
 
 /// Ask the worker whether it is up, over the same locked link.
@@ -1221,6 +1288,20 @@ mod tests {
     /// The whole link on this machine: keys, worker, client. A stranger's keys are refused, and
     /// the worker's answers reach the client intact.
     #[test]
+    fn a_worker_is_ready_once_every_check_is_done() {
+        let checks = |values: &[&str]| values.iter().map(|v| v.to_string()).collect::<Vec<_>>();
+        assert_eq!(readiness(&checks(&["ok", "pending"])), "pending");
+        assert_eq!(readiness(&checks(&["failed: x", "pending"])), "pending");
+        assert_eq!(readiness(&checks(&["ok", "failed: no route"])), "failed");
+        assert_eq!(readiness(&checks(&["ok", "ok"])), "ready");
+        assert_eq!(readiness(&checks(&[])), "ready");
+        assert_eq!(start_checks(true).len(), 4);
+        assert!(!start_checks(false).contains_key("youtube"));
+        assert_eq!(check_result(&Ok(())), "ok");
+        assert_eq!(check_result(&Err("refused".into())), "failed: refused");
+    }
+
+    #[test]
     fn a_resumed_download_gets_the_rest_of_the_file() {
         assert_eq!(byte_range(None, 100), ByteRange::Whole);
         assert_eq!(byte_range(Some("bytes=40-"), 100), ByteRange::Part(40, 99));
@@ -1279,6 +1360,7 @@ mod tests {
             busy: false,
             jobs: 0,
             warmed: None,
+            checks: BTreeMap::new(),
         }));
         let opts = Arc::new(WorkerOptions {
             port: 0,
@@ -1299,6 +1381,7 @@ mod tests {
             lyrics_bin: PathBuf::from("/nonexistent/songbird-lyrics"),
             songs_at_once: 1,
             downloads_at_once: 1,
+            youtube_check: None,
         });
         {
             let (state, opts) = (state.clone(), opts.clone());
@@ -1437,6 +1520,7 @@ mod end_to_end {
             busy: false,
             jobs: 0,
             warmed: None,
+            checks: BTreeMap::new(),
         }));
         let opts = Arc::new(WorkerOptions {
             port: 0,
@@ -1457,6 +1541,7 @@ mod end_to_end {
             lyrics_bin: PathBuf::from("/nonexistent/songbird-lyrics"),
             songs_at_once: 1,
             downloads_at_once: 1,
+            youtube_check: None,
         });
         {
             let (state, opts, manifest) = (state.clone(), opts.clone(), manifest.clone());

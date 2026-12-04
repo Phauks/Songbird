@@ -27,6 +27,8 @@ export interface WorkerProfile {
 	worker: {
 		/** YouTube downloads at the same time on one machine. */
 		downloadsAtOnce: number;
+		/** A YouTube video id the worker reads at start; a machine YouTube refuses is never kept. */
+		youtubeCheck: string;
 	};
 	machine: {
 		/** Newest CUDA version the host's driver must support, for the base image. */
@@ -38,10 +40,18 @@ export interface WorkerProfile {
 		diskGb: number;
 		/** How many offers are rented at once; the first one ready is kept and the rest deleted. */
 		race: number;
+		/** One more machine is rented if none is ready this long after the start began. */
+		raceExtraAfterSeconds: number;
 		/** A machine not ready by then is deleted and the next offer tried. */
 		startDeadlineSeconds: number;
-		/** The provider's machine ids tried first, in order, when for rent and fitting the tier. */
-		preferredMachines: string[];
+		/** Most a host may charge for data into the machine, in $/GB; preferred ones are exempt. */
+		maxDataInDollarsPerGb: number;
+		/** GPU names never rented. */
+		excludeGpus: string[];
+		/** The provider's host ids never rented. */
+		avoidHosts: string[];
+		/** Days a host is skipped after its machine failed, started slowly or was refused by YouTube. */
+		avoidHostDays: number;
 	};
 	/** GPU tiers the host picks from: `budget` and `fast` at least. */
 	tiers: Record<string, GpuTier>;
@@ -55,6 +65,18 @@ export interface GpuTier {
 	maxDollarsPerHour: number;
 	/** Songs separated on the GPU at the same time. */
 	songsAtOnce: number;
+	/** The provider's machine ids tried first, in order, when for rent. */
+	preferredMachines: string[];
+	/** Then other machines of these hosts, in order. */
+	preferredHosts: string[];
+}
+
+/** A list of the provider's ids (numbers or text); null when it is anything else. */
+function ids(value: unknown): string[] | null {
+	const list = value ?? [];
+	return Array.isArray(list) && list.length <= 100 && list.every((id) => (typeof id === 'number' || typeof id === 'string') && /^[0-9A-Za-z_-]{1,32}$/.test(String(id)))
+		? list.map(String)
+		: null;
 }
 
 const num = (value: unknown, min: number, max: number): number | null =>
@@ -76,19 +98,22 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		'bundle.devTag': text(bundle.devTag, /^[A-Za-z0-9_.-]+$/),
 		'engine.backend': text(engine.backend, /^(vulkan|cuda)$/),
 		'worker.downloadsAtOnce': num(worker.downloadsAtOnce, 1, 8),
+		'worker.youtubeCheck': text(worker.youtubeCheck, /^[A-Za-z0-9_-]{11}$/),
 		'machine.minCuda': num(machine.minCuda, 10, 20),
 		'machine.minDownMbps': num(machine.minDownMbps, 1, 100_000),
 		'machine.minCpuCores': num(machine.minCpuCores, 1, 64),
 		'machine.diskGb': num(machine.diskGb, 10, 500),
 		'machine.race': num(machine.race, 1, 4),
-		'machine.startDeadlineSeconds': num(machine.startDeadlineSeconds, 30, 1800)
+		'machine.raceExtraAfterSeconds': num(machine.raceExtraAfterSeconds, 10, 1800),
+		'machine.startDeadlineSeconds': num(machine.startDeadlineSeconds, 30, 1800),
+		'machine.maxDataInDollarsPerGb': num(machine.maxDataInDollarsPerGb, 0, 1),
+		'machine.avoidHostDays': num(machine.avoidHostDays, 0, 365)
 	};
-	const preferred = machine.preferredMachines ?? [];
-	const preferredMachines =
-		Array.isArray(preferred) && preferred.length <= 100 && preferred.every((id) => (typeof id === 'number' || typeof id === 'string') && /^[0-9A-Za-z_-]{1,32}$/.test(String(id)))
-			? preferred.map(String)
-			: null;
-	if (!preferredMachines) throw new Error('worker/profile.json: machine.preferredMachines must be a list of machine ids');
+	const avoidHosts = ids(machine.avoidHosts);
+	if (!avoidHosts) throw new Error('worker/profile.json: machine.avoidHosts must be a list of host ids');
+	const excludeGpus = machine.excludeGpus ?? [];
+	if (!Array.isArray(excludeGpus) || !excludeGpus.every((g) => typeof g === 'string' && g.length < 40))
+		throw new Error('worker/profile.json: machine.excludeGpus must be a list of GPU names');
 	const bad = Object.entries(fields).find(([, value]) => value === null);
 	if (bad) throw new Error(`worker/profile.json: ${bad[0]} is missing or out of range`);
 	const tiers: Record<string, GpuTier> = {};
@@ -98,24 +123,31 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		const minVramGb = num(t.minVramGb, 1, 200);
 		const maxDollarsPerHour = num(t.maxDollarsPerHour, 0.01, 10);
 		const songsAtOnce = num(t.songsAtOnce, 1, 8);
+		const preferredMachines = ids(t.preferredMachines);
+		const preferredHosts = ids(t.preferredHosts);
 		if (!/^[a-z]{1,16}$/.test(id) || !gpus || minVramGb === null || maxDollarsPerHour === null || songsAtOnce === null)
 			throw new Error(`worker/profile.json: tier ${id} is missing a field or out of range`);
-		tiers[id] = { gpus, minVramGb, maxDollarsPerHour, songsAtOnce: Math.round(songsAtOnce) };
+		if (!preferredMachines || !preferredHosts) throw new Error(`worker/profile.json: tier ${id} preferredMachines and preferredHosts must be lists of ids`);
+		tiers[id] = { gpus, minVramGb, maxDollarsPerHour, songsAtOnce: Math.round(songsAtOnce), preferredMachines, preferredHosts };
 	}
 	if (!tiers.budget || !tiers.fast) throw new Error('worker/profile.json: tiers needs budget and fast');
 	return {
 		image: { rent: fields['image.rent']! },
 		bundle: { repo: fields['bundle.repo']!, asset: fields['bundle.asset']!, devTag: fields['bundle.devTag']! },
 		engine: { backend: fields['engine.backend']! },
-		worker: { downloadsAtOnce: Math.round(fields['worker.downloadsAtOnce']!) },
+		worker: { downloadsAtOnce: Math.round(fields['worker.downloadsAtOnce']!), youtubeCheck: fields['worker.youtubeCheck']! },
 		machine: {
 			minCuda: fields['machine.minCuda']!,
 			minDownMbps: fields['machine.minDownMbps']!,
 			minCpuCores: fields['machine.minCpuCores']!,
 			diskGb: fields['machine.diskGb']!,
 			race: Math.round(fields['machine.race']!),
+			raceExtraAfterSeconds: fields['machine.raceExtraAfterSeconds']!,
 			startDeadlineSeconds: fields['machine.startDeadlineSeconds']!,
-			preferredMachines
+			maxDataInDollarsPerGb: fields['machine.maxDataInDollarsPerGb']!,
+			excludeGpus: excludeGpus as string[],
+			avoidHosts,
+			avoidHostDays: fields['machine.avoidHostDays']!
 		},
 		tiers
 	};

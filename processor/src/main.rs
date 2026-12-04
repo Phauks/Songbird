@@ -131,6 +131,9 @@ enum Cmd {
         /// Songs downloaded from YouTube at the same time.
         #[arg(long, default_value_t = 3)]
         downloads_at_once: usize,
+        /// A YouTube video id read at start; the worker is not ready until it can be fetched.
+        #[arg(long)]
+        youtube_check: Option<String>,
     },
     /// Read the sung melody from a package's vocal stem and store it as melody.json beside it.
     /// With --input instead, track any vocal file and print the melody (nothing is stored).
@@ -444,6 +447,7 @@ fn run(cli: Cli) -> Result<()> {
             lyrics_bin,
             songs_at_once,
             downloads_at_once,
+            youtube_check,
         } => {
             let tools = match tools_dir {
                 Some(dir) => {
@@ -488,6 +492,7 @@ fn run(cli: Cli) -> Result<()> {
                 lyrics_bin,
                 songs_at_once,
                 downloads_at_once,
+                youtube_check,
             };
             let stop = remote::serve(manifest, opts, emit)?;
             emit(json!({ "event": "done", "stopped": format!("{stop:?}") }));

@@ -134,8 +134,45 @@ export function offerFilter(settings: RentedGpuSettings): GpuOfferFilter {
 		minCuda: WORKER_PROFILE.machine.minCuda,
 		diskGb: WORKER_DISK_GB,
 		gpus: tier.gpus,
-		minCpuCores: WORKER_PROFILE.machine.minCpuCores
+		minCpuCores: WORKER_PROFILE.machine.minCpuCores,
+		maxDataInDollarsPerGb: WORKER_PROFILE.machine.maxDataInDollarsPerGb,
+		excludeGpus: WORKER_PROFILE.machine.excludeGpus,
+		avoidHosts: WORKER_PROFILE.machine.avoidHosts
 	};
+}
+
+/** Machines and hosts tried first, and hosts never rented. */
+export interface MachinePreferences {
+	machines: readonly string[];
+	hosts: readonly string[];
+	/** Hosts this computer learned to skip for now, on top of the profile's list. */
+	avoidHosts: readonly string[];
+}
+
+/**
+ * The tier's preferred machines and hosts from the profile, then the machines this computer
+ * learned are quick (src/lib/core/prep/gpu-history.ts), and the hosts it learned to skip.
+ */
+export function preferences(settings: Pick<RentedGpuSettings, 'tier'>, learnedMachines: readonly string[] = [], learnedAvoid: readonly string[] = []): MachinePreferences {
+	const tier = gpuTier(settings);
+	return {
+		machines: [...new Set([...tier.preferredMachines, ...learnedMachines])],
+		hosts: tier.preferredHosts,
+		avoidHosts: learnedAvoid
+	};
+}
+
+/**
+ * The searches to run: everything that fits, and the preferred machines and hosts on their own,
+ * which skip the data price cap (vast-study/REPORT.md: "preferred machines are exempt").
+ */
+export function offerSearches(settings: RentedGpuSettings, prefs: MachinePreferences): GpuOfferFilter[] {
+	const general = offerFilter(settings);
+	general.avoidHosts = [...new Set([...(general.avoidHosts ?? []), ...prefs.avoidHosts])];
+	const searches = [general];
+	if (prefs.machines.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyMachines: [...prefs.machines] });
+	if (prefs.hosts.length) searches.push({ ...general, maxDataInDollarsPerGb: undefined, onlyHosts: [...prefs.hosts] });
+	return searches;
 }
 
 /** Whether one offer passes; providers filter too, but their filters are not trusted blindly. */
@@ -148,28 +185,54 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
 		offer.upMbps >= filter.minMbps &&
 		offer.cuda >= filter.minCuda &&
 		(!filter.gpus?.length || filter.gpus.includes(offer.gpu)) &&
+		!filter.excludeGpus?.includes(offer.gpu) &&
+		(offer.hostId === undefined || !filter.avoidHosts?.includes(offer.hostId)) &&
+		(filter.maxDataInDollarsPerGb === undefined || offer.uploadDollarsPerGb <= filter.maxDataInDollarsPerGb) &&
 		(!filter.minCpuCores || offer.cpuCores === undefined || offer.cpuCores >= filter.minCpuCores)
 	);
 }
 
 /**
- * The offers to rent, best first: the cheapest that fit, counting a 40-song night's data at each
- * machine's own data prices, then the more reliable. Machines on the profile's preferred list come
- * first, in its order (Trevor, 2026-12-04: "attempt with these" before going elsewhere), then
- * machines in the preferred country, then the rest.
+ * The offers to rent, best first, each once: the preferred machines in their order (Trevor,
+ * 2026-12-04: "attempt with these" before going elsewhere), then other machines of the preferred
+ * hosts in theirs, then machines in the host's country, then the rest. Within each group the
+ * cheapest night comes first, counting a 40-song night's data at each machine's own prices, then
+ * the more reliable. Preferred machines and hosts may cost more for data than the cap.
  */
-export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSettings, preferred: readonly string[] = WORKER_PROFILE.machine.preferredMachines): GpuOffer[] {
+export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSettings, prefs: MachinePreferences = preferences(settings)): GpuOffer[] {
 	const filter = offerFilter(settings);
+	filter.avoidHosts = [...(filter.avoidHosts ?? []), ...prefs.avoidHosts];
+	const exempt = { ...filter, maxDataInDollarsPerGb: undefined };
 	const data = songDataGb(240);
 	const night = (offer: GpuOffer) =>
 		hourlyCost(offer) * 3 + 40 * (data.up * offer.uploadDollarsPerGb + data.down * offer.downloadDollarsPerGb);
-	const fitting = offers.filter((offer) => offerFits(offer, filter));
+	const machineRank = (offer: GpuOffer) => (offer.machineId === undefined ? -1 : prefs.machines.indexOf(offer.machineId));
+	const hostRank = (offer: GpuOffer) => (offer.hostId === undefined ? -1 : prefs.hosts.indexOf(offer.hostId));
+	const unique = [...new Map(offers.map((offer) => [offer.id, offer])).values()];
+	const fitting = unique.filter((offer) => offerFits(offer, machineRank(offer) >= 0 || hostRank(offer) >= 0 ? exempt : filter));
 	fitting.sort((a, b) => night(a) - night(b) || b.reliability - a.reliability);
-	const listed = (offer: GpuOffer) => (offer.machineId === undefined ? -1 : preferred.indexOf(offer.machineId));
-	const first = fitting.filter((offer) => listed(offer) >= 0).sort((a, b) => listed(a) - listed(b));
-	const rest = fitting.filter((offer) => !first.includes(offer));
+	const first = fitting.filter((offer) => machineRank(offer) >= 0).sort((a, b) => machineRank(a) - machineRank(b));
+	const hosts = fitting.filter((offer) => !first.includes(offer) && hostRank(offer) >= 0).sort((a, b) => hostRank(a) - hostRank(b));
+	const rest = fitting.filter((offer) => !first.includes(offer) && !hosts.includes(offer));
 	const home = rest.filter((offer) => inCountry(offer, settings.preferCountry));
-	return [...first, ...home, ...rest.filter((offer) => !home.includes(offer))];
+	return [...first, ...hosts, ...home, ...rest.filter((offer) => !home.includes(offer))];
+}
+
+/**
+ * How many machines to race now: the profile's number, and one more once the start has gone on
+ * past `raceExtraAfterSeconds` with none ready (vast-study/REPORT.md: over 60 s for 12% of starts
+ * racing 3, against 6% racing 4).
+ */
+export function raceSize(race: number, extraAfterSeconds: number, startedAt: number, now: number): number {
+	return now - startedAt >= extraAfterSeconds * 1000 ? race + 1 : race;
+}
+
+/** What a starting worker's health says: keep it, drop it, or wait. Workers before checks are ready. */
+export function workerReadiness(health: unknown): 'ready' | 'failed' | 'pending' {
+	const ready = (health as { ready?: unknown } | null)?.ready;
+	if (ready === 'failed') return 'failed';
+	if (ready === 'pending') return 'pending';
+	return 'ready';
 }
 
 /** The single best offer, or null when none fits. */
@@ -298,6 +361,7 @@ export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 		'--lyrics-bin', `${WORKER_HOME}/songbird-lyrics`,
 		'--songs-at-once', String(gpuTier(settings).songsAtOnce),
 		'--downloads-at-once', String(WORKER_PROFILE.worker.downloadsAtOnce),
+		'--youtube-check', WORKER_PROFILE.worker.youtubeCheck,
 		'--max-seconds', String(timers.maxSeconds),
 		'--idle-seconds', String(timers.idleSeconds)
 	];

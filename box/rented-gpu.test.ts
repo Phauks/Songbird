@@ -69,7 +69,8 @@ describe('Vast.ai adapter', () => {
 		expect(script.trim().endsWith('gone')).toBe(true);
 		expect(script).toContain('$CONTAINER_API_KEY');
 		expect(script).toContain('instances/$CONTAINER_ID/');
-		expect(script).toContain(`curl -fsSL -o $D/bundle.tgz '${launch.bundle.url}'`);
+		expect(script).toContain(`get '${launch.bundle.url}' $D/bundle.tgz`);
+		expect(script).toContain('-r $((i*p))-$((i*p+p-1))');
 		expect(script).toContain(`'${'a'.repeat(64)}  /tmp/songbird/bundle.tgz' | sha256sum -c -`);
 		expect(script).toContain('/opt/songbird/songbird-processor install --models-dir $D/models');
 		expect(script).toContain('/opt/songbird/songbird-processor gpu-worker');
@@ -212,7 +213,9 @@ class FakeRental implements GpuRental {
 			downMbps: 900,
 			upMbps: 900,
 			cuda: 13,
-			place: 'Here'
+			place: 'Here',
+			machineId: `m-${id}`,
+			hostId: `h-${id}`
 		}));
 	}
 	async start(offer: GpuOffer, launch: WorkerLaunch): Promise<RentedMachine> {
@@ -252,6 +255,8 @@ describe('rented GPU manager', () => {
 		if (key) await secrets.set('fake-api-key', key);
 		let now = 1_000_000;
 		const ran: string[][] = [];
+		/** What each health check answers, in turn; then plain ready. */
+		const healths: unknown[] = [];
 		const gpu = new RentedGpu({
 			dataDir: dir,
 			processorBin: 'songbird-processor',
@@ -272,11 +277,11 @@ describe('rented GPU manager', () => {
 					writeFileSync(join(args[2], 'ca.pem'), 'CA');
 					return { event: 'done', server_cert: 'CERT', server_key: 'KEY' };
 				}
-				return { event: 'done', health: { ok: true } };
+				return { event: 'done', health: healths.shift() ?? { ok: true, ready: 'ready' } };
 			}) as never
 		});
 		await gpu.update({ provider: 'fake', on: true });
-		return { gpu, rental, dir, ran, advance: (ms: number) => (now += ms), secrets };
+		return { gpu, rental, dir, ran, healths, advance: (ms: number) => (now += ms), secrets };
 	}
 
 	test('is off by default and sends every song to this computer', async () => {
@@ -310,6 +315,45 @@ describe('rented GPU manager', () => {
 		expect(rental.rentedOffers).toEqual(['o1', 'o2']);
 		expect(rental.stopped).toEqual(['1']);
 		expect(gpu.status().phase).toBe('ready');
+	});
+
+	test('keeps the first machine whose start-up checks pass, and skips a failed host from then on', async () => {
+		const { gpu, rental, healths, dir } = await setup();
+		rental.offerIds = ['o1', 'o2', 'o3'];
+		healths.push({ ok: true, ready: 'failed', checks: { youtube: 'failed: Sign in to confirm you are not a bot', engine: 'ok' } });
+		expect(await gpu.route()).toMatchObject({ place: 'rented' });
+		expect(rental.rentedOffers).toEqual(['o1', 'o2']);
+		expect(rental.stopped).toEqual(['1']);
+		const { readFileSync } = await import('node:fs');
+		const history = JSON.parse(readFileSync(join(dir, 'gpu-history.json'), 'utf8'));
+		expect(history.hosts['h-o1'].why).toContain('youtube failed');
+		expect(Object.keys(history.machines)).toEqual(['m-o2']);
+		// The refused host is no longer offered.
+		expect((await gpu.preview()).map((o) => o.id)).toEqual(['o2', 'o3']);
+	});
+
+	test('waits on a worker still running its checks', async () => {
+		const { gpu, rental, healths } = await setup();
+		healths.push({ ok: true, ready: 'pending' });
+		await gpu.start();
+		await gpu.tick();
+		expect(gpu.status().phase).toBe('starting');
+		await gpu.tick();
+		expect(gpu.status().phase).toBe('ready');
+		expect(rental.stopped).toEqual([]);
+	});
+
+	test('rents one more machine when none is ready by the extra time', async () => {
+		const { gpu, rental, advance } = await setup();
+		rental.offerIds = ['o1', 'o2', 'o3'];
+		rental.behaviour.set('o1', 'starting');
+		rental.behaviour.set('o2', 'starting');
+		rental.behaviour.set('o3', 'starting');
+		await gpu.start();
+		expect(rental.rentedOffers).toEqual(['o1', 'o2']);
+		advance(profile.machine.raceExtraAfterSeconds * 1000);
+		await gpu.tick();
+		expect(rental.rentedOffers).toEqual(['o1', 'o2', 'o3']);
 	});
 
 	test('replaces a machine that fails to start with the next offer', async () => {

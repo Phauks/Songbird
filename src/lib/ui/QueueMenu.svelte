@@ -9,7 +9,7 @@
 	import { songKey } from '#lib/core/songs/library.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
-	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, Ellipsis, Heart, HeartOff, MicVocal, RotateCw, Trash, X } from '#lib/ui/icons.ts';
+	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, Ellipsis, Heart, HeartOff, MicVocal, RotateCw, Trash, UserPlus, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -105,7 +105,11 @@
 			{#if badge === 'working'}
 				<button role="menuitem" onclick={() => pick(() => post('/api/prep/swap'))}><Cpu size={18} aria-hidden="true" />{m.queue_swap()}</button>
 			{/if}
-			<button role="menuitem" onclick={() => pick(onsingers)}><MicVocal size={18} aria-hidden="true" />{m.queue_change_singers()}</button>
+			<!-- Songs go in right away and singers are fixed later (Trevor 2026-12-04), so both are one tap here. -->
+			<button role="menuitem" onclick={() => pick(onsingers)}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
+			{#if entry.singer}
+				<button role="menuitem" onclick={() => pick(onsingers)}><UserPlus size={18} aria-hidden="true" />{m.queue_add_partner()}</button>
+			{/if}
 			{#if moves.length}
 				<hr />
 				{#each moves as { move, toIndex } (move)}

@@ -1,4 +1,5 @@
 import type { ClientMessage, Role } from './protocol.ts';
+import type { RoomErrorReason } from './room-errors.ts';
 import { carryCast } from './parts.ts';
 import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from './live-score.ts';
@@ -31,7 +32,7 @@ import { allowedKey, allowedRate, changeRate, withKeyTempo } from './key-tempo.t
 export type Outcome =
 	| { kind: 'state'; state: RoomState }
 	| { kind: 'broadcast-only' }
-	| { kind: 'error'; message: string };
+	| { kind: 'error'; reason: RoomErrorReason };
 
 export interface MessageContext {
 	now: number;
@@ -69,13 +70,13 @@ export function withPlan(state: RoomState, context: Pick<MessageContext, 'songMa
 }
 
 function applyRule(state: RoomState, message: ClientMessage, role: Role, context: MessageContext): Outcome {
-	if (!ALLOWED[role].includes(message.type)) return { kind: 'error', message: 'Not allowed from this screen.' };
+	if (!ALLOWED[role].includes(message.type)) return { kind: 'error', reason: 'not-allowed' };
 	switch (message.type) {
 		case 'enqueue': {
 			const { song } = message;
 			const singer = normalizeName(message.singer);
-			if (!singer) return { kind: 'error', message: 'Add your name first.' };
-			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', message: 'The queue is full.' };
+			if (!singer) return { kind: 'error', reason: 'name-first' };
+			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', reason: 'queue-full' };
 			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
 			const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
 			const partners = (message.partners ?? []).map(normalizeName).filter((p) => p && !sameSinger(p, singer));
@@ -86,9 +87,9 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		}
 		case 'remove': {
 			const entry = state.queue.find((item) => item.id === message.entryId);
-			if (!entry) return { kind: 'error', message: 'That song is no longer in the queue.' };
+			if (!entry) return { kind: 'error', reason: 'not-in-queue' };
 			if (role === 'guest' && !ownsEntry(entry, context))
-				return { kind: 'error', message: 'You can only remove your own songs.' };
+				return { kind: 'error', reason: 'own-songs-only' };
 			return { kind: 'state', state: { ...state, queue: removeEntry(state.queue, message.entryId) } };
 		}
 		case 'move':
@@ -108,17 +109,17 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 					: state
 			};
 		case 'pause':
-			if (!state.playback || state.playback.pausedAt !== null) return { kind: 'error', message: 'Nothing is playing.' };
+			if (!state.playback || state.playback.pausedAt !== null) return { kind: 'error', reason: 'nothing-playing' };
 			return { kind: 'state', state: { ...state, playback: { ...state.playback, pausedAt: context.now } } };
 		case 'resume': {
 			const playback = state.playback;
-			if (!playback || playback.pausedAt === null) return { kind: 'error', message: 'Nothing is paused.' };
+			if (!playback || playback.pausedAt === null) return { kind: 'error', reason: 'nothing-paused' };
 			// Shift the start forward by the pause, so elapsed time carries on where it stopped.
 			const startedAt = playback.startedAt + (context.now - playback.pausedAt);
 			return { kind: 'state', state: { ...state, playback: { ...playback, startedAt, pausedAt: null } } };
 		}
 		case 'restart':
-			if (!state.nowPlaying) return { kind: 'error', message: 'Nothing is playing.' };
+			if (!state.nowPlaying) return { kind: 'error', reason: 'nothing-playing' };
 			return { kind: 'state', state: { ...state, playback: startPlayback(state, context.now) } };
 		case 'display':
 			return { kind: 'state', state: { ...state, display: mergeLook(state.display, message.display) } };
@@ -130,7 +131,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		}
 		case 'setSingers': {
 			const singer = normalizeName(message.singer);
-			if (!singer) return { kind: 'error', message: 'Every song needs a singer.' };
+			if (!singer) return { kind: 'error', reason: 'needs-singer' };
 			const partners = message.partners
 				.map(normalizeName)
 				.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
@@ -144,27 +145,27 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 				return { kind: 'state', state: { ...state, nowPlaying, mics } };
 			}
 			if (!state.queue.some((entry) => entry.id === message.entryId))
-				return { kind: 'error', message: 'That song is no longer in the queue.' };
+				return { kind: 'error', reason: 'not-in-queue' };
 			// The song keeps its place: changing who sings it is the host's call, like a move.
 			const queue = state.queue.map((entry) => (entry.id === message.entryId ? change(entry) : entry));
 			return { kind: 'state', state: { ...state, queue } };
 		}
 		case 'setPart': {
 			const entry = state.nowPlaying?.id === message.entryId ? state.nowPlaying : state.queue.find((item) => item.id === message.entryId);
-			if (!entry) return { kind: 'error', message: 'That song is no longer in the queue.' };
+			if (!entry) return { kind: 'error', reason: 'not-in-queue' };
 			const names = singersOf(entry);
 			const slot = names.findIndex((name) => sameSinger(name, message.singer));
-			if (slot === -1) return { kind: 'error', message: 'That person is not singing this song.' };
+			if (slot === -1) return { kind: 'error', reason: 'not-singing' };
 			// A guest picks only their own part; the host can set anyone's.
 			if (role === 'guest' && !(context.sender && sameSinger(context.sender, message.singer)))
-				return { kind: 'error', message: 'You can only pick your own part.' };
+				return { kind: 'error', reason: 'own-part-only' };
 			const cast = names.map((_, i) => (i === slot ? (message.parts ? [...new Set(message.parts)] : null) : entry.cast?.[i] ?? null));
 			const changed = { ...entry, cast };
 			if (entry === state.nowPlaying) return { kind: 'state', state: { ...state, nowPlaying: changed } };
 			return { kind: 'state', state: { ...state, queue: state.queue.map((item) => (item.id === entry.id ? changed : item)) } };
 		}
 		case 'assignMic': {
-			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', message: 'No such microphone.' };
+			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', reason: 'no-such-mic' };
 			const singer = message.singer === null ? null : normalizeName(message.singer) || null;
 			// One mic per singer, so scores go to the right person: giving someone a mic frees the one they had.
 			const mics = state.mics.map((mic) =>
@@ -179,14 +180,14 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'swapMics': {
 			const a = state.mics.find((mic) => mic.id === message.a);
 			const b = state.mics.find((mic) => mic.id === message.b);
-			if (!a || !b || a === b) return { kind: 'error', message: 'No such microphone.' };
+			if (!a || !b || a === b) return { kind: 'error', reason: 'no-such-mic' };
 			const mics = state.mics.map((mic) =>
 				mic === a ? { ...mic, singer: b.singer } : mic === b ? { ...mic, singer: a.singer } : mic
 			);
 			return { kind: 'state', state: { ...state, mics } };
 		}
 		case 'setMicDelay': {
-			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', message: 'No such microphone.' };
+			if (!state.mics.some((mic) => mic.id === message.micId)) return { kind: 'error', reason: 'no-such-mic' };
 			const mics = state.mics.map((mic) => (mic.id === message.micId ? { ...mic, delay: message.delay } : mic));
 			return { kind: 'state', state: { ...state, mics } };
 		}
@@ -198,22 +199,22 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		}
 		case 'micOn': {
 			// A guest's phone becomes a scoring mic for the guest, keeping a delay it measured before.
-			if (!context.deviceId) return { kind: 'error', message: 'This phone has no id. Reload the page.' };
-			if (!state.scoring.phoneMics) return { kind: 'error', message: 'The host has turned phone mics off.' };
+			if (!context.deviceId) return { kind: 'error', reason: 'no-device-id' };
+			if (!state.scoring.phoneMics) return { kind: 'error', reason: 'phone-mics-off' };
 			const singer = normalizeName(context.sender ?? '');
-			if (!singer) return { kind: 'error', message: 'Add your name first.' };
+			if (!singer) return { kind: 'error', reason: 'name-first' };
 			const id = phoneMicId(context.deviceId);
 			const existing = state.mics.find((mic) => mic.id === id);
 			if (!existing && state.mics.filter((mic) => mic.kind === 'phone').length >= MAX_PHONE_MICS)
-				return { kind: 'error', message: 'There are already enough phone mics in the room.' };
-			const mic = { id, label: `${singer}'s phone`, kind: 'phone' as const, singer, deviceId: context.deviceId, delay: existing?.delay ?? null };
+				return { kind: 'error', reason: 'enough-phone-mics' };
+			const mic = { id, label: '', kind: 'phone' as const, singer, deviceId: context.deviceId, delay: existing?.delay ?? null };
 			// One mic per singer: their phone takes over from any other mic they had.
 			const others = state.mics.map((m) => (m.id !== id && m.singer !== null && sameSinger(m.singer, singer) ? { ...m, singer: null } : m));
 			const mics = existing ? others.map((m) => (m.id === id ? mic : m)) : [...others, mic];
 			return { kind: 'state', state: { ...state, mics } };
 		}
 		case 'micOff': {
-			if (!context.deviceId) return { kind: 'error', message: 'This phone has no id. Reload the page.' };
+			if (!context.deviceId) return { kind: 'error', reason: 'no-device-id' };
 			const id = phoneMicId(context.deviceId);
 			return { kind: 'state', state: { ...state, mics: state.mics.filter((mic) => mic.id !== id) } };
 		}
@@ -241,11 +242,11 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'setLength': {
 			if (state.nowPlaying?.id === message.entryId) {
 				if (songSecondsAt(state, context.now) > 0)
-					return { kind: 'error', message: 'This song has started. Use End early instead.' };
+					return { kind: 'error', reason: 'song-started' };
 				return { kind: 'state', state: withPlan({ ...state, nowPlaying: { ...state.nowPlaying, length: message.length } }, context) };
 			}
 			if (!state.queue.some((entry) => entry.id === message.entryId))
-				return { kind: 'error', message: 'That song is no longer in the queue.' };
+				return { kind: 'error', reason: 'not-in-queue' };
 			const queue = state.queue.map((entry) => (entry.id === message.entryId ? { ...entry, length: message.length } : entry));
 			return { kind: 'state', state: { ...state, queue } };
 		}
@@ -254,13 +255,13 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'endEarly': {
 			const entry = state.nowPlaying;
 			const playback = state.playback;
-			if (!entry || !playback) return { kind: 'error', message: 'Nothing is playing.' };
+			if (!entry || !playback) return { kind: 'error', reason: 'nothing-playing' };
 			const map = context.songMap?.(entry.song.id) ?? plainMap(entry.song.duration, []);
 			const plan = playback.plan ?? fullPlan(map, state.trim);
 			const now = Math.max(0, songSecondsAt(state, context.now));
 			const ended = endEarly(map, plan, now, message.mode, state.trim);
 			if (planEnd(ended) >= planEnd(plan) || ended.segments.length === 0)
-				return { kind: 'error', message: 'The song is already about to end.' };
+				return { kind: 'error', reason: 'already-ending' };
 			const saved = playedLength(plan) - playedLength(ended);
 			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, lastSkip: { kind: 'end', saved, at: context.now } } } };
 		}
@@ -271,23 +272,23 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 function skipRule(state: RoomState, role: Role, context: MessageContext): Outcome {
 	const entry = state.nowPlaying;
 	const playback = state.playback;
-	if (!entry || !playback) return { kind: 'error', message: 'Nothing is playing.' };
+	if (!entry || !playback) return { kind: 'error', reason: 'nothing-playing' };
 	if (role === 'guest') {
-		if (!state.trim.phoneSkips) return { kind: 'error', message: 'Only the host can skip right now.' };
+		if (!state.trim.phoneSkips) return { kind: 'error', reason: 'host-skips-only' };
 		const sender = normalizeName(context.sender ?? '');
 		if (!sender || !singersOf(entry).some((name) => sameSinger(name, sender)))
-			return { kind: 'error', message: 'Only the singers on stage can skip.' };
+			return { kind: 'error', reason: 'singers-skip-only' };
 	}
-	if (playback.pausedAt !== null) return { kind: 'error', message: 'Resume the song first.' };
+	if (playback.pausedAt !== null) return { kind: 'error', reason: 'resume-first' };
 	const map = context.songMap?.(entry.song.id) ?? null;
-	if (!map) return { kind: 'error', message: "This song isn't ready for skipping yet." };
+	if (!map) return { kind: 'error', reason: 'not-ready-to-skip' };
 	const now = Math.max(0, songSecondsAt(state, context.now));
 	const gap = gapAt(map, now, state.trim.longGap);
-	if (gap?.kind === 'intro' && state.trim.intro === 'off') return { kind: 'error', message: 'Skipping intros is turned off.' };
-	if (gap?.kind === 'break' && state.trim.breaks === 'off') return { kind: 'error', message: 'Skipping breaks is turned off.' };
+	if (gap?.kind === 'intro' && state.trim.intro === 'off') return { kind: 'error', reason: 'intro-skips-off' };
+	if (gap?.kind === 'break' && state.trim.breaks === 'off') return { kind: 'error', reason: 'break-skips-off' };
 	const plan = playback.plan ?? fullPlan(map, state.trim);
 	const result = skip(map, plan, now, state.trim);
-	if (!result) return { kind: 'error', message: 'Nothing to skip right now.' };
+	if (!result) return { kind: 'error', reason: 'nothing-to-skip' };
 	const saved = playedLength(plan) - playedLength(result.plan);
 	return {
 		kind: 'state',

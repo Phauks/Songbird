@@ -109,3 +109,14 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 export function helpTopic(id: HelpTopicId): HelpTopic {
 	return HELP[id];
 }
+
+/**
+ * Why the room server refused a help or problem call. The host screen words it
+ * (src/lib/client/problem-words.ts); the server's own `error` text is only for its log.
+ */
+export const HELP_ERRORS = ['not-available', 'update-failed', 'problem-gone', 'unknown-action'] as const;
+export type HelpError = (typeof HELP_ERRORS)[number];
+
+export function isHelpError(value: unknown): value is HelpError {
+	return typeof value === 'string' && (HELP_ERRORS as readonly string[]).includes(value);
+}

@@ -10,6 +10,7 @@ import { clockOffset, type ClockSample } from '#lib/core/mic-sync.ts';
 import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/queue.ts';
 import type { SongPrep } from '#lib/core/prep.ts';
 import { PROTOCOL_VERSION } from '#lib/core/version.ts';
+import { roomErrorWords } from '#lib/client/words.ts';
 
 export interface FloatingReaction {
 	id: number;
@@ -227,7 +228,7 @@ export class RoomConnection {
 				this.prep = Object.fromEntries(message.songs.map((song) => [song.songId, song]));
 				break;
 			case 'error':
-				this.#showError(message.message);
+				this.#showError(roomErrorWords(message));
 				break;
 			case 'problems':
 				this.problems = message.problems;

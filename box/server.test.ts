@@ -244,7 +244,7 @@ describe('room socket', () => {
 	test('a stage without the host key is turned away', async () => {
 		const stage = socket(server, { role: 'stage', name: 'TV', device: 'tv-1' });
 		const error = await stage.until(isError);
-		expect(error.message).toBeTruthy();
+		expect(error.reason).toBe('host-key');
 		await stage.until((_message): _message is never => false, 2000).catch(() => {});
 		expect(stage.closeCode()).toBe(4001);
 	});

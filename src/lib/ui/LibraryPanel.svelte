@@ -6,6 +6,7 @@
 	import type { Song } from '#lib/core/songs.ts';
 	import { Check, ChevronDown, ChevronUp, Clock, LoaderCircle, Moon, Plus, Repeat, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
+	import { prepFailure } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import SongArt from '#lib/ui/SongArt.svelte';
 
@@ -76,7 +77,7 @@
 					{#if favorite.ready || status?.step === 'ready'}
 						<span class="status ready"><Check size={16} aria-hidden="true" />{m.libpanel_ready()}</span>
 					{:else if status?.step === 'failed'}
-						<span class="status failed" title={status.error}><X size={16} aria-hidden="true" />{m.libpanel_failed()}</span>
+						<span class="status failed" title={prepFailure(status)}><X size={16} aria-hidden="true" />{m.libpanel_failed()}</span>
 					{:else if status && status.step !== 'waiting'}
 						<span class="status busy"><LoaderCircle size={16} aria-hidden="true" />{m.libpanel_preparing()}</span>
 					{:else}

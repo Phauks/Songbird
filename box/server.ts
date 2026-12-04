@@ -27,7 +27,7 @@ import { admit, isHostKey } from '../src/lib/core/hub.ts';
 import { LiveScoring } from '../src/lib/core/live-score.ts';
 import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
 import { songsThatLeftStage } from '../src/lib/core/library.ts';
-import { applyPrepToPlayback, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
+import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
 import { dropDownloadNow, nightIsOver } from '../src/lib/core/storage.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
@@ -142,13 +142,22 @@ const prep = createPrep({
 		followPrep();
 		library?.announceIfFavoritesReady();
 	},
+	// Failures go into the shared error model: the admin's queue row and Problems card word them.
+	onFailed: (song, code, detail) => live.report(code, 'prep', { songId: song.id, subject: song.title, detail }),
 	onPlayable: (songId, seconds) => {
+		live.clearProblems({ songId });
 		const next = withRecordingLength(live.room, songId, seconds);
 		if (next !== live.room) live.set(next);
 		storage.tidySoon();
 	}
 });
-prepApi.retry = (songId) => prep.retry(songId);
+/** Try again on a failed song: from its queue row (prep-api) or its problem (help-api). */
+function retrySong(songId: string): boolean {
+	const retried = prep.retry(songId);
+	if (retried) live.clearProblems({ songId });
+	return retried;
+}
+prepApi.retry = retrySong;
 /**
  * Song suggestions for phones (box/suggestions.ts): learns voices from scored songs and answers
  * each phone's For you lists.
@@ -202,6 +211,7 @@ async function followParts() {
 }
 
 const help = new HelpApi({ config, live, join: joining, log, isHost });
+help.songRetry = async (songId) => void retrySong(songId);
 
 /**
  * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
@@ -211,6 +221,11 @@ function followPrep() {
 	prep.want(songsToPrepare(live.room));
 	const next = applyPrepToPlayback(live.room, (songId) => prep.isPlayable(songId), Date.now());
 	if (next !== live.room) live.set(next);
+	// "Taking a while" on the admin and TV while the song on stage waits for its stems.
+	const slow = live.room.nowPlaying ? slowSongOnStage(live.room, prep.status(live.room.nowPlaying.song.id)) : null;
+	const told = live.problems.some((problem) => problem.code === 'prep-slow');
+	if (slow && !told) live.report('prep-slow', 'prep', { songId: slow.song.id, subject: slow.song.title });
+	if (!slow && told) live.clearProblems({ code: 'prep-slow' });
 }
 
 const handlers: Handler[] = [

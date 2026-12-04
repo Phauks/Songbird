@@ -2,7 +2,7 @@
 	// The controller's buttons and what each one does, in the Controller card (Trevor, 2026-12-04:
 	// "for controller button pictures, show what buttons would be used"). The left half of the
 	// controller is on the left and the right half on the right, top to bottom; buttons Songbird
-	// leaves alone are dimmed in one row underneath. Pictures follow the "Button pictures" choice,
+	// leaves alone are not shown (Trevor, 2026-12-04). Pictures follow the "Button pictures" choice,
 	// so with "Match my controller" they match the controller in use, and the bottom and right
 	// buttons swap with "Select button".
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
@@ -11,8 +11,6 @@
 	import PadGlyph from './PadGlyph.svelte';
 
 	const layout = $derived(padLayout(pad.settings));
-	/** Parts Songbird leaves alone go in one dimmed row under the controller, not among the used ones. */
-	const unused = $derived([...layout.left, ...layout.right].filter((row) => !row.action));
 
 	function label(action: PadLayoutRow['action']): string {
 		switch (action) {
@@ -39,14 +37,15 @@
 			case 'help':
 				return m.pad_layout_help();
 			default:
-				return m.pad_layout_unused();
+				// The arrows on their own (up, down, left, right) also move the selection.
+				return m.pad_layout_move();
 		}
 	}
 </script>
 
 {#snippet side(rows: PadLayoutRow[], end: boolean)}
 	<ul class="side" class:end>
-		{#each rows.filter((row) => row.action) as row (row.part)}
+		{#each rows as row (row.part)}
 			<li class="row">
 				<PadGlyph part={row.part} />
 				<span class="does">{label(row.action)}</span>
@@ -57,17 +56,10 @@
 
 <div class="layout">
 	<span class="title" id="pad-layout-title">{m.pad_layout_title()}</span>
-	<div class="body" role="group" aria-labelledby="pad-layout-title" aria-describedby="pad-layout-note">
+	<div class="body" role="group" aria-labelledby="pad-layout-title">
 		{@render side(layout.left, false)}
 		{@render side(layout.right, true)}
-		{#if unused.length}
-			<div class="unused">
-				<span class="does">{m.pad_layout_unused()}</span>
-				{#each unused as row (row.part)}<PadGlyph part={row.part} />{/each}
-			</div>
-		{/if}
 	</div>
-	<p class="note" id="pad-layout-note">{m.pad_layout_note()}</p>
 </div>
 
 <style>
@@ -112,25 +104,6 @@
 	.end .row {
 		flex-direction: row-reverse;
 		text-align: end;
-	}
-	.unused {
-		grid-column: 1 / -1;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: center;
-		gap: 0.4rem 0.6rem;
-		margin-top: 0.4rem;
-		padding-top: 0.7rem;
-		border-top: 1px solid var(--border);
-		opacity: 0.5;
-		font-size: var(--text-small);
-		color: var(--muted);
-	}
-	.note {
-		margin: 0;
-		color: var(--muted);
-		font-size: var(--text-small);
 	}
 	/* Narrow cards: one list, pictures first. */
 	@container (max-width: 26rem) {

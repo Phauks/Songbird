@@ -20,7 +20,7 @@
  *   box/library-live.ts  favorites, history and the recap
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
- *   box/stage-api.ts, box/photos.ts, box/pictures.ts
+ *   box/stage-api.ts, box/pictures.ts
  */
 import { firstWorking } from '../src/lib/core/songs/catalog.ts';
 import { demoCatalog } from '../src/lib/core/songs/demo-catalog.ts';
@@ -43,7 +43,6 @@ import { LiveRoom } from './live-room.ts';
 import { Log } from './log.ts';
 import { removeOldPrepFiles } from './old-prep-files.ts';
 import { PartsApi } from './parts-api.ts';
-import { GuestPhotos } from './photos.ts';
 import { Pictures } from './pictures.ts';
 import { PrepApi } from './prep-api.ts';
 import { gpuApi } from './gpu-api.ts';
@@ -112,8 +111,6 @@ const songs = new SongData(live, {
 const stageApi = new StageApi({ dataDir: config.dataDir, stemsDir: config.stemsDir });
 /** The host's own pictures folder for the stage's pictures look (box/pictures.ts). */
 const pictures = new Pictures(config.dataDir, isHost);
-/** Photos guests send for the stage, shown only once the host chooses (box/photos.ts). */
-const photos = new GuestPhotos(config.dataDir, isHost, () => live.room.display.guestPhotos);
 
 /**
  * The rented GPU machine that prepares every song, with its own time and money failsafes
@@ -193,7 +190,6 @@ library = await LiveLibrary.open(live, {
 	store: new JsonLibraryStore(join(config.dataDir, 'library.json')),
 	catalog,
 	prep,
-	photos,
 	nightOver: () => storage.tidy({ kind: 'night-over' }),
 	roomForAhead: (wanted) => storage.roomForAhead(wanted),
 	alsoAhead: () => suggestions.toPrepare(),
@@ -277,7 +273,6 @@ const handlers: Handler[] = [
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),
-	(request, url) => (url.pathname.startsWith('/api/photos') ? photos.handle(request, url) : null),
 	(request, url) => (url.pathname.startsWith('/api/pictures') ? pictures.handle(request, url) : null),
 	gpuApi(gpu, isHost),
 	deviceCheck.handle

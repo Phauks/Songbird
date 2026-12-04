@@ -21,6 +21,7 @@ A room starts when a host taps "Start a new room" on the code page (`POST /host`
 | The app manifest and icons, for every device, room or not (`docs/phones.md`). Guest, host and Soundstage are one installed app: it opens at `/?app`, which sends the browser that started the current room to `/admin` and everyone else to the guest page | `src/home-screen.ts`, `src/index.ts` |
 | The Problems card's buttons, the diagnostics file and Report a problem (GitHub issue links), host only, with the room's own log | `src/help.ts`, `src/room-log.ts` |
 | Song facts (MusicBrainz, Wikipedia, Wikidata) for songs in the room, collected ahead for the queue and kept in the host's object | `src/facts.ts` |
+| Photos guests send for the Soundstage, kept in the room until the recap shows, a day passes or the room closes | `src/photos.ts` |
 | Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 
 Favorites, song history, the recap, song suggestions and song facts belong to the host, not the room. The first room a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from room to room (`src/host.ts`). A host who opens `/host` in the same browser starts the next room with the same data. Another browser starts with none.
@@ -31,7 +32,7 @@ Every song is prepared on a rented GPU machine that the room rents with the host
 
 For development, two Worker variables change what is rented: `GPU_BUNDLE_URL` (an https address of another worker bundle) and `GPU_IMAGE`.
 
-Not here yet (later steps of the plan): lyrics, melody and the other song files by song id (`/api/songs/<id>/…`, so suggestions use guesses, not measured song ranges), photos and pictures, and Device check. The host page asks for some of these and gets "not found" for now.
+Not here yet (later steps of the plan): the "My pictures and loops" files and Device check. The host page asks for these and gets "not found" for now.
 
 ## Test
 

@@ -31,6 +31,8 @@
  * romanized lyrics, duet and group parts) is answered from those files at /api/songs/<id>/...
  * (src/song-data.ts). The same files feed the room rules: the song map plans skips and trims,
  * the melody scores the singers live, and the host's saved parts say who is scored on which lines.
+ *
+ * Not here yet: the pictures look's files. Their requests get "not found" for now.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
@@ -64,6 +66,7 @@ import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from '../../box/gpu-providers.ts';
 import { RoomFacts, type FactShelf } from './facts.ts';
 import { handleHelp, isHelpPath } from './help.ts';
+import { isPhotosPath, RoomPhotos } from './photos.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
@@ -203,6 +206,7 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname.startsWith('/api/prep/')) return this.prepRequest(request, url, secretHash);
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
+		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash));
 		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
@@ -439,6 +443,11 @@ export class Room extends DurableObject<Env> {
 				return [key ?? '', room.join.url ?? '', room.join.code ?? '', room.code];
 			}
 		});
+	}
+
+	/** Photos guests send for the Soundstage (src/photos.ts). */
+	private guestPhotos(): RoomPhotos {
+		return new RoomPhotos(this.ctx.storage, async () => (await this.load()).display.guestPhotos);
 	}
 
 	private songFacts(): RoomFacts {
@@ -843,6 +852,8 @@ export class Room extends DurableObject<Env> {
 	/** Keeps a changed library in the host's object and sends it to every screen. */
 	private async changeLibrary(next: Library): Promise<void> {
 		if (next === this.library) return;
+		// The recap means the session is over: guest photos are deleted (src/lib/core/stage/photos.ts).
+		if (next.recap && next.recap !== this.library?.recap) await this.guestPhotos().clear();
 		this.library = next;
 		await (await this.host()).saveLibrary(next);
 		this.broadcast(this.libraryMessage(next));

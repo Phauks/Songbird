@@ -19,14 +19,12 @@ import type { RoomState } from '../src/lib/core/room/queue.ts';
 import type { Song } from '../src/lib/core/songs/songs.ts';
 import { errorText } from './config.ts';
 import type { LiveRoom } from './live-room.ts';
-import type { GuestPhotos } from './photos.ts';
 import type { SongPrep } from './prep.ts';
 
 export interface LiveLibraryOptions {
 	store: LibraryStore;
 	catalog: CatalogProvider;
 	prep: SongPrep;
-	photos: GuestPhotos;
 	/** Song files go if the host keeps them only for the night (src/lib/core/prep/storage.ts). */
 	nightOver?: () => void;
 	/** Whether getting the next favorite ready fits under the size limit. */
@@ -83,10 +81,9 @@ export class LiveLibrary {
 
 	change(next: Library) {
 		if (next === this.library) return;
-		// The recap means the night is over: guest photos are deleted (src/lib/core/stage/photos.ts), and
-		// song files go if the host keeps them only for the night (src/lib/core/prep/storage.ts).
+		// The recap means the night is over: song files go if the host keeps them only for the night
+		// (src/lib/core/prep/storage.ts).
 		const nightOver = !!next.recap && next.recap !== this.library.recap;
-		if (nightOver) this.options.photos.clear();
 		this.library = next;
 		if (nightOver) this.options.nightOver?.();
 		this.options.store.save(next).catch((error) => {

@@ -1,12 +1,13 @@
 /**
  * Guest photos (mockups approved by Trevor, 2026-12-03 15:21 PT): guests send photos from their
  * phones, the host shows or declines each one, and the Guest photos stage look shows the ones
- * the host chose, with the sender's name when the host allows it. Pure TypeScript: the room
- * server stores them (box/photos.ts), the phone, admin and stage screens draw them.
+ * the host chose, with the sender's name when the host allows it. Pure TypeScript: the room on
+ * the relay stores them (relay/src/photos.ts), the guest, host and stage screens draw them.
  *
  * Privacy (our own design): the phone shrinks a photo and re-encodes it before sending, which
- * also drops its location and camera details; photos stay on the host's computer, only host
- * screens can open them, and they are deleted when the night's recap shows or a day later.
+ * also drops its location and camera details; photos stay in the room's own storage on the
+ * relay, only host screens can open them, and they are deleted when the recap shows, a day
+ * later, or when the room closes.
  */
 
 export type PhotoState = 'waiting' | 'shown' | 'declined';

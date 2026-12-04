@@ -15,7 +15,6 @@ export type HelpAction =
 	| 'retry-failed'
 	| 'export-diagnostics'
 	| 'test-mics'
-	| 'reconnect-relay'
 	| 'clear-old-songs'
 	/** Opens Report a crash (src/lib/core/errors/report.ts). */
 	| 'report-crash';
@@ -62,15 +61,10 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 	},
 	'guests-cant-join': {
 		id: 'guests-cant-join',
-		steps: [
-			{},
-			{},
-			{ action: 'reconnect-relay' },
-			{}
-		],
+		steps: [{}, {}, {}],
 		sources: [
-			'Every guest joins through the Songbird relay (Trevor, 2026-12-04; relay/README.md)',
-			'box/relay-access.ts and box/join-access.ts: our own code (connects again by itself; a code ends with the night)'
+			'Every guest joins through the Songbird relay, where the room itself runs (Trevor, 2026-12-04; relay/README.md)',
+			'Our own code: screens connect to the room again by themselves, and a code ends with its room (relay/src/room.ts)'
 		]
 	},
 	'crash-recovery': {
@@ -98,7 +92,14 @@ export function helpTopic(id: HelpTopicId): HelpTopic {
 }
 
 /**
- * Why the room server refused a help or problem call. The host screen words it
+ * The help buttons Songbird has in the browser; the other steps show as words only. Clearing old
+ * songs is not offered: the room deletes the songs prepared longest ago by itself when its
+ * storage fills (relay/src/song-files.ts).
+ */
+export const HELP_ACTIONS: readonly HelpAction[] = ['retry-failed', 'export-diagnostics', 'test-mics', 'report-crash'];
+
+/**
+ * Why the relay refused a help or problem call. The host screen words it
  * (src/lib/client/problem-words.ts); the server's own `error` text is only for its log.
  */
 export const HELP_ERRORS = ['not-available', 'update-failed', 'problem-gone', 'unknown-action'] as const;

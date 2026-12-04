@@ -57,7 +57,9 @@ import { isGpuProblem } from '../../src/lib/core/prep/rented-gpu.ts';
 import { problemsToRetry } from '../../src/lib/core/errors/alerts.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../../src/lib/core/prep/prep.ts';
 import { gpuProviders } from '../../box/gpu-providers.ts';
+import { handleHelp, isHelpPath } from './help.ts';
 import { MachineLink } from './machine-link.ts';
+import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
 import { RoomPrep } from './prep.ts';
 import { isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
@@ -178,6 +180,7 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname === '/api/gpu' || url.pathname.startsWith('/api/gpu/')) return this.gpu(request, url, secretHash);
 		if (url.pathname.startsWith('/api/prep/')) return this.prepRequest(request, url, secretHash);
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
+		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
 		return Response.json({ error: 'not-found' }, { status: 404 });
@@ -390,6 +393,31 @@ export class Room extends DurableObject<Env> {
 		return Response.json({ error: 'not-found' }, { status: 404 });
 	}
 
+	/** The diagnostics file and Report a problem (src/help.ts). Host only. */
+	private async help(request: Request, url: URL, secretHash: string): Promise<Response> {
+		return handleHelp(request, url, {
+			isHost: () => this.isHost(request, secretHash),
+			room: () => this.load(),
+			problems: () => this.loadProblems(),
+			log: this.roomLog(),
+			secrets: async () => {
+				const room = await this.load();
+				const { key } = await (await this.host()).gpuForRoom();
+				return [key ?? '', room.join.url ?? '', room.join.code ?? '', room.code];
+			}
+		});
+	}
+
+	/** The room's log (src/room-log.ts), also written to the Worker's own logs. */
+	private roomLog(): RoomLog {
+		return new RoomLog(this.ctx.storage.sql);
+	}
+
+	private note(area: string, message: string, detail?: unknown): void {
+		console.log(`[${area} ${this.room?.join.code ?? ''}] ${message}`, detail === undefined ? '' : JSON.stringify(detail));
+		this.roomLog().add('info', area, message, detail);
+	}
+
 	/**
 	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte), as box/help-api.ts:
 	 *
@@ -473,7 +501,7 @@ export class Room extends DurableObject<Env> {
 			providers: gpuProviders,
 			bundleUrl: this.env.GPU_BUNDLE_URL,
 			image: this.env.GPU_IMAGE,
-			log: (message, detail) => console.log(`[gpu ${code}] ${message}`, detail === undefined ? '' : JSON.stringify(detail))
+			log: (message, detail) => this.note('gpu', message, detail)
 		});
 		return this.machinesNow;
 	}
@@ -511,7 +539,7 @@ export class Room extends DurableObject<Env> {
 							}
 						})()
 					),
-				log: (message, detail) => console.log(`[prep] ${message}`, detail === undefined ? '' : JSON.stringify(detail))
+				log: (message, detail) => this.note('prep', message, detail)
 			});
 			this.prepNow = prep;
 			return prep;
@@ -559,7 +587,9 @@ export class Room extends DurableObject<Env> {
 	}
 
 	private async report(code: ProblemCode, extra: Partial<Problem> = {}): Promise<void> {
-		await this.changeProblems((list) => addProblem(list, { id: crypto.randomUUID(), code, at: Date.now(), ...extra }));
+		const problem: Problem = { id: crypto.randomUUID(), code, at: Date.now(), ...extra };
+		this.roomLog().problem(problem, 'room');
+		await this.changeProblems((list) => addProblem(list, problem));
 	}
 
 	/** Changes the night's problems and sends each screen the ones it may see. */

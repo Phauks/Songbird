@@ -1,23 +1,16 @@
 <script lang="ts">
 	// The host screen's Help from the approved mockup (2026-12-03): topics, the open topic's steps
-	// (with buttons for steps Songbird can do), reports, diagnostics and the helper programs. It
+	// (with buttons for steps Songbird can do), reports and diagnostics. It
 	// opens as a panel on the right so the host screen stays in view (Trevor, 2026-12-04: "help
 	// should open in right side, not totally take over the screen"), and closes with Close or Escape.
 	import { onMount } from 'svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
-	import { HELP, type HelpAction } from '#lib/core/errors/help.ts';
+	import { HELP, HELP_ACTIONS, type HelpAction } from '#lib/core/errors/help.ts';
 	import ReportSheet from '#lib/ui/ReportSheet.svelte';
 	import type { ReportKind } from '#lib/core/errors/report.ts';
 	import { HELP_WORDS } from '#lib/client/problem-words.ts';
 	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/errors/problems.ts';
-	import {
-		exportDiagnostics,
-		helpStatus,
-		problemAction,
-		reconnectRelay,
-		type HelperStatus,
-		type HelpStatus
-	} from '#lib/client/problems.ts';
+	import { exportDiagnostics, problemAction } from '#lib/client/problems.ts';
 	import DeviceCheckView from '#lib/ui/device-check/DeviceCheckView.svelte';
 	import { Bug, Download, Lightbulb, RotateCw, Stethoscope, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -37,7 +30,6 @@
 		ontestmics: () => void;
 	} = $props();
 
-	let status = $state<HelpStatus | null>(null);
 	let includeNames = $state(false);
 	let busy = $state<HelpAction | null>(null);
 	let message = $state<{ text: string; error: boolean } | null>(null);
@@ -51,33 +43,11 @@
 	let heading: HTMLHeadingElement;
 	onMount(() => {
 		heading.focus();
-		void refresh();
-		const timer = setInterval(refresh, 10_000);
-		return () => clearInterval(timer);
 	});
 
-	async function refresh() {
-		status = await helpStatus(hostKey);
-	}
-
-	const HELPER_NAMES: Record<HelperStatus['id'], () => string> = {
-		room: m.help_helper_room,
-		downloader: m.help_helper_downloader,
-		separator: m.help_helper_separator,
-		relay: m.help_helper_relay
-	};
-	const STATE_WORDS: Record<HelperStatus['state'], () => string> = {
-		ready: m.help_state_ready,
-		missing: m.help_state_missing,
-		off: m.help_state_off,
-		reconnecting: m.help_state_reconnecting,
-		update: m.help_state_update
-	};
-
 	function canDo(action: HelpAction | undefined): action is HelpAction {
-		if (!action) return false;
-		if (action === 'retry-failed') return !!status?.actions.includes(action) && failedSongs > 0;
-		return !!status?.actions.includes(action);
+		if (!action || !HELP_ACTIONS.includes(action)) return false;
+		return action !== 'retry-failed' || failedSongs > 0;
 	}
 
 	function label(action: HelpAction): string {
@@ -88,8 +58,6 @@
 				return m.help_export_diagnostics();
 			case 'test-mics':
 				return m.help_open_mics();
-			case 'reconnect-relay':
-				return m.help_reconnect_relay();
 			case 'clear-old-songs':
 				return m.help_clear_old_songs();
 			case 'report-crash':
@@ -113,10 +81,6 @@
 			case 'test-mics':
 				ontestmics();
 				break;
-			case 'reconnect-relay':
-				result = await reconnectRelay(hostKey);
-				if (result.ok) message = { text: m.help_relay_back(), error: false };
-				break;
 			case 'clear-old-songs':
 				break;
 			case 'report-crash':
@@ -125,7 +89,6 @@
 		}
 		if (!result.ok) message = { text: result.error ?? m.common_did_not_work(), error: true };
 		busy = null;
-		void refresh();
 	}
 </script>
 
@@ -199,22 +162,6 @@
 					</button>
 				</section>
 
-				<section class="card" aria-labelledby="helpers-title">
-					<h2 id="helpers-title">{m.help_helpers_title()}</h2>
-					{#if status}
-						<ul class="helpers">
-							{#each status.helpers as helper (helper.id)}
-								<li>
-									<span>{HELPER_NAMES[helper.id]()}</span>
-									<span class="state {helper.state}" title={helper.detail}>{STATE_WORDS[helper.state]()}</span>
-								</li>
-							{/each}
-						</ul>
-					{:else}
-						<p class="note">{m.help_checking()}</p>
-					{/if}
-					<span class="note">{m.help_helpers_note()}</span>
-				</section>
 			</div>
 		</div>
 	</div>
@@ -352,28 +299,6 @@
 		margin: 0;
 		font-size: var(--text-note);
 		line-height: 1.5;
-		color: var(--muted);
-	}
-	.helpers {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-	}
-	.helpers li {
-		justify-content: space-between;
-	}
-	.state.ready {
-		color: var(--good-text);
-	}
-	.state.missing,
-	.state.reconnecting,
-	.state.update {
-		color: var(--gold);
-	}
-	.state.off {
 		color: var(--muted);
 	}
 	.message {

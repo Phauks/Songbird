@@ -21,7 +21,8 @@
  * rented GPU key, join addresses, the user name in folder paths and singers' names.
  */
 import { redact } from './diagnostics.ts';
-import type { ProblemCode } from './problems.ts';
+import type { DeviceInfo } from './device-info.ts';
+import { PROBLEM_CODES, type ProblemCode } from './problems.ts';
 
 /** The repository issues go to. */
 export const REPORT_REPO = 'Phauks/Songbird';
@@ -45,10 +46,11 @@ export const REPORT_TEMPLATES: Record<ReportKind, string> = {
 	idea: 'feature_request.yml'
 };
 
-/** What the room server gives the report panel (GET /api/report). Already scrubbed. */
+/** What the relay gives the report panel (GET /api/report). Already scrubbed. */
 export interface ReportContext {
 	app: { version: string; protocol: number; mode: string };
-	system: { os: string; arch: string; cpus: number; memoryGb: number };
+	/** The host's browser and system (device-info.ts). */
+	system: DeviceInfo;
 	/** Problems showing now, newest first: code and when, no tool output. */
 	problems: { code: ProblemCode; at: number; attempts?: number }[];
 	/** Recent log lines, oldest first, one short line each (`compactLogLine`). */
@@ -64,6 +66,24 @@ export interface ReportInput {
 	include: { system: boolean; problems: boolean; log: boolean };
 	/** The problem the report was started from (Report this crash). */
 	problemCode?: ProblemCode;
+}
+
+const KINDS: readonly ReportKind[] = ['problem', 'crash', 'idea'];
+
+/** Reads the report panel's choices, with safe defaults for anything missing or wrong. */
+export function parseReportInput(body: unknown): ReportInput {
+	const value = (body ?? {}) as Record<string, unknown>;
+	const include = (value.include ?? {}) as Record<string, unknown>;
+	const text = (field: unknown, max: number) => (typeof field === 'string' ? field.slice(0, max) : '');
+	const kind = KINDS.includes(value.kind as ReportKind) ? (value.kind as ReportKind) : 'problem';
+	const code = PROBLEM_CODES.includes(value.problemCode as ProblemCode) ? (value.problemCode as ProblemCode) : undefined;
+	return {
+		kind,
+		title: text(value.title, 200),
+		details: text(value.details, 20_000),
+		include: { system: include.system !== false, problems: include.problems !== false, log: include.log !== false },
+		problemCode: code
+	};
 }
 
 /** The finished report: the issue form, its title and each field's text. */
@@ -134,7 +154,7 @@ export function scrub(text: string, list: ScrubList = {}): string {
 }
 
 /**
- * One log line (JSON, from box/log.ts) as a short line for a report: time, level, area, message
+ * One log line (JSON, from the room's log, relay/src/room-log.ts) as a short line for a report: time, level, area, message
  * and problem code. Tool output (`detail`) is left out; the diagnostics file keeps it.
  */
 export function compactLogLine(line: string): string {
@@ -148,10 +168,10 @@ export function compactLogLine(line: string): string {
 	}
 }
 
-/** "0.1.0 (protocol 1) · desktop · Windows 11 · x64 · 8 cores · 16 GB". */
+/** "0.1.0 (protocol 1) · web · Chrome 131 · Windows". */
 export function systemLine(context: ReportContext): string {
 	const { app, system } = context;
-	return `${app.version} (protocol ${app.protocol}) · ${app.mode} · ${system.os} · ${system.arch} · ${system.cpus} cores · ${system.memoryGb} GB`;
+	return `${app.version} (protocol ${app.protocol}) · ${app.mode} · ${system.browser} · ${system.os}`;
 }
 
 function problemLines(context: ReportContext): string {

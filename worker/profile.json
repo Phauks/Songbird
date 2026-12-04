@@ -33,6 +33,30 @@
 		"avoidHosts": ["557452", "553680", "154485", "683181", "90577", "375574", "87213", "862028", "519895"],
 		"avoidHostDays": 7
 	},
+	"cards": {
+		"$comment": "The cards the host can allow one by one on the Rented GPU card (Trevor, 2026-12-04: allowed cards grouped RTX 50/40/30/20, and speed shown against a 3060). Names as Vast.ai writes them. speedVs3060: whole-song HT-Demucs separation on the worker's Vulkan engine, 213 s song, warm, from the host study (vast-study/REPORT.md, 2026-12-04): 3060 12.4 to 12.5 s; 5090 3.5 to 6.7 s; 4090 4.0 to 4.3 s; 5060 Ti 7.5 s; 4060 Ti 8.4 to 12.8 s; 2080 Ti 8.8 to 11.9 s; 3080 9.5 s; 5060 14.9 s. Each is the 3060's time over the card's middle time, rounded to one place; null where not measured.",
+		"list": [
+			{ "name": "RTX 5090", "series": 50, "speedVs3060": 2.4 },
+			{ "name": "RTX 5080", "series": 50, "speedVs3060": null },
+			{ "name": "RTX 5070 Ti", "series": 50, "speedVs3060": null },
+			{ "name": "RTX 5070", "series": 50, "speedVs3060": null },
+			{ "name": "RTX 5060 Ti", "series": 50, "speedVs3060": 1.7 },
+			{ "name": "RTX 5060", "series": 50, "speedVs3060": 0.8 },
+			{ "name": "RTX 4090", "series": 40, "speedVs3060": 3.0 },
+			{ "name": "RTX 4080", "series": 40, "speedVs3060": null },
+			{ "name": "RTX 4070 Ti", "series": 40, "speedVs3060": null },
+			{ "name": "RTX 4070", "series": 40, "speedVs3060": null },
+			{ "name": "RTX 4060 Ti", "series": 40, "speedVs3060": 1.2 },
+			{ "name": "RTX 4060", "series": 40, "speedVs3060": null },
+			{ "name": "RTX 3090", "series": 30, "speedVs3060": null },
+			{ "name": "RTX 3080", "series": 30, "speedVs3060": 1.3 },
+			{ "name": "RTX 3070", "series": 30, "speedVs3060": null },
+			{ "name": "RTX 3060 Ti", "series": 30, "speedVs3060": null },
+			{ "name": "RTX 3060", "series": 30, "speedVs3060": 1.0 },
+			{ "name": "RTX 2080 Ti", "series": 20, "speedVs3060": 1.2 },
+			{ "name": "RTX 2070", "series": 20, "speedVs3060": null }
+		]
+	},
 	"tiers": {
 		"$comment": "The host picks one (Trevor, 2026-12-04: users may expect a fast experience, so the fast tier must be ready too). gpus: Vast.ai GPU names allowed, empty for any. songsAtOnce: songs separated on the GPU at the same time; our own starting value, not measured yet: HT-Demucs needs under 2 GB of GPU memory, and part of each separation is decoding and writing files while the GPU waits. Prices are dollars an hour with storage, our own caps from Vast.ai's offer search on 2026-12-04 (US, one GPU, fast line: RTX 3060 from $0.06; RTX 4090 from $0.38, median $0.54, 30 offers; RTX 5090 from $0.51, median $0.70, 28 offers). preferredMachines: Vast.ai machine ids tried first, in order, when for rent (Trevor, 2026-12-04: \"attempt with these\"); preferredHosts: then other machines of these hosts. Seeded from the host study: machines repeated their own start-up in all 7 re-rents, but are often rented by others, so the lists mean \"try first if free\". Machines this computer found ready within 90 s are added after them.",
 		"budget": {

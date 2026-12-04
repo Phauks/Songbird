@@ -53,8 +53,19 @@ export interface WorkerProfile {
 		/** Days a host is skipped after its machine failed, started slowly or was refused by YouTube. */
 		avoidHostDays: number;
 	};
+	/** The cards the host can allow one by one, newest series first. */
+	cards: GpuCard[];
 	/** GPU tiers the host picks from: `budget` and `fast` at least. */
 	tiers: Record<string, GpuTier>;
+}
+
+export interface GpuCard {
+	/** As the provider writes it, such as "RTX 4060 Ti". */
+	name: string;
+	/** The RTX series: 50, 40, 30 or 20. */
+	series: number;
+	/** How many times faster than an RTX 3060 at separating a whole song; null when not measured. */
+	speedVs3060: number | null;
 }
 
 export interface GpuTier {
@@ -131,6 +142,17 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		tiers[id] = { gpus, minVramGb, maxDollarsPerHour, songsAtOnce: Math.round(songsAtOnce), preferredMachines, preferredHosts };
 	}
 	if (!tiers.budget || !tiers.fast) throw new Error('worker/profile.json: tiers needs budget and fast');
+	const cardList = (o.cards as { list?: unknown } | undefined)?.list;
+	if (!Array.isArray(cardList) || !cardList.length) throw new Error('worker/profile.json: cards.list must list the cards');
+	const cards = cardList.map((c, i): GpuCard => {
+		const card = (c ?? {}) as Record<string, unknown>;
+		const name = text(card.name, /^[A-Za-z0-9 ]{2,39}$/);
+		const series = num(card.series, 10, 99);
+		const speed = card.speedVs3060 === null ? null : num(card.speedVs3060, 0.05, 50);
+		if (!name || series === null || speed === undefined || (card.speedVs3060 !== null && speed === null))
+			throw new Error(`worker/profile.json: card ${i + 1} needs a name, a series and speedVs3060 (a number or null)`);
+		return { name, series: Math.round(series), speedVs3060: speed };
+	});
 	return {
 		image: { rent: fields['image.rent']! },
 		bundle: { repo: fields['bundle.repo']!, asset: fields['bundle.asset']!, devTag: fields['bundle.devTag']! },
@@ -149,6 +171,7 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 			avoidHosts,
 			avoidHostDays: fields['machine.avoidHostDays']!
 		},
+		cards,
 		tiers
 	};
 }

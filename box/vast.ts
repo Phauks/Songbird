@@ -102,6 +102,8 @@ export class VastRental implements GpuRental {
 			// Data into the machine is the offer's inet_down_cost (see vastOffer).
 			...(filter.maxDataInDollarsPerGb !== undefined ? { inet_down_cost: { lte: filter.maxDataInDollarsPerGb } } : {}),
 			...field('gpu_name', filter.gpus, filter.excludeGpus),
+			// Vast.ai's geolocation filter takes a list of country codes (checked live 2026-12-04).
+			...field('geolocation', filter.countries, undefined),
 			...field('host_id', filter.onlyHosts && vastIds(filter.onlyHosts), filter.avoidHosts && vastIds(filter.avoidHosts)),
 			...field('machine_id', filter.onlyMachines && vastIds(filter.onlyMachines), undefined),
 			type: 'ondemand',

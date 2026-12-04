@@ -355,7 +355,7 @@ export class Room extends DurableObject<Env> {
 		else if (route === 'DELETE /api/gpu/key') await machines.stop('signed-out');
 		const forward = route === 'POST /api/gpu/start' || route === 'POST /api/gpu/stop' ? new Request(new URL('/api/gpu', url), { headers: request.headers }) : request;
 		const answer = await (await this.host()).fetch(forward);
-		if (!(answer.headers.get('content-type') ?? '').includes('json') || url.pathname === '/api/gpu/offers') return answer;
+		if (!(answer.headers.get('content-type') ?? '').includes('json') || url.pathname === '/api/gpu/offers' || url.pathname === '/api/gpu/cards') return answer;
 		const status = (await answer.json()) as Record<string, unknown>;
 		const night = await machines.status();
 		return Response.json({ ...status, ...night, problem: night.problem ?? status.problem }, { status: answer.status });

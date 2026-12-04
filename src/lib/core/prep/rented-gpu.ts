@@ -21,7 +21,7 @@ import { WORKER_HOME, WORKER_PROFILE, type GpuTier } from './worker-profile.ts';
 export interface RentedGpuSettings {
 	/** Which adapter rents machines (box/gpu-providers.ts). */
 	provider: string;
-	/** Never rent a machine that costs more an hour than this, storage included. */
+	/** With the `custom` tier: never rent a machine that costs more an hour than this, storage included. */
 	maxDollarsPerHour: number;
 	/** Stop, and start no more, once tonight's machines have cost this much. */
 	nightBudget: number;
@@ -35,13 +35,27 @@ export interface RentedGpuSettings {
 	/** 0 to 1. */
 	minReliability: number;
 	/**
-	 * Two-letter country code whose machines are picked first when any fits; '' for anywhere
-	 * (Trevor, 2026-12-04: "prefer US based gpu when possible").
+	 * Two-letter country codes whose machines are picked first when any fits; empty for anywhere
+	 * (Trevor, 2026-12-04: "prefer US based gpu when possible", and a "Server Location" setting
+	 * that picks countries, United States by default).
 	 */
-	preferCountry: string;
-	/** A GPU tier in worker/profile.json, such as `budget` or `fast`. */
+	countries: string[];
+	/** Rent only in `countries`; songs wait while none there fits. */
+	onlyCountries: boolean;
+	/**
+	 * A GPU tier in worker/profile.json, such as `budget` or `fast`, which sets the price and
+	 * cards; or `custom`, for the host's own `maxDollarsPerHour` and `gpus` (Trevor, 2026-12-04:
+	 * "Budget and Fast become presets").
+	 */
 	tier: string;
+	/** With the `custom` tier: the cards allowed (worker/profile.json `cards`). */
+	gpus: string[];
+	/** Within the price, try the newest RTX series first (Trevor, 2026-12-04: prefers newer cards). */
+	preferNewer: boolean;
 }
+
+/** The tier name for the host's own price and cards. */
+export const CUSTOM_TIER = 'custom';
 
 export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	provider: 'vast',
@@ -55,8 +69,11 @@ export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	// HT-Demucs needs far less (the GPU models thread measured under 2 GB); a tier may ask for more.
 	minGpuRamGb: 8,
 	minReliability: 0.97,
-	preferCountry: 'US',
-	tier: 'budget'
+	countries: ['US'],
+	onlyCountries: false,
+	tier: 'budget',
+	gpus: [],
+	preferNewer: true
 };
 
 /** Limits on what the host may set, so a typo cannot rent a machine for a week. */
@@ -76,8 +93,12 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 	const raw = input as Record<string, unknown>;
 	const out: Partial<RentedGpuSettings> = {};
 	if (typeof raw.provider === 'string' && /^[a-z0-9-]{1,32}$/.test(raw.provider)) out.provider = raw.provider;
-	if (typeof raw.preferCountry === 'string' && /^([A-Za-z]{2})?$/.test(raw.preferCountry)) out.preferCountry = raw.preferCountry.toUpperCase();
-	if (typeof raw.tier === 'string' && Object.hasOwn(WORKER_PROFILE.tiers, raw.tier)) out.tier = raw.tier;
+	if (Array.isArray(raw.countries) && raw.countries.length <= 40 && raw.countries.every((c) => typeof c === 'string' && /^[A-Za-z]{2}$/.test(c)))
+		out.countries = [...new Set((raw.countries as string[]).map((c) => c.toUpperCase()))];
+	if (typeof raw.tier === 'string' && (raw.tier === CUSTOM_TIER || Object.hasOwn(WORKER_PROFILE.tiers, raw.tier))) out.tier = raw.tier;
+	const known = new Set(WORKER_PROFILE.cards.map((card) => card.name));
+	if (Array.isArray(raw.gpus) && raw.gpus.every((g) => typeof g === 'string' && known.has(g))) out.gpus = [...new Set(raw.gpus as string[])];
+	for (const key of ['onlyCountries', 'preferNewer'] as const) if (typeof raw[key] === 'boolean') out[key] = raw[key];
 	for (const [key, [min, max]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) {
 		const value = raw[key];
 		if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, value));
@@ -112,20 +133,22 @@ export function gpuTier(settings: Pick<RentedGpuSettings, 'tier'>): GpuTier {
 }
 
 /**
- * What a machine must have. The tier sets the price cap and GPUs (Trevor, 2026-12-04: a fast
- * tier for people who expect a fast experience); the host's own price setting is not used here.
+ * What a machine must have. A preset tier sets the price cap and GPUs (Trevor, 2026-12-04: a fast
+ * tier for people who expect a fast experience); `custom` uses the host's own (machineChoice).
  */
 export function offerFilter(settings: RentedGpuSettings): GpuOfferFilter {
 	const tier = gpuTier(settings);
+	const choice = machineChoice(settings);
 	return {
-		maxDollarsPerHour: tier.maxDollarsPerHour,
+		maxDollarsPerHour: choice.maxDollarsPerHour,
 		minGpuRamGb: Math.max(settings.minGpuRamGb, tier.minVramGb),
 		minReliability: settings.minReliability,
 		// worker/profile.json: fast enough that the image and models arrive in seconds.
 		minMbps: WORKER_PROFILE.machine.minDownMbps,
 		minCuda: WORKER_PROFILE.machine.minCuda,
 		diskGb: WORKER_DISK_GB,
-		gpus: tier.gpus,
+		gpus: choice.gpus,
+		...(settings.onlyCountries && settings.countries.length ? { countries: settings.countries } : {}),
 		minCpuCores: WORKER_PROFILE.machine.minCpuCores,
 		maxDataInDollarsPerGb: WORKER_PROFILE.machine.maxDataInDollarsPerGb,
 		excludeGpus: WORKER_PROFILE.machine.excludeGpus,
@@ -139,6 +162,59 @@ export interface MachinePreferences {
 	hosts: readonly string[];
 	/** Hosts this computer learned to skip for now, on top of the profile's list. */
 	avoidHosts: readonly string[];
+}
+
+/**
+ * The price cap and cards a search uses: the tier's for a preset, the host's own for `custom`.
+ * An empty card list allows any card.
+ */
+export function machineChoice(settings: Pick<RentedGpuSettings, 'tier' | 'maxDollarsPerHour' | 'gpus'>): { maxDollarsPerHour: number; gpus: string[] } {
+	if (settings.tier === CUSTOM_TIER) return { maxDollarsPerHour: settings.maxDollarsPerHour, gpus: settings.gpus };
+	const tier = gpuTier(settings);
+	return { maxDollarsPerHour: tier.maxDollarsPerHour, gpus: tier.gpus };
+}
+
+/** The cards a preset or the host allows, by name; every listed card when any card goes. */
+export function allowedCards(settings: Pick<RentedGpuSettings, 'tier' | 'maxDollarsPerHour' | 'gpus'>): string[] {
+	const { gpus } = machineChoice(settings);
+	return gpus.length ? gpus : WORKER_PROFILE.cards.map((card) => card.name);
+}
+
+/** The RTX series of a GPU name ("RTX 4060 Ti" is 40), or 0 when it has none. */
+export function gpuSeries(gpu: string): number {
+	const match = /RTX\s*([1-9])0\d{2}/i.exec(gpu);
+	return match ? Number(match[1]) * 10 : 0;
+}
+
+/** The price cap used when looking up what each card costs, whatever the host's own cap. */
+export const CARD_PRICE_CAP = 5;
+
+/**
+ * Searches for the card list's "From" prices: one per RTX series, so each search's cheapest
+ * offers cover every card in it. Machines must otherwise fit (disk, speed, hosts to avoid), in
+ * the host's countries when they picked any.
+ */
+export function cardPriceSearches(settings: RentedGpuSettings): GpuOfferFilter[] {
+	const series = [...new Set(WORKER_PROFILE.cards.map((card) => card.series))];
+	return series.map((n) =>
+		offerFilter({
+			...settings,
+			tier: CUSTOM_TIER,
+			maxDollarsPerHour: CARD_PRICE_CAP,
+			gpus: WORKER_PROFILE.cards.filter((card) => card.series === n).map((card) => card.name),
+			onlyCountries: settings.countries.length > 0
+		})
+	);
+}
+
+/** The lowest hourly cost (storage included) for each card among these offers. */
+export function lowestByCard(offers: readonly GpuOffer[]): Record<string, number> {
+	const out: Record<string, number> = {};
+	for (const offer of offers) {
+		const cost = Math.round(hourlyCost(offer) * 1000) / 1000;
+		if (!(offer.gpu in out) || cost < out[offer.gpu]) out[offer.gpu] = cost;
+	}
+	return out;
 }
 
 /**
@@ -177,6 +253,7 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
 		offer.upMbps >= filter.minMbps &&
 		offer.cuda >= filter.minCuda &&
 		(!filter.gpus?.length || filter.gpus.includes(offer.gpu)) &&
+		(!filter.countries?.length || inCountries(offer, filter.countries)) &&
 		!filter.excludeGpus?.includes(offer.gpu) &&
 		(offer.hostId === undefined || !filter.avoidHosts?.includes(offer.hostId)) &&
 		(filter.maxDataInDollarsPerGb === undefined || offer.uploadDollarsPerGb <= filter.maxDataInDollarsPerGb) &&
@@ -187,7 +264,8 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
 /**
  * The offers to rent, best first, each once: the preferred machines in their order (Trevor,
  * 2026-12-04: "attempt with these" before going elsewhere), then other machines of the preferred
- * hosts in theirs, then machines in the host's country, then the rest. Within each group the
+ * hosts in theirs, then machines in the host's countries, then the rest; the newest RTX series
+ * first within those two when the host prefers newer cards. Within each group the
  * cheapest night comes first, counting a 40-song night's data at each machine's own prices, then
  * the more reliable. Preferred machines and hosts may cost more for data than the cap.
  */
@@ -206,7 +284,9 @@ export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSetti
 	const first = fitting.filter((offer) => machineRank(offer) >= 0).sort((a, b) => machineRank(a) - machineRank(b));
 	const hosts = fitting.filter((offer) => !first.includes(offer) && hostRank(offer) >= 0).sort((a, b) => hostRank(a) - hostRank(b));
 	const rest = fitting.filter((offer) => !first.includes(offer) && !hosts.includes(offer));
-	const home = rest.filter((offer) => inCountry(offer, settings.preferCountry));
+	// Within the price, the newest series first (a stable sort keeps the cheapest first in each).
+	if (settings.preferNewer) rest.sort((a, b) => gpuSeries(b.gpu) - gpuSeries(a.gpu));
+	const home = settings.countries.length ? rest.filter((offer) => inCountries(offer, settings.countries)) : rest;
 	return [...first, ...hosts, ...home, ...rest.filter((offer) => !home.includes(offer))];
 }
 
@@ -242,6 +322,11 @@ export function pastStartDeadline(clock: Pick<MachineClock, 'startedAt' | 'ready
 }
 
 /** Whether an offer's place ("Texas, US", "US") is in the country; every offer is in ''. */
+/** Whether an offer is in one of these countries. */
+export function inCountries(offer: Pick<GpuOffer, 'place'>, countries: readonly string[]): boolean {
+	return countries.some((country) => inCountry(offer, country));
+}
+
 export function inCountry(offer: Pick<GpuOffer, 'place'>, country: string): boolean {
 	if (!country) return true;
 	const code = offer.place.split(',').at(-1)?.trim().toUpperCase();

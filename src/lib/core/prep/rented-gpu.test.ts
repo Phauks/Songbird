@@ -4,6 +4,12 @@ import {
 	DEFAULT_RENTED_GPU_SETTINGS as DEFAULTS,
 	budgetShare,
 	inCountry,
+	allowedCards,
+	cardPriceSearches,
+	CARD_PRICE_CAP,
+	lowestByCard,
+	CUSTOM_TIER,
+	gpuSeries,
 	keyLooksRight,
 	signInFailure,
 	maskEmail,
@@ -271,7 +277,25 @@ describe('where the machine is', () => {
 	it('prefers the chosen country when a machine there fits, even if dearer', () => {
 		const offers = [offer('kr', 'South Korea, KR', 0.04), offer('us', 'Texas, US', 0.08), offer('us2', 'US', 0.09)];
 		expect(pickOffer(offers, on)?.id).toBe('us');
-		expect(pickOffer(offers, { ...on, preferCountry: '' })?.id).toBe('kr');
+		expect(pickOffer(offers, { ...on, countries: [] })?.id).toBe('kr');
+	});
+
+	it('takes any of several countries first, and only those when the host says so', () => {
+		const offers = [offer('kr', 'South Korea, KR', 0.04), offer('ca', 'Quebec, CA', 0.06), offer('us', 'Texas, US', 0.08)];
+		expect(pickOffer(offers, { ...on, countries: ['US', 'CA'] })?.id).toBe('ca');
+		const only = { ...on, countries: ['DE'], onlyCountries: true };
+		expect(offerFilter(only).countries).toEqual(['DE']);
+		expect(pickOffer(offers, only)).toBeNull();
+		expect(offerFilter({ ...on, countries: ['DE'] }).countries).toBeUndefined();
+	});
+
+	it('tries the newest RTX series first within the price when the host prefers newer cards', () => {
+		const card = (id: string, gpu: string, dollarsPerHour: number) => ({ ...offer(id, 'Texas, US', dollarsPerHour), gpu });
+		const offers = [card('30', 'RTX 3060', 0.05), card('40', 'RTX 4060 Ti', 0.1), card('50', 'RTX 5060 Ti', 0.12)];
+		expect(pickOffer(offers, on)?.id).toBe('50');
+		expect(pickOffer(offers, { ...on, preferNewer: false })?.id).toBe('30');
+		expect(gpuSeries('RTX 4060 Ti')).toBe(40);
+		expect(gpuSeries('Tesla T4')).toBe(0);
 	});
 
 	it('falls back to anywhere when nothing fits there', () => {
@@ -285,10 +309,11 @@ describe('where the machine is', () => {
 		expect(inCountry({ place: 'Norway, NO' }, '')).toBe(true);
 	});
 
-	it('keeps a country code or anywhere', () => {
-		expect(parseRentedGpuSettings({ preferCountry: 'ca' })).toEqual({ preferCountry: 'CA' });
-		expect(parseRentedGpuSettings({ preferCountry: '' })).toEqual({ preferCountry: '' });
-		expect(parseRentedGpuSettings({ preferCountry: 'USA' })).toBeNull();
+	it('keeps country codes, or none for anywhere', () => {
+		expect(parseRentedGpuSettings({ countries: ['ca', 'US', 'CA'] })).toEqual({ countries: ['CA', 'US'] });
+		expect(parseRentedGpuSettings({ countries: [] })).toEqual({ countries: [] });
+		expect(parseRentedGpuSettings({ countries: ['USA'] })).toBeNull();
+		expect(parseRentedGpuSettings({ onlyCountries: true, preferNewer: false })).toEqual({ onlyCountries: true, preferNewer: false });
 	});
 });
 
@@ -301,6 +326,39 @@ describe('GPU tiers and the start race', () => {
 		expect(gpuTier({ tier: 'gone' })).toBe(WORKER_PROFILE.tiers.budget);
 		expect(parseRentedGpuSettings({ tier: 'fast' })).toEqual({ tier: 'fast' });
 		expect(parseRentedGpuSettings({ tier: 'gone' })).toBeNull();
+		expect(parseRentedGpuSettings({ tier: CUSTOM_TIER })).toEqual({ tier: CUSTOM_TIER });
+	});
+
+	it("uses the host's own price and cards with the custom tier", () => {
+		const custom = { ...on, tier: CUSTOM_TIER, maxDollarsPerHour: 0.3, gpus: ['RTX 5060 Ti', 'RTX 4060 Ti'] };
+		const f = offerFilter(custom);
+		expect(f.maxDollarsPerHour).toBe(0.3);
+		expect(f.gpus).toEqual(['RTX 5060 Ti', 'RTX 4060 Ti']);
+		expect(gpuTier(custom)).toBe(WORKER_PROFILE.tiers.budget);
+		expect(allowedCards(custom)).toEqual(['RTX 5060 Ti', 'RTX 4060 Ti']);
+		// Budget allows any card, so every listed one shows as allowed.
+		expect(allowedCards(on)).toHaveLength(WORKER_PROFILE.cards.length);
+		expect(allowedCards(fast)).toEqual(WORKER_PROFILE.tiers.fast.gpus);
+		expect(parseRentedGpuSettings({ gpus: ['RTX 4090', 'RTX 4090'] })).toEqual({ gpus: ['RTX 4090'] });
+		expect(parseRentedGpuSettings({ gpus: ['Tesla T4'] })).toBeNull();
+	});
+
+	it("looks up card prices one series at a time, in the host's countries", () => {
+		const searches = cardPriceSearches({ ...on, countries: ['US'] });
+		expect(searches).toHaveLength(new Set(WORKER_PROFILE.cards.map((card) => card.series)).size);
+		expect(searches[0].gpus).toContain('RTX 5090');
+		expect(searches.every((search) => search.countries?.[0] === 'US' && search.maxDollarsPerHour === CARD_PRICE_CAP)).toBe(true);
+		expect(cardPriceSearches({ ...on, countries: [] })[0].countries).toBeUndefined();
+		const cheap = { ...offer('a', { gpu: 'RTX 3060', dollarsPerHour: 0.1 }), storageDollarsPerGbMonth: 0 };
+		expect(lowestByCard([cheap, { ...cheap, id: 'b', dollarsPerHour: 0.08 }, { ...cheap, id: 'c', gpu: 'RTX 4090', dollarsPerHour: 0.4 }])).toEqual({
+			'RTX 3060': 0.08,
+			'RTX 4090': 0.4
+		});
+	});
+
+	it('lists every card with a series, and the 3060 as the speed reference', () => {
+		expect(WORKER_PROFILE.cards.find((card) => card.name === 'RTX 3060')?.speedVs3060).toBe(1);
+		for (const card of WORKER_PROFILE.cards) expect(gpuSeries(card.name)).toBe(card.series);
 	});
 
 	it("takes the tier's price cap and GPU list, not the host's price setting", () => {

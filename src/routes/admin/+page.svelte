@@ -54,7 +54,7 @@
 	import { Download } from '#lib/ui/icons.ts';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
-	import { placeName, placeNote } from '#lib/ui/host-settings.ts';
+	import { placeName } from '#lib/ui/host-settings.ts';
 	import { shownRoomCode } from '#lib/client/words.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -237,15 +237,13 @@
 				ontogglejoin={toggleJoin}
 			/>
 			<div class="wrap">
-				<header>
-					<div>
-						<h1>{placeName(place)}</h1>
-						<p class="lead">{placeNote(place)}</p>
-					</div>
-					{#if showUpdate}
+				<!-- No visible title: the side menu already shows the place (Trevor, 2026-12-04). -->
+				<h1 class="visually-hidden">{placeName(place)}</h1>
+				{#if showUpdate}
+					<header>
 						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
-					{/if}
-				</header>
+					</header>
+				{/if}
 
 				{#if showJoin && live}
 					<section class="card joincard" aria-label={m.admin_join_code()}>
@@ -416,21 +414,14 @@
 		margin: 20vh auto;
 		padding: 1.5rem;
 	}
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 0.75rem;
-	}
-	h1 {
+	.locked h1 {
 		margin: 0;
 		font-family: var(--font-display);
 		font-size: 2rem;
 	}
-	.lead {
-		margin: 0.25rem 0 0;
-		color: var(--muted);
+	header {
+		display: flex;
+		justify-content: flex-end;
 	}
 	.btn.update {
 		border-color: var(--accent);
@@ -513,9 +504,6 @@
 		}
 		.wrap {
 			margin-top: 1rem;
-		}
-		h1 {
-			font-size: 1.6rem;
 		}
 		.toast {
 			bottom: 5.5rem;

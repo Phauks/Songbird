@@ -7,7 +7,6 @@ import {
 	applyLibraryMessage,
 	libraryView,
 	recordChange,
-	songsToPrepare as favoritesToPrepare,
 	updateRecap,
 	type Library,
 	type LibraryMessage
@@ -102,9 +101,9 @@ export class LiveLibrary {
 	}
 
 	/**
-	 * "Get favorites ready ahead of time": hands favorites that are not prepared yet to song
-	 * preparation as background work, which runs only while nothing queued for tonight is waiting.
-	 * With the switch off the list is empty, which also stops any background work.
+	 * Hands suggested songs the host asked to prepare ahead (`alsoAhead`) to song preparation as
+	 * background work, which runs only while nothing queued for tonight is waiting. Liked songs are
+	 * no longer prepared ahead (Trevor, 2026-12-04: too much GPU time).
 	 */
 	prepareFavoritesAhead() {
 		const wanted = this.songsAhead();
@@ -114,11 +113,9 @@ export class LiveLibrary {
 		this.options.prep.prepareInBackground(wanted);
 	}
 
-	/** Favorites not prepared yet, then other songs worth getting ready (`alsoAhead`). */
+	/** Songs worth getting ready ahead (`alsoAhead`). */
 	songsAhead(): Song[] {
-		const favorites = favoritesToPrepare(this.library, this.isPrepared);
-		const seen = new Set(favorites.map((song) => song.id));
-		return [...favorites, ...(this.options.alsoAhead?.() ?? []).filter((song) => !seen.has(song.id))];
+		return this.options.alsoAhead?.() ?? [];
 	}
 
 	/** A favorite or history message from a screen. */

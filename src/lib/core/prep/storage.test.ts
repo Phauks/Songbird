@@ -25,10 +25,9 @@ const stored = (key: string, lastUsed: number, bytes = 0.34 * GB, songIds = [key
 	bytes,
 	lastUsed
 });
-const keepers = (tonight: string[] = [], favorites: string[] = [], prepareAhead = false): Keepers => ({
+const keepers = (tonight: string[] = [], favorites: string[] = []): Keepers => ({
 	tonight: new Set(tonight),
-	favorites: new Set(favorites),
-	prepareAhead
+	favorites: new Set(favorites)
 });
 const settings = (change: Partial<StorageSettings> = {}): StorageSettings => ({
 	...DEFAULT_STORAGE_SETTINGS,
@@ -68,18 +67,13 @@ describe('songsToClear', () => {
 		expect(songsToClear(disk, settings(), keepers(['b']), { kind: 'night-over' })).toEqual(['a', 'c']);
 	});
 
-	it('keeps favorites when the host keeps them or gets them ready ahead', () => {
+	it('keeps liked songs when the host keeps them', () => {
 		expect(
 			songsToClear(disk, settings(), keepers([], ['a']), {
 				kind: 'night-over'
 			})
 		).toEqual(['a', 'b', 'c']);
 		expect(songsToClear(disk, settings({ keepFavorites: true }), keepers([], ['a']), { kind: 'night-over' })).toEqual(['b', 'c']);
-		expect(
-			songsToClear(disk, settings(), keepers([], ['a'], true), {
-				kind: 'night-over'
-			})
-		).toEqual(['b', 'c']);
 	});
 
 	it('clears a song as soon as it is sung only in the "sung" mode', () => {

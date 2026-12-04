@@ -91,10 +91,8 @@ export interface StoredSong {
 export interface Keepers {
 	/** Songs on stage, queued, or being prepared now. Never cleared. */
 	tonight: ReadonlySet<string>;
-	/** Song ids of favorites. */
+	/** Song ids of liked songs. */
 	favorites: ReadonlySet<string>;
-	/** The host's "Get favorites ready ahead" switch. */
-	prepareAhead: boolean;
 }
 
 /** Why the room server is asking. */
@@ -109,7 +107,7 @@ export type CleanupMoment =
 const GB = 1_000_000_000;
 
 function keptFavorite(song: StoredSong, settings: StorageSettings, keepers: Keepers): boolean {
-	return (settings.keepFavorites || keepers.prepareAhead) && song.songIds.some((id) => keepers.favorites.has(id));
+	return settings.keepFavorites && song.songIds.some((id) => keepers.favorites.has(id));
 }
 
 function forTonight(song: StoredSong, keepers: Keepers): boolean {

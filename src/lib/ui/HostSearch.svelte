@@ -20,7 +20,7 @@
 
 	let root = $state<HTMLElement | null>(null);
 	let box = $state<HTMLInputElement | null>(null);
-	/** Results show while the host is searching; Escape, a tap outside or Close hides them. */
+	/** Results show while the host is searching; Escape or a tap outside hides them. */
 	let showing = $state(false);
 	const panelId = $props.id();
 	let query = $state('');
@@ -174,7 +174,7 @@
 			aria-controls={panelId}
 		/>
 		{#if query}
-			<button class="btn ghost icon" aria-label={m.host_search_clear()} onclick={clear}><X size={18} aria-hidden="true" /></button>
+			<button class="clear" aria-label={m.host_search_clear()} onclick={clear}><span class="dot"><X size={16} strokeWidth={2.5} aria-hidden="true" /></span></button>
 		{:else}
 			<kbd aria-hidden="true">/</kbd>
 		{/if}
@@ -182,10 +182,7 @@
 
 	{#if showing}
 	<div class="panel" id={panelId}>
-	<div class="panelhead">
-		<span class="label">{settled.trim() ? m.host_search_songs() : m.host_search_popular()}</span>
-		<button class="btn ghost" onclick={close}>{m.common_close()}</button>
-	</div>
+	<span class="label panelhead">{settled.trim() ? m.host_search_songs() : m.host_search_popular()}</span>
 	{#if status}<p class="status" role="status" dir="auto">{status}</p>{/if}
 
 	{#if failed}
@@ -276,7 +273,9 @@
 	.box:focus-within {
 		border-color: var(--accent);
 	}
-	.box input::-webkit-search-cancel-button {
+	.box input::-webkit-search-cancel-button,
+	.box input::-webkit-search-decoration {
+		-webkit-appearance: none;
 		appearance: none;
 	}
 	kbd {
@@ -314,11 +313,43 @@
 		box-shadow: 0 18px 48px var(--scrim);
 	}
 	.panelhead {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding-inline-start: 0.3rem;
+		padding: 0.2rem 0.3rem 0;
+	}
+	/* The clear button: a small round mark inside the box, with a full-size tap area. */
+	.clear {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: var(--tap);
+		height: var(--tap);
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.clear .dot {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		background: var(--border);
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+	.clear:hover .dot,
+	.clear:focus-visible .dot {
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+	.clear:focus-visible {
+		outline: none;
+	}
+	.clear:focus-visible .dot {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.box input {
 		flex: 1;

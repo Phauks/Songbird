@@ -179,9 +179,11 @@ pub fn run() {
             monitor::monitor_status,
             monitor::monitor_devices,
             monitor::monitor_test_delay,
+            updates::update_status,
             updates::update_check,
+            updates::update_settings,
             updates::update_install,
-            updates::update_prepare
+            updates::update_cancel
         ])
         .setup(|app| {
             // Only signed release builds carry the updater's settings (docs/releasing.md).
@@ -190,8 +192,14 @@ pub fn run() {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
             }
-            app.manage(updates::Updates::new(can_update));
+            let version = app.package_info().version.to_string();
+            app.manage(updates::Updates::new(
+                can_update,
+                version,
+                app.path().app_data_dir()?,
+            ));
             start_room(app.handle(), 0)?;
+            updates::on_open(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -42,6 +42,10 @@
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
+	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
+	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
+	import { headerShowsUpdate } from '#lib/core/updates.ts';
+	import { Download } from '#lib/ui/icons.ts';
 
 	/** Every notes lane style from the approved mockups stays a choice (Trevor, 2026-12-03). */
 	const LANE_STYLE_NAMES: [DisplaySettings['laneStyle'], () => string][] = [
@@ -88,8 +92,26 @@
 		}
 		room = new RoomConnection('admin', { hostKey: key });
 		room.connect();
+		// Only the desktop app updates itself (docs/releasing.md).
+		const updater = TauriAppUpdater.create();
+		if (updater) {
+			updates = new AppUpdates(updater);
+			updates.start();
+		}
 	});
-	onDestroy(() => room?.close());
+	onDestroy(() => {
+		room?.close();
+		updates?.close();
+	});
+
+	/** The desktop app's updates; null in a plain browser. */
+	let updates = $state<AppUpdates | null>(null);
+	const showUpdate = $derived(
+		!!updates && headerShowsUpdate(updates.status) && updates.dismissed !== updates.status?.newer?.version
+	);
+	function goToUpdates() {
+		document.getElementById('updates')?.scrollIntoView({ behavior: 'smooth' });
+	}
 
 	const live = $derived(room?.state ?? null);
 	const playback = $derived(live?.playback ?? null);
@@ -240,6 +262,9 @@
 					<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
 				</div>
 				<div class="actions">
+					{#if showUpdate}
+						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
+					{/if}
 					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
 					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">{m.admin_open_stage()}</a>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
@@ -606,6 +631,7 @@
 							{#if remoteError}<p class="error" role="alert">{remoteError}</p>{/if}
 						{/if}
 					</section>
+					{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} hostKey={key} />{/if}
 				</div>
 			</div>
 		</div>
@@ -658,6 +684,10 @@
 	}
 	.actions {
 		gap: 0.5rem;
+	}
+	.btn.update {
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 	.brand {
 		display: flex;

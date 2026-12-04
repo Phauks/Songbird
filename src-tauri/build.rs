@@ -8,9 +8,11 @@ fn main() {
             "monitor_status",
             "monitor_devices",
             "monitor_test_delay",
+            "update_status",
             "update_check",
+            "update_settings",
             "update_install",
-            "update_prepare",
+            "update_cancel",
         ]),
     ))
     .expect("failed to run the Tauri build script");

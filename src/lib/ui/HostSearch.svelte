@@ -41,6 +41,9 @@
 	let searching = $state(false);
 	let failed = $state(false);
 	let retry = $state(0);
+	let panel = $state<HTMLElement | null>(null);
+	/** The words whose results are showing, so a new search starts at the top of the list (Trevor, 2026-12-04). */
+	let shown = '';
 
 	const actions = hostActions(() => room, (text) => browsing.say(text));
 	const typed = $derived(settled.trim());
@@ -65,6 +68,8 @@
 				if (text !== typed) return;
 				results = body.songs;
 				failed = false;
+				if (text !== shown) panel?.scrollTo({ top: 0 });
+				shown = text;
 			} catch {
 				if (text === typed) failed = true;
 			} finally {
@@ -145,7 +150,7 @@
 	</label>
 
 	{#if showing}
-	<div class="panel" id={panelId}>
+	<div class="panel" id={panelId} bind:this={panel}>
 	{#if typed}
 		<div class="chips" role="group" aria-label={m.browse_show()}>
 			{#each SHOWS as item (item.show)}

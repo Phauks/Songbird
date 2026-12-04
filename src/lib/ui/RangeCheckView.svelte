@@ -2,6 +2,7 @@
 	// The optional range check, from the approved Range check mockup (Trevor, 2026-12-03). Pitch
 	// is found on this phone (mic-input.ts); only the lowest and highest held notes are sent.
 	import { onDestroy, onMount } from 'svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { MicInput } from '#lib/client/mic-input.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { RangeCheck } from '#lib/core/suggest/range-check.ts';
@@ -59,7 +60,7 @@
 <div class="check">
 	<header>
 		<button class="btn icon ghost" onclick={onclose} aria-label={m.suggest_back()}><ChevronLeft size={20} aria-hidden="true" /></button>
-		<h2>{m.suggest_range_title()}</h2>
+		<CardTitle>{m.suggest_range_title()}</CardTitle>
 		<span class="optional">{m.suggest_range_optional()}</span>
 	</header>
 
@@ -110,11 +111,6 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 20px;
 	}
 	.optional {
 		margin-inline-start: auto;
@@ -187,7 +183,7 @@
 		align-items: center;
 		gap: 6px;
 		font-size: 13px;
-		color: #8ff0b8;
+		color: var(--good-text);
 	}
 	.problem {
 		font-size: 13px;

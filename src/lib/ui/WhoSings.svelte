@@ -2,6 +2,7 @@
 	// "Who's singing", built from the approved WhoSings board (pitch and scoring mockups, 2026-12-03).
 	// For the song that is playing it also picks each singer's mic; for a queued song, only names.
 	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import { typing as typedText } from '#lib/client/keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -113,7 +114,7 @@
 
 <section class="who" aria-labelledby="who-{entry.id}">
 	<div class="head">
-		<h2 id="who-{entry.id}">{mics ? m.whosings_title_live() : m.whosings_title_queued({ title: entry.song.title })}</h2>
+		<CardTitle id="who-{entry.id}">{mics ? m.whosings_title_live() : m.whosings_title_queued({ title: entry.song.title })}</CardTitle>
 		<span class="note">
 			{mics ? m.whosings_note_live() : m.whosings_note_queued()}
 		</span>
@@ -205,14 +206,9 @@
 		align-items: baseline;
 		gap: 0.5rem;
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.3rem;
-	}
 	.note {
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.slot {
 		display: flex;

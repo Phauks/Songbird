@@ -4,6 +4,8 @@
 	// Update, which is only offered between songs, or turns on "Install updates by itself",
 	// which installs when Songbird closes. Rules: src/lib/core/updates.ts.
 	import type { AppUpdates } from '#lib/client/app-updates.svelte.ts';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { language } from '#lib/client/language.svelte.ts';
 	import { updateCard } from '#lib/core/updates.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -75,7 +77,7 @@
 
 {#if status && card}
 	<section class="card" id="updates" aria-labelledby="updates-title">
-		<h2 id="updates-title"><RefreshCw size={20} aria-hidden="true" />{m.updates_title()}</h2>
+		<CardTitle id="updates-title" icon={RefreshCw}>{m.updates_title()}</CardTitle>
 
 		{#if card.kind === 'unavailable'}
 			<div class="row">
@@ -157,22 +159,12 @@
 		{#if status.error && card.kind !== 'unavailable'}<p class="error" role="alert">{m.updates_error()}</p>{/if}
 
 		{#if card.kind !== 'unavailable'}
-			<label class="check">
-				<input
-					type="checkbox"
-					checked={status.settings.checkOnOpen}
-					onchange={(event) => updates.setSettings({ checkOnOpen: event.currentTarget.checked })}
-				/>
-				<span>{m.updates_check_on_open()}</span>
-			</label>
-			<label class="check">
-				<input
-					type="checkbox"
-					checked={status.settings.installByItself}
-					onchange={(event) => updates.setSettings({ installByItself: event.currentTarget.checked })}
-				/>
-				<span>{m.updates_install_by_itself()}<span class="note">{m.updates_install_by_itself_note()}</span></span>
-			</label>
+			<Checkbox checked={status.settings.checkOnOpen} onchange={(checked) => updates.setSettings({ checkOnOpen: checked })}>{m.updates_check_on_open()}</Checkbox>
+			<Checkbox
+				checked={status.settings.installByItself}
+				note={m.updates_install_by_itself_note()}
+				onchange={(checked) => updates.setSettings({ installByItself: checked })}>{m.updates_install_by_itself()}</Checkbox
+			>
 		{/if}
 
 		{#if downloader}
@@ -194,14 +186,7 @@
 			</div>
 			{#if downloaderNote}<p class={downloaderNote.ok ? 'note' : 'error'} role="status">{downloaderNote.text}</p>{/if}
 			{#if downloader.canUpdate}
-				<label class="check">
-					<input
-						type="checkbox"
-						checked={downloader.settings.autoUpdateDownloader}
-						onchange={(event) => tools({ autoUpdateDownloader: event.currentTarget.checked })}
-					/>
-					<span>{m.updates_downloader_auto()}</span>
-				</label>
+				<Checkbox checked={downloader.settings.autoUpdateDownloader} onchange={(checked) => tools({ autoUpdateDownloader: checked })}>{m.updates_downloader_auto()}</Checkbox>
 				<p class="note">{m.updates_downloader_note()}</p>
 			{/if}
 		{/if}
@@ -212,19 +197,11 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 1.1rem;
+		border-radius: var(--radius-card);
 		padding: 1.25rem;
 		display: flex;
 		flex-direction: column;
 		gap: 0.85rem;
-	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
 	}
 	.row {
 		display: flex;
@@ -266,26 +243,12 @@
 		display: block;
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 		line-height: 1.4;
-	}
-	.check {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.6rem;
-		min-height: var(--tap);
-		line-height: 1.35;
-	}
-	.check input {
-		width: 22px;
-		height: 22px;
-		flex: none;
-		margin: 0;
-		accent-color: var(--accent);
 	}
 	.bar {
 		height: 10px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		overflow: hidden;
 	}

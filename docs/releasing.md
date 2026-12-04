@@ -52,8 +52,13 @@ A tagged release stops with "Releases need the updater key" until all three are 
 
 ## Making a release
 
-1. `bun run release:version 0.2.0` sets the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and `src/lib/core/version.ts`. Merge that through a pull request.
-2. Tag main and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. `.github/workflows/release.yml` makes a draft release with notes generated from the merged pull requests, builds the four apps on GitHub's runners (`tauri-apps/tauri-action`, https://v2.tauri.app/distribute/pipelines/github/), uploads them with their signatures and `latest.json`, and publishes the release only once every build has passed.
+1. `bun run release:version 0.2.0` sets the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and `src/lib/core/version.ts`. Merge that through a pull request. (Asking Claude in the project to "set the version to 0.2.0" does the same.)
+2. When you are ready, release it from GitHub (Trevor, 2026-12-04):
+   - Open the repository's **Actions** tab, pick **Release** on the left, and press **Run workflow**.
+   - Leave **Use workflow from** on `main` and the version box empty (it uses the version on main), then press the green **Run workflow**.
+   - Or from a terminal: tag main and push the tag, `git tag v0.2.0 && git push origin v0.2.0`. Both do the same.
+3. `.github/workflows/release.yml` checks the version and the signing key, tags main (from the button), makes a draft release with notes generated from the merged pull requests, builds the four apps on GitHub's runners (`tauri-apps/tauri-action`, https://v2.tauri.app/distribute/pipelines/github/), uploads them with their signatures and `latest.json`, and publishes the release only once every build has passed. It takes about 15 to 30 minutes (the test builds for PR #36 took 16 minutes on 2026-12-04; signing and uploading add a little).
+
+If a version was already released, the button stops and says so: set a new version first. If a build fails part way, **Re-run failed jobs** on that run finishes the same release; nothing is published until every build has passed.
 
 Pull requests that change packaging run the same builds unsigned, publish nothing, and keep the files as workflow artifacts.

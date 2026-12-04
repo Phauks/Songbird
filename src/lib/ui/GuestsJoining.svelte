@@ -9,6 +9,7 @@
 	import type { JoinAddresses } from '#lib/core/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import WhereThingsRun from '#lib/ui/WhereThingsRun.svelte';
 
 	let { join, hostKey, onhelp }: { join: JoinAddresses; hostKey: string; onhelp: () => void } = $props();
@@ -44,10 +45,7 @@
 		>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage
 	>
 </p>
-<label class="check">
-	<input type="checkbox" checked={!!join.remote} disabled={busy} onchange={(event) => setRemote(event.currentTarget.checked)} />
-	{m.admin_join_anywhere()}
-</label>
+<Checkbox checked={!!join.remote} disabled={busy} onchange={(on) => setRemote(on)}>{m.admin_join_anywhere()}</Checkbox>
 {#if busy}<span class="note" role="status">{m.admin_starting()}</span>{/if}
 {#if join.remote}
 	<p class="note">
@@ -94,18 +92,6 @@
 		color: var(--text);
 		font-weight: 700;
 		word-break: break-all;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		flex: none;
-		accent-color: var(--accent);
 	}
 	.fell {
 		margin: 0.4rem 0 0;

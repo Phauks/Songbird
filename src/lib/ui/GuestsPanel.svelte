@@ -5,22 +5,18 @@
 	import type { HelpTopicId } from '#lib/core/problems.ts';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import GuestsJoining from '#lib/ui/GuestsJoining.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { live, hostKey, onhelp }: { live: RoomState | null; hostKey: string; onhelp: (topic: HelpTopicId) => void } = $props();
 </script>
 
 <section class="card guests" aria-labelledby="guests-title">
-	<h2 id="guests-title">{m.admin_guests_title()}</h2>
+	<CardTitle id="guests-title">{m.admin_guests_title()}</CardTitle>
 	{#if live}<GuestsJoining join={live.join} {hostKey} onhelp={() => onhelp('fixed-address')} />{/if}
 </section>
 
 <style>
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.guests {
 		display: flex;
 		flex-direction: column;

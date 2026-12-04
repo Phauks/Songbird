@@ -2,6 +2,7 @@
 	// Admin's "Languages" card, from the approved language picker mockup (2026-12-04): this host
 	// screen's language, the TV's, and what new phones start in.
 	import { Globe } from '#lib/ui/icons.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import {
 		changeLanguage,
@@ -46,7 +47,7 @@
 </script>
 
 <section class="card languages" aria-labelledby="languages-title">
-	<h2 id="languages-title"><Globe size={22} aria-hidden="true" /> {m.admin_languages_title()}</h2>
+	<CardTitle id="languages-title" icon={Globe}>{m.admin_languages_title()}</CardTitle>
 
 	<label class="field">
 		<span class="label">{m.admin_languages_host()}</span>
@@ -84,17 +85,6 @@
 		flex-direction: column;
 		gap: 1.1rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
-	h2 :global(svg) {
-		color: var(--pink);
-	}
 	.label {
 		font-weight: 700;
 	}
@@ -108,7 +98,7 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: var(--text-note);
 		line-height: 1.35;
 	}
 	p.note {
@@ -149,6 +139,6 @@
 		flex-direction: column;
 	}
 	.on .note {
-		color: #ffc2dc;
+		color: var(--pink-soft);
 	}
 </style>

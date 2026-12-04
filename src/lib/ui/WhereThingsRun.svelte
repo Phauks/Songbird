@@ -8,6 +8,7 @@
 	import type { JoinAddresses } from '#lib/core/queue.ts';
 	import { placeName, placeNote } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Switch from '#lib/ui/kit/Switch.svelte';
 
 	let {
 		hostKey,
@@ -123,16 +124,12 @@
 									onclick={() => change(movePlace(settings!, job, place as never, 1))}><ChevronDown size={18} aria-hidden="true" /></button
 								>
 							</div>
-							<label class="switch">
-								<input
-									type="checkbox"
-									role="switch"
-									checked={choice.on}
-									disabled={notBuilt(place)}
-									aria-label={placeName(place)}
-									onchange={(event) => change(switchPlace(settings!, job, place as never, event.currentTarget.checked))}
-								/>
-							</label>
+							<Switch
+								checked={choice.on}
+								disabled={notBuilt(place)}
+								label={placeName(place)}
+								onclick={() => change(switchPlace(settings!, job, place as never, !choice.on))}
+							/>
 						</li>
 					{/each}
 				</ol>
@@ -268,18 +265,6 @@
 	.moves {
 		display: flex;
 		flex: none;
-	}
-	.switch {
-		flex: none;
-		min-width: var(--tap);
-		min-height: var(--tap);
-		display: grid;
-		place-items: center;
-	}
-	.switch input {
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
 	}
 	.link {
 		border: 0;

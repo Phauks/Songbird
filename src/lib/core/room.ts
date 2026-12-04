@@ -69,6 +69,13 @@ export function withPlan(state: RoomState, context: Pick<MessageContext, 'songMa
 	return { ...state, playback: { ...playback, plan: planPlayback(map, state.trim, entry.length ?? state.trim.length) } };
 }
 
+/** Partner names tidied: blanks, the lead singer and repeats dropped. */
+function cleanPartners(singer: string, partners: readonly string[]): string[] {
+	return partners
+		.map(normalizeName)
+		.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
+}
+
 function applyRule(state: RoomState, message: ClientMessage, role: Role, context: MessageContext): Outcome {
 	if (!ALLOWED[role].includes(message.type)) return { kind: 'error', reason: 'not-allowed' };
 	switch (message.type) {
@@ -79,7 +86,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', reason: 'queue-full' };
 			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
 			const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
-			const partners = (message.partners ?? []).map(normalizeName).filter((p) => p && !sameSinger(p, singer));
+			const partners = cleanPartners(singer, message.partners ?? []);
 			if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
 			if (message.key) entry.key = message.key;
 			const queue = fairInsert(state.queue, entry, sungTonight(state));
@@ -132,9 +139,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'setSingers': {
 			const singer = normalizeName(message.singer);
 			if (!singer) return { kind: 'error', reason: 'needs-singer' };
-			const partners = message.partners
-				.map(normalizeName)
-				.filter((name, index, all) => name && !sameSinger(name, singer) && all.findIndex((other) => sameSinger(other, name)) === index);
+			const partners = cleanPartners(singer, message.partners);
 			const change = (entry: QueueEntry): QueueEntry => {
 				const cast = carryCast(singersOf(entry), entry.cast, [singer, ...partners]);
 				return cast ? { ...entry, singer, partners, cast } : { ...entry, singer, partners };

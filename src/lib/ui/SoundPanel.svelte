@@ -4,6 +4,8 @@
 	// happens to very quiet songs, then mics through the speakers (MicMonitorPanel). Every step can be
 	// switched off (Trevor, 2026-12-03).
 	import Volume2 from '@lucide/svelte/icons/volume-2';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Switch from '#lib/ui/kit/Switch.svelte';
 	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -35,22 +37,18 @@
 </script>
 
 <section class="card sound" aria-labelledby="sound-title">
-	<h2 id="sound-title"><Volume2 size={22} aria-hidden="true" /> {m.sound_title()}</h2>
+	<CardTitle id="sound-title" icon={Volume2}>{m.sound_title()}</CardTitle>
 
 	<div class="row">
 		<div class="text">
 			<strong id="even-title">{m.sound_even_title()}</strong>
 			<span class="note">{m.sound_even_note()}</span>
 		</div>
-		<button
-			class="switch"
-			role="switch"
-			aria-checked={sound.evenVolume}
-			aria-labelledby="even-title"
+		<Switch
+			checked={sound.evenVolume}
+			labelledby="even-title"
 			onclick={() => set({ evenVolume: !sound.evenVolume })}
-		>
-			<span></span>
-		</button>
+		/>
 	</div>
 
 	{#if sound.evenVolume}
@@ -106,12 +104,6 @@
 		flex-direction: column;
 		gap: 0.9rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-	}
 	.row {
 		display: flex;
 		align-items: center;
@@ -126,44 +118,7 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
+		font-size: var(--text-note);
 	}
 	.now {
 		display: flex;

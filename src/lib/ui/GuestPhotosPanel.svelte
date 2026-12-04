@@ -2,6 +2,8 @@
 	// Admin's "Guest photos" card, from the approved AdminPhotos board (2026-12-03): let guests
 	// send photos, show or decline each one, take shown ones down, and delete tonight's photos.
 	import { onDestroy } from 'svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { PICTURE_SECONDS, type PictureSeconds } from '#lib/core/look.ts';
 	import type { GuestPhoto } from '#lib/core/photos.ts';
@@ -91,10 +93,8 @@
 
 <section class="card photos" aria-labelledby="photos-title">
 	<div class="head">
-		<h2 id="photos-title"><ImageIcon size={22} aria-hidden="true" /> {m.photos_title()}</h2>
-		<label class="check strong"
-			><input type="checkbox" checked={d.guestPhotos} onchange={(event) => set({ guestPhotos: event.currentTarget.checked })} /> {m.photos_allow()}</label
-		>
+		<CardTitle id="photos-title" icon={ImageIcon}>{m.photos_title()}</CardTitle>
+		<Checkbox tone="strong" checked={d.guestPhotos} onchange={(checked) => set({ guestPhotos: checked })}>{m.photos_allow()}</Checkbox>
 	</div>
 	<span class="note">
 		{m.photos_gate()}
@@ -155,9 +155,7 @@
 				{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{m.look_seconds({ count: seconds })}</option>{/each}
 			</select>
 		</label>
-		<label class="check"
-			><input type="checkbox" checked={d.photoNames} onchange={(event) => set({ photoNames: event.currentTarget.checked })} /> {m.photos_show_names()}</label
-		>
+		<Checkbox checked={d.photoNames} onchange={(checked) => set({ photoNames: checked })}>{m.photos_show_names()}</Checkbox>
 		{#if confirmDelete}
 			<span class="confirm">
 				<button class="btn danger" onclick={deleteAll}>{m.photos_delete_all()}</button>
@@ -183,17 +181,6 @@
 		justify-content: space-between;
 		gap: 0.6rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
-	h2 :global(svg) {
-		color: var(--pink);
-	}
 	h3 {
 		margin: 0;
 		font-size: 1.05rem;
@@ -205,7 +192,7 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 		line-height: 1.4;
 	}
 	.link {
@@ -228,7 +215,7 @@
 		flex-direction: column;
 		gap: 0.5rem;
 		padding: 0.7rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 	}
@@ -293,20 +280,6 @@
 	.field select {
 		min-height: var(--tap);
 	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check.strong {
-		font-weight: 700;
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
-	}
 	.confirm {
 		display: inline-flex;
 		gap: 0.4rem;
@@ -314,7 +287,7 @@
 	}
 	.danger-text {
 		margin-inline-start: auto;
-		color: #ff9b9b;
+		color: var(--danger);
 	}
 	.danger {
 		background: #b3261e;

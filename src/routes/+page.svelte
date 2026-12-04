@@ -7,6 +7,7 @@
 	import type { Song } from '#lib/core/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
+	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
@@ -90,6 +91,26 @@
 		})
 	);
 	onDestroy(() => room?.close());
+
+	// A controller's extra button jumps to the song search and opens the controller keyboard
+	// (approved controller mockup, 2026-12-03; docs/controllers.md).
+	let searchBox = $state<HTMLInputElement | null>(null);
+	onMount(() =>
+		pad.layer({
+			handlers: {
+				extra: () => {
+					tab = 'search';
+					setTimeout(() => searchBox && pad.openKeyboard(searchBox), 0);
+				}
+			},
+			hints: () => [
+				{ action: 'select', label: m.pad_hint_select() },
+				{ action: 'back', label: m.pad_hint_back() },
+				{ action: 'extra', label: m.pad_hint_find_song() },
+				{ action: 'nextSection', label: m.pad_hint_sections() }
+			]
+		})
+	);
 
 	function join() {
 		room?.close();
@@ -418,7 +439,7 @@
 			<label class="search">
 				<Search size={20} color="var(--muted)" aria-hidden="true" />
 				<span class="visually-hidden">{m.phone_search_label()}</span>
-				<input type="search" bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
+				<input type="search" bind:this={searchBox} bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
 			</label>
 
 			<div class="chips" role="group" aria-label={m.phone_browse()}>

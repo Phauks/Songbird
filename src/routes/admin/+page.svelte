@@ -33,9 +33,12 @@
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
-	import { CircleHelp } from '#lib/ui/icons.ts';
+	import { CircleHelp, Search } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
+	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
+	import HostSearch from '#lib/ui/HostSearch.svelte';
+	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
@@ -49,6 +52,30 @@
 	/** Inside the desktop app the stage has its own window already. */
 	let inApp = $state(false);
 	let showJoin = $state(false);
+	/** The "Add a song" card (host search mockup, 2026-12-03); the host can hide it on this device. */
+	let showSearch = $state(true);
+	let hostSearch = $state<{ startTyping: () => void } | null>(null);
+	const SEARCH_KEY = 'songbird.hostSearch';
+	onMount(() => {
+		try {
+			showSearch = localStorage.getItem(SEARCH_KEY) !== 'off';
+		} catch {
+			// Storage blocked: shown.
+		}
+	});
+	function setShowSearch(on: boolean) {
+		showSearch = on;
+		try {
+			localStorage.setItem(SEARCH_KEY, on ? 'on' : 'off');
+		} catch {
+			// Kept for this visit only.
+		}
+	}
+	/** Opens the song search and puts the cursor (or the controller keyboard) in it. */
+	function findSong() {
+		if (!showSearch) setShowSearch(true);
+		setTimeout(() => hostSearch?.startTyping(), 0);
+	}
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
 	const problems = $derived(room?.problems ?? []);
@@ -88,6 +115,62 @@
 	}
 
 	const live = $derived(room?.state ?? null);
+
+	/** The queued song picked up with a controller, if any (docs/controllers.md). */
+	let heldEntry = $state<string | null>(null);
+
+	/** Picks up the focused queued song: up and down move it, the grab button drops it, back puts it back. */
+	function grabSong() {
+		const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-pad-entry]');
+		const id = row?.dataset.padEntry;
+		if (!id || !live) return;
+		const start = live.queue.findIndex((entry) => entry.id === id);
+		const indexNow = () => live?.queue.findIndex((entry) => entry.id === id) ?? -1;
+		heldEntry = id;
+		pad.grab = {
+			move(direction) {
+				const index = indexNow();
+				const to = index + (direction === 'up' ? -1 : 1);
+				if (index < 0 || to < 0 || to >= (live?.queue.length ?? 0)) return;
+				room?.send({ type: 'move', entryId: id, toIndex: to });
+				setTimeout(() => document.querySelector(`[data-pad-entry="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
+			},
+			drop: () => (heldEntry = null),
+			cancel() {
+				const index = indexNow();
+				if (index >= 0 && index !== start) room?.send({ type: 'move', entryId: id, toIndex: start });
+				heldEntry = null;
+			}
+		};
+	}
+
+	// What the controller's extra buttons do on this screen (approved controller mockup, 2026-12-03).
+	// The extra button opens the song search (host search mockup, 2026-12-03).
+	onMount(() =>
+		pad.layer({
+			handlers: {
+				extra: findSong,
+				grab: grabSong,
+				pause: () => {
+					const playback = live?.playback;
+					if (playback) room?.send({ type: playback.pausedAt !== null ? 'resume' : 'pause' });
+				},
+				help: () => (helpTopic = helpTopic ? null : 'youtube')
+			},
+			hints: () => {
+				const inQueue = !!(document.activeElement as HTMLElement | null)?.closest('[data-pad-entry]');
+				return [
+					{ action: 'select', label: m.pad_hint_select() },
+					{ action: 'back', label: m.pad_hint_back() },
+					...(inQueue ? [{ action: 'grab' as const, label: m.pad_hint_move_song() }] : []),
+					{ action: 'extra', label: m.pad_hint_find_song() },
+					{ action: 'nextSection', label: m.pad_hint_sections() },
+					{ action: 'pause', label: m.pad_hint_pause() },
+					{ action: 'help', label: m.pad_hint_help() }
+				];
+			}
+		})
+	);
 	const joinUrl = $derived(live?.join.remote ?? live?.join.local ?? (typeof location === 'undefined' ? '' : location.origin));
 
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
@@ -144,6 +227,7 @@
 					{/if}
 					<button class="btn ghost" onclick={() => (helpTopic = 'youtube')}><CircleHelp size={18} aria-hidden="true" />{m.admin_help()}</button>
 					{#if !inApp}<a class="btn ghost" href="/stage#key={key}" target="_blank">{m.admin_open_stage()}</a>{/if}
+					{#if !showSearch}<button class="btn ghost" onclick={findSong}><Search size={18} aria-hidden="true" />{m.host_search_show()}</button>{/if}
 					<button class="btn ghost" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
 						{showJoin ? m.admin_hide_join() : m.admin_show_join()}
 					</button>
@@ -199,7 +283,9 @@
 
 					{#if room && live}<LaptopMics {room} mics={live.mics} />{/if}
 
-					<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} onhelp={(topic) => (helpTopic = topic)} />
+					{#if showSearch}<HostSearch bind:this={hostSearch} {room} known={knownSingers} onclose={() => setShowSearch(false)} />{/if}
+
+					<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} held={heldEntry} onhelp={(topic) => (helpTopic = topic)} />
 
 					<LibraryPanel
 						library={room?.library ?? null}
@@ -233,6 +319,7 @@
 
 					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
 
+					<ControllerPanel />
 					<SuggestionsPanel {room} />
 
 					<GuestsPanel {live} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />

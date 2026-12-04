@@ -2,6 +2,7 @@
 	// Admin's "Lyrics and reading" card, from the approved mockup (2026-12-03): presets, font,
 	// size, lines, position, highlight, colours, backdrop, motion and romanization.
 	import Type from '@lucide/svelte/icons/type';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { READING_PRESETS, type ReadingPreset } from '#lib/core/look.ts';
 	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
@@ -115,7 +116,7 @@
 </script>
 
 <section class="card reading" aria-labelledby="reading-title">
-	<h2 id="reading-title"><Type size={22} aria-hidden="true" /> {m.reading_title()}</h2>
+	<CardTitle id="reading-title" icon={Type}>{m.reading_title()}</CardTitle>
 
 	<div class="block">
 		<span class="label">{m.reading_presets()}</span>
@@ -172,17 +173,6 @@
 		flex-direction: column;
 		gap: 0.9rem;
 	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
-	h2 :global(svg) {
-		color: var(--pink);
-	}
 	.groups {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -196,7 +186,7 @@
 	.groups .block {
 		padding: 0.8rem;
 		border: 1px solid var(--border);
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 	}
 	.label {
 		font-weight: 700;

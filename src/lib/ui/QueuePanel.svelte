@@ -19,6 +19,7 @@
 		hostKey,
 		problems,
 		knownSingers,
+		held = null,
 		onhelp
 	}: {
 		room: RoomConnection | null;
@@ -26,6 +27,8 @@
 		hostKey: string;
 		problems: Problem[];
 		knownSingers: string[];
+		/** The song picked up with a controller (docs/controllers.md), drawn with a dashed ring. */
+		held?: string | null;
 		onhelp: (topic: HelpTopicId) => void;
 	} = $props();
 
@@ -45,7 +48,7 @@
 	{#if live}
 		<ol>
 			{#each live.queue as entry, index (entry.id)}
-				<li>
+				<li data-pad-entry={entry.id} class:held={held === entry.id}>
 					<GripVertical size={20} color="var(--faint)" aria-hidden="true" />
 					<span class="n">{index + 1}</span>
 					<SongArt song={entry.song} size={40} radius={8} />
@@ -137,6 +140,10 @@
 		padding: 0.6rem;
 		border-radius: var(--radius);
 		background: var(--surface-2);
+	}
+	ol li.held {
+		outline: 2px dashed var(--gold);
+		outline-offset: 2px;
 	}
 	ol li.empty {
 		color: var(--muted);

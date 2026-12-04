@@ -152,6 +152,23 @@ describe('choosing who sings', () => {
 		expect(applyMessage(room, { type: 'setSingers', entryId: id, singer: 'X', partners: [] }, 'guest', context()).kind).toBe('error');
 	});
 
+	it('adds a group song in one step, dropping repeated and blank partners', () => {
+		const result = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Maya', partners: ['Sam', 'maya', ' ', 'sam'] }, 'admin', context());
+		if (result.kind !== 'state') throw new Error('expected state');
+		expect(result.state.queue[0]).toMatchObject({ singer: 'Maya', partners: ['Sam'], addedBy: 'Host' });
+		const solo = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Maya', partners: [] }, 'admin', context());
+		if (solo.kind !== 'state') throw new Error('expected state');
+		expect(solo.state.queue[0].partners).toBeUndefined();
+	});
+
+	it('reads partners on enqueue and drops bad ones', () => {
+		const text = (partners: unknown) => JSON.stringify({ type: 'enqueue', song, singer: 'Maya', partners });
+		expect(parseClientMessage(text(['Sam']))).toMatchObject({ partners: ['Sam'] });
+		expect(parseClientMessage(text(['a', 'b', 'c', 'd']))).toBeNull();
+		expect(parseClientMessage(text('Sam'))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'enqueue', song, singer: 'Maya' }))).not.toHaveProperty('partners');
+	});
+
 	it('gives the mics to the singers when a song starts', () => {
 		let room = start();
 		const set = applyMessage(room, { type: 'setSingers', entryId: room.queue[0].id, singer: 'Maya', partners: ['Sam'] }, 'admin', context());

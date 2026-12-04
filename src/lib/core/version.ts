@@ -4,7 +4,7 @@
  */
 
 /** The app's own version, bumped on every release. */
-export const APP_VERSION = '0.0.1';
+export const APP_VERSION = '0.1.0';
 
 /**
  * The room protocol version. A change that old screens cannot read raises it; a screen whose

@@ -3,7 +3,6 @@
  * (2026-12-03): an icon pack for symbols, never hand-drawn SVG; only the logo is custom.
  */
 export { default as ChevronUp } from '@lucide/svelte/icons/chevron-up';
-export { default as GripVertical } from '@lucide/svelte/icons/grip-vertical';
 export { default as Search } from '@lucide/svelte/icons/search';
 export { default as X } from '@lucide/svelte/icons/x';
 export { default as CircleAlert } from '@lucide/svelte/icons/circle-exclamation-point';
@@ -76,3 +75,11 @@ export { default as Settings2 } from '@lucide/svelte/icons/settings-2';
 export { default as QrCode } from '@lucide/svelte/icons/qr-code';
 export { default as Smartphone } from '@lucide/svelte/icons/smartphone';
 export { default as UserX } from '@lucide/svelte/icons/user-x';
+/** Alerts in the top bar and a queued song's menu (approved queue row mockup, Trevor 2026-12-04). */
+export { default as Bell } from '@lucide/svelte/icons/bell';
+export { default as ArrowUp } from '@lucide/svelte/icons/arrow-up';
+export { default as ArrowDown } from '@lucide/svelte/icons/arrow-down';
+export { default as ArrowUpToLine } from '@lucide/svelte/icons/arrow-up-to-line';
+export { default as ArrowDownToLine } from '@lucide/svelte/icons/arrow-down-to-line';
+export { default as HeartOff } from '@lucide/svelte/icons/heart-off';
+export { default as Trash } from '@lucide/svelte/icons/trash';

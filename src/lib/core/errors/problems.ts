@@ -71,6 +71,11 @@ export interface Problem {
 	detail?: string;
 	/** How many times it has been tried so far. */
 	attempts?: number;
+	/**
+	 * A code for the cause behind it, when the screen words it differently by cause: for
+	 * `separator-missing`, the rented GPU's problem (`GpuProblem` in src/lib/core/prep/rented-gpu.ts).
+	 */
+	cause?: string;
 }
 
 /** The fixed wording and behaviour of each code. */
@@ -81,6 +86,11 @@ export interface ProblemInfo {
 	audiences: readonly Audience[];
 	/** The help page that explains it (help.ts), if any. */
 	help?: HelpTopicId;
+	/**
+	 * One cause for every song it names, so the host screen shows one alert for all of them
+	 * rather than one each (src/lib/core/errors/alerts.ts).
+	 */
+	shared?: boolean;
 }
 
 /** Help pages (the text lives in help.ts). Kept here so describe() and help.ts agree. */
@@ -115,7 +125,8 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		severity: 'error',
 		retry: 'button',
 		audiences: ['admin'],
-		help: 'slow-prep'
+		help: 'slow-prep',
+		shared: true
 	},
 	'separation-failed': {
 		severity: 'error',
@@ -332,6 +343,7 @@ export function parseProblem(value: unknown): Problem | null {
 	if (typeof input.subject === 'string') problem.subject = input.subject.slice(0, 200);
 	if (typeof input.detail === 'string') problem.detail = input.detail.slice(-2000);
 	if (typeof input.attempts === 'number' && Number.isInteger(input.attempts) && input.attempts > 0) problem.attempts = input.attempts;
+	if (typeof input.cause === 'string' && /^[a-z-]{1,32}$/.test(input.cause)) problem.cause = input.cause;
 	return problem;
 }
 

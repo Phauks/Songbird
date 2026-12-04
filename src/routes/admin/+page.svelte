@@ -240,6 +240,8 @@
 				code={live ? shownRoomCode(live.join) : null}
 				joinOpen={showJoin}
 				ontogglejoin={toggleJoin}
+				hostKey={key}
+				onhelp={(topic) => (helpTopic = topic)}
 			/>
 			<div class="wrap">
 				<header>
@@ -306,7 +308,7 @@
 						{/if}
 
 						<div class="slot" data-card="queue" tabindex="-1">
-							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} held={heldEntry} onhelp={(topic) => (helpTopic = topic)} />
+							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} held={heldEntry} />
 						</div>
 					</div>
 

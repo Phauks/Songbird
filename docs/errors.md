@@ -58,17 +58,17 @@ Trevor, 2026-12-04: "add ability to add crash reports/feature requests from with
 ## On screen (approved mockups, 2026-12-03)
 
 - The server sends each screen a `problems` message: admin gets every problem, the stage and phones only those meant for them, without `detail` (`forAudience`). Screens subscribe on connect and get updates when the list changes.
-- Admin: a "needs you" banner (`ProblemsBanner`), the reason and buttons under a queue row whose song is not ready (`QueueProblem`), and a Problems card (`ProblemsPanel`), all built from `ProblemCard`. Help opens a full-screen page (`HelpView`) with the topics, diagnostics export and the helpers' state.
+- Admin: an alerts button in the top bar (`AlertsMenu`, approved queue row mockup, Trevor 2026-12-04: errors go to the top bar, not inline) lists one alert per problem; a cause shared by every song (`shared` in `problems.ts`, such as no rented GPU machine) is one alert naming how many songs wait (`src/lib/core/errors/alerts.ts`). For `separator-missing` the alert words the rented GPU's own reason (`cause`, a `GpuProblem`) and offers Open Rented GPU. The "needs you" banner (`ProblemsBanner`) and Problems card (`ProblemsPanel`) still show too, until they move onto the alerts. Help opens a full-screen page (`HelpView`) with the topics, diagnostics export and the helpers' state.
 - TV (`StageNotice`): no error words. "Back in a moment" while the room is unreachable; after a crash the song waits at its start with "Starts when the host presses play".
 - Phone: "Reconnecting to the room" after a drop, and the shared search-down wording with Try again.
-- Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`), `GET /api/help` (helpers and which help buttons work).
+- Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`; in the relay, `retry` on a shared cause retries every song it holds back), `GET /api/help` (helpers and which help buttons work).
 - The room opens on the Songbird relay at start and reconnects by itself when the connection drops (`relayStep`, `afterRelayTry`): waits 5 s, 15 s, 45 s, then every 2 minutes; the host hears about it on the second failure in a row (`relay-failed`), and when the relay gives the room a new code (`relay-changed`).
 
 ## Song prep
 
 - A song that cannot be made ready (`box/prep.ts`) reports a problem with its song id and title: the GPU worker's error picks the code (`jobProblem` in `src/lib/core/prep/gpu-jobs.ts`, through `classifyToolFailure`), and that error goes in `detail`. With no rented machine to be had, songs fail as `separator-missing` with the reason from the Rented GPU card. Its prep status carries the same code, so the queue row's "Not ready" badge and the problem agree.
 - Try again on the song's problem, "Try N songs again" in Help, and Try again on its prep status all run song prep's `retry` and clear the song's problems (`retrySong` in `box/server.ts`). A song's problems also clear once its stems exist.
-- A queue row shows the reason once: from `QueueProblem` while the song has a problem, otherwise from `PrepStatus`.
+- A queue row shows no reason text: `PrepStatus` shows a "Not ready" badge that opens the song's alert, and one Try again. Its "..." menu (`QueueMenu`) holds Try again, Prepare on another machine, Change singers, the moves (`queue-moves.ts`), Add to liked songs and Remove from the queue.
 - Missing extras on a ready song (no notes lane, no lyrics, still visuals) are `PrepWarning` codes in its status, not problems: the song still plays.
 - While the song on stage has waited over a minute for its stems, the admin gets a `prep-slow` notice (`slowSongOnStage` in `src/lib/core/prep/prep.ts`); it clears once the song can play.
 

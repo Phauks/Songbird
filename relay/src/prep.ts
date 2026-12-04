@@ -70,8 +70,11 @@ export interface PrepOptions {
 	kbps?: () => number | undefined;
 	/** Called whenever any song's status changes. */
 	onChange: (songs: PrepStatus[]) => void;
-	/** A song cannot be made ready: a problem code and the worker's own words. */
-	onFailed?: (song: Song, code: ProblemCode, detail: string) => void;
+	/**
+	 * A song cannot be made ready: a problem code, the worker's own words, and for
+	 * `separator-missing` the rented GPU's reason (`GpuProblem`), which the host screen words.
+	 */
+	onFailed?: (song: Song, code: ProblemCode, detail: string, cause?: string) => void;
 	/** A song can play, with its real length. */
 	onPlayable?: (songId: string, seconds: number) => void;
 	now?: () => number;
@@ -277,7 +280,8 @@ export class RoomPrep {
 			if (!wanted.length) return;
 			const route = await this.o.machines.worker();
 			if (route.place === 'none') {
-				for (const { song } of wanted) this.#fail(song, 'separator-missing', `No rented GPU machine can be had (${route.why}); songs are only prepared on one.`);
+				for (const { song } of wanted)
+					this.#fail(song, 'separator-missing', `No rented GPU machine can be had (${route.why}); songs are only prepared on one.`, route.why);
 				this.#flights.clear();
 				this.#changed();
 				return;
@@ -528,10 +532,10 @@ export class RoomPrep {
 		this.#fail(flight.song, problem, detail);
 	}
 
-	#fail(song: Song, problem: ProblemCode, detail: string): void {
+	#fail(song: Song, problem: ProblemCode, detail: string, cause?: string): void {
 		this.o.log?.('prep failed', { song: song.id, problem, detail });
 		this.#update(song.id, { step: 'failed', progress: null, secondsLeft: null, playable: false, problem });
-		this.o.onFailed?.(song, problem, detail);
+		this.o.onFailed?.(song, problem, detail, cause);
 	}
 
 	#update(songId: string, change: Partial<PrepStatus>): void {

@@ -191,7 +191,7 @@ export interface RoomState {
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;
-	/** The TV's language and what new phones start in (languages.ts). */
+	/** The TV's language and the host screen's (languages.ts). */
 	languages: LanguageSettings;
 	/**
 	 * Goes up each time someone saves a song's parts, so screens fetch them again. Set by the room

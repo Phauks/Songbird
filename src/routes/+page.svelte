@@ -17,8 +17,6 @@
 	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
 	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
-	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
-	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
 	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
@@ -166,11 +164,6 @@
 	});
 
 	const live = $derived(room?.state ?? null);
-	/** The language sheet (approved language picker mockup, 2026-12-04). */
-	// Until the guest picks a language, the phone starts in the one the host set for new phones.
-	$effect(() => {
-		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
-	});
 	const mine = $derived(
 		live
 			? live.queue

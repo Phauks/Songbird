@@ -8,7 +8,7 @@
  *
  * The pick made on this device is kept here, not by Paraglide: Paraglide's localStorage strategy
  * saves whatever language it first detects, so "Device default" could not be told apart from
- * a real pick, and a room's starting language would never apply.
+ * a real pick.
  */
 import { baseLocale, extractLocaleFromNavigator, getLocale, getTextDirection, locales, overwriteGetLocale, toLocale, type Locale } from '#lib/paraglide/runtime.js';
 
@@ -34,7 +34,7 @@ function store(value: string): void {
 
 const saved = stored();
 const savedLocale = saved && saved !== DEVICE ? (toLocale(saved) ?? null) : null;
-const state = $state({ current: savedLocale ?? getLocale(), chosen: savedLocale, followsDevice: saved === DEVICE });
+const state = $state({ current: savedLocale ?? getLocale(), chosen: savedLocale });
 overwriteGetLocale(() => state.current);
 
 export { locales, type Locale };
@@ -55,7 +55,6 @@ export function changeLanguage(locale: Locale): void {
 	store(locale);
 	state.current = locale;
 	state.chosen = locale;
-	state.followsDevice = false;
 	if (typeof document !== 'undefined') applyLanguage();
 }
 
@@ -77,20 +76,16 @@ export function deviceLanguage(): Locale {
 export function followDevice(): void {
 	store(DEVICE);
 	state.chosen = null;
-	state.followsDevice = true;
 	state.current = deviceLanguage();
 }
 
 /**
- * Shows a language the room asked for, without remembering it on this device. The stage uses the
- * room's TV language; a phone uses the room's starting language only until its guest picks one.
- * A guest who picked "Device default" keeps the device's language. A language Songbird has
- * no words for yet falls back to the device's own.
+ * Shows the language the room asked for, without remembering it on this device. Only the stage
+ * does this: it uses the room's TV language. A language Songbird has no words for yet falls back
+ * to the device's own. Phones never follow the room; they use their own pick or the device's.
  */
-export function showRoomLanguage(tag: string | null, { overChoice = false } = {}): void {
-	if (!overChoice && state.chosen) state.current = state.chosen;
-	else if (!overChoice && state.followsDevice) state.current = deviceLanguage();
-	else state.current = (tag ? toLocale(tag) : undefined) ?? deviceLanguage();
+export function showRoomLanguage(tag: string | null): void {
+	state.current = (tag ? toLocale(tag) : undefined) ?? deviceLanguage();
 }
 
 /** A language's name in that language itself: "English", "日本語", "العربية". */

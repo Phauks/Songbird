@@ -143,7 +143,7 @@
 	const live = $derived(room?.state ?? null);
 	// The TV shows the language the host set for it, not one picked on this computer's host screen.
 	$effect(() => {
-		if (live) showRoomLanguage(stageLanguage(live.languages), { overChoice: true });
+		if (live) showRoomLanguage(stageLanguage(live.languages));
 	});
 	const entry = $derived(live?.nowPlaying ?? null);
 	const joinUrl = $derived(live?.join.url ?? '');

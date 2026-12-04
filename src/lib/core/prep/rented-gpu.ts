@@ -168,7 +168,7 @@ export function pickOffer(offers: readonly GpuOffer[], settings: RentedGpuSettin
 /** Whether an offer's place ("Texas, US", "US") is in the country; every offer is in ''. */
 export function inCountry(offer: Pick<GpuOffer, 'place'>, country: string): boolean {
 	if (!country) return true;
-	const code = (offer.place ?? '').split(',').at(-1)?.trim().toUpperCase();
+	const code = offer.place.split(',').at(-1)?.trim().toUpperCase();
 	return code === country.toUpperCase();
 }
 

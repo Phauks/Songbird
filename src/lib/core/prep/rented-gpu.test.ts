@@ -282,7 +282,7 @@ describe('where the machine is', () => {
 	it('reads the country from the end of the place', () => {
 		expect(inCountry({ place: 'Quebec, CA' }, 'CA')).toBe(true);
 		expect(inCountry({ place: 'US' }, 'us')).toBe(true);
-		expect(inCountry({ place: undefined }, 'US')).toBe(false);
+		expect(inCountry({ place: '' }, 'US')).toBe(false);
 		expect(inCountry({ place: 'Norway, NO' }, '')).toBe(true);
 	});
 

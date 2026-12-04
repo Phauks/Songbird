@@ -53,7 +53,17 @@ export interface RentedGpuStatus {
 	providers: { id: string; name: string; keyPage: string }[];
 	keySaved: boolean;
 	phase: MachinePhase;
-	machine?: { gpu?: string; place?: string; dollarsPerHour: number; startedAt: number; readyAt?: number; songs: number };
+	/** `dollarsPerHour` includes the disk; data prices are the machine's own, per GB. */
+	machine?: {
+		gpu?: string;
+		place?: string;
+		dollarsPerHour: number;
+		downloadDollarsPerGb: number;
+		uploadDollarsPerGb: number;
+		startedAt: number;
+		readyAt?: number;
+		songs: number;
+	};
 	spentTonight: number;
 	lastStop?: { reason: StopReason; at: number };
 	problem?: { code: GpuProblem; detail?: string; at: number };
@@ -168,6 +178,8 @@ export class RentedGpu implements RemoteSeparation {
 						gpu: m.offer.gpu,
 						place: m.offer.place,
 						dollarsPerHour: m.run.dollarsPerHour,
+						downloadDollarsPerGb: m.offer.downloadDollarsPerGb,
+						uploadDollarsPerGb: m.offer.uploadDollarsPerGb,
 						startedAt: m.clock.startedAt,
 						readyAt: m.clock.readyAt,
 						songs: m.songs

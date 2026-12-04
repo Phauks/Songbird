@@ -2,7 +2,8 @@
 	// Pick one of a few choices. Three looks share one behavior:
 	// - `buttons`: a row of outlined buttons (the default),
 	// - `chips`: a row of round pills,
-	// - `tiles`: a grid of boxes, each at least `min` wide, good with a `detail` line.
+	// - `tiles`: a grid of boxes, each at least `min` wide, good with a `detail` line,
+	// - `segments`: one joined bar split into equal parts (mixer mockup, 2026-12-04).
 	// `title` puts a small heading above and names the group; otherwise pass `label`.
 	// Colors and sizes come from tokens.css and classes.css (.btn, .chip).
 	type Item = { value: T; label: string; detail?: string };
@@ -23,7 +24,7 @@
 		onpick: (value: T) => void;
 		title?: string;
 		label?: string;
-		look?: 'buttons' | 'chips' | 'tiles';
+		look?: 'buttons' | 'chips' | 'tiles' | 'segments';
 		min?: string;
 		align?: 'center' | 'start';
 	} = $props();
@@ -35,7 +36,7 @@
 	<div class="group {look}" role="group" aria-label={title ? undefined : label} aria-labelledby={title ? id : undefined} style:--min={min}>
 		{#each items as item (item.value)}
 			<button
-				class={look === 'buttons' ? 'btn ghost' : look === 'chips' ? 'chip' : 'tile'}
+				class={look === 'buttons' ? 'btn ghost' : look === 'chips' ? 'chip' : look === 'segments' ? 'segment' : 'tile'}
 				class:detailed={!!item.detail}
 				class:start={align === 'start'}
 				class:selected={item.value === value}
@@ -80,6 +81,35 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(var(--min), 1fr));
 		gap: 0.4rem;
+	}
+	.group.segments {
+		display: grid;
+		grid-auto-columns: minmax(0, 1fr);
+		grid-auto-flow: column;
+		gap: 3px;
+		padding: 3px;
+		border-radius: var(--radius);
+		border: 1px solid var(--border-strong);
+		background: var(--bg);
+	}
+	.segment {
+		min-height: calc(var(--tap) - 2px);
+		padding: 0 0.4rem;
+		border: none;
+		border-radius: calc(var(--radius) - 3px);
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.segment.selected {
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-weight: 700;
+	}
+	.segment:focus-visible {
+		outline: 3px solid var(--pink);
+		outline-offset: 1px;
 	}
 	.detailed {
 		display: flex;

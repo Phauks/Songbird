@@ -399,7 +399,8 @@ export class StemPlayer {
 		this.#mix = mix;
 		const now = this.context.currentTime;
 		for (const [stem, gain] of this.#gains) {
-			const level = (MIXER_STEMS as readonly string[]).includes(stem) ? (mix[stem as keyof MixSettings] ?? 100) : 100;
+			const set = (MIXER_STEMS as readonly string[]).includes(stem) ? ((mix[stem as keyof MixSettings] as number | undefined) ?? 100) : 100;
+			const level = mix.muted?.includes(stem) ? 0 : set;
 			gain.gain.setTargetAtTime(Math.max(0, Math.min(100, level)) / 100, now, 0.02);
 		}
 	}

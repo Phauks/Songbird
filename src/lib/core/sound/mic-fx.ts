@@ -222,7 +222,7 @@ export interface MonitorPlan {
  */
 export function monitorPlan(
 	mics: readonly Mic[],
-	mix: Pick<MixSettings, 'mic1' | 'mic2'>,
+	mix: Pick<MixSettings, 'mic1' | 'mic2' | 'muted'>,
 	settings: MicMonitorSettings,
 	labels: Readonly<Record<string, string>> = {}
 ): MonitorPlan {
@@ -237,7 +237,8 @@ export function monitorPlan(
 				id: mic.id,
 				input: (mic.deviceId && labels[mic.deviceId]) || null,
 				channel: mic.channel ?? 0,
-				fx: { ...fx, volume: micVolume(mic, mix, settings) }
+				// A muted mic keeps its level for when it comes back (mixer mockup, 2026-12-04).
+				fx: { ...fx, volume: mix.muted.includes(mic.id) ? 0 : micVolume(mic, mix, settings) }
 			};
 		})
 	};

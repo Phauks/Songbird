@@ -475,10 +475,7 @@
   "admin_mix_drums": "Drums",
   "admin_mix_bass": "Bass",
   "admin_mix_other": "Other instruments",
-  "admin_mix_mic1": "Mic 1 volume",
-  "admin_mix_mic2": "Mic 2 volume",
   "admin_mix_key": "Key",
-  "admin_mix_off": "Off",
   "admin_length_full": "Full",
   "admin_length_shorter": "Shorter",
   "admin_length_up_to": "Up to {time}",
@@ -556,7 +553,6 @@
   "admin_remove": "Remove {title}",
   "admin_queue_none": "No songs yet. Show the join code so guests can add some.",
   "admin_mix_title": "Mix",
-  "admin_mix_note": "Levels are saved now and take effect once song audio is playing.",
   "admin_mics_title": "Singer devices",
   "admin_mics_note": "Pitch is worked out on the phone or this computer. No sound is sent anywhere.",
   "admin_mic_with_delay": "{mic} · delay {ms} ms",
@@ -847,11 +843,7 @@
   "monitor_howl_guard_note": "Turns a mic down for a moment if feedback starts",
   "monitor_testing": "Testing",
   "monitor_test_delay": "Test delay",
-  "monitor_effects": "Mic effects",
   "monitor_singer": "· {singer}",
-  "monitor_volume": "Volume",
-  "monitor_effect": "Effect",
-  "monitor_fine_tune": "Fine tune",
   "monitor_reverb": "Reverb",
   "monitor_echo": "Echo",
   "monitor_echo_speed": "Echo speed",
@@ -2076,8 +2068,6 @@
   "admin_mix_original": "Original",
   "admin_key_reset": "Back to the original key",
   "admin_tempo_reset": "Back to the original tempo",
-  "admin_keytempo_hint_drums": "Drums stay in the original key. Steps: 1 semitone, 0.05x.",
-  "admin_keytempo_hint": "Steps: 1 semitone, 0.05x.",
   "admin_keytempo_off": "Key and tempo are off. Turn them on in the Key and tempo card.",
   "keytempo_title": "Key and tempo",
   "keytempo_enabled": "Key and tempo change",
@@ -2708,5 +2698,75 @@
   "host_place_setup_note": "Rented GPU, song storage, guests, languages and controllers.",
   "host_find_setting": "Find a setting",
   "host_find_none": "No setting matches",
-  "host_find_where": "{card} · {place}"
+  "host_find_where": "{card} · {place}",
+  "mix_song": "Song",
+  "mix_key_tempo": "Key and tempo",
+  "mix_mics": "Mics",
+  "mix_song_presets": "Song presets",
+  "mix_mic_presets": "Presets",
+  "mix_preset_standard": "Standard",
+  "mix_preset_no_vocals": "No vocals",
+  "mix_preset_full_song": "Full song",
+  "mix_preset_built_in": "Built in",
+  "mix_preset_saved": "Saved",
+  "mix_preset_saved_level": "Saved · with level",
+  "mix_preset_changed": "Changed from {name}",
+  "mix_save_preset": "Save preset",
+  "mix_save_song_title": "Save song preset",
+  "mix_save_mic_title": "Save preset for {mic}",
+  "mix_preset_name": "Preset name",
+  "mix_preset_levels": "Levels in this preset",
+  "mix_preset_mic_sound": "{level} · {preset}",
+  "mix_preset_custom": "Custom effects",
+  "mix_saved_here": "Saved in this browser",
+  "mix_delete_preset": "Delete {name}",
+  "mix_song_built_in_note": "Standard, No vocals and Full song are always there and can't be deleted.",
+  "mix_mic_built_in_note": "Dry, Room, Hall, Stadium and Echo are always there and can't be deleted.",
+  "mix_level": "Level",
+  "mix_level_of": "{channel} level",
+  "mix_mute": "Mute {channel}",
+  "mix_unmute": "Unmute {channel}",
+  "mix_more_settings": "More settings",
+  "mix_reverb_size": "Reverb size",
+  "mix_space_room": "Room",
+  "mix_space_hall": "Hall",
+  "mix_space_stadium": "Stadium",
+  "mix_settings_summary": "{space} · {speed} echo",
+  "mix_key_up_steps": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} step up",
+        "countPlural=*": "{count} steps up"
+      }
+    }
+  ],
+  "mix_key_down_steps": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} step down",
+        "countPlural=*": "{count} steps down"
+      }
+    }
+  ],
+  "mix_key_original": "Original key",
+  "mix_tempo_original": "Original speed",
+  "mix_tempo_faster": "{percent} faster",
+  "mix_tempo_slower": "{percent} slower",
+  "mix_mics_off_note": "Effects are heard once Play mics through speakers is on, in the Sound card.",
+  "mix_preset_line": "{name} · {level}",
+  "mix_drums_keep_key": "Drums stay in the original key."
 }

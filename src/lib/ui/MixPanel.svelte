@@ -1,180 +1,326 @@
 <script lang="ts">
-	// Admin's Mix card (approved Admin mockup, 2026-12-03): a fader for each stem and both mics.
-	// Trevor wants full control of all four stems, the vocals included. Key and Tempo are steppers
-	// (approved key and tempo controls mockup, 2026-12-03, board A): big buttons so a host can nudge
-	// them mid-song without overshooting, and Original puts them back.
+	// Admin's Mix card, laid out like an audio desk (approved mixer mockup, 2026-12-04,
+	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the four song
+	// faders on one scale with Key and Tempo strips beside them; then a card for each wired mic.
+	// Only the faders change levels; the number under a fader mutes it. Trevor wants full control
+	// of all four stems, the vocals included.
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
 	import { stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
+	import {
+		SONG_LEVELS,
+		SONG_PRESETS,
+		SONG_PRESET_LEVELS,
+		isMuted,
+		muteChange,
+		sameSongLevels,
+		songLevels,
+		type SongLevel,
+		type SongLevels,
+		type SongPreset
+	} from '#lib/core/sound/mixer.ts';
+	import { mixPresets } from '#lib/client/mix-presets.svelte.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import Slider from '#lib/ui/kit/Slider.svelte';
-	import Minus from '@lucide/svelte/icons/minus';
-	import Plus from '@lucide/svelte/icons/plus';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import SectionTitle from '#lib/ui/kit/SectionTitle.svelte';
+	import Fold from '#lib/ui/kit/Fold.svelte';
+	import PresetTiles from '#lib/ui/kit/PresetTiles.svelte';
+	import Fader from '#lib/ui/kit/Fader.svelte';
+	import FaderScale from '#lib/ui/kit/FaderScale.svelte';
+	import MuteLevel from '#lib/ui/kit/MuteLevel.svelte';
+	import StepStrip from '#lib/ui/kit/StepStrip.svelte';
+	import MixPresetSheet from '#lib/ui/MixPresetSheet.svelte';
+	import MicCard from '#lib/ui/MicCard.svelte';
+	import AudioLines from '@lucide/svelte/icons/audio-lines';
+	import Gauge from '@lucide/svelte/icons/gauge';
+	import MicIcon from '@lucide/svelte/icons/mic';
 	import Drum from '@lucide/svelte/icons/drum';
 	import Info from '@lucide/svelte/icons/info';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState | null } = $props();
 
-	const MIX: { key: keyof MixSettings; label: () => string; min: number; max: number }[] = [
-		{ key: 'vocals', label: m.admin_mix_vocals, min: 0, max: 100 },
-		{ key: 'drums', label: m.admin_mix_drums, min: 0, max: 100 },
-		{ key: 'bass', label: m.admin_mix_bass, min: 0, max: 100 },
-		{ key: 'other', label: m.admin_mix_other, min: 0, max: 100 },
-		{ key: 'mic1', label: m.admin_mix_mic1, min: 0, max: 100 },
-		{ key: 'mic2', label: m.admin_mix_mic2, min: 0, max: 100 }
-	];
+	const FADER_HEIGHT = '15rem';
 
-	function mixLabel(value: number): string {
-		return value === 0 ? m.admin_mix_off() : formatPercent(value / 100);
-	}
+	const CHANNELS: Record<SongLevel, () => string> = {
+		vocals: m.admin_mix_vocals,
+		drums: m.admin_mix_drums,
+		bass: m.admin_mix_bass,
+		other: m.admin_mix_other
+	};
+
+	const BUILT_IN_NAMES: Record<SongPreset, () => string> = {
+		standard: m.mix_preset_standard,
+		noVocals: m.mix_preset_no_vocals,
+		fullSong: m.mix_preset_full_song
+	};
 
 	const keyTempo = $derived(live?.keyTempo ?? null);
 	const keyOn = $derived(!!keyTempo?.enabled && keyTempo.key);
 	const tempoOn = $derived(!!keyTempo?.enabled && keyTempo.tempo);
-	function nudge(change: Partial<MixSettings>) {
+	const wired = $derived(live?.mics.filter((mic) => mic.kind === 'wired') ?? []);
+
+	function send(change: Partial<MixSettings>) {
 		room?.send({ type: 'mix', mix: change });
 	}
 
 	let mixTimer: ReturnType<typeof setTimeout> | undefined;
 	let pendingMix: Partial<MixSettings> = {};
-	function setMix(name: keyof MixSettings, value: number) {
-		pendingMix = { ...pendingMix, [name]: value };
+	function setMix(change: Partial<MixSettings>) {
+		pendingMix = { ...pendingMix, ...change };
 		clearTimeout(mixTimer);
-		// A slider fires many times a second; send the last value after a short pause.
+		// A fader fires many times a second; send the last value after a short pause.
 		mixTimer = setTimeout(() => {
-			room?.send({ type: 'mix', mix: pendingMix });
+			send(pendingMix);
 			pendingMix = {};
 		}, 120);
+	}
+
+	function toggleMute(channel: string) {
+		if (live) send(muteChange(live.mix, channel));
+	}
+
+	// ---- Song presets: the built-in ones, then the host's own from this browser.
+	/** The last preset picked here, for "Changed from Standard" once a fader moves. */
+	let picked = $state<string | null>(null);
+	let saving = $state(false);
+
+	const songPresets = $derived([
+		...SONG_PRESETS.map((id) => ({ id: `built:${id}`, name: BUILT_IN_NAMES[id](), detail: m.mix_preset_built_in(), levels: SONG_PRESET_LEVELS[id] })),
+		...mixPresets.song.map((preset) => ({ id: `saved:${preset.name}`, name: preset.name, detail: m.mix_preset_saved(), levels: preset.levels }))
+	]);
+	const current = $derived(live ? songLevels(live.mix) : null);
+	const matching = $derived(current ? songPresets.find((preset) => sameSongLevels(preset.levels, current)) : undefined);
+	const songSummary = $derived(
+		matching ? matching.name : picked ? m.mix_preset_changed({ name: songPresets.find((preset) => preset.id === picked)?.name ?? '' }) : ''
+	);
+	const tiles = $derived(
+		songPresets.map((preset) => ({
+			id: preset.id,
+			name: preset.name,
+			detail: preset.detail,
+			bars: SONG_LEVELS.map((key) => ({ level: preset.levels[key] })),
+			on: preset.id === matching?.id
+		}))
+	);
+
+	function pickSong(id: string) {
+		const preset = songPresets.find((item) => item.id === id);
+		if (!preset) return;
+		picked = id;
+		send({ ...preset.levels });
+	}
+
+	function levelsLine(levels: SongLevels): string {
+		return SONG_LEVELS.map((key) => formatPercent(levels[key] / 100)).join(' · ');
+	}
+
+	// ---- Key and tempo.
+	function keyDetail(key: number): string {
+		if (key === 0) return m.mix_key_original();
+		return key > 0 ? m.mix_key_up_steps({ count: key }) : m.mix_key_down_steps({ count: -key });
+	}
+
+	function tempoDetail(rate: number): string {
+		if (rate === 1) return m.mix_tempo_original();
+		const percent = formatPercent(Math.abs(rate - 1));
+		return rate > 1 ? m.mix_tempo_faster({ percent }) : m.mix_tempo_slower({ percent });
 	}
 </script>
 
 <section class="card mix" aria-labelledby="mix-title">
 	<CardTitle id="mix-title">{m.admin_mix_title()}</CardTitle>
-	<p class="note">{m.admin_mix_note()}</p>
 	{#if live && ranked(live.party) && (live.party.noGuide || live.party.sameSpeed)}
 		<p class="hint"><Info size={18} aria-hidden="true" />{m.party_mix_locked()}</p>
 	{/if}
 	{#if live}
-		{#each MIX as item (item.key)}
-			<Slider
-				label={item.label()}
-				min={item.min}
-				max={item.max}
-				value={live.mix[item.key]}
-				shown={mixLabel(live.mix[item.key])}
-				oninput={(value) => setMix(item.key, value)}
-			/>
-		{/each}
-		<div class="divider"></div>
-		{#if keyTempo && (keyOn || tempoOn)}
-			{#if keyOn}
-				<div class="stepper">
-					<span class="name" id="key-name">{m.admin_mix_key()}</span>
-					<span class="steps" role="group" aria-labelledby="key-name">
-						<button
-							class="btn icon"
-							aria-label={m.admin_key_down()}
-							disabled={live.mix.key <= -keyTempo.keyRange}
-							onclick={() => nudge({ key: stepKey(keyTempo, live.mix.key, -1) })}><Minus size={22} aria-hidden="true" /></button
-						>
-						<output class:changed={live.mix.key !== 0}>{formatSigned(live.mix.key)}</output>
-						<button
-							class="btn icon"
-							aria-label={m.admin_key_up()}
-							disabled={live.mix.key >= keyTempo.keyRange}
-							onclick={() => nudge({ key: stepKey(keyTempo, live.mix.key, 1) })}><Plus size={22} aria-hidden="true" /></button
-						>
-					</span>
-					<button class="btn ghost reset" aria-label={m.admin_key_reset()} disabled={live.mix.key === 0} onclick={() => nudge({ key: 0 })}
-						><RotateCcw size={18} aria-hidden="true" />{m.admin_mix_original()}</button
-					>
+		<Fold title={m.mix_song_presets()} summary={songSummary} remember="song-presets" look="eyebrow">
+			<PresetTiles label={m.mix_song_presets()} {tiles} onpick={pickSong} saveLabel={m.mix_save_preset()} onsave={() => (saving = true)} />
+		</Fold>
+
+		<div class="desk">
+			<div class="group song" role="group" aria-labelledby="mix-song">
+				<SectionTitle id="mix-song" icon={AudioLines}>{m.mix_song()}</SectionTitle>
+				<div class="strips" style:--count={SONG_LEVELS.length}>
+					{#each SONG_LEVELS as key, index (key)}
+						<span class="name" style:grid-column={index + 2}>{CHANNELS[key]()}</span>
+					{/each}
+					<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
+					{#each SONG_LEVELS as key, index (key)}
+						{@const muted = isMuted(live.mix, key)}
+						<div class="fader" style:grid-column={index + 2}>
+							<Fader
+								label={m.mix_level_of({ channel: CHANNELS[key]() })}
+								value={live.mix[key]}
+								height={FADER_HEIGHT}
+								dim={muted}
+								valueText={(value) => formatPercent(value / 100)}
+								oninput={(value) => setMix({ [key]: value })}
+							>
+								{#snippet readout(level)}
+									<MuteLevel channel={CHANNELS[key]()} {level} {muted} onclick={() => toggleMute(key)} />
+								{/snippet}
+							</Fader>
+						</div>
+					{/each}
 				</div>
+			</div>
+
+			<div class="group tempo" role="group" aria-labelledby="mix-key-tempo">
+				<SectionTitle id="mix-key-tempo" icon={Gauge}>{m.mix_key_tempo()}</SectionTitle>
+				{#if keyTempo && (keyOn || tempoOn)}
+					<div class="steppers">
+						{#if keyOn}
+							<div class="column">
+							<span class="name">{m.admin_mix_key()}</span>
+							<StepStrip
+								label={m.admin_mix_key()}
+								value={formatSigned(live.mix.key)}
+								detail={keyDetail(live.mix.key)}
+								changed={live.mix.key !== 0}
+								height={FADER_HEIGHT}
+								upLabel={m.admin_key_up()}
+								downLabel={m.admin_key_down()}
+								resetLabel={m.admin_key_reset()}
+								canUp={live.mix.key < keyTempo.keyRange}
+								canDown={live.mix.key > -keyTempo.keyRange}
+								onup={() => send({ key: stepKey(keyTempo, live.mix.key, 1) })}
+								ondown={() => send({ key: stepKey(keyTempo, live.mix.key, -1) })}
+								onreset={() => send({ key: 0 })}
+							/>
+							</div>
+						{/if}
+						{#if tempoOn}
+							<div class="column">
+							<span class="name">{m.admin_mix_tempo()}</span>
+							<StepStrip
+								label={m.admin_mix_tempo()}
+								value={m.admin_tempo_value({ rate: formatDecimal(live.mix.tempo, 2) })}
+								detail={tempoDetail(live.mix.tempo)}
+								changed={live.mix.tempo !== 1}
+								height={FADER_HEIGHT}
+								upLabel={m.admin_tempo_faster()}
+								downLabel={m.admin_tempo_slower()}
+								resetLabel={m.admin_tempo_reset()}
+								canUp={live.mix.tempo < keyTempo.maxRate}
+								canDown={live.mix.tempo > keyTempo.minRate}
+								onup={() => send({ tempo: stepRate(keyTempo, live.mix.tempo, 1) })}
+								ondown={() => send({ tempo: stepRate(keyTempo, live.mix.tempo, -1) })}
+								onreset={() => send({ tempo: 1 })}
+							/>
+							</div>
+						{/if}
+					</div>
+					{#if keyTempo.keepDrums && keyOn}
+						<p class="hint"><Drum size={18} aria-hidden="true" />{m.mix_drums_keep_key()}</p>
+					{/if}
+				{:else}
+					<p class="hint"><Info size={18} aria-hidden="true" />{m.admin_keytempo_off()}</p>
+				{/if}
+			</div>
+		</div>
+
+		<div class="group" role="group" aria-labelledby="mix-mics">
+			<SectionTitle id="mix-mics" icon={MicIcon}>{m.mix_mics()}</SectionTitle>
+			{#if !live.sound.mics.on && wired.length}
+				<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_mics_off_note()}</p>
 			{/if}
-			{#if tempoOn}
-				<div class="stepper">
-					<span class="name" id="tempo-name">{m.admin_mix_tempo()}</span>
-					<span class="steps" role="group" aria-labelledby="tempo-name">
-						<button
-							class="btn icon"
-							aria-label={m.admin_tempo_slower()}
-							disabled={live.mix.tempo <= keyTempo.minRate}
-							onclick={() => nudge({ tempo: stepRate(keyTempo, live.mix.tempo, -1) })}><Minus size={22} aria-hidden="true" /></button
-						>
-						<output class:changed={live.mix.tempo !== 1}>{m.admin_tempo_value({ rate: formatDecimal(live.mix.tempo, 2) })}</output>
-						<button
-							class="btn icon"
-							aria-label={m.admin_tempo_faster()}
-							disabled={live.mix.tempo >= keyTempo.maxRate}
-							onclick={() => nudge({ tempo: stepRate(keyTempo, live.mix.tempo, 1) })}><Plus size={22} aria-hidden="true" /></button
-						>
-					</span>
-					<button class="btn ghost reset" aria-label={m.admin_tempo_reset()} disabled={live.mix.tempo === 1} onclick={() => nudge({ tempo: 1 })}
-						><RotateCcw size={18} aria-hidden="true" />{m.admin_mix_original()}</button
-					>
-				</div>
-			{/if}
-			<p class="hint">
-				{#if keyTempo.keepDrums && keyOn}<Drum size={18} aria-hidden="true" />{m.admin_keytempo_hint_drums()}{:else}{m.admin_keytempo_hint()}{/if}
-			</p>
-		{:else}
-			<p class="hint"><Info size={18} aria-hidden="true" />{m.admin_keytempo_off()}</p>
-		{/if}
+			<div class="mics">
+				{#each wired as mic (mic.id)}
+					<MicCard {room} {live} {mic} {setMix} />
+				{:else}
+					<p class="hint">{m.monitor_no_wired()}</p>
+				{/each}
+			</div>
+		</div>
 	{/if}
 </section>
+
+{#if saving && current}
+	<MixPresetSheet
+		title={m.mix_save_song_title()}
+		keeps={SONG_LEVELS.map((key) => m.mix_preset_line({ name: CHANNELS[key](), level: formatPercent(current[key] / 100) }))}
+		note={m.mix_song_built_in_note()}
+		saved={mixPresets.song.map((preset) => ({ name: preset.name, detail: levelsLine(preset.levels) }))}
+		onsave={(name) => mixPresets.saveSong({ name, levels: current })}
+		ondelete={(name) => mixPresets.deleteSong(name)}
+		onclose={() => (saving = false)}
+	/>
+{/if}
 
 <style>
 	.mix {
 		display: flex;
 		flex-direction: column;
-		gap: 0.8rem;
+		gap: 1.4rem;
 	}
-	.note {
-		margin: 0;
-		color: var(--muted);
-		font-size: var(--text-note);
+	.desk {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1.4rem 1.5rem;
 	}
-	.divider {
-		height: 1px;
-		background: var(--border);
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		min-width: 0;
 	}
-	.stepper {
+	.song {
+		flex: 4 1 24rem;
+	}
+	.tempo {
+		flex: 2 1 12rem;
+	}
+	.strips {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-areas: 'name reset' 'steps steps';
-		align-items: center;
-		gap: 0.4rem 0.75rem;
+		grid-template-columns: 2.25rem repeat(var(--count), minmax(0, 1fr));
+		gap: 0.75rem;
+		align-items: start;
+	}
+	.steppers {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+	}
+	.column {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		min-width: 0;
 	}
 	.name {
-		grid-area: name;
-	}
-	.steps {
-		grid-area: steps;
-		display: inline-flex;
+		grid-row: 1;
+		min-height: 2.5rem;
+		display: flex;
+		justify-content: center;
 		align-items: center;
-		gap: 0.5rem;
-	}
-	.steps output {
-		min-width: 4.2rem;
 		text-align: center;
-		font-size: 1.2rem;
+		line-height: 1.2;
 		font-weight: 700;
-		font-variant-numeric: tabular-nums;
+		min-width: 0;
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
-	.steps output.changed {
-		color: var(--pink);
+	.scale {
+		grid-row: 2;
+		grid-column: 1 / -1;
+		position: relative;
+		align-self: stretch;
+		pointer-events: none;
 	}
-	.reset {
-		grid-area: reset;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
+	.fader {
+		grid-row: 2;
+		min-width: 0;
+		display: flex;
+		justify-content: center;
 	}
-	.stepper button:disabled {
-		opacity: 0.4;
+	.mics {
+		display: grid;
+		align-items: start;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+		gap: 0.9rem;
 	}
 	.hint {
 		display: flex;

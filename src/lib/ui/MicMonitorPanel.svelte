@@ -1,52 +1,23 @@
 <script lang="ts">
 	// Mics through the speakers, inside the admin's Sound card. From the approved Sound controls
 	// mockups (2026-12-03, https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8): the switch with its
-	// first-time tip, where mics come out, the howl guard, the delay test, the warnings, and each
-	// wired mic's effects. Phone mics are scored only. Every step can be switched off (Trevor, 2026-12-03).
+	// first-time tip, where mics come out, the howl guard, the delay test and the warnings. Each wired
+	// mic's level and effects are in the Mix card (approved mixer mockup, 2026-12-04). Phone mics
+	// are scored only. Every step can be switched off (Trevor, 2026-12-03).
 	import { onDestroy } from 'svelte';
-	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
-	import Slider from '#lib/ui/kit/Slider.svelte';
-	import Mic from '@lucide/svelte/icons/mic';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
-	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import Copy from '@lucide/svelte/icons/copy';
 	import type { RoomState, Mic as RoomMic } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { MicMonitor } from '#lib/core/ports.ts';
-	import {
-		COMPRESSION,
-		ECHO_SPEEDS,
-		PRESETS,
-		fineTuneChange,
-		fxFor,
-		micVolume,
-		monitorPlan,
-		newHowls,
-		presetChange,
-		type MicFx,
-		type MicMonitorChange,
-		type MonitorStatus
-	} from '#lib/core/sound/mic-fx.ts';
+	import { monitorPlan, newHowls, type MicMonitorChange, type MonitorStatus } from '#lib/core/sound/mic-fx.ts';
 	import { micName as wordMic, micTitle } from '#lib/ui/mics.ts';
 	import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
-	import { monitorDelayText, PRESET_LABELS, slowText } from '#lib/client/words.ts';
+	import { monitorDelayText, slowText } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
-
-	const COMPRESSION_LABELS: Record<MicFx['compressor'], () => string> = {
-		off: m.monitor_compression_off,
-		light: m.monitor_compression_light,
-		strong: m.monitor_compression_strong
-	};
-	const SPEED_LABELS: Record<MicFx['echoSpeed'], () => string> = {
-		quick: m.monitor_speed_quick,
-		medium: m.monitor_speed_medium,
-		slow: m.monitor_speed_slow
-	};
 
 	/**
 	 * Only the computer the wired mics plug into may play them: the desktop app's own engine, or a
@@ -61,7 +32,6 @@
 
 	const monitor = chooseMonitor();
 	const settings = $derived(live.sound.mics);
-	const wired = $derived(live.mics.filter((mic) => mic.kind === 'wired'));
 	const phones = $derived(live.mics.filter((mic) => mic.kind === 'phone'));
 
 	let tipOpen = $state(false);
@@ -72,7 +42,6 @@
 	let testing = $state(false);
 	let measured = $state<number | null>(null);
 	let problem = $state<string | null>(null);
-	let open = $state<Record<string, boolean>>({});
 	let outputSelect = $state<HTMLSelectElement | null>(null);
 
 	function change(mics: MicMonitorChange) {
@@ -88,24 +57,6 @@
 	function acceptTip() {
 		tipOpen = false;
 		change({ on: true, tipSeen: true });
-	}
-
-	function setFx(micId: string, partial: Partial<MicFx>) {
-		change({ fx: { [micId]: partial } });
-	}
-
-	function fineTune(micId: string, partial: Partial<MicFx>) {
-		setFx(micId, fineTuneChange(fxFor(settings, micId), partial));
-	}
-
-	function setVolume(mic: RoomMic, volume: number) {
-		if (mic.id === 'mic1' || mic.id === 'mic2') room?.send({ type: 'mix', mix: { [mic.id]: volume } });
-		else setFx(mic.id, { volume });
-	}
-
-	function copyToAll(micId: string) {
-		const { volume: _volume, ...fx } = fxFor(settings, micId);
-		change({ fx: Object.fromEntries(wired.filter((mic) => mic.id !== micId).map((mic) => [mic.id, fx])) });
 	}
 
 	/** The input each wired mic uses: the one picked under "Mics on this laptop", else the room's. */
@@ -273,68 +224,6 @@
 			</div>
 		{/if}
 
-		<h3><SlidersHorizontal size={20} aria-hidden="true" /> {m.monitor_effects()}</h3>
-		{#each wired as mic (mic.id)}
-			{@const fx = fxFor(settings, mic.id)}
-			{@const level = status?.mics.find((item) => item.id === mic.id)?.levelDb ?? null}
-			<div class="mic">
-				<div class="mic-head">
-					<Mic size={18} aria-hidden="true" />
-					<strong>{micTitle(mic)}</strong>
-					{#if mic.singer}<span dir="auto">{m.monitor_singer({ singer: mic.singer })}</span>{/if}
-					{#if level !== null && level > -50}<span class="hearing">{m.mic_status_hearing()}</span>{/if}
-				</div>
-				<Slider
-					label={m.monitor_volume()}
-					value={micVolume(mic, live.mix, settings)}
-					shown={String(micVolume(mic, live.mix, settings))}
-					onchange={(value) => setVolume(mic, value)}
-				/>
-				<Choices
-					title={m.monitor_effect()}
-					look="chips"
-					value={fx.preset}
-					items={PRESETS.map((preset) => ({ value: preset, label: PRESET_LABELS[preset]() }))}
-					onpick={(preset) => setFx(mic.id, presetChange(preset))}
-				/>
-				<button
-					class="more"
-					aria-expanded={!!open[mic.id]}
-					onclick={() => (open = { ...open, [mic.id]: !open[mic.id] })}
-				>
-					{m.monitor_fine_tune()} <ChevronDown size={18} aria-hidden="true" />
-				</button>
-				{#if open[mic.id]}
-					<div class="fine">
-						<Slider label={m.monitor_reverb()} value={fx.reverb} shown={String(fx.reverb)} onchange={(reverb) => fineTune(mic.id, { reverb })} />
-						<Slider label={m.monitor_echo()} value={fx.echo} shown={String(fx.echo)} onchange={(echo) => fineTune(mic.id, { echo })} />
-						<Choices
-							title={m.monitor_echo_speed()}
-							look="chips"
-							value={fx.echoSpeed}
-							items={ECHO_SPEEDS.map((speed) => ({ value: speed, label: SPEED_LABELS[speed]() }))}
-							onpick={(echoSpeed) => fineTune(mic.id, { echoSpeed })}
-						/>
-						<Choices
-							title={m.monitor_evening_out()}
-							look="chips"
-							value={fx.compressor}
-							items={COMPRESSION.map((level) => ({ value: level, label: COMPRESSION_LABELS[level]() }))}
-							onpick={(compressor) => setFx(mic.id, { compressor })}
-						/>
-						<SwitchRow title={m.monitor_cut_rumble()} note={m.monitor_cut_rumble_note()} checked={fx.lowCut} onclick={() => setFx(mic.id, { lowCut: !fx.lowCut })} />
-						<SwitchRow title={m.monitor_clearer()} note={m.monitor_clearer_note()} checked={fx.presence} onclick={() => setFx(mic.id, { presence: !fx.presence })} />
-						{#if wired.length > 1}
-							<button class="button" onclick={() => copyToAll(mic.id)}>
-								<Copy size={18} aria-hidden="true" /> {m.monitor_copy_all()}
-							</button>
-						{/if}
-					</div>
-				{/if}
-			</div>
-		{:else}
-			<p class="note">{m.monitor_no_wired()}</p>
-		{/each}
 		{#each phones as mic (mic.id)}
 			<div class="mic phone">
 				<div class="mic-head">
@@ -355,13 +244,6 @@
 		gap: 0.9rem;
 		padding-block-start: 0.9rem;
 		border-block-start: 1px solid var(--border);
-	}
-	h3 {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-		margin: 0.3rem 0 0;
-		font-size: 1rem;
 	}
 	.row {
 		display: flex;
@@ -441,6 +323,12 @@
 		color: var(--text-soft);
 		font-size: 0.9rem;
 	}
+	.mic-head {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
 	.mic {
 		display: flex;
 		flex-direction: column;
@@ -449,36 +337,5 @@
 		border-radius: var(--radius);
 		border: 1px solid var(--border);
 		background: var(--surface-2);
-	}
-	.mic-head {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		flex-wrap: wrap;
-	}
-	.hearing {
-		margin-inline-start: auto;
-		font-size: 0.8rem;
-		color: var(--good);
-	}
-	.more {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		align-self: flex-start;
-		min-height: var(--tap);
-		padding: 0;
-		border: none;
-		background: transparent;
-		color: var(--text-soft);
-		font-weight: 700;
-	}
-	.more[aria-expanded='true'] :global(svg) {
-		transform: rotate(180deg);
-	}
-	.fine {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
 	}
 </style>

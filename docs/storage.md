@@ -28,8 +28,8 @@ Trevor (2026-12-03): songs are deleted at the end of the night by default, and a
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `keepUntil` | `night` | `night`: clear when the recap shows, or at start when the last song was sung over an hour ago and nothing is queued. `sung`: clear each song as soon as it leaves the stage (unless it is queued again), plus leftovers at the end of the night. `limit`: keep songs until the size limit needs room. |
-| `limitGB` | none | Most gigabytes song files may use. Oldest first (last prepared or sung): songs nobody kept, then kept favorites. Tonight's songs, and the song being prepared, are never cleared. Favorites are only got ready ahead while the next one fits, so they never push each other out in a loop. |
-| `keepFavorites` | off | Keep favorites' files. They also stay while "Get favorites ready ahead" is on, since that switch only makes sense if they are kept. |
+| `limitGB` | none | Most gigabytes song files may use. Oldest first (last prepared or sung): songs nobody kept, then kept favorites. Tonight's songs, and the song being prepared, are never cleared. Suggestions are only prepared ahead while the next one fits, so they never push each other out in a loop. |
+| `keepFavorites` | off | Keep liked songs' files. |
 | `keepTimings` | on | Clear only the big files and keep the small JSON files (about 250 KB a song). Singing the song again then needs the download and vocal removal again, but not the lyric alignment, melody or visuals. |
 | `dropDownload` | on | Delete the download as soon as its stems exist. Never when vocal removal is off, since then the download is what plays. Saves about 4 MB a song; the music video stays until the song is cleared. |
 

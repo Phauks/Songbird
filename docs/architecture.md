@@ -105,7 +105,7 @@ The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), 
 
 ## Getting songs ready
 
-Every song is prepared on a rented GPU machine (Trevor, 2026-12-04: "we have moved to total rental"); the host's computer only runs the room, rents the machine and plays the stems. The flow, the link and the safety limits are in [rented-gpu.md](rented-gpu.md). `box/prep.ts` sends tonight's songs to the worker in order (the song on stage first, then the queue, then favorites marked to get ready ahead; rules in `src/lib/core/prep/prep.ts` and `gpu-jobs.ts`):
+Every song is prepared on a rented GPU machine (Trevor, 2026-12-04: "we have moved to total rental"); the host's computer only runs the room, rents the machine and plays the stems. The flow, the link and the safety limits are in [rented-gpu.md](rented-gpu.md). `box/prep.ts` sends tonight's songs to the worker in order (the song on stage first, then the queue, then suggestions the host asked to prepare ahead; rules in `src/lib/core/prep/prep.ts` and `gpu-jobs.ts`):
 
 1. Find the recording: the worker searches YouTube, then `findOriginal` picks the upload (or says why none fits).
 2. Send the song as one job. The worker downloads it, separates the stems with audio.cpp (HT-Demucs), encodes them as Opus at the host's bitrate (128 kbps by default), measures loudness, then times the lyrics and finds beats, melody, visuals and romanization. Each step has a switch in the host's prep settings (`/api/prep/settings`, `PrepSettings`).

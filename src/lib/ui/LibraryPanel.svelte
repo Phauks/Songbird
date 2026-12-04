@@ -7,7 +7,7 @@
 	import type { SongPrep } from '#lib/core/prep/prep.ts';
 	import { songKey } from '#lib/core/songs/library.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
-	import { Check, ChevronDown, ChevronUp, Clock, LoaderCircle, Plus, Repeat, Trophy, X } from '#lib/ui/icons.ts';
+	import { Check, ChevronDown, ChevronUp, LoaderCircle, Plus, Repeat, Trophy, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
 	import { prepFailure } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -34,8 +34,6 @@
 
 	let open = $state<string | null>(null);
 	const titleId = $props.id();
-
-	const ready = $derived(library?.favorites.filter((favorite) => favorite.ready).length ?? 0);
 
 	/** Liked songs shown for one person who added them, or everyone's when null. */
 	let only = $state<string | null>(null);
@@ -66,16 +64,6 @@
 	{#if !library}
 		<p class="note">{m.library_loading()}</p>
 	{:else if show === 'liked'}
-		<label class="prepare">
-			<input type="checkbox" checked={library.prepareAhead} onchange={(event) => send({ type: 'prepareAhead', on: event.currentTarget.checked })} />
-			<span class="text">
-				<strong>{m.libpanel_prepare_title()}</strong>
-				<span>{m.libpanel_prepare_note()}</span>
-				{#if library.favorites.length}
-					<span class="progress">{m.libpanel_ready_count({ ready, total: library.favorites.length })}</span>
-				{/if}
-			</span>
-		</label>
 		{#if likers.length > 1}
 			<div class="chips" role="group" aria-label={m.libpanel_filter_label()}>
 				<button class="chip" class:selected={only === null} aria-pressed={only === null} onclick={() => (only = null)}>{m.libpanel_everyone()}</button>
@@ -103,8 +91,6 @@
 						<span class="status failed" title={prepFailure(status)}><X size={16} aria-hidden="true" />{m.libpanel_failed()}</span>
 					{:else if status && status.step !== 'waiting'}
 						<span class="status busy"><LoaderCircle size={16} aria-hidden="true" />{m.libpanel_preparing()}</span>
-					{:else}
-						<span class="status"><Clock size={16} aria-hidden="true" />{library.prepareAhead ? m.libpanel_waiting() : m.libpanel_not_ready()}</span>
 					{/if}
 					<button class="btn ghost" onclick={() => onqueue(favorite.song, favorite.by[0])} aria-label={m.libpanel_queue_label({ title: favorite.song.title })}>
 						<Plus size={16} aria-hidden="true" />{m.libpanel_queue()}
@@ -182,33 +168,6 @@
 	}
 	.chip {
 		min-height: var(--tap);
-	}
-	.prepare {
-		display: flex;
-		gap: 12px;
-		align-items: flex-start;
-		padding: 12px 14px;
-		border-radius: 12px;
-		background: var(--surface-2);
-		cursor: pointer;
-	}
-	.prepare input {
-		width: 22px;
-		height: 22px;
-		margin: 2px 0 0;
-		flex: none;
-	}
-	.text {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-	}
-	.text span {
-		font-size: 13px;
-		color: var(--muted);
-	}
-	.text .progress {
-		color: var(--good);
 	}
 	ul {
 		list-style: none;

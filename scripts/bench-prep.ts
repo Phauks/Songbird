@@ -123,13 +123,13 @@ function localTarget(): BenchTarget {
 /**
  * A rented GPU machine, rented the way the room server rents one (box/rented-gpu.ts) with its
  * failsafes and the host's limits, and always deleted at the end (also on Ctrl+C). The API key
- * comes from the system keychain or SONGBIRD_SECRET_VAST_API_KEY, or VAST_API_KEY; it is never
+ * comes from the system keychain or SONGBIRD_SECRET_VAST_API_KEY, VAST_AI_API_TOKEN or VAST_API_KEY; it is never
  * printed. Step times come from the processor's progress lines: upload, separate, download.
  */
 function remoteGpuTarget(): BenchTarget {
 	const bin = findTool('SONGBIRD_PROCESSOR', ['songbird-processor']);
 	const dataDir = mkdtempSync(join(tmpdir(), 'songbird-bench-gpu-'));
-	const key = process.env.VAST_API_KEY;
+	const key = process.env.VAST_AI_API_TOKEN || process.env.VAST_API_KEY;
 	const secrets = key ? new MemorySecrets() : new OsSecrets();
 	if (key) void secrets.set('vast-api-key', key);
 	const gpu = new RentedGpu({

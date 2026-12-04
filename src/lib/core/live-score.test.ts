@@ -90,6 +90,17 @@ describe('LiveScoring', () => {
 		expect(score!.singers[0].total).toBeGreaterThan(95);
 	});
 
+	it('follows a key change mid-song: the singer is judged in the new key', () => {
+		const scoring = new LiveScoring();
+		const room = playing();
+		scoring.setSong('e1', melody);
+		for (const m of sung('mic1', 0, 3)) scoring.frames(room, m);
+		scoring.flush();
+		const up = { ...room, mix: { ...room.mix, key: 2 } };
+		for (const m of sung('mic1', 3.5, 5.5)) scoring.frames(up, { ...m, cents: m.cents.map((c) => (c ? c + 200 : 0)) });
+		const note = scoring.flush()!.scores[0].notes.find(([i]) => i === 2);
+		expect(note?.[1]).toBeGreaterThan(0.9);
+	});
 	it('scores nothing when scoring is off, the mic has nobody, or another song plays', () => {
 		const scoring = new LiveScoring();
 		scoring.setSong('e1', melody);

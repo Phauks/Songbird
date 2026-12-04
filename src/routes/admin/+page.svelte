@@ -6,7 +6,7 @@
 	// place (approved top search mockup, Trevor 2026-12-04).
 	import { onDestroy, onMount } from 'svelte';
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
-	import { hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import ShareJoin from '#lib/ui/ShareJoin.svelte';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -91,6 +91,7 @@
 		key = hostKey();
 		if (!key) {
 			missingKey = true;
+			void leaveRoom();
 			return;
 		}
 		room = new RoomConnection('admin', { hostKey: key });
@@ -105,6 +106,10 @@
 	onDestroy(() => {
 		room?.close();
 		updates?.close();
+	});
+	// Not this room's host, or no room: off to the room-code page rather than a dead end.
+	$effect(() => {
+		if (room?.lost) void leaveRoom();
 	});
 
 	/** The desktop app's updates; null in a plain browser. */

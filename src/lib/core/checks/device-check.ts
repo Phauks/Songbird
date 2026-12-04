@@ -18,7 +18,7 @@ export type CheckArea = 'hardware' | 'song-prep' | 'stage' | 'mics-guests' | 'sp
 
 /**
  * How long a check takes: `instant` under a second, `quick` under a minute (run together by
- * "Run quick checks"), `long` minutes (each says how long first and can be stopped).
+ * "Run quick checks"), `long` minutes or money (each says so first and can be stopped).
  */
 export type CheckCost = 'instant' | 'quick' | 'long';
 
@@ -39,8 +39,6 @@ export interface CheckResult {
 	id: string;
 	verdict: Verdict;
 	facts: CheckFact[];
-	/** Time for a 4-minute song on this device (TYPICAL_SONG_SECONDS), for prep steps. */
-	secondsPerSong?: number;
 	/** When the check finished, ms since 1970. */
 	at: number;
 }
@@ -70,28 +68,6 @@ export interface DeviceCheckStatus {
 	results: CheckResult[];
 	/** The run going on now: how far it goes, and the check it is on. */
 	running: { upTo: CheckCost; current: string | null } | null;
-}
-
-/** The song length timings are scaled to (our own choice: a typical pop song). */
-export const TYPICAL_SONG_SECONDS = 240;
-
-/**
- * A step is `slow` when one song takes longer to prepare than to play: then a queue that keeps
- * moving outruns prep and songs wait (our own rule; the host can still prepare ahead).
- */
-export function timingVerdict(secondsPerSong: number, songSeconds = TYPICAL_SONG_SECONDS): Verdict {
-	if (!Number.isFinite(secondsPerSong) || secondsPerSong < 0) return 'failed';
-	return secondsPerSong <= songSeconds ? 'ready' : 'slow';
-}
-
-/**
- * Seconds for a song of `songSeconds`, from a timed clip: the fixed start-up (loading the model,
- * measured at about 15 s per song for vocal removal on a 4-core CPU, docs/benchmark.md) plus the
- * clip's work per second of audio.
- */
-export function scaleToSong(timing: { clipSeconds: number; workSeconds: number; startSeconds: number }, songSeconds = TYPICAL_SONG_SECONDS): number {
-	if (timing.clipSeconds <= 0) return Number.NaN;
-	return timing.startSeconds + (timing.workSeconds / timing.clipSeconds) * songSeconds;
 }
 
 /** The checks that can run on this platform, in their listed order. */
@@ -154,18 +130,8 @@ export function parseResults(value: unknown): CheckResult[] {
 			id: r.id,
 			verdict: r.verdict as Verdict,
 			facts,
-			at: r.at,
-			...(typeof r.secondsPerSong === 'number' && Number.isFinite(r.secondsPerSong) && { secondsPerSong: r.secondsPerSong })
+			at: r.at
 		});
 	}
 	return out;
-}
-
-/**
- * Song prep's progress guess in seconds of work per second of song (prep.ts starts from 2), from
- * this device's own vocal removal check when there is one.
- */
-export function measuredSpeedFactor(results: readonly CheckResult[], songSeconds = TYPICAL_SONG_SECONDS): number | undefined {
-	const separation = results.find((r) => r.id === 'vocal-removal' && r.verdict !== 'failed' && r.secondsPerSong !== undefined);
-	return separation ? (separation.secondsPerSong as number) / songSeconds : undefined;
 }

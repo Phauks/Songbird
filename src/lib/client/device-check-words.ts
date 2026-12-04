@@ -8,17 +8,12 @@ import { language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 const NAMES: Record<string, () => string> = {
-	'vocal-removal': m.device_check_name_vocal_removal,
-	'word-timing': m.device_check_name_word_timing,
-	'beats-and-bars': m.device_check_name_beats_and_bars,
-	melody: m.device_check_name_melody,
-	'even-volume': m.device_check_name_even_volume,
-	'song-downloads': m.device_check_name_song_downloads,
-	'guests-anywhere': m.device_check_name_guests_anywhere,
 	'rented-gpu': m.device_check_name_rented_gpu,
+	'gpu-offers': m.device_check_name_gpu_offers,
+	'gpu-worker': m.device_check_name_gpu_worker,
+	'guests-anywhere': m.device_check_name_guests_anywhere,
 	'stage-visuals': m.device_check_name_stage_visuals,
-	'key-and-tempo': m.device_check_name_key_and_tempo,
-	'vocal-removal-full-song': m.device_check_name_vocal_removal_full_song
+	'key-and-tempo': m.device_check_name_key_and_tempo
 };
 
 export function checkName(id: string): string {
@@ -42,11 +37,9 @@ function whole(n: number): string {
 	return new Intl.NumberFormat(language(), { maximumFractionDigits: 0 }).format(n);
 }
 
-/** "2 min 40 s", or "12 s" under a minute. */
-export function duration(seconds: number): string {
-	const total = Math.max(0, Math.round(seconds));
-	if (total < 60) return m.device_check_seconds({ seconds: whole(total) });
-	return m.device_check_minutes_seconds({ minutes: whole(Math.floor(total / 60)), seconds: whole(total % 60) });
+/** "$4.50" or "$0.065": rental prices are in US dollars. */
+export function dollars(amount: number): string {
+	return new Intl.NumberFormat(language(), { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: amount < 1 ? 3 : 2 }).format(amount);
 }
 
 /** "16 GB" or "512 MB", in the screen's language. */
@@ -64,18 +57,29 @@ function fact(result: CheckResult, code: string): CheckFact['value'] | undefined
 export function checkDetail(result: CheckResult): string {
 	if (fact(result, 'stopped') === true) return m.device_check_detail_stopped();
 	if (result.verdict === 'failed' && fact(result, 'error') !== undefined) return m.device_check_detail_failed();
+	if (result.verdict === 'not-here') return m.device_check_detail_not_here();
 	switch (result.id) {
-		case 'song-downloads': {
-			const version = fact(result, 'downloader-version');
-			return version ? m.device_check_detail_downloader({ version: String(version) }) : m.device_check_detail_no_downloader();
+		case 'rented-gpu': {
+			const provider = String(fact(result, 'provider') ?? '');
+			if (result.verdict === 'not-set-up') return m.device_check_detail_gpu_no_key();
+			if (fact(result, 'key-refused') === true) return m.device_check_detail_gpu_key_refused({ provider });
+			const balance = fact(result, 'balance');
+			return typeof balance === 'number' ? m.device_check_detail_gpu_signed_in({ provider, balance: dollars(balance) }) : m.device_check_detail_gpu_signed_in_plain({ provider });
 		}
+		case 'gpu-offers': {
+			if (result.verdict === 'not-set-up') return m.device_check_detail_offers_need_key();
+			const count = fact(result, 'offers');
+			const price = fact(result, 'cheapest-per-hour');
+			if (typeof count !== 'number' || count === 0 || typeof price !== 'number') return m.device_check_detail_no_offers();
+			return m.device_check_detail_offers({ count: whole(count), gpu: String(fact(result, 'cheapest-gpu') ?? ''), price: dollars(price) });
+		}
+		case 'gpu-worker':
+			return result.verdict === 'ready' ? m.device_check_detail_worker_ready() : m.device_check_detail_no_worker();
 		case 'guests-anywhere': {
 			const relay = fact(result, 'relay');
 			if (relay === 'reachable') return m.device_check_detail_relay_reachable();
 			return relay === 'unreachable' ? m.device_check_detail_relay_unreachable() : m.device_check_detail_relay_off();
 		}
-		case 'rented-gpu':
-			return result.verdict === 'cloud' ? m.device_check_detail_gpu_on() : m.device_check_detail_gpu_off();
 		case 'stage-visuals': {
 			const fps = fact(result, 'fps');
 			if (typeof fps !== 'number') return m.device_check_detail_no_webgl();
@@ -86,17 +90,5 @@ export function checkDetail(result: CheckResult): string {
 			return typeof speed === 'number' ? m.device_check_detail_stretch({ speed: whole(speed) }) : m.device_check_detail_no_worklet();
 		}
 	}
-	if (result.verdict === 'not-set-up') return m.device_check_detail_not_set_up_model();
-	if (result.verdict === 'not-here') return m.device_check_detail_not_here();
-	if (result.verdict === 'slow') return m.device_check_detail_slow_prep();
-	const engine = fact(result, 'engine');
-	if (typeof engine === 'string') return m.device_check_detail_engine({ engine });
-	const start = fact(result, 'start-up');
-	// Under a second to start is not worth a line.
-	return typeof start === 'number' && start >= 1 ? m.device_check_detail_start_up({ time: duration(start) }) : '';
-}
-
-/** "about 2 min 40 s" for a timed step, else nothing. */
-export function checkTime(result: CheckResult): string {
-	return result.secondsPerSong !== undefined && Number.isFinite(result.secondsPerSong) ? m.device_check_about({ time: duration(result.secondsPerSong) }) : '';
+	return '';
 }

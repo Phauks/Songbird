@@ -1,10 +1,11 @@
 /**
  * Device checks that test the screen itself, so they run in the page rather than on the room
  * server (src/lib/core/checks/index.ts, SCREEN_CHECK_IDS): whether this window draws the stage's
- * shader looks smoothly, and whether it can change key and tempo live. Each is a `DeviceCheck`
+ * shader looks smoothly (and which graphics it draws with), and whether it can change key and
+ * tempo live. Each is a `DeviceCheck`
  * like the others, and the page sends its results to be saved with them.
  */
-import type { DeviceCheck } from '#lib/core/checks/device-check.ts';
+import type { CheckFact, DeviceCheck } from '#lib/core/checks/device-check.ts';
 import { makeTestClip } from '#lib/core/checks/test-clip.ts';
 import { SHADERS } from '#lib/core/stage/look.ts';
 import { DRAW_HEIGHT, DRAW_WIDTH, makeShaderScene } from '#lib/client/visuals.ts';
@@ -24,6 +25,18 @@ export const SMOOTH_FPS = 50;
  * kept stems), and the page does other work too, so we ask for plenty of room: our own figure.
  */
 export const STRETCH_HEADROOM = 4;
+
+/**
+ * The graphics the window draws with, as the browser names them. Browsers may round the name off
+ * for privacy, so it can be general ("ANGLE (Intel, Intel(R) UHD Graphics ...)").
+ */
+function rendererName(canvas: HTMLCanvasElement): string | undefined {
+	const gl = canvas.getContext('webgl2');
+	if (!gl) return undefined;
+	const info = gl.getExtension('WEBGL_debug_renderer_info');
+	const name: unknown = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+	return typeof name === 'string' && name ? name.slice(0, 120) : undefined;
+}
 
 export const stageVisualsCheck: DeviceCheck = {
 	id: 'stage-visuals',
@@ -50,7 +63,10 @@ export const stageVisualsCheck: DeviceCheck = {
 				requestAnimationFrame(step);
 			});
 			const fps = Math.round(frames);
-			return { verdict: fps >= SMOOTH_FPS ? 'ready' : 'slow', facts: [{ code: 'fps', value: fps, unit: 'fps' }] };
+			const renderer = rendererName(canvas);
+			const facts: CheckFact[] = [{ code: 'fps', value: fps, unit: 'fps' }];
+			if (renderer) facts.push({ code: 'renderer', value: renderer });
+			return { verdict: fps >= SMOOTH_FPS ? 'ready' : 'slow', facts };
 		} finally {
 			scene.dispose();
 		}

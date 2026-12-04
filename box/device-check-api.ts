@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { checksFor, measuredSpeedFactor, parseResults, runChecks, type CheckCost, type CheckResult, type DeviceCheck, type DeviceCheckStatus, type Platform } from '../src/lib/core/checks/device-check.ts';
+import { checksFor, parseResults, runChecks, type CheckCost, type CheckResult, type DeviceCheck, type DeviceCheckStatus, type Platform } from '../src/lib/core/checks/device-check.ts';
 import { SCREEN_CHECK_IDS } from '../src/lib/core/checks/index.ts';
 import type { DeviceProbe } from '../src/lib/core/ports.ts';
 import { APP_VERSION } from '../src/lib/core/updates/version.ts';
@@ -24,8 +24,6 @@ export interface DeviceCheckApiOptions {
 	probe: DeviceProbe;
 	checks: readonly DeviceCheck[];
 	isHost: (request: Request) => boolean;
-	/** Hears this computer's measured separation speed after a run (song prep's first guess). */
-	onSpeed?: (secondsPerSecond: number) => void;
 	log?: (message: string, detail?: string) => void;
 }
 
@@ -70,8 +68,6 @@ export class DeviceCheckApi {
 			.finally(() => {
 				this.#running = null;
 				void this.#save();
-				const speed = measuredSpeedFactor(this.#results);
-				if (speed !== undefined) this.#o.onSpeed?.(speed);
 			});
 		return true;
 	}
@@ -126,9 +122,11 @@ export class DeviceCheckApi {
 		return join(this.#o.dataDir, 'device-check.json');
 	}
 
+	/** Saved results of checks this version still has; older ones (local prep timings) are dropped. */
 	#read(): CheckResult[] {
+		const known = new Set([...this.#o.checks.map((c) => c.id), ...SCREEN_CHECK_IDS]);
 		try {
-			return parseResults(JSON.parse(readFileSync(this.#file(), 'utf8')));
+			return parseResults(JSON.parse(readFileSync(this.#file(), 'utf8'))).filter((r) => known.has(r.id));
 		} catch {
 			return [];
 		}

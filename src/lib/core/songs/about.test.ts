@@ -52,17 +52,15 @@ describe('about an artist or album', () => {
 		expect(aboutAlbumFromMusicBrainz({ id: ABBA, 'first-release-date': '1992-09-21' })?.facts).toEqual([{ kind: 'released', value: '1992' }]);
 	});
 
-	it("adds Wikipedia's opening paragraph and picture, never a disambiguation page", () => {
+	it("adds Wikipedia's opening paragraph, never its picture or a disambiguation page", () => {
 		const summary = {
 			type: 'standard',
 			extract: 'ABBA were a Swedish pop music group formed in Stockholm in 1972.',
 			content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/ABBA' } },
 			thumbnail: { source: 'https://upload.wikimedia.org/x.png' }
 		};
-		expect(withWikipedia({ facts: [] }, summary)).toEqual({ facts: [], summary: summary.extract, sourceUrl: 'https://en.wikipedia.org/wiki/ABBA', image: 'https://upload.wikimedia.org/x.png' });
+		expect(withWikipedia({ facts: [] }, summary)).toEqual({ facts: [], summary: summary.extract, sourceUrl: 'https://en.wikipedia.org/wiki/ABBA' });
 		expect(withWikipedia({ facts: [] }, { ...summary, type: 'disambiguation' })).toEqual({ facts: [] });
-		expect(withWikipedia({ facts: [] }, { ...summary, thumbnail: { source: 'https://elsewhere.example/x.png' } }).image).toBeUndefined();
-		expect(withWikipedia({ facts: [] }, { ...summary, thumbnail: { source: 'https://thumb.wikimedia.org/a/330px-x.png' } }).image).toBe('https://thumb.wikimedia.org/a/330px-x.png');
 	});
 
 	it('cuts a long paragraph at a sentence end', () => {

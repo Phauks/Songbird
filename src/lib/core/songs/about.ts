@@ -27,8 +27,6 @@ export interface AboutFact {
 export interface About {
 	/** Wikipedia's opening paragraph. */
 	summary?: string;
-	/** Picture from Wikipedia (https, on a wikimedia.org server). */
-	image?: string;
 	/** The Wikipedia article, credited under the summary. */
 	sourceUrl?: string;
 	facts: AboutFact[];
@@ -158,25 +156,15 @@ export function clipSummary(text: string, max = MAX_SUMMARY): string {
 
 /**
  * Adds Wikipedia's page summary. Only a plain article counts (`type: "standard"`), never a
- * disambiguation page, and only pictures from Wikimedia's own servers.
+ * disambiguation page. Its picture is left out: each Wikimedia Commons file has its own licence
+ * and author to credit, which the summary does not give (our own reading of
+ * https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia).
  */
 export function withWikipedia(about: About, summary: unknown): About {
 	const page = record(summary);
 	if (page?.type !== 'standard' || typeof page.extract !== 'string' || !page.extract.trim()) return about;
 	const url = record(record(page.content_urls)?.desktop)?.page;
 	if (typeof url !== 'string' || !url.startsWith('https://en.wikipedia.org/')) return about;
-	const out: About = { ...about, summary: clipSummary(page.extract), sourceUrl: url };
-	const image = record(page.thumbnail)?.source;
-	if (typeof image === 'string' && fromWikimedia(image)) out.image = image;
-	return out;
+	return { ...about, summary: clipSummary(page.extract), sourceUrl: url };
 }
 
-/** True for an https address on Wikimedia's own servers (upload. or thumb.wikimedia.org). */
-function fromWikimedia(address: string): boolean {
-	try {
-		const url = new URL(address);
-		return url.protocol === 'https:' && url.hostname.endsWith('.wikimedia.org');
-	} catch {
-		return false;
-	}
-}

@@ -31,6 +31,12 @@ describe('browsing by artist and album', () => {
 		expect(browseResults(null, { error: { message: 'quota' } })).toEqual({ artists: [], albums: [] });
 	});
 
+	it('puts albums named like the search first', () => {
+		const abbey = { id: 3, title: 'Abbey Road', artist: { name: 'The Beatles' } };
+		const results = browseResults(null, { data: [abbey, gold] }, 'abba');
+		expect(results.albums.map((a) => a.title)).toEqual(['ABBA Gold', 'Abbey Road']);
+	});
+
 	it("builds an artist's page", () => {
 		const page = artistPage(abba, { data: [track(1, 'Dancing Queen'), track(2, 'DANCING QUEEN')] }, { data: [{ id: 2, title: 'Voyage', release_date: '2021-11-05' }] })!;
 		expect(page.top.map((s) => s.title)).toEqual(['Dancing Queen']);

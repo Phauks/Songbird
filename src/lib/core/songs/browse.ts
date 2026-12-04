@@ -8,6 +8,7 @@
  */
 import { colorsFor, dedupeSongs, songFromDeezer } from './catalog.ts';
 import type { Song } from './songs.ts';
+import { matchesAllWords } from '../languages/text.ts';
 
 export interface ArtistRef {
 	/** `deezer-artist:<id>`. */
@@ -124,14 +125,20 @@ function present<T>(item: T | null): item is T {
 	return item !== null;
 }
 
-/** Artists and albums from Deezer's `/search/artist` and `/search/album` answers. */
-export function browseResults(artists: unknown, albums: unknown, limit = 6): BrowseResults {
+/**
+ * Artists and albums from Deezer's `/search/artist` and `/search/album` answers. Albums whose
+ * title or artist has every word typed come first, in Deezer's order: Deezer's album search
+ * also matches song titles inside albums, so "abba" brought up Abbey Road ahead of ABBA Gold
+ * (tried 2026-12-04).
+ */
+export function browseResults(artists: unknown, albums: unknown, query = '', limit = 6): BrowseResults {
+	const found = list(albums)
+		.map((album) => albumFromDeezer(album))
+		.filter(present);
+	const named = (album: AlbumRef) => !query || matchesAllWords(`${album.title} ${album.artist ?? ''}`, query);
 	return {
 		artists: list(artists).map(artistFromDeezer).filter(present).slice(0, limit),
-		albums: list(albums)
-			.map((album) => albumFromDeezer(album))
-			.filter(present)
-			.slice(0, limit)
+		albums: [...found.filter(named), ...found.filter((album) => !named(album))].slice(0, limit)
 	};
 }
 

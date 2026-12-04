@@ -77,3 +77,8 @@ export { default as ArrowUpToLine } from '@lucide/svelte/icons/arrow-up-to-line'
 export { default as ArrowDownToLine } from '@lucide/svelte/icons/arrow-down-to-line';
 export { default as HeartOff } from '@lucide/svelte/icons/heart-off';
 export { default as Trash } from '@lucide/svelte/icons/trash';
+/** Song menus and pages: add to the front of the queue, open an artist, an album or a song. */
+export { default as ListStart } from '@lucide/svelte/icons/list-start';
+export { default as UserRound } from '@lucide/svelte/icons/user-round';
+export { default as Disc3 } from '@lucide/svelte/icons/disc-3';
+export { default as Music } from '@lucide/svelte/icons/music';

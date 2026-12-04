@@ -143,14 +143,11 @@
   "phone_tab_favorites": "Liked songs",
   "phone_tab_sung": "History",
   "phone_search_label": "Search songs",
-  "phone_search_placeholder": "Search songs or artists",
+  "phone_search_placeholder": "Search for a song, artist or album",
   "phone_browse": "Browse",
-  "phone_results": "Results",
   "phone_popular": "Popular now",
   "phone_duets": "Duets",
   "phone_duets_coming": "Duet picks are coming. To sing one now, queue the song and the host can add your partner.",
-  "phone_favorite_remove_label": "Remove {title} from your liked songs",
-  "phone_favorite_add_label": "Add {title} to your liked songs",
   "phone_sing_label": "Sing {title}",
   "phone_sing": "Sing",
   "phone_searching": "Searching…",
@@ -1747,22 +1744,10 @@
   "relay_too_many_tries": "Too many tries. Wait a minute, then try again.",
   "relay_or": "or",
   "relay_start_room": "Start a new room",
-  "host_search_label": "Search for a song or artist",
+  "host_search_label": "Search for a song, artist or album",
   "host_search_searching": "Searching…",
   "host_search_none": "No songs match \"{query}\".",
   "host_search_failed": "Song search isn't working right now.",
-  "host_search_add": "Add",
-  "host_search_add_label": "Add {title}",
-  "host_search_who": "Singers",
-  "host_search_new_placeholder": "Someone new",
-  "host_search_new_add": "Add name",
-  "host_search_pick": "Pick singers",
-  "host_search_solo": "{name} sings this",
-  "host_search_group": "{lead} leads, with {others}",
-  "host_search_queue": "Add to queue",
-  "host_search_added": "Added {title} for {names}.",
-  "host_search_added_no_singer": "Added {title} with no singer yet.",
-  "host_search_no_singer_note": "Anyone can take a song with no singer from their own device, or you can pick a singer later.",
   "no_singer_yet": "No singer yet",
   "queue_pick_singer": "Pick a singer",
   "phone_open_songs_title": "Songs with no singer",
@@ -2650,5 +2635,74 @@
   "queue_unlike": "Remove from liked songs",
   "queue_remove": "Remove from the queue",
   "preview_play_label": "Play a preview of {title}",
-  "preview_stop_label": "Stop the preview of {title}"
+  "preview_stop_label": "Stop the preview of {title}",
+  "song_more_label": "More for {title}",
+  "song_add_label": "Add {title} to the queue",
+  "song_add_front": "Add to the front of the queue",
+  "song_open_page": "Open song page",
+  "song_open_artist": "Open artist",
+  "song_open_album": "Open album",
+  "song_added": "Added {title}. Pick a singer in the queue.",
+  "song_added_front": "Added {title} to the front of the queue.",
+  "song_liked": "Added {title} to liked songs.",
+  "song_unliked": "Removed {title} from liked songs.",
+  "song_line_album": "{artist} · {album}",
+  "browse_show": "Show",
+  "browse_all": "All",
+  "browse_songs": "Songs",
+  "browse_artists": "Artists",
+  "browse_albums": "Albums",
+  "browse_kind_artist": "Artist",
+  "browse_kind_album": "Album",
+  "browse_kind_song": "Song",
+  "browse_album_line": "Album · {artist}",
+  "browse_back": "Back",
+  "browse_top_songs": "Top songs",
+  "browse_more_by": "More by {artist}",
+  "browse_tap_art": "Tap the art to hear a preview.",
+  "browse_loading": "Loading…",
+  "browse_missing": "This page can't be shown right now.",
+  "browse_no_artists": "No artists match \"{query}\".",
+  "browse_no_albums": "No albums match \"{query}\".",
+  "browse_album_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} album",
+        "countPlural=*": "{count} albums"
+      }
+    }
+  ],
+  "browse_song_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} song",
+        "countPlural=*": "{count} songs"
+      }
+    }
+  ],
+  "browse_about": "About",
+  "browse_about_credit": "From {#link}Wikipedia{/link}, under CC BY-SA 4.0",
+  "browse_about_musicbrainz": "More on MusicBrainz",
+  "browse_fact_formed": "Started",
+  "browse_fact_born": "Born",
+  "browse_fact_ended": "Ended",
+  "browse_fact_died": "Died",
+  "browse_fact_country": "Country",
+  "browse_fact_genres": "Genres",
+  "browse_fact_released": "Released",
+  "song_add_to_queue": "Add to queue"
 }

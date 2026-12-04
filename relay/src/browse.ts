@@ -36,8 +36,8 @@ export class DeezerBrowser implements CatalogBrowser {
 		const text = query.trim();
 		if (!text) return { artists: [], albums: [] };
 		const q = encodeURIComponent(text);
-		const [artists, albums] = await Promise.all([get(`/search/artist?q=${q}&limit=6`), get(`/search/album?q=${q}&limit=6`)]);
-		return browseResults(artists, albums);
+		const [artists, albums] = await Promise.all([get(`/search/artist?q=${q}&limit=6`), get(`/search/album?q=${q}&limit=12`)]);
+		return browseResults(artists, albums, text);
 	}
 
 	async artist(id: string) {

@@ -7,6 +7,8 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import { formatDuration, formatWait, hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
+	import { stageLanguage } from '#lib/core/languages.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
 	import type { Melody } from '#lib/core/melody.ts';
 	import { READY_SECONDS, sameSinger, secondsUntil, singersOf, songSecondsAt } from '#lib/core/queue.ts';
@@ -98,6 +100,10 @@
 	let melodyFor = '';
 
 	const live = $derived(room?.state ?? null);
+	// The TV shows the language the host set for it, not one picked on this computer's host screen.
+	$effect(() => {
+		if (live) showRoomLanguage(stageLanguage(live.languages), { overChoice: true });
+	});
 	const entry = $derived(live?.nowPlaying ?? null);
 	const upNext = $derived(live?.queue.slice(0, 3) ?? []);
 	const more = $derived(Math.max(0, (live?.queue.length ?? 0) - 3));

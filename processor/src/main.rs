@@ -372,8 +372,12 @@ fn run(cli: Cli) -> Result<()> {
             let size = beats::Size::parse(&size)?;
             match (package, input) {
                 (Some(dir), _) => {
-                    let (b, path) =
-                        beats::beats_for_package(&dir, &models_dir, size, force, |stage, extra| {
+                    let (b, path) = beats::beats_for_package(
+                        &dir,
+                        &models_dir,
+                        size,
+                        force,
+                        |stage, extra| {
                             let mut v = json!({ "event": "progress", "stage": stage });
                             if let (Some(obj), serde_json::Value::Object(more)) =
                                 (v.as_object_mut(), extra)
@@ -381,7 +385,8 @@ fn run(cli: Cli) -> Result<()> {
                                 obj.extend(more);
                             }
                             emit(v);
-                        })?;
+                        },
+                    )?;
                     emit(json!({
                         "event": "done", "path": path, "beats_tag": b.beats_tag, "beats": b.beats.len(),
                         "downbeats": b.downbeats.len(), "bpm": b.bpm, "seconds_taken": b.seconds_taken,

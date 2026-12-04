@@ -106,13 +106,21 @@ pub fn time_lyrics(
     opts: &Options,
 ) -> Result<(Vec<TimedLine>, Report)> {
     let duration = vocals.len() as f64 / ALIGN_RATE as f64;
-    let words: Vec<Vec<String>> = lyrics.lines.iter().map(|l| display_words(&l.text)).collect();
+    let words: Vec<Vec<String>> = lyrics
+        .lines
+        .iter()
+        .map(|l| display_words(&l.text))
+        .collect();
     let act = voice::activity(&voice::envelope_db(vocals, ALIGN_RATE));
-    let mut report = Report { lines: words.len(), ..Report::default() };
+    let mut report = Report {
+        lines: words.len(),
+        ..Report::default()
+    };
 
-    let use_times = lyrics.is_synced()
-        && matches!(opts.placement, Placement::Auto | Placement::LineTimes);
-    let use_heard = heard.is_some() && matches!(opts.placement, Placement::Auto | Placement::Transcript);
+    let use_times =
+        lyrics.is_synced() && matches!(opts.placement, Placement::Auto | Placement::LineTimes);
+    let use_heard =
+        heard.is_some() && matches!(opts.placement, Placement::Auto | Placement::Transcript);
     let anchors: Vec<Option<f64>> = match heard {
         Some(h) if use_heard => anchor::line_starts(&words, h),
         _ => vec![None; words.len()],
@@ -121,8 +129,11 @@ pub fn time_lyrics(
 
     let est: Vec<f64> = if use_times {
         let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
-        let diffs: Vec<f64> =
-            anchors.iter().zip(&lrc).filter_map(|(a, l)| a.map(|a| a - l)).collect();
+        let diffs: Vec<f64> = anchors
+            .iter()
+            .zip(&lrc)
+            .filter_map(|(a, l)| a.map(|a| a - l))
+            .collect();
         let off = if diffs.len() >= 3 {
             report.placement = Some("line-times+transcript".into());
             median(diffs)
@@ -148,20 +159,52 @@ pub fn time_lyrics(
         spread_by_activity(&act, &words)
     };
 
-    let (mut lines, mut first) = align_pass(aligner, vocals, &act, duration, &words, &est, false, opts, &mut report)?;
+    let (mut lines, mut first) = align_pass(
+        aligner,
+        vocals,
+        &act,
+        duration,
+        &words,
+        &est,
+        false,
+        opts,
+        &mut report,
+    )?;
 
     if opts.refine {
         let found: Vec<Option<f64>> = first.clone();
         let est2: Vec<f64> = if use_times {
             let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
-            let diffs: Vec<f64> = found.iter().zip(&lrc).filter_map(|(f, l)| f.map(|f| f - l)).collect();
-            let off = if diffs.is_empty() { report.line_offset.unwrap_or(0.0) } else { median(diffs) };
+            let diffs: Vec<f64> = found
+                .iter()
+                .zip(&lrc)
+                .filter_map(|(f, l)| f.map(|f| f - l))
+                .collect();
+            let off = if diffs.is_empty() {
+                report.line_offset.unwrap_or(0.0)
+            } else {
+                median(diffs)
+            };
             report.line_offset = Some(off);
             lrc.iter().map(|t| t + off).collect()
         } else {
-            found.iter().zip(&est).map(|(f, e)| f.unwrap_or(*e)).collect()
+            found
+                .iter()
+                .zip(&est)
+                .map(|(f, e)| f.unwrap_or(*e))
+                .collect()
         };
-        (lines, first) = align_pass(aligner, vocals, &act, duration, &words, &est2, opts.line_windows, opts, &mut report)?;
+        (lines, first) = align_pass(
+            aligner,
+            vocals,
+            &act,
+            duration,
+            &words,
+            &est2,
+            opts.line_windows,
+            opts,
+            &mut report,
+        )?;
         let _ = first;
     }
     for (line, src) in lines.iter_mut().zip(&lyrics.lines) {
@@ -218,25 +261,43 @@ fn align_pass(
     report.filled_words = flat_times.iter().filter(|t| t.is_none()).count();
     let filled = fill_gaps(&flat_words, &flat_times, (0.0, duration));
 
-    let mut out: Vec<TimedLine> =
-        words.iter().map(|_| TimedLine { text: String::new(), section: None, words: Vec::new() }).collect();
+    let mut out: Vec<TimedLine> = words
+        .iter()
+        .map(|_| TimedLine {
+            text: String::new(),
+            section: None,
+            words: Vec::new(),
+        })
+        .collect();
     let mut first: Vec<Option<f64>> = vec![None; words.len()];
     for (k, ((w, (s, e)), li)) in flat_words.into_iter().zip(filled).zip(line_of).enumerate() {
         if first[li].is_none() && flat_times[k].is_some() {
             first[li] = Some(s);
         }
-        out[li].words.push(TimedWord { text: w, start: round_ms(s), end: round_ms(e) });
+        out[li].words.push(TimedWord {
+            text: w,
+            start: round_ms(s),
+            end: round_ms(e),
+        });
     }
     Ok((out, first))
 }
 
 /// Spans cut at quiet gaps, each line given to the span its estimated start falls in.
-fn cut_spans(act: &[bool], duration: f64, est: &[f64], max_span: f64) -> Vec<(f64, f64, Vec<usize>)> {
+fn cut_spans(
+    act: &[bool],
+    duration: f64,
+    est: &[f64],
+    max_span: f64,
+) -> Vec<(f64, f64, Vec<usize>)> {
     let cuts = plan_cuts(act, duration, max_span);
     let mut spans: Vec<(f64, f64, Vec<usize>)> =
         cuts.windows(2).map(|w| (w[0], w[1], Vec::new())).collect();
     for (i, &t) in est.iter().enumerate() {
-        let k = spans.iter().position(|s| t < s.1).unwrap_or(spans.len() - 1);
+        let k = spans
+            .iter()
+            .position(|s| t < s.1)
+            .unwrap_or(spans.len() - 1);
         spans[k].2.push(i);
     }
     spans
@@ -245,7 +306,12 @@ fn cut_spans(act: &[bool], duration: f64, est: &[f64], max_span: f64) -> Vec<(f6
 /// One window per line: from `pad` seconds before its estimated start to `pad` after the next
 /// line's estimated start (or, for the last line, about 0.2 s a character later). Windows may
 /// overlap; each call only aligns its own line, so a word cannot drift into another line.
-fn line_spans(est: &[f64], words: &[Vec<String>], duration: f64, pad: f64) -> Vec<(f64, f64, Vec<usize>)> {
+fn line_spans(
+    est: &[f64],
+    words: &[Vec<String>],
+    duration: f64,
+    pad: f64,
+) -> Vec<(f64, f64, Vec<usize>)> {
     (0..est.len())
         .map(|i| {
             let natural = est[i] + 1.0 + chars(&words[i]) as f64 * 0.2;
@@ -268,9 +334,20 @@ fn round_ms(t: f64) -> f64 {
 
 /// Fill lines the transcript did not pin: spread them between the pinned lines around them in
 /// proportion to their length, over the time the stem is singing.
-fn interpolate(anchors: &[Option<f64>], words: &[Vec<String>], act: &[bool], duration: f64) -> Vec<f64> {
-    let first_sung = act.iter().position(|a| *a).map_or(0.0, |i| i as f64 * voice::FRAME_SECONDS);
-    let last_sung = act.iter().rposition(|a| *a).map_or(duration, |i| i as f64 * voice::FRAME_SECONDS);
+fn interpolate(
+    anchors: &[Option<f64>],
+    words: &[Vec<String>],
+    act: &[bool],
+    duration: f64,
+) -> Vec<f64> {
+    let first_sung = act
+        .iter()
+        .position(|a| *a)
+        .map_or(0.0, |i| i as f64 * voice::FRAME_SECONDS);
+    let last_sung = act
+        .iter()
+        .rposition(|a| *a)
+        .map_or(duration, |i| i as f64 * voice::FRAME_SECONDS);
     let n = anchors.len();
     let mut est = vec![0.0; n];
     let mut i = 0;
@@ -289,8 +366,16 @@ fn interpolate(anchors: &[Option<f64>], words: &[Vec<String>], act: &[bool], dur
             j += 1;
         }
         // Run i..j sits between the previous line (pinned or the first singing) and line j.
-        let next_t = if j < n { anchors[j].unwrap() } else { last_sung };
-        let lead = if prev_pinned { chars(&words[i - 1]) as f64 } else { 0.0 };
+        let next_t = if j < n {
+            anchors[j].unwrap()
+        } else {
+            last_sung
+        };
+        let lead = if prev_pinned {
+            chars(&words[i - 1]) as f64
+        } else {
+            0.0
+        };
         let run: Vec<f64> = (i..j).map(|k| chars(&words[k]) as f64).collect();
         let total = lead + run.iter().sum::<f64>();
         let span = (next_t - prev_t).max(0.0);
@@ -310,7 +395,12 @@ fn interpolate(anchors: &[Option<f64>], words: &[Vec<String>], act: &[bool], dur
 fn spread_by_activity(act: &[bool], words: &[Vec<String>]) -> Vec<f64> {
     let c: Vec<f64> = words.iter().map(|w| chars(w) as f64).collect();
     let total_chars: f64 = c.iter().sum::<f64>().max(1.0);
-    let active: Vec<usize> = act.iter().enumerate().filter(|(_, a)| **a).map(|(i, _)| i).collect();
+    let active: Vec<usize> = act
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| **a)
+        .map(|(i, _)| i)
+        .collect();
     if active.is_empty() {
         return vec![0.0; words.len()];
     }
@@ -349,8 +439,7 @@ fn plan_cuts(act: &[bool], duration: f64, max_span: f64) -> Vec<f64> {
             None => gaps
                 .iter()
                 .map(|g| (g.0 + g.1) / 2.0)
-                .filter(|&m| m > start + 1.0 && m < limit)
-                .next_back()
+                .rfind(|&m| m > start + 1.0 && m < limit)
                 .unwrap_or(limit),
         };
         cuts.push(cut);
@@ -370,7 +459,7 @@ mod tests {
 
     #[test]
     fn short_song_is_one_span() {
-        assert_eq!(plan_cuts(&vec![true; 100], 2.0, 280.0), vec![0.0, 2.0]);
+        assert_eq!(plan_cuts(&[true; 100], 2.0, 280.0), vec![0.0, 2.0]);
     }
 
     #[test]

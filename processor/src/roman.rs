@@ -207,7 +207,7 @@ fn kana_or_ascii(text: &str) -> String {
             out.push_str(&kana.to_romaji());
             kana.clear();
         }
-        out.push_str(&any_ascii::any_ascii_char(c));
+        out.push_str(any_ascii::any_ascii_char(c));
     }
     if !kana.is_empty() {
         out.push_str(&kana.to_romaji());
@@ -319,7 +319,7 @@ fn chinese(text: &str) -> String {
             None => {
                 let s = any_ascii::any_ascii_char(c);
                 match parts.last_mut() {
-                    Some(last) if !c.is_alphanumeric() => last.push_str(&s),
+                    Some(last) if !c.is_alphanumeric() => last.push_str(s),
                     _ => parts.push(s.to_string()),
                 }
             }

@@ -70,7 +70,10 @@ impl Aligner {
         let _ = std::fs::remove_file(&json);
         write_wav(
             &wav,
-            &Pcm { rate: ALIGN_RATE, channels: vec![audio[a..b].to_vec()] },
+            &Pcm {
+                rate: ALIGN_RATE,
+                channels: vec![audio[a..b].to_vec()],
+            },
         )?;
         let args: Vec<String> = vec![
             "--task".into(),
@@ -149,8 +152,8 @@ fn char_pairs(d: &[(char, usize)], a: &[(char, usize)]) -> Vec<(usize, usize)> {
     for i in 0..=n {
         cost[i * w] = i as u32;
     }
-    for j in 0..=m {
-        cost[j] = j as u32;
+    for (j, c) in cost.iter_mut().enumerate().take(m + 1) {
+        *c = j as u32;
     }
     for i in 1..=n {
         for j in 1..=m {
@@ -234,21 +237,32 @@ mod tests {
     }
 
     fn aw(t: &str, a: f64, b: f64) -> AlignedWord {
-        AlignedWord { text: t.into(), start: a, end: b }
+        AlignedWord {
+            text: t.into(),
+            start: a,
+            end: b,
+        }
     }
 
     #[test]
     fn maps_identical_words() {
         let d = s(&["Don't", "stop!"]);
         let a = vec![aw("don't", 1.0, 1.4), aw("stop", 1.4, 2.0)];
-        assert_eq!(map_to_display(&d, &a), vec![Some((1.0, 1.4)), Some((1.4, 2.0))]);
+        assert_eq!(
+            map_to_display(&d, &a),
+            vec![Some((1.0, 1.4)), Some((1.4, 2.0))]
+        );
     }
 
     #[test]
     fn maps_split_and_joined_words() {
         // Aligner split "goodbye" and joined "a lot" (as it does for unspaced scripts).
         let d = s(&["goodbye", "a", "lot"]);
-        let a = vec![aw("good", 1.0, 1.2), aw("bye", 1.2, 1.5), aw("alot", 2.0, 2.5)];
+        let a = vec![
+            aw("good", 1.0, 1.2),
+            aw("bye", 1.2, 1.5),
+            aw("alot", 2.0, 2.5),
+        ];
         assert_eq!(
             map_to_display(&d, &a),
             vec![Some((1.0, 1.5)), Some((2.0, 2.5)), Some((2.0, 2.5))]
@@ -278,7 +292,11 @@ mod tests {
     fn reads_engine_json() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("w.json");
-        std::fs::write(&p, r#"[{"start_sample":16000,"end_sample":24000,"word":"hi","confidence":0}]"#).unwrap();
+        std::fs::write(
+            &p,
+            r#"[{"start_sample":16000,"end_sample":24000,"word":"hi","confidence":0}]"#,
+        )
+        .unwrap();
         let w = read_words(&p, 16_000, 10.0).unwrap();
         assert_eq!(w, vec![aw("hi", 11.0, 11.5)]);
     }

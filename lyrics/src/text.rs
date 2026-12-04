@@ -174,8 +174,19 @@ mod tests {
     #[test]
     fn lrc_repeated_stamps_and_word_tags() {
         let l = parse_lrc("[00:10.00][01:00.00]Chorus <00:10.50>line\n[00:20.00]Verse");
-        let texts: Vec<_> = l.lines.iter().map(|l| (l.start.unwrap(), l.text.as_str())).collect();
-        assert_eq!(texts, vec![(10.0, "Chorus line"), (20.0, "Verse"), (60.0, "Chorus line")]);
+        let texts: Vec<_> = l
+            .lines
+            .iter()
+            .map(|l| (l.start.unwrap(), l.text.as_str()))
+            .collect();
+        assert_eq!(
+            texts,
+            vec![
+                (10.0, "Chorus line"),
+                (20.0, "Verse"),
+                (60.0, "Chorus line")
+            ]
+        );
     }
 
     #[test]
@@ -187,20 +198,35 @@ mod tests {
     #[test]
     fn plain_keeps_section_labels_as_sections() {
         let l = parse_plain("Intro line\n[Chorus]\nOh  baby\n\n(oh-oh)\n[Verse 2: Theo]\nHi");
-        let got: Vec<_> = l.lines.iter().map(|l| (l.text.as_str(), l.section.as_deref())).collect();
+        let got: Vec<_> = l
+            .lines
+            .iter()
+            .map(|l| (l.text.as_str(), l.section.as_deref()))
+            .collect();
         assert_eq!(
             got,
-            vec![("Intro line", None), ("Oh baby", Some("Chorus")), ("(oh-oh)", Some("Chorus")), ("Hi", Some("Verse 2: Theo"))]
+            vec![
+                ("Intro line", None),
+                ("Oh baby", Some("Chorus")),
+                ("(oh-oh)", Some("Chorus")),
+                ("Hi", Some("Verse 2: Theo"))
+            ]
         );
         assert!(!l.is_synced());
     }
 
     #[test]
     fn words_and_keys() {
-        assert_eq!(display_words("Don't stop - me now!"), vec!["Don't", "stop", "me", "now!"]);
+        assert_eq!(
+            display_words("Don't stop - me now!"),
+            vec!["Don't", "stop", "me", "now!"]
+        );
         assert_eq!(matching_key("Don't"), vec!['d', 'o', 'n', 't']);
         assert_eq!(matching_key("Ça"), vec!['ç', 'a']);
-        let w: Vec<String> = ["\"Hey,", "don't", "(stop)"].iter().map(|s| s.to_string()).collect();
+        let w: Vec<String> = ["\"Hey,", "don't", "(stop)"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         assert_eq!(aligner_text(&w), "Hey don't stop");
     }
 }

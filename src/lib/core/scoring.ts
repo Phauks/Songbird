@@ -204,7 +204,7 @@ export function vibratoSeconds(cents: readonly number[], hop: number, rules = SC
 }
 
 /** Whether each note counts for a singer with these ranges: its start is inside one (all notes without ranges). */
-function countedNotes(notes: readonly MelodyNote[], ranges: ScoringOptions['ranges']): boolean[] {
+export function countedNotes(notes: readonly MelodyNote[], ranges: ScoringOptions['ranges']): boolean[] {
 	return notes.map((n) => !ranges || ranges.some(([from, to]) => n.start >= from - 0.15 && n.start < to));
 }
 
@@ -269,6 +269,11 @@ export class ScoreSession {
 		return Math.abs(centsOff(midi, this.targets[note], this.options.octaveFree)) <= this.tolerance;
 	}
 
+	/** Every frame received so far, in time order (a copy), for learning the singer's voice. */
+	sungFrames(): SungFrame[] {
+		return [...this.ordered()];
+	}
+
 	private ordered(): SungFrame[] {
 		if (!this.sorted) {
 			this.frames.sort((a, b) => a.t - b.t);
@@ -331,7 +336,6 @@ export class ScoreSession {
 		const hits = notes.reduce((a, n) => a + n.hits, 0);
 		const pitch = frames ? hits / frames : 0;
 
-		const onsets = notes.filter((n) => n.onset !== null);
 		const timingOf = (o: number) =>
 			Math.max(0, Math.min(1, (rules.timingZero - Math.abs(o)) / (rules.timingZero - rules.timingFull)));
 		// Notes never sung in tune have no onset; they count as late so silence cannot score well.

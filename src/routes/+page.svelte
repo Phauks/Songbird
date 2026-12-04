@@ -14,8 +14,13 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
-	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
+	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
+	import { phoneStartLanguage } from '#lib/core/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
+	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
@@ -36,7 +41,7 @@
 
 	type Browse = 'popular' | 'duets';
 	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
-	type Tab = 'search' | 'favorites' | 'sung';
+	type Tab = 'search' | 'foryou' | 'favorites' | 'sung';
 	let tab = $state<Tab>('search');
 	/** The recap this phone has closed, so Done keeps it away until the next night's. */
 	let closedRecap = $state<string | null>(null);
@@ -125,6 +130,12 @@
 	});
 
 	const live = $derived(room?.state ?? null);
+	/** The language sheet (approved language picker mockup, 2026-12-04). */
+	let showLanguages = $state(false);
+	// Until the guest picks a language, the phone starts in the one the host set for new phones.
+	$effect(() => {
+		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
+	});
 	const mine = $derived(
 		live
 			? live.queue
@@ -191,6 +202,12 @@
 		flash(m.phone_added({ title: song.title }));
 	}
 
+	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
+	const suggestOn = $derived(!!room?.suggestOn && (room.suggestOn.fits || room.suggestOn.taste));
+	$effect(() => {
+		if (!suggestOn && tab === 'foryou') tab = 'search';
+	});
+
 	const library = $derived(room?.library ?? null);
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
 	/** Whether this person has hearted a song (favorites are shared, each heart has a name). */
@@ -220,13 +237,17 @@
 <div class="phone">
 	<header>
 		<span class="brand"><Logo size={22} /></span>
-		{#if name && live}
-			<span class="who">
-				{m.phone_header_room({ code: live.code })}
-				<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
-			</span>
-		{/if}
+		<span class="end">
+			{#if name && live}
+				<span class="who">
+					{m.phone_header_room({ code: live.code })}
+					<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
+				</span>
+			{/if}
+			<button class="btn ghost icon globe" aria-label={m.phone_language_button()} onclick={() => (showLanguages = true)}><Globe size={20} aria-hidden="true" /></button>
+		</span>
 	</header>
+	{#if showLanguages}<LanguageSheet onclose={() => (showLanguages = false)} />{/if}
 
 	{#if closed}
 		<RoomClosed onretry={() => room?.retryNow()} />
@@ -376,6 +397,11 @@
 				<button class:selected={tab === 'search'} aria-pressed={tab === 'search'} onclick={() => (tab = 'search')}>
 					<Search size={18} aria-hidden="true" />{m.phone_tab_search()}
 				</button>
+				{#if suggestOn}
+					<button class:selected={tab === 'foryou'} aria-pressed={tab === 'foryou'} onclick={() => (tab = 'foryou')}>
+						<Sparkles size={18} aria-hidden="true" />{m.phone_tab_for_you()}
+					</button>
+				{/if}
 				<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>
 					<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />{m.phone_tab_favorites()}
 				</button>
@@ -384,7 +410,9 @@
 				</button>
 			</div>
 
-			{#if tab !== 'search'}
+			{#if tab === 'foryou' && room}
+				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
+			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
 			{:else}
 			<label class="search">
@@ -579,10 +607,15 @@
 	.brand {
 		display: flex;
 	}
+	.end {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
 	.who {
 		font-size: 14px;
 		color: var(--muted);
-		text-align: right;
+		text-align: end;
 	}
 	.link {
 		background: none;
@@ -671,7 +704,8 @@
 	}
 	.tabs {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
 		gap: 6px;
 		padding: 4px;
 		border-radius: 14px;
@@ -691,6 +725,15 @@
 		gap: 5px;
 		font-size: 13px;
 		white-space: nowrap;
+	}
+	/* Four tabs on a narrow phone: icon above the word, as in the For you mockup's bottom bar. */
+	@media (max-width: 430px) {
+		.tabs button {
+			flex-direction: column;
+			gap: 2px;
+			min-height: 52px;
+			font-size: 12px;
+		}
 	}
 	.tabs button.selected {
 		background: var(--accent-soft);

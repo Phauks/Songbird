@@ -83,6 +83,17 @@ export class PartsApi {
 		return singerRanges(singers, entry.cast, lines, await this.savedParts(entry.song.id));
 	}
 
+	/**
+	 * For duet suggestions: the stretches of the song each of two singers would sing with the
+	 * saved or default parts. Null when the song has no timed lyrics.
+	 */
+	async duetRanges(song: Song): Promise<[[number, number][], [number, number][]] | null> {
+		const lines = await this.lyricsLines(song);
+		if (!lines.length) return null;
+		const ranges = singerRanges(['1', '2'], undefined, lines, await this.savedParts(song.id));
+		return [ranges('1') ?? [], ranges('2') ?? []];
+	}
+
 	/** The song's timed lyric lines: lyrics.json in its package, invented ones for demo songs, else none. */
 	private async lyricsLines(song: Song): Promise<PartSourceLine[]> {
 		const dir = await packageDirFor(this.options.dataDir, this.options.stemsDir, song.id);

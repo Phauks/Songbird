@@ -123,11 +123,7 @@ pub fn model_paths(models_dir: &Path, size: Size, download: bool) -> Result<(Pat
         match engine::installed_model(models_dir, &info)? {
             Some(path) => Ok(path),
             None if download => engine::install_model(models_dir, &info, |_, _| {}),
-            None => bail!(
-                "{} is not installed in {}",
-                info.file,
-                models_dir.display()
-            ),
+            None => bail!("{} is not installed in {}", info.file, models_dir.display()),
         }
     };
     Ok((get(mel_model())?, get(beat_model(size))?))
@@ -151,7 +147,11 @@ pub fn bpm_of(beats: &[f64]) -> Option<f64> {
     if beats.len() < 3 {
         return None;
     }
-    let mut steps: Vec<f64> = beats.windows(2).map(|w| w[1] - w[0]).filter(|s| *s > 0.0).collect();
+    let mut steps: Vec<f64> = beats
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .filter(|s| *s > 0.0)
+        .collect();
     if steps.is_empty() {
         return None;
     }
@@ -285,6 +285,9 @@ mod tests {
         assert_eq!(Size::parse("full").unwrap(), Size::Full);
         assert!(Size::parse("huge").is_err());
         assert_eq!(beats_tag(Size::Small), "beat-this-1.1.0-small1");
-        assert_ne!(beat_model(Size::Full).sha256, beat_model(Size::Small).sha256);
+        assert_ne!(
+            beat_model(Size::Full).sha256,
+            beat_model(Size::Small).sha256
+        );
     }
 }

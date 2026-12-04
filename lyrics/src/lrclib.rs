@@ -46,8 +46,13 @@ pub struct Record {
 #[derive(Debug, Clone)]
 pub enum Found {
     /// The song has no words.
-    Instrumental { id: i64 },
-    Lyrics { id: i64, lyrics: SourceLyrics },
+    Instrumental {
+        id: i64,
+    },
+    Lyrics {
+        id: i64,
+        lyrics: SourceLyrics,
+    },
 }
 
 impl Record {
@@ -56,11 +61,21 @@ impl Record {
         if self.instrumental {
             return Some(Found::Instrumental { id: self.id });
         }
-        let synced = self.synced_lyrics.as_deref().map(parse_lrc).filter(|l| !l.lines.is_empty());
+        let synced = self
+            .synced_lyrics
+            .as_deref()
+            .map(parse_lrc)
+            .filter(|l| !l.lines.is_empty());
         let lyrics = synced.or_else(|| {
-            self.plain_lyrics.as_deref().map(parse_plain).filter(|l| !l.lines.is_empty())
+            self.plain_lyrics
+                .as_deref()
+                .map(parse_plain)
+                .filter(|l| !l.lines.is_empty())
         })?;
-        Some(Found::Lyrics { id: self.id, lyrics })
+        Some(Found::Lyrics {
+            id: self.id,
+            lyrics,
+        })
     }
 }
 
@@ -88,7 +103,10 @@ pub fn find(base: &str, q: &Query) -> Result<Option<Found>> {
     }
     let mut resp = req.call().context("LRCLIB /api/get")?;
     if resp.status() == 200 {
-        let rec: Record = resp.body_mut().read_json().context("LRCLIB /api/get body")?;
+        let rec: Record = resp
+            .body_mut()
+            .read_json()
+            .context("LRCLIB /api/get body")?;
         if let Some(found) = rec.into_found() {
             return Ok(Some(found));
         }
@@ -103,7 +121,10 @@ pub fn find(base: &str, q: &Query) -> Result<Option<Found>> {
     if resp.status() != 200 {
         return Ok(None);
     }
-    let recs: Vec<Record> = resp.body_mut().read_json().context("LRCLIB /api/search body")?;
+    let recs: Vec<Record> = resp
+        .body_mut()
+        .read_json()
+        .context("LRCLIB /api/search body")?;
     Ok(pick(recs, q.duration).and_then(Record::into_found))
 }
 
@@ -145,7 +166,14 @@ mod tests {
 
     #[test]
     fn pick_prefers_close_synced() {
-        let got = pick(vec![rec(1, 200.0, false), rec(2, 260.0, true), rec(3, 204.0, true)], Some(201.0));
+        let got = pick(
+            vec![
+                rec(1, 200.0, false),
+                rec(2, 260.0, true),
+                rec(3, 204.0, true),
+            ],
+            Some(201.0),
+        );
         assert_eq!(got.unwrap().id, 3);
     }
 
@@ -163,6 +191,9 @@ mod tests {
         }
         let mut r = rec(2, 1.0, false);
         r.instrumental = true;
-        assert!(matches!(r.into_found(), Some(Found::Instrumental { id: 2 })));
+        assert!(matches!(
+            r.into_found(),
+            Some(Found::Instrumental { id: 2 })
+        ));
     }
 }

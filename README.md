@@ -10,7 +10,10 @@ Status: the room, the phone, admin and stage screens, and the desktop shell are 
 bun install
 bun run test         # Vitest, for src/lib/core
 bun run check        # svelte-check and the room server's types
+bun run lint         # ESLint for TypeScript and Svelte
 cargo test           # Rust: the desktop app and the processor
+cargo fmt --all      # Rust formatting; CI runs `cargo fmt --all --check`
+cargo clippy --workspace --all-targets -- -D warnings   # Rust lint, as CI runs it
 
 # Run the room server alone (a Songbird Box, or for development)
 bun run build && bun run box   # prints the stage and admin addresses and the phone address

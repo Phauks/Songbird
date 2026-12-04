@@ -13,7 +13,8 @@ import {
 	playedSecondsAt,
 	stemRoute,
 	transportKind,
-	withKeyTempo
+	withKeyTempo,
+	roughTempo
 } from './key-tempo.ts';
 
 const off = { ...DEFAULT_KEY_TEMPO, enabled: false };
@@ -45,8 +46,10 @@ describe('ranges', () => {
 		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, keyRange: 3 }, 5)).toBe(3);
 	});
 	it('keeps the tempo within the range, to 0.01', () => {
-		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.5)).toBe(0.8);
-		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.333)).toBe(1.2);
+		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.3)).toBe(0.5);
+		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.9)).toBe(1.5);
+		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.333)).toBe(1.33);
+		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, minRate: 0.8, maxRate: 1.2 }, 0.5)).toBe(0.8);
 		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.876)).toBe(0.88);
 		expect(allowedRate(DEFAULT_KEY_TEMPO, Number.NaN)).toBe(1);
 	});
@@ -86,6 +89,22 @@ describe('the song clock', () => {
 		expect(playedSecondsAt(back, 30_000)).toBeCloseTo(28);
 		expect(changeRate(after, 0.8, 99)).toBe(after);
 	});
+	it('keeps lyrics, the song map and scoring in step at the widest range (0.5x and 1.5x)', () => {
+		// Lyrics, song parts and scoring all read song seconds from this clock, so they follow the rate.
+		const half = changeRate({ startedAt: 0, pausedAt: null }, 0.5, 0);
+		expect(playedSecondsAt(half, 60_000)).toBeCloseTo(30);
+		const fast = changeRate(half, 1.5, 60_000);
+		expect(playedSecondsAt(fast, 60_000)).toBeCloseTo(30);
+		expect(playedSecondsAt(fast, 80_000)).toBeCloseTo(60);
+		expect(realSeconds(180, 0.5)).toBe(360);
+		expect(realSeconds(180, 1.5)).toBeCloseTo(120);
+	});
+	it('marks tempos slower than 0.75x as possibly rough', () => {
+		expect(roughTempo(0.5)).toBe(true);
+		expect(roughTempo(0.7)).toBe(true);
+		expect(roughTempo(0.75)).toBe(false);
+		expect(roughTempo(1.5)).toBe(false);
+	});
 	it('keeps a paused song at the same point when the tempo changes', () => {
 		const paused = { startedAt: 0, pausedAt: 10_000 };
 		const slowed = changeRate(paused, 0.5, 50_000);
@@ -122,8 +141,10 @@ describe('stepper controls', () => {
 	it('steps the tempo by 0.05 on the grid, stopping at the range', () => {
 		expect(stepRate(DEFAULT_KEY_TEMPO, 1, -1)).toBe(0.95);
 		expect(stepRate(DEFAULT_KEY_TEMPO, 0.9, 1)).toBe(0.95);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 0.8, -1)).toBe(0.8);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 1.2, 1)).toBe(1.2);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.5, -1)).toBe(0.5);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 1.5, 1)).toBe(1.5);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.55, -1)).toBe(0.5);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 1.45, 1)).toBe(1.5);
 		expect(stepRate({ ...DEFAULT_KEY_TEMPO, minRate: 0.83 }, 0.83, 1)).toBe(0.85);
 		expect(stepRate(DEFAULT_KEY_TEMPO, 0.93, -1)).toBe(0.9);
 		expect(stepRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9, 1)).toBe(1);

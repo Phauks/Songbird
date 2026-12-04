@@ -10,7 +10,7 @@
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
-	import { stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
+	import { ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
 	import {
 		SONG_LEVELS,
@@ -242,6 +242,9 @@
 					</div>
 					{#if keyTempo.keepDrums && keyOn}
 						<p class="hint"><Drum size={18} aria-hidden="true" />{m.mix_drums_keep_key()}</p>
+					{/if}
+					{#if tempoOn && roughTempo(live.mix.tempo)}
+						<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_tempo_rough({ rate: m.admin_tempo_value({ rate: formatDecimal(ROUGH_BELOW_RATE, 2) }) })}</p>
 					{/if}
 				{:else}
 					<p class="hint"><Info size={18} aria-hidden="true" />{m.admin_keytempo_off()}</p>

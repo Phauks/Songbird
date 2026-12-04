@@ -401,9 +401,11 @@ describe('key and tempo', () => {
 	});
 
 	it('keeps key and tempo inside what the host allows', () => {
-		const room = state(applyMessage(playing(), { type: 'mix', mix: { key: 9, tempo: 0.6 } }, 'admin', ctx(0)));
+		const room = state(applyMessage(playing(), { type: 'mix', mix: { key: 9, tempo: 0.3 } }, 'admin', ctx(0)));
 		expect(room.mix.key).toBe(6);
-		expect(room.mix.tempo).toBe(0.8);
+		expect(room.mix.tempo).toBe(0.5);
+		const fast = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 1.8 } }, 'admin', ctx(0)));
+		expect(fast.mix.tempo).toBe(1.5);
 	});
 
 	it('turning key and tempo off resets both and the song plays at its own speed', () => {

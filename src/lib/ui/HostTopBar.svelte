@@ -1,31 +1,24 @@
 <script lang="ts">
 	// The host screen's top bar (approved top search mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-search): the song search on every place,
-	// the room code (Trevor: "room code may benefit from being in top, with new search") and the
-	// phones count, which opens the phones list. Below 900px wide the logo, alerts, room code and
-	// phones share the logo bar's first row (BrandBar) and the search has a row of its own.
+	// the alerts and the room (Trevor: "room code may benefit from being in top, with new search"),
+	// one button with the code and the guests that opens the room menu (RoomMenu.svelte). Below
+	// 900px wide the logo, alerts and room share the logo bar's first row (BrandBar) and the search
+	// has a row of its own.
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import PhonesMenu from '#lib/ui/PhonesMenu.svelte';
+	import RoomMenu from '#lib/ui/RoomMenu.svelte';
 	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
 	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
-	import { QrCode } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		room,
-		code,
-		joinOpen,
-		ontogglejoin,
 		hostKey,
 		onhelp
 	}: {
 		room: RoomConnection | null;
-		/** The room code as shown, or null before the room is known. */
-		code: string | null;
-		joinOpen: boolean;
-		ontogglejoin: () => void;
 		hostKey: string;
 		/** Opens Help on a topic, from an alert's Get help. */
 		onhelp: (topic: HelpTopicId) => void;
@@ -36,14 +29,7 @@
 	<BrandBar tag="div" logo="narrow" compact>
 		<div class="search"><HostSearch {room} /></div>
 		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
-		{#if code}
-			<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>
-				<span class="long" aria-hidden="true">{m.admin_room_code({ code })}</span>
-				<span class="short" aria-hidden="true">{code}</span>
-				<span class="qr"><QrCode size={18} aria-hidden="true" /></span>
-			</button>
-		{/if}
-		<div class="phones"><PhonesMenu {room} /></div>
+		<div class="room"><RoomMenu {room} /></div>
 	</BrandBar>
 </div>
 
@@ -63,7 +49,7 @@
 		min-width: 0;
 		display: flex;
 	}
-	.phones,
+	.room,
 	.alerts {
 		flex: none;
 	}
@@ -71,33 +57,7 @@
 	.alerts:empty {
 		display: none;
 	}
-	.code {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 52px;
-		padding: 0 14px;
-		border-radius: var(--radius);
-		white-space: nowrap;
-		border: none;
-		background: var(--surface-3);
-		color: var(--text);
-		font: inherit;
-		font-weight: 700;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-	}
-	.code[aria-expanded='true'] {
-		background: var(--accent-soft);
-	}
-	.qr {
-		display: flex;
-	}
-	.short {
-		display: none;
-	}
-	/* Narrow screens: logo, alerts, room code and phones in the bar's first row, the search under them. */
+	/* Narrow screens: logo, alerts and room in the bar's first row, the search under them. */
 	@media (max-width: 899px) {
 		.topbar {
 			margin: -1rem -1rem 0;
@@ -106,19 +66,6 @@
 		.search {
 			order: 1;
 			flex-basis: 100%;
-		}
-		.long {
-			display: none;
-		}
-		.short {
-			display: inline;
-		}
-		.code {
-			min-height: var(--tap);
-			padding: 0 12px;
-		}
-		.qr {
-			display: none;
 		}
 	}
 </style>

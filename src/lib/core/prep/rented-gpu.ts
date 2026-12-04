@@ -294,6 +294,10 @@ export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 		'--models-dir', `${dir}/models`,
 		'--backend', WORKER_PROFILE.engine.backend,
 		'--engine', `${WORKER_HOME}/tools/audio.cpp/audiocpp_cli`,
+		'--tools-dir', `${WORKER_HOME}/tools`,
+		'--lyrics-bin', `${WORKER_HOME}/songbird-lyrics`,
+		'--songs-at-once', String(gpuTier(settings).songsAtOnce),
+		'--downloads-at-once', String(WORKER_PROFILE.worker.downloadsAtOnce),
 		'--max-seconds', String(timers.maxSeconds),
 		'--idle-seconds', String(timers.idleSeconds)
 	];

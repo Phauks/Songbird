@@ -243,8 +243,8 @@ function quoted(text: string): string {
 }
 
 /**
- * The start script. The worker is already in the image (worker/Dockerfile): it fetches the models
- * and runs with the link keys; when the worker ends, for whatever reason, the machine deletes
+ * The start script. It fetches Songbird's programs (the bundle, checked against its SHA-256),
+ * yt-dlp and the models, and runs the worker with the link keys; when the worker ends, for whatever reason, the machine deletes
  * itself. A background timer deletes it at the hard limit whatever happens. The link keys arrive
  * as Base64 environment variables, so no line break has to survive the provider's settings.
  */

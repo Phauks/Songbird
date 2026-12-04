@@ -15,6 +15,13 @@ updates:
     groups:
       app-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # SvelteKit needs TypeScript's JavaScript compiler API, which TypeScript 7.0 does not ship
+      # (https://svelte.dev/e/kit/typescript_compiler_api_missing; the 7.1 beta brings it back,
+      # https://www.infoq.com/news/2026/11/typescript-7-1-beta/). The app stays on 6 until
+      # SvelteKit and svelte-check support 7; relay/ has no Svelte and is on 7 already.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   # The Songbird relay, a Cloudflare Worker with its own lockfile (relay/).
   - package-ecosystem: bun

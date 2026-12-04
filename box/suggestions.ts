@@ -436,7 +436,7 @@ export class Suggestions {
 	async #resolve(ref: SongRef): Promise<Song | null> {
 		const key = foldForSearch(`${ref.artist}\u0000${ref.title}`);
 		if (this.#resolved.has(key)) return this.#resolved.get(key) ?? null;
-		let found: Song | null = null;
+		let found: Song | null;
 		try {
 			const songs = await this.deps.catalog.search(`${ref.artist} ${ref.title}`);
 			const artist = foldForSearch(ref.artist);

@@ -100,7 +100,7 @@ export class GuestPhotos {
 		const now = this.now();
 		const problem = photoProblem(this.photos, { device, bytes, accepting: this.accepting() }, now);
 		if (problem) return Response.json({ problem }, { status: problem === 'too-big' ? 413 : 409 });
-		let from: string | null = null;
+		let from: string | null;
 		try {
 			from = photoSender(decodeURIComponent(request.headers.get('x-songbird-name') ?? ''));
 		} catch {

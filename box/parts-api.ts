@@ -59,7 +59,7 @@ export class PartsApi {
 		if (request.method !== 'PUT') return new Response('Method not allowed', { status: 405 });
 		const text = await request.text();
 		if (text.length > MAX_BODY) return new Response('Too big', { status: 413 });
-		let parts: SongParts | null = null;
+		let parts: SongParts | null;
 		try {
 			parts = parseSongParts(JSON.parse(text));
 		} catch {

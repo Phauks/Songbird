@@ -158,13 +158,16 @@ export type Admission = { peer: Peer } | { reject: 'reload' | 'role' | 'host-key
  * Decides who a new socket is, from its URL: `?v=1&role=guest&name=Ana&device=…`.
  * The stage and admin screens need the host key, which only the desktop app knows and puts in
  * the address of its own windows; anyone else is a guest. A screen built for
- * another protocol version is told to reload.
+ * another protocol version is told to reload. `hostKey` is the key itself, or a check for rooms
+ * that keep only a hash of it (the relay, relay/src/room.ts).
  */
-export function admit(url: URL, hostKey: string): Admission {
+export function admit(url: URL, hostKey: string | ((given: string) => boolean)): Admission {
 	if (url.searchParams.get('v') !== String(PROTOCOL_VERSION)) return { reject: 'reload' };
 	const role = url.searchParams.get('role');
 	if (role !== 'stage' && role !== 'admin' && role !== 'guest') return { reject: 'role' };
-	if (role !== 'guest' && !isHostKey(url.searchParams.get('key') ?? '', hostKey)) return { reject: 'host-key' };
+	const given = url.searchParams.get('key') ?? '';
+	const isHost = typeof hostKey === 'function' ? hostKey(given) : isHostKey(given, hostKey);
+	if (role !== 'guest' && !isHost) return { reject: 'host-key' };
 	const name = url.searchParams.get('name')?.slice(0, 48) || undefined;
 	const device = url.searchParams.get('device');
 	const deviceId = device && /^[A-Za-z0-9_-]{8,64}$/.test(device) ? device : undefined;

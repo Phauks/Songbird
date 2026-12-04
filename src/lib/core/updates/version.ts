@@ -24,8 +24,11 @@ export interface ModelSet {
 
 /** What /api/version answers. */
 export interface VersionInfo {
-	/** "desktop" inside the Tauri app, "box" when the room server runs on its own. */
-	mode: 'desktop' | 'box';
+	/**
+	 * "desktop" inside the Tauri app, "box" when the room server runs on its own, "web" when the
+	 * room runs in the relay and every screen is a web page (docs/architecture.md).
+	 */
+	mode: 'desktop' | 'box' | 'web';
 	app: string;
 	protocol: number;
 	/** Box only: the models installed on this device. */

@@ -100,40 +100,8 @@ fn show_windows(app: &AppHandle, ready: &Ready) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Spike: starts the Rust room server (room/) inside this process. No sidecar, no restart
-/// loop: the room runs on its own thread and the windows open once it is listening.
-#[cfg(any(feature = "rust-room", feature = "rust-room-js"))]
-fn start_rust_room(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let config = songbird_room::Config {
-        port: 8080,
-        web_dir: app.path().resource_dir()?.join("web"),
-        data_dir: app.path().app_data_dir()?,
-        host_key: app.state::<RoomServer>().key.clone(),
-    };
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        match songbird_room::start(config).await {
-            Ok(ready) => {
-                let ready = Ready { port: ready.port, key: ready.key };
-                if let Err(error) = show_windows(&handle, &ready) {
-                    eprintln!("Songbird could not open its windows: {error}");
-                }
-            }
-            Err(error) => {
-                eprintln!("Songbird could not start the room: {error}");
-                handle.exit(1);
-            }
-        }
-    });
-    Ok(())
-}
-
 /// Starts the room server and watches it. `restarts` counts restarts in a row.
 fn start_room(app: &AppHandle, restarts: u32) -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(any(feature = "rust-room", feature = "rust-room-js"))]
-    if restarts == 0 {
-        return start_rust_room(app);
-    }
     let server = app.state::<RoomServer>();
     let data = app.path().app_data_dir()?;
     let web = app.path().resource_dir()?.join("web");

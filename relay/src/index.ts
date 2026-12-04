@@ -1,28 +1,30 @@
 /**
- * The Songbird relay Worker on songbird.trevorgoldsmith.dev (design:
- * https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz).
+ * The Songbird relay Worker on songbird.trevorgoldsmith.dev. Each night's room runs here, in a
+ * Durable Object named by its code (src/room.ts), and every screen is a web page this Worker
+ * serves (Trevor, 2026-12-04: "Yes, browser only"; plan
+ * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r).
  *
- *   POST /_relay/rooms      a laptop asks for tonight's code; gets {code, secret}
- *   GET  /_relay/host       the laptop's one WebSocket to its room (secret as a Bearer token)
+ *   POST /host              starts a night: a new code, the room cookie, then the host page with
+ *                           its key in the address (`/admin#key=…`), which only that browser keeps
  *   GET  /join/<CODE>       a phone joins: sets the room cookie and goes to /
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
- *   GET  /manifest.webmanifest, /icons/*.png
- *                           the home screen files, for every phone (src/home-screen.ts)
- *   anything else           a phone in a room (by cookie): passed to that room's Durable Object
+ *   GET  /api/version       which kind of Songbird this is
+ *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list)
+ *   /api/*                  the room's own requests and its socket, passed to the room by cookie
+ *   GET  /manifest.webmanifest, /icons/*.png, /_relay/fonts/*
+ *                           the home screen files and the code page's fonts
+ *   anything else           the built pages (`bun run build`, from ../build)
  *
- * The Worker keeps nothing; each room is a Durable Object (src/room.ts) named by its code.
- * Built files with a content hash in their name are kept in Cloudflare's edge cache, so most
- * page loads never reach the laptop.
+ * The Worker keeps nothing itself. Durable Objects have no address of their own: a Worker always
+ * picks the object for each request (https://developers.cloudflare.com/durable-objects/).
  */
-import {
-	isRelayCode,
-	newRelayCode,
-	readRelayCode,
-	RELAY_CREATE_PATH,
-	RELAY_HOST_PATH,
-	relayCodeFromCookie,
-	relayCookie
-} from '../../src/lib/core/joining/relay.ts';
+import { MusicBrainzCatalog } from '../../box/catalog-musicbrainz.ts';
+import { DeezerCatalog } from '../../box/catalog-deezer.ts';
+import { isRelayCode, newRelayCode, readRelayCode, relayCodeFromCookie, relayCookie } from '../../src/lib/core/joining/relay.ts';
+import type { CatalogProvider } from '../../src/lib/core/ports.ts';
+import { firstWorking } from '../../src/lib/core/songs/catalog.ts';
+import { demoCatalog } from '../../src/lib/core/songs/demo-catalog.ts';
+import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../../src/lib/core/updates/version.ts';
 import { fontResponse } from './fonts.ts';
 import { homeScreenResponse } from './home-screen.ts';
 import { codePage } from './page.ts';
@@ -32,34 +34,43 @@ export { Room } from './room.ts';
 
 export interface Env {
 	ROOMS: DurableObjectNamespace<Room>;
+	ASSETS: Fetcher;
 	CREATE_LIMIT: RateLimit;
 	CODE_LIMIT: RateLimit;
 }
 
-const IMMUTABLE = '/_app/immutable/';
-const YEAR = 60 * 60 * 24 * 365;
+/** Where a host starts a night. */
+const HOST_PATH = '/host';
+
+/**
+ * Song search: Deezer first (no key needed), then MusicBrainz if Deezer fails (Trevor,
+ * 2026-12-03), then the sample list. Kept for the life of this Worker instance, so Deezer's
+ * chart and MusicBrainz's pacing carry over between requests.
+ */
+const catalog: CatalogProvider = firstWorking([new DeezerCatalog(), new MusicBrainzCatalog(''), demoCatalog]);
 
 export default {
-	async fetch(request, env, ctx): Promise<Response> {
+	async fetch(request, env): Promise<Response> {
 		const url = new URL(request.url);
 		const visitor = request.headers.get('cf-connecting-ip') ?? 'unknown';
+		const read = request.method === 'GET' || request.method === 'HEAD';
 
-		if (url.pathname === RELAY_CREATE_PATH) {
-			if (request.method !== 'POST') return text('Method not allowed', 405);
-			if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return text('Too many new rooms, try again in a minute', 429);
-			return createRoom(env);
+		if (url.pathname === HOST_PATH) {
+			if (request.method !== 'POST') return new Response(null, { status: 303, headers: { location: '/', 'cache-control': 'no-store' } });
+			if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
+			return startNight(env, url.origin);
 		}
 
 		const font = request.method === 'GET' ? fontResponse(url.pathname) : null;
 		if (font) return font;
-		const homeScreen = request.method === 'GET' || request.method === 'HEAD' ? homeScreenResponse(url.pathname) : null;
+		const homeScreen = read ? homeScreenResponse(url.pathname) : null;
 		if (homeScreen) return homeScreen;
+		if (url.pathname.startsWith('/_relay/')) return text('Not found', 404);
 
-		if (url.pathname === RELAY_HOST_PATH) {
-			const code = url.searchParams.get('code') ?? '';
-			if (!isRelayCode(code)) return text('No such room', 404);
-			return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
+		if (url.pathname === '/api/version') {
+			return Response.json({ mode: 'web', app: APP_VERSION, protocol: PROTOCOL_VERSION, install: true } satisfies VersionInfo, { headers: { 'cache-control': 'no-store' } });
 		}
+		if (url.pathname === '/api/search' && read) return search(url);
 
 		const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
 		if (typed && isRelayCode(typed)) return join(typed, visitor, env);
@@ -71,52 +82,63 @@ export default {
 		const code = relayCodeFromCookie(request.headers.get('cookie'));
 		const page = request.method === 'GET' && url.pathname === '/';
 		if (page && url.searchParams.get('code') === 'wrong') return codePage('wrong', 404);
-		if (!code) return page ? codePage(null, 200) : text('Open the address shown on the TV, or scan its QR code, to join a Songbird room.', 404);
 
-		const cacheable = request.method === 'GET' && url.pathname.startsWith(IMMUTABLE);
-		const cacheKey = new Request(`${url.origin}${url.pathname}`);
-		if (cacheable) {
-			const hit = await caches.default.match(cacheKey);
-			if (hit) return hit;
+		if (url.pathname.startsWith('/api/')) {
+			if (!code) return text('Open the address shown on the TV, or scan its QR code, to join a Songbird room.', 404);
+			const response = await room(env, code).fetch(request);
+			if (response.headers.get('x-relay') === 'gone') return gone(false);
+			return response;
 		}
 
-		const response = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
-		if (response.status === 404 && response.headers.get('x-relay') === 'gone') {
-			// The room's night is over: forget it on this phone.
-			const forget = { 'set-cookie': relayCookie(null) };
-			return page ? codePage('closed', 404, forget) : new Response('This room has closed.', { status: 404, headers: { ...forget, 'content-type': 'text/plain; charset=utf-8' } });
+		if (page) {
+			if (!code) return codePage(null, 200);
+			if (!(await room(env, code).isOpen())) return gone(true);
 		}
-		if (page && response.status === 503) return codePage('not-on', 503, { 'retry-after': '5' });
-		if (cacheable && response.status === 200) {
-			const kept = new Response(response.body, response);
-			kept.headers.set('cache-control', `public, max-age=${YEAR}, immutable`);
-			ctx.waitUntil(caches.default.put(cacheKey, kept.clone()));
-			return kept;
-		}
-		return response;
+		return env.ASSETS.fetch(request);
 	}
 } satisfies ExportedHandler<Env>;
 
-/** Makes tonight's code: tries a few in case one is taken, and hands back the host secret once. */
-async function createRoom(env: Env): Promise<Response> {
+function room(env: Env, code: string): DurableObjectStub<Room> {
+	return env.ROOMS.get(env.ROOMS.idFromName(code));
+}
+
+/** Makes tonight's code (trying a few in case one is taken) and sends the host to its page. */
+async function startNight(env: Env, origin: string): Promise<Response> {
 	const secret = randomSecret();
 	for (let attempt = 0; attempt < 5; attempt++) {
 		const code = newRelayCode(randomBelow);
-		const claimed = await env.ROOMS.get(env.ROOMS.idFromName(code)).claim(secret);
-		if (claimed) return Response.json({ code, secret }, { headers: { 'cache-control': 'no-store' } });
+		if (await room(env, code).claim(secret, code, origin)) {
+			// The key travels after `#`, so it never reaches a server or a log; the page keeps it (hostKey in room.svelte.ts).
+			return new Response(null, { status: 303, headers: { location: `/admin#key=${secret}`, 'set-cookie': relayCookie(code), 'cache-control': 'no-store' } });
+		}
 	}
 	return text('No free code, try again', 503);
 }
 
 /** A phone opened /join/<CODE>: into the room if it is on, else back to the code page with a note. */
 async function join(code: string, visitor: string, env: Env): Promise<Response> {
-	const open = await env.ROOMS.get(env.ROOMS.idFromName(code)).isOpen();
-	if (!open) {
+	if (!(await room(env, code).isOpen())) {
 		// Counted only for codes that miss, so guessing is slow and a busy party is not.
 		if (!(await env.CODE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
 		return new Response(null, { status: 302, headers: { location: '/?code=wrong', 'cache-control': 'no-store' } });
 	}
 	return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': relayCookie(code), 'cache-control': 'no-store' } });
+}
+
+/** The room's night is over: forget it on this device. */
+function gone(page: boolean): Response {
+	const forget = { 'set-cookie': relayCookie(null) };
+	if (page) return codePage('closed', 404, forget);
+	return new Response('This room has closed.', { status: 404, headers: { ...forget, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+async function search(url: URL): Promise<Response> {
+	const query = (url.searchParams.get('q') ?? '').slice(0, 100);
+	try {
+		return Response.json({ songs: await catalog.search(query) });
+	} catch {
+		return Response.json({ songs: [], error: 'Song search is not available right now.', code: 'search-down' }, { status: 502 });
+	}
 }
 
 function text(body: string, status: number): Response {

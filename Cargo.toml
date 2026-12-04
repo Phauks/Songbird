@@ -1,6 +1,6 @@
 # One Rust build for the desktop app and the audio processor.
 [workspace]
-members = ["lyrics", "monitor", "processor", "room", "src-tauri"]
+members = ["lyrics", "monitor", "processor", "src-tauri"]
 resolver = "3"
 
 # Smaller release programs (https://v2.tauri.app/concept/size/). Measured on the Linux desktop app,

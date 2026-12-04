@@ -31,6 +31,10 @@
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
+	import { install } from '#lib/client/install.svelte.ts';
+	import { installOffer } from '#lib/core/install.ts';
+	import InstallCard from '#lib/ui/InstallCard.svelte';
+	import RoomClosed from '#lib/ui/RoomClosed.svelte';
 
 	type Browse = 'popular' | 'duets';
 	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
@@ -61,7 +65,27 @@
 		name = savedName();
 		draftName = name;
 		if (name) join();
+		install.start();
+		const timer = setTimeout(() => (waited = true), CLOSED_AFTER_MS);
+		return () => clearTimeout(timer);
 	});
+
+	/** How long a first connection may take before the phone says the room is closed (our own pick: a slow tunnel answers within a few seconds). */
+	const CLOSED_AFTER_MS = 4000;
+	let waited = $state(false);
+	/** Never reached the room since this page opened, for example from the home screen icon while the laptop is off (approved mockup 3). */
+	const closed = $derived(!!name && !!room && !room.connected && !room.everConnected && waited);
+	// The home screen card (approved mockups 1 and 2), only on the named tunnel's fixed address.
+	const offer = $derived(
+		installOffer({
+			installable: install.installable,
+			standalone: install.standalone || install.installed,
+			dismissed: install.dismissed,
+			joined: !!name && !!room?.connected,
+			canPrompt: !!install.prompt,
+			ios: install.ios
+		})
+	);
 	onDestroy(() => room?.close());
 
 	function join() {
@@ -192,7 +216,14 @@
 	}
 </script>
 
-<svelte:head><title>Songbird</title></svelte:head>
+<svelte:head>
+	<title>Songbird</title>
+	{#if install.installable}
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<meta name="apple-mobile-web-app-title" content="Songbird" />
+	{/if}
+</svelte:head>
 
 <div class="phone">
 	<header>
@@ -205,7 +236,9 @@
 		{/if}
 	</header>
 
-	{#if !name}
+	{#if closed}
+		<RoomClosed onretry={() => room?.retryNow()} />
+	{:else if !name}
 		<form class="join card" onsubmit={submitName}>
 			<span class="eyebrow">{m.phone_join_eyebrow()}</span>
 			<label for="name">{m.phone_join_question()}</label>
@@ -227,6 +260,10 @@
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
 		<main>
+			{#if offer !== 'none'}
+				<InstallCard {offer} oninstall={() => void install.install()} ondismiss={() => install.dismiss()} />
+			{/if}
+
 			{#if aboutOn && singing}
 				<button class="playing" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />

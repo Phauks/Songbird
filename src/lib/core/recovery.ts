@@ -71,6 +71,16 @@ export function newTunnelWatch(wanted = false, lastUrl: string | null = null): T
 	return { wanted, lastUrl, failures: 0, nextTryAt: 0 };
 }
 
+/**
+ * Whether the room server opens remote access when it starts: when it was on before (a crash or
+ * restart), and always when the host has a named tunnel, so guests who keep Songbird on their home
+ * screen find the room at its fixed address every night (Trevor, 2026-12-03, option A in
+ * src/lib/core/install.ts). The host can still turn it off for the night.
+ */
+export function tunnelWantedAtStart(wasOn: boolean, namedTunnelSetUp: boolean): boolean {
+	return wasOn || namedTunnelSetUp;
+}
+
 /** Whether to reopen the tunnel now. */
 export function tunnelStep(watch: TunnelWatch, current: string | null, now: number): 'reopen' | 'none' {
 	if (!watch.wanted || current !== null || now < watch.nextTryAt) return 'none';

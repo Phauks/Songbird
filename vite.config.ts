@@ -15,7 +15,10 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			// A single-page app served by the room server (box/server.ts); unknown paths fall back to it.
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html' }),
+			// src/service-worker.ts runs only on the named tunnel's fixed address, so the phone page
+			// registers it itself after asking the room (src/lib/client/install.svelte.ts).
+			serviceWorker: { register: false }
 		})
 	],
 	server: {

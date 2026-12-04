@@ -83,15 +83,15 @@
 		color: var(--text-soft);
 	}
 	.working {
-		background: #12304a;
-		color: #9bd6ff;
+		background: var(--info-bg);
+		color: var(--info);
 	}
 	.ready {
-		background: #173a2c;
+		background: var(--good-bg);
 		color: var(--good);
 	}
 	.failed {
-		background: #3f1a22;
+		background: var(--bad-bg);
 		color: var(--danger);
 	}
 	.progress {
@@ -122,7 +122,7 @@
 		color: var(--danger);
 	}
 	.note {
-		font-size: var(--text-small);
+		font-size: var(--text-note);
 		color: var(--muted);
 	}
 	.retry {

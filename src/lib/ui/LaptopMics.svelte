@@ -3,6 +3,7 @@
 	// The host turns the laptop's mics on here; each one then shows its level, sends its pitch to
 	// the room for scoring, and can run the beep delay check.
 	import { onDestroy } from 'svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { checkDelay, MicInput, streamPitch } from '#lib/client/mic-input.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { Mic } from '#lib/core/queue.ts';
@@ -119,7 +120,7 @@
 
 <section class="card laptop" aria-labelledby="laptop-title">
 	<div class="head">
-		<h2 id="laptop-title">{m.laptop_title()}</h2>
+		<CardTitle id="laptop-title">{m.laptop_title()}</CardTitle>
 		{#if available}
 			{#if listening}
 				<button class="btn ghost" onclick={stopAll}>{m.laptop_stop()}</button>
@@ -177,11 +178,6 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 0.5rem;
-	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.3rem;
 	}
 	.note {
 		margin: 0;

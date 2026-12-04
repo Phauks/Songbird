@@ -30,25 +30,28 @@
 	/* The purple glow behind song art and hero cards. */
 	--hero: linear-gradient(135deg, #3a1a5c, #24143d);
 
-	/* Status: good (ready, in tune), warn (needs a look), bad (failed). */
+	/* Status: good (ready, in tune), warn (needs a look, uses --gold), bad (failed, uses --danger), info. */
 	--good: #7bffb0;
 	--good-text: #8ff0b8;
 	--good-bg: #1f3d2e;
 	--warn-bg: #3a2a10;
-	--warn-icon: #f5c06b;
+	--warn-border: #6b5326;
 	--danger: #ff9b9b;
-	--bad: #ff8a8a;
 	--bad-text: #ffb3c8;
 	--bad-text-soft: #e6c9d4;
 	--bad-bg: #3d1f2c;
 	--bad-border: #7a2e4a;
+	--info: #9bd6ff;
+	--info-bg: #12304a;
+	--info-border: #2d4470;
 
 	/* Fonts and text sizes. */
 	--font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
 	--font-display: 'Space Grotesk', system-ui, sans-serif;
 	--text-title: 1.25rem;
+	/* Color of the icon before a card title (CardTitle.svelte). */
+	--title-icon: var(--pink);
 	--text-note: 0.9rem;
-	--text-small: 0.85rem;
 
 	/* Shapes and touch. */
 	--tap: 44px;
@@ -59,7 +62,7 @@
 	/* Controls: the on/off switch and checkboxes (Switch.svelte, Checkbox.svelte). */
 	--switch-width: 56px;
 	--switch-knob: 24px;
-	--check-size: 1.25rem;
+	--check-size: 22px;
 
 	color-scheme: dark;
 }

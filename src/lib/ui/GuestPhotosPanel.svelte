@@ -2,6 +2,7 @@
 	// Admin's "Guest photos" card, from the approved AdminPhotos board (2026-12-03): let guests
 	// send photos, show or decline each one, take shown ones down, and delete tonight's photos.
 	import { onDestroy } from 'svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { PICTURE_SECONDS, type PictureSeconds } from '#lib/core/look.ts';
@@ -92,7 +93,7 @@
 
 <section class="card photos" aria-labelledby="photos-title">
 	<div class="head">
-		<h2 id="photos-title"><ImageIcon size={22} aria-hidden="true" /> {m.photos_title()}</h2>
+		<CardTitle id="photos-title" icon={ImageIcon}>{m.photos_title()}</CardTitle>
 		<Checkbox tone="strong" checked={d.guestPhotos} onchange={(checked) => set({ guestPhotos: checked })}>{m.photos_allow()}</Checkbox>
 	</div>
 	<span class="note">
@@ -179,17 +180,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.6rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: var(--text-title);
-	}
-	h2 :global(svg) {
-		color: var(--pink);
 	}
 	h3 {
 		margin: 0;

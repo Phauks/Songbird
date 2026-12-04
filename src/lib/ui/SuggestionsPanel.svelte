@@ -3,6 +3,7 @@
 	// which lists phones get, the largest key change, how long voices are kept, outside sources,
 	// songs to prepare ahead and each singer's voice with Forget.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import { KEY_SHIFTS, type PrepareView, type SuggestSettings } from '#lib/core/suggest/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -49,7 +50,7 @@
 </script>
 
 <section class="card suggest" aria-labelledby="suggest-title">
-	<h2 id="suggest-title">{m.admin_tab_suggestions()}</h2>
+	<CardTitle id="suggest-title">{m.admin_tab_suggestions()}</CardTitle>
 	{#if !settings || !view}
 		<p class="note">{m.library_loading()}</p>
 	{:else}
@@ -149,11 +150,6 @@
 		flex-direction: column;
 		gap: 0.6rem;
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: var(--text-title);
-	}
 	h3 {
 		margin: 0;
 		font-family: var(--font-display);
@@ -172,7 +168,7 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: var(--text-small);
+		font-size: var(--text-note);
 	}
 	input[type='checkbox'] {
 		width: var(--check-size);

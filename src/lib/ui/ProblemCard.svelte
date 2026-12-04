@@ -73,19 +73,19 @@
 		background: transparent;
 	}
 	.error {
-		background: #2c1530;
+		background: var(--bad-bg);
 		border-color: var(--bad-border);
-		--icon: var(--bad);
+		--icon: var(--danger);
 	}
 	.warning {
-		background: #2a2218;
-		border-color: #6b5326;
-		--icon: var(--warn-icon);
+		background: var(--warn-bg);
+		border-color: var(--warn-border);
+		--icon: var(--gold);
 	}
 	.info {
-		background: #17203a;
-		border-color: #2d4470;
-		--icon: #8cc0ff;
+		background: var(--info-bg);
+		border-color: var(--info-border);
+		--icon: var(--info);
 	}
 	.head {
 		display: flex;

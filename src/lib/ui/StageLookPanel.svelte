@@ -3,6 +3,7 @@
 	// the background look, the visualizer and its stems, dimming and quality, and the folder for
 	// the pictures look.
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -118,7 +119,7 @@
 </script>
 
 <section class="card look" aria-labelledby="look-title">
-	<h2 id="look-title"><Monitor size={22} aria-hidden="true" /> {m.look_title()}</h2>
+	<CardTitle id="look-title" icon={Monitor}>{m.look_title()}</CardTitle>
 
 	<Checkbox checked={d.video} onchange={(checked) => set({ video: checked })}>{m.look_use_videos()}</Checkbox>
 	{#if d.video}
@@ -229,17 +230,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: var(--text-title);
-	}
-	h2 :global(svg) {
-		color: var(--pink);
 	}
 	fieldset {
 		margin: 0;

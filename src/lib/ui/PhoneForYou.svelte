@@ -375,7 +375,7 @@
 		color: var(--good-text);
 	}
 	.badge.key {
-		background: #3d3214;
+		background: var(--warn-bg);
 		color: var(--gold);
 	}
 	.badge.stretch {

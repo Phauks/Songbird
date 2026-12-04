@@ -310,7 +310,7 @@
 	}
 	.note {
 		margin: 0;
-		font-size: var(--text-small);
+		font-size: var(--text-note);
 		line-height: 1.5;
 		color: var(--muted);
 	}
@@ -326,19 +326,19 @@
 		justify-content: space-between;
 	}
 	.state.ready {
-		color: #9fd8a8;
+		color: var(--good-text);
 	}
 	.state.missing,
 	.state.reconnecting,
 	.state.update {
-		color: var(--warn-icon);
+		color: var(--gold);
 	}
 	.state.off {
 		color: var(--muted);
 	}
 	.message {
 		margin: 0;
-		color: #9fd8a8;
+		color: var(--good-text);
 	}
 	.message.error {
 		color: var(--danger);

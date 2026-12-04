@@ -3,6 +3,7 @@
 	// show, how often they change, which sources fill them, and the facts for the current song
 	// with a Hide button for any that are wrong or unwanted.
 	import Eye from '@lucide/svelte/icons/eye';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -44,7 +45,7 @@
 </script>
 
 <section class="card facts" aria-labelledby="facts-title">
-	<h2 id="facts-title">{m.facts_title()}</h2>
+	<CardTitle id="facts-title">{m.facts_title()}</CardTitle>
 
 	<div class="part">
 		<span class="note">{m.facts_strip_title()}</span>
@@ -122,11 +123,6 @@
 		flex-direction: column;
 		gap: 0.6rem;
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: var(--text-title);
-	}
 	h3 {
 		margin: 0;
 		font-family: var(--font-display);
@@ -145,7 +141,7 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: var(--text-small);
+		font-size: var(--text-note);
 	}
 	.source {
 		display: flex;

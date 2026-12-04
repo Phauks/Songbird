@@ -4,6 +4,7 @@
 	// happens to very quiet songs, then mics through the speakers (MicMonitorPanel). Every step can be
 	// switched off (Trevor, 2026-12-03).
 	import Volume2 from '@lucide/svelte/icons/volume-2';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
 	import type { RoomState } from '#lib/core/queue.ts';
@@ -36,7 +37,7 @@
 </script>
 
 <section class="card sound" aria-labelledby="sound-title">
-	<h2 id="sound-title"><Volume2 size={22} aria-hidden="true" /> {m.sound_title()}</h2>
+	<CardTitle id="sound-title" icon={Volume2}>{m.sound_title()}</CardTitle>
 
 	<div class="row">
 		<div class="text">
@@ -102,12 +103,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
 	}
 	.row {
 		display: flex;

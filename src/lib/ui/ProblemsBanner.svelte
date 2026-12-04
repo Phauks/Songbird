@@ -30,7 +30,7 @@
 
 {#if urgent.length}
 	<div class="banner" role="alert">
-		<CircleAlert size={22} color="var(--bad)" aria-hidden="true" />
+		<CircleAlert size={22} color="var(--danger)" aria-hidden="true" />
 		<strong>{headline}</strong>
 		<span>{urgent.length > 1 ? m.problems_and_more({ detail, count: urgent.length - 1 }) : detail}</span>
 		<button class="btn primary" onclick={show}>{m.problems_show()}</button>
@@ -45,7 +45,7 @@
 		gap: 0.75rem;
 		padding: 0.75rem 1rem;
 		border-radius: var(--radius);
-		background: #3a1726;
+		background: var(--bad-bg);
 		border: 1px solid var(--bad-border);
 	}
 	span {

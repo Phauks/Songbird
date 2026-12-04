@@ -4,6 +4,7 @@
 	// deleted, a size limit, what to keep, and "Delete songs now". Rules in src/lib/core/storage.ts,
 	// sizes in docs/storage.md.
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -99,7 +100,7 @@
 </script>
 
 <section class="card storage" aria-labelledby="storage-title">
-	<h2 id="storage-title"><HardDrive size={20} aria-hidden="true" />{m.storage_title()}</h2>
+	<CardTitle id="storage-title" icon={HardDrive}>{m.storage_title()}</CardTitle>
 
 	{#if failed && !report}
 		<p class="note" role="alert">{m.storage_failed()}</p>
@@ -216,12 +217,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
 	}
 	.meter {
 		position: relative;

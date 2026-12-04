@@ -5,6 +5,7 @@
 	// switched off (Trevor, 2026-12-03). With vocal removal off the other steps have no stems to
 	// work on, so they grey out. Settings live on the room server (/api/prep/settings).
 	import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -60,7 +61,7 @@
 </script>
 
 <section class="card audio" aria-labelledby="audioproc-title">
-	<h2 id="audioproc-title"><AudioWaveform size={22} aria-hidden="true" /> {m.audioproc_title()}</h2>
+	<CardTitle id="audioproc-title" icon={AudioWaveform}>{m.audioproc_title()}</CardTitle>
 	<p class="note">{m.audioproc_note()}</p>
 
 	{#each STEPS as step (step.key)}
@@ -90,12 +91,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
-	}
-	h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
 	}
 	.row {
 		display: flex;

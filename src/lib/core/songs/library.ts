@@ -72,8 +72,6 @@ export interface Library {
 	favorites: Favorite[];
 	/** Newest first. */
 	nights: Night[];
-	/** "Get favorites ready ahead of time" on the admin screen. */
-	prepareAhead: boolean;
 	/** The night whose recap the TV and phones show now, or null. */
 	recap: string | null;
 	/** The last night that got a recap, so the automatic one shows only once. */
@@ -92,7 +90,7 @@ export const AUTO_RECAP_MS = 60 * 60 * 1000;
 export const NIGHTS_SHOWN = 30;
 
 export function emptyLibrary(): Library {
-	return { v: 1, songs: {}, favorites: [], nights: [], prepareAhead: false, recap: null, recapped: null };
+	return { v: 1, songs: {}, favorites: [], nights: [], recap: null, recapped: null };
 }
 
 export function saveSong(song: Song): SavedSong {
@@ -210,19 +208,6 @@ export function recordChange(
 	return songsThatLeftStage(before, after, now).reduce((next, entry) => recordSung(next, entry, now, extrasFor(entry)), library);
 }
 
-/**
- * Favorites that still need preparing (download and stems), newest first, for the song
- * preparation queue to work through when nothing queued for tonight is waiting.
- */
-export function songsToPrepare(library: Library, isPrepared: (song: Song) => boolean): Song[] {
-	if (!library.prepareAhead) return [];
-	return library.favorites
-		.map((favorite) => library.songs[favorite.key])
-		.filter((saved): saved is SavedSong => !!saved)
-		.map(songOf)
-		.filter((song) => !isPrepared(song));
-}
-
 // What the screens are sent.
 
 export interface FavoriteView {
@@ -252,7 +237,6 @@ export interface NightView {
 export interface LibraryView {
 	favorites: FavoriteView[];
 	nights: NightView[];
-	prepareAhead: boolean;
 	/** The end-of-night recap to show now, or null. */
 	recap: Recap | null;
 }
@@ -281,7 +265,6 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 				return [view];
 			})
 		})),
-		prepareAhead: library.prepareAhead,
 		recap: null
 	};
 	const night = library.recap ? view.nights.find((item) => item.id === library.recap) : undefined;
@@ -386,13 +369,12 @@ export type LibraryMessage =
 	| { type: 'favorite'; song: Song; on: boolean }
 	| { type: 'unfavorite'; key: string }
 	| { type: 'queueNight'; nightId: string }
-	| { type: 'prepareAhead'; on: boolean }
 	/** Show the latest night's recap on the TV and phones (on), or put it away (off). */
 	| { type: 'recap'; on: boolean };
 
 export const LIBRARY_ALLOWED: Record<Role, readonly LibraryMessage['type'][]> = {
 	stage: [],
-	admin: ['favorite', 'unfavorite', 'queueNight', 'prepareAhead', 'recap'],
+	admin: ['favorite', 'unfavorite', 'queueNight', 'recap'],
 	guest: ['favorite']
 };
 
@@ -416,7 +398,6 @@ export function parseLibraryMessage(text: string): LibraryMessage | null {
 			return isId(message.key, 160) ? { type: 'unfavorite', key: message.key as string } : null;
 		case 'queueNight':
 			return isId(message.nightId, 64) ? { type: 'queueNight', nightId: message.nightId as string } : null;
-		case 'prepareAhead':
 		case 'recap':
 			return typeof message.on === 'boolean' ? { type: message.type, on: message.on } : null;
 		default:
@@ -451,8 +432,6 @@ export function applyLibraryMessage(
 			return { kind: 'changed', library: setFavorite(library, message.song, who, message.on, context.now) };
 		case 'unfavorite':
 			return { kind: 'changed', library: removeFavorite(library, message.key) };
-		case 'prepareAhead':
-			return { kind: 'changed', library: { ...library, prepareAhead: message.on } };
 		case 'recap': {
 			if (!message.on) return { kind: 'changed', library: { ...library, recap: null } };
 			const latest = library.nights[0];
@@ -501,7 +480,6 @@ export function upgradeLibrary(saved: unknown): Library {
 		songs: typeof input.songs === 'object' && input.songs !== null ? input.songs : {},
 		favorites: Array.isArray(input.favorites) ? input.favorites : [],
 		nights: Array.isArray(input.nights) ? input.nights : [],
-		prepareAhead: input.prepareAhead === true,
 		recap: typeof input.recap === 'string' ? input.recap : null,
 		recapped: typeof input.recapped === 'string' ? input.recapped : null
 	};

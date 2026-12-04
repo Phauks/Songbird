@@ -29,6 +29,7 @@ import {
 	parseRentedGpuSettings,
 	preferences,
 	rankOffers,
+	signInFailure,
 	type GpuProblem,
 	type RentedGpuSettings,
 	type RentedGpuStatus,
@@ -74,10 +75,11 @@ export class GpuAccountDesk {
 			}
 			case 'POST /api/gpu/key': {
 				const { key } = (await request.json().catch(() => ({}))) as { key?: unknown };
-				const result = typeof key === 'string' ? await this.signIn(key) : 'format';
+				const { result, detail } = typeof key === 'string' ? await this.signIn(key) : { result: 'format' as const, detail: undefined };
 				const status = await this.status(false);
 				if (result === 'ok') return Response.json(status);
-				return Response.json({ ...status, reason: result }, { status: result === 'unreachable' ? 502 : 400 });
+				if (detail) console.log('[gpu] sign-in failed', result, detail);
+				return Response.json({ ...status, reason: result, detail }, { status: result === 'format' || result === 'refused' ? 400 : 502 });
 			}
 			case 'DELETE /api/gpu/key': {
 				const { deleted } = await this.signOut(url.searchParams.get('delete') === '1');
@@ -163,24 +165,25 @@ export class GpuAccountDesk {
 		return this.status(providerChanged);
 	}
 
-	async signIn(key: string): Promise<SignInResult> {
+	/** Checks a key with the provider and keeps it. `detail` says what went wrong, for the host. */
+	async signIn(key: string): Promise<{ result: SignInResult; detail?: string }> {
 		const stored = await this.load();
 		const provider = this.provider(stored);
-		if (!provider || !keyLooksRight(key)) return 'format';
+		if (!provider || !keyLooksRight(key)) return { result: 'format' };
 		let account: GpuAccount | null;
 		try {
 			account = await provider.create(key.trim()).account();
-		} catch {
-			return 'unreachable';
+		} catch (error) {
+			return { result: signInFailure(error), detail: (error instanceof Error ? error.message : String(error)).slice(0, 300) };
 		}
-		if (!account) return 'refused';
+		if (!account) return { result: 'refused' };
 		await this.storage.put(STORE_KEY, {
 			...stored,
 			keys: { ...stored.keys, [provider.id]: key.trim() },
 			account: { ...account, checkedAt: this.now() },
 			problem: undefined
 		});
-		return 'ok';
+		return { result: 'ok' };
 	}
 
 	/** Forgets the key, and with `deleteKey` first deletes it at the provider so no copy works again. */

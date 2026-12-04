@@ -5,6 +5,7 @@ import {
 	budgetShare,
 	inCountry,
 	keyLooksRight,
+	signInFailure,
 	maskEmail,
 	gpuCardState,
 	stepGpuLimit,
@@ -231,6 +232,14 @@ describe('signing in', () => {
 		expect(keyLooksRight('short')).toBe(false);
 		expect(keyLooksRight('has a space in it')).toBe(false);
 		expect(keyLooksRight('ключ-ключ-ключ')).toBe(false);
+	});
+
+	it('tells a network failure, a provider error and a fault of our own apart', () => {
+		expect(signInFailure(new TypeError('Network connection lost.'))).toBe('unreachable');
+		expect(signInFailure(new DOMException('timed out', 'TimeoutError'))).toBe('unreachable');
+		expect(signInFailure(Object.assign(new Error('Vast.ai answered 500'), { status: 500 }))).toBe('provider');
+		expect(signInFailure(new TypeError('Illegal invocation: function called with incorrect `this` reference.'))).toBe('failed');
+		expect(signInFailure(new Error('bug'))).toBe('failed');
 	});
 
 	it('shows enough of the email to tell accounts apart', () => {

@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The level under a fader, which is also its mute button (approved mixer mockup, 2026-12-04:
-	// "make clicking the numbers mute it, and only sliders allow change"). Muted, it shows a
-	// crossed-out speaker and the level struck through, so the level is still there to come back to.
+	// "make clicking the numbers mute it, and only sliders allow change"). Muted, it shows only a
+	// crossed-out speaker in grey, and the fader above fades (Trevor picked "Faded strip",
+	// 2026-12-04). The fader keeps the level, so tapping again brings the same level back.
 	import VolumeX from '@lucide/svelte/icons/volume-x';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,8 +31,7 @@
 	{disabled}
 	{onclick}
 >
-	{#if muted}<VolumeX size={16} aria-hidden="true" />{/if}
-	<span>{formatPercent(level / 100)}</span>
+	{#if muted}<VolumeX size={20} aria-hidden="true" />{:else}<span>{formatPercent(level / 100)}</span>{/if}
 </button>
 
 <style>
@@ -55,13 +55,8 @@
 		cursor: pointer;
 	}
 	.level.muted {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
-		color: var(--pink);
-		font-size: 0.95rem;
-	}
-	.level.muted span {
-		text-decoration: line-through;
+		background: var(--surface-2);
+		color: var(--muted);
 	}
 	.level:disabled {
 		opacity: 0.5;

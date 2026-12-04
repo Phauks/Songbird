@@ -5,7 +5,7 @@
  * Sound is read with getUserMedia and an AudioWorklet, pitch is found right here with YIN
  * (live-pitch.ts), and only the numbers leave the device (Trevor, 2026-12-03). Browsers only
  * allow a mic on a secure page (https or localhost: MDN, "MediaDevices: getUserMedia()",
- * Security), so phones use the room's https address from the Quick Tunnel.
+ * Security), so phones use the room's https address on the Songbird relay.
  *
  * Timing: every reading is stamped on this device's Date.now() clock through the audio clock
  * (AudioContext.getOutputTimestamp). Any fixed lag in that path is the same for singing and for the

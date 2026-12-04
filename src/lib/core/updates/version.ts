@@ -31,8 +31,8 @@ export interface VersionInfo {
 	/** Box only: the models installed on this device. */
 	models?: ModelSet;
 	/**
-	 * Whether this page was opened on the named tunnel's fixed address, where phones may keep
-	 * Songbird on their home screen (`onFixedAddress` in install.ts). Worked out per request.
+	 * Whether this page came through the Songbird relay, where phones may keep Songbird on their
+	 * home screen (`onRelay` in install.ts). Worked out per request.
 	 */
 	install?: boolean;
 }

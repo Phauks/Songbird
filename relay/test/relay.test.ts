@@ -47,7 +47,7 @@ async function connectLaptop(code: string, secret: string): Promise<Laptop> {
 }
 
 async function joinCookie(code: string): Promise<string> {
-	const response = await SELF.fetch(`${ORIGIN}/${code.toLowerCase()}`, { redirect: 'manual' });
+	const response = await SELF.fetch(`${ORIGIN}/join/${code.toLowerCase()}`, { redirect: 'manual' });
 	expect(response.status).toBe(302);
 	expect(response.headers.get('location')).toBe('/');
 	return response.headers.get('set-cookie')!.split(';')[0];
@@ -65,7 +65,7 @@ describe('the relay', () => {
 
 	it('sends phones back to the code page while the laptop is not connected', async () => {
 		const { code } = await createRoom();
-		const response = await SELF.fetch(`${ORIGIN}/${code}`, { redirect: 'manual' });
+		const response = await SELF.fetch(`${ORIGIN}/join/${code}`, { redirect: 'manual' });
 		expect(response.status).toBe(302);
 		expect(response.headers.get('location')).toBe('/?code=wrong');
 		expect(response.headers.get('set-cookie')).toBeNull();
@@ -229,6 +229,16 @@ describe('the relay', () => {
 			expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
 		}
 		expect((await SELF.fetch(`${ORIGIN}/_relay/fonts/other.woff2`)).status).toBe(404);
+	});
+
+	it('joins only at /join/<CODE>', async () => {
+		const { code, secret } = await createRoom();
+		const laptop = await connectLaptop(code, secret);
+		expect((await SELF.fetch(`${ORIGIN}/join/${code}`, { redirect: 'manual' })).status).toBe(302);
+		const old = await SELF.fetch(`${ORIGIN}/${code}`, { redirect: 'manual' });
+		expect(old.status).toBe(404);
+		expect(old.headers.get('set-cookie')).toBeNull();
+		laptop.socket.close();
 	});
 
 	it('takes a typed code from the page, in any case and with spaces', async () => {

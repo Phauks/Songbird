@@ -28,7 +28,7 @@ All song prep runs on a rented GPU (Trevor, 2026-12-04: "we are not doing local 
 | Rented GPU account | song prep | Online when a key is kept, with the balance when the provider reported it; Not set up with no key; Did not work when the provider refused the key |
 | GPUs for rent within your limits | song prep | Online with the number of offers and the cheapest GPU and hourly price (storage included, `hourlyCost`); Did not work when none fit the price limit; Not set up without a key. Asking for offers costs nothing |
 | Songbird's GPU program | song prep | Ready when the worker program for this app version is published (its release `.sha256` file answers, or `SONGBIRD_GPU_WORKER_URL` and `SONGBIRD_GPU_WORKER_SHA256` are set); Did not work otherwise, since a rented machine would have nothing to run |
-| Guests joining from anywhere | mics and guests | Online when the Songbird relay answers; turned off shows Not set up |
+| Guests joining | mics and guests | Online when the Songbird relay answers |
 | Stage visuals | stage | Ready when a shader look draws at 50 frames a second or more (our own line; the stage already drops to plainer looks when frames fall) |
 | Key and tempo, live | stage | Ready when the stretcher runs at least 4 times faster than the song plays (our own margin: the stage runs two stretchers) |
 

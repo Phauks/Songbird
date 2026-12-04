@@ -4,15 +4,15 @@ import { join, normalize } from 'node:path';
 import type { Handler } from './config.ts';
 
 /**
- * The home screen files, served only on the named tunnel's fixed address, so browsers never offer
- * an icon for a Quick Tunnel or Wi-Fi address that will not work tomorrow (src/lib/core/joining/install.ts).
+ * The home screen files. The relay serves the manifest and icons itself (relay/src/home-screen.ts),
+ * so the room server never does: a browser on this computer's own address is never offered an
+ * icon. The service worker is served only to pages that came through the relay
+ * (src/lib/core/joining/install.ts).
  */
 export function homeScreenFiles(buildDir: string, installable: (request: Request) => boolean): Handler {
 	return (request, url) => {
 		if (url.pathname !== '/manifest.webmanifest' && url.pathname !== '/service-worker.js') return null;
-		if (!installable(request)) return new Response('Not found', { status: 404 });
-		if (url.pathname === '/manifest.webmanifest')
-			return new Response(Bun.file(join(buildDir, 'manifest.webmanifest')), { headers: { 'content-type': 'application/manifest+json' } });
+		if (url.pathname === '/manifest.webmanifest' || !installable(request)) return new Response('Not found', { status: 404 });
 		// Never cached by the browser, so phones pick up a new app version right away.
 		return new Response(Bun.file(join(buildDir, 'service-worker.js')), {
 			headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }

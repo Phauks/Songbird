@@ -90,7 +90,12 @@ describe('playback', () => {
 		const room = upgradeRoom(old);
 		expect(room.mix.drums).toBe(85);
 		expect(room.display.video).toBe(false);
-		expect(room.join).toEqual({ local: null, remote: null, fixed: false });
+		expect(room.join).toEqual({ url: null, code: null, installable: false });
+	});
+
+	it('keeps only the last join address from a saved room', () => {
+		const saved = { code: 'ABCD', join: { url: 'https://songbird.example.com/join/KXPTRM', code: 'KXPTRM', installable: true } };
+		expect(upgradeRoom(saved).join).toEqual({ url: 'https://songbird.example.com/join/KXPTRM', code: null, installable: false });
 	});
 });
 

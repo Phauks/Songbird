@@ -3,7 +3,6 @@ import { DEFAULT_LANGUAGES, upgradeLanguages, type LanguageSettings } from '../l
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from '../songs/facts.ts';
 import { allowedKey, allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from '../playback/key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from '../stage/look.ts';
-import type { Place } from '../prep/placement.ts';
 import { DEFAULT_PARTY, STANDINGS_SECONDS, standingsBetweenSongs, upgradeParty, type PartySettings } from '../party/settings.ts';
 import type { Battle, Challenge } from '../party/battle.ts';
 import type { RouletteState, Spun } from '../party/roulette.ts';
@@ -188,22 +187,14 @@ export interface RoomState {
 	teams: Team[];
 }
 
+/** How phones join tonight: always through the Songbird relay (Trevor, 2026-12-04). */
 export interface JoinAddresses {
-	/** On the home Wi-Fi, for example http://192.168.1.20:8080. */
-	local: string | null;
-	/** From anywhere, while "Let guests join from anywhere" is on (RemoteAccess port). */
-	remote: string | null;
-	/**
-	 * Whether `remote` is the named tunnel's fixed address, where phones may keep Songbird on their
-	 * home screen (src/lib/core/joining/install.ts). A Quick Tunnel address changes every start.
-	 */
-	fixed: boolean;
-	/** Which way guests from anywhere come in now (src/lib/core/prep/placement.ts), while `remote` is open. */
-	via?: Place<'remote'> | null;
-	/** The first way switched on and set up; when it differs from `via`, Songbird fell back. */
-	preferred?: Place<'remote'> | null;
-	/** Tonight's room code on the Songbird relay, while guests join through it. */
-	code?: string | null;
+	/** The address in the QR code, such as https://songbird.trevorgoldsmith.dev/join/KXPTRM, while the room is open on the relay. */
+	url: string | null;
+	/** Tonight's room code on the relay. */
+	code: string | null;
+	/** Whether phones can keep Songbird on their home screen from that address (https; src/lib/core/joining/install.ts). */
+	installable: boolean;
 }
 
 export const DEFAULT_DISPLAY: DisplaySettings = {
@@ -249,7 +240,7 @@ export function emptyRoom(code: string): RoomState {
 		history: [],
 		display: { ...DEFAULT_DISPLAY, reactTo: { ...DEFAULT_DISPLAY.reactTo } },
 		mix: { ...DEFAULT_MIX },
-		join: { local: null, remote: null, fixed: false },
+		join: { url: null, code: null, installable: false },
 		mics: DEFAULT_MICS.map((mic) => ({ ...mic })),
 		scoring: { ...DEFAULT_SCORING_SETTINGS },
 		scores: [],
@@ -276,7 +267,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		...saved,
 		display: { ...fresh.display, ...saved.display, ...upgradeLook(saved.display) },
 		mix: upgradeMix(saved.mix),
-		join: { ...fresh.join, ...saved.join },
+		// Only the last address is kept, so the room server can tell guests when it changed.
+		join: { ...fresh.join, url: typeof saved.join?.url === 'string' ? saved.join.url : null },
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
 		scoring: { ...fresh.scoring, ...saved.scoring },
 		scores: Array.isArray(saved.scores) ? saved.scores : [],

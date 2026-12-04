@@ -85,7 +85,7 @@ export class HelpApi {
 		}
 		if (action !== 'retry') return Response.json({ error: 'Unknown action.', reason: 'unknown-action' }, { status: 400 });
 		switch (retryTarget(problem)) {
-			case 'tunnel':
+			case 'relay':
 				live.clearProblems({ id: problem.id });
 				join.retry();
 				return Response.json({ ok: true });
@@ -103,14 +103,14 @@ export class HelpApi {
 	/** What the Help page shows: each helper program's state, and which help buttons work here. */
 	private status() {
 		const { live, join } = this.options;
-		const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'restart-tunnel', 'report-crash'];
+		const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'reconnect-relay', 'report-crash'];
 		if (this.songRetry) actions.push('retry-failed');
 		return {
 			helpers: [
 				{ id: 'room', state: 'ready', detail: `Room ${live.room.code}` },
 				{
-					id: 'tunnel',
-					state: join.current() ? 'ready' : join.wanted ? 'reconnecting' : 'off',
+					id: 'relay',
+					state: join.current() ? 'ready' : 'reconnecting',
 					detail: join.current() ?? ''
 				}
 			],
@@ -140,9 +140,6 @@ export class HelpApi {
 			createdAt: new Date().toISOString(),
 			app: { version: APP_VERSION, protocol: PROTOCOL_VERSION, mode: config.mode },
 			system: { os: `${platform()} ${release()}`, arch: arch(), cpus: cpus().length, memoryGb: Math.round(totalmem() / 1e9), freeDiskGb },
-			tools: {
-				cloudflared: toolVersion(config.tools.cloudflared, ['--version'])
-			},
 			room: summarizeRoom(live.room, includeNames),
 			problems: live.problems.map((problem) => ({
 				...problem,
@@ -151,15 +148,5 @@ export class HelpApi {
 			})),
 			log: log.tail(500).map(clean)
 		};
-	}
-}
-
-export function toolVersion(bin: string, args: string[]): string {
-	try {
-		const result = Bun.spawnSync([bin, ...args], { stdout: 'pipe', stderr: 'pipe', timeout: 3000 });
-		const text = (result.stdout.toString() || result.stderr.toString()).trim().split('\n')[0] ?? '';
-		return result.success ? text : `not working (exit ${result.exitCode})`;
-	} catch {
-		return 'not found';
 	}
 }

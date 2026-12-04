@@ -32,9 +32,8 @@ async function start(dir: string): Promise<Running> {
 			SONGBIRD_CATALOG: 'demo',
 			SONGBIRD_HOST_KEY: KEY,
 			SONGBIRD_MODE: 'box',
-			// Keep the test away from any real tunnel program on this computer.
-			CLOUDFLARED: join(dir, 'no-cloudflared'),
-			SONGBIRD_RELAY: 'off',
+			// Nothing listens there, so the room never opens on a relay in these tests.
+			SONGBIRD_RELAY: 'http://127.0.0.1:9',
 			// A provider key held only in the environment, which reports must never show.
 			[GPU_KEY_ENV]: GPU_KEY
 		},
@@ -121,6 +120,7 @@ beforeAll(async () => {
 	mkdirSync(join(dir, 'build'), { recursive: true });
 	writeFileSync(join(dir, 'build', 'index.html'), '<html>app shell</html>');
 	writeFileSync(join(dir, 'build', 'app.js'), 'console.log("app")');
+	writeFileSync(join(dir, 'build', 'service-worker.js'), 'self.addEventListener("fetch", () => {});');
 	writeFileSync(join(dir, 'secret.txt'), 'outside the build folder');
 	server = await start(dir);
 });
@@ -134,11 +134,6 @@ describe('basic endpoints', () => {
 	test('version says the mode and protocol', async () => {
 		const response = await fetch(`${server.url}/api/version`);
 		expect(await response.json()).toMatchObject({ mode: 'box', protocol: PROTOCOL_VERSION, install: false });
-	});
-
-	test('home screen files are only served on the fixed address', async () => {
-		expect((await fetch(`${server.url}/manifest.webmanifest`)).status).toBe(404);
-		expect((await fetch(`${server.url}/service-worker.js`)).status).toBe(404);
 	});
 
 	test('search answers from the sample catalogue', async () => {
@@ -182,9 +177,7 @@ describe('host-only endpoints', () => {
 		['POST', '/api/report'],
 		['GET', '/api/storage'],
 		['POST', '/api/storage'],
-		['POST', '/api/storage/clear'],
-		['GET', '/api/placement'],
-		['POST', '/api/placement']
+		['POST', '/api/storage/clear']
 	];
 
 	for (const [method, path] of hostOnly) {
@@ -244,20 +237,20 @@ describe('host-only endpoints', () => {
 	});
 });
 
-describe('where things run', () => {
-	test('lists the places set up here, and keeps a new order', async () => {
-		const first = (await (await fetch(`${server.url}/api/placement`, { headers: host })).json()) as { remote: { id: string; on: boolean }[]; ready: string[] };
-		expect(first.remote.map((choice) => choice.id)).toEqual(['relay', 'named-tunnel', 'quick-tunnel']);
-		// The relay is off in these tests and no named tunnel is set up.
-		expect(first.ready).toEqual(['quick-tunnel', 'local']);
-		const order = [
-			{ id: 'quick-tunnel', on: true },
-			{ id: 'relay', on: false },
-			{ id: 'named-tunnel', on: true }
-		];
-		const saved = await fetch(`${server.url}/api/placement`, { method: 'POST', headers: host, body: JSON.stringify({ remote: order }) });
-		expect(((await saved.json()) as { remote: unknown }).remote).toEqual(order);
-		expect((await fetch(`${server.url}/api/placement`, { method: 'POST', headers: host, body: JSON.stringify({ remote: [{ id: 'moon', on: true }] }) })).status).toBe(400);
+describe('joining through the relay', () => {
+	test('the room is not open to phones while the relay cannot be reached, and Try again says why', async () => {
+		const room = (await (await fetch(`${server.url}/api/help`, { headers: host })).json()) as { helpers: { id: string; state: string }[] };
+		expect(room.helpers.find((helper) => helper.id === 'relay')?.state).toBe('reconnecting');
+		const again = await fetch(`${server.url}/api/remote`, { method: 'POST', headers: host, body: JSON.stringify({ again: true }) });
+		expect(again.status).toBe(502);
+		expect(((await again.json()) as { code: string }).code).toBe('relay-failed');
+		expect((await fetch(`${server.url}/api/remote`, { method: 'POST', headers: host, body: JSON.stringify({ on: false }) })).status).toBe(400);
+	});
+
+	test('the home screen files: no manifest from the room server (the relay serves it), the service worker only through the relay', async () => {
+		expect((await fetch(`${server.url}/manifest.webmanifest`)).status).toBe(404);
+		expect((await fetch(`${server.url}/service-worker.js`)).status).toBe(404);
+		expect((await fetch(`${server.url}/service-worker.js`, { headers: { 'x-forwarded-host': '127.0.0.1:9' } })).status).toBe(200);
 	});
 });
 

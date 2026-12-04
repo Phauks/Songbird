@@ -1,38 +1,29 @@
 <script lang="ts">
 	// The host screen's menu (approved side-menu mockup, option A, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1). On wide screens it is a side menu with the
-	// room code, "Find a setting" and the six places; on phones it is a bottom bar with four places
-	// and More. Places and their cards are in src/lib/core/host/places.ts.
+	// six places; on phones it is a bottom bar with four places and More. The room code and song
+	// search sit in the top bar (HostTopBar.svelte, top search mockup, Trevor 2026-12-04). Places and
+	// their cards are in src/lib/core/host/places.ts.
 	import type { Component, Snippet } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
-	import SettingSearch from '#lib/ui/SettingSearch.svelte';
-	import { BAR_PLACES, PLACES, type CardId, type PlaceId } from '#lib/core/host/places.ts';
+	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
-	import { CircleHelp, Ellipsis, Gamepad, ListMusic, MicVocal, QrCode, Search, Settings2, SlidersHorizontal, Tv } from '#lib/ui/icons.ts';
+	import { CircleHelp, Ellipsis, Gamepad, ListMusic, MicVocal, Settings2, SlidersHorizontal, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		place,
 		onplace,
-		code,
-		joinOpen,
-		ontogglejoin,
 		alerts,
 		onhelp,
-		onfind,
 		stage
 	}: {
 		place: PlaceId;
 		onplace: (place: PlaceId) => void;
-		/** The room code as shown, or null before the room is known. */
-		code: string | null;
-		joinOpen: boolean;
-		ontogglejoin: () => void;
 		/** Problems that need the host, shown on Tonight. */
 		alerts: number;
 		onhelp: () => void;
-		onfind: (card: CardId) => void;
 		/** The button that opens the stage. */
 		stage: Snippet;
 	} = $props();
@@ -46,28 +37,15 @@
 		setup: Settings2
 	};
 
-	/** The phone's More and search panels. */
-	let sheet = $state<'more' | 'find' | null>(null);
+	/** The phone's More panel. */
+	let moreOpen = $state(false);
 	const inMore = $derived(!BAR_PLACES.includes(place));
 
 	function goFromSheet(next: PlaceId) {
-		sheet = null;
+		moreOpen = false;
 		onplace(next);
 	}
-	function findFromSheet(card: CardId) {
-		sheet = null;
-		onfind(card);
-	}
 </script>
-
-{#snippet codeButton()}
-	{#if code}
-		<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen}>
-			<span>{m.admin_room_code({ code })}</span>
-			<QrCode size={18} aria-hidden="true" />
-		</button>
-	{/if}
-{/snippet}
 
 {#snippet placeButton(item: PlaceId, onclick: () => void)}
 	{@const Icon = ICONS[item]}
@@ -80,8 +58,6 @@
 
 <nav class="rail" aria-label={m.host_menu_label()}>
 	<span class="brand"><Logo size={24} /></span>
-	{@render codeButton()}
-	<SettingSearch onpick={onfind} />
 	<div class="places">
 		{#each PLACES as item (item)}
 			{@render placeButton(item, () => onplace(item))}
@@ -93,14 +69,6 @@
 	</div>
 </nav>
 
-<header class="topbar">
-	<span class="brand"><Logo size={22} /></span>
-	<div class="tools">
-		{@render codeButton()}
-		<button class="btn ghost icon" aria-label={m.host_find_setting()} onclick={() => (sheet = 'find')}><Search size={18} aria-hidden="true" /></button>
-	</div>
-</header>
-
 <nav class="bar" aria-label={m.host_menu_label()}>
 	{#each BAR_PLACES as item (item)}
 		{@const Icon = ICONS[item]}
@@ -109,14 +77,14 @@
 			{placeName(item)}
 		</button>
 	{/each}
-	<button class="tab" class:here={inMore} aria-expanded={sheet === 'more'} onclick={() => (sheet = 'more')}>
+	<button class="tab" class:here={inMore} aria-expanded={moreOpen} onclick={() => (moreOpen = true)}>
 		<span class="pip"><Ellipsis size={22} aria-hidden="true" /></span>
 		{m.host_place_more()}
 	</button>
 </nav>
 
-{#if sheet === 'more'}
-	<Sheet title={m.host_place_more()} onclose={() => (sheet = null)}>
+{#if moreOpen}
+	<Sheet title={m.host_place_more()} onclose={() => (moreOpen = false)}>
 		<div class="sheetlist">
 			{#each PLACES.filter((item) => !BAR_PLACES.includes(item)) as item (item)}
 				{@render placeButton(item, () => goFromSheet(item))}
@@ -124,16 +92,12 @@
 			<button
 				class="place"
 				onclick={() => {
-					sheet = null;
+					moreOpen = false;
 					onhelp();
 				}}><CircleHelp size={22} aria-hidden="true" /><span class="name">{m.admin_help()}</span></button
 			>
 			{@render stage()}
 		</div>
-	</Sheet>
-{:else if sheet === 'find'}
-	<Sheet title={m.host_find_setting()} onclose={() => (sheet = null)}>
-		<SettingSearch onpick={findFromSheet} autofocus />
 	</Sheet>
 {/if}
 
@@ -157,25 +121,6 @@
 	.brand {
 		display: flex;
 		padding: 0 8px 4px;
-	}
-	.code {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		min-height: var(--tap);
-		padding: 0 14px;
-		border: none;
-		border-radius: var(--radius);
-		background: var(--surface-3);
-		color: var(--text);
-		font: inherit;
-		font-weight: 700;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-	}
-	.code[aria-expanded='true'] {
-		background: var(--accent-soft);
 	}
 	.places,
 	.foot,
@@ -231,24 +176,12 @@
 		display: grid;
 		place-items: center;
 	}
-	.topbar,
 	.bar {
 		display: none;
 	}
 	@media (max-width: 899px) {
 		.rail {
 			display: none;
-		}
-		.topbar {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: 10px;
-			padding: 12px 16px 0;
-		}
-		.tools {
-			display: flex;
-			gap: 8px;
 		}
 		.bar {
 			display: flex;

@@ -25,7 +25,9 @@ import { demoCatalog } from '../src/lib/core/demo-catalog.ts';
 import { admit, isHostKey } from '../src/lib/core/hub.ts';
 import { LiveScoring } from '../src/lib/core/live-score.ts';
 import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
+import { songsThatLeftStage } from '../src/lib/core/library.ts';
 import { applyPrepToPlayback, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
+import { dropDownloadNow, nightIsOver } from '../src/lib/core/storage.ts';
 import { firstThatOpens } from '../src/lib/core/remote.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
 import { basename, join } from 'node:path';
@@ -40,6 +42,7 @@ import { LiveLibrary } from './library-live.ts';
 import { JsonLibraryStore } from './library-store.ts';
 import { LiveRoom } from './live-room.ts';
 import { Log } from './log.ts';
+import { PartsApi } from './parts-api.ts';
 import { GuestPhotos } from './photos.ts';
 import { Pictures } from './pictures.ts';
 import { PrepApi } from './prep-api.ts';
@@ -48,6 +51,7 @@ import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { roomSocket, type SocketData } from './socket.ts';
 import { DOWNLOAD_PATH, SongData } from './song-data.ts';
 import { StageApi } from './stage-api.ts';
+import { LiveStorage } from './storage-live.ts';
 import { serveFile } from './static-files.ts';
 
 const isHost = (request: Request) => isHostKey(request.headers.get(HOST_KEY_HEADER) ?? '', config.hostKey);
@@ -86,6 +90,8 @@ const remote: RemoteAccess = tunnel
 const joining = new JoinAccess(live, remote, isHost);
 
 const prepApi = new PrepApi(config.prepSettingsFile, isHost);
+/** What songs keep on disk and when they go (src/lib/core/storage.ts, docs/storage.md). */
+const storage = new LiveStorage({ config, live, log, isHost });
 /** Scoring during the song on stage (src/lib/core/live-score.ts). */
 const scoring = new LiveScoring();
 const songs = new SongData(live, {
@@ -126,6 +132,7 @@ const prep = createPrep({
 		return DOWNLOAD_PATH.test(`/api/downloads/${file}`) ? `/api/downloads/${file}` : null;
 	},
 	videoMode: () => live.room.display.video,
+	dropDownload: () => dropDownloadNow(storage.settings, prepApi.settings.separation),
 	onChange: (songs) => {
 		live.publish({ type: 'prep', songs });
 		followPrep();
@@ -134,6 +141,7 @@ const prep = createPrep({
 	onPlayable: (songId, seconds) => {
 		const next = withRecordingLength(live.room, songId, seconds);
 		if (next !== live.room) live.set(next);
+		storage.tidySoon();
 	}
 });
 prepApi.retry = (songId) => prep.retry(songId);
@@ -142,8 +150,33 @@ library = await LiveLibrary.open(live, {
 	store: new JsonLibraryStore(join(config.dataDir, 'library.json')),
 	catalog,
 	prep,
-	photos
+	photos,
+	nightOver: () => storage.tidy({ kind: 'night-over' }),
+	roomForAhead: (wanted) => storage.roomForAhead(wanted)
 });
+storage.connect(prep, library);
+
+/** Song parts for duets and groups, saved per song (box/parts-api.ts). */
+const partsApi = new PartsApi({
+	dataDir: config.dataDir,
+	stemsDir: config.stemsDir,
+	isHost,
+	changed: () => {
+		live.set({ ...live.room, partsRev: live.room.partsRev + 1 });
+		void followParts();
+	}
+});
+
+/**
+ * Scores each singer of the song on stage on their own lines (duets and groups). Run after any
+ * change, since the singers, their parts or the song's lyrics may have changed.
+ */
+let partsAsked = 0;
+async function followParts() {
+	const asked = ++partsAsked;
+	const ranges = await partsApi.rangesFor(live.room.nowPlaying).catch(() => () => undefined);
+	if (asked === partsAsked) scoring.setRanges(ranges);
+}
 const help = new HelpApi({ config, live, join: joining, log, isHost });
 
 /**
@@ -174,8 +207,10 @@ const handlers: Handler[] = [
 			: null,
 	joining.handle,
 	prepApi.handle,
+	storage.handle,
 	help.handle,
 	songs.handle,
+	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),
 	(request, url) => (url.pathname.startsWith('/api/photos') ? photos.handle(request, url) : null),
 	(request, url) => (url.pathname.startsWith('/api/pictures') ? pictures.handle(request, url) : null)
@@ -205,11 +240,14 @@ function serve(port: number) {
 			songs,
 			scoring,
 			prep,
-			afterChange: () => {
+			afterChange: (before, after, now) => {
 				void songs.followSong();
+				void followParts();
 				songs.followSongMaps();
 				prefetchFacts(live.room, facts);
 				followPrep();
+				const leftStage = songsThatLeftStage(before, after, now).map((entry) => entry.song.id);
+				if (leftStage.length) storage.tidy({ kind: 'sung', songIds: leftStage });
 			}
 		})
 	});
@@ -236,7 +274,16 @@ setInterval(() => {
 	if (next !== live.room) live.set(next);
 }, 1000);
 void songs.followSong();
+void followParts();
 songs.followSongMaps();
+// At start: clear work left by a stop part way, then song files from a night that is over (the
+// app may have closed before the recap), else only what the size limit needs.
+storage.clearLeftovers(Date.now());
+{
+	const last = Math.max(0, ...storage.lastSungAt().values());
+	const busy = !!live.room.nowPlaying || live.room.queue.length > 0;
+	storage.tidy(nightIsOver(last || null, busy, Date.now()) ? { kind: 'night-over' } : { kind: 'check' });
+}
 library.prepareFavoritesAhead();
 // The night's recap shows by itself after a quiet hour (library.ts updateRecap).
 setInterval(() => library.tick(Date.now()), 60_000);

@@ -170,7 +170,9 @@ describe('host-only endpoints', () => {
 		['POST', '/api/problems'],
 		['GET', '/api/help'],
 		['POST', '/api/help/update-downloader'],
-		['GET', '/api/diagnostics']
+		['GET', '/api/diagnostics'],
+		['GET', '/api/storage'],
+		['POST', '/api/storage']
 	];
 
 	for (const [method, path] of hostOnly) {

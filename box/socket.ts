@@ -9,6 +9,7 @@ import { parseLibraryMessage } from '../src/lib/core/library.ts';
 import type { LiveScoring } from '../src/lib/core/live-score.ts';
 import type { Audience } from '../src/lib/core/problems.ts';
 import type { ServerMessage } from '../src/lib/core/protocol.ts';
+import type { RoomState } from '../src/lib/core/queue.ts';
 import type { LiveLibrary } from './library-live.ts';
 import type { LiveRoom } from './live-room.ts';
 import type { SongPrep } from './prep.ts';
@@ -22,8 +23,8 @@ export interface SocketOptions {
 	songs: SongData;
 	scoring: LiveScoring;
 	prep: SongPrep;
-	/** Runs after every change to the room from a message (facts, prep, scoring follow the room). */
-	afterChange: () => void;
+	/** Runs after every change to the room from a message (facts, prep, scoring and storage follow the room). */
+	afterChange: (before: RoomState, after: RoomState, now: number) => void;
 }
 
 export function roomSocket({ live, library, songs, scoring, prep, afterChange }: SocketOptions): WebSocketHandler<SocketData> {
@@ -62,10 +63,11 @@ export function roomSocket({ live, library, songs, scoring, prep, afterChange }:
 				songMap: songs.songMap
 			});
 			if (result.state) {
-				library.recordRoomChange(live.room, result.state, now);
+				const before = live.room;
+				library.recordRoomChange(before, result.state, now);
 				live.room = result.state;
 				live.save();
-				afterChange();
+				afterChange(before, result.state, now);
 			}
 			const playing = live.room.nowPlaying;
 			if (playing && result.broadcast.some((message) => message.type === 'reaction')) library.cheer(playing.id);

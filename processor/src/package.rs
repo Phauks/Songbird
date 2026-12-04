@@ -74,11 +74,18 @@ pub fn separate(
     let input_sha256 = engine::sha256_file(&req.input)?;
     let dir = package_dir(&req.cache, &input_sha256, &req.model);
     let meta_path = dir.join("package.json");
-    if !req.force && meta_path.exists() {
+    // The small files made from the stems (melody.json, lyrics.json, loudness.json, ...), kept
+    // when the room server cleared only the stems to save disk (box/storage.ts). They carry over
+    // to the new package only when it is the same recording and the same model, so they still fit.
+    let mut keep_beside = false;
+    if meta_path.exists() {
         let pkg: Package = serde_json::from_str(&fs::read_to_string(&meta_path)?)?;
         if pkg.model_tag == model_tag {
-            progress("cached", json!({ "dir": dir }));
-            return Ok(pkg);
+            if !req.force && pkg.stems.values().all(|file| dir.join(file).is_file()) {
+                progress("cached", json!({ "dir": dir }));
+                return Ok(pkg);
+            }
+            keep_beside = !req.force;
         }
     }
 
@@ -165,6 +172,9 @@ pub fn separate(
         tmp_dir.join("package.json"),
         serde_json::to_string_pretty(&pkg)?,
     )?;
+    if keep_beside {
+        carry_over(&dir, &tmp_dir)?;
+    }
     // Swap the finished package in whole, so a reader never sees half of one.
     if dir.exists() {
         fs::remove_dir_all(&dir)?;
@@ -174,6 +184,25 @@ pub fn separate(
     fs::remove_dir_all(&work)?;
     progress("stored", json!({ "dir": dir }));
     Ok(pkg)
+}
+
+/// Moves the files in an old package that the new one does not have (its small JSON files, not
+/// stems or package.json) into the new package before it is swapped in.
+fn carry_over(old: &Path, new: &Path) -> Result<()> {
+    for entry in fs::read_dir(old)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let path = entry.path();
+        let is_json = path.extension().is_some_and(|ext| ext == "json");
+        if !entry.file_type()?.is_file() || !is_json || name == "package.json" {
+            continue;
+        }
+        let to = new.join(&name);
+        if !to.exists() {
+            fs::rename(&path, &to)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -296,6 +325,28 @@ mod tests {
         let again = separate(&manifest, &req, |s, _| stages.push(s.to_string())).unwrap();
         assert_eq!(first, again);
         assert_eq!(stages, ["hash", "cached"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cleared_stems_are_made_again_and_small_files_stay() {
+        let (_dir, manifest, req, _) = setup(0);
+        let first = separate(&manifest, &req, |_, _| {}).unwrap();
+        let dir = package_dir(&req.cache, &first.input_sha256, DEFAULT_MODEL);
+        fs::write(dir.join("lyrics.json"), "{\"kept\":true}").unwrap();
+        for file in first.stems.values() {
+            fs::remove_file(dir.join(file)).unwrap();
+        }
+        let mut stages = Vec::new();
+        let again = separate(&manifest, &req, |s, _| stages.push(s.to_string())).unwrap();
+        assert!(stages.contains(&"separate".to_string()), "{stages:?}");
+        for file in again.stems.values() {
+            assert!(dir.join(file).is_file(), "{file} is back");
+        }
+        assert_eq!(
+            fs::read_to_string(dir.join("lyrics.json")).unwrap(),
+            "{\"kept\":true}"
+        );
     }
 
     #[cfg(unix)]

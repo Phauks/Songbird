@@ -28,6 +28,10 @@ export interface LiveLibraryOptions {
 	catalog: CatalogProvider;
 	prep: SongPrep;
 	photos: GuestPhotos;
+	/** Song files go if the host keeps them only for the night (src/lib/core/storage.ts). */
+	nightOver?: () => void;
+	/** Whether getting the next favorite ready fits under the size limit. */
+	roomForAhead?: (wanted: Song[]) => boolean;
 }
 
 export class LiveLibrary {
@@ -76,9 +80,12 @@ export class LiveLibrary {
 
 	change(next: Library) {
 		if (next === this.library) return;
-		// The recap means the night is over: guest photos are deleted (src/lib/core/photos.ts).
-		if (next.recap && next.recap !== this.library.recap) this.options.photos.clear();
+		// The recap means the night is over: guest photos are deleted (src/lib/core/photos.ts), and
+		// song files go if the host keeps them only for the night (src/lib/core/storage.ts).
+		const nightOver = !!next.recap && next.recap !== this.library.recap;
+		if (nightOver) this.options.photos.clear();
 		this.library = next;
+		if (nightOver) this.options.nightOver?.();
 		this.options.store.save(next).catch((error) => {
 			const detail = errorText(error);
 			this.live.report(/ENOSPC|space/i.test(detail) ? 'disk-full' : 'unknown', 'library', {
@@ -95,7 +102,9 @@ export class LiveLibrary {
 	 * With the switch off the list is empty, which also stops any background work.
 	 */
 	prepareFavoritesAhead() {
-		this.options.prep.prepareInBackground(favoritesToPrepare(this.library, this.isPrepared));
+		const wanted = favoritesToPrepare(this.library, this.isPrepared);
+		if (this.options.roomForAhead && !this.options.roomForAhead(wanted)) return this.options.prep.prepareInBackground([]);
+		this.options.prep.prepareInBackground(wanted);
 	}
 
 	/** A favorite or history message from a screen. */

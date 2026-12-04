@@ -187,7 +187,8 @@ pub fn run() {
             // Only signed release builds carry the updater's settings (docs/releasing.md).
             let can_update = updates::configured(app.handle());
             if can_update {
-                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
             }
             app.manage(updates::Updates::new(can_update));
             start_room(app.handle(), 0)?;

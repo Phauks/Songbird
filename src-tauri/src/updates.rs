@@ -23,7 +23,10 @@ pub struct Updates {
 
 impl Updates {
     pub fn new(enabled: bool) -> Self {
-        Updates { enabled, ready: Mutex::new(None) }
+        Updates {
+            enabled,
+            ready: Mutex::new(None),
+        }
     }
 }
 
@@ -74,19 +77,35 @@ fn describe(update: &Update) -> NewVersion {
     NewVersion {
         version: update.version.clone(),
         notes: update.body.clone(),
-        date: update.date.and_then(|d| d.format(&time::format_description::well_known::Rfc3339).ok()),
+        date: update.date.and_then(|d| {
+            d.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        }),
     }
 }
 
 #[tauri::command]
-pub async fn update_check(app: AppHandle, updates: State<'_, Updates>) -> Result<UpdateInfo, String> {
+pub async fn update_check(
+    app: AppHandle,
+    updates: State<'_, Updates>,
+) -> Result<UpdateInfo, String> {
     let current = app.package_info().version.to_string();
     if !updates.enabled {
-        return Ok(UpdateInfo { available_in_this_build: false, current, newer: None, ready_on_close: false });
+        return Ok(UpdateInfo {
+            available_in_this_build: false,
+            current,
+            newer: None,
+            ready_on_close: false,
+        });
     }
     let newer = find_update(&app).await?.map(|u| describe(&u));
     let ready_on_close = updates.ready.lock().unwrap().is_some();
-    Ok(UpdateInfo { available_in_this_build: true, current, newer, ready_on_close })
+    Ok(UpdateInfo {
+        available_in_this_build: true,
+        current,
+        newer,
+        ready_on_close,
+    })
 }
 
 async fn download<R: Runtime>(app: &AppHandle<R>, update: &Update) -> Result<Vec<u8>, String> {
@@ -126,7 +145,10 @@ pub async fn update_install(app: AppHandle, updates: State<'_, Updates>) -> Resu
 /// "Install updates by itself": download now, install when Songbird closes.
 /// Answers the version that will be installed, or None when already up to date.
 #[tauri::command]
-pub async fn update_prepare(app: AppHandle, updates: State<'_, Updates>) -> Result<Option<String>, String> {
+pub async fn update_prepare(
+    app: AppHandle,
+    updates: State<'_, Updates>,
+) -> Result<Option<String>, String> {
     if !updates.enabled {
         return Err(NOT_AVAILABLE.into());
     }
@@ -144,8 +166,12 @@ pub async fn update_prepare(app: AppHandle, updates: State<'_, Updates>) -> Resu
 
 /// Called as the app exits: installs an update `update_prepare` downloaded, without reopening.
 pub fn install_on_exit<R: Runtime>(app: &AppHandle<R>) {
-    let Some(updates) = tauri::Manager::try_state::<Updates>(app) else { return };
-    let Some((update, bytes)) = updates.ready.lock().unwrap().take() else { return };
+    let Some(updates) = tauri::Manager::try_state::<Updates>(app) else {
+        return;
+    };
+    let Some((update, bytes)) = updates.ready.lock().unwrap().take() else {
+        return;
+    };
     let version = update.version.clone();
     if let Err(error) = update.restart_after_install(false).install(bytes) {
         eprintln!("Songbird could not install version {version}: {error}");

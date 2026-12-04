@@ -56,7 +56,7 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `lyrics/` | Lyrics and duet or group parts |
 | `stage/` | The stage look, my pictures, guest photos, the demo stage |
 | `joining/` | Guests joining through the relay and installing on a phone |
-| `host/` | The host screen's places (Room, Songs, Sound, Soundstage, Games, Setup), and which card sits in each |
+| `host/` | The host screen's places (Room, Songs, Sound, Soundstage, Games), which card sits in each, and the cards behind the Settings cog |
 | `errors/` | Problems, help, the log, crash recovery and reports (GitHub issue links) |
 | `languages/` | Languages and text helpers for every script |
 | `updates/` | App and downloader updates, and the versions devices compare |

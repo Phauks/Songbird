@@ -9,7 +9,7 @@
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
-	import { CircleHelp, Ellipsis, Gamepad, ListMusic, MicVocal, Settings2, SlidersHorizontal, Tv } from '#lib/ui/icons.ts';
+	import { CircleHelp, Ellipsis, Gamepad, ListMusic, MicVocal, SlidersHorizontal, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -33,8 +33,7 @@
 		songs: ListMusic,
 		sound: SlidersHorizontal,
 		tv: Tv,
-		games: Gamepad,
-		setup: Settings2
+		games: Gamepad
 	};
 
 	/** The phone's More panel. */

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACES, placeOf } from './places.ts';
+import { BAR_PLACES, cardHome, CARDS, parsePlace, PLACE_CARDS, PLACES, placeOf, SETTINGS_CARDS } from './places.ts';
 
 describe('host places', () => {
-	it('puts every card in exactly one place', () => {
-		const placed = PLACES.flatMap((place) => PLACE_CARDS[place]);
+	it('puts every card in exactly one place or in Settings', () => {
+		const placed = [...PLACES.flatMap((place) => PLACE_CARDS[place]), ...SETTINGS_CARDS];
 		expect([...placed].sort()).toEqual([...CARDS].sort());
 		expect(new Set(placed).size).toBe(placed.length);
 	});
@@ -11,8 +11,13 @@ describe('host places', () => {
 	it('finds the place of a card', () => {
 		expect(placeOf('queue')).toBe('tonight');
 		expect(placeOf('stageLook')).toBe('tv');
-		expect(placeOf('rentedGpu')).toBe('setup');
 		expect(placeOf('history')).toBe('songs');
+	});
+
+	it('opens Settings for the rented GPU and a place for the rest', () => {
+		expect(cardHome('rentedGpu')).toBe('settings');
+		expect(cardHome('languages')).toBe('settings');
+		expect(cardHome('queue')).toBe('tonight');
 	});
 
 	it('reads a saved place and falls back to Tonight', () => {

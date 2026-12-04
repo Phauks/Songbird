@@ -42,6 +42,7 @@
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
+	import SettingsPanel from '#lib/ui/SettingsPanel.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
@@ -66,6 +67,13 @@
 	const browseActions = hostActions(() => room, (text) => browsing.say(text));
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
+	// Help and Settings both open on the right, so one closes the other.
+	$effect(() => {
+		if (helpTopic) hostPlace.settingsOpen = false;
+	});
+	$effect(() => {
+		if (hostPlace.settingsOpen) helpTopic = null;
+	});
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
 	let reportingCrash = $state<Problem | null>(null);
 	const problems = $derived(room?.problems ?? []);
@@ -152,7 +160,7 @@
 		<p>{m.admin_locked_note()}</p>
 	</main>
 {:else}
-	<div class="page" class:withhelp={!!helpTopic}>
+	<div class="page" class:withhelp={!!helpTopic || hostPlace.settingsOpen}>
 		<HostMenu
 			{place}
 			onplace={(next) => hostPlace.go(next)}
@@ -272,12 +280,6 @@
 					<div class="slot" data-card="scoring" tabindex="-1"><ScoringPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="partyGames" tabindex="-1"><PartyGamesPanel {room} {live} /></div>{/if}
 				</div>
-
-				<div class="view cards" hidden={place !== 'setup' || !!browsing.current}>
-					{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
-					{#if live}<div class="slot" data-card="languages" tabindex="-1"><LanguagesPanel {room} {live} /></div>{/if}
-					{#if updates}<div class="slot" data-card="updates" tabindex="-1"><UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} /></div>{/if}
-				</div>
 			</div>
 		</main>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
@@ -289,6 +291,13 @@
 				title={wordsFor(reportingCrash, 'admin')?.title ?? ''}
 				onclose={() => (reportingCrash = null)}
 			/>
+		{/if}
+		{#if hostPlace.settingsOpen}
+			<SettingsPanel>
+				{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
+				{#if live}<div class="slot" data-card="languages" tabindex="-1"><LanguagesPanel {room} {live} /></div>{/if}
+				{#if updates}<div class="slot" data-card="updates" tabindex="-1"><UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} /></div>{/if}
+			</SettingsPanel>
 		{/if}
 		{#if helpTopic}
 			<HelpView
@@ -319,7 +328,7 @@
 		min-width: 0;
 		padding: 1.5rem 2rem;
 	}
-	/* Help opens on the right; wide screens make room for it so no card is hidden under it. */
+	/* Help and Settings open on the right; wide screens make room so no card is hidden under them. */
 	@media (min-width: 1200px) {
 		.page.withhelp .content {
 			padding-right: calc(var(--help-width) + 2rem);

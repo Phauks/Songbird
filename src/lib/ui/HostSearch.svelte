@@ -288,6 +288,7 @@
 	}
 	.box input {
 		flex: 1;
+		min-width: 0;
 		min-height: var(--tap);
 		border: none;
 		background: none;

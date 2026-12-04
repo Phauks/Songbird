@@ -6,7 +6,7 @@
 	// work on, so they grey out. Settings live on the room server (/api/prep/settings).
 	import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import Switch from '#lib/ui/kit/Switch.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -67,19 +67,10 @@
 	{#each STEPS as step (step.key)}
 		{@const blocked = step.needsStems && !settings.separation}
 		{@const on = settings[step.key]}
-		<div class="row" class:blocked>
-			<div class="text">
-				<strong id="audioproc-{step.key}">{step.title()}</strong>
-				{#if blocked}<span class="needs">{m.audioproc_needs_separation()}</span>
-				{:else}<span class="note">{on ? step.on() : step.off()}</span>{/if}
-			</div>
-			<Switch
-				checked={on && !blocked}
-				labelledby="audioproc-{step.key}"
-				disabled={blocked || busy}
-				onclick={() => toggle(step.key)}
-			/>
-		</div>
+		<SwitchRow divided dim={blocked} title={step.title()} checked={on && !blocked} disabled={blocked || busy} onclick={() => toggle(step.key)}>
+			{#if blocked}<span class="needs">{m.audioproc_needs_separation()}</span>
+			{:else}<span class="note">{on ? step.on() : step.off()}</span>{/if}
+		</SwitchRow>
 	{/each}
 
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -91,22 +82,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding-top: 0.75rem;
-		border-top: 1px solid var(--border);
-	}
-	.text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-	}
-	.blocked strong {
-		color: var(--faint);
 	}
 	.note {
 		margin: 0;

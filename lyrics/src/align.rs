@@ -64,6 +64,22 @@ impl Aligner {
         if text.is_empty() {
             return Ok(Vec::new());
         }
+        let offset = a as f64 / rate;
+        // Test runs only: with SONGBIRD_ALIGN_CACHE set, identical calls (same audio, words,
+        // language and model) are answered from that folder, so comparing settings on a test set
+        // does not repeat the aligner's work. The app never sets it.
+        let cached = std::env::var_os("SONGBIRD_ALIGN_CACHE").map(|dir| {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            for x in &audio[a..b] {
+                x.to_bits().hash(&mut h);
+            }
+            (&text, language, self.model.display().to_string()).hash(&mut h);
+            PathBuf::from(dir).join(format!("{:016x}.json", h.finish()))
+        });
+        if let Some(p) = cached.as_ref().filter(|p| p.exists()) {
+            return read_words(p, ALIGN_RATE, offset);
+        }
         std::fs::create_dir_all(&self.work_dir)?;
         let wav = self.work_dir.join("span.wav");
         let json = self.work_dir.join("words.json");
@@ -94,7 +110,12 @@ impl Aligner {
             json.display().to_string(),
         ];
         run_cli(&self.cli, &args)?;
-        let offset = a as f64 / rate;
+        if let Some(p) = &cached {
+            if let Some(dir) = p.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::copy(&json, p)?;
+        }
         read_words(&json, ALIGN_RATE, offset)
     }
 }

@@ -5,7 +5,8 @@
 	// wired mic's effects. Phone mics are scored only. Every step can be switched off (Trevor, 2026-12-03).
 	import { onDestroy } from 'svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
-	import Switch from '#lib/ui/kit/Switch.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import Slider from '#lib/ui/kit/Slider.svelte';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -196,13 +197,7 @@
 </script>
 
 <div class="mics">
-	<div class="row">
-		<div class="text">
-			<strong id="mics-title">{m.monitor_title()}</strong>
-			<span class="note">{m.monitor_note()}</span>
-		</div>
-		<Switch checked={settings.on} labelledby="mics-title" onclick={toggle} />
-	</div>
+	<SwitchRow title={m.monitor_title()} note={m.monitor_note()} checked={settings.on} onclick={toggle} />
 
 	{#if tipOpen}
 		<div class="tip" role="dialog" aria-labelledby="tip-title">
@@ -270,17 +265,7 @@
 				</select>
 			</label>
 
-			<div class="row">
-				<div class="text">
-					<strong id="howl-title">{m.monitor_howl_guard()}</strong>
-					<span class="note">{m.monitor_howl_guard_note()}</span>
-				</div>
-				<Switch
-					checked={settings.howlGuard}
-					labelledby="howl-title"
-					onclick={() => change({ howlGuard: !settings.howlGuard })}
-				/>
-			</div>
+			<SwitchRow title={m.monitor_howl_guard()} note={m.monitor_howl_guard_note()} checked={settings.howlGuard} onclick={() => change({ howlGuard: !settings.howlGuard })} />
 
 			<div class="row">
 				<span class="text">{monitorDelayText(delay)}</span>
@@ -299,17 +284,12 @@
 					{#if mic.singer}<span dir="auto">{m.monitor_singer({ singer: mic.singer })}</span>{/if}
 					{#if level !== null && level > -50}<span class="hearing">{m.mic_status_hearing()}</span>{/if}
 				</div>
-				<label class="slider">
-					<span>{m.monitor_volume()}</span>
-					<input
-						type="range"
-						min="0"
-						max="100"
-						value={micVolume(mic, live.mix, settings)}
-						onchange={(event) => setVolume(mic, Number(event.currentTarget.value))}
-					/>
-					<span class="value">{micVolume(mic, live.mix, settings)}</span>
-				</label>
+				<Slider
+					label={m.monitor_volume()}
+					value={micVolume(mic, live.mix, settings)}
+					shown={String(micVolume(mic, live.mix, settings))}
+					onchange={(value) => setVolume(mic, value)}
+				/>
 				<Choices
 					title={m.monitor_effect()}
 					look="chips"
@@ -326,28 +306,8 @@
 				</button>
 				{#if open[mic.id]}
 					<div class="fine">
-						<label class="slider">
-							<span>{m.monitor_reverb()}</span>
-							<input
-								type="range"
-								min="0"
-								max="100"
-								value={fx.reverb}
-								onchange={(event) => fineTune(mic.id, { reverb: Number(event.currentTarget.value) })}
-							/>
-							<span class="value">{fx.reverb}</span>
-						</label>
-						<label class="slider">
-							<span>{m.monitor_echo()}</span>
-							<input
-								type="range"
-								min="0"
-								max="100"
-								value={fx.echo}
-								onchange={(event) => fineTune(mic.id, { echo: Number(event.currentTarget.value) })}
-							/>
-							<span class="value">{fx.echo}</span>
-						</label>
+						<Slider label={m.monitor_reverb()} value={fx.reverb} shown={String(fx.reverb)} onchange={(reverb) => fineTune(mic.id, { reverb })} />
+						<Slider label={m.monitor_echo()} value={fx.echo} shown={String(fx.echo)} onchange={(echo) => fineTune(mic.id, { echo })} />
 						<Choices
 							title={m.monitor_echo_speed()}
 							look="chips"
@@ -362,28 +322,8 @@
 							items={COMPRESSION.map((level) => ({ value: level, label: COMPRESSION_LABELS[level]() }))}
 							onpick={(compressor) => setFx(mic.id, { compressor })}
 						/>
-						<div class="row">
-							<div class="text">
-								<strong id="rumble-{mic.id}">{m.monitor_cut_rumble()}</strong>
-								<span class="note">{m.monitor_cut_rumble_note()}</span>
-							</div>
-							<Switch
-								checked={fx.lowCut}
-								labelledby="rumble-{mic.id}"
-								onclick={() => setFx(mic.id, { lowCut: !fx.lowCut })}
-							/>
-						</div>
-						<div class="row">
-							<div class="text">
-								<strong id="presence-{mic.id}">{m.monitor_clearer()}</strong>
-								<span class="note">{m.monitor_clearer_note()}</span>
-							</div>
-							<Switch
-								checked={fx.presence}
-								labelledby="presence-{mic.id}"
-								onclick={() => setFx(mic.id, { presence: !fx.presence })}
-							/>
-						</div>
+						<SwitchRow title={m.monitor_cut_rumble()} note={m.monitor_cut_rumble_note()} checked={fx.lowCut} onclick={() => setFx(mic.id, { lowCut: !fx.lowCut })} />
+						<SwitchRow title={m.monitor_clearer()} note={m.monitor_clearer_note()} checked={fx.presence} onclick={() => setFx(mic.id, { presence: !fx.presence })} />
 						{#if wired.length > 1}
 							<button class="button" onclick={() => copyToAll(mic.id)}>
 								<Copy size={18} aria-hidden="true" /> {m.monitor_copy_all()}
@@ -501,14 +441,6 @@
 		color: var(--text-soft);
 		font-size: 0.9rem;
 	}
-	select {
-		min-height: var(--tap);
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--surface-2);
-		color: inherit;
-		padding: 0 0.6rem;
-	}
 	.mic {
 		display: flex;
 		flex-direction: column;
@@ -528,22 +460,6 @@
 		margin-inline-start: auto;
 		font-size: 0.8rem;
 		color: var(--good);
-	}
-	.slider {
-		display: grid;
-		grid-template-columns: 5.5rem 1fr 2.5rem;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.slider input {
-		width: 100%;
-		accent-color: var(--accent);
-	}
-	.value {
-		text-align: end;
-		font-variant-numeric: tabular-nums;
-		color: var(--text-soft);
 	}
 	.more {
 		display: inline-flex;

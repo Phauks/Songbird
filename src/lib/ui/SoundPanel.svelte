@@ -6,7 +6,7 @@
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import Switch from '#lib/ui/kit/Switch.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
 	import type { RoomState } from '#lib/core/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -40,17 +40,7 @@
 <section class="card sound" aria-labelledby="sound-title">
 	<CardTitle id="sound-title" icon={Volume2}>{m.sound_title()}</CardTitle>
 
-	<div class="row">
-		<div class="text">
-			<strong id="even-title">{m.sound_even_title()}</strong>
-			<span class="note">{m.sound_even_note()}</span>
-		</div>
-		<Switch
-			checked={sound.evenVolume}
-			labelledby="even-title"
-			onclick={() => set({ evenVolume: !sound.evenVolume })}
-		/>
-	</div>
+	<SwitchRow title={m.sound_even_title()} note={m.sound_even_note()} checked={sound.evenVolume} onclick={() => set({ evenVolume: !sound.evenVolume })} />
 
 	{#if sound.evenVolume}
 		<Choices
@@ -89,17 +79,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-	.text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
 	}
 	.note {
 		margin: 0;

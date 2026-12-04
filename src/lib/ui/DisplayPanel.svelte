@@ -4,6 +4,7 @@
 	import { PARTS_VIEWS, type DisplaySettings, type RoomState } from '#lib/core/queue.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -30,19 +31,17 @@
 		{#if !live.scoring.tune}
 			<span class="note">{m.admin_lane_needs_tune()}</span>
 		{:else if live.display.notesLane}
-			<label class="field">
-				<span>{m.admin_lane_style()}</span>
+			<Field label={m.admin_lane_style()}>
 				<select value={live.display.laneStyle} onchange={(event) => setDisplay({ laneStyle: event.currentTarget.value as DisplaySettings['laneStyle'] })}>
 					{#each LANE_STYLE_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
-			</label>
+			</Field>
 		{/if}
-		<label class="field">
-			<span>{m.parts_view_label()}</span>
+		<Field label={m.parts_view_label()}>
 			<select value={live.display.partsView} onchange={(event) => setDisplay({ partsView: event.currentTarget.value as DisplaySettings['partsView'] })}>
 				{#each PARTS_VIEWS as value (value)}<option {value}>{PARTS_VIEW_NAMES[value]()}</option>{/each}
 			</select>
-		</label>
+		</Field>
 		<span class="note">{m.admin_display_note()}</span>
 	{/if}
 </section>
@@ -52,22 +51,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.8rem;
-	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-	}
-	.field span {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	select {
-		min-height: var(--tap);
-		border-radius: var(--radius);
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		padding: 0 0.75rem;
 	}
 	.note {
 		margin: 0;

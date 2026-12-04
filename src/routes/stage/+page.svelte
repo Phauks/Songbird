@@ -417,7 +417,7 @@
 							<StageFactCards facts={nowList.slice(0, 3)} />
 						{/if}
 					{:else if entry}
-						<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} />
+						<StageNowSinging {entry} compact={laneOn} {held} paused={live?.playback?.pausedAt != null} {singers} scores={!!live && scoringOn(live.scoring)} mix={live?.mix} />
 
 						{#if held}
 							<StagePreparing {prep} />
@@ -561,7 +561,7 @@
 		width: 1600px;
 		height: 900px;
 		padding: 36px 40px;
-		background: #0f0a1c;
+		background: var(--bg-stage);
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
@@ -591,7 +591,7 @@
 	.code {
 		text-transform: uppercase;
 		padding: 8px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		color: var(--text);
 		font-family: var(--font-display);
@@ -687,7 +687,7 @@
 		top: 0;
 		bottom: 0;
 		width: 2px;
-		background: #ff6fae;
+		background: var(--rose);
 	}
 	.lyrics {
 		flex: 1;
@@ -714,7 +714,7 @@
 		align-items: center;
 		gap: 18px;
 		padding: 8px 22px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: rgba(15, 10, 28, 0.7);
 		white-space: nowrap;
 	}
@@ -777,7 +777,7 @@
 		transform: translateX(-50%);
 		z-index: 3;
 		padding: 12px 24px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: rgba(20, 14, 40, 0.85);
 		border: 1px solid var(--border);
 		font-size: 22px;
@@ -899,7 +899,7 @@
 	.bar div {
 		height: 6px;
 		border-radius: 3px;
-		background: linear-gradient(90deg, #ff4f9a, #7c5cff);
+		background: linear-gradient(90deg, var(--accent), var(--violet));
 		transition: width 0.25s linear;
 	}
 	aside {

@@ -27,8 +27,12 @@
 	--pink-soft: #ffc2dc;
 	--gold: #ffd166;
 	--blue: #49b6ff;
+	--rose: #ff6fae;
+	--violet: #7c5cff;
 	/* The purple glow behind song art and hero cards. */
 	--hero: linear-gradient(135deg, #3a1a5c, #24143d);
+	/* The dim layer behind a sheet (Sheet.svelte). */
+	--scrim: rgba(8, 4, 16, 0.55);
 
 	/* Status: good (ready, in tune), warn (needs a look, uses --gold), bad (failed, uses --danger), info. */
 	--good: #7bffb0;

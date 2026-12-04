@@ -176,13 +176,6 @@
 		background: var(--surface);
 		border: 1px solid var(--border-strong);
 	}
-	select {
-		min-height: var(--tap);
-		border-radius: var(--radius);
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		padding: 0 0.75rem;
-	}
 	@media (max-width: 640px) {
 		.wait {
 			display: none;

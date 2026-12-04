@@ -6,7 +6,7 @@
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import Switch from '#lib/ui/kit/Switch.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
@@ -144,17 +144,7 @@
 			{#if s.keepUntil === 'limit' && s.limitGB === null}<p class="note">{m.storage_keep_until_deleted()}</p>{/if}
 		</div>
 
-		<div class="row">
-			<div class="text">
-				<strong id="storage-limit">{m.storage_limit_title()}</strong>
-				<span class="note">{s.limitGB === null ? m.storage_limit_off() : m.storage_limit_on_note()}</span>
-			</div>
-			<Switch
-				checked={s.limitGB !== null}
-				labelledby="storage-limit"
-				onclick={() => set({ limitGB: s.limitGB === null ? DEFAULT_LIMIT_GB : null })}
-			/>
-		</div>
+		<SwitchRow divided title={m.storage_limit_title()} note={s.limitGB === null ? m.storage_limit_off() : m.storage_limit_on_note()} checked={s.limitGB !== null} onclick={() => set({ limitGB: s.limitGB === null ? DEFAULT_LIMIT_GB : null })} />
 		{#if s.limitGB !== null}
 			<div class="stepper">
 				<button aria-label={m.storage_limit_less()} onclick={() => set({ limitGB: stepLimit(s.limitGB!, -1) })}>
@@ -169,17 +159,7 @@
 		{/if}
 
 		{#each toggles as toggle (toggle.key)}
-			<div class="row">
-				<div class="text">
-					<strong id="storage-{toggle.key}">{toggle.title()}</strong>
-					<span class="note">{toggle.note()}</span>
-				</div>
-				<Switch
-					checked={s[toggle.key]}
-					labelledby="storage-{toggle.key}"
-					onclick={() => set({ [toggle.key]: !s[toggle.key] })}
-				/>
-			</div>
+			<SwitchRow divided title={toggle.title()} note={toggle.note()} checked={s[toggle.key]} onclick={() => set({ [toggle.key]: !s[toggle.key] })} />
 		{/each}
 		{#if nearlyFull}<p class="note">{m.storage_ahead_paused()}</p>{/if}
 

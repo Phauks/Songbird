@@ -219,11 +219,6 @@
 	.micname select {
 		flex: 1 1 8rem;
 		min-width: 0;
-		min-height: var(--tap);
-		border-radius: 0.6rem;
-		border: 1px solid var(--border);
-		background: var(--bg);
-		color: var(--text);
 	}
 	.meter {
 		display: flex;

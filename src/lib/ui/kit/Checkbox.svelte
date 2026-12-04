@@ -47,7 +47,6 @@
 		margin: 0;
 		width: var(--check-size);
 		height: var(--check-size);
-		accent-color: var(--accent);
 	}
 	.words {
 		display: flex;

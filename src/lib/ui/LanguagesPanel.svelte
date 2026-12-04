@@ -3,6 +3,7 @@
 	// screen's language, the TV's, and what new phones start in.
 	import { Globe } from '#lib/ui/icons.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Field from '#lib/ui/kit/Field.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import {
 		changeLanguage,
@@ -49,22 +50,20 @@
 <section class="card languages" aria-labelledby="languages-title">
 	<CardTitle id="languages-title" icon={Globe}>{m.admin_languages_title()}</CardTitle>
 
-	<label class="field">
-		<span class="label">{m.admin_languages_host()}</span>
+	<Field label={m.admin_languages_host()}>
 		<select value={chosenLanguage() ?? ''} onchange={(event) => pickHost(event.currentTarget.value)}>
 			<option value="">{m.admin_languages_host_same({ language: nativeName(deviceLanguage()) })}</option>
 			{#each locales as code (code)}<option value={code} lang={code}>{nativeName(code)}</option>{/each}
 		</select>
-	</label>
+	</Field>
 
-	<label class="field">
-		<span class="label">{m.admin_languages_stage()}</span>
+	<Field label={m.admin_languages_stage()}>
 		<select value={settings.stage ?? ''} onchange={(event) => send({ stage: event.currentTarget.value || null })}>
 			<option value="">{m.admin_languages_stage_same()}</option>
 			{#each locales as code (code)}<option value={code} lang={code}>{nativeName(code)}</option>{/each}
 		</select>
 		<span class="note">{m.admin_languages_stage_note()}</span>
-	</label>
+	</Field>
 
 	<fieldset>
 		<legend class="label">{m.admin_languages_phones()}</legend>
@@ -87,14 +86,6 @@
 	}
 	.label {
 		font-weight: 700;
-	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-	.field select {
-		min-height: var(--tap);
 	}
 	.note {
 		color: var(--muted);
@@ -131,7 +122,6 @@
 	.choice input {
 		width: 20px;
 		height: 20px;
-		accent-color: var(--accent);
 		flex: none;
 	}
 	.names {

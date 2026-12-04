@@ -2,7 +2,10 @@
 	// The song on stage at the top of the TV (approved Stage mockup, 2026-12-03): art, title,
 	// artist and each singer with their dot, and live scores while scoring is on.
 	import type { QueueEntry } from '#lib/core/queue.ts';
-	import { listRows } from '#lib/client/language.svelte.ts';
+	import { formatDecimal, formatSigned, listRows } from '#lib/client/language.svelte.ts';
+	import { keyTempoChips } from '#lib/core/key-tempo.ts';
+	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+	import Gauge from '@lucide/svelte/icons/gauge';
 	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -14,7 +17,8 @@
 		held,
 		paused,
 		singers,
-		scores
+		scores,
+		mix
 	}: {
 		entry: QueueEntry;
 		/** Smaller while the notes lane is showing. */
@@ -23,7 +27,11 @@
 		paused: boolean;
 		singers: ComponentProps<typeof LiveScore>['singers'];
 		scores: boolean;
+		/** The room's key and tempo: chips show while either is changed. */
+		mix?: { key: number; tempo: number };
 	} = $props();
+
+	const chips = $derived(mix ? keyTempoChips(mix) : { key: null, tempo: null });
 </script>
 
 <section class="now" class:compact>
@@ -40,6 +48,13 @@
 				>
 			{/each}
 		</span>
+		{#if chips.key !== null || chips.tempo !== null}
+			<!-- Key and tempo chips (approved controls mockup, board C): why the song sounds different. -->
+			<span class="chips">
+				{#if chips.key !== null}<span class="chip-on"><ArrowUpDown size={20} aria-hidden="true" />{m.stage_chip_key({ value: formatSigned(chips.key) })}</span>{/if}
+				{#if chips.tempo !== null}<span class="chip-on"><Gauge size={20} aria-hidden="true" />{m.stage_chip_tempo({ rate: formatDecimal(chips.tempo, 2) })}</span>{/if}
+			</span>
+		{/if}
 	</div>
 	{#if scores}<div class="scores"><LiveScore {singers} /></div>{/if}
 </section>
@@ -73,6 +88,22 @@
 	.artist {
 		font-size: 24px;
 		color: var(--muted);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.chip-on {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 12px;
+		border-radius: var(--radius-pill);
+		background: var(--accent-soft);
+		color: var(--pink);
+		font-size: 20px;
+		font-weight: 700;
 	}
 	.singer {
 		display: inline-flex;

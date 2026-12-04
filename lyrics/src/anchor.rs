@@ -59,6 +59,11 @@ pub fn transcribe(
         &txt.display().to_string(),
         "--words-out",
         &json.display().to_string(),
+        // With word times, audio.cpp's default chunking looks for a Silero VAD model that the
+        // release archives do not ship (v0.9.7: "Silero VAD model path does not exist"), so ask
+        // for fixed chunks (audio.cpp docs/models/qwen3_asr.md, "--audio-chunk-mode").
+        "--audio-chunk-mode",
+        "fixed",
         "--session-option",
         &format!("qwen3_asr.forced_aligner_path={}", aligner_model.display()),
     ]

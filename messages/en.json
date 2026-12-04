@@ -2059,5 +2059,53 @@
   "gpu_fallback_title": "Use this computer when the GPU is not ready",
   "gpu_fallback_on": "Songs wait up to {minutes} min for the GPU to start.",
   "gpu_fallback_off": "Off: songs only get ready on the rented GPU.",
-  "gpu_limits_foot": "The rented machine also stops itself on these limits, even if this computer is off."
+  "gpu_limits_foot": "The rented machine also stops itself on these limits, even if this computer is off.",
+  "admin_mix_tempo": "Tempo",
+  "admin_key_down": "Key down",
+  "admin_key_up": "Key up",
+  "admin_tempo_slower": "Slower",
+  "admin_tempo_faster": "Faster",
+  "admin_tempo_value": "{rate}x",
+  "admin_mix_original": "Original",
+  "admin_key_reset": "Back to the original key",
+  "admin_tempo_reset": "Back to the original tempo",
+  "admin_keytempo_hint_drums": "Drums stay in the original key. Steps: 1 semitone, 0.05x.",
+  "admin_keytempo_hint": "Steps: 1 semitone, 0.05x.",
+  "admin_keytempo_off": "Key and tempo are off. Turn them on in Key and tempo settings.",
+  "keytempo_title": "Key and tempo",
+  "keytempo_enabled": "Key and tempo change",
+  "keytempo_enabled_note": "Off plays the song exactly as prepared.",
+  "keytempo_key": "Key change",
+  "keytempo_tempo": "Tempo change",
+  "keytempo_drums": "Leave drums in the original key",
+  "keytempo_drums_note": "Keeps drums crisp. Off shifts the whole song, like a karaoke machine.",
+  "keytempo_formant": "Keep the original singer's voice natural",
+  "keytempo_formant_note": "For the Original vocals fader. Uses a little more power.",
+  "keytempo_limiter": "Protect speakers from loud peaks",
+  "keytempo_limiter_note": "Shifted music can peak higher. Off adds no limiter.",
+  "keytempo_engine": "How it runs",
+  "keytempo_engine_live": "Live",
+  "keytempo_engine_light": "Live, lighter",
+  "keytempo_engine_note": "Live changes within a moment. Lighter uses less power. Preparing the song ahead, for computers that cannot change it live, is coming later.",
+  "keytempo_ranges": "Ranges",
+  "keytempo_key_range": "Key change each way",
+  "keytempo_slowest": "Slowest tempo",
+  "keytempo_fastest": "Fastest tempo",
+  "keytempo_semitones": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} semitone",
+        "countPlural=*": "{count} semitones"
+      }
+    }
+  ],
+  "stage_chip_key": "Key {value}",
+  "stage_chip_tempo": "Tempo {rate}x"
 }

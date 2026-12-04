@@ -106,8 +106,8 @@ HT-Demucs is the only model shipped (Trevor, 2026-12-03: "HT-Demucs allows us to
 Lyrics today (`lyrics/README.md` has the commands, `docs/lyrics.md` the measurements):
 
 1. `songbird-lyrics fetch` looks the song up on LRCLIB by the catalogue's title, artist, album and length. It keeps line times when the entry is line-synced, and section labels such as "Chorus".
-2. `songbird-lyrics align` places each line on our recording: the line times shifted by the offset that best matches when the vocal stem is singing (a music video's intro moves everything), or, for plain lyrics, spread over the singing time. An optional transcript from Qwen3-ASR can pin lines too.
-3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started, re-places them and aligns each line again in its own window.
+2. `songbird-lyrics align` places each line on our recording: the line times shifted by the offset that best matches when the vocal stem is singing (a music video's intro moves everything), or, for plain lyrics, where a Qwen3-ASR transcript of the stem hears them (when that model is installed; otherwise spread over the singing time).
+3. It cuts the song at quiet gaps into spans of at most 30 s (the aligner refuses about 120 s in one call), aligns each span's words with Qwen3-ForcedAligner, then measures where lines really started (repeating until the shift settles), re-places them and aligns each line again in its own tight window (0.25 s of slack; docs/lyrics.md, "Second round").
 4. `box/lyrics.ts` writes `lyrics.json` next to the stems. It records the aligner's tag, which becomes `ModelSet.alignment`, so a model update shows up in `staleSongs`.
 
 ## Key and tempo
@@ -119,6 +119,7 @@ Key and tempo change on the stage, live, with Signalsmith Stretch (MIT, https://
 - `RoomState.keyTempo` holds the host's settings, and every step can be switched off (Trevor, 2026-12-03): the whole feature (plain playback, no stretcher), key, tempo, leaving drums unshifted, the engine (`live`, `live-light`, `rendered`), formant compensation, the ranges and the mix-bus limiter.
 - On the stage, `StemPlayer` (`src/lib/client/stem-player.ts`) picks the transport from the settings: `SignalsmithTransport` (`signalsmith-transport.ts`, npm `signalsmith-stretch` 1.3.2) runs one stretcher for vocals, bass and other and plays the drums as they are at 1.00x, or through a second stretcher at 0 semitones at any other tempo. Changes are scheduled 0.2 s ahead, so the stretcher's 120 ms latency is covered and the drums line up. If the worklet will not load, or the engine is `rendered` (not built yet), it plays with `PlainTransport`, which keeps the tempo with `playbackRate` (the pitch moves too) so lyrics and scoring stay in time.
 - Scoring follows a key change mid-song: sung pitch is moved back by the change since the singer's session began (`live-score.ts`).
+- Controls (approved mockup, Trevor 2026-12-03, https://claude.ai/artifact/E6Ekvj947F7R8HuZRKSZW1): Key and Tempo steppers with an Original reset in the admin Mix card (1 semitone, 0.05x a press, `stepKey` and `stepRate`), the admin Key and tempo card with every switch, the engine and the ranges (`KeyTempoPanel.svelte`), and Key and Tempo chips on the stage while either is changed.
 
 ## Stage looks and lyric reading
 

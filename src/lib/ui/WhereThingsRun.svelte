@@ -3,7 +3,8 @@
 	// https://claude.ai/artifact/Aeoz24yiM4fW6T8rxpesex): for each job, the places in the host's
 	// order with an on switch each, and tonight's room code on the relay. Rules in
 	// src/lib/core/placement.ts; saved through /api/placement (box/placement-api.ts).
-	import { ChevronDown, ChevronUp, RefreshCw, X } from '#lib/ui/icons.ts';
+	import Sheet from '#lib/ui/kit/Sheet.svelte';
+	import { ChevronDown, ChevronUp, RefreshCw } from '#lib/ui/icons.ts';
 	import { movePlace, switchPlace, type Job, type Place, type PlacementSettings } from '#lib/core/placement.ts';
 	import type { JoinAddresses } from '#lib/core/queue.ts';
 	import { placeName, placeNote } from '#lib/client/words.ts';
@@ -31,11 +32,6 @@
 	let failed = $state(false);
 	let making = $state(false);
 
-	let dialog: HTMLDialogElement;
-	$effect(() => {
-		dialog.showModal();
-		return () => dialog.close();
-	});
 
 	async function call(body?: PlacementSettings) {
 		try {
@@ -78,11 +74,7 @@
 	const relayOn = $derived(settings?.remote.some((choice) => choice.id === 'relay' && choice.on) ?? false);
 </script>
 
-<dialog bind:this={dialog} class="sheet" aria-labelledby="placement-title" oncancel={onclose} onclick={(event) => event.target === dialog && onclose()}>
-	<div class="top">
-		<h1 id="placement-title">{m.placement_title()}</h1>
-		<button class="btn ghost icon" aria-label={m.common_close()} onclick={onclose}><X size={18} aria-hidden="true" /></button>
-	</div>
+<Sheet title={m.placement_title()} size="wide" {onclose}>
 	<p class="intro">{m.placement_intro()}</p>
 
 	{#if failed}<p class="error" role="alert">{m.placement_failed()}</p>{/if}
@@ -149,46 +141,9 @@
 		<p class="note">{m.placement_separation_note()}</p>
 		<p class="note">{m.placement_lookups_note()}</p>
 	{/if}
-</dialog>
+</Sheet>
 
 <style>
-	.sheet {
-		margin: auto 0 0;
-		width: 100%;
-		max-width: 100%;
-		max-height: calc(100dvh - 48px);
-		padding: 18px 18px 24px;
-		border: none;
-		border-top: 1px solid var(--border-strong);
-		border-radius: 22px 22px 0 0;
-		background: var(--surface);
-		color: var(--text);
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		overflow-y: auto;
-	}
-	.sheet::backdrop {
-		background: rgba(8, 4, 16, 0.55);
-	}
-	@media (min-width: 720px) {
-		.sheet {
-			max-width: 680px;
-			margin: auto;
-			border: 1px solid var(--border-strong);
-			border-radius: 22px;
-		}
-	}
-	.top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-	h1 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 22px;
-	}
 	h2 {
 		margin: 6px 0 8px;
 		font-size: 15px;

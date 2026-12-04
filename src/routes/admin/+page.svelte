@@ -17,6 +17,7 @@
 	import GuestsPanel from '#lib/ui/GuestsPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
+	import KeyTempoPanel from '#lib/ui/KeyTempoPanel.svelte';
 	import AudioProcessingPanel from '#lib/ui/AudioProcessingPanel.svelte';
 	import StoragePanel from '#lib/ui/StoragePanel.svelte';
 	import RentedGpuPanel from '#lib/ui/RentedGpuPanel.svelte';
@@ -302,6 +303,7 @@
 					<MixPanel {room} {live} />
 
 					{#if live}<SoundPanel {room} {live} />{/if}
+					{#if live}<KeyTempoPanel {room} {live} />{/if}
 					{#if key}<AudioProcessingPanel hostKey={key} />{/if}
 					{#if key}<RentedGpuPanel hostKey={key} />{/if}
 					{#if key}<StoragePanel hostKey={key} />{/if}
@@ -388,7 +390,7 @@
 	}
 	.pill {
 		padding: 0.3rem 0.75rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		border: 1px solid var(--border);
 		color: var(--muted);
 	}
@@ -407,7 +409,7 @@
 	}
 	.joincard strong {
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	.joincard p {
 		margin: 0.3rem 0 0;
@@ -444,7 +446,7 @@
 		bottom: 1.5rem;
 		margin: 0;
 		padding: 10px 16px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		border: 1px solid var(--border-strong);
 	}

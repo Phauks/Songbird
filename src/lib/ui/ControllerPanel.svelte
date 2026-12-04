@@ -5,7 +5,7 @@
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import Switch from '#lib/ui/kit/Switch.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import type { ConfirmButton, GlyphChoice, PadSettings } from '#lib/core/pad.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Gamepad } from '#lib/ui/icons.ts';
@@ -42,13 +42,7 @@
 		{#if pad.sourceId}· {pad.sourceId === 'native' ? m.pad_settings_source_native() : m.pad_settings_source_web()}{/if}
 	</p>
 
-	<div class="row">
-		<div class="text">
-			<strong id="pad-enabled">{m.pad_settings_enabled()}</strong>
-			<span class="note">{m.pad_settings_enabled_note()}</span>
-		</div>
-		<Switch checked={settings.enabled} labelledby="pad-enabled" onclick={() => set({ enabled: !settings.enabled })} />
-	</div>
+	<SwitchRow title={m.pad_settings_enabled()} note={m.pad_settings_enabled_note()} checked={settings.enabled} onclick={() => set({ enabled: !settings.enabled })} />
 
 	{#if settings.enabled}
 		<Choices
@@ -68,13 +62,7 @@
 		/>
 
 		{#each SWITCHES as item (item.key)}
-			<div class="row">
-				<div class="text">
-					<strong id="pad-{item.key}">{item.title()}</strong>
-					<span class="note">{item.note()}</span>
-				</div>
-				<Switch checked={settings[item.key]} labelledby="pad-{item.key}" onclick={() => set({ [item.key]: !settings[item.key] })} />
-			</div>
+			<SwitchRow title={item.title()} note={item.note()} checked={settings[item.key]} onclick={() => set({ [item.key]: !settings[item.key] })} />
 		{/each}
 	{/if}
 </section>
@@ -84,17 +72,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-	.text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
 	}
 	.note {
 		margin: 0;

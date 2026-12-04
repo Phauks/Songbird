@@ -1,3 +1,4 @@
+import type { PhoneInfo } from '#lib/core/room/phones.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { LibraryMessage, LibraryView } from '#lib/core/songs/library.ts';
 import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
@@ -72,6 +73,10 @@ export class RoomConnection {
 	suggestOn = $state<{ fits: boolean; taste: boolean; rangeCheck: boolean } | null>(null);
 	/** The admin page's Suggestions view. */
 	suggestAdmin = $state<SuggestAdminView | null>(null);
+	/** The phones in the room, for the host's screens (src/lib/core/room/phones.ts). */
+	phones = $state<PhoneInfo[]>([]);
+	/** Set when the host took this phone out of the room; it does not reconnect by itself. */
+	removed = $state<{ blocked: boolean } | null>(null);
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
@@ -120,6 +125,7 @@ export class RoomConnection {
 
 	/** "Try again": connects now instead of waiting for the next try. */
 	retryNow(): void {
+		this.removed = null;
 		if (this.#closed || this.#socket?.readyState === WebSocket.OPEN || this.#socket?.readyState === WebSocket.CONNECTING) return;
 		if (this.#retryTimer) clearTimeout(this.#retryTimer);
 		this.#retryTimer = null;
@@ -235,6 +241,12 @@ export class RoomConnection {
 				break;
 			case 'reload':
 				reloadOnce();
+				break;
+			case 'phones':
+				this.phones = message.phones;
+				break;
+			case 'removed':
+				this.removed = { blocked: message.blocked };
 				break;
 			case 'reaction': {
 				const id = ++this.#reactionId;

@@ -18,6 +18,8 @@ A night starts when a host taps "Start a new room" on the code page (`POST /host
 
 Favorites, song history, the recap and song suggestions belong to the host, not the night. The first night a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from night to night (`src/host.ts`). A host who opens `/host` in the same browser starts the next night with the same data. Another browser starts with none.
 
+The host can take a phone out of the room: the room sends the host screens a list of the phones in the room (`phones`), and `removeGuest` closes that phone's sockets and can drop its songs. A blocked phone's device id is kept until the night ends, so it is turned away if it comes back (rules in `../src/lib/core/room/phones.ts`).
+
 Not here yet (later steps of the plan): song prep on the rented GPU, song files (so suggestions use guesses, not measured song ranges), photos and pictures, lyrics and facts. The host page asks for some of these and gets "not found" for now.
 
 ## Test

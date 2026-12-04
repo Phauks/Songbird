@@ -40,6 +40,7 @@
 	import { installOffer } from '#lib/core/joining/install.ts';
 	import InstallCard from '#lib/ui/InstallCard.svelte';
 	import RoomClosed from '#lib/ui/RoomClosed.svelte';
+	import PhoneRemoved from '#lib/ui/PhoneRemoved.svelte';
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';
 	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
 	import { votingOpen } from '#lib/core/party/tally.ts';
@@ -317,7 +318,9 @@
 	</header>
 	{#if showLanguages}<LanguageSheet onclose={() => (showLanguages = false)} />{/if}
 
-	{#if closed}
+	{#if room?.removed}
+		<PhoneRemoved blocked={room.removed.blocked} onjoin={() => room?.retryNow()} />
+	{:else if closed}
 		<RoomClosed onretry={() => room?.retryNow()} />
 	{:else if !name}
 		<form class="join card" onsubmit={submitName}>

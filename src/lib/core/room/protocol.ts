@@ -1,5 +1,6 @@
 import type { Problem } from '../errors/problems.ts';
 import type { RoomErrorReason } from './room-errors.ts';
+import type { PhoneInfo } from './phones.ts';
 import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from '../singing/live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from '../singing/mic-protocol.ts';
@@ -38,6 +39,8 @@ export type ClientMessage =
 	/** Host settings for key and tempo change (key-tempo.ts). */
 	| { type: 'keyTempo'; keyTempo: Partial<KeyTempoSettings> }
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
+	/** The host takes a phone out of the room (phones.ts); the room server closes its sockets. */
+	| { type: 'removeGuest'; deviceId: string; block: boolean; dropSongs: boolean }
 	/** A phone takes a song the host added with no singer; the first phone to ask gets it. */
 	| { type: 'claimSong'; entryId: string }
 	/** Which parts one singer of a song takes; null goes back to the default split. */
@@ -120,6 +123,10 @@ export type ServerMessage =
 	/** Which suggestion lists the host has on, for the phones. */
 	| { type: 'suggestOn'; fits: boolean; taste: boolean; rangeCheck: boolean }
 	| { type: 'reload' }
+	/** The phones in the room, for the host only (phones.ts). */
+	| { type: 'phones'; phones: PhoneInfo[] }
+	/** Sent to a phone the host removed, just before its socket closes; `blocked` is for the rest of the night. */
+	| { type: 'removed'; blocked: boolean }
 	| ScoreMessage
 	| DelayCheckMessage
 	| { type: 'pong'; sent: number; server: number };
@@ -138,6 +145,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'restart',
 		'display',
 		'showJoinCode',
+		'removeGuest',
 		'mix',
 		'keyTempo',
 		'setSingers',
@@ -381,6 +389,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const facts = parseFactSettings(message.facts);
 			return facts ? { type: 'factSettings', facts } : null;
 		}
+		case 'removeGuest':
+			return typeof message.deviceId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(message.deviceId) && typeof message.block === 'boolean' && typeof message.dropSongs === 'boolean'
+				? { type: 'removeGuest', deviceId: message.deviceId, block: message.block, dropSongs: message.dropSongs }
+				: null;
 		case 'claimSong':
 			return isText(message.entryId, 64) ? { type: 'claimSong', entryId: message.entryId as string } : null;
 		case 'showJoinCode':

@@ -30,6 +30,7 @@ import {
 	type QueueEntry,
 	type RoomState
 } from './queue.ts';
+import { dropPhoneSongs } from './phones.ts';
 import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/key-tempo.ts';
 import { battlesOn, kingOn, ranked, teamsOn } from '../party/settings.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
@@ -280,6 +281,9 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'ping':
 			// Handled by the hub with the room's live scoring (hub.ts); they never change state here.
 			return { kind: 'broadcast-only' };
+		case 'removeGuest':
+			// Closing the phone's sockets and the block list are the room server's part (relay/src/room.ts).
+			return { kind: 'state', state: message.dropSongs ? dropPhoneSongs(state, message.deviceId) : state };
 		case 'factSettings':
 			return { kind: 'state', state: { ...state, facts: changeFactSettings(state.facts, message.facts) } };
 		case 'hideFact':

@@ -119,6 +119,41 @@ describe('a night in the relay', () => {
 		phone.socket.close();
 	});
 
+	it('lists the phones for the host, and lets the host remove or block one', async () => {
+		const { code, key, cookie } = await startNight();
+		const host = await connect(cookie, { role: 'admin', key });
+		expect((await host.next('phones')).phones).toEqual([]);
+		const guestCookie = await joinCookie(code);
+		const ana = await connect(guestCookie, { role: 'guest', name: 'Ana', device: 'phone-ana-1' });
+		expect((await host.next('phones')).phones.map((phone) => phone.name)).toEqual(['Ana']);
+		const ben = await connect(guestCookie, { role: 'guest', name: 'Ben', device: 'phone-ben-1' });
+		expect((await host.next('phones')).phones.map((phone) => phone.name)).toEqual(['Ana', 'Ben']);
+		ben.send({ type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ben' });
+		await host.next('state');
+
+		// Removed: told why, closed, songs dropped when asked; the phone can come back.
+		host.send({ type: 'removeGuest', deviceId: 'phone-ben-1', block: false, dropSongs: true });
+		expect(await ben.next('removed')).toEqual({ type: 'removed', blocked: false });
+		expect((await ben.closed).code).toBe(4001);
+		expect((await host.next('state')).state.queue).toEqual([]);
+		const back = await connect(guestCookie, { role: 'guest', name: 'Ben', device: 'phone-ben-1' });
+		await back.next('state');
+
+		// Blocked: stays out for the rest of the night.
+		host.send({ type: 'removeGuest', deviceId: 'phone-ana-1', block: true, dropSongs: false });
+		expect(await ana.next('removed')).toEqual({ type: 'removed', blocked: true });
+		expect((await ana.closed).code).toBe(4001);
+		const again = await connect(guestCookie, { role: 'guest', name: 'Ana', device: 'phone-ana-1' });
+		expect(await again.next('removed')).toEqual({ type: 'removed', blocked: true });
+		expect((await again.closed).code).toBe(4001);
+
+		// Only the host can do this.
+		back.send({ type: 'removeGuest', deviceId: 'phone-ana-1', block: false, dropSongs: false });
+		expect((await back.next('error')).reason).toBe('not-allowed');
+		host.socket.close();
+		back.socket.close();
+	});
+
 	it('turns away host screens with the wrong key, and screens from another version', async () => {
 		const { cookie } = await startNight();
 		const other = await startNight();

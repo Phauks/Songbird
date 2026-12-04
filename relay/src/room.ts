@@ -17,12 +17,17 @@
  * Song suggestions (src/suggestions.ts) also run here; their settings and singers' voices are
  * kept in the host's object too.
  *
+ * The host can take a phone out of the room (`removeGuest`): its sockets close, and a blocked
+ * phone's device id is kept until the night ends, so it cannot come back tonight. The host's
+ * screens get the list of phones (`phones`) whenever one comes or goes.
+ *
  * Not here yet (later steps of the plan): song prep on the rented GPU, song files, photos and
  * pictures. Their requests get "not found" for now.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
-import { newRoomCode, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import { newRoomCode, parseClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import { phoneList, withBlocked } from '../../src/lib/core/room/phones.ts';
 import { emptyRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { hashSecret, relayJoinUrl, RELAY_ROOM_TTL_MS, roomExpired, sameHash } from '../../src/lib/core/joining/relay.ts';
 import { fairInputFor } from '../../src/lib/core/party/fair-input.ts';
@@ -49,6 +54,8 @@ import { Suggestions, type Socket, type SuggestStored, type SuggestWatch, type S
 interface Attachment {
 	peer: Peer;
 	watch?: SuggestWatch;
+	/** When this socket opened (server ms), for the host's phone list. */
+	joinedAt?: number;
 }
 
 /** Nothing is prepared in the relay yet (song prep moves here in plan step 4). */
@@ -82,7 +89,7 @@ export class Room extends DurableObject<Env> {
 		delete: (ws) => {
 			const socket = ws as WebSocket;
 			const attachment = socket.deserializeAttachment() as Attachment | null;
-			if (attachment?.watch) socket.serializeAttachment({ peer: attachment.peer } satisfies Attachment);
+			if (attachment?.watch) socket.serializeAttachment({ peer: attachment.peer, joinedAt: attachment.joinedAt } satisfies Attachment);
 		},
 		all: () =>
 			this.ctx
@@ -146,8 +153,14 @@ export class Room extends DurableObject<Env> {
 			return new Response(null, { status: 101, webSocket: pair[0] });
 		}
 		const { peer } = admission;
+		if (peer.role === 'guest' && peer.deviceId && (await this.blocked()).includes(peer.deviceId)) {
+			socket.accept();
+			socket.send(JSON.stringify({ type: 'removed', blocked: true } satisfies ServerMessage));
+			socket.close(4001, 'blocked');
+			return new Response(null, { status: 101, webSocket: pair[0] });
+		}
 		this.ctx.acceptWebSocket(socket, ['screen', peer.role]);
-		socket.serializeAttachment({ peer } satisfies Attachment);
+		socket.serializeAttachment({ peer, joinedAt: Date.now() } satisfies Attachment);
 		if (peer.role !== 'guest') await this.seen();
 		const room = await this.load();
 		const library = await this.loadLibrary();
@@ -157,6 +170,7 @@ export class Room extends DurableObject<Env> {
 		socket.send(JSON.stringify((await this.suggestions()).flags()));
 		// Everyone hears the new guest count; the new screen gets the room with it.
 		this.announce(room);
+		this.sendPhones();
 		return new Response(null, { status: 101, webSocket: pair[0] });
 	}
 
@@ -185,6 +199,7 @@ export class Room extends DurableObject<Env> {
 		}
 
 		const cheers = await this.loadCheers();
+		const removing = peer.role === 'admin' ? parseClientMessage(message) : null;
 		const result = handleSocketText(room, message, peer, {
 			now,
 			newId: () => crypto.randomUUID(),
@@ -213,6 +228,7 @@ export class Room extends DurableObject<Env> {
 		const playing = (result.state ?? room).nowPlaying;
 		if (playing && result.broadcast.some((out) => out.type === 'reaction')) await this.saveCheers({ ...cheers, [playing.id]: (cheers[playing.id] ?? 0) + 1 });
 		if (result.reply) ws.send(JSON.stringify(result.reply));
+		if (removing?.type === 'removeGuest' && result.state) await this.removePhone(removing.deviceId, removing.block);
 		for (const out of result.broadcast) this.broadcast(out);
 		if (peer.role !== 'guest' && result.state) await this.seen();
 		else if (result.state) await this.schedule();
@@ -223,6 +239,49 @@ export class Room extends DurableObject<Env> {
 		if (!peer) return;
 		if (peer.role !== 'guest') await this.seen();
 		this.announce(await this.load(), ws);
+		if (peer.role === 'guest') this.sendPhones(ws);
+	}
+
+	/** Closes every socket of one phone, telling it why; a blocked phone stays out for the night. */
+	private async removePhone(deviceId: string, block: boolean): Promise<void> {
+		if (block) await this.ctx.storage.put('blocked', withBlocked(await this.blocked(), deviceId));
+		const text = JSON.stringify({ type: 'removed', blocked: block } satisfies ServerMessage);
+		for (const socket of this.ctx.getWebSockets('guest')) {
+			if ((socket.deserializeAttachment() as Attachment | null)?.peer.deviceId !== deviceId) continue;
+			try {
+				socket.send(text);
+				socket.close(4001, block ? 'blocked' : 'removed');
+			} catch {
+				// Already gone.
+			}
+		}
+		this.sendPhones();
+	}
+
+	private async blocked(): Promise<string[]> {
+		return (await this.ctx.storage.get<string[]>('blocked')) ?? [];
+	}
+
+	/** The phone list, to the host's screens only. `leaving` is a socket on its way out. */
+	private sendPhones(leaving?: WebSocket): void {
+		const phones = phoneList(
+			this.ctx
+				.getWebSockets('guest')
+				.filter((socket) => socket !== leaving && socket.readyState === WebSocket.OPEN)
+				.map((socket) => {
+					const attachment = socket.deserializeAttachment() as Attachment | null;
+					return { deviceId: attachment?.peer.deviceId, name: attachment?.peer.name, joinedAt: attachment?.joinedAt ?? 0 };
+				})
+		);
+		const text = JSON.stringify({ type: 'phones', phones } satisfies ServerMessage);
+		for (const socket of this.ctx.getWebSockets('admin')) {
+			if (socket.readyState !== WebSocket.OPEN) continue;
+			try {
+				socket.send(text);
+			} catch {
+				// A host screen that went away.
+			}
+		}
 	}
 
 	/** Song suggestions for this room, made once per wake. */

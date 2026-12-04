@@ -57,7 +57,8 @@
 	const NEW = '\u0000new';
 	const REMOVE = '\u0000remove';
 
-	const names = $derived(singersOf(entry));
+	// A song with no singer yet shows one empty slot to pick from.
+	const names = $derived(entry.singer ? singersOf(entry) : ['']);
 	/** The slot whose name is being typed: an existing slot, or names.length for "Add a singer". */
 	let typing = $state<number | null>(null);
 	let draft = $state('');
@@ -147,7 +148,7 @@
 			{:else}
 				<Field label={role(slot)} grow>
 					<select value={name} onchange={(event) => pickName(slot, event.currentTarget.value)}>
-						{#each choices(name) as option (option)}<option value={option}>{option}</option>{/each}
+						{#each choices(name) as option (option)}<option value={option} disabled={!option}>{option || m.queue_pick_singer()}</option>{/each}
 						<option value={NEW}>{m.whosings_someone_new()}</option>
 						{#if slot > 0}<option value={REMOVE}>{m.whosings_take_off()}</option>{/if}
 					</select>

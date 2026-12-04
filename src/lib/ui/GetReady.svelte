@@ -18,6 +18,7 @@
 	<span class="label">{m.getready_countdown({ seconds: Math.max(1, Math.ceil(seconds)) })}</span>
 	<h1 dir="auto">{entry.song.title}</h1>
 	<span class="artist" dir="auto">{entry.song.artist}</span>
+	{#if !rows.length}<strong class="open">{m.stage_anyone_can_sing()}</strong>{/if}
 	<div class="singers">
 		{#each rows as row (row.name)}
 			<div class="singer">
@@ -28,10 +29,15 @@
 			</div>
 		{/each}
 	</div>
-	<p>{m.getready_wrong_singer()}</p>
+	<p>{rows.length ? m.getready_wrong_singer() : m.getready_take_on_phone()}</p>
 </section>
 
 <style>
+	/* A song with no singer yet (approved mockup 2026-12-04). */
+	.open {
+		color: var(--gold);
+		font-size: 40px;
+	}
 	.ready {
 		flex: 1;
 		display: flex;

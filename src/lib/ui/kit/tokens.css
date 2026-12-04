@@ -74,5 +74,12 @@
 	--switch-knob: 24px;
 	--check-size: 22px;
 
+	/* Scrollbars on every screen (scrollbars.css): the handle, its color under the pointer, the
+	   groove behind it, and the bar's width where the browser takes one. */
+	--scrollbar-thumb: color-mix(in srgb, var(--violet) 55%, var(--surface));
+	--scrollbar-thumb-hover: var(--accent);
+	--scrollbar-track: transparent;
+	--scrollbar-size: 10px;
+
 	color-scheme: dark;
 }

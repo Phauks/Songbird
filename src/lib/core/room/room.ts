@@ -16,6 +16,8 @@ import {
 	MAX_PARTNERS,
 	MAX_QUEUE,
 	carryMics,
+	hasNoSinger,
+	JOIN_CODE_FLASH_MS,
 	moveEntry,
 	normalizeName,
 	removeEntry,
@@ -28,6 +30,7 @@ import {
 	type QueueEntry,
 	type RoomState
 } from './queue.ts';
+import { dropPhoneSongs } from './phones.ts';
 import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/key-tempo.ts';
 import { battlesOn, kingOn, ranked, teamsOn } from '../party/settings.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
@@ -98,10 +101,13 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'enqueue': {
 			const { song } = message;
 			const singer = normalizeName(message.singer);
-			if (!singer) return { kind: 'error', reason: 'name-first' };
+			// Only the host adds a song with no singer yet; phones take it with claimSong.
+			if (!singer && role !== 'admin') return { kind: 'error', reason: 'name-first' };
 			if (state.queue.length >= MAX_QUEUE) return { kind: 'error', reason: 'queue-full' };
 			const addedBy = role === 'admin' ? 'Host' : normalizeName(context.sender ?? '') || singer;
 			const entry: Omit<QueueEntry, 'round'> = { id: context.newId(), song, singer, addedAt: context.now, deviceId: context.deviceId, addedBy };
+			// It waits its turn like a newcomer would, and has no team until someone takes it.
+			if (!singer) return { kind: 'state', state: { ...state, queue: fairInsert(state.queue, entry, sungTonight(state)) } };
 			const partners = cleanPartners(singer, message.partners ?? []);
 			if (partners.length) entry.partners = partners.slice(0, MAX_PARTNERS);
 			if (message.key) entry.key = message.key;
@@ -158,6 +164,8 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, playback: startPlayback(state, context.now) } };
 		case 'display':
 			return { kind: 'state', state: { ...state, display: mergeLook(state.display, message.display) } };
+		case 'showJoinCode':
+			return { kind: 'state', state: { ...state, joinShownUntil: context.now + JOIN_CODE_FLASH_MS } };
 		case 'mix':
 			return { kind: 'state', state: withMix(state, { ...state.mix, ...message.mix }, context.now) };
 		case 'keyTempo': {
@@ -182,6 +190,20 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			// The song keeps its place: changing who sings it is the host's call, like a move.
 			const queue = state.queue.map((entry) => (entry.id === message.entryId ? change(entry) : entry));
 			return { kind: 'state', state: { ...state, queue } };
+		}
+		case 'claimSong': {
+			const singer = normalizeName(context.sender ?? '');
+			if (!singer) return { kind: 'error', reason: 'name-first' };
+			const entry = state.nowPlaying?.id === message.entryId ? state.nowPlaying : state.queue.find((item) => item.id === message.entryId);
+			if (!entry) return { kind: 'error', reason: 'not-in-queue' };
+			if (!hasNoSinger(entry)) return { kind: 'error', reason: 'song-taken' };
+			// The song keeps its place, and the phone that took it can remove it like its own.
+			const taken = (item: QueueEntry): QueueEntry => ({ ...item, singer, partners: [], deviceId: context.deviceId });
+			if (state.nowPlaying?.id === message.entryId) {
+				const nowPlaying = taken(state.nowPlaying);
+				return { kind: 'state', state: { ...state, nowPlaying, mics: carryMics(state.mics, [], singersOf(nowPlaying)) } };
+			}
+			return { kind: 'state', state: { ...state, queue: state.queue.map((item) => (item.id === message.entryId ? taken(item) : item)) } };
 		}
 		case 'setPart': {
 			const entry = state.nowPlaying?.id === message.entryId ? state.nowPlaying : state.queue.find((item) => item.id === message.entryId);
@@ -259,6 +281,9 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'ping':
 			// Handled by the hub with the room's live scoring (hub.ts); they never change state here.
 			return { kind: 'broadcast-only' };
+		case 'removeGuest':
+			// Closing the phone's sockets and the block list are the room server's part (relay/src/room.ts).
+			return { kind: 'state', state: message.dropSongs ? dropPhoneSongs(state, message.deviceId) : state };
 		case 'factSettings':
 			return { kind: 'state', state: { ...state, facts: changeFactSettings(state.facts, message.facts) } };
 		case 'hideFact':

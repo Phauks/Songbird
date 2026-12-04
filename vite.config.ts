@@ -25,5 +25,5 @@ export default defineConfig({
 		// `bun run dev:box` runs the room server on 8080; the dev server forwards to it.
 		proxy: { '/api': { target: 'http://localhost:8080', ws: true } }
 	},
-	test: { include: ['src/**/*.test.ts'] }
+	test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] }
 });

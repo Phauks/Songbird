@@ -1,0 +1,13 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"build": {
+		"beforeBuildCommand": "bun run build && bun run box:compile && bun run helpers:compile"
+	},
+	"bundle": {
+		"externalBin": ["binaries/songbird-room", "binaries/songbird-processor", "binaries/songbird-lyrics"],
+		"macOS": { "signingIdentity": "-" },
+		"windows": {
+			"nsis": { "installMode": "currentUser" }
+		}
+	}
+}

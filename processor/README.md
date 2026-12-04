@@ -24,6 +24,7 @@ songbird-processor models   --models-dir DIR
 songbird-processor install  --models-dir DIR [--model htdemucs]
 songbird-processor separate --input song.m4a --cache DIR --models-dir DIR \
                             [--model htdemucs] [--backend best] [--engine PATH] [--force]
+songbird-processor beats    (--package DIR | --input FILE) --models-dir DIR [--size full|small] [--force]
 songbird-processor search   --title T --artist A [--video] [--ytdlp PATH] [--deno PATH]
 songbird-processor fetch    --id VIDEO_ID --out DIR [--video] [--ytdlp PATH] [--deno PATH]
 ```
@@ -40,6 +41,11 @@ not needed.
 
 `separate` writes `<cache>/<sha256 of the input file>/<model>/` with one float WAV per stem
 (`vocals`, `drums`, `bass`, `other`) and a `package.json`.
+
+`beats` finds beats and bar starts with Beat This! (the pure-Rust [`beat-this`](https://crates.io/crates/beat-this)
+crate) on the sum of a package's stems and keeps them as `beats.json`, or prints them for one file.
+Its two model files (MIT) are downloaded hash-checked into the models folder the first time.
+Speed and accuracy are in [docs/beats.md](../docs/beats.md).
 
 ## What it guarantees
 

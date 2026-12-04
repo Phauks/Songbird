@@ -9,6 +9,7 @@
 //! and [`loudness::loudness_for_package`] to measure how loud the song is (even volume across songs).
 
 pub mod audio;
+pub mod beats;
 pub mod engine;
 pub mod envelope;
 pub mod loudness;

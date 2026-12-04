@@ -1,13 +1,13 @@
 # Songbird relay
 
-Lets several Songbird rooms take guests from anywhere at once, on one address: songbird.trevorgoldsmith.dev. Each laptop gets a code for the night when the host turns on "Let guests join from anywhere", opens one WebSocket out to its room, and phones reach the room at `songbird.trevorgoldsmith.dev/<CODE>`. The relay keeps no room state: the laptop stays the source of truth, and Songbird works fully without the relay (`src/lib/core/placement.ts`). Design and costs: https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz (Trevor approved it on 2026-12-04).
+Lets several Songbird rooms take guests from anywhere at once, on one address: songbird.trevorgoldsmith.dev. Each laptop gets a code for the night when the host turns on "Let guests join from anywhere", opens one WebSocket out to its room, and phones reach the room at `songbird.trevorgoldsmith.dev/<CODE>`. The relay keeps no room state: the laptop stays the source of truth, and Songbird works fully without the relay (`src/lib/core/prep/placement.ts`). Design and costs: https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz (Trevor approved it on 2026-12-04).
 
 | Part | File |
 | --- | --- |
 | Worker: new codes, joining by code, routing by cookie, edge cache for hashed files | `src/index.ts` |
 | The room-code page phones see without a room (approved mockup; words from `messages/en.json`) | `src/page.ts` |
 | Durable Object, one per code: checks the laptop's secret, passes requests and room sockets, ends the room after the night | `src/room.ts` |
-| Rules shared with the laptop: codes, cookie, frame format, what phones may reach | `../src/lib/core/relay.ts` |
+| Rules shared with the laptop: codes, cookie, frame format, what phones may reach | `../src/lib/core/joining/relay.ts` |
 
 What phones can reach is limited to pages and the guest side of the room (`relayAllows`); stems, downloads and host controls never pass, so audio never leaves the laptop through the relay.
 

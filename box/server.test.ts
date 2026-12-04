@@ -11,8 +11,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ServerMessage } from '../src/lib/core/protocol.ts';
-import { PROTOCOL_VERSION } from '../src/lib/core/version.ts';
+import type { ServerMessage } from '../src/lib/core/room/protocol.ts';
+import { PROTOCOL_VERSION } from '../src/lib/core/updates/version.ts';
 
 const KEY = 'test-host-key';
 const GPU_KEY_ENV = 'SONGBIRD_SECRET_TEST_API_KEY';

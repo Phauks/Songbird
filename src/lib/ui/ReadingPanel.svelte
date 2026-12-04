@@ -6,8 +6,8 @@
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { READING_PRESETS, type ReadingPreset } from '#lib/core/look.ts';
-	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
+	import { READING_PRESETS, type ReadingPreset } from '#lib/core/stage/look.ts';
+	import type { DisplaySettings, RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyLibrary, recordSung as record, setFavorite, type Library } from '../library.ts';
-import type { Song } from '../songs.ts';
+import { emptyLibrary, recordSung as record, setFavorite, type Library } from '../songs/library.ts';
+import type { Song } from '../songs/songs.ts';
 import { librarySongs, singersTonight, tasteOf, tonightCounts } from './taste.ts';
 
 function recordSung(library: Library, e: { song: Song; singers: string[]; at: number; score?: number }): Library {

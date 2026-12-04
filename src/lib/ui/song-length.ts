@@ -1,5 +1,5 @@
-/** Song length choices, in the words the approved trim mockup uses (src/lib/core/trim.ts). */
-import { LENGTH_CAPS, type SongLength } from '#lib/core/trim.ts';
+/** Song length choices, in the words the approved trim mockup uses (src/lib/core/playback/trim.ts). */
+import { LENGTH_CAPS, type SongLength } from '#lib/core/playback/trim.ts';
 import { formatDuration } from '#lib/client/room.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 

@@ -17,10 +17,10 @@ import {
 	parseTimedLyrics,
 	timedLyricsProblems,
 	type FetchDone
-} from '../src/lib/core/lyrics.ts';
+} from '../src/lib/core/lyrics/lyrics.ts';
 import type { LyricsAligner, LyricsSource, LyricsText, TimedLyrics } from '../src/lib/core/ports.ts';
-import type { ProcessorEvent } from '../src/lib/core/separation.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import type { ProcessorEvent } from '../src/lib/core/prep/separation.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import { runProcessor } from './separator.ts';
 
 export interface LyricsOptions {

@@ -2,10 +2,10 @@
  * A singer's taste and tonight's songs, read from favorites and history (library.ts), for the
  * "You might like" list (rank.ts). Pure TypeScript.
  */
-import { NIGHT_GAP_MS, songOf, type Library } from '../library.ts';
-import { sameSinger } from '../queue.ts';
-import type { Song } from '../songs.ts';
-import { foldForSearch } from '../text.ts';
+import { NIGHT_GAP_MS, songOf, type Library } from '../songs/library.ts';
+import { sameSinger } from '../room/queue.ts';
+import type { Song } from '../songs/songs.ts';
+import { foldForSearch } from '../languages/text.ts';
 import type { Taste } from './rank.ts';
 
 /** Most artists kept per person, most recent first. */

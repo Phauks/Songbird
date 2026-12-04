@@ -1,11 +1,11 @@
 <script lang="ts">
 	// One problem, as in the approved Problems mockup (2026-12-03): red needs the host, amber still
 	// works but worse, blue fixed itself. The words come from the shared model (problems.ts).
-	import { describe, type Problem } from '#lib/core/problems.ts';
+	import { describe, type Problem } from '#lib/core/errors/problems.ts';
 	import { wordsFor } from '#lib/client/problem-words.ts';
-	import type { HelpTopicId } from '#lib/core/problems.ts';
+	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
 	import { timeOfDay } from '#lib/client/problems.ts';
-	import { isCrash } from '#lib/core/report.ts';
+	import { isCrash } from '#lib/core/errors/report.ts';
 	import { Bug, CircleAlert, Info, RotateCw, TriangleAlert } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

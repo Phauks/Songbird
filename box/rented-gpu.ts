@@ -2,7 +2,7 @@
  * Separation on a rented GPU machine (optional, off by default; Trevor, 2026-12-04). This file
  * rents, watches and stops machines through whichever provider the host picked
  * (box/gpu-providers.ts), and tells song prep where each song is separated. The rules are in
- * src/lib/core/rented-gpu.ts; the worker and its locked link are songbird-processor's
+ * src/lib/core/prep/rented-gpu.ts; the worker and its locked link are songbird-processor's
  * `gpu-worker` and `remote-keys` (processor/src/remote.rs). docs/rented-gpu.md has the whole story.
  *
  * Failsafes here (the machine has its own too, see workerTimers):
@@ -44,8 +44,8 @@ import {
 	type RentedGpuStatus,
 	type SignInResult,
 	type StopReason
-} from '../src/lib/core/rented-gpu.ts';
-import { APP_VERSION } from '../src/lib/core/version.ts';
+} from '../src/lib/core/prep/rented-gpu.ts';
+import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 import { errorText } from './config.ts';
 import type { GpuProvider } from './gpu-providers.ts';
 import { runProcessor, type RemoteSeparation } from './separator.ts';

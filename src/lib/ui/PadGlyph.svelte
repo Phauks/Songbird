@@ -3,7 +3,7 @@
 	// controller mockup, 2026-12-03). Pictures: Kenney Input Prompts, CC0 (static/pad/, see
 	// docs/controllers.md). Kenney's free download has no PlayStation set, so PlayStation face
 	// buttons use Lucide shapes and its other buttons their printed names.
-	import { buttonFor, glyphsFor, type PadAction, type PadBrand, type PadButton } from '#lib/core/pad.ts';
+	import { buttonFor, glyphsFor, type PadAction, type PadBrand, type PadButton } from '#lib/core/controller/pad.ts';
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Circle, Square, Triangle, X } from '#lib/ui/icons.ts';

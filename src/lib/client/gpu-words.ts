@@ -1,10 +1,10 @@
 /**
  * Words for the rented GPU card (src/lib/ui/RentedGpuPanel.svelte): stop reasons, problem codes
- * and the machine's uptime. Core and the room server send codes (src/lib/core/rented-gpu.ts);
+ * and the machine's uptime. Core and the room server send codes (src/lib/core/prep/rented-gpu.ts);
  * this file says them in the screen's language (docs/languages.md, rule 5). Kept apart from
  * words.ts so the rented GPU option can be taken out in one piece (docs/rented-gpu.md).
  */
-import type { GpuProblem, RentedGpuSettings, RentedGpuStatus, StopReason } from '#lib/core/rented-gpu.ts';
+import type { GpuProblem, RentedGpuSettings, RentedGpuStatus, StopReason } from '#lib/core/prep/rented-gpu.ts';
 import { formatDecimal, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 

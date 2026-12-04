@@ -20,9 +20,9 @@
  * evening plugs in.
  */
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
-import type { MixSettings, Playback } from '#lib/core/queue.ts';
-import { playedTimeAt, songTimeAt } from '#lib/core/trim.ts';
-import { transportKind, type KeyTempoSettings } from '#lib/core/key-tempo.ts';
+import type { MixSettings, Playback } from '#lib/core/room/queue.ts';
+import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
+import { transportKind, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
 import { curve, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
 

@@ -16,7 +16,7 @@ const edits: [string, (text: string, version: string) => string][] = [
 	['package.json', setJsonVersion],
 	['src-tauri/tauri.conf.json', setJsonVersion],
 	['src-tauri/Cargo.toml', setCargoVersion],
-	['src/lib/core/version.ts', setAppVersion]
+	['src/lib/core/updates/version.ts', setAppVersion]
 ];
 for (const [path, edit] of edits) writeFileSync(path, edit(readFileSync(path, 'utf8'), version));
 // Cargo.lock records the desktop app's version too; this refreshes only that entry.

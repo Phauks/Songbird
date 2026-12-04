@@ -1,9 +1,9 @@
 /**
  * Putting Songbird on a guest's home screen (Trevor, 2026-12-03, option A: the named tunnel's
- * fixed address). The rules are in src/lib/core/install.ts; this file holds what only a browser
+ * fixed address). The rules are in src/lib/core/joining/install.ts; this file holds what only a browser
  * knows: the install prompt, whether the page runs from the home screen, and the service worker.
  */
-import type { VersionInfo } from '#lib/core/version.ts';
+import type { VersionInfo } from '#lib/core/updates/version.ts';
 
 /** Chromium's install prompt event (https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent). Not in TypeScript's DOM types. */
 interface BeforeInstallPromptEvent extends Event {

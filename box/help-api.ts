@@ -10,11 +10,11 @@
  */
 import { statfsSync } from 'node:fs';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
-import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/diagnostics.ts';
-import type { HelpAction } from '../src/lib/core/help.ts';
-import { classifyToolFailure, describe, retryTarget } from '../src/lib/core/problems.ts';
-import { scrub, type ScrubList } from '../src/lib/core/report.ts';
-import { APP_VERSION, PROTOCOL_VERSION } from '../src/lib/core/version.ts';
+import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/errors/diagnostics.ts';
+import type { HelpAction } from '../src/lib/core/errors/help.ts';
+import { classifyToolFailure, describe, retryTarget } from '../src/lib/core/errors/problems.ts';
+import { APP_VERSION, PROTOCOL_VERSION } from '../src/lib/core/updates/version.ts';
+import { scrub, type ScrubList } from '../src/lib/core/errors/report.ts';
 import { errorText, hostOnly, type Handler, type ServerConfig } from './config.ts';
 import type { JoinAccess } from './join-access.ts';
 import type { LiveRoom } from './live-room.ts';
@@ -155,7 +155,7 @@ export class HelpApi {
 	 * asked), current problems and the redacted log. It is only made when the host asks, and it
 	 * stays on this computer until they choose to share it. Keys, tokens, the user name in folder
 	 * paths and (unless the host asks for them) singers' names are taken out of the log and the
-	 * problems, as in a report (src/lib/core/report.ts).
+	 * problems, as in a report (src/lib/core/errors/report.ts).
 	 */
 	private async diagnostics(includeNames: boolean): Promise<DiagnosticsBundle> {
 		const { config, live, log } = this.options;

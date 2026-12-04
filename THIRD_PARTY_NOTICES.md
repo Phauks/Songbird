@@ -1,6 +1,7 @@
 # Third-party notices
 
-Songbird's own code is MIT (the `license` field of every crate in this workspace). It uses the
+Songbird's own code is licensed under MIT OR Apache-2.0, at your option
+([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)). It uses the
 work of many other projects, listed here with their licences and where each licence is stated.
 The policy and the checks that keep this true are in [docs/licenses.md](docs/licenses.md).
 
@@ -14,12 +15,10 @@ Last audited 2026-12-04.
    The crate is compiled into `songbird-processor` and `songbird-lyrics`, which the desktop app
    ships (scripts/compile-helpers.ts) and which a rented GPU downloads from our releases. Our own
    analysis: a program that links GPL-3.0 code is a combined work that may only be passed on under
-   GPL-3.0, so those two programs, as shipped, are GPL-3.0, even though our source stays MIT. The
+   GPL-3.0, so those two programs, as shipped, are GPL-3.0, even though our source stays MIT OR Apache-2.0. The
    crate only starts the yt-dlp program and reads its output (processor/src/youtube.rs), so
    replacing it with our own calls to that program would remove the GPL code. Allowed as a named
    exception in deny.toml until that is decided.
-2. **There is no LICENSE file in the repository.** The crates say MIT, but nothing states the
-   copyright holder or the MIT text. Adding one is the owner's call.
 
 ## Checked and fine
 

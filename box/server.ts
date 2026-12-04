@@ -1,7 +1,7 @@
 /**
  * The Songbird room server. The desktop app (src-tauri) starts it in the background and opens
  * its own windows on it; on a Songbird Box it runs on its own. It serves the built pages, runs
- * the room with the shared rules (src/lib/core/hub.ts) and lets phones on the Wi-Fi join.
+ * the room with the shared rules (src/lib/core/room/hub.ts) and lets phones on the Wi-Fi join.
  *
  *   bun run build && bun run box
  *
@@ -24,18 +24,18 @@
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/facts-api.ts, box/stage-api.ts, box/photos.ts, box/pictures.ts
  */
-import { firstWorking } from '../src/lib/core/catalog.ts';
-import { demoCatalog } from '../src/lib/core/demo-catalog.ts';
-import { isDemoSong } from '../src/lib/core/demo-stage.ts';
-import { admit, isHostKey } from '../src/lib/core/hub.ts';
-import { LiveScoring } from '../src/lib/core/live-score.ts';
+import { firstWorking } from '../src/lib/core/songs/catalog.ts';
+import { demoCatalog } from '../src/lib/core/songs/demo-catalog.ts';
+import { isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
+import { admit, isHostKey } from '../src/lib/core/room/hub.ts';
+import { LiveScoring } from '../src/lib/core/singing/live-score.ts';
 import type { CatalogProvider, RemoteAccess } from '../src/lib/core/ports.ts';
-import { songsThatLeftStage } from '../src/lib/core/library.ts';
-import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep.ts';
-import { dropDownloadNow, nightIsOver } from '../src/lib/core/storage.ts';
-import { PLACES, placesToTry, type Place } from '../src/lib/core/placement.ts';
-import { firstThatOpens } from '../src/lib/core/remote.ts';
-import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/version.ts';
+import { songsThatLeftStage } from '../src/lib/core/songs/library.ts';
+import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../src/lib/core/prep/prep.ts';
+import { dropDownloadNow, nightIsOver } from '../src/lib/core/prep/storage.ts';
+import { PLACES, placesToTry, type Place } from '../src/lib/core/prep/placement.ts';
+import { firstThatOpens } from '../src/lib/core/joining/remote.ts';
+import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../src/lib/core/updates/version.ts';
 import { basename, join } from 'node:path';
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
@@ -92,7 +92,7 @@ const catalog: CatalogProvider = (() => {
 })();
 
 /**
- * Guests joining from anywhere, tried in the host's order (src/lib/core/placement.ts): by default
+ * Guests joining from anywhere, tried in the host's order (src/lib/core/prep/placement.ts): by default
  * the Songbird relay (box/relay-access.ts: a code for the night on songbird.trevorgoldsmith.dev),
  * then a named Cloudflare Tunnel when the host has set one up (stable address on their own
  * domain), then a Quick Tunnel. With every way switched
@@ -136,9 +136,9 @@ const tools = new DesktopTools({ config, live, log, isHost });
 void tools.fetch();
 
 const prepApi = new PrepApi(config.prepSettingsFile, isHost);
-/** What songs keep on disk and when they go (src/lib/core/storage.ts, docs/storage.md). */
+/** What songs keep on disk and when they go (src/lib/core/prep/storage.ts, docs/storage.md). */
 const storage = new LiveStorage({ config, live, log, isHost });
-/** Scoring during the song on stage (src/lib/core/live-score.ts). */
+/** Scoring during the song on stage (src/lib/core/singing/live-score.ts). */
 const scoring = new LiveScoring();
 const songs = new SongData(live, {
 	dataDir: config.dataDir,
@@ -298,7 +298,7 @@ help.scrubList = (includeNames) => reports.scrubList(includeNames);
 
 /**
  * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
- * until its stems exist (src/lib/core/prep.ts).
+ * until its stems exist (src/lib/core/prep/prep.ts).
  */
 function followPrep() {
 	prep.want(songsToPrepare(live.room));

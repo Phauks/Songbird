@@ -10,7 +10,7 @@
  * https://bugs.webkit.org/show_bug.cgi?id=165004, https://v2.tauri.app/reference/webview-versions/).
  */
 import type { Attachment } from 'svelte/attachments';
-import { clipGraphemes } from '#lib/core/text.ts';
+import { clipGraphemes } from '#lib/core/languages/text.ts';
 
 type KeyLike = Pick<KeyboardEvent, 'key' | 'isComposing' | 'keyCode'>;
 

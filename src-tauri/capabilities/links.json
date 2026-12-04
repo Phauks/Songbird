@@ -1,7 +1,7 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "links",
-	"description": "The admin window opens https links in the browser: a new GitHub issue from Report a problem or Suggest an idea (src/lib/core/report.ts), the Releases page, provider pages. Only https, only the app's own admin window, on the room server it started.",
+	"description": "The admin window opens https links in the browser: a new GitHub issue from Report a problem or Suggest an idea (src/lib/core/errors/report.ts), the Releases page, provider pages. Only https, only the app's own admin window, on the room server it started.",
 	"windows": ["admin"],
 	"remote": { "urls": ["http://localhost:*/*"] },
 	"permissions": [{ "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }] }]

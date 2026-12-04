@@ -8,7 +8,7 @@
  *   plain browser. It is slower, and its delay is an estimate from the browser's own figures
  *   (AudioContext.baseLatency and outputLatency, MediaTrackSettings.latency on MDN).
  */
-import { ECHO_SECONDS, volumeGain, type MicFx, type MonitorMicPlan, type MonitorPlan, type MonitorStatus, type Space } from '#lib/core/mic-fx.ts';
+import { ECHO_SECONDS, volumeGain, type MicFx, type MonitorMicPlan, type MonitorPlan, type MonitorStatus, type Space } from '#lib/core/sound/mic-fx.ts';
 import type { MicMonitor } from '#lib/core/ports.ts';
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;

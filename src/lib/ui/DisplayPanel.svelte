@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Admin's "TV display" card (approved Admin mockup, 2026-12-03): the notes lane, its style, and
 	// how duet parts show. Every lane style stays a choice (Trevor, 2026-12-03).
-	import { PARTS_VIEWS, type DisplaySettings, type RoomState } from '#lib/core/queue.ts';
+	import { PARTS_VIEWS, type DisplaySettings, type RoomState } from '#lib/core/room/queue.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';

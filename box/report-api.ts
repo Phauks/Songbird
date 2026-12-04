@@ -1,5 +1,5 @@
 /**
- * Report a problem, Report this crash and Suggest an idea (src/lib/core/report.ts, docs/errors.md):
+ * Report a problem, Report this crash and Suggest an idea (src/lib/core/errors/report.ts, docs/errors.md):
  *
  *   GET  /api/report            what a report can include: version and system, problems, log lines
  *   POST /api/report {input}    the finished report: the GitHub link, its text, how much fits
@@ -11,8 +11,8 @@
  * presses Create there.
  */
 import { arch, cpus, platform, release, totalmem } from 'node:os';
-import { summarizeRoom } from '../src/lib/core/diagnostics.ts';
-import { PROBLEM_CODES, type ProblemCode } from '../src/lib/core/problems.ts';
+import { summarizeRoom } from '../src/lib/core/errors/diagnostics.ts';
+import { PROBLEM_CODES, type ProblemCode } from '../src/lib/core/errors/problems.ts';
 import {
 	buildReport,
 	compactLogLine,
@@ -24,8 +24,8 @@ import {
 	type ReportInput,
 	type ReportKind,
 	type ScrubList
-} from '../src/lib/core/report.ts';
-import { APP_VERSION, PROTOCOL_VERSION } from '../src/lib/core/version.ts';
+} from '../src/lib/core/errors/report.ts';
+import { APP_VERSION, PROTOCOL_VERSION } from '../src/lib/core/updates/version.ts';
 import { hostOnly, type Handler, type ServerConfig } from './config.ts';
 import type { LiveRoom } from './live-room.ts';
 import type { Log } from './log.ts';

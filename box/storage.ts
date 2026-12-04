@@ -1,6 +1,6 @@
 /**
  * Song files on the host's disk: finds what each prepared song left behind and clears it when
- * the rules in src/lib/core/storage.ts say so (end of the night by default, a size limit for a
+ * the rules in src/lib/core/prep/storage.ts say so (end of the night by default, a size limit for a
  * small Songbird Box; Trevor, 2026-12-03). See docs/storage.md.
  *
  * What a song leaves:
@@ -17,7 +17,7 @@
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { StoredSong } from '../src/lib/core/storage.ts';
+import type { StoredSong } from '../src/lib/core/prep/storage.ts';
 import { songFolder } from './facts.ts';
 import type { PackagePointer } from './prep.ts';
 

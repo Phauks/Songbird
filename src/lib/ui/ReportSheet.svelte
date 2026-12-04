@@ -7,8 +7,8 @@
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
-	import { REPORT_LOG_LINES, systemLine, type ReportContext, type ReportInput, type ReportKind } from '#lib/core/report.ts';
-	import type { ProblemCode } from '#lib/core/problems.ts';
+	import { REPORT_LOG_LINES, systemLine, type ReportContext, type ReportInput, type ReportKind } from '#lib/core/errors/report.ts';
+	import type { ProblemCode } from '#lib/core/errors/problems.ts';
 	import { prepareReport, reportContext, type PreparedReport } from '#lib/client/report.ts';
 	import { exportDiagnostics } from '#lib/client/problems.ts';
 	import { openLink } from '#lib/client/links.ts';

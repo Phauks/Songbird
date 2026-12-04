@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { MelodyNote } from '../melody.ts';
-import type { SungFrame } from '../scoring.ts';
+import type { MelodyNote } from '../singing/melody.ts';
+import type { SungFrame } from '../singing/scoring.ts';
 import {
 	addPerformance,
 	emptyVoice,

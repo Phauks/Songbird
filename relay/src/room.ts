@@ -24,7 +24,7 @@ import {
 	sameHash,
 	type FromLaptop,
 	type ToLaptop
-} from '../../src/lib/core/relay.ts';
+} from '../../src/lib/core/joining/relay.ts';
 import type { Env } from './index.ts';
 
 /** How long a phone's request waits for the laptop to start answering. */

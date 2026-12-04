@@ -10,8 +10,8 @@
  * On a Box or in development (SONGBIRD_YTDLP set) the programs are the host's own, and this only
  * answers /api/tools.
  */
-import { autoUpdateDue, outdatedFailures } from '../src/lib/core/downloader.ts';
-import { classifyToolFailure } from '../src/lib/core/problems.ts';
+import { autoUpdateDue, outdatedFailures } from '../src/lib/core/updates/downloader.ts';
+import { classifyToolFailure } from '../src/lib/core/errors/problems.ts';
 import { errorText, hostOnly, type Handler, type ServerConfig } from './config.ts';
 import { toolVersion } from './help-api.ts';
 import type { LiveRoom } from './live-room.ts';
@@ -79,7 +79,7 @@ export class DesktopTools {
 
 	/**
 	 * "Update the downloader by itself when YouTube downloads stop working", then try those songs
-	 * again (src/lib/core/downloader.ts). Called whenever song prep changes.
+	 * again (src/lib/core/updates/downloader.ts). Called whenever song prep changes.
 	 */
 	async afterPrep(songs: Parameters<typeof outdatedFailures>[0]): Promise<void> {
 		const run = this.update;

@@ -3,10 +3,10 @@
 	// Trevor wants full control of all four stems, the vocals included. Key and Tempo are steppers
 	// (approved key and tempo controls mockup, 2026-12-03, board A): big buttons so a host can nudge
 	// them mid-song without overshooting, and Original puts them back.
-	import type { MixSettings, RoomState } from '#lib/core/queue.ts';
+	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
-	import { stepKey, stepRate } from '#lib/core/key-tempo.ts';
+	import { stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Slider from '#lib/ui/kit/Slider.svelte';
 	import Minus from '@lucide/svelte/icons/minus';

@@ -7,7 +7,7 @@
 	import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
-	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep.ts';
+	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep/prep.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { hostKey }: { hostKey: string } = $props();

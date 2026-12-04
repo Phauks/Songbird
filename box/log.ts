@@ -2,12 +2,12 @@
  * Songbird's local log: JSON lines in <data>/logs/songbird.log, rotated at LOG_ROTATE_BYTES with
  * LOG_FILES_KEPT files kept. Nothing is sent anywhere (no telemetry); the host can export a
  * diagnostics bundle from it (see diagnostics in box/server.ts). Secrets are removed before a
- * line is written (redact in src/lib/core/diagnostics.ts).
+ * line is written (redact in src/lib/core/errors/diagnostics.ts).
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { LOG_FILES_KEPT, LOG_ROTATE_BYTES, logLine, problemEntry, type LogEntry, type LogLevel } from '../src/lib/core/diagnostics.ts';
-import type { Problem } from '../src/lib/core/problems.ts';
+import { LOG_FILES_KEPT, LOG_ROTATE_BYTES, logLine, problemEntry, type LogEntry, type LogLevel } from '../src/lib/core/errors/diagnostics.ts';
+import type { Problem } from '../src/lib/core/errors/problems.ts';
 
 export class Log {
 	readonly file: string;

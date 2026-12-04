@@ -63,7 +63,17 @@
 	text-transform: uppercase;
 }
 
-/* Pick lists (select). Every one looks the same; put a label above with Field.svelte. */
+/*
+ * Pick lists (select). Every one looks the same; put a label above with Field.svelte.
+ * Colors and sizes are the --select-* tokens in tokens.css.
+ *
+ * Browsers with customizable select (Chrome and Edge 135+, Safari 27; https://caniuse.com/customizable-select)
+ * draw the open list too: a dark card under the box, a pink Lucide chevron that turns over while open,
+ * rows at least --tap high, the chosen row in pink with a tick. Others (Firefox today) keep their own
+ * open list in dark colors (`color-scheme: dark`) with the same closed box. How it works:
+ * https://developer.chrome.com/blog/a-customizable-select and
+ * https://developer.mozilla.org/docs/Learn_web_development/Extensions/Forms/Customizable_select
+ */
 select {
 	min-height: var(--tap);
 	padding: 0 0.75rem;
@@ -71,6 +81,95 @@ select {
 	border: 1px solid var(--border);
 	background: var(--surface-2);
 	color: inherit;
+}
+
+select:hover:not(:disabled, :open) {
+	border-color: var(--border-strong);
+}
+
+@supports (appearance: base-select) {
+	select,
+	::picker(select) {
+		appearance: base-select;
+	}
+
+	select {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding-block: 0.4rem;
+		padding-inline-end: 0.6rem;
+	}
+
+	select:open {
+		border-color: var(--accent);
+	}
+
+	/* Lucide's chevron-down (https://lucide.dev/icons/chevron-down), used as a shape and filled with a token. */
+	select::picker-icon {
+		content: '';
+		flex: none;
+		width: 1.1em;
+		height: 1.1em;
+		margin-inline-start: auto;
+		background: var(--select-icon);
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+			center / contain no-repeat;
+		transition: rotate 0.15s;
+	}
+
+	select:open::picker-icon {
+		rotate: 180deg;
+	}
+
+	::picker(select) {
+		margin-block: 0.35rem;
+		padding: 0.3rem;
+		max-height: min(60dvh, 26rem);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--select-list-bg);
+		color: var(--text);
+		box-shadow: 0 18px 50px var(--scrim);
+	}
+
+	option {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: var(--tap);
+		padding: 0 0.75rem;
+		border-radius: calc(var(--radius) - 0.3rem);
+	}
+
+	/* The row under the finger, pointer or arrow keys. A controller adds the blue ring (app.css). */
+	option:hover,
+	option:focus-visible {
+		outline: none;
+		background: var(--surface-3);
+	}
+
+	option:checked {
+		background: var(--accent-soft);
+		color: var(--pink-soft);
+		font-weight: 700;
+	}
+
+	option:checked:hover,
+	option:checked:focus-visible {
+		background: color-mix(in srgb, var(--accent) 30%, var(--surface-3));
+	}
+
+	/* The tick sits at the end of the chosen row. */
+	option::checkmark {
+		order: 1;
+		margin-inline-start: auto;
+		color: var(--accent);
+	}
+
+	option:disabled {
+		opacity: 0.5;
+	}
 }
 
 /* Sliders, checkboxes and radio buttons take the accent color. */

@@ -72,6 +72,7 @@ import { isPicturesPath } from './pictures.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
+import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
@@ -510,10 +511,20 @@ export class Room extends DurableObject<Env> {
 	 * closed.
 	 */
 	private async machineSocket(request: Request): Promise<Response> {
-		if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+		const report = request.method === 'POST' && request.headers.get('upgrade') !== 'websocket';
+		if (!report && request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
 		const token = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(request.headers.get('authorization') ?? '')?.[1];
-		const machine = token ? await (await this.machines()).machineForToken(await hashSecret(token)) : null;
-		if (!machine) return new Response('Not one of tonight\'s machines', { status: 403 });
+		const hash = token ? await hashSecret(token) : null;
+		const machines = await this.machines();
+		const machine = hash ? await machines.machineForToken(hash) : null;
+		if (!machine || !hash) return new Response('Not one of tonight\'s machines', { status: 403 });
+		// The start script's hello and steps, before the worker connects (src/lib/core/prep/machine-report.ts).
+		if (report) {
+			const text = Number(request.headers.get('content-length') ?? 0) > MAX_REPORT_BYTES ? '' : await request.text();
+			const known = await machines.report(hash, text);
+			if (known) await this.schedule();
+			return new Response(known ? 'ok' : 'Not a report', { status: known ? 200 : 400 });
+		}
 		for (const old of this.ctx.getWebSockets(`m:${machine}`)) old.close(4000, 'replaced');
 		this.link(machine).closed('the machine connected again');
 		const pair = new WebSocketPair();

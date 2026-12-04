@@ -159,6 +159,36 @@ describe("the night's rented machines", () => {
 		expect(t.history().hosts['h1']).toBeDefined();
 	});
 
+	it('takes the start script reports and drops a machine whose hello shows the wrong GPU', async () => {
+		const t = setup();
+		await t.machines.start();
+		expect(await t.machines.report('nope', 'step tools')).toBe(false);
+		expect(await t.machines.report('hash-1', 'step dance')).toBe(false);
+		expect(await t.machines.report('hash-1', 'hello\nNVIDIA GeForce RTX 3060, 12288, 1, 0')).toBe(true);
+		expect(await t.machines.report('hash-1', 'step bundle 44 88')).toBe(true);
+		expect(await t.machines.report('hash-2', 'hello\nNVIDIA GeForce RTX 4090, 24564, 1, 0')).toBe(true);
+		await t.machines.tick();
+		expect(t.gpu.stopped).toEqual(['i2']);
+		expect(t.gpu.launches).toHaveLength(4);
+		expect(t.history().hosts['h2']).toBeDefined();
+		const stored = t.storage.data.get('machines') as { candidates: { id: string; hello?: unknown; step?: unknown }[] };
+		expect(stored.candidates.find((c) => c.id === 'i1')).toMatchObject({ hello: { gpu: 'NVIDIA GeForce RTX 3060', freeGb: 12 - 1 / 1024 }, step: { name: 'bundle', bytes: 44, total: 88 } });
+	});
+
+	it('drops a machine that has not said hello in time, and keeps one that has', async () => {
+		const t = setup();
+		await t.machines.start();
+		await t.machines.report('hash-1', 'hello\nNVIDIA GeForce RTX 3060, 12288, 1, 0');
+		t.advance(60_000);
+		await t.machines.tick();
+		expect(t.gpu.stopped).toEqual([]);
+		t.advance(31_000);
+		await t.machines.tick();
+		expect(t.gpu.stopped.sort()).toEqual(['i2', 'i3']);
+		// The fourth machine joins at 60 s and two more replace the silent ones.
+		expect(t.gpu.launches.length).toBeGreaterThanOrEqual(5);
+	});
+
 	it('rents nothing without a key, and says why', async () => {
 		const t = setup({ key: null });
 		expect(await t.machines.worker()).toEqual({ place: 'none', why: 'no-key' });

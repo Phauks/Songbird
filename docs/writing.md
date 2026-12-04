@@ -63,6 +63,8 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 | appear | show up |
 | automatically | by itself, on their own |
 | sign in, sign out | log in, log out |
+| liked songs (Trevor, 2026-12-04) | favorites |
+| history (songs sung on earlier nights) | past nights, sung before |
 
 ## Writing for translation
 

@@ -1,7 +1,8 @@
 <script lang="ts">
-	// The admin Help page from the approved mockup (2026-12-03): topics on the left, the open
-	// topic's steps in the middle (with buttons for steps Songbird can do), diagnostics and the
-	// helper programs on the right. It covers the admin screen and closes with Back or Escape.
+	// The host screen's Help from the approved mockup (2026-12-03): topics, the open topic's steps
+	// (with buttons for steps Songbird can do), reports, diagnostics and the helper programs. It
+	// opens as a panel on the right so the host screen stays in view (Trevor, 2026-12-04: "help
+	// should open in right side, not totally take over the screen"), and closes with Close or Escape.
 	import { onMount } from 'svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import { HELP, type HelpAction } from '#lib/core/errors/help.ts';
@@ -18,7 +19,7 @@
 		type HelpStatus
 	} from '#lib/client/problems.ts';
 	import DeviceCheckView from '#lib/ui/device-check/DeviceCheckView.svelte';
-	import { Bug, ChevronLeft, Download, Lightbulb, RotateCw, Stethoscope } from '#lib/ui/icons.ts';
+	import { Bug, Download, Lightbulb, RotateCw, Stethoscope, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -47,7 +48,9 @@
 	const page = $derived(HELP[topic]);
 	const words = $derived(HELP_WORDS[topic]);
 
+	let heading: HTMLHeadingElement;
 	onMount(() => {
+		heading.focus();
 		void refresh();
 		const timer = setInterval(refresh, 10_000);
 		return () => clearInterval(timer);
@@ -130,15 +133,15 @@
 
 {#if deviceCheck}<DeviceCheckView {hostKey} onclose={() => (deviceCheck = false)} />{/if}
 
-<div class="help" role="dialog" aria-modal="true" aria-labelledby="help-title">
+<aside class="help" aria-labelledby="help-title">
 	<div class="wrap">
 		<header>
-			<button class="btn ghost icon" aria-label={m.help_back()} onclick={onclose}><ChevronLeft size={20} aria-hidden="true" /></button>
-			<h1 id="help-title">{m.help_title()}</h1>
+			<h1 id="help-title" tabindex="-1" bind:this={heading}>{m.help_title()}</h1>
+			<button class="btn ghost icon" aria-label={m.common_close()} onclick={onclose}><X size={20} aria-hidden="true" /></button>
 		</header>
 
 		<div class="grid">
-			<nav class="card topics" aria-label={m.help_topics()}>
+			<nav class="topics" aria-label={m.help_topics()}>
 				{#each HELP_TOPICS as id (id)}
 					<button class="topic" class:selected={topic === id} aria-current={topic === id ? 'page' : undefined} onclick={() => (topic = id)}>
 						{HELP_WORDS[id].title()}
@@ -215,7 +218,7 @@
 			</div>
 		</div>
 	</div>
-</div>
+</aside>
 
 {#if reporting}
 	<ReportSheet {hostKey} kind={reporting} title={reporting === 'crash' ? m.helptopic_crash_recovery_title() : ''} onclose={() => (reporting = null)} />
@@ -224,28 +227,42 @@
 <style>
 	.help {
 		position: fixed;
-		inset: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
 		z-index: 50;
+		width: min(var(--help-width), 100%);
+		box-sizing: border-box;
 		overflow-y: auto;
-		background: var(--bg);
-		padding: 1.5rem;
+		overscroll-behavior: contain;
+		background: var(--menu-bg);
+		border-left: 1px solid var(--border-strong);
+		box-shadow: -18px 0 50px var(--scrim);
+		padding: 1.25rem;
 	}
 	.wrap {
-		max-width: 1280px;
-		margin: 0 auto;
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
+		gap: 1rem;
 	}
 	header {
+		position: sticky;
+		top: -1.25rem;
+		z-index: 1;
+		margin: -1.25rem -1.25rem 0;
+		padding: 1rem 1.25rem;
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: 0.85rem;
+		background: var(--menu-bg);
+		border-bottom: 1px solid var(--border);
 	}
 	h1 {
 		margin: 0;
 		font-family: var(--font-display);
 		font-size: 1.5rem;
+		outline: none;
 	}
 	h2 {
 		margin: 0;
@@ -253,15 +270,9 @@
 		font-size: var(--text-title);
 	}
 	.grid {
-		display: grid;
-		grid-template-columns: 18rem minmax(0, 1fr) 22rem;
-		gap: 1.25rem;
-		align-items: start;
-	}
-	@media (max-width: 1000px) {
-		.grid {
-			grid-template-columns: minmax(0, 1fr);
-		}
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
 	}
 	.card {
 		background: var(--surface);
@@ -272,20 +283,23 @@
 		flex-direction: column;
 		gap: 0.75rem;
 	}
+	/* Topics wrap as chips across the top of the panel. */
 	.topics {
-		padding: 0.75rem;
-		gap: 0.25rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
 	}
 	.topic {
 		min-height: var(--tap);
-		padding: 0 0.75rem;
-		border: 0;
-		border-radius: 0.6rem;
+		padding: 0 0.85rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-pill);
 		background: transparent;
 		color: var(--text-soft);
 		text-align: start;
 	}
 	.topic.selected {
+		border-color: var(--accent);
 		background: var(--accent-soft);
 		color: var(--text);
 		font-weight: 700;
@@ -332,7 +346,7 @@
 	.side {
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
+		gap: 1rem;
 	}
 	.note {
 		margin: 0;

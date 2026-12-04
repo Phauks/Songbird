@@ -1,14 +1,15 @@
 <script lang="ts">
-	// One controller button in a hint, drawn as the button on the controller in use (approved
-	// controller mockup, 2026-12-03). Pictures: Kenney Input Prompts, CC0 (static/pad/, see
+	// One controller button, drawn as the button on the controller in use (approved controller
+	// mockup, 2026-12-03). Hints pass the action and get the button that does it; the button layout
+	// (PadLayout.svelte) passes the part itself. Pictures: Kenney Input Prompts, CC0 (static/pad/, see
 	// docs/controllers.md). Kenney's free download has no PlayStation set, so PlayStation face
 	// buttons use Lucide shapes and its other buttons their printed names.
-	import { buttonFor, glyphsFor, type PadAction, type PadBrand, type PadButton } from '#lib/core/controller/pad.ts';
+	import { buttonFor, glyphsFor, type PadAction, type PadBrand, type PadButton, type PadPart } from '#lib/core/controller/pad.ts';
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Circle, Square, Triangle, X } from '#lib/ui/icons.ts';
 
-	let { action }: { action: PadAction | 'move' } = $props();
+	let { action, part }: { action?: PadAction | 'move'; part?: PadPart } = $props();
 
 	type Picture = { file: string } | { shape: 'cross' | 'circle' | 'square' | 'triangle'; color: string } | { text: string };
 
@@ -19,7 +20,7 @@
 		steamdeck: { south: 'a', east: 'b', west: 'x', north: 'y', lb: 'l1', rb: 'r1', lt: 'l2', rt: 'r2', start: 'options', select: 'view', dpad: 'dpad' }
 	};
 
-	function playstation(button: PadButton | 'dpad'): Picture {
+	function playstation(button: PadPart): Picture | null {
 		switch (button) {
 			case 'south':
 				return { shape: 'cross', color: '#7fb2ff' };
@@ -41,46 +42,51 @@
 				return { text: m.pad_ps_options() };
 			case 'select':
 				return { text: m.pad_ps_create() };
-			default:
+			case 'dpad':
 				return { file: '/pad/xbox/dpad.svg' };
+			default: {
+				const name = partName(button, 'playstation');
+				return name ? { text: name } : null;
+			}
 		}
 	}
 
-	function word(button: PadButton | 'dpad'): string {
+	/** Names for parts that have no picture: the sticks and the guide button. */
+	function partName(button: PadPart, family: PadBrand): string | null {
 		switch (button) {
-			case 'south':
-			case 'east':
-				return action === 'select' ? m.pad_word_select() : m.pad_word_back();
-			case 'north':
-				return m.pad_word_extra();
-			case 'west':
-				return m.pad_word_grab();
-			case 'lb':
-			case 'rb':
-				return m.pad_word_bumpers();
-			case 'lt':
-			case 'rt':
-				return m.pad_word_triggers();
-			case 'start':
-				return m.pad_word_start();
-			case 'select':
-				return m.pad_word_view();
+			case 'leftStick':
+				return m.pad_part_left_stick();
+			case 'rightStick':
+				return m.pad_part_right_stick();
+			case 'lstick':
+				return m.pad_part_left_stick_press();
+			case 'rstick':
+				return m.pad_part_right_stick_press();
+			case 'guide':
+				return family === 'playstation'
+					? m.pad_part_guide_playstation()
+					: family === 'switch'
+						? m.pad_part_guide_switch()
+						: family === 'steamdeck'
+							? m.pad_part_guide_steamdeck()
+							: m.pad_part_guide_xbox();
 			default:
-				return m.pad_word_dpad();
+				return null;
 		}
 	}
 
 	const family = $derived(glyphsFor(pad.settings, pad.brand));
 	/** Section hints show the right bumper; the hint text says it goes both ways. */
-	const button = $derived<PadButton | 'dpad' | null>(
-		action === 'move' ? 'dpad' : action === 'previousSection' ? 'lb' : buttonFor(action, pad.settings)
+	const button = $derived<PadPart | null>(
+		part ?? (!action ? null : action === 'move' ? 'dpad' : action === 'previousSection' ? 'lb' : buttonFor(action, pad.settings))
 	);
 	const picture = $derived.by((): Picture | null => {
 		if (!button) return null;
-		if (family === 'words') return { text: word(button) };
 		if (family === 'playstation') return playstation(button);
-		const file = FILES[family][button];
-		return file ? { file: `/pad/${family}/${file}.svg` } : { text: word(button) };
+		const file = FILES[family][button as PadButton | 'dpad'];
+		if (file) return { file: `/pad/${family}/${file}.svg` };
+		const name = partName(button, family);
+		return name ? { text: name } : null;
 	});
 </script>
 

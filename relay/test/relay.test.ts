@@ -322,6 +322,7 @@ describe('the relay pages', () => {
 		const page = await response.text();
 		expect(page).toContain('Type the 6 letters shown on the TV');
 		expect(page).toContain('maxlength="6"');
+		expect(page).toContain('<span class="slots" aria-hidden="true">');
 		expect(page).toContain("font-family:'Pacifico'");
 		expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest">');
 		expect(page).toContain('<form class="host" method="post" action="/host">');

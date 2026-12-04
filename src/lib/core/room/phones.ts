@@ -51,3 +51,22 @@ export const MAX_BLOCKED = 200;
 export function withBlocked(blocked: readonly string[], deviceId: string): string[] {
 	return [...blocked.filter((id) => id !== deviceId), deviceId].slice(-MAX_BLOCKED);
 }
+
+/** One row of the host's phone list: the phone, what it is doing and how many songs it queued. */
+export interface PhoneRow extends PhoneInfo {
+	/** The song on stage came from this phone. */
+	singing: boolean;
+	/** Songs this phone added that are waiting in the queue. */
+	queued: number;
+}
+
+/** The host's phone list, newest first (approved phones list mockup, 2026-12-04). */
+export function phoneRows(phones: readonly PhoneInfo[], state: Pick<RoomState, 'queue' | 'nowPlaying'>): PhoneRow[] {
+	return phones
+		.map((phone) => ({
+			...phone,
+			singing: !!phone.deviceId && state.nowPlaying?.deviceId === phone.deviceId,
+			queued: state.queue.filter((entry) => entry.deviceId === phone.deviceId).length
+		}))
+		.sort((a, b) => b.joinedAt - a.joinedAt);
+}

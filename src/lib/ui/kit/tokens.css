@@ -35,6 +35,9 @@
 	--hero: linear-gradient(135deg, #3a1a5c, #24143d);
 	/* The dim layer behind a sheet (Sheet.svelte). */
 	--scrim: rgba(8, 4, 16, 0.55);
+	/* Pick lists (select in classes.css): the open list's card and the chevron in the box. */
+	--select-list-bg: var(--surface);
+	--select-icon: var(--pink);
 
 	/* Status: good (ready, in tune), warn (needs a look, uses --gold), bad (failed, uses --danger), info. */
 	--good: #7bffb0;
@@ -65,11 +68,20 @@
 	--radius: 0.8rem;
 	--radius-card: 1.1rem;
 	--radius-pill: 999px;
+	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
+	--help-width: 440px;
 
 	/* Controls: the on/off switch and checkboxes (Switch.svelte, Checkbox.svelte). */
 	--switch-width: 56px;
 	--switch-knob: 24px;
 	--check-size: 22px;
+
+	/* Scrollbars on every screen (scrollbars.css): the handle, its color under the pointer, the
+	   groove behind it, and the bar's width where the browser takes one. */
+	--scrollbar-thumb: color-mix(in srgb, var(--violet) 55%, var(--surface));
+	--scrollbar-thumb-hover: var(--accent);
+	--scrollbar-track: transparent;
+	--scrollbar-size: 10px;
 
 	color-scheme: dark;
 }

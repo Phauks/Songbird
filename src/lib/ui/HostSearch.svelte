@@ -1,11 +1,11 @@
 <script lang="ts">
-	// The host's "Add a song" card, from the approved host search mockup (2026-12-03,
-	// https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji). Trevor, 2026-12-03: "if the host screen
-	// has no song search, we need to create it". Same search as the phones (/api/search), then the
-	// host picks one singer or a group and the song joins the queue by the usual fair rotation.
+	// The host's song search, from the approved host search mockup (2026-12-03,
+	// https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji). It sits in the top bar of every place
+	// (top search mockup, Trevor 2026-12-04: "a search bar at the top that can always search a song";
+	// songs only, no settings). Same search as the phones (/api/search); results open below the box,
+	// then the host picks one singer or a group and the song joins the queue by the usual fair rotation.
 	// "No singer yet" adds it for any phone to take (approved mockup 2026-12-04).
 	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger } from '#lib/core/room/queue.ts';
-	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
@@ -16,9 +16,13 @@
 	import { Plus, Search, UserPlus, X } from '#lib/ui/icons.ts';
 	import SongArt from './SongArt.svelte';
 
-	let { room, known, onclose }: { room: RoomConnection | null; known: readonly string[]; onclose?: () => void } = $props();
+	let { room, known }: { room: RoomConnection | null; known: readonly string[] } = $props();
 
+	let root = $state<HTMLElement | null>(null);
 	let box = $state<HTMLInputElement | null>(null);
+	/** Results show while the host is searching; Escape, a tap outside or Close hides them. */
+	let showing = $state(false);
+	const panelId = $props.id();
 	let query = $state('');
 	let settled = $state('');
 	let results = $state<Song[]>([]);
@@ -42,7 +46,7 @@
 	/** Puts the cursor in the search box; with a controller, opens the controller keyboard too. */
 	export function startTyping() {
 		if (!box) return;
-		box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		showing = true;
 		if (pad.active) pad.openKeyboard(box);
 		else box.focus();
 	}
@@ -105,6 +109,31 @@
 		open = null;
 	}
 
+	function close() {
+		showing = false;
+		open = null;
+	}
+
+	function clear() {
+		query = '';
+		settled = '';
+		status = null;
+		box?.focus();
+	}
+
+	/** "/" anywhere but a text box jumps to the search, as on many sites. */
+	function onWindowKey(event: KeyboardEvent) {
+		const target = event.target as HTMLElement | null;
+		if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+		event.preventDefault();
+		startTyping();
+	}
+
+	function onWindowPointer(event: PointerEvent) {
+		if (showing && root && !root.contains(event.target as Node)) close();
+	}
+
 	function list(items: string[]): string {
 		return new Intl.ListFormat(language(), { type: 'conjunction' }).format(items);
 	}
@@ -120,11 +149,9 @@
 	);
 </script>
 
-<section class="card search" aria-labelledby="host-search-title">
-	<div class="head">
-		<CardTitle id="host-search-title" icon={Search}>{m.host_search_title()}</CardTitle>
-		{#if onclose}<button class="btn ghost icon" aria-label={m.host_search_hide()} onclick={onclose}><X size={18} aria-hidden="true" /></button>{/if}
-	</div>
+<svelte:window onkeydown={onWindowKey} onpointerdown={onWindowPointer} />
+
+<div class="topsearch" role="search" bind:this={root}>
 	<label class="box">
 		<Search size={20} color="var(--muted)" aria-hidden="true" />
 		<span class="visually-hidden">{m.host_search_label()}</span>
@@ -132,12 +159,33 @@
 			type="search"
 			bind:this={box}
 			bind:value={query}
-			{@attach typing({ onsettle: (text) => (settled = text) })}
+			{@attach typing({ onsettle: (text) => (settled = text), onenter: () => results[0] && (open = results[0].id) })}
+			onfocus={() => (showing = true)}
+			onkeydown={(event) => {
+				// Escape hides the results and keeps the words typed (a search box would clear them).
+				if (event.key !== 'Escape') return;
+				event.preventDefault();
+				close();
+				box?.blur();
+			}}
+			oninput={() => (showing = true)}
 			enterkeyhint="search"
-			placeholder={m.host_search_placeholder()}
+			placeholder={m.host_search_label()}
+			aria-controls={panelId}
 		/>
+		{#if query}
+			<button class="btn ghost icon" aria-label={m.host_search_clear()} onclick={clear}><X size={18} aria-hidden="true" /></button>
+		{:else}
+			<kbd aria-hidden="true">/</kbd>
+		{/if}
 	</label>
 
+	{#if showing}
+	<div class="panel" id={panelId}>
+	<div class="panelhead">
+		<span class="label">{settled.trim() ? m.host_search_songs() : m.host_search_popular()}</span>
+		<button class="btn ghost" onclick={close}>{m.common_close()}</button>
+	</div>
 	{#if status}<p class="status" role="status" dir="auto">{status}</p>{/if}
 
 	{#if failed}
@@ -205,33 +253,72 @@
 			{/each}
 		</ul>
 	{/if}
-</section>
+	</div>
+	{/if}
+</div>
 
 <style>
-	.search {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
+	.topsearch {
+		position: relative;
+		flex: 1;
+		min-width: 0;
 	}
 	.box {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		min-height: 48px;
-		padding: 0 0.8rem;
-		border: 1px solid var(--border);
+		min-height: 52px;
+		padding: 0 0.5rem 0 0.9rem;
+		border: 2px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	.box:focus-within {
-		outline: 3px solid var(--blue);
-		outline-offset: 2px;
+		border-color: var(--accent);
+	}
+	.box input::-webkit-search-cancel-button {
+		appearance: none;
+	}
+	kbd {
+		display: grid;
+		place-items: center;
+		min-width: 26px;
+		height: 26px;
+		margin-inline-end: 0.3rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 8px;
+		color: var(--muted);
+		font: inherit;
+		font-size: var(--text-small);
+	}
+	/* No keyboard shortcut hint on touch screens. */
+	@media (hover: none) {
+		kbd {
+			display: none;
+		}
+	}
+	.panel {
+		position: absolute;
+		top: calc(100% + 8px);
+		inset-inline: 0;
+		z-index: 30;
+		max-height: min(36rem, calc(100dvh - 9rem));
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 0.75rem;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-card);
+		background: var(--surface);
+		box-shadow: 0 18px 48px var(--scrim);
+	}
+	.panelhead {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding-inline-start: 0.3rem;
 	}
 	.box input {
 		flex: 1;
@@ -258,8 +345,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
-		max-height: 26rem;
-		overflow-y: auto;
 	}
 	.results li {
 		padding: 0.5rem 0.6rem;

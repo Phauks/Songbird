@@ -2,11 +2,13 @@
 	// Host view, built from the approved Admin mockup (2026-12-03). Each card is its own part in
 	// src/lib/ui; this page lays them out and holds what several cards share. Cards sit in six places
 	// picked from a side menu (approved side-menu mockup, option A, Trevor 2026-12-04); which card goes
-	// where is src/lib/core/host/places.ts.
+	// where is src/lib/core/host/places.ts. The song search and room code sit in the top bar of every
+	// place (approved top search mockup, Trevor 2026-12-04).
 	import { onDestroy, onMount } from 'svelte';
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
+	import ShareJoin from '#lib/ui/ShareJoin.svelte';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NowPlayingPanel from '#lib/ui/NowPlayingPanel.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
@@ -43,14 +45,14 @@
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
-	import HostSearch from '#lib/ui/HostSearch.svelte';
+	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
 	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
-	import { Download, Search } from '#lib/ui/icons.ts';
+	import { Download } from '#lib/ui/icons.ts';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName, placeNote } from '#lib/ui/host-settings.ts';
@@ -67,12 +69,11 @@
 		// Opening the join code here also shows the scan code on the TV for a minute, even when the TV hides it.
 		if (showJoin) room?.send({ type: 'showJoinCode' });
 	}
-	/** The "Add a song" card (host search mockup, 2026-12-03), in Songs. */
-	let hostSearch = $state<{ startTyping: () => void } | null>(null);
-	/** Opens Songs and puts the cursor (or the controller keyboard) in the song search. */
+	/** The top bar, which holds the song search (host search mockup, 2026-12-03). */
+	let topBar = $state<{ startTyping: () => void } | null>(null);
+	/** Puts the cursor (or the controller keyboard) in the song search at the top. */
 	function findSong() {
-		hostPlace.go('songs');
-		setTimeout(() => hostSearch?.startTyping(), 0);
+		topBar?.startTyping();
 	}
 	const place = $derived(hostPlace.current);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
@@ -215,16 +216,12 @@
 		<p>{m.admin_locked_note()}</p>
 	</main>
 {:else}
-	<div class="page">
+	<div class="page" class:withhelp={!!helpTopic}>
 		<HostMenu
 			{place}
 			onplace={(next) => hostPlace.go(next)}
-			code={live ? shownRoomCode(live.join) : null}
-			joinOpen={showJoin}
-			ontogglejoin={toggleJoin}
 			alerts={needsHost(problems).length}
 			onhelp={() => (helpTopic = 'youtube')}
-			onfind={(card) => hostPlace.reveal(card)}
 		>
 			{#snippet stage()}
 				{#if !inApp}<OpenStageOnTv stageUrl="/stage#key={key}" look="row" />{/if}
@@ -232,28 +229,34 @@
 		</HostMenu>
 
 		<main class="content">
+			<HostTopBar
+				bind:this={topBar}
+				{room}
+				known={knownSingers}
+				code={live ? shownRoomCode(live.join) : null}
+				joinOpen={showJoin}
+				ontogglejoin={toggleJoin}
+			/>
 			<div class="wrap">
 				<header>
 					<div>
 						<h1>{placeName(place)}</h1>
 						<p class="lead">{placeNote(place)}</p>
 					</div>
-					<div class="actions">
-						{#if showUpdate}
-							<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
-						{/if}
-						<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
-					</div>
+					{#if showUpdate}
+						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
+					{/if}
 				</header>
 
 				{#if showJoin && live}
 					<section class="card joincard" aria-label={m.admin_join_code()}>
 						{#if joinUrl}
-							<Qr text={joinUrl} size={140} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
+							<Qr text={joinUrl} code={shownRoomCode(live.join)} size={150} label={m.admin_qr_label({ code: shownRoomCode(live.join) })} />
 							<div>
 								<strong>{m.admin_scan_to_sing()}</strong>
 								<p><ParaglideMessage message={m.admin_or_open} inputs={{ address: joinUrl }}>{#snippet addr({ children })}<span class="addr">{@render children?.()}</span>{/snippet}</ParaglideMessage></p>
 								<InstallNote join={live.join} />
+								<ShareJoin url={joinUrl} code={shownRoomCode(live.join)} />
 							</div>
 						{:else}
 							<p role="status">{m.admin_relay_connecting()}</p>
@@ -301,8 +304,6 @@
 						<div class="slot" data-card="queue" tabindex="-1">
 							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} held={heldEntry} onhelp={(topic) => (helpTopic = topic)} />
 						</div>
-						<!-- Song search lives in Songs; this opens it (approved side-menu mockup, 2026-12-04). -->
-						<button class="btn addsong" onclick={findSong}><Search size={18} aria-hidden="true" />{m.host_search_title()}</button>
 					</div>
 
 					<div class="side">
@@ -316,16 +317,19 @@
 				</div>
 
 				<div class="view cards" hidden={place !== 'songs'}>
-					<div class="slot" data-card="addSong" tabindex="-1"><HostSearch bind:this={hostSearch} {room} known={knownSingers} /></div>
-					<div class="slot" data-card="library" tabindex="-1">
-						<LibraryPanel
-							library={room?.library ?? null}
-							prep={room?.prep ?? {}}
-							now={room?.now ?? Date.now()}
-							send={(message) => room?.send(message)}
-							onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
-						/>
-					</div>
+					<!-- Liked songs and History are two cards (approved top search mockup, Trevor 2026-12-04). -->
+					{#each ['likedSongs', 'history'] as const as card (card)}
+						<div class="slot" data-card={card} tabindex="-1">
+							<LibraryPanel
+								show={card === 'likedSongs' ? 'liked' : 'history'}
+								library={room?.library ?? null}
+								prep={room?.prep ?? {}}
+								now={room?.now ?? Date.now()}
+								send={(message) => room?.send(message)}
+								onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
+							/>
+						</div>
+					{/each}
 					<div class="slot" data-card="suggestions" tabindex="-1"><SuggestionsPanel {room} /></div>
 				</div>
 
@@ -396,9 +400,15 @@
 		min-width: 0;
 		padding: 1.5rem 2rem;
 	}
+	/* Help opens on the right; wide screens make room for it so no card is hidden under it. */
+	@media (min-width: 1200px) {
+		.page.withhelp .content {
+			padding-right: calc(var(--help-width) + 2rem);
+		}
+	}
 	.wrap {
 		max-width: 1280px;
-		margin: 0 auto;
+		margin: 1.5rem auto 0;
 		display: flex;
 		flex-direction: column;
 		gap: 1.25rem;
@@ -424,21 +434,9 @@
 		margin: 0.25rem 0 0;
 		color: var(--muted);
 	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-	}
 	.btn.update {
 		border-color: var(--accent);
 		background: var(--accent-soft);
-	}
-	.pill {
-		padding: 0.3rem 0.75rem;
-		border-radius: var(--radius-pill);
-		border: 1px solid var(--border);
-		color: var(--muted);
 	}
 	.joincard {
 		display: flex;
@@ -458,15 +456,13 @@
 		font-weight: 700;
 		word-break: break-all;
 	}
-	.addsong {
-		align-self: flex-start;
-	}
 	.view[hidden] {
 		display: none;
 	}
 	.slot {
 		outline: none;
-		scroll-margin-top: 1rem;
+		/* Clear of the sticky top bar when a card is shown. */
+		scroll-margin-top: 6rem;
 	}
 	.slot:empty {
 		display: none;
@@ -516,6 +512,9 @@
 		}
 		.content {
 			padding: 1rem 1rem 6rem;
+		}
+		.wrap {
+			margin-top: 1rem;
 		}
 		h1 {
 			font-size: 1.6rem;

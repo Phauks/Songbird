@@ -56,7 +56,7 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | `stage/` | The stage look, my pictures, guest photos, the demo stage |
 | `joining/` | Guests joining through the relay and installing on a phone |
 | `controller/` | Game controllers and d-pad moves |
-| `host/` | The host screen's places (Tonight, Songs, Sound, TV, Games, Setup), which card sits in each, and Find a setting |
+| `host/` | The host screen's places (Tonight, Songs, Sound, TV, Games, Setup), and which card sits in each |
 | `errors/` | Problems, help, the log, crash recovery and reports (GitHub issue links) |
 | `languages/` | Languages and text helpers for every script |
 | `updates/` | App and downloader updates, and the versions devices compare |

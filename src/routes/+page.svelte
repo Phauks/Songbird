@@ -15,8 +15,8 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
-	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
-	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
+	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
@@ -55,7 +55,8 @@
 	import { shownRoomCode } from '#lib/client/words.ts';
 
 	type Browse = 'popular' | 'duets';
-	/** Search, Favorites and Sung before (approved favorites mockup, 2026-12-03). */
+	/** Search results, For you, Liked songs, History and Standings (approved favorites mockup, 2026-12-03).
+	 * The search box is pinned at the top and shows its results when used (top search mockup, 2026-12-04). */
 	type Tab = 'search' | 'foryou' | 'favorites' | 'sung' | 'standings';
 	let tab = $state<Tab>('search');
 	/** The recap this phone has closed, so Done keeps it away until the next night's. */
@@ -166,7 +167,6 @@
 
 	const live = $derived(room?.state ?? null);
 	/** The language sheet (approved language picker mockup, 2026-12-04). */
-	let showLanguages = $state(false);
 	// Until the guest picks a language, the phone starts in the one the host set for new phones.
 	$effect(() => {
 		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
@@ -313,10 +313,9 @@
 					<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
 				</span>
 			{/if}
-			<button class="btn ghost icon globe" aria-label={m.phone_language_button()} onclick={() => (showLanguages = true)}><Globe size={20} aria-hidden="true" /></button>
+			<LanguagePicker />
 		</span>
 	</header>
-	{#if showLanguages}<LanguageSheet onclose={() => (showLanguages = false)} />{/if}
 
 	{#if room?.removed}
 		<PhoneRemoved blocked={room.removed.blocked} onjoin={() => room?.retryNow()} />
@@ -344,6 +343,42 @@
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
 		<main>
+			<!-- Pinned at the top so a song is always one tap away (approved top search mockup, Trevor 2026-12-04). -->
+			<div class="pinned">
+				<label class="search">
+					<Search size={20} color="var(--muted)" aria-hidden="true" />
+					<span class="visually-hidden">{m.phone_search_label()}</span>
+					<input
+						type="search"
+						bind:this={searchBox}
+						bind:value={query}
+						{@attach typing({ onsettle: (text) => (settledQuery = text) })}
+						onfocus={() => (tab = 'search')}
+						oninput={() => (tab = 'search')}
+						enterkeyhint="search"
+						placeholder={m.phone_search_placeholder()}
+					/>
+				</label>
+				<div class="tabs" role="group" aria-label={m.phone_find_song()}>
+					{#if suggestOn}
+						<button class:selected={tab === 'foryou'} aria-pressed={tab === 'foryou'} onclick={() => (tab = 'foryou')}>
+							<Sparkles size={18} aria-hidden="true" />{m.phone_tab_for_you()}
+						</button>
+					{/if}
+					<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>
+						<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />{m.phone_tab_favorites()}
+					</button>
+					<button class:selected={tab === 'sung'} aria-pressed={tab === 'sung'} onclick={() => (tab = 'sung')}>
+						<History size={18} aria-hidden="true" />{m.phone_tab_sung()}
+					</button>
+					{#if standingsOn}
+						<button class:selected={tab === 'standings'} aria-pressed={tab === 'standings'} onclick={() => (tab = 'standings')}>
+							<Trophy size={18} aria-hidden="true" />{m.phone_tab_standings()}
+						</button>
+					{/if}
+				</div>
+			</div>
+
 			{#if offer !== 'none'}
 				<InstallCard {offer} oninstall={() => void install.install()} ondismiss={() => install.dismiss()} />
 			{/if}
@@ -490,27 +525,6 @@
 				</section>
 			{/if}
 
-			<div class="tabs" role="group" aria-label={m.phone_find_song()}>
-				<button class:selected={tab === 'search'} aria-pressed={tab === 'search'} onclick={() => (tab = 'search')}>
-					<Search size={18} aria-hidden="true" />{m.phone_tab_search()}
-				</button>
-				{#if suggestOn}
-					<button class:selected={tab === 'foryou'} aria-pressed={tab === 'foryou'} onclick={() => (tab = 'foryou')}>
-						<Sparkles size={18} aria-hidden="true" />{m.phone_tab_for_you()}
-					</button>
-				{/if}
-				<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>
-					<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />{m.phone_tab_favorites()}
-				</button>
-				<button class:selected={tab === 'sung'} aria-pressed={tab === 'sung'} onclick={() => (tab = 'sung')}>
-					<History size={18} aria-hidden="true" />{m.phone_tab_sung()}
-				</button>
-				{#if standingsOn}
-					<button class:selected={tab === 'standings'} aria-pressed={tab === 'standings'} onclick={() => (tab = 'standings')}>
-						<Trophy size={18} aria-hidden="true" />{m.phone_tab_standings()}
-					</button>
-				{/if}
-			</div>
 
 			{#if tab === 'standings' && live}
 				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
@@ -519,12 +533,6 @@
 			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
 			{:else}
-			<label class="search">
-				<Search size={20} color="var(--muted)" aria-hidden="true" />
-				<span class="visually-hidden">{m.phone_search_label()}</span>
-				<input type="search" bind:this={searchBox} bind:value={query} {@attach typing({ onsettle: (text) => (settledQuery = text) })} enterkeyhint="search" placeholder={m.phone_search_placeholder()} />
-			</label>
-
 			<div class="chips" role="group" aria-label={m.phone_browse()}>
 				<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{query.trim() ? m.phone_results() : m.phone_popular()}</button>
 				<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>{m.phone_duets()}</button>
@@ -787,6 +795,17 @@
 	}
 	.text span.next {
 		color: var(--gold);
+	}
+	.pinned {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		margin: 0 -18px;
+		padding: 8px 18px 10px;
+		background: var(--bg);
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
 	.search {
 		display: flex;

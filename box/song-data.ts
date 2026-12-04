@@ -4,10 +4,10 @@
  * plus the stem and download files themselves. Also keeps live scoring pointed at the song on
  * stage.
  *
- *   /api/songs/<song id>/melody     melody.json, made with the processor when missing
+ *   /api/songs/<song id>/melody     melody.json from song prep
  *   /api/songs/<song id>/lyrics     lyrics.json from song prep
  *   /api/songs/<song id>/songmap    songmap.json, or sung lines from the melody
- *   /api/stems/<sha256>/<model>/<file>.wav
+ *   /api/stems/<sha256>/<model>/<file>.opus (.wav for songs prepared before total rental)
  *   /api/downloads/<video id>.m4a   the original, played as it is when vocal removal is off
  */
 import { join } from 'node:path';
@@ -17,7 +17,6 @@ import type { LiveScoring } from '../src/lib/core/singing/live-score.ts';
 import { parseTimedLyrics } from '../src/lib/core/lyrics/lyrics.ts';
 import { parseMelody, type Melody } from '../src/lib/core/singing/melody.ts';
 import { melodyDifficulty } from '../src/lib/core/party/fair-score.ts';
-import type { PrepSettings } from '../src/lib/core/prep/prep.ts';
 import { songSecondsAt } from '../src/lib/core/room/queue.ts';
 import { withPlan } from '../src/lib/core/room/room.ts';
 import type { Song } from '../src/lib/core/songs/songs.ts';
@@ -25,14 +24,13 @@ import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, songMapOf, typ
 import { readBeats } from './beats.ts';
 import { errorText, type Handler } from './config.ts';
 import type { LiveRoom } from './live-room.ts';
-import { ProcessorMelody } from './melody.ts';
 import { packageDirFor } from './song-packages.ts';
 
 const SONG_ID = '([A-Za-z0-9:._%-]{1,200})';
 const SONG_MELODY = new RegExp(`^/api/songs/${SONG_ID}/melody$`);
 const SONG_LYRICS = new RegExp(`^/api/songs/${SONG_ID}/lyrics$`);
 const SONG_MAP = new RegExp(`^/api/songs/${SONG_ID}/songmap$`);
-const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za-z0-9_-]{1,64}\.wav)$/;
+const STEM_PATH = /^\/api\/stems\/([0-9a-f]{64})\/([A-Za-z0-9._-]{1,64})\/([A-Za-z0-9_-]{1,64}\.(?:wav|opus))$/;
 /** Downloaded originals, played as they are when vocal removal is off. */
 export const DOWNLOAD_PATH = /^\/api\/downloads\/([A-Za-z0-9_-]{11}\.m4a)$/;
 
@@ -40,8 +38,6 @@ export interface SongDataOptions {
 	dataDir: string;
 	stemsDir: string;
 	downloadsDir: string;
-	processorBin: string;
-	prepSettings: () => PrepSettings;
 	scoring: LiveScoring;
 }
 
@@ -63,7 +59,7 @@ export class SongData {
 	private readonly difficulties = new Map<string, number | null>();
 	readonly difficulty = (id: string): number | null => this.difficulties.get(id) ?? null;
 
-	/** A prepared song's melody.json as it is, never running the processor (box/suggestions.ts). */
+	/** A prepared song's melody.json as it is (box/suggestions.ts). */
 	async storedMelody(song: Song): Promise<Melody | null> {
 		if (isDemoSong(song.id)) return demoMelody(song.id, song.duration);
 		const dir = await packageDirFor(this.options.dataDir, this.options.stemsDir, song.id);
@@ -72,19 +68,18 @@ export class SongData {
 	}
 
 	/**
-	 * A song's melody: from its prepared package (making melody.json with the processor if it is
-	 * missing), or an invented one for the invented demo songs. Null until the song is prepared.
+	 * A song's melody: from its prepared package, or an invented one for the invented demo songs.
+	 * Null until the song is prepared.
 	 */
 	melodyFor(song: Song): Promise<Melody | null> {
 		let found = this.melodies.get(song.id);
 		if (!found) {
-			const { dataDir, stemsDir, processorBin, prepSettings } = this.options;
+			const { dataDir, stemsDir } = this.options;
 			found = (async () => {
 				const dir = await packageDirFor(dataDir, stemsDir, song.id);
 				if (dir) {
 					const file = Bun.file(join(dir, 'melody.json'));
 					if (await file.exists()) return parseMelody(await file.json());
-					if (processorBin && prepSettings().melody) return new ProcessorMelody(processorBin).melodyFor(dir);
 				}
 				if (/^demo-\d+$/.test(song.id)) return demoMelody(song.id, song.duration);
 				return null;

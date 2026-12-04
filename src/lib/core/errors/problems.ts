@@ -39,7 +39,6 @@ export const PROBLEM_CODES = [
 	'lyrics-missing',
 	'prep-slow',
 	// Helpers Songbird runs (yt-dlp, the processor, cloudflared)
-	'tools-missing',
 	'tool-crashed',
 	'tool-restarted',
 	// Search and the room
@@ -112,14 +111,9 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		audiences: ['admin'],
 		help: 'youtube'
 	},
-	'tools-missing': {
-		severity: 'error',
-		retry: 'button',
-		audiences: ['admin']
-	},
 	'separator-missing': {
 		severity: 'error',
-		retry: 'none',
+		retry: 'button',
 		audiences: ['admin'],
 		help: 'slow-prep'
 	},
@@ -343,10 +337,8 @@ export function parseProblem(value: unknown): Problem | null {
 }
 
 /** What "Try again" on a problem does: get its song ready again, reopen the tunnel, or just clear it. */
-export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'tunnel' | 'tools' | 'clear' {
+export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'tunnel' | 'clear' {
 	if (problem.code === 'tunnel-failed') return 'tunnel';
-	// The desktop app fetching its helper programs on first run (box/tools.ts).
-	if (problem.code === 'tools-missing') return 'tools';
 	if (problem.songId) return 'song';
 	return 'clear';
 }

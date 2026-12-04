@@ -11,56 +11,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { ExternalLink, RefreshCw } from './icons.ts';
 
-	let { updates, songOnStage, hostKey }: { updates: AppUpdates; songOnStage: boolean; hostKey: string } = $props();
+	let { updates, songOnStage }: { updates: AppUpdates; songOnStage: boolean } = $props();
 
-	/** The song downloader (yt-dlp), from the room server (box/tools.ts). */
-	interface Downloader {
-		managed: boolean;
-		canUpdate: boolean;
-		downloader: string;
-		settings: { autoUpdateDownloader: boolean };
-	}
-	let downloader = $state<Downloader | null>(null);
-	let downloaderBusy = $state(false);
-	let downloaderNote = $state<{ ok: boolean; text: string } | null>(null);
-
-	async function tools(body?: object): Promise<void> {
-		try {
-			const response = await fetch('/api/tools', {
-				method: body ? 'POST' : 'GET',
-				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
-				body: body ? JSON.stringify(body) : undefined
-			});
-			if (response.ok) downloader = (await response.json()) as Downloader;
-		} catch {
-			// The room server is restarting; the section stays as it was.
-		}
-	}
-
-	/** What the room server answers when yt-dlp is not there or does not run (toolVersion). */
-	function downloaderMissing(version: string): boolean {
-		return version === 'not found' || version.startsWith('not working');
-	}
-
-	async function updateDownloader() {
-		downloaderBusy = true;
-		downloaderNote = null;
-		try {
-			const response = await fetch('/api/help/update-downloader', { method: 'POST', headers: { 'x-songbird-key': hostKey } });
-			const result = (await response.json()) as { version?: string };
-			downloaderNote = response.ok && result.version
-				? { ok: true, text: m.updates_downloader_updated({ version: result.version }) }
-				: { ok: false, text: m.updates_downloader_failed() };
-		} catch {
-			downloaderNote = { ok: false, text: m.updates_downloader_failed() };
-		}
-		downloaderBusy = false;
-		await tools();
-	}
-
-	$effect(() => {
-		void tools();
-	});
 
 	const RELEASES = 'https://github.com/Phauks/Songbird/releases/latest';
 
@@ -167,29 +119,6 @@
 			>
 		{/if}
 
-		{#if downloader}
-			<hr />
-			<div class="row">
-				<div>
-					<strong class="name">{m.updates_downloader()}</strong>
-					<span class="sub">
-						{downloaderMissing(downloader.downloader)
-							? m.updates_downloader_missing()
-							: m.updates_downloader_version({ version: downloader.downloader })}
-					</span>
-				</div>
-				{#if downloader.canUpdate}
-					<button class="btn" disabled={downloaderBusy} onclick={updateDownloader}>
-						{downloaderBusy ? m.updates_downloader_updating() : m.updates_downloader_update()}
-					</button>
-				{/if}
-			</div>
-			{#if downloaderNote}<p class={downloaderNote.ok ? 'note' : 'error'} role="status">{downloaderNote.text}</p>{/if}
-			{#if downloader.canUpdate}
-				<Checkbox checked={downloader.settings.autoUpdateDownloader} onchange={(checked) => tools({ autoUpdateDownloader: checked })}>{m.updates_downloader_auto()}</Checkbox>
-				<p class="note">{m.updates_downloader_note()}</p>
-			{/if}
-		{/if}
 	</section>
 {/if}
 
@@ -263,11 +192,5 @@
 	.error {
 		margin: 0;
 		color: var(--danger);
-	}
-	hr {
-		width: 100%;
-		margin: 0.25rem 0;
-		border: none;
-		border-top: 1px solid var(--border);
 	}
 </style>

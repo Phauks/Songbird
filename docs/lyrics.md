@@ -2,7 +2,7 @@
 
 How Songbird gets a song's words and times each word against the recording it plays, what was
 tried, and what was measured. Written 2026-12-03 for the "Sync lyrics word by word" work. Code:
-`lyrics/` (Rust) and `box/lyrics.ts`; commands in `lyrics/README.md`.
+`lyrics/` (Rust), run on the rented GPU worker (`processor/src/jobs.rs`); commands in `lyrics/README.md`.
 
 ## What it has to do
 

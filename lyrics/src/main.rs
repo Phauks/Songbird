@@ -132,7 +132,7 @@ fn main() {
     }
 }
 
-/// Lines as `fetch` prints them (and as box/lyrics.ts writes them): `{"lines":[{"text","start","end"}]}`.
+/// Lines as `fetch` prints them (and as the GPU worker saves them in `lyrics.json`): `{"lines":[{"text","start","end"}]}`.
 #[derive(serde::Deserialize)]
 struct JsonLyrics {
     lines: Vec<JsonLine>,

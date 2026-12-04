@@ -2,7 +2,7 @@
  * Lyrics as the rest of Songbird uses them: reading what the Rust `songbird-lyrics` binary
  * prints and writes (lyrics/ in this repo), checking timed lyrics before they reach a room, and
  * finding the line and word being sung at a moment for the stage highlight. Pure TypeScript; the
- * Box adapter (box/lyrics.ts) runs the binary.
+ * binary runs on the rented GPU worker (processor/src/jobs.rs), which sends `lyrics.json`.
  */
 import type { LyricsLine, LyricsText, TimedLine, TimedLyrics, TimedWord } from '../ports.ts';
 import type { Song } from '../songs/songs.ts';

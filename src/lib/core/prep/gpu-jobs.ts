@@ -1,0 +1,160 @@
+/**
+ * Songs prepared whole on the rented GPU worker (processor/src/jobs.rs): what the room server
+ * sends for each song, and how it reads the worker's answers. Pure rules; the room server's
+ * box/prep.ts does the talking and box/gpu-link.ts the link.
+ */
+import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
+import type { Song } from '../songs/songs.ts';
+import { PREP_WARNINGS, type PrepSettings, type PrepWarning, type SongPrep } from './prep.ts';
+
+/** One song for the worker (processor/src/jobs.rs JobSpec). */
+export interface JobSpec {
+	id: string;
+	youtube: string;
+	priority?: number;
+	model?: string;
+	kbps?: number;
+	steps?: Partial<Record<'separation' | 'loudness' | 'lyrics' | 'roman' | 'beats' | 'melody' | 'envelopes', boolean>>;
+	lyrics?: { title: string; artist: string; album?: string; seconds?: number } | { lines: unknown[]; language?: string };
+	beats?: 'full' | 'small';
+}
+
+export type JobPhase = 'queued' | 'downloading' | 'downloaded' | 'separating' | 'finishing' | 'done' | 'failed';
+
+/** One job as the worker reports it (processor/src/jobs.rs Job::status). */
+export interface WorkerJob {
+	id: string;
+	youtube: string;
+	priority: number;
+	phase: JobPhase;
+	progress: number | null;
+	/** Stems (or the original) and loudness are there: the song can play. */
+	playable: boolean;
+	/** Served name to size in bytes. */
+	files: Record<string, number>;
+	pending: string[];
+	warnings: string[];
+	failed: Record<string, string>;
+	error: string | null;
+	seconds: number | null;
+	source: Record<string, unknown> | null;
+	timings: Record<string, number>;
+}
+
+export interface WorkerBoard {
+	version: number;
+	songsAtOnce: number;
+	downloadsAtOnce: number;
+	jobs: WorkerJob[];
+}
+
+/** Stem bitrate when the host has not picked one (Trevor, 2026-12-04: "aim for 128kb"). */
+export const DEFAULT_KBPS = 128;
+
+/**
+ * Tonight's songs go first, in queue order, then favorites made ready ahead. The worker runs
+ * lower numbers first.
+ */
+export const BACKGROUND_PRIORITY = 1000;
+
+/**
+ * A song on the machine that stops moving for this long (no new progress, phase or file while
+ * downloading, separating or finishing) means the machine is stuck, and it is swapped. Our own
+ * choice: a whole song measured 4 to 15 s to separate and 1.4 to 10 s to download
+ * (vast-study/REPORT.md), so 4 minutes is far past any healthy song.
+ */
+export const STALL_MS = 4 * 60_000;
+
+/**
+ * A job id the worker accepts (letters, digits, `-` and `_`, at most 64) that always names the
+ * same song: `s` and a 64-bit hash of the song id, in hex.
+ */
+export function jobIdFor(songId: string): string {
+	// Two 32-bit FNV-1a hashes with different seeds, so ids stay short and collisions need 2^32 songs.
+	let a = 0x811c9dc5;
+	let b = 0x01000193 ^ songId.length;
+	for (let i = 0; i < songId.length; i++) {
+		const c = songId.charCodeAt(i);
+		a = Math.imul(a ^ c, 0x01000193) >>> 0;
+		b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+	}
+	return `s${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
+}
+
+/** What to ask the worker for one song, from the host's Audio processing switches. */
+export function jobSpecFor(
+	song: Song,
+	youtube: string,
+	priority: number,
+	settings: PrepSettings,
+	options: { kbps?: number; beats?: 'full' | 'small' } = {}
+): JobSpec {
+	const spec: JobSpec = {
+		id: jobIdFor(song.id),
+		youtube,
+		priority,
+		kbps: options.kbps ?? DEFAULT_KBPS,
+		steps: {
+			separation: settings.separation,
+			loudness: true,
+			lyrics: settings.lyrics,
+			roman: settings.lyrics,
+			beats: settings.beats,
+			melody: settings.melody,
+			envelopes: settings.visuals
+		},
+		beats: options.beats ?? 'full'
+	};
+	if (settings.lyrics) {
+		spec.lyrics = { title: song.title, artist: song.artist };
+		if (song.album) spec.lyrics.album = song.album;
+		if (song.duration > 0) spec.lyrics.seconds = Math.round(song.duration);
+	}
+	return spec;
+}
+
+/** Only plain names are saved from the worker, so no answer can write outside a song's folder. */
+export function isServedFile(name: string): boolean {
+	return /^[A-Za-z0-9_-]{1,64}\.(opus|json|m4a)$/.test(name) && name !== 'package.served.json';
+}
+
+/** What a song's status card says while the worker has it. */
+export function stepFromJob(job: WorkerJob): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft'> {
+	switch (job.phase) {
+		case 'queued':
+		case 'downloading':
+		case 'downloaded':
+			return { step: 'downloading', progress: job.phase === 'downloaded' ? 1 : job.progress, secondsLeft: null };
+		case 'separating':
+			return { step: 'separating', progress: null, secondsLeft: null };
+		case 'finishing':
+			if (!job.playable) return { step: 'separating', progress: null, secondsLeft: null };
+			return { step: job.pending.includes('lyrics') ? 'lyrics' : 'melody', progress: null, secondsLeft: null };
+		case 'done':
+			return { step: 'ready', progress: null, secondsLeft: null };
+		case 'failed':
+			return { step: 'failed', progress: null, secondsLeft: null };
+	}
+}
+
+/** The warnings the worker reported that the screens know how to word. */
+export function jobWarnings(job: WorkerJob): PrepWarning[] {
+	return job.warnings.filter((w): w is PrepWarning => (PREP_WARNINGS as readonly string[]).includes(w));
+}
+
+/** Why a job failed, in the shared error model. */
+export function jobProblem(job: Pick<WorkerJob, 'error'>): ProblemCode {
+	const text = job.error ?? '';
+	if (/^Download failed/i.test(text)) return classifyToolFailure('yt-dlp', 1, text);
+	return classifyToolFailure('processor', 1, text);
+}
+
+/** Something that changes whenever a job moves, for spotting a stuck machine. */
+export function jobMotion(job: WorkerJob): string {
+	return `${job.phase}|${job.progress ?? ''}|${Object.keys(job.files).length}|${job.pending.length}`;
+}
+
+/** Whether a job is doing work (as opposed to waiting its turn, or finished). */
+export function jobWorking(job: Pick<WorkerJob, 'phase'>): boolean {
+	return job.phase === 'downloading' || job.phase === 'separating' || job.phase === 'finishing';
+}

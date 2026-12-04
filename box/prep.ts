@@ -1,41 +1,54 @@
 /**
- * Gets queued songs ready to sing, on the host computer, one job at a time:
+ * Gets queued songs ready to sing on the rented GPU worker (Trevor, 2026-12-04: "we have moved to
+ * total rental"; nothing is prepared on this computer):
  *
- *   find the recording (AudioSource) -> download it -> separate stems (StemSeparator)
- *   -> write the song's package pointer -> read the melody (MelodyExtractor) -> time the lyrics
- *   -> measure stem loudness for the stage visuals
+ *   find the recording (the worker's YouTube search, chosen by audio-match.ts)
+ *   -> send the song to the worker's /jobs (download, stems, Opus, loudness, words, beats, melody)
+ *   -> save each file here as it is ready: stems and loudness first, so the song can play, then
+ *      the rest -> tell the worker to forget the song.
  *
- * The song on stage comes first, then the queue in order, then favorites made ready ahead of
- * time. A song is playable once its stems exist; melody and lyrics failures are warnings only.
- * The rules (order, words, holding playback) are in src/lib/core/prep/prep.ts; this file does the work.
+ * Several songs are on the worker at once, tonight's queue first (src/lib/core/prep/gpu-jobs.ts).
+ * A machine that stops answering, stalls, or that YouTube refuses is swapped for a fresh one
+ * (box/rented-gpu.ts `replace`), and its songs are sent again.
  *
  * Package pointer: DATA_DIR/songs/<songFolder(song id)>/package.json holds {sha256, model} and
- * the source, so the melody, lyrics and facts code can find a song's stems
+ * the source, so the melody, lyrics and facts code can find a song's files
  * (<stems cache>/<sha256>/<model>/).
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { findOriginal, type MatchMode } from '../src/lib/core/songs/audio-match.ts';
-import type { AudioSource, LoudnessMeter, MelodyExtractor, RawAudio } from '../src/lib/core/ports.ts';
-import { classifyToolFailure, type ProblemCode } from '../src/lib/core/errors/problems.ts';
+import { findOriginal } from '../src/lib/core/songs/audio-match.ts';
+import type { AudioCandidate, AudioSource } from '../src/lib/core/ports.ts';
+import type { ProblemCode } from '../src/lib/core/errors/problems.ts';
 import { parseLoudness, type Loudness } from '../src/lib/core/sound/sound.ts';
 import {
-	nextToPrepare,
 	noMatchProblem,
 	noMatchReason,
 	ORIGINAL_STEM,
 	type PrepSettings,
-	separationEstimate,
-	type PrepWarning,
-	updateSpeed,
 	waiting,
-	type SongPrep as PrepStatus
+	youtubeCandidates,
+	type SongPrep as PrepStatus,
+	type YouTubeFound
 } from '../src/lib/core/prep/prep.ts';
-import { songAudioFromPackage, stemPath, type StemPackage } from '../src/lib/core/prep/separation.ts';
+import {
+	BACKGROUND_PRIORITY,
+	isServedFile,
+	jobIdFor,
+	jobMotion,
+	jobProblem,
+	jobSpecFor,
+	jobWarnings,
+	jobWorking,
+	STALL_MS,
+	stepFromJob,
+	type WorkerJob
+} from '../src/lib/core/prep/gpu-jobs.ts';
+import { songAudioFromPackage, stemPath, syncProblems, type StemPackage } from '../src/lib/core/prep/separation.ts';
 import type { Song } from '../src/lib/core/songs/songs.ts';
 import { songFolder } from './facts.ts';
-import type { ProcessorSeparator } from './separator.ts';
-import type { YouTubeSource } from './youtube-source.ts';
+import { WorkerError, type WorkerClient } from './gpu-link.ts';
 
 /** What DATA_DIR/songs/<folder>/package.json holds. */
 export interface PackagePointer {
@@ -45,78 +58,105 @@ export interface PackagePointer {
 	model: string;
 	seconds: number;
 	source?: PrepStatus['source'];
-	/** The music video file, when the room showed video for this song. */
+	/** The music video file, when the room showed video for this song (older nights only). */
 	videoPath?: string;
 	preparedAt: number;
 }
 
-/** Times the words of a song against its vocal stem ("Sync lyrics word by word" thread). */
-export type LyricsStep = (song: Song, packageDir: string) => Promise<unknown>;
+/** The worker to use for tonight's songs, or why there is none. */
+export type WorkerRoute = { place: 'rented'; client: WorkerClient; machine: string } | { place: 'none'; why: string };
+
+/** What song prep needs from the rented GPU (box/rented-gpu.ts), so it never sees a provider. */
+export interface GpuWorkers {
+	/** The worker for tonight's songs. Starts a machine when none is running and waits for it. */
+	worker(): Promise<WorkerRoute>;
+	/** Songs are on the machine, or none are left (the machine's idle clock). */
+	busy(active: boolean): void;
+	/** A song came back; its data counts toward tonight's cost. */
+	songDone(seconds: number): void;
+	/** Delete this machine and skip its host for a while; the next `worker()` rents another. */
+	replace(machine: string, why: string): Promise<void>;
+}
 
 export interface PrepOptions {
 	dataDir: string;
 	stemsDir: string;
-	sources: AudioSource[];
-	separator: ProcessorSeparator;
-	melody?: MelodyExtractor;
-	/** Measures each song for even volume. A failure only means the song plays at its own level. */
-	loudness?: LoudnessMeter;
-	lyrics?: LyricsStep;
-	/** Measures each stem's loudness into envelopes.json for the stage visuals (box/stage-api.ts). */
-	envelopes?: (packageDir: string) => Promise<unknown>;
-	/** Finds beats and bar starts into beats.json, so trims land on bar lines (box/beats.ts). */
-	beats?: (packageDir: string) => Promise<unknown>;
-	/**
-	 * Whether to delete the downloaded recording once its stems exist (the host's storage
-	 * setting, src/lib/core/prep/storage.ts). Never asked when vocal removal is off.
-	 */
-	dropDownload?: () => boolean;
-	/** Which processing steps run, read at the start of each job. */
+	/** Where originals are kept for songs played with vocal removal off: <downloadsDir>/<video id>.m4a. */
+	downloadsDir: string;
+	gpu: GpuWorkers;
+	/** Which processing steps run, read when each song is sent. */
 	settings: () => PrepSettings;
+	/** Stem bitrate in kbps (64, 96, 128 or 160); default 128. */
+	kbps?: () => number;
 	/** URL path the stage fetches a downloaded original from, for songs played unseparated. */
 	downloadUrl: (path: string) => string | null;
-	/** True when the stage shows music videos (Admin, TV display, video). */
-	videoMode: () => boolean;
 	/** Called whenever any song's status changes. */
 	onChange: (songs: PrepStatus[]) => void;
 	/**
-	 * Called when a song cannot be made ready, with a problem code and the tool's own output, so
+	 * Called when a song cannot be made ready, with a problem code and the worker's own words, so
 	 * the room server can report it in the shared error model (src/lib/core/errors/problems.ts).
 	 */
 	onFailed?: (song: Song, code: ProblemCode, detail: string) => void;
-	/** Called once a song's stems exist, with its real length. */
+	/** Called once a song can play, with its real length. */
 	onPlayable?: (songId: string, seconds: number) => void;
 	now?: () => number;
 	log?: (message: string, detail?: unknown) => void;
-	/** Jobs wait for this first: the desktop app fetching its helper programs (box/tools.ts). */
-	ready?: Promise<unknown>;
+	/** Seconds the worker may hold a status request open (tests make it short). */
+	pollSeconds?: number;
+	/** How long to wait after the link fails before trying again (tests make it short). */
+	retryMs?: number;
 }
 
-type Job = { kind: 'stems' | 'extras'; song: Song };
+/** One song while the worker has it. */
+interface Flight {
+	song: Song;
+	jobId: string;
+	candidate?: AudioCandidate;
+	source?: PrepStatus['source'];
+	/** The machine the job was sent to; a different one means it is sent again. */
+	machine?: string;
+	priority?: number;
+	/** Files saved here already. */
+	saved: Set<string>;
+	pkg?: StemPackage;
+	dir?: string;
+	/** For spotting a stuck machine. */
+	motion?: string;
+	movedAt: number;
+	/** Machines swapped because YouTube refused this song; one swap, then it fails. */
+	refusals: number;
+}
+
+/** Link failures in a row before the machine is swapped (our own choice). */
+const LINK_FAILURES_TO_SWAP = 3;
+
+/** A worker search as an AudioSource, so the matching rules stay in audio-match.ts. */
+class WorkerSearch implements AudioSource {
+	readonly id = 'youtube';
+	constructor(private readonly client: WorkerClient) {}
+	async find(song: Song): Promise<AudioCandidate[]> {
+		const { found } = await this.client.search(song.title, song.artist);
+		return youtubeCandidates(found as YouTubeFound[]);
+	}
+	fetch(): never {
+		throw new Error('the worker downloads songs itself');
+	}
+}
 
 export class SongPrep {
 	readonly #o: PrepOptions;
 	readonly #statuses = new Map<string, PrepStatus>();
 	#tonight: Song[] = [];
 	#background: Song[] = [];
-	#busy = false;
-	/** The song a job is working on now, so storage never clears its files mid-job. */
-	#working: string | null = null;
-	/** Songs whose melody and lyrics still need doing, after their stems. */
-	readonly #extrasDue = new Set<string>();
-	#speed: number | null;
-
-	/** False until `options.ready` settles; a failure there still lets jobs run and fail clearly. */
-	#ready: boolean;
+	/** Songs the worker has, by job id. */
+	readonly #flights = new Map<string, Flight>();
+	#running = false;
+	#version: number | undefined;
+	#machine: string | null = null;
+	#linkFailures = 0;
 
 	constructor(options: PrepOptions) {
 		this.#o = options;
-		this.#speed = this.#readSpeed();
-		this.#ready = !options.ready;
-		options.ready?.finally(() => {
-			this.#ready = true;
-			this.#pump();
-		});
 	}
 
 	get #now() {
@@ -141,9 +181,9 @@ export class SongPrep {
 		return this.isPlayable(songId) || this.#loadPointer(songId) !== null;
 	}
 
-	/** The song being worked on now, or null. */
-	get working(): string | null {
-		return this.#working;
+	/** Songs being worked on now, so storage never clears their files mid-job. */
+	get working(): string[] {
+		return [...this.#flights.values()].map((f) => f.song.id);
 	}
 
 	/**
@@ -152,10 +192,10 @@ export class SongPrep {
 	 */
 	forget(songIds: Iterable<string>): void {
 		let changed = false;
+		const working = new Set(this.working);
 		for (const id of songIds) {
-			if (id === this.#working) continue;
+			if (working.has(id)) continue;
 			changed = this.#statuses.delete(id) || changed;
-			this.#extrasDue.delete(id);
 		}
 		if (changed) this.#changed();
 	}
@@ -183,217 +223,293 @@ export class SongPrep {
 		return true;
 	}
 
+	/**
+	 * The host's "song isn't loading": give up on the current machine and send its songs to a
+	 * fresh one (Trevor, 2026-12-04). Answers false when no machine has songs.
+	 */
+	async swapMachine(why = 'the host asked for another machine'): Promise<boolean> {
+		const machine = this.#machine;
+		if (!machine || !this.#flights.size) return false;
+		await this.#swap(machine, why);
+		return true;
+	}
+
 	/** First sight of a song: a finished package on disk makes it playable straight away. */
 	#adopt(song: Song): void {
 		if (this.#statuses.has(song.id)) return;
 		const pointer = this.#loadPointer(song.id);
-		if (pointer) {
-			const prep = this.#fromPointer(song.id, pointer);
-			if (prep) {
-				this.#statuses.set(song.id, prep);
-				if (prep.step !== 'ready') this.#extrasDue.add(song.id);
-				this.#changed();
-				this.#o.onPlayable?.(song.id, pointer.seconds);
-				return;
-			}
+		const prep = pointer ? this.#fromPointer(song.id, pointer) : null;
+		if (pointer && prep) {
+			this.#statuses.set(song.id, prep);
+			this.#changed();
+			this.#o.onPlayable?.(song.id, pointer.seconds);
+			return;
 		}
 		this.#statuses.set(song.id, waiting(song.id, this.#now));
 		this.#changed();
 	}
 
-	/** The next job: stems in queue order, with each song's extras right after its stems. */
-	#nextJob(): Job | null {
-		for (const song of this.#tonight) {
+	/**
+	 * Songs to send or follow, best first: tonight's queue, then favorites made ready ahead (only
+	 * while nothing for tonight is still getting ready), then songs already on the machine that left
+	 * the queue, which are finished anyway so they are ready if they come back.
+	 */
+	#wanted(): { song: Song; priority: number }[] {
+		const out: { song: Song; priority: number }[] = [];
+		const seen = new Set<string>();
+		const add = (song: Song, priority: number) => {
+			if (seen.has(song.id)) return;
 			const step = this.#statuses.get(song.id)?.step;
-			if (step === 'waiting') return { kind: 'stems', song };
-			if (this.#extrasDue.has(song.id)) return { kind: 'extras', song };
-		}
-		const next = nextToPrepare(this.#tonight, this.#statuses, this.#background);
-		if (next) return { kind: 'stems', song: next.song };
-		for (const song of this.#background) if (this.#extrasDue.has(song.id)) return { kind: 'extras', song };
-		return null;
+			if (step !== 'waiting' && !this.#flights.has(jobIdFor(song.id))) return;
+			seen.add(song.id);
+			out.push({ song, priority });
+		};
+		this.#tonight.forEach((song, i) => add(song, i));
+		const tonightBusy = this.#tonight.some((song) => {
+			const prep = this.#statuses.get(song.id);
+			return !prep || (!prep.playable && prep.step !== 'failed');
+		});
+		this.#background.forEach((song, i) => {
+			if (!tonightBusy || this.#flights.has(jobIdFor(song.id))) add(song, BACKGROUND_PRIORITY + i);
+		});
+		for (const flight of this.#flights.values()) add(flight.song, 2 * BACKGROUND_PRIORITY);
+		return out;
 	}
 
 	#pump(): void {
-		if (this.#busy || !this.#ready) return;
-		const job = this.#nextJob();
-		if (!job) return;
-		this.#busy = true;
-		this.#working = job.song.id;
-		const run = job.kind === 'stems' ? this.#stems(job.song) : this.#extras(job.song);
-		run
-			.catch((error) => this.#o.log?.('prep job crashed', { song: job.song.id, error: String(error) }))
+		if (this.#running || !this.#wanted().length) return;
+		this.#running = true;
+		void this.#run()
+			.catch((error) => this.#o.log?.('song prep stopped', { error: String(error) }))
 			.finally(() => {
-				this.#busy = false;
-				this.#working = null;
-				this.#pump();
+				this.#running = false;
+				this.#o.gpu.busy(false);
+				if (this.#wanted().length) setTimeout(() => this.#pump(), this.#o.retryMs ?? 5000);
 			});
 	}
 
-	async #stems(song: Song): Promise<void> {
-		const id = song.id;
-		const video = this.#o.videoMode();
-		const mode: MatchMode = video ? 'video' : 'audio';
-		this.#update(id, { step: 'finding', progress: null, secondsLeft: null });
-		let found;
-		try {
-			found = await findOriginal(song, this.#o.sources, mode);
-		} catch (error) {
-			return this.#fail(song, classifyToolFailure('yt-dlp', 1, fullText(error)), `Search failed: ${message(error)}`);
+	/** Follows the worker until no song is left to send or fetch. */
+	async #run(): Promise<void> {
+		for (;;) {
+			const wanted = this.#wanted();
+			if (!wanted.length) return;
+			const route = await this.#o.gpu.worker();
+			if (route.place === 'none') {
+				for (const { song } of wanted)
+					this.#fail(song, 'separator-missing', `No rented GPU machine can be had (${route.why}); songs are only prepared on one.`);
+				this.#flights.clear();
+				return;
+			}
+			if (route.machine !== this.#machine) {
+				this.#machine = route.machine;
+				this.#version = undefined;
+			}
+			this.#o.gpu.busy(true);
+			try {
+				await this.#send(route.client, route.machine, wanted);
+				const board = await route.client.jobs(this.#version, this.#o.pollSeconds ?? 5);
+				this.#version = board.version;
+				await this.#follow(route.client, route.machine, board.jobs);
+				this.#linkFailures = 0;
+			} catch (error) {
+				// An answer from the worker is the song's problem; no answer is the machine's.
+				if (error instanceof WorkerError && error.status !== null) {
+					this.#o.log?.('the worker refused a request', { error: error.message });
+					await sleep(this.#o.retryMs ?? 5000);
+					continue;
+				}
+				this.#linkFailures++;
+				this.#o.log?.('the worker did not answer', { error: String(error), times: this.#linkFailures });
+				if (this.#linkFailures >= LINK_FAILURES_TO_SWAP) await this.#swap(route.machine, `stopped answering: ${String(error).slice(0, 120)}`);
+				else await sleep(this.#o.retryMs ?? 5000);
+			}
 		}
-		if (!found.source) return this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));
-		const { candidate } = found.match;
-		const source = { sourceId: candidate.sourceId, ref: candidate.ref, title: candidate.title, kind: candidate.kind };
-		this.#update(id, { step: 'downloading', progress: 0, source });
+	}
 
-		let raw: RawAudio;
-		try {
-			const fetchVideo = video && candidate.kind === 'music-video';
-			const yt = found.source as Partial<YouTubeSource>;
-			raw = yt.fetchWithProgress
-				? await yt.fetchWithProgress(candidate, { video: fetchVideo }, (progress) => this.#update(id, { progress }))
-				: await found.source.fetch(candidate, { video: fetchVideo });
-		} catch (error) {
-			return this.#fail(song, classifyToolFailure('yt-dlp', 1, fullText(error)), `Download failed: ${message(error)}`);
+	/** Find and send every wanted song the worker does not have yet; update priorities. */
+	async #send(client: WorkerClient, machine: string, wanted: { song: Song; priority: number }[]): Promise<void> {
+		for (const { song, priority } of wanted) {
+			const jobId = jobIdFor(song.id);
+			let flight = this.#flights.get(jobId);
+			if (!flight) {
+				flight = { song, jobId, saved: new Set(), movedAt: this.#now, refusals: 0 };
+				this.#flights.set(jobId, flight);
+			}
+			if (!flight.candidate) {
+				this.#update(song.id, { step: 'finding', progress: null, secondsLeft: null });
+				const found = await findOriginal(song, [new WorkerSearch(client)], 'audio');
+				if (!found.source) {
+					this.#flights.delete(jobId);
+					this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));
+					continue;
+				}
+				const { candidate } = found.match;
+				flight.candidate = candidate;
+				flight.source = { sourceId: candidate.sourceId, ref: candidate.ref, title: candidate.title, kind: candidate.kind };
+				this.#update(song.id, { step: 'downloading', progress: 0, source: flight.source });
+			}
+			if (flight.machine === machine && flight.priority === priority) continue;
+			const spec = jobSpecFor(song, flight.candidate.ref, priority, this.#o.settings(), { kbps: this.#o.kbps?.() });
+			await client.submit(spec);
+			if (flight.machine !== machine) flight.movedAt = this.#now;
+			flight.machine = machine;
+			flight.priority = priority;
 		}
+	}
 
-		if (!this.#o.settings().separation) {
+	/** Read the worker's board: update each song, save its files, finish or fail it. */
+	async #follow(client: WorkerClient, machine: string, jobs: WorkerJob[]): Promise<void> {
+		const onBoard = new Set(jobs.map((j) => j.id));
+		// A job the machine lost (it restarted) is sent again.
+		for (const flight of this.#flights.values()) if (flight.machine === machine && !onBoard.has(flight.jobId)) flight.machine = undefined;
+		for (const job of jobs) {
+			const flight = this.#flights.get(job.id);
+			if (!flight) {
+				// Not ours any more (failed here, or left from before a restart): free the machine.
+				await client.remove(job.id).catch(() => undefined);
+				continue;
+			}
+			const motion = jobMotion(job);
+			if (motion !== flight.motion) {
+				flight.motion = motion;
+				flight.movedAt = this.#now;
+			} else if (jobWorking(job) && this.#now - flight.movedAt > STALL_MS) {
+				return this.#swap(machine, `a song made no progress for ${Math.round(STALL_MS / 60_000)} min`);
+			}
+			if (job.phase === 'failed') {
+				await client.remove(job.id).catch(() => undefined);
+				const problem = jobProblem(job);
+				if (problem === 'youtube-blocked' && flight.refusals === 0) {
+					// YouTube refuses some machines' addresses; another machine usually gets the song.
+					flight.refusals++;
+					return this.#swap(machine, 'YouTube refused a song');
+				}
+				this.#flights.delete(job.id);
+				this.#fail(flight.song, problem, job.error ?? 'The worker could not prepare the song');
+				continue;
+			}
+			const id = flight.song.id;
+			if (!this.#statuses.get(id)?.playable && !job.playable) this.#update(id, stepFromJob(job));
+			if (job.playable && !this.#statuses.get(id)?.playable) await this.#makePlayable(client, flight, job);
+			if (flight.dir) await this.#saveExtras(client, flight, job);
+			if (job.phase === 'done') await this.#finish(client, flight, job);
+			else if (this.#statuses.get(id)?.playable) this.#update(id, stepFromJob(job));
+		}
+	}
+
+	/** Save the stems (or the original) and loudness; the song can play from here. */
+	async #makePlayable(client: WorkerClient, flight: Flight, job: WorkerJob): Promise<void> {
+		const id = flight.song.id;
+		const seconds = job.seconds ?? flight.candidate?.duration ?? flight.song.duration;
+		if (job.files['original.m4a'] !== undefined) {
 			// Vocal removal is off: the stage plays the recording as it is, one track.
-			const url = this.#o.downloadUrl(raw.path);
-			if (!url) return this.#fail(song, 'unknown', `Vocal removal is off and the download cannot be served: ${raw.path}`);
-			const loudness = await this.#measure(id, () => this.#o.loudness?.ofFile(raw.path));
-			this.#update(id, {
-				loudness,
-				step: 'ready',
-				progress: null,
-				secondsLeft: null,
-				playable: true,
-				audio: { stems: { [ORIGINAL_STEM]: url } },
-				seconds: candidate.duration,
-				warnings: ['original-vocals']
-			});
-			this.#o.onPlayable?.(id, candidate.duration);
+			const path = join(this.#o.downloadsDir, `${job.youtube}.m4a`);
+			mkdirSync(this.#o.downloadsDir, { recursive: true });
+			await client.download(job.id, 'original.m4a', path);
+			flight.saved.add('original.m4a');
+			const url = this.#o.downloadUrl(path);
+			if (!url) return this.#drop(client, flight, 'unknown', `The original cannot be served: ${path}`);
+			const loudness = job.files['loudness.json'] !== undefined ? await this.#fetchLoudness(client, job, `${path}.loudness.json`) : undefined;
+			this.#update(id, { loudness, playable: true, audio: { stems: { [ORIGINAL_STEM]: url } }, seconds, warnings: ['original-vocals'] });
+			this.#o.onPlayable?.(id, seconds);
 			return;
 		}
-
-		// Separation reports no percentage, so progress is estimated from this computer's speed.
-		const started = this.#now;
-		const tick = setInterval(() => {
-			const estimate = separationEstimate(candidate.duration, (this.#now - started) / 1000, this.#speed ?? undefined);
-			this.#update(id, estimate);
-		}, 2000);
-		this.#update(id, { step: 'separating', ...separationEstimate(candidate.duration, 0, this.#speed ?? undefined) });
 		let pkg: StemPackage;
 		try {
-			pkg = await this.#o.separator.package(raw);
+			pkg = await this.#fetchPackage(client, job);
 		} catch (error) {
-			return this.#fail(song, classifyToolFailure('processor', 1, fullText(error)), `Separation failed: ${message(error)}`);
-		} finally {
-			clearInterval(tick);
+			if (!(error instanceof BadPackage)) throw error;
+			// A package this computer will not use is the song's problem; another machine sends the same.
+			return this.#drop(client, flight, 'separation-failed', error.message);
 		}
-		// Only this computer's own runs teach it how fast it is; a rented GPU's would mislead.
-		if (!pkg.backend.startsWith('remote:')) {
-			this.#speed = updateSpeed(this.#speed, pkg.seconds, pkg.seconds_taken);
-			this.#saveSpeed();
-		}
-
-		// The stems hold everything the song needs now; the download is only needed again for a
-		// fresh split, which downloads it again (storage setting, on by default).
-		if (this.#o.dropDownload?.()) {
-			try {
-				rmSync(raw.path, { force: true });
-			} catch (error) {
-				this.#o.log?.('could not delete the download after splitting', { path: raw.path, error: String(error) });
-			}
-		}
-
-		const pointer: PackagePointer = {
-			songId: id,
-			sha256: pkg.input_sha256,
-			model: pkg.model,
-			seconds: pkg.seconds,
-			source,
-			videoPath: raw.videoPath,
-			preparedAt: this.#now
-		};
-		this.#savePointer(id, pointer);
-		// Measured before the song is playable, so it starts at its even level. Takes seconds.
-		const loudness = await this.#measure(id, () => this.#o.loudness?.ofPackage(this.#packageDir(pointer)));
-		this.#update(id, {
-			loudness,
-			step: 'melody',
-			progress: null,
-			secondsLeft: null,
-			playable: true,
-			audio: songAudioFromPackage(pkg, stemPath),
-			seconds: pkg.seconds
-		});
+		const problems = syncProblems(pkg);
+		if (problems.length) return this.#drop(client, flight, 'separation-failed', `stems would drift: ${problems.join('; ')}`);
+		const dir = join(this.#o.stemsDir, pkg.input_sha256, pkg.model);
+		mkdirSync(dir, { recursive: true });
+		await Promise.all(
+			Object.values(pkg.stems).map(async (file) => {
+				await client.download(job.id, file, join(dir, file));
+				flight.saved.add(file);
+			})
+		);
+		writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg, null, '\t'));
+		flight.pkg = pkg;
+		flight.dir = dir;
+		const loudness = job.files['loudness.json'] !== undefined ? await this.#fetchLoudness(client, job, join(dir, 'loudness.json')) : undefined;
+		flight.saved.add('loudness.json');
+		this.#savePointer(id, { songId: id, sha256: pkg.input_sha256, model: pkg.model, seconds: pkg.seconds, source: flight.source, preparedAt: this.#now });
+		this.#update(id, { loudness, playable: true, audio: songAudioFromPackage(pkg, stemPath), seconds: pkg.seconds });
 		this.#o.onPlayable?.(id, pkg.seconds);
-		this.#extrasDue.add(id);
 	}
 
-	/** Beats, then melody, then lyrics, then stem loudness. Each may fail without stopping the song. */
-	async #extras(song: Song): Promise<void> {
-		const id = song.id;
-		this.#extrasDue.delete(id);
-		const pointer = this.#loadPointer(id);
-		if (!pointer) return;
-		const dir = this.#packageDir(pointer);
-		const warnings: PrepWarning[] = [];
-		const settings = this.#o.settings();
-		if (this.#o.loudness && !this.#statuses.get(id)?.loudness) {
-			const loudness = await this.#measure(id, () => this.#o.loudness?.ofPackage(dir));
-			if (loudness) this.#update(id, { loudness });
-		}
-		// First, and quick (seconds), so skips on the song on stage land on bar lines soon.
-		if (this.#o.beats && settings.beats && !existsSync(join(dir, 'beats.json'))) {
-			try {
-				await this.#o.beats(dir);
-			} catch (error) {
-				warnings.push('no-beats');
-				this.#o.log?.('beats failed', { song: id, error: message(error) });
-			}
-		}
-		if (this.#o.melody && settings.melody && !existsSync(join(dir, 'melody.json'))) {
-			this.#update(id, { step: 'melody', progress: null, secondsLeft: null });
-			try {
-				await this.#o.melody.melodyFor(dir);
-			} catch (error) {
-				warnings.push('no-melody');
-				this.#o.log?.('melody failed', { song: id, error: message(error) });
-			}
-		}
-		// No file check here: lyricsFor reuses lyrics.json itself unless the aligner model changed.
-		if (this.#o.lyrics && settings.lyrics) {
-			this.#update(id, { step: 'lyrics', progress: null, secondsLeft: null });
-			try {
-				const lyrics = await this.#o.lyrics(song, dir);
-				if (lyrics === null) warnings.push('no-lyrics');
-			} catch (error) {
-				warnings.push('no-timed-lyrics');
-				this.#o.log?.('lyrics failed', { song: id, error: message(error) });
-			}
-		}
-		// Quick (a second or two), so it has no step of its own on the status card.
-		if (this.#o.envelopes && settings.visuals && !existsSync(join(dir, 'envelopes.json'))) {
-			try {
-				await this.#o.envelopes(dir);
-			} catch (error) {
-				warnings.push('no-visuals');
-				this.#o.log?.('envelopes failed', { song: id, error: message(error) });
-			}
-		}
-		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, warnings: warnings.length ? warnings : undefined });
-	}
-
-	/** Runs a loudness measurement; a failure is logged and the song plays at its own level. */
-	async #measure(songId: string, run: () => Promise<Loudness> | undefined): Promise<Loudness | undefined> {
+	async #fetchPackage(client: WorkerClient, job: WorkerJob): Promise<StemPackage> {
+		const tmp = join(this.#o.stemsDir, `.${job.id}.package.json`);
+		mkdirSync(this.#o.stemsDir, { recursive: true });
+		await client.download(job.id, 'package.json', tmp);
+		let pkg: StemPackage;
 		try {
-			return (await run()) ?? undefined;
+			pkg = JSON.parse(await readFile(tmp, 'utf8')) as StemPackage;
+		} catch {
+			throw new BadPackage('the worker sent a package that is not JSON');
+		}
+		if (!/^[0-9a-f]{64}$/.test(pkg?.input_sha256) || !/^[a-z0-9-]+$/.test(pkg?.model) || typeof pkg.stems !== 'object' || !pkg.stems)
+			throw new BadPackage('the worker sent a package with a bad hash, model or stem list');
+		for (const file of Object.values(pkg.stems)) if (!isServedFile(file)) throw new BadPackage(`the worker named a stem file ${JSON.stringify(file)}`);
+		return pkg;
+	}
+
+	async #fetchLoudness(client: WorkerClient, job: WorkerJob, out: string): Promise<Loudness | undefined> {
+		try {
+			await client.download(job.id, 'loudness.json', out);
+			return parseLoudness(JSON.parse(await readFile(out, 'utf8'))) ?? undefined;
 		} catch (error) {
-			this.#o.log?.('loudness failed', { song: songId, error: message(error) });
+			this.#o.log?.('loudness could not be read', { job: job.id, error: String(error) });
 			return undefined;
 		}
+	}
+
+	/** Save the words, beats, melody and visuals as they are ready. */
+	async #saveExtras(client: WorkerClient, flight: Flight, job: WorkerJob): Promise<void> {
+		for (const name of Object.keys(job.files)) {
+			if (flight.saved.has(name) || !isServedFile(name) || name === 'package.json' || name === 'original.m4a') continue;
+			await client.download(job.id, name, join(flight.dir!, name));
+			flight.saved.add(name);
+		}
+	}
+
+	async #finish(client: WorkerClient, flight: Flight, job: WorkerJob): Promise<void> {
+		const id = flight.song.id;
+		this.#flights.delete(job.id);
+		await client.remove(job.id).catch((error) => this.#o.log?.('the worker kept a finished song', { error: String(error) }));
+		const warnings = jobWarnings(job);
+		if (this.#statuses.get(id)?.warnings?.includes('original-vocals')) warnings.unshift('original-vocals');
+		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, warnings: warnings.length ? warnings : undefined });
+		for (const [task, why] of Object.entries(job.failed)) this.#o.log?.(`${task} failed on the worker`, { song: id, why });
+		this.#o.gpu.songDone(job.seconds ?? flight.song.duration);
+	}
+
+	/** Swap the machine; every song it had is sent to the next one. */
+	async #swap(machine: string, why: string): Promise<void> {
+		this.#o.log?.('swapping the GPU machine', { why });
+		this.#linkFailures = 0;
+		for (const flight of this.#flights.values()) {
+			flight.machine = undefined;
+			flight.motion = undefined;
+			if (!this.#statuses.get(flight.song.id)?.playable) {
+				flight.saved.clear();
+				this.#update(flight.song.id, { step: 'downloading', progress: 0, secondsLeft: null });
+			}
+		}
+		this.#machine = null;
+		this.#version = undefined;
+		await this.#o.gpu.replace(machine, why);
+	}
+
+	/** Give up on a song the worker has: free the machine and report why. */
+	async #drop(client: WorkerClient, flight: Flight, problem: ProblemCode, detail: string): Promise<void> {
+		this.#flights.delete(flight.jobId);
+		await client.remove(flight.jobId).catch(() => undefined);
+		this.#fail(flight.song, problem, detail);
 	}
 
 	#fail(song: Song, problem: ProblemCode, detail: string): void {
@@ -454,52 +570,22 @@ export class SongPrep {
 			return null;
 		}
 		if (!Object.values(pkg.stems).every((file) => existsSync(join(dir, file)))) return null;
-		const settings = this.#o.settings();
-		const loudness = readLoudnessSync(dir);
-		const done =
-			(!this.#o.loudness || loudness !== undefined) &&
-			(!this.#o.beats || !settings.beats || existsSync(join(dir, 'beats.json'))) &&
-			(!this.#o.melody || !settings.melody || existsSync(join(dir, 'melody.json'))) &&
-			(!this.#o.lyrics || !settings.lyrics || existsSync(join(dir, 'lyrics.json')));
 		return {
 			...waiting(songId, this.#now),
-			step: done ? 'ready' : 'melody',
+			step: 'ready',
 			playable: true,
 			audio: songAudioFromPackage(pkg, stemPath),
 			seconds: pkg.seconds,
 			source: pointer.source,
-			loudness
+			loudness: readLoudnessSync(dir)
 		};
 	}
-
-	#speedFile(): string {
-		return join(this.#o.dataDir, 'prep-speed.json');
-	}
-
-	#readSpeed(): number | null {
-		try {
-			const value = JSON.parse(readFileSync(this.#speedFile(), 'utf8')).separation;
-			return typeof value === 'number' && value > 0 ? value : null;
-		} catch {
-			return null;
-		}
-	}
-
-	#saveSpeed(): void {
-		try {
-			mkdirSync(this.#o.dataDir, { recursive: true });
-			writeFileSync(this.#speedFile(), JSON.stringify({ separation: this.#speed }));
-		} catch {
-			// Only an estimate; losing it is harmless.
-		}
-	}
 }
 
-function message(error: unknown): string {
-	const text = error instanceof Error ? error.message : String(error);
-	// The host's log and diagnostics keep this; the first line of a tool's output, not a page of it.
-	return text.split('\n')[0].slice(0, 300);
-}
+/** The worker sent a package this computer will not use. */
+class BadPackage extends Error {}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A package's stored loudness.json, or undefined when it has none or cannot be read. */
 function readLoudnessSync(dir: string): Loudness | undefined {
@@ -508,9 +594,4 @@ function readLoudnessSync(dir: string): Loudness | undefined {
 	} catch {
 		return undefined;
 	}
-}
-
-/** All of an error's text, for telling which problem it is (classifyToolFailure reads the end). */
-function fullText(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }

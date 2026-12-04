@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Admin's "Languages" card, from the approved language picker mockup (2026-12-04): this host
-	// screen's language, the TV's, and what new phones start in.
+	// screen's language and the TV's. Guests always start in their own device's language (Trevor, 2026-12-04).
 	import { Globe } from '#lib/ui/icons.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
@@ -13,7 +13,7 @@
 		nativeName,
 		toLocaleOrNull
 	} from '#lib/client/language.svelte.ts';
-	import type { LanguageSettings, PhoneLanguage } from '#lib/core/languages/languages.ts';
+	import type { LanguageSettings } from '#lib/core/languages/languages.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -39,11 +39,6 @@
 		else followDevice();
 		send({ host: locale });
 	}
-
-	const PHONES: [PhoneLanguage, () => string, () => string][] = [
-		['own', m.admin_languages_phones_own, m.admin_languages_phones_own_note],
-		['stage', m.admin_languages_phones_stage, m.admin_languages_phones_stage_note]
-	];
 </script>
 
 <section class="card languages" aria-labelledby="languages-title">
@@ -63,16 +58,6 @@
 		</select>
 		<span class="note">{m.admin_languages_stage_note()}</span>
 	</Field>
-
-	<fieldset>
-		<legend class="label">{m.admin_languages_phones()}</legend>
-		{#each PHONES as [value, label, note] (value)}
-			<label class="choice" class:on={settings.phones === value}>
-				<input type="radio" name="phone-language" {value} checked={settings.phones === value} onchange={() => send({ phones: value })} />
-				<span class="names"><strong>{label()}</strong><span class="note">{note()}</span></span>
-			</label>
-		{/each}
-	</fieldset>
 </section>
 
 <style>
@@ -81,48 +66,9 @@
 		flex-direction: column;
 		gap: 1.1rem;
 	}
-	.label {
-		font-weight: 700;
-	}
 	.note {
 		color: var(--muted);
 		font-size: var(--text-note);
 		line-height: 1.35;
-	}
-	fieldset {
-		margin: 0;
-		padding: 0;
-		border: none;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	legend {
-		margin-bottom: 0.5rem;
-	}
-	.choice {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		min-height: 52px;
-		padding: 6px 14px;
-		border-radius: 14px;
-		border: 1px solid var(--border);
-	}
-	.choice.on {
-		border: 2px solid var(--accent);
-		background: var(--accent-soft);
-	}
-	.choice input {
-		width: 20px;
-		height: 20px;
-		flex: none;
-	}
-	.names {
-		display: flex;
-		flex-direction: column;
-	}
-	.on .note {
-		color: var(--pink-soft);
 	}
 </style>

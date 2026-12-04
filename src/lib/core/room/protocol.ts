@@ -65,7 +65,7 @@ export type ClientMessage =
 	| { type: 'hideFact'; factId: string; hidden: boolean }
 	| { type: 'sound'; sound: SoundChange }
 	| { type: 'trim'; trim: Partial<TrimSettings> }
-	/** The TV's language, what new phones start in, and the host screen's own language. */
+	/** The TV's language and the host screen's own language. */
 	| { type: 'languages'; languages: Partial<LanguageSettings> }
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }

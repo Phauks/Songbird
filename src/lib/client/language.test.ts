@@ -25,7 +25,7 @@ describe('language picker helpers', () => {
 	});
 
 	it('falls back to a language it has words for when the room asks for one it lacks', () => {
-		showRoomLanguage('ko', { overChoice: true });
+		showRoomLanguage('ko');
 		expect(language()).toBe('en');
 		showRoomLanguage(null);
 		expect(language()).toBe('en');

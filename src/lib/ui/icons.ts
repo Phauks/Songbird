@@ -62,7 +62,7 @@ export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';
 /** The host screen's side menu (HostMenu.svelte). */
 export { default as SlidersHorizontal } from '@lucide/svelte/icons/sliders-horizontal';
 export { default as Tv } from '@lucide/svelte/icons/tv';
-export { default as Settings2 } from '@lucide/svelte/icons/settings-2';
+export { default as Settings } from '@lucide/svelte/icons/settings';
 export { default as QrCode } from '@lucide/svelte/icons/qr-code';
 export { default as Smartphone } from '@lucide/svelte/icons/smartphone';
 export { default as UserX } from '@lucide/svelte/icons/user-x';

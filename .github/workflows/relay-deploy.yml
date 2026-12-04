@@ -1,0 +1,80 @@
+# Deploys the Songbird relay (relay/) to Cloudflare whenever its files change on main, so
+# nobody runs `wrangler deploy` by hand (Trevor, 2026-12-04: "i shouldn't have to constantly
+# redeploy the durable object").
+#
+# Cloudflare's own Workers Builds can't be used: its clone step fails on this repository,
+# which uses SHA-256 object names (our own finding, 2026-12-04: every build stopped at
+# "Fetching repository failed" while Trevor's SHA-1 repositories build fine). So this runs
+# on GitHub and clones with plain git, like ci.yml.
+#
+# Needs two repository secrets (Settings, Secrets and variables, Actions):
+#   CLOUDFLARE_API_TOKEN   a token from the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  the account id shown on the Workers & Pages overview
+# Without them the job says so and stops without failing.
+name: Deploy relay
+
+on:
+  push:
+    branches: [main]
+    # The relay's own files and the files it imports from outside relay/ (relay/src/page.ts).
+    paths:
+      - 'relay/**'
+      - 'src/lib/core/joining/**'
+      - 'src/lib/brand/**'
+      - 'src/lib/ui/kit/tokens.css'
+      - 'messages/en.json'
+      - '.github/workflows/relay-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits rather than cancelling one half done.
+concurrency:
+  group: relay-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy relay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check for Cloudflare secrets
+        id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set, so the relay was not deployed."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The repository uses SHA-256 object names, so it is cloned with plain git (see ci.yml).
+      - name: Check out
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --quiet "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet origin "${GITHUB_REF}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log --oneline -1
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          bun-version: 1.4.4
+
+      - name: Test
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: relay
+        run: bun install --frozen-lockfile && bun run check && bun run test
+
+      - name: Deploy
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: relay
+        run: bunx wrangler deploy

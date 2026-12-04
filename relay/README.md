@@ -33,11 +33,10 @@ Needs the Workers Paid plan (Durable Objects pricing: https://developers.cloudfl
 
 ### Later deploys happen on their own
 
-Since 2026-12-04 the `songbird-relay` Worker is connected to this repository with Cloudflare Workers Builds (https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), so nobody runs `wrangler deploy` by hand any more. Every push to `main` that changes one of the relay's files builds and deploys it. Settings, in the dashboard under Workers & Pages, songbird-relay, Settings, Build:
+The GitHub Action `.github/workflows/relay-deploy.yml` tests and deploys the relay on every push to `main` that changes one of its files, so nobody runs `wrangler deploy` by hand. It can also be run from the Actions tab ("Deploy relay", Run workflow).
 
-- Branch `main`, root directory `/relay`, no build command, deploy command `npx wrangler deploy`.
-- Build watch paths (https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/): `relay/*`, `src/lib/core/joining/*`, `src/lib/brand/*`, `src/lib/ui/kit/tokens.css`, `messages/en.json`. These are the files the relay imports from outside `relay/`; a new import from elsewhere needs its path added here too.
-
-Each build shows up as a check on the commit in GitHub.
+- It needs two repository secrets, set once under Settings, Secrets and variables, Actions: `CLOUDFLARE_API_TOKEN` (a token made from the "Edit Cloudflare Workers" template, https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) and `CLOUDFLARE_ACCOUNT_ID`. Without them it skips the deploy and says so. Wrangler reads both from the environment (https://developers.cloudflare.com/workers/wrangler/system-environment-variables/).
+- Its `paths` list is the relay's own folder plus the files it imports from outside `relay/`. A new import from elsewhere needs its path added there too.
+- Cloudflare's own Workers Builds can't be used: its clone step fails on this repository, which uses SHA-256 object names. We found this on 2026-12-04, when every build stopped at "Fetching repository failed" while SHA-1 repositories on the same account built fine.
 
 The app never holds a Cloudflare account token; a laptop only ever holds the secret for its own room, for one night.

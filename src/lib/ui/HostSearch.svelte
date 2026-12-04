@@ -3,7 +3,7 @@
 	// https://claude.ai/artifact/TDPUsCzeaLckqNA3NXXGji). It sits in the top bar of every place
 	// (top search mockup, Trevor 2026-12-04: "a search bar at the top that can always search a song";
 	// songs only, no settings). Same search as the phones (/api/search); results open below the box,
-	// then the host picks one singer or a group and the song joins the queue by the usual fair rotation.
+	// then the host picks one singer or a group and the song joins the end of the queue.
 	// "No singer yet" adds it for any phone to take (approved mockup 2026-12-04).
 	import { MAX_NAME_LENGTH, MAX_PARTNERS, normalizeName, sameSinger } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';

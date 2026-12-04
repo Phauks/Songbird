@@ -83,7 +83,6 @@
 	let scale = $state(1);
 	let canvasWidth = $state(1600);
 	let canvasHeight = $state(900);
-	let ended = '';
 
 	// The canvas keeps at least 1600 by 900 design pixels and grows on the longer side, so it
 	// fills a window of any shape with no dark bars at the edges.
@@ -220,9 +219,11 @@
 		const outcome = battleOutcome(live.tally, lastTally.battle.id, serverNow);
 		return outcome?.done ? outcome : null;
 	});
+	/** The get-ready countdown before each song, as the host set it on the Queue card. */
+	const readySeconds = $derived(live?.queueSettings.wait ?? READY_SECONDS);
 	/** The winner card takes the score card's place after a battle's last song. */
 	const showBattleWin = $derived(
-		!!lastBattle && !!lastTally && (entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastTally.at < 30_000)
+		!!lastBattle && !!lastTally && (entry ? countdown > readySeconds + standingsSeconds : serverNow - lastTally.at < 30_000)
 	);
 	/** The score card shows during the first part of the countdown, or for a while after the last song. */
 	const showScore = $derived(
@@ -231,7 +232,7 @@
 			!!live &&
 			scoringOn(live.scoring) &&
 			lastScore.entryId === live.history[0]?.id &&
-			(entry ? countdown > READY_SECONDS + standingsSeconds : serverNow - lastScore.at < (standingsSeconds ? 15_000 : 30_000))
+			(entry ? countdown > readySeconds + standingsSeconds : serverNow - lastScore.at < (standingsSeconds ? 15_000 : 30_000))
 	);
 	/** The party leaderboard follows the score card (party modes mockup), or shows alone after an unscored song. */
 	const showStandings = $derived(
@@ -241,7 +242,7 @@
 			!showBattleWin &&
 			!!lastTally &&
 			lastTally.entryId === live.history[0]?.id &&
-			(entry ? countdown > READY_SECONDS : serverNow - lastTally.at < 45_000)
+			(entry ? countdown > readySeconds : serverNow - lastTally.at < 45_000)
 	);
 	/** The crowd's verdict on the score card, while or after phones vote (Party games, Crowd vote). */
 	const scoreCrowd = $derived.by(() => {
@@ -327,14 +328,8 @@
 	const idleItem = $derived(idle && factSettings ? factAt(library, idleSeconds, factSettings.interval) : null);
 	const idleIndex = $derived(factSettings ? Math.floor(idleSeconds / factSettings.interval) : 0);
 
-	// When the song's time is up, the stage moves on by itself, once per song.
-	$effect(() => {
-		if (!entry || !live?.playback || live.playback.pausedAt !== null) return;
-		if (elapsed >= songEnd && ended !== entry.id) {
-			ended = entry.id;
-			room?.send({ type: 'next' });
-		}
-	});
+	// When a song ends the room itself moves on (src/lib/core/room/song-end.ts), so it works with
+	// no Soundstage open; the host chooses whether the next song starts by itself.
 	// Stage look and lyric reading (approved mockups 2026-12-03, src/lib/core/stage/look.ts).
 	let envelopes = $state<StemEnvelopes | null>(null);
 	let lyrics = $state<TimedLyrics | null>(null);
@@ -684,11 +679,12 @@
 						<StageChannel item={idleItem} position={(idleIndex % library.length) + 1} total={library.length} />
 					{:else}
 						<section class="idle">
-							<span class="label">{live?.queue.length ? m.stage_get_ready() : m.stage_queue_empty()}</span>
+							<span class="label">{live?.queue.length ? m.stage_up_next() : m.stage_queue_empty()}</span>
 							<h1 dir="auto">{live?.queue.length ? (live.queue[0].singer ? m.stage_up_next_you({ singers: singerNames(live.queue[0]) }) : m.stage_anyone_can_sing()) : parts?.joinCode === false ? m.stage_pick_on_phone() : m.stage_scan_to_pick()}</h1>
 							{#if live?.queue.length}<span class="artist" dir="auto"
 									>{(live.queue[0].singer ? m.stage_title_artist : m.stage_take_from_phone)({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span
 								>{/if}
+							{#if live?.queue.length}<span class="waits">{m.stage_host_starts_next()}</span>{/if}
 							{#if betweenFacts.length}
 								<StageFactCards facts={betweenFacts} />
 							{/if}
@@ -970,6 +966,15 @@
 		margin: 0;
 		font-size: 30px;
 		color: var(--faint);
+	}
+	.idle .waits {
+		align-self: flex-start;
+		margin-top: 12px;
+		padding: 10px 24px;
+		border-radius: var(--radius-pill);
+		background: var(--surface-2);
+		font-size: 24px;
+		color: var(--muted);
 	}
 	.idle {
 		flex: 1;

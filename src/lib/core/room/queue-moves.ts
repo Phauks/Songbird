@@ -15,3 +15,16 @@ export function queueMoves(index: number, length: number): { move: QueueMove; to
 	if (index < last - 1) moves.push({ move: 'bottom', toIndex: last });
 	return moves;
 }
+
+/**
+ * The queue in a random order (Trevor, 2026-12-04: "add a shuffle button to the queue"). A fair
+ * Fisher-Yates shuffle; `random` gives numbers from 0 up to 1, so tests can fix it.
+ */
+export function shuffled<T>(queue: readonly T[], random: () => number): T[] {
+	const out = [...queue];
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1));
+		[out[i], out[j]] = [out[j], out[i]];
+	}
+	return out;
+}

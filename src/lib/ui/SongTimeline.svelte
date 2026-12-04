@@ -1,0 +1,161 @@
+<script lang="ts">
+	// The player's seek bar (approved player mockup, 2026-12-04): thick where there are lyrics,
+	// thin for the intro, breaks and outro, with those named under it (timeline.ts). It is a real
+	// range input on top of the drawn bar, so keys, touch and screen readers work; the song moves
+	// when the thumb is let go.
+	import type { TimelinePart } from '#lib/core/playback/timeline.ts';
+	import { formatDuration } from '#lib/client/room.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	let {
+		parts,
+		duration,
+		position,
+		onseek
+	}: {
+		parts: TimelinePart[];
+		/** Song seconds from start to end. */
+		duration: number;
+		/** Where the song is now, in song seconds. */
+		position: number;
+		onseek: (seconds: number) => void;
+	} = $props();
+
+	/** While the thumb is held, where it is; the bar shows that instead of the song. */
+	let dragging = $state<number | null>(null);
+	const at = $derived(Math.max(0, Math.min(duration, dragging ?? position)));
+	const percent = (seconds: number) => (duration > 0 ? (seconds / duration) * 100 : 0);
+	const GAP_WORDS = { intro: m.player_intro, break: m.player_break, outro: m.player_outro };
+	/** Gap names are shown only where there is room for the word. */
+	const labels = $derived(parts.filter((part) => part.kind !== 'sung' && percent(part.to - part.from) >= 6));
+
+	function let_go(event: Event) {
+		const value = Number((event.currentTarget as HTMLInputElement).value);
+		dragging = null;
+		onseek(value);
+	}
+</script>
+
+<div class="timeline">
+	<div class="track">
+		<div class="parts" aria-hidden="true">
+			{#each parts as part (part.from)}
+				{@const played = Math.max(0, Math.min(1, (at - part.from) / (part.to - part.from)))}
+				<span class="part {part.kind === 'sung' ? 'sung' : 'gap'}" style:flex-grow={part.to - part.from} style:--played="{played * 100}%"></span>
+			{/each}
+		</div>
+		<input
+			type="range"
+			min="0"
+			max={Math.max(1, Math.floor(duration))}
+			step="1"
+			value={Math.floor(at)}
+			aria-label={m.player_position()}
+			aria-valuetext={m.player_position_value({ elapsed: formatDuration(at), length: formatDuration(duration) })}
+			oninput={(event) => (dragging = Number(event.currentTarget.value))}
+			onchange={let_go}
+			style:--at="{percent(at)}%"
+		/>
+	</div>
+	{#if labels.length}
+		<div class="labels" aria-hidden="true">
+			{#each labels as part (part.from)}
+				<span style:inset-inline-start="{percent(part.from)}%">{GAP_WORDS[part.kind as keyof typeof GAP_WORDS]()}</span>
+			{/each}
+		</div>
+	{/if}
+	<div class="times">
+		<span>{formatDuration(at)}</span>
+		<span>{m.player_left({ time: formatDuration(Math.max(0, duration - at)) })}</span>
+	</div>
+</div>
+
+<style>
+	.timeline {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.track {
+		position: relative;
+		height: var(--tap);
+	}
+	.parts {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		pointer-events: none;
+	}
+	.part {
+		flex-basis: 0;
+		min-width: 2px;
+		border-radius: 3px;
+		background: linear-gradient(90deg, var(--part-played) var(--played), var(--part-rest) var(--played));
+	}
+	.sung {
+		height: 10px;
+		--part-played: var(--accent);
+		--part-rest: var(--timeline-sung);
+	}
+	.gap {
+		height: 4px;
+		--part-played: var(--timeline-gap-played);
+		--part-rest: var(--border);
+	}
+	input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		background: transparent;
+		appearance: none;
+		cursor: pointer;
+	}
+	input::-webkit-slider-runnable-track {
+		background: transparent;
+	}
+	input::-moz-range-track {
+		background: transparent;
+	}
+	input::-webkit-slider-thumb {
+		appearance: none;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background: var(--text);
+		box-shadow: 0 0 0 4px var(--accent-soft);
+	}
+	input::-moz-range-thumb {
+		width: 20px;
+		height: 20px;
+		border: 0;
+		border-radius: 50%;
+		background: var(--text);
+		box-shadow: 0 0 0 4px var(--accent-soft);
+	}
+	input:focus-visible {
+		outline: 2px solid var(--pink);
+		outline-offset: 2px;
+		border-radius: var(--radius);
+	}
+	.labels {
+		position: relative;
+		height: 1rem;
+		color: var(--faint);
+		font-size: 0.75rem;
+	}
+	.labels span {
+		position: absolute;
+		white-space: nowrap;
+	}
+	.times {
+		display: flex;
+		justify-content: space-between;
+		color: var(--muted);
+		font-size: var(--text-small);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

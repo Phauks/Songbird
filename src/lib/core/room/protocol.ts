@@ -1,7 +1,7 @@
 import type { Problem } from '../errors/problems.ts';
 import type { RoomErrorReason } from './room-errors.ts';
 import type { PhoneInfo } from './phones.ts';
-import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, parseQueueSettings, type QueueSettings, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from '../singing/live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from '../singing/mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
@@ -33,6 +33,14 @@ export type ClientMessage =
 	| { type: 'pause' }
 	| { type: 'resume' }
 	| { type: 'restart' }
+	/** Go to a point in the song (song time, seconds) or move by some seconds; the host's seek bar. */
+	| { type: 'seek'; to?: number; by?: number }
+	/** Stops the countdown to the next song; the song goes back to the front of the queue. */
+	| { type: 'waitNext' }
+	/** Puts the queue in a random order (host only). */
+	| { type: 'shuffleQueue' }
+	/** The Queue card's settings: start the next song by itself, the wait before it, new singers first. */
+	| { type: 'queueSettings'; settings: Partial<QueueSettings> }
 	| { type: 'display'; display: Partial<DisplaySettings> }
 	/** Shows the scan code on the TV for a minute, whatever the TV display card says. */
 	| { type: 'showJoinCode' }
@@ -144,6 +152,10 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'pause',
 		'resume',
 		'restart',
+		'seek',
+		'waitNext',
+		'shuffleQueue',
+		'queueSettings',
 		'display',
 		'showJoinCode',
 		'removeGuest',
@@ -326,7 +338,20 @@ export function parseClientMessage(text: string): ClientMessage | null {
 		case 'pause':
 		case 'resume':
 		case 'restart':
+		case 'waitNext':
+		case 'shuffleQueue':
 			return { type: message.type };
+		case 'seek': {
+			// Exactly one of: a song time to go to, or seconds to move by (back or forward 15 s).
+			const { to, by } = message;
+			if ((to === undefined) === (by === undefined)) return null;
+			if (to !== undefined) return typeof to === 'number' && Number.isFinite(to) && to >= 0 && to <= 24 * 3600 ? { type: 'seek', to } : null;
+			return typeof by === 'number' && Number.isFinite(by) && Math.abs(by) <= 600 ? { type: 'seek', by } : null;
+		}
+		case 'queueSettings': {
+			const settings = parseQueueSettings(message.settings);
+			return settings ? { type: 'queueSettings', settings } : null;
+		}
 		case 'display': {
 			const display = parseDisplay(message.display);
 			return display ? { type: 'display', display } : null;

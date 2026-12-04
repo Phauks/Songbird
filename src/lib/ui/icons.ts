@@ -77,3 +77,8 @@ export { default as ArrowUpToLine } from '@lucide/svelte/icons/arrow-up-to-line'
 export { default as ArrowDownToLine } from '@lucide/svelte/icons/arrow-down-to-line';
 export { default as HeartOff } from '@lucide/svelte/icons/heart-off';
 export { default as Trash } from '@lucide/svelte/icons/trash';
+export { default as Shuffle } from '@lucide/svelte/icons/shuffle';
+export { default as Pause } from '@lucide/svelte/icons/pause';
+export { default as RotateCcw } from '@lucide/svelte/icons/rotate-ccw';
+export { default as VolumeX } from '@lucide/svelte/icons/volume-x';
+export { default as Music } from '@lucide/svelte/icons/music';

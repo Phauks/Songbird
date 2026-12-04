@@ -44,7 +44,7 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 1.1rem;
+		border-radius: var(--radius-card);
 		padding: 1.25rem;
 		display: flex;
 		flex-direction: column;
@@ -58,10 +58,10 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	.note {
-		font-size: 0.85rem;
+		font-size: var(--text-small);
 		color: var(--muted);
 	}
 	.error {

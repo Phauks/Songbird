@@ -177,7 +177,7 @@
 	}
 	.text em {
 		font-style: normal;
-		color: #7bffb0;
+		color: var(--good);
 	}
 	.heart {
 		flex: none;

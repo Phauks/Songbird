@@ -73,7 +73,7 @@
 		align-items: center;
 		gap: 0.35rem;
 		padding: 0.3rem 0.75rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-size: 0.85rem;
 		font-weight: 700;
 		white-space: nowrap;
@@ -88,7 +88,7 @@
 	}
 	.ready {
 		background: #173a2c;
-		color: #7bffb0;
+		color: var(--good);
 	}
 	.failed {
 		background: #3f1a22;
@@ -122,7 +122,7 @@
 		color: var(--danger);
 	}
 	.note {
-		font-size: 0.85rem;
+		font-size: var(--text-small);
 		color: var(--muted);
 	}
 	.retry {

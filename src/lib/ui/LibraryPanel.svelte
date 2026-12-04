@@ -162,7 +162,7 @@
 		margin: 0;
 		flex: 1;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	.tabs {
 		display: flex;
@@ -211,7 +211,7 @@
 		color: var(--muted);
 	}
 	.text .progress {
-		color: #7bffb0;
+		color: var(--good);
 	}
 	ul {
 		list-style: none;
@@ -251,7 +251,7 @@
 		color: var(--muted);
 	}
 	.status.ready {
-		color: #7bffb0;
+		color: var(--good);
 	}
 	.status.busy {
 		color: var(--gold);

@@ -187,7 +187,7 @@
 		align-items: center;
 		gap: 6px;
 		font-size: 13px;
-		color: #8ff0b8;
+		color: var(--good-text);
 	}
 	.problem {
 		font-size: 13px;

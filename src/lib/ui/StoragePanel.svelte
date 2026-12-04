@@ -4,6 +4,7 @@
 	// deleted, a size limit, what to keep, and "Delete songs now". Rules in src/lib/core/storage.ts,
 	// sizes in docs/storage.md.
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
+	import Switch from '#lib/ui/kit/Switch.svelte';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
@@ -152,15 +153,11 @@
 				<strong id="storage-limit">{m.storage_limit_title()}</strong>
 				<span class="note">{s.limitGB === null ? m.storage_limit_off() : m.storage_limit_on_note()}</span>
 			</div>
-			<button
-				class="switch"
-				role="switch"
-				aria-checked={s.limitGB !== null}
-				aria-labelledby="storage-limit"
+			<Switch
+				checked={s.limitGB !== null}
+				labelledby="storage-limit"
 				onclick={() => set({ limitGB: s.limitGB === null ? DEFAULT_LIMIT_GB : null })}
-			>
-				<span></span>
-			</button>
+			/>
 		</div>
 		{#if s.limitGB !== null}
 			<div class="stepper">
@@ -181,15 +178,11 @@
 					<strong id="storage-{toggle.key}">{toggle.title()}</strong>
 					<span class="note">{toggle.note()}</span>
 				</div>
-				<button
-					class="switch"
-					role="switch"
-					aria-checked={s[toggle.key]}
-					aria-labelledby="storage-{toggle.key}"
+				<Switch
+					checked={s[toggle.key]}
+					labelledby="storage-{toggle.key}"
 					onclick={() => set({ [toggle.key]: !s[toggle.key] })}
-				>
-					<span></span>
-				</button>
+				/>
 			</div>
 		{/each}
 		{#if nearlyFull}<p class="note">{m.storage_ahead_paused()}</p>{/if}
@@ -346,44 +339,7 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.switch {
-		flex: none;
-		position: relative;
-		width: 56px;
-		height: 32px;
-		min-height: var(--tap);
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.switch::before {
-		content: '';
-		position: absolute;
-		inset: 6px 0;
-		border-radius: 16px;
-		background: var(--surface-3);
-		border: 1px solid var(--border-strong);
-	}
-	.switch span {
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		width: 24px;
-		height: 24px;
-		margin-top: -12px;
-		border-radius: 50%;
-		background: var(--faint);
-		transition: inset-inline-start 0.15s;
-	}
-	.switch[aria-checked='true']::before {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.switch[aria-checked='true'] span {
-		inset-inline-start: 28px;
-		background: var(--accent-ink);
+		font-size: var(--text-note);
 	}
 	.stepper {
 		display: flex;

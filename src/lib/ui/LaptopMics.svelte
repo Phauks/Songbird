@@ -186,7 +186,7 @@
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.error {
 		margin: 0;
@@ -241,6 +241,6 @@
 		background: var(--border-strong);
 	}
 	.meter span.on {
-		background: #7bffb0;
+		background: var(--good);
 	}
 </style>

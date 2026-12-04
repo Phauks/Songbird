@@ -82,7 +82,7 @@
 		gap: 12px;
 		padding: 14px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #3a1a5c, #24143d);
+		background: var(--hero);
 		border: 1px solid var(--border-strong);
 	}
 	.now div {

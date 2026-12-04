@@ -69,7 +69,7 @@
 		margin-top: 16px;
 		font-size: 26px;
 		border: 1px solid #5b4580;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		padding: 10px 26px;
 	}
 </style>

@@ -139,6 +139,6 @@
 		color: var(--muted);
 	}
 	.on .sub {
-		color: #ffc2dc;
+		color: var(--pink-soft);
 	}
 </style>

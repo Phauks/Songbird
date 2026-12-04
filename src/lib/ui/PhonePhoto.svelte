@@ -162,7 +162,7 @@
 		z-index: 20;
 		overflow-y: auto;
 		padding: 20px 18px 24px;
-		background: var(--bg, #120a1f);
+		background: var(--bg);
 		display: flex;
 		flex-direction: column;
 		gap: 14px;

@@ -3,6 +3,7 @@
 	// show, how often they change, which sources fill them, and the facts for the current song
 	// with a Hide button for any that are wrong or unwanted.
 	import Eye from '@lucide/svelte/icons/eye';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { FACT_INTERVALS, type FactSettings, type FactSource } from '#lib/core/facts.ts';
@@ -55,10 +56,10 @@
 		<span class="note">{m.facts_strip_note()}</span>
 	</div>
 
-	<label class="check"><input type="checkbox" checked={settings.betweenSongs} onchange={(event) => set({ betweenSongs: event.currentTarget.checked })} /> {m.facts_between_songs()}</label>
-	<label class="check"><input type="checkbox" checked={settings.idleChannel} onchange={(event) => set({ idleChannel: event.currentTarget.checked })} /> {m.facts_idle_channel()}</label>
-	<label class="check"><input type="checkbox" checked={settings.phone} onchange={(event) => set({ phone: event.currentTarget.checked })} /> {m.facts_on_phones()}</label>
-	<label class="check muted"><input type="checkbox" disabled checked={false} /> {m.facts_lyric_notes()}</label>
+	<Checkbox checked={settings.betweenSongs} onchange={(checked) => set({ betweenSongs: checked })}>{m.facts_between_songs()}</Checkbox>
+	<Checkbox checked={settings.idleChannel} onchange={(checked) => set({ idleChannel: checked })}>{m.facts_idle_channel()}</Checkbox>
+	<Checkbox checked={settings.phone} onchange={(checked) => set({ phone: checked })}>{m.facts_on_phones()}</Checkbox>
+	<Checkbox tone="muted" disabled>{m.facts_lyric_notes()}</Checkbox>
 
 	<div class="part">
 		<span class="note">{m.facts_interval()}</span>
@@ -124,7 +125,7 @@
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	h3 {
 		margin: 0;
@@ -144,27 +145,22 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: var(--text-small);
 	}
-	.check,
 	.source {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
 		min-height: var(--tap);
 	}
-	.check input,
 	.source input {
-		width: 1.25rem;
-		height: 1.25rem;
+		width: var(--check-size);
+		height: var(--check-size);
 		accent-color: var(--accent);
-	}
-	.check.muted {
-		color: var(--faint);
 	}
 	.source {
 		padding: 0.5rem 0.6rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	.source > span {
@@ -196,7 +192,7 @@
 		align-items: start;
 		gap: 0.4rem 0.75rem;
 		padding: 0.75rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	li.hidden .text {

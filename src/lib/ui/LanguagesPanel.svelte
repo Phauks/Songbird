@@ -90,7 +90,7 @@
 		gap: 0.6rem;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	h2 :global(svg) {
 		color: var(--pink);
@@ -108,7 +108,7 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: var(--text-small);
 		line-height: 1.35;
 	}
 	p.note {
@@ -149,6 +149,6 @@
 		flex-direction: column;
 	}
 	.on .note {
-		color: #ffc2dc;
+		color: var(--pink-soft);
 	}
 </style>

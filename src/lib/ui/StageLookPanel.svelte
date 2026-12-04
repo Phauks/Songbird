@@ -3,6 +3,7 @@
 	// the background look, the visualizer and its stems, dimming and quality, and the folder for
 	// the pictures look.
 	import Monitor from '@lucide/svelte/icons/monitor';
+	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/look.ts';
@@ -119,7 +120,7 @@
 <section class="card look" aria-labelledby="look-title">
 	<h2 id="look-title"><Monitor size={22} aria-hidden="true" /> {m.look_title()}</h2>
 
-	<label class="check"><input type="checkbox" checked={d.video} onchange={(event) => set({ video: event.currentTarget.checked })} /> {m.look_use_videos()}</label>
+	<Checkbox checked={d.video} onchange={(checked) => set({ video: checked })}>{m.look_use_videos()}</Checkbox>
 	{#if d.video}
 		<div class="group" role="group" aria-label={m.look_video_label()}>
 			{#each VIDEO as [value, label] (value)}
@@ -201,10 +202,7 @@
 			<span class="note">{m.look_moves_with()}</span>
 			<div class="group">
 				{#each VISUAL_STEMS as stem (stem)}
-					<label class="check"
-						><input type="checkbox" checked={d.reactTo[stem]} onchange={(event) => set({ reactTo: { [stem]: event.currentTarget.checked } })} />
-						{STEM_NAMES[stem]()}</label
-					>
+					<Checkbox checked={d.reactTo[stem]} onchange={(checked) => set({ reactTo: { [stem]: checked } })}>{STEM_NAMES[stem]()}</Checkbox>
 				{/each}
 			</div>
 		</fieldset>
@@ -220,7 +218,7 @@
 					{#each QUALITY_NAMES as [value, label] (value)}<option {value}>{label()}</option>{/each}
 				</select>
 			</label>
-			<label class="check"><input type="checkbox" checked={d.cycleLooks} onchange={(event) => set({ cycleLooks: event.currentTarget.checked })} /> {m.look_cycle()}</label>
+			<Checkbox checked={d.cycleLooks} onchange={(checked) => set({ cycleLooks: checked })}>{m.look_cycle()}</Checkbox>
 		</fieldset>
 	</div>
 	<span class="note">{m.look_flash_note()}</span>
@@ -238,7 +236,7 @@
 		gap: 0.5rem;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title);
 	}
 	h2 :global(svg) {
 		color: var(--pink);
@@ -247,7 +245,7 @@
 		margin: 0;
 		padding: 0.9rem;
 		border: 1px solid var(--border);
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
@@ -267,7 +265,7 @@
 		flex-direction: column;
 		gap: 0.4rem;
 		padding: 0.7rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 		cursor: pointer;
@@ -303,7 +301,7 @@
 	.cost {
 		align-self: flex-start;
 		padding: 2px 10px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--bg);
 		color: var(--gold);
 		font-size: 0.8rem;
@@ -327,7 +325,7 @@
 	.field span,
 	.note {
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.field select,
 	.field input[type='range'] {
@@ -351,16 +349,5 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
 	}
 </style>

@@ -4,13 +4,15 @@
  * ask (2026-12-04: the Songbird logo, Atkinson Hyperlegible, no letters hint, six letters at
  * most): a phone with no room types tonight's code. It works without JavaScript: the form goes
  * to /?join=<code>, and the Worker sends the phone on to /join/<CODE>. A host starts a night
- * from the link under it (POST /host). A few lines of script keep the
+ * from the card under it (POST /host), option A of the mockups Trevor asked for on 2026-12-04
+ * (/mnt/project-files/songbird/screens/start-room/options.png). A few lines of script keep the
  * box to letters, in capitals.
  *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
  * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
  * The logo is drawn from src/lib/brand/mark.ts, the same source as the app's.
  */
+import { ArrowRight, MicVocal, type IconNode } from 'lucide';
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
 import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
@@ -28,6 +30,11 @@ const NOTES: Record<Exclude<PageNote, null>, string> = {
 };
 
 const MARK = `<svg class="mark" viewBox="${MARK_VIEWBOX}" aria-hidden="true">${markShapesSvg()}</svg>`;
+/** A Lucide icon (the app's icon pack, @lucide/svelte) drawn as plain SVG, since this page has no Svelte. */
+function icon(node: IconNode, className: string): string {
+	const parts = node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([key, value]) => `${key}="${value}"`).join(' ')}/>`).join('');
+	return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${parts}</svg>`;
+}
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEWBOX}">${markShapesSvg()}</svg>`)}`;
 
 /**
@@ -35,6 +42,7 @@ const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www
  * so a change there changes this page too. The logo's neon look is Logo.svelte's "glow".
  */
 const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,transparent)`;
+const violet = (percent: number) => `color-mix(in srgb,var(--violet) ${percent}%,transparent)`;
 const STYLE = `${tokens}
 @font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:swap;src:url(${FONT_PATH}atkinson-400.woff2) format('woff2')}
 @font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:swap;src:url(${FONT_PATH}atkinson-700.woff2) format('woff2')}
@@ -59,8 +67,13 @@ input[aria-invalid=true]{border-color:var(--bad-border)}
 .problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
 button{cursor:pointer;min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
-.host{font-size:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
-.host .link{display:inline-flex;align-items:center;min-height:var(--tap);margin:0;padding:0 8px;background:none;box-shadow:none;border-radius:0;color:var(--pink);font:700 16px var(--font-body);text-decoration:underline}
+.host{background:radial-gradient(90% 120% at 100% 0%,${violet(28)} 0%,transparent 60%),linear-gradient(180deg,var(--surface-2),var(--surface));border:1px solid var(--border);border-radius:var(--radius-card);padding:20px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;box-shadow:0 18px 50px var(--scrim)}
+.host .badge{grid-row:span 2;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(135deg,var(--violet),var(--accent));color:var(--text);box-shadow:0 6px 20px ${violet(45)}}
+.host .badge svg{width:28px;height:28px}
+h2{margin:0;font-size:21px;font-weight:700}
+.host p{font-size:16px}
+.host button{grid-column:1/-1;margin-top:10px;min-height:52px;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 20px;background:transparent;border:2px solid var(--accent);color:var(--pink-soft);font-size:18px;box-shadow:inset 0 0 18px ${glow(18)},0 0 18px ${glow(18)}}
+.host button svg{width:20px;height:20px;flex:none}
 @media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;
 
@@ -103,7 +116,12 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}
 <button type="submit">${escape(note === 'wrong' ? messages.relay_try_again : messages.relay_join)}</button>
 </form>
-<form class="host" method="post" action="/host"><span>${escape(messages.relay_hosting)}</span><button class="link" type="submit">${escape(messages.relay_start_room)}</button></form>
+<form class="host" method="post" action="/host">
+<span class="badge">${icon(MicVocal, 'mic')}</span>
+<h2>${escape(messages.relay_host_title)}</h2>
+<p>${escape(messages.relay_host_note)}</p>
+<button type="submit">${escape(messages.relay_start_room)}${icon(ArrowRight, 'go')}</button>
+</form>
 </main>
 <script>${SCRIPT}</script>
 </body>

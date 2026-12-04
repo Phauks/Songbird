@@ -16,7 +16,6 @@ export const CARDS = [
 	'whoSings',
 	'parts',
 	'queue',
-	'problems',
 	'mix',
 	'singerDevices',
 	'guestPhotos',
@@ -43,7 +42,7 @@ export type CardId = (typeof CARDS)[number];
 /** The cards in each place, in the order they show. */
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// The night itself: what is on stage, who sings, the queue and the live mix.
-	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'problems', 'mix', 'singerDevices', 'guestPhotos'],
+	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'mix', 'singerDevices', 'guestPhotos'],
 	// Song search is the bar at the top of every place, so Songs holds what to sing next.
 	songs: ['likedSongs', 'history', 'suggestions'],
 	sound: ['even', 'keyTempo', 'trims', 'audioProcessing', 'computerMics'],

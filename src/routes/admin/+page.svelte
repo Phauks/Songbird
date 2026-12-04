@@ -34,8 +34,6 @@
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
 	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
-	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
 	import ReportSheet from '#lib/ui/ReportSheet.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
@@ -77,10 +75,6 @@
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
 	let reportingCrash = $state<Problem | null>(null);
 	const problems = $derived(room?.problems ?? []);
-	function songTitle(songId: string): string | null {
-		const entries = [live?.nowPlaying, ...(live?.queue ?? [])];
-		return entries.find((entry) => entry?.song.id === songId)?.song.title ?? null;
-	}
 
 	onMount(() => {
 		inApp = '__TAURI_INTERNALS__' in window;
@@ -177,6 +171,7 @@
 				{room}
 				hostKey={key}
 				onhelp={(topic) => (helpTopic = topic)}
+				onreport={(problem) => (reportingCrash = problem)}
 			/>
 			<div class="wrap">
 				<!-- No visible title: the side menu already shows the place (Trevor, 2026-12-04). -->
@@ -186,8 +181,6 @@
 						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
 					</header>
 				{/if}
-
-				<ProblemsBanner {problems} {songTitle} />
 
 				<!-- Artist, album and song pages open here, under the top bar; the places stay on the page, hidden. -->
 				{#if browsing.current}
@@ -235,9 +228,6 @@
 					</div>
 
 					<div class="side">
-						<div class="slot" data-card="problems" tabindex="-1">
-							<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} onreport={(problem) => (reportingCrash = problem)} />
-						</div>
 						<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
 						<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
 						{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}

@@ -10,7 +10,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import RoomMenu from '#lib/ui/RoomMenu.svelte';
 	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
-	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
+	import type { HelpTopicId, Problem } from '#lib/core/errors/problems.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { Settings } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -18,19 +18,22 @@
 	let {
 		room,
 		hostKey,
-		onhelp
+		onhelp,
+		onreport
 	}: {
 		room: RoomConnection | null;
 		hostKey: string;
 		/** Opens Help on a topic, from an alert's Get help. */
 		onhelp: (topic: HelpTopicId) => void;
+		/** Report a crash, from a crash alert. */
+		onreport: (problem: Problem) => void;
 	} = $props();
 </script>
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
 	<BrandBar tag="div" logo="narrow" compact>
 		<div class="search"><HostSearch {room} /></div>
-		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
+		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} {onreport} /></div>
 		<div class="room"><RoomMenu {room} /></div>
 		<button
 			class="cog"

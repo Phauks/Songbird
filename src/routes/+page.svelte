@@ -15,8 +15,8 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
-	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
-	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
+	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
@@ -166,7 +166,6 @@
 
 	const live = $derived(room?.state ?? null);
 	/** The language sheet (approved language picker mockup, 2026-12-04). */
-	let showLanguages = $state(false);
 	// Until the guest picks a language, the phone starts in the one the host set for new phones.
 	$effect(() => {
 		if (live) showRoomLanguage(phoneStartLanguage(live.languages));
@@ -313,10 +312,9 @@
 					<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
 				</span>
 			{/if}
-			<button class="btn ghost icon globe" aria-label={m.phone_language_button()} onclick={() => (showLanguages = true)}><Globe size={20} aria-hidden="true" /></button>
+			<LanguagePicker />
 		</span>
 	</header>
-	{#if showLanguages}<LanguageSheet onclose={() => (showLanguages = false)} />{/if}
 
 	{#if room?.removed}
 		<PhoneRemoved blocked={room.removed.blocked} onjoin={() => room?.retryNow()} />

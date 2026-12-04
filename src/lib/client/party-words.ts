@@ -3,8 +3,9 @@
  * the crowd's result. Core sends codes and numbers; this turns them into the screen's language.
  */
 import { m } from '#lib/paraglide/messages.js';
-import { formatDecimal } from '#lib/client/language.svelte.ts';
-import type { PartySettings } from '#lib/core/party/settings.ts';
+import { formatDecimal, language } from '#lib/client/language.svelte.ts';
+import type { BattleFormat, BattleJudge, PartySettings } from '#lib/core/party/settings.ts';
+import type { Battle } from '#lib/core/party/battle.ts';
 import type { AwardKind } from '#lib/core/party/standings.ts';
 import { crowdResult, type SongTally } from '#lib/core/party/tally.ts';
 
@@ -34,10 +35,37 @@ export function standingValue(value: number, party: Pick<PartySettings, 'rankBy'
 }
 
 /** The crowd's result for a song, or null with no votes. */
-export function crowdWords(song: Pick<SongTally, 'votes' | 'voteStyle'>): string | null {
-	const result = crowdResult(song);
+export function crowdWords(song: Pick<SongTally, 'votes' | 'voteStyle'>, singer?: number): string | null {
+	const result = crowdResult(song, singer);
 	if (!result) return null;
 	return song.voteStyle === 'thumbs'
 		? m.party_crowd_thumbs({ count: result.count })
 		: m.party_crowd_stars({ value: formatDecimal(result.value, 1), count: result.count });
+}
+
+export const FORMAT_WORDS: Record<BattleFormat, { name: () => string; note: () => string }> = {
+	side: { name: m.battle_format_side, note: m.battle_format_side_note },
+	turns: { name: m.battle_format_turns, note: m.battle_format_turns_note },
+	trade: { name: m.battle_format_trade, note: m.battle_format_trade_note }
+};
+
+export const JUDGE_WORDS: Record<BattleJudge, { name: () => string; judged: () => string }> = {
+	score: { name: m.battle_judge_score, judged: m.battle_judged_score },
+	vote: { name: m.battle_judge_vote, judged: m.battle_judged_vote },
+	half: { name: m.battle_judge_half, judged: m.battle_judged_half },
+	cheers: { name: m.battle_judge_cheers, judged: m.battle_judged_cheers }
+};
+
+/** "Ana vs Ben", or a list for three or four singers. */
+export function battleNames(names: readonly string[]): string {
+	if (names.length === 2) return m.battle_vs({ a: names[0], b: names[1] });
+	return new Intl.ListFormat(language(), { style: 'long', type: 'conjunction' }).format(names);
+}
+
+/** Where a battle song stands: "Round 2 of 3", "Ben's turn", both, or nothing. */
+export function battleStep(battle: Battle): string {
+	const parts: string[] = [];
+	if (battle.rounds === 3) parts.push(m.battle_round_of({ round: battle.round }));
+	if (battle.format === 'turns') parts.push(m.battle_turn_of({ name: battle.singers[battle.turn] }));
+	return parts.join(' · ');
 }

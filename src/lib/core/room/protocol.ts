@@ -12,7 +12,8 @@ import { parseLanguageSettings, type LanguageSettings } from '../languages/langu
 import type { Song } from '../songs/songs.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from '../playback/trim.ts';
 import { isPartId, MAX_PARTS } from '../lyrics/parts.ts';
-import { parsePartySettings, type PartySettings } from '../party/settings.ts';
+import { BATTLE_FORMATS, BATTLE_JUDGES, BATTLE_ROUNDS, parsePartySettings, type PartySettings } from '../party/settings.ts';
+import type { BattleRules } from '../party/battle.ts';
 
 export type Role = 'stage' | 'admin' | 'guest';
 
@@ -64,8 +65,17 @@ export type ClientMessage =
 	| { type: 'party'; party: Partial<PartySettings> }
 	/** Clears tonight's standings. */
 	| { type: 'partyReset' }
-	/** A phone's crowd vote on a song that just ended: 1 to 5 stars (a thumbs up sends 5). */
-	| { type: 'vote'; entryId: string; value: number };
+	/**
+	 * A phone's crowd vote on a song that just ended: 1 to 5 stars (a thumbs up sends 5). On a
+	 * battle song with everyone singing, `singer` is the position of the singer voted on.
+	 */
+	| { type: 'vote'; entryId: string; value: number; singer?: number }
+	/** The host makes a queued song a battle (party/battle.ts), changes it, or (null) ends it. */
+	| { type: 'battle'; entryId: string; battle: ({ singers: string[] } & BattleRules) | null }
+	/** A phone challenges someone to sing its next queued song with it as a battle. */
+	| { type: 'challenge'; entryId: string; to: string }
+	/** The challenged phone accepts or turns it down; the challenger can call it off (accept false). */
+	| { type: 'answerChallenge'; challengeId: string; accept: boolean };
 
 export type ServerMessage =
 	/** `listeners` counts guest phones only. */
@@ -124,10 +134,11 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'endEarly',
 		'languages',
 		'party',
-		'partyReset'
+		'partyReset',
+		'battle'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
-	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote']
+	guest: ['enqueue', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge']
 };
 
 /** Room codes: four letters with no easily confused ones (no I, O, L). */
@@ -365,10 +376,48 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return { type: 'partyReset' };
 		case 'vote': {
 			const value = message.value;
-			return isText(message.entryId, 64) && typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5
+			const singer = message.singer;
+			if (singer !== undefined && !(typeof singer === 'number' && Number.isInteger(singer) && singer >= 0 && singer <= MAX_PARTNERS)) return null;
+			if (!(isText(message.entryId, 64) && typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5)) return null;
+			return singer === undefined
 				? { type: 'vote', entryId: message.entryId as string, value }
-				: null;
+				: { type: 'vote', entryId: message.entryId as string, value, singer };
 		}
+		case 'battle': {
+			if (!isText(message.entryId, 64)) return null;
+			if (message.battle === null) return { type: 'battle', entryId: message.entryId as string, battle: null };
+			const battle = message.battle as Record<string, unknown> | undefined;
+			const singers = battle?.singers;
+			if (
+				!battle ||
+				!Array.isArray(singers) ||
+				singers.length < 2 ||
+				singers.length > MAX_PARTNERS + 1 ||
+				!singers.every((name) => isText(name, MAX_NAME_LENGTH * 2)) ||
+				!(BATTLE_FORMATS as readonly unknown[]).includes(battle.format) ||
+				!(BATTLE_JUDGES as readonly unknown[]).includes(battle.judge) ||
+				!(BATTLE_ROUNDS as readonly unknown[]).includes(battle.rounds)
+			)
+				return null;
+			return {
+				type: 'battle',
+				entryId: message.entryId as string,
+				battle: {
+					singers: singers as string[],
+					format: battle.format as BattleRules['format'],
+					judge: battle.judge as BattleRules['judge'],
+					rounds: battle.rounds as BattleRules['rounds']
+				}
+			};
+		}
+		case 'challenge':
+			return isText(message.entryId, 64) && isText(message.to, MAX_NAME_LENGTH * 2)
+				? { type: 'challenge', entryId: message.entryId as string, to: message.to as string }
+				: null;
+		case 'answerChallenge':
+			return isText(message.challengeId, 64) && typeof message.accept === 'boolean'
+				? { type: 'answerChallenge', challengeId: message.challengeId as string, accept: message.accept }
+				: null;
 		default:
 			return null;
 	}

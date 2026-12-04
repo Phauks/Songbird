@@ -78,7 +78,8 @@ export class PartsApi {
 	async rangesFor(entry: QueueEntry | null): Promise<Ranges> {
 		if (!entry) return () => undefined;
 		const singers = singersOf(entry);
-		if (singers.length < 2) return () => undefined;
+		// A side by side battle: everyone sings the whole song (party/battle.ts).
+		if (singers.length < 2 || entry.battle?.format === 'side') return () => undefined;
 		const lines = await this.lyricsLines(entry.song);
 		return singerRanges(singers, entry.cast, lines, await this.savedParts(entry.song.id));
 	}

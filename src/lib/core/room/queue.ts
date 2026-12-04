@@ -5,6 +5,7 @@ import { allowedKey, allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, real
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from '../stage/look.ts';
 import type { Place } from '../prep/placement.ts';
 import { DEFAULT_PARTY, STANDINGS_SECONDS, standingsBetweenSongs, upgradeParty, type PartySettings } from '../party/settings.ts';
+import type { Battle, Challenge } from '../party/battle.ts';
 import type { SongTally } from '../party/tally.ts';
 import type { Song } from '../songs/songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from '../sound/sound.ts';
@@ -42,6 +43,8 @@ export interface QueueEntry {
 	 * the default split (see parts.ts). Follows people when the singers change (carryCast).
 	 */
 	cast?: (string[] | null)[];
+	/** A party battle (party/battle.ts): everyone in it, its rules, and which round or turn this song is. */
+	battle?: Battle;
 }
 
 export const MAX_PARTNERS = 3;
@@ -168,6 +171,8 @@ export interface RoomState {
 	party: PartySettings;
 	/** Songs sung tonight with Party games on, newest first, for the leaderboard, votes and awards (party/tally.ts). */
 	tally: SongTally[];
+	/** Battle challenges between phones waiting for an answer (party/battle.ts). */
+	challenges: Challenge[];
 }
 
 export interface JoinAddresses {
@@ -243,7 +248,8 @@ export function emptyRoom(code: string): RoomState {
 		languages: { ...DEFAULT_LANGUAGES },
 		partsRev: 0,
 		party: { ...DEFAULT_PARTY },
-		tally: []
+		tally: [],
+		challenges: []
 	};
 }
 
@@ -266,7 +272,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		trim: { ...fresh.trim, ...saved.trim },
 		languages: upgradeLanguages(saved.languages),
 		party: upgradeParty(saved.party),
-		tally: Array.isArray(saved.tally) ? saved.tally : []
+		tally: Array.isArray(saved.tally) ? saved.tally : [],
+		challenges: Array.isArray(saved.challenges) ? saved.challenges : []
 	};
 }
 

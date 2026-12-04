@@ -3,7 +3,7 @@
  * settings (settings.ts). Screens call these; nothing here is stored. Pure TypeScript.
  */
 import { normalizeName } from '../room/queue.ts';
-import { crowdResult, type SongTally, type TallySinger } from './tally.ts';
+import { crowdResult, votesPerSinger, type SongTally, type TallySinger } from './tally.ts';
 import type { PartySettings } from './settings.ts';
 
 /** Points for 1st, 2nd and 3rd within a round of turns, when ranking by placings. */
@@ -93,7 +93,7 @@ function songValue(
 	party: Pick<PartySettings, 'rankBy' | 'score'>,
 	points: Map<SongTally, Map<string, number>> | null
 ): number | null {
-	if (party.rankBy === 'votes') return crowdResult(song)?.value ?? null;
+	if (party.rankBy === 'votes') return crowdResult(song, votesPerSinger(song) ? song.singers.indexOf(singer) : undefined)?.value ?? null;
 	if (party.rankBy === 'cheers') return null;
 	if (points) return points.get(song)?.get(keyOf(singer.name)) ?? null;
 	return party.score === 'fair' ? (singer.fair ?? singer.score) : singer.score;
@@ -130,14 +130,18 @@ export function awards(tally: readonly SongTally[]): Award[] {
 	best((s) => s.steadiness, 0.01, 'steadiest');
 	best((s) => s.timing, 0.01, 'on-beat');
 	best((s) => s.vibrato, VIBRATO_MIN, 'vibrato');
-	let crowd: { score: number; song: SongTally } | null = null;
+	// A battle song with everyone singing has votes for each singer; other songs, one set for all.
+	let crowd: { score: number; song: SongTally; names: string[] } | null = null;
 	for (const song of tally) {
-		const result = crowdResult(song);
-		const score = result && result.count >= 2 ? 1000 + result.value : song.cheers;
-		if (score > 0 && (!crowd || score > crowd.score)) crowd = { score, song };
+		const groups = votesPerSinger(song)
+			? song.singers.map((singer, slot) => ({ result: crowdResult(song, slot), names: [singer.name] }))
+			: [{ result: crowdResult(song), names: song.singers.map((singer) => singer.name) }];
+		for (const { result, names } of groups) {
+			const score = result && result.count >= 2 ? 1000 + result.value : song.cheers;
+			if (score > 0 && (!crowd || score > crowd.score)) crowd = { score, song, names };
+		}
 	}
 	if (crowd)
-		for (const singer of crowd.song.singers)
-			out.push({ kind: 'crowd', name: singer.name, song: { title: crowd.song.title, artist: crowd.song.artist } });
+		for (const name of crowd.names) out.push({ kind: 'crowd', name, song: { title: crowd.song.title, artist: crowd.song.artist } });
 	return out;
 }

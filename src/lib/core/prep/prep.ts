@@ -70,7 +70,7 @@ export function waiting(songId: string, now: number): SongPrep {
 	return { songId, step: 'waiting', progress: null, secondsLeft: null, playable: false, updatedAt: now };
 }
 
-/** The badge on a queue row: Waiting, Getting ready, Ready or Not ready. */
+/** The badge on a queue row: Waiting, Preparing, Ready or Not ready. */
 export function prepBadge(prep: SongPrep | undefined): 'waiting' | 'working' | 'ready' | 'failed' {
 	if (!prep || prep.step === 'waiting') return 'waiting';
 	if (prep.step === 'failed') return 'failed';
@@ -115,7 +115,7 @@ export function nextToPrepare(
 
 /**
  * Holds the song on stage while its stems are not ready: playback is paused at the start and
- * marked `held`, so the stage shows "Getting this song ready" instead of playing silence. A song
+ * marked `held`, so the stage shows "Preparing this song" instead of playing silence. A song
  * still in its get-ready countdown is left alone until the countdown ends, so the last song's
  * score card and the countdown play out as usual (the room server checks every second). Returns
  * the same object when nothing changes.

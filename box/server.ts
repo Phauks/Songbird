@@ -17,8 +17,6 @@
  *   box/song-data.ts     melodies, lyrics, song maps, stems, downloads
  *   box/prep-api.ts      prep retry and switches
  *   box/join-access.ts   phones joining through the Songbird relay
- *   box/help-api.ts      problems, help, diagnostics
- *   box/report-api.ts    Report a problem, Report this crash, Suggest an idea (GitHub issue links)
  *   box/library-live.ts  favorites, history and the recap
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
  *   box/device-check-api.ts  Device check: hardware and step timings (box/device-probe.ts)
@@ -40,7 +38,6 @@ import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import { config, errorText, HOST_KEY_HEADER, type Handler } from './config.ts';
 import { handleFacts, prefetchFacts } from './facts-api.ts';
 import { FactStore } from './facts.ts';
-import { HelpApi } from './help-api.ts';
 import { JoinAccess } from './join-access.ts';
 import { LiveLibrary } from './library-live.ts';
 import { JsonLibraryStore } from './library-store.ts';
@@ -55,9 +52,8 @@ import { gpuApi } from './gpu-api.ts';
 import { gpuProviders } from './gpu-providers.ts';
 import { SongPrep } from './prep.ts';
 import { RelayAccess } from './relay-access.ts';
-import { gpuKeyName, RentedGpu } from './rented-gpu.ts';
-import { ReportApi } from './report-api.ts';
-import { OsSecrets, secretEnvName } from './secrets.ts';
+import { RentedGpu } from './rented-gpu.ts';
+import { OsSecrets } from './secrets.ts';
 import { roomSocket, type SocketData } from './socket.ts';
 import { DOWNLOAD_PATH, SongData } from './song-data.ts';
 import { StageApi } from './stage-api.ts';
@@ -169,7 +165,7 @@ const prep = new SongPrep({
 		storage.tidySoon();
 	}
 });
-/** Try again on a failed song: from its queue row (prep-api) or its problem (help-api). */
+/** Try again on a failed song, from its queue row (prep-api). */
 function retrySong(songId: string): boolean {
 	const retried = prep.retry(songId);
 	if (retried) live.clearProblems({ songId });
@@ -231,9 +227,6 @@ async function followParts() {
 	if (asked === partsAsked) scoring.setRanges(ranges);
 }
 
-const help = new HelpApi({ config, live, join: joining, log, isHost });
-help.songRetry = async (songId) => void retrySong(songId);
-
 /**
  * Device check (src/lib/core/checks/), run from Help: what this computer has, and whether the
  * rented GPU that does all song prep is ready (account, machines for rent, worker program).
@@ -250,25 +243,6 @@ const deviceCheck = new DeviceCheckApi({
 	isHost,
 	log: (message, detail) => log.info('device-check', message, detail === undefined ? undefined : { detail })
 });
-
-/**
- * Report a problem or idea as a GitHub issue link (box/report-api.ts). Every secret this process
- * holds is hidden from the report and from the diagnostics file the host may attach to it.
- */
-const reports = new ReportApi({
-	config,
-	live,
-	log,
-	isHost,
-	secrets: async () => {
-		const keys = await Promise.all(gpuProviders.map((provider) => secretStore.get(gpuKeyName(provider.id)).catch(() => null)));
-		const fromEnv = Object.entries(process.env)
-			.filter(([name]) => name.startsWith(secretEnvName('')))
-			.map(([, value]) => value ?? '');
-		return [...keys.map((key) => key ?? ''), ...fromEnv];
-	}
-});
-help.scrubList = (includeNames) => reports.scrubList(includeNames);
 
 /**
  * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
@@ -305,8 +279,6 @@ const handlers: Handler[] = [
 	joining.handle,
 	prepApi.handle,
 	storage.handle,
-	help.handle,
-	reports.handle,
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),
 	(_request, url) => stageApi.handle(url, live.room),

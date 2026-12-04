@@ -33,18 +33,11 @@
 		/** Opens Help on a topic, from an alert's Get help. */
 		onhelp: (topic: HelpTopicId) => void;
 	} = $props();
-
-	let search = $state<{ startTyping: () => void } | null>(null);
-
-	/** Puts the cursor (or the controller keyboard) in the song search. */
-	export function startTyping() {
-		search?.startTyping();
-	}
 </script>
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
 	<span class="brand"><span class="full"><Logo size={22} /></span><span class="mark"><Logo size={22} name={false} /></span></span>
-	<div class="search"><HostSearch bind:this={search} {room} {known} /></div>
+	<div class="search"><HostSearch {room} {known} /></div>
 	<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
 	{#if code}
 		<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>

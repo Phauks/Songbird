@@ -27,16 +27,13 @@
 		live,
 		hostKey,
 		problems,
-		knownSingers,
-		held = null
+		knownSingers
 	}: {
 		room: RoomConnection | null;
 		live: RoomState | null;
 		hostKey: string;
 		problems: Problem[];
 		knownSingers: string[];
-		/** The song picked up with a controller (docs/controllers.md), drawn with a dashed ring. */
-		held?: string | null;
 	} = $props();
 
 	/** The entry whose singers are being changed, if any. */
@@ -87,7 +84,7 @@
 			{#each live.queue as entry, index (entry.id)}
 				{@const team = teamFor(entry)}
 				{@const line = songLine(entry)}
-				<li data-pad-entry={entry.id} class:held={held === entry.id}>
+				<li>
 					<span class="n">{index + 1}</span>
 					<span class="art"><SongArt song={entry.song} size={48} radius={10} /></span>
 					<div class="qtext">
@@ -197,10 +194,6 @@
 		padding: 0.6rem 0.75rem;
 		border-radius: var(--radius);
 		background: var(--surface-2);
-	}
-	ol li.held {
-		outline: 2px dashed var(--gold);
-		outline-offset: 2px;
 	}
 	ol li.empty {
 		display: block;

@@ -76,7 +76,7 @@ export const HELP_WORDS: Record<HelpTopicId, { title: () => string; summary: () 
 	youtube: { title: m.helptopic_youtube_title, summary: m.helptopic_youtube_summary, steps: [m.helptopic_youtube_step_1, m.helptopic_youtube_step_2, m.helptopic_youtube_step_3] },
 	'slow-prep': { title: m.helptopic_slow_prep_title, summary: m.helptopic_slow_prep_summary, steps: [m.helptopic_slow_prep_step_1, m.helptopic_slow_prep_step_2, m.helptopic_slow_prep_step_3] },
 	'mic-not-heard': { title: m.helptopic_mic_not_heard_title, summary: m.helptopic_mic_not_heard_summary, steps: [m.helptopic_mic_not_heard_step_1, m.helptopic_mic_not_heard_step_2, m.helptopic_mic_not_heard_step_3, m.helptopic_mic_not_heard_step_4] },
-	'guests-cant-join': { title: m.helptopic_guests_cant_join_title, summary: m.helptopic_guests_cant_join_summary, steps: [m.helptopic_guests_cant_join_step_1, m.helptopic_guests_cant_join_step_2, m.helptopic_guests_cant_join_step_3, m.helptopic_guests_cant_join_step_4] },
+	'guests-cant-join': { title: m.helptopic_guests_cant_join_title, summary: m.helptopic_guests_cant_join_summary, steps: [m.helptopic_guests_cant_join_step_1, m.helptopic_guests_cant_join_step_2, m.helptopic_guests_cant_join_step_3] },
 	'crash-recovery': { title: m.helptopic_crash_recovery_title, summary: m.helptopic_crash_recovery_summary, steps: [m.helptopic_crash_recovery_step_1, m.helptopic_crash_recovery_step_2, m.helptopic_crash_recovery_step_3] },
 	'disk-space': { title: m.helptopic_disk_space_title, summary: m.helptopic_disk_space_summary, steps: [m.helptopic_disk_space_step_1, m.helptopic_disk_space_step_2] },
 };

@@ -1,0 +1,133 @@
+/**
+ * What the screens read about a song beyond its stems, from the files song prep keeps in the room
+ * (src/prep.ts saves them beside the stems as the rented GPU worker makes them):
+ *
+ *   GET /api/songs/<song id>/melody      melody.json (notes lane, live scores); 404 while finding the tune is off
+ *   GET /api/songs/<song id>/lyrics      lyrics.json (timed lyrics)
+ *   GET /api/songs/<song id>/songmap     songmap.json, or sung lines joined with beats.json
+ *   GET /api/songs/<song id>/envelopes   envelopes.json (each stem's loudness 30 times a second)
+ *   GET /api/songs/<song id>/roman       roman.json (Latin letters for non-Latin lyrics)
+ *   GET /api/songs/<song id>/parts       the lyric lines and the host's saved parts
+ *   PUT/DELETE /api/songs/<song id>/parts   host only: save or forget the parts
+ *
+ * The same answers as the desktop room server's (box/song-data.ts, box/stage-api.ts,
+ * box/parts-api.ts), which these replace. The sample songs get invented ones, so every screen can
+ * be tried before any song is prepared. Reading a file here is a SQLite read in the room's own
+ * object (src/song-files.ts), so the room rules can ask for a song map without waiting.
+ */
+import { parseTimedLyrics } from '../../src/lib/core/lyrics/lyrics.ts';
+import type { TimedLyrics } from '../../src/lib/core/ports.ts';
+import { partLines, singerRanges, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
+import { melodyDifficulty } from '../../src/lib/core/party/fair-score.ts';
+import { linesFromLyrics, linesFromNotes, parseBeats, parseSongMap, plainMap, songMapOf, type SongMap } from '../../src/lib/core/playback/trim.ts';
+import { singersOf, type QueueEntry, type RoomState } from '../../src/lib/core/room/queue.ts';
+import { demoMelody } from '../../src/lib/core/singing/demo-melody.ts';
+import { parseMelody, type Melody } from '../../src/lib/core/singing/melody.ts';
+import type { Song } from '../../src/lib/core/songs/songs.ts';
+import { demoEnvelopes, demoLyrics, demoRoman, isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
+import { parseEnvelopes, parseRoman, type RomanLine, type StemEnvelopes } from '../../src/lib/core/stage/look.ts';
+
+export const SONG_DATA_PATH = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/(melody|lyrics|songmap|envelopes|roman|parts)$/;
+
+export interface SongDataSource {
+	/** The stored folder (`stems/<package>/`, with the slash) of a prepared song's files, or null. */
+	folder(songId: string): string | null;
+	/** A stored file as text, or null when it is not there. */
+	text(path: string): string | null;
+}
+
+type Ranges = (singer: string) => [number, number][] | undefined;
+
+export class RoomSongData {
+	/** Parsed files by path and size, so a file kept again (a song prepared again) is read again. */
+	readonly #parsed = new Map<string, unknown>();
+
+	constructor(private readonly source: SongDataSource) {}
+
+	/** One of a prepared song's JSON files, parsed with `parse`; null when missing or damaged. */
+	#file<T>(songId: string, name: string, parse: (value: unknown) => T | null): T | null {
+		const folder = this.source.folder(songId);
+		if (!folder) return null;
+		const text = this.source.text(`${folder}${name}`);
+		if (text === null) return null;
+		const key = `${folder}${name}:${text.length}`;
+		if (this.#parsed.has(key)) return this.#parsed.get(key) as T | null;
+		let value: T | null;
+		try {
+			value = parse(JSON.parse(text));
+		} catch (error) {
+			console.log(`[songs] damaged ${name} for ${songId}`, error instanceof Error ? error.message : String(error));
+			value = null;
+		}
+		this.#parsed.set(key, value);
+		return value;
+	}
+
+	melody(song: Song): Melody | null {
+		return this.#file(song.id, 'melody.json', parseMelody) ?? (isDemoSong(song.id) ? demoMelody(song.id, song.duration) : null);
+	}
+
+	lyrics(song: Song): TimedLyrics | null {
+		return this.#file(song.id, 'lyrics.json', parseTimedLyrics) ?? (isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null);
+	}
+
+	envelopes(song: Song): StemEnvelopes | null {
+		return this.#file(song.id, 'envelopes.json', parseEnvelopes) ?? (isDemoSong(song.id) ? demoEnvelopes(song.id, song.duration) : null);
+	}
+
+	roman(song: Song): (RomanLine | null)[] | null {
+		return this.#file(song.id, 'roman.json', parseRoman) ?? (isDemoSong(song.id) ? demoRoman(song.id, song.duration) : null);
+	}
+
+	/** How hard the song's melody looks (party/fair-score.ts), once it has one. */
+	difficulty(song: Song): number | null {
+		const melody = this.melody(song);
+		return melody ? melodyDifficulty(melody) : null;
+	}
+
+	/**
+	 * A song's map: songmap.json if one was written by hand, else its sung lines (from the timed
+	 * lyrics, else the melody) joined with its beats and bar starts. Without beats, skips use plain
+	 * fades. `song.duration` is the recording's own length once its stems are here.
+	 */
+	songMap(song: Song): SongMap | null {
+		const written = this.#file(song.id, 'songmap.json', parseSongMap);
+		if (written) return written;
+		const fromLyrics = this.#file(song.id, 'lyrics.json', parseTimedLyrics);
+		const lyricLines = fromLyrics ? linesFromLyrics(fromLyrics.lines) : [];
+		if (lyricLines.length) return songMapOf(song.duration, lyricLines, this.#file(song.id, 'beats.json', parseBeats));
+		const melody = this.melody(song);
+		if (melody) {
+			const lines = linesFromNotes(melody.notes);
+			return this.source.folder(song.id) ? songMapOf(song.duration, lines, this.#file(song.id, 'beats.json', parseBeats)) : plainMap(song.duration, lines);
+		}
+		return isDemoSong(song.id) ? plainMap(song.duration, linesFromLyrics(demoLyrics(song.id, song.duration).lines)) : null;
+	}
+
+	/** The parts editor's lines for a song: its timed lyric lines with their section labels. */
+	partLines(song: Song) {
+		return partLines(this.lyrics(song)?.lines ?? []);
+	}
+
+	/** For live scoring: the stretches each singer of this entry is scored on. */
+	ranges(entry: QueueEntry | null, saved: SongParts | null): Ranges {
+		if (!entry) return () => undefined;
+		const singers = singersOf(entry);
+		// A side by side battle: everyone sings the whole song (party/battle.ts).
+		if (singers.length < 2 || entry.battle?.format === 'side') return () => undefined;
+		return singerRanges(singers, entry.cast, this.lyrics(entry.song)?.lines ?? [], saved);
+	}
+
+	/** For duet suggestions: what each of two singers would sing. Null without timed lyrics. */
+	duetRanges(song: Song, saved: SongParts | null): [[number, number][], [number, number][]] | null {
+		const lines = this.lyrics(song)?.lines ?? [];
+		if (!lines.length) return null;
+		const ranges = singerRanges(['1', '2'], undefined, lines, saved);
+		return [ranges('1') ?? [], ranges('2') ?? []];
+	}
+}
+
+/** A song in the room (on stage, queued or sung), by id. */
+export function songInRoom(room: RoomState, id: string): Song | undefined {
+	return [room.nowPlaying, ...room.queue, ...room.history].find((entry) => entry?.song.id === id)?.song;
+}

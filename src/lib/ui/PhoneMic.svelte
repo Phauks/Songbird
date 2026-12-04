@@ -30,6 +30,7 @@
 	let sung = $state<number | null>(null);
 	let melody = $state<Melody | null>(null);
 	let melodyFor = '';
+	let melodyAsked = '';
 	let input: MicInput | null = null;
 	let stopStream: (() => void) | null = null;
 	let wakeLock: { release(): Promise<void> } | null = null;
@@ -132,9 +133,14 @@
 	// The song's melody, for this phone's small lane.
 	$effect(() => {
 		const id = entry?.song.id;
-		if (!id || id === melodyFor) return;
-		melodyFor = id;
-		melody = null;
+		// Asked again each time the song's prep moves on, until it has one.
+		const asked = id ? `${id}:${room.prep[id]?.step ?? ''}` : '';
+		if (!id || asked === melodyAsked) return;
+		melodyAsked = asked;
+		if (id !== melodyFor) {
+			melodyFor = id;
+			melody = null;
+		} else if (melody) return;
 		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
 			.then((r) => (r.ok ? r.json() : null))
 			.then((found: Melody | null) => melodyFor === id && (melody = found))

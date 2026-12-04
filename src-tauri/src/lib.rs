@@ -55,28 +55,44 @@ fn new_host_key() -> String {
 }
 
 fn page_url(ready: &Ready, path: &str) -> tauri::Url {
-    format!("http://localhost:{}{path}#key={}", ready.port, ready.key).parse().expect("valid local URL")
+    format!("http://localhost:{}{path}#key={}", ready.port, ready.key)
+        .parse()
+        .expect("valid local URL")
 }
 
 /// Opens the windows the first time; after a restart, points the open ones at the new address.
 fn show_windows(app: &AppHandle, ready: &Ready) -> tauri::Result<()> {
-    if let (Some(admin), Some(stage)) = (app.get_webview_window("admin"), app.get_webview_window("stage")) {
+    if let (Some(admin), Some(stage)) = (
+        app.get_webview_window("admin"),
+        app.get_webview_window("stage"),
+    ) {
         admin.navigate(page_url(ready, "/admin"))?;
         stage.navigate(page_url(ready, "/stage"))?;
         return Ok(());
     }
-    WebviewWindowBuilder::new(app, "admin", WebviewUrl::External(page_url(ready, "/admin")))
-        .title("Songbird")
-        .inner_size(1280.0, 860.0)
-        .build()?;
-    let stage = WebviewWindowBuilder::new(app, "stage", WebviewUrl::External(page_url(ready, "/stage")))
-        .title("Songbird stage")
-        .inner_size(1600.0, 900.0)
-        .build()?;
+    WebviewWindowBuilder::new(
+        app,
+        "admin",
+        WebviewUrl::External(page_url(ready, "/admin")),
+    )
+    .title("Songbird")
+    .inner_size(1280.0, 860.0)
+    .build()?;
+    let stage = WebviewWindowBuilder::new(
+        app,
+        "stage",
+        WebviewUrl::External(page_url(ready, "/stage")),
+    )
+    .title("Songbird stage")
+    .inner_size(1600.0, 900.0)
+    .build()?;
     // With a TV attached as a second screen, put the stage there, full screen.
     let monitors = app.available_monitors()?;
     let primary = app.primary_monitor()?;
-    if let Some(tv) = monitors.iter().find(|m| Some(m.name()) != primary.as_ref().map(|p| p.name())) {
+    if let Some(tv) = monitors
+        .iter()
+        .find(|m| Some(m.name()) != primary.as_ref().map(|p| p.name()))
+    {
         stage.set_position(*tv.position())?;
         stage.set_fullscreen(true)?;
     }
@@ -121,7 +137,11 @@ fn start_room(app: &AppHandle, restarts: u32) -> Result<(), Box<dyn std::error::
                         break;
                     }
                     eprintln!("The room server stopped ({status:?}); starting it again.");
-                    let next = if started.elapsed() >= HEALTHY_RUN { 1 } else { restarts + 1 };
+                    let next = if started.elapsed() >= HEALTHY_RUN {
+                        1
+                    } else {
+                        restarts + 1
+                    };
                     tokio_sleep(restart_delay(next)).await;
                     if server.quitting.load(Ordering::SeqCst) {
                         break;
@@ -148,7 +168,11 @@ async fn tokio_sleep(duration: Duration) {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .manage(RoomServer { child: Mutex::new(None), quitting: AtomicBool::new(false), key: new_host_key() })
+        .manage(RoomServer {
+            child: Mutex::new(None),
+            quitting: AtomicBool::new(false),
+            key: new_host_key(),
+        })
         .manage(monitor::MicMonitor::new())
         .invoke_handler(tauri::generate_handler![
             monitor::monitor_apply,
@@ -200,7 +224,8 @@ mod tests {
 
     #[test]
     fn reads_the_ready_line() {
-        let ready = parse_ready(r#"SONGBIRD_READY {"port":8080,"key":"abc","code":"KMBT"}"#).unwrap();
+        let ready =
+            parse_ready(r#"SONGBIRD_READY {"port":8080,"key":"abc","code":"KMBT"}"#).unwrap();
         assert_eq!(ready.port, 8080);
         assert_eq!(ready.key, "abc");
     }

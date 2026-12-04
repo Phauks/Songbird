@@ -12,3 +12,4 @@
 - Claims in docs and research cite their source; reasoning of our own says so.
 - Bun is the package manager and runs the room server; `bun run box:compile` makes the sidecar the desktop app bundles.
 - Rust code is one Cargo workspace (root `Cargo.toml`): `lyrics`, `processor`, `monitor` (live mic monitoring) and `src-tauri`.
+- Before opening a PR, run `bun run lint`, `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`; CI fails on any of them.

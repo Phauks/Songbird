@@ -11,7 +11,7 @@ import { delayFromReport, songFrames, type DelayCheckMessage, type DelayHeardMes
 import { planBeeps, type BeepPlan, type DelayResult } from './mic-sync.ts';
 import type { QueueEntry, RoomState } from './queue.ts';
 import { phrases } from './lane.ts';
-import { ScoreSession, STRICTNESS, type Strictness } from './scoring.ts';
+import { ScoreSession, STRICTNESS, type Strictness, type SungFrame } from './scoring.ts';
 
 /**
  * The room's pitch and scoring settings (Admin, Pitch and scoring card). Every step that works on
@@ -154,8 +154,26 @@ interface Song {
 /** How long a planned delay check waits for its report, in ms. */
 const CHECK_TIMEOUT = 15_000;
 
+/**
+ * What one singer sang in a finished song, for learning their voice (suggest/singer-profile.ts
+ * `addPerformance`). Kept until the room server takes it.
+ */
+export interface SungPerformance {
+	singer: string;
+	melody: Melody;
+	frames: SungFrame[];
+	keyShift: number;
+	strictness: Strictness;
+	hop: number;
+	upTo: number;
+	/** In a duet or group, the stretches of the song this singer sang (parts.ts); all of it when missing. */
+	ranges?: readonly (readonly [number, number])[];
+	at: number;
+}
+
 export class LiveScoring {
 	private song: Song | null = null;
+	private finished: SungPerformance[] = [];
 	private tracks = new Map<string, Track>();
 	private checks = new Map<string, { plan: BeepPlan; until: number }>();
 	/** The stretches each singer is scored on, by name (song parts, parts.ts); undefined scores the whole song. */
@@ -271,6 +289,18 @@ export class LiveScoring {
 			if (track.voiced * track.session.options.hop < 1) continue;
 			const r = track.session.result(upTo);
 			if (r.notes.length === 0) continue;
+			const { keyShift, strictness, hop, ranges } = track.session.options;
+			this.finished.push({
+				singer: track.singer,
+				melody: song.melody,
+				frames: track.session.sungFrames(),
+				keyShift,
+				strictness,
+				hop,
+				upTo,
+				...(ranges ? { ranges } : {}),
+				at: now
+			});
 			singers.push({
 				singer: track.singer,
 				micId: track.micId,
@@ -293,6 +323,13 @@ export class LiveScoring {
 		if (!singers.length) return null;
 		singers.sort((a, b) => b.total - a.total);
 		return { entryId: entry.id, title: entry.song.title, artist: entry.song.artist, at: now, singers };
+	}
+
+	/** The performances of songs finished since the last call, oldest first. */
+	takePerformances(): SungPerformance[] {
+		const out = this.finished;
+		this.finished = [];
+		return out;
 	}
 
 	/** Plans a delay check for a mic: beeps a moment from now, which the stage plays. */

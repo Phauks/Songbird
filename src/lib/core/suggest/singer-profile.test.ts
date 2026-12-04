@@ -39,6 +39,13 @@ const perf = (frames: SungFrame[], extra: Partial<Performance> = {}): Performanc
 const DAY = 864e5;
 
 describe('addPerformance', () => {
+	it('books only notes in the singer part of a duet', () => {
+		// They sang the first note; the other two were their partner's.
+		const v = addPerformance(emptyVoice(), perf(sing(2, () => 60), { ranges: [[0, 2]] }));
+		expect(v.asked).toEqual({ 60: 2 });
+		expect(v.hit[60]).toBeCloseTo(2);
+	});
+
 	it('books every note sung in tune as asked and hit', () => {
 		const v = addPerformance(emptyVoice(), perf(sing(6, (t) => notes.find((n) => t >= n.start && t < n.end)!.midi)));
 		expect(v.asked).toEqual({ 60: 2, 64: 2, 67: 2 });

@@ -18,6 +18,7 @@
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
+	import LanguagesPanel from '#lib/ui/LanguagesPanel.svelte';
 	import LaptopMics from '#lib/ui/LaptopMics.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import PartsEditor from '#lib/ui/PartsEditor.svelte';
@@ -33,6 +34,7 @@
 	import { CircleHelp } from '#lib/ui/icons.ts';
 	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
+	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import type { Strictness } from '#lib/core/scoring.ts';
 	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
@@ -536,6 +538,7 @@
 					{#if live}<StageLookPanel {room} {live} hostKey={key} />{/if}
 					{#if live}<GuestPhotosPanel {room} {live} hostKey={key} />{/if}
 					{#if live}<ReadingPanel {room} {live} />{/if}
+					{#if live}<LanguagesPanel {room} {live} />{/if}
 
 					<section class="card scoring" aria-labelledby="scoring-title">
 						<h2 id="scoring-title">{m.admin_scoring_title()}</h2>
@@ -580,6 +583,8 @@
 					</section>
 
 					{#if live}<FactsPanel {room} {live} hostKey={key} />{/if}
+
+					<SuggestionsPanel {room} />
 
 					<section class="card guests" aria-labelledby="guests-title">
 						<h2 id="guests-title">{m.admin_guests_title()}</h2>

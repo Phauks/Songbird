@@ -194,7 +194,6 @@
 		width: 22px;
 		height: 22px;
 		margin: 2px 0 0;
-		accent-color: var(--accent);
 		flex: none;
 	}
 	.text {

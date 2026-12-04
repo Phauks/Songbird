@@ -143,7 +143,6 @@
 	.source input {
 		width: var(--check-size);
 		height: var(--check-size);
-		accent-color: var(--accent);
 	}
 	.source {
 		padding: 0.5rem 0.6rem;

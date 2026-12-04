@@ -173,7 +173,6 @@
 	input[type='checkbox'] {
 		width: var(--check-size);
 		height: var(--check-size);
-		accent-color: var(--accent);
 	}
 	.source {
 		display: flex;

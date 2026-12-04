@@ -7,6 +7,8 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
 	import { stepKey, stepRate } from '#lib/core/key-tempo.ts';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import Slider from '#lib/ui/kit/Slider.svelte';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -50,21 +52,18 @@
 </script>
 
 <section class="card mix" aria-labelledby="mix-title">
-	<h2 id="mix-title">{m.admin_mix_title()}</h2>
+	<CardTitle id="mix-title">{m.admin_mix_title()}</CardTitle>
 	<p class="note">{m.admin_mix_note()}</p>
 	{#if live}
 		{#each MIX as item (item.key)}
-			<label>
-				<span>{item.label()}</span>
-				<input
-					type="range"
-					min={item.min}
-					max={item.max}
-					value={live.mix[item.key]}
-					oninput={(event) => setMix(item.key, Number(event.currentTarget.value))}
-				/>
-				<span class="val">{mixLabel(live.mix[item.key])}</span>
-			</label>
+			<Slider
+				label={item.label()}
+				min={item.min}
+				max={item.max}
+				value={live.mix[item.key]}
+				shown={mixLabel(live.mix[item.key])}
+				oninput={(value) => setMix(item.key, value)}
+			/>
 		{/each}
 		<div class="divider"></div>
 		{#if keyTempo && (keyOn || tempoOn)}
@@ -124,35 +123,15 @@
 </section>
 
 <style>
-	h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-	}
 	.mix {
 		display: flex;
 		flex-direction: column;
 		gap: 0.8rem;
 	}
-	.mix label {
-		display: grid;
-		grid-template-columns: 7rem minmax(0, 1fr) 3rem;
-		align-items: center;
-		gap: 0.75rem;
-		min-height: var(--tap);
-	}
-	.mix input {
-		accent-color: var(--accent);
-		width: 100%;
-	}
-	.val {
-		color: var(--muted);
-		text-align: right;
-	}
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: var(--text-note);
 	}
 	.divider {
 		height: 1px;

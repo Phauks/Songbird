@@ -29,7 +29,6 @@
 	}
 	.field :global(input[type='range']) {
 		min-height: var(--tap);
-		accent-color: var(--accent);
 	}
 	.field :global(input[type='text']) {
 		min-height: var(--tap);

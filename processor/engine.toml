@@ -11,14 +11,16 @@ commit = "b913f2e4cfc731eb97712af5545d80f3dbd68cad"
 # Rate every audio.cpp separation model expects (docs/audio_tools.md in audio.cpp).
 sample_rate = 44100
 
-# Helper programs Songbird fetches into its data folder's tools/ (src/tools.rs,
-# `songbird-processor tools install`), so the desktop app needs nothing else installed
-# (docs/releasing.md). Targets are Rust target names. sha256 values were computed from the
-# downloaded files on 2026-12-04; Deno's match the .sha256sum files on its release.
+# Helper programs for the rented GPU machine (src/tools.rs, `songbird-processor tools install`):
+# Deno and audio.cpp go into the worker bundle (.github/workflows/worker-bundle.yml) and yt-dlp is
+# fetched when the machine starts (docs/rented-gpu.md). The machine is x86-64 Linux, so only that
+# target is pinned; song prep runs nowhere else (Trevor, 2026-12-04: "we have moved to total
+# rental"). sha256 values were computed from the downloaded files on 2026-12-04; Deno's match the
+# .sha256sum files on its release.
 
 # audio.cpp's prebuilt programs for the engine version above
-# (https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.7). The "portable" Linux and Windows
-# builds carry CPU code for every x86-64 generation plus Vulkan for GPUs; Macs get Metal.
+# (https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.7). The "portable" Linux build
+# carries CPU code for every x86-64 generation plus Vulkan for GPUs.
 [tools.audiocpp]
 version = "v0.9.7"
 license = "Apache-2.0"
@@ -27,15 +29,6 @@ skip = ["tools/"]
 [tools.audiocpp.files.x86_64-unknown-linux-gnu]
 url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-bin-ubuntu-x64-vulkan-portable.tar.gz"
 sha256 = "31b238ae41289fd72829fd0bf83c0813eef9e4ba99dcb407baf64161875eb91a"
-[tools.audiocpp.files.x86_64-pc-windows-msvc]
-url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-bin-windows-x64-vulkan-portable.zip"
-sha256 = "8adbafdc9156f6ed5b5e2d15c9e4ece773f5b21a532ff3e28f106b5e5222ae36"
-[tools.audiocpp.files.aarch64-apple-darwin]
-url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-bin-macos-arm64-metal.tar.gz"
-sha256 = "10a56675e169c68a3c61fbf87d9243e3cb549352e74babc919cdf93ab86f215f"
-[tools.audiocpp.files.x86_64-apple-darwin]
-url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-bin-macos-x64-metal.tar.gz"
-sha256 = "0f9a802e43ac100f62704e50858c2d1373b4e7d4803c0f1f7cbdc3485ae3779c"
 
 # Deno, the JavaScript runtime yt-dlp needs for YouTube (https://github.com/yt-dlp/yt-dlp/wiki/EJS,
 # minimum 2.3.0). https://github.com/denoland/deno/releases/tag/v2.9.8
@@ -46,20 +39,11 @@ program = "deno"
 [tools.deno.files.x86_64-unknown-linux-gnu]
 url = "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip"
 sha256 = "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609"
-[tools.deno.files.x86_64-pc-windows-msvc]
-url = "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip"
-sha256 = "cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf"
-[tools.deno.files.aarch64-apple-darwin]
-url = "https://github.com/denoland/deno/releases/download/v2.9.8/deno-aarch64-apple-darwin.zip"
-sha256 = "9f0bf660393da2eaff044cdc7444cb08c73f235849b61d224d825a194ce7c98e"
-[tools.deno.files.x86_64-apple-darwin]
-url = "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-apple-darwin.zip"
-sha256 = "4b2f5edd2639b7470f034238b321d7002d8dfb4726d8558f52c17afac370eb2c"
 
 # yt-dlp is not pinned: YouTube changes break older versions, so it follows yt-dlp's nightly
 # channel, "the recommended channel for regular users" (https://github.com/yt-dlp/yt-dlp#update).
-# The first copy is checked against the release's SHA2-256SUMS; after that the program updates
-# itself with --update-to (`songbird-processor tools update-ytdlp`).
+# Each rented machine fetches the newest one when it starts, checked against the release's
+# SHA2-256SUMS.
 [tools.ytdlp]
 channel = "nightly"
 release = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/"
@@ -70,11 +54,6 @@ sums = "SHA2-256SUMS"
 license = "GPL-3.0-or-later"
 [tools.ytdlp.files]
 x86_64-unknown-linux-gnu = "yt-dlp_linux"
-aarch64-unknown-linux-gnu = "yt-dlp_linux_aarch64"
-x86_64-pc-windows-msvc = "yt-dlp.exe"
-aarch64-pc-windows-msvc = "yt-dlp_arm64.exe"
-aarch64-apple-darwin = "yt-dlp_macos"
-x86_64-apple-darwin = "yt-dlp_macos"
 
 # Models: GGUF files from https://huggingface.co/audio-cpp/audio.cpp-gguf, pinned to one
 # repository revision. sha256 values are the Hugging Face LFS ids, re-checked after download.

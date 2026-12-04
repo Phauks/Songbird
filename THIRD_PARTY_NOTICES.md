@@ -5,13 +5,14 @@ Songbird's own code is licensed under MIT OR Apache-2.0, at your option
 work of many other projects, listed here with their licences and where each licence is stated.
 The policy and the checks that keep this true are in [docs/licenses.md](docs/licenses.md).
 
-Last audited 2026-12-04.
+Last audited 2026-12-04 (worker bundle licence texts added the same day).
 
 ## Resolved
 
 - **The `yt-dlp` Rust crate was GPL-3.0-only** ([crates.io](https://crates.io/crates/yt-dlp),
   [LICENSE.md](https://github.com/boul2gom/yt-dlp/blob/develop/LICENSE.md)), and it was compiled into
-  `songbird-processor` and `songbird-lyrics`, which the desktop app ships. Our own reading: a program
+  `songbird-processor` and `songbird-lyrics`, which the desktop app shipped then (they now run only
+  on the rented GPU). Our own reading: a program
   that links GPL-3.0 code may only be passed on under GPL-3.0. Trevor chose to replace it
   (2026-12-04): processor/src/youtube.rs now runs the yt-dlp program itself, so no GPL code is
   linked and deny.toml has no exceptions.
@@ -38,9 +39,12 @@ Last audited 2026-12-04.
 
 ## Programs Songbird downloads
 
-Fetched by the rented GPU machine (Deno and audio.cpp are in its worker bundle, yt-dlp is fetched
-when it starts) and checked against a pinned SHA-256 (processor/engine.toml). None is inside the
-installer, and since 2026-12-04 the desktop app downloads none of them.
+Deno and audio.cpp are passed on in Songbird's worker bundle for the rented GPU machine (a release
+asset, `.github/workflows/worker-bundle.yml`), each checked against a pinned SHA-256
+(processor/engine.toml) and packed with its own licence text: `tools/audio.cpp/LICENSE` from
+audio.cpp's archive and `tools/deno/LICENSE.md` from Deno's repository at the pinned tag. yt-dlp is
+not in the bundle; the machine fetches it from yt-dlp's own releases when it starts. None of them is
+in the desktop app.
 
 | Program | Version | Licence | Source |
 | --- | --- | --- | --- |
@@ -59,7 +63,8 @@ programs above onto it. Songbird does not publish or pass on the image.
 
 ## Models Songbird downloads
 
-Fetched hash-checked into the models folder. The GGUF files come from
+Fetched hash-checked into the rented GPU machine's models folder when it starts; none is passed
+on by Songbird. The GGUF files come from
 [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf), whose model card
 says its licence names "follow audio.cpp's model license reference".
 

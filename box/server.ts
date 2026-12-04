@@ -18,6 +18,7 @@
  *   box/placement-api.ts where each job runs, in the host's order
  *   box/join-access.ts   Wi-Fi address and "join from anywhere"
  *   box/help-api.ts      problems, help, diagnostics
+ *   box/report-api.ts    Report a problem, Report this crash, Suggest an idea (GitHub issue links)
  *   box/library-live.ts  favorites, history and the recap
  *   box/tools-api.ts     the desktop app's helper programs and the downloader's updates
  *   box/gpu-api.ts       the optional rented GPU (box/rented-gpu.ts, providers in gpu-providers.ts)
@@ -56,8 +57,9 @@ import { gpuApi } from './gpu-api.ts';
 import { gpuProviders } from './gpu-providers.ts';
 import { createPrep, findTool } from './prep-setup.ts';
 import { RelayAccess } from './relay-access.ts';
-import { RentedGpu } from './rented-gpu.ts';
-import { OsSecrets } from './secrets.ts';
+import { gpuKeyName, RentedGpu } from './rented-gpu.ts';
+import { ReportApi } from './report-api.ts';
+import { OsSecrets, secretEnvName } from './secrets.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { roomSocket, type SocketData } from './socket.ts';
 import { DOWNLOAD_PATH, SongData } from './song-data.ts';
@@ -165,11 +167,12 @@ const photos = new GuestPhotos(config.dataDir, isHost, () => live.room.display.g
  * Separation on a rented GPU machine: off unless the host turns it on, with its own time and money
  * failsafes (box/rented-gpu.ts). Its API key stays in the system keychain (box/secrets.ts).
  */
+const secretStore = new OsSecrets();
 const gpu = new RentedGpu({
 	dataDir: config.dataDir,
 	processorBin: findTool('SONGBIRD_PROCESSOR', ['songbird-processor']),
 	providers: gpuProviders,
-	secrets: new OsSecrets(),
+	secrets: secretStore,
 	log: (msg, detail) => log.info('gpu', msg, detail === undefined ? undefined : { detail: JSON.stringify(detail) })
 });
 
@@ -275,6 +278,25 @@ help.downloaderUpdate = tools.update;
 help.toolsRetry = () => void tools.fetch();
 
 /**
+ * Report a problem or idea as a GitHub issue link (box/report-api.ts). Every secret this process
+ * holds is hidden from the report and from the diagnostics file the host may attach to it.
+ */
+const reports = new ReportApi({
+	config,
+	live,
+	log,
+	isHost,
+	secrets: async () => {
+		const keys = await Promise.all(gpuProviders.map((provider) => secretStore.get(gpuKeyName(provider.id)).catch(() => null)));
+		const fromEnv = Object.entries(process.env)
+			.filter(([name]) => name.startsWith(secretEnvName('')) || name.endsWith('TUNNEL_TOKEN'))
+			.map(([, value]) => value ?? '');
+		return [...keys.map((key) => key ?? ''), tunnel?.token ?? '', ...fromEnv];
+	}
+});
+help.scrubList = (includeNames) => reports.scrubList(includeNames);
+
+/**
  * After any change to the room or to prep: prepare what tonight needs, and hold the song on stage
  * until its stems exist (src/lib/core/prep/prep.ts).
  */
@@ -311,6 +333,7 @@ const handlers: Handler[] = [
 	prepApi.handle,
 	storage.handle,
 	help.handle,
+	reports.handle,
 	tools.handle,
 	songs.handle,
 	(request, url) => partsApi.handle(request, url, live.room),

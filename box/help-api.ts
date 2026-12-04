@@ -14,6 +14,7 @@ import { summarizeRoom, type DiagnosticsBundle } from '../src/lib/core/errors/di
 import type { HelpAction } from '../src/lib/core/errors/help.ts';
 import { classifyToolFailure, describe, retryTarget } from '../src/lib/core/errors/problems.ts';
 import { APP_VERSION, PROTOCOL_VERSION } from '../src/lib/core/updates/version.ts';
+import { scrub, type ScrubList } from '../src/lib/core/errors/report.ts';
 import { errorText, hostOnly, type Handler, type ServerConfig } from './config.ts';
 import type { JoinAccess } from './join-access.ts';
 import type { LiveRoom } from './live-room.ts';
@@ -37,6 +38,11 @@ export class HelpApi {
 	downloaderUpdate: (() => Promise<string>) | null = null;
 	/** Fetches the desktop app's helper programs again after a failed first run (box/tools-api.ts). */
 	toolsRetry: (() => void) | null = null;
+	/**
+	 * What to hide from the diagnostics file, since the host may attach it to a public GitHub issue
+	 * (box/report-api.ts). Without it only the log's own redaction applies.
+	 */
+	scrubList: ((includeNames: boolean) => Promise<ScrubList>) | null = null;
 
 	constructor(private readonly options: HelpApiOptions) {}
 
@@ -70,7 +76,7 @@ export class HelpApi {
 			case '/api/diagnostics': {
 				if (!isHost(request)) return hostOnly();
 				const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-				return Response.json(this.diagnostics(url.searchParams.get('names') === '1'), {
+				return Response.json(await this.diagnostics(url.searchParams.get('names') === '1'), {
 					headers: { 'content-disposition': `attachment; filename="songbird-diagnostics-${stamp}.json"` }
 				});
 			}
@@ -126,7 +132,7 @@ export class HelpApi {
 			const missing = text === 'not found' || text.startsWith('not working');
 			return { id: name, state: missing ? 'missing' : 'ready', detail: missing ? text : text.slice(0, 60) };
 		};
-		const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'restart-tunnel'];
+		const actions: HelpAction[] = ['export-diagnostics', 'test-mics', 'restart-tunnel', 'report-crash'];
 		if (this.songRetry) actions.push('retry-failed');
 		if (this.downloaderUpdate) actions.push('update-downloader');
 		return {
@@ -147,10 +153,14 @@ export class HelpApi {
 	/**
 	 * The bundle the host can export from Help: versions, system, the room without names (unless
 	 * asked), current problems and the redacted log. It is only made when the host asks, and it
-	 * stays on this computer until they choose to share it.
+	 * stays on this computer until they choose to share it. Keys, tokens, the user name in folder
+	 * paths and (unless the host asks for them) singers' names are taken out of the log and the
+	 * problems, as in a report (src/lib/core/errors/report.ts).
 	 */
-	private diagnostics(includeNames: boolean): DiagnosticsBundle {
+	private async diagnostics(includeNames: boolean): Promise<DiagnosticsBundle> {
 		const { config, live, log } = this.options;
+		const list = (await this.scrubList?.(includeNames).catch(() => null)) ?? null;
+		const clean = (text: string) => (list ? scrub(text, list) : text);
 		let freeDiskGb: number | null = null;
 		try {
 			const disk = statfsSync(config.dataDir);
@@ -168,8 +178,12 @@ export class HelpApi {
 				processor: toolVersion(config.tools.processor, ['--version'])
 			},
 			room: summarizeRoom(live.room, includeNames),
-			problems: live.problems,
-			log: log.tail(500)
+			problems: live.problems.map((problem) => ({
+				...problem,
+				...(problem.subject !== undefined ? { subject: clean(problem.subject) } : {}),
+				...(problem.detail !== undefined ? { detail: clean(problem.detail) } : {})
+			})),
+			log: log.tail(500).map(clean)
 		};
 	}
 }

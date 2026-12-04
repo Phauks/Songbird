@@ -35,9 +35,11 @@
 	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
+	import ReportSheet from '#lib/ui/ReportSheet.svelte';
+	import { wordsFor } from '#lib/client/problem-words.ts';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { CircleHelp, Search } from '#lib/ui/icons.ts';
-	import { describe as describeProblem, type HelpTopicId } from '#lib/core/errors/problems.ts';
+	import { describe as describeProblem, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
@@ -81,6 +83,8 @@
 	}
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
+	/** The problem "Report this crash" was pressed on, while its report panel is open. */
+	let reportingCrash = $state<Problem | null>(null);
 	const problems = $derived(room?.problems ?? []);
 	function songTitle(songId: string): string | null {
 		const entries = [live?.nowPlaying, ...(live?.queue ?? [])];
@@ -300,7 +304,7 @@
 				</div>
 
 				<div class="side">
-					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
+					<ProblemsPanel {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} onreport={(problem) => (reportingCrash = problem)} />
 					<MixPanel {room} {live} />
 
 					{#if live}<SoundPanel {room} {live} />{/if}
@@ -334,6 +338,15 @@
 			</div>
 		</div>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
+		{#if reportingCrash}
+			<ReportSheet
+				hostKey={key}
+				kind="crash"
+				problemCode={reportingCrash.code}
+				title={wordsFor(reportingCrash, 'admin')?.title ?? ''}
+				onclose={() => (reportingCrash = null)}
+			/>
+		{/if}
 		{#if helpTopic}
 			<HelpView
 				hostKey={key}

@@ -54,7 +54,7 @@ Audio stays on the host computer by default. The relay or tunnel, when on, carri
 | `stage/` | The stage look, my pictures, guest photos, the demo stage |
 | `joining/` | Guests joining from anywhere (relay, tunnels) and installing on a phone |
 | `controller/` | Game controllers and d-pad moves |
-| `errors/` | Problems, help, the log and crash recovery |
+| `errors/` | Problems, help, the log, crash recovery and reports (GitHub issue links) |
 | `languages/` | Languages and text helpers for every script |
 | `updates/` | App and downloader updates, and the versions devices compare |
 | `suggest/` | Song suggestions |

@@ -32,6 +32,7 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 <meta name="theme-color" content="#120a1f">
 <title>${escape(messages.relay_page_title)}</title>
 <style>
+/* The same values as src/lib/ui/kit/tokens.css; the relay serves this page without the app's files. */
 :root{--bg:#120a1f;--surface:#1d1230;--border:#3b2a5c;--accent:#ff4f9a;--text:#f6f0ff;--muted:#c9bce3;--bad:#ff8a8a;--tap:44px}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center}

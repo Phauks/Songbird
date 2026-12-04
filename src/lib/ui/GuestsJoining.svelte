@@ -97,7 +97,7 @@
 		margin: 0.4rem 0 0;
 		padding: 0.5rem 0.75rem;
 		border-radius: var(--radius);
-		background: #3a3016;
+		background: var(--warn-bg);
 		color: var(--gold);
 		font-size: 0.9rem;
 	}

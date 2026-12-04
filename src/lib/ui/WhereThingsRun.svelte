@@ -258,8 +258,8 @@
 		margin-inline-end: 6px;
 		padding: 0 8px;
 		border-radius: 999px;
-		background: #16302a;
-		color: #7ee0a8;
+		background: var(--good-bg);
+		color: var(--good-text);
 		font-weight: 700;
 	}
 	.moves {

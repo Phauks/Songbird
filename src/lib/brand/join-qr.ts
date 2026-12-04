@@ -203,7 +203,7 @@ export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOI
 	const layout = joinQrLayout(text);
 	const { light } = colors;
 	const width = layout.size + JOIN_QR_BORDER * 2;
-	const nameHeight = Math.round(width * 0.27);
+	const nameHeight = Math.round(width * 0.3);
 	const ribbon = code ? Math.round(width * 0.25) : 0;
 	const height = nameHeight + width + ribbon;
 	const radius = (width * 0.08).toFixed(2);
@@ -211,7 +211,7 @@ export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOI
 	const texts: JoinQrText[] = [
 		{
 			x: width / 2,
-			y: nameHeight * 0.48,
+			y: nameHeight * 0.45,
 			size: width * 0.15,
 			family: "Pacifico, 'Brush Script MT', cursive",
 			weight: 400,

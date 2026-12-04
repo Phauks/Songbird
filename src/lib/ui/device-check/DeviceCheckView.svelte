@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Device check, from the approved mockup (Trevor, 2026-12-04): what this computer has, what
-	// Songbird can do on it and how long things take. Opened from Help; covers it and closes with
+	// Device check, from the approved mockup (Trevor, 2026-12-04): what this computer has and
+	// whether the rented GPU, which prepares every song, and the rest of Songbird are ready. Opened from Help; covers it and closes with
 	// Back or Escape. Every row comes from a check module (src/lib/core/checks/), so a new check
 	// shows up here without changes to this file beyond its words (device-check-words.ts).
 	import { onMount } from 'svelte';
@@ -8,7 +8,7 @@
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import { runChecks, type CheckArea, type CheckResult, type DeviceCheckStatus, type Verdict } from '#lib/core/checks/device-check.ts';
 	import { deviceCheckStatus, exportDeviceCheck, runDeviceChecks, saveScreenResults, stopDeviceChecks } from '#lib/client/device-check.ts';
-	import { checkDetail, checkName, checkTime, duration, size, verdictWord } from '#lib/client/device-check-words.ts';
+	import { checkDetail, checkName, size, verdictWord } from '#lib/client/device-check-words.ts';
 	import { timeOfDay } from '#lib/client/problems.ts';
 	import { SCREEN_CHECKS } from './screen-checks.ts';
 	import {
@@ -26,7 +26,6 @@
 		ListChecks,
 		LoaderCircle,
 		MemoryStick,
-		MicVocal,
 		Monitor,
 		Play,
 		Plus,
@@ -36,20 +35,18 @@
 
 	let { hostKey, onclose }: { hostKey: string; onclose: () => void } = $props();
 
-	const FULL_SONG = 'vocal-removal-full-song';
-
 	let status = $state<DeviceCheckStatus | null>(null);
 	let screenResults = $state<CheckResult[]>([]);
 	let screenRunning = $state<string | null>(null);
 	let screenStop: AbortController | null = null;
 	let tab = $state<'all' | CheckArea>('all');
 	let message = $state<{ text: string; error: boolean } | null>(null);
-	let longStarted = $state<number | null>(null);
-	let now = $state(Date.now());
 
 	const running = $derived(!!status?.running || screenRunning !== null);
 	const results = $derived(new Map([...(status?.results ?? []), ...screenResults].map((r) => [r.id, r])));
 	const hardware = $derived(results.get('hardware'));
+	/** The screen's graphics, as the stage visuals check read them. */
+	const renderer = $derived(results.get('stage-visuals')?.facts.find((f) => f.code === 'renderer')?.value);
 	const lastRun = $derived(Math.max(0, ...[...results.values()].map((r) => r.at)));
 
 	/** Every row in the list: the room server's checks, then the screen's own. */
@@ -66,14 +63,9 @@
 		{ value: 'mics-guests' as const, label: m.device_check_tab_mics_guests({ count: count('mics-guests') }) }
 	]);
 
-	const fullSong = $derived(results.get(FULL_SONG));
-	const fullSongRunning = $derived(status?.running?.current === FULL_SONG);
-	const quickSeparation = $derived(results.get('vocal-removal'));
-
 	onMount(() => {
 		void refresh();
 		const timer = setInterval(() => {
-			now = Date.now();
 			if (status?.running) void refresh();
 		}, 1000);
 		return () => clearInterval(timer);
@@ -82,7 +74,6 @@
 	async function refresh() {
 		const next = await deviceCheckStatus(hostKey);
 		if (next) status = next;
-		if (!status?.running) longStarted = null;
 	}
 
 	function fact(code: string) {
@@ -110,12 +101,6 @@
 		status = (await runDeviceChecks(hostKey, 'quick')) ?? status;
 	}
 
-	async function runFullSong() {
-		message = null;
-		longStarted = Date.now();
-		status = (await runDeviceChecks(hostKey, 'long', [FULL_SONG])) ?? status;
-	}
-
 	async function stop() {
 		screenStop?.abort();
 		status = (await stopDeviceChecks(hostKey)) ?? status;
@@ -130,8 +115,8 @@
 	const noProbe = {
 		hardware: () => Promise.reject(new Error('not on the screen')),
 		setup: () => Promise.reject(new Error('not on the screen')),
-		stepState: () => Promise.resolve('not-here' as const),
-		timeStep: () => Promise.reject(new Error('not on the screen'))
+		gpuOffers: () => Promise.reject(new Error('not on the screen')),
+		gpuWorkerPublished: () => Promise.reject(new Error('not on the screen'))
 	};
 
 	const VERDICT_CLASS: Record<Verdict, string> = {
@@ -182,7 +167,7 @@
 							</dd>
 							<dt><Monitor size={16} aria-hidden="true" />{m.device_check_fact_graphics()}</dt>
 							<dd>
-								{fact('gpu') ? m.device_check_graphics_value({ gpu: String(fact('gpu')), backend: String(fact('gpu-backend') ?? '') }) : m.device_check_graphics_none()}
+								{typeof renderer === 'string' && renderer ? renderer : m.device_check_graphics_unknown()}
 							</dd>
 							{#if typeof fact('free-disk') === 'number'}
 								<dt><HardDrive size={16} aria-hidden="true" />{m.device_check_fact_free_space()}</dt>
@@ -198,31 +183,10 @@
 
 				<section class="card" aria-labelledby="dc-speed">
 					<CardTitle id="dc-speed" icon={Gauge}>{m.device_check_speed_title()}</CardTitle>
-					<p class="note">{m.device_check_speed_hint()}</p>
-					{#if status?.checks.some((c) => c.id === FULL_SONG)}
-						<div class="big-test">
-							<MicVocal size={20} aria-hidden="true" />
-							<div class="txt">
-								<div class="n">{m.device_check_speed_full_song()}</div>
-								<div class="d">
-									{#if fullSongRunning}
-										{m.device_check_speed_running({ time: duration((now - (longStarted ?? now)) / 1000) })}
-									{:else if fullSong?.secondsPerSong !== undefined && fullSong.verdict !== 'failed'}
-										{m.device_check_speed_result({ time: duration(fullSong.secondsPerSong) })}
-									{:else if quickSeparation?.secondsPerSong !== undefined}
-										{m.device_check_speed_full_song_detail({ time: duration(quickSeparation.secondsPerSong) })}
-									{:else}
-										{m.device_check_speed_full_song_detail_unknown()}
-									{/if}
-								</div>
-							</div>
-							{#if fullSongRunning}
-								<button class="btn" onclick={stop}><Square size={14} aria-hidden="true" />{m.device_check_stop()}</button>
-							{:else}
-								<button class="btn" disabled={running} onclick={runFullSong}><Play size={14} aria-hidden="true" />{m.device_check_speed_run()}</button>
-							{/if}
-						</div>
-					{/if}
+					<div class="big-test">
+						<Cloud size={20} aria-hidden="true" />
+						<span class="d">{m.device_check_speed_soon()}</span>
+					</div>
 					<div class="big-test more"><Plus size={20} aria-hidden="true" /><span class="d">{m.device_check_speed_more()}</span></div>
 				</section>
 			</div>
@@ -249,7 +213,6 @@
 								<div class="n">{checkName(row.id)}</div>
 								{#if result && !busy}<div class="d">{checkDetail(result)}</div>{/if}
 							</div>
-							<span class="time">{result && !busy ? checkTime(result) : ''}</span>
 							<span class="badge {kind}">
 								{busy ? m.device_check_chip_running() : result ? verdictWord(result.verdict) : m.device_check_chip_waiting()}
 							</span>
@@ -358,15 +321,15 @@
 		border-radius: var(--radius);
 		padding: 0.85rem;
 	}
-	.big-test .txt {
-		flex: 1;
-	}
 	.n {
 		font-weight: 700;
 	}
 	.d {
 		color: var(--muted);
 		font-size: var(--text-small);
+	}
+	.big-test :global(svg) {
+		flex-shrink: 0;
 	}
 	.big-test.more {
 		color: var(--faint);
@@ -378,7 +341,7 @@
 	}
 	.check {
 		display: grid;
-		grid-template-columns: 1.75rem minmax(0, 1fr) auto auto;
+		grid-template-columns: 1.75rem minmax(0, 1fr) auto;
 		gap: 0.75rem;
 		align-items: center;
 		min-height: 3.5rem;
@@ -392,15 +355,6 @@
 		.check {
 			grid-template-columns: 1.5rem minmax(0, 1fr) auto;
 		}
-		.time {
-			display: none;
-		}
-	}
-	.time {
-		color: var(--muted);
-		font-size: var(--text-small);
-		text-align: end;
-		min-width: 7rem;
 	}
 	.st {
 		display: grid;

@@ -1,9 +1,7 @@
 /**
- * The built-in test clip device checks time prep steps on. It is made, not shipped: a short
- * song-like stereo mix (a held chord, a bass line, a sung-like tone with vibrato and a kick on
- * every beat), so every step has something to work on and no recording needs a licence. The
- * steps' speed depends on the clip's length and sample rate, not on what it sounds like (our own
- * reasoning: HT-Demucs and the other models run the same amount of work per second of audio).
+ * The built-in test clip the key and tempo check plays through the stretcher. It is made, not
+ * shipped: a short song-like stereo mix (a held chord, a bass line, a sung-like tone with vibrato
+ * and a kick on every beat), so no recording needs a licence.
  */
 
 export interface TestClip {
@@ -50,44 +48,4 @@ export function makeTestClip(seconds: number, rate = TEST_CLIP_RATE): TestClip {
 
 function clamp(x: number): number {
 	return Math.max(-1, Math.min(1, x));
-}
-
-/** A 16-bit stereo WAV file of the clip. */
-export function encodeWav(clip: TestClip): Uint8Array {
-	const channels = 2;
-	const dataBytes = clip.samples.length * 2;
-	const bytes = new Uint8Array(44 + dataBytes);
-	const view = new DataView(bytes.buffer);
-	const text = (at: number, s: string) => [...s].forEach((c, i) => (bytes[at + i] = c.charCodeAt(0)));
-	text(0, 'RIFF');
-	view.setUint32(4, 36 + dataBytes, true);
-	text(8, 'WAVE');
-	text(12, 'fmt ');
-	view.setUint32(16, 16, true);
-	view.setUint16(20, 1, true); // PCM
-	view.setUint16(22, channels, true);
-	view.setUint32(24, clip.rate, true);
-	view.setUint32(28, clip.rate * channels * 2, true);
-	view.setUint16(32, channels * 2, true);
-	view.setUint16(34, 16, true);
-	text(36, 'data');
-	view.setUint32(40, dataBytes, true);
-	for (let i = 0; i < clip.samples.length; i++) view.setInt16(44 + i * 2, Math.round(clip.samples[i] * 32767), true);
-	return bytes;
-}
-
-/** The clip lengths a quick check times, in seconds (about one and two HT-Demucs segments). */
-export const QUICK_CLIPS: readonly [number, number] = [8, 16];
-
-/**
- * Splits two timed runs into start-up and work: the work grows with the clip, the start-up does
- * not, so the line through both points gives each (our own method). Measurement noise can make
- * the short run look slower than its share; start-up is never below zero.
- */
-export function fitTiming(short: { clipSeconds: number; totalSeconds: number }, long: { clipSeconds: number; totalSeconds: number }): { clipSeconds: number; workSeconds: number; startSeconds: number } {
-	const span = long.clipSeconds - short.clipSeconds;
-	if (span <= 0) throw new Error('the second clip must be longer');
-	const perSecond = Math.max(0, (long.totalSeconds - short.totalSeconds) / span);
-	const startSeconds = Math.max(0, short.totalSeconds - perSecond * short.clipSeconds);
-	return { clipSeconds: long.clipSeconds, workSeconds: Math.max(0, long.totalSeconds - startSeconds), startSeconds };
 }

@@ -1,7 +1,10 @@
 /**
- * Putting Songbird on a guest's home screen from the Songbird relay's address (Trevor,
- * 2026-12-03 and 2026-12-04). The rules are in src/lib/core/joining/install.ts; this file holds what only a browser
- * knows: the install prompt, whether the page runs from the home screen, and the service worker.
+ * Installing Songbird from the Songbird relay's address (Trevor, 2026-12-03 and 2026-12-04).
+ * Guest, host and Soundstage pages are one installed app (Trevor, 2026-12-04: "Let's make it all
+ * PWA, and it should be the same PWA"): every page links the manifest and runs the service worker
+ * (`serve`, from the root layout). Only the guest page holds Chrome's install prompt for its own
+ * card (`start`); on the host screen and the Soundstage the browser's own install button shows.
+ * The rules are in src/lib/core/joining/install.ts; this file holds what only a browser knows.
  */
 import type { VersionInfo } from '#lib/core/updates/version.ts';
 
@@ -23,6 +26,14 @@ class InstallState {
 	dismissed = $state(false);
 	ios = $state(false);
 	#started = false;
+	#served = false;
+
+	/** Asks the room whether this address may install and, if so, runs the service worker. Safe to call more than once. */
+	serve(): void {
+		if (this.#served || typeof window === 'undefined') return;
+		this.#served = true;
+		void this.#ask();
+	}
 
 	/** Listens for the browser's install events and asks the room whether this address may install. Safe to call more than once. */
 	start(): void {
@@ -47,7 +58,7 @@ class InstallState {
 		} catch {
 			this.dismissed = false;
 		}
-		void this.#ask();
+		this.serve();
 	}
 
 	async #ask(): Promise<void> {

@@ -156,9 +156,15 @@ export class Room extends DurableObject<Env> {
 		return true;
 	}
 
-	/** Whether phones can join: claimed and not over. */
+	/** Whether guests can join: claimed and not over. */
 	async isOpen(): Promise<boolean> {
 		return (await this.ctx.storage.get<string>('secretHash')) !== undefined;
+	}
+
+	/** Whether the room is open and was started by this host (a hash of their host cookie, as `claim` got it). */
+	async startedBy(host: string): Promise<boolean> {
+		const [secretHash, owner] = await Promise.all([this.ctx.storage.get<string>('secretHash'), this.ctx.storage.get<string>('host')]);
+		return secretHash !== undefined && owner !== undefined && owner === host;
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -346,10 +352,6 @@ export class Room extends DurableObject<Env> {
 		else if (route === 'DELETE /api/gpu/key') await machines.stop('signed-out');
 		const forward = route === 'POST /api/gpu/start' || route === 'POST /api/gpu/stop' ? new Request(new URL('/api/gpu', url), { headers: request.headers }) : request;
 		const answer = await (await this.host()).fetch(forward);
-		if (route === 'POST /api/gpu/settings' && answer.ok) {
-			const { settings } = (await answer.clone().json()) as { settings?: { on?: boolean } };
-			if (settings?.on === false) await machines.stop('turned-off');
-		}
 		if (!(answer.headers.get('content-type') ?? '').includes('json') || url.pathname === '/api/gpu/offers') return answer;
 		const status = (await answer.json()) as Record<string, unknown>;
 		const night = await machines.status();
@@ -501,7 +503,10 @@ export class Room extends DurableObject<Env> {
 	private async followPrep(): Promise<void> {
 		const prep = await this.prep();
 		const room = await this.load();
-		prep.want(songsToPrepare(room).filter((song) => !isDemoSong(song.id)));
+		const tonight = songsToPrepare(room).filter((song) => !isDemoSong(song.id));
+		prep.want(tonight);
+		const freed = prep.free(new Set(tonight.map((song) => song.id)), songFilesLimit(this.env));
+		if (freed.length) console.log('[prep] freed room storage', JSON.stringify(freed));
 		const next = applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isPlayable(songId), Date.now());
 		if (next !== room) {
 			await this.save(next);
@@ -733,4 +738,16 @@ export class Room extends DurableObject<Env> {
 function randomToken(): string {
 	const bytes = crypto.getRandomValues(new Uint8Array(32));
 	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * Most bytes of song files a room keeps before it deletes the songs prepared longest ago that are
+ * not on stage or queued. A room's storage holds at most 1 GB on the Workers Free plan and 10 GB on
+ * Workers Paid (https://developers.cloudflare.com/durable-objects/platform/limits/); the default
+ * leaves room under the Free limit for everything else the room keeps (our own choice).
+ * `ROOM_SONG_FILES_MB` raises it on Workers Paid.
+ */
+function songFilesLimit(env: Env): number {
+	const mb = Number(env.ROOM_SONG_FILES_MB);
+	return (Number.isFinite(mb) && mb > 0 ? mb : 800) * 1_000_000;
 }

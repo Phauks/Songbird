@@ -37,7 +37,7 @@ import {
 } from './rented-gpu.ts';
 import { WORKER_PROFILE } from './worker-profile.ts';
 
-const on: RentedGpuSettings = { ...DEFAULTS, on: true };
+const on: RentedGpuSettings = { ...DEFAULTS };
 
 // Shaped like Vast.ai's RTX 3060 offers on 2026-12-04 (public offer search).
 function offer(id: string, over: Partial<GpuOffer> = {}): GpuOffer {
@@ -62,14 +62,13 @@ const HOUR = 3_600_000;
 const MIN = 60_000;
 
 describe('settings', () => {
-	it('is on by default (total rental), with a budget and time limits', () => {
-		expect(DEFAULTS.on).toBe(true);
+	it('has a budget and time limits', () => {
 		expect(DEFAULTS.nightBudget).toBeGreaterThan(0);
 		expect(DEFAULTS.maxHours).toBeGreaterThan(0);
 	});
 
 	it('keeps only known settings and clamps numbers to safe limits', () => {
-		expect(parseRentedGpuSettings({ on: true, maxHours: 500, idleMinutes: 1, junk: 1 })).toEqual({ on: true, maxHours: 24, idleMinutes: 5 });
+		expect(parseRentedGpuSettings({ on: false, maxHours: 500, idleMinutes: 1, junk: 1 })).toEqual({ maxHours: 24, idleMinutes: 5 });
 		expect(parseRentedGpuSettings({ maxDollarsPerHour: Number.NaN, provider: 'Not OK!' })).toBeNull();
 		expect(parseRentedGpuSettings({ provider: 'vast' })).toEqual({ provider: 'vast' });
 		expect(parseRentedGpuSettings('on')).toBeNull();
@@ -140,9 +139,8 @@ describe("this computer's failsafe", () => {
 		expect(failsafe({ ...ready, busy: true }, on, 0, t0 + 3 * MIN + 20 * MIN)).toBeNull();
 	});
 
-	it('stops at the night budget and when the host turns it off', () => {
+	it('stops at the night budget', () => {
 		expect(failsafe(ready, on, on.nightBudget, t0 + MIN)).toBe('budget');
-		expect(failsafe(ready, { ...on, on: false }, 0, t0 + MIN)).toBe('turned-off');
 	});
 
 	it('gives up on a machine that never starts', () => {
@@ -151,8 +149,7 @@ describe("this computer's failsafe", () => {
 		expect(failsafe(starting, on, 0, t0 + START_TIMEOUT_MS)).toBe('start-timeout');
 	});
 
-	it('will not start a machine when off, without a key or over budget', () => {
-		expect(cannotStart({ ...DEFAULTS, on: false }, 0, true)).toBe('off');
+	it('will not start a machine without a key or over budget', () => {
 		expect(cannotStart(on, 0, false)).toBe('no-key');
 		expect(cannotStart(on, 2, true)).toBe('budget');
 		expect(cannotStart(on, 0.5, true)).toBeNull();
@@ -181,19 +178,15 @@ describe("the machine's own failsafe", () => {
 });
 
 describe('where a song is separated', () => {
-	it('goes nowhere while the option is off: songs are never prepared on this computer', () => {
-		expect(separationPlace({ ...on, on: false }, 'ready', false)).toBe('none');
-	});
-
 	it('uses a ready machine, and waits for one that is starting or about to be rented', () => {
-		expect(separationPlace(on, 'ready', false)).toBe('rented');
-		expect(separationPlace(on, 'starting', false)).toBe('wait');
-		expect(separationPlace(on, 'none', false)).toBe('wait');
+		expect(separationPlace('ready', false)).toBe('rented');
+		expect(separationPlace('starting', false)).toBe('wait');
+		expect(separationPlace('none', false)).toBe('wait');
 	});
 
 	it('gives up when the machine failed or none can be rented', () => {
-		expect(separationPlace(on, 'failed', false)).toBe('none');
-		expect(separationPlace(on, 'none', true)).toBe('none');
+		expect(separationPlace('failed', false)).toBe('none');
+		expect(separationPlace('none', true)).toBe('none');
 	});
 });
 
@@ -213,11 +206,10 @@ describe('the admin card', () => {
 
 	it('shows what the machine is doing', () => {
 		const status = {
-			settings: { ...DEFAULTS, on: true },
+			settings: DEFAULTS,
 			phase: 'none' as const,
 			spentTonight: 0
 		};
-		expect(gpuCardState({ ...status, settings: { ...DEFAULTS, on: false } })).toBe('off');
 		expect(gpuCardState({ ...status, phase: 'starting' })).toBe('starting');
 		expect(gpuCardState({ ...status, phase: 'ready' })).toBe('running');
 		expect(gpuCardState(status)).toBe('not-running');
@@ -264,7 +256,7 @@ describe('where the machine is', () => {
 		cuda: 13,
 		place
 	});
-	const on = { ...DEFAULTS, on: true };
+	const on = { ...DEFAULTS };
 
 	it('prefers the chosen country when a machine there fits, even if dearer', () => {
 		const offers = [offer('kr', 'South Korea, KR', 0.04), offer('us', 'Texas, US', 0.08), offer('us2', 'US', 0.09)];

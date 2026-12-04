@@ -393,7 +393,7 @@ describe('the relay pages', () => {
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toContain('text/html');
 		const page = await response.text();
-		expect(page).toContain('Type the 6 letters shown on the TV');
+		expect(page).toContain('Type the 6 letters shown on the Soundstage');
 		expect(page).toContain('maxlength="6"');
 		expect(page).toContain('<span class="slots" aria-hidden="true">');
 		expect(page).toContain("font-family:'Pacifico'");
@@ -412,6 +412,23 @@ describe('the relay pages', () => {
 		const admin = await SELF.fetch(`${ORIGIN}/admin`);
 		expect(admin.status).toBe(200);
 		expect(await admin.text()).toContain('/_app/');
+	});
+
+	it('opens the installed app on the host screen for the browser that started the night, and on the guest page for others', async () => {
+		const { cookie, hostCookie } = await startNight();
+		const host = await SELF.fetch(`${ORIGIN}/?app`, { redirect: 'manual', headers: { cookie: `${cookie}; ${hostCookie}` } });
+		expect(host.status).toBe(302);
+		expect(host.headers.get('location')).toBe('/admin');
+		const guest = await SELF.fetch(`${ORIGIN}/?app`, { redirect: 'manual', headers: { cookie } });
+		expect(guest.status).toBe(200);
+		expect(await guest.text()).toContain('/_app/');
+		const other = await startNight();
+		const otherHost = await SELF.fetch(`${ORIGIN}/?app`, { redirect: 'manual', headers: { cookie: `${cookie}; ${other.hostCookie}` } });
+		expect(otherHost.status).toBe(200);
+		await otherHost.text();
+		const none = await SELF.fetch(`${ORIGIN}/?app`, { redirect: 'manual' });
+		expect(none.headers.get('x-relay-page')).toBe('code');
+		await none.text();
 	});
 
 	it('answers the version and song search itself', async () => {
@@ -436,7 +453,7 @@ describe('the relay pages', () => {
 		expect(manifest.status).toBe(200);
 		expect(manifest.headers.get('content-type')).toBe('application/manifest+json');
 		const body = (await manifest.json()) as { start_url: string; display: string; icons: { src: string }[] };
-		expect(body.start_url).toBe('/');
+		expect(body.start_url).toBe('/?app');
 		expect(body.display).toBe('standalone');
 		for (const src of [...body.icons.map((icon) => icon.src), '/icons/apple-touch-icon.png']) {
 			const icon = await SELF.fetch(`${ORIGIN}${src}`);

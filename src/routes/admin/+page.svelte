@@ -24,7 +24,6 @@
 	import SoundPanel from '#lib/ui/SoundPanel.svelte';
 	import KeyTempoPanel from '#lib/ui/KeyTempoPanel.svelte';
 	import AudioProcessingPanel from '#lib/ui/AudioProcessingPanel.svelte';
-	import StoragePanel from '#lib/ui/StoragePanel.svelte';
 	import RentedGpuPanel from '#lib/ui/RentedGpuPanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
@@ -355,7 +354,6 @@
 
 				<div class="view cards" hidden={place !== 'setup'}>
 					{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
-					{#if key}<div class="slot" data-card="storage" tabindex="-1"><StoragePanel hostKey={key} /></div>{/if}
 					<div class="slot" data-card="guestsJoining" tabindex="-1">
 						<GuestsPanel {live} {problems} hostKey={key} onhelp={(topic) => (helpTopic = topic)} />
 					</div>

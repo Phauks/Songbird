@@ -27,7 +27,7 @@ describe('rented GPU words', () => {
 
 	it('words every stop reason with the limit that applied', () => {
 		const settings = { ...DEFAULT_RENTED_GPU_SETTINGS, maxHours: 1.5 };
-		const reasons: StopReason[] = ['max-hours', 'idle', 'budget', 'start-timeout', 'turned-off', 'host', 'closing', 'failed', 'leftover', 'signed-out'];
+		const reasons: StopReason[] = ['max-hours', 'idle', 'budget', 'start-timeout', 'host', 'closing', 'failed', 'leftover', 'signed-out'];
 		for (const reason of reasons) expect(stopWords({ reason, at: 0 }, settings)).toMatch(/^Stopped at /);
 		expect(stopWords({ reason: 'idle', at: 0 }, settings)).toContain('no songs for 20 minutes');
 		expect(stopWords({ reason: 'max-hours', at: 0 }, settings)).toContain('1.5 h limit');

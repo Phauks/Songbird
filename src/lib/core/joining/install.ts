@@ -89,7 +89,8 @@ export type PageAnswer = 'keep' | 'pass' | 'saved';
  * - `saved`: anything else that is not OK, such as an error page from Cloudflare; the saved room
  *   page says "Songbird isn't on right now" and keeps trying.
  */
-export function pageAnswer(answer: { status: number; relayPage: boolean }): PageAnswer {
-	if (answer.relayPage) return 'pass';
+export function pageAnswer(answer: { status: number; relayPage: boolean; redirect?: boolean }): PageAnswer {
+	// The relay sends the app's start page on to the host screen with a redirect; follow it.
+	if (answer.relayPage || answer.redirect) return 'pass';
 	return answer.status >= 200 && answer.status < 300 ? 'keep' : 'saved';
 }

@@ -131,12 +131,19 @@ export const PHONE_ICONS = {
  * (https://web.dev/articles/install-criteria). It opens the phone page full screen. The Songbird
  * relay serves it to every phone (relay/src/home-screen.ts); the room server never does.
  */
+/**
+ * The query the installed app opens with. Guest, host and Soundstage are one app (Trevor,
+ * 2026-12-04: "Let's make it all PWA, and it should be the same PWA"), so the relay sends the
+ * browser that started tonight's room to the host screen and everyone else to the guest page.
+ */
+export const APP_START = 'app';
+
 export function webManifest(): string {
 	const manifest = {
 		id: '/',
 		name: BRAND.name,
 		short_name: BRAND.name,
-		start_url: '/',
+		start_url: `/?${APP_START}`,
 		scope: '/',
 		display: 'standalone',
 		background_color: BRAND.colors.ink,

@@ -5,6 +5,7 @@ import {
 	isCrash,
 	ISSUE_URL_LIMIT,
 	issueLink,
+	parseReportInput,
 	REPORT_LOG_LINES,
 	REPORT_REPO,
 	reportText,
@@ -14,8 +15,8 @@ import {
 } from './report.ts';
 
 const context: ReportContext = {
-	app: { version: '0.1.0', protocol: 1, mode: 'desktop' },
-	system: { os: 'win32 10.0.26100', arch: 'x64', cpus: 8, memoryGb: 16 },
+	app: { version: '0.1.0', protocol: 1, mode: 'web' },
+	system: { browser: 'Chrome 131', os: 'Windows' },
 	problems: [{ code: 'server-restarted', at: Date.UTC(2026, 11, 4, 19, 41, 2) }],
 	log: ['19:41:02 error room: The room server hit an unexpected error and will restart.']
 };
@@ -93,7 +94,7 @@ describe('building a report', () => {
 		const report = buildReport(problem, context);
 		expect(report.template).toBe('bug_report.yml');
 		expect(report.fields.map(([id]) => id)).toEqual(['what-happened', 'version', 'problems', 'log']);
-		expect(report.fields[1][1]).toBe('0.1.0 (protocol 1) · desktop · win32 10.0.26100 · x64 · 8 cores · 16 GB');
+		expect(report.fields[1][1]).toBe('0.1.0 (protocol 1) · web · Chrome 131 · Windows');
 		expect(report.fields[2][1]).toBe('- server-restarted (19:41:02)');
 	});
 
@@ -178,5 +179,29 @@ describe('crash codes', () => {
 		expect(isCrash('server-restarted')).toBe(true);
 		expect(isCrash('tool-crashed')).toBe(true);
 		expect(isCrash('download-failed')).toBe(false);
+	});
+});
+
+describe('parseReportInput', () => {
+	it('keeps what the panel sent', () => {
+		expect(parseReportInput({ kind: 'crash', title: 'T', details: 'D', include: { log: false }, problemCode: 'prep-slow' })).toEqual({
+			kind: 'crash',
+			title: 'T',
+			details: 'D',
+			include: { system: true, problems: true, log: false },
+			problemCode: 'prep-slow'
+		});
+	});
+
+	it('falls back to safe defaults for anything missing or wrong', () => {
+		expect(parseReportInput({ kind: 'spam', title: 5, problemCode: 'not-a-code' })).toEqual({
+			kind: 'problem',
+			title: '',
+			details: '',
+			include: { system: true, problems: true, log: true },
+			problemCode: undefined
+		});
+		expect(parseReportInput(null).kind).toBe('problem');
+		expect(parseReportInput({ title: 'x'.repeat(500) }).title).toHaveLength(200);
 	});
 });

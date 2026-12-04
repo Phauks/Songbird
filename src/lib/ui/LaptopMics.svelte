@@ -8,6 +8,7 @@
 	import type { Mic } from '#lib/core/queue.ts';
 	import { scoringOn } from '#lib/core/live-score.ts';
 	import { delayText } from '#lib/ui/mics.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, mics }: { room: RoomConnection; mics: readonly Mic[] } = $props();
 
@@ -74,7 +75,7 @@
 	async function restart(micId: string) {
 		const mic = wired.find((item) => item.id === micId);
 		close(micId);
-		if (mic) await open(mic).catch(() => (error = `${mic.label} could not be opened.`));
+		if (mic) await open(mic).catch(() => (error = m.laptop_open_failed({ mic: mic.label })));
 	}
 
 	async function start() {
@@ -91,8 +92,8 @@
 			for (const micId of [...running.keys()]) close(micId);
 			error =
 				cause instanceof DOMException && cause.name === 'NotAllowedError'
-					? 'Songbird needs the mics to score singers. Allow them and try again.'
-					: 'The mics could not be opened. Check they are plugged in.';
+					? m.laptop_permission()
+					: m.laptop_open_error();
 		} finally {
 			starting = false;
 		}
@@ -107,9 +108,9 @@
 		const item = running.get(mic.id);
 		if (!item) return;
 		checking = mic.id;
-		heard = { ...heard, [mic.id]: 'Listening for the beeps…' };
+		heard = { ...heard, [mic.id]: m.laptop_listening_beeps() };
 		const count = await checkDelay(item.input, room);
-		heard = { ...heard, [mic.id]: count ? `Heard ${count} beeps` : 'No beeps heard. Turn the TV up and try again.' };
+		heard = { ...heard, [mic.id]: count ? m.laptop_heard_beeps({ count }) : m.laptop_no_beeps() };
 		checking = null;
 	}
 
@@ -118,17 +119,17 @@
 
 <section class="card laptop" aria-labelledby="laptop-title">
 	<div class="head">
-		<h2 id="laptop-title">Mics on this laptop</h2>
+		<h2 id="laptop-title">{m.laptop_title()}</h2>
 		{#if available}
 			{#if listening}
-				<button class="btn ghost" onclick={stopAll}>Stop listening</button>
+				<button class="btn ghost" onclick={stopAll}>{m.laptop_stop()}</button>
 			{:else}
-				<button class="btn primary" onclick={start} disabled={starting}>{starting ? 'Opening the mics…' : 'Listen to the mics'}</button>
+				<button class="btn primary" onclick={start} disabled={starting}>{starting ? m.laptop_opening() : m.laptop_listen()}</button>
 			{/if}
 		{/if}
 	</div>
 	{#if !available}
-		<p class="note">This window cannot use mics. Open the host screen from the Songbird app on this computer.</p>
+		<p class="note">{m.laptop_unavailable()}</p>
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<div class="micgrid">
@@ -138,15 +139,15 @@
 				<div class="micname">
 					<strong>{mic.label}</strong>
 					{#if inputs.length}
-						<label class="visually-hidden" for="input-{mic.id}">Input for {mic.label}</label>
+						<label class="visually-hidden" for="input-{mic.id}">{m.laptop_input_for({ mic: mic.label })}</label>
 						<select id="input-{mic.id}" value={chosen[mic.id] ?? ''} onchange={(event) => remember(mic.id, event.currentTarget.value)}>
-							<option value="">Default input</option>
-							{#each inputs as device (device.deviceId)}<option value={device.deviceId}>{device.label || 'Audio input'}</option>{/each}
+							<option value="">{m.laptop_default_input()}</option>
+							{#each inputs as device (device.deviceId)}<option value={device.deviceId}>{device.label || m.laptop_audio_input()}</option>{/each}
 						</select>
 					{/if}
-					<span>Input {(mic.channel ?? 0) + 1}</span>
+					<span>{m.laptop_input_number({ number: (mic.channel ?? 0) + 1 })}</span>
 				</div>
-				<div class="meter" role="img" aria-label={listening ? `${mic.label} level` : 'Level meter, shown while listening'}>
+				<div class="meter" role="img" aria-label={listening ? m.laptop_level({ mic: mic.label }) : m.laptop_level_idle()}>
 					{#each { length: BARS } as _, bar (bar)}
 						{@const level = bars[bars.length - BARS + bar] ?? 0}
 						<span style:height="{Math.max(12, Math.round(level * 100))}%" class:on={level > 0.05}></span>
@@ -155,13 +156,13 @@
 				<div class="micfoot">
 					<span role="status">{heard[mic.id] ?? delayText(mic)}</span>
 					<button class="btn ghost" disabled={!listening || checking !== null} onclick={() => runCheck(mic)}>
-						{checking === mic.id ? 'Checking…' : 'Check delay'}
+						{checking === mic.id ? m.laptop_checking() : m.laptop_check_delay()}
 					</button>
 				</div>
 			</div>
 		{/each}
 	</div>
-	<p class="note">Phones can join as mics too, from the guest page. Each mic only listens for pitch; nothing is recorded or sent anywhere.</p>
+	<p class="note">{m.laptop_note()}</p>
 </section>
 
 <style>

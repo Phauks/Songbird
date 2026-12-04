@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handleSocketText } from './hub.ts';
-import { bestTonight, earlierBest, finalScore, LiveScoring, scoringOn, timingWords, type SongScore } from './live-score.ts';
+import { bestTonight, earlierBest, finalScore, LiveScoring, scoringOn, timing, type SongScore } from './live-score.ts';
 import type { Melody } from './melody.ts';
 import type { PitchFramesMessage } from './mic-protocol.ts';
 import { emptyRoom, type RoomState } from './queue.ts';
@@ -146,10 +146,10 @@ describe('LiveScoring', () => {
 
 describe('score words and bests', () => {
 	it('describes timing', () => {
-		expect(timingWords(null)).toBe('No notes caught yet');
-		expect(timingWords(-0.1)).toBe('A little early');
-		expect(timingWords(0.02)).toBe('On the beat');
-		expect(timingWords(0.1)).toBe('A little late');
+		expect(timing(null)).toBe('none');
+		expect(timing(-0.1)).toBe('early');
+		expect(timing(0.02)).toBe('on-beat');
+		expect(timing(0.1)).toBe('late');
 	});
 
 	it('finds the best tonight and a singer’s earlier best on a song', () => {

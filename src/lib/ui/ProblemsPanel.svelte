@@ -4,6 +4,7 @@
 	import type { HelpTopicId, Problem } from '#lib/core/problems.ts';
 	import { problemAction } from '#lib/client/problems.ts';
 	import ProblemCard from './ProblemCard.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { problems, hostKey, onhelp }: { problems: Problem[]; hostKey: string; onhelp: (topic: HelpTopicId) => void } = $props();
 
@@ -14,7 +15,7 @@
 		busy = id;
 		error = null;
 		const result = await problemAction(hostKey, action, id);
-		if (!result.ok) error = result.error ?? 'That did not work.';
+		if (!result.ok) error = result.error ?? m.common_did_not_work();
 		busy = null;
 	}
 </script>
@@ -22,8 +23,8 @@
 {#if problems.length}
 	<section class="card" id="problems" aria-labelledby="problems-title">
 		<div class="title">
-			<h2 id="problems-title">Problems</h2>
-			<span class="note">Newest first</span>
+			<h2 id="problems-title">{m.problems_title()}</h2>
+			<span class="note">{m.problems_newest_first()}</span>
 		</div>
 		{#each problems as problem (problem.id)}
 			<ProblemCard
@@ -35,7 +36,7 @@
 			/>
 		{/each}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		<span class="note">Fixed problems leave the list by themselves. Everything here is also in the log, which stays on this computer.</span>
+		<span class="note">{m.problems_note()}</span>
 	</section>
 {/if}
 

@@ -4,7 +4,6 @@ import {
 	DEFAULT_MIC_MONITOR,
 	PRESET_FX,
 	changeMicMonitor,
-	delayText,
 	fineTuneChange,
 	fxFor,
 	micVolume,
@@ -12,7 +11,6 @@ import {
 	newHowls,
 	parseMicMonitorChange,
 	presetChange,
-	slowText,
 	upgradeMicMonitor,
 	volumeGain,
 	type MicMonitorSettings,
@@ -119,16 +117,6 @@ describe('status', () => {
 		expect(newHowls(status(1), status(1))).toEqual([]);
 	});
 
-	it('warns only when the delay is past the line', () => {
-		expect(slowText(null)).toBeNull();
-		expect(slowText(20)).toBeNull();
-		expect(slowText(48)).toMatch(/48 ms/);
-	});
-
-	it('says the delay', () => {
-		expect(delayText(14.2)).toBe('Mic to speaker delay 14 ms');
-		expect(delayText(null)).toMatch(/not known/);
-	});
 });
 
 describe('volume curve', () => {

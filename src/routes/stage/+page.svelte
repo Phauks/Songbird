@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { onDestroy, onMount } from 'svelte';
-	import Logo from '#lib/brand/Logo.svelte';
+	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import { formatDuration, hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
@@ -87,14 +87,6 @@
 
 	// The canvas keeps at least 1600 by 900 design pixels and grows on the longer side, so it
 	// fills a window of any shape with no dark bars at the edges.
-	// Opened from "Open stage on the TV": the window already covers the TV, and its first click
-	// (which also turns on sound) makes it full screen, since only a click in this page can do that.
-	let tvWindow = $state(false);
-	let fullScreen = $state(false);
-	function stageClick() {
-		stageAudio();
-		if (tvWindow && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
-	}
 
 	function fit() {
 		scale = Math.min(innerWidth / 1600, innerHeight / 900);
@@ -109,7 +101,6 @@
 
 	onMount(() => {
 		fit();
-		tvWindow = new URLSearchParams(location.search).has('tv');
 		const key = hostKey();
 		if (!key) {
 			missingKey = true;
@@ -484,8 +475,7 @@
 
 <svelte:head><title>{m.stage_page_title()}</title></svelte:head>
 <!-- Browsers only play sound after a tap; the desktop app's window can play straight away. -->
-<svelte:window onresize={fit} onpointerdown={stageClick} />
-<svelte:document onfullscreenchange={() => (fullScreen = !!document.fullscreenElement)} />
+<svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
 
 {#if missingKey}
 	<main class="locked">
@@ -498,6 +488,7 @@
 			class="canvas"
 			style:width="{canvasWidth}px"
 			style:height="{canvasHeight}px"
+			style:--stage-scale={scale}
 			style:transform="translate(-50%, -50%) scale({scale})"
 			 style={laneVars}>
 			{#if display && lookNow}
@@ -520,17 +511,6 @@
 				/>
 			{/if}
 			{#if videoSrc && videoWhere === 'full'}<StageVideo src={videoSrc} layout="full" song={videoClock} dim={dimNow} />{/if}
-			<header>
-				<div class="brand">
-					<Logo size={30} neon="flicker" />
-				</div>
-				<div class="meta">
-					{#if !room?.connected}<span>{m.stage_connecting()}</span>
-					{:else if parts?.phones !== false}<span>{m.stage_phones_connected({ count: room.listeners })}</span>{/if}
-					{#if live && parts?.roomCode}<span class="code">{m.stage_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
-				</div>
-			</header>
-
 			{#if skipNotice}<div class="notice" role="status">{skipNotice}</div>{/if}
 			<div class="grid" class:wide={!showAside}>
 				<main>
@@ -706,7 +686,6 @@
 			</div>
 
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
-			{#if tvWindow && !fullScreen}<p class="full-hint">{m.stage_click_full_screen()}</p>{/if}
 			{#if soundBlocked && entry}
 				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
 			{/if}
@@ -718,6 +697,17 @@
 					<span>{cheer.from}</span>
 				</div>
 			{/each}
+		</div>
+		<!-- Outside the scaled canvas, so the logo has the same place and size as on the host and guest
+		     screens (BrandBar). -->
+		<div class="stagebar">
+			<BrandBar neon="flicker">
+				<div class="meta">
+					{#if !room?.connected}<span>{m.stage_connecting()}</span>
+					{:else if parts?.phones !== false}<span>{m.stage_phones_connected({ count: room.listeners })}</span>{/if}
+					{#if live && parts?.roomCode}<span class="code">{m.stage_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
+				</div>
+			</BrandBar>
 		</div>
 	</div>
 {/if}
@@ -740,7 +730,7 @@
 		top: 50%;
 		width: 1600px;
 		height: 900px;
-		padding: 36px 40px;
+		padding: calc(var(--bar-h) / var(--stage-scale, 1) + 8px) 40px 36px;
 		background: var(--bg-stage);
 		display: flex;
 		flex-direction: column;
@@ -748,25 +738,37 @@
 		overflow: hidden;
 	}
 	/* Everything sits above the stage look (StageBackground). */
-	header,
 	.grid {
 		position: relative;
 	}
-	header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
+	/* The logo bar is not scaled with the canvas: it is --bar-h tall on the screen, and the canvas
+	   starts its content under it. */
+	.stagebar {
+		position: absolute;
+		inset: 0 0 auto;
+		z-index: 4;
 	}
-	.brand {
-		display: flex;
-		align-items: center;
-	}
+	/* Phones and room code take the rest of the logo bar's row and fold onto two lines there when
+	   the screen is narrow, rather than dropping under the logo. */
 	.meta {
+		flex: 1 1 0;
+		min-width: 0;
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		align-items: center;
-		gap: 20px;
-		font-size: 20px;
+		gap: 4px 18px;
+		font-size: 18px;
 		color: var(--muted);
+		text-align: end;
+	}
+	@media (max-width: 899px) {
+		.meta {
+			font-size: 13px;
+		}
+		.meta .code {
+			padding: 4px 10px;
+		}
 	}
 	.code {
 		text-transform: uppercase;
@@ -1057,18 +1059,6 @@
 		border: 2px solid var(--accent);
 		background: var(--accent-soft);
 		font-size: 24px;
-	}
-	.full-hint {
-		position: absolute;
-		left: 50%;
-		bottom: 36px;
-		transform: translateX(-50%);
-		margin: 0;
-		padding: 12px 24px;
-		border-radius: var(--radius-pill);
-		background: var(--surface-3);
-		color: var(--text);
-		font-size: 22px;
 	}
 	.audio-error {
 		position: absolute;

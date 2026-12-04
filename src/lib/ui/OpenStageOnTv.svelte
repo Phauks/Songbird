@@ -1,9 +1,9 @@
 <script lang="ts">
 	// "Open stage on the TV" (stage and open songs mockup, approved 2026-12-04). In Chrome and Edge the
 	// Window Management API lists the screens (getScreenDetails, which asks the host once), and the
-	// stage opens in a window that covers the TV. A page can only go full screen from a click in that
-	// page (MDN "Element: requestFullscreen()"), so the stage goes full screen on its first click,
-	// which it already needs to turn on its sound. Other browsers open a plain window to drag over.
+	// stage opens in a window that covers the TV. Other browsers open a plain window to drag over.
+	// The stage no longer goes full screen on its first tap (Trevor, 2026-12-04: "remove tap anywhere
+	// for full screen, it is somewhat weird").
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import { Info, Tv } from '#lib/ui/icons.ts';
@@ -31,8 +31,6 @@
 	let found = $state<{ info: ScreenInfo; size: string }[]>([]);
 	let chosen = $state(-1);
 
-	/** The stage reads ?tv and goes full screen on its first click. */
-	const tvUrl = $derived(stageUrl.replace(/^([^#?]*)/, '$1?tv'));
 
 	async function findScreens() {
 		phase = 'looking';
@@ -74,12 +72,12 @@
 	function openThere() {
 		const tv = found[chosen];
 		if (!tv) return;
-		window.open(tvUrl, 'songbird-stage', windowOn(tv.info));
+		window.open(stageUrl, 'songbird-stage', windowOn(tv.info));
 		open = false;
 	}
 
 	function openWindow() {
-		window.open(tvUrl, 'songbird-stage');
+		window.open(stageUrl, 'songbird-stage');
 		open = false;
 	}
 </script>

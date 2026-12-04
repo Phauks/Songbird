@@ -280,7 +280,11 @@ export function startScript(launch: WorkerLaunch): string {
 		// flaky line ranges were slower, so any failure or a range past 90 s falls back to one stream.
 		// The size comes from a one-byte range (Content-Range), since the release's storage refuses HEAD.
 		'get() { n=$(curl -fsSL -r 0-0 -D - -o /dev/null "$1" | tr -d \'\\r\' | awk -F/ \'tolower($0)~/^content-range:/{l=$2} END{print l+0}\'); if [ "$n" -gt 8000000 ]; then p=$(((n+7)/8)); w=; for i in 0 1 2 3 4 5 6 7; do curl -fsSL --max-time 90 -r $((i*p))-$((i*p+p-1)) -o "$2.$i" "$1" & w="$w $!"; done; k=1; for x in $w; do wait $x || k=0; done; if [ $k = 1 ] && cat "$2".0 "$2".1 "$2".2 "$2".3 "$2".4 "$2".5 "$2".6 "$2".7 > "$2"; then rm -f "$2".?; return 0; fi; rm -f "$2".?; fi; curl -fsSL -o "$2" "$1"; }',
-		`export SONGBIRD_LINK_CA="$(echo "$SB_CA" | base64 -d)" SONGBIRD_LINK_CERT="$(echo "$SB_CERT" | base64 -d)" SONGBIRD_LINK_KEY="$(echo "$SB_KEY" | base64 -d)"`,
+		// A room in the browser hands over its address and token as they are (SONGBIRD_ROOM_URL and
+		// SONGBIRD_ROOM_TOKEN, read by the worker); the locked link's keys come as Base64.
+		...('ca' in launch.link
+			? [`export SONGBIRD_LINK_CA="$(echo "$SB_CA" | base64 -d)" SONGBIRD_LINK_CERT="$(echo "$SB_CERT" | base64 -d)" SONGBIRD_LINK_KEY="$(echo "$SB_KEY" | base64 -d)"`]
+			: []),
 		// Songbird's programs, checked against the SHA-256 the room server read when it rented.
 		`get ${quoted(launch.bundle.url)} $D/bundle.tgz` +
 			` && echo ${quoted(`${launch.bundle.sha256}  ${dir}/bundle.tgz`)} | sha256sum -c - >/dev/null && tar xzf $D/bundle.tgz -C ${WORKER_HOME}` +
@@ -294,7 +298,13 @@ export function startScript(launch: WorkerLaunch): string {
 
 /** The body of Vast.ai's create-instance call. */
 export function rentRequest(launch: WorkerLaunch): Record<string, unknown> {
-	const b64 = (text: string) => Buffer.from(text).toString('base64');
+	// btoa takes Latin-1 only, so the UTF-8 bytes go through it one by one (Workers have no Buffer).
+	const b64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+	const link = launch.link;
+	const env: Record<string, string> =
+		'ca' in link
+			? { [`-p ${launch.port}:${launch.port}`]: '1', SB_CA: b64(link.ca), SB_CERT: b64(link.cert), SB_KEY: b64(link.key) }
+			: { SONGBIRD_ROOM_URL: link.roomUrl, SONGBIRD_ROOM_TOKEN: link.token };
 	return {
 		image: launch.image,
 		label: launch.label,
@@ -304,12 +314,7 @@ export function rentRequest(launch: WorkerLaunch): Record<string, unknown> {
 		runtype: 'ssh_proxy',
 		target_state: 'running',
 		cancel_unavail: true,
-		env: {
-			[`-p ${launch.port}:${launch.port}`]: '1',
-			SB_CA: b64(launch.link.ca),
-			SB_CERT: b64(launch.link.cert),
-			SB_KEY: b64(launch.link.key)
-		},
+		env,
 		onstart: startScript(launch)
 	};
 }

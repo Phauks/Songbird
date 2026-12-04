@@ -15,9 +15,10 @@
  *   DELETE /api/gpu/key        sign out; with ?delete=1 also delete the key at the provider
  *   GET    /api/gpu/offers     a few machines for rent now within the limits, best first
  *
- * Not here yet: renting machines for song prep. The rented machine will connect out to the room
- * (the browser cannot hold the old locked link, box/gpu-link.ts), which comes with song prep in
- * the next part of step 4. Until then starting a machine answers 501.
+ * Renting and stopping machines is the night's room's work (src/machines.ts): it asks for the
+ * key and settings with `forRoom`, adds what its machines are doing to the status, and answers
+ * `/api/gpu/start` and `/api/gpu/stop` itself. What the room learns about fast and failing
+ * machines (gpu-history.ts) is kept here too, so it lasts from night to night.
  */
 import type { GpuAccount, GpuOffer, GpuRental } from '../../src/lib/core/ports.ts';
 import {
@@ -33,7 +34,9 @@ import {
 	type RentedGpuStatus,
 	type SignInResult
 } from '../../src/lib/core/prep/rented-gpu.ts';
+import { emptyHistory, parseGpuHistory, type GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
 import { gpuProviders, type GpuProvider } from '../../box/gpu-providers.ts';
+import type { HostGpu } from './machines.ts';
 
 /** What the host's object keeps for the rented GPU. */
 export interface GpuStored {
@@ -51,6 +54,7 @@ export interface GpuStorage {
 }
 
 const STORE_KEY = 'gpu';
+const HISTORY_KEY = 'gpuHistory';
 
 export class GpuAccountDesk {
 	constructor(
@@ -85,9 +89,6 @@ export class GpuAccountDesk {
 				} catch (error) {
 					return Response.json({ offers: [], error: error instanceof Error ? error.message : String(error) }, { status: 502 });
 				}
-			case 'POST /api/gpu/start':
-			case 'POST /api/gpu/stop':
-				return Response.json({ ...(await this.status(false)), error: 'not-yet' }, { status: 501 });
 			default:
 				return new Response('Not found', { status: 404 });
 		}
@@ -100,6 +101,22 @@ export class GpuAccountDesk {
 
 	private provider(stored: GpuStored): GpuProvider | undefined {
 		return this.providers.find((p) => p.id === stored.settings.provider);
+	}
+
+	/** What the night's room needs to rent: the settings and the key, which never leaves the relay. */
+	async forRoom(): Promise<HostGpu> {
+		const stored = await this.load();
+		const provider = this.provider(stored);
+		const key = provider ? (stored.keys[provider.id] ?? null) : null;
+		return { settings: stored.settings, key, refused: stored.problem?.code === 'key-refused' };
+	}
+
+	async history(): Promise<GpuHistory> {
+		return parseGpuHistory((await this.storage.get(HISTORY_KEY)) ?? emptyHistory());
+	}
+
+	async saveHistory(history: GpuHistory): Promise<void> {
+		await this.storage.put(HISTORY_KEY, history);
 	}
 
 	/** The status; with `recheck`, asks the provider again about an account last checked long ago. */

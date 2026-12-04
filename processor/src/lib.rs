@@ -22,4 +22,5 @@ pub mod pitch;
 pub mod remote;
 pub mod roman;
 pub mod tools;
+pub mod tunnel;
 pub mod youtube;

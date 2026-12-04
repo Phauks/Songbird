@@ -46,6 +46,11 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"]
 # port (BSD-3-Clause, https://github.com/restsend/opus-rs), ogg the container (BSD-3-Clause).
 opus-rs = "0.1.42"
 ogg = "0.9"
+# The connect-out link to the night's room (src/tunnel.rs): a WebSocket client (MIT OR Apache-2.0,
+# https://github.com/snapview/tungstenite-rs) over the same rustls, with Mozilla's root certificates
+# from webpki-roots (CDLA-Permissive-2.0, already used through ureq).
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+webpki-roots = "1"
 
 [dev-dependencies]
 tempfile = "3"

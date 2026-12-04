@@ -1,0 +1,230 @@
+/**
+ * Song prep in the night's room against a stand-in worker: songs are found, sent, kept in the
+ * room's storage and finished; a refused machine is swapped; and prep carries on after the
+ * object wakes again.
+ */
+import { env, runInDurableObject } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PREP_SETTINGS } from '../../src/lib/core/prep/prep.ts';
+import { jobIdFor, type JobSpec, type WorkerBoard, type WorkerJob } from '../../src/lib/core/prep/gpu-jobs.ts';
+import type { StemPackage } from '../../src/lib/core/prep/separation.ts';
+import type { Song } from '../../src/lib/core/songs/songs.ts';
+import type { WorkerAnswer, WorkerApi } from '../src/machine-link.ts';
+import type { WorkerRoute } from '../src/machines.ts';
+import { RoomPrep, type PrepMachines, type PrepOptions } from '../src/prep.ts';
+import { SongFiles } from '../src/song-files.ts';
+
+const song: Song = { id: 'deezer:1', title: 'Dancing Queen', artist: 'ABBA', duration: 231, colors: ['#000', '#fff'] };
+const VIDEO = 'abcdefghijk';
+
+const pkg: StemPackage = {
+	input_sha256: 'a'.repeat(64),
+	model: 'htdemucs',
+	model_tag: 'htdemucs',
+	input_rate: 44100,
+	input_frames: 441000,
+	rate: 44100,
+	frames: 441000,
+	seconds: 10,
+	start_offset_seconds: 0,
+	stems: { vocals: 'vocals.opus', other: 'other.opus' },
+	length_fix_frames: {},
+	backend: 'vulkan',
+	seconds_taken: 5
+};
+
+const FILES: Record<string, string> = {
+	'package.json': JSON.stringify(pkg),
+	'vocals.opus': 'OPUS vocals',
+	'other.opus': 'OPUS other',
+	'lyrics.json': '{"lines":[]}',
+	'loudness.json': '{"stems":{}}',
+	'video.mp4': 'MP4 video'
+};
+
+type Script = (n: number) => Partial<WorkerJob>;
+
+const pick = (...names: string[]) => Object.fromEntries(names.map((name) => [name, FILES[name].length]));
+
+const finishes: Script = (n) =>
+	n < 1
+		? { phase: 'downloading', progress: 0.5 }
+		: n < 2
+			? { phase: 'finishing', playable: true, files: pick('package.json', 'vocals.opus', 'other.opus'), pending: ['lyrics'] }
+			: { phase: 'done', playable: true, files: pick('package.json', 'vocals.opus', 'other.opus', 'lyrics.json', 'video.mp4'), warnings: ['no-beats'], seconds: 10 };
+
+class FakeWorker implements WorkerApi {
+	readonly submitted: JobSpec[] = [];
+	readonly removed: string[] = [];
+	readonly #jobs = new Map<string, { spec: JobSpec; polls: number }>();
+	#version = 0;
+	constructor(
+		readonly name: string,
+		readonly script: Script
+	) {}
+	async health() {
+		return { ready: 'ready' };
+	}
+	async search(title: string, artist: string, video = false) {
+		if (video) return { found: [{ id: VIDEO, title: `${artist} - ${title} (Official Music Video)`, channel: artist, duration: 240 }] };
+		return { found: [{ id: VIDEO, title, channel: `${artist} - Topic`, duration: 231 }] };
+	}
+	async submit(spec: JobSpec) {
+		this.submitted.push(spec);
+		if (!this.#jobs.has(spec.id)) this.#jobs.set(spec.id, { spec, polls: 0 });
+		return { id: spec.id };
+	}
+	async jobs(): Promise<WorkerBoard> {
+		await new Promise((resolve) => setTimeout(resolve, 2));
+		const jobs: WorkerJob[] = [];
+		for (const [id, entry] of this.#jobs) {
+			jobs.push({
+				id,
+				youtube: entry.spec.youtube,
+				priority: entry.spec.priority ?? 0,
+				phase: 'queued',
+				progress: null,
+				playable: false,
+				files: {},
+				pending: [],
+				warnings: [],
+				failed: {},
+				error: null,
+				seconds: null,
+				source: null,
+				timings: {},
+				...this.script(entry.polls)
+			});
+			entry.polls++;
+		}
+		return { version: ++this.#version, songsAtOnce: 3, downloadsAtOnce: 2, jobs };
+	}
+	async remove(id: string) {
+		this.removed.push(id);
+		this.#jobs.delete(id);
+		return {};
+	}
+	async file(_id: string, name: string): Promise<WorkerAnswer> {
+		const body = new TextEncoder().encode(FILES[name]);
+		return { status: 200, headers: { 'content-length': String(body.length) }, body: new Response(body).body! };
+	}
+}
+
+class FakeMachines implements PrepMachines {
+	readonly replaced: string[] = [];
+	readonly done: number[] = [];
+	current: FakeWorker;
+	#next = 2;
+	constructor(
+		readonly scripts: Script[],
+		readonly none = false
+	) {
+		this.current = new FakeWorker('m1', scripts[0]);
+	}
+	async worker(): Promise<WorkerRoute> {
+		if (this.none) return { place: 'none', why: 'no-key' };
+		return { place: 'rented', client: this.current, machine: this.current.name };
+	}
+	async busy() {}
+	async songDone(seconds: number) {
+		this.done.push(seconds);
+	}
+	async replace(machine: string) {
+		this.replaced.push(machine);
+		this.current = new FakeWorker(`m${this.#next}`, this.scripts[Math.min(this.#next++ - 1, this.scripts.length - 1)]);
+	}
+}
+
+async function until(check: () => boolean, what: string, ms = 3000): Promise<void> {
+	const end = Date.now() + ms;
+	while (!check()) {
+		if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+}
+
+/** Runs with a fresh room object's storage. */
+function inRoom<T>(run: (storage: DurableObjectStorage) => Promise<T>): Promise<T> {
+	return runInDurableObject(env.ROOMS.get(env.ROOMS.newUniqueId()), (_instance, state) => run(state.storage));
+}
+
+function options(storage: DurableObjectStorage, machines: PrepMachines, videoMode = false) {
+	const failed: string[] = [];
+	const playable: string[] = [];
+	const o: PrepOptions = {
+		storage,
+		files: new SongFiles(storage.sql),
+		machines,
+		settings: async () => DEFAULT_PREP_SETTINGS,
+		videoMode: () => videoMode,
+		onChange: () => undefined,
+		onFailed: (_song, code) => void failed.push(code),
+		onPlayable: (id) => void playable.push(id),
+		pollSeconds: 0,
+		retryMs: 5
+	};
+	return { o, failed, playable };
+}
+
+describe("song prep in the night's room", () => {
+	it('finds the song, sends it, keeps its files in the room and makes it ready', async () => {
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const { o, playable } = options(storage, machines, true);
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			// Ready shows as soon as the worker is done; the song is finished once its video is kept too.
+			await until(() => machines.done.length > 0, 'the song to be finished');
+			const status = prep.status(song.id)!;
+			const stage = (url: string) => o.files.serve(url.replace(/^\/api\//, ''), new Request('https://relay.test/'));
+			// Another wake reads the same statuses back.
+			const again = await RoomPrep.open(o);
+			return {
+				status,
+				playable,
+				submitted: machines.current.submitted,
+				removed: machines.current.removed,
+				done: machines.done,
+				vocals: new TextDecoder().decode(await stage(status.audio!.stems.vocals).arrayBuffer()),
+				video: new TextDecoder().decode(await stage(status.audio!.video!).arrayBuffer()),
+				lyrics: o.files.text(`stems/${pkg.input_sha256}/htdemucs/lyrics.json`),
+				readyAgain: again.isPlayable(song.id)
+			};
+		});
+		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 128, video: 720 });
+		expect(result.removed).toEqual([jobIdFor(song.id)]);
+		expect(result.status).toMatchObject({ step: 'ready', playable: true, warnings: ['no-beats'] });
+		expect(result.status.audio!.stems.vocals).toBe(`/api/stems/${pkg.input_sha256}/htdemucs/vocals.opus`);
+		expect(result.status.audio!.video).toBe(`/api/downloads/${VIDEO}.video.mp4`);
+		expect(result.vocals).toBe('OPUS vocals');
+		expect(result.video).toBe('MP4 video');
+		expect(result.lyrics).toBe('{"lines":[]}');
+		expect(result.playable).toEqual([song.id]);
+		expect(result.done).toEqual([10]);
+		expect(result.readyAgain).toBe(true);
+	});
+
+	it('fails every song when no machine can be had', async () => {
+		const result = await inRoom(async (storage) => {
+			const { o, failed } = options(storage, new FakeMachines([finishes], true));
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => prep.status(song.id)?.step === 'failed', 'the song to fail');
+			return { problem: prep.status(song.id)?.problem, failed };
+		});
+		expect(result.problem).toBe('separator-missing');
+		expect(result.failed).toEqual(['separator-missing']);
+	});
+
+	it('sends the song to a fresh machine when YouTube refused the first', async () => {
+		const refused: Script = () => ({ phase: 'failed', error: 'Download failed: HTTP Error 429: Too Many Requests' });
+		const replaced = await inRoom(async (storage) => {
+			const machines = new FakeMachines([refused, finishes]);
+			const prep = await RoomPrep.open(options(storage, machines).o);
+			prep.want([song]);
+			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready');
+			return machines.replaced;
+		});
+		expect(replaced).toEqual(['m1']);
+	});
+});

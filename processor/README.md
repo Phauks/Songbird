@@ -24,9 +24,9 @@ Each prints JSON lines: `progress` events, then one `done` or `error`.
 
 ```sh
 songbird-processor models   --models-dir DIR
-songbird-processor install  --models-dir DIR [--model htdemucs]
+songbird-processor install  --models-dir DIR [--model htdemucs6] [--engine PATH]
 songbird-processor separate --input song.m4a --cache DIR --models-dir DIR \
-                            [--model htdemucs] [--backend best] [--engine PATH] [--force]
+                            [--model htdemucs6] [--lead karaoke] [--backend best] [--engine PATH] [--force]
 songbird-processor beats    (--package DIR | --input FILE) --models-dir DIR [--size full|small] [--force]
 songbird-processor search   --title T --artist A [--video] [--ytdlp PATH] [--deno PATH]
 songbird-processor fetch    --id VIDEO_ID --out DIR [--video] [--ytdlp PATH] [--deno PATH]
@@ -42,7 +42,12 @@ themselves (src/youtube.rs), with [Deno](https://deno.com), which yt-dlp needs f
 since 2025.11.12 (https://github.com/yt-dlp/yt-dlp/wiki/EJS). ffmpeg is not needed.
 
 `separate` writes `<cache>/<sha256 of the input file>/<model>/` with one float WAV per stem
-(`vocals`, `drums`, `bass`, `other`) and a `package.json`.
+(`vocals`, `drums`, `bass`, `guitar`, `piano`, `other`) and a `package.json`. With `--lead karaoke`
+the karaoke model first splits the lead singer from the rest, the main model splits the rest, and
+its vocals are saved as `backing`; the folder is then `<model>+karaoke`. The karaoke model has no
+published GGUF, so `install --model karaoke` downloads its checkpoint and converts it with
+`audiocpp_gguf`, which must sit beside the `audiocpp_cli` given with `--engine`; the result is
+checked against the hash in engine.toml. The GPU worker installs it itself when it starts.
 
 `beats` finds beats and bar starts with Beat This! (the pure-Rust [`beat-this`](https://crates.io/crates/beat-this)
 crate) on the sum of a package's stems and keeps them as `beats.json`, or prints them for one file.

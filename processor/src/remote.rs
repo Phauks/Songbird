@@ -439,7 +439,7 @@ pub fn readiness<'a>(checks: impl IntoIterator<Item = &'a String>) -> &'static s
 
 /// The checks a starting worker runs before it counts as ready.
 fn start_checks(youtube: bool) -> BTreeMap<&'static str, String> {
-    let mut names = vec!["engine", "lyrics-models", "beat-models"];
+    let mut names = vec!["engine", "lyrics-models", "beat-models", "lead-model"];
     if youtube {
         names.push("youtube");
     }
@@ -502,6 +502,7 @@ pub fn serve(
         engine: opts.engine.clone(),
         backend: opts.backend.clone(),
         engine_version: opts.engine_version.clone(),
+        lead_model: Default::default(),
         tools: youtube::Tools {
             ytdlp: opts.tools.ytdlp.clone(),
             deno: opts.tools.deno.clone(),
@@ -890,6 +891,7 @@ fn warm_up_engine(manifest: &Manifest, opts: &WorkerOptions) -> Result<f64> {
         engine: opts.engine.clone(),
         force: true,
         engine_version: opts.engine_version.clone(),
+        lead: None,
     };
     let result = package::separate(manifest, &req, |_, _| {});
     fs::remove_dir_all(&dir).ok();
@@ -924,6 +926,7 @@ fn separate_job(
         engine: opts.engine.clone(),
         force: false,
         engine_version: opts.engine_version.clone(),
+        lead: None,
     };
     let pkg = package::separate(manifest, &req, |_, _| {})?;
     fs::remove_file(&upload).ok();
@@ -1223,6 +1226,7 @@ fn test_jobs(opts: &WorkerOptions) -> Arc<Jobs<MachineWork>> {
             engine: opts.engine.clone(),
             backend: opts.backend.clone(),
             engine_version: opts.engine_version.clone(),
+            lead_model: Default::default(),
             tools: youtube::Tools {
                 ytdlp: opts.tools.ytdlp.clone(),
                 deno: None,
@@ -1312,7 +1316,7 @@ mod tests {
         assert_eq!(readiness(&checks(&["ok", "failed: no route"])), "failed");
         assert_eq!(readiness(&checks(&["ok", "ok"])), "ready");
         assert_eq!(readiness(&checks(&[])), "ready");
-        assert_eq!(start_checks(true).len(), 4);
+        assert_eq!(start_checks(true).len(), 5);
         assert!(!start_checks(false).contains_key("youtube"));
         assert_eq!(check_result(&Ok(())), "ok");
         assert_eq!(check_result(&Err("refused".into())), "failed: refused");

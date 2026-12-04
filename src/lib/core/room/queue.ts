@@ -144,13 +144,17 @@ export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as con
 export type LaneStyle = (typeof LANE_STYLES)[number];
 
 /**
- * Mixer levels from 0 to 100, and the key change in semitones. Each of the six stems the
+ * Mixer levels from 0 to 100, and the key change in semitones. Each of the seven stems the
  * separator makes has its own level, so a singer can leave some of the original voice in
  * (Trevor, 2026-12-03: "give full control of the audio to people"; 2026-12-04: guitar and piano
- * split out of the rest with HT-Demucs 6-stem).
+ * split out of the rest with HT-Demucs 6-stem, and the lead singer split from the backing vocals
+ * with a karaoke model). `vocals` is the lead singer and `backing` the other voices; when the host
+ * turns that split off (prep.ts PrepSettings.backing), `vocals` holds every voice and songs have
+ * no backing stem.
  */
 export interface MixSettings {
 	vocals: number;
+	backing: number;
 	drums: number;
 	bass: number;
 	guitar: number;
@@ -242,10 +246,10 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
-export const DEFAULT_MIX: MixSettings = { vocals: 15, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1, muted: [] };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, backing: 70, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1, muted: [] };
 
-/** The six stem levels, in the order the mixer shows them. */
-export const STEMS = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
+/** The seven stem levels, in the order the mixer shows them. */
+export const STEMS = ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 
 /** Reads saved levels, turning the older two faders (music, guide vocal) into the stems. */
 function upgradeMix(saved: unknown): MixSettings {

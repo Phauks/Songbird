@@ -15,6 +15,7 @@
 	type Step = keyof PrepSettings;
 	const STEPS: { key: Step; title: () => string; on: () => string; off: () => string; needsStems: boolean }[] = [
 		{ key: 'separation', title: m.audioproc_separation, on: m.audioproc_separation_on, off: m.audioproc_separation_off, needsStems: false },
+		{ key: 'backing', title: m.audioproc_backing, on: m.audioproc_backing_on, off: m.audioproc_backing_off, needsStems: true },
 		{ key: 'melody', title: m.audioproc_melody, on: m.audioproc_melody_on, off: m.audioproc_melody_off, needsStems: true },
 		{ key: 'lyrics', title: m.audioproc_lyrics, on: m.audioproc_lyrics_on, off: m.audioproc_lyrics_off, needsStems: true },
 		{ key: 'visuals', title: m.audioproc_visuals, on: m.audioproc_visuals_on, off: m.audioproc_visuals_off, needsStems: true },

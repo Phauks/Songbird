@@ -66,6 +66,8 @@ impl AlignModel {
             sha256: self.sha256.clone(),
             license: self.license.clone(),
             stems: Vec::new(),
+            overlap: None,
+            convert: None,
         }
     }
 

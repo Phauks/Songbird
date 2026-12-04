@@ -33,7 +33,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::engine::Manifest;
-use crate::{beats, envelope, loudness, melody, opus_out, package, roman, youtube};
+use crate::{beats, engine, envelope, loudness, melody, opus_out, package, roman, youtube};
 
 /// Longest a status request may wait for a change.
 pub const MAX_WAIT: Duration = Duration::from_secs(25);
@@ -48,6 +48,9 @@ pub const MAX_WAIT: Duration = Duration::from_secs(25);
 pub struct Steps {
     /// Vocal removal. Off: the recording is sent as it is, to be played as one track.
     pub separation: bool,
+    /// Split the lead singer from the backing vocals (package::LEAD_MODEL first), so the song
+    /// also gets a `backing` stem. Off: one `vocals` stem holds every voice.
+    pub backing: bool,
     pub loudness: bool,
     pub lyrics: bool,
     pub roman: bool,
@@ -60,6 +63,7 @@ impl Default for Steps {
     fn default() -> Self {
         Steps {
             separation: true,
+            backing: true,
             loudness: true,
             lyrics: true,
             roman: true,
@@ -844,12 +848,15 @@ pub struct MachineWork {
     /// waits for them instead of racing the download.
     pub lyrics_models: Arc<Mutex<()>>,
     pub beat_models: Arc<Mutex<()>>,
+    /// Held while the lead vocal model downloads and converts at start (package::LEAD_MODEL).
+    pub lead_model: Arc<Mutex<()>>,
 }
 
 impl MachineWork {
     /// Fetch the models the finishing steps use while the first song downloads.
     /// Fetch the models the finishing steps use while the first song downloads. `report` hears
-    /// how each ended ("lyrics-models", "beat-models"), for the worker's readiness checks.
+    /// how each ended ("lyrics-models", "beat-models", "lead-model"), for the worker's readiness
+    /// checks.
     pub fn warm_up(&self, report: Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync>) {
         let (bin, dir, lock) = (
             self.lyrics_bin.clone(),
@@ -875,6 +882,24 @@ impl MachineWork {
                     .map_err(|e| format!("{e:#}")),
             );
         });
+        let (dir, lock, manifest, engine) = (
+            self.models_dir.clone(),
+            self.lead_model.clone(),
+            self.manifest.clone(),
+            self.engine.clone(),
+        );
+        let count = held.clone();
+        let say = report.clone();
+        thread::spawn(move || {
+            let _held = lock.lock().unwrap();
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let result = manifest
+                .model(package::LEAD_MODEL)
+                .and_then(|m| engine::install_model_with(&dir, m, engine.as_deref(), |_, _| {}))
+                .map(|_| ())
+                .map_err(|e| format!("{e:#}"));
+            say("lead-model", result);
+        });
         let (dir, lock) = (self.models_dir.clone(), self.beat_models.clone());
         let count = held.clone();
         thread::spawn(move || {
@@ -887,7 +912,7 @@ impl MachineWork {
             report("beat-models", result);
         });
         // The locks must be held before any song can ask for them.
-        while held.load(std::sync::atomic::Ordering::SeqCst) < 2 {
+        while held.load(std::sync::atomic::Ordering::SeqCst) < 3 {
             thread::sleep(Duration::from_millis(5));
         }
     }
@@ -936,6 +961,17 @@ impl Work for MachineWork {
 
     fn separate(&self, spec: &JobSpec, input: &Path) -> Result<Separated> {
         let model = self.manifest.model(&spec.model)?;
+        let lead = spec.steps.backing.then(|| package::LEAD_MODEL.to_string());
+        if let Some(id) = &lead {
+            // Waits for the start-up download, and fetches the model again if that failed.
+            let _ready = self.lead_model.lock().unwrap();
+            engine::install_model_with(
+                &self.models_dir,
+                self.manifest.model(id)?,
+                self.engine.as_deref(),
+                |_, _| {},
+            )?;
+        }
         let req = package::Request {
             input: input.to_path_buf(),
             cache: self.work.join("stems"),
@@ -946,10 +982,12 @@ impl Work for MachineWork {
             engine: self.engine.clone(),
             force: false,
             engine_version: self.engine_version.clone(),
+            lead,
         };
         let pkg = package::separate(&self.manifest, &req, |_, _| {})?;
-        let dir = package::package_dir(&req.cache, &pkg.input_sha256, &spec.model);
-        if pkg.stems.len() != model.stems.len() {
+        let dir = package::package_dir(&req.cache, &pkg.input_sha256, &req.model_key());
+        let expected = model.stems.len() + usize::from(req.lead.is_some());
+        if pkg.stems.len() != expected {
             bail!("expected stems {:?}, got {:?}", model.stems, pkg.stems);
         }
         Ok(Separated {

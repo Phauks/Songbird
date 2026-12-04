@@ -1,9 +1,9 @@
 /**
  * Which song files stay on disk, and when they go.
  *
- * A prepared song is mostly its six stems: Ogg Opus from the rented GPU at the stem bitrate,
+ * A prepared song is mostly its seven stems: Ogg Opus from the rented GPU at the stem bitrate,
  * 128 kbps by default (gpu-jobs.ts DEFAULT_KBPS, processor/src/opus_out.rs), so 16,000 bytes a
- * second each and about 23 MB a song for 4 minutes (docs/storage.md). Songs prepared on the
+ * second each and about 27 MB a song for 4 minutes (docs/storage.md). Songs prepared on the
  * host's own computer before total rental had 32-bit float WAV stems, about 22 times bigger;
  * those are measured from the disk like any other song. Trevor (2026-12-03): songs go at the
  * end of the night by default, and a small Songbird Box may need a size limit. Every choice here
@@ -47,7 +47,7 @@ export const DEFAULT_STORAGE_SETTINGS: StorageSettings = {
 };
 
 const KEEP_UNTIL: readonly KeepUntil[] = ['night', 'sung', 'limit'];
-/** Smallest limit the host can set: room for about forty 4-minute songs with 128 kbps stems. */
+/** Smallest limit the host can set: room for about thirty-five 4-minute songs with 128 kbps stems. */
 export const MIN_LIMIT_GB = 1;
 export const MAX_LIMIT_GB = 10_000;
 
@@ -161,8 +161,11 @@ export const DOWNLOAD_BYTES_PER_SECOND = 128_000 / 8;
 /** Our own rough figure for a 1080p H.264 music video, about 3 Mbps. */
 export const VIDEO_BYTES_PER_SECOND = 3_000_000 / 8;
 
-/** Stems in a prepared song: HT-Demucs 6-stem (processor/engine.toml). */
-export const STEM_COUNT = 6;
+/**
+ * Stems in a prepared song: the karaoke model's lead vocals plus HT-Demucs 6-stem's six parts, its
+ * vocals being the backing vocals (processor/engine.toml). Six when the host turns backing vocals off.
+ */
+export const STEM_COUNT = 7;
 
 /** About how many bytes one song will take once prepared. */
 export function songBytesEstimate(

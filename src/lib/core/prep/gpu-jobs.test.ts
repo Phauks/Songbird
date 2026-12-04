@@ -48,7 +48,7 @@ describe('what the worker is asked for', () => {
 			youtube: 'vid12345678',
 			priority: 3,
 			kbps: DEFAULT_KBPS,
-			steps: { separation: true, loudness: true, lyrics: true, roman: true, beats: true, melody: true, envelopes: true },
+			steps: { separation: true, backing: true, loudness: true, lyrics: true, roman: true, beats: true, melody: true, envelopes: true },
 			beats: 'full',
 			lyrics: { title: 'Dancing Queen', artist: 'ABBA', album: 'Arrival', seconds: 231 }
 		});
@@ -58,9 +58,14 @@ describe('what the worker is asked for', () => {
 	it('skips the lyrics lookup and romanizing when lyrics are off, and always measures loudness', () => {
 		const spec = jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, lyrics: false, separation: false }, { kbps: 96, beats: 'small' });
 		expect(spec.lyrics).toBeUndefined();
-		expect(spec.steps).toMatchObject({ lyrics: false, roman: false, separation: false, loudness: true });
+		expect(spec.steps).toMatchObject({ lyrics: false, roman: false, separation: false, backing: false, loudness: true });
 		expect(spec.kbps).toBe(96);
 		expect(spec.beats).toBe('small');
+	});
+
+	it('splits off the backing vocals only when the host asks and the song is separated', () => {
+		expect(jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, backing: false }).steps?.backing).toBe(false);
+		expect(jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, separation: false, backing: true }).steps?.backing).toBe(false);
 	});
 
 	it('leaves out an album or length the catalogue did not give', () => {

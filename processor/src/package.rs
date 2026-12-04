@@ -17,6 +17,13 @@ use crate::engine::{self, Manifest};
 /// "HT-Demucs is sufficient and really good"; 2026-12-04: "run the 6 stem model change").
 pub const DEFAULT_MODEL: &str = "htdemucs6";
 
+/// Splits the lead singer from the rest first, so the rest's vocals are the backing vocals
+/// (Trevor, 2026-12-04: "GPL model, best quality"; engine.toml `[models.karaoke]`).
+pub const LEAD_MODEL: &str = "karaoke";
+
+/// The stem the lead model's split adds: what the main model calls vocals in the rest.
+pub const BACKING_STEM: &str = "backing";
+
 /// Largest end-length difference we silently fix. audio.cpp should return the input length; a
 /// larger gap means something is wrong and the package is refused rather than drifting.
 const MAX_FIX_SECONDS: f64 = 0.05;
@@ -33,6 +40,19 @@ pub struct Request {
     /// Label the package with this engine version instead of engine.toml's, for a GPU machine
     /// whose audio.cpp is another build (src/remote.rs). None for every local run.
     pub engine_version: Option<String>,
+    /// Run this model (LEAD_MODEL) on the mix first: its vocals become `vocals` and the main
+    /// model runs on its instrumental, whose vocals become `backing`. None for one plain split.
+    pub lead: Option<String>,
+}
+
+impl Request {
+    /// The package's name in the cache and in package.json: the model, plus the lead model.
+    pub fn model_key(&self) -> String {
+        match &self.lead {
+            Some(lead) => format!("{}+{lead}", self.model),
+            None => self.model.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -71,14 +91,23 @@ pub fn separate(
 ) -> Result<Package> {
     let started = Instant::now();
     let model = manifest.model(&req.model)?.clone();
-    let model_tag = match &req.engine_version {
+    let mut model_tag = match &req.engine_version {
         Some(v) => manifest.model_tag_on(&req.model, v)?,
         None => manifest.model_tag(&req.model)?,
     };
+    let lead = match &req.lead {
+        Some(id) => {
+            let info = manifest.model(id)?.clone();
+            model_tag = format!("{model_tag}+{id}@{}", &info.file_sha256()[..8]);
+            Some(info)
+        }
+        None => None,
+    };
+    let key = req.model_key();
 
     progress("hash", json!({}));
     let input_sha256 = engine::sha256_file(&req.input)?;
-    let dir = package_dir(&req.cache, &input_sha256, &req.model);
+    let dir = package_dir(&req.cache, &input_sha256, &key);
     let meta_path = dir.join("package.json");
     // The small files made from the stems (melody.json, lyrics.json, loudness.json, ...), kept
     // when the room server cleared only the stems to save disk (box/storage.ts). They carry over
@@ -95,12 +124,16 @@ pub fn separate(
         }
     }
 
-    let model_path = engine::installed_model(&req.models_dir, &model)?.with_context(|| {
-        format!(
-            "model {} is not installed; run `songbird-processor install --model {}`",
-            req.model, req.model
-        )
-    })?;
+    let installed = |id: &str, info: &engine::ModelInfo| {
+        engine::installed_model(&req.models_dir, info)?.with_context(|| {
+            format!("model {id} is not installed; run `songbird-processor install --model {id}`")
+        })
+    };
+    let model_path = installed(&req.model, &model)?;
+    let lead_path = match (&req.lead, &lead) {
+        (Some(id), Some(info)) => Some(installed(id, info)?),
+        _ => None,
+    };
     let cli = engine::find_cli(req.engine.as_deref())?;
 
     progress("decode", json!({}));
@@ -111,9 +144,7 @@ pub fn separate(
     // audio.cpp wants mono or stereo; fold anything wider to stereo by taking the front pair.
     mix.channels.truncate(2);
 
-    let work = req
-        .cache
-        .join(format!(".work-{input_sha256}-{}", req.model));
+    let work = req.cache.join(format!(".work-{input_sha256}-{key}"));
     if work.exists() {
         fs::remove_dir_all(&work)?;
     }
@@ -122,6 +153,22 @@ pub fn separate(
     audio::write_wav(&mix_path, &mix)?;
     drop(mix);
 
+    // With a lead model: split the lead singer off, then split what is left.
+    let mut lead_vocals = None;
+    let mut main_input = mix_path.clone();
+    if let (Some(info), Some(path)) = (&lead, &lead_path) {
+        progress(
+            "separate-lead",
+            json!({ "model": req.lead, "backend": req.backend, "seconds": original.seconds() }),
+        );
+        let out = work.join("lead");
+        fs::create_dir_all(&out)?;
+        let args = engine::sep_args(info, path, &mix_path, &out, &req.backend, None);
+        let found = run_and_collect(&cli, &args, &out, &info.stems, &mut progress)?;
+        lead_vocals = Some(found["vocals"].clone());
+        main_input = found["instrumental"].clone();
+    }
+
     progress(
         "separate",
         json!({ "model": req.model, "backend": req.backend, "seconds": original.seconds() }),
@@ -129,30 +176,17 @@ pub fn separate(
     let args = engine::sep_args(
         &model,
         &model_path,
-        &mix_path,
+        &main_input,
         &work.join("out"),
         &req.backend,
         req.overlap,
     );
-    // audio.cpp sometimes crashes (signal 11) after writing every stem correctly, on 3 of 13
-    // rented machines at random (vast-study/round2, 2026-12-04). So the stems decide: a run that
-    // failed but left every stem is checked like any other, and the length check below refuses
-    // stems cut short.
-    let ran = engine::run_cli(&cli, &args);
-
-    progress("check", json!({}));
-    let found = match (engine::collect_stems(&work.join("out"), &model.stems), ran) {
-        (Ok(found), Ok(())) => found,
-        (Ok(found), Err(e)) => {
-            progress(
-                "engine-crashed-after-stems",
-                json!({ "message": format!("{e:#}") }),
-            );
-            found
-        }
-        (Err(_), Err(e)) => return Err(e),
-        (Err(e), Ok(())) => return Err(e),
-    };
+    let mut found = run_and_collect(&cli, &args, &work.join("out"), &model.stems, &mut progress)?;
+    if let Some(lead) = lead_vocals {
+        let rest = found.remove("vocals").context("no vocals in the rest")?;
+        found.insert(BACKING_STEM.to_string(), rest);
+        found.insert("vocals".to_string(), lead);
+    }
     let tmp_dir = work.join("package");
     fs::create_dir_all(&tmp_dir)?;
     let mut stems = BTreeMap::new();
@@ -176,7 +210,7 @@ pub fn separate(
 
     let pkg = Package {
         input_sha256,
-        model: req.model.clone(),
+        model: key,
         model_tag,
         input_rate: original.rate,
         input_frames: original.frames(),
@@ -197,6 +231,33 @@ pub fn separate(
     fs::remove_dir_all(&work)?;
     progress("stored", json!({ "dir": dir }));
     Ok(pkg)
+}
+
+/// Runs one separation and finds its stems.
+///
+/// audio.cpp sometimes crashes (signal 11) after writing every stem correctly, on 3 of 13 rented
+/// machines at random (vast-study/round2, 2026-12-04). So the stems decide: a run that failed but
+/// left every stem is checked like any other, and the length check refuses stems cut short.
+fn run_and_collect(
+    cli: &Path,
+    args: &[String],
+    out: &Path,
+    stems: &[String],
+    progress: &mut impl FnMut(&str, Value),
+) -> Result<BTreeMap<String, PathBuf>> {
+    let ran = engine::run_cli(cli, args);
+    progress("check", json!({}));
+    match (engine::collect_stems(out, stems), ran) {
+        (Ok(found), Ok(())) => Ok(found),
+        (Ok(found), Err(e)) => {
+            progress(
+                "engine-crashed-after-stems",
+                json!({ "message": format!("{e:#}") }),
+            );
+            Ok(found)
+        }
+        (Err(_), Err(e)) | (Err(e), Ok(())) => Err(e),
+    }
 }
 
 /// Put a finished package folder in place of `dir` in one step, so a reader never sees half of
@@ -316,8 +377,46 @@ pub(crate) mod tests {
             engine: Some(engine),
             force: false,
             engine_version: None,
+            lead: None,
         };
         (dir, manifest, req, frames)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_lead_split_gives_lead_and_backing_vocals() {
+        let (dir, mut manifest, mut req, _) = setup(0);
+        // The fake engine writes every stem name both runs ask for.
+        let mut stems: Vec<String> = manifest.models[DEFAULT_MODEL].stems.clone();
+        stems.push("instrumental".into());
+        let names: Vec<&str> = stems.iter().map(String::as_str).collect();
+        req.engine = Some(fake_engine(dir.path(), &names, 0));
+        let lead = manifest.models.get_mut(LEAD_MODEL).unwrap();
+        fs::write(req.models_dir.join(&lead.file), b"lead weights").unwrap();
+        lead.convert.as_mut().unwrap().sha256 =
+            engine::sha256_file(&req.models_dir.join(&lead.file)).unwrap();
+        req.lead = Some(LEAD_MODEL.into());
+
+        let pkg = separate(&manifest, &req, |_, _| {}).unwrap();
+        let mut want: Vec<&str> = manifest.models[DEFAULT_MODEL]
+            .stems
+            .iter()
+            .map(String::as_str)
+            .collect();
+        want.push(BACKING_STEM);
+        want.sort();
+        assert_eq!(
+            pkg.stems.keys().map(String::as_str).collect::<Vec<_>>(),
+            want
+        );
+        assert_eq!(pkg.model, "htdemucs6+karaoke");
+        assert!(pkg.model_tag.contains("/htdemucs6@") && pkg.model_tag.contains("+karaoke@"));
+        let dir = package_dir(&req.cache, &pkg.input_sha256, "htdemucs6+karaoke");
+        assert!(dir.join("backing.wav").is_file() && dir.join("vocals.wav").is_file());
+        // A plain split of the same recording is a different package.
+        req.lead = None;
+        let plain = separate(&manifest, &req, |_, _| {}).unwrap();
+        assert!(!plain.stems.contains_key(BACKING_STEM));
     }
 
     #[cfg(unix)]
@@ -374,7 +473,7 @@ pub(crate) mod tests {
         req.engine = Some(fake_engine_ending(dir.path(), &stems[..3], 0, 139));
         let err = separate(&manifest, &req, |_, _| {}).unwrap_err();
         assert!(
-            format!("{err:#}").contains("audiocpp_cli failed"),
+            format!("{err:#}").contains("audiocpp_cli_139_3 failed ("),
             "{err:#}"
         );
     }

@@ -74,7 +74,7 @@ pub struct ToolPaths {
     pub audiocpp: PathBuf,
 }
 
-/// One program's state, for `tools status`.
+/// One program's state, reported when `tools install` finishes.
 #[derive(Debug, Serialize)]
 pub struct ToolState {
     pub id: &'static str,

@@ -7,9 +7,9 @@ This file describes what is built. Open questions in the design doc were not ans
 ## What is built
 
 - **Leaderboard.** Standings for the night, on the stage between songs (6 s, `STANDINGS_SECONDS`) and on a Standings tab on phones. Ranked by best song, average of the top 3, total, cheers or crowd votes. The score can be song-fair, plain, or placings (3, 2, 1 points per rotation round). Ties go to more cheers, then whoever sang first. "Kind mode" hides the places below the top 3.
-- **Crowd vote.** For 15 s after a song (`VOTE_SECONDS`), phones can give 1 to 5 stars or a thumbs up. A singer can't vote on their own song, one vote per phone (kept by a hash of the device id, never the id itself), and the host can limit votes to phones on the home Wi-Fi. Phones that reach the room through the relay or a tunnel connect from this computer's loopback address, which is how Wi-Fi is told apart (`isLoopback` in `src/lib/core/hub.ts`).
+- **Crowd vote.** For 15 s after a song (`VOTE_SECONDS`), phones can give 1 to 5 stars or a thumbs up. A singer can't vote on their own song, one vote per phone (kept by a hash of the device id, never the id itself), and the host can limit votes to phones on the home Wi-Fi. Phones that reach the room through the relay or a tunnel connect from this computer's loopback address, which is how Wi-Fi is told apart (`isLoopback` in `src/lib/core/room/hub.ts`).
 - **Awards.** Steadiest voice, On the beat, Best vibrato and Crowd favorite, from the scoring extras and the votes.
-- **Fairness while ranked.** With the leaderboard on, "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds the vocals fader at 0 (`withMix` in `room.ts`). Key changes stay allowed, since they help a voice without making the song easier to score.
+- **Fairness while ranked.** With the leaderboard on, "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds the vocals fader at 0 (`withMix` in `src/lib/core/room/room.ts`). Key changes stay allowed, since they help a voice without making the song easier to score.
 
 ## Song-fair score
 

@@ -1,5 +1,5 @@
 //! Beats and bar starts (downbeats) of a song, found once while it is prepared, so skips, break
-//! trims and endings land on bar lines and count-ins follow the song's own beat (src/lib/core/trim.ts).
+//! trims and endings land on bar lines and count-ins follow the song's own beat (src/lib/core/playback/trim.ts).
 //!
 //! The tracker is Beat This! (Foscarin, Schlüter and Widmer, ISMIR 2024,
 //! https://arxiv.org/pdf/2407.21658), run through its MIT-licensed pure-Rust port, the `beat-this`

@@ -1,5 +1,5 @@
 /**
- * Song parts for duets and groups (src/lib/core/parts.ts) at /api/songs/<song id>/parts:
+ * Song parts for duets and groups (src/lib/core/lyrics/parts.ts) at /api/songs/<song id>/parts:
  *
  * - GET: the song's lines (text, times and section labels from its timed lyrics) and the parts
  *   saved for it, if any. Screens work out the rest with the shared rules (partsFor, castFor).
@@ -11,11 +11,11 @@
  */
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
-import { parseTimedLyrics } from '../src/lib/core/lyrics.ts';
-import { parseSongParts, partLines, singerRanges, type PartSourceLine, type SongParts } from '../src/lib/core/parts.ts';
-import { singersOf, type QueueEntry, type RoomState } from '../src/lib/core/queue.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import { demoLyrics, isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
+import { parseTimedLyrics } from '../src/lib/core/lyrics/lyrics.ts';
+import { parseSongParts, partLines, singerRanges, type PartSourceLine, type SongParts } from '../src/lib/core/lyrics/parts.ts';
+import { singersOf, type QueueEntry, type RoomState } from '../src/lib/core/room/queue.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import { packageDirFor, songFolder } from './song-packages.ts';
 
 const SONG_PARTS = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/parts$/;

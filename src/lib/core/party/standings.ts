@@ -2,7 +2,7 @@
  * The leaderboard and awards, worked out from the night's tally (tally.ts) and the host's
  * settings (settings.ts). Screens call these; nothing here is stored. Pure TypeScript.
  */
-import { normalizeName } from '../queue.ts';
+import { normalizeName } from '../room/queue.ts';
 import { crowdResult, type SongTally, type TallySinger } from './tally.ts';
 import type { PartySettings } from './settings.ts';
 

@@ -2,9 +2,9 @@
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
-	import { REACTIONS } from '#lib/core/protocol.ts';
-	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/queue.ts';
-	import type { Song } from '#lib/core/songs.ts';
+	import { REACTIONS } from '#lib/core/room/protocol.ts';
+	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
 	import { pad } from '#lib/client/pad-nav.svelte.ts';
@@ -14,11 +14,11 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
-	import { breakAt, countInAt, skipOffer } from '#lib/core/trim.ts';
+	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
 	import { FastForward, Globe, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
 	import LanguageSheet from '#lib/ui/LanguageSheet.svelte';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
-	import { phoneStartLanguage } from '#lib/core/languages.ts';
+	import { phoneStartLanguage } from '#lib/core/languages/languages.ts';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -30,13 +30,13 @@
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import { MicInput } from '#lib/client/mic-input.ts';
-	import { phoneMicId } from '#lib/core/room.ts';
-	import { scoringOn } from '#lib/core/live-score.ts';
+	import { phoneMicId } from '#lib/core/room/room.ts';
+	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import AboutSong from '#lib/ui/AboutSong.svelte';
 	import Info from '@lucide/svelte/icons/info';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import { install } from '#lib/client/install.svelte.ts';
-	import { installOffer } from '#lib/core/install.ts';
+	import { installOffer } from '#lib/core/joining/install.ts';
 	import InstallCard from '#lib/ui/InstallCard.svelte';
 	import RoomClosed from '#lib/ui/RoomClosed.svelte';
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The countdown before a song, with who sings on which mic (approved StageReady board, 2026-12-03).
-	import { sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/queue.ts';
+	import { sameSinger, singersOf, type Mic, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { micName, micStatus, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

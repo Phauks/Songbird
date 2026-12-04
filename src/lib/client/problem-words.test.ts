@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest';
-import { HELP } from '#lib/core/help.ts';
-import { HELP_TOPICS, PROBLEM_CODES, type Problem } from '#lib/core/problems.ts';
+import { HELP } from '#lib/core/errors/help.ts';
+import { HELP_TOPICS, PROBLEM_CODES, type Problem } from '#lib/core/errors/problems.ts';
 import { HELP_WORDS, PROBLEM_WORDS, wordsFor } from './problem-words.ts';
 
 const problem = (over: Partial<Problem> = {}): Problem => ({ id: 'p1', code: 'separation-failed', at: 1000, ...over });

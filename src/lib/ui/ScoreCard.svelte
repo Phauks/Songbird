@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The score after a song (approved Results board, 2026-12-03).
-	import { bestTonight, earlierBest, type SongScore } from '#lib/core/live-score.ts';
+	import { bestTonight, earlierBest, type SongScore } from '#lib/core/singing/live-score.ts';
 	import { timingWords } from '#lib/client/words.ts';
 	import { formatDecimal, formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';

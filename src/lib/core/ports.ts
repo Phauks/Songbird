@@ -4,8 +4,8 @@
  * adapters at start-up (desktop app or Songbird Box, Spotify or a local library, and so on).
  * See docs/architecture.md for the map of ports and their adapters.
  */
-import type { RoomState } from './queue.ts';
-import type { Song } from './songs.ts';
+import type { RoomState } from './room/queue.ts';
+import type { Song } from './songs/songs.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
 export interface CatalogProvider {
@@ -93,7 +93,7 @@ export interface StemSeparator {
  * to have it, even if never used"; "design port and seams so it can easily be removed if deemed
  * ineffective"). An adapter only rents, watches and deletes machines. Everything else (which offer,
  * when to start, time and money limits, the locked link, the worker program) is the same for every
- * provider and lives in `src/lib/core/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
+ * provider and lives in `src/lib/core/prep/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
  * `VastRental` (box/vast.ts), registered in box/gpu-providers.ts.
  */
 export interface GpuRental {
@@ -234,7 +234,7 @@ export interface TimedLyrics {
 export interface PartGuesser {
 	readonly id: string;
 	/** `singers` are the catalogue's main artists, which name the parts; `packageDir` is the song package. */
-	guess(lines: import('./parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./parts.ts').SongParts>;
+	guess(lines: import('./lyrics/parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./lyrics/parts.ts').SongParts>;
 }
 
 /**
@@ -370,8 +370,8 @@ export interface RoomStore {
  * (box/library-store.ts). Kept apart from RoomStore so a new room never loses them.
  */
 export interface LibraryStore {
-	load(): Promise<import('./library.ts').Library>;
-	save(library: import('./library.ts').Library): Promise<void>;
+	load(): Promise<import('./songs/library.ts').Library>;
+	save(library: import('./songs/library.ts').Library): Promise<void>;
 }
 
 /** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
@@ -405,7 +405,7 @@ export interface MelodyExtractor {
 	/** Tracker name and version, stored as ModelSet.pitch (version.ts). */
 	readonly version: string;
 	/** `packageDir` is the folder `separate` made: <cache>/<recording sha256>/<model>/. */
-	melodyFor(packageDir: string): Promise<import('./melody.ts').Melody>;
+	melodyFor(packageDir: string): Promise<import('./singing/melody.ts').Melody>;
 }
 
 /**
@@ -417,10 +417,10 @@ export interface PitchInput {
 	/** The room's Mic id this input feeds. */
 	readonly micId: string;
 	/** Start listening; frames arrive about every 10 ms, in the device's own clock. */
-	start(onFrames: (frames: import('./live-pitch.ts').LivePitchFrame[]) => void): Promise<void>;
+	start(onFrames: (frames: import('./singing/live-pitch.ts').LivePitchFrame[]) => void): Promise<void>;
 	stop(): void;
 	/** Delay check: listen for the planned beeps and return when each was heard, in device seconds. */
-	listenForBeeps(plan: import('./mic-sync.ts').BeepPlan, toDeviceSeconds: (serverSeconds: number) => number): Promise<number[]>;
+	listenForBeeps(plan: import('./singing/mic-sync.ts').BeepPlan, toDeviceSeconds: (serverSeconds: number) => number): Promise<number[]>;
 }
 
 /**
@@ -436,7 +436,7 @@ export interface SongMapper {
 	/** Tracker name and version, so maps made with an older one can be redone. */
 	readonly version: string;
 	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
-	mapFor(packageDir: string, lines: import('./trim.ts').Span[]): Promise<import('./trim.ts').SongMap>;
+	mapFor(packageDir: string, lines: import('./playback/trim.ts').Span[]): Promise<import('./playback/trim.ts').SongMap>;
 }
 
 /**
@@ -452,8 +452,8 @@ export interface MicMonitor {
 	/** Shown to the host, for example "Songbird's own audio engine". */
 	readonly name: string;
 	/** Starts, changes or stops monitoring to match the plan. */
-	apply(plan: import('./mic-fx.ts').MonitorPlan): Promise<void>;
-	status(): Promise<import('./mic-fx.ts').MonitorStatus>;
+	apply(plan: import('./sound/mic-fx.ts').MonitorPlan): Promise<void>;
+	status(): Promise<import('./sound/mic-fx.ts').MonitorStatus>;
 	/** Speaker and output device names the host can pick for the mics. */
 	outputs(): Promise<string[]>;
 	/** Measures mic to speaker delay in ms (the native engine plays a click and listens for it). */
@@ -461,7 +461,7 @@ export interface MicMonitor {
 }
 
 /** Which parts of a song to play (trim.ts); with no plan a song plays straight through. */
-export type PlayPlan = import('./trim.ts').PlayPlan;
+export type PlayPlan = import('./playback/trim.ts').PlayPlan;
 
 /**
  * Plays a song's stems together on the stage, sample-locked to one audio clock. The first adapter
@@ -489,9 +489,9 @@ export interface StemTransport {
 export interface LoudnessMeter {
 	readonly id: string;
 	/** Measures a stem package (its stems added up) and stores loudness.json beside them. */
-	ofPackage(packageDir: string): Promise<import('./sound.ts').Loudness>;
+	ofPackage(packageDir: string): Promise<import('./sound/sound.ts').Loudness>;
 	/** Measures one audio file, such as the original when vocal removal is off. Nothing is stored. */
-	ofFile(path: string): Promise<import('./sound.ts').Loudness>;
+	ofFile(path: string): Promise<import('./sound/sound.ts').Loudness>;
 }
 
 /**
@@ -535,10 +535,10 @@ export interface VoicePriorProvider {
 	voiceType(artist: string): Promise<import('./suggest/song-profile.ts').VoiceType | null>;
 }
 
-/** A controller button going down or up, or a controller arriving or leaving (src/lib/core/pad.ts). */
+/** A controller button going down or up, or a controller arriving or leaving (src/lib/core/controller/pad.ts). */
 export type PadEvent =
-	| { kind: 'down' | 'up'; button: import('./pad.ts').PadButton; pad: import('./pad.ts').PadInfo }
-	| { kind: 'connected' | 'disconnected'; pad: import('./pad.ts').PadInfo };
+	| { kind: 'down' | 'up'; button: import('./controller/pad.ts').PadButton; pad: import('./controller/pad.ts').PadInfo }
+	| { kind: 'connected' | 'disconnected'; pad: import('./controller/pad.ts').PadInfo };
 
 /**
  * Game controllers (docs/controllers.md). Adapters in src/lib/client/pad-sources.ts: the desktop
@@ -560,12 +560,12 @@ export interface ControllerSource {
  * Rules for what the Updates card shows are in `updates.ts`.
  */
 export interface AppUpdater {
-	status(): Promise<import('./updates.ts').UpdateStatus>;
+	status(): Promise<import('./updates/updates.ts').UpdateStatus>;
 	/** "Check now". */
-	check(): Promise<import('./updates.ts').UpdateStatus>;
-	setSettings(settings: import('./updates.ts').UpdateSettings): Promise<import('./updates.ts').UpdateStatus>;
+	check(): Promise<import('./updates/updates.ts').UpdateStatus>;
+	setSettings(settings: import('./updates/updates.ts').UpdateSettings): Promise<import('./updates/updates.ts').UpdateStatus>;
 	/** The Update button: download, then restart on the new version. Answers at once. */
-	install(): Promise<import('./updates.ts').UpdateStatus>;
+	install(): Promise<import('./updates/updates.ts').UpdateStatus>;
 	/** Stops the Update button's download. */
-	cancel(): Promise<import('./updates.ts').UpdateStatus>;
+	cancel(): Promise<import('./updates/updates.ts').UpdateStatus>;
 }

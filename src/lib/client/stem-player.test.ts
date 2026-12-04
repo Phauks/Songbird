@@ -246,7 +246,7 @@ describe('StemPlayer key and tempo', () => {
 
 	it('plays plain until the room asks for key and tempo, then switches engine', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
-		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/key-tempo.ts');
+		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/playback/key-tempo.ts');
 		const player = new StemPlayer(() => 0, stage() as never, stretcher);
 		await player.load(audio);
 		expect(player.engine).toBe('plain');
@@ -260,7 +260,7 @@ describe('StemPlayer key and tempo', () => {
 
 	it('falls back to plain playback when the stretcher will not load', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
-		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/key-tempo.ts');
+		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/playback/key-tempo.ts');
 		const broken = async () => {
 			throw new Error('no AudioWorklet');
 		};

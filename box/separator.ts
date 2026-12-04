@@ -17,7 +17,7 @@ import {
 	syncProblems,
 	type ProcessorEvent,
 	type StemPackage
-} from '../src/lib/core/separation.ts';
+} from '../src/lib/core/prep/separation.ts';
 
 export interface ProcessorOptions {
 	/** Path to the songbird-processor binary. */

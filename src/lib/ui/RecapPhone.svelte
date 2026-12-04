@@ -1,8 +1,8 @@
 <script lang="ts">
 	// End-of-night recap on a phone, from the approved mockup (Trevor, 2026-12-03).
-	import { recapFor, type LibraryView, type Recap } from '#lib/core/library.ts';
-	import { sameSinger } from '#lib/core/queue.ts';
-	import type { Song } from '#lib/core/songs.ts';
+	import { recapFor, type LibraryView, type Recap } from '#lib/core/songs/library.ts';
+	import { sameSinger } from '#lib/core/room/queue.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import { Heart } from '#lib/ui/icons.ts';
 	import { formatScore, joinNames, shortDate } from '#lib/ui/library-format.ts';
 	import { m } from '#lib/paraglide/messages.js';

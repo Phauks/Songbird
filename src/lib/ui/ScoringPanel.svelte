@@ -1,12 +1,12 @@
 <script lang="ts">
 	// Admin's Scoring card (approved pitch and scoring mockups, 2026-12-03): finding the tune,
 	// scoring, phone mics, strictness, octave-free, and which parts of the score count.
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
-	import type { Strictness } from '#lib/core/scoring.ts';
-	import { scoringOn, type ScoringSettings } from '#lib/core/live-score.ts';
+	import type { Strictness } from '#lib/core/singing/scoring.ts';
+	import { scoringOn, type ScoringSettings } from '#lib/core/singing/live-score.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

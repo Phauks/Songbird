@@ -1,6 +1,6 @@
-import { dedupeSongs, songFromDeezer } from '../src/lib/core/catalog.ts';
+import { dedupeSongs, songFromDeezer } from '../src/lib/core/songs/catalog.ts';
 import type { CatalogProvider } from '../src/lib/core/ports.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 
 const API = 'https://api.deezer.com';
 

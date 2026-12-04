@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { handleSocketText } from '../hub.ts';
-import { emptyRoom, leadBeforeNext, READY_SECONDS, upgradeRoom, type RoomState } from '../queue.ts';
-import { applyMessage } from '../room.ts';
-import { DEMO_SONGS } from '../songs.ts';
+import { handleSocketText } from '../room/hub.ts';
+import { emptyRoom, leadBeforeNext, READY_SECONDS, upgradeRoom, type RoomState } from '../room/queue.ts';
+import { applyMessage } from '../room/room.ts';
+import { DEMO_SONGS } from '../songs/songs.ts';
 import { STANDINGS_SECONDS } from './settings.ts';
 
 let n = 0;

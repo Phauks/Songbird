@@ -7,7 +7,7 @@
 	import type { PartySettings } from '#lib/core/party/settings.ts';
 	import { awards, standings } from '#lib/core/party/standings.ts';
 	import type { SongTally } from '#lib/core/party/tally.ts';
-	import { sameSinger } from '#lib/core/queue.ts';
+	import { sameSinger } from '#lib/core/room/queue.ts';
 	import { awardWords, standingsEyebrow, standingValue } from '#lib/client/party-words.ts';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';

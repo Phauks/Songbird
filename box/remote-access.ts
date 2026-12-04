@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RemoteAccess } from '../src/lib/core/ports.ts';
-import { parseTunnelSettings, type NamedTunnelSettings } from '../src/lib/core/remote.ts';
+import { parseTunnelSettings, type NamedTunnelSettings } from '../src/lib/core/joining/remote.ts';
 
 /**
  * RemoteAccess through a Cloudflare Quick Tunnel: runs `cloudflared tunnel --url <local>` and

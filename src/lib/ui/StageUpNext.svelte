@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Up next on the TV (approved Stage mockup, 2026-12-03): the next three songs, who sings them and
 	// about when, and how many more are waiting.
-	import { secondsUntil, type RoomState } from '#lib/core/queue.ts';
+	import { secondsUntil, type RoomState } from '#lib/core/room/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatWait } from '#lib/client/room.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';

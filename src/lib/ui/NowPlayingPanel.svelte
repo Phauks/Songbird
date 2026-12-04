@@ -1,8 +1,8 @@
 <script lang="ts">
 	// Admin's "Now singing" card (approved Admin mockup, 2026-12-03): the song on stage, pause,
 	// restart, skip an intro or break (trim.ts), end early, and next singer.
-	import type { RoomState } from '#lib/core/queue.ts';
-	import { skipOffer } from '#lib/core/trim.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
+	import { skipOffer } from '#lib/core/playback/trim.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatDuration, type RoomConnection } from '#lib/client/room.svelte.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';

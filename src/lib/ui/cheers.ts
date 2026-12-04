@@ -1,4 +1,4 @@
-import type { Reaction } from '#lib/core/protocol.ts';
+import type { Reaction } from '#lib/core/room/protocol.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** Label and colour of each cheer, from the Phone mockup. Labels are message functions (docs/languages.md). */

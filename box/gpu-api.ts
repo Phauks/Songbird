@@ -3,7 +3,7 @@
  * spends the host's money.
  *
  *   GET    /api/gpu            status: settings, phase, machine, tonight's spending, problems
- *   POST   /api/gpu/settings   change settings (src/lib/core/rented-gpu.ts parseRentedGpuSettings)
+ *   POST   /api/gpu/settings   change settings (src/lib/core/prep/rented-gpu.ts parseRentedGpuSettings)
  *   POST   /api/gpu/key        {key}: sign in. The provider is asked whose account the key opens,
  *                              and only a key it takes is kept, in the system keychain. Answers
  *                              the status, or {reason} (SignInResult) with 400, 502 or 500

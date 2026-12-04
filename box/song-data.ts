@@ -11,17 +11,17 @@
  *   /api/downloads/<video id>.m4a   the original, played as it is when vocal removal is off
  */
 import { join } from 'node:path';
-import { demoLyrics, isDemoSong } from '../src/lib/core/demo-stage.ts';
-import { demoMelody } from '../src/lib/core/demo-melody.ts';
-import type { LiveScoring } from '../src/lib/core/live-score.ts';
-import { parseTimedLyrics } from '../src/lib/core/lyrics.ts';
-import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
+import { demoLyrics, isDemoSong } from '../src/lib/core/stage/demo-stage.ts';
+import { demoMelody } from '../src/lib/core/singing/demo-melody.ts';
+import type { LiveScoring } from '../src/lib/core/singing/live-score.ts';
+import { parseTimedLyrics } from '../src/lib/core/lyrics/lyrics.ts';
+import { parseMelody, type Melody } from '../src/lib/core/singing/melody.ts';
 import { melodyDifficulty } from '../src/lib/core/party/fair-score.ts';
-import type { PrepSettings } from '../src/lib/core/prep.ts';
-import { songSecondsAt } from '../src/lib/core/queue.ts';
-import { withPlan } from '../src/lib/core/room.ts';
-import type { Song } from '../src/lib/core/songs.ts';
-import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, songMapOf, type SongMap } from '../src/lib/core/trim.ts';
+import type { PrepSettings } from '../src/lib/core/prep/prep.ts';
+import { songSecondsAt } from '../src/lib/core/room/queue.ts';
+import { withPlan } from '../src/lib/core/room/room.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
+import { linesFromLyrics, linesFromNotes, parseSongMap, plainMap, songMapOf, type SongMap } from '../src/lib/core/playback/trim.ts';
 import { readBeats } from './beats.ts';
 import { errorText, type Handler } from './config.ts';
 import type { LiveRoom } from './live-room.ts';

@@ -7,7 +7,7 @@
 //! mappings from `SDL_GAMECONTROLLERCONFIG`, so a Steam Deck under Steam works too.
 //!
 //! Presses go to the focused Songbird window, or to the host window when none is focused. The
-//! controller rules themselves (what each button does) live in `src/lib/core/pad.ts`.
+//! controller rules themselves (what each button does) live in `src/lib/core/controller/pad.ts`.
 
 use gilrs::ff::{BaseEffect, BaseEffectType, EffectBuilder, Replay, Ticks};
 use gilrs::{Axis, Button, EventType, GamepadId, Gilrs};
@@ -79,7 +79,7 @@ impl Pads {
     }
 }
 
-/// gilrs's button names to Songbird's (src/lib/core/pad.ts `PadButton`). gilrs calls the
+/// gilrs's button names to Songbird's (src/lib/core/controller/pad.ts `PadButton`). gilrs calls the
 /// bumpers `LeftTrigger` and the triggers `LeftTrigger2`.
 pub fn button_name(button: Button) -> Option<&'static str> {
     Some(match button {

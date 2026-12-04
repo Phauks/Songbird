@@ -2,7 +2,7 @@
 	// Admin's "Rented GPU" card, from the approved mockup (Trevor, 2026-12-04, "Approve and build
 	// it"; project files songbird/screens/rented-gpu/admin-rented-gpu.png). Off by default: when on,
 	// songs are separated on a machine rented by the hour (docs/rented-gpu.md). The rules are in
-	// src/lib/core/rented-gpu.ts and the room server's side is box/gpu-api.ts.
+	// src/lib/core/prep/rented-gpu.ts and the room server's side is box/gpu-api.ts.
 	//
 	// Signing in and out follows a second approved mockup (Trevor, 2026-12-04; project files
 	// songbird/screens/rented-gpu/vast-sign-in.png): each host signs in with their own account on
@@ -31,7 +31,7 @@
 		type RentedGpuSettings,
 		type RentedGpuStatus,
 		type SignInResult
-	} from '#lib/core/rented-gpu.ts';
+	} from '#lib/core/prep/rented-gpu.ts';
 	import { formatDollars } from '#lib/client/language.svelte.ts';
 	import { clockTime, gpuProblemWords, hoursWords, machineWords, stopWords, uptimeWords } from '#lib/client/gpu-words.ts';
 	import { typing } from '#lib/client/keyboard.ts';

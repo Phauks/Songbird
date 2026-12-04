@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The admin Problems card from the approved mockup (2026-12-03): newest first, hidden when
 	// there is nothing to show. Everything here is also in the local log.
-	import type { HelpTopicId, Problem } from '#lib/core/problems.ts';
+	import type { HelpTopicId, Problem } from '#lib/core/errors/problems.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { problemAction } from '#lib/client/problems.ts';
 	import ProblemCard from './ProblemCard.svelte';

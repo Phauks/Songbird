@@ -14,8 +14,8 @@
 		nativeName,
 		toLocaleOrNull
 	} from '#lib/client/language.svelte.ts';
-	import type { LanguageSettings, PhoneLanguage } from '#lib/core/languages.ts';
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { LanguageSettings, PhoneLanguage } from '#lib/core/languages/languages.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();

@@ -1,5 +1,5 @@
 import type { Fact } from '#lib/core/ports.ts';
-import type { Song } from '#lib/core/songs.ts';
+import type { Song } from '#lib/core/songs/songs.ts';
 
 interface FactsAnswer {
 	facts: Fact[];

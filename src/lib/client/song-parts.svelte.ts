@@ -3,7 +3,7 @@
  * the stage tags lines with who sings them, the admin parts editor edits them, and phones show
  * each singer their own lines. Asked again when the host saves parts (RoomState.partsRev).
  */
-import { parseSongParts, type PartLine, type SongParts } from '#lib/core/parts.ts';
+import { parseSongParts, type PartLine, type SongParts } from '#lib/core/lyrics/parts.ts';
 
 export class SongPartsFetch {
 	lines = $state<PartLine[]>([]);

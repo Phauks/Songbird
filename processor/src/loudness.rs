@@ -6,7 +6,7 @@
 //! from the `ebur128` crate (a Rust port of libebur128, https://docs.rs/crate/ebur128). It runs on
 //! the sum of the package's stems, which is what the stage plays with every fader at full. The
 //! result is stored as `loudness.json` beside the stems; the gain rule that uses it lives in
-//! `src/lib/core/sound.ts`.
+//! `src/lib/core/sound/sound.ts`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

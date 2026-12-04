@@ -11,9 +11,9 @@
  * (AudioContext.getOutputTimestamp). Any fixed lag in that path is the same for singing and for the
  * delay check's beeps, so the measured delay removes it too (mic-sync.ts).
  */
-import { LivePitchDetector, type LivePitchFrame } from '#lib/core/live-pitch.ts';
-import { framesToMessage } from '#lib/core/mic-protocol.ts';
-import { findBeeps, type BeepPlan } from '#lib/core/mic-sync.ts';
+import { LivePitchDetector, type LivePitchFrame } from '#lib/core/singing/live-pitch.ts';
+import { framesToMessage } from '#lib/core/singing/mic-protocol.ts';
+import { findBeeps, type BeepPlan } from '#lib/core/singing/mic-sync.ts';
 import type { PitchInput } from '#lib/core/ports.ts';
 
 /** The AudioWorklet: passes blocks of one input channel to the page with their audio-clock frame. */
@@ -210,7 +210,7 @@ export class MicInput implements PitchInput {
 
 /** Anything that can carry a mic's numbers to the room: RoomConnection does. */
 export interface MicLink {
-	send(message: import('#lib/core/protocol.ts').ClientMessage): void;
+	send(message: import('#lib/core/room/protocol.ts').ClientMessage): void;
 	/** Server ms for a device Date.now() time. */
 	toServer(deviceMs: number): number;
 }
@@ -245,7 +245,7 @@ export async function streamPitch(input: MicInput, room: MicLink, onFrames?: (fr
  */
 export function checkDelay(
 	input: MicInput,
-	room: MicLink & { onDelayCheck(listener: (check: import('#lib/core/mic-protocol.ts').DelayCheckMessage) => void): () => void },
+	room: MicLink & { onDelayCheck(listener: (check: import('#lib/core/singing/mic-protocol.ts').DelayCheckMessage) => void): () => void },
 	onHeard?: (count: number) => void
 ): Promise<number> {
 	return new Promise((resolve) => {

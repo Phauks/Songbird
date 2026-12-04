@@ -4,8 +4,8 @@
  * and awards are worked out from it (standings.ts). It lives in the room, so phones and the
  * stage see it, and it clears when the host resets standings. Pure TypeScript.
  */
-import type { SongScore } from '../live-score.ts';
-import { sameSinger, singersOf, type QueueEntry } from '../queue.ts';
+import type { SongScore } from '../singing/live-score.ts';
+import { sameSinger, singersOf, type QueueEntry } from '../room/queue.ts';
 import { fairScore, type FairInput } from './fair-score.ts';
 import type { PartySettings, VoteStyle } from './settings.ts';
 

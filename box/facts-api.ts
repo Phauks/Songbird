@@ -8,9 +8,9 @@
  * Only songs the room already holds can be asked about, so a phone cannot make the server look
  * up anything it likes.
  */
-import { FACT_SOURCES, visibleFacts, type FactSource } from '../src/lib/core/facts.ts';
-import type { RoomState } from '../src/lib/core/queue.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import { FACT_SOURCES, visibleFacts, type FactSource } from '../src/lib/core/songs/facts.ts';
+import type { RoomState } from '../src/lib/core/room/queue.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import type { FactStore } from './facts.ts';
 
 function roomSong(room: RoomState, id: string): Song | null {

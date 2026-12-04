@@ -8,9 +8,9 @@
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { FACT_INTERVALS, type FactSettings, type FactSource } from '#lib/core/facts.ts';
+	import { FACT_INTERVALS, type FactSettings, type FactSource } from '#lib/core/songs/facts.ts';
 	import { factKindWords, factText } from '#lib/client/words.ts';
-	import type { RoomState } from '#lib/core/queue.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { language } from '#lib/client/language.svelte.ts';

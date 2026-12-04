@@ -1,17 +1,17 @@
 /**
- * The room socket, /api/socket: who may join (src/lib/core/hub.ts `admit`), what each screen gets
+ * The room socket, /api/socket: who may join (src/lib/core/room/hub.ts `admit`), what each screen gets
  * when it joins, and what happens to each message. Room rules run in `handleSocketText`; this file
  * stores the result and sends what it returns.
  */
 import type { WebSocketHandler } from 'bun';
-import { handleSocketText, type Admission, type Peer } from '../src/lib/core/hub.ts';
-import { parseLibraryMessage } from '../src/lib/core/library.ts';
+import { handleSocketText, type Admission, type Peer } from '../src/lib/core/room/hub.ts';
+import { parseLibraryMessage } from '../src/lib/core/songs/library.ts';
 import { fairInputFor } from '../src/lib/core/party/fair-input.ts';
-import type { LiveScoring } from '../src/lib/core/live-score.ts';
-import type { Audience } from '../src/lib/core/problems.ts';
-import type { ServerMessage } from '../src/lib/core/protocol.ts';
-import { parseSong } from '../src/lib/core/protocol.ts';
-import type { RoomState } from '../src/lib/core/queue.ts';
+import type { LiveScoring } from '../src/lib/core/singing/live-score.ts';
+import type { Audience } from '../src/lib/core/errors/problems.ts';
+import type { ServerMessage } from '../src/lib/core/room/protocol.ts';
+import { parseSong } from '../src/lib/core/room/protocol.ts';
+import type { RoomState } from '../src/lib/core/room/queue.ts';
 import { parseSuggestMessage } from '../src/lib/core/suggest/messages.ts';
 import type { LiveLibrary } from './library-live.ts';
 import type { LiveRoom } from './live-room.ts';

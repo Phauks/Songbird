@@ -8,8 +8,8 @@
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import type { RoomState } from '#lib/core/queue.ts';
-	import { scoringOn } from '#lib/core/live-score.ts';
+	import type { RoomState } from '#lib/core/room/queue.ts';
+	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import { STANDINGS_SECONDS, type PartySettings, type RankBy, type ScoreKind, type ShowCount, type Voters, type VoteStyle } from '#lib/core/party/settings.ts';
 	import { VOTE_SECONDS } from '#lib/core/party/tally.ts';
 	import PartyPopper from '@lucide/svelte/icons/party-popper';

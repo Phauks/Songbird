@@ -42,7 +42,7 @@ impl AlignModel {
         Ok(f.asr)
     }
 
-    /// Recorded as `ModelSet.alignment` (src/lib/core/version.ts): engine, model and hash prefix,
+    /// Recorded as `ModelSet.alignment` (src/lib/core/updates/version.ts): engine, model and hash prefix,
     /// and the timing method's version, so songs timed by an older method are timed again.
     pub fn tag(&self) -> Result<String> {
         let m = engine::Manifest::load(None)?;

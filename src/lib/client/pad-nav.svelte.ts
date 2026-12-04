@@ -2,7 +2,7 @@
  * Moving around a screen with a game controller (docs/controllers.md). One per page, shared by
  * every component: `pad` below.
  *
- * - The d-pad or left stick moves focus to the nearest control that way (src/lib/core/spatial.ts).
+ * - The d-pad or left stick moves focus to the nearest control that way (src/lib/core/controller/spatial.ts).
  * - A slider takes left and right while focused; a menu (`<select>`) steps through its choices.
  * - Select presses the focused control; a text box opens the controller keyboard.
  * - Back closes the top layer (the keyboard, an open dialog) or sends Escape.
@@ -10,7 +10,7 @@
  * - Pages and panels add the rest with `pad.layer()`: the page's extra button, pause, help, and
  *   picking up a queued song.
  *
- * What each button does is in src/lib/core/pad.ts. Settings are kept per device in local storage.
+ * What each button does is in src/lib/core/controller/pad.ts. Settings are kept per device in local storage.
  */
 import {
 	actionFor,
@@ -25,9 +25,9 @@ import {
 	type PadBrand,
 	type PadInfo,
 	type PadSettings
-} from '#lib/core/pad.ts';
+} from '#lib/core/controller/pad.ts';
 import type { ControllerSource, PadEvent } from '#lib/core/ports.ts';
-import { firstBox, nextInDirection, type Box } from '#lib/core/spatial.ts';
+import { firstBox, nextInDirection, type Box } from '#lib/core/controller/spatial.ts';
 import { pickPadSource } from './pad-sources.ts';
 
 const STORAGE_KEY = 'songbird.pad';

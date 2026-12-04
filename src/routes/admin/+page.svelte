@@ -3,7 +3,7 @@
 	// src/lib/ui; this page lays them out and holds what several cards share.
 	import { onDestroy, onMount } from 'svelte';
 	import Logo from '#lib/brand/Logo.svelte';
-	import { singersOf, type QueueEntry } from '#lib/core/queue.ts';
+	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, RoomConnection } from '#lib/client/room.svelte.ts';
 	import Qr from '#lib/ui/Qr.svelte';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -30,14 +30,14 @@
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import PartsEditor from '#lib/ui/PartsEditor.svelte';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
-	import { castFor, partsFor } from '#lib/core/parts.ts';
+	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ProblemsBanner from '#lib/ui/ProblemsBanner.svelte';
 	import ProblemsPanel from '#lib/ui/ProblemsPanel.svelte';
 	import HelpView from '#lib/ui/HelpView.svelte';
 	import InstallNote from '#lib/ui/InstallNote.svelte';
 	import { CircleHelp, Search } from '#lib/ui/icons.ts';
-	import { describe as describeProblem, type HelpTopicId } from '#lib/core/problems.ts';
+	import { describe as describeProblem, type HelpTopicId } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import ControllerPanel from '#lib/ui/ControllerPanel.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
@@ -46,7 +46,7 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
-	import { headerShowsUpdate } from '#lib/core/updates.ts';
+	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
 	import { Download } from '#lib/ui/icons.ts';
 
 	let room = $state<RoomConnection | null>(null);

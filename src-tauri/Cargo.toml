@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Songbird's desktop app: runs the room server, opens the host and stage windows."
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [lib]
 name = "songbird_desktop_lib"

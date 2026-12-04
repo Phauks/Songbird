@@ -20,7 +20,7 @@ import {
 	RELAY_HOST_PATH,
 	relayCodeFromCookie,
 	relayCookie
-} from '../../src/lib/core/relay.ts';
+} from '../../src/lib/core/joining/relay.ts';
 import { codePage } from './page.ts';
 import type { Room } from './room.ts';
 

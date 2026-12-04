@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RENTED_GPU_SETTINGS, type GpuProblem, type StopReason } from '#lib/core/rented-gpu.ts';
+import { DEFAULT_RENTED_GPU_SETTINGS, type GpuProblem, type StopReason } from '#lib/core/prep/rented-gpu.ts';
 import { formatDollars } from './language.svelte.ts';
 import { gpuProblemWords, hoursWords, machineWords, stopWords, uptimeWords } from './gpu-words.ts';
 

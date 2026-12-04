@@ -3,7 +3,7 @@
  * mic can hear how late the sound reaches it (mic-sync.ts). Scheduled on the audio clock, as the
  * song itself is, so the TV's own output delay is part of what the mics measure.
  */
-import type { BeepPlan } from '#lib/core/mic-sync.ts';
+import type { BeepPlan } from '#lib/core/singing/mic-sync.ts';
 
 let context: AudioContext | null = null;
 

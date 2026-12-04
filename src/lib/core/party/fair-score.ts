@@ -10,7 +10,7 @@
  *    song people average 70 on counts for more than an 82 where they average 85.
  * The plain score stays what the score card shows; this one is only for ranking. Pure TypeScript.
  */
-import type { Melody } from '../melody.ts';
+import type { Melody } from '../singing/melody.ts';
 
 /** Scores of one song needed before its own average is used. */
 export const FAIR_HISTORY = 3;

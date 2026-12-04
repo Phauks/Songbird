@@ -2,8 +2,8 @@
  * Gathers what the song-fair score (fair-score.ts) needs for one song from the library of past
  * nights. Kept apart from fair-score.ts so the room rules do not load the library. Pure TypeScript.
  */
-import { songKey, type Library } from '../library.ts';
-import type { Song } from '../songs.ts';
+import { songKey, type Library } from '../songs/library.ts';
+import type { Song } from '../songs/songs.ts';
 import { baselineOf, type FairInput } from './fair-score.ts';
 
 /**

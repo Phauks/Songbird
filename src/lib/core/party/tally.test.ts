@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { QueueEntry } from '../queue.ts';
-import type { SongScore } from '../live-score.ts';
-import { DEMO_SONGS } from '../songs.ts';
+import type { QueueEntry } from '../room/queue.ts';
+import type { SongScore } from '../singing/live-score.ts';
+import { DEMO_SONGS } from '../songs/songs.ts';
 import { DEFAULT_PARTY } from './settings.ts';
 import { castVote, crowdResult, recordSong, voterKey, VOTE_SECONDS, votingOpen, type SongTally } from './tally.ts';
 

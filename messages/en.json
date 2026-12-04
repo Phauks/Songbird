@@ -2702,5 +2702,9 @@
   "browse_fact_country": "Country",
   "browse_fact_genres": "Genres",
   "browse_fact_released": "Released",
-  "song_add_to_queue": "Add to queue"
+  "song_add_to_queue": "Add to queue",
+  "browse_show_all_songs": "Show all songs",
+  "browse_show_all_count": "Show all {count}",
+  "browse_more": "More",
+  "browse_less": "Less"
 }

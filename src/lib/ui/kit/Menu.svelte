@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A "..." button with a menu (approved queue row mockup, https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu,
-	// and the song menu in the "Add menu and browsing" mockup, https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse).
+	// and the song menu in the "Add menu and browsing" mockup, https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
 	// Below the button on wide screens; a panel at the bottom of the screen on narrow ones, with
 	// `head` (for example the song's art and name) at its top. Items are `<button role="menuitem">`,
 	// with `<hr />` between groups; `pick(run)` runs a choice and closes the menu.

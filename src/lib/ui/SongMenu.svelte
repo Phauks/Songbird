@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A song's "..." menu in search and on artist, album and song pages (approved "Add menu and
-	// browsing" mockup, Trevor 2026-12-04: https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-browse).
+	// browsing" mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
 	// The host can add to the front of the queue; everyone can like the song and open its pages.
 	// Save to playlist waits for playlists.
 	import type { Song } from '#lib/core/songs/songs.ts';

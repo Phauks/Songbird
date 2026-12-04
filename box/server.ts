@@ -69,7 +69,6 @@ import { LiveStorage } from './storage-live.ts';
 import { homeScreenFiles, serveFile } from './static-files.ts';
 import { Suggestions } from './suggestions.ts';
 import { DesktopTools } from './tools-api.ts';
-import { toolPaths } from './tools.ts';
 import { DeviceCheckApi } from './device-check-api.ts';
 import { BoxDeviceProbe } from './device-probe.ts';
 import { ALL_CHECKS } from '../src/lib/core/checks/index.ts';
@@ -283,24 +282,19 @@ help.downloaderUpdate = tools.update;
 help.toolsRetry = () => void tools.fetch();
 
 /**
- * Device check (src/lib/core/checks/): what this computer has and how long each prep step takes
- * here, run from Help. Its measured speed is song prep's first guess until a real song is split.
+ * Device check (src/lib/core/checks/), run from Help: what this computer has, and whether the
+ * rented GPU that does all song prep is ready (account, machines for rent, worker program).
  */
 const deviceCheck = new DeviceCheckApi({
 	dataDir: config.dataDir,
 	platform: config.mode === 'desktop' ? 'desktop' : 'box',
 	probe: new BoxDeviceProbe({
 		dataDir: config.dataDir,
-		modelsDir: config.modelsDir,
-		ytdlp: config.tools.ytdlp,
-		engine: process.env.SONGBIRD_AUDIOCPP || (tools.managed ? toolPaths(config.tools.dir).audiocpp : undefined),
-		backend: process.env.SONGBIRD_BACKEND,
 		relay: config.relay,
-		rentedGpuOn: () => gpu.status().settings.on && gpu.status().keySaved
+		gpu
 	}),
 	checks: ALL_CHECKS,
 	isHost,
-	onSpeed: (factor) => prep.seedSpeed(factor),
 	log: (message, detail) => log.info('device-check', message, detail === undefined ? undefined : { detail })
 });
 

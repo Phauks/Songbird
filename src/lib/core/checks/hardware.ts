@@ -16,8 +16,6 @@ export const hardwareCheck: DeviceCheck = {
 		];
 		if (hw.freeMemoryBytes !== undefined) facts.push({ code: 'free-memory', value: hw.freeMemoryBytes, unit: 'bytes' });
 		if (hw.freeDiskBytes !== undefined) facts.push({ code: 'free-disk', value: hw.freeDiskBytes, unit: 'bytes' });
-		if (hw.gpu) facts.push({ code: 'gpu', value: hw.gpu });
-		if (hw.gpuBackend) facts.push({ code: 'gpu-backend', value: hw.gpuBackend });
 		if (hw.batteryPercent !== undefined) facts.push({ code: 'battery', value: hw.batteryPercent, unit: 'percent' });
 		if (hw.charging !== undefined) facts.push({ code: 'charging', value: hw.charging });
 		return { verdict: 'ready', facts };

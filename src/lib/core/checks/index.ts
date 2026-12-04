@@ -6,21 +6,9 @@
  */
 import type { DeviceCheck } from './device-check.ts';
 import { hardwareCheck } from './hardware.ts';
-import { beatsCheck, evenVolumeCheck, fullSongVocalRemovalCheck, melodyCheck, vocalRemovalCheck, wordTimingCheck } from './prep-steps.ts';
-import { guestsAnywhereCheck, rentedGpuCheck, songDownloadsCheck } from './setup-checks.ts';
+import { gpuOffersCheck, gpuWorkerCheck, guestsAnywhereCheck, rentedGpuCheck } from './setup-checks.ts';
 
-export const ALL_CHECKS: readonly DeviceCheck[] = [
-	hardwareCheck,
-	vocalRemovalCheck,
-	wordTimingCheck,
-	beatsCheck,
-	melodyCheck,
-	evenVolumeCheck,
-	songDownloadsCheck,
-	guestsAnywhereCheck,
-	rentedGpuCheck,
-	fullSongVocalRemovalCheck
-];
+export const ALL_CHECKS: readonly DeviceCheck[] = [hardwareCheck, rentedGpuCheck, gpuOffersCheck, gpuWorkerCheck, guestsAnywhereCheck];
 
 /**
  * Checks the Device check screen runs in the page itself, because they test the screen: whether

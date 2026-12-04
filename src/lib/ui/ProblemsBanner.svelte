@@ -3,6 +3,7 @@
 	// problems that need the host count; warnings and things Songbird fixed stay in the card.
 	import { needsHost, type Problem } from '#lib/core/errors/problems.ts';
 	import { wordsFor } from '#lib/client/problem-words.ts';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { CircleAlert } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -24,7 +25,7 @@
 	});
 
 	function show() {
-		document.getElementById('problems')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		hostPlace.reveal('problems');
 	}
 </script>
 

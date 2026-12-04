@@ -15,7 +15,7 @@ On Linux, gilrs reads `/dev/input/event*` and needs libudev (CI installs `libude
 
 ## What the buttons do
 
-Rules in `src/lib/core/pad.ts` (tested in `pad.test.ts`). Buttons are named by position, as gilrs and the W3C standard mapping see them. Our own layout, from the approved mockup:
+Rules in `src/lib/core/controller/pad.ts` (tested in `pad.test.ts`). Buttons are named by position, as gilrs and the W3C standard mapping see them. Our own layout, from the approved mockup:
 
 | Button (Xbox name) | Does |
 | --- | --- |
@@ -32,7 +32,7 @@ Rules in `src/lib/core/pad.ts` (tested in `pad.test.ts`). Buttons are named by p
 
 "Select button: Right button (Nintendo style)" swaps A and B. Stick hysteresis, repeat timing and the Steam virtual pad rule (`ignoredPads`) are our own tuning.
 
-Moving between controls is `src/lib/core/spatial.ts`, modelled on [CSS Spatial Navigation Level 1](https://www.w3.org/TR/css-nav-1/): only controls past the focused one's edge count, then the nearest wins, sideways distance counting four times as much (our tuning). `src/lib/client/pad-nav.svelte.ts` measures the controls and moves focus; pages add their own buttons with `pad.layer({ handlers, hints })`.
+Moving between controls is `src/lib/core/controller/spatial.ts`, modelled on [CSS Spatial Navigation Level 1](https://www.w3.org/TR/css-nav-1/): only controls past the focused one's edge count, then the nearest wins, sideways distance counting four times as much (our tuning). `src/lib/client/pad-nav.svelte.ts` measures the controls and moves focus; pages add their own buttons with `pad.layer({ handlers, hints })`.
 
 ## Pictures, keyboard and settings
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Admin's "Who sings into what" card (approved WhoSings board, 2026-12-03): everyone singing or
 	// on a mic, their mic, its delay, and whether it is heard.
-	import { sameSinger, singersOf, type RoomState } from '#lib/core/queue.ts';
+	import { sameSinger, singersOf, type RoomState } from '#lib/core/room/queue.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { livePitch, micStatus, micTitle, SLOT_COLORS } from '#lib/ui/mics.ts';

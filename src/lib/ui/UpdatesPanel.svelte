@@ -2,12 +2,12 @@
 	// The admin Updates card from the approved mockup (Trevor, 2026-12-03; project files
 	// songbird/screens/updates/admin-updates.png). Nothing installs unless the host presses
 	// Update, which is only offered between songs, or turns on "Install updates by itself",
-	// which installs when Songbird closes. Rules: src/lib/core/updates.ts.
+	// which installs when Songbird closes. Rules: src/lib/core/updates/updates.ts.
 	import type { AppUpdates } from '#lib/client/app-updates.svelte.ts';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { language } from '#lib/client/language.svelte.ts';
-	import { updateCard } from '#lib/core/updates.ts';
+	import { updateCard } from '#lib/core/updates/updates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ExternalLink, RefreshCw } from './icons.ts';
 

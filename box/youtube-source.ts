@@ -2,15 +2,15 @@
  * AudioSource adapter: YouTube official uploads (Trevor, 2026-12-03). The Rust processor does the
  * searching and downloading with the `yt-dlp` crate, which drives the standalone yt-dlp binary;
  * Deno solves YouTube's JavaScript challenges (https://github.com/yt-dlp/yt-dlp/wiki/EJS).
- * Choosing which upload to use stays in src/lib/core/audio-match.ts.
+ * Choosing which upload to use stays in src/lib/core/songs/audio-match.ts.
  *
  *   songbird-processor search --title T --artist A [--video]
  *   songbird-processor fetch --id ID --out DIR [--video]
  */
 import type { AudioCandidate, AudioSource, FetchOptions, RawAudio } from '../src/lib/core/ports.ts';
-import { youtubeCandidates, type YouTubeFound } from '../src/lib/core/prep.ts';
-import type { ProcessorEvent } from '../src/lib/core/separation.ts';
-import type { Song } from '../src/lib/core/songs.ts';
+import { youtubeCandidates, type YouTubeFound } from '../src/lib/core/prep/prep.ts';
+import type { ProcessorEvent } from '../src/lib/core/prep/separation.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
 import { runProcessor } from './separator.ts';
 
 export interface YouTubeOptions {

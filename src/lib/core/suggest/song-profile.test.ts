@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MelodyNote } from '../melody.ts';
+import type { MelodyNote } from '../singing/melody.ts';
 import { profileFromArtist, profileFromVoiceType, quantile, songProfile, VOICE_TYPE_RANGES } from './song-profile.ts';
 
 const note = (start: number, end: number, midi: number, long = false): MelodyNote => ({ start, end, midi, long });

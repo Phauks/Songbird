@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Song } from '#lib/core/songs.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 
 	let { song, size = 44, radius = 10, glow = false }: { song: Song; size?: number; radius?: number; glow?: boolean } =
 		$props();

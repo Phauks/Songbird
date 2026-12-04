@@ -1,5 +1,5 @@
 /**
- * Where each job runs, in the host's order (rules in src/lib/core/placement.ts):
+ * Where each job runs, in the host's order (rules in src/lib/core/prep/placement.ts):
  *
  *   GET  /api/placement   host only: the order and switches for each job, and which places are
  *                         set up on this computer (`ready`)
@@ -10,7 +10,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { loadPlacement, parsePlacement, type Place, type PlacementSettings } from '../src/lib/core/placement.ts';
+import { loadPlacement, parsePlacement, type Place, type PlacementSettings } from '../src/lib/core/prep/placement.ts';
 import { hostOnly, type Handler } from './config.ts';
 
 export class PlacementApi {

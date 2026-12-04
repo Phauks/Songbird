@@ -1,8 +1,8 @@
 <script lang="ts">
 	// Phone Favorites and Sung before tabs, from the approved mockups (Trevor, 2026-12-03).
-	import { favoritesOf, sungBefore, type LibraryView } from '#lib/core/library.ts';
-	import { sameSinger } from '#lib/core/queue.ts';
-	import type { Song } from '#lib/core/songs.ts';
+	import { favoritesOf, sungBefore, type LibraryView } from '#lib/core/songs/library.ts';
+	import { sameSinger } from '#lib/core/room/queue.ts';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import { Heart, Repeat } from '#lib/ui/icons.ts';
 	import { isTonight, joinNames, nightLabel, timeOfDay } from '#lib/ui/library-format.ts';
 	import { m } from '#lib/paraglide/messages.js';

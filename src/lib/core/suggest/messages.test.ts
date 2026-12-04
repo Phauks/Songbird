@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSong } from '../protocol.ts';
+import { parseSong } from '../room/protocol.ts';
 import { DEFAULT_SUGGEST_SETTINGS, loadSuggestSettings, parseSuggestMessage, parseSuggestSettings, SUGGEST_ALLOWED } from './messages.ts';
 
 const parse = (value: unknown) => parseSuggestMessage(JSON.stringify(value), parseSong);

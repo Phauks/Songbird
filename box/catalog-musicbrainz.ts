@@ -1,7 +1,7 @@
-import { isMbid, listenCounts, musicBrainzQuery, rankRecordings, songFromMusicBrainz } from '../src/lib/core/catalog.ts';
+import { isMbid, listenCounts, musicBrainzQuery, rankRecordings, songFromMusicBrainz } from '../src/lib/core/songs/catalog.ts';
 import type { CatalogProvider } from '../src/lib/core/ports.ts';
-import type { Song } from '../src/lib/core/songs.ts';
-import { APP_VERSION } from '../src/lib/core/version.ts';
+import type { Song } from '../src/lib/core/songs/songs.ts';
+import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 
 const API = 'https://musicbrainz.org/ws/2';
 const LISTENBRAINZ = 'https://api.listenbrainz.org/1/popularity/recording';

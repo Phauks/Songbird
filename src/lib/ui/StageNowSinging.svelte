@@ -1,9 +1,9 @@
 <script lang="ts">
 	// The song on stage at the top of the TV (approved Stage mockup, 2026-12-03): art, title,
 	// artist and each singer with their dot, and live scores while scoring is on.
-	import type { QueueEntry } from '#lib/core/queue.ts';
+	import type { QueueEntry } from '#lib/core/room/queue.ts';
 	import { formatDecimal, formatSigned, listRows } from '#lib/client/language.svelte.ts';
-	import { keyTempoChips } from '#lib/core/key-tempo.ts';
+	import { keyTempoChips } from '#lib/core/playback/key-tempo.ts';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import LiveScore from '#lib/ui/LiveScore.svelte';

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { upgradeLibrary, type Library } from '../src/lib/core/library.ts';
+import { upgradeLibrary, type Library } from '../src/lib/core/songs/library.ts';
 import type { LibraryStore } from '../src/lib/core/ports.ts';
 
 /**

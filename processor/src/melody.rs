@@ -18,7 +18,7 @@ use crate::package::Package;
 use crate::pitch::{self, PitchConfig, PitchTrack};
 
 /// Names this tracker and its settings. Stored in each melody and as `ModelSet.pitch`, so a change
-/// to the tracker or the note rules shows up in `staleSongs` (src/lib/core/version.ts). Raise the
+/// to the tracker or the note rules shows up in `staleSongs` (src/lib/core/updates/version.ts). Raise the
 /// number whenever output would change.
 pub const PITCH_TAG: &str = "pyin-songbird-1";
 

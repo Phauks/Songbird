@@ -9,8 +9,8 @@
 	import Field from '#lib/ui/kit/Field.svelte';
 	import FolderOpen from '@lucide/svelte/icons/folder-open';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/look.ts';
-	import type { DisplaySettings, RoomState } from '#lib/core/queue.ts';
+	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/stage/look.ts';
+	import type { DisplaySettings, RoomState } from '#lib/core/room/queue.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

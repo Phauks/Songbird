@@ -129,7 +129,7 @@ export const PHONE_ICONS = {
  * (https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest). Chrome needs a
  * name, a start address, a display mode and 192 and 512 pixel icons
  * (https://web.dev/articles/install-criteria). It opens the phone page full screen. The room
- * server serves it only on the named tunnel's fixed address (src/lib/core/install.ts).
+ * server serves it only on the named tunnel's fixed address (src/lib/core/joining/install.ts).
  */
 export function webManifest(): string {
 	const manifest = {

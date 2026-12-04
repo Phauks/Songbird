@@ -63,7 +63,7 @@ pub struct NewVersion {
     date: Option<String>,
 }
 
-/// What `update_status` answers; the card turns it into words (src/lib/core/updates.ts).
+/// What `update_status` answers; the card turns it into words (src/lib/core/updates/updates.ts).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {

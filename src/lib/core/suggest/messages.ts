@@ -6,12 +6,12 @@
  * the range check is optional, the largest key change is the host's choice, voices last tonight
  * or between nights, and each outside source can be turned off. Pure TypeScript.
  */
-import { MAX_NAME_LENGTH } from '../queue.ts';
-import type { Role } from '../protocol.ts';
+import { MAX_NAME_LENGTH } from '../room/queue.ts';
+import type { Role } from '../room/protocol.ts';
 import { RANGE_RULES } from './range-check.ts';
 import type { Shelves } from './rank.ts';
 import type { Remember, SingerVoiceView } from './voices.ts';
-import type { Song } from '../songs.ts';
+import type { Song } from '../songs/songs.ts';
 
 export const KEY_SHIFTS = [0, 2, 4, 6] as const;
 export type KeyShiftLimit = (typeof KEY_SHIFTS)[number];

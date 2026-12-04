@@ -148,7 +148,7 @@ pub fn time_lyrics(
                 .map(|(l, w)| (l.start.unwrap(), l.end, chars(w)))
                 .collect();
             // A music video may start up to 90 s before the album track's first note (the
-            // matcher's bound in src/lib/core/audio-match.ts) or skip up to 10 s of it.
+            // matcher's bound in src/lib/core/songs/audio-match.ts) or skip up to 10 s of it.
             voice::line_offset(&act, &lines, 15.0, 95.0).0
         };
         report.line_offset = Some(off);

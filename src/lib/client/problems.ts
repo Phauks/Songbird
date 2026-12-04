@@ -2,7 +2,7 @@
  * The host screen's calls for problems and help (docs/errors.md). Every call carries the host
  * key; the room server refuses them without it.
  */
-import type { HelpAction } from '#lib/core/help.ts';
+import type { HelpAction } from '#lib/core/errors/help.ts';
 import { language } from '#lib/client/language.svelte.ts';
 import { refusalWords } from '#lib/client/problem-words.ts';
 import { m } from '#lib/paraglide/messages.js';

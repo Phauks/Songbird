@@ -3,7 +3,7 @@
  * https://claude.ai/artifact/WARtJTdQzQMcV5ySUoZqKz). The laptop asks the relay for a code for
  * the night, opens one WebSocket out to its room there, and phones join at <relay>/<CODE>.
  *
- * Phones' requests and room sockets arrive as frames (src/lib/core/relay.ts) and are replayed
+ * Phones' requests and room sockets arrive as frames (src/lib/core/joining/relay.ts) and are replayed
  * against this room server on localhost; the answers go back the same way. The relay keeps no
  * room state and the room stays here. What phones may reach is checked again here
  * (`relayAllows`), so stems, downloads and host controls never leave even if the relay were
@@ -23,7 +23,7 @@ import {
 	relayAllows,
 	roomExpired,
 	type FromLaptop
-} from '../src/lib/core/relay.ts';
+} from '../src/lib/core/joining/relay.ts';
 
 /** The relay this app uses unless SONGBIRD_RELAY says otherwise. */
 export const DEFAULT_RELAY = 'https://songbird.trevorgoldsmith.dev';

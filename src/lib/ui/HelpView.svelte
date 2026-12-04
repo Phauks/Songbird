@@ -4,9 +4,9 @@
 	// helper programs on the right. It covers the admin screen and closes with Back or Escape.
 	import { onMount } from 'svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
-	import { HELP, type HelpAction } from '#lib/core/help.ts';
+	import { HELP, type HelpAction } from '#lib/core/errors/help.ts';
 	import { HELP_WORDS } from '#lib/client/problem-words.ts';
-	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/problems.ts';
+	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/errors/problems.ts';
 	import {
 		exportDiagnostics,
 		helpStatus,

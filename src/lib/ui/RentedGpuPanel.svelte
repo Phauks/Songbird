@@ -2,7 +2,7 @@
 	// Admin's "Rented GPU" card, from the approved mockup (Trevor, 2026-12-04, "Approve and build
 	// it"; project files songbird/screens/rented-gpu/admin-rented-gpu.png). Off by default: when on,
 	// songs are separated on a machine rented by the hour (docs/rented-gpu.md). The rules are in
-	// src/lib/core/rented-gpu.ts and the room server's side is box/gpu-api.ts. The key is sent once
+	// src/lib/core/prep/rented-gpu.ts and the room server's side is box/gpu-api.ts. The key is sent once
 	// to be kept in the keychain and never comes back.
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import KeyRound from '@lucide/svelte/icons/key-round';
@@ -20,7 +20,7 @@
 		type GpuLimit,
 		type RentedGpuSettings,
 		type RentedGpuStatus
-	} from '#lib/core/rented-gpu.ts';
+	} from '#lib/core/prep/rented-gpu.ts';
 	import { formatDollars } from '#lib/client/language.svelte.ts';
 	import { clockTime, gpuProblemWords, hoursWords, machineWords, stopWords, uptimeWords } from '#lib/client/gpu-words.ts';
 	import { typing } from '#lib/client/keyboard.ts';

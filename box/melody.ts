@@ -6,9 +6,9 @@
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseMelody, type Melody } from '../src/lib/core/melody.ts';
+import { parseMelody, type Melody } from '../src/lib/core/singing/melody.ts';
 import type { MelodyExtractor } from '../src/lib/core/ports.ts';
-import type { ProcessorEvent } from '../src/lib/core/separation.ts';
+import type { ProcessorEvent } from '../src/lib/core/prep/separation.ts';
 import { runProcessor } from './separator.ts';
 
 /** Matches PITCH_TAG in processor/src/melody.rs. */

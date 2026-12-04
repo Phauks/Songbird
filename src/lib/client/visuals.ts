@@ -3,10 +3,10 @@
  * our own: no MilkDrop presets (their licences are unclear) and nothing from GPL projects.
  *
  * Visualizers use Canvas 2D so they run without a graphics chip; shader scenes use WebGL 2 and
- * are only chosen when it is there (chooseRenderer in src/lib/core/look.ts). Both draw at a
+ * are only chosen when it is there (chooseRenderer in src/lib/core/stage/look.ts). Both draw at a
  * reduced size and are stretched to the stage, which keeps a modest laptop comfortable.
  */
-import type { Shader, StemLevels, Visualizer } from '#lib/core/look.ts';
+import type { Shader, StemLevels, Visualizer } from '#lib/core/stage/look.ts';
 
 export interface Frame {
 	/** Song time in seconds. */

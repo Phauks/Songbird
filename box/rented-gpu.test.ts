@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
-import { DEFAULT_RENTED_GPU_SETTINGS, machineLabel } from '../src/lib/core/rented-gpu.ts';
+import { DEFAULT_RENTED_GPU_SETTINGS, machineLabel } from '../src/lib/core/prep/rented-gpu.ts';
 import type { GpuProvider } from './gpu-providers.ts';
 import { RentedGpu } from './rented-gpu.ts';
 import { MemorySecrets } from './secrets.ts';

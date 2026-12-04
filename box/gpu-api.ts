@@ -3,7 +3,7 @@
  * spends the host's money.
  *
  *   GET    /api/gpu            status: settings, phase, machine, tonight's spending, problems
- *   POST   /api/gpu/settings   change settings (src/lib/core/rented-gpu.ts parseRentedGpuSettings)
+ *   POST   /api/gpu/settings   change settings (src/lib/core/prep/rented-gpu.ts parseRentedGpuSettings)
  *   POST   /api/gpu/key        {key}: keep the provider's API key in the system keychain
  *   DELETE /api/gpu/key        forget it
  *   GET    /api/gpu/offers     a few machines for rent now within the limits, cheapest first

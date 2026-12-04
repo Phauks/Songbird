@@ -31,7 +31,7 @@ songbird-processor fetch    --id VIDEO_ID --out DIR [--video] [--ytdlp PATH] [--
 
 `search` lists YouTube uploads for a song (flat results: id, title, channel, length), from the
 queries "artist title" and "artist - Topic title" (plus "official music video" with `--video`).
-The room server decides which one is the original (`src/lib/core/audio-match.ts`). `fetch`
+The room server decides which one is the original (`src/lib/core/songs/audio-match.ts`). `fetch`
 downloads the audio stream exactly as served (M4A, AAC) to `<out>/<id>.m4a`, and with `--video`
 the H.264 video (up to 1080p) to `<out>/<id>.video.mp4`; files already there are reused.
 Both use the [`yt-dlp` crate](https://crates.io/crates/yt-dlp) with the standalone
@@ -55,7 +55,7 @@ Speed and accuracy are in [docs/beats.md](../docs/beats.md).
   input length is refused rather than stored. Tests: `cargo test`.
 - **Pinned engine and model.** `engine.toml` pins audio.cpp v0.9.7 and the HT-Demucs GGUF by
   Hugging Face revision and sha256. Changing a pin there is how a Box gets a new model; each
-  package's `model_tag` then differs, so `staleSongs` (src/lib/core/version.ts) can find songs to
+  package's `model_tag` then differs, so `staleSongs` (src/lib/core/updates/version.ts) can find songs to
   redo.
 - **Cached.** The same file and model are separated once.
 

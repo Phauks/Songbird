@@ -226,7 +226,12 @@
 			<header>
 				<div class="title">
 					<span class="brand"><Logo size={26} /></span>
-					{#if live}<span class="pill strong">{m.admin_room_code({ code: shownRoomCode(live.join) })}</span>{/if}
+					{#if live}
+						<!-- Tapping the room code shows or hides the QR code, like "Show join code" (Trevor, 2026-12-04). -->
+						<button class="pill strong" onclick={() => (showJoin = !showJoin)} aria-expanded={showJoin}>
+							{m.admin_room_code({ code: shownRoomCode(live.join) })}
+						</button>
+					{/if}
 					<span class="pill">{room?.connected ? m.admin_phones_connected({ count: room.listeners }) : m.admin_connecting()}</span>
 				</div>
 				<div class="actions">
@@ -415,6 +420,8 @@
 		color: var(--muted);
 	}
 	.pill.strong {
+		min-height: var(--tap);
+		font: inherit;
 		text-transform: uppercase;
 		border: none;
 		background: var(--surface-3);

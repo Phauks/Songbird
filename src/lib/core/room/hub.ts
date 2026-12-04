@@ -4,6 +4,7 @@ import { songSecondsAt, type QueueEntry, type RoomState } from './queue.ts';
 import type { FairInput } from '../party/fair-score.ts';
 import { recordSong } from '../party/tally.ts';
 import { followUp } from '../party/battle.ts';
+import { autoSpin, type SpinInput } from '../party/roulette.ts';
 import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from '../updates/version.ts';
@@ -51,6 +52,8 @@ export function handleSocketText(
 		scoring?: LiveScoring;
 		songMap?: (songId: string) => SongMap | null;
 		party?: PartyFacts;
+		/** What a Roulette spin picks from (party/roulette.ts). */
+		roulette?: () => SpinInput;
 	}
 ): HubResult {
 	const message = parseClientMessage(text);
@@ -73,13 +76,16 @@ export function handleSocketText(
 			if (next) state = { ...state, queue: [next, ...state.queue] };
 		}
 	}
+	// Roulette set to spin by itself puts its spin first before the next song starts.
+	if (message.type === 'next' && context.roulette && !state.queue[0]?.battle) state = autoSpin(state, context.roulette(), context);
 	const outcome = applyMessage(state, message, peer.role, {
 		now: context.now,
 		newId: context.newId,
 		sender: peer.name,
 		deviceId: peer.deviceId,
 		songMap: context.songMap,
-		onWifi: peer.onWifi
+		onWifi: peer.onWifi,
+		roulette: context.roulette
 	});
 	switch (outcome.kind) {
 		case 'error':

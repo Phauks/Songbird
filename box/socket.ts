@@ -7,6 +7,7 @@ import type { WebSocketHandler } from 'bun';
 import { handleSocketText, type Admission, type Peer } from '../src/lib/core/room/hub.ts';
 import { parseLibraryMessage } from '../src/lib/core/songs/library.ts';
 import { fairInputFor } from '../src/lib/core/party/fair-input.ts';
+import { rouletteSongs } from '../src/lib/core/party/roulette-pool.ts';
 import type { LiveScoring } from '../src/lib/core/singing/live-score.ts';
 import type { Audience } from '../src/lib/core/errors/problems.ts';
 import type { ServerMessage } from '../src/lib/core/room/protocol.ts';
@@ -33,6 +34,8 @@ export interface SocketOptions {
 }
 
 export function roomSocket({ live, library, songs, scoring, prep, suggestions, afterChange }: SocketOptions): WebSocketHandler<SocketData> {
+	/** Names of the phones in the room now, for Roulette's "everyone here". */
+	const present = new Map<object, string>();
 	return {
 		open(ws) {
 			const { admission } = ws.data;
@@ -49,7 +52,10 @@ export function roomSocket({ live, library, songs, scoring, prep, suggestions, a
 			const audience: Audience = admission.peer.role;
 			ws.subscribe(`problems:${audience}`);
 			ws.send(JSON.stringify(live.problemsMessage(audience)));
-			if (admission.peer.role === 'guest') live.listeners++;
+			if (admission.peer.role === 'guest') {
+				live.listeners++;
+				if (admission.peer.name) present.set(ws, admission.peer.name);
+			}
 			live.announce();
 			ws.send(JSON.stringify(library.message()));
 			ws.send(JSON.stringify({ type: 'prep', songs: prep.all() } satisfies ServerMessage));
@@ -72,7 +78,12 @@ export function roomSocket({ live, library, songs, scoring, prep, suggestions, a
 				party: {
 					cheers: (id) => library.cheersFor(id),
 					fair: (entry) => fairInputFor(library.library, entry.song, songs.difficulty(entry.song.id))
-				}
+				},
+				roulette: () => ({
+					songs: rouletteSongs(library.library, (song) => prep.isPrepared(song.id), live.room.party),
+					present: [...present.values()],
+					random: Math.random
+				})
 			});
 			if (result.state) {
 				const before = live.room;
@@ -94,6 +105,7 @@ export function roomSocket({ live, library, songs, scoring, prep, suggestions, a
 			const { admission } = ws.data;
 			if (!('peer' in admission)) return;
 			if (admission.peer.role === 'guest') live.listeners = Math.max(0, live.listeners - 1);
+			present.delete(ws);
 			suggestions.close(ws);
 			live.announce();
 		}

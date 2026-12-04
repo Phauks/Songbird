@@ -42,9 +42,11 @@
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';
 	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
 	import { votingOpen } from '#lib/core/party/tally.ts';
-	import { battlesOn, judgeNeedsVotes } from '#lib/core/party/settings.ts';
+	import { battlesOn, judgeNeedsVotes, rouletteOn } from '#lib/core/party/settings.ts';
 	import PhoneChallenge from '#lib/ui/PhoneChallenge.svelte';
 	import PhoneBattle from '#lib/ui/PhoneBattle.svelte';
+	import PhoneSpin from '#lib/ui/PhoneSpin.svelte';
+	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { Trophy } from '#lib/ui/icons.ts';
 
 	type Browse = 'popular' | 'duets';
@@ -172,6 +174,14 @@
 			: []
 	);
 	const singing = $derived(live?.nowPlaying ?? null);
+	/** A Roulette spin landed on this phone's person and has not started: "You're up". */
+	const spunForMe = $derived.by(() => {
+		if (!live || !name) return null;
+		const mine = (entry: QueueEntry | null | undefined) => !!entry?.roulette && singersOf(entry).some((n) => sameSinger(n, name));
+		if (singing && mine(singing) && songTime < 0) return singing;
+		const next = live.queue[0];
+		return mine(next) ? next : null;
+	});
 	/** This phone's next song where it is the main singer: the one a battle challenge would use. */
 	const myNext = $derived(mine.find(({ entry }) => sameSinger(entry.singer, name))?.entry ?? null);
 	// The singer's own view of intros and breaks (trim Phone mockup, approved 2026-12-03).
@@ -339,11 +349,15 @@
 				<PhoneBattle {room} {live} entry={singing} {name} />
 			{/if}
 
+			{#if room && live && name && rouletteOn(live.party)}
+				<PhoneSpin {room} {live} {name} spun={spunForMe} />
+			{/if}
+
 			{#if room && live && name && battlesOn(live.party)}
 				<PhoneChallenge {room} {live} {name} next={myNext} />
 			{/if}
 
-			{#if aboutOn && singing}
+			{#if aboutOn && singing && !hiddenTitle(singing, songTime >= 0)}
 				<button class="playing" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />
 					<span class="text">
@@ -444,7 +458,7 @@
 						<div class="row">
 							<SongArt song={entry.song} />
 							<div class="text">
-								<strong dir="auto">{entry.song.title}</strong>
+								<strong dir="auto">{hiddenTitle(entry, false) ? m.roulette_mystery_song() : entry.song.title}</strong>
 								<span class:next={index === 0}>{waitText(index, entry.id)}</span>
 							</div>
 							<button

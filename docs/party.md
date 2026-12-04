@@ -23,6 +23,18 @@ Pick **Battle** as the game on the Party games card. Two to four singers sing th
 - **Screens.** Stage: each singer's live score, share in tune and streak with a tug bar between two singers, then a winner card after the last song (10 s, or until the votes are in). Phones: the challenge card, the singer's own score against their rivals while singing, and per-singer votes.
 - **Next songs.** Take turns and Best of 3 put their next song at the front of the queue as each one ends (`followUp`), so the battle runs straight through.
 
+## Roulette
+
+Pick **Roulette** as the game. A spin decides who sings, what, or both, and puts the result first in the queue, so the normal rotation carries on after it. Rules are in `src/lib/core/party/roulette.ts`, the song pool in `roulette-pool.ts`.
+
+- **What spins.** Both (a singer and a song, default), Singer (whose queued song plays next), Song (a song for whoever is up next), or Duet partner (someone joins the next song). Twists join this list with the Twists PR.
+- **Songs.** From favorites and songs sung on earlier nights (each on its own switch), and only ones ready on this computer unless the host allows others, since getting a new song ready takes minutes (docs/architecture.md, "Separation today"). Songs already queued tonight are avoided while others remain. A host list and "fits the singer's range" from the design are not built yet.
+- **Singers.** Everyone here (phones in the room plus everyone singing tonight), volunteers who switched on "I'm in" on their phone, or the three who waited longest.
+- **Passes.** 0 to 3 each (1 by default), for song spins: the singer swaps the spun song for another from their phone, up to when it starts. On stage the countdown starts again. UltraStar Deluxe's jokers and SingStar Party's Shuffle Token are the models (design doc).
+- **When.** When the host taps Spin now (default), before every song, or before every third song. A spin with nothing to pick lets the queue carry on.
+- **Mystery song.** The title stays hidden on the TV's up next, the reveal and phones until the song starts.
+- **Screens.** Stage: a reel of names (or titles) that spins and lands under the pointer during the get ready countdown, then the reveal; with motion set to Reduce it shows the result straight away. Phones: "You're up" with Sing it or Use a pass, and the "I'm in" switch.
+
 ## Song-fair score
 
 Our own design, not taken from a source; the numbers are first guesses to tune after real nights (`src/lib/core/party/fair-score.ts`).
@@ -33,10 +45,10 @@ Our own design, not taken from a source; the numbers are first guesses to tune a
 
 ## Where it lives
 
-- Rules: `src/lib/core/party/` (`settings.ts`, `tally.ts`, `standings.ts`, `fair-score.ts`, `fair-input.ts`, `battle.ts`), each with Vitest tests, plus `room-party.test.ts` for the room messages.
-- Room state: `RoomState.party` (settings), `RoomState.tally` (the night's scored songs, at most 100) and `RoomState.challenges` (open battle challenges); a battle rides on its queue entry (`QueueEntry.battle`). The hub records a song into the tally when it ends with party games on. Messages: `party`, `partyReset` and `battle` (host), `vote`, `challenge` and `answerChallenge` (guests).
-- Screens: `PartyGamesPanel` and `BattleSheet` (admin), `StageStandings`, `StageBattle` and `StageBattleWin` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge` and `PhoneBattle` (phones).
+- Rules: `src/lib/core/party/` (`settings.ts`, `tally.ts`, `standings.ts`, `fair-score.ts`, `fair-input.ts`, `battle.ts`, `roulette.ts`, `roulette-pool.ts`), each with Vitest tests, plus `room-party.test.ts` for the room messages.
+- Room state: `RoomState.party` (settings), `RoomState.tally` (the night's scored songs, at most 100) and `RoomState.challenges` (open battle challenges) and `RoomState.roulette` (volunteers, passes used); a battle or spin rides on its queue entry (`QueueEntry.battle`, `QueueEntry.roulette`). The hub records a song into the tally when it ends with party games on. Messages: `party`, `partyReset`, `battle` and `spin` (host), `vote`, `challenge`, `answerChallenge`, `pass` and `volunteer` (guests).
+- Screens: `PartyGamesPanel`, `RouletteOptions` and `BattleSheet` (admin), `StageStandings`, `StageBattle`, `StageBattleWin` and `StageWheel` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge`, `PhoneBattle` and `PhoneSpin` (phones).
 
 ## Still to build
 
-In this order: Roulette (ready songs only, passes, the wheel), Teams and team relay, then Twists and King of the stage.
+In this order: Teams and team relay, then Twists and King of the stage.

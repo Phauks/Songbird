@@ -25,6 +25,7 @@
 		type VoteStyle
 	} from '#lib/core/party/settings.ts';
 	import { FORMAT_WORDS, JUDGE_WORDS } from '#lib/client/party-words.ts';
+	import RouletteOptions from '#lib/ui/RouletteOptions.svelte';
 	import { VOTE_SECONDS } from '#lib/core/party/tally.ts';
 	import PartyPopper from '@lucide/svelte/icons/party-popper';
 	import Trophy from '@lucide/svelte/icons/trophy';
@@ -69,7 +70,8 @@
 	];
 	const GAMES: [PartyGame, () => string, () => string][] = [
 		['none', m.party_game_none, m.party_game_none_note],
-		['battle', m.party_game_battle, m.party_game_battle_note]
+		['battle', m.party_game_battle, m.party_game_battle_note],
+		['roulette', m.party_game_roulette, m.party_game_roulette_note]
 	];
 	const judges = $derived(BATTLE_JUDGES.filter((judge) => judge !== 'cheers' || party.battleFormat === 'turns'));
 	const battleNeedsScore = $derived(party.battleJudge === 'score' || party.battleJudge === 'half');
@@ -124,6 +126,9 @@
 					onpick={(battleRounds) => set({ battleRounds })}
 				/>
 			</div>
+		{/if}
+		{#if party.game === 'roulette'}
+			<div class="options"><RouletteOptions {room} {live} /></div>
 		{/if}
 
 		<span class="label divided">{m.party_extras()}</span>

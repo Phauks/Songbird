@@ -45,3 +45,8 @@ export function searchSongs(query: string, songs: readonly Song[] = DEMO_SONGS):
 	if (!foldForSearch(query)) return [...songs];
 	return songs.filter((song) => matchesAllWords(`${song.title} ${song.artist}`, query));
 }
+
+/** One key per recording across catalogues: the ISRC when known, else the catalogue id. */
+export function songKey(song: Pick<Song, 'id' | 'isrc'>): string {
+	return song.isrc ? `isrc:${song.isrc.toUpperCase()}` : song.id;
+}

@@ -150,7 +150,7 @@ export type RelayHeader = ToLaptop | FromLaptop;
  * A frame: 4 bytes giving the header's length (big-endian), the header as JSON, then the payload
  * bytes. One binary WebSocket message per frame, so bodies are never base64-encoded.
  */
-export function encodeFrame(header: RelayHeader, payload: Uint8Array | string = new Uint8Array()): Uint8Array {
+export function encodeFrame(header: RelayHeader, payload: Uint8Array | string = new Uint8Array()): Uint8Array<ArrayBuffer> {
 	const encoder = new TextEncoder();
 	const head = encoder.encode(JSON.stringify(header));
 	const body = typeof payload === 'string' ? encoder.encode(payload) : payload;
@@ -187,4 +187,32 @@ export function bodyFrames(id: string, body: Uint8Array): Uint8Array[] {
 /** Whether the room's laptop has been away so long that the room ends and its code is freed. */
 export function roomExpired(hostSeenAt: number, now: number): boolean {
 	return now - hostSeenAt >= RELAY_ROOM_TTL_MS;
+}
+
+/**
+ * Groups room messages for the relay: the same text to several phones goes as one `send` frame,
+ * since the room sends most updates to every phone at once. Each phone still gets its own
+ * messages in the order they were sent.
+ */
+export function groupSends(messages: readonly { ch: string; text: string }[]): { text: string; chs: string[] }[] {
+	const groups: { text: string; chs: string[] }[] = [];
+	/** The last group each channel is in; a channel's next message may only join a later one. */
+	const lastFor = new Map<string, number>();
+	for (const { ch, text } of messages) {
+		const after = lastFor.get(ch) ?? -1;
+		let at = -1;
+		for (let i = groups.length - 1; i > after; i--) {
+			if (groups[i].text === text && !groups[i].chs.includes(ch)) {
+				at = i;
+				break;
+			}
+		}
+		if (at < 0) {
+			groups.push({ text, chs: [] });
+			at = groups.length - 1;
+		}
+		groups[at].chs.push(ch);
+		lastFor.set(ch, at);
+	}
+	return groups;
 }

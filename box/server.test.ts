@@ -33,7 +33,8 @@ async function start(dir: string): Promise<Running> {
 			// Keep the test away from any real helper programs on this computer.
 			SONGBIRD_PROCESSOR: join(dir, 'no-processor'),
 			SONGBIRD_YTDLP: join(dir, 'no-ytdlp'),
-			CLOUDFLARED: join(dir, 'no-cloudflared')
+			CLOUDFLARED: join(dir, 'no-cloudflared'),
+			SONGBIRD_RELAY: 'off'
 		},
 		stdout: 'pipe',
 		stderr: 'pipe'

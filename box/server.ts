@@ -52,6 +52,7 @@ import { Pictures } from './pictures.ts';
 import { PlacementApi } from './placement-api.ts';
 import { PrepApi } from './prep-api.ts';
 import { createPrep } from './prep-setup.ts';
+import { RelayAccess } from './relay-access.ts';
 import { NamedTunnel, QuickTunnel, tunnelSettings } from './remote-access.ts';
 import { roomSocket, type SocketData } from './socket.ts';
 import { DOWNLOAD_PATH, SongData } from './song-data.ts';
@@ -85,8 +86,9 @@ const catalog: CatalogProvider = (() => {
 
 /**
  * Guests joining from anywhere, tried in the host's order (src/lib/core/placement.ts): by default
- * the Songbird relay (added in a later change), then a named Cloudflare Tunnel when the host has
- * set one up (stable address on their own domain), then a Quick Tunnel. With every way switched
+ * the Songbird relay (box/relay-access.ts: a code for the night on songbird.trevorgoldsmith.dev),
+ * then a named Cloudflare Tunnel when the host has set one up (stable address on their own
+ * domain), then a Quick Tunnel. With every way switched
  * off, guests join on the Wi-Fi only. The token stays in this process; only the public address
  * reaches the screens.
  */
@@ -94,8 +96,10 @@ const tunnel = tunnelSettings(config.dataDir);
 const placement = new PlacementApi(config.placementFile, isHost);
 const namedTunnel = tunnel ? new NamedTunnel(tunnel) : null;
 const quickTunnel = new QuickTunnel();
+const relay = config.relay ? new RelayAccess(config.relay, config.relayNightFile) : null;
 /** The adapter for a place, or null when it is not set up on this computer. */
 function remoteWay(place: Place<'remote'>): RemoteAccess | null {
+	if (place === 'relay') return relay;
 	if (place === 'named-tunnel') return namedTunnel;
 	if (place === 'quick-tunnel') return quickTunnel;
 	return null;
@@ -104,7 +108,7 @@ const remote: RemoteAccess = firstThatOpens(
 	() => placesToTry(placement.settings, 'remote', (place) => remoteWay(place) !== null).map((place) => remoteWay(place)!),
 	(skipped, error) => console.warn(`${skipped.name} did not open, trying the next way: ${errorText(error)}`)
 );
-const joining = new JoinAccess(live, remote, isHost, tunnel?.hostname ?? null);
+const joining = new JoinAccess(live, remote, isHost, tunnel?.hostname ?? null, relay ? new URL(config.relay!).hostname : null);
 
 /** yt-dlp, Deno and audio.cpp, fetched on first run in the desktop app (box/tools-api.ts). */
 const tools = new DesktopTools({ config, live, log, isHost });

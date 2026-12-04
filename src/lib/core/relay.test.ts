@@ -3,6 +3,7 @@ import {
 	bodyFrames,
 	decodeFrame,
 	encodeFrame,
+	groupSends,
 	hashSecret,
 	isRelayCode,
 	newRelayCode,
@@ -129,5 +130,36 @@ describe('relay frames', () => {
 		expect(pieces.map((piece) => piece.header.t)).toEqual(['body', 'body', 'body', 'end']);
 		expect(pieces.reduce((sum, piece) => sum + piece.payload.length, 0)).toBe(body.length);
 		expect(bodyFrames('r2', new Uint8Array())).toHaveLength(1);
+	});
+});
+
+describe('room messages through the relay', () => {
+	it('send the same text to many phones as one frame', () => {
+		expect(
+			groupSends([
+				{ ch: 'a', text: 'state' },
+				{ ch: 'b', text: 'state' },
+				{ ch: 'c', text: 'state' }
+			])
+		).toEqual([{ text: 'state', chs: ['a', 'b', 'c'] }]);
+	});
+
+	it("keep each phone's messages in order", () => {
+		const groups = groupSends([
+			{ ch: 'a', text: 'one' },
+			{ ch: 'a', text: 'two' },
+			{ ch: 'b', text: 'two' },
+			{ ch: 'b', text: 'one' },
+			{ ch: 'a', text: 'one' }
+		]);
+		expect(groups).toEqual([
+			{ text: 'one', chs: ['a'] },
+			{ text: 'two', chs: ['a', 'b'] },
+			{ text: 'one', chs: ['b', 'a'] }
+		]);
+		for (const ch of ['a', 'b']) {
+			const order = groups.filter((group) => group.chs.includes(ch)).flatMap((group) => group.chs.filter((c) => c === ch).map(() => group.text));
+			expect(order).toEqual(ch === 'a' ? ['one', 'two', 'one'] : ['two', 'one']);
+		}
 	});
 });

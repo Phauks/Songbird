@@ -21,7 +21,9 @@ export class JoinAccess {
 		private readonly remote: RemoteAccess,
 		private readonly isHost: (request: Request) => boolean,
 		/** The named tunnel's hostname, when the host set one up (box/remote-access.ts). */
-		private readonly fixedHost: string | null = null
+		private readonly fixedHost: string | null = null,
+		/** The relay's hostname (box/relay-access.ts): also one address every night. */
+		private readonly relayHost: string | null = null
 	) {
 		// With a named tunnel it opens at start, so home screen icons find the room (src/lib/core/install.ts).
 		const wanted = tunnelWantedAtStart(live.room.join.remote !== null, fixedHost !== null);
@@ -50,17 +52,22 @@ export class JoinAccess {
 	/** Puts the room's join addresses right and tells the screens. */
 	updateJoin() {
 		const remote = this.remote.current();
-		this.live.set({ ...this.live.room, join: { local: this.lanAddresses()[0] ?? null, remote, fixed: isFixedAddress(remote, this.fixedHost) } });
+		const fixed = isFixedAddress(remote, this.fixedHost) || isFixedAddress(remote, this.relayHost);
+		this.live.set({ ...this.live.room, join: { local: this.lanAddresses()[0] ?? null, remote, fixed } });
 	}
 
-	/** Whether this request came in on the named tunnel's fixed address (src/lib/core/install.ts). */
+	/**
+	 * Whether this request came in on a fixed address: the named tunnel's or the relay's
+	 * (src/lib/core/install.ts). The relay sets X-Forwarded-Host on what it passes on.
+	 */
 	installable(request: Request): boolean {
 		const page = {
 			host: request.headers.get('host'),
 			forwardedHost: request.headers.get('x-forwarded-host'),
 			viaTunnel: request.headers.has('cf-ray')
 		};
-		return onFixedAddress(page, this.fixedHost, isFixedAddress(this.remote.current(), this.fixedHost));
+		const current = this.remote.current();
+		return onFixedAddress(page, this.fixedHost, isFixedAddress(current, this.fixedHost)) || onFixedAddress({ ...page, viaTunnel: false }, this.relayHost, false);
 	}
 
 	/** "Try again" on a tunnel problem. */

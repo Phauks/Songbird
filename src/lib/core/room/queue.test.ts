@@ -6,8 +6,10 @@ import {
 	DEFAULT_MIX,
 	elapsedSeconds,
 	emptyRoom,
+	entryToTakeBack,
 	fairInsert,
 	moveEntry,
+	ownsEntry,
 	removeEntry,
 	secondsUntil,
 	sungTonight,
@@ -188,5 +190,31 @@ describe('micsFor', () => {
 		const entry = { id: 'e', song: room.history[0]?.song ?? ({} as never), singer: 'Ana', partners: ['Ben'], round: 0, addedAt: 0 };
 		const result = micsFor(mics, entry);
 		expect(result.map((m) => m.singer)).toEqual(['Ben', null, 'Ana']);
+	});
+});
+
+describe('taking a song back out of the queue', () => {
+	const other = DEMO_SONGS[1];
+	const entries: QueueEntry[] = [
+		{ id: 'a', song, singer: 'Ana', deviceId: 'dev-ana', round: 0, addedAt: 1 },
+		{ id: 'b', song: other, singer: 'Ben', round: 0, addedAt: 2 },
+		{ id: 'c', song, singer: 'Ben', deviceId: 'dev-ben', round: 0, addedAt: 3 }
+	];
+	const isSong = (entry: QueueEntry) => entry.song.id === song.id;
+
+	it('owns an entry by device id, else by name', () => {
+		expect(ownsEntry(entries[0], { name: 'Ana', deviceId: 'dev-ana' })).toBe(true);
+		expect(ownsEntry(entries[0], { name: 'Ana', deviceId: 'other' })).toBe(false);
+		expect(ownsEntry(entries[1], { name: 'ben' })).toBe(true);
+		expect(ownsEntry(entries[1], {})).toBe(false);
+	});
+
+	it('takes the newest entry of the song on the host screen', () => {
+		expect(entryToTakeBack(entries, isSong)?.id).toBe('c');
+	});
+
+	it('takes only an entry the guest device owns', () => {
+		expect(entryToTakeBack(entries, isSong, { name: 'Ana', deviceId: 'dev-ana' })?.id).toBe('a');
+		expect(entryToTakeBack(entries, isSong, { name: 'Cleo', deviceId: 'dev-cleo' })).toBeNull();
 	});
 });

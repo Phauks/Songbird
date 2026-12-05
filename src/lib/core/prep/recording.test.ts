@@ -7,12 +7,14 @@ import {
 	parseRecording,
 	parseRecordingChoices,
 	parseRecordingRequest,
+	parseChoicesRequest,
 	pastedRecording,
+	recordingFromSource,
 	pickedCandidate,
 	youtubeWatchUrl
 } from './recording.ts';
 
-const song: Song = { id: 'deezer:1', title: 'All I Want for Christmas Is You', artist: 'Mariah Carey', duration: 241, colors: ['#000', '#fff'] };
+const song: Song = { id: 'deezer:1', title: 'All I Want for Christmas Is You', artist: 'Mariah Carey', duration: 241, colors: ['#000000', '#ffffff'] };
 
 const candidate = (ref: string, title: string, channel: string, duration: number, kind: AudioCandidate['kind'] = 'other'): AudioCandidate => ({
 	sourceId: 'youtube',
@@ -71,7 +73,21 @@ describe('Change recording', () => {
 		expect(parseRecording({ ref: 'bad', title: 'x', channel: 'y', kind: 'other' })).toBeNull();
 		expect(parseRecording({ ref: 'ueLKoC0wFJo', title: 'x', channel: 'y', kind: 'tape' })).toBeNull();
 		expect(parseRecordingChoices({ others: [{ ref: 'ueLKoC0wFJo', title: 'x', channel: 'y', kind: 'other' }, { ref: 'bad' }] }).others).toHaveLength(1);
-		expect(parseRecordingChoices(null)).toEqual({ others: [] });
+		expect(parseRecordingChoices(null)).toEqual({ inUse: null, others: [] });
+		expect(parseRecordingChoices({ inUse: { ref: 'ueLKoC0wFJo', title: 'x', channel: 'y', kind: 'other' }, others: [] }).inUse?.ref).toBe('ueLKoC0wFJo');
+		// A song from its song page comes with the request, and must be the song named.
+		expect(parseRecordingRequest({ songId: song.id, video: 'ueLKoC0wFJo', song })).toEqual({ songId: song.id, video: 'ueLKoC0wFJo', song });
+		expect(parseRecordingRequest({ songId: 'deezer:2', video: 'ueLKoC0wFJo', song })).toBeNull();
+		expect(parseChoicesRequest({ song })).toEqual(song);
+		expect(parseChoicesRequest({})).toBeNull();
+	});
+
+	it("reads a prepared song's upload, with the length it really had", () => {
+		const source = { sourceId: 'youtube', ref: 'T_aiaYkcSDo', title: 'Footage', kind: 'other' as const, channel: 'Mariah Carey', duration: 241 };
+		expect(recordingFromSource(source, 241.5)).toEqual({ ref: 'T_aiaYkcSDo', title: 'Footage', channel: 'Mariah Carey', duration: 241.5, kind: 'other' });
+		expect(recordingFromSource({ ...source, channel: undefined, duration: undefined })).toMatchObject({ channel: '', duration: null });
+		expect(recordingFromSource(undefined)).toBeNull();
+		expect(recordingFromSource({ ...source, sourceId: 'local' })).toBeNull();
 	});
 
 	it('links to the upload on YouTube', () => {

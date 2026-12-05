@@ -6,8 +6,11 @@
 // No note after adding or liking: the + turns into a check while the song is in the queue, and
 // the heart fills while it is liked, wherever the song shows (Trevor, 2026-12-05: "change the +
 // to a check and keep it a check in other potential searches. load checkmarks if in queue"; "we
-// don't need this inline confirmation, If liked, show it as liked").
-import { sameSinger, type QueueEntry } from '#lib/core/room/queue.ts';
+// don't need this inline confirmation, If liked, show it as liked"). A tap on the check takes the
+// song back out (Trevor, 2026-12-05: "allow clicking a checkmarked "added to queue" song to
+// uncheckmark it"): the host any entry of it, a guest only one their device added (the room's own
+// rule for remove, core/room/queue.ts ownsEntry).
+import { entryToTakeBack, sameSinger, type QueueEntry } from '#lib/core/room/queue.ts';
 import { songKey } from '#lib/core/songs/library.ts';
 import type { Song } from '#lib/core/songs/songs.ts';
 import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -19,6 +22,10 @@ export interface SongActions {
 	add(song: Song, front?: boolean): void;
 	/** In the queue: the host sees any entry, a guest only the songs they sing. */
 	queued(song: Song): boolean;
+	/** A tap on the check can take the song back out: any entry on the host screen, a guest's own. */
+	removable(song: Song): boolean;
+	/** Takes the newest such entry of the song out of the queue. */
+	remove(song: Song): void;
 	liked(song: Song): boolean;
 	like(song: Song, on: boolean): void;
 }
@@ -29,6 +36,7 @@ export function sameSong(a: Song, b: Song): boolean {
 
 /** The host's rows. */
 export function hostActions(room: () => RoomConnection | null): SongActions {
+	const queued = (song: Song) => !!room()?.state?.queue.some((entry) => sameSong(entry.song, song));
 	return {
 		host: true,
 		add(song, front = false) {
@@ -37,8 +45,12 @@ export function hostActions(room: () => RoomConnection | null): SongActions {
 			preview.stop();
 			connection.send({ type: 'enqueue', song, singer: '', ...(front ? { front: true } : {}) });
 		},
-		queued(song) {
-			return !!room()?.state?.queue.some((entry) => sameSong(entry.song, song));
+		queued,
+		removable: queued,
+		remove(song) {
+			const connection = room();
+			const entry = entryToTakeBack(connection?.state?.queue ?? [], (e) => sameSong(e.song, song));
+			if (connection && entry) connection.send({ type: 'remove', entryId: entry.id });
 		},
 		liked(song) {
 			return !!room()?.library?.favorites.some((favorite) => sameSong(favorite.song, song));
@@ -53,7 +65,9 @@ export function hostActions(room: () => RoomConnection | null): SongActions {
 }
 
 /** A guest's rows: + adds the song for this person; checks and hearts are their own. */
-export function guestActions(room: () => RoomConnection | null, name: () => string): SongActions {
+export function guestActions(room: () => RoomConnection | null, name: () => string, device: () => string): SongActions {
+	const own = (song: Song) =>
+		entryToTakeBack(room()?.state?.queue ?? [], (entry) => sameSong(entry.song, song), { name: name(), deviceId: device() });
 	return {
 		host: false,
 		add(song) {
@@ -64,6 +78,13 @@ export function guestActions(room: () => RoomConnection | null, name: () => stri
 		},
 		queued(song) {
 			return !!room()?.state?.queue.some((entry) => sameSong(entry.song, song) && singsIn(entry, name()));
+		},
+		removable(song) {
+			return !!own(song);
+		},
+		remove(song) {
+			const entry = own(song);
+			if (entry) room()?.send({ type: 'remove', entryId: entry.id });
 		},
 		liked(song) {
 			return !!room()?.library?.favorites.some((favorite) => sameSong(favorite.song, song) && favorite.by.some((other) => sameSinger(other, name())));

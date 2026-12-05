@@ -31,12 +31,13 @@
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
 	import StageGettingReady from '#lib/ui/StageGettingReady.svelte';
 	import StageChannel from '#lib/ui/StageChannel.svelte';
-	import StageUpNext from '#lib/ui/StageUpNext.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import { stageParts } from '#lib/core/stage/stage-parts.ts';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
-	import FactStrip from '#lib/ui/FactStrip.svelte';
+	import StageSidePanel from '#lib/ui/StageSidePanel.svelte';
+	import { sidePanel } from '#lib/core/stage/side-panel.ts';
+	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { libraryFacts, SongFacts, type LibraryFact } from '#lib/client/facts.svelte.ts';
 	import { factAt, stripShowing, visibleFacts } from '#lib/core/songs/facts.ts';
 	import { songEndSeconds } from '#lib/core/prep/prep.ts';
@@ -215,8 +216,9 @@
 	// The Notes lane only twist shows the lane even when the host has it off.
 	const laneOn = $derived((!!live?.display.notesLane || (!!live?.party.on && entry?.twist?.kind === 'notesOnly')) && !!melody);
 
-	// Song facts (approved mockup 2026-12-03): a strip while someone sings, a card while the next
-	// singer gets ready, and a facts channel from the library when nobody is queued.
+	// Song facts (approved mockups 2026-12-03 and 2026-12-05): they take turns with Up next in the
+	// side panel while someone sings and while the next singer gets ready, so they stay out of the
+	// singing space, and fill the screen as a facts channel from the library when nobody is queued.
 	const nowFacts = new SongFacts();
 	const nextFacts = new SongFacts();
 	let library = $state<LibraryFact[]>([]);
@@ -228,10 +230,6 @@
 	$effect(() => void nowFacts.load(entry?.song.id ?? null));
 	$effect(() => void nextFacts.load(nextEntry?.song.id ?? null));
 	const nowList = $derived(visibleFacts(nowFacts.facts, hidden));
-	const stripFact = $derived(
-		factSettings && entry && stripShowing(factSettings, elapsed) ? factAt(nowList, elapsed, factSettings.interval) : null
-	);
-	const stripIndex = $derived(factSettings ? Math.floor(elapsed / factSettings.interval) : 0);
 	const betweenFacts = $derived(factSettings?.betweenSongs ? visibleFacts(nextFacts.facts, hidden) : []);
 	const idle = $derived(!!live && !entry && live.queue.length === 0 && !!factSettings?.idleChannel);
 	$effect(() => {
@@ -253,8 +251,18 @@
 	const idleSeconds = $derived(((room?.now ?? idleSince) - idleSince) / 1000);
 	const idleItem = $derived(idle && factSettings ? factAt(library, idleSeconds, factSettings.interval) : null);
 	const idleIndex = $derived(factSettings ? Math.floor(idleSeconds / factSettings.interval) : 0);
-	// One fact at a time, as a line at the bottom (Trevor, 2026-12-04: "we should only show one fact at a time").
-	const betweenFact = $derived(factSettings ? factAt(betweenFacts, idleSeconds, factSettings.interval) : null);
+	/** The facts that take turns in the side panel now; none while a mystery song keeps its title hidden. */
+	const sideFacts = $derived.by(() => {
+		if (!factSettings || idle) return [];
+		if (entry) {
+			if (hiddenTitle(entry, false)) return [];
+			const gettingReady = !!between || countdown > 0;
+			return (gettingReady ? factSettings.betweenSongs : stripShowing(factSettings, elapsed)) ? nowList : [];
+		}
+		return nextEntry && !hiddenTitle(nextEntry, false) ? betweenFacts : [];
+	});
+	/** One fact at a time (Trevor, 2026-12-04), from the song's own clock while one is on stage. */
+	const side = $derived(sidePanel(entry ? elapsed : serverNow / 1000, parts?.upNext !== false, sideFacts.length));
 
 	// When a song ends the room itself moves on (src/lib/core/room/song-end.ts), so it works with
 	// no Soundstage open; the host chooses whether the next song starts by itself.
@@ -288,7 +296,7 @@
 	// Video mode: the song's music video, saved by the room server from the rented GPU (prep.ts).
 	const videoSrc = $derived(entry && prep?.playable ? prep.audio?.video : undefined);
 	const videoWhere = $derived(display ? videoLayout(display, !!videoSrc) : 'none');
-	const showAside = $derived(!parts || parts.upNext || parts.joinCode || (!!videoSrc && videoWhere === 'corner'));
+	const showAside = $derived(!parts || !!side || parts.joinCode || (!!videoSrc && videoWhere === 'corner'));
 	const videoClock = $derived.by(() => {
 		const position = positionOf(live?.playback ?? null);
 		return { time: songTime, playing: position.playing, rate: position.playing ? position.rate : 1 };
@@ -398,7 +406,6 @@
 							{countdown}
 							now={serverNow}
 							{reduced}
-							fact={factSettings?.betweenSongs ? (nowList[0] ?? null) : null}
 						/>
 					{:else if entry}
 						{#if entry.battle && live?.party.on}
@@ -424,6 +431,7 @@
 								{melody}
 								style={live.display.laneStyle}
 								t={songTime}
+
 								{singers}
 								keyShift={live.mix.key}
 								octaveFree={live.scoring.octaveFree}
@@ -436,8 +444,10 @@
 							</section>
 						{/if}
 
-						<div class="words">
-							<!-- One row over the top of the words, so the lyrics keep their room. -->
+						<!-- The count-in and break timer have their own row between the notes and the lyrics, so they
+						     never cover either (mockup approved 2026-12-05). The row stays while the song plays, so
+						     the lyrics never move when a cue comes or goes. -->
+						<div class="cue-row">
 							{#if countNow}
 								<div class="cue" style:--count-color={countColor} role="timer" aria-label={m.stage_singing_soon()}>
 									<span class="label">{m.stage_singing_starts_in()}</span>
@@ -459,6 +469,9 @@
 									{#if nextLineText && !shownLines.length}<span class="label">{m.stage_next_line()}</span><span class="line" dir="auto">{nextLineText}</span>{/if}
 								</div>
 							{/if}
+						</div>
+
+						<div class="words">
 							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()}>
 								{#if twistHidesLyrics && entry?.twist}
 									<p class="waiting">{TWIST_WORDS[entry.twist.kind].head()}</p>
@@ -486,6 +499,7 @@
 									{melody}
 									style="meter"
 									t={songTime}
+
 									{singers}
 									keyShift={live.mix.key}
 									octaveFree={live.scoring.octaveFree}
@@ -493,8 +507,6 @@
 								/>
 							{/if}
 						</div>
-
-						{#if stripFact}<FactStrip fact={stripFact} index={stripIndex} count={nowList.length} />{/if}
 
 						<div class="progress">
 							<span>{formatDuration(elapsed)}</span>
@@ -514,14 +526,13 @@
 								>{/if}
 							{#if live?.queue.length}<span class="waits">{m.stage_host_starts_next()}</span>{/if}
 						</section>
-						{#if betweenFact}<FactStrip fact={betweenFact} index={idleIndex} count={betweenFacts.length} />{/if}
 					{/if}
 				</main>
 
 				{#if showAside}
 					<aside>
 						{#if videoSrc && videoWhere === 'corner'}<StageVideo src={videoSrc} layout="corner" song={videoClock} />{/if}
-						{#if parts?.upNext !== false}<StageUpNext {live} now={room?.now} onStage={!!entry} prep={room?.prep} />{/if}
+						{#if side}<StageSidePanel {live} now={room?.now} onStage={!!entry} panel={side} facts={sideFacts} upNext={parts?.upNext !== false} {reduced} prep={room?.prep} />{/if}
 						{#if live && parts?.joinCode}<StageJoin url={joinUrl} code={shownRoomCode(live.join)} />{/if}
 					</aside>
 				{/if}
@@ -732,12 +743,15 @@
 	.lyrics.top {
 		justify-content: flex-start;
 	}
+	.cue-row {
+		flex: none;
+		height: 54px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 0;
+	}
 	.cue {
-		position: absolute;
-		top: -26px;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 2;
 		display: flex;
 		align-items: center;
 		gap: 18px;

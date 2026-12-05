@@ -11,10 +11,13 @@
 import type { AudioCandidate, CandidateKind } from '../ports.ts';
 import { scoreCandidate, type MatchMode } from '../songs/audio-match.ts';
 import type { Song } from '../songs/songs.ts';
-import { uploadKind } from './prep.ts';
+import { uploadKind, type SongPrep } from './prep.ts';
+import { parseSong } from '../room/protocol.ts';
 
-/** Where the host screen asks for a song's other uploads and sends the pick. */
+/** Where the host screen sends the pick. */
 export const RECORDING_PATH = '/api/prep/recording';
+/** Where the host screen asks for a song's uploads: `{ song }` in, `RecordingChoices` out. */
+export const RECORDING_CHOICES_PATH = '/api/prep/recording/choices';
 
 /** Uploads the sheet lists besides the one in use (our own choice: one screen on a phone). */
 export const MAX_OTHER_UPLOADS = 5;
@@ -35,15 +38,23 @@ export interface Recording {
 	kind: CandidateKind;
 }
 
-/** The host screen's sheet: what else the search found, best first. */
+/**
+ * The host screen's sheet: the upload in use (song prep's, else the host's saved pick) and what
+ * else the search found, best first.
+ */
 export interface RecordingChoices {
+	inUse: Recording | null;
 	others: Recording[];
 }
 
-/** The host's pick: `{ songId, video }`, where video is a YouTube id. */
+/**
+ * The host's pick: `{ songId, video }`, where video is a YouTube id. A song that is not in the
+ * room (opened from its song page) comes with the song itself.
+ */
 export interface RecordingRequest {
 	songId: string;
 	video: string;
+	song?: Song;
 }
 
 function text(value: unknown): string | null {
@@ -64,14 +75,30 @@ export function parseRecording(value: unknown): Recording | null {
 }
 
 export function parseRecordingChoices(value: unknown): RecordingChoices {
-	const others = (value as { others?: unknown } | null)?.others;
-	return { others: Array.isArray(others) ? others.map(parseRecording).filter((r): r is Recording => !!r) : [] };
+	const v = value as { inUse?: unknown; others?: unknown } | null;
+	return {
+		inUse: parseRecording(v?.inUse),
+		others: Array.isArray(v?.others) ? v.others.map(parseRecording).filter((r): r is Recording => !!r) : []
+	};
 }
 
 export function parseRecordingRequest(value: unknown): RecordingRequest | null {
-	const v = value as { songId?: unknown; video?: unknown } | null;
+	const v = value as { songId?: unknown; video?: unknown; song?: unknown } | null;
 	if (typeof v?.songId !== 'string' || !v.songId || typeof v.video !== 'string' || !VIDEO_ID.test(v.video)) return null;
-	return { songId: v.songId, video: v.video };
+	const song = v.song === undefined ? null : parseSong(v.song);
+	if (song && song.id !== v.songId) return null;
+	return { songId: v.songId, video: v.video, ...(song ? { song } : {}) };
+}
+
+/** The song a choices request asks about, or null. */
+export function parseChoicesRequest(value: unknown): Song | null {
+	return parseSong((value as { song?: unknown } | null)?.song);
+}
+
+/** A prepared song's upload as a recording (prep.ts `SongPrep.source`), when it is a YouTube upload. */
+export function recordingFromSource(source: SongPrep['source'], seconds?: number): Recording | null {
+	if (source?.sourceId !== 'youtube') return null;
+	return parseRecording({ ref: source.ref, title: source.title, channel: source.channel ?? '', duration: seconds ?? source.duration ?? null, kind: source.kind });
 }
 
 /** A search result as a recording. */

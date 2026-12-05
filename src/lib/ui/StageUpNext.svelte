@@ -2,7 +2,8 @@
 	// Up next on the Soundstage (approved Stage mockup, 2026-12-03): the next three songs, who sings
 	// them and about when, and how many more are waiting. Each song carries a mark for its
 	// preparation (approved mockup, Trevor 2026-12-05: https://claude.ai/artifact/HbVnSZWTA4DweBFKJiyGQD#artboard-Stage):
-	// a check when ready, a ring that fills as it is prepared, a clock while it waits.
+	// a check when ready, a ring that fills as it is prepared, a clock while it waits. It is one turn
+	// of the side panel (StageSidePanel.svelte), which draws the card around it.
 	import Check from '@lucide/svelte/icons/check';
 	import Clock from '@lucide/svelte/icons/clock';
 	import CircleAlert from '@lucide/svelte/icons/circle-exclamation-point';
@@ -58,14 +59,9 @@
 
 <style>
 	.next {
-		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		padding: 22px;
-		border-radius: 22px;
-		background: rgba(29, 18, 48, 0.85);
-		border: 1px solid var(--border);
 	}
 	h2 {
 		margin: 0 0 4px;

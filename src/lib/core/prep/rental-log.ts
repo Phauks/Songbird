@@ -41,6 +41,7 @@ export type RentalEvent =
 	| { at: number; code: 'step'; machine: string; gpu: string; step: StartStep; percent?: number }
 	| { at: number; code: 'dropped'; machine: string; gpu: string; why: DropReason; cost: number }
 	| { at: number; code: 'ready'; machine: string; gpu: string; seconds: number }
+	| { at: number; code: 'check'; machine: string; gpu: string; check: string; seconds: number; ok: boolean }
 	| WorkLine;
 
 /**
@@ -61,7 +62,11 @@ export type WorkActivity =
 			title: string;
 			step: PrepStep;
 			problem?: ProblemCode;
-			/** When ready: the worker's seconds for each task (download, separate, opus, lyrics and so on) and the song's length. */
+			/**
+			 * When ready: the worker's seconds for each task (download, separate, opus, lyrics and so on),
+			 * each part of the separation (separatePrepare, separateLead, separateRest, separateStore) and
+			 * how busy its GPU was (gpuBusyPercent, gpuPeakMb), and the song's length.
+			 */
 			timings?: Record<string, number>;
 			seconds?: number;
 	  }
@@ -72,11 +77,43 @@ export type WorkActivity =
 /** A work line names the machine at work, when there is one. */
 export type WorkLine = WorkActivity & { at: number; machine?: string; gpu?: string };
 
+/** A start-up check or download a worker finished (processor/src/worker.rs `/health`). */
+export interface CheckDone {
+	check: string;
+	/** Seconds from the worker's start. */
+	seconds: number;
+	ok: boolean;
+}
+
+/**
+ * The checks and downloads a worker's `/health` says are finished and not yet in `logged`, in the
+ * order they finished, for one console line each (Trevor, 2026-12-05: "can we get more verbose
+ * logs to assist in this?"). `checks` are the start-up checks, `later` the downloads that are not
+ * (the word-timing models), and `check_seconds` when each finished.
+ */
+export function newChecks(health: unknown, logged: readonly string[]): CheckDone[] {
+	if (!health || typeof health !== 'object') return [];
+	const h = health as { checks?: unknown; later?: unknown; check_seconds?: unknown };
+	const seconds = (h.check_seconds && typeof h.check_seconds === 'object' ? h.check_seconds : {}) as Record<string, unknown>;
+	const done: CheckDone[] = [];
+	for (const list of [h.checks, h.later]) {
+		if (!list || typeof list !== 'object') continue;
+		for (const [check, value] of Object.entries(list as Record<string, unknown>)) {
+			const at = seconds[check];
+			if (typeof value !== 'string' || value === 'pending' || logged.includes(check) || typeof at !== 'number') continue;
+			done.push({ check, seconds: Math.round(at * 10) / 10, ok: value === 'ok' });
+		}
+	}
+	return done.sort((a, b) => a.seconds - b.seconds);
+}
+
 /** Lines that say something went wrong; the console opens for them. */
 export function badEvent(event: RentalEvent): boolean {
 	switch (event.code) {
 		case 'dropped':
 			return event.why !== 'lost-race' && event.why !== 'stopped';
+		case 'check':
+			return !event.ok;
 		case 'rent-failed':
 		case 'none-found':
 		case 'no-answer':

@@ -152,6 +152,11 @@ export function rentalEventWords(event: RentalEvent, onlyCountries: boolean): st
 			return m.gpu_log_dropped({ why: DROP_WORDS[event.why](), cost: formatDollars(event.cost, 3) });
 		case 'ready':
 			return m.gpu_log_ready({ seconds: event.seconds });
+		case 'check': {
+			const name = CHECK_WORDS[event.check]?.() ?? event.check;
+			const seconds = formatDecimal(event.seconds, 1);
+			return event.ok ? m.gpu_log_check_ok({ name, seconds }) : m.gpu_log_check_failed({ name, seconds });
+		}
 		case 'song': {
 			if (event.step !== 'failed') return m.gpu_log_song({ title: event.title, step: prepStepWords(event.step) });
 			const why = event.problem ? wordsFor({ id: '', code: event.problem, at: 0 }, 'admin')?.title : undefined;
@@ -165,6 +170,15 @@ export function rentalEventWords(event: RentalEvent, onlyCountries: boolean): st
 			return m.gpu_log_dropped({ why: STOP_LOG_WORDS[event.reason](), cost: formatDollars(event.cost, 3) });
 	}
 }
+
+/** The worker's start-up checks and downloads (processor/src/worker.rs), by name. */
+const CHECK_WORDS: Record<string, () => string> = {
+	engine: m.gpu_check_engine,
+	'lead-model': m.gpu_check_lead_model,
+	'beat-models': m.gpu_check_beat_models,
+	youtube: m.gpu_check_youtube,
+	'lyrics-models': m.gpu_check_lyrics_models
+};
 
 const SWAP_WORDS: Record<SwapReason, () => string> = {
 	'no-answer': m.gpu_swap_no_answer,

@@ -75,6 +75,23 @@ export interface SongPreviews {
 	find(song: Pick<Song, 'id' | 'isrc'>): Promise<string | null>;
 }
 
+/**
+ * Finds YouTube uploads of a song for its page's Full song player, with no API key
+ * (src/lib/core/songs/full-song.ts). The room chains three (relay/src/full-song.ts): song prep's
+ * match, MusicBrainz's links by ISRC, and the running machine's YouTube search.
+ */
+export interface SongVideoFinder {
+	/** A short name for logs. */
+	readonly id: string;
+	/** YouTube video ids, best first; an empty list when it knows none. */
+	find(song: Song): Promise<string[]>;
+}
+
+/** Asks YouTube whether a video can play in its player on another site (relay/src/full-song.ts: oEmbed). */
+export interface VideoEmbedCheck {
+	check(video: string): Promise<'ok' | 'blocked' | 'missing' | 'unknown'>;
+}
+
 /** Playable audio for a song, split into parts so each can have its own volume. */
 export interface SongAudio {
 	/** Stem name to a URL the stage can fetch: "instrumental", "vocals", "drums" and so on. */

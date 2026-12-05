@@ -2789,5 +2789,7 @@
   "discover_genres_title": "Genres",
   "discover_add_random": "Add one at random",
   "discover_failed": "This list can't be loaded right now.",
-  "phone_tab_discover": "Discover"
+  "phone_tab_discover": "Discover",
+  "full_song_button": "Full song",
+  "full_song_player_title": "YouTube player: {title}"
 }

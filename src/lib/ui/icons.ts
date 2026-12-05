@@ -94,3 +94,5 @@ export { default as Music } from '@lucide/svelte/icons/music';
 export { default as Headphones } from '@lucide/svelte/icons/headphones';
 /** Close room, in the room menu. */
 export { default as DoorClosed } from '@lucide/svelte/icons/door-closed';
+/** Full song on a song page: YouTube's player in place of the art. */
+export { default as MonitorPlay } from '@lucide/svelte/icons/monitor-play';

@@ -16,7 +16,7 @@
 	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
-	import OpenStageOnTv from '#lib/ui/OpenStageOnTv.svelte';
+	import OpenSoundstage from '#lib/ui/OpenSoundstage.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
 	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
@@ -160,7 +160,7 @@
 			onhelp={() => (helpTopic = 'youtube')}
 		>
 			{#snippet stage()}
-				{#if !inApp}<OpenStageOnTv stageUrl="/stage#key={key}" look="row" />{/if}
+				{#if !inApp}<OpenSoundstage stageUrl="/stage#key={key}" />{/if}
 			{/snippet}
 		</HostMenu>
 

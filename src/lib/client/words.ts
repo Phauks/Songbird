@@ -13,6 +13,7 @@ import { wordsFor } from '#lib/client/problem-words.ts';
 import type { Loudness, SongLevel } from '#lib/core/sound/sound.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
+import { RELAY_CODE_LENGTH, showRelayCode } from '#lib/core/joining/relay.ts';
 import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -251,7 +252,7 @@ export function factText(fact: Fact): string {
 	}
 }
 
-/** Tonight's relay code as screens show it, or six middle dots while the room is not open on the relay yet. */
+/** The room's code as screens show it ("KXP TRM"), or middle dots in the same shape while the room is not open on the relay yet. */
 export function shownRoomCode(join: { code: string | null }): string {
-	return join.code ?? '······';
+	return showRelayCode(join.code ?? '·'.repeat(RELAY_CODE_LENGTH));
 }

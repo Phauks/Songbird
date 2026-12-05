@@ -33,9 +33,9 @@ const on = (change: Partial<MicMonitorSettings> = {}): MicMonitorSettings => ({ 
 
 describe('presets and fine tune', () => {
 	it('a preset sets reverb and echo but leaves tone and compressor alone', () => {
-		const settings = changeMicMonitor(on(), { fx: { mic1: { compressor: 'strong', lowCut: false } } });
+		const settings = changeMicMonitor(on(), { fx: { mic1: { compressor: 'strong', bass: 2 } } });
 		const next = changeMicMonitor(settings, { fx: { mic1: presetChange('stadium') } });
-		expect(fxFor(next, 'mic1')).toMatchObject({ preset: 'stadium', ...PRESET_FX.stadium, compressor: 'strong', lowCut: false });
+		expect(fxFor(next, 'mic1')).toMatchObject({ preset: 'stadium', ...PRESET_FX.stadium, compressor: 'strong', bass: 2 });
 	});
 
 	it('dry turns every effect off', () => {
@@ -48,9 +48,9 @@ describe('presets and fine tune', () => {
 		expect(fineTuneChange({ ...hall, preset: 'custom', echo: 10 }, { echo: 0 })).toEqual({ echo: 0, preset: 'hall' });
 	});
 
-	it('unknown mics use the defaults: Room, light compressor, rumble cut on', () => {
+	it('unknown mics use the defaults: Room, light compressor', () => {
 		expect(fxFor(DEFAULT_MIC_MONITOR, 'mic9')).toEqual(DEFAULT_MIC_FX);
-		expect(DEFAULT_MIC_FX).toMatchObject({ preset: 'room', compressor: 'light', lowCut: true, presence: false });
+		expect(DEFAULT_MIC_FX).toMatchObject({ preset: 'room', compressor: 'light' });
 	});
 });
 
@@ -61,16 +61,16 @@ describe('parsing and saving', () => {
 		expect(parseMicMonitorChange({ fx: { mic1: { reverb: 35, space: 'hall' } } })).toEqual({ fx: { mic1: { reverb: 35, space: 'hall' } } });
 		expect(parseMicMonitorChange({ fx: { mic1: { reverb: 101 } } })).toBeNull();
 		expect(parseMicMonitorChange({ fx: { mic1: { space: 'cave' } } })).toBeNull();
-		expect(parseMicMonitorChange({ howlGuard: 'yes' })).toBeNull();
+		expect(parseMicMonitorChange({ tipSeen: 'yes' })).toBeNull();
 		expect(parseMicMonitorChange({ output: '' })).toBeNull();
 		expect(parseMicMonitorChange({})).toBeNull();
 	});
 
 	it('keeps the good parts of saved settings', () => {
-		const saved = { on: true, howlGuard: 'broken', fx: { mic1: { reverb: 50 }, mic2: { reverb: 'loud' } } };
+		const saved = { on: true, tipSeen: 'broken', fx: { mic1: { reverb: 50 }, mic2: { reverb: 'loud' } } };
 		const settings = upgradeMicMonitor(saved);
 		expect(settings.on).toBe(true);
-		expect(settings.howlGuard).toBe(true);
+		expect(settings.tipSeen).toBe(false);
 		expect(settings.fx.mic1.reverb).toBe(50);
 		expect(settings.fx.mic2).toBeUndefined();
 		expect(upgradeMicMonitor(null)).toEqual(DEFAULT_MIC_MONITOR);
@@ -173,10 +173,14 @@ describe('room', () => {
 });
 
 describe('new sound controls', () => {
-	it('starts with the new steps doing nothing, except the safety limiter', () => {
+	it('starts with the new steps doing nothing', () => {
 		expect(DEFAULT_MIC_FX).toMatchObject({ input: 0, gate: false, bass: 0, treble: 0, deEss: false });
-		expect(DEFAULT_MIC_MONITOR.limiter).toBe(true);
-		expect(monitorPlan([], mix, DEFAULT_MIC_MONITOR).limiter).toBe(true);
+	});
+
+	it('has no switch for the steps that are always on (Trevor, 2026-12-05)', () => {
+		expect(parseMicMonitorChange({ howlGuard: false, limiter: false })).toBeNull();
+		expect(parseMicFx({ lowCut: false, presence: true })).toEqual({});
+		expect(upgradeMicMonitor({ howlGuard: false, limiter: false })).toEqual(DEFAULT_MIC_MONITOR);
 	});
 
 	it('checks input level, bass and treble ranges', () => {
@@ -184,8 +188,6 @@ describe('new sound controls', () => {
 		expect(parseMicFx({ input: INPUT_DB.max + 1 })).toBeNull();
 		expect(parseMicFx({ bass: 7 })).toBeNull();
 		expect(parseMicFx({ gate: 'yes' })).toBeNull();
-		expect(parseMicMonitorChange({ limiter: false })).toEqual({ limiter: false });
-		expect(parseMicMonitorChange({ limiter: 1 })).toBeNull();
 	});
 
 	it('maps dBFS to the meter', () => {

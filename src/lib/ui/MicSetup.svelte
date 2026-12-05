@@ -2,9 +2,10 @@
 	// Mic setup, folded under the mic cards of the Mix card (approved "Sound with the mixer" mockup,
 	// 2026-12-04, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): this device's mic inputs and
 	// delay check, then where the mics come out of the speakers, the feedback guard and the delay
-	// test, then a note for each guest device mic (scored only, never heard). The feedback guard's cuts,
-	// Safety limiter and Lower music for speech come from the approved "New sound controls" mockup
-	// (Trevor, 2026-12-05, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols).
+	// test, then a note for each guest device mic (scored only, never heard). The feedback guard's cuts
+	// and Lower music for speech come from the approved "New sound controls" mockup (Trevor, 2026-12-05,
+	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols). The feedback guard and the
+	// Safety limiter are always on, with no switch (Trevor, 2026-12-05: "Remove 13, keep 5").
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
@@ -65,23 +66,13 @@
 				</select>
 			{/snippet}
 		</SettingRow>
-		<SwitchRow
-			title={m.monitor_howl_guard()}
-			note={m.monitor_howl_guard_note()}
-			checked={settings.howlGuard}
-			onclick={() => speakers.change({ howlGuard: !settings.howlGuard })}
-		/>
-		{#if settings.howlGuard && wired.length}
+		{#if wired.length}
+			<!-- The feedback guard is always on (Trevor, 2026-12-05); this row shows what it cut. -->
+			<SettingRow title={m.monitor_howl_guard()} note={m.monitor_howl_guard_note()} />
 			<SettingRow title={m.monitor_cuts()} note={cuts} sub>
 				<button class="btn ghost" disabled={!anyCuts} onclick={() => speakers.clearCuts()}>{m.monitor_clear_cuts()}</button>
 			</SettingRow>
 		{/if}
-		<SwitchRow
-			title={m.monitor_limiter()}
-			note={m.monitor_limiter_note()}
-			checked={settings.limiter}
-			onclick={() => speakers.change({ limiter: !settings.limiter })}
-		/>
 		{#if wired.length}
 			<SwitchRow
 				title={m.monitor_duck()}

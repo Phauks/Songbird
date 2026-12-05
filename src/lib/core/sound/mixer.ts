@@ -137,7 +137,7 @@ export function withoutPreset<T extends { name: string }>(list: readonly T[], na
 // ----------------------------------------------------------------------------------------------
 // Mic presets: the five effect presets are built in; a saved one keeps everything plus the level.
 
-export type MicSound = Pick<MicFx, 'reverb' | 'space' | 'echo' | 'echoSpeed' | 'compressor' | 'lowCut' | 'presence'>;
+export type MicSound = Pick<MicFx, 'reverb' | 'space' | 'echo' | 'echoSpeed' | 'compressor'>;
 
 export interface SavedMicPreset {
 	name: string;
@@ -146,8 +146,8 @@ export interface SavedMicPreset {
 }
 
 export function micSound(fx: MicFx): MicSound {
-	const { reverb, space, echo, echoSpeed, compressor, lowCut, presence } = fx;
-	return { reverb, space, echo, echoSpeed, compressor, lowCut, presence };
+	const { reverb, space, echo, echoSpeed, compressor } = fx;
+	return { reverb, space, echo, echoSpeed, compressor };
 }
 
 export function sameMicSound(a: MicSound, b: MicSound): boolean {
@@ -171,7 +171,6 @@ function parseMicSound(value: unknown): MicSound | null {
 	if (!(SPACES as readonly unknown[]).includes(input.space)) return null;
 	if (!(ECHO_SPEEDS as readonly unknown[]).includes(input.echoSpeed)) return null;
 	if (!(COMPRESSION as readonly unknown[]).includes(input.compressor)) return null;
-	if (typeof input.lowCut !== 'boolean' || typeof input.presence !== 'boolean') return null;
 	return input as unknown as MicSound;
 }
 
@@ -184,8 +183,8 @@ export function parseSavedMicPresets(value: unknown): SavedMicPreset[] {
 		const name = cleanName(input.name);
 		const fx = parseMicSound(input.fx);
 		if (!name || !fx || !isLevel(input.level) || out.some((preset) => sameName(preset.name, name))) continue;
-		const { reverb, space, echo, echoSpeed, compressor, lowCut, presence } = fx;
-		out.push({ name, level: input.level, fx: { reverb, space, echo, echoSpeed, compressor, lowCut, presence } });
+		const { reverb, space, echo, echoSpeed, compressor } = fx;
+		out.push({ name, level: input.level, fx: { reverb, space, echo, echoSpeed, compressor } });
 	}
 	return out.slice(0, MAX_SAVED_PRESETS);
 }

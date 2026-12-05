@@ -3,8 +3,10 @@
  * runs (Web Audio on the host page, src/lib/client/mic-monitor.ts). From the approved Sound
  * controls mockups (2026-12-03, https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8).
  *
- * Every step can be switched off (Trevor, 2026-12-03): monitoring itself, the howl guard, each
- * effect (the Dry preset turns them all off), the compressor, the rumble cut and the presence lift.
+ * Steps with no realistic reason to switch off are always on (Trevor, 2026-12-05, "Remove 13, keep
+ * 5"): the rumble cut, the feedback guard and the Safety limiter. Monitoring itself, each effect
+ * (the Dry preset turns them all off), the compressor, Automatic mute, Softer S sounds and Lower
+ * music for speech can be switched off.
  * Phone mics are never played: they send pitch numbers only, never sound.
  */
 import { masterShare } from './master.ts';
@@ -33,8 +35,6 @@ export interface MicFx {
 	echo: number;
 	echoSpeed: EchoSpeed;
 	compressor: Compression;
-	lowCut: boolean;
-	presence: boolean;
 	/**
 	 * Input level in dB, INPUT_DB.min to INPUT_DB.max: the gain (trim) before every other step, set by
 	 * hand or by Set level. 0 leaves the mic as the browser hands it over.
@@ -59,7 +59,7 @@ export const TONE_DB = 6;
 /** Where Bass and Treble act: a low shelf and a high shelf (our own picks for a voice). */
 export const TONE_HZ = { bass: 120, treble: 6000 } as const;
 
-/** What each preset sets; compressor, low cut and presence are left as they are. Our own tuning. */
+/** What each preset sets; the compressor is left as it is. Our own tuning. */
 export const PRESET_FX: Record<Preset, Pick<MicFx, 'reverb' | 'space' | 'echo' | 'echoSpeed'>> = {
 	dry: { reverb: 0, space: 'room', echo: 0, echoSpeed: 'medium' },
 	room: { reverb: 20, space: 'room', echo: 0, echoSpeed: 'medium' },
@@ -73,8 +73,6 @@ export const DEFAULT_MIC_FX: MicFx = {
 	volume: 70,
 	...PRESET_FX.room,
 	compressor: 'light',
-	lowCut: true,
-	presence: false,
 	input: 0,
 	gate: false,
 	bass: 0,
@@ -89,9 +87,6 @@ export interface MicMonitorSettings {
 	tipSeen: boolean;
 	/** Output device name; null plays from the same place as the music. */
 	output: string | null;
-	howlGuard: boolean;
-	/** Safety limiter after every mic and its reverb and echo: stops sudden loud sounds. */
-	limiter: boolean;
 	/**
 	 * The one host screen that plays the mics: the device id of the screen that last turned them on.
 	 * Other host screens (a second laptop, a phone) never open their own mics, so two screens never
@@ -104,7 +99,7 @@ export interface MicMonitorSettings {
 	duck: DuckSettings;
 }
 
-export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, limiter: true, player: null, fx: {}, duck: DEFAULT_DUCK };
+export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, player: null, fx: {}, duck: DEFAULT_DUCK };
 
 /** A change to the mic settings from the admin: per-mic effect changes are partial. */
 export type MicMonitorChange = Partial<Omit<MicMonitorSettings, 'fx' | 'duck'>> & { fx?: Record<string, Partial<MicFx>>; duck?: Partial<DuckSettings> };
@@ -184,7 +179,7 @@ export function parseMicFx(value: unknown): Partial<MicFx> | null {
 			if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > TONE_DB) return null;
 			out[key] = Math.round(value);
 		}
-	for (const key of ['lowCut', 'presence', 'gate', 'deEss'] as const)
+	for (const key of ['gate', 'deEss'] as const)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
 			out[key] = input[key] as boolean;
@@ -197,7 +192,7 @@ export function parseMicMonitorChange(value: unknown): MicMonitorChange | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: MicMonitorChange = {};
-	for (const key of ['on', 'tipSeen', 'howlGuard', 'limiter'] as const)
+	for (const key of ['on', 'tipSeen'] as const)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
 			out[key] = input[key] as boolean;
@@ -277,8 +272,6 @@ export interface MonitorMicPlan {
 export interface MonitorPlan {
 	enabled: boolean;
 	output: string | null;
-	howlGuard: boolean;
-	limiter: boolean;
 	/** Speaker tone on everything the mics play (talk-over.ts). */
 	tone: SpeakerTone;
 	mics: MonitorMicPlan[];
@@ -299,8 +292,6 @@ export function monitorPlan(
 	return {
 		enabled: settings.on && wired.length > 0,
 		output: settings.output,
-		howlGuard: settings.howlGuard,
-		limiter: settings.limiter,
 		tone,
 		mics: wired.map((mic) => {
 			const { preset: _preset, ...fx } = fxFor(settings, mic.id);

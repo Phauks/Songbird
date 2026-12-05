@@ -6,11 +6,12 @@
  * MediaTrackSettings.latency on MDN).
  *
  * Each mic runs, in order (approved "New sound controls" mockups, Trevor 2026-12-05,
- * https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols): Input level, Cut rumble,
- * Automatic mute, Bass, Treble, Clearer voice, Softer S sounds, the feedback guard's cuts, Evening
- * out, the fader and the guard's turn-down, then reverb and echo alongside. Every mic then meets
+ * https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols): Input level, the rumble
+ * cut, Automatic mute, Bass, Treble, Softer S sounds, the feedback guard's cuts, Evening out, the
+ * fader and the guard's turn-down, then reverb and echo alongside. Every mic then meets
  * on one bus, then Speaker tone (talk-over.ts, the same Bass and Treble as the songs on the
- * Soundstage), with the Safety limiter last, before the speakers. Every step can be switched off.
+ * Soundstage), with the Safety limiter last, before the speakers. The rumble cut, the feedback guard
+ * and the Safety limiter are always on (Trevor, 2026-12-05: "Remove 13, keep 5").
  */
 import {
 	CUT,
@@ -57,7 +58,6 @@ interface WebChain {
 		gate: AudioWorkletNode | null;
 		bass: BiquadFilterNode;
 		treble: BiquadFilterNode;
-		presence: BiquadFilterNode;
 		deEss: AudioWorkletNode | null;
 		cuts: BiquadFilterNode[];
 		compressor: DynamicsCompressorNode;
@@ -113,8 +113,6 @@ export class WebAudioMicMonitor implements MicMonitor {
 	#context: AudioContext | null = null;
 	#chains = new Map<string, WebChain>();
 	#shape = '';
-	#howlGuard = true;
-	#limiterOn: boolean | null = null;
 	#bus: GainNode | null = null;
 	/** Speaker tone's two shelves, after the bus; at 0 dB they change nothing. */
 	#tone: { bass: BiquadFilterNode; treble: BiquadFilterNode } | null = null;
@@ -129,14 +127,12 @@ export class WebAudioMicMonitor implements MicMonitor {
 	}
 
 	async apply(plan: MonitorPlan): Promise<void> {
-		this.#howlGuard = plan.howlGuard;
 		const shape = JSON.stringify([plan.enabled, plan.output, plan.mics.map((m) => [m.id, m.input, m.channel])]);
 		if (shape !== this.#shape) {
 			this.#shape = shape;
 			await this.#stop();
 			if (plan.enabled) await this.#start(plan);
 		}
-		this.#route(plan.limiter);
 		this.#setTone(plan.tone);
 		for (const mic of plan.mics) {
 			const chain = this.#chains.get(mic.id);
@@ -213,9 +209,8 @@ export class WebAudioMicMonitor implements MicMonitor {
 				bass: new BiquadFilterNode(context, { type: 'lowshelf', frequency: SPEAKER_TONE_HZ.bass, gain: 0 }),
 				treble: new BiquadFilterNode(context, { type: 'highshelf', frequency: SPEAKER_TONE_HZ.treble, gain: 0 })
 			};
-			this.#bus.connect(this.#tone.bass).connect(this.#tone.treble);
 			this.#limiter = new DynamicsCompressorNode(context, LIMITER);
-			this.#limiterOn = null;
+			this.#bus.connect(this.#tone.bass).connect(this.#tone.treble).connect(this.#limiter).connect(context.destination);
 			// Automatic mute and Softer S sounds run in a worklet; without one the other steps still play.
 			let dynamics = true;
 			try {
@@ -245,18 +240,6 @@ export class WebAudioMicMonitor implements MicMonitor {
 		}
 	}
 
-	/** Puts the Safety limiter between the mics' bus (after Speaker tone) and the speakers, or takes it out. */
-	#route(limiter: boolean) {
-		const context = this.#context;
-		const last = this.#tone?.treble;
-		if (!context || !last || !this.#limiter || this.#limiterOn === limiter) return;
-		this.#limiterOn = limiter;
-		last.disconnect();
-		this.#limiter.disconnect();
-		if (limiter) last.connect(this.#limiter).connect(context.destination);
-		else last.connect(context.destination);
-	}
-
 	#setTone(tone: SpeakerTone) {
 		const context = this.#context;
 		if (!context || !this.#tone) return;
@@ -281,11 +264,11 @@ export class WebAudioMicMonitor implements MicMonitor {
 		const raw = new AnalyserNode(context, { fftSize: 2048, smoothingTimeConstant: 0 });
 		const input = new GainNode(context);
 		const meter = new AnalyserNode(context, { fftSize: 2048, smoothingTimeConstant: 0 });
-		const lowCut = new BiquadFilterNode(context, { type: 'highpass', Q: 0.707 });
+		// The rumble cut: always on (Trevor, 2026-12-05). 100 Hz is under the lowest sung notes of most voices (own pick).
+		const lowCut = new BiquadFilterNode(context, { type: 'highpass', frequency: 100, Q: 0.707 });
 		const gate = dynamics ? this.#dynamics(context, 'gate') : null;
 		const bass = new BiquadFilterNode(context, { type: 'lowshelf', frequency: TONE_HZ.bass });
 		const treble = new BiquadFilterNode(context, { type: 'highshelf', frequency: TONE_HZ.treble });
-		const presence = new BiquadFilterNode(context, { type: 'peaking', frequency: 3500, Q: 0.8 });
 		const deEss = dynamics ? this.#dynamics(context, 'deEss') : null;
 		const cuts = Array.from({ length: CUT.max }, () => new BiquadFilterNode(context, { type: 'peaking', frequency: 1000, Q: CUT.q, gain: 0 }));
 		const compressor = new DynamicsCompressorNode(context, { attack: 0.005, release: 0.12, knee: 6 });
@@ -301,8 +284,8 @@ export class WebAudioMicMonitor implements MicMonitor {
 		split.connect(raw, channel);
 		split.connect(input, channel);
 		input.connect(meter);
-		// Input level, Cut rumble, Automatic mute, Bass, Treble, Clearer voice, Softer S sounds, cuts, Evening out.
-		const steps: AudioNode[] = [input, lowCut, ...(gate ? [gate] : []), bass, treble, presence, ...(deEss ? [deEss] : []), ...cuts, compressor, volume, guard];
+		// Input level, the rumble cut, Automatic mute, Bass, Treble, Softer S sounds, cuts, Evening out.
+		const steps: AudioNode[] = [input, lowCut, ...(gate ? [gate] : []), bass, treble, ...(deEss ? [deEss] : []), ...cuts, compressor, volume, guard];
 		for (let i = 0; i < steps.length - 1; i++) steps[i].connect(steps[i + 1]);
 		guard.connect(analyser);
 		guard.connect(bus);
@@ -314,7 +297,7 @@ export class WebAudioMicMonitor implements MicMonitor {
 		const chain: WebChain = {
 			plan,
 			stream,
-			nodes: { raw, input, lowCut, gate, bass, treble, presence, deEss, cuts, compressor, volume, guard, reverbSend, convolver, echoSend, delay, feedback, meter, analyser },
+			nodes: { raw, input, lowCut, gate, bass, treble, deEss, cuts, compressor, volume, guard, reverbSend, convolver, echoSend, delay, feedback, meter, analyser },
 			space: null,
 			loudSince: null,
 			duckedUntil: 0,
@@ -336,10 +319,8 @@ export class WebAudioMicMonitor implements MicMonitor {
 		const now = context.currentTime;
 		chain.plan = plan;
 		n.input.gain.setTargetAtTime(10 ** (fx.input / 20), now, 0.02);
-		n.lowCut.frequency.setTargetAtTime(fx.lowCut ? 100 : 10, now, 0.02);
 		n.bass.gain.setTargetAtTime(fx.bass, now, 0.02);
 		n.treble.gain.setTargetAtTime(fx.treble, now, 0.02);
-		n.presence.gain.setTargetAtTime(fx.presence ? 3 : 0, now, 0.02);
 		n.compressor.threshold.setTargetAtTime(COMPRESSOR[fx.compressor].threshold, now, 0.02);
 		n.compressor.ratio.setTargetAtTime(COMPRESSOR[fx.compressor].ratio, now, 0.02);
 		n.volume.gain.setTargetAtTime(volumeGain(fx.volume), now, 0.02);
@@ -368,10 +349,6 @@ export class WebAudioMicMonitor implements MicMonitor {
 			const n = chain.nodes;
 			if (now < chain.duckedUntil) continue;
 			n.guard.gain.setTargetAtTime(1, context.currentTime, 0.1);
-			if (!this.#howlGuard) {
-				chain.loudSince = null;
-				continue;
-			}
 			const bins = new Float32Array(n.analyser.frequencyBinCount);
 			n.analyser.getFloatFrequencyData(bins);
 			let peak = 0;
@@ -411,7 +388,6 @@ export class WebAudioMicMonitor implements MicMonitor {
 		this.#bus = null;
 		this.#tone = null;
 		this.#limiter = null;
-		this.#limiterOn = null;
 		if (context) await context.close().catch(() => {});
 	}
 }

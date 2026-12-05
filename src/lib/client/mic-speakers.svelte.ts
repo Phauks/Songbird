@@ -157,7 +157,7 @@ export class MicSpeakers {
 			clearInterval(meterPoll);
 			if (applyTimer) clearTimeout(applyTimer);
 			if (this.#talk.talking) this.#room()?.send({ type: 'talk', on: false });
-			void this.monitor?.apply({ enabled: false, output: null, howlGuard: true, limiter: true, tone: FLAT_TONE, mics: [] });
+			void this.monitor?.apply({ enabled: false, output: null, tone: FLAT_TONE, mics: [] });
 		});
 	}
 

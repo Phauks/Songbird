@@ -40,7 +40,6 @@
 	import KeyTempoSettings from '#lib/ui/KeyTempoSettings.svelte';
 	import AudioLines from '@lucide/svelte/icons/audio-lines';
 	import Gauge from '@lucide/svelte/icons/gauge';
-	import Drum from '@lucide/svelte/icons/drum';
 	import Info from '@lucide/svelte/icons/info';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -266,9 +265,6 @@
 							</div>
 						{/if}
 					</div>
-					{#if keyTempo.keepDrums && keyOn}
-						<p class="hint"><Drum size={18} aria-hidden="true" />{m.mix_drums_keep_key()}</p>
-					{/if}
 					{#if tempoOn && roughTempo(live.mix.tempo)}
 						<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_tempo_rough({ rate: m.admin_tempo_value({ rate: formatDecimal(ROUGH_BELOW_RATE, 2) }) })}</p>
 					{/if}

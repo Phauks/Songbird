@@ -2592,7 +2592,6 @@
   "mix_tempo_faster": "{percent} faster",
   "mix_tempo_slower": "{percent} slower",
   "mix_preset_line": "{name} · {level}",
-  "mix_drums_keep_key": "Drums stay in the original key.",
   "mix_tempo_rough": "Below {rate}, the music can sound less natural.",
   "mix_preset_custom_name": "Custom",
   "mix_preset_not_saved": "Not saved",

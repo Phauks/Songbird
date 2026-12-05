@@ -35,7 +35,6 @@
 	import { crowdWords, teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
-	import StageFactCards from '#lib/ui/StageFactCards.svelte';
 	import StageNowSinging from '#lib/ui/StageNowSinging.svelte';
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
 	import StageChannel from '#lib/ui/StageChannel.svelte';
@@ -297,7 +296,7 @@
 		factSettings && entry && stripShowing(factSettings, elapsed) ? factAt(nowList, elapsed, factSettings.interval) : null
 	);
 	const stripIndex = $derived(factSettings ? Math.floor(elapsed / factSettings.interval) : 0);
-	const betweenFacts = $derived(factSettings?.betweenSongs ? visibleFacts(nextFacts.facts, hidden).slice(0, 3) : []);
+	const betweenFacts = $derived(factSettings?.betweenSongs ? visibleFacts(nextFacts.facts, hidden) : []);
 	const idle = $derived(!!live && !entry && live.queue.length === 0 && !!factSettings?.idleChannel);
 	$effect(() => {
 		if (!idle) {
@@ -318,6 +317,8 @@
 	const idleSeconds = $derived(((room?.now ?? idleSince) - idleSince) / 1000);
 	const idleItem = $derived(idle && factSettings ? factAt(library, idleSeconds, factSettings.interval) : null);
 	const idleIndex = $derived(factSettings ? Math.floor(idleSeconds / factSettings.interval) : 0);
+	// One fact at a time, as a line at the bottom (Trevor, 2026-12-04: "we should only show one fact at a time").
+	const betweenFact = $derived(factSettings ? factAt(betweenFacts, idleSeconds, factSettings.interval) : null);
 
 	// When a song ends the room itself moves on (src/lib/core/room/song-end.ts), so it works with
 	// no Soundstage open; the host chooses whether the next song starts by itself.
@@ -549,8 +550,8 @@
 							<GetReady {entry} mics={live.mics} seconds={countdown} />
 						{/if}
 						{#if factSettings?.betweenSongs && nowList.length && !hiddenTitle(entry, false)}
-							<!-- Song facts while the singer gets ready (facts mockup, between songs). -->
-							<StageFactCards facts={nowList.slice(0, 3)} />
+							<!-- One song fact while the singer gets ready, as a line at the bottom. -->
+							<div class="fact-line"><FactStrip fact={nowList[0]} /></div>
 						{/if}
 					{:else if entry}
 						{#if entry.battle && live?.party.on}
@@ -665,10 +666,8 @@
 									>{(live.queue[0].singer ? m.stage_title_artist : m.stage_take_from_phone)({ title: live.queue[0].song.title, artist: live.queue[0].song.artist })}</span
 								>{/if}
 							{#if live?.queue.length}<span class="waits">{m.stage_host_starts_next()}</span>{/if}
-							{#if betweenFacts.length}
-								<StageFactCards facts={betweenFacts} />
-							{/if}
 						</section>
+						{#if betweenFact}<FactStrip fact={betweenFact} index={idleIndex} count={betweenFacts.length} />{/if}
 					{/if}
 				</main>
 
@@ -985,11 +984,8 @@
 	.idle h1 {
 		font-size: 72px;
 	}
-	.cards {
-		margin-top: 24px;
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 20px;
+	.fact-line {
+		margin-top: auto;
 	}
 	.kind {
 		text-transform: uppercase;

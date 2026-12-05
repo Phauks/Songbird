@@ -1,17 +1,17 @@
 /**
- * Story facts (docs/facts.md): a small text model reads a song's whole Wikipedia article and
- * picks the surprising facts in it, such as how the song was written, a near miss or a strange
- * record (Trevor, 2026-12-04: "we should look into getting better facts"). The model runs on the
- * rented GPU (Trevor, 2026-12-04: "I want to run whatever it is on the GPU in Vast") behind the
- * FactPicker port, so it can be swapped (Trevor, 2026-12-05: "make the ai interchangeable").
+ * Story facts (docs/facts.md): the surprising facts in a song's whole Wikipedia article, such as
+ * how the song was written, a near miss or a strange record (Trevor, 2026-12-04: "we should look
+ * into getting better facts"). A FactPicker chooses them (Trevor, 2026-12-05: "make the ai
+ * interchangeable"): by default simple rules that pick the article's own sentences (Trevor chose
+ * "Simple rules, no AI model" on 2026-12-04 over a 5 GB model download); a text model on the
+ * rented GPU can stand in (relay/src/facts.ts MachineFactPicker).
  *
- * Pure: the relay fetches the article and asks the model (relay/src/facts.ts). Small models
- * sometimes misread, so every fact must come with a quote copied from the article, and a fact
+ * Pure: the relay fetches the article. Every pick carries a quote from the article, and a fact
  * whose quote is not in the article, or whose numbers are not, is dropped.
  */
-import type { Fact, FactPickAsk } from '../ports.ts';
+import type { Fact, FactPicker, PickedFact } from '../ports.ts';
 import type { Song } from './songs.ts';
-import { FACT_MAX_LENGTH, makeFact, mergeFacts, type SongFacts } from './facts.ts';
+import { dullSentence, FACT_MAX_LENGTH, makeFact, mergeFacts, sentences, type SongFacts } from './facts.ts';
 
 /** The source id in the host's Song facts settings. */
 export const STORY_SOURCE = 'stories';
@@ -99,8 +99,17 @@ Rules:
 - For each fact, copy a quote of at most 25 words from the text, character for character, that proves it.
 Answer with JSON only: {"facts":[{"text":"...","quote":"..."}]}`;
 
-/** The request for one song's article. */
-export function storyAsk(song: Pick<Song, 'title' | 'artist'>, article: string): FactPickAsk {
+/** What a text model is asked: the prompt, and the JSON schema its answer must follow. */
+export interface StoryAsk {
+	system: string;
+	user: string;
+	schema: unknown;
+	/** Most tokens in the answer. */
+	maxTokens: number;
+}
+
+/** The request for one song's article, for a text model. */
+export function storyAsk(song: Pick<Song, 'title' | 'artist'>, article: string): StoryAsk {
 	return {
 		system: SYSTEM,
 		user: `Song: "${song.title}" by ${song.artist}\n\nArticle text:\n${article}`,
@@ -135,12 +144,8 @@ export function storyLine(text: string): string {
 		.trim();
 }
 
-/**
- * Facts from the model's answer that the article backs up: the quote is in the article, every
- * number in the fact is in the article, and the fact is a sensible length. Anything else is
- * dropped, as is an answer that is not the JSON asked for.
- */
-export function checkedStoryFacts(song: Pick<Song, 'id'>, title: string, answer: string, article: string): Fact[] {
+/** The picks in a text model's answer; none when it is not the JSON asked for. */
+export function parseStoryAnswer(answer: string): PickedFact[] {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(answer);
@@ -149,13 +154,23 @@ export function checkedStoryFacts(song: Pick<Song, 'id'>, title: string, answer:
 	}
 	const list = (parsed as { facts?: unknown })?.facts;
 	if (!Array.isArray(list)) return [];
+	return list.flatMap((item) => {
+		const { text, quote } = (item ?? {}) as { text?: unknown; quote?: unknown };
+		return typeof text === 'string' && typeof quote === 'string' ? [{ text, quote }] : [];
+	});
+}
+
+/**
+ * Picks the article backs up: the quote is in the article, every number in the fact is in the
+ * article, and the fact is a sensible length. A fact worded differently from its quote is marked
+ * `reworded`, since CC BY-SA asks for changes to be shown.
+ */
+export function checkedStoryFacts(song: Pick<Song, 'id'>, title: string, picks: readonly PickedFact[], article: string): Fact[] {
 	const folded = quoteFold(article);
 	const articleNumbers = new Set(numbers(article));
 	const sourceUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
 	const out: Fact[] = [];
-	for (const item of list.slice(0, STORY_FACTS_WANTED)) {
-		const { text, quote } = (item ?? {}) as { text?: unknown; quote?: unknown };
-		if (typeof text !== 'string' || typeof quote !== 'string') continue;
+	for (const { text, quote } of picks.slice(0, STORY_FACTS_WANTED)) {
 		const line = storyLine(text);
 		const q = quoteFold(quote);
 		if (line.length < STORY_MIN_LENGTH || line.length > FACT_MAX_LENGTH) continue;
@@ -169,7 +184,7 @@ export function checkedStoryFacts(song: Pick<Song, 'id'>, title: string, answer:
 				sourceName: 'Wikipedia',
 				sourceUrl,
 				license: WIKIPEDIA_LICENSE,
-				reworded: true
+				...(quoteFold(line) === q ? {} : { reworded: true })
 			})
 		);
 	}
@@ -193,3 +208,53 @@ export function carryStories(previous: SongFacts | null, next: SongFacts): SongF
 	const stories = previous.facts.filter((fact) => fact.id.startsWith(`${STORY_SOURCE}:`));
 	return withStories(next, stories, previous.stories.model, previous.stories.at);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Simple rules: the article's own sentences, scored for trivia words. Our own heuristic, tried on
+// the 20 test articles (2026-12-04/05); no model, so nothing to download and nothing reworded.
+
+/** Words that make a sentence trivia, with their weight. Our own list. */
+const TRIVIA_CUES: readonly [RegExp, number][] = [
+	[/\b(first|only|last|longest|most|never|record|youngest|oldest|fastest|biggest)\b/i, 2],
+	[/\b(inspired|inspiration|working title|originally|demo|scrapped|rejected|turned down|almost|nearly|refused|banned|lawsuit|sued)\b/i, 2],
+	[/\b(true story|in (just|only|under) |minutes|one take|by accident|accidentally|by chance|in secret|joke|dream)\b/i, 3],
+	[/\b(film|movie|wedding|funeral|king|queen|president|stadium|super bowl|olympic|space|astronaut)\b/i, 1],
+	[/\b(said|recalled|explained|admitted)\b.*["\u201C]/i, 1]
+];
+/** Sentences that are dates, labels, chart runs and reviews, not trivia. Our own list. */
+const NOT_TRIVIA =
+	/\b(peaked at|certified|ranked (no\.|number)|record label|was released (as|on|in)|received (generally )?(positive|mixed|negative)|critics?|reviewers?|music video (was )?directed|track listing|personnel|debuted at|topped the|top[- ](ten|10|20|40)|chart dated|singles chart|hot 100|record world|record mirror|cash box|nme|pitchfork|rolling stone|magazine|writer|commented|labell?ed|described)\b/i;
+/** First person outside a source's name: a quote cut from its speaker ("I knew he could ..."). */
+const FIRST_PERSON = /\b(I|I'm|I've|I'd|[Mm]e|[Mm]y|[Ww]e|[Ww]e're|[Oo]ur|[Uu]s)\b/;
+/** Sentences that need the one before them ("He said", "This version"). */
+const NEEDS_CONTEXT = /^(?:(?:he|she|they|this|these|that|those|however|also|both|had|it was basically)\b|the (?:two|latter|former)\b)/i;
+/** A cut piece of a sentence: lower case, an ellipsis or an editor's note first. */
+const CUT_START = /^([a-z]|\.|\[)/;
+/** A whole sentence ends with a full stop, a mark or a closing quote; list items and cut lines do not. */
+const WHOLE = /[.!?]["”']?$/;
+
+/**
+ * Up to STORY_FACTS_WANTED sentences from the story sections (not the lead, which the Wikipedia
+ * source already shows), best first: short enough for the strip, with trivia words, and none of
+ * the dull kind.
+ */
+export function ruleStoryPicks(article: string): PickedFact[] {
+	const heading = /^=+ [^=\n]+ =+$/m.exec(article);
+	const body = heading ? article.slice(heading.index) : '';
+	const lines = body.split('\n').filter((line) => !/^=+ .* =+$/.test(line.trim()));
+	const scored = lines
+		.flatMap((line) => sentences(line))
+		.filter((sentence) => sentence.length >= STORY_MIN_LENGTH && sentence.length <= FACT_MAX_LENGTH && WHOLE.test(sentence))
+		.filter((sentence) => !NOT_TRIVIA.test(sentence) && !FIRST_PERSON.test(sentence) && !dullSentence(sentence) && !NEEDS_CONTEXT.test(sentence) && !CUT_START.test(sentence))
+		.map((sentence, index) => ({ sentence, index, score: TRIVIA_CUES.reduce((sum, [cue, weight]) => sum + (cue.test(sentence) ? weight : 0), 0) }))
+		.filter((item) => item.score >= 2);
+	scored.sort((a, b) => b.score - a.score || a.index - b.index);
+	return scored.slice(0, STORY_FACTS_WANTED).map(({ sentence }) => ({ text: sentence, quote: sentence }));
+}
+
+/** The default picker: simple rules, always at hand. */
+export const RULE_PICKER: FactPicker = {
+	id: 'rules',
+	steady: true,
+	pick: async (_song, article) => ruleStoryPicks(article)
+};

@@ -64,6 +64,8 @@ import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
 import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { RoomPrep, songFolders } from './prep.ts';
+import { handleRecording } from './recordings.ts';
+import { RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { RoomLibrary, type LibraryShelf } from './room-library.ts';
 import { RoomProblems } from './room-problems.ts';
@@ -392,10 +394,27 @@ export class Room extends DurableObject<Env> {
 	 *   POST /api/prep/settings          host only: changes them
 	 *   POST /api/prep/retry {songId}    host only: tries a failed song again
 	 *   POST /api/prep/swap              host only: sends the machine's songs to a fresh machine
+	 *   GET, POST /api/prep/recording    host only: Change recording (src/recordings.ts)
 	 */
 	private async prepRequest(request: Request, url: URL, secretHash: string): Promise<Response> {
 		const host = await this.host();
 		if (url.pathname === '/api/prep/settings' && request.method === 'GET') return Response.json(await host.prepSettings());
+		if (url.pathname === RECORDING_PATH) {
+			if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+			return handleRecording(request, url, {
+				prep: () => this.prep(),
+				song: async (songId) => songInRoom(await this.load(), songId) ?? null,
+				worker: async () => (await this.machines()).current(),
+				save: (songId, pick) => host.saveRecording(songId, pick),
+				changed: async (song) => {
+					await this.problems.clear({ songId: song.id });
+					await this.fullSongs().forget(song.id);
+					await this.followPrep();
+					await this.schedule();
+				},
+				log: (message) => this.note('prep', message)
+			});
+		}
 		if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
 		if (url.pathname === '/api/prep/settings') {
@@ -441,7 +460,9 @@ export class Room extends DurableObject<Env> {
 			finders: [
 				new PrepVideoFinder(async (songId) => {
 					const source = (await this.prep()).status(songId)?.source;
-					return source?.sourceId === 'youtube' ? source.ref : undefined;
+					if (source?.sourceId === 'youtube') return source.ref;
+					// The recording the host picked in an earlier room.
+					return (await (await this.host()).recording(songId))?.ref;
 				}),
 				new MusicBrainzVideoFinder(),
 				// Like story facts, it uses the machine already running for songs and never rents one.
@@ -573,6 +594,7 @@ export class Room extends DurableObject<Env> {
 				files: this.files(),
 				machines,
 				settings: async () => (await this.host()).prepSettings(),
+				picked: async (song) => (await this.host()).recording(song.id),
 				videoMode: () => this.room?.display.video ?? false,
 				onChange: (songs) => {
 					this.screens.broadcast({ type: 'prep', songs });

@@ -14,6 +14,8 @@ import type { WorkerRoute } from '../src/machines.ts';
 import { RoomPrep, type PrepMachines, type PrepOptions } from '../src/prep.ts';
 import type { WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 import { SongFiles } from '../src/song-files.ts';
+import { handleRecording } from '../src/recordings.ts';
+import type { Recording } from '../../src/lib/core/prep/recording.ts';
 
 const song: Song = { id: 'deezer:1', title: 'Dancing Queen', artist: 'ABBA', duration: 231, colors: ['#000', '#fff'] };
 const VIDEO = 'abcdefghijk';
@@ -57,6 +59,7 @@ const finishes: Script = (n) =>
 class FakeWorker implements WorkerApi {
 	readonly submitted: JobSpec[] = [];
 	readonly removed: string[] = [];
+	searches = 0;
 	readonly #jobs = new Map<string, { spec: JobSpec; polls: number }>();
 	#version = 0;
 	constructor(
@@ -67,6 +70,7 @@ class FakeWorker implements WorkerApi {
 		return { ready: 'ready' };
 	}
 	async search(title: string, artist: string, video = false) {
+		this.searches++;
 		if (video) return { found: [{ id: VIDEO, title: `${artist} - ${title} (Official Music Video)`, channel: artist, duration: 240 }] };
 		return { found: [{ id: VIDEO, title, channel: `${artist} - Topic`, duration: 231 }] };
 	}
@@ -263,5 +267,74 @@ describe("song prep in the night's room", () => {
 		});
 		expect(replaced.replaced).toEqual(['m1']);
 		expect(replaced.lines).toContainEqual({ code: 'swap', why: 'youtube' });
+	});
+
+	it("prepares the song again from the host's pick: the old job and files go, and the pick is kept", async () => {
+		const PICK = 'zyxwvutsrqp';
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const { o } = options(storage, machines);
+			const steps: string[] = [];
+			const prep = await RoomPrep.open({ ...o, onChange: (songs) => void steps.push(songs.map((s) => `${s.step}${s.playable ? ' playable' : ''}`).join()) });
+			prep.want([song]);
+			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready');
+			const before = steps.length;
+			const saved: Recording[] = [];
+			const changed: string[] = [];
+			const desk = {
+				prep: async () => prep,
+				song: async (id: string) => (id === song.id ? song : null),
+				worker: async () => machines.current,
+				save: async (_id: string, pick: Recording) => void saved.push(pick),
+				changed: async (s: Song) => void changed.push(s.id),
+				oembed: async (video: string) =>
+					video === PICK ? { status: 200, body: { title: 'Dancing Queen (Official Audio)', author_name: 'ABBA' } } : { status: 404, body: null }
+			};
+			const ask = (body: unknown) => handleRecording(new Request('https://relay.test/api/prep/recording', { method: 'POST', body: JSON.stringify(body) }), new URL('https://relay.test/api/prep/recording'), desk);
+			const missing = (await ask({ songId: song.id, video: 'aaaaaaaaaaa' })).status;
+			const okay = (await ask({ songId: song.id, video: PICK })).status;
+			// The song starts over at once: waiting, and not playable from the old files.
+			const waitingRightAway = steps.slice(before).find((step) => step !== 'ready playable');
+			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready again');
+			const list = await handleRecording(new Request(`https://relay.test/api/prep/recording?songId=${song.id}`), new URL(`https://relay.test/api/prep/recording?songId=${song.id}`), desk);
+			return {
+				missing,
+				okay,
+				waitingRightAway,
+				saved,
+				changed,
+				source: prep.status(song.id)?.source,
+				youtube: machines.current.submitted.map((spec) => spec.youtube),
+				removed: machines.current.removed,
+				others: ((await list.json()) as { others: Recording[] }).others.map((r) => r.ref),
+				searches: machines.current.searches
+			};
+		});
+		expect(result.missing).toBe(404);
+		expect(result.okay).toBe(200);
+		expect(result.waitingRightAway).toBe('waiting');
+		expect(result.saved).toEqual([{ ref: PICK, title: 'Dancing Queen (Official Audio)', channel: 'ABBA', duration: null, kind: 'other' }]);
+		expect(result.changed).toEqual([song.id]);
+		expect(result.youtube).toEqual([VIDEO, PICK]);
+		expect(result.source).toMatchObject({ ref: PICK, picked: true, channel: 'ABBA' });
+		expect(result.source?.duration).toBeUndefined();
+		// The first upload is offered back, from the song's own search; nothing was searched again.
+		expect(result.others).toEqual([VIDEO]);
+		expect(result.searches).toBe(1);
+	});
+
+	it('uses the pick the host made in an earlier room, with no search', async () => {
+		const PICK = 'zyxwvutsrqp';
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const { o } = options(storage, machines);
+			const prep = await RoomPrep.open({ ...o, picked: async () => ({ ref: PICK, title: 'Dancing Queen', channel: 'ABBA', duration: 230, kind: 'official-audio' }) });
+			prep.want([song]);
+			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready');
+			return { youtube: machines.current.submitted[0].youtube, searches: machines.current.searches, source: prep.status(song.id)?.source };
+		});
+		expect(result.youtube).toBe(PICK);
+		expect(result.searches).toBe(0);
+		expect(result.source).toMatchObject({ ref: PICK, picked: true, duration: 230 });
 	});
 });

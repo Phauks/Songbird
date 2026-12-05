@@ -81,7 +81,7 @@ export class YouTubeEmbedCheck implements VideoEmbedCheck {
 }
 
 export interface FullSongOptions {
-	storage: Pick<DurableObjectStorage, 'get' | 'put'>;
+	storage: Pick<DurableObjectStorage, 'get' | 'put' | 'delete'>;
 	finders: readonly SongVideoFinder[];
 	embed: VideoEmbedCheck;
 	now?: () => number;
@@ -106,6 +106,11 @@ export class RoomFullSongs {
 		const song = parseSong((body as { song?: unknown } | null)?.song);
 		if (!song) return new Response('Send the song as JSON.', { status: 400, headers });
 		return Response.json({ video: await this.video(song) } satisfies FullSongAnswer, { headers });
+	}
+
+	/** Forgets a song's kept answer: the host changed its recording. */
+	async forget(songId: string): Promise<void> {
+		await this.o.storage.delete(STORE_PREFIX + songId);
 	}
 
 	/** The song's video: the kept answer, else one lookup at a time per song. */

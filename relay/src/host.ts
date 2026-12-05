@@ -10,7 +10,8 @@
  * (src/gpu.ts); the room passes the host page's /api/gpu requests on after checking the host
  * key, and asks for the key itself only to rent (src/machines.ts). So are the Audio processing
  * switches (which prep steps run, src/lib/core/prep/prep.ts), and the parts the host saved for
- * duets and groups, by song id: parts belong to the song, so they stay from room to room. So do
+ * duets and groups, by song id: parts belong to the song, so they stay from room to room. So does
+ * the recording the host picked for a song (src/recordings.ts), and so do
  * each song's facts (src/facts.ts), and the host's own pictures and loops for the Soundstage
  * (src/pictures.ts).
  */
@@ -26,6 +27,7 @@ import { DEFAULT_PREP_SETTINGS, parsePrepSettings, type PrepSettings } from '../
 import type { HostGpu } from './machines.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.ts';
+import { parseRecording, type Recording } from '../../src/lib/core/prep/recording.ts';
 
 /** Most songs whose facts a host keeps, for the idle facts channel (our own choice, as the desktop app read). */
 const FACT_SONGS_KEPT = 500;
@@ -93,6 +95,15 @@ export class Host extends DurableObject<Env> {
 	async saveSongParts(songId: string, parts: SongParts | null): Promise<void> {
 		if (parts) await this.ctx.storage.put(`parts:${songId}`, parts);
 		else await this.ctx.storage.delete(`parts:${songId}`);
+	}
+
+	/** The recording the host picked for a song (src/recordings.ts), or null to let the search pick. */
+	async recording(songId: string): Promise<Recording | null> {
+		return parseRecording(await this.ctx.storage.get(`recording:${songId}`));
+	}
+
+	async saveRecording(songId: string, pick: Recording): Promise<void> {
+		await this.ctx.storage.put(`recording:${songId}`, pick);
 	}
 
 	/** A song's kept facts (src/facts.ts), from any of this host's rooms. */

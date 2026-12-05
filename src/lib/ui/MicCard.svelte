@@ -78,7 +78,9 @@
 			id: `built:${preset}`,
 			name: PRESET_LABELS[preset](),
 			detail: m.mix_preset_built_in(),
-			bars: [{ level: PRESET_FX[preset].reverb }, { level: PRESET_FX[preset].echo }],
+			// Three bars like the three faders (Trevor, 2026-12-05: "mic presets don't show three bars"). A
+			// built-in preset keeps the mic's level, so its first bar is the level now.
+			bars: [{ level }, { level: PRESET_FX[preset].reverb, gap: true }, { level: PRESET_FX[preset].echo }],
 			on: fx.preset === preset
 		})),
 		...saved.map((preset) => ({

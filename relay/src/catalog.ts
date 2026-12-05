@@ -1,8 +1,7 @@
 /**
  * Song search for the relay: Deezer first (no key needed), then MusicBrainz if Deezer fails
  * (Trevor, 2026-12-03), then the sample list. One per Worker instance, so Deezer's chart and
- * MusicBrainz's pacing carry over between requests. The adapters still live in box/ and move
- * here when box/ is removed (plan step 6).
+ * MusicBrainz's pacing carry over between requests.
  */
 import { DeezerCatalog } from './catalog-deezer.ts';
 import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';

@@ -1,12 +1,7 @@
 node_modules
 .svelte-kit
 build
-.box-data
 /target
 processor/target
-src-tauri/target
-src-tauri/binaries/
-src-tauri/gen/
-src-tauri/tauri.updater.conf.json
 .wrangler
 project.inlang/cache/

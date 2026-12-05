@@ -33,8 +33,7 @@ export const CARDS = [
 	'scoring',
 	'partyGames',
 	'rentedGpu',
-	'languages',
-	'updates'
+	'languages'
 ] as const;
 export type CardId = (typeof CARDS)[number];
 
@@ -57,7 +56,7 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
 	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:
 	// "suggestions should move into settings").
-	settings: ['languages', 'rentedGpu', 'audioProcessing', 'suggestions', 'updates']
+	settings: ['languages', 'rentedGpu', 'audioProcessing', 'suggestions']
 };
 
 /** The place a card lives in. */

@@ -469,7 +469,7 @@
 </script>
 
 <svelte:head><title>{m.stage_page_title()}</title></svelte:head>
-<!-- Browsers only play sound after a tap; the desktop app's window can play straight away. -->
+<!-- Browsers only play sound after a tap. -->
 <svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
 
 {#if missingKey}

@@ -110,7 +110,3 @@ export function summarizeRoom(state: RoomState, includeNames = false): RoomSumma
 	}
 	return summary;
 }
-
-/** Log files rotate at this size; two old files are kept. Our own choice, about a week of nights. */
-export const LOG_ROTATE_BYTES = 2_000_000;
-export const LOG_FILES_KEPT = 3;

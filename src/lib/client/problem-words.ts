@@ -26,13 +26,7 @@ export const PROBLEM_WORDS: Record<ProblemCode, { title: Words; fix: Words; publ
 	'lyrics-missing': { title: m.problem_lyrics_missing_title, fix: m.problem_lyrics_missing_fix },
 	'prep-slow': { title: m.problem_prep_slow_title, fix: m.problem_prep_slow_fix, publicTitle: m.problem_prep_slow_public_title },
 	'tool-crashed': { title: m.problem_tool_crashed_title, fix: m.problem_tool_crashed_fix },
-	'tool-restarted': { title: m.problem_tool_restarted_title, fix: m.problem_tool_restarted_fix },
 	'search-down': { title: m.problem_search_down_title, fix: m.problem_search_down_fix, publicTitle: m.problem_search_down_public_title, publicFix: m.problem_search_down_public_fix },
-	'room-restored': { title: m.problem_room_restored_title, fix: m.problem_room_restored_fix },
-	'room-reset': { title: m.problem_room_reset_title, fix: m.problem_room_reset_fix },
-	'server-restarted': { title: m.problem_server_restarted_title, fix: m.problem_server_restarted_fix },
-	'relay-failed': { title: m.problem_relay_failed_title, fix: m.problem_relay_failed_fix },
-	'relay-changed': { title: m.problem_relay_changed_title, fix: m.problem_relay_changed_fix },
 	'mic-silent': { title: m.problem_mic_silent_title, fix: m.problem_mic_silent_fix },
 	'mic-blocked': { title: m.problem_mic_blocked_title, fix: m.problem_mic_blocked_fix, publicTitle: m.problem_mic_blocked_public_title, publicFix: m.problem_mic_blocked_public_fix },
 	unknown: { title: m.problem_unknown_title, fix: m.problem_unknown_fix },
@@ -67,7 +61,7 @@ export function refusalWords(body: { reason?: unknown; code?: unknown }): string
 
 function defaultSubject(code: ProblemCode): string {
 	if (code === 'mic-silent' || code === 'mic-blocked') return m.problem_subject_mic();
-	if (code === 'tool-crashed' || code === 'tool-restarted') return m.problem_subject_helper();
+	if (code === 'tool-crashed') return m.problem_subject_helper();
 	return m.problem_subject_song();
 }
 

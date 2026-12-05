@@ -1,23 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-	cachedLyricsUsable,
-	lrclibArgs,
-	lyricsTextFromFetch,
 	parseTimedLyrics,
 	positionAt,
 	timedLyricsProblems
 } from './lyrics.ts';
 import type { TimedLyrics } from '../ports.ts';
-import type { Song } from '../songs/songs.ts';
-
-const song: Song = {
-	id: 's1',
-	title: 'Neon Harbor',
-	artist: 'The Midnight Ferries',
-	album: 'Lights',
-	duration: 214.4,
-	colors: ['#000', '#fff']
-};
 
 const timed: TimedLyrics = {
 	source: 'lrclib:1+songbird-align',
@@ -27,41 +14,6 @@ const timed: TimedLyrics = {
 		{ text: 'Again', words: [{ text: 'Again', start: 14, end: 15 }] }
 	]
 };
-
-describe('lrclibArgs', () => {
-	it('sends title, artist, album and the rounded catalogue length', () => {
-		expect(lrclibArgs(song)).toEqual([
-			'fetch', '--title', 'Neon Harbor', '--artist', 'The Midnight Ferries',
-			'--album', 'Lights', '--duration', '214'
-		]);
-	});
-});
-
-describe('lyricsTextFromFetch', () => {
-	it('keeps synced lines and their sections', () => {
-		const text = lyricsTextFromFetch({
-			event: 'done', found: true, instrumental: false, lrclibId: 7, synced: true, language: 'English',
-			lines: [
-				{ text: 'One', start: 1, end: 2, section: 'Chorus' },
-				{ text: '  ', start: 2 },
-				{ text: 'Two', start: 3, end: null, section: null }
-			]
-		});
-		expect(text).toEqual({
-			lines: [{ text: 'One', start: 1, end: 2, section: 'Chorus' }, { text: 'Two', start: 3 }],
-			synced: true,
-			instrumental: false,
-			language: 'English',
-			source: 'lrclib:7'
-		});
-	});
-
-	it('marks plain text unsynced, instrumentals as instrumental, and nothing as null', () => {
-		expect(lyricsTextFromFetch({ event: 'done', found: true, lrclibId: 1, lines: [{ text: 'a' }] })?.synced).toBe(false);
-		expect(lyricsTextFromFetch({ event: 'done', found: true, instrumental: true, lrclibId: 2 })?.instrumental).toBe(true);
-		expect(lyricsTextFromFetch({ event: 'done', found: false })).toBeNull();
-	});
-});
 
 describe('parseTimedLyrics', () => {
 	it('reads what the aligner writes and drops extra fields', () => {
@@ -101,12 +53,5 @@ describe('positionAt', () => {
 		expect(positionAt(timed, 12)).toEqual({ line: 0, word: 1 });
 		expect(positionAt(timed, 14)).toEqual({ line: 1, word: 0 });
 		expect(positionAt(timed, 999)).toEqual({ line: 1, word: 0 });
-	});
-});
-
-describe('cachedLyricsUsable', () => {
-	it('reuses only lyrics made by the same aligner', () => {
-		expect(cachedLyricsUsable(timed, timed.aligner!)).toBe(true);
-		expect(cachedLyricsUsable(timed, 'audio.cpp@v0.9.8/other@12345678')).toBe(false);
 	});
 });

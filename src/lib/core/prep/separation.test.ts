@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	convertedFrames,
-	parseProcessorLine,
 	songAudioFromPackage,
 	stemPath,
 	syncProblems,
@@ -24,17 +23,6 @@ const pkg: StemPackage = {
 	backend: 'cpu',
 	seconds_taken: 480
 };
-
-describe('processor output', () => {
-	it('reads progress, done and error lines and skips anything else', () => {
-		expect(parseProcessorLine('{"event":"progress","stage":"decode"}')).toEqual({ event: 'progress', stage: 'decode' });
-		expect(parseProcessorLine('{"event":"error","message":"no model"}')?.event).toBe('error');
-		expect(parseProcessorLine(JSON.stringify({ event: 'done', package: pkg }))).toEqual({ event: 'done', package: pkg });
-		expect(parseProcessorLine('loading ggml backend')).toBeNull();
-		expect(parseProcessorLine('{"event":"other"}')).toBeNull();
-		expect(parseProcessorLine('{broken')).toBeNull();
-	});
-});
 
 describe('stem sync', () => {
 	it('converts lengths the way the processor does', () => {

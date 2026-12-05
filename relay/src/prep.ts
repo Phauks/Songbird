@@ -1,7 +1,7 @@
 /**
  * Gets tonight's queued songs ready to sing on the rented GPU worker, from the night's room
  * (plan step 4, https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). This is the desktop room
- * server's box/prep.ts moved into the room's Durable Object:
+ * server's song prep moved into the room's Durable Object:
  *
  *   find the recording (the worker's YouTube search, chosen by audio-match.ts)
  *   -> send the song to the worker's /jobs (download, stems, Opus, loudness, words, beats, melody)
@@ -238,7 +238,7 @@ export class RoomPrep {
 		this.#changed();
 	}
 
-	/** Songs to send or follow, best first (as box/prep.ts). */
+	/** Songs to send or follow, best first. */
 	#wanted(): { song: Song; priority: number }[] {
 		const out: { song: Song; priority: number }[] = [];
 		const seen = new Set<string>();

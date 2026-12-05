@@ -23,7 +23,6 @@ export const LINT: UserConfig['lint'] = {
 		'src/lib/paraglide/',
 		'node_modules/',
 		'target/',
-		'src-tauri/',
 		'relay/node_modules/',
 		'relay/.wrangler/'
 	],

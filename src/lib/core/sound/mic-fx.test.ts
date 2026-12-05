@@ -120,7 +120,7 @@ describe('status', () => {
 });
 
 describe('volume curve', () => {
-	it('matches the native engine: 0 silent, 70 unity, 100 about +6 dB', () => {
+	it('maps levels to gain: 0 silent, 70 unity, 100 about +6 dB', () => {
 		expect(volumeGain(0)).toBe(0);
 		expect(volumeGain(70)).toBeCloseTo(1, 6);
 		expect(20 * Math.log10(volumeGain(100))).toBeCloseTo(6, 6);

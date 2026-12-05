@@ -1,9 +1,9 @@
 # Working on Songbird
 
-- Songbird is moving to the browser (Trevor, 2026-12-04: "Yes, browser only"): the night's room runs in the relay's Durable Object (`relay/src/room.ts`) and every screen is a web page from the relay. Don't build new things in `box/` or `src-tauri/`; they are removed at the end of the move (plan https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). Read `docs/architecture.md` and `relay/README.md` first. No Cloudflare website (Trevor, 2026-12-03). Every guest joins through the Songbird relay in `relay/` (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's just have it all go through the durable object"); there is no Wi-Fi-only room, Quick Tunnel or named tunnel.
+- Songbird runs in the browser (Trevor, 2026-12-04: "Yes, browser only"): each room runs in the relay's Durable Object (`relay/src/room.ts`) and every screen is a web page from the relay. The desktop app, its Bun room server and `box/` are gone (plan https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). Read `docs/architecture.md` and `relay/README.md` first. No Cloudflare website (Trevor, 2026-12-03). Every guest joins through the Songbird relay in `relay/` (Trevor, 2026-12-04: "I don't want a wi-fi only room, let's just have it all go through the durable object"); there is no Wi-Fi-only room, Quick Tunnel or named tunnel.
 - Languages: Rust, TypeScript and Svelte only. No Python or C++ to write or maintain (Trevor, 2026-12-03). Prebuilt native libraries used through a Rust or TypeScript package are fine.
 - Song prep (YouTube download, separation, word timing, encoding and the music video) runs only on a rented Vast.ai GPU; there is no local song prep (Trevor, 2026-12-04: "we have moved to total rental"). See `docs/rented-gpu.md`.
-- `src/lib/core` is pure TypeScript: no Svelte, DOM or Bun imports. Room rules live there and the room server calls them. Every rule gets a Vitest test. It is grouped into feature folders (`room/`, `songs/`, `prep/` and so on, listed in `docs/architecture.md`); a new rule goes in its feature's folder.
+- `src/lib/core` is pure TypeScript: no Svelte, DOM or Bun imports. Room rules live there and the relay's room calls them. Every rule gets a Vitest test. It is grouped into feature folders (`room/`, `songs/`, `prep/` and so on, listed in `docs/architecture.md`); a new rule goes in its feature's folder.
 - Anything swappable goes behind a port in `src/lib/core/ports.ts`, never a direct call to a service (Trevor, 2026-12-03: "ports and seams so we can swap things in and out").
 - UI: mockups are approved before any new screen is built (Trevor, 2026-12-03). Stage, admin and phone were approved on 2026-12-03.
 - No em dash or pipe in text people see; use words or a middle dot.
@@ -12,8 +12,8 @@
 - Touch first: tap targets of at least 44px (`var(--tap)`).
 - Looks come from `src/lib/ui/kit`: colors, sizes and fonts are tokens in `kit/tokens.css`, and shared parts (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Slider`) are parts there. Use a token, never a typed hex color, and a kit part instead of copying one (Trevor, 2026-12-04: consolidated components so his visual changes are made in one place). See `kit/README.md`.
 - Claims in docs and research cite their source; reasoning of our own says so.
-- Bun is the package manager and runs the room server; `bun run box:compile` makes the sidecar the desktop app bundles.
-- Rust code is one Cargo workspace (root `Cargo.toml`): `lyrics`, `processor`, `monitor` (live mic monitoring) and `src-tauri`.
+- Bun is the package manager.
+- Rust code is one Cargo workspace (root `Cargo.toml`): `processor` (the rented GPU worker) and `lyrics` (word timing).
 - Before opening a PR, run `bun run lint`, `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`; CI fails on any of them.
 - Every dependency, downloaded program and model needs a licence on the allow-list; CI runs `bun run licenses` and `cargo deny check licenses`. Read `docs/licenses.md` before adding one, and record new tools or models in `THIRD_PARTY_NOTICES.md`.
-- The room server (`box/server.ts`) only wires parts together. A new area of `/api/*` goes in its own `box/` file as a `Handler` (`box/config.ts`) and is added to `handlers` in `server.ts`; room state changes go through `LiveRoom` (`box/live-room.ts`). New screen features go in a `src/lib/ui` part, not in a page file.
+- A new area of the room's `/api/*` goes in its own `relay/src/` file and is routed from `relay/src/room.ts`; room state changes go through the rules in `src/lib/core`. New screen features go in a `src/lib/ui` part, not in a page file.

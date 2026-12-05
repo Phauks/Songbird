@@ -16,7 +16,7 @@
 	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
-	import OpenStageOnTv from '#lib/ui/OpenStageOnTv.svelte';
+	import OpenSoundstage from '#lib/ui/OpenSoundstage.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
 	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
@@ -26,7 +26,6 @@
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LanguagesPanel from '#lib/ui/LanguagesPanel.svelte';
-	import NowPlayingBar from '#lib/ui/NowPlayingBar.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import PartsEditor from '#lib/ui/PartsEditor.svelte';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
@@ -40,6 +39,7 @@
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import SettingsPanel from '#lib/ui/SettingsPanel.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
+	import ChartList from '#lib/ui/ChartList.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
@@ -160,7 +160,7 @@
 			onhelp={() => (helpTopic = 'youtube')}
 		>
 			{#snippet stage()}
-				{#if !inApp}<OpenStageOnTv stageUrl="/stage#key={key}" look="row" />{/if}
+				{#if !inApp}<OpenSoundstage stageUrl="/stage#key={key}" />{/if}
 			{/snippet}
 		</HostMenu>
 
@@ -232,6 +232,7 @@
 				</div>
 
 				<div class="view cards" hidden={place !== 'songs' || !!browsing.current}>
+					<div class="slot wide" data-card="charts" tabindex="-1"><ChartList actions={browseActions} card /></div>
 					<!-- Liked songs and History are two cards (approved top search mockup, Trevor 2026-12-04). -->
 					{#each ['likedSongs', 'history'] as const as card (card)}
 						<div class="slot" data-card={card} tabindex="-1">
@@ -251,7 +252,7 @@
 				<!-- The mixer leads Sound (approved "Sound with the mixer" mockup, 2026-12-04); Mic setup
 				     (computerMics) is inside it. -->
 				<div class="view stack" hidden={place !== 'sound' || !!browsing.current}>
-					<div class="slot" data-card="nowBar" tabindex="-1"><NowPlayingBar {room} {live} /></div>
+					
 					<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
 					<div class="slot" data-card="trims" tabindex="-1"><TrimPanel {room} {live} /></div>
 				</div>
@@ -392,6 +393,10 @@
 	.cards > .slot {
 		break-inside: avoid;
 		margin-bottom: 1.25rem;
+	}
+	/* Charts runs across both columns, two songs a row (charts mockup). */
+	.cards > .slot.wide {
+		column-span: all;
 	}
 	.toast {
 		position: fixed;

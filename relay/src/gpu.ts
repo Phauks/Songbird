@@ -39,7 +39,7 @@ import {
 	type SignInResult
 } from '../../src/lib/core/prep/rented-gpu.ts';
 import { emptyHistory, parseGpuHistory, type GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
-import { gpuProviders, type GpuProvider } from '../../box/gpu-providers.ts';
+import { gpuProviders, type GpuProvider } from './gpu-providers.ts';
 import type { HostGpu } from './machines.ts';
 
 /** What the host's object keeps for the rented GPU. */

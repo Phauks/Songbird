@@ -9,14 +9,18 @@
  *   GET /api/browse/about?id=…&name=…&artist=…
  *                                  more about an artist or album (src/about.ts), asked for
  *                                  after the page shows, since it can take a few seconds
+ *   GET /api/browse/chart?id=…     a country's chart, and
+ *   GET /api/browse/listens?…      a song's listen counts (src/charts.ts)
  */
 import type { AboutProvider, CatalogBrowser } from '../../src/lib/core/ports.ts';
 import { about as aboutSource } from './about.ts';
+import { chartResponse, listensResponse } from './charts.ts';
 import {
 	albumPage,
 	artistPage,
 	browseResults,
 	deezerAlbumNumber,
+	deezerAlbumOfTrack,
 	deezerArtistNumber,
 	deezerSongNumber,
 	songPage,
@@ -36,8 +40,8 @@ export class DeezerBrowser implements CatalogBrowser {
 		const text = query.trim();
 		if (!text) return { artists: [], albums: [] };
 		const q = encodeURIComponent(text);
-		const [artists, albums] = await Promise.all([get(`/search/artist?q=${q}&limit=6`), get(`/search/album?q=${q}&limit=12`)]);
-		return browseResults(artists, albums, text);
+		const [artists, albums] = await Promise.all([get(`/search/artist?q=${q}&limit=10`), get(`/search/album?q=${q}&limit=20`)]);
+		return browseResults(artists, albums, text, 10);
 	}
 
 	async artist(id: string) {
@@ -57,7 +61,13 @@ export class DeezerBrowser implements CatalogBrowser {
 		if (!number) return null;
 		const track = (await get(`/track/${number}`)) as { artist?: { id?: unknown } };
 		const artist = typeof track?.artist?.id === 'number' ? track.artist.id : null;
-		return songPage(track, artist === null ? null : await get(`/artist/${artist}/top?limit=6`));
+		const album = deezerAlbumOfTrack(track);
+		const [top, full] = await Promise.all([
+			artist === null ? null : get(`/artist/${artist}/top?limit=6`),
+			// The album is a nice extra: the page still shows when it fails.
+			album === null ? null : get(`/album/${album}`).catch(() => null)
+		]);
+		return songPage(track, top, full);
 	}
 }
 
@@ -68,6 +78,8 @@ const PAGES = { artist: 'artist', album: 'album', song: 'song' } as const;
 /** Answers /api/browse and its pages. Catalogue answers change slowly, so screens may keep them five minutes. */
 export async function browseResponse(url: URL, source: CatalogBrowser = browser, more: AboutProvider = aboutSource): Promise<Response> {
 	if (url.pathname === '/api/browse/about') return aboutResponse(url, more);
+	if (url.pathname === '/api/browse/chart') return chartResponse(url);
+	if (url.pathname === '/api/browse/listens') return listensResponse(url);
 	const kind = url.pathname === '/api/browse' ? 'find' : PAGES[url.pathname.slice('/api/browse/'.length) as keyof typeof PAGES];
 	if (!kind) return new Response('Not found', { status: 404 });
 	try {

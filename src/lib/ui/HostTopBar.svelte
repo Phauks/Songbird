@@ -3,10 +3,12 @@
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-search): the song search on every place,
 	// the alerts and the room (Trevor: "room code may benefit from being in top, with new search"),
 	// one button with the code and the guests that opens the room menu (RoomMenu.svelte), then the
-	// Settings cog (approved Settings cog mockup, Trevor 2026-12-04). Below 900px wide the logo,
-	// alerts, room and cog share the logo bar's first row (BrandBar) and the search has a row of its own.
+	// Settings cog (approved Settings cog mockup, Trevor 2026-12-04). The song on stage sits beside the
+	// search (NowPlayingMini.svelte, Trevor 2026-12-05). Below 900px wide the logo,
+	// alerts, room and cog share the logo bar's first row (BrandBar); the search and the song share the next.
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
+	import NowPlayingMini from '#lib/ui/NowPlayingMini.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import RoomMenu from '#lib/ui/RoomMenu.svelte';
 	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
@@ -32,7 +34,7 @@
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
 	<BrandBar tag="div" logo="narrow" compact>
-		<div class="search"><HostSearch {room} /></div>
+		<div class="search"><HostSearch {room} /><NowPlayingMini {room} live={room?.state ?? null} /></div>
 		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} {onreport} /></div>
 		<div class="room"><RoomMenu {room} /></div>
 		<button
@@ -62,6 +64,11 @@
 		flex: 1;
 		min-width: 0;
 		display: flex;
+		gap: 12px;
+	}
+	.search > :global(.topsearch) {
+		flex: 1;
+		min-width: 0;
 	}
 	.room,
 	.alerts {

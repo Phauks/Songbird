@@ -27,6 +27,7 @@
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import BrowseCards from '#lib/ui/BrowseCards.svelte';
+	import ChartList from '#lib/ui/ChartList.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
 	import { browsing, findBrowse } from '#lib/client/browse.svelte.ts';
 	import { guestActions } from '#lib/client/song-actions.ts';
@@ -60,7 +61,6 @@
 	import { Trophy } from '#lib/ui/icons.ts';
 	import { shownRoomCode } from '#lib/client/words.ts';
 
-	type Browse = 'popular' | 'duets';
 	/** Search results, For you, Liked songs, History and Standings (approved favorites mockup, 2026-12-03).
 	 * The search box is pinned at the top and shows its results when used (top search mockup, 2026-12-04). */
 	type Tab = 'search' | 'foryou' | 'favorites' | 'sung' | 'standings';
@@ -77,7 +77,6 @@
 	let query = $state('');
 	/** The query once typing has settled: Japanese, Chinese or Korean input only counts once the characters are picked. */
 	let settledQuery = $state('');
-	let browse = $state<Browse>('popular');
 	/** With words typed: songs, artists and albums, or one of them (approved "Add menu and browsing" mockup, 2026-12-04). */
 	type Show = 'all' | 'songs' | 'artists' | 'albums';
 	let show = $state<Show>('all');
@@ -157,6 +156,14 @@
 		const text = settledQuery.trim();
 		void searchTry;
 		if (!name) return;
+		// An empty box shows the chart (ChartList), so there is nothing to search.
+		if (!text) {
+			results = [];
+			searching = false;
+			searchError = null;
+			shownQuery = '';
+			return;
+		}
 		searching = true;
 		const timer = setTimeout(async () => {
 			try {
@@ -172,7 +179,7 @@
 			} finally {
 				if (text === settledQuery.trim()) searching = false;
 			}
-		}, text ? 300 : 0);
+		}, 300);
 		return () => clearTimeout(timer);
 	});
 
@@ -555,23 +562,21 @@
 					{/each}
 				</div>
 			{:else}
-				<div class="chips" role="group" aria-label={m.phone_browse()} bind:this={resultsStart}>
-					<button class="chip" class:selected={browse === 'popular'} onclick={() => (browse = 'popular')}>{m.phone_popular()}</button>
-					<button class="chip" class:selected={browse === 'duets'} onclick={() => (browse = 'duets')}>{m.phone_duets()}</button>
-				</div>
+				<!-- Charts under the empty search box; results take their place once someone types (charts mockup, Trevor 2026-12-04). -->
+				<div bind:this={resultsStart}><ChartList {actions} /></div>
 			{/if}
 
 			{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
-				<BrowseCards artists={found.artists.slice(0, 1)} albums={found.albums.slice(0, found.artists.length ? 2 : 3)} row />
+				<BrowseCards artists={found.artists} albums={found.albums} row />
 			{:else if typed && show === 'artists'}
 				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 			{:else if typed && show === 'albums'}
 				{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
 			{/if}
 
-			{#if !typed && browse === 'duets'}
-				<p class="empty">{m.phone_duets_coming()}</p>
-			{:else if typed && (show === 'artists' || show === 'albums')}
+			{#if !typed}
+				<!-- The chart is above. -->
+			{:else if show === 'artists' || show === 'albums'}
 				<!-- Artists or albums only. -->
 			{:else if searchError}
 				<div class="problem" role="status">

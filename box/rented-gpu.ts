@@ -54,9 +54,9 @@ import { bundleUrls, WORKER_PROFILE, workerImage, type WorkerProfile } from '../
 import { APP_VERSION } from '../src/lib/core/updates/version.ts';
 import { errorText } from './config.ts';
 import { makeLinkKeys, WorkerClient, type LinkEnd, type LinkKeys } from './gpu-link.ts';
-import type { GpuProvider } from './gpu-providers.ts';
+import type { GpuProvider } from '../relay/src/gpu-providers.ts';
 import type { GpuWorkers, WorkerRoute } from './prep.ts';
-import { resolveBundle } from './worker-bundle.ts';
+import { resolveBundle } from '../relay/src/worker-bundle.ts';
 
 export interface RentedGpuOptions {
 	dataDir: string;

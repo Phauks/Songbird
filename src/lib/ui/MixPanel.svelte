@@ -13,7 +13,7 @@
 	import { ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
 	import {
-		SONG_LEVELS,
+		STEMS,
 		SONG_PRESETS,
 		SONG_PRESET_LEVELS,
 		isMuted,
@@ -40,7 +40,6 @@
 	import KeyTempoSettings from '#lib/ui/KeyTempoSettings.svelte';
 	import AudioLines from '@lucide/svelte/icons/audio-lines';
 	import Gauge from '@lucide/svelte/icons/gauge';
-	import Drum from '@lucide/svelte/icons/drum';
 	import Info from '@lucide/svelte/icons/info';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -59,7 +58,7 @@
 			})
 			.catch(() => {});
 	});
-	const shown = $derived(SONG_LEVELS.filter((key) => key !== 'backing' || backingOn));
+	const shown = $derived(STEMS.filter((key) => key !== 'backing' || backingOn));
 
 	const CHANNELS: Record<SongLevel, () => string> = {
 		vocals: () => (backingOn ? m.admin_mix_lead() : m.admin_mix_vocals()),
@@ -69,6 +68,17 @@
 		guitar: m.admin_mix_guitar,
 		piano: m.admin_mix_piano,
 		other: m.admin_mix_other
+	};
+
+	/** One-word names for narrow screens, so a name never breaks inside a word (Trevor, 2026-12-05). */
+	const SHORT: Record<SongLevel, () => string> = {
+		vocals: () => (backingOn ? m.admin_mix_lead_short() : m.admin_mix_vocals()),
+		backing: m.admin_mix_backing_short,
+		drums: m.admin_mix_drums,
+		bass: m.admin_mix_bass,
+		guitar: m.admin_mix_guitar,
+		piano: m.admin_mix_piano,
+		other: m.admin_mix_other_short
 	};
 
 	const BUILT_IN_NAMES: Record<SongPreset, () => string> = {
@@ -184,7 +194,7 @@
 				<SectionTitle id="mix-song" icon={AudioLines}>{m.mix_song()}</SectionTitle>
 				<div class="strips" style:--count={shown.length}>
 					{#each shown as key, index (key)}
-						<span class="name" style:grid-column={index + 2}>{CHANNELS[key]()}</span>
+						<span class="name" style:grid-column={index + 2}><span class="long">{CHANNELS[key]()}</span><span class="short">{SHORT[key]()}</span></span>
 					{/each}
 					<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
 					{#each shown as key, index (key)}
@@ -255,9 +265,6 @@
 							</div>
 						{/if}
 					</div>
-					{#if keyTempo.keepDrums && keyOn}
-						<p class="hint"><Drum size={18} aria-hidden="true" />{m.mix_drums_keep_key()}</p>
-					{/if}
 					{#if tempoOn && roughTempo(live.mix.tempo)}
 						<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_tempo_rough({ rate: m.admin_tempo_value({ rate: formatDecimal(ROUGH_BELOW_RATE, 2) }) })}</p>
 					{/if}
@@ -331,7 +338,13 @@
 			display: none;
 		}
 		.strips .name {
-			font-size: 0.75rem;
+			font-size: 0.7rem;
+		}
+		.strips .long {
+			display: none;
+		}
+		.strips .short {
+			display: inline;
 		}
 		.strips :global(.level) {
 			font-size: 0.85rem;
@@ -359,8 +372,12 @@
 		line-height: 1.2;
 		font-weight: 700;
 		min-width: 0;
-		overflow-wrap: anywhere;
-		hyphens: auto;
+		/* Names wrap only between words, never inside one. */
+		overflow-wrap: normal;
+		hyphens: manual;
+	}
+	.short {
+		display: none;
 	}
 	.scale {
 		grid-row: 2;

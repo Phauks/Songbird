@@ -3,7 +3,7 @@
  * one adapter file and one line here; deleting both removes it without touching anything else
  * (Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective").
  */
-import type { GpuRental } from '../src/lib/core/ports.ts';
+import type { GpuRental } from '../../src/lib/core/ports.ts';
 import { VastRental } from './vast.ts';
 
 export interface GpuProvider {

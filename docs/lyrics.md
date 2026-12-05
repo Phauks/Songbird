@@ -27,7 +27,7 @@ Other sources were not chosen: Musixmatch's word-synced "Rich Sync" needs its pa
 plan, and Apple Music's TTML lyrics are supplied by labels for Apple's own app, with only
 unofficial access (developer.musixmatch.com plans; help.apple.com/itc/videoaudioassetguide,
 "Overview of TTML for Lyrics"). Any of them would still be timed to the album track, not our
-upload. They can be added later behind `LyricsSource`.
+upload. Any of them would be added to the GPU worker's `songbird-lyrics fetch`.
 
 ## Choosing the aligner
 

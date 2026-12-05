@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KEY_TEMPO } from '#lib/core/playback/key-tempo.ts';
 import type { PlayPlan } from '#lib/core/ports.ts';
-import { AHEAD, SignalsmithTransport, splitStems } from './signalsmith-transport.ts';
+import { AHEAD, keptStems, LIVE_CONFIG, SignalsmithTransport } from './signalsmith-transport.ts';
 import { SETTLE, type FeedClock } from './stretch-feed.ts';
 import { RESTART_FADE } from './voices.ts';
 
 const STEMS = ['vocals', 'drums', 'bass', 'other'];
 
-describe('splitStems', () => {
-	it('keeps the drums in key and shifts the rest', () => {
-		expect(splitStems(STEMS, DEFAULT_KEY_TEMPO)).toEqual({ shifted: ['vocals', 'bass', 'other'], kept: ['drums'] });
+describe('keptStems', () => {
+	it('keeps the drums in key', () => {
+		expect(keptStems(STEMS, DEFAULT_KEY_TEMPO)).toEqual(['drums']);
 	});
-	it('shifts the drums too when the host turns that off', () => {
-		expect(splitStems(STEMS, { ...DEFAULT_KEY_TEMPO, keepDrums: false })).toEqual({ shifted: STEMS, kept: [] });
+	it('keeps none when the host turns that off', () => {
+		expect(keptStems(STEMS, { ...DEFAULT_KEY_TEMPO, keepDrums: false })).toEqual([]);
 	});
 });
 
@@ -104,13 +104,26 @@ function rig(now = 10) {
 const sent = (change: Change) => change;
 
 describe('SignalsmithTransport', () => {
-	it('loads one stretcher for three stereo stems and one for the drums', async () => {
+	it('loads one stretcher for every stem and one for the drums alone', async () => {
 		const r = rig();
 		await r.create();
 		expect(r.made.map((m) => [m.channels, m.buffers])).toEqual([
-			[6, 6],
+			[8, 8],
 			[2, 2]
 		]);
+	});
+
+	it('loads only the shared stretcher when the drums may be shifted', async () => {
+		const r = rig();
+		await r.create({ ...DEFAULT_KEY_TEMPO, keepDrums: false });
+		expect(r.made.map((m) => m.channels)).toEqual([8]);
+	});
+
+	it('spreads the stretcher work over time with the default sound', async () => {
+		const r = rig();
+		await r.create();
+		expect(r.made[0].configured).toEqual([LIVE_CONFIG]);
+		expect(LIVE_CONFIG).toEqual({ blockMs: 120, intervalMs: 30, splitComputation: true });
 	});
 
 	it('gives each stretcher an input, since signalsmith-stretch 1.3.2 stops with an error without one', async () => {
@@ -137,24 +150,61 @@ describe('SignalsmithTransport', () => {
 		]);
 		expect(r.changes[1]).toEqual([sent({ output: when + RESTART_FADE, active: false })]);
 		expect(r.direct).toEqual([`stop vocals,drums,bass,other at ${when}`, `start drums at ${when} from ${from}`]);
+		// The shared stretcher's drums fade out before it takes the new key.
+		expect(r.fades).toContain(`1@${when - RESTART_FADE}`);
+		expect(r.fades).toContain(`ramp 0@${when}`);
 		expect(t.songTime()).toBeCloseTo(30);
 	});
 
-	it('stretches the drums at 0 semitones when the tempo changes, and hands over with no gap', async () => {
+	it('stretches the drums with every other part when only the tempo changes', async () => {
 		const r = rig();
 		const t = await r.create();
 		t.start(10, 30);
 		r.changes.forEach((log) => (log.length = 0));
+		r.fades.length = 0;
 		t.setRate(0.8);
 		const when = 10 + AHEAD;
 		const at = 30 + AHEAD;
 		expect(r.changes[0]).toEqual([
 			sent({ output: when, input: at, rate: 0.8, semitones: 0, formantCompensation: false, active: true })
 		]);
-		expect(r.changes[1]).toEqual([sent({ output: when, input: at, rate: 0.8, semitones: 0, active: true })]);
+		expect(r.changes[1]).toEqual([sent({ output: when + RESTART_FADE, active: false })]);
 		expect(r.direct.slice(-2)).toEqual([`stop vocals,drums,bass,other at ${when}`, `stop drums at ${when}`]);
+		expect(r.fades).not.toContain(`ramp 0@${when}`);
 		r.context.currentTime = when + 1;
 		expect(t.songTime()).toBeCloseTo(at + 0.8);
+	});
+
+	it('stretches the drums on their own at 0 semitones when key and tempo both change', async () => {
+		const r = rig();
+		const t = await r.create();
+		t.setKey(-2);
+		t.setRate(1.2);
+		t.start(10, 30);
+		const when = 10 + AHEAD;
+		const from = 30 + AHEAD * 1.2;
+		expect(r.changes[0]).toEqual([
+			sent({ output: when, input: from, rate: 1.2, semitones: -2, formantCompensation: false, active: true })
+		]);
+		expect(r.changes[1]).toEqual([sent({ output: when, input: from, rate: 1.2, semitones: 0, active: true })]);
+		expect(r.direct).toEqual([`stop vocals,drums,bass,other at ${when}`, `stop drums at ${when}`]);
+		expect(r.fades).toContain(`ramp 0@${when}`);
+	});
+
+	it('brings the drums back into the shared stretcher when the key returns to 0', async () => {
+		const r = rig();
+		const t = await r.create();
+		t.setKey(2);
+		t.setRate(1.2);
+		t.start(10, 30);
+		r.fades.length = 0;
+		r.changes.forEach((log) => (log.length = 0));
+		t.setKey(0);
+		const when = 10 + AHEAD;
+		expect(r.fades).toContain(`0@${when}`);
+		expect(r.fades).toContain(`ramp 1@${when + RESTART_FADE}`);
+		expect(r.changes[0][0]).toMatchObject({ semitones: 0, rate: 1.2, active: true });
+		expect(r.changes[1]).toEqual([sent({ output: when + RESTART_FADE, active: false })]);
 	});
 
 	it('jumps over a skipped break in the middle of the crossfade, and fades a faded ending', async () => {

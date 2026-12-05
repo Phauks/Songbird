@@ -137,13 +137,21 @@ export function transportKind(settings: KeyTempoSettings): 'plain' | KeyTempoEng
 }
 
 /**
- * What happens to one stem: `shift` (key and tempo), `stretch` (tempo only, key untouched) or
- * `direct` (played as it is). Drums are stretched only when the tempo changes, unless the host
- * turned "Leave drums unshifted" off.
+ * What happens to one stem at a key (semitones) and tempo (rate): `shift` (the stretcher every part
+ * shares, at the room's key and tempo), `stretch` (a stretcher of its own at 0 semitones: tempo
+ * only) or `direct` (played as it is). At the song's own key and tempo every stem plays as it is.
+ *
+ * Drums never move key, unless the host turned "Leave drums unshifted" off. For a tempo change at
+ * the song's key they go through the shared stretcher with the other parts: separated parts share
+ * some of each other's sound, and stretched together that sound stays in step. On two songs split
+ * into six parts, the shared stretcher came out about 0.4 dB closer to the original's spectrum at
+ * 0.6x to 1.5x than drums on a stretcher of their own (our own measurement, thread "Fix key and
+ * tempo changes sounding bad", 2026-12-05). With a key change they play as they are at 1.00x, and
+ * on their own stretcher at other tempos.
  */
-export function stemRoute(stem: string, settings: KeyTempoSettings, rate: number): 'shift' | 'stretch' | 'direct' {
-	if (!settings.enabled) return 'direct';
-	if (settings.keepDrums && DRUM_STEMS.includes(stem)) return rate === 1 ? 'direct' : 'stretch';
+export function stemRoute(stem: string, settings: KeyTempoSettings, rate: number, key: number): 'shift' | 'stretch' | 'direct' {
+	if (!settings.enabled || (key === 0 && rate === 1)) return 'direct';
+	if (key !== 0 && settings.keepDrums && DRUM_STEMS.includes(stem)) return rate === 1 ? 'direct' : 'stretch';
 	return 'shift';
 }
 

@@ -34,8 +34,8 @@ describe('switching key and tempo off', () => {
 		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, tempo: false }, 3)).toBe(3);
 	});
 	it('routes every stem straight through when off', () => {
-		expect(stemRoute('vocals', off, 0.9)).toBe('direct');
-		expect(stemRoute('drums', off, 0.9)).toBe('direct');
+		expect(stemRoute('vocals', off, 0.9, 2)).toBe('direct');
+		expect(stemRoute('drums', off, 0.9, 2)).toBe('direct');
 	});
 });
 
@@ -61,15 +61,23 @@ describe('ranges', () => {
 });
 
 describe('drums', () => {
-	it('never shifts the drums, and stretches them only for a tempo change', () => {
-		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1)).toBe('direct');
-		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 0.9)).toBe('stretch');
-		expect(stemRoute('bass', DEFAULT_KEY_TEMPO, 1)).toBe('shift');
-		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1)).toBe('shift');
-		expect(stemRoute('instrumental', DEFAULT_KEY_TEMPO, 1)).toBe('shift');
+	it('never shifts the drums: as they are at 1.00x, on their own stretcher at other tempos', () => {
+		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1, 2)).toBe('direct');
+		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 0.9, -1)).toBe('stretch');
+		expect(stemRoute('bass', DEFAULT_KEY_TEMPO, 1, 2)).toBe('shift');
+		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1, 2)).toBe('shift');
+		expect(stemRoute('instrumental', DEFAULT_KEY_TEMPO, 1, 2)).toBe('shift');
+	});
+	it('stretches the drums with the other parts for a tempo change at the song key', () => {
+		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1.2, 0)).toBe('shift');
+		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1.2, 0)).toBe('shift');
+	});
+	it('plays every part as it is at the song key and tempo', () => {
+		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1, 0)).toBe('direct');
+		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1, 0)).toBe('direct');
 	});
 	it('shifts the drums with the rest when the host turns that off', () => {
-		expect(stemRoute('drums', { ...DEFAULT_KEY_TEMPO, keepDrums: false }, 1)).toBe('shift');
+		expect(stemRoute('drums', { ...DEFAULT_KEY_TEMPO, keepDrums: false }, 1, 2)).toBe('shift');
 	});
 });
 

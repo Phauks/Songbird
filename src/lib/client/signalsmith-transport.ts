@@ -2,10 +2,17 @@
  * Key and tempo change on the stage with Signalsmith Stretch (MIT, signalsmith-stretch 1.3.2, a
  * WASM AudioWorklet): the `live` and `live-light` engines of key-tempo.ts.
  *
- *   vocals, bass, other -> one stretcher (key + tempo) -> fade -> splitter -> each stem's output
- *   drums               -> played as they are (a plain transport) at 1.00x, or a second
- *                          stretcher at 0 semitones at other tempos (drums are never
- *                          pitch-shifted, key-tempo.ts)
+ *   every part -> one shared stretcher (key + tempo) -> fade -> splitter -> each stem's output
+ *   drums      -> with a key change, their channels from the shared stretcher are faded out
+ *                 (a gate) and they play as they are at 1.00x, or on a stretcher of their own
+ *                 at 0 semitones at other tempos (drums are never pitch-shifted, key-tempo.ts
+ *                 stemRoute). With only the tempo changed they stay in the shared stretcher.
+ *
+ * One shared stretcher, not one per part: the stretcher locks each frequency's phase across its
+ * channels to the loudest one (signalsmith-stretch.h, processSpectrum), and separated parts share
+ * some of each other's sound, so stretched together they stay in step. Stretched one by one they
+ * came out 0.3 to 0.9 dB further from the original's spectrum (our own measurement on two songs
+ * split into six parts, thread "Fix key and tempo changes sounding bad", 2026-12-05).
  *
  * At the song's own key and tempo (0 semitones, 1.00x) every stem is played as it is, with no
  * stretcher at all. The stretcher is a phase vocoder: even at 1.00x it keeps each part's spectrum
@@ -15,7 +22,7 @@
  * correlation with the input waveform (thread "Fix songs sounding wrong after prep").
  *
  * The stem faders sit after the transport (stem-player.ts), so they stay instant; only a key or
- * tempo change waits for the stretcher's latency (about 120 ms). The node "compensates for its own
+ * tempo change waits for the stretcher's latency (about 150 ms). The node "compensates for its own
  * latency" when changes are scheduled ahead (https://unpkg.com/signalsmith-stretch@1.3.2/README.md),
  * so every change here is scheduled AHEAD seconds out, and the plain drums started at the same
  * audio-clock time line up with it. Its worklet keeps only one waiting change, so a list of them
@@ -34,8 +41,18 @@ import type { StretchChange, StretchNode } from 'signalsmith-stretch';
 import { browserClock, StretchFeed, type FeedClock } from './stretch-feed.ts';
 import { RESTART_FADE, voicesFor } from './voices.ts';
 
-/** How far ahead changes are scheduled: the 120 ms latency plus room for the message to arrive. */
+/** How far ahead changes are scheduled: the 150 ms latency plus room for the message to arrive. */
 export const AHEAD = 0.2;
+
+/**
+ * The default preset's block and interval (`presetDefault` in signalsmith-stretch.h: 120 ms and
+ * 30 ms) with the work spread over the interval (`splitComputation`). Without it each 30 ms step is
+ * done in one 128-frame render quantum: with 14 channels, 9% of quanta took longer than the 2.7 ms
+ * a quantum lasts (up to 8 ms), which can crackle on a slow device; spread, the slowest 1% took
+ * 0.8 ms (our own timing of the worklet's process(), 2026-12-05). Same sound in our measurements;
+ * latency 150 ms instead of 120 ms, still inside AHEAD. The cheaper preset already spreads it.
+ */
+export const LIVE_CONFIG = { blockMs: 120, intervalMs: 30, splitComputation: true } as const;
 
 /** Makes a stretcher node; the default loads the signalsmith-stretch worklet. Tests pass a fake. */
 export type StretchFactory = (context: BaseAudioContext, options: AudioWorkletNodeOptions) => Promise<StretchNode>;
@@ -45,11 +62,9 @@ export interface DirectTransport extends StemTransport {
 	stop(when?: number): void;
 }
 
-/** Which stems go through the shifting stretcher and which are kept in key. Pure, for tests. */
-export function splitStems(stems: readonly string[], settings: KeyTempoSettings): { shifted: string[]; kept: string[] } {
-	// A stem is "kept" when it is played direct at 1.00x; at any other rate it is only stretched.
-	const kept = stems.filter((stem) => stemRoute(stem, settings, 1) === 'direct');
-	return { shifted: stems.filter((stem) => !kept.includes(stem)), kept };
+/** The stems kept in key: they leave the shared stretcher when the key moves. Pure, for tests. */
+export function keptStems(stems: readonly string[], settings: KeyTempoSettings): string[] {
+	return stems.filter((stem) => stemRoute(stem, settings, 1, 1) === 'direct');
 }
 
 /** A stem's two channels; a mono stem plays its one channel on both sides. */
@@ -66,9 +81,14 @@ interface Stretcher {
 	shifts: boolean;
 	/** Its timed changes, sent one at a time (stretch-feed.ts). */
 	feed: StretchFeed;
+	/** Gains on the outputs of `gated` stems (the shared stretcher's drums), closed with a key change. */
+	gates: GainNode[];
 }
 
-/** One stretcher for a group of stereo stems, split back into one output per stem. */
+/**
+ * One stretcher for a group of stereo stems, split back into one output per stem. Stems in `gated`
+ * go to their output through a gain the transport can close.
+ */
 async function stretcherFor(
 	context: BaseAudioContext,
 	factory: StretchFactory,
@@ -77,7 +97,8 @@ async function stretcherFor(
 	outputs: ReadonlyMap<string, AudioNode>,
 	settings: KeyTempoSettings,
 	shifts: boolean,
-	clock: FeedClock
+	clock: FeedClock,
+	gated: readonly string[] = []
 ): Promise<Stretcher> {
 	const channels = stems.length * 2;
 	// One input, left unconnected. With none, signalsmith-stretch 1.3.2 reads `inputList[0].length`
@@ -85,19 +106,25 @@ async function stretcherFor(
 	// lost (seen in Chromium as a processorerror, "Cannot read properties of undefined").
 	const node = await factory(context, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [channels] });
 	node.onprocessorerror = () => console.error('Key and tempo engine stopped with an error');
-	if (settings.engine === 'live-light') await node.configure({ blockMs: null, preset: 'cheaper' });
+	await node.configure(settings.engine === 'live-light' ? { blockMs: null, preset: 'cheaper' } : LIVE_CONFIG);
 	await node.addBuffers(stems.flatMap((stem) => stereo(buffers.get(stem)!)));
 	const fade = context.createGain();
 	const splitter = context.createChannelSplitter(channels);
 	node.connect(fade);
 	fade.connect(splitter);
+	const gates: GainNode[] = [];
 	stems.forEach((stem, i) => {
 		const merger = context.createChannelMerger(2);
 		splitter.connect(merger, 2 * i, 0);
 		splitter.connect(merger, 2 * i + 1, 1);
-		merger.connect(outputs.get(stem)!);
+		if (gated.includes(stem)) {
+			const gate = context.createGain();
+			merger.connect(gate);
+			gate.connect(outputs.get(stem)!);
+			gates.push(gate);
+		} else merger.connect(outputs.get(stem)!);
 	});
-	return { node, fade, shifts, feed: new StretchFeed((change) => void node.schedule(change), clock) };
+	return { node, fade, shifts, feed: new StretchFeed((change) => void node.schedule(change), clock), gates };
 }
 
 export class SignalsmithTransport implements StemTransport {
@@ -108,14 +135,19 @@ export class SignalsmithTransport implements StemTransport {
 	#playedAtStart = 0;
 	#key = 0;
 	#rate = 1;
+	/** Whether the shared stretcher's drums are heard (its gates open), as last scheduled. */
+	#gatesOpen = true;
 
 	private constructor(
 		private readonly context: BaseAudioContext,
 		private readonly settings: KeyTempoSettings,
+		/** The stems kept in key, played as they are while the key is changed at 1.00x. */
 		private readonly direct: DirectTransport | null,
 		/** Every stem played as it is, for the song's own key and tempo. */
 		private readonly whole: DirectTransport,
-		private readonly shifter: Stretcher | null,
+		/** Every stem, at the room's key and tempo. */
+		private readonly shared: Stretcher,
+		/** The stems kept in key, at 0 semitones, while the key is changed at another tempo. */
 		private readonly keeper: Stretcher | null
 	) {}
 
@@ -134,11 +166,12 @@ export class SignalsmithTransport implements StemTransport {
 		clock: FeedClock = browserClock(context)
 	): Promise<SignalsmithTransport> {
 		const make = factory ?? ((await import('signalsmith-stretch')).default as StretchFactory);
-		const { shifted, kept } = splitStems([...buffers.keys()], settings);
-		const shifter = shifted.length ? await stretcherFor(context, make, shifted, buffers, outputs, settings, true, clock) : null;
+		const stems = [...buffers.keys()];
+		const kept = keptStems(stems, settings);
+		const shared = await stretcherFor(context, make, stems, buffers, outputs, settings, true, clock, kept);
 		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, settings, false, clock) : null;
 		const direct = kept.length ? makeDirect(new Map(kept.map((stem) => [stem, buffers.get(stem)!]))) : null;
-		return new SignalsmithTransport(context, settings, direct, makeDirect(buffers), shifter, keeper);
+		return new SignalsmithTransport(context, settings, direct, makeDirect(buffers), shared, keeper);
 	}
 
 	get key(): number {
@@ -160,8 +193,11 @@ export class SignalsmithTransport implements StemTransport {
 		const from = songSeconds + (when - contextTime) * this.#rate;
 		const voices = voicesFor(plan, when, from, this.#rate);
 		const neutral = this.#key === 0 && this.#rate === 1;
-		const stretchers = neutral ? [] : this.#rate === 1 ? [this.shifter] : [this.shifter, this.keeper];
-		for (const stretcher of [this.shifter, this.keeper]) {
+		// With a key change the kept stems (drums) leave the shared stretcher for their own route.
+		const keyed = this.#key !== 0;
+		const stretchers = neutral ? [] : keyed && this.#rate !== 1 ? [this.shared, this.keeper] : [this.shared];
+		if (!neutral) this.#gate(!keyed, when);
+		for (const stretcher of [this.shared, this.keeper]) {
 			if (!stretcher) continue;
 			const { fade, feed } = stretcher;
 			if (!stretchers.includes(stretcher)) {
@@ -203,7 +239,7 @@ export class SignalsmithTransport implements StemTransport {
 		if (neutral) {
 			this.direct?.stop(when);
 			this.whole.start(when, from, plan);
-		} else if (this.#rate === 1) {
+		} else if (keyed && this.#rate === 1) {
 			this.whole.stop(when);
 			this.direct?.start(when, from, plan);
 		} else {
@@ -217,17 +253,38 @@ export class SignalsmithTransport implements StemTransport {
 		this.#playing = voices.length > 0;
 	}
 
+	/**
+	 * Opens or closes the shared stretcher's drums for a start at `when`. Closing ends at `when`,
+	 * before the shared stretcher takes the new key; opening starts there, as the drums' own route
+	 * fades out.
+	 */
+	#gate(open: boolean, when: number): void {
+		if (open === this.#gatesOpen) return;
+		this.#gatesOpen = open;
+		for (const gate of this.shared.gates) {
+			gate.gain.cancelScheduledValues(when - RESTART_FADE);
+			if (open) {
+				gate.gain.setValueAtTime(0, when);
+				gate.gain.linearRampToValueAtTime(1, when + RESTART_FADE);
+			} else {
+				gate.gain.setValueAtTime(1, when - RESTART_FADE);
+				gate.gain.linearRampToValueAtTime(0, when);
+			}
+		}
+	}
+
 	stop(): void {
 		this.direct?.stop();
 		this.whole.stop();
 		if (this.#playing) {
-			for (const stretcher of [this.shifter, this.keeper]) stretcher?.feed.set([{ active: false }]);
+			for (const stretcher of [this.shared, this.keeper]) stretcher?.feed.set([{ active: false }]);
 		}
 		this.#playing = false;
 	}
 
 	/**
-	 * Key change in semitones, heard about AHEAD seconds later. Drums never move. The whole schedule
+	 * Key change in semitones, heard about AHEAD seconds later. Drums never move: they leave the
+	 * shared stretcher when the key moves, and come back when it returns to 0. The whole schedule
 	 * (the pieces of a trim plan) is laid again from that point.
 	 */
 	setKey(semitones: number): boolean {
@@ -241,8 +298,8 @@ export class SignalsmithTransport implements StemTransport {
 	}
 
 	/**
-	 * A new tempo. Playing on from the same song point with the new rate: drums may switch between
-	 * played-as-is and stretched, so everything restarts together AHEAD seconds out.
+	 * A new tempo. Playing on from the same song point with the new rate: the parts may switch
+	 * between played-as-is and stretched, so everything restarts together AHEAD seconds out.
 	 */
 	setRate(rate: number): boolean {
 		if (rate === this.#rate) return true;
@@ -273,12 +330,13 @@ export class SignalsmithTransport implements StemTransport {
 		this.stop();
 		this.direct?.dispose?.();
 		this.whole.dispose?.();
-		for (const stretcher of [this.shifter, this.keeper]) {
+		for (const stretcher of [this.shared, this.keeper]) {
 			if (!stretcher) continue;
 			stretcher.feed.set([]);
 			stretcher.node.dropBuffers();
 			stretcher.node.disconnect();
 			stretcher.fade.disconnect();
+			for (const gate of stretcher.gates) gate.disconnect();
 		}
 	}
 }

@@ -26,7 +26,6 @@
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
 	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LanguagesPanel from '#lib/ui/LanguagesPanel.svelte';
-	import NowPlayingBar from '#lib/ui/NowPlayingBar.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import PartsEditor from '#lib/ui/PartsEditor.svelte';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
@@ -251,7 +250,7 @@
 				<!-- The mixer leads Sound (approved "Sound with the mixer" mockup, 2026-12-04); Mic setup
 				     (computerMics) is inside it. -->
 				<div class="view stack" hidden={place !== 'sound' || !!browsing.current}>
-					<div class="slot" data-card="nowBar" tabindex="-1"><NowPlayingBar {room} {live} /></div>
+					
 					<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
 					<div class="slot" data-card="trims" tabindex="-1"><TrimPanel {room} {live} /></div>
 				</div>

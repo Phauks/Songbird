@@ -56,6 +56,11 @@ const STEP_WORDS: Record<PrepStep, () => string> = {
 	failed: m.prep_step_failed
 };
 
+/** A song's prep step, such as "Removing the vocals". */
+export function prepStepWords(step: PrepStep): string {
+	return STEP_WORDS[step]();
+}
+
 /** "about 3 min left", "under a minute left". */
 export function timeLeft(seconds: number): string {
 	return seconds < 60 ? m.prep_left_under_minute() : m.prep_left_minutes({ minutes: Math.round(seconds / 60) });

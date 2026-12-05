@@ -35,7 +35,8 @@ export const CARDS = [
 	'scoring',
 	'partyGames',
 	'rentedGpu',
-	'languages'
+	'languages',
+	'about'
 ] as const;
 export type CardId = (typeof CARDS)[number];
 
@@ -62,7 +63,7 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// the queue, so the mixer and queue keep only live controls (approved "One place for settings"
 	// mockup, Trevor 2026-12-05: "all advanced settings should be combined together", then "perfect";
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
-	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'audioProcessing', 'suggestions']
+	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'audioProcessing', 'suggestions', 'about']
 };
 
 /** The place a card lives in. */

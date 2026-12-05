@@ -23,7 +23,7 @@ async function startRoom(): Promise<{ code: string; key: string; cookie: string 
 async function withProblems(code: string, problems: Problem[]): Promise<void> {
 	await runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(code)), async (room, state) => {
 		await state.storage.put('problems', problems);
-		(room as unknown as { problems: Problem[] | null }).problems = null;
+		(room as unknown as { problems: { forget(): void } }).problems.forget();
 	});
 }
 

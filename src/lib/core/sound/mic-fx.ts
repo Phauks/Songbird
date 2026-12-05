@@ -61,11 +61,17 @@ export interface MicMonitorSettings {
 	/** Output device name; null plays from the same place as the music. */
 	output: string | null;
 	howlGuard: boolean;
+	/**
+	 * The one host screen that plays the mics: the device id of the screen that last turned them on.
+	 * Other host screens (a second laptop, a phone) never open their own mics, so two screens never
+	 * play at once.
+	 */
+	player: string | null;
 	/** Effects per mic id; a mic without an entry uses DEFAULT_MIC_FX. */
 	fx: Record<string, MicFx>;
 }
 
-export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, fx: {} };
+export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, player: null, fx: {} };
 
 /** A change to the mic settings from the admin: per-mic effect changes are partial. */
 export type MicMonitorChange = Partial<Omit<MicMonitorSettings, 'fx'>> & { fx?: Record<string, Partial<MicFx>> };
@@ -157,6 +163,11 @@ export function parseMicMonitorChange(value: unknown): MicMonitorChange | null {
 		if (output !== null && (typeof output !== 'string' || output.length === 0 || output.length > 200)) return null;
 		out.output = output as string | null;
 	}
+	if ('player' in input) {
+		const player = input.player;
+		if (player !== null && (typeof player !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(player))) return null;
+		out.player = player as string | null;
+	}
 	if ('fx' in input) {
 		const fx = input.fx;
 		if (typeof fx !== 'object' || fx === null || Array.isArray(fx)) return null;
@@ -189,6 +200,11 @@ export function upgradeMicMonitor(saved: unknown): MicMonitorSettings {
 		}
 	}
 	return settings;
+}
+
+/** True when this host screen (its device id) is the one that plays the mics. */
+export function playsHere(settings: Pick<MicMonitorSettings, 'on' | 'player'>, screen: string): boolean {
+	return settings.on && settings.player !== null && settings.player === screen;
 }
 
 /** A mic's volume: Mics 1 and 2 follow the mixer's faders, others their own setting. */

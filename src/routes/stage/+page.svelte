@@ -423,6 +423,7 @@
 								{melody}
 								style={live.display.laneStyle}
 								t={songTime}
+
 								{singers}
 								keyShift={live.mix.key}
 								octaveFree={live.scoring.octaveFree}
@@ -485,6 +486,7 @@
 									{melody}
 									style="meter"
 									t={songTime}
+
 									{singers}
 									keyShift={live.mix.key}
 									octaveFree={live.scoring.octaveFree}

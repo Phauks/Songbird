@@ -374,3 +374,100 @@ export function goldAhead(notes: readonly MelodyNote[], t: number, within = 4): 
 		if (notes[i].long && notes[i].start > t) return true;
 	return false;
 }
+
+/** Seconds shown on a narrow lane (a screen held upright): fewer, so bars stay wide enough to read. */
+export const LANE_VIEW_NARROW: LaneView = { before: 1.5, after: 3.5 };
+/** Lanes narrower than this many pixels use `LANE_VIEW_NARROW`. Our own pick. */
+export const NARROW_LANE_PX = 720;
+
+export function laneViewFor(widthPx: number): LaneView {
+	return widthPx > 0 && widthPx < NARROW_LANE_PX ? LANE_VIEW_NARROW : LANE_VIEW;
+}
+
+/**
+ * Fitting the lane's height to the notes near the playhead rather than the whole song, so a
+ * phrase fills the lane and one note a step up is a clear step up. Our own picks: the notes on
+ * screen plus `ahead` seconds, at least `minSpan` semitones, and notes more than `stray`
+ * semitones from the middle note (a wrong octave from the tracker) left out of the fit.
+ */
+export const FIT = { ahead: 2, minSpan: 12, pad: 1.5, stray: 9, lookAhead: 30 };
+
+/** The height range for the notes around song time `t`. */
+export function windowRange(
+	melody: Pick<Melody, 'notes' | 'tuningCents'>,
+	t: number,
+	keyShift = 0,
+	view: LaneView = LANE_VIEW
+): PitchRange {
+	const notes = melody.notes;
+	let pick: MelodyNote[] = [];
+	for (let i = firstNoteAfter(notes, t - view.before); i < notes.length && notes[i].start < t + view.after + FIT.ahead; i++)
+		pick.push(notes[i]);
+	// In a break, fit to the next notes to come, so the lane is ready before the singing starts.
+	if (!pick.length) {
+		const i = firstNoteAfter(notes, t);
+		const next = notes[i];
+		if (next && next.start < t + FIT.lookAhead) pick = notes.slice(i).filter((n) => n.start < next.start + view.after + FIT.ahead);
+	}
+	if (!pick.length) return laneRange(melody, keyShift);
+	const pitches = pick.map((n) => n.midi).sort((a, b) => a - b);
+	const middle = pitches[pitches.length >> 1];
+	const kept = pitches.filter((p) => Math.abs(p - middle) <= FIT.stray);
+	const shift = melody.tuningCents / 100 + keyShift;
+	let low = kept[0] + shift - FIT.pad;
+	let high = kept[kept.length - 1] + shift + FIT.pad;
+	const short = FIT.minSpan - (high - low);
+	if (short > 0) {
+		low -= short / 2;
+		high += short / 2;
+	}
+	return { low, high };
+}
+
+/**
+ * Moves the lane's range toward `target` over about `seconds`, so a new phrase slides into
+ * place instead of the notes jumping (no sudden changes on the stage).
+ */
+export function easeRange(from: PitchRange, target: PitchRange, dt: number, seconds = 0.8): PitchRange {
+	if (dt === 0) return from;
+	// A jump in song time (a seek, or the first frame after a pause) goes straight there.
+	if (!(dt > 0) || dt > 2) return target;
+	const k = 1 - Math.exp(-dt / seconds);
+	return { low: from.low + (target.low - from.low) * k, high: from.high + (target.high - from.high) * k };
+}
+
+/** A lyric word on the bars lane, under the notes it is sung on. */
+export interface LaneWord {
+	text: string;
+	/** Where the word's text starts, as a share of the lane's width: when it is sung, or a little later when the word before needs the room. */
+	x: number;
+	/** 0 for the first word row, 1 for the second (when that keeps the word nearer its time). */
+	row: 0 | 1;
+	state: 'past' | 'now' | 'next';
+}
+
+/**
+ * Option A's words: each lyric word at the time it is sung, in a strip under the notes. A word
+ * that would run into the one before goes on a second row. `charShare` is the rough width of
+ * one character as a share of the lane (the screen knows its size; this does not).
+ */
+export function laneWords(lyrics: TimedLyrics | null | undefined, t: number, charShare: number, view: LaneView = LANE_VIEW): LaneWord[] {
+	if (!lyrics) return [];
+	const from = t - view.before;
+	const span = view.before + view.after;
+	const out: LaneWord[] = [];
+	const rowEnd = [-Infinity, -Infinity];
+	for (const line of lyrics.lines)
+		for (const w of line.words) {
+			if (w.end < from || w.start > from + span) continue;
+			const start = (w.start - from) / span;
+			const width = (w.text.length + 1) * charShare;
+			// The row where the word can sit nearest its own time; pushed a little later when the
+			// word before is still there.
+			const row: 0 | 1 = Math.max(start, rowEnd[0]) <= Math.max(start, rowEnd[1]) ? 0 : 1;
+			const x = Math.max(start, rowEnd[row]);
+			rowEnd[row] = x + width;
+			out.push({ text: w.text, x, row, state: w.end <= t ? 'past' : w.start <= t ? 'now' : 'next' });
+		}
+	return out;
+}

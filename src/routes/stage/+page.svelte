@@ -457,7 +457,8 @@
 								{melody}
 								style={live.display.laneStyle}
 								t={songTime}
-
+								{lyrics}
+								downbeats={mapNow?.downbeats ?? []}
 								{singers}
 								keyShift={live.mix.key}
 								octaveFree={live.scoring.octaveFree}
@@ -512,7 +513,6 @@
 									{melody}
 									style="meter"
 									t={songTime}
-
 									{singers}
 									keyShift={live.mix.key}
 									octaveFree={live.scoring.octaveFree}

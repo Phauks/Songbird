@@ -22,6 +22,8 @@ import {
 	type SongList
 } from '../../src/lib/core/songs/discover.ts';
 
+import { withPlayableTracks } from './playable.ts';
+
 const API = 'https://api.deezer.com';
 
 async function get(path: string): Promise<unknown> {
@@ -57,13 +59,14 @@ export class DeezerLists implements SongLists {
 	}
 
 	async playlist(id: string): Promise<SongList | null> {
-		return isListId(id) ? playlistFromDeezer(await get(`/playlist/${id}`)) : null;
+		// Tracks Deezer has taken down are swapped for a take that plays (src/playable.ts).
+		return isListId(id) ? playlistFromDeezer(await withPlayableTracks(await get(`/playlist/${id}`))) : null;
 	}
 
 	async genre(id: string): Promise<SongList | null> {
 		if (!isListId(id) || id === '0') return null;
 		const [genre, tracks] = await Promise.all([get(`/genre/${id}`), get(`/chart/${id}/tracks?limit=100`)]);
-		return genreListFromDeezer(genre, tracks);
+		return genreListFromDeezer(genre, await withPlayableTracks(tracks));
 	}
 }
 

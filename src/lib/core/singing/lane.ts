@@ -292,7 +292,9 @@ export function traceLines(
 	to: number,
 	range: PitchRange,
 	octaveFree: boolean,
-	keyShift = 0
+	keyShift = 0,
+	/** Height for a sung pitch, as a share of the lane: the semitone rows by default, or a staff. */
+	yOf: (midi: number) => number = (midi) => pitchY(midi, range)
 ): Polyline[] {
 	const lines: Polyline[] = [];
 	let line: Polyline = [];
@@ -311,7 +313,7 @@ export function traceLines(
 			const n = melody.notes[i] ?? melody.notes[melody.notes.length - 1];
 			if (n) midi = foldToward(midi, notePitch(melody, n, keyShift));
 		}
-		line.push([(p.t - from) / (to - from), pitchY(midi, range)]);
+		line.push([(p.t - from) / (to - from), yOf(midi)]);
 	}
 	if (line.length > 1) lines.push(line);
 	return lines;

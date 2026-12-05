@@ -179,6 +179,24 @@ export const PAUSE_PLAYER_MESSAGE = JSON.stringify({ event: 'command', func: 'pa
  */
 export const LISTEN_PLAYER_MESSAGE = JSON.stringify({ event: 'listening', id: 'songbird', channel: 'widget' });
 
+/**
+ * The error code from one of the player's messages, or null for any other message. YouTube's
+ * player says `{"event":"onError","info":150}` when it can't play the video here, for instance
+ * when its owner does not allow it on other sites (codes 101 and 150), it is gone (100) or the
+ * page sent no referrer (153); https://developers.google.com/youtube/iframe_api_reference#onError.
+ * The player shows "Video unavailable" then, so the song page goes back to the art (Trevor,
+ * 2026-12-05: a Queen song showed "Video unavailable").
+ */
+export function playerError(data: unknown): number | null {
+	if (typeof data !== 'string' || data.length > 20_000) return null;
+	try {
+		const message = JSON.parse(data) as { event?: unknown; info?: unknown };
+		return message?.event === 'onError' && typeof message.info === 'number' ? message.info : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The player's time in seconds from one of its messages (a JSON string); null for any other message. */
 export function playerTime(data: unknown): number | null {
 	if (typeof data !== 'string' || data.length > 20_000) return null;

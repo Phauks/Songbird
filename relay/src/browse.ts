@@ -22,6 +22,7 @@ import { about as aboutSource } from './about.ts';
 import { artistLinksResponse } from './artist-links.ts';
 import { chartResponse, listensResponse } from './charts.ts';
 import { discoverResponse, isDiscoverPath } from './discover.ts';
+import { playableTrack } from './playable.ts';
 import { lyricsResponse } from './song-lyrics.ts';
 import {
 	albumPage,
@@ -72,7 +73,9 @@ export class DeezerBrowser implements CatalogBrowser {
 	async song(id: string) {
 		const number = deezerSongNumber(id);
 		if (!number) return null;
-		const track = (await get(`/track/${number}`)) as { artist?: { id?: unknown } };
+		// A song Deezer has taken down (saved in a playlist or history before) shows the same song
+		// in a release that plays, with its art, preview and album (src/playable.ts).
+		const track = (await playableTrack(`/track/${number}`, get)) as { artist?: { id?: unknown } };
 		const artist = typeof track?.artist?.id === 'number' ? track.artist.id : null;
 		const album = deezerAlbumOfTrack(track);
 		const [top, full] = await Promise.all([

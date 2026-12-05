@@ -51,7 +51,8 @@
 			options: [
 				[1, m.reading_lines_1],
 				[2, m.reading_lines_2],
-				[3, m.reading_lines_3]
+				[3, m.reading_lines_3],
+				['previous', m.reading_lines_previous]
 			]
 		},
 		{

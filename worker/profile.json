@@ -11,8 +11,8 @@
 		"devTag": "worker-dev"
 	},
 	"engine": {
-		"$comment": "audio.cpp's pinned Linux release (processor/engine.toml), which runs on NVIDIA through Vulkan. Measured 2026-12-04 on an RTX 3060: 11 to 28 s for a 3.5 to 6 minute song.",
-		"backend": "vulkan"
+		"$comment": "cuda: audio.cpp's CUDA build (processor/engine.toml [tools.audiocpp_cuda], in the bundle at tools/audio.cpp-cuda); vulkan: its Linux release (tools/audio.cpp). Vocal removal for a 4-minute song, measured 2026-12-05 on rented machines (karaoke model then HT-Demucs 6-stem, vast-study/speed): RTX 5060 Ti 42 s on Vulkan, 31 s on CUDA; RTX 5070 23.9 to 26.8 s and 17.6 to 18.9 s; RTX 4080 Super 20.6 s and 15.1 s, with the same stems to within 35 dB and the same word times.",
+		"backend": "cuda"
 	},
 	"worker": {
 		"$comment": "How the worker moves songs along (processor/src/jobs.rs). downloadsAtOnce: YouTube downloads at the same time; most of a download is waiting on YouTube, and three at once took 10.6 s against about 9 s for one (measured 2026-12-04 on a rented machine, docs/rented-gpu.md). youtubeCheck: a video the worker reads at start; a machine YouTube refuses is never kept (one host was refused for every song, vast-study/REPORT.md). Any long-lived official upload works. textModel: the small text model that picks story facts from a song's Wikipedia article (Trevor, 2026-12-05: \"make the ai interchangeable\"), one of processor/engine.toml's [text_models]; it is fetched after the machine is ready and only uses the GPU between songs (docs/facts.md). Empty (the default since Trevor chose \"Simple rules, no AI model\" on 2026-12-04, as the model is a 5 GB download): no model on the machine, and the room picks story facts by simple rules.",

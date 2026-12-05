@@ -8,6 +8,7 @@ import {
 	noMatchReason,
 	parsePrepSettings,
 	prepBadge,
+	readyToSing,
 	releaseHold,
 	slowSongOnStage,
 	songEndSeconds,
@@ -41,6 +42,7 @@ const prep = (songId: string, step: SongPrep['step'], extra: Partial<SongPrep> =
 	...waiting(songId, 0),
 	step,
 	playable: step === 'files' || step === 'lyrics' || step === 'ready',
+	lyricsPending: step === 'lyrics',
 	...extra
 });
 
@@ -57,6 +59,23 @@ describe('words', () => {
 		expect(prepBadge(prep('a', 'downloading'))).toBe('working');
 		expect(prepBadge(prep('a', 'files'))).toBe('ready');
 		expect(prepBadge(prep('a', 'failed'))).toBe('failed');
+	});
+	it('keeps a song with stems but no lyrics yet as preparing', () => {
+		expect(prepBadge(prep('a', 'lyrics'))).toBe('working');
+	});
+});
+
+describe('readyToSing', () => {
+	it('waits for the stems and the lyrics', () => {
+		expect(readyToSing(undefined)).toBe(false);
+		expect(readyToSing(prep('a', 'separating'))).toBe(false);
+		expect(readyToSing(prep('a', 'lyrics'))).toBe(false);
+		expect(readyToSing(prep('a', 'files'))).toBe(true);
+		expect(readyToSing(prep('a', 'ready'))).toBe(true);
+	});
+	it('does not wait for lyrics that failed or are switched off', () => {
+		expect(readyToSing(prep('a', 'ready', { warnings: ['no-timed-lyrics'] }))).toBe(true);
+		expect(readyToSing({ playable: true })).toBe(true);
 	});
 });
 
@@ -93,6 +112,9 @@ describe('slowSongOnStage', () => {
 	it('names the held song once it has waited over a minute', () => {
 		expect(slowSongOnStage(held, prep('a', 'separating'), later)?.id).toBe('a');
 		expect(slowSongOnStage(held, prep('a', 'finding'), later)?.id).toBe('a');
+	});
+	it('counts a song held for its lyrics too', () => {
+		expect(slowSongOnStage(held, prep('a', 'lyrics'), later)?.id).toBe('a');
 	});
 	it('stays quiet in the first minute, and when playing, failed or not held', () => {
 		expect(slowSongOnStage(held, prep('a', 'separating'), 2000 + 59_000)).toBeNull();

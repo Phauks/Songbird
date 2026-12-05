@@ -1204,6 +1204,7 @@ impl Work for MachineWork {
 /// The lines to time, as `songbird-lyrics align --lyrics` reads them, from `fetch`'s `done`
 /// line or the lines the room server sent. None when there are no words to time (not found,
 /// instrumental, or only empty lines), as the room server's old `lyricsTextFromFetch` decided.
+/// Who to credit for the lines' singers (`singersFrom`, from Unison) goes along with them.
 pub fn lyrics_source(found: &Value) -> Option<Value> {
     if found.get("found") != Some(&Value::Bool(true))
         || found.get("instrumental") == Some(&Value::Bool(true))
@@ -1224,7 +1225,10 @@ pub fn lyrics_source(found: &Value) -> Option<Value> {
     if lines.is_empty() {
         return None;
     }
-    Some(json!({ "lines": lines }))
+    match found.get("singersFrom").filter(|c| c.is_object()) {
+        Some(credit) => Some(json!({ "lines": lines, "singersFrom": credit })),
+        None => Some(json!({ "lines": lines })),
+    }
 }
 
 /// Run one of our programs that prints JSON lines, and return its `done` line.
@@ -1449,6 +1453,11 @@ mod tests {
         assert_eq!(
             lyrics_source(&found).unwrap(),
             json!({ "lines": [{ "text": "hi", "start": 1.0 }] })
+        );
+        let sung = json!({ "found": true, "lines": [{ "text": "hi", "singers": ["Ivy"] }], "singersFrom": { "name": "Unison" } });
+        assert_eq!(
+            lyrics_source(&sung).unwrap(),
+            json!({ "lines": [{ "text": "hi", "singers": ["Ivy"] }], "singersFrom": { "name": "Unison" } })
         );
     }
 

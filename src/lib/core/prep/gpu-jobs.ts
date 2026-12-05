@@ -157,7 +157,19 @@ function finishing(job: WorkerJob): Pick<PrepDetail, 'files' | 'lyrics' | 'plain
  * (prep-track.ts): its place in line, the separation pass, the files made. `jobs` is the whole
  * board, for the place in line.
  */
-export function stepFromJob(job: WorkerJob, jobs: readonly WorkerJob[] = [job]): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'detail'> {
+export function stepFromJob(job: WorkerJob, jobs: readonly WorkerJob[] = [job]): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'detail' | 'lyricsPending'> {
+	return { ...stepOnly(job, jobs), lyricsPending: lyricsPending(job) };
+}
+
+/**
+ * Whether the worker is still finding or timing the song's lyrics. A song waits for them before
+ * it plays (prep.ts readyToSing); a lyrics task that failed is no longer pending.
+ */
+export function lyricsPending(job: Pick<WorkerJob, 'phase' | 'pending'>): boolean {
+	return job.phase !== 'done' && job.phase !== 'failed' && job.pending.includes('lyrics');
+}
+
+function stepOnly(job: WorkerJob, jobs: readonly WorkerJob[]): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'detail'> {
 	switch (job.phase) {
 		case 'queued':
 			return { step: 'downloading', progress: null, secondsLeft: null, detail: { inLine: placeIn(job, jobs) } };

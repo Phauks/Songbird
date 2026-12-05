@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../songs/songs.ts';
-import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
+import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
 import { DEFAULT_PREP_SETTINGS } from './prep.ts';
 
 const song: Song = { id: 'deezer:123', title: 'Dancing Queen', artist: 'ABBA', duration: 231.4, album: 'Arrival', colors: ['#000', '#fff'] };
@@ -97,7 +97,7 @@ describe('files saved from the worker', () => {
 
 describe('the status card while the worker has a song', () => {
 	it('shows the download with its progress, then separating, then the remaining extras', () => {
-		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null, detail: { inLine: 1 } });
+		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null, detail: { inLine: 1 }, lyricsPending: false });
 		expect(stepFromJob(job({ phase: 'downloading', progress: 0.4 })).progress).toBe(0.4);
 		expect(stepFromJob(job({ phase: 'separating', progress: 0.3 })).step).toBe('separating');
 		expect(stepFromJob(job({ phase: 'finishing', playable: false })).step).toBe('files');
@@ -120,6 +120,13 @@ describe('the status card while the worker has a song', () => {
 		expect(words).toMatchObject({ step: 'lyrics', detail: { files: { done: 6, of: 6 }, lyrics: 'working' } });
 		const plain = stepFromJob(job({ phase: 'finishing', playable: false, tasks: ['original', 'loudness'], pending: ['loudness'] }));
 		expect(plain.detail).toEqual({ files: { done: 1, of: 2 }, lyrics: 'off', plain: true });
+	});
+
+	it('says when the lyrics are still coming', () => {
+		expect(lyricsPending(job({ phase: 'finishing', pending: ['lyrics', 'melody'] }))).toBe(true);
+		expect(lyricsPending(job({ phase: 'finishing', pending: ['melody'] }))).toBe(false);
+		expect(lyricsPending(job({ phase: 'done', pending: ['lyrics'] }))).toBe(false);
+		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['lyrics'] })).lyricsPending).toBe(true);
 	});
 
 	it('passes on only the warnings the screens can word', () => {

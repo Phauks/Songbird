@@ -6,7 +6,7 @@
  * reports (`detail` below, filled from the worker's board in gpu-jobs.ts), never on a time
  * estimate.
  */
-import type { PrepStep, SongPrep } from './prep.ts';
+import { readyToSing, type PrepStep, type SongPrep } from './prep.ts';
 
 /** The live detail the rented GPU reports for a song (gpu-jobs.ts `stepFromJob`). */
 export interface PrepDetail {
@@ -120,7 +120,7 @@ export function trackShare(track: PrepTrack): number {
 
 /** Up next, as the Soundstage shows it: a check, a filling ring, a clock, or a mark for a song that can't be made ready. */
 export function upNextMark(prep: SongPrep | undefined): 'ready' | 'preparing' | 'waiting' | 'failed' {
-	if (prep?.playable) return 'ready';
+	if (readyToSing(prep)) return 'ready';
 	if (prep?.step === 'failed') return 'failed';
 	if (!preparing(prep) || prep?.detail?.inLine || prep?.detail?.gpuStarting) return 'waiting';
 	return 'preparing';

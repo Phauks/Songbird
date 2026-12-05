@@ -3,6 +3,9 @@
 	// in the header, next to the search bar?"): art, title, singers and time, pause or play and next
 	// singer, with a thin line for how far the song is. Tap the song to open the full player on Room.
 	// Hidden while the full player (NowPlayingPanel.svelte) is on screen, so there is one at a time.
+	// With nothing on stage it shows the queue's next song with Play, on every place, ready or not
+	// (Trevor, 2026-12-05: "If there is ever a ready song, it should appear there"; rule in
+	// src/lib/core/host/top-bar-song.ts).
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatDuration, type RoomConnection } from '#lib/client/room.svelte.ts';
@@ -10,11 +13,15 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { Pause, Play, SkipForward } from '#lib/ui/icons.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import { topBarSong } from '#lib/core/host/top-bar-song.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState | null } = $props();
 
-	const entry = $derived(live?.nowPlaying ?? null);
+	const top = $derived(topBarSong(live, room?.prep ?? {}));
+	const entry = $derived(top?.entry ?? null);
+	const waiting = $derived(top?.kind === 'next');
+	const BADGES = { waiting: m.prep_badge_waiting, working: m.prep_badge_working, ready: m.prep_badge_ready, failed: m.prep_badge_failed };
 	const paused = $derived(!!live?.playback && live.playback.pausedAt !== null);
 	const time = $derived(room?.songTime ?? 0);
 	const length = $derived(room?.playLength ?? entry?.song.duration ?? 0);
@@ -36,29 +43,39 @@
 		watch.observe(card);
 		return () => watch.disconnect();
 	});
-	const shown = $derived(!!entry && !(hostPlace.current === 'tonight' && !browsing.current && playerInView));
+	const shown = $derived(!!entry && (waiting || !(hostPlace.current === 'tonight' && !browsing.current && playerInView)));
 </script>
 
 {#if entry && shown}
-	<div class="mini" role="group" aria-label={m.sound_now_playing()}>
+	<div class="mini" role="group" aria-label={waiting ? m.mini_next_label() : m.sound_now_playing()}>
 		<button class="song" onclick={() => void hostPlace.reveal('nowPlaying')} aria-label={m.mini_open_player({ title: entry.song.title })}>
 			<SongArt song={entry.song} size={40} radius={8} />
 			<span class="text">
 				<strong dir="auto">{entry.song.title}</strong>
 				<span class="sub" dir="auto">
-					{countdown
-						? m.mini_starts_in({ seconds: countdown })
-						: m.mini_line({ singers: singerNames(entry), elapsed: formatDuration(room?.elapsed ?? 0), length: formatDuration(length) })}
+					{#if top?.kind === 'next'}
+						{m.mini_next_line({ status: BADGES[top.badge](), singers: singerNames(entry) })}
+					{:else if countdown}
+						{m.mini_starts_in({ seconds: countdown })}
+					{:else}
+						{m.mini_line({ singers: singerNames(entry), elapsed: formatDuration(room?.elapsed ?? 0), length: formatDuration(length) })}
+					{/if}
 				</span>
 			</span>
 		</button>
-		<button class="round play" aria-label={paused ? m.admin_resume() : m.admin_pause()} onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>
-			{#if paused}<Play size={20} aria-hidden="true" />{:else}<Pause size={20} aria-hidden="true" />{/if}
-		</button>
-		<button class="round next" aria-label={live?.queue.length ? m.admin_next_singer() : m.admin_end_song()} onclick={() => room?.send({ type: 'next' })}>
-			<SkipForward size={20} aria-hidden="true" />
-		</button>
-		<span class="line" aria-hidden="true"><span style:width="{done * 100}%"></span></span>
+		{#if waiting}
+			<button class="round play" aria-label={m.admin_play_song({ title: entry.song.title })} onclick={() => room?.send({ type: 'next' })}>
+				<Play size={20} aria-hidden="true" />
+			</button>
+		{:else}
+			<button class="round play" aria-label={paused ? m.admin_resume() : m.admin_pause()} onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>
+				{#if paused}<Play size={20} aria-hidden="true" />{:else}<Pause size={20} aria-hidden="true" />{/if}
+			</button>
+			<button class="round next" aria-label={live?.queue.length ? m.admin_next_singer() : m.admin_end_song()} onclick={() => room?.send({ type: 'next' })}>
+				<SkipForward size={20} aria-hidden="true" />
+			</button>
+			<span class="line" aria-hidden="true"><span style:width="{done * 100}%"></span></span>
+		{/if}
 	</div>
 {/if}
 

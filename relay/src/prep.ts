@@ -25,6 +25,7 @@ import {
 	noMatchProblem,
 	noMatchReason,
 	ORIGINAL_STEM,
+	readyToSing,
 	waiting,
 	youtubeCandidates,
 	type PrepSettings,
@@ -40,6 +41,7 @@ import {
 	jobSpecFor,
 	jobWarnings,
 	jobWorking,
+	lyricsPending,
 	STALL_MS,
 	stepFromJob,
 	type WorkerJob
@@ -216,8 +218,9 @@ export class RoomPrep {
 		return this.#statuses.get(songId);
 	}
 
-	isPlayable(songId: string): boolean {
-		return this.#statuses.get(songId)?.playable ?? false;
+	/** Stems and timed lyrics are here, so the song can start (src/lib/core/prep/prep.ts readyToSing). */
+	isReadyToSing(songId: string): boolean {
+		return readyToSing(this.#statuses.get(songId));
 	}
 
 	/** Whether songs are wanted or on the machine, so the room keeps its alarm coming. */
@@ -524,7 +527,14 @@ export class RoomPrep {
 			flight.saved.push('original.m4a');
 			const loudness = job.files['loudness.json'] !== undefined ? await this.#loudness(client, job, `${path}.loudness.json`) : undefined;
 			if (!this.#current(flight)) return;
-			this.#update(id, { loudness, playable: true, audio: { stems: { [ORIGINAL_STEM]: `/api/${path}` } }, seconds, warnings: ['original-vocals'] });
+			this.#update(id, {
+				loudness,
+				playable: true,
+				lyricsPending: lyricsPending(job),
+				audio: { stems: { [ORIGINAL_STEM]: `/api/${path}` } },
+				seconds,
+				warnings: ['original-vocals']
+			});
 			this.o.onPlayable?.(id, seconds);
 			return;
 		}
@@ -551,7 +561,7 @@ export class RoomPrep {
 		const loudness = job.files['loudness.json'] !== undefined ? await this.#loudness(client, job, `${dir}/loudness.json`) : undefined;
 		flight.saved.push('loudness.json');
 		if (!this.#current(flight)) return;
-		this.#update(id, { loudness, playable: true, audio: songAudioFromPackage(pkg, stemPath), seconds: pkg.seconds });
+		this.#update(id, { loudness, playable: true, lyricsPending: lyricsPending(job), audio: songAudioFromPackage(pkg, stemPath), seconds: pkg.seconds });
 		this.o.onPlayable?.(id, pkg.seconds);
 	}
 
@@ -608,7 +618,7 @@ export class RoomPrep {
 		const warnings = jobWarnings(job);
 		if (flight.videoSave === 'failed' && !warnings.includes('no-video')) warnings.push('no-video');
 		if (this.#statuses.get(id)?.warnings?.includes('original-vocals')) warnings.unshift('original-vocals');
-		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, warnings: warnings.length ? warnings : undefined }, { timings: job.timings, seconds: job.seconds });
+		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, lyricsPending: false, warnings: warnings.length ? warnings : undefined }, { timings: job.timings, seconds: job.seconds });
 		for (const [task, why] of Object.entries(job.failed)) this.o.log?.(`${task} failed on the worker`, { song: id, why });
 		await this.o.machines.songDone(job.seconds ?? flight.song.duration);
 	}
@@ -642,7 +652,7 @@ export class RoomPrep {
 	#fail(song: Song, problem: ProblemCode, detail: string, cause?: string): void {
 		this.o.log?.('prep failed', { song: song.id, problem, detail });
 		this.#titles.set(song.id, song.title);
-		this.#update(song.id, { step: 'failed', progress: null, secondsLeft: null, playable: false, problem });
+		this.#update(song.id, { step: 'failed', progress: null, secondsLeft: null, playable: false, lyricsPending: false, problem });
 		this.o.onFailed?.(song, problem, detail, cause);
 	}
 

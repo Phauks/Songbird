@@ -281,6 +281,16 @@ describe('lyric window', () => {
 		expect(lyricWindow(null, 1, 2)).toEqual([]);
 	});
 
+	it('keeps the line just sung with Previous, current and next', () => {
+		// In the gap after line 0, line 1 is current and line 0 stays above it.
+		const shown = lyricWindow(lyrics, 3.5, 'previous');
+		expect(shown.map((l) => l.index)).toEqual([0, 1, 2]);
+		expect(shown.map((l) => l.current)).toEqual([false, true, false]);
+		// The first line has none before it; past the end the last line stays with the one before.
+		expect(lyricWindow(lyrics, 0, 'previous').map((l) => l.index)).toEqual([0, 1]);
+		expect(lyricWindow(lyrics, 99, 'previous').map((l) => l.index)).toEqual([1, 2]);
+	});
+
 	it('steps whole words for reduced motion', () => {
 		expect(lyricWindow(lyrics, 1.1, 1, true)[0].words[0].progress).toBe(1);
 		expect(wordProgress(5, 6, 4, true)).toBe(0);

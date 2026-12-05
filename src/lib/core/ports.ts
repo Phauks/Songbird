@@ -298,6 +298,11 @@ export interface TimedLine {
 	text?: string;
 	/** The section label this line follows in the source ("Chorus", "Verse 2: Theo"). */
 	section?: string;
+	/**
+	 * Who sings the line in the recording, by name, when the lyrics source marks it (Unison, through
+	 * lyrics/src/unison.rs). A line sung together lists every singer.
+	 */
+	singers?: string[];
 	words: TimedWord[];
 }
 
@@ -306,6 +311,20 @@ export interface TimedLyrics {
 	source: string;
 	/** Alignment model tag (engine, model and hash prefix). */
 	aligner?: string;
+	/** Who to thank for the lines' singers; Unison asks apps to show it, linked (lyrics/src/unison.rs). */
+	singersFrom?: SingersCredit;
+}
+
+/** A credit line for singer labels: "Singers from Unison · submitted by rppl3", both parts linked. */
+export interface SingersCredit {
+	/** The source's name, "Unison". */
+	name: string;
+	/** The song's page there. */
+	url: string;
+	/** Who submitted the labels, or empty. */
+	by: string;
+	/** Their page there, or empty. */
+	byUrl: string;
 }
 
 /** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */
@@ -423,6 +442,11 @@ export interface MicMonitor {
 	/** Starts, changes or stops monitoring to match the plan. */
 	apply(plan: import('./sound/mic-fx.ts').MonitorPlan): Promise<void>;
 	status(): Promise<import('./sound/mic-fx.ts').MonitorStatus>;
+	/**
+	 * Each mic's level now in dB, after its fader and Master, read as often as a screen draws
+	 * (the mixer's output wave). An adapter that cannot read it quickly leaves it out.
+	 */
+	levels?(): number[];
 	/** Speaker and output device names the host can pick for the mics. */
 	outputs(): Promise<string[]>;
 	/** Measures mic to speaker delay in ms. */

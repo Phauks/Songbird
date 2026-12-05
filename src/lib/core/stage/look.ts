@@ -30,6 +30,9 @@ export type Shader = (typeof SHADERS)[number];
 export const QUALITIES = ['auto', 'high', 'low'] as const;
 export type Quality = (typeof QUALITIES)[number];
 
+/** Lyric lines on screen (LookSettings.lines): a count from the current line, or the line before too. */
+export const LYRIC_LINES = [1, 2, 3, 'previous'] as const;
+export type LyricLines = (typeof LYRIC_LINES)[number];
 export const LYRIC_POSITIONS = ['middle', 'lower', 'top'] as const;
 export type LyricPosition = (typeof LYRIC_POSITIONS)[number];
 
@@ -72,8 +75,12 @@ export interface LookSettings {
 	guestPhotos: boolean;
 	/** The stage shows who sent each guest photo, when they chose to give their name. */
 	photoNames: boolean;
-	/** Lines of lyrics on screen: the current one and the next ones. */
-	lines: 1 | 2 | 3;
+	/**
+	 * Lines of lyrics on screen: the current one and the next ones, or 'previous' for the line
+	 * just sung, the current one and the next one (Trevor, 2026-12-05: lyrics that run a little
+	 * fast or slow can still be read).
+	 */
+	lines: LyricLines;
 	position: LyricPosition;
 	colors: ColorScheme;
 	/** Custom colours for sung and not yet sung words, used when `colors` is "custom". */
@@ -96,7 +103,7 @@ export const DEFAULT_LOOK: LookSettings = {
 	pictureSeconds: 15,
 	guestPhotos: false,
 	photoNames: true,
-	lines: 2,
+	lines: 'previous',
 	position: 'middle',
 	colors: 'songbird',
 	customSung: '#49b6ff',
@@ -115,7 +122,7 @@ const CHOICES: { [K in keyof LookSettings]?: readonly unknown[] } = {
 	shader: SHADERS,
 	quality: QUALITIES,
 	pictureSeconds: PICTURE_SECONDS,
-	lines: [1, 2, 3],
+	lines: LYRIC_LINES,
 	position: LYRIC_POSITIONS,
 	colors: COLOR_SCHEMES,
 	backdrop: BACKDROPS,
@@ -192,7 +199,7 @@ export const READING_PRESETS = {
 	standard: {
 		size: 'large',
 		highlight: 'wipe',
-		lines: 2,
+		lines: 'previous',
 		position: 'middle',
 		colors: 'songbird',
 		backdrop: 'soft',
@@ -212,7 +219,7 @@ export const READING_PRESETS = {
 	party: {
 		size: 'large',
 		highlight: 'wipe',
-		lines: 2,
+		lines: 'previous',
 		position: 'lower',
 		colors: 'songbird',
 		backdrop: 'soft',
@@ -515,6 +522,11 @@ export interface RawEnvelopes {
 	version: 1;
 	fps: number;
 	stems: Record<string, number[]>;
+	/**
+	 * Each stem's loud level in dB, which its values are relative to (processor/src/envelope.rs).
+	 * Files made before it was measured have none.
+	 */
+	loud?: Record<string, number>;
 }
 
 export function parseRawEnvelopes(value: unknown): RawEnvelopes | null {
@@ -528,7 +540,13 @@ export function parseRawEnvelopes(value: unknown): RawEnvelopes | null {
 		if (!Array.isArray(values) || !values.every((v) => typeof v === 'number' && v >= 0 && v <= 255)) return null;
 		stems[name] = values;
 	}
-	return { version: 1, fps: input.fps, stems };
+	const loud: Record<string, number> = {};
+	if (typeof input.loud === 'object' && input.loud !== null) {
+		for (const [name, db] of Object.entries(input.loud)) {
+			if (Object.hasOwn(stems, name) && typeof db === 'number' && db >= -200 && db <= 50) loud[name] = db;
+		}
+	}
+	return Object.keys(loud).length ? { version: 1, fps: input.fps, stems, loud } : { version: 1, fps: input.fps, stems };
 }
 
 /** The four stems the visuals follow, from envelopes.json or from already folded envelopes. */
@@ -604,13 +622,13 @@ export function parseRoman(value: unknown): (RomanLine | null)[] {
 
 /**
  * The lines on screen at song time `t`: the line being sung (or the next one coming) and the
- * `count - 1` lines after it. With `stepWords` (reduce motion) a word lights up whole when it
+ * `count - 1` lines after it, or with 'previous' the line before it and the one after it. With `stepWords` (reduce motion) a word lights up whole when it
  * starts instead of wiping across.
  */
 export function lyricWindow(
 	lyrics: TimedLyrics | null,
 	t: number,
-	count: 1 | 2 | 3,
+	count: LyricLines,
 	stepWords = false,
 	roman: readonly (RomanLine | null)[] = []
 ): ShownLine[] {
@@ -621,7 +639,9 @@ export function lyricWindow(
 	let current = lines.findIndex((_, i) => lineEnd(i) > t);
 	if (current === -1) current = lines.length - 1;
 	const shown: ShownLine[] = [];
-	for (let i = current; i < Math.min(lines.length, current + count); i++) {
+	const first = count === 'previous' ? Math.max(0, current - 1) : current;
+	const last = count === 'previous' ? current + 1 : current + count - 1;
+	for (let i = first; i < Math.min(lines.length, last + 1); i++) {
 		const text = lines[i].words.map((w) => w.text).join(' ');
 		const r = roman[i] && roman[i]!.line === text ? roman[i]! : null;
 		const fitWords = r?.words && r.words.length === lines[i].words.length ? r.words : null;

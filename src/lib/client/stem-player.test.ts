@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PlainTransport, positionOf, RESTART_FADE, schedule, voicesFor } from './stem-player.ts';
+import { easeHeardDelay, heardDelaySeconds, MAX_HEARD_DELAY, PlainTransport, positionOf, RESTART_FADE, schedule, voicesFor } from './stem-player.ts';
 
 describe('schedule', () => {
 	it('starts a song in its countdown at the exact future time, from the top', () => {
@@ -269,5 +269,22 @@ describe('StemPlayer key and tempo', () => {
 		await player.load(audio);
 		expect(player.engine).toBe('plain');
 		expect(player.fallback).toBe('no AudioWorklet');
+	});
+});
+
+describe('heard delay', () => {
+	it('adds the context and device latency, and ignores missing or odd values', () => {
+		expect(heardDelaySeconds(0.01, 0.04)).toBeCloseTo(0.05);
+		expect(heardDelaySeconds(undefined, undefined)).toBe(0);
+		expect(heardDelaySeconds(0.01, Number.NaN)).toBeCloseTo(0.01);
+		expect(heardDelaySeconds(-1, 0)).toBe(0);
+		expect(heardDelaySeconds(0, 5)).toBe(MAX_HEARD_DELAY);
+	});
+	it('eases toward a new reading instead of jumping', () => {
+		expect(easeHeardDelay(null, 0.2)).toBe(0.2);
+		expect(easeHeardDelay(0.1, 0.2)).toBeCloseTo(0.11);
+		let delay: number | null = 0;
+		for (let i = 0; i < 60; i++) delay = easeHeardDelay(delay, 0.2);
+		expect(delay).toBeGreaterThan(0.199);
 	});
 });

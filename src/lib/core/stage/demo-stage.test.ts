@@ -10,6 +10,12 @@ describe('demo stage data', () => {
 		expect(demoLyrics('demo-01', 214)).toEqual(lyrics);
 	});
 
+	it('marks who sings each line of the duet demo only', () => {
+		const duet = demoLyrics('demo-11', 247).lines.map((line) => line.singers);
+		expect(duet.slice(0, 6)).toEqual([['Ivy'], ['Ivy'], ['Theo'], ['Theo'], ['Ivy', 'Theo'], ['Ivy', 'Theo']]);
+		expect(demoLyrics('demo-01', 214).lines.some((line) => line.singers)).toBe(false);
+	});
+
 	it('makes envelopes the stage can read', () => {
 		const env = demoEnvelopes('demo-02', 198);
 		expect(parseEnvelopes(JSON.parse(JSON.stringify(env)))).not.toBeNull();

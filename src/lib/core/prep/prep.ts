@@ -3,9 +3,10 @@
  * stems, make the song files, then time the lyrics. The room (relay/src/prep.ts) does the work;
  * these are the rules, pure and tested, so every screen describes a song's state the same way.
  *
- * A song can play as soon as its stems exist. Melody and lyrics finish in the background and a
- * failure there never stops the song (our own call: singing without a notes lane beats not
- * singing).
+ * A song is ready to sing once its stems exist and its lyrics are timed (Trevor, 2026-12-05: "we
+ * should not let the song play before lyrics are ready"). The melody and the rest finish in the
+ * background, and a failure in any of them, lyrics too, never stops the song (our own call:
+ * singing without a notes lane beats not singing).
  */
 import type { AudioCandidate, SongAudio } from '../ports.ts';
 import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
@@ -51,6 +52,11 @@ export interface SongPrep {
 	/** Stems exist: the stage can play it. True once the stems and loudness are made, and on 'ready'. */
 	playable: boolean;
 	/**
+	 * The lyrics are still being found or timed. The song waits for them before it plays
+	 * (readyToSing); absent or false once they are done, failed or switched off.
+	 */
+	lyricsPending?: boolean;
+	/**
 	 * Why it failed (step 'failed'), as a code from the shared error model (problems.ts). The
 	 * room server also reports it as a Problem with the tool's own output as host-only detail.
 	 */
@@ -82,11 +88,20 @@ export function waiting(songId: string, now: number): SongPrep {
 	return { songId, step: 'waiting', progress: null, secondsLeft: null, playable: false, updatedAt: now };
 }
 
+/**
+ * Whether a song can start: its stems exist and its lyrics are not still being timed, so the
+ * words are on the Soundstage from the first line (Trevor, 2026-12-05). Lyrics that fail or are
+ * switched off do not hold it.
+ */
+export function readyToSing(prep: Pick<SongPrep, 'playable' | 'lyricsPending'> | undefined): boolean {
+	return !!prep?.playable && !prep.lyricsPending;
+}
+
 /** The badge on a queue row: Waiting, Preparing, Ready or Not ready. */
 export function prepBadge(prep: SongPrep | undefined): 'waiting' | 'working' | 'ready' | 'failed' {
 	if (!prep || prep.step === 'waiting') return 'waiting';
 	if (prep.step === 'failed') return 'failed';
-	if (prep.playable) return 'ready';
+	if (readyToSing(prep)) return 'ready';
 	return 'working';
 }
 
@@ -104,8 +119,9 @@ export function songsToPrepare(state: RoomState): Song[] {
 }
 
 /**
- * Holds the song on stage while its stems are not ready: playback is paused at the start and
- * marked `held`, so the stage shows "Preparing this song" instead of playing silence. A song
+ * Holds the song on stage while it is not ready to sing (readyToSing: stems and timed lyrics):
+ * playback is paused at the start and marked `held`, so the stage shows "Preparing this song"
+ * instead of playing without words. A song
  * still in its get-ready countdown is left alone until the countdown ends, so the last song's
  * score card and the countdown play out as usual (the room server checks every second). Returns
  * the same object when nothing changes.
@@ -117,11 +133,11 @@ export function holdForPrep(state: RoomState, playable: boolean, now: number): R
 	return { ...state, playback: { ...playback, startedAt: now, pausedAt: now, held: true } };
 }
 
-/** Seconds of "get ready" countdown after a held song becomes playable. */
+/** Seconds of "get ready" countdown after a held song becomes ready to sing. */
 export const RELEASE_LEAD_SECONDS = 8;
 
 /**
- * Lets a held song start once its stems are ready: a fresh countdown from now (or the original
+ * Lets a held song start once it is ready to sing: a fresh countdown from now (or the original
  * start, if that is still ahead), then it plays from the top. Returns the same object when
  * nothing changes.
  */
@@ -154,7 +170,7 @@ export const SLOW_PREP_SECONDS = 60;
 export function slowSongOnStage(state: RoomState, prep: SongPrep | undefined, now: number): QueueEntry | null {
 	const entry = state.nowPlaying;
 	const playback = state.playback;
-	if (!entry || !playback?.held || !prep || prep.playable || prep.step === 'failed') return null;
+	if (!entry || !playback?.held || !prep || readyToSing(prep) || prep.step === 'failed') return null;
 	return now - (playback.pausedAt ?? now) > SLOW_PREP_SECONDS * 1000 ? entry : null;
 }
 

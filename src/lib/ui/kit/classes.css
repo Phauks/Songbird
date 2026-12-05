@@ -121,6 +121,20 @@ select:hover:not(:disabled, :open) {
 		border-color: var(--accent);
 	}
 
+	/* A select's own <button><selectedcontent> shows the picked option as drawn (a flag beside a name). */
+	select > button {
+		all: unset;
+		display: inline-flex;
+		align-items: center;
+		min-width: 0;
+	}
+
+	selectedcontent {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
 	/* Lucide's chevron-down (https://lucide.dev/icons/chevron-down), used as a shape and filled with a token. */
 	select::picker-icon {
 		content: '';

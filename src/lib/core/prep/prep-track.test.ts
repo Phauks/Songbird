@@ -82,11 +82,14 @@ describe('up next on the Soundstage', () => {
 			b: prep('separating'),
 			c: prep('downloading', { detail: { inLine: 1 } }),
 			d: prep('failed'),
-			e: prep('lyrics', { playable: true })
+			e: prep('files', { playable: true }),
+			// Stems made but the lyrics still timing: songs wait for their lyrics, so not ready yet.
+			g: prep('lyrics', { playable: true, lyricsPending: true })
 		};
-		expect(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => upNextMark(preps[id]))).toEqual(['ready', 'preparing', 'waiting', 'failed', 'ready', 'waiting']);
+		expect(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => upNextMark(preps[id]))).toEqual(['ready', 'preparing', 'waiting', 'failed', 'ready', 'waiting', 'preparing']);
 		expect(songsGettingReady(['a', 'b', 'c', 'd', 'e'], preps)).toBe(2);
 		expect(songsGettingReady(['a', 'e'], preps)).toBe(0);
+		expect(songsGettingReady(['a', 'g'], preps)).toBe(1);
 	});
 
 	it('gives the share of the whole bar done', () => {

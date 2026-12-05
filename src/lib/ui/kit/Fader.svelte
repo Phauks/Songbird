@@ -1,8 +1,10 @@
 <script lang="ts">
 	// An upright mixer fader, 0 to 100 (approved mixer mockup, 2026-12-04,
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). One track shows both parts: the soft
-	// pink fill up to the handle is the level that is set, and the green bar inside it, when
-	// `meter` is given, is the sound playing now. It moves smoothly and never flashes.
+	// pink fill up to the handle is the level that is set. When `meter` is given, a thin green bar beside
+	// the track is the sound playing now (Trevor picked "A: meter beside each fader", 2026-12-05). It
+	// moves smoothly and never flashes. An `absent` fader is a part the song does not have: an empty
+	// dashed track with no handle.
 	//
 	// A plain range input turned upright lies along the track, so keyboard and screen readers work the way a slider does. Pointers don't use
 	// it: on a touch screen only the handle drags (it doesn't scroll the page), and a swipe that
@@ -21,6 +23,7 @@
 		meter = null,
 		height = '15rem',
 		dim = false,
+		absent = false,
 		valueText,
 		oninput,
 		onchange,
@@ -34,6 +37,8 @@
 		height?: string;
 		/** Shown faded and grey, for a muted channel (Trevor picked "Faded strip", 2026-12-04). */
 		dim?: boolean;
+		/** The song has no such part: an empty dashed track that cannot be moved. */
+		absent?: boolean;
 		/** The value as people read it, for screen readers. */
 		valueText?: (value: number) => string;
 		oninput?: (value: number) => void;
@@ -112,7 +117,7 @@
 
 	/** A mouse click on the track moves the handle there; a finger or pen on the track does nothing, so the page can scroll. */
 	function press(event: PointerEvent) {
-		if (event.button !== 0 || event.pointerType !== 'mouse' || !box) return;
+		if (event.button !== 0 || event.pointerType !== 'mouse' || !box || absent) return;
 		const rect = box.getBoundingClientRect();
 		begin(event, clamp(((rect.bottom - CAP / 2 - event.clientY) / travel()) * 100));
 	}
@@ -131,11 +136,13 @@
 </script>
 
 <div class="strip">
-	<div class="fader" role="presentation" class:dim style:--h={height} style:--at={shown} bind:this={box} onpointerdown={press} onpointermove={move} onpointerup={end} onpointercancel={end}>
+	<div class="fader" role="presentation" class:dim class:absent style:--h={height} style:--at={shown} bind:this={box} onpointerdown={press} onpointermove={move} onpointerup={end} onpointercancel={end}>
 		<div class="track" aria-hidden="true">
-			<div class="set"></div>
-			{#if meter !== null}<div class="meter" style:--meter={Math.max(0, Math.min(100, meter))}></div>{/if}
+			{#if !absent}<div class="set"></div>{/if}
 		</div>
+		{#if meter !== null && !absent}
+			<div class="lane" aria-hidden="true"><div class="meter" style:--meter={Math.max(0, Math.min(100, meter))}></div></div>
+		{/if}
 		<input
 			bind:this={range}
 			type="range"
@@ -143,12 +150,13 @@
 			max="100"
 			step="1"
 			value={shown}
+			disabled={absent}
 			aria-label={label}
 			aria-valuetext={valueText?.(shown)}
 			oninput={input}
 			onchange={change}
 		/>
-		<div class="cap" aria-hidden="true" onpointerdown={grab}><span></span></div>
+		{#if !absent}<div class="cap" aria-hidden="true" onpointerdown={grab}><span></span></div>{/if}
 	</div>
 	{@render readout?.(shown)}
 </div>
@@ -201,14 +209,35 @@
 		height: calc(var(--cap) / 2 + (100% - var(--cap)) * var(--at) / 100);
 		background: var(--accent-soft);
 	}
+	.fader.absent .track {
+		background: transparent;
+		border-style: dashed;
+		border-color: var(--border);
+	}
+	/* The meter's lane runs beside the track, clear of it, so the level set and the sound now never overlap. */
+	.lane {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: calc(50% + 13px);
+		width: 5px;
+		border-radius: 3px;
+		background: var(--bg);
+		overflow: hidden;
+		pointer-events: none;
+	}
 	.meter {
 		position: absolute;
-		inset-inline: 4px;
+		inset-inline: 0;
 		bottom: 0;
 		height: calc(100% * var(--meter) / 100);
-		border-radius: 4px;
+		border-radius: 3px;
 		background: var(--good);
-		transition: height 0.25s ease-out;
+		transition: height 0.12s linear;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.meter {
+			transition: none;
+		}
 	}
 	.cap {
 		position: absolute;

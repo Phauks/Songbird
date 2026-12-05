@@ -24,7 +24,7 @@ import { demoMelody } from '../../src/lib/core/singing/demo-melody.ts';
 import { parseMelody, type Melody } from '../../src/lib/core/singing/melody.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { demoEnvelopes, demoLyrics, demoRoman, isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
-import { parseEnvelopes, parseRoman, type RomanLine, type StemEnvelopes } from '../../src/lib/core/stage/look.ts';
+import { parseRawEnvelopes, parseRoman, type RawEnvelopes, type RomanLine, type StemEnvelopes } from '../../src/lib/core/stage/look.ts';
 
 export const SONG_DATA_PATH = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/(melody|lyrics|songmap|envelopes|roman|parts)$/;
 
@@ -70,8 +70,9 @@ export class RoomSongData {
 		return this.#file(song.id, 'lyrics.json', parseTimedLyrics) ?? (isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null);
 	}
 
-	envelopes(song: Song): StemEnvelopes | null {
-		return this.#file(song.id, 'envelopes.json', parseEnvelopes) ?? (isDemoSong(song.id) ? demoEnvelopes(song.id, song.duration) : null);
+	/** Every stem by its own name: the stage folds them into its four (parseEnvelopes), the mixer meters each part. */
+	envelopes(song: Song): RawEnvelopes | StemEnvelopes | null {
+		return this.#file(song.id, 'envelopes.json', parseRawEnvelopes) ?? (isDemoSong(song.id) ? demoEnvelopes(song.id, song.duration) : null);
 	}
 
 	roman(song: Song): (RomanLine | null)[] | null {

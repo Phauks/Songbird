@@ -12,7 +12,7 @@
  * answering and the stop itself (Trevor, 2026-12-05: "keep the console open to show the activity
  * it is doing while working ... some benefit diagnostically").
  */
-import type { StartStep } from './machine-report.ts';
+import type { HelloGpu, MachineSystem, StartStep } from './machine-report.ts';
 import { downloadShare } from './machine-report.ts';
 import type { PrepStep } from './prep.ts';
 import type { StopReason } from './rented-gpu.ts';
@@ -35,20 +35,36 @@ export type RentalEvent =
 	| { at: number; code: 'search'; price: number; countries: string[] }
 	| { at: number; code: 'found'; count: number }
 	| { at: number; code: 'none-found' }
-	| { at: number; code: 'rented'; machine: string; gpu: string; place: string; price: number }
+	| { at: number; code: 'rented'; machine: string; gpu: string; place: string; price: number; specs?: OfferSpecs }
 	| { at: number; code: 'rent-failed'; gpu: string; place: string }
-	| { at: number; code: 'hello'; machine: string; gpu: string; freeGb?: number }
+	| { at: number; code: 'hello'; machine: string; gpu: string; freeGb?: number; gpus?: HelloGpu[]; system?: MachineSystem }
 	| { at: number; code: 'step'; machine: string; gpu: string; step: StartStep; percent?: number }
 	| { at: number; code: 'dropped'; machine: string; gpu: string; why: DropReason; cost: number }
 	| { at: number; code: 'ready'; machine: string; gpu: string; seconds: number }
 	| WorkLine;
+
+/**
+ * The machine as the rental listing describes it, in the provider's own field names and units
+ * (for Vast.ai: cpu_name, cpu_ram in MB, disk_bw in MB/s and so on), for the exported console.
+ * Trevor (2026-12-05): "a snapshot of the hardware of the device, not just the name of the device,
+ * but also cpu, ram, etc."
+ */
+export type OfferSpecs = Record<string, string | number | boolean>;
 
 /** Why song prep moved its songs to another machine. */
 export type SwapReason = 'no-answer' | 'youtube' | 'stalled' | 'host';
 
 /** What the machine at work does, as song prep tells it (relay/src/prep.ts). */
 export type WorkActivity =
-	| { code: 'song'; title: string; step: PrepStep; problem?: ProblemCode }
+	| {
+			code: 'song';
+			title: string;
+			step: PrepStep;
+			problem?: ProblemCode;
+			/** When ready: the worker's seconds for each task (download, separate, opus, lyrics and so on) and the song's length. */
+			timings?: Record<string, number>;
+			seconds?: number;
+	  }
 	| { code: 'no-answer'; times: number }
 	| { code: 'swap'; why: SwapReason }
 	| { code: 'stopped'; reason: StopReason; cost: number };
@@ -100,11 +116,24 @@ export interface RentalStatus {
 	events: RentalEvent[];
 }
 
-/** Lines kept: a start and a good stretch of songs (each song is a few lines). */
-export const MAX_EVENTS = 200;
+/**
+ * Lines kept with the room's machines: a start and a good stretch of songs (each song is a few
+ * lines). Past this, the oldest page of lines moves to the room's archive, one storage value a
+ * page, so the exported console has every line of the room (Trevor, 2026-12-05: "I want to be
+ * able to export it for our analysis", then "why not just everything??"). Each page is far under
+ * the 2 MB a Durable Object value may hold, and the room deletes it all when it ends
+ * (https://developers.cloudflare.com/durable-objects/platform/limits/). The sizes are our own choice.
+ */
+export const MAX_EVENTS = 400;
+export const ARCHIVE_PAGE = 200;
+/** Lines the status sends for the console on screen; the export has them all. */
+export const CONSOLE_LINES = 200;
 
-export function addEvent(events: readonly RentalEvent[], event: RentalEvent): RentalEvent[] {
-	return [...events, event].slice(-MAX_EVENTS);
+/** Adds a line; when the kept lines are full, the oldest page comes back to be archived. */
+export function addEvent(events: readonly RentalEvent[], event: RentalEvent): { events: RentalEvent[]; archived: RentalEvent[] | null } {
+	const all = [...events, event];
+	if (all.length <= MAX_EVENTS) return { events: all, archived: null };
+	return { events: all.slice(ARCHIVE_PAGE), archived: all.slice(0, ARCHIVE_PAGE) };
 }
 
 /** The events of the latest start: from its search on. */

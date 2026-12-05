@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { addEvent, badEvent, downloadLine, latestStart, leading, MAX_EVENTS, startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
+import {
+	addEvent,
+	ARCHIVE_PAGE,
+	badEvent,
+	downloadLine,
+	latestStart,
+	leading,
+	MAX_EVENTS,
+	startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
 
 describe('rental log', () => {
-	it('keeps the newest lines, and the latest start from its search on', () => {
+	it('keeps the newest lines, archives the oldest page, and finds the latest start from its search on', () => {
 		let events: RentalEvent[] = [];
-		for (let i = 0; i < MAX_EVENTS + 5; i++) events = addEvent(events, { at: i, code: 'found', count: i });
-		expect(events).toHaveLength(MAX_EVENTS);
-		expect(events[0]).toMatchObject({ count: 5 });
+		const archived: RentalEvent[][] = [];
+		for (let i = 0; i < MAX_EVENTS + 5; i++) {
+			const added = addEvent(events, { at: i, code: 'found', count: i });
+			events = added.events;
+			if (added.archived) archived.push(added.archived);
+		}
+		expect(archived).toHaveLength(1);
+		expect(archived[0]).toHaveLength(ARCHIVE_PAGE);
+		expect(archived[0]![0]).toMatchObject({ count: 0 });
+		expect(events).toHaveLength(MAX_EVENTS + 5 - ARCHIVE_PAGE);
+		expect(events[0]).toMatchObject({ count: ARCHIVE_PAGE });
 
 		const two: RentalEvent[] = [
 			{ at: 1, code: 'search', price: 0.2, countries: ['US'] },
@@ -17,6 +33,7 @@ describe('rental log', () => {
 		expect(latestStart(two).map((e) => e.at)).toEqual([3, 4]);
 		expect(latestStart([{ at: 1, code: 'found', count: 1 }])).toHaveLength(1);
 	});
+
 
 	it('logs the download at its start and at each quarter', () => {
 		expect(downloadLine(undefined, undefined)).toBe(true);

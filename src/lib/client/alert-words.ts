@@ -33,3 +33,8 @@ export function alertWords(alert: Alert): { title: string; fix: string } | null 
 export function opensRentedGpu(alert: Alert): boolean {
 	return alert.code === 'separator-missing';
 }
+
+/** Why no GPU machine can be had, and what to change, without naming the rental site. */
+export function gpuCauseWords(code: GpuProblem): string {
+	return GPU_CAUSE_WORDS[code]();
+}

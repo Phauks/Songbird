@@ -4,7 +4,10 @@
  * The start script (relay/src/vast.ts) posts short text reports to the room at the machine's own
  * address, with the token it was rented with:
  * - `hello` first of all, with what nvidia-smi sees, one GPU a line:
- *   `name, memory.total MiB, memory.used MiB, utilization.gpu %`. Trevor (2026-12-04) asked for
+ *   `name, memory.total MiB, memory.used MiB, utilization.gpu %`, then the machine as it sees
+ *   itself, one `sys <name> <value>` line each (processor, cores, memory, driver, CUDA, free disk,
+ *   kernel and system), for the exported console (Trevor, 2026-12-05: "a snapshot of the hardware
+ *   of the device, not just the name of the device, but also cpu, ram, etc."). Trevor (2026-12-04) asked for
  *   "a really, really simple thing ... to check if they would stall from the get-go". A machine
  *   that never says hello, sees no GPU, the wrong GPU or a GPU someone else is using is dropped
  *   and the next offer rented.
@@ -24,8 +27,26 @@ export interface HelloGpu {
 	busyPercent: number;
 }
 
+/**
+ * The machine as it sees itself at hello. Memory is what /proc/meminfo shows, which in a
+ * container is the whole machine's (https://docs.docker.com/engine/containers/resource_constraints/);
+ * the listing's own share is in the rental's specs.
+ */
+export interface MachineSystem {
+	cpu?: string;
+	/** Cores the container may use (nproc). */
+	cores?: number;
+	ramGb?: number;
+	driver?: string;
+	cuda?: string;
+	/** Free space where Songbird works (/tmp). */
+	diskFreeGb?: number;
+	kernel?: string;
+	os?: string;
+}
+
 export type MachineReport =
-	| { kind: 'hello'; gpus: HelloGpu[]; error?: string }
+	| { kind: 'hello'; gpus: HelloGpu[]; system?: MachineSystem; error?: string }
 	| { kind: 'step'; step: StartStep; bytes?: number; total?: number };
 
 /** Reports are short; anything longer is refused. */
@@ -41,12 +62,18 @@ export function parseMachineReport(text: string): MachineReport | null {
 	if (head[0] === 'hello' && head.length === 1) {
 		const gpus: HelloGpu[] = [];
 		const other: string[] = [];
+		const system: MachineSystem = {};
 		for (const line of rest) {
+			if (/^sys\s/.test(line.trim())) {
+				readSystemLine(line.trim(), system);
+				continue;
+			}
 			const gpu = parseGpuLine(line);
 			if (gpu) gpus.push(gpu);
 			else if (line.trim()) other.push(line.trim());
 		}
-		return gpus.length || !other.length ? { kind: 'hello', gpus } : { kind: 'hello', gpus, error: other.join(' ').slice(0, 300) };
+		const sys = Object.keys(system).length ? { system } : {};
+		return gpus.length || !other.length ? { kind: 'hello', gpus, ...sys } : { kind: 'hello', gpus, ...sys, error: other.join(' ').slice(0, 300) };
 	}
 	if (head[0] === 'step' && (START_STEPS as readonly string[]).includes(head[1] ?? '')) {
 		const step = head[1] as StartStep;
@@ -55,6 +82,36 @@ export function parseMachineReport(text: string): MachineReport | null {
 		return bytes === undefined ? { kind: 'step', step } : { kind: 'step', step, bytes, ...(total ? { total } : {}) };
 	}
 	return null;
+}
+
+const KB_PER_GB = 1024 * 1024;
+
+/** `sys cpu AMD EPYC 9755 128-Core Processor`, `sys ram 115975304` (kB) and so on; an empty or unknown one is skipped. */
+function readSystemLine(line: string, system: MachineSystem): void {
+	const [, name = '', value = ''] = /^sys\s+(\S+)\s*(.*)$/.exec(line) ?? [];
+	const text = value.trim().slice(0, 120);
+	if (!text) return;
+	const kb = count(text);
+	switch (name) {
+		case 'cpu':
+			system.cpu = text;
+			break;
+		case 'cores':
+			if (kb) system.cores = kb;
+			break;
+		case 'ram':
+			if (kb) system.ramGb = Math.round((kb / KB_PER_GB) * 10) / 10;
+			break;
+		case 'disk':
+			if (kb !== undefined) system.diskFreeGb = Math.round((kb / KB_PER_GB) * 10) / 10;
+			break;
+		case 'driver':
+		case 'cuda':
+		case 'kernel':
+		case 'os':
+			system[name] = text;
+			break;
+	}
 }
 
 function count(text: string | undefined): number | undefined {

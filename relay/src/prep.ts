@@ -129,6 +129,11 @@ const STORE_KEY = 'prep';
 const VIDEO_TIMEOUT_MS = 10 * 60_000;
 /** Link failures in a row before the machine is swapped (our own choice). */
 const LINK_FAILURES_TO_SWAP = 3;
+/**
+ * A machine that is not ready this soon is starting: songs waiting for it say so. Our own choice,
+ * long enough that a ready machine never makes the words flash by.
+ */
+const GPU_STARTING_NOTE_MS = 1500;
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/;
 
 /**
@@ -340,7 +345,7 @@ export class RoomPrep {
 		for (;;) {
 			const wanted = this.#wanted();
 			if (!wanted.length) return;
-			const route = await this.o.machines.worker();
+			const route = await this.#route(wanted);
 			if (route.place === 'none') {
 				for (const { song } of wanted)
 					this.#fail(song, 'separator-missing', `No rented GPU machine can be had (${route.why}); songs are only prepared on one.`, route.why);
@@ -373,6 +378,20 @@ export class RoomPrep {
 				else await sleep(this.o.retryMs ?? 5000);
 			}
 		}
+	}
+
+	/** The machine to use; songs not yet sent say they wait for one to start, when it takes a while. */
+	async #route(wanted: { song: Song }[]): Promise<WorkerRoute> {
+		const routing = this.o.machines.worker();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const slow = await Promise.race([routing.then(() => false), new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(true), GPU_STARTING_NOTE_MS)))]);
+		clearTimeout(timer);
+		if (slow)
+			for (const { song } of wanted) {
+				const prep = this.#statuses.get(song.id);
+				if (prep?.step === 'waiting' && !prep.detail?.gpuStarting) this.#update(song.id, { detail: { gpuStarting: true } });
+			}
+		return routing;
 	}
 
 	/** Find and send every wanted song the worker does not have yet; update priorities. */
@@ -471,7 +490,7 @@ export class RoomPrep {
 				continue;
 			}
 			const id = flight.song.id;
-			if (!this.#statuses.get(id)?.playable && !job.playable) this.#update(id, stepFromJob(job));
+			if (!this.#statuses.get(id)?.playable && !job.playable) this.#update(id, stepFromJob(job, jobs));
 			if (job.playable && !this.#statuses.get(id)?.playable) await this.#makePlayable(client, flight, job);
 			if (flight.dir) await this.#saveExtras(client, flight, job);
 			if (job.files['video.mp4'] !== undefined && this.#statuses.get(id)?.playable && !flight.videoSave) {
@@ -486,7 +505,7 @@ export class RoomPrep {
 			}
 			// The worker keeps the song until its video is here.
 			if (job.phase === 'done' && flight.videoSave !== 'saving') await this.#finish(client, flight, job);
-			else if (this.#statuses.get(id)?.playable) this.#update(id, stepFromJob(job));
+			else if (this.#statuses.get(id)?.playable) this.#update(id, stepFromJob(job, jobs));
 		}
 	}
 
@@ -599,7 +618,7 @@ export class RoomPrep {
 		const warnings = jobWarnings(job);
 		if (flight.videoSave === 'failed' && !warnings.includes('no-video')) warnings.push('no-video');
 		if (this.#statuses.get(id)?.warnings?.includes('original-vocals')) warnings.unshift('original-vocals');
-		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, lyricsPending: false, warnings: warnings.length ? warnings : undefined });
+		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, lyricsPending: false, warnings: warnings.length ? warnings : undefined }, { timings: job.timings, seconds: job.seconds });
 		for (const [task, why] of Object.entries(job.failed)) this.o.log?.(`${task} failed on the worker`, { song: id, why });
 		await this.o.machines.songDone(job.seconds ?? flight.song.duration);
 	}
@@ -615,7 +634,7 @@ export class RoomPrep {
 			if (flight.videoSave === 'failed') flight.videoSave = undefined;
 			if (!this.#statuses.get(flight.song.id)?.playable) {
 				flight.saved = [];
-				this.#update(flight.song.id, { step: 'downloading', progress: 0, secondsLeft: null });
+				this.#update(flight.song.id, { step: 'downloading', progress: 0, secondsLeft: null, detail: { gpuStarting: true } });
 			}
 		}
 		this.#machine = null;
@@ -637,13 +656,28 @@ export class RoomPrep {
 		this.o.onFailed?.(song, problem, detail, cause);
 	}
 
-	#update(songId: string, change: Partial<PrepStatus>): void {
+	/** `done` is the worker's timings for a song that is ready, for the console's line (and its export). */
+	#update(songId: string, change: Partial<PrepStatus>, done?: { timings?: Record<string, number>; seconds?: number | null }): void {
 		const current = this.#statuses.get(songId) ?? waiting(songId, this.#now);
-		const next = { ...current, ...change, songId, updatedAt: this.#now };
+		const next: PrepStatus = { ...current, ...change, songId, updatedAt: this.#now };
+		// A new step starts its clock, and the last step's detail goes unless the change brings its own.
+		if (next.step !== current.step) {
+			next.stepSince = this.#now;
+			if (!('detail' in change)) delete next.detail;
+			if (next.step === 'failed') next.stoppedAt = current.step === 'waiting' ? 'finding' : current.step;
+		}
+		if (next.detail === undefined) delete next.detail;
 		// The console gets a line when a song moves to another step, not for each percent.
 		const title = this.#titles.get(songId);
 		if (title !== undefined && next.step !== current.step && next.step !== 'waiting')
-			this.#activity({ code: 'song', title, step: next.step, ...(next.step === 'failed' && next.problem ? { problem: next.problem } : {}) });
+			this.#activity({
+				code: 'song',
+				title,
+				step: next.step,
+				...(next.step === 'failed' && next.problem ? { problem: next.problem } : {}),
+				...(done?.timings && Object.keys(done.timings).length ? { timings: done.timings } : {}),
+				...(typeof done?.seconds === 'number' ? { seconds: done.seconds } : {})
+			});
 		this.#set(next);
 	}
 

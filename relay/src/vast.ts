@@ -230,8 +230,72 @@ export function vastOffer(raw: unknown): GpuOffer | null {
 		place: typeof o.geolocation === 'string' ? o.geolocation : '',
 		cpuCores: typeof o.cpu_cores_effective === 'number' ? o.cpu_cores_effective : undefined,
 		machineId: typeof o.machine_id === 'number' || typeof o.machine_id === 'string' ? String(o.machine_id) : undefined,
-		hostId: typeof o.host_id === 'number' || typeof o.host_id === 'string' ? String(o.host_id) : undefined
+		hostId: typeof o.host_id === 'number' || typeof o.host_id === 'string' ? String(o.host_id) : undefined,
+		specs: vastSpecs(o)
 	};
+}
+
+/**
+ * The listing's hardware kept for the exported console, as Vast.ai names the fields of an offer
+ * (`POST /api/v0/bundles/`, read from a live answer on 2026-12-05): processor, memory (MB), disk
+ * (name, MB/s, GB), motherboard and PCIe (generation, GB/s, lanes), GPU (memory MB and GB/s,
+ * power W, compute capability, TFLOPS, DLPerf), driver and CUDA, network (Mbps), reliability,
+ * verification, ids and prices. The offer's IP address is left out.
+ */
+export const VAST_SPEC_FIELDS = [
+	'gpu_name',
+	'num_gpus',
+	'gpu_ram',
+	'gpu_mem_bw',
+	'gpu_max_power',
+	'gpu_lanes',
+	'gpu_frac',
+	'compute_cap',
+	'total_flops',
+	'dlperf',
+	'bw_nvlink',
+	'cpu_name',
+	'cpu_arch',
+	'cpu_cores',
+	'cpu_cores_effective',
+	'cpu_ghz',
+	'cpu_ram',
+	'has_avx',
+	'mobo_name',
+	'pci_gen',
+	'pcie_bw',
+	'disk_name',
+	'disk_bw',
+	'disk_space',
+	'driver_version',
+	'cuda_max_good',
+	'os_version',
+	'inet_up',
+	'inet_down',
+	'direct_port_count',
+	'static_ip',
+	'reliability2',
+	'verification',
+	'hosting_type',
+	'vms_enabled',
+	'geolocation',
+	'host_id',
+	'machine_id',
+	'dph_base',
+	'dph_total',
+	'storage_cost',
+	'inet_up_cost',
+	'inet_down_cost'
+] as const;
+
+function vastSpecs(o: Record<string, unknown>): Record<string, string | number | boolean> {
+	const specs: Record<string, string | number | boolean> = {};
+	for (const field of VAST_SPEC_FIELDS) {
+		const value = o[field];
+		if (typeof value === 'number' ? Number.isFinite(value) : typeof value === 'boolean' || (typeof value === 'string' && value))
+			specs[field] = typeof value === 'string' ? value.slice(0, 120) : (value as number | boolean);
+	}
+	return specs;
 }
 
 /** One Vast.ai instance as a `RentedMachine`. */
@@ -282,7 +346,12 @@ export function startScript(launch: WorkerLaunch): string {
 		// fails is let go: the room still has its deadlines. The room's address and token are in
 		// SONGBIRD_ROOM_URL and SONGBIRD_ROOM_TOKEN, which the worker reads too.
 		'R=$(echo "$SONGBIRD_ROOM_URL" | sed \'s#^ws#http#\'); say() { curl -fsS -m 5 -H "authorization: Bearer $SONGBIRD_ROOM_TOKEN" --data-binary "$1" "$R" >/dev/null 2>&1; true; }',
-		'say "hello\n$(nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>&1 | head -8)"',
+		// Then the machine as it sees itself (machine-report.ts, MachineSystem): processor, cores,
+		// memory in kB, driver, CUDA, free disk in kB, kernel and system.
+		'say "hello\n$(nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>&1 | head -8)' +
+			"\nsys cpu $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)\nsys cores $(nproc)\nsys ram $(awk '/MemTotal/{print $2}' /proc/meminfo)" +
+			"\nsys driver $(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)\nsys cuda $(nvidia-smi 2>/dev/null | grep -o 'CUDA Version: [0-9.]*' | cut -d' ' -f3)" +
+			"\nsys disk $(df -Pk /tmp | awk 'NR==2{print $4}')\nsys kernel $(uname -r)\nsys os $(. /etc/os-release 2>/dev/null; echo $PRETTY_NAME)\"",
 		// Songbird's programs, checked against the SHA-256 the room server read when it rented.
 		`say "step bundle"; get ${quoted(launch.bundle.url)} $D/bundle.tgz & g=$!; ` +
 			'while kill -0 $g 2>/dev/null; do sleep 2; say "step bundle $(du -cb $D/bundle.tgz* 2>/dev/null | tail -1 | cut -f1) $(cat $D/bundle.tgz.size 2>/dev/null)"; done; ' +

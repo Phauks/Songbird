@@ -9,6 +9,7 @@
 	import type { Fact } from '#lib/core/ports.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import type { SidePanel } from '#lib/core/stage/side-panel.ts';
+	import type { SongPrep } from '#lib/core/prep/prep.ts';
 	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { factKindWords, factText, singerNames } from '#lib/client/words.ts';
 	import SongArt from './SongArt.svelte';
@@ -21,7 +22,8 @@
 		panel,
 		facts,
 		upNext,
-		reduced
+		reduced,
+		prep = {}
 	}: {
 		live: RoomState | null;
 		now: number | undefined;
@@ -32,6 +34,8 @@
 		/** Whether the host shows Up next on the Soundstage, which also decides the "Next" line. */
 		upNext: boolean;
 		reduced: boolean;
+		/** How each song is getting ready, for Up next's marks. */
+		prep?: Readonly<Record<string, SongPrep>>;
 	} = $props();
 
 	const fact = $derived(panel.turn === 'fact' && facts.length ? facts[panel.factIndex % facts.length] : null);
@@ -76,7 +80,7 @@
 					</div>
 				{/if}
 			{:else}
-				<StageUpNext {live} {now} {onStage} />
+				<StageUpNext {live} {now} {onStage} {prep} />
 			{/if}
 		</div>
 	{/key}

@@ -41,7 +41,7 @@ function room(
 const prep = (songId: string, step: SongPrep['step'], extra: Partial<SongPrep> = {}): SongPrep => ({
 	...waiting(songId, 0),
 	step,
-	playable: step === 'melody' || step === 'lyrics' || step === 'ready',
+	playable: step === 'files' || step === 'lyrics' || step === 'ready',
 	lyricsPending: step === 'lyrics',
 	...extra
 });
@@ -57,7 +57,7 @@ describe('words', () => {
 	it('gives the badge', () => {
 		expect(prepBadge(undefined)).toBe('waiting');
 		expect(prepBadge(prep('a', 'downloading'))).toBe('working');
-		expect(prepBadge(prep('a', 'melody'))).toBe('ready');
+		expect(prepBadge(prep('a', 'files'))).toBe('ready');
 		expect(prepBadge(prep('a', 'failed'))).toBe('failed');
 	});
 	it('keeps a song with stems but no lyrics yet as preparing', () => {
@@ -70,7 +70,7 @@ describe('readyToSing', () => {
 		expect(readyToSing(undefined)).toBe(false);
 		expect(readyToSing(prep('a', 'separating'))).toBe(false);
 		expect(readyToSing(prep('a', 'lyrics'))).toBe(false);
-		expect(readyToSing(prep('a', 'melody'))).toBe(true);
+		expect(readyToSing(prep('a', 'files'))).toBe(true);
 		expect(readyToSing(prep('a', 'ready'))).toBe(true);
 	});
 	it('does not wait for lyrics that failed or are switched off', () => {
@@ -118,7 +118,7 @@ describe('slowSongOnStage', () => {
 	});
 	it('stays quiet in the first minute, and when playing, failed or not held', () => {
 		expect(slowSongOnStage(held, prep('a', 'separating'), 2000 + 59_000)).toBeNull();
-		expect(slowSongOnStage(held, prep('a', 'melody'), later)).toBeNull();
+		expect(slowSongOnStage(held, prep('a', 'files'), later)).toBeNull();
 		expect(slowSongOnStage(held, prep('a', 'failed'), later)).toBeNull();
 		expect(slowSongOnStage(room(entry('a'), []), prep('a', 'separating'), later)).toBeNull();
 		expect(slowSongOnStage(held, undefined, later)).toBeNull();

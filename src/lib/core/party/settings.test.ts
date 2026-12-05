@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { battlesOn, DEFAULT_PARTY, judgeNeedsVotes, parsePartySettings, ranked, standingsBetweenSongs, upgradeParty } from './settings.ts';
+import { battlesOn, DEFAULT_PARTY, judgeNeedsVotes, parsePartySettings, ranked, standingsBetweenSongs, standingsShown, upgradeParty } from './settings.ts';
 
 describe('party settings', () => {
 	it('starts with Party games off, so nothing changes until the host turns it on', () => {
 		expect(DEFAULT_PARTY.on).toBe(false);
 		expect(ranked(DEFAULT_PARTY)).toBe(false);
+	});
+
+	it('shows standings only while a game with a leaderboard, teams or a crown is on', () => {
+		expect(standingsShown(DEFAULT_PARTY)).toBe(false);
+		expect(standingsShown({ ...DEFAULT_PARTY, on: true, leaderboard: true })).toBe(true);
+		expect(standingsShown({ ...DEFAULT_PARTY, on: false, leaderboard: true })).toBe(false);
+		expect(standingsShown({ ...DEFAULT_PARTY, on: true, leaderboard: false, game: 'teams' })).toBe(true);
+		expect(standingsShown({ ...DEFAULT_PARTY, on: true, leaderboard: false, game: 'king' })).toBe(true);
+		expect(standingsShown({ ...DEFAULT_PARTY, on: true, leaderboard: false, game: 'none' })).toBe(false);
 	});
 
 	it('takes known switches and picks, and drops a message with anything else', () => {

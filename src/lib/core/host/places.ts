@@ -38,6 +38,7 @@ export const CARDS = [
 	'stageLook',
 	'reading',
 	'facts',
+	'standings',
 	'scoring',
 	'partyGames',
 	'rentedGpu',
@@ -64,7 +65,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// (Trevor, 2026-12-05). Its settings live in Settings.
 	sound: ['mix', 'singerDevices'],
 	tv: ['tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
-	games: ['scoring', 'partyGames'],
+	// Standings first while a game has them, as guests have them (Trevor, 2026-12-05: "any page the
+	// guest has access to, the host should have access to").
+	games: ['standings', 'scoring', 'partyGames'],
 	// One section at a time, picked from a list (SettingsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
 	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:

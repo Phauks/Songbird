@@ -54,6 +54,8 @@
 	import { AudioWaveform, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
+	import HostStandings from '#lib/ui/HostStandings.svelte';
+	import { standingsShown } from '#lib/core/party/settings.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
 
@@ -241,6 +243,7 @@
 				</div>
 
 				<div class="view cards" hidden={place !== 'games' || !!browsing.current}>
+					{#if live && standingsShown(live.party)}<div class="slot" data-card="standings" tabindex="-1"><HostStandings {live} /></div>{/if}
 					<div class="slot" data-card="scoring" tabindex="-1"><ScoringPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="partyGames" tabindex="-1"><PartyGamesPanel {room} {live} /></div>{/if}
 				</div>

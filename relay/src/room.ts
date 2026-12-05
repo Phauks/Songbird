@@ -369,6 +369,8 @@ export class Room extends DurableObject<Env> {
 		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
 		const machines = await this.machines();
 		const route = `${request.method} ${url.pathname}`;
+		// The whole console, archived lines included, for the host to save (RentalProgress.svelte's Download).
+		if (route === 'GET /api/gpu/console') return Response.json({ events: await machines.consoleLog() });
 		if (route === 'POST /api/gpu/start') {
 			await machines.startNow();
 			await this.schedule();

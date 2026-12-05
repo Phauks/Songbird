@@ -501,7 +501,7 @@ export function isGpuProblem(value: unknown): value is GpuProblem {
 /** What `GET /api/gpu` answers (relay/src/gpu.ts). The key itself is never in it. */
 export interface RentedGpuStatus {
 	settings: RentedGpuSettings;
-	providers: { id: string; name: string; keyPage: string }[];
+	providers: { id: string; name: string; keyPage: string; creditPage: string }[];
 	keySaved: boolean;
 	/** Whose account the saved key opens, from the last check; unset until one answers. */
 	account?: GpuAccount & { checkedAt: number };

@@ -105,7 +105,7 @@
 						<strong dir="auto">{entry.song.title}</strong>
 						<span dir="auto" class:battle={!!entry.battle} class:team={!!team} class:open={!entry.singer} style:--team={team ? `var(--${team.id})` : undefined}>{line}</span>
 					</div>
-					<div class="status"><PrepStatus prep={room?.prep[entry.song.id]} {hostKey} title={entry.song.title} {problems} /></div>
+					<div class="status"><PrepStatus prep={room?.prep[entry.song.id]} {hostKey} title={entry.song.title} {problems} now={room?.now} /></div>
 					<div class="actions">
 						<button
 							class="btn ghost singers"

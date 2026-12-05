@@ -38,11 +38,13 @@
 	import { formatDollars } from '#lib/client/language.svelte.ts';
 	import { clockTime, gpuProblemWords, hoursWords, machineWords, stopWords, uptimeWords } from '#lib/client/gpu-words.ts';
 	import { typing } from '#lib/client/keyboard.ts';
+	import { gpuFeed } from '#lib/client/gpu-status.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { hostKey }: { hostKey: string } = $props();
 
-	let status = $state<RentedGpuStatus | null>(null);
+	/** The room's status, shared with the top bar's GPU button (gpu-status.svelte.ts). */
+	const status = $derived(gpuFeed.status);
 	let failed = $state(false);
 	let busy = $state(false);
 	let keyText = $state('');
@@ -56,7 +58,7 @@
 	let keyKept = $state(false);
 	let now = $state(Date.now());
 	/** This device's clock when the last status came, for the start-up console's clock. */
-	let receivedAt = $state(Date.now());
+	const receivedAt = $derived(gpuFeed.receivedAt);
 
 	type Answer = RentedGpuStatus & { reason?: SignInResult; detail?: string; deleted?: boolean };
 
@@ -70,10 +72,7 @@
 				body: body === undefined ? undefined : JSON.stringify(body)
 			});
 			const answer = (await response.json().catch(() => null)) as Answer | null;
-			if (answer?.settings) {
-				status = answer;
-				receivedAt = Date.now();
-			}
+			gpuFeed.accept(answer);
 			// Signing in words its own refusals.
 			failed = !response.ok && !answer?.reason;
 			return answer;
@@ -83,22 +82,12 @@
 		}
 	}
 
+	// The machine starts, stops and spends in the background; the shared feed keeps the card close
+	// to the truth, so the console stays live.
+	$effect(() => gpuFeed.follow(hostKey));
 	$effect(() => {
-		// The machine starts, stops and spends in the background; keep the card close to the truth,
-		// every 2 s while machines start and 5 s while one works, so the console stays live; else 10 s.
-		let stopped = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const poll = async () => {
-			await call('/api/gpu');
-			if (!stopped) timer = setTimeout(poll, status?.phase === 'starting' ? 2000 : status?.phase === 'ready' ? 5000 : 10_000);
-		};
-		void poll();
 		const clock = setInterval(() => (now = Date.now()), 30_000);
-		return () => {
-			stopped = true;
-			clearTimeout(timer);
-			clearInterval(clock);
-		};
+		return () => clearInterval(clock);
 	});
 
 	async function act(path: string, method = 'POST', body?: unknown) {
@@ -193,7 +182,7 @@
 <section class="card gpu" aria-labelledby="gpu-title">
 	<CardTitle id="gpu-title" icon={Cpu}>{m.gpu_title()}</CardTitle>
 
-	{#if failed && !status}
+	{#if (failed || gpuFeed.failed) && !status}
 		<p class="note" role="alert">{m.common_server_unreachable()}</p>
 	{:else if status && s}
 		{#if status.keySaved}
@@ -286,7 +275,7 @@
 		{#if status.keySaved}
 			<div class="status" aria-live="polite">
 				{#if view === 'starting' && status.rental}
-					<RentalProgress rental={status.rental} {receivedAt} mode="starting" onlyCountries={s.onlyCountries}>
+					<RentalProgress rental={status.rental} {receivedAt} mode="starting" onlyCountries={s.onlyCountries} {hostKey}>
 						{#snippet actions()}
 							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/retry')}><RefreshCw size={18} aria-hidden="true" />{m.gpu_try_other()}</button>
 							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/stop')}><CircleStop size={18} aria-hidden="true" />{m.common_cancel()}</button>
@@ -318,7 +307,7 @@
 						</button>
 					{/snippet}
 					{#if status.rental}
-						<RentalProgress rental={status.rental} {receivedAt} mode="working" onlyCountries={s.onlyCountries} actions={stopNow} />
+						<RentalProgress rental={status.rental} {receivedAt} mode="working" onlyCountries={s.onlyCountries} {hostKey} actions={stopNow} />
 					{:else}
 						<div class="actions">{@render stopNow()}</div>
 					{/if}
@@ -341,7 +330,7 @@
 					</span>
 					{#if status.spentTonight > 0}{@render tonight(status.spentTonight, s.nightBudget)}{/if}
 					{#if status.rental && status.phase === 'failed'}
-						<RentalProgress rental={status.rental} {receivedAt} mode="stopped" onlyCountries={s.onlyCountries}>
+						<RentalProgress rental={status.rental} {receivedAt} mode="stopped" onlyCountries={s.onlyCountries} {hostKey}>
 							{#snippet actions()}
 								<button class="btn primary" disabled={busy} onclick={() => act('/api/gpu/start')}>
 									<Play size={18} aria-hidden="true" />{m.gpu_start_now()}

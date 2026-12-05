@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { waiting, type SongPrep } from './prep.ts';
+import { preparing, prepTrack, songsGettingReady, stepSeconds, trackShare, upNextMark } from './prep-track.ts';
+
+const prep = (step: SongPrep['step'], extra: Partial<SongPrep> = {}): SongPrep => ({ ...waiting('a', 0), step, ...extra });
+const states = (p: SongPrep | undefined) => prepTrack(p).segments.map((s) => s.state);
+const fills = (p: SongPrep | undefined) => prepTrack(p).segments.map((s) => s.fill);
+
+describe("a song's bar", () => {
+	it('is empty while it waits, in line or for the GPU to start', () => {
+		expect(states(undefined)).toEqual(['todo', 'todo', 'todo', 'todo', 'todo']);
+		expect(prepTrack(prep('waiting', { detail: { gpuStarting: true } })).current).toBeNull();
+		// Found, then in the machine's line: the find part is done, the download not begun.
+		expect(states(prep('downloading', { detail: { inLine: 2 } }))).toEqual(['done', 'todo', 'todo', 'todo', 'todo']);
+		expect(states(prep('separating', { detail: { inLine: 1 } }))).toEqual(['done', 'done', 'todo', 'todo', 'todo']);
+	});
+
+	it('fills the running part by what the GPU measured', () => {
+		expect(fills(prep('downloading', { progress: 0.64 }))).toEqual([1, 0.64, 0, 0, 0]);
+		const second = prep('separating', { detail: { part: { at: 2, of: 2 } } });
+		expect(states(second)).toEqual(['done', 'done', 'live', 'todo', 'todo']);
+		expect(fills(second)[2]).toBe(0.5);
+		expect(prepTrack(second).current).toBe('separate');
+		const files = prep('files', { detail: { files: { done: 4, of: 8 }, lyrics: 'working' } });
+		expect(states(files)).toEqual(['done', 'done', 'done', 'live', 'live']);
+		expect(fills(files)).toEqual([1, 1, 1, 0.5, 0]);
+	});
+
+	it('shows word timing on its own once the song files are made', () => {
+		expect(states(prep('files', { detail: { files: { done: 2, of: 6 }, lyrics: 'done' } }))).toEqual(['done', 'done', 'done', 'live', 'done']);
+		expect(states(prep('lyrics', { detail: { files: { done: 6, of: 6 }, lyrics: 'working' } }))).toEqual(['done', 'done', 'done', 'done', 'live']);
+	});
+
+	it('skips the parts whose switch is off', () => {
+		expect(states(prep('files', { detail: { files: { done: 1, of: 2 }, lyrics: 'off', plain: true } }))).toEqual(['done', 'done', 'off', 'live', 'off']);
+		expect(states(prep('ready', { detail: { lyrics: 'off' } }))).toEqual(['done', 'done', 'done', 'done', 'off']);
+	});
+
+	it('marks where a failed song stopped', () => {
+		expect(states(prep('failed', { stoppedAt: 'downloading' }))).toEqual(['done', 'failed', 'todo', 'todo', 'todo']);
+		expect(states(prep('failed'))).toEqual(['failed', 'todo', 'todo', 'todo', 'todo']);
+	});
+
+	it('is full when ready', () => {
+		expect(fills(prep('ready'))).toEqual([1, 1, 1, 1, 1]);
+	});
+
+	it('never fills past the ends on odd numbers', () => {
+		expect(fills(prep('downloading', { progress: 3 }))[1]).toBe(1);
+		expect(fills(prep('files', { detail: { files: { done: 1, of: 0 } } }))[3]).toBe(0);
+	});
+});
+
+describe('seconds in a step', () => {
+	it('counts from the step start by the room clock', () => {
+		expect(stepSeconds(prep('separating', { stepSince: 1000 }), 7_900)).toBe(6);
+		expect(stepSeconds(prep('separating'), 7_900)).toBeNull();
+		expect(stepSeconds(prep('ready', { stepSince: 0 }), 7_900)).toBeNull();
+		expect(stepSeconds(prep('finding', { stepSince: 9000 }), 7_900)).toBe(0);
+	});
+});
+
+describe('songs on their way', () => {
+	it('counts songs being prepared, not waiting, ready or failed', () => {
+		expect(['waiting', 'finding', 'downloading', 'separating', 'files', 'lyrics', 'ready', 'failed'].map((s) => preparing(prep(s as SongPrep['step'])))).toEqual([
+			false,
+			true,
+			true,
+			true,
+			true,
+			true,
+			false,
+			false
+		]);
+	});
+});
+
+describe('up next on the Soundstage', () => {
+	it('marks each song and counts the ones still getting ready', () => {
+		const preps: Record<string, SongPrep> = {
+			a: prep('ready', { playable: true }),
+			b: prep('separating'),
+			c: prep('downloading', { detail: { inLine: 1 } }),
+			d: prep('failed'),
+			e: prep('lyrics', { playable: true })
+		};
+		expect(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => upNextMark(preps[id]))).toEqual(['ready', 'preparing', 'waiting', 'failed', 'ready', 'waiting']);
+		expect(songsGettingReady(['a', 'b', 'c', 'd', 'e'], preps)).toBe(2);
+		expect(songsGettingReady(['a', 'e'], preps)).toBe(0);
+	});
+
+	it('gives the share of the whole bar done', () => {
+		expect(trackShare(prepTrack(prep('ready')))).toBe(1);
+		expect(trackShare(prepTrack(undefined))).toBe(0);
+		expect(trackShare(prepTrack(prep('separating', { detail: { part: { at: 2, of: 2 } } })))).toBeCloseTo(0.5);
+	});
+});

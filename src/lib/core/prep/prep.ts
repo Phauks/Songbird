@@ -1,6 +1,6 @@
 /**
  * Getting queued songs ready to sing: find the original recording, download it, separate the
- * stems, then read the melody and time the lyrics. The room (relay/src/prep.ts) does the work;
+ * stems, make the song files, then time the lyrics. The room (relay/src/prep.ts) does the work;
  * these are the rules, pure and tested, so every screen describes a song's state the same way.
  *
  * A song can play as soon as its stems exist. Melody and lyrics finish in the background and a
@@ -13,13 +13,14 @@ import type { QueueEntry, RoomState } from '../room/queue.ts';
 import type { Song } from '../songs/songs.ts';
 import type { Loudness } from '../sound/sound.ts';
 import { foldForSearch } from '../languages/text.ts';
+import type { PrepDetail } from './prep-track.ts';
 
 export const PREP_STEPS = [
 	'waiting',
 	'finding',
 	'downloading',
 	'separating',
-	'melody',
+	'files',
 	'lyrics',
 	'ready',
 	'failed'
@@ -47,7 +48,7 @@ export interface SongPrep {
 	progress: number | null;
 	/** Estimated seconds until the current step ends, when known. */
 	secondsLeft: number | null;
-	/** Stems exist: the stage can play it. True from 'melody' on, and on 'ready'. */
+	/** Stems exist: the stage can play it. True once the stems and loudness are made, and on 'ready'. */
 	playable: boolean;
 	/**
 	 * Why it failed (step 'failed'), as a code from the shared error model (problems.ts). The
@@ -67,6 +68,12 @@ export interface SongPrep {
 	 * chose it.
 	 */
 	source?: { sourceId: string; ref: string; title: string; kind: AudioCandidate['kind']; channel?: string; duration?: number; picked?: boolean };
+	/** What the rented GPU reports about the step running now (prep-track.ts). */
+	detail?: PrepDetail;
+	/** When the step began, in server milliseconds, for the seconds shown while it runs. */
+	stepSince?: number;
+	/** The step a failed song stopped at, for its bar. */
+	stoppedAt?: PrepStep;
 	/** When this status was last changed, in server milliseconds. */
 	updatedAt: number;
 }

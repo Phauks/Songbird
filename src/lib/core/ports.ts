@@ -246,6 +246,8 @@ export interface GpuOffer {
 	machineId?: string;
 	/** The provider's id for whoever runs the machine, who may have several. */
 	hostId?: string;
+	/** The listing's hardware in the provider's own field names and units, for the exported console. */
+	specs?: Record<string, string | number | boolean>;
 }
 
 /** Everything a provider needs to start the worker; built by relay/src/machines.ts. */

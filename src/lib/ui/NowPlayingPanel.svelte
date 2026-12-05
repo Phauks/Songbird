@@ -73,7 +73,7 @@
 					<span class="eyebrow">{paused ? m.player_paused() : m.player_now_singing()}</span>
 					<strong dir="auto">{entry.song.title}</strong>
 					<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
-					<PrepStatus {prep} {hostKey} title={entry.song.title} problems={room?.problems ?? []} />
+					<PrepStatus {prep} {hostKey} title={entry.song.title} problems={room?.problems ?? []} now={room?.now} />
 				</div>
 				<Menu label={m.player_more()}>
 					{#snippet children(pick)}

@@ -97,15 +97,29 @@ describe('files saved from the worker', () => {
 
 describe('the status card while the worker has a song', () => {
 	it('shows the download with its progress, then separating, then the remaining extras', () => {
-		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null });
+		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null, detail: { inLine: 1 } });
 		expect(stepFromJob(job({ phase: 'downloading', progress: 0.4 })).progress).toBe(0.4);
-		expect(stepFromJob(job({ phase: 'downloaded' })).progress).toBe(1);
 		expect(stepFromJob(job({ phase: 'separating', progress: 0.3 })).step).toBe('separating');
-		expect(stepFromJob(job({ phase: 'finishing', playable: false })).step).toBe('separating');
-		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['lyrics', 'melody'] })).step).toBe('lyrics');
-		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['melody'] })).step).toBe('melody');
+		expect(stepFromJob(job({ phase: 'finishing', playable: false })).step).toBe('files');
 		expect(stepFromJob(job({ phase: 'done' })).step).toBe('ready');
 		expect(stepFromJob(job({ phase: 'failed' })).step).toBe('failed');
+	});
+
+	it('gives the live detail the bar moves on: place in line, separation pass, files made', () => {
+		const board = [job({ id: 'a', phase: 'queued' }), job({ id: 'b', phase: 'downloading' }), job({ id: 'c', phase: 'queued' }), job({ id: 'd', phase: 'downloaded' })];
+		expect(stepFromJob(board[2]!, board).detail).toEqual({ inLine: 2 });
+		// Downloaded and waiting for the GPU: in line for vocal removal.
+		expect(stepFromJob(board[3]!, board)).toMatchObject({ step: 'separating', detail: { inLine: 1 } });
+		expect(stepFromJob(job({ phase: 'separating', part: { at: 2, of: 2 } })).detail).toEqual({ part: { at: 2, of: 2 } });
+		const tasks = ['stem:vocals', 'stem:drums', 'loudness', 'lyrics', 'beats', 'melody', 'envelopes'];
+		const encoding = stepFromJob(job({ phase: 'finishing', playable: false, tasks, pending: ['stem:drums', 'loudness', 'lyrics', 'beats', 'melody', 'envelopes'] }));
+		expect(encoding).toMatchObject({ step: 'files', detail: { files: { done: 1, of: 6 }, lyrics: 'working' } });
+		const extras = stepFromJob(job({ phase: 'finishing', playable: true, tasks, pending: ['lyrics', 'melody'] }));
+		expect(extras).toMatchObject({ step: 'files', detail: { files: { done: 5, of: 6 }, lyrics: 'working' } });
+		const words = stepFromJob(job({ phase: 'finishing', playable: true, tasks, pending: ['lyrics'] }));
+		expect(words).toMatchObject({ step: 'lyrics', detail: { files: { done: 6, of: 6 }, lyrics: 'working' } });
+		const plain = stepFromJob(job({ phase: 'finishing', playable: false, tasks: ['original', 'loudness'], pending: ['loudness'] }));
+		expect(plain.detail).toEqual({ files: { done: 1, of: 2 }, lyrics: 'off', plain: true });
 	});
 
 	it('passes on only the warnings the screens can word', () => {

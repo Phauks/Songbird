@@ -40,7 +40,7 @@ function room(
 const prep = (songId: string, step: SongPrep['step'], extra: Partial<SongPrep> = {}): SongPrep => ({
 	...waiting(songId, 0),
 	step,
-	playable: step === 'melody' || step === 'lyrics' || step === 'ready',
+	playable: step === 'files' || step === 'lyrics' || step === 'ready',
 	...extra
 });
 
@@ -55,7 +55,7 @@ describe('words', () => {
 	it('gives the badge', () => {
 		expect(prepBadge(undefined)).toBe('waiting');
 		expect(prepBadge(prep('a', 'downloading'))).toBe('working');
-		expect(prepBadge(prep('a', 'melody'))).toBe('ready');
+		expect(prepBadge(prep('a', 'files'))).toBe('ready');
 		expect(prepBadge(prep('a', 'failed'))).toBe('failed');
 	});
 });
@@ -96,7 +96,7 @@ describe('slowSongOnStage', () => {
 	});
 	it('stays quiet in the first minute, and when playing, failed or not held', () => {
 		expect(slowSongOnStage(held, prep('a', 'separating'), 2000 + 59_000)).toBeNull();
-		expect(slowSongOnStage(held, prep('a', 'melody'), later)).toBeNull();
+		expect(slowSongOnStage(held, prep('a', 'files'), later)).toBeNull();
 		expect(slowSongOnStage(held, prep('a', 'failed'), later)).toBeNull();
 		expect(slowSongOnStage(room(entry('a'), []), prep('a', 'separating'), later)).toBeNull();
 		expect(slowSongOnStage(held, undefined, later)).toBeNull();

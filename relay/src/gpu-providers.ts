@@ -11,9 +11,18 @@ export interface GpuProvider {
 	name: string;
 	/** Where the host makes an API key for Songbird. */
 	keyPage: string;
+	/** Where the host adds credit, for the low-credit notice. */
+	creditPage: string;
 	create(apiKey: string): GpuRental;
 }
 
 export const gpuProviders: GpuProvider[] = [
-	{ id: 'vast', name: 'Vast.ai', keyPage: 'https://cloud.vast.ai/manage-keys/', create: (key) => new VastRental(key) }
+	{
+		id: 'vast',
+		name: 'Vast.ai',
+		keyPage: 'https://cloud.vast.ai/manage-keys/',
+		// Vast.ai's billing page has the Add credit button (https://docs.vast.ai/documentation/reference/billing).
+		creditPage: 'https://cloud.vast.ai/billing/',
+		create: (key) => new VastRental(key)
+	}
 ];

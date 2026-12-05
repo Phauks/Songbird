@@ -57,7 +57,13 @@ import { resolveBundle } from './worker-bundle.ts';
 import type { GpuProvider } from './gpu-providers.ts';
 import type { WorkerApi } from './machine-link.ts';
 import { helloProblem, missedHello, parseMachineReport, type HelloProblem, type StartStep } from '../../src/lib/core/prep/machine-report.ts';
-import { addEvent, downloadLine, latestStart, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus, type WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
+import {
+	addEvent,
+	archivePages,
+	archiveSlot,
+	CONSOLE_LINES,
+	downloadLine,
+	latestStart, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus, type WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 
 /** What the room keeps about its machines. */
 export interface MachinesStored {
@@ -76,6 +82,8 @@ export interface MachinesStored {
 	problem?: RentedGpuStatus['problem'];
 	/** What happened while starting and since, for the host's console (src/lib/core/prep/rental-log.ts). */
 	events?: RentalEvent[];
+	/** Pages of older lines ever archived for the exported console, each under `logPageKey`. */
+	logPages?: number;
 }
 
 export interface MachineRecord {
@@ -132,6 +140,8 @@ export interface MachinesOptions {
 export type WorkerRoute = { place: 'rented'; client: WorkerApi; machine: string } | { place: 'none'; why: string };
 
 const STORE_KEY = 'machines';
+/** Where an archived page of console lines is kept (rental-log.ts, archiveSlot). */
+const logPageKey = (slot: number) => `machines-log-${slot}`;
 /** After a machine fails to start, songs wait this long before another try. */
 const RETRY_AFTER_MS = 10 * 60_000;
 
@@ -144,6 +154,8 @@ export class RoomMachines {
 	#starting: Promise<void> | null = null;
 	/** One tick at a time; a second waits for the first. */
 	#ticking: Promise<void> | null = null;
+	/** Console pages to archive with the next save. */
+	#archive: { page: number; events: RentalEvent[] }[] = [];
 
 	constructor(private readonly o: MachinesOptions) {}
 
@@ -161,6 +173,7 @@ export class RoomMachines {
 	}
 
 	async #save(): Promise<void> {
+		for (const page of this.#archive.splice(0)) await this.o.storage.put(logPageKey(archiveSlot(page.page)), page.events);
 		if (this.#s) await this.o.storage.put(STORE_KEY, this.#s);
 	}
 
@@ -182,7 +195,24 @@ export class RoomMachines {
 	}
 
 	#log(s: MachinesStored, event: RentalEvent) {
-		s.events = addEvent(s.events ?? [], event);
+		const added = addEvent(s.events ?? [], event);
+		s.events = added.events;
+		if (added.archived) {
+			const page = s.logPages ?? 0;
+			this.#archive.push({ page, events: added.archived });
+			s.logPages = page + 1;
+		}
+	}
+
+	/** Every console line kept, oldest first: the archive's pages, then the room's own (for the export). */
+	async consoleLog(): Promise<RentalEvent[]> {
+		const s = await this.#load();
+		const pages: RentalEvent[] = [];
+		for (const page of archivePages(s.logPages ?? 0)) {
+			const pending = this.#archive.find((p) => p.page === page);
+			pages.push(...(pending?.events ?? (await this.o.storage.get<RentalEvent[]>(logPageKey(archiveSlot(page)))) ?? []));
+		}
+		return [...pages, ...(s.events ?? [])];
 	}
 
 	/** Whether a machine is up or starting, so the room keeps its alarm coming. */
@@ -219,7 +249,7 @@ export class RoomMachines {
 
 	/** The start-up summary and console, while machines start and after a start that failed. */
 	async #rentalStatus(s: MachinesStored): Promise<RentalStatus | null> {
-		const events = latestStart(s.events ?? []);
+		const events = latestStart(s.events ?? []).slice(-CONSOLE_LINES);
 		if (!events.length) return null;
 		const history = await this.o.history().catch(() => null);
 		const now = this.#now;
@@ -275,7 +305,15 @@ export class RoomMachines {
 			...(problem ? { problem } : {}),
 			...(report.error ? { error: report.error } : {})
 		};
-		this.#log(s, { at: this.#now, code: 'hello', machine: m.id, gpu: m.offer.gpu, ...(m.hello.freeGb === undefined ? {} : { freeGb: Math.round(m.hello.freeGb) }) });
+		this.#log(s, {
+			at: this.#now,
+			code: 'hello',
+			machine: m.id,
+			gpu: m.offer.gpu,
+			...(m.hello.freeGb === undefined ? {} : { freeGb: Math.round(m.hello.freeGb) }),
+			...(report.gpus.length ? { gpus: report.gpus } : {}),
+			...(report.system ? { system: report.system } : {})
+		});
 		await this.#save();
 		this.o.log?.(`rented GPU: hello from ${m.offer.gpu}${problem ? ` (${problem})` : ''}`, { id: m.id, gpus: report.gpus, error: report.error });
 		if (problem && s.candidates.includes(m)) void this.tick();
@@ -399,7 +437,7 @@ export class RoomMachines {
 		});
 		const now = this.#now;
 		s.runs.push({ startedAt: now, dollarsPerHour: hourlyCost(offer) });
-		this.#log(s, { at: now, code: 'rented', machine: machine.id, gpu: offer.gpu, place: offer.place, price: hourlyCost(offer) });
+		this.#log(s, { at: now, code: 'rented', machine: machine.id, gpu: offer.gpu, place: offer.place, price: hourlyCost(offer), ...(offer.specs ? { specs: offer.specs } : {}) });
 		this.o.log?.(`rented GPU: renting ${offer.gpu} in ${offer.place}`, { id: machine.id });
 		return { id: machine.id, provider: providerId, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run: s.runs.length - 1, tokenHash: hash, songs: 0 };
 	}

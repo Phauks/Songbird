@@ -406,6 +406,21 @@
   "stage_now_singing": "Now singing",
   "stage_prep_failed": "This song couldn't be prepared. The host can skip to the next one.",
   "stage_prep_hint": "The song starts on its own as soon as it's ready.",
+  "stage_getting_songs_ready": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Getting {count} song ready",
+        "countPlural=*": "Getting {count} songs ready"
+      }
+    }
+  ],
   "stage_upcoming_notes": "Upcoming notes",
   "stage_notes_after_prep": "Notes appear here once the song has been prepared",
   "stage_singing_soon": "Singing starts soon",
@@ -1101,10 +1116,39 @@
   "prep_step_finding": "Finding the recording",
   "prep_step_downloading": "Downloading",
   "prep_step_separating": "Removing the vocals",
-  "prep_step_melody": "Reading the melody",
   "prep_step_lyrics": "Timing the lyrics",
   "prep_step_ready": "Ready",
   "prep_step_failed": "Not ready",
+  "prep_step_files": "Making the song files",
+  "prep_track_label": "Progress of {title}",
+  "prep_track_find": "Find",
+  "prep_track_download": "Download",
+  "prep_track_separate": "Remove vocals",
+  "prep_track_files": "Make files",
+  "prep_track_lyrics": "Lyrics",
+  "prep_gpu_starting": "Waiting for the GPU to start",
+  "prep_in_line": [
+    {
+      "declarations": [
+        "input place",
+        "local placeOrdinal = place: plural type=ordinal"
+      ],
+      "selectors": [
+        "placeOrdinal"
+      ],
+      "match": {
+        "placeOrdinal=one": "In line · {place}st",
+        "placeOrdinal=two": "In line · {place}nd",
+        "placeOrdinal=few": "In line · {place}rd",
+        "placeOrdinal=*": "In line · {place}th"
+      }
+    }
+  ],
+  "prep_part": "part {at} of {of}",
+  "prep_count": "{done} of {of}",
+  "prep_elapsed_seconds": "{seconds} s",
+  "prep_stopped_at": "Stopped at {step}",
+  "prep_can_play": "Can play",
   "audioproc_title": "Audio processing",
   "audioproc_separation": "Remove the vocals",
   "audioproc_separation_on": "Splits each song into vocals, drums, bass, guitar, piano and other instruments, so the mix faders work. The slowest step.",
@@ -1133,24 +1177,6 @@
   "prep_warning_no_visuals": "The visuals won't move with this song",
   "prep_warning_no_video": "The music video couldn't be downloaded",
   "prep_warning_no_beats": "Cuts in this song won't land on the beat",
-  "prep_left_under_minute": "under a minute left",
-  "prep_left_minutes": [
-    {
-      "declarations": [
-        "input minutes",
-        "local minutesPlural = minutes: plural"
-      ],
-      "selectors": [
-        "minutesPlural"
-      ],
-      "match": {
-        "minutesPlural=*": "about {minutes} min left"
-      }
-    }
-  ],
-  "prep_line_progress": "{step} · {percent}",
-  "prep_line_left": "{step} · {left}",
-  "prep_line_progress_left": "{step} · {percent} · {left}",
   "sound_level_off": "Even volume is off: songs play as they were mastered.",
   "sound_level_unmeasured": "Not measured yet: playing at its own level.",
   "sound_level_silent": "Measured as silent: playing at its own level.",
@@ -1632,6 +1658,47 @@
   "stage_anyone_can_sing": "Anyone can sing this one",
   "stage_take_from_phone": "{title} · {artist} · take it from your device",
   "gpu_title": "Rented GPU",
+  "gpu_button_label": "Rented GPU: {state}",
+  "gpu_button_sign_in": "Sign in",
+  "gpu_button_off": "Off",
+  "gpu_button_starting": "Starting",
+  "gpu_button_switching": "Switching",
+  "gpu_button_working": "Preparing {count}",
+  "gpu_button_ready": "Ready",
+  "gpu_button_problem": "GPU problem",
+  "gpu_state_starting": "Starting",
+  "gpu_state_working": "Working",
+  "gpu_state_ready": "Ready",
+  "gpu_state_off": "Off",
+  "gpu_state_switching": "Switching",
+  "gpu_state_problem": "Problem",
+  "gpu_details_speed": "{times}x a 3060",
+  "gpu_details_on_for": "On for",
+  "gpu_details_per_hour": "Per hour",
+  "gpu_details_credit": "Credit",
+  "gpu_details_credit_low": "Credit low",
+  "gpu_details_add_credit": "Add credit",
+  "gpu_details_songs": "On the GPU",
+  "gpu_details_in_line": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} more in line",
+        "countPlural=*": "{count} more in line"
+      }
+    }
+  ],
+  "gpu_details_no_songs": "No songs to prepare",
+  "gpu_details_switch": "Switch GPU",
+  "gpu_details_activity": "Activity",
+  "gpu_details_stop": "Stop",
+  "gpu_details_open": "Open Rented GPU",
   "gpu_rent_from": "Rent from",
   "gpu_machine": "{gpu} in {place}",
   "gpu_starting": "Starting",
@@ -1710,7 +1777,7 @@
   "gpu_card_price_none": "None free now",
   "gpu_cards_note": "Speed is compared with an RTX 3060, which is 1x. Prices are the lowest offers now, and they change often.",
   "gpu_rental_closest": "{machine} is closest to ready.",
-  "gpu_rental_step": "Step {index} of 6 \u00b7 {step}",
+  "gpu_rental_step": "Step {index} of 6 · {step}",
   "gpu_rental_usual": "Usually ready in about {time}",
   "gpu_rental_count": "Machines starting: {count}",
   "gpu_rental_cost": "Cost so far: {cost}",
@@ -1725,6 +1792,7 @@
   "gpu_console": "Console",
   "gpu_console_live": "Live",
   "gpu_console_copy": "Copy",
+  "gpu_console_download": "Download",
   "gpu_console_copied": "Copied",
   "gpu_try_other": "Try other machines",
   "gpu_log_search_in": "Looking for machines up to {price} an hour, {countries} first",
@@ -1732,7 +1800,7 @@
   "gpu_log_search_any": "Looking for machines up to {price} an hour",
   "gpu_log_found": "Offers that fit: {count}. Renting the best ones.",
   "gpu_log_none": "No offer fits the limits.",
-  "gpu_log_rented": "Rented \u00b7 {place} \u00b7 {price} an hour",
+  "gpu_log_rented": "Rented · {place} · {price} an hour",
   "gpu_log_rent_failed": "{gpu} in {place} could not be rented. Trying the next offer.",
   "gpu_log_hello": "Hello: GPU found, {free} GB free",
   "gpu_log_hello_plain": "Hello: GPU found",
@@ -1753,8 +1821,8 @@
   "gpu_drop_machine_failed": "The machine reported an error.",
   "gpu_drop_lost_race": "Another machine was ready first.",
   "gpu_drop_stopped": "The start was canceled.",
-  "gpu_log_song": "{title} \u00b7 {step}",
-  "gpu_log_song_failed": "{title} \u00b7 Not ready. {why}",
+  "gpu_log_song": "{title} · {step}",
+  "gpu_log_song_failed": "{title} · Not ready. {why}",
   "gpu_log_no_answer": "The machine did not answer (try {times} of 3).",
   "gpu_log_swap": "Replacing the machine. {why}",
   "gpu_swap_no_answer": "It stopped answering.",

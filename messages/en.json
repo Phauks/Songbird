@@ -2417,6 +2417,8 @@
   "settings_trims_note": "Skips, count-in and fades",
   "settings_queue_note": "Next song and singer order",
   "mix_sound_settings": "Sound settings",
+  "mix_not_in_song": "Not in this song: {parts}",
+  "mix_part_missing": "{channel} is not in this song",
   "libpanel_favorites_title": "Liked songs",
   "libpanel_history_title": "History",
   "libpanel_everyone": "Everyone",

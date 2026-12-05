@@ -10,7 +10,7 @@
 	// of every stem, the vocals included.
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
+	import { formatDecimal, formatList, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
 	import { ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
 	import {
@@ -31,7 +31,9 @@
 	import SectionTitle from '#lib/ui/kit/SectionTitle.svelte';
 	import Fold from '#lib/ui/kit/Fold.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
-	import { Settings } from '#lib/ui/icons.ts';
+	import { Ban, Settings } from '#lib/ui/icons.ts';
+	import { missingParts, songParts } from '#lib/core/sound/meters.ts';
+	import { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import PresetTiles from '#lib/ui/kit/PresetTiles.svelte';
 	import Fader from '#lib/ui/kit/Fader.svelte';
 	import FaderScale from '#lib/ui/kit/FaderScale.svelte';
@@ -59,10 +61,17 @@
 			})
 			.catch(() => {});
 	});
-	const shown = $derived(STEMS.filter((key) => key !== 'backing' || backingOn));
+	// The parts the song on stage really has (its stems): a fader for a part it lacks is empty, and
+	// each part has a meter of the sound playing now (Trevor picked "A: meter beside each fader",
+	// 2026-12-05). A song prepared with backing vocals split shows that fader whatever the setting.
+	const parts = $derived(live?.nowPlaying ? songParts(room?.prep[live.nowPlaying.song.id]?.audio?.stems) : null);
+	const meters = new PartMeters(() => room);
+	const shown = $derived(STEMS.filter((key) => key !== 'backing' || backingOn || !!parts?.has('backing')));
+	const missing = $derived(missingParts(shown, parts));
+	const split = $derived(shown.includes('backing'));
 
 	const CHANNELS: Record<SongLevel, () => string> = {
-		vocals: () => (backingOn ? m.admin_mix_lead() : m.admin_mix_vocals()),
+		vocals: () => (split ? m.admin_mix_lead() : m.admin_mix_vocals()),
 		backing: m.admin_mix_backing,
 		drums: m.admin_mix_drums,
 		bass: m.admin_mix_bass,
@@ -73,7 +82,7 @@
 
 	/** One-word names for narrow screens, so a name never breaks inside a word (Trevor, 2026-12-05). */
 	const SHORT: Record<SongLevel, () => string> = {
-		vocals: () => (backingOn ? m.admin_mix_lead_short() : m.admin_mix_vocals()),
+		vocals: () => (split ? m.admin_mix_lead_short() : m.admin_mix_vocals()),
 		backing: m.admin_mix_backing_short,
 		drums: m.admin_mix_drums,
 		bass: m.admin_mix_bass,
@@ -181,22 +190,32 @@
 					<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
 					{#each shown as key, index (key)}
 						{@const muted = isMuted(live.mix, key)}
+						{@const absent = missing.includes(key)}
 						<div class="fader" style:grid-column={index + 2}>
 							<Fader
 								label={m.mix_level_of({ channel: CHANNELS[key]() })}
 								value={live.mix[key]}
 								height={FADER_HEIGHT}
 								dim={muted}
+								{absent}
+								meter={meters.levels[key] ?? null}
 								valueText={(value) => formatPercent(value / 100)}
 								oninput={(value) => setMix({ [key]: value })}
 							>
 								{#snippet readout(level)}
-									<MuteLevel channel={CHANNELS[key]()} {level} {muted} onclick={() => toggleMute(key)} />
+									{#if absent}
+										<span class="gone" role="img" aria-label={m.mix_part_missing({ channel: CHANNELS[key]() })}><Ban size={18} aria-hidden="true" /></span>
+									{:else}
+										<MuteLevel channel={CHANNELS[key]()} {level} {muted} onclick={() => toggleMute(key)} />
+									{/if}
 								{/snippet}
 							</Fader>
 						</div>
 					{/each}
 				</div>
+				{#if missing.length}
+					<p class="hint"><Ban size={18} aria-hidden="true" />{m.mix_not_in_song({ parts: formatList(missing.map((key) => CHANNELS[key]())) })}</p>
+				{/if}
 			</div>
 
 			<div class="group tempo" role="group" aria-labelledby="mix-key-tempo">
@@ -378,6 +397,18 @@
 		grid-row: 2;
 		min-width: 0;
 		display: flex;
+		justify-content: center;
+	}
+	/* In place of the level, under a part the song does not have. */
+	.gone {
+		width: min(100%, 5.25rem);
+		min-height: var(--tap);
+		box-sizing: border-box;
+		border-radius: var(--radius-pill);
+		border: 1px dashed var(--border-strong);
+		color: var(--faint);
+		display: inline-flex;
+		align-items: center;
 		justify-content: center;
 	}
 	.hint {

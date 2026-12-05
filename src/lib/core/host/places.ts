@@ -19,11 +19,10 @@ export const CARDS = [
 	'mix',
 	'singerDevices',
 	'guestPhotos',
+	'nowBar',
 	'likedSongs',
 	'history',
 	'suggestions',
-	'even',
-	'keyTempo',
 	'audioProcessing',
 	'trims',
 	'computerMics',
@@ -41,20 +40,24 @@ export type CardId = (typeof CARDS)[number];
 
 /** The cards in each place, in the order they show. */
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
-	// The night itself: what is on stage, who sings, the queue and the live mix.
-	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'mix', 'singerDevices', 'guestPhotos'],
+	// The room itself: what is on stage, who sings and the queue.
+	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'singerDevices', 'guestPhotos'],
 	// Song search is the bar at the top of every place, so Songs holds what to sing next.
 	songs: ['likedSongs', 'history', 'suggestions'],
-	sound: ['even', 'keyTempo', 'trims', 'audioProcessing', 'computerMics'],
+	// The mixer leads Sound, under a slim now-playing bar; even volume, the key and tempo settings
+	// and Mic setup (computerMics) fold inside it, and Intros, breaks and length follows (approved
+	// "Sound with the mixer" mockup, Trevor 2026-12-04: "Okay with top of sound").
+	sound: ['nowBar', 'mix', 'computerMics', 'trims'],
 	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
 	games: ['scoring', 'partyGames']
 };
 
 /**
  * The cards behind the Settings cog, in the order they show. The join link, QR and guests are the
- * room menu in the top bar (RoomMenu.svelte), not a card.
+ * room menu in the top bar (RoomMenu.svelte), not a card. Audio processing changes how songs are
+ * prepared, so it sits beside the rented GPU (approved "Sound with the mixer" mockup, 2026-12-04).
  */
-export const SETTINGS_CARDS: readonly CardId[] = ['rentedGpu', 'languages', 'updates'];
+export const SETTINGS_CARDS: readonly CardId[] = ['rentedGpu', 'audioProcessing', 'languages', 'updates'];
 
 /** Where a card is: one of the places, or Settings. */
 export function cardHome(card: CardId): PlaceId | 'settings' {

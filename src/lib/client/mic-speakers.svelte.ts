@@ -6,20 +6,19 @@
 // stops the mics. Every step can be switched off (Trevor, 2026-12-03).
 import { onDestroy } from 'svelte';
 import type { RoomState, Mic as RoomMic } from '#lib/core/room/queue.ts';
-import type { RoomConnection } from '#lib/client/room.svelte.ts';
+import { deviceId, type RoomConnection } from '#lib/client/room.svelte.ts';
 import type { MicMonitor } from '#lib/core/ports.ts';
-import { monitorPlan, newHowls, type MicMonitorChange, type MonitorStatus } from '#lib/core/sound/mic-fx.ts';
+import { monitorPlan, newHowls, playsHere, type MicMonitorChange, type MonitorStatus } from '#lib/core/sound/mic-fx.ts';
 import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
 
 /**
- * Only a browser on the device the wired mics plug into may play them (a localhost page). Any
- * other device opening the host screen never plays them.
+ * Any host screen on a secure page (the relay's https page, or localhost) can play the mics
+ * (Trevor, 2026-12-05). Only one does at a time: the screen that last turned them on
+ * (`playsHere`), so a second host screen never opens its own mics.
  */
 function chooseMonitor(): MicMonitor | null {
 	if (typeof window === 'undefined') return null;
-	const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-	const monitor = pickMicMonitor();
-	return monitor && local ? monitor : null;
+	return pickMicMonitor();
 }
 
 /** The input each wired mic uses: the one picked in Mic setup, else the room's. */
@@ -33,6 +32,8 @@ function chosenInput(mic: RoomMic): string | undefined {
 
 export class MicSpeakers {
 	readonly monitor = chooseMonitor();
+	/** This screen's device id, which the room keeps as the player when the mics are turned on here. */
+	readonly screen = typeof window === 'undefined' ? '' : deviceId();
 	/** The first-time tip, shown before the mics are first turned on. */
 	tipOpen = $state(false);
 	outputs = $state<string[]>([]);
@@ -63,7 +64,8 @@ export class MicSpeakers {
 		});
 		let applyTimer: ReturnType<typeof setTimeout> | null = null;
 		$effect(() => {
-			const next = $state.snapshot(plan);
+			// Another host screen playing the mics stops them here.
+			const next = { ...$state.snapshot(plan), enabled: plan.enabled && this.here };
 			const monitor = this.monitor;
 			if (!monitor) return;
 			if (applyTimer) clearTimeout(applyTimer);
@@ -76,11 +78,11 @@ export class MicSpeakers {
 		});
 
 		$effect(() => {
-			if (this.settings.on) void this.#readDevices();
+			if (this.here) void this.#readDevices();
 		});
 
 		const poll = setInterval(async () => {
-			if (!this.monitor || !this.settings.on) {
+			if (!this.monitor || !this.here) {
 				this.status = null;
 				return;
 			}
@@ -105,6 +107,11 @@ export class MicSpeakers {
 		return this.#live().sound.mics;
 	}
 
+	/** True when the mics are on and this screen plays them. */
+	get here(): boolean {
+		return !!this.monitor && playsHere(this.settings, this.screen);
+	}
+
 	/** The delay from the last test, else the one the engine reports. */
 	get delay(): number | null {
 		return this.#measured ?? this.status?.latencyMs ?? null;
@@ -118,16 +125,16 @@ export class MicSpeakers {
 	toggle() {
 		if (this.settings.on) this.change({ on: false });
 		else if (!this.settings.tipSeen) this.tipOpen = true;
-		else this.change({ on: true });
+		else this.change({ on: true, player: this.screen });
 	}
 
 	acceptTip() {
 		this.tipOpen = false;
-		this.change({ on: true, tipSeen: true });
+		this.change({ on: true, tipSeen: true, player: this.screen });
 	}
 
 	async testDelay() {
-		if (!this.monitor) return;
+		if (!this.monitor || !this.here) return;
 		this.testing = true;
 		try {
 			this.#measured = await this.monitor.testDelay();

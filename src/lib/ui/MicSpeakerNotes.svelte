@@ -37,6 +37,8 @@
 {#if speakers.settings.on}
 	{#if !speakers.monitor}
 		<p class="note warn">{m.monitor_unavailable()}</p>
+	{:else if !speakers.here}
+		<p class="note">{m.monitor_other_screen()}</p>
 	{:else}
 		<p class="note">{m.monitor_browser()}</p>
 

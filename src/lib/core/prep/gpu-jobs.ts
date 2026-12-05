@@ -128,8 +128,20 @@ export function isServedFile(name: string): boolean {
 	return /^[A-Za-z0-9_-]{1,64}\.(opus|json|m4a|mp4)$/.test(name) && name !== 'package.served.json';
 }
 
-/** What a song's status card says while the worker has it. */
-export function stepFromJob(job: WorkerJob): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft'> {
+/** What a song's status card says while the worker has it, and whether its lyrics are still coming. */
+export function stepFromJob(job: WorkerJob): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'lyricsPending'> {
+	return { ...stepOnly(job), lyricsPending: lyricsPending(job) };
+}
+
+/**
+ * Whether the worker is still finding or timing the song's lyrics. A song waits for them before
+ * it plays (prep.ts readyToSing); a lyrics task that failed is no longer pending.
+ */
+export function lyricsPending(job: Pick<WorkerJob, 'phase' | 'pending'>): boolean {
+	return job.phase !== 'done' && job.phase !== 'failed' && job.pending.includes('lyrics');
+}
+
+function stepOnly(job: WorkerJob): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft'> {
 	switch (job.phase) {
 		case 'queued':
 		case 'downloading':

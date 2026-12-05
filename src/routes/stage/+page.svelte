@@ -105,6 +105,7 @@
 		// The song clock for the lane moves every frame, not only on the quarter-second tick.
 		const tick = () => {
 			serverNow = connection.serverNow();
+			heardDelay = player?.heardDelay() ?? 0;
 			frame = requestAnimationFrame(tick);
 		};
 		let frame = requestAnimationFrame(tick);
@@ -117,6 +118,8 @@
 
 	/** The server's clock in ms, every animation frame. */
 	let serverNow = $state(Date.now());
+	/** Seconds from the room's clock to the speakers (stem-player.ts heardDelaySeconds). */
+	let heardDelay = $state(0);
 
 	const live = $derived(room?.state ?? null);
 	// The TV shows the language the host set for it, not one picked on this computer's host screen.
@@ -180,10 +183,12 @@
 	});
 
 	/**
-	 * Original song time in seconds, smooth for the lane (negative during the get ready
-	 * countdown). Skipped parts are left out, so lyrics, notes and scoring stay with the music.
+	 * Original song time in seconds as it is heard, smooth for the lane (negative during the get
+	 * ready countdown). Skipped parts are left out, so lyrics, notes and scoring stay with the
+	 * music. The audio leaves on the room's clock and reaches the speakers `heardDelay` later, so
+	 * the words are drawn that much later too.
 	 */
-	const songTime = $derived(live ? songSecondsAt(live, serverNow) : 0);
+	const songTime = $derived(live ? songSecondsAt(live, serverNow - heardDelay * 1000) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	// Parts of the TV the host shows or hides (TV display card, mockup approved 2026-12-04).
 	const parts = $derived(live ? stageParts(live.display, !!entry && countdown <= 0, live.joinShownUntil, serverNow) : null);

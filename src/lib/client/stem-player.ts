@@ -195,6 +195,31 @@ export function schedule(startedAt: number, serverNow: number, contextNow: numbe
 	return { contextTime: contextNow + lead, songSeconds: (lead - untilStart) * rate };
 }
 
+/** The most heard delay believed, in seconds; a larger report is a glitch (our own bound). */
+export const MAX_HEARD_DELAY = 0.5;
+
+/**
+ * Seconds from a sample's audio clock time to when it comes out of the speakers: the context's
+ * own processing (`baseLatency`) plus the device's (`outputLatency`, for example Bluetooth
+ * speakers; https://developer.mozilla.org/docs/Web/API/AudioContext/outputLatency and
+ * https://developer.mozilla.org/docs/Web/API/AudioContext/baseLatency). The audio is scheduled on
+ * the room's clock, so the lyrics and the notes lane are drawn this much later to match what is
+ * heard (https://web.dev/articles/audio-output-latency). A browser without the values gives 0.
+ */
+export function heardDelaySeconds(base: number | undefined, output: number | undefined): number {
+	const total = (Number.isFinite(base) ? base! : 0) + (Number.isFinite(output) ? output! : 0);
+	return Math.max(0, Math.min(MAX_HEARD_DELAY, total));
+}
+
+/**
+ * `outputLatency` is an instantaneous estimate that moves from moment to moment (MDN, above), so
+ * it is eased toward each new reading; a tenth a frame settles in about half a second at 60
+ * frames a second (our own choice, so the words do not jitter).
+ */
+export function easeHeardDelay(previous: number | null, reading: number, share = 0.1): number {
+	return previous === null ? reading : previous + (reading - previous) * share;
+}
+
 /** Settings that need a new transport when they change; the key alone does not. */
 function transportShape(settings: KeyTempoSettings | null): string {
 	if (!settings) return 'plain';
@@ -221,6 +246,7 @@ export class StemPlayer {
 	/** Counts transport builds, so a slow one that is no longer wanted is dropped. */
 	#build = 0;
 	#fallback: string | null = null;
+	#heard: number | null = null;
 
 	/**
 	 * `serverNow` gives the room server's clock in milliseconds (RoomConnection.serverNow).
@@ -437,6 +463,16 @@ export class StemPlayer {
 		// schedule() counts seconds played; the transport takes original song time.
 		const songSeconds = position.plan ? songTimeAt(position.plan, want.songSeconds) : want.songSeconds;
 		transport.start(want.contextTime, songSeconds, position.plan);
+	}
+
+	/**
+	 * Seconds between the room's clock and the speakers (heardDelaySeconds), eased. Read once a
+	 * frame by the stage, which draws the song this much later.
+	 */
+	heardDelay(): number {
+		const context = this.context as AudioContext & { outputLatency?: number; baseLatency?: number };
+		this.#heard = easeHeardDelay(this.#heard, heardDelaySeconds(context.baseLatency, context.outputLatency));
+		return this.#heard;
 	}
 
 	/** Seconds into the song as heard, for lyrics, the notes lane and scoring; null when silent. */

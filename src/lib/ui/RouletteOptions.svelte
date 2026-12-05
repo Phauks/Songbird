@@ -5,6 +5,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { songKey } from '#lib/core/songs/songs.ts';
+	import { readyToSing } from '#lib/core/prep/prep.ts';
 	import { SPIN_PASSES, SPIN_SINGERS, SPIN_WHAT, SPIN_WHEN, type PartySettings, type SpinSingers, type SpinWhat, type SpinWhen } from '#lib/core/party/settings.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
@@ -37,7 +38,7 @@
 	/** Songs ready on this computer from each source, as the library and prep report them. */
 	const ready = $derived.by(() => {
 		const library = room?.library;
-		const isReady = (id: string) => !!room?.prep[id]?.playable || !!library?.favorites.some((f) => f.song.id === id && f.ready);
+		const isReady = (id: string) => readyToSing(room?.prep[id]) || !!library?.favorites.some((f) => f.song.id === id && f.ready);
 		const favorites = new Set((library?.favorites ?? []).filter((f) => f.ready).map((f) => songKey(f.song)));
 		const sung = new Set((library?.nights ?? []).flatMap((night) => night.sung).filter((s) => isReady(s.song.id)).map((s) => songKey(s.song)));
 		const total = new Set([...(party.spinFavorites ? favorites : []), ...(party.spinSung ? sung : [])]);

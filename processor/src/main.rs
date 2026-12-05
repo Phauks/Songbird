@@ -1,12 +1,11 @@
-//! songbird-processor: Songbird's local audio worker, started by the Box (or hub) server.
+//! songbird-processor: Songbird's song prep worker. On a rented GPU machine it runs as
+//! `gpu-worker` (src/worker.rs); the other commands run one step by hand.
 //!
-//! Every command prints one JSON object per line on stdout, so the Bun server can follow progress:
-//! `{"event":"progress",...}` lines, then a final `{"event":"done",...}` or `{"event":"error",...}`.
-//! Audio stays on this machine unless `separate --remote` names a GPU machine running
-//! `gpu-worker` (optional and off by default; src/remote.rs).
+//! Every command prints one JSON object per line on stdout: `{"event":"progress",...}` lines,
+//! then a final `{"event":"done",...}` or `{"event":"error",...}`.
 
 use songbird_processor::{
-    beats, engine, envelope, loudness, melody, package, remote, roman, tools, youtube,
+    beats, engine, envelope, loudness, melody, package, roman, tools, worker, youtube,
 };
 
 use std::path::PathBuf;
@@ -21,7 +20,7 @@ use engine::Manifest;
 #[command(
     name = "songbird-processor",
     version,
-    about = "Songbird's local audio worker"
+    about = "Songbird's song prep worker"
 )]
 struct Cli {
     /// Use this engine.toml instead of the one built in.
@@ -83,34 +82,11 @@ enum Cmd {
         /// Separate again even if the cache already has this song and model.
         #[arg(long)]
         force: bool,
-        /// Separate on a GPU machine running `gpu-worker` at this host:port instead of here.
-        #[arg(long, requires = "link")]
-        remote: Option<String>,
-        /// The link folder `remote-keys` wrote for that machine.
-        #[arg(long, requires = "remote")]
-        link: Option<PathBuf>,
     },
-    /// Make keys for one GPU machine: writes this computer's end into --link and prints the
-    /// machine's certificate and key, to hand to the machine when it starts.
-    RemoteKeys {
-        #[arg(long)]
-        link: PathBuf,
-    },
-    /// Ask a GPU machine running `gpu-worker` whether it is up, over its locked link.
-    RemoteHealth {
-        #[arg(long)]
-        remote: String,
-        #[arg(long)]
-        link: PathBuf,
-    },
-    /// Run on a GPU machine: prepare the songs a room sends until a time limit. With
-    /// $SONGBIRD_ROOM_URL and $SONGBIRD_ROOM_TOKEN it connects out to that room (Songbird in the
-    /// browser) and listens on no port; otherwise it listens on --port behind the link keys from
-    /// $SONGBIRD_LINK_CA, $SONGBIRD_LINK_CERT and $SONGBIRD_LINK_KEY (PEM text). Neither comes
-    /// from the command line.
+    /// Run on a GPU machine: prepare the songs a room sends until a time limit. It connects out
+    /// to the room in $SONGBIRD_ROOM_URL with the token in $SONGBIRD_ROOM_TOKEN, which are not
+    /// taken from the command line so the token is not in the process list.
     GpuWorker {
-        #[arg(long, default_value_t = 8443)]
-        port: u16,
         #[arg(long)]
         work: PathBuf,
         #[arg(long)]
@@ -388,8 +364,6 @@ fn run(cli: Cli) -> Result<()> {
             lead,
             engine,
             force,
-            remote,
-            link,
         } => {
             let req = package::Request {
                 input,
@@ -410,33 +384,10 @@ fn run(cli: Cli) -> Result<()> {
                 }
                 emit(v);
             };
-            let pkg = match (remote, link) {
-                (Some(address), Some(link_dir)) => remote::separate(
-                    &manifest,
-                    &req,
-                    &remote::Remote { address, link_dir },
-                    progress,
-                )?,
-                _ => package::separate(&manifest, &req, progress)?,
-            };
+            let pkg = package::separate(&manifest, &req, progress)?;
             emit(json!({ "event": "done", "package": pkg }));
         }
-        Cmd::RemoteKeys { link } => {
-            let keys = remote::make_link_keys()?;
-            remote::write_client_end(&link, &keys)?;
-            emit(
-                json!({ "event": "done", "server_cert": keys.server_cert, "server_key": keys.server_key }),
-            );
-        }
-        Cmd::RemoteHealth { remote, link } => {
-            let h = remote::health(&remote::Remote {
-                address: remote,
-                link_dir: link,
-            })?;
-            emit(json!({ "event": "done", "health": h }));
-        }
         Cmd::GpuWorker {
-            port,
             work,
             models_dir,
             engine,
@@ -472,35 +423,17 @@ fn run(cli: Cli) -> Result<()> {
                     "songbird-lyrics"
                 }),
             };
-            let pem = |name: &str| -> Result<Vec<u8>> {
-                std::env::var(name)
-                    .map(|v| v.into_bytes())
-                    .map_err(|_| anyhow::anyhow!("${name} is not set"))
-            };
-            // A machine rented for a room in the browser connects out to it (src/tunnel.rs); the
-            // token comes from the environment so it is not in the process list.
             let room = match (
                 std::env::var("SONGBIRD_ROOM_URL"),
                 std::env::var("SONGBIRD_ROOM_TOKEN"),
             ) {
                 (Ok(url), Ok(token)) if !url.is_empty() && !token.is_empty() => {
-                    Some(songbird_processor::tunnel::RoomLink { url, token })
+                    songbird_processor::tunnel::RoomLink { url, token }
                 }
-                _ => None,
+                _ => anyhow::bail!("$SONGBIRD_ROOM_URL and $SONGBIRD_ROOM_TOKEN must be set"),
             };
-            let pem_or_none = |name: &str| -> Result<Vec<u8>> {
-                if room.is_some() {
-                    Ok(Vec::new())
-                } else {
-                    pem(name)
-                }
-            };
-            let opts = remote::WorkerOptions {
-                port,
-                ca: pem_or_none("SONGBIRD_LINK_CA")?,
-                cert: pem_or_none("SONGBIRD_LINK_CERT")?,
-                key: pem_or_none("SONGBIRD_LINK_KEY")?,
-                room,
+            let opts = worker::WorkerOptions {
+                room: Some(room),
                 work,
                 models_dir,
                 engine,
@@ -514,7 +447,7 @@ fn run(cli: Cli) -> Result<()> {
                 downloads_at_once,
                 youtube_check,
             };
-            let stop = remote::serve(manifest, opts, emit)?;
+            let stop = worker::serve(manifest, opts, emit)?;
             emit(json!({ "event": "done", "stopped": format!("{stop:?}") }));
             return Ok(());
         }

@@ -1,5 +1,5 @@
 /**
- * A song's lines and saved parts from the room server (box/parts-api.ts), for duets and groups:
+ * A song's lines and saved parts from the room (relay/src/song-data.ts), for duets and groups:
  * the stage tags lines with who sings them, the admin parts editor edits them, and phones show
  * each singer their own lines. Asked again when the host saves parts (RoomState.partsRev).
  */

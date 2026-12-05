@@ -74,8 +74,8 @@ export function markSvg(colors: MarkColors = defaultColors): string {
 }
 
 /**
- * The app icon: the mark on a rounded dark tile, 1024 px square. `tauri icon` turns this one
- * file into every size the desktop app needs.
+ * The app icon: the mark on a rounded dark tile, 1024 px square. The installed app's icons
+ * (PHONE_ICONS) are made from it.
  */
 export function appIconSvg(): string {
 	const { ink, tile } = BRAND.colors;

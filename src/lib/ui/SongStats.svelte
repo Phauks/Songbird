@@ -11,7 +11,8 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { Globe, Headphones, Users } from '#lib/ui/icons.ts';
 
-	let { song }: { song: Song } = $props();
+	/** Left out while the page loads: only the held space shows. */
+	let { song }: { song?: Song } = $props();
 
 	/** undefined while loading. */
 	let listens = $state<Listens | null | undefined>(undefined);
@@ -20,6 +21,7 @@
 	$effect(() => {
 		let current = true;
 		listens = undefined;
+		if (!song) return;
 		void loadListens(song).then((found) => {
 			if (current) listens = found ?? null;
 		});
@@ -32,6 +34,7 @@
 		const id = chartPick.id;
 		let current = true;
 		place = undefined;
+		if (!song) return;
 		void loadChart(id).then((chart) => {
 			if (current) place = chartPlace(chart, song);
 		});
@@ -50,7 +53,7 @@
 
 {#if loading}
 	<!-- Holds the place while the counts load, so the buttons below do not move when they arrive. -->
-	<div class="stats loading" aria-hidden="true"><span class="bar"></span></div>
+	<div class="stats loading" aria-hidden="true"><span class="skel box"></span><span class="skel line credit-skel"></span></div>
 {:else if listens || place}
 	<div class="stats">
 		<dl>
@@ -145,13 +148,16 @@
 	.loading {
 		justify-content: flex-start;
 	}
-	.bar {
-		display: block;
+	.skel.box {
 		width: 22rem;
 		max-width: 100%;
-		height: 3.6rem;
+		height: 3.9rem;
 		border-radius: var(--radius-card);
-		background: var(--border);
+	}
+	.credit-skel {
+		width: 16rem;
+		max-width: 80%;
+		height: 0.8rem;
 	}
 	@media (max-width: 640px) {
 		.stats {

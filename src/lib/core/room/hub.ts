@@ -39,8 +39,8 @@ export interface HubResult {
 }
 
 /**
- * The one place a room handles a socket message. The room server (box/server.ts, which the
- * desktop app runs) only stores the state and sends what this returns.
+ * The one place a room handles a socket message. The room object (relay/src/room.ts) only
+ * stores the state and sends what this returns.
  */
 export function handleSocketText(
 	state: RoomState,
@@ -156,10 +156,10 @@ export type Admission = { peer: Peer } | { reject: 'reload' | 'role' | 'host-key
 
 /**
  * Decides who a new socket is, from its URL: `?v=1&role=guest&name=Ana&device=…`.
- * The stage and admin screens need the host key, which only the desktop app knows and puts in
- * the address of its own windows; anyone else is a guest. A screen built for
- * another protocol version is told to reload. `hostKey` is the key itself, or a check for rooms
- * that keep only a hash of it (the relay, relay/src/room.ts).
+ * The stage and admin screens need the host key, which the host's browser keeps after starting
+ * the room; anyone else is a guest. A screen built for another protocol version is told to
+ * reload. `hostKey` is the key itself, or a check for rooms that keep only a hash of it (the
+ * relay, relay/src/room.ts).
  */
 export function admit(url: URL, hostKey: string | ((given: string) => boolean)): Admission {
 	if (url.searchParams.get('v') !== String(PROTOCOL_VERSION)) return { reject: 'reload' };

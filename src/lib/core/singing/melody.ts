@@ -19,7 +19,7 @@ export interface MelodyNote {
 
 export interface Melody {
 	version: number;
-	/** Which tracker made it; stored as ModelSet.pitch (version.ts) so updates find stale songs. */
+	/** Which tracker made it. */
 	pitchTag: string;
 	/** Seconds between contour values. */
 	hopSeconds: number;

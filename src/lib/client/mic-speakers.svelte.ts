@@ -12,15 +12,14 @@ import { monitorPlan, newHowls, type MicMonitorChange, type MonitorStatus } from
 import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
 
 /**
- * Only the device the wired mics plug into may play them: the desktop app's own engine, or a
- * browser on that same device (a localhost page). Any other device opening the host screen never
- * plays them.
+ * Only a browser on the device the wired mics plug into may play them (a localhost page). Any
+ * other device opening the host screen never plays them.
  */
 function chooseMonitor(): MicMonitor | null {
 	if (typeof window === 'undefined') return null;
 	const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 	const monitor = pickMicMonitor();
-	return monitor && (monitor.id === 'native' || local) ? monitor : null;
+	return monitor && local ? monitor : null;
 }
 
 /** The input each wired mic uses: the one picked in Mic setup, else the room's. */

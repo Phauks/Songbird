@@ -38,7 +38,7 @@ pub struct Request {
     pub engine: Option<PathBuf>,
     pub force: bool,
     /// Label the package with this engine version instead of engine.toml's, for a GPU machine
-    /// whose audio.cpp is another build (src/remote.rs). None for every local run.
+    /// whose audio.cpp is another build (src/worker.rs). None for a run by hand.
     pub engine_version: Option<String>,
     /// Run this model (LEAD_MODEL) on the mix first: its vocals become `vocals` and the main
     /// model runs on its instrumental, whose vocals become `backing`. None for one plain split.

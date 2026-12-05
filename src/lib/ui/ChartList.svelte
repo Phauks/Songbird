@@ -53,7 +53,7 @@
 	{#if chart === undefined}
 		<!-- Holds the place of the rows while the chart loads. -->
 		<ol class="rows" aria-hidden="true">
-			{#each { length: SHOWN } as _, index (index)}<li class="skeleton"></li>{/each}
+			{#each { length: SHOWN } as _, index (index)}<li><SongRow number={index + 1} /></li>{/each}
 		</ol>
 	{:else if chart === null}
 		<div class="failed" role="status">
@@ -113,11 +113,6 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			column-gap: 0.9rem;
 		}
-	}
-	.skeleton {
-		height: 3.6rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
 	}
 	.foot {
 		display: flex;

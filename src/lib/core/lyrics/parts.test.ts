@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	applyLabels,
 	attachParts,
-	labelledLines,
-	lineSlots,
 	nextTag,
 	partLines,
 	partsFor,
@@ -18,7 +15,6 @@ import {
 	makeParts,
 	parseSongParts,
 	partsAt,
-	partsNamedIn,
 	repeatedLines,
 	setLineParts,
 	singingRanges,
@@ -81,36 +77,24 @@ describe('parts', () => {
 
 	it('follows a section label that names a singer', () => {
 		const parts = makeParts(2, ['Ivy', 'Theo']);
-		expect(partsNamedIn('Verse 2: Theo', parts)).toEqual(['B']);
-		expect(partsNamedIn('Chorus: Ivy & Theo', parts)).toEqual(['A', 'B']);
-		expect(partsNamedIn('Bridge: Both', parts)).toEqual([]);
-		expect(partsNamedIn('Verse 1', parts)).toBeNull();
-		expect(partsNamedIn('Verse 1: Someone else', parts)).toBeNull();
 		const lines = [at('first', 0, 'Verse 1: Theo'), at('second', 3, 'Verse 1: Theo')];
 		expect(takeTurnsByVerse(lines, parts).lines.map((l) => l.parts)).toEqual([['B'], ['B']]);
 	});
 
-	it('reads lyrics-page labels with character names, turns and Both', () => {
+	it('reads section labels with character names, turns and Both', () => {
 		// Header shapes as on Genius for a Grease duet (Trevor's example, 2026-12-03); the lines are invented.
-		const page = [
-			'[Verse 1: Danny]',
-			'first line of his',
-			'second line of his',
-			'[Pre-Chorus: Danny, Sandy & Both]',
-			'turn one',
-			'turn two',
-			'turn three',
-			'turn four',
-			'all together now',
-			'[Chorus: Danny & Sandy]',
-			'the big chorus line',
-			'[Verse 2: Sandy]',
-			'her verse line'
-		].join('\n');
-		const labelled = labelledLines(page);
-		expect(labelled[2]).toEqual({ text: 'turn one', section: 'Pre-Chorus: Danny, Sandy & Both' });
-		const timed = labelled.map((l, i) => at(l.text, i * 3.5));
-		const lines = applyLabels(timed, labelled);
+		const rows: [string, string][] = [
+			['first line of his', 'Verse 1: Danny'],
+			['second line of his', 'Verse 1: Danny'],
+			['turn one', 'Pre-Chorus: Danny, Sandy & Both'],
+			['turn two', 'Pre-Chorus: Danny, Sandy & Both'],
+			['turn three', 'Pre-Chorus: Danny, Sandy & Both'],
+			['turn four', 'Pre-Chorus: Danny, Sandy & Both'],
+			['all together now', 'Pre-Chorus: Danny, Sandy & Both'],
+			['the big chorus line', 'Chorus: Danny & Sandy'],
+			['her verse line', 'Verse 2: Sandy']
+		];
+		const lines = rows.map(([text, section], i) => at(text, i * 3.5, section));
 		const parts = partsFromLabels(lines);
 		expect(parts.map((p) => p.label)).toEqual(['Danny', 'Sandy']);
 		const result = takeTurnsByVerse(lines, parts, { everyoneOnChorus: false });
@@ -119,12 +103,6 @@ describe('parts', () => {
 		expect(labelTurns('Bridge: Both', parts)).toEqual({ together: [] });
 		expect(labelTurns('Verse 3: Kenickie', parts)).toBeNull();
 		expect(namesIn('Outro: Danny and Sandy (Both)')).toEqual(['Danny', 'Sandy', 'Both']);
-	});
-
-	it('copies labels onto timed lines that differ a little, skipping extra lines', () => {
-		const labelled = labelledLines('[Verse 1: Sandy]\nHello, there!\nSecond one\n[Chorus: Both]\nThird one');
-		const timed = [at('hello there', 0), at('an ad-lib the page left out', 3), at('Second one', 6), at('Third one', 9)];
-		expect(applyLabels(timed, labelled).map((l) => l.section)).toEqual(['Verse 1: Sandy', undefined, 'Verse 1: Sandy', 'Chorus: Both']);
 	});
 
 	it('keeps saved parts when lyrics are re-timed or a line is added', () => {
@@ -205,7 +183,6 @@ describe('parts', () => {
 		expect(nextTag(parts, ['B'])).toEqual([]);
 		expect(nextTag(parts, [])).toEqual(['A']);
 		const cast = [['A'], ['B'], ['A']];
-		expect(lineSlots(parts, cast)).toEqual([[0, 2], [1], [0, 2]]);
 		const split = setLineParts(parts, 1, ['A'], 2, ['B']);
 		expect(wordSlots(split, cast, 1, 3)).toEqual([[0, 2], [0, 2], [1]]);
 	});

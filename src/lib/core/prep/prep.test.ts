@@ -4,7 +4,6 @@ import {
 	applyPrepToPlayback,
 	DEFAULT_PREP_SETTINGS,
 	holdForPrep,
-	nextToPrepare,
 	noMatchProblem,
 	noMatchReason,
 	parsePrepSettings,
@@ -49,26 +48,6 @@ describe('songsToPrepare', () => {
 	it('puts the song on stage first, then the queue, once each', () => {
 		const state = room(entry('a'), [entry('b'), entry('c', 'b'), entry('d')]);
 		expect(songsToPrepare(state).map((s) => s.id)).toEqual(['a', 'b', 'd']);
-	});
-});
-
-describe('nextToPrepare', () => {
-	it('takes the first tonight song with no status or waiting', () => {
-		const statuses = new Map([
-			['a', prep('a', 'ready')],
-			['b', prep('b', 'failed')],
-			['c', waiting('c', 0)]
-		]);
-		const next = nextToPrepare([song('a'), song('b'), song('c')], statuses);
-		expect(next).toEqual({ song: song('c'), priority: 'tonight' });
-	});
-	it('leaves failed songs alone', () => {
-		expect(nextToPrepare([song('b')], new Map([['b', prep('b', 'failed')]]))).toBeNull();
-	});
-	it('only reaches background songs when tonight is done', () => {
-		const statuses = new Map([['a', prep('a', 'separating')]]);
-		expect(nextToPrepare([song('a')], statuses, [song('f')])).toEqual({ song: song('f'), priority: 'background' });
-		expect(nextToPrepare([song('a'), song('b')], statuses, [song('f')])?.song.id).toBe('b');
 	});
 });
 

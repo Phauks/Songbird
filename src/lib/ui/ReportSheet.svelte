@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Report a problem, Report a crash or Suggest an idea (approved mockup, 2026-12-04). The room
 	// server builds the report and takes out keys, tokens, folder user names and singers' names
-	// (box/report-api.ts); this panel shows exactly what goes in, then opens a new GitHub issue in
+	// (relay/src/help.ts); this panel shows exactly what goes in, then opens a new GitHub issue in
 	// the browser. Nothing is sent until the host presses Create on GitHub.
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';

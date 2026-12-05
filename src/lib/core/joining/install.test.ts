@@ -1,38 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostName, installOffer, onRelay, pageAnswer, relayInstallable, type InstallSituation } from './install.ts';
-
-describe('hostName', () => {
-	it('drops the port, case and a trailing dot', () => {
-		expect(hostName('Sing.Example.com:443')).toBe('sing.example.com');
-		expect(hostName('sing.example.com.')).toBe('sing.example.com');
-		expect(hostName('192.168.1.20:8080')).toBe('192.168.1.20');
-		expect(hostName('[::1]:8080')).toBe('[::1]');
-		expect(hostName(null)).toBe('');
-	});
-});
-
-describe('onRelay', () => {
-	const relay = 'https://songbird.example.com';
-
-	it('is on for requests the relay passed on', () => {
-		expect(onRelay('songbird.example.com', relay)).toBe(true);
-		expect(onRelay('SONGBIRD.example.com:443', relay)).toBe(true);
-	});
-
-	it('is off for anything else', () => {
-		expect(onRelay(null, relay)).toBe(false);
-		expect(onRelay('192.168.1.20:8080', relay)).toBe(false);
-		expect(onRelay('songbird.example.com', 'not a url')).toBe(false);
-	});
-});
-
-describe('relayInstallable', () => {
-	it('needs https', () => {
-		expect(relayInstallable('https://songbird.example.com')).toBe(true);
-		expect(relayInstallable('http://127.0.0.1:8787')).toBe(false);
-		expect(relayInstallable('nonsense')).toBe(false);
-	});
-});
+import { installOffer, pageAnswer, type InstallSituation } from './install.ts';
 
 describe('installOffer', () => {
 	const base: InstallSituation = { installable: true, standalone: false, dismissed: false, joined: true, canPrompt: false, ios: false };

@@ -181,50 +181,6 @@ export function labelTurns(section: string | undefined, parts: readonly SongPart
 	return { turns: ids };
 }
 
-/** Finds the parts a section label names for all its lines, or null (kept for simple labels). */
-export function partsNamedIn(section: string | undefined, parts: readonly SongPart[]): PartId[] | null {
-	const said = labelTurns(section, parts);
-	if (!said) return null;
-	if ('together' in said) return said.together;
-	return null;
-}
-
-/**
- * Splits lyrics copied from a lyrics page into section labels and lines: "[Verse 1: Danny]"
- * lines become the `section` of the lines after them.
- */
-export function labelledLines(text: string): { text: string; section?: string }[] {
-	const out: { text: string; section?: string }[] = [];
-	let section: string | undefined;
-	for (const raw of text.split(/\r?\n/)) {
-		const line = raw.trim();
-		if (!line) continue;
-		const header = /^\[([^\]]+)\]$/.exec(line);
-		if (header) section = header[1].trim();
-		else out.push({ text: line, section });
-	}
-	return out;
-}
-
-/**
- * Copies section labels from a labelled copy of the lyrics onto our timed lines, matching lines
- * by their words in order (our own simple matching: each timed line takes the next labelled line
- * with the same text, looking a few lines ahead). Lines that match nothing keep their section.
- */
-export function applyLabels<T extends PartLine>(lines: readonly T[], labelled: readonly { text: string; section?: string }[], lookahead = 6): T[] {
-	let next = 0;
-	return lines.map((line) => {
-		const key = fold(line.text);
-		for (let j = next; j < Math.min(labelled.length, next + lookahead); j++) {
-			if (fold(labelled[j].text) === key) {
-				next = j + 1;
-				return labelled[j].section ? { ...line, section: labelled[j].section } : line;
-			}
-		}
-		return line;
-	});
-}
-
 export interface RuleOptions {
 	/** Everyone sings repeated lines and chorus-labelled lines. */
 	everyoneOnChorus: boolean;
@@ -469,11 +425,6 @@ export function nextTag(song: SongParts, current: readonly PartId[]): PartId[] {
 		return i >= 0 && i + 1 < ids.length ? [ids[i + 1]] : [];
 	}
 	return ids.slice(0, 1);
-}
-
-/** For each line, the singer slots singing it (from word 0), so screens can tag lines. */
-export function lineSlots(song: SongParts, cast: PartId[][]): number[][] {
-	return song.lines.map((line) => cast.flatMap((_, slot) => (sings(cast, slot, line) ? [slot] : [])));
 }
 
 /** For each line, the singer slots singing each word, for lines that switch part mid-line. */

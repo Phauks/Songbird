@@ -1,7 +1,7 @@
 /**
  * Songs prepared whole on the rented GPU worker (processor/src/jobs.rs): what the room server
- * sends for each song, and how it reads the worker's answers. Pure rules; the room server's
- * box/prep.ts does the talking and box/gpu-link.ts the link.
+ * sends for each song, and how it reads the worker's answers. Pure rules; the room's
+ * relay/src/prep.ts does the talking and relay/src/machine-link.ts the link.
  */
 import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
 import type { Song } from '../songs/songs.ts';

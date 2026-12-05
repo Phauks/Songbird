@@ -35,22 +35,24 @@ export const CARDS = [
 	'scoring',
 	'partyGames',
 	'rentedGpu',
-	'languages',
-	'updates'
+	'languages'
 ] as const;
 export type CardId = (typeof CARDS)[number];
 
 /** The cards in each place, in the order they show. */
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
-	// The room itself: what is on stage, who sings and the queue.
-	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'singerDevices', 'guestPhotos'],
+	// The room itself: what is on stage and what comes next (Trevor, 2026-12-05). Singers (whoSings,
+	// with the duet parts) open over the page from the player; Singer devices are in Sound and Guest
+	// photos in Soundstage.
+	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue'],
 	// Song search is the bar at the top of every place, so Songs holds what to sing next: charts
 	// first (approved charts mockup, Trevor 2026-12-04), then Liked songs and History.
 	songs: ['charts', 'likedSongs', 'history'],
 	// Sound is the mixer (the song on stage is in the top bar, NowPlayingMini.svelte): only what the
-	// host changes during a song ("Okay with top of sound", Trevor 2026-12-04). Its settings live in Settings.
-	sound: ['mix'],
-	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
+	// host changes during a song ("Okay with top of sound", Trevor 2026-12-04), then Singer devices
+	// (Trevor, 2026-12-05). Its settings live in Settings.
+	sound: ['mix', 'singerDevices'],
+	tv: ['tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
 	games: ['scoring', 'partyGames'],
 	// One section at a time, picked from a list (SettingsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
@@ -60,7 +62,7 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// the queue, so the mixer and queue keep only live controls (approved "One place for settings"
 	// mockup, Trevor 2026-12-05: "all advanced settings should be combined together", then "perfect";
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
-	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'audioProcessing', 'suggestions', 'updates']
+	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'audioProcessing', 'suggestions']
 };
 
 /** The place a card lives in. */

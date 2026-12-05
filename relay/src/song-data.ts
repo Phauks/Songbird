@@ -10,8 +10,7 @@
  *   GET /api/songs/<song id>/parts       the lyric lines and the host's saved parts
  *   PUT/DELETE /api/songs/<song id>/parts   host only: save or forget the parts
  *
- * The same answers as the desktop room server's (box/song-data.ts, box/stage-api.ts,
- * box/parts-api.ts), which these replace. The sample songs get invented ones, so every screen can
+ * The same answers as the old desktop room server's, which these replaced. The sample songs get invented ones, so every screen can
  * be tried before any song is prepared. Reading a file here is a SQLite read in the room's own
  * object (src/song-files.ts), so the room rules can ask for a song map without waiting.
  */

@@ -344,8 +344,8 @@ export function lookForSong(settings: LookSettings, songNumber: number): Pick<Lo
  * Watches frame times and steps the quality down when the laptop cannot keep up. Under `auto`,
  * frames averaging slower than `slowMs` over `windowMs` drop one tier (shader, then canvas, then
  * a still picture). It never climbs back during a song; `reset` starts again at the next song.
- * WebKitGTK on Linux can fall back to software WebGL with no error to catch
- * (https://v2.tauri.app/develop/debug/linux-graphics/), so measuring frames is the only signal.
+ * A browser can fall back to software WebGL with no error to catch, so measuring frames is the
+ * only signal.
  */
 export class QualityGovernor {
 	tier: Tier;

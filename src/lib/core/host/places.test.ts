@@ -13,12 +13,16 @@ describe('host places', () => {
 		expect(placeOf('stageLook')).toBe('tv');
 		expect(placeOf('history')).toBe('songs');
 		expect(placeOf('mix')).toBe('sound');
+		// Room holds what plays now and next; the cards around it moved (Trevor, 2026-12-05).
+		expect(placeOf('singerDevices')).toBe('sound');
+		expect(placeOf('guestPhotos')).toBe('tv');
+		expect(PLACE_CARDS.tonight).toEqual(['nowPlaying', 'whoSings', 'parts', 'queue']);
 		expect(placeOf('audioProcessing')).toBe('settings');
 		expect(placeOf('suggestions')).toBe('settings');
 	});
 
 	it('keeps only live controls on Sound and every set-once setting in Settings', () => {
-		expect(PLACE_CARDS.sound).toEqual(['mix']);
+		expect(PLACE_CARDS.sound).toEqual(['mix', 'singerDevices']);
 		expect(PLACE_CARDS.settings.slice(0, 4)).toEqual(['soundSettings', 'computerMics', 'trims', 'queueSettings']);
 		expect(placeOf('computerMics')).toBe('settings');
 		expect(placeOf('trims')).toBe('settings');

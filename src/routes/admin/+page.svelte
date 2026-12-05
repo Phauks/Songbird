@@ -7,6 +7,7 @@
 	// where is src/lib/core/host/places.ts. The song search and the room (code, join link, QR and guests)
 	// sit in the top bar of every place (approved top search and room menu mockups, Trevor 2026-12-04).
 	import { onDestroy, onMount } from 'svelte';
+	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -47,10 +48,7 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
-	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
-	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
-	import { AudioWaveform, Cpu, Download, Globe, ListMusic, Mic, RefreshCw, Scissors, SlidersHorizontal, Sparkles } from '#lib/ui/icons.ts';
+	import { AudioWaveform, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles } from '#lib/ui/icons.ts';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -60,11 +58,9 @@
 	onMount(() => followNewBuilds(() => songPlaying(room?.state)));
 	let key = $state('');
 	let missingKey = $state(false);
-	/** Inside the desktop app the stage has its own window already. */
-	let inApp = $state(false);
 	const place = $derived(hostPlace.current);
 	/** What song rows on artist, album and song pages do here: + adds with no singer yet. */
-	const browseActions = hostActions(() => room, (text) => browsing.say(text));
+	const browseActions = hostActions(() => room);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
@@ -72,7 +68,6 @@
 	const problems = $derived(room?.problems ?? []);
 
 	onMount(() => {
-		inApp = '__TAURI_INTERNALS__' in window;
 		hostPlace.load();
 		key = hostKey();
 		if (!key) {
@@ -82,32 +77,25 @@
 		}
 		room = new RoomConnection('admin', { hostKey: key });
 		room.connect();
-		// Only the desktop app updates itself (docs/releasing.md).
-		const updater = TauriAppUpdater.create();
-		if (updater) {
-			updates = new AppUpdates(updater);
-			updates.start();
-		}
 	});
 	onDestroy(() => {
 		room?.close();
-		updates?.close();
 	});
 	// Not this room's host, or no room: off to the room-code page rather than a dead end.
 	$effect(() => {
 		if (room?.lost) void leaveRoom();
 	});
 
-	/** The desktop app's updates; null in a plain browser. */
-	let updates = $state<AppUpdates | null>(null);
-	const showUpdate = $derived(
-		!!updates && headerShowsUpdate(updates.status) && updates.dismissed !== updates.status?.newer?.version
-	);
-	function goToUpdates() {
-		hostPlace.reveal('updates');
-	}
-
 	const live = $derived(room?.state ?? null);
+	// The Singers panel belongs to one song: it closes when the next one comes on.
+	let singersFor = '';
+	$effect(() => {
+		const id = live?.nowPlaying?.id ?? '';
+		if (id !== singersFor) {
+			singersFor = id;
+			hostPlace.singersOpen = false;
+		}
+	});
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
 		const list: SettingsSection[] = [];
@@ -123,7 +111,6 @@
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		if (key) list.push({ card: 'audioProcessing', label: m.audioproc_title(), note: m.settings_audio_note(), icon: AudioWaveform, tone: 'var(--good-text)', body: audioSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
-		if (updates) list.push({ card: 'updates', label: m.updates_title(), note: m.settings_updates_note(), icon: RefreshCw, tone: 'var(--violet)', body: updatesSection });
 		return list;
 	});
 
@@ -175,7 +162,7 @@
 			onhelp={() => (helpTopic = 'youtube')}
 		>
 			{#snippet stage()}
-				{#if !inApp}<OpenSoundstage stageUrl="/stage#key={key}" />{/if}
+				<OpenSoundstage stageUrl="/stage#key={key}" />
 			{/snippet}
 		</HostMenu>
 
@@ -189,60 +176,19 @@
 			<div class="wrap">
 				<!-- No visible title: the side menu already shows the place (Trevor, 2026-12-04). -->
 				<h1 class="visually-hidden">{placeName(place)}</h1>
-				{#if showUpdate}
-					<header>
-						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
-					</header>
-				{/if}
 
 				<!-- Artist, album and song pages open here, under the top bar; the places stay on the page, hidden. -->
 				{#if browsing.current}
-					<BrowsePage target={browsing.current} actions={browseActions} notice={browsing.notice} />
+					<BrowsePage target={browsing.current} actions={browseActions} />
 				{/if}
 
 				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->
-				<div class="view columns" hidden={place !== 'tonight' || !!browsing.current}>
-					<div class="main">
-						<div class="slot" data-card="nowPlaying" tabindex="-1"><NowPlayingPanel {room} {live} hostKey={key} /></div>
-
-						{#if live?.nowPlaying}
-							{@const entry = live.nowPlaying}
-							<section class="card slot" data-card="whoSings" tabindex="-1">
-								<WhoSings
-									{entry}
-									known={knownSingers}
-									mics={live.mics}
-									onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
-									onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
-									onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
-									{pitchOf}
-									parts={duet?.song ?? null}
-									cast={duet?.cast ?? []}
-									onpart={(singer, parts) => room?.send({ type: 'setPart', entryId: entry.id, singer, parts })}
-								/>
-							</section>
-							{#if duet && duetEntry}
-								<section class="card slot" data-card="parts" tabindex="-1">
-									<PartsEditor
-										songId={duetEntry.song.id}
-										song={duet.song}
-										lines={songParts.lines}
-										cast={duet.cast}
-										colors={SLOT_COLORS}
-										hostKey={key}
-									/>
-								</section>
-							{/if}
-						{/if}
-
-						<div class="slot" data-card="queue" tabindex="-1">
-							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} />
-						</div>
-					</div>
-
-					<div class="side">
-						<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
-						{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}
+				<!-- Room: what is on stage and what comes next (Trevor, 2026-12-05). Singers open over the page;
+				     Singer devices are in Sound and Guest photos in Soundstage. -->
+				<div class="view stack" hidden={place !== 'tonight' || !!browsing.current}>
+					<div class="slot" data-card="nowPlaying" tabindex="-1"><NowPlayingPanel {room} {live} hostKey={key} /></div>
+					<div class="slot" data-card="queue" tabindex="-1">
+						<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} />
 					</div>
 				</div>
 
@@ -268,11 +214,13 @@
 				     (approved "One place for settings" mockup, 2026-12-05). -->
 				<div class="view stack" hidden={place !== 'sound' || !!browsing.current}>
 					<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
+					<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
 				</div>
 
 				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
 					<div class="slot" data-card="tvDisplay" tabindex="-1"><DisplayPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="stageLook" tabindex="-1"><StageLookPanel {room} {live} hostKey={key} /></div>{/if}
+					{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}
 					{#if live}<div class="slot" data-card="reading" tabindex="-1"><ReadingPanel {room} {live} /></div>{/if}
 					{#if live}<div class="slot" data-card="facts" tabindex="-1"><FactsPanel {room} {live} hostKey={key} /></div>{/if}
 				</div>
@@ -295,6 +243,41 @@
 				title={wordsFor(reportingCrash, 'admin')?.title ?? ''}
 				onclose={() => (reportingCrash = null)}
 			/>
+		{/if}
+		<!-- Singers for the song on stage, over the page (player "..." menu or Change singers; Trevor, 2026-12-05). -->
+		{#if hostPlace.singersOpen && live?.nowPlaying}
+			<Sheet title={m.whosings_title_live()} size="wide" onclose={() => (hostPlace.singersOpen = false)}>
+				{#if live?.nowPlaying}
+					{@const entry = live.nowPlaying}
+					<section class="slot" data-card="whoSings" tabindex="-1">
+						<WhoSings
+							{entry}
+							heading={false}
+							known={knownSingers}
+							mics={live.mics}
+							onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
+							onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
+							onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
+							{pitchOf}
+							parts={duet?.song ?? null}
+							cast={duet?.cast ?? []}
+							onpart={(singer, parts) => room?.send({ type: 'setPart', entryId: entry.id, singer, parts })}
+						/>
+					</section>
+					{#if duet && duetEntry}
+						<section class="slot" data-card="parts" tabindex="-1">
+							<PartsEditor
+								songId={duetEntry.song.id}
+								song={duet.song}
+								lines={songParts.lines}
+								cast={duet.cast}
+								colors={SLOT_COLORS}
+								hostKey={key}
+							/>
+						</section>
+					{/if}
+				{/if}
+			</Sheet>
 		{/if}
 		{#if helpTopic}
 			<HelpView
@@ -339,9 +322,6 @@
 {#snippet suggestionsSection()}
 	<SuggestionsPanel {room} />
 {/snippet}
-{#snippet updatesSection()}
-	{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} />{/if}
-{/snippet}
 
 <style>
 	.page {
@@ -376,14 +356,6 @@
 		font-family: var(--font-display);
 		font-size: 2rem;
 	}
-	header {
-		display: flex;
-		justify-content: flex-end;
-	}
-	.btn.update {
-		border-color: var(--accent);
-		background: var(--accent-soft);
-	}
 	.view[hidden] {
 		display: none;
 	}
@@ -394,26 +366,6 @@
 	}
 	.slot:empty {
 		display: none;
-	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 1.25rem;
-		align-items: flex-start;
-	}
-	.main {
-		flex: 999 1 560px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
-	}
-	.side {
-		flex: 1 1 340px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
 	}
 	/* Sound: one full-width column, the mixer first. */
 	.stack {

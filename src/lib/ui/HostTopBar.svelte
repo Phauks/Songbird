@@ -7,6 +7,7 @@
 	// alerts, room and cog share the logo bar's first row (BrandBar) and the search has a row of its own.
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
+	import BrowseBack from '#lib/ui/BrowseBack.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import RoomMenu from '#lib/ui/RoomMenu.svelte';
 	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
@@ -32,7 +33,7 @@
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
 	<BrandBar tag="div" logo="narrow" compact>
-		<div class="search"><HostSearch {room} /></div>
+		<div class="search"><BrowseBack /><HostSearch {room} /></div>
 		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} {onreport} /></div>
 		<div class="room"><RoomMenu {room} /></div>
 		<button
@@ -62,6 +63,7 @@
 		flex: 1;
 		min-width: 0;
 		display: flex;
+		gap: 0.6rem;
 	}
 	.room,
 	.alerts {

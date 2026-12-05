@@ -33,7 +33,8 @@ const charts = new Map<ChartId, Promise<Chart | null>>();
 export function loadChart(id: ChartId): Promise<Chart | null> {
 	let chart = charts.get(id);
 	if (!chart) {
-		chart = getJson<Chart>(`/api/browse/chart?id=${encodeURIComponent(id)}`);
+		// An odd answer counts as none, so a screen never trips over it.
+		chart = getJson<Chart>(`/api/browse/chart?id=${encodeURIComponent(id)}`).then((found) => (found && Array.isArray(found.songs) ? found : null));
 		charts.set(id, chart);
 		void chart.then((found) => found ?? charts.delete(id));
 	}

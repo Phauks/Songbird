@@ -155,13 +155,13 @@
 			<span class="fixed history big"><History size={48} aria-hidden="true" /></span>
 			<div class="head">
 				<h2>{m.libpanel_history_title()}</h2>
-				<span class="line"
+				{#if stats.songs}<span class="line"
 					>{m.history_line({
 						songs: m.library_song_count({ count: stats.songs }),
 						sessions: m.library_session_count({ count: stats.sessions }),
 						singers: m.library_singer_count({ count: stats.singers })
 					})}</span
-				>
+				>{/if}
 			</div>
 			{#if stats.songs || library?.recap}
 				<Menu label={m.history_more()}>

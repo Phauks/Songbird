@@ -8,7 +8,8 @@
 	import { foldSung } from '#lib/core/room/sung.ts';
 	import { finalScore } from '#lib/core/singing/live-score.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
-	import { singerNames } from '#lib/client/words.ts';
+	import { singersOf } from '#lib/core/room/queue.ts';
+	import { joinNames } from '#lib/ui/library-format.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import ScoreBadge from '#lib/ui/ScoreBadge.svelte';
 	import { ChevronDown, ChevronUp, CircleCheck } from '#lib/ui/icons.ts';
@@ -27,7 +28,7 @@
 		<div class="rows">
 			{#each folded.rows as entry (entry.id)}
 				{@const score = finalScore(live.scores, entry.id)}
-				<SongRow song={entry.song} {actions} line={m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}>
+				<SongRow song={entry.song} {actions} line={singersOf(entry).length ? m.admin_song_line({ artist: entry.song.artist, singers: joinNames(singersOf(entry)) }) : entry.song.artist}>
 					{#snippet lead()}<span class="done"><CircleCheck size={20} aria-hidden="true" /><span class="visually-hidden">{m.queue_sung()}</span></span>{/snippet}
 					{#snippet meta()}{#if score !== undefined}<ScoreBadge {score} />{/if}{/snippet}
 				</SongRow>

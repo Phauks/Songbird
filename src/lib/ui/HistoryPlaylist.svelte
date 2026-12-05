@@ -108,7 +108,11 @@
 				<div class="shead">
 					<div class="words">
 						<h3>{label}</h3>
-						<span>{m.libpanel_night_summary({ songs: m.library_song_count({ count: night.sung.length }), names: sessionSingers(night) })}</span>
+						<span
+							>{historySingers([night]).length
+								? m.libpanel_night_summary({ songs: m.library_song_count({ count: night.sung.length }), names: sessionSingers(night) })
+								: m.library_song_count({ count: night.sung.length })}</span
+						>
 					</div>
 					<button class="btn" aria-label={m.history_queue_again_label({ session: label })} onclick={() => onqueuesession(night.id)}
 						><Repeat size={16} aria-hidden="true" /><span class="again">{m.history_queue_again()}</span></button
@@ -116,7 +120,7 @@
 				</div>
 				<div class="rows">
 					{#each open ? night.sung : night.sung.slice(0, SESSION_ROWS) as entry, index (`${entry.at}-${index}`)}
-						<SongRow song={entry.song} {actions} line={m.admin_song_line({ artist: entry.song.artist, singers: joinNames(entry.singers) })}>
+						<SongRow song={entry.song} {actions} line={entry.singers.length ? m.admin_song_line({ artist: entry.song.artist, singers: joinNames(entry.singers) }) : entry.song.artist}>
 							{#snippet meta()}{#if entry.score !== undefined}<ScoreBadge score={entry.score} />{/if}{/snippet}
 						</SongRow>
 					{/each}

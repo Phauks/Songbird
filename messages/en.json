@@ -2649,7 +2649,7 @@
   "queue_wait_less": "5 seconds less",
   "queue_wait_more": "5 seconds more",
   "queue_new_first": "New singers first",
-  "queue_new_first_note": "Songs from singers with fewer songs so far move ahead in the queue. Off: songs play in the order they were added.",
+  "queue_new_first_note": "Songs from guests with less songs move ahead in the queue.",
   "queue_shuffle": "Shuffle the queue",
   "next_starts_in": "Up next · starts in {seconds} s",
   "next_wait": "Wait",

@@ -7,6 +7,7 @@ export function placeName(place: PlaceId): string {
 	return {
 		tonight: m.host_place_tonight,
 		songs: m.host_place_songs,
+		discover: m.host_place_discover,
 		sound: m.host_place_sound,
 		tv: m.host_place_tv,
 		games: m.host_place_games,

@@ -7,6 +7,7 @@
 import type { About } from './songs/about.ts';
 import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
 import type { Chart, ChartId, Listens } from './songs/charts.ts';
+import type { ListTile, SongList } from './songs/discover.ts';
 import type { Song } from './songs/songs.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
@@ -43,6 +44,18 @@ export interface AboutProvider {
 export interface SongCharts {
 	/** The chart's songs in order, or null for a chart that is not known. */
 	chart(id: ChartId): Promise<Chart | null>;
+}
+
+/**
+ * Song lists nobody in the room made, for Discover (src/lib/core/songs/discover.ts): editor
+ * playlists for singing and genres. Deezer today (relay/src/discover.ts). Opening one gives null
+ * for an id it does not offer.
+ */
+export interface SongLists {
+	playlists(): Promise<ListTile[]>;
+	genres(): Promise<ListTile[]>;
+	playlist(id: string): Promise<SongList | null>;
+	genre(id: string): Promise<SongList | null>;
 }
 
 /**

@@ -146,6 +146,7 @@ export class Room extends DurableObject<Env> {
 	private readonly prepared = (song: Song) => isDemoSong(song.id) || (this.prepNow?.isPlayable(song.id) ?? false);
 	/** Which sockets look at suggestions, kept on each socket so it lasts while the object sleeps. */
 	private readonly watchers: SuggestWatchers = {
+		get: (ws) => ((ws as WebSocket).deserializeAttachment() as Attachment | null)?.watch,
 		set: (ws, watch) => {
 			const socket = ws as WebSocket;
 			socket.serializeAttachment({ ...(socket.deserializeAttachment() as Attachment), watch } satisfies Attachment);

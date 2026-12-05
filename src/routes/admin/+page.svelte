@@ -39,8 +39,9 @@
 	import { songKey } from '#lib/core/songs/library.ts';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
-	import BrowsePage from '#lib/ui/BrowsePage.svelte';
-	import ChartList from '#lib/ui/ChartList.svelte';
+	import BrowseView from '#lib/ui/BrowseView.svelte';
+	import Discover from '#lib/ui/Discover.svelte';
+	import RoomSuggestions from '#lib/ui/RoomSuggestions.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
@@ -184,9 +185,11 @@
 					</header>
 				{/if}
 
-				<!-- Artist, album and song pages open here, under the top bar; the places stay on the page, hidden. -->
+				<!-- Artist, album and song pages and Discover's lists open here, under the top bar; the places stay on the page, hidden. -->
 				{#if browsing.current}
-					<BrowsePage target={browsing.current} actions={browseActions} />
+					<BrowseView target={browsing.current} actions={browseActions}>
+						{#snippet suggested()}<RoomSuggestions {room} actions={browseActions} full />{/snippet}
+					</BrowseView>
 				{/if}
 
 				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->
@@ -236,7 +239,6 @@
 				</div>
 
 				<div class="view cards" hidden={place !== 'songs' || !!browsing.current}>
-					<div class="slot wide" data-card="charts" tabindex="-1"><ChartList actions={browseActions} card /></div>
 					<!-- Liked songs and History are two cards (approved top search mockup, Trevor 2026-12-04). -->
 					{#each ['likedSongs', 'history'] as const as card (card)}
 						<div class="slot" data-card={card} tabindex="-1">
@@ -251,6 +253,13 @@
 							/>
 						</div>
 					{/each}
+				</div>
+
+				<!-- Discover: suggestions, charts, editor playlists and genres (approved Discover mockup, Trevor 2026-12-05). -->
+				<div class="view" hidden={place !== 'discover' || !!browsing.current}>
+					<Discover actions={browseActions}>
+						{#snippet suggestions()}<RoomSuggestions {room} actions={browseActions} />{/snippet}
+					</Discover>
 				</div>
 
 				<!-- The mixer leads Sound (approved "Sound with the mixer" mockup, 2026-12-04); Mic setup
@@ -408,10 +417,6 @@
 	.cards > .slot {
 		break-inside: avoid;
 		margin-bottom: 1.25rem;
-	}
-	/* Charts runs across both columns, two songs a row (charts mockup). */
-	.cards > .slot.wide {
-		column-span: all;
 	}
 	.toast {
 		position: fixed;

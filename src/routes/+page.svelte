@@ -16,20 +16,20 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
-	import { FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import { Compass, FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
 	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
-	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import BrowseCards from '#lib/ui/BrowseCards.svelte';
-	import ChartList from '#lib/ui/ChartList.svelte';
 	import BrowseBack from '#lib/ui/BrowseBack.svelte';
-	import BrowsePage from '#lib/ui/BrowsePage.svelte';
+	import BrowseView from '#lib/ui/BrowseView.svelte';
+	import Discover from '#lib/ui/Discover.svelte';
+	import GuestForYou from '#lib/ui/GuestForYou.svelte';
 	import { browsing, findBrowse } from '#lib/client/browse.svelte.ts';
 	import { guestActions } from '#lib/client/song-actions.ts';
 	import type { BrowseResults } from '#lib/core/songs/browse.ts';
@@ -62,9 +62,10 @@
 	import { Trophy } from '#lib/ui/icons.ts';
 	import { shownRoomCode } from '#lib/client/words.ts';
 
-	/** Search results, For you, Liked songs, History and Standings (approved favorites mockup, 2026-12-03).
-	 * The search box is pinned at the top and shows its results when used (top search mockup, 2026-12-04). */
-	type Tab = 'search' | 'foryou' | 'favorites' | 'sung' | 'standings';
+	/** Discover, Liked songs, History and Standings (approved favorites mockup, 2026-12-03; Discover first,
+	 * with For you at its top: approved Discover mockup, 2026-12-05). The search box is pinned at the top
+	 * and shows its results in Discover's place when used (top search mockup, 2026-12-04). */
+	type Tab = 'search' | 'favorites' | 'sung' | 'standings';
 	let tab = $state<Tab>('search');
 	/** The recap this phone has closed, so Done keeps it away until the next night's. */
 	let closedRecap = $state<string | null>(null);
@@ -157,7 +158,7 @@
 		const text = settledQuery.trim();
 		void searchTry;
 		if (!name) return;
-		// An empty box shows the chart (ChartList), so there is nothing to search.
+		// An empty box shows Discover, so there is nothing to search.
 		if (!text) {
 			results = [];
 			searching = false;
@@ -303,10 +304,6 @@
 		if (!standingsOn && tab === 'standings') tab = 'search';
 	});
 
-	$effect(() => {
-		if (!suggestOn && tab === 'foryou') tab = 'search';
-	});
-
 	const library = $derived(room?.library ?? null);
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
 	function heart(song: Song, on: boolean) {
@@ -384,11 +381,9 @@
 				</div>
 				{#if !browsing.current}
 				<div class="tabs" role="group" aria-label={m.phone_find_song()}>
-					{#if suggestOn}
-						<button class:selected={tab === 'foryou'} aria-pressed={tab === 'foryou'} onclick={() => (tab = 'foryou')}>
-							<Sparkles size={18} aria-hidden="true" />{m.phone_tab_for_you()}
-						</button>
-					{/if}
+					<button class:selected={tab === 'search'} aria-pressed={tab === 'search'} onclick={() => (tab = 'search')}>
+						<Compass size={18} aria-hidden="true" />{m.phone_tab_discover()}
+					</button>
 					<button class:selected={tab === 'favorites'} aria-pressed={tab === 'favorites'} onclick={() => (tab = 'favorites')}>
 						<Heart size={18} fill={tab === 'favorites' ? 'currentColor' : 'none'} aria-hidden="true" />{m.phone_tab_favorites()}
 					</button>
@@ -406,7 +401,9 @@
 
 			<!-- An artist, album or song page opens under the search bar, which keeps Back beside the box (approved loading and Back mockup, Trevor 2026-12-04). -->
 			{#if browsing.current}
-				<BrowsePage target={browsing.current} {actions} />
+				<BrowseView target={browsing.current} {actions}>
+					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} onadded={flash} />{/if}{/snippet}
+				</BrowseView>
 			{:else}
 
 			{#if offer !== 'none'}
@@ -558,8 +555,6 @@
 
 			{#if tab === 'standings' && live}
 				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
-			{:else if tab === 'foryou' && room}
-				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
 			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} />
 			{:else}
@@ -571,8 +566,14 @@
 					{/each}
 				</div>
 			{:else}
-				<!-- Charts under the empty search box; results take their place once someone types (charts mockup, Trevor 2026-12-04). -->
-				<div bind:this={resultsStart}><ChartList {actions} /></div>
+				<!-- Discover under the empty search box, For you on top; results take its place once someone types (Discover mockup, Trevor 2026-12-05). -->
+				<div bind:this={resultsStart}>
+					{#if suggestOn && room}
+						<Discover {actions}>{#snippet suggestions()}{#if room}<GuestForYou {room} {name} {actions} />{/if}{/snippet}</Discover>
+					{:else}
+						<Discover {actions} />
+					{/if}
+				</div>
 			{/if}
 
 			{#if typed && show === 'all' && (found.artists.length || found.albums.length)}

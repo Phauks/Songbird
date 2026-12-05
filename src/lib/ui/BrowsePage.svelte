@@ -4,7 +4,7 @@
 	// the main area under the top bar; on guest devices it fills the screen. Back goes to the page
 	// before, or back to where browsing started.
 	import type { AlbumPage, AlbumRef, ArtistPage, SongPage } from '#lib/core/songs/browse.ts';
-	import { browsing, loadPage, type BrowseTarget } from '#lib/client/browse.svelte.ts';
+	import { browsing, loadPage, type PageTarget } from '#lib/client/browse.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { preview } from '#lib/client/preview.svelte.ts';
@@ -17,7 +17,7 @@
 	import AddButton from '#lib/ui/AddButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { target, actions }: { target: BrowseTarget; actions: SongActions } = $props();
+	let { target, actions }: { target: PageTarget; actions: SongActions } = $props();
 
 	type Loaded = { kind: 'artist'; page: ArtistPage } | { kind: 'album'; page: AlbumPage } | { kind: 'song'; page: SongPage };
 	let loaded = $state<Loaded | null>(null);

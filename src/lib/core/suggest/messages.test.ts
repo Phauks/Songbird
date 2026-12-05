@@ -10,6 +10,10 @@ describe('suggestion messages', () => {
 		expect(parse({ type: 'suggest', mode: 'duet', partner: 'Sam' })).toEqual({ type: 'suggest', mode: 'duet', partner: 'Sam' });
 		expect(parse({ type: 'suggest', mode: 'duet' })).toBeNull();
 		expect(parse({ type: 'suggest', mode: 'party' })).toBeNull();
+		// The host's Discover names the singer; a singer only counts for one person's lists.
+		expect(parse({ type: 'suggest', mode: 'me', singer: 'Ana' })).toEqual({ type: 'suggest', mode: 'me', singer: 'Ana' });
+		expect(parse({ type: 'suggest', mode: 'room', singer: 'Ana' })).toEqual({ type: 'suggest', mode: 'room' });
+		expect(parse({ type: 'suggest', mode: 'me', singer: '  ' })).toEqual({ type: 'suggest', mode: 'me' });
 	});
 
 	it('only takes sensible range check notes', () => {
@@ -38,5 +42,6 @@ describe('suggestion messages', () => {
 		expect(SUGGEST_ALLOWED.guest).not.toContain('forgetVoice');
 		expect(SUGGEST_ALLOWED.guest).not.toContain('suggestSettings');
 		expect(SUGGEST_ALLOWED.stage).toEqual([]);
+		expect(SUGGEST_ALLOWED.admin).toContain('suggest');
 	});
 });

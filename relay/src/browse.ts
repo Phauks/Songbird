@@ -11,10 +11,13 @@
  *                                  after the page shows, since it can take a few seconds
  *   GET /api/browse/chart?id=…     a country's chart, and
  *   GET /api/browse/listens?…      a song's listen counts (src/charts.ts)
+ *   GET /api/browse/playlists, genres, playlist?id=…, genre?id=…
+ *                                  Discover's song lists (src/discover.ts)
  */
 import type { AboutProvider, CatalogBrowser } from '../../src/lib/core/ports.ts';
 import { about as aboutSource } from './about.ts';
 import { chartResponse, listensResponse } from './charts.ts';
+import { discoverResponse, isDiscoverPath } from './discover.ts';
 import {
 	albumPage,
 	artistPage,
@@ -80,6 +83,7 @@ export async function browseResponse(url: URL, source: CatalogBrowser = browser,
 	if (url.pathname === '/api/browse/about') return aboutResponse(url, more);
 	if (url.pathname === '/api/browse/chart') return chartResponse(url);
 	if (url.pathname === '/api/browse/listens') return listensResponse(url);
+	if (isDiscoverPath(url.pathname)) return discoverResponse(url);
 	const kind = url.pathname === '/api/browse' ? 'find' : PAGES[url.pathname.slice('/api/browse/'.length) as keyof typeof PAGES];
 	if (!kind) return new Response('Not found', { status: 404 });
 	try {

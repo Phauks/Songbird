@@ -392,15 +392,12 @@ export class Room extends DurableObject<Env> {
 	/**
 	 * Song prep from the host screen:
 	 *
-	 *   GET  /api/prep/settings          the Audio processing switches (kept in the host's object)
-	 *   POST /api/prep/settings          host only: changes them
 	 *   POST /api/prep/retry {songId}    host only: tries a failed song again
 	 *   POST /api/prep/swap              host only: sends the machine's songs to a fresh machine
 	 *   POST /api/prep/recording(/choices)   host only: Change recording (src/recordings.ts)
 	 */
 	private async prepRequest(request: Request, url: URL, secretHash: string): Promise<Response> {
 		const host = await this.host();
-		if (url.pathname === '/api/prep/settings' && request.method === 'GET') return Response.json(await host.prepSettings());
 		if (url.pathname === RECORDING_PATH || url.pathname === RECORDING_CHOICES_PATH) {
 			if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
 			return handleRecording(request, url, {
@@ -420,10 +417,6 @@ export class Room extends DurableObject<Env> {
 		}
 		if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
-		if (url.pathname === '/api/prep/settings') {
-			const settings = await host.changePrepSettings(await request.json().catch(() => null));
-			return settings ? Response.json(settings) : new Response('Bad settings', { status: 400 });
-		}
 		const prep = await this.prep();
 		if (url.pathname === '/api/prep/retry') {
 			const { songId } = (await request.json().catch(() => ({}))) as { songId?: unknown };
@@ -596,7 +589,6 @@ export class Room extends DurableObject<Env> {
 				storage: this.ctx.storage,
 				files: this.files(),
 				machines,
-				settings: async () => (await this.host()).prepSettings(),
 				picked: async (song) => (await this.host()).recording(song.id),
 				videoMode: () => this.room?.display.video ?? false,
 				onChange: (songs) => {

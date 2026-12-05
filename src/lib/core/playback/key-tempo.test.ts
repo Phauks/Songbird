@@ -17,25 +17,21 @@ import {
 	roughTempo
 } from './key-tempo.ts';
 
-const off = { ...DEFAULT_KEY_TEMPO, enabled: false };
 
-describe('switching key and tempo off', () => {
-	it('plays plain with no stretcher when the master switch is off', () => {
-		expect(transportKind(off)).toBe('plain');
+describe('key and tempo, always on (Trevor, 2026-12-05)', () => {
+	it('plays with the chosen engine', () => {
 		expect(transportKind(DEFAULT_KEY_TEMPO)).toBe('live');
 		expect(transportKind({ ...DEFAULT_KEY_TEMPO, engine: 'live-light' })).toBe('live-light');
 	});
 	it('locks key at 0 and tempo at 1.00x when either is off', () => {
-		expect(allowedKey(off, 3)).toBe(0);
-		expect(allowedRate(off, 0.9)).toBe(1);
 		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, key: false }, 3)).toBe(0);
 		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, key: false }, 0.9)).toBe(0.9);
 		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9)).toBe(1);
 		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, tempo: false }, 3)).toBe(3);
 	});
-	it('routes every stem straight through when off', () => {
-		expect(stemRoute('vocals', off, 0.9)).toBe('direct');
-		expect(stemRoute('drums', off, 0.9)).toBe('direct');
+	it('has no master switch or limiter switch', () => {
+		expect(parseKeyTempoSettings({ enabled: false, limiter: false })).toBeNull();
+		expect(DEFAULT_KEY_TEMPO).not.toHaveProperty('enabled');
 	});
 });
 
@@ -119,14 +115,14 @@ describe('the song clock', () => {
 
 describe('parseKeyTempoSettings', () => {
 	it('takes only well-formed fields', () => {
-		expect(parseKeyTempoSettings({ enabled: false })).toEqual({ enabled: false });
+		expect(parseKeyTempoSettings({ formant: true })).toEqual({ formant: true });
 		expect(parseKeyTempoSettings({ engine: 'live-light', keyRange: 4, minRate: 0.754 })).toEqual({ engine: 'live-light', keyRange: 4, minRate: 0.75 });
 		// The dropped "prepared ahead" engine, from a room saved before it was removed, plays live.
 		expect(parseKeyTempoSettings({ engine: 'rendered' })).toEqual({ engine: 'live' });
 		expect(parseKeyTempoSettings({ engine: 'rubberband' })).toBeNull();
 		expect(parseKeyTempoSettings({ keyRange: 13 })).toBeNull();
 		expect(parseKeyTempoSettings({ maxRate: 3 })).toBeNull();
-		expect(parseKeyTempoSettings({ limiter: 'yes' })).toBeNull();
+		expect(parseKeyTempoSettings({ keepDrums: 'yes' })).toBeNull();
 		expect(parseKeyTempoSettings({})).toBeNull();
 		expect(parseKeyTempoSettings(null)).toBeNull();
 	});

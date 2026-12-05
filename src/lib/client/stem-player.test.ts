@@ -273,7 +273,7 @@ describe('StemPlayer key and tempo', () => {
 			async schedule() {}
 		}) as never;
 
-	it('plays plain until the room asks for key and tempo, then switches engine', async () => {
+	it('plays plain until the key and tempo settings arrive, then uses the engine', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
 		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/playback/key-tempo.ts');
 		const player = new StemPlayer(() => 0, stage() as never, stretcher);
@@ -282,9 +282,9 @@ describe('StemPlayer key and tempo', () => {
 		player.setKeyTempo({ ...DEFAULT_KEY_TEMPO, engine: 'live-light' }, 2);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(player.engine).toBe('live-light');
-		player.setKeyTempo({ ...DEFAULT_KEY_TEMPO, enabled: false }, 0);
+		player.setKeyTempo(DEFAULT_KEY_TEMPO, 0);
 		await new Promise((r) => setTimeout(r, 0));
-		expect(player.engine).toBe('plain');
+		expect(player.engine).toBe('live');
 	});
 
 	it('falls back to plain playback when the stretcher will not load', async () => {

@@ -18,7 +18,6 @@ describe('host places', () => {
 		expect(placeOf('singerDevices')).toBe('sound');
 		expect(placeOf('guestPhotos')).toBe('tv');
 		expect(PLACE_CARDS.tonight).toEqual(['nowPlaying', 'whoSings', 'parts', 'queue']);
-		expect(placeOf('audioProcessing')).toBe('settings');
 		expect(placeOf('suggestions')).toBe('settings');
 		expect(placeOf('about')).toBe('settings');
 	});

@@ -6,7 +6,7 @@ Skipping an intro, trimming a break, ending early and the faded ending all cut t
 
 - `songbird-processor beats --package DIR` (`processor/src/beats.rs`) adds up the stems, mixes them to mono and runs **Beat This!** (Foscarin, Schlüter and Widmer, ISMIR 2024, https://arxiv.org/pdf/2407.21658) through its pure-Rust port, the `beat-this` crate 1.1.0 (MIT, https://crates.io/crates/beat-this). It runs on the `rten` runtime, so there is no C++, Python or system library. It writes `beats.json` (beats, bar starts, tempo) beside the stems. The output is cached by the tracker's tag, so a new model redoes it.
 - The models are the paper's own weights (MIT, https://github.com/CPJKU/beat_this#license), converted to ONNX by the crate's author: `final0` (83 MB, default) and `small1` (10 MB, `--size small`), plus a 270 KB log-mel front end. They are pinned by URL and sha256 in `beats.rs` and downloaded into the models folder the first time.
-- The worker runs it among the extras, after separation (`processor/src/jobs.rs`), when the `beats` prep switch is on (`PrepSettings.beats`, default on). A failure is a warning and the song still plays.
+- The worker runs it among the extras, after separation (`processor/src/jobs.rs`), for every song (no switch since Trevor's 2026-12-05 "Remove 13, keep 5"); a song with no steady beat gets plain fades. A failure is a warning and the song still plays.
 - The room builds each song's map from its sung lines (the timed lyrics, else the melody) and `beats.json` (`songMapOf` in `trim.ts`, `relay/src/song-data.ts`). The map is read again once a song's prep finishes.
 - The host can still turn bar lines off for cuts ("Land cuts on bar lines", `TrimSettings.snapToBars`). Then cuts use plain times, the same as a song with no beats.
 

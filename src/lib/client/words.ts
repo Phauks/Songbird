@@ -132,7 +132,6 @@ export function stoppedWords(step: TrackStep): string {
 
 /** What the admin's "Now playing" line says, for example "Measured -10.4 LUFS · turned down 7.6 dB". */
 export function songLevelText(loudness: Loudness | null, level: SongLevel): string {
-	if (level.reason === 'off') return m.sound_level_off();
 	if (!loudness) return m.sound_level_unmeasured();
 	if (level.reason === 'silent' || loudness.integratedLufs === null) return m.sound_level_silent();
 	const inputs = { lufs: formatDecimal(loudness.integratedLufs, 1), db: formatDecimal(Math.abs(level.gainDb), 1) };

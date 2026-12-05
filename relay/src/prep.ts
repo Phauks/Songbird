@@ -28,7 +28,6 @@ import {
 	readyToSing,
 	waiting,
 	youtubeCandidates,
-	type PrepSettings,
 	type SongPrep as PrepStatus,
 	type YouTubeFound
 } from '../../src/lib/core/prep/prep.ts';
@@ -68,8 +67,6 @@ export interface PrepOptions {
 	storage: { get<T>(key: string): Promise<T | undefined>; put<T>(key: string, value: T): Promise<void> };
 	files: SongFiles;
 	machines: PrepMachines;
-	/** Which processing steps run, read when each song is sent. */
-	settings: () => Promise<PrepSettings>;
 	/** True when the stage shows music videos (the room's display settings). */
 	videoMode: () => boolean;
 	/** Stem bitrate in kbps; default 128. */
@@ -449,7 +446,7 @@ export class RoomPrep {
 				this.#update(song.id, { step: 'downloading', progress: 0, source: flight.source });
 			}
 			if (flight.machine === machine && flight.priority === priority) continue;
-			const spec = jobSpecFor(song, flight.candidate.ref, priority, await this.o.settings(), { kbps: this.o.kbps?.(), video: flight.video });
+			const spec = jobSpecFor(song, flight.candidate.ref, priority, { kbps: this.o.kbps?.(), video: flight.video });
 			await client.submit(spec);
 			if (flight.machine !== machine) flight.movedAt = this.#now;
 			flight.machine = machine;

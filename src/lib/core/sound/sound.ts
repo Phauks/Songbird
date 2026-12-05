@@ -36,8 +36,7 @@ export const QUIET_SONG_MODES = ['clip-safe', 'limiter'] as const;
 export type QuietSongMode = (typeof QUIET_SONG_MODES)[number];
 
 export interface SoundSettings {
-	/** Even out song volume. Off plays every song at the level it was mastered at. */
-	evenVolume: boolean;
+	/** Even volume is always on (Trevor, 2026-12-05, "Remove 13, keep 5"); this is how loud. */
 	target: LoudnessTarget;
 	quietSongs: QuietSongMode;
 	/** Wired mics through the speakers, with effects (src/lib/core/sound/mic-fx.ts). */
@@ -50,7 +49,6 @@ export interface SoundSettings {
 export type SoundChange = Partial<Omit<SoundSettings, 'mics' | 'speakerTone'>> & { mics?: MicMonitorChange; speakerTone?: Partial<SpeakerTone> };
 
 export const DEFAULT_SOUND: SoundSettings = {
-	evenVolume: true,
 	target: -18,
 	quietSongs: 'clip-safe',
 	mics: DEFAULT_MIC_MONITOR,
@@ -97,8 +95,6 @@ export function parseLoudness(raw: unknown): Loudness | null {
 }
 
 export type SongLevelReason =
-	/** Even volume is switched off. */
-	| 'off'
 	/** No loudness.json yet (an older package, or the measurement failed). */
 	| 'unmeasured'
 	/** The song measured as silence. */
@@ -128,7 +124,6 @@ const unity = (reason: SongLevelReason): SongLevel => ({ gainDb: 0, gain: 1, lim
 
 /** The gain a song plays at under these settings. */
 export function songLevel(loudness: Loudness | null, settings: SoundSettings): SongLevel {
-	if (!settings.evenVolume) return unity('off');
 	if (!loudness) return unity('unmeasured');
 	if (loudness.integratedLufs === null) return unity('silent');
 	let gainDb = settings.target - loudness.integratedLufs;
@@ -179,10 +174,6 @@ export function parseSoundSettings(value: unknown): SoundChange | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: SoundChange = {};
-	if ('evenVolume' in input) {
-		if (typeof input.evenVolume !== 'boolean') return null;
-		out.evenVolume = input.evenVolume;
-	}
 	if ('target' in input) {
 		if (!LOUDNESS_TARGETS.includes(input.target as LoudnessTarget)) return null;
 		out.target = input.target as LoudnessTarget;

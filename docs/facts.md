@@ -6,13 +6,13 @@ Facts about the song on the TV and on phones, like a music TV channel's pop-up f
 
 | Place | What it shows | Setting |
 | --- | --- | --- |
-| Stage fact strip | One fact at a time under the lyrics, with its source and a position marker | `facts.strip`: off, song intros (first 30 seconds), whole song |
-| Between songs | One fact at a time for the next song, as a line at the bottom (Trevor, 2026-12-04: "we should only show one fact at a time") | `facts.betweenSongs` |
+| Soundstage side panel, during a song | One fact at a time, taking turns with Up next in the right-hand panel, with its source and a position marker. Facts stay out of the singing space (Trevor, 2026-12-05: "The right sidebar can alternate between the queue and facts"; mockup approved the same day) | `facts.strip`: off, song intros (first 30 seconds), whole song |
+| Soundstage side panel, between songs | One fact at a time for the next song, in the same panel while its singer gets ready (Trevor, 2026-12-04: "we should only show one fact at a time") | `facts.betweenSongs` |
 | Facts channel | Facts from songs already saved, when the queue is empty | `facts.idleChannel` |
 | Phone, "About this song" | Every fact for the song playing, with links to each source and its license | `facts.phone` |
 | Admin, "Song facts" | All of the above, the interval, the sources, and Hide for any wrong fact | admin only |
 
-"Song intros" means the first 30 seconds (`INTRO_SECONDS`) until lyric timing can find instrumental breaks. A new fact shows every 30, 60, 90 (default) or 120 seconds; `factAt` picks it from the clock, so screens agree without extra messages.
+"Song intros" means the first 30 seconds (`INTRO_SECONDS`) until lyric timing can find instrumental breaks. In the side panel a fact and Up next take turns of 20 seconds each (`SIDE_TURN_SECONDS` in `src/lib/core/stage/side-panel.ts`, our own choice in the approved mockup), starting with a fact so the first 30 seconds and the get-ready countdown show one; each fact turn shows the next fact, and a "Next" line keeps the next singer on screen. With Up next hidden, facts stay and change each turn; a mystery song (Song roulette) shows none. The facts channel shows a new fact every 30, 60, 90 (default) or 120 seconds; `factAt` picks it from the clock. Both work from the clock alone, so screens agree without extra messages.
 
 ## Sources (phase 1)
 
@@ -51,7 +51,7 @@ The sources above give mostly dates and credits. Story facts are the fun part of
 
 ### Simple rules (the default)
 
-Trevor chose "Simple rules, no AI model" on 2026-12-04, as the model below is a 5 GB download per machine. `ruleStoryPicks` scores each sentence of the story sections (not the lead, which the Wikipedia source already shows) for trivia words, such as "originally", "one take", "in just ... minutes", "first", "only", "inspired", "turned down", and skips sentences about chart runs, labels, release dates or reviews, cut quotes in the first person, and sentences that need the one before them ("He said ..."). The best six that fit the fact strip are kept, word for word. These are our own rules: on the 20 test articles they found facts for 18 songs, 67 in all, such as "The song was built backwards, as the title hook was the only lyric the band had developed initially." (Don't Stop Believin').
+Trevor chose "Simple rules, no AI model" on 2026-12-04, as the model below is a 5 GB download per machine. `ruleStoryPicks` scores each sentence of the story sections (not the lead, which the Wikipedia source already shows) for trivia words, such as "originally", "one take", "in just ... minutes", "first", "only", "inspired", "turned down", and skips sentences about chart runs, labels, release dates or reviews, cut quotes in the first person, and sentences that need the one before them ("He said ..."). The best six that fit the side panel are kept, word for word. These are our own rules: on the 20 test articles they found facts for 18 songs, 67 in all, such as "The song was built backwards, as the title hook was the only lyric the band had developed initially." (Don't Stop Believin').
 
 ### A text model on the rented GPU (off)
 

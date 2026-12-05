@@ -1106,7 +1106,6 @@
   "prep_step_ready": "Ready",
   "prep_step_failed": "Not ready",
   "audioproc_title": "Audio processing",
-  "audioproc_note": "What Songbird does to each song before it plays.",
   "audioproc_separation": "Remove the vocals",
   "audioproc_separation_on": "Splits each song into vocals, drums, bass, guitar, piano and other instruments, so the mix faders work. The slowest step.",
   "audioproc_separation_off": "Off: the original recording plays, vocals and all. Songs are ready as soon as they download.",

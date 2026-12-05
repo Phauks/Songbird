@@ -89,7 +89,7 @@ export function youtubeIdsFromMusicBrainz(value: unknown): string[] {
  */
 export function rankedVideoIds(song: Song, found: readonly YouTubeFound[]): string[] {
 	const scored: { id: string; score: number }[] = [];
-	for (const candidate of youtubeCandidates(found)) {
+	for (const candidate of youtubeCandidates(found, song)) {
 		const result = scoreCandidate(song, candidate, 'video');
 		if ('score' in result) scored.push({ id: candidate.ref, score: result.score });
 	}

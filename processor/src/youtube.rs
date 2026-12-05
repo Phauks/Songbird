@@ -235,7 +235,10 @@ pub fn search(tools: &Tools, title: &str, artist: &str, video: bool) -> Result<V
             .collect();
         handles
             .into_iter()
-            .map(|h| h.join().unwrap_or_else(|_| Err(anyhow!("search thread panicked"))))
+            .map(|h| {
+                h.join()
+                    .unwrap_or_else(|_| Err(anyhow!("search thread panicked")))
+            })
             .collect()
     });
     for (query, result) in list.into_iter().zip(results) {

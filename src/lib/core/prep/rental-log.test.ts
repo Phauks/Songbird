@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addEvent, downloadLine, latestStart, leading, MAX_EVENTS, startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
+import { addEvent, badEvent, downloadLine, latestStart, leading, MAX_EVENTS, startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
 
 describe('rental log', () => {
 	it('keeps the newest lines, and the latest start from its search on', () => {
@@ -53,5 +53,17 @@ describe('rental log', () => {
 		expect(usualReadySeconds([30, 60, 90, 120])).toBe(75);
 		expect(startClock(72_400)).toBe('1:12');
 		expect(startClock(-5)).toBe('0:00');
+		expect(startClock(3_725_000)).toBe('1:02:05');
+	});
+
+	it('marks the lines that say something went wrong, which open the console', () => {
+		expect(badEvent({ at: 1, code: 'song', title: 'Song', step: 'separating' })).toBe(false);
+		expect(badEvent({ at: 1, code: 'song', title: 'Song', step: 'failed', problem: 'youtube-blocked' })).toBe(true);
+		expect(badEvent({ at: 1, code: 'no-answer', times: 1 })).toBe(true);
+		expect(badEvent({ at: 1, code: 'swap', why: 'stalled' })).toBe(true);
+		expect(badEvent({ at: 1, code: 'stopped', reason: 'idle', cost: 0.1 })).toBe(false);
+		expect(badEvent({ at: 1, code: 'stopped', reason: 'failed', cost: 0.1 })).toBe(true);
+		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'lost-race', cost: 0 })).toBe(false);
+		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'no-hello', cost: 0 })).toBe(true);
 	});
 });

@@ -7,9 +7,16 @@
  *
  * The room keeps the events (relay/src/machines.ts); the words are the screen's
  * (src/lib/client/gpu-words.ts), so a log line is a code and its values, never English.
+ *
+ * The console keeps going once a machine is ready: songs it prepares, a machine that stops
+ * answering and the stop itself (Trevor, 2026-12-05: "keep the console open to show the activity
+ * it is doing while working ... some benefit diagnostically").
  */
 import type { StartStep } from './machine-report.ts';
 import { downloadShare } from './machine-report.ts';
+import type { PrepStep } from './prep.ts';
+import type { StopReason } from './rented-gpu.ts';
+import type { ProblemCode } from '../errors/problems.ts';
 
 /** Why a starting machine was let go. */
 export type DropReason =
@@ -33,7 +40,40 @@ export type RentalEvent =
 	| { at: number; code: 'hello'; machine: string; gpu: string; freeGb?: number }
 	| { at: number; code: 'step'; machine: string; gpu: string; step: StartStep; percent?: number }
 	| { at: number; code: 'dropped'; machine: string; gpu: string; why: DropReason; cost: number }
-	| { at: number; code: 'ready'; machine: string; gpu: string; seconds: number };
+	| { at: number; code: 'ready'; machine: string; gpu: string; seconds: number }
+	| WorkLine;
+
+/** Why song prep moved its songs to another machine. */
+export type SwapReason = 'no-answer' | 'youtube' | 'stalled' | 'host';
+
+/** What the machine at work does, as song prep tells it (relay/src/prep.ts). */
+export type WorkActivity =
+	| { code: 'song'; title: string; step: PrepStep; problem?: ProblemCode }
+	| { code: 'no-answer'; times: number }
+	| { code: 'swap'; why: SwapReason }
+	| { code: 'stopped'; reason: StopReason; cost: number };
+
+/** A work line names the machine at work, when there is one. */
+export type WorkLine = WorkActivity & { at: number; machine?: string; gpu?: string };
+
+/** Lines that say something went wrong; the console opens for them. */
+export function badEvent(event: RentalEvent): boolean {
+	switch (event.code) {
+		case 'dropped':
+			return event.why !== 'lost-race' && event.why !== 'stopped';
+		case 'rent-failed':
+		case 'none-found':
+		case 'no-answer':
+		case 'swap':
+			return true;
+		case 'song':
+			return event.step === 'failed';
+		case 'stopped':
+			return event.reason === 'failed' || event.reason === 'start-timeout' || event.reason === 'budget';
+		default:
+			return false;
+	}
+}
 
 /** One starting machine, as the summary shows it. */
 export interface RentalMachine {
@@ -60,8 +100,8 @@ export interface RentalStatus {
 	events: RentalEvent[];
 }
 
-/** Lines kept: enough for a few starts in a row. */
-export const MAX_EVENTS = 80;
+/** Lines kept: a start and a good stretch of songs (each song is a few lines). */
+export const MAX_EVENTS = 200;
 
 export function addEvent(events: readonly RentalEvent[], event: RentalEvent): RentalEvent[] {
 	return [...events, event].slice(-MAX_EVENTS);
@@ -120,8 +160,10 @@ export function usualReadySeconds(readySeconds: readonly number[]): number | nul
 	return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
-/** `1:07` from milliseconds: minutes and seconds since the start. */
+/** `1:07` from milliseconds since the start; `1:02:07` past an hour. */
 export function startClock(ms: number): string {
 	const seconds = Math.max(0, Math.floor(ms / 1000));
-	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+	const two = (n: number) => String(n).padStart(2, '0');
+	if (seconds < 3600) return `${Math.floor(seconds / 60)}:${two(seconds % 60)}`;
+	return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 }

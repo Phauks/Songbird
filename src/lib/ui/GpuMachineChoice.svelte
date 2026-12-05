@@ -60,6 +60,7 @@
 		};
 	});
 
+	const presetName = $derived(s.tier === 'fast' ? m.gpu_preset_fast() : s.tier === 'budget' ? m.gpu_preset_budget() : m.gpu_preset_custom());
 	const presetNote = $derived(
 		s.tier === 'fast'
 			? m.gpu_preset_fast_note({ price: formatDollars(gpuTier(s).maxDollarsPerHour) })
@@ -125,100 +126,95 @@
 	}
 </script>
 
-<div class="machines">
-	<h3 class="sec">{m.gpu_machines()}</h3>
-
-	<Choices
-		label={m.gpu_preset()}
-		items={[
-			{ value: 'budget', label: m.gpu_preset_budget() },
-			{ value: 'fast', label: m.gpu_preset_fast() },
-			{ value: CUSTOM_TIER, label: m.gpu_preset_custom() }
-		]}
-		value={s.tier}
-		onpick={pickPreset}
-		look="segments"
-	/>
-	<p class="note">{presetNote}</p>
-
-	<div class="limit">
-		<span class="text" id="gpu-machine-price">{m.gpu_limit_price()}</span>
-		<div class="stepper" role="group" aria-labelledby="gpu-machine-price">
-			<button
-				aria-label={m.gpu_less({ name: m.gpu_limit_price() })}
-				disabled={busy}
-				onclick={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, -1) })}
-			>
-				<Minus size={18} aria-hidden="true" />
-			</button>
-			<output aria-live="polite">{formatDollars(choice.maxDollarsPerHour)}</output>
-			<button
-				aria-label={m.gpu_more({ name: m.gpu_limit_price() })}
-				disabled={busy}
-				onclick={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, 1) })}
-			>
-				<Plus size={18} aria-hidden="true" />
-			</button>
-		</div>
-	</div>
-
-	<SwitchRow title={m.gpu_newer()} note={m.gpu_newer_note()} checked={s.preferNewer} disabled={busy} onclick={() => set({ preferNewer: !s.preferNewer })} divided />
-
-	<div class="location">
-		<Field label={m.gpu_location()}>
-			<select value={s.countries[0] ?? ''} disabled={busy} onchange={(event) => pickCountry(event.currentTarget.value)}>
-				<option value="">{m.gpu_location_any()}</option>
-				{#each countries as code (code)}
-					<option value={code}>{countryName(code)}</option>
-				{/each}
-			</select>
-		</Field>
-		<SwitchRow
-			title={m.gpu_location_only()}
-			note={locationNote}
-			checked={s.onlyCountries}
-			disabled={busy || !s.countries.length}
-			onclick={() => set({ onlyCountries: !s.onlyCountries })}
+<!-- The whole section folds away (Trevor, 2026-12-05: "allow machines submenu to be collapsable"); folded, it shows the preset. -->
+<Fold title={m.gpu_machines()} summary={presetName} remember="gpu-machines">
+	<div class="machines">
+		<Choices
+			label={m.gpu_preset()}
+			items={[
+				{ value: 'budget', label: m.gpu_preset_budget() },
+				{ value: 'fast', label: m.gpu_preset_fast() },
+				{ value: CUSTOM_TIER, label: m.gpu_preset_custom() }
+			]}
+			value={s.tier}
+			onpick={pickPreset}
+			look="segments"
 		/>
-	</div>
+		<p class="note">{presetNote}</p>
 
-	<Fold title={m.gpu_cards({ count: allowed.size })} remember="gpu-cards" open={false}>
-		<div class="cards">
-			{#each groups as group (group.series)}
-				<div class="group">
-					<div class="group-head">
-						<Checkbox checked={group.all} disabled={busy} onchange={(on) => toggleCards(group.cards.map((card) => card.name), on)} tone="strong">
-							{m.gpu_cards_series({ series: group.series })}
-						</Checkbox>
-						<span class="count">{m.gpu_cards_count({ allowed: group.on, all: group.cards.length })}</span>
-					</div>
-					{#each group.cards as card (card.name)}
-						<div class="card-row">
-							<Checkbox checked={allowed.has(card.name)} disabled={busy} onchange={(on) => toggleCards([card.name], on)} tone={allowed.has(card.name) ? undefined : 'muted'}>
-								{card.name}
-							</Checkbox>
-							<span class="speed">{speedWords(card.speedVs3060)}</span>
-							<span class="price">{priceWords(card.name)}</span>
-						</div>
-					{/each}
-				</div>
-			{/each}
+		<div class="limit">
+			<span class="text" id="gpu-machine-price">{m.gpu_limit_price()}</span>
+			<div class="stepper" role="group" aria-labelledby="gpu-machine-price">
+				<button
+					aria-label={m.gpu_less({ name: m.gpu_limit_price() })}
+					disabled={busy}
+					onclick={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, -1) })}
+				>
+					<Minus size={18} aria-hidden="true" />
+				</button>
+				<output aria-live="polite">{formatDollars(choice.maxDollarsPerHour)}</output>
+				<button
+					aria-label={m.gpu_more({ name: m.gpu_limit_price() })}
+					disabled={busy}
+					onclick={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, 1) })}
+				>
+					<Plus size={18} aria-hidden="true" />
+				</button>
+			</div>
 		</div>
-		<p class="foot">{m.gpu_cards_note()}</p>
-	</Fold>
-</div>
+
+		<SwitchRow title={m.gpu_newer()} note={m.gpu_newer_note()} checked={s.preferNewer} disabled={busy} onclick={() => set({ preferNewer: !s.preferNewer })} divided />
+
+		<div class="location">
+			<Field label={m.gpu_location()}>
+				<select value={s.countries[0] ?? ''} disabled={busy} onchange={(event) => pickCountry(event.currentTarget.value)}>
+					<option value="">{m.gpu_location_any()}</option>
+					{#each countries as code (code)}
+						<option value={code}>{countryName(code)}</option>
+					{/each}
+				</select>
+			</Field>
+			<SwitchRow
+				title={m.gpu_location_only()}
+				note={locationNote}
+				checked={s.onlyCountries}
+				disabled={busy || !s.countries.length}
+				onclick={() => set({ onlyCountries: !s.onlyCountries })}
+			/>
+		</div>
+
+		<Fold title={m.gpu_cards({ count: allowed.size })} remember="gpu-cards" open={false}>
+			<div class="cards">
+				{#each groups as group (group.series)}
+					<div class="group">
+						<div class="group-head">
+							<Checkbox checked={group.all} disabled={busy} onchange={(on) => toggleCards(group.cards.map((card) => card.name), on)} tone="strong">
+								{m.gpu_cards_series({ series: group.series })}
+							</Checkbox>
+							<span class="count">{m.gpu_cards_count({ allowed: group.on, all: group.cards.length })}</span>
+						</div>
+						{#each group.cards as card (card.name)}
+							<div class="card-row">
+								<Checkbox checked={allowed.has(card.name)} disabled={busy} onchange={(on) => toggleCards([card.name], on)} tone={allowed.has(card.name) ? undefined : 'muted'}>
+									{card.name}
+								</Checkbox>
+								<span class="speed">{speedWords(card.speedVs3060)}</span>
+								<span class="price">{priceWords(card.name)}</span>
+							</div>
+						{/each}
+					</div>
+				{/each}
+			</div>
+			<p class="foot">{m.gpu_cards_note()}</p>
+		</Fold>
+	</div>
+</Fold>
 
 <style>
 	.machines {
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
-	}
-	.sec {
-		margin: 0.25rem 0 0;
-		font-family: var(--font-display);
-		font-size: 0.95rem;
-		color: var(--text-soft);
 	}
 	.note,
 	.count,

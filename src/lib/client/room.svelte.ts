@@ -323,7 +323,7 @@ export async function leaveRoom(): Promise<void> {
 }
 
 /** Reloads to get the new build, but not in a loop if the server keeps refusing. */
-function reloadOnce(): void {
+export function reloadOnce(): void {
 	const key = 'songbird:reloaded';
 	try {
 		const last = Number(sessionStorage.getItem(key) ?? 0);

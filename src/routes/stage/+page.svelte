@@ -47,6 +47,7 @@
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import StageVideo from '#lib/ui/StageVideo.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
+	import SingersCredit from '#lib/ui/SingersCredit.svelte';
 	import { envelopesFile, lyricsFile, melodyFile, romanFile } from '#lib/client/song-file.svelte.ts';
 	import {
 		inLongBreak,
@@ -59,7 +60,7 @@
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
 	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
-	import { lineTags } from '#lib/ui/parts-format.ts';
+	import { lineTags, recordingHeads, recordingTags } from '#lib/ui/parts-format.ts';
 	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
@@ -302,19 +303,37 @@
 	});
 	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman) : []);
 	// Duets and groups (approved duet mockups, 2026-12-03): each line tagged with who sings it, in
-	// their colour, or (two singers) placed on their side. Parts come from the room server.
+	// their colour, or (two singers) placed on their side. Parts come from the room server. Every
+	// song asks, so with one guest the recording's own singers name the lines (approved mockup
+	// "Singers on every line", 2026-12-05; Trevor: "We should always denote who sings what").
 	const songParts = new SongPartsFetch();
-	$effect(() => songParts.follow(singers.length > 1 ? entry?.song.id : null, live?.partsRev ?? 0));
+	$effect(() => songParts.follow(entry?.song.id, live?.partsRev ?? 0));
 	const duet = $derived.by(() => {
 		// A side by side battle has no parts: everyone sings every line.
 		if (!entry || singers.length < 2 || !songParts.lines.length || entry.battle?.format === 'side') return null;
 		const song = partsFor(songParts.lines, songParts.saved, singers.length);
 		return { song, cast: castFor(singers.length, song.parts, entry.cast) };
 	});
-	const tags = $derived(
-		duet ? lineTags(duet.song, duet.cast, singers, shownLines.map((line) => ({ index: line.index, words: line.words.length }))) : undefined
-	);
-	const sides = $derived(!!duet && singers.length === 2 && display?.partsView === 'sides');
+	/** One guest or none: the recording's parts, when it has two or more singers. */
+	const recording = $derived.by(() => {
+		if (!entry || duet || singers.length > 1 || !songParts.lines.length || entry.battle?.format === 'side') return null;
+		const song = partsFor(songParts.lines, songParts.saved, singers.length);
+		return song.parts.length > 1 ? song : null;
+	});
+	const partColors = $derived((live?.display && palette(live.display).singers) || SLOT_COLORS);
+	const tags = $derived.by(() => {
+		const shown = shownLines.map((line) => ({ index: line.index, words: line.words.length }));
+		if (duet) return lineTags(duet.song, duet.cast, singers, shown);
+		return recording ? recordingTags(recording, partColors, shown) : undefined;
+	});
+	const heads = $derived(recording ? recordingHeads(recording, partColors) : singers);
+	const sides = $derived(heads.length === 2 && (!!duet || !!recording) && display?.partsView === 'sides');
+	/** Unison's credit for the singer labels, shown once the last line is sung (its terms ask for it at the end of the lyrics). */
+	const creditNow = $derived.by(() => {
+		const credit = lyrics?.singersFrom;
+		const last = lyrics?.lines.at(-1)?.words.at(-1);
+		return credit && (duet || recording) && last && songTime > last.end ? credit : null;
+	});
 	/** During a long instrumental gap the look comes forward. */
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
 	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/playback/trim.ts).
@@ -487,11 +506,12 @@
 										{reduced}
 										{tags}
 										{sides}
-										heads={singers}
+										{heads}
 									/>
 								{:else}
 									<p class="waiting">{m.stage_lyrics_after_prep()}</p>
 								{/if}
+								{#if creditNow}<SingersCredit credit={creditNow} />{/if}
 							</section>
 							{#if laneOn && melody && live?.display.laneStyle === 'meter'}
 								<NotesLane

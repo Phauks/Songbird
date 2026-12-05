@@ -8,6 +8,7 @@ import {
 	labelTurns,
 	namesIn,
 	partsFromLabels,
+	partsFromSingers,
 	blocks,
 	carryCast,
 	castFor,
@@ -209,6 +210,34 @@ describe('parts', () => {
 		expect(ranges('Someone else')).toBeUndefined();
 		expect(singerRanges(['Ivy'], undefined, timed, null)('Ivy')).toBeUndefined();
 		expect(singerRanges(['Ivy', 'Theo'], [['B'], ['A']], timed, null)('Ivy')).toEqual([[10, 11]]);
+	});
+
+	it('takes parts from the singers the lyrics source marks, before any rule', () => {
+		const sung = (text: string, start: number, singers?: string[]): PartLine => ({ ...at(text, start), ...(singers ? { singers } : {}) });
+		const lines = [
+			sung('I got chills', 8, ['John Travolta']),
+			sung('You better shape up', 26, ['Olivia Newton-John']),
+			sung('A line nobody marked', 30),
+			sung("You're the one that I want", 47, ['John Travolta', 'Olivia Newton-John'])
+		];
+		const parts = partsFromSingers(lines)!;
+		expect(parts.source).toBe('lyrics');
+		expect(parts.parts).toEqual([{ id: 'A', label: 'John Travolta' }, { id: 'B', label: 'Olivia Newton-John' }]);
+		expect(parts.lines.map((l) => l.parts)).toEqual([['A'], ['B'], [], []]);
+		expect(parts.lines[2].unsure).toBe(true);
+		// One guest or none: the recording's parts still come back, for the Soundstage to name lines.
+		expect(partsFor(lines, null, 1)).toEqual(parts);
+		// Saved parts still win.
+		const saved = setLineParts(parts, 0, ['B']);
+		expect(partsFor(lines, saved, 2).lines[0].parts).toEqual(['B']);
+		// A solo recording has no parts; names are matched without case.
+		expect(partsFromSingers([sung('a', 0, ['Ivy']), sung('b', 4, ['IVY'])])).toBeNull();
+		// A singer heard only in shared lines still gets a part, after the others.
+		const trio = partsFromSingers([sung('a', 0, ['Ivy']), sung('b', 4, ['Theo']), sung('c', 8, ['Ivy', 'Theo', 'Mara'])])!;
+		expect(trio.parts.map((p) => p.label)).toEqual(['Ivy', 'Theo', 'Mara']);
+		expect(trio.lines[2].parts).toEqual([]);
+		expect(partLines([{ text: 'x', singers: ['Ivy'], words: [{ text: 'x', start: 1, end: 2 }] }])[0].singers).toEqual(['Ivy']);
+		expect(parseSongParts({ ...parts, version: 1 })?.source).toBe('lyrics');
 	});
 
 	it('says who sings a line, and who sings each word of a split line', () => {

@@ -44,7 +44,8 @@ export interface LineParts {
 	unsure?: boolean;
 }
 
-export type PartsSource = 'saved' | 'rule' | 'guess' | 'none';
+/** Where parts came from: saved by the host, the lyrics source's own singer labels, a rule, a guess. */
+export type PartsSource = 'saved' | 'lyrics' | 'rule' | 'guess' | 'none';
 
 export interface SongParts {
 	version: 1;
@@ -62,6 +63,8 @@ export interface PartLine {
 	end: number;
 	/** A label the lyrics carried before this line, such as "Chorus" or "Verse 2: Theo". */
 	section?: string;
+	/** Who sings the line in the recording, by name, when the lyrics source marks it (ports.ts TimedLine). */
+	singers?: string[];
 }
 
 export function partIds(count: number): PartId[] {
@@ -379,7 +382,7 @@ export function parseSongParts(value: unknown): SongParts | null {
 		if (line.unsure === true) out.unsure = true;
 		lines.push(out);
 	}
-	const source = ['saved', 'rule', 'guess', 'none'].includes(v.source as string) ? (v.source as PartsSource) : 'saved';
+	const source = ['saved', 'lyrics', 'rule', 'guess', 'none'].includes(v.source as string) ? (v.source as PartsSource) : 'saved';
 	return { version: 1, parts, lines, source };
 }
 
@@ -387,6 +390,7 @@ export function parseSongParts(value: unknown): SongParts | null {
 export interface PartSourceLine {
 	text?: string;
 	section?: string;
+	singers?: string[];
 	words: { text: string; start: number; end: number }[];
 }
 
@@ -398,18 +402,49 @@ export function partLines(lines: readonly PartSourceLine[]): PartLine[] {
 			text: line.text ?? words.map((w) => w.text).join(' '),
 			start: words[0]?.start ?? 0,
 			end: words[words.length - 1]?.end ?? 0,
-			section: line.section
+			section: line.section,
+			...(line.singers?.length ? { singers: line.singers } : {})
 		};
 	});
 }
 
 /**
- * The parts to use for a song, best source first: parts saved for this song, then section labels
- * that name singers, then taking turns by verse with everyone on the chorus, one part per singer.
+ * Parts from the recording's own singers, when the lyrics source marks who sings each line (Unison,
+ * lyrics/src/unison.rs): one part per singer, named after them, in the order they first sing alone.
+ * A line every singer sings is everyone's; a line with no label is everyone's and unsure. Null when
+ * the lyrics name fewer than two singers, since a solo song has no parts.
+ */
+export function partsFromSingers(lines: readonly PartLine[]): SongParts | null {
+	const names: string[] = [];
+	const add = (name: string) => {
+		if (!names.some((other) => fold(other) === fold(name))) names.push(name);
+	};
+	for (const line of lines) if (line.singers?.length === 1) add(line.singers[0]);
+	for (const line of lines) for (const name of line.singers ?? []) add(name);
+	if (names.length < 2) return null;
+	const parts = makeParts(names.length, names);
+	return {
+		version: 1,
+		parts,
+		source: 'lyrics',
+		lines: lines.map((line) => {
+			if (!line.singers?.length) return { text: line.text, parts: [], unsure: true };
+			const ids = [...new Set(line.singers.map((name) => partNamed(name, parts)).filter((id): id is PartId => id !== null))];
+			return { text: line.text, parts: ids.length === parts.length ? [] : ids };
+		})
+	};
+}
+
+/**
+ * The parts to use for a song, best source first: parts saved for this song, then the singers the
+ * lyrics source marks on each line, then section labels that name singers, then taking turns by
+ * verse with everyone on the chorus, one part per singer.
  * A solo song (one singer, nothing saved) is everyone's.
  */
 export function partsFor(lines: readonly PartLine[], saved: SongParts | null, singers: number): SongParts {
 	if (saved) return attachParts(saved, lines);
+	const sung = partsFromSingers(lines);
+	if (sung) return sung;
 	const named = partsFromLabels(lines);
 	if (named.length > 1) return takeTurnsByVerse(lines, named);
 	if (singers < 2) return everyoneParts(lines);

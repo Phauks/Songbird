@@ -440,6 +440,11 @@ export interface MicMonitor {
 	/** Starts, changes or stops monitoring to match the plan. */
 	apply(plan: import('./sound/mic-fx.ts').MonitorPlan): Promise<void>;
 	status(): Promise<import('./sound/mic-fx.ts').MonitorStatus>;
+	/**
+	 * Each mic's level now in dB, after its fader and Master, read as often as a screen draws
+	 * (the mixer's output wave). An adapter that cannot read it quickly leaves it out.
+	 */
+	levels?(): number[];
 	/** Speaker and output device names the host can pick for the mics. */
 	outputs(): Promise<string[]>;
 	/** Measures mic to speaker delay in ms. */

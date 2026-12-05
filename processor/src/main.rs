@@ -440,6 +440,14 @@ fn run(cli: Cli) -> Result<()> {
                 }
                 _ => anyhow::bail!("$SONGBIRD_ROOM_URL and $SONGBIRD_ROOM_TOKEN must be set"),
             };
+            // The engine build is named by the VERSION file the bundle puts beside it, when it is
+            // not the pinned release (the CUDA build, .github/workflows/worker-bundle.yml).
+            let engine_version = engine_version.or_else(|| {
+                engine
+                    .as_deref()
+                    .and_then(songbird_processor::tools::installed_version)
+                    .filter(|v| *v != manifest.engine.version)
+            });
             let opts = worker::WorkerOptions {
                 room: Some(room),
                 work,

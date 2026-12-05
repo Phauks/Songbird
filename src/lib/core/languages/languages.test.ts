@@ -18,9 +18,9 @@ describe('language settings', () => {
 		expect(parseLanguageSettings({})).toBeNull();
 	});
 
-	it('gives the TV the host screen language unless the host picks one', () => {
+	it('gives the Soundstage its own device language unless the host picks one', () => {
 		expect(stageLanguage(DEFAULT_LANGUAGES)).toBeNull();
-		expect(stageLanguage({ ...DEFAULT_LANGUAGES, host: 'es' })).toBe('es');
+		expect(stageLanguage({ ...DEFAULT_LANGUAGES, host: 'es' })).toBeNull();
 		expect(stageLanguage({ ...DEFAULT_LANGUAGES, host: 'es', stage: 'ko' })).toBe('ko');
 	});
 

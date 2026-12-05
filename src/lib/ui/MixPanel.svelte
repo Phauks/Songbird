@@ -2,12 +2,15 @@
 	// Admin's Mix card, laid out like an audio desk (approved mixer mockup, 2026-12-04,
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the song
 	// faders on one scale with Key and Tempo strips beside them; then a card for each wired mic.
+	// It leads the Sound place, and each part keeps its own settings folded under it: even volume
+	// under Song, the key and tempo settings under Key and tempo, Mic setup under Mics (approved
+	// "Sound with the mixer" mockup, Trevor 2026-12-04: "looks good!").
 	// Only the faders change levels; the number under a fader mutes it. Trevor wants full control
 	// of every stem, the vocals included.
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
-	import { stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
+	import { ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
 	import {
 		SONG_LEVELS,
@@ -32,10 +35,11 @@
 	import MuteLevel from '#lib/ui/kit/MuteLevel.svelte';
 	import StepStrip from '#lib/ui/kit/StepStrip.svelte';
 	import MixPresetSheet from '#lib/ui/MixPresetSheet.svelte';
-	import MicCard from '#lib/ui/MicCard.svelte';
+	import MicsSection from '#lib/ui/MicsSection.svelte';
+	import EvenVolume from '#lib/ui/EvenVolume.svelte';
+	import KeyTempoSettings from '#lib/ui/KeyTempoSettings.svelte';
 	import AudioLines from '@lucide/svelte/icons/audio-lines';
 	import Gauge from '@lucide/svelte/icons/gauge';
-	import MicIcon from '@lucide/svelte/icons/mic';
 	import Drum from '@lucide/svelte/icons/drum';
 	import Info from '@lucide/svelte/icons/info';
 	import { m } from '#lib/paraglide/messages.js';
@@ -76,7 +80,27 @@
 	const keyTempo = $derived(live?.keyTempo ?? null);
 	const keyOn = $derived(!!keyTempo?.enabled && keyTempo.key);
 	const tempoOn = $derived(!!keyTempo?.enabled && keyTempo.tempo);
-	const wired = $derived(live?.mics.filter((mic) => mic.kind === 'wired') ?? []);
+	const TARGET_NAMES: Record<number, () => string> = {
+		[-20]: m.sound_target_quieter,
+		[-18]: m.sound_target_standard,
+		[-16]: m.sound_target_louder,
+		[-14]: m.sound_target_loudest
+	};
+	const evenSummary = $derived(
+		!live
+			? ''
+			: live.sound.evenVolume
+				? m.mix_even_summary({ target: (TARGET_NAMES[live.sound.target] ?? m.sound_target_standard)() })
+				: m.mix_even_off_summary()
+	);
+	const keyTempoSummary = $derived(
+		!keyTempo?.enabled
+			? m.mix_keytempo_off_summary()
+			: m.mix_keytempo_summary({
+					engine: keyTempo.engine === 'live' ? m.keytempo_engine_live() : m.keytempo_engine_light(),
+					range: m.keytempo_semitones({ count: keyTempo.keyRange })
+				})
+	);
 
 	function send(change: Partial<MixSettings>) {
 		room?.send({ type: 'mix', mix: change });
@@ -181,6 +205,9 @@
 						</div>
 					{/each}
 				</div>
+				<Fold title={m.mix_more_settings()} summary={evenSummary} remember="song-settings" open={false}>
+					<EvenVolume {room} {live} />
+				</Fold>
 			</div>
 
 			<div class="group tempo" role="group" aria-labelledby="mix-key-tempo">
@@ -231,25 +258,19 @@
 					{#if keyTempo.keepDrums && keyOn}
 						<p class="hint"><Drum size={18} aria-hidden="true" />{m.mix_drums_keep_key()}</p>
 					{/if}
+					{#if tempoOn && roughTempo(live.mix.tempo)}
+						<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_tempo_rough({ rate: m.admin_tempo_value({ rate: formatDecimal(ROUGH_BELOW_RATE, 2) }) })}</p>
+					{/if}
 				{:else}
 					<p class="hint"><Info size={18} aria-hidden="true" />{m.admin_keytempo_off()}</p>
 				{/if}
+				<Fold title={m.mix_more_settings()} summary={keyTempoSummary} remember="key-tempo-settings" open={false}>
+					<KeyTempoSettings {room} {live} />
+				</Fold>
 			</div>
 		</div>
 
-		<div class="group" role="group" aria-labelledby="mix-mics">
-			<SectionTitle id="mix-mics" icon={MicIcon}>{m.mix_mics()}</SectionTitle>
-			{#if !live.sound.mics.on && wired.length}
-				<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_mics_off_note()}</p>
-			{/if}
-			<div class="mics">
-				{#each wired as mic (mic.id)}
-					<MicCard {room} {live} {mic} {setMix} />
-				{:else}
-					<p class="hint">{m.monitor_no_wired()}</p>
-				{/each}
-			</div>
-		</div>
+		<MicsSection {room} {live} {setMix} />
 	{/if}
 </section>
 
@@ -284,12 +305,14 @@
 	}
 	.song {
 		flex: 4 1 30rem;
+		container-type: inline-size;
 	}
 	.tempo {
 		flex: 2 1 12rem;
 	}
-	/* Six faders need about 26rem; a narrower screen scrolls them sideways rather than squeezing them
-	   (song parts mockup, 2026-12-04), which also leaves room for longer translated names. */
+	/* Seven faders need about 26rem. Narrower, they lose the scale and get slimmer so all of them fit on a
+	   phone (approved "Sound with the mixer" mockup, 2026-12-04); only when even that is too wide do
+	   they scroll sideways (song parts mockup, 2026-12-04), which leaves room for longer names. */
 	.strips {
 		display: grid;
 		grid-template-columns: 2.25rem repeat(var(--count), minmax(3.75rem, 1fr));
@@ -297,6 +320,22 @@
 		align-items: start;
 		overflow-x: auto;
 		padding-bottom: 0.25rem;
+	}
+	@container (max-width: 26rem) {
+		.strips {
+			grid-template-columns: 0 repeat(var(--count), minmax(2.45rem, 1fr));
+			gap: 0.75rem 0.3rem;
+			--fader-width: 2.45rem;
+		}
+		.scale {
+			display: none;
+		}
+		.strips .name {
+			font-size: 0.75rem;
+		}
+		.strips :global(.level) {
+			font-size: 0.85rem;
+		}
 	}
 	.steppers {
 		display: grid;
@@ -335,12 +374,6 @@
 		min-width: 0;
 		display: flex;
 		justify-content: center;
-	}
-	.mics {
-		display: grid;
-		align-items: start;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-		gap: 0.9rem;
 	}
 	.hint {
 		display: flex;

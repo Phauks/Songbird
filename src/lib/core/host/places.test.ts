@@ -12,6 +12,9 @@ describe('host places', () => {
 		expect(placeOf('queue')).toBe('tonight');
 		expect(placeOf('stageLook')).toBe('tv');
 		expect(placeOf('history')).toBe('songs');
+		expect(placeOf('mix')).toBe('sound');
+		expect(placeOf('computerMics')).toBe('sound');
+		expect(cardHome('audioProcessing')).toBe('settings');
 	});
 
 	it('opens Settings for the rented GPU and a place for the rest', () => {

@@ -55,8 +55,9 @@ export const DEFAULT_KEY_TEMPO: KeyTempoSettings = {
 	engine: 'live',
 	formant: false,
 	keyRange: 6,
-	minRate: 0.8,
-	maxRate: 1.2,
+	// The widest range by default (Trevor, 2026-12-04: ".5 to 1.5x please").
+	minRate: 0.5,
+	maxRate: 1.5,
 	limiter: true
 };
 
@@ -67,6 +68,14 @@ export const DEFAULT_KEY_TEMPO: KeyTempoSettings = {
  */
 export const MAX_KEY_RANGE = 12;
 export const RATE_LIMITS = { min: 0.5, max: 1.5 } as const;
+
+/** Slower than this, stretching may sound less natural (Signalsmith's note above), so the host sees a hint. */
+export const ROUGH_BELOW_RATE = 0.75;
+
+/** Whether a tempo is slow enough that the host should hear a hint about the sound. */
+export function roughTempo(rate: number): boolean {
+	return rate < ROUGH_BELOW_RATE;
+}
 
 /** Stems that carry a key. Anything else the separator makes (an "instrumental", say) is treated the same. */
 export const DRUM_STEMS: readonly string[] = ['drums'];

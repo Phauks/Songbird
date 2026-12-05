@@ -1,9 +1,9 @@
 <script lang="ts">
-	// "Mics on this laptop", from the approved WhoSings board (pitch and scoring mockups, 2026-12-03).
-	// The host turns the laptop's mics on here; each one then shows its level, sends its pitch to
-	// the room for scoring, and can run the beep delay check.
+	// "Mics on this device", from the approved WhoSings board (pitch and scoring mockups, 2026-12-03),
+	// now inside Mic setup in the Mix card (approved "Sound with the mixer" mockup, 2026-12-04). The
+	// host turns this device's mics on here; each one then shows its level, sends its pitch to the
+	// room for scoring, and can run the beep delay check.
 	import { onDestroy } from 'svelte';
-	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { checkDelay, MicInput, streamPitch } from '#lib/client/mic-input.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { Mic } from '#lib/core/room/queue.ts';
@@ -118,9 +118,9 @@
 	onDestroy(stopAll);
 </script>
 
-<section class="card laptop" aria-labelledby="laptop-title">
+<div class="laptop" role="group" aria-labelledby="laptop-title">
 	<div class="head">
-		<CardTitle id="laptop-title">{m.laptop_title()}</CardTitle>
+		<strong id="laptop-title" class="title">{m.laptop_title()}</strong>
 		{#if available}
 			{#if listening}
 				<button class="btn ghost" onclick={stopAll}>{m.laptop_stop()}</button>
@@ -164,7 +164,7 @@
 		{/each}
 	</div>
 	<p class="note">{m.laptop_note()}</p>
-</section>
+</div>
 
 <style>
 	.laptop {
@@ -178,6 +178,9 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 0.5rem;
+	}
+	.title {
+		color: var(--text-soft);
 	}
 	.note {
 		margin: 0;

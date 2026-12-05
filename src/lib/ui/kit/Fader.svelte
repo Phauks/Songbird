@@ -164,7 +164,8 @@
 		/* The handle is --cap tall and its middle travels from --cap/2 to the height less --cap/2. */
 		--cap: 24px;
 		position: relative;
-		width: 60px;
+		/* A narrow mixer sets --fader-width so six faders fit side by side. */
+		width: var(--fader-width, 60px);
 		height: var(--h);
 		/* A swipe on the fader, away from the handle, scrolls the page up and down. */
 		touch-action: pan-y;
@@ -246,7 +247,7 @@
 		top: 50%;
 		left: 50%;
 		width: var(--h);
-		height: 60px;
+		height: var(--fader-width, 60px);
 		margin: 0;
 		transform: translate(-50%, -50%) rotate(-90deg);
 		opacity: 0;
@@ -259,11 +260,11 @@
 	input::-webkit-slider-thumb {
 		-webkit-appearance: none;
 		width: var(--cap);
-		height: 60px;
+		height: var(--fader-width, 60px);
 	}
 	input::-moz-range-thumb {
 		width: var(--cap);
-		height: 60px;
+		height: var(--fader-width, 60px);
 		border: none;
 	}
 	input:focus-visible ~ .cap {

@@ -136,5 +136,7 @@ describe('the player address', () => {
 		expect(address.searchParams.get('autoplay')).toBe('1');
 		expect(address.searchParams.get('playsinline')).toBe('1');
 		expect(address.searchParams.get('origin')).toBe('https://songbird.example');
+		// Change recording's viewer waits for the host to press play.
+		expect(new URL(youtubePlayerAddress('5NV6Rdv1a3I', 'https://songbird.example', { autoplay: false })).searchParams.get('autoplay')).toBe('0');
 	});
 });

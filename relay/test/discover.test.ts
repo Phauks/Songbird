@@ -33,10 +33,11 @@ describe('discover answers', () => {
 		expect((await discoverResponse(url('/api/browse/playlists'), lists(true))).status).toBe(502);
 	});
 
-	it('never fetches a playlist Discover does not offer', async () => {
+	it('fetches only Deezer playlist and genre numbers', async () => {
 		const fetch = vi.fn();
 		vi.stubGlobal('fetch', fetch);
-		expect(await new DeezerLists().playlist('123')).toBeNull();
+		expect(await new DeezerLists().playlist('../user/1')).toBeNull();
+		expect(await new DeezerLists().playlist('')).toBeNull();
 		expect(await new DeezerLists().genre('0')).toBeNull();
 		expect(fetch).not.toHaveBeenCalled();
 	});

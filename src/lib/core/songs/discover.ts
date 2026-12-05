@@ -12,6 +12,7 @@
  */
 import { colorsFor, dedupeSongs, songFromDeezer } from './catalog.ts';
 import type { Song } from './songs.ts';
+import { foldForSearch, matchesAllWords } from '../languages/text.ts';
 
 /** Deezer editor playlists for singing, in the order Discover shows them. */
 export const SINGING_PLAYLISTS: readonly string[] = [
@@ -44,6 +45,8 @@ export interface ListTile {
 	picture?: string;
 	/** How many songs it holds, for playlists. */
 	count?: number;
+	/** The Deezer account that made a playlist, such as "Laeti - Deezer Pop Editor". */
+	by?: string;
 	colors: readonly [string, string];
 }
 
@@ -71,11 +74,6 @@ export function isListId(id: unknown): id is string {
 	return typeof id === 'string' && /^\d{1,20}$/.test(id);
 }
 
-/** True for a playlist Discover offers; other playlists are not fetched. */
-export function isSingingPlaylist(id: unknown): id is string {
-	return typeof id === 'string' && SINGING_PLAYLISTS.includes(id);
-}
-
 function songsOf(value: unknown): Song[] {
 	const data = record(value)?.data;
 	return Array.isArray(data) ? dedupeSongs(data.map(songFromDeezer).filter((song): song is Song => song !== null)) : [];
@@ -94,7 +92,15 @@ export function playlistTileFromDeezer(value: unknown): ListTile | null {
 	const picture = https(playlist.picture_medium);
 	if (picture) tile.picture = picture;
 	if (typeof playlist.nb_tracks === 'number' && Number.isInteger(playlist.nb_tracks) && playlist.nb_tracks > 0) tile.count = playlist.nb_tracks;
+	// A playlist names its maker as `creator`; a search hit as `user`.
+	const by = record(playlist.creator)?.name ?? record(playlist.user)?.name;
+	if (typeof by === 'string' && by) tile.by = by.slice(0, 100);
 	return tile;
+}
+
+/** True for a playlist made by one of Deezer's own editors (their accounts carry Deezer's name). */
+export function byDeezerEditors(tile: Pick<ListTile, 'by'>): boolean {
+	return !!tile.by && /deezer/i.test(tile.by);
 }
 
 /** Reads Deezer's `/playlist/<id>` answer into the open playlist; null when odd. */
@@ -139,4 +145,34 @@ export function randomSong(songs: readonly Song[], queued: (song: Song) => boole
 	const from = fresh.length ? fresh : songs;
 	if (!from.length) return null;
 	return from[Math.min(from.length - 1, Math.floor(pick() * from.length))];
+}
+
+/** Fewest songs a playlist made by a Deezer listener needs to show in search (our own pick). */
+export const MIN_SEARCH_PLAYLIST_SONGS = 10;
+
+/**
+ * Playlists for search words from Deezer's `/search/playlist` answer (Trevor, 2026-12-05: "are
+ * there playlists we can make searchable as well?"). Deezer gives listeners' playlists first, many
+ * of them tiny ("Abba", 2 songs; tried 2026-12-05), and has no order that helps. So playlists by
+ * Deezer's own editors (an account named "… Deezer … Editor", "Deezer Artist Editor") whose title
+ * has every word typed come first, then listeners' playlists with every word in the title and at
+ * least MIN_SEARCH_PLAYLIST_SONGS songs, each in Deezer's order. Our own ranking.
+ */
+export function playlistsFromSearch(value: unknown, query: string, limit = 10): ListTile[] {
+	const data = record(value)?.data;
+	if (!Array.isArray(data) || !query.trim()) return [];
+	const editors: ListTile[] = [];
+	const others: ListTile[] = [];
+	// One listener often saves the same playlist several times (three "ABBA" by one account, 2026-12-05).
+	const seen = new Set<string>();
+	for (const item of data) {
+		const tile = playlistTileFromDeezer(item);
+		if (!tile || !matchesAllWords(tile.title, query)) continue;
+		const same = `${foldForSearch(tile.title)}\u0000${tile.by ?? ''}`;
+		if (seen.has(same)) continue;
+		seen.add(same);
+		if (byDeezerEditors(tile)) editors.push(tile);
+		else if ((tile.count ?? 0) >= MIN_SEARCH_PLAYLIST_SONGS) others.push(tile);
+	}
+	return [...editors, ...others].slice(0, limit);
 }

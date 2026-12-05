@@ -96,17 +96,6 @@
 	--scrollbar-track: transparent;
 	--scrollbar-size: 10px;
 
-	/* One color per song part, for the pipes in Audio processing (AudioProcessingPanel.svelte); a step
-	   that is off draws its pipe in --pipe-off. */
-	--part-vocals: var(--accent);
-	--part-backing: var(--pink-soft);
-	--part-drums: var(--gold);
-	--part-bass: var(--blue);
-	--part-guitar: var(--good-text);
-	--part-piano: #a78bfa;
-	--part-other: #ff9f6b;
-	--pipe-off: var(--border-strong);
-
 	color-scheme: dark;
 }
 

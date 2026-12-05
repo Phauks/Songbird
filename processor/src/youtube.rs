@@ -69,11 +69,15 @@ pub struct Fetched {
 
 /// The queries for one song. Our own choice: the plain "artist title" query finds music videos
 /// and many Topic uploads; naming the Topic channel pulls official audio up when the first query
-/// is crowded with lyric videos and covers.
+/// is crowded with lyric videos and covers. An artist with an official artist channel has no
+/// Topic channel to name: YouTube moves its uploads to the artist's channel. "artist title topic"
+/// found that album upload first for "All I Want for Christmas Is You", where neither query
+/// before it found it at all (rented machine, 2026-12-05).
 pub fn queries(title: &str, artist: &str, video: bool) -> Vec<String> {
     let mut list = vec![
         format!("{artist} {title}"),
         format!("{artist} - Topic {title}"),
+        format!("{artist} {title} topic"),
     ];
     if video {
         list.insert(0, format!("{artist} {title} official music video"));
@@ -222,8 +226,20 @@ pub fn search(tools: &Tools, title: &str, artist: &str, video: bool) -> Result<V
     let mut seen = BTreeSet::new();
     let mut found = Vec::new();
     let mut errors = Vec::new();
-    for query in queries(title, artist, video) {
-        match run_json(tools, &search_args(&query)) {
+    // The searches run at once; each is a yt-dlp run of a few seconds. Results keep query order.
+    let list = queries(title, artist, video);
+    let results: Vec<Result<Value>> = std::thread::scope(|s| {
+        let handles: Vec<_> = list
+            .iter()
+            .map(|query| s.spawn(move || run_json(tools, &search_args(query))))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|_| Err(anyhow!("search thread panicked"))))
+            .collect()
+    });
+    for (query, result) in list.into_iter().zip(results) {
+        match result {
             Ok(result) => {
                 for entry in parse_search(&result, &query) {
                     if seen.insert(entry.id.clone()) {
@@ -512,11 +528,15 @@ mod tests {
         let q = queries("Bohemian Rhapsody", "Queen", false);
         assert_eq!(
             q,
-            vec!["Queen Bohemian Rhapsody", "Queen - Topic Bohemian Rhapsody"]
+            vec![
+                "Queen Bohemian Rhapsody",
+                "Queen - Topic Bohemian Rhapsody",
+                "Queen Bohemian Rhapsody topic"
+            ]
         );
         let v = queries("Bohemian Rhapsody", "Queen", true);
         assert_eq!(v[0], "Queen Bohemian Rhapsody official music video");
-        assert_eq!(v.len(), 3);
+        assert_eq!(v.len(), 4);
     }
 
     #[test]

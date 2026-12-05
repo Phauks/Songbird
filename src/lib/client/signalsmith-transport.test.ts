@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_KEY_TEMPO } from '#lib/core/playback/key-tempo.ts';
 import type { PlayPlan } from '#lib/core/ports.ts';
 import { AHEAD, SignalsmithTransport, splitStems } from './signalsmith-transport.ts';
+import { RESTART_FADE } from './voices.ts';
 
 const STEMS = ['vocals', 'drums', 'bass', 'other'];
 
@@ -65,7 +66,7 @@ function rig(now = 10) {
 			direct.push(`start ${[...kept.keys()]} at ${when} from ${from}${plan ? ' with plan' : ''}`);
 		},
 		stop(when?: number) {
-			direct.push(when === undefined ? 'stop' : `stop at ${when}`);
+			direct.push(when === undefined ? `stop ${[...kept.keys()]}` : `stop ${[...kept.keys()]} at ${when}`);
 		},
 		setKey: () => false,
 		setRate: () => false,
@@ -116,8 +117,8 @@ describe('SignalsmithTransport', () => {
 		expect(r.changes[0]).toEqual([
 			sent({ output: when, input: from, rate: 1, semitones: 3, formantCompensation: false, active: true })
 		]);
-		expect(r.changes[1]).toEqual([sent({ output: when, active: false })]);
-		expect(r.direct).toEqual([`start drums at ${when} from ${from}`]);
+		expect(r.changes[1]).toEqual([sent({ output: when + RESTART_FADE, active: false })]);
+		expect(r.direct).toEqual([`stop vocals,drums,bass,other at ${when}`, `start drums at ${when} from ${from}`]);
 		expect(t.songTime()).toBeCloseTo(30);
 	});
 
@@ -133,7 +134,7 @@ describe('SignalsmithTransport', () => {
 			sent({ output: when, input: at, rate: 0.8, semitones: 0, formantCompensation: false, active: true })
 		]);
 		expect(r.changes[1]).toEqual([sent({ output: when, input: at, rate: 0.8, semitones: 0, active: true })]);
-		expect(r.direct.at(-1)).toBe(`stop at ${when}`);
+		expect(r.direct.slice(-2)).toEqual([`stop vocals,drums,bass,other at ${when}`, `stop drums at ${when}`]);
 		r.context.currentTime = when + 1;
 		expect(t.songTime()).toBeCloseTo(at + 0.8);
 	});
@@ -142,6 +143,7 @@ describe('SignalsmithTransport', () => {
 		const r = rig();
 		const t = await r.create();
 		const plan: PlayPlan = { segments: [{ from: 0, to: 20 }, { from: 40, to: 60 }], fade: 0.2, fadeOut: 2 };
+		t.setKey(2);
 		t.start(10.2, 10, plan);
 		// First piece from 10 s at 10.2; the second piece starts 0.2 s before the first ends at 20.2.
 		expect(r.changes[0].map((c) => [c.output, c.input, c.active])).toEqual([
@@ -151,7 +153,7 @@ describe('SignalsmithTransport', () => {
 		]);
 		expect(r.fades).toContain('1@38');
 		expect(r.fades).toContain('ramp 0@40');
-		expect(r.direct).toEqual(['start drums at 10.2 from 10 with plan']);
+		expect(r.direct.at(-1)).toBe('start drums at 10.2 from 10 with plan');
 		r.context.currentTime = 25;
 		expect(t.songTime()).toBeCloseTo(45);
 	});
@@ -159,10 +161,38 @@ describe('SignalsmithTransport', () => {
 	it('waits out a countdown, then starts from the top', async () => {
 		const r = rig();
 		const t = await r.create();
+		t.setKey(-1);
 		t.start(12, -2);
 		expect(r.changes[0][0]).toMatchObject({ output: 14, input: 0, active: true });
-		expect(r.direct).toEqual(['start drums at 14 from 0']);
+		expect(r.direct.at(-1)).toBe('start drums at 14 from 0');
 		expect(t.songTime()).toBeCloseTo(-4);
+	});
+
+	it('plays every stem as it is at the song key and tempo, with both stretchers off', async () => {
+		const r = rig();
+		const t = await r.create();
+		t.start(10, 30);
+		const when = 10 + AHEAD;
+		const from = 30 + AHEAD;
+		expect(r.direct).toEqual([`stop drums at ${when}`, `start vocals,drums,bass,other at ${when} from ${from}`]);
+		expect(r.changes.map((log) => log.map((c) => c.active))).toEqual([[false], [false]]);
+		expect(t.songTime()).toBeCloseTo(30);
+	});
+
+	it('hands over from the stretchers to the plain stems when the key comes back to 0', async () => {
+		const r = rig();
+		const t = await r.create();
+		t.setKey(2);
+		t.start(10, 30);
+		r.direct.length = 0;
+		r.changes.forEach((log) => (log.length = 0));
+		r.fades.length = 0;
+		t.setKey(0);
+		const when = 10 + AHEAD;
+		const at = 30 + AHEAD;
+		expect(r.direct).toEqual([`stop drums at ${when}`, `start vocals,drums,bass,other at ${when} from ${at}`]);
+		expect(r.changes[0]).toEqual([sent({ output: when + RESTART_FADE, active: false })]);
+		expect(r.fades).toContain(`ramp 0@${when + RESTART_FADE}`);
 	});
 
 	it('goes quiet on stop and reports no song time', async () => {
@@ -171,7 +201,7 @@ describe('SignalsmithTransport', () => {
 		t.start(10, 0);
 		t.stop();
 		expect(r.changes[0].at(-1)).toEqual({ active: false });
-		expect(r.direct.at(-1)).toBe('stop');
+		expect(r.direct.slice(-2)).toEqual(['stop drums', 'stop vocals,drums,bass,other']);
 		expect(t.songTime()).toBeNull();
 	});
 });

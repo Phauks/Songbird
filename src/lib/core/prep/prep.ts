@@ -12,6 +12,7 @@ import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
 import type { QueueEntry, RoomState } from '../room/queue.ts';
 import type { Song } from '../songs/songs.ts';
 import type { Loudness } from '../sound/sound.ts';
+import { foldForSearch } from '../languages/text.ts';
 
 export const PREP_STEPS = [
 	'waiting',
@@ -178,17 +179,28 @@ export interface YouTubeFound {
 /** Words in a title that mark an official music video. */
 const VIDEO_WORDS = /\bofficial\s+(music\s+)?video\b|\bofficial\s+mv\b/i;
 
+/** Loose form for comparing a title or channel with the song's. */
+const same = (a: string, b: string) => {
+	const fold = (text: string) => foldForSearch(text.replace(/&/g, ' and '));
+	return fold(a) !== '' && fold(a) === fold(b);
+};
+
 /**
- * Turns YouTube search results into candidates for the matcher (audio-match.ts). An upload on
- * "<Artist> - Topic" is YouTube Music's official audio; a title saying "official video", or a
- * VEVO channel, is a music video; anything else is "other" and only wins when nothing official
- * fits. Uploads with no length are dropped, since the length check is what rules out edits.
+ * Turns YouTube search results into candidates for the matcher (audio-match.ts). YouTube Music's
+ * official audio is an upload on "<Artist> - Topic", or, for an artist with an official artist
+ * channel, an upload on that channel titled with the song's own name and nothing else: YouTube
+ * moves the Topic channel's uploads there (seen 2026-12-05: Mariah Carey's "All I Want for
+ * Christmas Is You" from the album Merry Christmas is on the channel "Mariah Carey", "Provided to
+ * YouTube by Columbia"). A title saying "official video", or a VEVO channel, is a music video;
+ * anything else is "other" and only wins when nothing official fits. Uploads with no length are
+ * dropped, since the length check is what rules out edits.
  */
-export function youtubeCandidates(found: readonly YouTubeFound[]): AudioCandidate[] {
+export function youtubeCandidates(found: readonly YouTubeFound[], song?: Pick<Song, 'title' | 'artist'>): AudioCandidate[] {
 	const candidates: AudioCandidate[] = [];
 	for (const item of found) {
 		if (!/^[A-Za-z0-9_-]{11}$/.test(item.id) || !(item.duration && item.duration > 0)) continue;
-		const topic = /\s-\s*topic$/i.test(item.channel.trim());
+		const artTrack = !!song && same(item.channel, song.artist) && same(item.title, song.title);
+		const topic = /\s-\s*topic$/i.test(item.channel.trim()) || artTrack;
 		const kind: AudioCandidate['kind'] = topic
 			? 'official-audio'
 			: VIDEO_WORDS.test(item.title) || /vevo$/i.test(item.channel.trim())

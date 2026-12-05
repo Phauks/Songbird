@@ -152,6 +152,30 @@ describe('youtubeCandidates', () => {
 		expect(pickCandidate(target, candidates, 'audio').match?.candidate.ref).toBe('xxxxxxxxxx1');
 		expect(pickCandidate(target, candidates, 'video').match?.candidate.kind).toBe('music-video');
 	});
+
+	// What the worker's search found on 2026-12-05 (thread "Fix songs sounding wrong after prep"):
+	// no "- Topic" channel at all. The album track is on the artist's own channel, titled with the
+	// bare song name, and a re-upload one key lower passes every other check.
+	it('takes the album track on an official artist channel as official audio', () => {
+		const christmas: Song = { ...song('c', 241), title: 'All I Want for Christmas Is You', artist: 'Mariah Carey' };
+		const results = [
+			{ id: 'aAkMkVFwAoo', title: 'Mariah Carey - All I Want for Christmas Is You (Make My Wish Come True Edition)', channel: 'Mariah Carey', duration: 243 },
+			{ id: 'T_aiaYkcSDo', title: 'Mariah Carey - All I Want for Christmas Is You (Official Unreleased Video Footage)', channel: 'Mariah Carey', duration: 241 },
+			{ id: '38cWY7-35Lw', title: 'Mariah Carey - All I Want For Christmas Is You (Down Tuned)', channel: 'VireX Official', duration: 243 },
+			{ id: 'ueLKoC0wFJo', title: 'All I Want For Christmas Is You', channel: 'Mariah Carey', duration: 240 }
+		];
+		const found = youtubeCandidates(results, christmas);
+		expect(found.map((c) => c.kind)).toEqual(['other', 'other', 'other', 'official-audio']);
+		expect(pickCandidate(christmas, found, 'audio').match?.candidate.ref).toBe('ueLKoC0wFJo');
+		// Without the song, the same uploads are only "other": the old pick.
+		expect(pickCandidate(christmas, youtubeCandidates(results), 'audio').match?.candidate.ref).toBe('T_aiaYkcSDo');
+	});
+
+	it('does not take a cover with the same title on another channel as official audio', () => {
+		const christmas = { title: 'All I Want for Christmas Is You', artist: 'Mariah Carey' };
+		const [cover] = youtubeCandidates([{ id: 'xxxxxxxxxx9', title: 'All I Want for Christmas Is You', channel: 'Someone Else', duration: 241 }], christmas);
+		expect(cover.kind).toBe('other');
+	});
 });
 
 describe('noMatchReason', () => {

@@ -147,7 +147,7 @@ class WorkerSearch implements AudioSource {
 	) {}
 	async find(song: Song): Promise<AudioCandidate[]> {
 		const { found } = await this.client.search(song.title, song.artist, this.video);
-		return youtubeCandidates(found as YouTubeFound[]);
+		return youtubeCandidates(found as YouTubeFound[], song);
 	}
 	fetch(): never {
 		throw new Error('the worker downloads songs itself');

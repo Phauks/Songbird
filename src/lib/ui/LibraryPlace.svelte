@@ -18,7 +18,7 @@
 	import { ChevronLeft, ChevronRight, Heart, History, ListPlus, Pencil, Play, Plus, Shuffle, Trash } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { room, actions, history, charts }: { room: RoomConnection | null; actions: SongActions; history: Snippet; charts?: Snippet } = $props();
+	let { room, actions, history }: { room: RoomConnection | null; actions: SongActions; history: Snippet } = $props();
 
 	const library = $derived(room?.library ?? null);
 	const favorites = $derived(library?.favorites ?? []);
@@ -106,8 +106,6 @@
 				</button>
 			</li>
 		</ul>
-		<!-- Charts follow the library on its home (approved charts mockup, Trevor 2026-12-04). -->
-		{#if charts}<div class="charts">{@render charts()}</div>{/if}
 	{:else if page.kind === 'liked'}
 		{@render back()}
 		<header>
@@ -288,9 +286,6 @@
 	.liked {
 		color: var(--text);
 		background: linear-gradient(135deg, var(--accent), var(--violet));
-	}
-	.charts {
-		margin-top: 24px;
 	}
 	.history {
 		color: var(--text);

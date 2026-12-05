@@ -9,7 +9,7 @@
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
-	import { CircleHelp, Ellipsis, Gamepad, ListMusic, MicVocal, Settings, SlidersHorizontal, Tv } from '#lib/ui/icons.ts';
+	import { CircleHelp, Compass, Ellipsis, Gamepad, ListMusic, MicVocal, Settings, SlidersHorizontal, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -31,6 +31,7 @@
 	const ICONS: Record<PlaceId, Component<{ size?: number; 'aria-hidden'?: 'true' }>> = {
 		tonight: MicVocal,
 		songs: ListMusic,
+		discover: Compass,
 		sound: SlidersHorizontal,
 		tv: Tv,
 		games: Gamepad,

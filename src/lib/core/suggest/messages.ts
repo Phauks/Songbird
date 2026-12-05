@@ -83,8 +83,12 @@ export function loadSuggestSettings(value: unknown): SuggestSettings {
 export type SuggestMode = 'me' | 'duet' | 'room';
 
 export type SuggestMessage =
-	/** A phone asks for its lists. A duet names the partner. */
-	| { type: 'suggest'; mode: SuggestMode; partner?: string }
+	/**
+	 * A phone asks for its lists. A duet names the partner. The host screen's Discover asks too
+	 * (approved Discover mockup, Trevor 2026-12-05): `room` for everyone, or `me` for the singer
+	 * it names, since the host has no name of its own.
+	 */
+	| { type: 'suggest'; mode: SuggestMode; partner?: string; singer?: string }
 	/** The range check's lowest and highest held notes (MIDI). */
 	| { type: 'rangeCheck'; lowest: number; highest: number }
 	| { type: 'notForMe'; key: string }
@@ -97,7 +101,7 @@ export type SuggestMessage =
 
 export const SUGGEST_ALLOWED: Record<Role, readonly SuggestMessage['type'][]> = {
 	stage: [],
-	admin: ['suggestSettings', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
+	admin: ['suggest', 'suggestSettings', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
 	guest: ['suggest', 'rangeCheck', 'notForMe']
 };
 
@@ -119,6 +123,7 @@ export function parseSuggestMessage(text: string, parseSong: (value: unknown) =>
 		case 'suggest':
 			if (!MODES.includes(m.mode as SuggestMode)) return null;
 			if (m.mode === 'duet') return isText(m.partner, MAX_NAME_LENGTH * 2) ? { type: 'suggest', mode: 'duet', partner: m.partner as string } : null;
+			if (m.mode === 'me' && isText(m.singer, MAX_NAME_LENGTH * 2)) return { type: 'suggest', mode: 'me', singer: m.singer as string };
 			return { type: 'suggest', mode: m.mode as SuggestMode };
 		case 'rangeCheck':
 			return isNote(m.lowest) && isNote(m.highest) && (m.lowest as number) <= (m.highest as number)

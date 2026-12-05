@@ -10,6 +10,7 @@
 	import { formatDuration, hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
+	import { artFor } from '#lib/core/songs/art.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
 	import { sameSinger, singersOf, songSecondsAt } from '#lib/core/room/queue.ts';
 	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
@@ -372,7 +373,7 @@
 					quality={display.quality}
 					reactTo={display.reactTo}
 					colors={entry?.song.colors ?? ['#7c5cff', '#2a1650']}
-					art={entry?.song.art}
+					art={entry ? (artFor(entry.song) ?? undefined) : undefined}
 					t={entry ? songTime : serverNow / 1000}
 					{envelopes}
 					{reduced}

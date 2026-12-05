@@ -48,8 +48,27 @@ const OTHER_VERSIONS = [
 	'reverb',
 	'demo',
 	'edit',
-	'version'
+	'version',
+	// Re-uploads at another pitch or speed: "Down Tuned" is a whole step or more lower, so the
+	// song is in another key (seen 2026-12-05 for "All I Want for Christmas Is You").
+	'tuned',
+	'pitched',
+	'daycore',
+	'bass boosted',
+	'extended',
+	'mashup',
+	'medley',
+	'parody',
+	'loop',
+	'1 hour'
 ];
+
+/**
+ * Points for an upload on the artist's own channel (or its Topic channel), over a re-upload by
+ * someone else of the same length. Our own choice: enough to beat a lyric channel's copy, less
+ * than the gap between official audio and a music video.
+ */
+const OWN_CHANNEL_POINTS = 10;
 
 export interface Match {
 	candidate: AudioCandidate;
@@ -127,6 +146,10 @@ export function scoreCandidate(song: Song, candidate: AudioCandidate, mode: Matc
 	if (!isrcMatch && (titleScore < 0.5 || artistScore < 0.5))
 		return { candidate, reason: 'Title or artist does not match.' };
 	score += titleScore * 30 + artistScore * 20 + (fit ?? 0) * 10;
+	if (fold(channelArtist(candidate.artist)) === fold(song.artist)) {
+		score += OWN_CHANNEL_POINTS;
+		reasons.push("Artist's own channel");
+	}
 	return { candidate, score, reasons };
 }
 

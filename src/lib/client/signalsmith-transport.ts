@@ -7,6 +7,13 @@
  *                          stretcher at 0 semitones at other tempos (drums are never
  *                          pitch-shifted, key-tempo.ts)
  *
+ * At the song's own key and tempo (0 semitones, 1.00x) every stem is played as it is, with no
+ * stretcher at all. The stretcher is a phase vocoder: even at 1.00x it keeps each part's spectrum
+ * but rebuilds its phases, so its output no longer lines up sample for sample with the drums
+ * played as they are, and the parts stop adding back up to the recording. Measured 2026-12-05 in
+ * Chromium on a song clip: same level in every octave band (within 0.1 dB), but only 0.13
+ * correlation with the input waveform (thread "Fix songs sounding wrong after prep").
+ *
  * The stem faders sit after the transport (stem-player.ts), so they stay instant; only a key or
  * tempo change waits for the stretcher's latency (about 120 ms). The node "compensates for its own
  * latency" when changes are scheduled ahead (https://unpkg.com/signalsmith-stretch@1.3.2/README.md),
@@ -23,7 +30,7 @@ import type { PlayPlan, StemTransport } from '#lib/core/ports.ts';
 import { stemRoute, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import type { StretchChange, StretchNode } from 'signalsmith-stretch';
-import { voicesFor } from './voices.ts';
+import { RESTART_FADE, voicesFor } from './voices.ts';
 
 /** How far ahead changes are scheduled: the 120 ms latency plus room for the message to arrive. */
 export const AHEAD = 0.2;
@@ -111,13 +118,16 @@ export class SignalsmithTransport implements StemTransport {
 		private readonly context: BaseAudioContext,
 		private readonly settings: KeyTempoSettings,
 		private readonly direct: DirectTransport | null,
+		/** Every stem played as it is, for the song's own key and tempo. */
+		private readonly whole: DirectTransport,
 		private readonly shifter: Stretcher | null,
 		private readonly keeper: Stretcher | null
 	) {}
 
 	/**
 	 * Loads the worklet and the stems. Throws when the WebView has no AudioWorklet; the player then
-	 * falls back to plain playback. `makeDirect` plays the stems kept in key as they are.
+	 * falls back to plain playback. `makeDirect` plays stems as they are: the ones kept in key, and
+	 * all of them at the song's own key and tempo.
 	 */
 	static async create(
 		context: BaseAudioContext,
@@ -132,7 +142,7 @@ export class SignalsmithTransport implements StemTransport {
 		const shifter = shifted.length ? await stretcherFor(context, make, shifted, buffers, outputs, settings, true) : null;
 		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, settings, false) : null;
 		const direct = kept.length ? makeDirect(new Map(kept.map((stem) => [stem, buffers.get(stem)!]))) : null;
-		return new SignalsmithTransport(context, settings, direct, shifter, keeper);
+		return new SignalsmithTransport(context, settings, direct, makeDirect(buffers), shifter, keeper);
 	}
 
 	get key(): number {
@@ -153,10 +163,19 @@ export class SignalsmithTransport implements StemTransport {
 		const when = Math.max(contextTime, this.context.currentTime + AHEAD);
 		const from = songSeconds + (when - contextTime) * this.#rate;
 		const voices = voicesFor(plan, when, from, this.#rate);
-		const stretchers = this.#rate === 1 ? [this.shifter] : [this.shifter, this.keeper];
-		for (const stretcher of stretchers) {
+		const neutral = this.#key === 0 && this.#rate === 1;
+		const stretchers = neutral ? [] : this.#rate === 1 ? [this.shifter] : [this.shifter, this.keeper];
+		for (const stretcher of [this.shifter, this.keeper]) {
 			if (!stretcher) continue;
 			const { node, fade } = stretcher;
+			if (!stretchers.includes(stretcher)) {
+				// Not needed now: fade out what it was playing as the plain stems come in.
+				fade.gain.cancelScheduledValues(when);
+				fade.gain.setValueAtTime(1, when);
+				fade.gain.linearRampToValueAtTime(0, when + RESTART_FADE);
+				schedule(node, { output: when + RESTART_FADE, active: false });
+				continue;
+			}
 			fade.gain.cancelScheduledValues(when);
 			fade.gain.setValueAtTime(1, when);
 			if (voices.length === 0) {
@@ -184,10 +203,14 @@ export class SignalsmithTransport implements StemTransport {
 				schedule(node, { output: last.stop, active: false });
 			}
 		}
-		if (this.#rate === 1) {
-			if (this.keeper) schedule(this.keeper.node, { output: when, active: false });
+		if (neutral) {
+			this.direct?.stop(when);
+			this.whole.start(when, from, plan);
+		} else if (this.#rate === 1) {
+			this.whole.stop(when);
 			this.direct?.start(when, from, plan);
 		} else {
+			this.whole.stop(when);
 			this.direct?.stop(when);
 		}
 		this.#startedAt = when;
@@ -199,6 +222,7 @@ export class SignalsmithTransport implements StemTransport {
 
 	stop(): void {
 		this.direct?.stop();
+		this.whole.stop();
 		if (this.#playing) {
 			for (const stretcher of [this.shifter, this.keeper]) if (stretcher) schedule(stretcher.node, { active: false });
 		}
@@ -252,6 +276,7 @@ export class SignalsmithTransport implements StemTransport {
 	dispose(): void {
 		this.stop();
 		this.direct?.dispose?.();
+		this.whole.dispose?.();
 		for (const stretcher of [this.shifter, this.keeper]) {
 			if (!stretcher) continue;
 			stretcher.node.dropBuffers();

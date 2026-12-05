@@ -43,8 +43,24 @@ describe('picking the original recording', () => {
 	it('rejects live, karaoke and other versions unless the song is one', () => {
 		expect('reason' in scoreCandidate(song, candidate({ title: 'Neon Harbor (Live at Red Rocks)' }))).toBe(true);
 		expect('reason' in scoreCandidate(song, candidate({ title: 'Neon Harbor - Karaoke Version' }))).toBe(true);
+		expect('reason' in scoreCandidate(song, candidate({ title: 'The Midnight Ferries - Neon Harbor (Down Tuned)' }))).toBe(true);
+		expect('reason' in scoreCandidate(song, candidate({ title: 'Neon Harbor [Pitched Up]' }))).toBe(true);
 		const live = { ...song, title: 'Neon Harbor (Live)' };
 		expect('score' in scoreCandidate(live, candidate({ title: 'Neon Harbor (Live)' }))).toBe(true);
+	});
+
+	it("prefers the artist's own channel over a lyric channel's copy of the same length", () => {
+		const { match } = pickCandidate(song, [
+			candidate({ ref: 'lyrics', kind: 'other', title: 'The Midnight Ferries - Neon Harbor (Lyrics)', artist: '7clouds' }),
+			candidate({ ref: 'own', kind: 'other', title: 'The Midnight Ferries - Neon Harbor (Official Lyric Video)', artist: 'The Midnight Ferries', duration: 215 })
+		]);
+		expect(match?.candidate.ref).toBe('own');
+		expect(match?.reasons).toContain("Artist's own channel");
+	});
+
+	it('rejects extended mixes, mashups and hour-long loops', () => {
+		for (const title of ['Neon Harbor (Extended Mix)', 'Neon Harbor x Other Song Mashup', 'Neon Harbor 1 Hour Loop'])
+			expect('reason' in scoreCandidate(song, candidate({ title }))).toBe(true);
 	});
 
 	it('rejects a different song of the same length', () => {

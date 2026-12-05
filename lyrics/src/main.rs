@@ -81,7 +81,8 @@ enum Cmd {
         /// The separated vocal stem (any rate; WAV from songbird-processor).
         #[arg(long)]
         vocals: PathBuf,
-        /// Lyrics: an .lrc file (line-synced) or plain text, one line per line.
+        /// Lyrics: `fetch`'s JSON lines, an .lrc file (line-synced), an LRCLIB Lyricsfile (.yaml,
+        /// word starts included), or plain text, one line per line.
         #[arg(long)]
         lyrics: PathBuf,
         /// Language code or name; guessed from the words when not given.
@@ -113,6 +114,10 @@ enum Cmd {
         /// Use a line's own shift only when it differs from the song's by at least this many seconds.
         #[arg(long, default_value_t = 1.0)]
         local_min: f64,
+        /// Leave lines our aligner bunched as they are, instead of using the lyrics' own word
+        /// starts there (docs/lyrics.md, "Fifth round").
+        #[arg(long)]
+        no_word_sync: bool,
         /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
         /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
         /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
@@ -162,6 +167,9 @@ struct JsonLine {
     section: Option<String>,
     #[serde(default)]
     singers: Option<Vec<String>>,
+    /// Each word's start on the same timeline as `start`, when LRCLIB had word timing.
+    #[serde(default)]
+    words: Option<Vec<f64>>,
 }
 
 fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
@@ -179,10 +187,19 @@ fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
                     end: l.end,
                     section: l.section,
                     singers: l.singers,
+                    words: l.words,
                 })
                 .collect(),
             singers_from: j.singers_from,
         });
+    }
+    // An LRCLIB Lyricsfile: its line times as LRC, then its word starts.
+    if !text.trim_start().starts_with('[')
+        && let Some(lrc) = songbird_lyrics::lyricsfile::to_lrc(&text)
+    {
+        let mut lyrics = parse_lrc(&lrc);
+        songbird_lyrics::lyricsfile::attach(&mut lyrics, &text);
+        return Ok(lyrics);
     }
     let lrc = parse_lrc(&text);
     Ok(if lrc.lines.is_empty() {
@@ -261,7 +278,7 @@ fn run(cli: Cli) -> Result<()> {
                     let lines: Vec<_> = lyrics
                         .lines
                         .iter()
-                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section, "singers": l.singers }))
+                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section, "singers": l.singers, "words": l.words }))
                         .collect();
                     let all: String = lyrics
                         .lines
@@ -310,6 +327,7 @@ fn run(cli: Cli) -> Result<()> {
             line_pad,
             local_lines,
             local_min,
+            no_word_sync,
             transcribe,
             transcript,
             backend,
@@ -353,6 +371,7 @@ fn run(cli: Cli) -> Result<()> {
                 line_pad,
                 local_lines,
                 local_min,
+                word_sync: !no_word_sync,
             };
             let started = std::time::Instant::now();
             let asr = AlignModel::builtin_asr()?;

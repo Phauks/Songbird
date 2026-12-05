@@ -17,6 +17,7 @@
  * are kept in the room's storage, so a room that wakes after its object was moved carries on.
  */
 import { findOriginal } from '../../src/lib/core/songs/audio-match.ts';
+import { MAX_OTHER_UPLOADS, otherRecordings, pickedCandidate, type Recording } from '../../src/lib/core/prep/recording.ts';
 import type { AudioCandidate, AudioSource } from '../../src/lib/core/ports.ts';
 import type { ProblemCode } from '../../src/lib/core/errors/problems.ts';
 import { parseLoudness, type Loudness } from '../../src/lib/core/sound/sound.ts';
@@ -71,6 +72,8 @@ export interface PrepOptions {
 	videoMode: () => boolean;
 	/** Stem bitrate in kbps; default 128. */
 	kbps?: () => number | undefined;
+	/** The recording the host picked for a song in an earlier room (src/host.ts), or null. */
+	picked?: (song: Song) => Promise<Recording | null>;
 	/** Called whenever any song's status changes. */
 	onChange: (songs: PrepStatus[]) => void;
 	/**
@@ -115,6 +118,8 @@ interface Flight {
 interface Stored {
 	statuses: Record<string, PrepStatus>;
 	flights: Record<string, Flight>;
+	/** What else each song's search found that passed the checks, best first (recording.ts). */
+	others?: Record<string, Recording[]>;
 }
 
 const STORE_KEY = 'prep';
@@ -144,13 +149,16 @@ export function songFolders(status: PrepStatus): string[] {
 /** A worker search as an AudioSource, so the matching rules stay in audio-match.ts. */
 class WorkerSearch implements AudioSource {
 	readonly id = 'youtube';
+	/** What the last search found, for the Change recording sheet. */
+	found: AudioCandidate[] = [];
 	constructor(
 		private readonly client: WorkerApi,
 		private readonly video: boolean
 	) {}
 	async find(song: Song): Promise<AudioCandidate[]> {
 		const { found } = await this.client.search(song.title, song.artist, this.video);
-		return youtubeCandidates(found as YouTubeFound[], song);
+		this.found = youtubeCandidates(found as YouTubeFound[], song);
+		return this.found;
 	}
 	fetch(): never {
 		throw new Error('the worker downloads songs itself');
@@ -165,6 +173,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class RoomPrep {
 	readonly #statuses = new Map<string, PrepStatus>();
 	readonly #flights = new Map<string, Flight>();
+	readonly #others = new Map<string, Recording[]>();
+	/** Recordings the host picked in this room, by song id, until the song is sent. */
+	readonly #chosen = new Map<string, Recording>();
+	/** Jobs to take off the worker before anything is sent: their song changed recording. */
+	readonly #dropping = new Set<string>();
 	#tonight: Song[] = [];
 	#background: Song[] = [];
 	#running = false;
@@ -181,6 +194,7 @@ export class RoomPrep {
 		const prep = new RoomPrep(options);
 		const stored = await options.storage.get<Stored>(STORE_KEY);
 		for (const [id, status] of Object.entries(stored?.statuses ?? {})) prep.#statuses.set(id, status);
+		for (const [id, others] of Object.entries(stored?.others ?? {})) prep.#others.set(id, others);
 		for (const [id, flight] of Object.entries(stored?.flights ?? {})) prep.#flights.set(id, { ...flight, machine: undefined, motion: undefined, videoSave: flight.videoSave === 'saving' ? undefined : flight.videoSave });
 		return prep;
 	}
@@ -235,6 +249,46 @@ export class RoomPrep {
 		if (!machine || !this.#flights.size) return false;
 		await this.#swap(machine, 'host', why);
 		return true;
+	}
+
+	/**
+	 * The host's Change recording: prepare the song again from another upload. The worker drops
+	 * the old job, the old files go, and the song waits its turn like a new one.
+	 */
+	useRecording(song: Song, pick: Recording): void {
+		const jobId = jobIdFor(song.id);
+		this.#chosen.set(song.id, pick);
+		if (this.#flights.delete(jobId)) this.#dropping.add(jobId);
+		const old = this.#statuses.get(song.id);
+		if (old) {
+			const used = new Set([...this.#statuses.values()].filter((status) => status.songId !== song.id).flatMap(songFolders));
+			for (const folder of songFolders(old)) if (!used.has(folder)) this.o.files.removeUnder(folder);
+		}
+		this.#titles.set(song.id, song.title);
+		this.#set(waiting(song.id, this.#now));
+		this.#pump();
+	}
+
+	/**
+	 * Uploads to offer instead of the one in use, best first. The song's own search when it had
+	 * one, else a search on the machine already running (none is rented for this).
+	 */
+	async otherRecordings(song: Song, worker: WorkerApi | null): Promise<Recording[]> {
+		let found = this.#others.get(song.id);
+		if (!found && worker) {
+			const videoMode = this.o.videoMode();
+			const mode = videoMode ? 'video' : 'audio';
+			found = otherRecordings(song, await new WorkerSearch(worker, videoMode).find(song), mode, undefined, MAX_OTHER_UPLOADS + 1);
+			this.#others.set(song.id, found);
+			this.#changed();
+		}
+		const inUse = this.#statuses.get(song.id)?.source?.ref;
+		return (found ?? []).filter((recording) => recording.ref !== inUse).slice(0, MAX_OTHER_UPLOADS);
+	}
+
+	/** Whether the room is still working on this flight (the host may have changed the recording). */
+	#current(flight: Flight): boolean {
+		return this.#flights.get(flight.jobId) === flight;
 	}
 
 	#adopt(song: Song): void {
@@ -320,6 +374,10 @@ export class RoomPrep {
 
 	/** Find and send every wanted song the worker does not have yet; update priorities. */
 	async #send(client: WorkerApi, machine: string, wanted: { song: Song; priority: number }[]): Promise<void> {
+		for (const jobId of [...this.#dropping]) {
+			await client.remove(jobId).catch(() => undefined);
+			this.#dropping.delete(jobId);
+		}
 		for (const { song, priority } of wanted) {
 			const jobId = jobIdFor(song.id);
 			let flight = this.#flights.get(jobId);
@@ -331,13 +389,24 @@ export class RoomPrep {
 			if (!flight.candidate) {
 				this.#update(song.id, { step: 'finding', progress: null, secondsLeft: null });
 				const videoMode = this.o.videoMode();
-				const found = await findOriginal(song, [new WorkerSearch(client, videoMode)], videoMode ? 'video' : 'audio');
-				if (!found.source) {
-					this.#flights.delete(jobId);
-					this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));
-					continue;
+				const mode = videoMode ? 'video' : 'audio';
+				const pick = this.#chosen.get(song.id) ?? (await this.o.picked?.(song).catch(() => null)) ?? null;
+				let candidate: AudioCandidate;
+				if (pick) candidate = pickedCandidate(song, pick);
+				else {
+					const search = new WorkerSearch(client, videoMode);
+					const found = await findOriginal(song, [search], mode);
+					this.#others.set(song.id, otherRecordings(song, search.found, mode, undefined, MAX_OTHER_UPLOADS + 1));
+					if (!found.source) {
+						this.#flights.delete(jobId);
+						this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));
+						continue;
+					}
+					candidate = found.match.candidate;
 				}
-				const { candidate } = found.match;
+				// The host may have changed the recording while the search ran.
+				if (!this.#current(flight)) continue;
+				this.#chosen.delete(song.id);
 				if (!YOUTUBE_ID.test(candidate.ref)) {
 					this.#flights.delete(jobId);
 					this.#fail(song, 'unknown', `The worker found a video id the room will not use: ${JSON.stringify(candidate.ref)}`);
@@ -346,7 +415,15 @@ export class RoomPrep {
 				flight.candidate = candidate;
 				// The audio and the video come from one upload, so they share a timeline.
 				flight.video = videoMode && candidate.kind === 'music-video';
-				flight.source = { sourceId: candidate.sourceId, ref: candidate.ref, title: candidate.title, kind: candidate.kind };
+				flight.source = {
+					sourceId: candidate.sourceId,
+					ref: candidate.ref,
+					title: candidate.title,
+					kind: candidate.kind,
+					channel: candidate.artist,
+					...(pick && !pick.duration ? {} : { duration: candidate.duration }),
+					...(pick ? { picked: true } : {})
+				};
 				this.#update(song.id, { step: 'downloading', progress: 0, source: flight.source });
 			}
 			if (flight.machine === machine && flight.priority === priority) continue;
@@ -427,6 +504,7 @@ export class RoomPrep {
 			await this.#keep(client, job, 'original.m4a', path);
 			flight.saved.push('original.m4a');
 			const loudness = job.files['loudness.json'] !== undefined ? await this.#loudness(client, job, `${path}.loudness.json`) : undefined;
+			if (!this.#current(flight)) return;
 			this.#update(id, { loudness, playable: true, audio: { stems: { [ORIGINAL_STEM]: `/api/${path}` } }, seconds, warnings: ['original-vocals'] });
 			this.o.onPlayable?.(id, seconds);
 			return;
@@ -453,6 +531,7 @@ export class RoomPrep {
 		flight.dir = dir;
 		const loudness = job.files['loudness.json'] !== undefined ? await this.#loudness(client, job, `${dir}/loudness.json`) : undefined;
 		flight.saved.push('loudness.json');
+		if (!this.#current(flight)) return;
 		this.#update(id, { loudness, playable: true, audio: songAudioFromPackage(pkg, stemPath), seconds: pkg.seconds });
 		this.o.onPlayable?.(id, pkg.seconds);
 	}
@@ -499,10 +578,11 @@ export class RoomPrep {
 		flight.saved.push('video.mp4');
 		const id = flight.song.id;
 		const audio = this.#statuses.get(id)?.audio;
-		if (audio) this.#update(id, { audio: { ...audio, video: `/api/${path}` } });
+		if (audio && this.#current(flight)) this.#update(id, { audio: { ...audio, video: `/api/${path}` } });
 	}
 
 	async #finish(client: WorkerApi, flight: Flight, job: WorkerJob): Promise<void> {
+		if (!this.#current(flight)) return;
 		const id = flight.song.id;
 		this.#flights.delete(job.id);
 		await client.remove(job.id).catch((error) => this.o.log?.('the worker kept a finished song', { error: String(error) }));
@@ -595,6 +675,7 @@ export class RoomPrep {
 		for (const songId of freed) {
 			for (const folder of folders.get(songId)!) if (!used.has(folder)) this.o.files.removeUnder(folder);
 			this.#statuses.delete(songId);
+			this.#others.delete(songId);
 		}
 		this.#changed();
 		return freed;
@@ -602,7 +683,7 @@ export class RoomPrep {
 
 	/** Tell the screens, and keep where things stand (storage writes are coalesced by the object). */
 	#changed(): void {
-		const stored: Stored = { statuses: Object.fromEntries(this.#statuses), flights: Object.fromEntries(this.#flights) };
+		const stored: Stored = { statuses: Object.fromEntries(this.#statuses), flights: Object.fromEntries(this.#flights), others: Object.fromEntries(this.#others) };
 		void this.o.storage.put(STORE_KEY, stored);
 		this.o.onChange(this.all());
 	}

@@ -12,8 +12,9 @@ function memory() {
 	return {
 		kept,
 		get: async <T>(key: string) => kept.get(key) as T | undefined,
-		put: async (key: string, value: unknown) => void kept.set(key, value)
-	} as unknown as Pick<DurableObjectStorage, 'get' | 'put'> & { kept: Map<string, unknown> };
+		put: async (key: string, value: unknown) => void kept.set(key, value),
+		delete: async (key: string) => kept.delete(key)
+	} as unknown as Pick<DurableObjectStorage, 'get' | 'put' | 'delete'> & { kept: Map<string, unknown> };
 }
 
 const allOk: VideoEmbedCheck = { check: async () => 'ok' };

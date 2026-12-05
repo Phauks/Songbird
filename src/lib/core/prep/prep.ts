@@ -61,8 +61,12 @@ export interface SongPrep {
 	seconds?: number;
 	/** How loud the song measured, for even volume (sound.ts). Absent until measured. */
 	loudness?: Loudness;
-	/** The upload that was chosen, for "why this one". */
-	source?: { sourceId: string; ref: string; title: string; kind: AudioCandidate['kind'] };
+	/**
+	 * The upload that was chosen, for "why this one" and the host's Change recording sheet
+	 * (recording.ts): its channel and its length as YouTube lists it, and `picked` when the host
+	 * chose it.
+	 */
+	source?: { sourceId: string; ref: string; title: string; kind: AudioCandidate['kind']; channel?: string; duration?: number; picked?: boolean };
 	/** When this status was last changed, in server milliseconds. */
 	updatedAt: number;
 }
@@ -185,6 +189,13 @@ const same = (a: string, b: string) => {
 	return fold(a) !== '' && fold(a) === fold(b);
 };
 
+/** What kind of upload a YouTube title and channel are, by the rules below. */
+export function uploadKind(title: string, channel: string, song?: Pick<Song, 'title' | 'artist'>): AudioCandidate['kind'] {
+	const artTrack = !!song && same(channel, song.artist) && same(title, song.title);
+	if (/\s-\s*topic$/i.test(channel.trim()) || artTrack) return 'official-audio';
+	return VIDEO_WORDS.test(title) || /vevo$/i.test(channel.trim()) ? 'music-video' : 'other';
+}
+
 /**
  * Turns YouTube search results into candidates for the matcher (audio-match.ts). YouTube Music's
  * official audio is an upload on "<Artist> - Topic", or, for an artist with an official artist
@@ -199,13 +210,7 @@ export function youtubeCandidates(found: readonly YouTubeFound[], song?: Pick<So
 	const candidates: AudioCandidate[] = [];
 	for (const item of found) {
 		if (!/^[A-Za-z0-9_-]{11}$/.test(item.id) || !(item.duration && item.duration > 0)) continue;
-		const artTrack = !!song && same(item.channel, song.artist) && same(item.title, song.title);
-		const topic = /\s-\s*topic$/i.test(item.channel.trim()) || artTrack;
-		const kind: AudioCandidate['kind'] = topic
-			? 'official-audio'
-			: VIDEO_WORDS.test(item.title) || /vevo$/i.test(item.channel.trim())
-				? 'music-video'
-				: 'other';
+		const kind = uploadKind(item.title, item.channel, song);
 		candidates.push({
 			sourceId: 'youtube',
 			ref: item.id,

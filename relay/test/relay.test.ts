@@ -122,6 +122,25 @@ describe('a night in the relay', () => {
 		phone.socket.close();
 	});
 
+	it('keeps a room saved before a deploy working: missing fields get their defaults', async () => {
+		const { code, key, cookie } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		// As saved by a version without Queue settings, and read fresh after the deploy.
+		await runInDurableObject(stub, async (room, state) => {
+			const saved = (await state.storage.get<RoomState>('room'))!;
+			const { queueSettings: _dropped, ...older } = saved;
+			await state.storage.put('room', older);
+			(room as unknown as { room: RoomState | null }).room = null;
+		});
+		const host = await connect(cookie, { role: 'admin', key });
+		await host.next('state');
+		host.send({ type: 'enqueue', song: DEMO_SONGS[0], singer: '' });
+		const queued = await host.next('state');
+		expect(queued.state.queue.map((entry) => entry.song.id)).toEqual([DEMO_SONGS[0].id]);
+		expect(queued.state.queueSettings.newSingersFirst).toBe(false);
+		host.socket.close();
+	});
+
 	it("answers a song's lyrics, song map and parts, and keeps the host's parts for the next room", async () => {
 		const first = await startNight();
 		const host = await connect(first.cookie, { role: 'admin', key: first.key });

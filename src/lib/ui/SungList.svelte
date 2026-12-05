@@ -57,6 +57,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
+		container-type: inline-size;
 	}
 	/* Sung rows sit back from the songs still to come. */
 	.rows > :global(.songrow) {
@@ -67,6 +68,12 @@
 		flex: none;
 		display: grid;
 		color: var(--good-text);
+	}
+	/* Narrow (a phone's queue card): the Sung heading says it, so the check makes room for the song's name. */
+	@container (max-width: 26rem) {
+		.done {
+			display: none;
+		}
 	}
 	.fold {
 		align-self: flex-start;

@@ -22,6 +22,7 @@ import {
 	type ChartId,
 	type Listens
 } from '../../src/lib/core/songs/charts.ts';
+import { withPlayableTracks } from './playable.ts';
 import { PoliteFetch } from './suggest-sources.ts';
 
 export class DeezerCharts implements SongCharts {
@@ -29,7 +30,7 @@ export class DeezerCharts implements SongCharts {
 		if (!isChart(id)) return null;
 		const response = await fetch(`https://api.deezer.com/playlist/${CHART_PLAYLISTS[id]}/tracks?limit=100`, { signal: AbortSignal.timeout(6000) });
 		if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
-		return chartFromDeezer(id, await response.json());
+		return chartFromDeezer(id, await withPlayableTracks(await response.json()));
 	}
 }
 

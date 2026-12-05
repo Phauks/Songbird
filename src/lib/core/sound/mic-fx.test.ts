@@ -12,6 +12,7 @@ import {
 	parseMicMonitorChange,
 	presetChange,
 	upgradeMicMonitor,
+	playsHere,
 	volumeGain,
 	type MicMonitorSettings,
 	type MonitorStatus
@@ -67,6 +68,23 @@ describe('parsing and saving', () => {
 		expect(settings.fx.mic2).toBeUndefined();
 		expect(upgradeMicMonitor(null)).toEqual(DEFAULT_MIC_MONITOR);
 	});
+
+	it('takes a screen id as the player, or null', () => {
+		expect(parseMicMonitorChange({ on: true, player: 'a1b2c3d4e5f6' })).toEqual({ on: true, player: 'a1b2c3d4e5f6' });
+		expect(parseMicMonitorChange({ player: null })).toEqual({ player: null });
+		expect(parseMicMonitorChange({ player: 'short' })).toBeNull();
+		expect(parseMicMonitorChange({ player: 'has spaces in it' })).toBeNull();
+		expect(upgradeMicMonitor({ on: true, player: 'a1b2c3d4e5f6' }).player).toBe('a1b2c3d4e5f6');
+	});
+});
+
+describe('playsHere', () => {
+	it('is true only on the screen that turned the mics on, while they are on', () => {
+		expect(playsHere({ on: true, player: 'screen-one' }, 'screen-one')).toBe(true);
+		expect(playsHere({ on: true, player: 'screen-one' }, 'screen-two')).toBe(false);
+		expect(playsHere({ on: false, player: 'screen-one' }, 'screen-one')).toBe(false);
+		expect(playsHere({ on: true, player: null }, 'screen-one')).toBe(false);
+	});
 });
 
 describe('monitorPlan', () => {
@@ -120,7 +138,7 @@ describe('status', () => {
 });
 
 describe('volume curve', () => {
-	it('matches the native engine: 0 silent, 70 unity, 100 about +6 dB', () => {
+	it('maps levels to gain: 0 silent, 70 unity, 100 about +6 dB', () => {
 		expect(volumeGain(0)).toBe(0);
 		expect(volumeGain(70)).toBeCloseTo(1, 6);
 		expect(20 * Math.log10(volumeGain(100))).toBeCloseTo(6, 6);

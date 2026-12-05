@@ -3,14 +3,18 @@ import { wordProgress } from '../stage/look.ts';
 
 /**
  * The host screen's lyrics beside the player (approved player mockup, 2026-12-04; Trevor: "should
- * have lyrics here, not just on the screen"): the line just sung, the one being sung with its
- * sung words lit, and the next few. Simpler than the Soundstage's reading settings on purpose:
- * the host follows along, the singers read the Soundstage.
+ * have lyrics here, not just on the screen"). Every line of the song, so the host can scroll
+ * through them and tap one to go there (Trevor, 2026-12-05: "allow scrolling through full lyrics
+ * ... click a lyric to go to that part of the song"). Simpler than the Soundstage's reading
+ * settings on purpose: the host follows along, the singers read the Soundstage.
  */
 export interface HostLyricLine {
 	index: number;
-	/** `past` was just sung, `now` is being sung or comes next, `later` follows it. */
+	/** `past` was sung, `now` is being sung or comes next, `later` follows it. */
 	when: 'past' | 'now' | 'later';
+	/** The song time tapping the line goes to. */
+	at: number;
+	/** Only the `now` line's words have progress; the rest are 0. */
 	words: { text: string; progress: number }[];
 }
 
@@ -23,21 +27,23 @@ export interface HostLyrics {
 /** A wait before the next line longer than this shows as "Instrumental · N s". Our own choice. */
 export const SHOWN_WAIT = 5;
 
-export function lyricsAround(lyrics: TimedLyrics | null, t: number, after = 3): HostLyrics {
+/** Seconds before a line's first word that tapping the line goes to, so the singer can come in. Our own choice. */
+export const LINE_LEAD = 1;
+
+export function hostLyrics(lyrics: TimedLyrics | null, t: number): HostLyrics {
 	const lines = lyrics?.lines.filter((line) => line.words.length) ?? [];
 	if (!lines.length) return { lines: [], waitSeconds: null };
 	const end = (i: number) => lines[i].words[lines[i].words.length - 1].end;
 	let now = lines.findIndex((_, i) => end(i) > t);
 	if (now === -1) now = lines.length - 1;
-	const shown = (i: number, when: HostLyricLine['when']): HostLyricLine => ({
-		index: i,
-		when,
-		words: lines[i].words.map((word) => ({ text: word.text, progress: wordProgress(word.start, word.end, t, false) }))
-	});
-	const out: HostLyricLine[] = [];
-	if (now > 0) out.push(shown(now - 1, 'past'));
-	out.push(shown(now, 'now'));
-	for (let i = now + 1; i < Math.min(lines.length, now + 1 + after); i++) out.push(shown(i, 'later'));
 	const wait = lines[now].words[0].start - t;
-	return { lines: out, waitSeconds: wait > SHOWN_WAIT ? wait : null };
+	return {
+		lines: lines.map((line, i) => ({
+			index: i,
+			when: i < now ? 'past' : i === now ? 'now' : 'later',
+			at: Math.max(0, line.words[0].start - LINE_LEAD),
+			words: line.words.map((word) => ({ text: word.text, progress: i === now ? wordProgress(word.start, word.end, t, false) : 0 }))
+		})),
+		waitSeconds: wait > SHOWN_WAIT ? wait : null
+	};
 }

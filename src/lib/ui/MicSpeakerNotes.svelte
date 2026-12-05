@@ -37,10 +37,10 @@
 {#if speakers.settings.on}
 	{#if !speakers.monitor}
 		<p class="note warn">{m.monitor_unavailable()}</p>
+	{:else if !speakers.here}
+		<p class="note">{m.monitor_other_screen()}</p>
 	{:else}
-		{#if speakers.monitor.id !== 'native'}
-			<p class="note">{m.monitor_browser()}</p>
-		{/if}
+		<p class="note">{m.monitor_browser()}</p>
 
 		{#each speakers.howling as id (id)}
 			<div class="banner" role="alert">

@@ -6,7 +6,8 @@
  * to /?join=<code>, and the Worker sends the phone on to /join/<CODE>. A host starts a night
  * from the button under it (POST /host), option B of the mockups Trevor picked on 2026-12-04
  * (/mnt/project-files/songbird/screens/start-room/options.png), without the note under it. A few
- * lines of script keep the box to letters, in capitals, and show the code as six slots: letter n
+ * lines of script keep the box to letters, in capitals, and show the code as six slots in two
+ * halves of three, with the gap every screen shows (`showRelayCode`): letter n
  * takes the place of dot n.
  *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
@@ -16,7 +17,7 @@
 import { PartyPopper, type IconNode } from 'lucide';
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
-import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
+import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER, showRelayCode } from '../../src/lib/core/joining/relay.ts';
 import scrollbars from '../../src/lib/ui/kit/scrollbars.css';
 import tokens from '../../src/lib/ui/kit/tokens.css';
 import { FONT_PATH } from './fonts.ts';
@@ -43,6 +44,8 @@ const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www
  * Colours, sizes and fonts come from the app's own src/lib/ui/kit/tokens.css, and scrollbars from
  * kit/scrollbars.css, bundled in as text, so a change there changes this page too. The logo's neon look is Logo.svelte's "glow".
  */
+/** The slots show the code's gap after this many letters, like every other screen (`showRelayCode`). */
+const HALF = RELAY_CODE_LENGTH / 2;
 const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,transparent)`;
 const STYLE = `${tokens}
 ${scrollbars}
@@ -70,7 +73,8 @@ input[aria-invalid=true]{border-color:var(--bad-border)}
 .slots{display:none}
 .slotted input,.slotted input::placeholder{color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent}
 .slotted input::selection{background:transparent}
-.slotted .slots{display:grid;grid-template-columns:repeat(${RELAY_CODE_LENGTH},1fr);position:absolute;inset:2px 10px;pointer-events:none}
+.slotted .slots{display:grid;grid-template-columns:repeat(${HALF},1fr) .5fr repeat(${HALF},1fr);position:absolute;inset:2px 10px;pointer-events:none}
+.slot:nth-child(${HALF + 1}){grid-column-start:${HALF + 2}}
 .slot{position:relative;display:flex;align-items:center;justify-content:center;font:700 min(34px,9vw)/1 var(--font-body);color:var(--border-strong)}
 .slot.filled{color:var(--text)}
 .code:focus-within .slot.next::after{content:"";position:absolute;left:28%;right:28%;bottom:12px;height:3px;border-radius:2px;background:var(--accent)}
@@ -137,7 +141,7 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 <p>${escape(messages.relay_join_note)}</p>
 <label for="code">${escape(messages.relay_code_label)}</label>
 <div class="code">
-<input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH}" pattern="[A-Za-z]{${RELAY_CODE_LENGTH}}" placeholder="${'·'.repeat(RELAY_CODE_LENGTH)}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
+<input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH + 1}" pattern="[A-Za-z]{${HALF}} ?[A-Za-z]{${HALF}}" placeholder="${showRelayCode('·'.repeat(RELAY_CODE_LENGTH))}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
 <span class="slots" aria-hidden="true">${'<span class="slot">·</span>'.repeat(RELAY_CODE_LENGTH)}</span>
 </div>
 ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}

@@ -29,6 +29,8 @@ export interface WorkerProfile {
 		downloadsAtOnce: number;
 		/** A YouTube video id the worker reads at start; a machine YouTube refuses is never kept. */
 		youtubeCheck: string;
+		/** The text model that picks story facts (processor/engine.toml `[text_models]`); empty for none. */
+		textModel: string;
 	};
 	machine: {
 		/** Newest CUDA version the host's driver must support, for the base image. */
@@ -112,6 +114,7 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		'engine.backend': text(engine.backend, /^(vulkan|cuda)$/),
 		'worker.downloadsAtOnce': num(worker.downloadsAtOnce, 1, 8),
 		'worker.youtubeCheck': text(worker.youtubeCheck, /^[A-Za-z0-9_-]{11}$/),
+		'worker.textModel': text(worker.textModel, /^([a-z0-9][a-z0-9.-]{0,39})?$/),
 		'machine.minCuda': num(machine.minCuda, 10, 20),
 		'machine.minDownMbps': num(machine.minDownMbps, 1, 100_000),
 		'machine.minCpuCores': num(machine.minCpuCores, 1, 64),
@@ -160,7 +163,7 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		image: { rent: fields['image.rent']! },
 		bundle: { repo: fields['bundle.repo']!, asset: fields['bundle.asset']!, devTag: fields['bundle.devTag']! },
 		engine: { backend: fields['engine.backend']! },
-		worker: { downloadsAtOnce: Math.round(fields['worker.downloadsAtOnce']!), youtubeCheck: fields['worker.youtubeCheck']! },
+		worker: { downloadsAtOnce: Math.round(fields['worker.downloadsAtOnce']!), youtubeCheck: fields['worker.youtubeCheck']!, textModel: fields['worker.textModel']! },
 		machine: {
 			minCuda: fields['machine.minCuda']!,
 			minDownMbps: fields['machine.minDownMbps']!,

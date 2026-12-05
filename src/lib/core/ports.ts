@@ -1,7 +1,7 @@
 /**
  * The ports: every part of Songbird that could be swapped talks through one of these
  * interfaces, never to a concrete service. An adapter implements a port; the app picks
- * adapters at start-up (desktop app or Songbird Box, Spotify or a local library, and so on).
+ * adapters where they are wired up (the relay, a page, the GPU worker).
  * See docs/architecture.md for the map of ports and their adapters.
  */
 import type { About } from './songs/about.ts';
@@ -129,7 +129,7 @@ export interface FetchOptions {
  * later a watched local folder of owned files. `find` is cheap (search only); `fetch` downloads.
  * Today the rented GPU worker searches YouTube and downloads the song itself (Trevor, 2026-12-04:
  * "we have moved to total rental"), so the room server only uses `find`, through `WorkerSearch` in
- * box/prep.ts.
+ * relay/src/prep.ts.
  */
 export interface AudioSource {
 	readonly id: string;
@@ -142,7 +142,7 @@ export interface AudioSource {
  * it can easily be removed if deemed ineffective"), now the only place songs are prepared (Trevor,
  * 2026-12-04: "we have moved to total rental"). An adapter only rents, watches and deletes machines. Everything else (which offer,
  * when to start, time and money limits, the locked link, the worker program) is the same for every
- * provider and lives in `src/lib/core/prep/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
+ * provider and lives in `src/lib/core/prep/rented-gpu.ts` and `relay/src/machines.ts`. First adapter:
  * `VastRental` (relay/src/vast.ts), registered in relay/src/gpu-providers.ts.
  */
 export interface GpuRental {
@@ -231,7 +231,7 @@ export interface GpuOffer {
 	hostId?: string;
 }
 
-/** Everything a provider needs to start the worker; built by box/rented-gpu.ts. */
+/** Everything a provider needs to start the worker; built by relay/src/machines.ts. */
 export interface WorkerLaunch {
 	/** Names this install's machines, so cleanup never touches anyone else's. */
 	label: string;
@@ -243,16 +243,13 @@ export interface WorkerLaunch {
 	 */
 	bundle: { url: string; sha256: string };
 	diskGb: number;
-	/** Port the worker listens on inside the machine. */
-	port: number;
-	/** Arguments after `songbird-processor gpu-worker`, port and limits included. */
+	/** Arguments after `songbird-processor gpu-worker`, limits included. */
 	workerArgs: string[];
 	/**
-	 * How the worker is reached: the worker's end of the locked link (PEM text, for the desktop room
-	 * server), or the night's room it connects out to with a one-off token (Songbird in the
-	 * browser, processor/src/tunnel.rs). Given to it as environment variables.
+	 * The room the worker connects out to, with a one-off token (processor/src/tunnel.rs). Given to
+	 * it as environment variables.
 	 */
-	link: { ca: string; cert: string; key: string } | { roomUrl: string; token: string };
+	link: { roomUrl: string; token: string };
 	/** The machine deletes itself this long after starting, whatever happens. */
 	hardStopSeconds: number;
 }
@@ -263,23 +260,11 @@ export interface RentedMachine {
 	id: string;
 	label: string;
 	state: RentedMachineState;
-	/** host:port where the worker answers, once known. */
-	address?: string;
 	dollarsPerHour?: number;
 	gpu?: string;
 	place?: string;
 	/** The provider's own words when something went wrong. */
 	message?: string;
-}
-
-/**
- * Keeps secrets the host types in, such as a GPU provider's API key, out of Songbird's own files.
- * First adapter: `OsSecrets` (box/secrets.ts), the system keychain through Bun.secrets.
- */
-export interface SecretStore {
-	get(name: string): Promise<string | null>;
-	set(name: string, value: string): Promise<void>;
-	delete(name: string): Promise<boolean>;
 }
 
 /** One sung word or syllable with its start and end in seconds. */
@@ -300,33 +285,8 @@ export interface TimedLine {
 export interface TimedLyrics {
 	lines: TimedLine[];
 	source: string;
-	/** Alignment model tag (engine, model and hash prefix), stored as ModelSet.alignment. */
+	/** Alignment model tag (engine, model and hash prefix). */
 	aligner?: string;
-}
-
-/**
- * One line of lyrics as a lyrics database gives it. `start` and `end` are seconds on the
- * database's own timeline (the album track), only when it is line-synced. They are hints for
- * alignment, never shown as they are: a music video's audio can start earlier or later.
- */
-export interface LyricsLine {
-	text: string;
-	start?: number;
-	end?: number;
-	section?: string;
-}
-
-/** The words of a song, before they are timed. */
-export interface LyricsText {
-	lines: LyricsLine[];
-	/** Every line has a start time. */
-	synced: boolean;
-	/** The database says the song has no words. */
-	instrumental: boolean;
-	/** Aligner language label guessed from the words ("English", "Spanish", ...), if any. */
-	language?: string;
-	/** Where the words came from, e.g. "lrclib:12345". */
-	source: string;
 }
 
 /** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */
@@ -354,6 +314,8 @@ export interface Fact {
 	 * English for the fact's id and for files saved before this.
 	 */
 	words?: FactWords;
+	/** Set when a text model reworded the source's text (story facts, src/lib/core/songs/fact-stories.ts). */
+	reworded?: boolean;
 }
 
 /** The sentences Songbird builds from structured data. Names and dates are data, not words. */
@@ -392,29 +354,23 @@ export interface FactsProvider {
 	factsFor(song: Song, known: SongIds): Promise<{ facts: Fact[]; ids: SongIds }>;
 }
 
-/**
- * Where favorites and song history are kept between nights: a JSON file next to the room's
- * (box/library-store.ts). Kept apart from the room so a new room never loses them.
- */
-export interface LibraryStore {
-	load(): Promise<import('./songs/library.ts').Library>;
-	save(library: import('./songs/library.ts').Library): Promise<void>;
+/** What a text model is asked: the prompt, and the JSON schema its answer must follow. */
+export interface FactPickAsk {
+	system: string;
+	user: string;
+	schema: unknown;
+	/** Most tokens in the answer. */
+	maxTokens: number;
 }
 
 /**
- * How phones reach the room. Every guest joins through the Songbird relay (box/relay-access.ts;
- * Trevor, 2026-12-04: "let's just have it all go through the durable object"); behind a port so
- * it can be swapped (Trevor, 2026-12-03). Only the room's pages and messages pass through it,
- * never processing.
+ * A text model that picks story facts from an article (docs/facts.md): today the small model on
+ * the rented GPU (relay/src/facts.ts). Behind a port so the model or the place it runs can be
+ * swapped (Trevor, 2026-12-05: "make the ai interchangeable"). Answers null when no model can be
+ * reached now (no machine running, or it is busy with songs), so the song is asked about later.
  */
-export interface RemoteAccess {
-	readonly id: string;
-	readonly name: string;
-	/** Starts sharing the local room server; resolves with the public https address. */
-	open(localUrl: string): Promise<{ publicUrl: string }>;
-	close(): Promise<void>;
-	/** The public address while open, or null. */
-	current(): string | null;
+export interface FactPicker {
+	pick(ask: FactPickAsk): Promise<{ content: string; model: string } | null>;
 }
 
 /**
@@ -433,27 +389,10 @@ export interface PitchInput {
 }
 
 /**
- * Builds a song's map when it is prepared: sung lines, beats and bar starts (trim.ts), for
- * skipping intros, trimming breaks and counting singers in. First adapter: `ProcessorSongMapper`
- * (box/beats.ts), Beat This! through its MIT-licensed pure-Rust port, the `beat-this` crate
- * (https://crates.io/crates/beat-this; Foscarin et al., ISMIR 2024, https://arxiv.org/pdf/2407.21658),
- * run by `songbird-processor beats`. Measured in docs/beats.md. A song with no beats still plays;
- * trims then use plain fades.
- */
-export interface SongMapper {
-	readonly id: string;
-	/** Tracker name and version, so maps made with an older one can be redone. */
-	readonly version: string;
-	/** `packageDir` holds the stems; `lines` come from the song's lyric timings (linesFromLyrics). */
-	mapFor(packageDir: string, lines: import('./playback/trim.ts').Span[]): Promise<import('./playback/trim.ts').SongMap>;
-}
-
-/**
- * Plays the wired mics through the speakers with their effects (mic-fx.ts). First adapter:
- * `NativeMicMonitor`, the desktop app's own Rust engine (`monitor/`, cpal), which reaches the
- * speakers in about 10 to 20 ms. Fallback: `WebAudioMicMonitor` for an admin page in a plain
- * browser, which is slower (Web Audio round trips of about 55 to 67 ms have been reported; sources in
- * the approved proposal, https://claude.ai/artifact/4GNLW8qEECBHpCZvXg6njv) and says so.
+ * Plays the wired mics through the speakers with their effects (mic-fx.ts). Adapter:
+ * `WebAudioMicMonitor` (src/lib/client/mic-monitor.ts) on the host page. Web Audio round trips
+ * of about 55 to 67 ms have been reported (sources in the approved proposal,
+ * https://claude.ai/artifact/4GNLW8qEECBHpCZvXg6njv), and the card says so.
  * Phone mics are never played.
  */
 export interface MicMonitor {
@@ -465,7 +404,7 @@ export interface MicMonitor {
 	status(): Promise<import('./sound/mic-fx.ts').MonitorStatus>;
 	/** Speaker and output device names the host can pick for the mics. */
 	outputs(): Promise<string[]>;
-	/** Measures mic to speaker delay in ms (the native engine plays a click and listens for it). */
+	/** Measures mic to speaker delay in ms. */
 	testDelay(): Promise<number>;
 }
 
@@ -530,21 +469,4 @@ export interface PopularityProvider {
 export interface VoicePriorProvider {
 	readonly id: string;
 	voiceType(artist: string): Promise<import('./suggest/song-profile.ts').VoiceType | null>;
-}
-
-/**
- * The desktop app's own updates from GitHub Releases (docs/releasing.md). Adapter:
- * `TauriAppUpdater` (src/lib/client/app-updates.svelte.ts), which calls the commands in
- * src-tauri/src/updates.rs. A Songbird Box or an admin page in a plain browser has none.
- * Rules for what the Updates card shows are in `updates.ts`.
- */
-export interface AppUpdater {
-	status(): Promise<import('./updates/updates.ts').UpdateStatus>;
-	/** "Check now". */
-	check(): Promise<import('./updates/updates.ts').UpdateStatus>;
-	setSettings(settings: import('./updates/updates.ts').UpdateSettings): Promise<import('./updates/updates.ts').UpdateStatus>;
-	/** The Update button: download, then restart on the new version. Answers at once. */
-	install(): Promise<import('./updates/updates.ts').UpdateStatus>;
-	/** Stops the Update button's download. */
-	cancel(): Promise<import('./updates/updates.ts').UpdateStatus>;
 }

@@ -7,8 +7,7 @@
  * away with what is known, and again when more arrives. Nothing here blocks the room.
  *
  * Runs in the relay's room (src/room.ts), which keeps the voices and settings in the host's own
- * object, and in the Bun room server until it is removed (box/server.ts, files in its data
- * folder). It uses only web features, so both can run it.
+ * object.
  */
 import { NIGHT_GAP_MS, songKey, type Library } from '../../src/lib/core/songs/library.ts';
 import type { Melody } from '../../src/lib/core/singing/melody.ts';
@@ -111,7 +110,7 @@ export interface SuggestionDeps {
 	/** Called when the songs to prepare ahead change; the server combines them with favorites. */
 	prepareChanged: () => void;
 	prepareNow: (song: Song) => void;
-	/** For duets: the stretches each of two singers would sing (box/parts-api.ts), null without timed lyrics. */
+	/** For duets: the stretches each of two singers would sing, null without timed lyrics. */
 	duetRanges: (song: Song) => Promise<[[number, number][], [number, number][]] | null>;
 	/** Tells the phones which lists are on. */
 	publish: (message: ServerMessage) => void;

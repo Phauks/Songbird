@@ -47,7 +47,7 @@ export async function joinQrPng(text: string, code: string): Promise<File> {
 	for (const t of picture.texts) drawText(context, t, scale);
 	const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
 	if (!blob) throw new Error('No image');
-	return new File([blob], `songbird-${code || 'room'}.png`, { type: 'image/png' });
+	return new File([blob], `songbird-${code.replace(/[^A-Za-z]/g, '') || 'room'}.png`, { type: 'image/png' });
 }
 
 type ShareNavigator = Pick<Navigator, 'share'> & { canShare?: Navigator['canShare'] };

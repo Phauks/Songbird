@@ -13,6 +13,7 @@ import { wordsFor } from '#lib/client/problem-words.ts';
 import type { Loudness, SongLevel } from '#lib/core/sound/sound.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
+import { RELAY_CODE_LENGTH, showRelayCode } from '#lib/core/joining/relay.ts';
 import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -54,6 +55,11 @@ const STEP_WORDS: Record<PrepStep, () => string> = {
 	ready: m.prep_step_ready,
 	failed: m.prep_step_failed
 };
+
+/** A song's prep step, such as "Removing the vocals". */
+export function prepStepWords(step: PrepStep): string {
+	return STEP_WORDS[step]();
+}
 
 /** "about 3 min left", "under a minute left". */
 export function timeLeft(seconds: number): string {
@@ -183,7 +189,11 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'nothing-queued': m.roomerr_nothing_queued,
 	'no-passes': m.roomerr_no_passes,
 	'cannot-pass': m.roomerr_cannot_pass,
-	'song-taken': m.roomerr_song_taken
+	'song-taken': m.roomerr_song_taken,
+	'playlist-gone': m.roomerr_playlist_gone,
+	'playlist-name': m.roomerr_playlist_name,
+	'playlists-full': m.roomerr_playlists_full,
+	'playlist-full': m.roomerr_playlist_full,
 };
 
 /** Why the room turned a message down, from its reason code (src/lib/core/room/room-errors.ts). */
@@ -251,7 +261,7 @@ export function factText(fact: Fact): string {
 	}
 }
 
-/** Tonight's relay code as screens show it, or six middle dots while the room is not open on the relay yet. */
+/** The room's code as screens show it ("KXP TRM"), or middle dots in the same shape while the room is not open on the relay yet. */
 export function shownRoomCode(join: { code: string | null }): string {
-	return join.code ?? '······';
+	return showRelayCode(join.code ?? '·'.repeat(RELAY_CODE_LENGTH));
 }

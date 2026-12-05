@@ -367,7 +367,7 @@ describe('song facts settings', () => {
 		const changed = applyMessage(room, message, 'admin', context());
 		if (changed.kind !== 'state') throw new Error('expected state');
 		expect(changed.state.facts.strip).toBe('always');
-		expect(changed.state.facts.sources).toEqual({ musicbrainz: true, wikidata: true, wikipedia: false });
+		expect(changed.state.facts.sources).toEqual({ musicbrainz: true, wikidata: true, wikipedia: false, stories: true });
 		const hidden = applyMessage(changed.state, { type: 'hideFact', factId: 'wikipedia:abc', hidden: true }, 'admin', context());
 		if (hidden.kind !== 'state') throw new Error('expected state');
 		expect(hidden.state.hiddenFacts).toEqual(['wikipedia:abc']);

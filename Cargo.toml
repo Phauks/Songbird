@@ -1,13 +1,12 @@
-# One Rust build for the desktop app and the audio processor.
+# One Rust build for the rented GPU worker: the audio processor and lyric timing.
 [workspace]
-members = ["lyrics", "monitor", "processor", "src-tauri"]
+members = ["lyrics", "processor"]
 resolver = "3"
 
-# Smaller release programs (https://v2.tauri.app/concept/size/). Measured on the Linux desktop app,
-# 2026-12-04: 26.0 MB as built before, 13.2 MB with these three settings. The release workflow adds
-# opt-level "s" for the desktop app only (10.1 MB), so the GPU worker's own build keeps full speed.
-# panic = "abort" was left out: it made the file smaller but compressed worse, and a panic in one
-# thread would close the whole app.
+# Smaller release programs (https://doc.rust-lang.org/cargo/reference/profiles.html): strip, LTO
+# and one codegen unit roughly halved the old desktop build (26.0 MB to 13.2 MB, measured
+# 2026-12-04) and keep the worker bundle small. panic = "abort" was left out: it made the file
+# smaller but compressed worse, and a panic in one thread would end the whole worker.
 [profile.release]
 strip = true
 lto = true

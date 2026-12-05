@@ -1,7 +1,7 @@
 <script lang="ts">
-	// What the TV shows around a crash (approved mockup, 2026-12-03). No error words on the TV:
-	// "Back in a moment" while the room restarts, then the song waits at its start until the host
-	// presses play (src/lib/core/errors/recovery.ts resumeAfterCrash).
+	// What the Soundstage shows while the room is out of reach (approved mockup, 2026-12-03). No
+	// error words on the Soundstage: "Back in a moment" until it reconnects, and a song paused at
+	// its start waits until the host presses play.
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';

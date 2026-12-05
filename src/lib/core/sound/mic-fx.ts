@@ -1,6 +1,6 @@
 /**
  * Mics through the speakers: the settings, the effect presets, and the plan the mic monitor
- * runs (the native engine in `monitor/`, or the Web Audio fallback). From the approved Sound
+ * runs (Web Audio on the host page, src/lib/client/mic-monitor.ts). From the approved Sound
  * controls mockups (2026-12-03, https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8).
  *
  * Every step can be switched off (Trevor, 2026-12-03): monitoring itself, the howl guard, each
@@ -18,7 +18,7 @@ export type Compression = (typeof COMPRESSION)[number];
 export const PRESETS = ['dry', 'room', 'hall', 'stadium', 'echo'] as const;
 export type Preset = (typeof PRESETS)[number];
 
-/** One mic's effects. Field names match `MicFx` in monitor/src/fx.rs. */
+/** One mic's effects. */
 export interface MicFx {
 	/** The last preset picked, or 'custom' once fine tune changed it. */
 	preset: Preset | 'custom';
@@ -61,11 +61,17 @@ export interface MicMonitorSettings {
 	/** Output device name; null plays from the same place as the music. */
 	output: string | null;
 	howlGuard: boolean;
+	/**
+	 * The one host screen that plays the mics: the device id of the screen that last turned them on.
+	 * Other host screens (a second laptop, a phone) never open their own mics, so two screens never
+	 * play at once.
+	 */
+	player: string | null;
 	/** Effects per mic id; a mic without an entry uses DEFAULT_MIC_FX. */
 	fx: Record<string, MicFx>;
 }
 
-export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, fx: {} };
+export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, player: null, fx: {} };
 
 /** A change to the mic settings from the admin: per-mic effect changes are partial. */
 export type MicMonitorChange = Partial<Omit<MicMonitorSettings, 'fx'>> & { fx?: Record<string, Partial<MicFx>> };
@@ -157,6 +163,11 @@ export function parseMicMonitorChange(value: unknown): MicMonitorChange | null {
 		if (output !== null && (typeof output !== 'string' || output.length === 0 || output.length > 200)) return null;
 		out.output = output as string | null;
 	}
+	if ('player' in input) {
+		const player = input.player;
+		if (player !== null && (typeof player !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(player))) return null;
+		out.player = player as string | null;
+	}
 	if ('fx' in input) {
 		const fx = input.fx;
 		if (typeof fx !== 'object' || fx === null || Array.isArray(fx)) return null;
@@ -191,6 +202,11 @@ export function upgradeMicMonitor(saved: unknown): MicMonitorSettings {
 	return settings;
 }
 
+/** True when this host screen (its device id) is the one that plays the mics. */
+export function playsHere(settings: Pick<MicMonitorSettings, 'on' | 'player'>, screen: string): boolean {
+	return settings.on && settings.player !== null && settings.player === screen;
+}
+
 /** A mic's volume: Mics 1 and 2 follow the mixer's faders, others their own setting. */
 export function micVolume(mic: Pick<Mic, 'id'>, mix: Pick<MixSettings, 'mic1' | 'mic2'>, settings: MicMonitorSettings): number {
 	if (mic.id === 'mic1') return mix.mic1;
@@ -199,7 +215,7 @@ export function micVolume(mic: Pick<Mic, 'id'>, mix: Pick<MixSettings, 'mic1' | 
 }
 
 // ----------------------------------------------------------------------------------------------
-// The plan a monitor runs. Field names match MonitorConfig in monitor/src/engine.rs.
+// The plan a monitor runs.
 
 export interface MonitorMicPlan {
 	id: string;
@@ -218,7 +234,7 @@ export interface MonitorPlan {
 
 /**
  * What the monitor should be doing for this room. Only wired mics are played; `labels` maps the
- * browser's device ids to their names, since the native engine knows devices by name.
+ * browser's device ids to their names.
  */
 export function monitorPlan(
 	mics: readonly Mic[],
@@ -266,7 +282,7 @@ export function newHowls(before: MonitorStatus | null, after: MonitorStatus): st
 		.map((mic) => mic.id);
 }
 
-/** The mic fader as a gain, the same curve as `volume_gain` in monitor/src/fx.rs: 0 silent, 70 unity, 100 about +6 dB. */
+/** The mic fader as a gain: 0 silent, 70 unity, 100 about +6 dB. */
 export function volumeGain(volume: number): number {
 	const v = Math.min(100, Math.max(0, volume));
 	if (v <= 0) return 0;
@@ -274,5 +290,5 @@ export function volumeGain(volume: number): number {
 	return 10 ** (db / 20);
 }
 
-/** Echo repeat times in seconds, the same as `EchoSpeed::seconds` in monitor/src/fx.rs. */
+/** Echo repeat times in seconds. */
 export const ECHO_SECONDS: Record<EchoSpeed, number> = { quick: 0.12, medium: 0.25, slow: 0.4 };

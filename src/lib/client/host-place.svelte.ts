@@ -8,10 +8,17 @@ import { parsePlace, placeOf, type CardId, type PlaceId } from '#lib/core/host/p
 
 const KEY = 'songbird.hostPlace';
 
+/** A page of the library in Songs: Liked songs, History or one playlist. */
+export type LibraryPage = { kind: 'liked' } | { kind: 'history' } | { kind: 'playlist'; id: string };
+
 class HostPlace {
 	current = $state<PlaceId>('tonight');
 	/** The open Settings section; none shows the list on narrow screens and the first section on wide ones. */
 	settingsSection = $state<CardId | null>(null);
+	/** The open library page in Songs; none shows the library's list. */
+	library = $state<LibraryPage | null>(null);
+	/** The Singers panel for the song on stage is open over the page. */
+	singersOpen = $state(false);
 
 	/** Reads the place saved for this tab. */
 	load() {
@@ -26,6 +33,7 @@ class HostPlace {
 	go(place: PlaceId) {
 		browsing.close();
 		this.settingsSection = null;
+		this.library = null;
 		this.current = place;
 		try {
 			sessionStorage.setItem(KEY, place);
@@ -34,8 +42,20 @@ class HostPlace {
 		}
 	}
 
+	/** Opens Songs on one library page. */
+	openLibrary(page: LibraryPage) {
+		this.go('songs');
+		this.library = page;
+	}
+
 	/** Opens the card's place (and its Settings section), then scrolls the card into view and moves focus to it. */
 	async reveal(card: CardId) {
+		// Singers and the duet parts open over Room rather than being a card on it.
+		if (card === 'whoSings' || card === 'parts') {
+			this.go('tonight');
+			this.singersOpen = true;
+			return;
+		}
 		const home = placeOf(card);
 		this.go(home);
 		if (home === 'settings') this.settingsSection = card;

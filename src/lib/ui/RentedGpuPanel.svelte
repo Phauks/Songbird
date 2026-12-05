@@ -2,7 +2,7 @@
 	// Admin's "Rented GPU" card, from the approved mockup (Trevor, 2026-12-04, "Approve and build
 	// it"; project files songbird/screens/rented-gpu/admin-rented-gpu.png). Off by default: when on,
 	// songs are separated on a machine rented by the hour (docs/rented-gpu.md). The rules are in
-	// src/lib/core/prep/rented-gpu.ts and the room server's side is box/gpu-api.ts.
+	// src/lib/core/prep/rented-gpu.ts and the room's side is relay/src/gpu.ts.
 	//
 	// Signing in and out follows a second approved mockup (Trevor, 2026-12-04; project files
 	// songbird/screens/rented-gpu/vast-sign-in.png): each host signs in with their own account on
@@ -16,6 +16,7 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import CircleStop from '@lucide/svelte/icons/circle-stop';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Play from '@lucide/svelte/icons/play';
@@ -83,12 +84,12 @@
 
 	$effect(() => {
 		// The machine starts, stops and spends in the background; keep the card close to the truth,
-		// every 2 s while machines start so the console stays live, else every 10 s.
+		// every 2 s while machines start and 5 s while one works, so the console stays live; else 10 s.
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const poll = async () => {
 			await call('/api/gpu');
-			if (!stopped) timer = setTimeout(poll, status?.phase === 'starting' ? 2000 : 10_000);
+			if (!stopped) timer = setTimeout(poll, status?.phase === 'starting' ? 2000 : status?.phase === 'ready' ? 5000 : 10_000);
 		};
 		void poll();
 		const clock = setInterval(() => (now = Date.now()), 30_000);
@@ -291,15 +292,12 @@
 		{#if status.keySaved}
 			<div class="status" aria-live="polite">
 				{#if view === 'starting' && status.rental}
-					<RentalProgress
-						rental={status.rental}
-						{receivedAt}
-						starting
-						onlyCountries={s.onlyCountries}
-						{busy}
-						onretry={() => act('/api/gpu/retry')}
-						onstop={() => act('/api/gpu/stop')}
-					/>
+					<RentalProgress rental={status.rental} {receivedAt} mode="starting" onlyCountries={s.onlyCountries}>
+						{#snippet actions()}
+							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/retry')}><RefreshCw size={18} aria-hidden="true" />{m.gpu_try_other()}</button>
+							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/stop')}><CircleStop size={18} aria-hidden="true" />{m.common_cancel()}</button>
+						{/snippet}
+					</RentalProgress>
 				{:else if view === 'starting'}
 					<div class="head"><span class="dot wait"></span>{machineName ? m.gpu_starting_on({ machine: machineName }) : m.gpu_starting()}</div>
 					<span class="note">
@@ -320,11 +318,16 @@
 						})}
 					</span>
 					{@render tonight(status.spentTonight, s.nightBudget)}
-					<div class="actions">
+					{#snippet stopNow()}
 						<button class="btn" disabled={busy} onclick={() => act('/api/gpu/stop')}>
 							<CircleStop size={18} aria-hidden="true" />{m.gpu_stop_now()}
 						</button>
-					</div>
+					{/snippet}
+					{#if status.rental}
+						<RentalProgress rental={status.rental} {receivedAt} mode="working" onlyCountries={s.onlyCountries} actions={stopNow} />
+					{:else}
+						<div class="actions">{@render stopNow()}</div>
+					{/if}
 				{:else if view === 'budget-used'}
 					<div class="head">
 						<span class="dot off"></span>{status.lastStop ? m.gpu_stopped_at({ time: clockTime(status.lastStop.at) }) : m.gpu_not_running()}
@@ -343,13 +346,20 @@
 						{#if status.lastStop}{stopWords(status.lastStop, s)} {m.gpu_next_song()}{:else}{m.gpu_not_started()}{/if}
 					</span>
 					{#if status.spentTonight > 0}{@render tonight(status.spentTonight, s.nightBudget)}{/if}
-					<div class="actions">
-						<button class="btn primary" disabled={busy} onclick={() => act('/api/gpu/start')}>
-							<Play size={18} aria-hidden="true" />{m.gpu_start_now()}
-						</button>
-					</div>
 					{#if status.rental && status.phase === 'failed'}
-						<RentalProgress rental={status.rental} {receivedAt} starting={false} onlyCountries={s.onlyCountries} {busy} onretry={() => act('/api/gpu/retry')} onstop={() => act('/api/gpu/stop')} />
+						<RentalProgress rental={status.rental} {receivedAt} mode="stopped" onlyCountries={s.onlyCountries}>
+							{#snippet actions()}
+								<button class="btn primary" disabled={busy} onclick={() => act('/api/gpu/start')}>
+									<Play size={18} aria-hidden="true" />{m.gpu_start_now()}
+								</button>
+							{/snippet}
+						</RentalProgress>
+					{:else}
+						<div class="actions">
+							<button class="btn primary" disabled={busy} onclick={() => act('/api/gpu/start')}>
+								<Play size={18} aria-hidden="true" />{m.gpu_start_now()}
+							</button>
+						</div>
 					{/if}
 				{/if}
 			</div>

@@ -12,6 +12,7 @@ import type { Song } from '../../src/lib/core/songs/songs.ts';
 import type { WorkerAnswer, WorkerApi } from '../src/machine-link.ts';
 import type { WorkerRoute } from '../src/machines.ts';
 import { RoomPrep, type PrepMachines, type PrepOptions } from '../src/prep.ts';
+import type { WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 import { SongFiles } from '../src/song-files.ts';
 
 const song: Song = { id: 'deezer:1', title: 'Dancing Queen', artist: 'ABBA', duration: 231, colors: ['#000', '#fff'] };
@@ -104,6 +105,9 @@ class FakeWorker implements WorkerApi {
 		this.#jobs.delete(id);
 		return {};
 	}
+	async facts() {
+		return { content: '{"facts":[]}', model: 'test', seconds: 1 };
+	}
 	async file(_id: string, name: string): Promise<WorkerAnswer> {
 		const body = new TextEncoder().encode(FILES[name]);
 		return { status: 200, headers: { 'content-length': String(body.length) }, body: new Response(body).body! };
@@ -113,6 +117,7 @@ class FakeWorker implements WorkerApi {
 class FakeMachines implements PrepMachines {
 	readonly replaced: string[] = [];
 	readonly done: number[] = [];
+	readonly lines: WorkActivity[] = [];
 	current: FakeWorker;
 	#next = 2;
 	constructor(
@@ -126,6 +131,9 @@ class FakeMachines implements PrepMachines {
 		return { place: 'rented', client: this.current, machine: this.current.name };
 	}
 	async busy() {}
+	async activity(event: WorkActivity) {
+		this.lines.push(event);
+	}
 	async songDone(seconds: number) {
 		this.done.push(seconds);
 	}
@@ -185,6 +193,7 @@ describe("song prep in the night's room", () => {
 				submitted: machines.current.submitted,
 				removed: machines.current.removed,
 				done: machines.done,
+				lines: machines.lines,
 				vocals: new TextDecoder().decode(await stage(status.audio!.stems.vocals).arrayBuffer()),
 				video: new TextDecoder().decode(await stage(status.audio!.video!).arrayBuffer()),
 				lyrics: o.files.text(`stems/${pkg.input_sha256}/htdemucs/lyrics.json`),
@@ -202,6 +211,12 @@ describe("song prep in the night's room", () => {
 		expect(result.playable).toEqual([song.id]);
 		expect(result.done).toEqual([10]);
 		expect(result.readyAgain).toBe(true);
+		// The console gets a line for each step the song moves to.
+		const steps = result.lines.map((line) => (line.code === 'song' ? `${line.title} ${line.step}` : line.code));
+		expect(steps[0]).toBe(`${song.title} finding`);
+		expect(steps).toContain(`${song.title} downloading`);
+		expect(steps.at(-1)).toBe(`${song.title} ready`);
+		expect(new Set(steps).size).toBe(steps.length);
 	});
 
 	it('frees room storage from songs no longer wanted, never from queued ones', async () => {
@@ -244,8 +259,9 @@ describe("song prep in the night's room", () => {
 			const prep = await RoomPrep.open(options(storage, machines).o);
 			prep.want([song]);
 			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready');
-			return machines.replaced;
+			return { replaced: machines.replaced, lines: machines.lines };
 		});
-		expect(replaced).toEqual(['m1']);
+		expect(replaced.replaced).toEqual(['m1']);
+		expect(replaced.lines).toContainEqual({ code: 'swap', why: 'youtube' });
 	});
 });

@@ -68,7 +68,7 @@ import { withPlan } from '../../src/lib/core/room/room.ts';
 import { afterSong, songEndsAt } from '../../src/lib/core/room/song-end.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from './gpu-providers.ts';
-import { RoomFacts, type FactShelf } from './facts.ts';
+import { MachineFactPicker, RoomFacts, type FactShelf } from './facts.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';
 import { isPicturesPath } from './pictures.ts';
@@ -449,7 +449,7 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * Song prep from the host screen (as box/prep-api.ts):
+	 * Song prep from the host screen:
 	 *
 	 *   GET  /api/prep/settings          the Audio processing switches (kept in the host's object)
 	 *   POST /api/prep/settings          host only: changes them
@@ -499,7 +499,13 @@ export class Room extends DurableObject<Env> {
 
 	private songFacts(): RoomFacts {
 		// RPC results lose readonly tuples in their type; the values are the SongFacts the host keeps.
-		this.factsNow ??= new RoomFacts(async () => (await this.host()) as unknown as FactShelf, undefined, (message, detail) => this.note('facts', message, detail));
+		this.factsNow ??= new RoomFacts(
+			async () => (await this.host()) as unknown as FactShelf,
+			undefined,
+			(message, detail) => this.note('facts', message, detail),
+			// Story facts use the machine already running for songs; they never rent one.
+			new MachineFactPicker(async () => (await this.machines()).current())
+		);
 		return this.factsNow;
 	}
 
@@ -514,7 +520,7 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte), as box/help-api.ts:
+	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte):
 	 *
 	 *   POST /api/problems {action: 'retry', id}     tries again: a song problem gets its song
 	 *        prepared again (every song, for a shared cause like no GPU machine); others clear

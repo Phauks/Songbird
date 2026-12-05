@@ -9,6 +9,7 @@
 //! <dir>/yt-dlp/yt-dlp[.exe]
 //! <dir>/deno/deno[.exe]
 //! <dir>/audio.cpp/audiocpp_cli[.exe]   (with its libraries and model_specs/)
+//! <dir>/llama.cpp/llama-server[.exe]   (fetched only once a machine is ready: text_model.rs)
 //! <dir>/<name>/VERSION                 (what is installed there)
 //! ```
 //!
@@ -27,15 +28,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::download_checked;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct ToolPins {
     pub audiocpp: PinnedTool,
     pub deno: PinnedTool,
     pub ytdlp: YtdlpPin,
+    /// llama.cpp's server, for the text model that picks song facts. Not in the bundle: fetched
+    /// by [`install_llamacpp`] once a machine is ready.
+    pub llamacpp: PinnedTool,
 }
 
 /// A program fetched at one version, per Rust target.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct PinnedTool {
     pub version: String,
     pub license: String,
@@ -44,16 +48,19 @@ pub struct PinnedTool {
     /// Archive folders left out (audio.cpp ships test scripts we never run).
     #[serde(default)]
     pub skip: Vec<String>,
+    /// The folder inside the archive that holds the program, when it is not at the top.
+    #[serde(default)]
+    pub inside: Option<String>,
     pub files: BTreeMap<String, PinnedFile>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct PinnedFile {
     pub url: String,
     pub sha256: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct YtdlpPin {
     /// yt-dlp's release channel, for `--update-to`.
     pub channel: String,
@@ -72,6 +79,7 @@ pub struct ToolPaths {
     pub ytdlp: PathBuf,
     pub deno: PathBuf,
     pub audiocpp: PathBuf,
+    pub llamacpp: PathBuf,
 }
 
 /// One program's state, reported when `tools install` finishes.
@@ -107,6 +115,9 @@ pub fn paths(dir: &Path, pins: &ToolPins) -> ToolPaths {
         audiocpp: dir
             .join("audio.cpp")
             .join(format!("{}{EXE}", pins.audiocpp.program)),
+        llamacpp: dir
+            .join("llama.cpp")
+            .join(format!("{}{EXE}", pins.llamacpp.program)),
     }
 }
 
@@ -145,6 +156,12 @@ pub fn status(dir: &Path, pins: &ToolPins) -> Vec<ToolState> {
             wanted: Some(pins.audiocpp.version.clone()),
             path: p.audiocpp,
         },
+        ToolState {
+            id: "llama.cpp",
+            installed: installed_version(&p.llamacpp),
+            wanted: Some(pins.llamacpp.version.clone()),
+            path: p.llamacpp,
+        },
     ]
 }
 
@@ -168,6 +185,21 @@ pub fn install(dir: &Path, pins: &ToolPins, progress: Progress) -> Result<ToolPa
         install_ytdlp(&pins.ytdlp, target, &p.ytdlp, progress)?;
     }
     Ok(p)
+}
+
+/// Installs llama.cpp's server if it is missing, for the text model (text_model.rs). Kept out of
+/// [`install`], so the worker bundle and a machine's start-up do not carry it.
+pub fn install_llamacpp(dir: &Path, pins: &ToolPins, progress: Progress) -> Result<PathBuf> {
+    let p = paths(dir, pins);
+    install_pinned(
+        dir,
+        "llama.cpp",
+        &pins.llamacpp,
+        host_target(),
+        &p.llamacpp,
+        progress,
+    )?;
+    Ok(p.llamacpp)
 }
 
 fn install_pinned(
@@ -202,15 +234,20 @@ fn install_pinned(
     let _ = fs::remove_dir_all(&fresh);
     fs::create_dir_all(&fresh)?;
     unpack(&archive, &fresh, &pin.skip).with_context(|| format!("unpack {archive_name}"))?;
+    let top = match &pin.inside {
+        Some(inside) => fresh.join(inside.trim_end_matches('/')),
+        None => fresh.clone(),
+    };
     let name = program.file_name().context("program name")?;
-    let unpacked = fresh.join(name);
+    let unpacked = top.join(name);
     if !unpacked.is_file() {
         bail!("{archive_name} has no {}", name.to_string_lossy());
     }
     make_runnable(&unpacked)?;
     fs::write(version_file(&unpacked), &pin.version)?;
     let _ = fs::remove_dir_all(folder);
-    fs::rename(&fresh, folder)?;
+    fs::rename(&top, folder)?;
+    let _ = fs::remove_dir_all(&fresh);
     let _ = fs::remove_file(&archive);
     Ok(())
 }
@@ -345,7 +382,17 @@ mod tests {
             "audio.cpp for {target}"
         );
         assert!(pins.ytdlp.files.contains_key(target), "yt-dlp for {target}");
-        for file in pins.deno.files.values().chain(pins.audiocpp.files.values()) {
+        assert!(
+            pins.llamacpp.files.contains_key(target),
+            "llama.cpp for {target}"
+        );
+        for file in pins
+            .deno
+            .files
+            .values()
+            .chain(pins.audiocpp.files.values())
+            .chain(pins.llamacpp.files.values())
+        {
             assert_eq!(file.sha256.len(), 64);
             assert!(file.url.starts_with("https://"));
         }

@@ -7,11 +7,10 @@
  *
  * - `POST /api/v0/bundles/` searches offers (`gpu_ram` in MB, `dph_total` in $/hour).
  * - `PUT /api/v0/asks/{offer}/` rents one and answers `new_contract`, the instance id. `env` is a
- *   JSON object; a port is opened with the key `-p 8443:8443` (creating-instances-with-api).
- *   `onstart` runs after Vast's own start-up for the ssh run types, at most 4048 characters.
- * - `GET /api/v0/instances/{id}/` reports `actual_status`, `public_ipaddr` and `ports`, where
- *   `ports["8443/tcp"][0].HostPort` is the public port (as vast-cli reads it). An instance whose
- *   status becomes `exited`, `unknown` or `offline` "will never reach running".
+ *   JSON object of environment variables (creating-instances-with-api). `onstart` runs after
+ *   Vast's own start-up for the ssh run types, at most 4048 characters.
+ * - `GET /api/v0/instances/{id}/` reports `actual_status`. An instance whose status becomes
+ *   `exited`, `unknown` or `offline` "will never reach running".
  * - `DELETE /api/v0/instances/{id}/` deletes it for good. Listing instances moved to
  *   `GET /api/v1/instances/` (v0 answered 410 "deprecated" on 2026-12-04), and a deleted instance
  *   answers `{"instances": null}` from the single-instance call.
@@ -27,7 +26,7 @@
  * The machine's own failsafe: every instance gets `CONTAINER_API_KEY`, a key that can only start,
  * stop or destroy that one instance, and `CONTAINER_ID` (docs.vast.ai docker-environment). The
  * start script below uses them to delete the machine when the worker ends for any reason, and at
- * a hard time limit whatever the worker is doing, so it ends even if this computer is off.
+ * a hard time limit whatever the worker is doing, so it ends even if the room cannot reach it.
  *
  * Vast.ai has no spending cap of its own: its prepaid credit is the cap, since instances are
  * stopped when the balance reaches zero (docs.vast.ai billing). docs/rented-gpu.md says so.
@@ -236,13 +235,9 @@ export function vastOffer(raw: unknown): GpuOffer | null {
 }
 
 /** One Vast.ai instance as a `RentedMachine`. */
-export function vastMachine(o: Record<string, unknown>, id: string, port = 8443): RentedMachine {
+export function vastMachine(o: Record<string, unknown>, id: string): RentedMachine {
 	const status = String(o.actual_status ?? '');
 	const intended = String(o.intended_status ?? '');
-	const ports = (o.ports ?? {}) as Record<string, { HostPort?: string | number }[] | undefined>;
-	const hostPort = ports[`${port}/tcp`]?.[0]?.HostPort;
-	const ip = typeof o.public_ipaddr === 'string' ? o.public_ipaddr.trim() : '';
-	const address = ip && hostPort ? `${ip}:${hostPort}` : undefined;
 	let state: RentedMachine['state'] = 'starting';
 	if (status === 'running') state = 'running';
 	else if (status === 'exited' || status === 'offline' || status === 'unknown') state = 'failed';
@@ -251,7 +246,6 @@ export function vastMachine(o: Record<string, unknown>, id: string, port = 8443)
 		id,
 		label: typeof o.label === 'string' ? o.label : '',
 		state,
-		address,
 		dollarsPerHour: o.dph_total === undefined ? undefined : num(o.dph_total),
 		gpu: typeof o.gpu_name === 'string' ? o.gpu_name : undefined,
 		place: typeof o.geolocation === 'string' ? o.geolocation : undefined,
@@ -266,9 +260,8 @@ function quoted(text: string): string {
 
 /**
  * The start script. It fetches Songbird's programs (the bundle, checked against its SHA-256),
- * yt-dlp and the models, and runs the worker with the link keys; when the worker ends, for whatever reason, the machine deletes
- * itself. A background timer deletes it at the hard limit whatever happens. The link keys arrive
- * as Base64 environment variables, so no line break has to survive the provider's settings.
+ * yt-dlp and the models, and runs the worker; when the worker ends, for whatever reason, the
+ * machine deletes itself. A background timer deletes it at the hard limit whatever happens.
  */
 export function startScript(launch: WorkerLaunch): string {
 	const dir = '/tmp/songbird';
@@ -284,20 +277,12 @@ export function startScript(launch: WorkerLaunch): string {
 		// flaky line ranges were slower, so any failure or a range past 90 s falls back to one stream.
 		// The size comes from a one-byte range (Content-Range), since the release's storage refuses HEAD.
 		'get() { n=$(curl -fsSL -r 0-0 -D - -o /dev/null "$1" | tr -d \'\\r\' | awk -F/ \'tolower($0)~/^content-range:/{l=$2} END{print l+0}\'); echo $n > "$2.size"; if [ "$n" -gt 8000000 ]; then p=$(((n+7)/8)); w=; for i in 0 1 2 3 4 5 6 7; do curl -fsSL --max-time 90 -r $((i*p))-$((i*p+p-1)) -o "$2.$i" "$1" & w="$w $!"; done; k=1; for x in $w; do wait $x || k=0; done; if [ $k = 1 ] && cat "$2".0 "$2".1 "$2".2 "$2".3 "$2".4 "$2".5 "$2".6 "$2".7 > "$2"; then rm -f "$2".?; return 0; fi; rm -f "$2".?; fi; curl -fsSL -o "$2" "$1"; }',
-		// A room in the browser hands over its address and token as they are (SONGBIRD_ROOM_URL and
-		// SONGBIRD_ROOM_TOKEN, read by the worker); the locked link's keys come as Base64.
-		...('ca' in launch.link
-			? [`export SONGBIRD_LINK_CA="$(echo "$SB_CA" | base64 -d)" SONGBIRD_LINK_CERT="$(echo "$SB_CERT" | base64 -d)" SONGBIRD_LINK_KEY="$(echo "$SB_KEY" | base64 -d)"`]
-			: []),
 		// Reports to the room while starting (src/lib/core/prep/machine-report.ts): hello first, with
 		// what nvidia-smi sees, then each step, and the download's bytes every 2 s. A report that
-		// fails is let go: the room still has its deadlines.
-		...('ca' in launch.link
-			? ['say() { :; }']
-			: [
-					'R=$(echo "$SONGBIRD_ROOM_URL" | sed \'s#^ws#http#\'); say() { curl -fsS -m 5 -H "authorization: Bearer $SONGBIRD_ROOM_TOKEN" --data-binary "$1" "$R" >/dev/null 2>&1; true; }',
-					'say "hello\n$(nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>&1 | head -8)"'
-				]),
+		// fails is let go: the room still has its deadlines. The room's address and token are in
+		// SONGBIRD_ROOM_URL and SONGBIRD_ROOM_TOKEN, which the worker reads too.
+		'R=$(echo "$SONGBIRD_ROOM_URL" | sed \'s#^ws#http#\'); say() { curl -fsS -m 5 -H "authorization: Bearer $SONGBIRD_ROOM_TOKEN" --data-binary "$1" "$R" >/dev/null 2>&1; true; }',
+		'say "hello\n$(nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>&1 | head -8)"',
 		// Songbird's programs, checked against the SHA-256 the room server read when it rented.
 		`say "step bundle"; get ${quoted(launch.bundle.url)} $D/bundle.tgz & g=$!; ` +
 			'while kill -0 $g 2>/dev/null; do sleep 2; say "step bundle $(du -cb $D/bundle.tgz* 2>/dev/null | tail -1 | cut -f1) $(cat $D/bundle.tgz.size 2>/dev/null)"; done; ' +
@@ -312,13 +297,7 @@ export function startScript(launch: WorkerLaunch): string {
 
 /** The body of Vast.ai's create-instance call. */
 export function rentRequest(launch: WorkerLaunch): Record<string, unknown> {
-	// btoa takes Latin-1 only, so the UTF-8 bytes go through it one by one (Workers have no Buffer).
-	const b64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
-	const link = launch.link;
-	const env: Record<string, string> =
-		'ca' in link
-			? { [`-p ${launch.port}:${launch.port}`]: '1', SB_CA: b64(link.ca), SB_CERT: b64(link.cert), SB_KEY: b64(link.key) }
-			: { SONGBIRD_ROOM_URL: link.roomUrl, SONGBIRD_ROOM_TOKEN: link.token };
+	const env: Record<string, string> = { SONGBIRD_ROOM_URL: launch.link.roomUrl, SONGBIRD_ROOM_TOKEN: launch.link.token };
 	return {
 		image: launch.image,
 		label: launch.label,

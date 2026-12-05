@@ -850,6 +850,8 @@ pub struct MachineWork {
     pub beat_models: Arc<Mutex<()>>,
     /// Held while the lead vocal model downloads and converts at start (package::LEAD_MODEL).
     pub lead_model: Arc<Mutex<()>>,
+    /// Turns on the GPU with the text model that picks song facts (text_model.rs).
+    pub gpu: Arc<crate::text_model::GpuTurns>,
 }
 
 impl MachineWork {
@@ -984,7 +986,10 @@ impl Work for MachineWork {
             engine_version: self.engine_version.clone(),
             lead,
         };
-        let pkg = package::separate(&self.manifest, &req, |_, _| {})?;
+        let turn = self.gpu.song();
+        let pkg = package::separate(&self.manifest, &req, |_, _| {});
+        drop(turn);
+        let pkg = pkg?;
         let dir = package::package_dir(&req.cache, &pkg.input_sha256, &req.model_key());
         let expected = model.stems.len() + usize::from(req.lead.is_some());
         if pkg.stems.len() != expected {

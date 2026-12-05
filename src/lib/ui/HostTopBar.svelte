@@ -88,7 +88,7 @@
 			display: none;
 		}
 		.gpu :global(.narrow) {
-			display: inline;
+			display: inline-block;
 		}
 	}
 	/* Narrow screens: logo, alerts and room in the bar's first row, the search under them. */

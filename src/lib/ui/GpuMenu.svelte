@@ -70,7 +70,11 @@
 		problem: m.gpu_state_problem
 	};
 
-	/** The button's words: wide and narrow (on narrow screens only the number or the clock). */
+	/**
+	 * The button's words: wide and narrow (on narrow screens only the number or the clock). The
+	 * start-up clock is its own part, in a box of fixed width, so the button never changes size as
+	 * it ticks (Trevor, 2026-12-05: "gpu button constantly reflows as timer changes").
+	 */
 	const words = $derived.by(() => {
 		if (!button) return { wide: '', narrow: '' };
 		switch (button.state) {
@@ -79,7 +83,7 @@
 			case 'off':
 				return { wide: m.gpu_button_off(), narrow: '' };
 			case 'starting':
-				return { wide: `${m.gpu_button_starting()} ${startClock}`, narrow: startClock };
+				return { wide: m.gpu_button_starting(), narrow: '' };
 			case 'switching':
 				return { wide: m.gpu_button_switching(), narrow: '' };
 			case 'working':
@@ -147,6 +151,7 @@
 				<Cpu size={18} aria-hidden="true" />
 			{/if}
 			<span class="wide" aria-hidden="true">{words.wide}</span>
+			{#if button.state === 'starting'}<span class="clock" aria-hidden="true">{startClock}</span>{/if}
 			{#if words.narrow}<span class="narrow" aria-hidden="true">{words.narrow}</span>{/if}
 			{#if button.lowCredit !== null}<span class="credit" aria-hidden="true">{formatDollars(button.lowCredit)}</span>{/if}
 			{#if button.state === 'starting' || button.state === 'switching'}
@@ -281,6 +286,19 @@
 	}
 	.narrow {
 		display: none;
+	}
+	/* Numbers keep one width: "m:ss" up to "10:00" fits a fixed box, and counts use even digits. */
+	.chip {
+		font-variant-numeric: tabular-nums;
+	}
+	.clock {
+		display: inline-block;
+		width: 5ch;
+		text-align: end;
+	}
+	.narrow {
+		min-width: 2ch;
+		text-align: center;
 	}
 	.credit {
 		padding: 2px 8px;
@@ -473,7 +491,7 @@
 			display: none;
 		}
 		.chip .narrow {
-			display: inline;
+			display: inline-block;
 		}
 		.scrim {
 			display: block;

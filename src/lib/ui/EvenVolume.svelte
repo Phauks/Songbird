@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Even out song volume, in More settings under the Song faders of the Mix card (approved "Sound
-	// with the mixer" mockup, 2026-12-04, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro; first
+	// Even out song volume, in Settings under Sound (approved "One place for settings" mockup,
+	// 2026-12-05, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro; first
 	// drawn in the Sound controls mockups, 2026-12-03, https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8):
 	// how loud, and what happens to very quiet songs. Every step can be switched off (Trevor, 2026-12-03).
 	import Choices from '#lib/ui/kit/Choices.svelte';

@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Key and tempo settings, in More settings under the Key and Tempo strips of the Mix card
-	// (approved "Sound with the mixer" mockup, 2026-12-04, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro;
+	// Key and tempo settings, in Settings under Sound; the Key and Tempo strips stay in the mixer
+	// (approved "One place for settings" mockup, 2026-12-05, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro;
 	// first drawn in the key and tempo controls mockup, 2026-12-03,
 	// https://claude.ai/artifact/E6Ekvj947F7R8HuZRKSZW1, board B). Every step can be
 	// switched off (Trevor, 2026-12-03); with the top switch off the stage plays the stems as they

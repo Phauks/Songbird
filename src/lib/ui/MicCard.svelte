@@ -1,35 +1,22 @@
 <script lang="ts">
 	// One wired mic in the Mix card (approved mixer mockup, 2026-12-04): its own presets (picking
-	// one changes only this mic), Level, Reverb and Echo faders, and More settings that fold away.
+	// one changes only this mic) and its Level, Reverb and Echo faders. Its other sound settings are
+	// in Settings, under Mics (MicTone.svelte; approved "One place for settings" mockup, 2026-12-05).
 	// A saved preset keeps this mic's level and every effect setting.
 	import type { Mic, MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
-	import {
-		COMPRESSION,
-		ECHO_SPEEDS,
-		PRESETS,
-		PRESET_FX,
-		SPACES,
-		fineTuneChange,
-		fxFor,
-		micVolume,
-		presetChange,
-		type MicFx
-	} from '#lib/core/sound/mic-fx.ts';
+	import { PRESETS, PRESET_FX, fineTuneChange, fxFor, micVolume, presetChange, type MicFx } from '#lib/core/sound/mic-fx.ts';
 	import { isMuted, matchesMicPreset, micSound, muteChange, type SavedMicPreset } from '#lib/core/sound/mixer.ts';
 	import { mixPresets } from '#lib/client/mix-presets.svelte.ts';
-	import { micName } from '#lib/ui/mics.ts';
+	import { COMPRESSION_LABELS, SPACE_LABELS, SPEED_LABELS, micName } from '#lib/ui/mics.ts';
 	import { PRESET_LABELS } from '#lib/client/words.ts';
 	import Fold from '#lib/ui/kit/Fold.svelte';
 	import PresetTiles from '#lib/ui/kit/PresetTiles.svelte';
 	import Fader from '#lib/ui/kit/Fader.svelte';
 	import FaderScale from '#lib/ui/kit/FaderScale.svelte';
 	import MuteLevel from '#lib/ui/kit/MuteLevel.svelte';
-	import Choices from '#lib/ui/kit/Choices.svelte';
-	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import MixPresetSheet from '#lib/ui/MixPresetSheet.svelte';
-	import Copy from '@lucide/svelte/icons/copy';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -47,28 +34,11 @@
 
 	const FADER_HEIGHT = '12rem';
 
-	const SPACE_LABELS: Record<MicFx['space'], () => string> = {
-		room: m.mix_space_room,
-		hall: m.mix_space_hall,
-		stadium: m.mix_space_stadium
-	};
-	const SPEED_LABELS: Record<MicFx['echoSpeed'], () => string> = {
-		quick: m.monitor_speed_quick,
-		medium: m.monitor_speed_medium,
-		slow: m.monitor_speed_slow
-	};
-	const COMPRESSION_LABELS: Record<MicFx['compressor'], () => string> = {
-		off: m.monitor_compression_off,
-		light: m.monitor_compression_light,
-		strong: m.monitor_compression_strong
-	};
-
 	const settings = $derived(live.sound.mics);
 	const fx = $derived(fxFor(settings, mic.id));
 	const level = $derived(micVolume(mic, live.mix, settings));
 	const muted = $derived(isMuted(live.mix, mic.id));
 	const name = $derived(micName(mic));
-	const wired = $derived(live.mics.filter((item) => item.kind === 'wired'));
 
 	function change(partial: Partial<MicFx>) {
 		room?.send({ type: 'sound', sound: { mics: { fx: { [mic.id]: partial } } } });
@@ -97,14 +67,6 @@
 
 	function fineTune(partial: Partial<MicFx>) {
 		changeSoon(fineTuneChange({ ...fx, ...pendingFx }, partial));
-	}
-
-	function copyToAll() {
-		const { volume: _volume, ...rest } = fx;
-		room?.send({
-			type: 'sound',
-			sound: { mics: { fx: Object.fromEntries(wired.filter((item) => item.id !== mic.id).map((item) => [item.id, rest])) } }
-		});
 	}
 
 	// ---- Presets for this mic: the five built-in effects, then the host's own.
@@ -158,8 +120,6 @@
 		const match = PRESETS.find((item) => (Object.keys(PRESET_FX[item]) as (keyof (typeof PRESET_FX)[typeof item])[]).every((key) => PRESET_FX[item][key] === preset.fx[key]));
 		return m.mix_preset_mic_sound({ level: formatPercent(preset.level / 100), preset: match ? PRESET_LABELS[match]() : m.mix_preset_custom() });
 	}
-
-	const settingsSummary = $derived(m.mix_settings_summary({ space: SPACE_LABELS[fx.space](), speed: SPEED_LABELS[fx.echoSpeed]() }));
 </script>
 
 <div class="mic" role="group" aria-labelledby="mic-{mic.id}">
@@ -198,41 +158,6 @@
 				{#snippet readout(shown)}<output class="readout">{shown}</output>{/snippet}
 			</Fader>
 		</div>
-	</div>
-
-	<div class="more">
-		<Fold title={m.mix_more_settings()} summary={settingsSummary} remember="mic-settings-{mic.id}" open={false}>
-			<div class="settings">
-				<Choices
-					title={m.mix_reverb_size()}
-					look="segments"
-					value={fx.space}
-					items={SPACES.map((space) => ({ value: space, label: SPACE_LABELS[space]() }))}
-					onpick={(space) => change(fineTuneChange(fx, { space }))}
-				/>
-				<Choices
-					title={m.monitor_echo_speed()}
-					look="segments"
-					value={fx.echoSpeed}
-					items={ECHO_SPEEDS.map((speed) => ({ value: speed, label: SPEED_LABELS[speed]() }))}
-					onpick={(echoSpeed) => change(fineTuneChange(fx, { echoSpeed }))}
-				/>
-				<Choices
-					title={m.monitor_evening_out()}
-					look="segments"
-					value={fx.compressor}
-					items={COMPRESSION.map((item) => ({ value: item, label: COMPRESSION_LABELS[item]() }))}
-					onpick={(compressor) => change({ compressor })}
-				/>
-				<div>
-					<SwitchRow title={m.monitor_cut_rumble()} note={m.monitor_cut_rumble_note()} checked={fx.lowCut} onclick={() => change({ lowCut: !fx.lowCut })} />
-					<SwitchRow title={m.monitor_clearer()} note={m.monitor_clearer_note()} checked={fx.presence} onclick={() => change({ presence: !fx.presence })} />
-				</div>
-				{#if wired.length > 1}
-					<button class="btn ghost copy" onclick={copyToAll}><Copy size={18} aria-hidden="true" />{m.monitor_copy_all()}</button>
-				{/if}
-			</div>
-		</Fold>
 	</div>
 </div>
 
@@ -307,20 +232,5 @@
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-soft);
-	}
-	.more {
-		padding-top: 0.25rem;
-		border-top: 1px solid var(--border);
-	}
-	.settings {
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-	}
-	.copy {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
 	}
 </style>

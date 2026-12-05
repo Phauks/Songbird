@@ -13,13 +13,15 @@ describe('host places', () => {
 		expect(placeOf('stageLook')).toBe('tv');
 		expect(placeOf('history')).toBe('songs');
 		expect(placeOf('mix')).toBe('sound');
-		expect(placeOf('computerMics')).toBe('sound');
 		expect(placeOf('audioProcessing')).toBe('settings');
 		expect(placeOf('suggestions')).toBe('settings');
 	});
 
-	it('starts Settings with Languages', () => {
-		expect(PLACE_CARDS.settings[0]).toBe('languages');
+	it('keeps only live controls on Sound and every set-once setting in Settings', () => {
+		expect(PLACE_CARDS.sound).toEqual(['mix']);
+		expect(PLACE_CARDS.settings.slice(0, 4)).toEqual(['soundSettings', 'computerMics', 'trims', 'queueSettings']);
+		expect(placeOf('computerMics')).toBe('settings');
+		expect(placeOf('trims')).toBe('settings');
 		expect(placeOf('rentedGpu')).toBe('settings');
 	});
 

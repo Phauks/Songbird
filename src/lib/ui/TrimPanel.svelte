@@ -1,9 +1,10 @@
 <script lang="ts">
-	// Admin's "Skip and trim" card (approved trim mockups, 2026-12-03): long intros and breaks, song
-	// length, count-in, crossfade, lead-in, fade out, and the other cuts. Every cut can be off.
+	// Intros, breaks and length (approved trim mockups, 2026-12-03): long intros and breaks, song
+	// length, count-in, crossfade, lead-in, fade out, and the other cuts. Every cut can be off. A
+	// section of Settings (approved "One place for settings" mockup, 2026-12-05).
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
-	import Fold from '#lib/ui/kit/Fold.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
 	import type { TrimChoice, TrimSettings } from '#lib/core/playback/trim.ts';
@@ -35,9 +36,8 @@
 	] as const;
 </script>
 
-<!-- Folded under the mixer on Sound (approved "Sound with the mixer" mockup, 2026-12-04). -->
-<section class="card trim" aria-label={m.admin_trim_title()}>
-	<Fold title={m.admin_trim_title()} icon={Scissors} look="title" remember="trims" open={false}>
+<section class="card trim" aria-labelledby="trim-title">
+	<CardTitle id="trim-title" icon={Scissors}>{m.admin_trim_title()}</CardTitle>
 	{#if live}
 		{@const trim = live.trim}
 		<div class="setting">
@@ -77,7 +77,6 @@
 		<Checkbox checked={trim.phoneSkips} onchange={(checked) => setTrim({ phoneSkips: checked })}>{m.admin_phone_skips()}</Checkbox>
 		<p class="note">{m.admin_trim_note()}</p>
 	{/if}
-	</Fold>
 </section>
 
 <style>

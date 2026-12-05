@@ -5,7 +5,7 @@
  */
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREP_SETTINGS } from '../../src/lib/core/prep/prep.ts';
+import { DEFAULT_PREP_SETTINGS, type SongPrep } from '../../src/lib/core/prep/prep.ts';
 import { jobIdFor, type JobSpec, type WorkerBoard, type WorkerJob } from '../../src/lib/core/prep/gpu-jobs.ts';
 import type { StemPackage } from '../../src/lib/core/prep/separation.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
@@ -124,6 +124,8 @@ class FakeMachines implements PrepMachines {
 	readonly lines: WorkActivity[] = [];
 	current: FakeWorker;
 	#next = 2;
+	/** How long the first machine takes to be ready. */
+	startMs = 0;
 	constructor(
 		readonly scripts: Script[],
 		readonly none = false
@@ -131,6 +133,8 @@ class FakeMachines implements PrepMachines {
 		this.current = new FakeWorker('m1', scripts[0]);
 	}
 	async worker(): Promise<WorkerRoute> {
+		if (this.startMs) await new Promise((resolve) => setTimeout(resolve, this.startMs));
+		this.startMs = 0;
 		if (this.none) return { place: 'none', why: 'no-key' };
 		return { place: 'rented', client: this.current, machine: this.current.name };
 	}
@@ -183,6 +187,12 @@ describe("song prep in the night's room", () => {
 		const result = await inRoom(async (storage) => {
 			const machines = new FakeMachines([finishes]);
 			const { o, playable } = options(storage, machines, true);
+			// When the stems arrive the lyrics are still being timed, so the song is not ready to sing yet.
+			const readyWhenPlayable: boolean[] = [];
+			o.onPlayable = (id) => {
+				playable.push(id);
+				readyWhenPlayable.push(prep.isReadyToSing(id));
+			};
 			const prep = await RoomPrep.open(o);
 			prep.want([song]);
 			// Ready shows as soon as the worker is done; the song is finished once its video is kept too.
@@ -194,6 +204,7 @@ describe("song prep in the night's room", () => {
 			return {
 				status,
 				playable,
+				readyWhenPlayable,
 				submitted: machines.current.submitted,
 				removed: machines.current.removed,
 				done: machines.done,
@@ -201,7 +212,7 @@ describe("song prep in the night's room", () => {
 				vocals: new TextDecoder().decode(await stage(status.audio!.stems.vocals).arrayBuffer()),
 				video: new TextDecoder().decode(await stage(status.audio!.video!).arrayBuffer()),
 				lyrics: o.files.text(`stems/${pkg.input_sha256}/htdemucs/lyrics.json`),
-				readyAgain: again.isPlayable(song.id)
+				readyAgain: again.isReadyToSing(song.id)
 			};
 		});
 		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 128, video: 720 });
@@ -213,6 +224,7 @@ describe("song prep in the night's room", () => {
 		expect(result.video).toBe('MP4 video');
 		expect(result.lyrics).toBe('{"lines":[]}');
 		expect(result.playable).toEqual([song.id]);
+		expect(result.readyWhenPlayable).toEqual([false]);
 		expect(result.done).toEqual([10]);
 		expect(result.readyAgain).toBe(true);
 		// The console gets a line for each step the song moves to.
@@ -221,6 +233,35 @@ describe("song prep in the night's room", () => {
 		expect(steps).toContain(`${song.title} downloading`);
 		expect(steps.at(-1)).toBe(`${song.title} ready`);
 		expect(new Set(steps).size).toBe(steps.length);
+	});
+
+	it('tells the screens what the GPU reports: waiting for it to start, the pass, the files made, and when each step began', async () => {
+		const script: Script = (n) =>
+			n < 1
+				? { phase: 'separating', part: { at: 2, of: 2 } }
+				: n < 2
+					? { phase: 'finishing', playable: false, tasks: ['stem:vocals', 'stem:other', 'loudness', 'lyrics'], pending: ['stem:other', 'loudness', 'lyrics'] }
+					: { phase: 'done', playable: true, files: pick('package.json', 'vocals.opus', 'other.opus', 'loudness.json', 'lyrics.json'), seconds: 10 };
+		const seen = await inRoom(async (storage) => {
+			const machines = new FakeMachines([script]);
+			machines.startMs = 1700;
+			const { o } = options(storage, machines);
+			const statuses: SongPrep[] = [];
+			o.onChange = (songs) => void statuses.push(...songs.map((s) => structuredClone(s)));
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => machines.done.length > 0, 'the song to be finished', 6000);
+			return statuses.filter((s) => s.songId === song.id);
+		});
+		expect(seen.some((s) => s.step === 'waiting' && s.detail?.gpuStarting)).toBe(true);
+		expect(seen.find((s) => s.step === 'separating')).toMatchObject({ detail: { part: { at: 2, of: 2 } } });
+		expect(seen.find((s) => s.step === 'files')).toMatchObject({ detail: { files: { done: 1, of: 3 }, lyrics: 'working' } });
+		// Each step starts its own clock, and its detail does not carry into the next step.
+		const finding = seen.find((s) => s.step === 'finding')!;
+		expect(finding.detail).toBeUndefined();
+		expect(finding.stepSince).toBeTypeOf('number');
+		expect(seen.at(-1)).toMatchObject({ step: 'ready' });
+		expect(seen.at(-1)!.detail).toBeUndefined();
 	});
 
 	it('frees room storage from songs no longer wanted, never from queued ones', async () => {

@@ -19,6 +19,14 @@ const WORDS = (
  * romaji the processor would write for it (processor/src/roman.rs).
  */
 const JAPANESE_DEMO = 'demo-05';
+/**
+ * One demo song is a duet, so singer names on every line can be tried without a prepared song: its
+ * lines take turns two at a time between two invented singers, then every third pair is sung
+ * together, as Unison marks a real duet (lyrics/src/unison.rs).
+ */
+const DUET_DEMO = 'demo-11';
+const DUET_SINGERS: string[][] = [['Ivy'], ['Theo'], ['Ivy', 'Theo']];
+
 const JAPANESE_WORDS: [string, string][] = [
 	['夜の', 'yoru no'],
 	['港で', 'minato de'],
@@ -52,6 +60,7 @@ export function demoLyrics(id: string, duration: number): TimedLyrics {
 			words = [];
 		}
 	});
+	if (id === DUET_DEMO) lines.forEach((line, i) => (line.singers = DUET_SINGERS[Math.floor(i / 2) % DUET_SINGERS.length]));
 	return { lines, source: 'demo' };
 }
 

@@ -9,6 +9,8 @@ import type { QueueEntry } from '#lib/core/room/queue.ts';
 import { singersOf } from '#lib/core/room/queue.ts';
 import { SLOW_MONITOR_MS, type Preset } from '#lib/core/sound/mic-fx.ts';
 import type { PrepStep, PrepWarning, SongPrep } from '#lib/core/prep/prep.ts';
+import { stepSeconds, type TrackStep } from '#lib/core/prep/prep-track.ts';
+import { startClock } from '#lib/core/prep/rental-log.ts';
 import { wordsFor } from '#lib/client/problem-words.ts';
 import type { Loudness, SongLevel } from '#lib/core/sound/sound.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
@@ -50,7 +52,7 @@ const STEP_WORDS: Record<PrepStep, () => string> = {
 	finding: m.prep_step_finding,
 	downloading: m.prep_step_downloading,
 	separating: m.prep_step_separating,
-	melody: m.prep_step_melody,
+	files: m.prep_step_files,
 	lyrics: m.prep_step_lyrics,
 	ready: m.prep_step_ready,
 	failed: m.prep_step_failed
@@ -59,11 +61,6 @@ const STEP_WORDS: Record<PrepStep, () => string> = {
 /** A song's prep step, such as "Removing the vocals". */
 export function prepStepWords(step: PrepStep): string {
 	return STEP_WORDS[step]();
-}
-
-/** "about 3 min left", "under a minute left". */
-export function timeLeft(seconds: number): string {
-	return seconds < 60 ? m.prep_left_under_minute() : m.prep_left_minutes({ minutes: Math.round(seconds / 60) });
 }
 
 /** Why a song is not ready, worded from its problem code as on the Problems card. */
@@ -87,17 +84,50 @@ export function prepWarnings(warnings: readonly PrepWarning[]): string {
 	return warnings.map((warning) => (WARNING_WORDS[warning] ?? STEP_WORDS.ready)()).join(' · ');
 }
 
-/** One line for the admin row and the stage: "Removing the vocals · 63% · about 3 min left". */
-export function prepLine(prep: SongPrep | undefined): string {
+const TRACK_WORDS: Record<TrackStep, () => string> = {
+	find: m.prep_track_find,
+	download: m.prep_track_download,
+	separate: m.prep_track_separate,
+	files: m.prep_track_files,
+	lyrics: m.prep_track_lyrics
+};
+
+/** The short name of one part of a song's bar: "Download", "Remove vocals". */
+export function trackStepWords(step: TrackStep): string {
+	return TRACK_WORDS[step]();
+}
+
+/** "6 s" under a minute, then "1:12". */
+function elapsedWords(seconds: number): string {
+	return seconds < 60 ? m.prep_elapsed_seconds({ seconds }) : startClock(seconds * 1000);
+}
+
+/**
+ * One line for the queue row and the stage, from what the rented GPU reports (approved mockup,
+ * Trevor 2026-12-05): "Downloading · 64%", "Removing the vocals · part 2 of 2 · 6 s",
+ * "Making the song files · 4 of 7", "In line · 2nd", "Waiting for the GPU to start". The seconds
+ * count up while a step reports no share of its own; nothing guesses the time left. `now` is the
+ * room's clock; without it the seconds are left out.
+ */
+export function prepLine(prep: SongPrep | undefined, now?: number): string {
 	if (!prep) return STEP_WORDS.waiting();
 	if (prep.step === 'failed') return prepFailure(prep);
-	const step = STEP_WORDS[prep.step]();
-	const percent = prep.progress !== null && prep.step !== 'ready' && prep.step !== 'waiting' ? formatPercent(prep.progress) : null;
-	const left = prep.secondsLeft !== null && prep.step !== 'ready' ? timeLeft(prep.secondsLeft) : null;
-	if (percent && left) return m.prep_line_progress_left({ step, percent, left });
-	if (percent) return m.prep_line_progress({ step, percent });
-	if (left) return m.prep_line_left({ step, left });
-	return step;
+	const detail = prep.detail;
+	if (detail?.gpuStarting) return m.prep_gpu_starting();
+	if (detail?.inLine) return m.prep_in_line({ place: detail.inLine });
+	if (prep.step === 'waiting' || prep.step === 'ready') return STEP_WORDS[prep.step]();
+	const parts = [STEP_WORDS[prep.step]()];
+	if (prep.step === 'downloading' && prep.progress !== null) parts.push(formatPercent(prep.progress));
+	else if (prep.step === 'separating' && detail?.part && detail.part.of > 1) parts.push(m.prep_part({ at: detail.part.at, of: detail.part.of }));
+	else if (prep.step === 'files' && detail?.files) parts.push(m.prep_count({ done: detail.files.done, of: detail.files.of }));
+	const seconds = now === undefined || prep.step === 'downloading' || prep.step === 'files' ? null : stepSeconds(prep, now);
+	if (seconds !== null && seconds > 0) parts.push(elapsedWords(seconds));
+	return parts.join(' · ');
+}
+
+/** "Stopped at Download", under a song that could not be made ready. */
+export function stoppedWords(step: TrackStep): string {
+	return m.prep_stopped_at({ step: trackStepWords(step) });
 }
 
 /** What the admin's "Now playing" line says, for example "Measured -10.4 LUFS · turned down 7.6 dB". */

@@ -9,6 +9,7 @@
 	import { loadList } from '#lib/client/discover.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
+	import { Globe } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 
@@ -62,7 +63,9 @@
 	{:else}
 		<header class="hero">
 			<span class="pic" style:--a={list.colors[0]} style:--b={list.colors[1]}>
-				{#if list.picture}<img src={list.picture} alt="" referrerpolicy="no-referrer" />{/if}
+				{#if list.picture}<img src={list.picture} alt="" referrerpolicy="no-referrer" />{:else if kind === 'chart' && list.id === 'world'}<span class="world"
+						><Globe size={96} aria-hidden="true" /></span
+					>{/if}
 			</span>
 			<div class="titles">
 				<span class="eyebrow">{eyebrow}</span>
@@ -130,6 +133,18 @@
 		height: 100%;
 		object-fit: cover;
 		display: block;
+	}
+	/* The world chart's picture: a globe (Trevor, 2026-12-05: "worldwide should use a globe"). */
+	.world {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		height: 100%;
+		color: var(--text);
+	}
+	.world :global(svg) {
+		width: 48%;
+		height: 48%;
 	}
 	.titles {
 		flex: 1;

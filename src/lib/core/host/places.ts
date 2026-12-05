@@ -8,7 +8,13 @@
  */
 
 export const PLACES = ['tonight', 'songs', 'discover', 'sound', 'tv', 'games', 'settings'] as const;
-export type PlaceId = (typeof PLACES)[number];
+/**
+ * Help sits at the foot of the side menu (in More on phones) but opens like any other place, in the
+ * page (Trevor, 2026-12-05: "help shouldn't be a right side bar thing, it should open like any other
+ * page").
+ */
+export const ALL_PLACES = [...PLACES, 'help'] as const;
+export type PlaceId = (typeof ALL_PLACES)[number];
 
 /** Every card on the host screen, named by what it holds. */
 export const CARDS = [
@@ -67,7 +73,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// the queue, so the mixer and queue keep only live controls (approved "One place for settings"
 	// mockup, Trevor 2026-12-05: "all advanced settings should be combined together", then "perfect";
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
-	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'audioProcessing', 'suggestions', 'about']
+	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'audioProcessing', 'suggestions', 'about'],
+	// Help is its own page of topics, reports and checks (HelpView.svelte), not cards.
+	help: []
 };
 
 /** The place a card lives in. */
@@ -77,7 +85,7 @@ export function placeOf(card: CardId): PlaceId {
 
 /** A place from saved text; anything unknown is Tonight. */
 export function parsePlace(text: string | null | undefined): PlaceId {
-	return PLACES.find((place) => place === text) ?? 'tonight';
+	return ALL_PLACES.find((place) => place === text) ?? 'tonight';
 }
 
 /** Places on a phone's bottom bar; the rest sit behind More. */

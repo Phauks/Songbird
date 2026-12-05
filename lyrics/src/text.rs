@@ -12,12 +12,17 @@ pub struct SourceLine {
     pub end: Option<f64>,
     /// The section label this line follows ("Chorus", "Verse 2: Theo"), when the source had one.
     pub section: Option<String>,
+    /// Who sings the line, by name, when a source marks it (Unison, unison.rs). A line everyone
+    /// sings lists every singer.
+    pub singers: Option<Vec<String>>,
 }
 
 /// Lyrics as fetched, before alignment.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SourceLyrics {
     pub lines: Vec<SourceLine>,
+    /// Who to credit for the lines' singers, when a source gave them (Unison asks for it).
+    pub singers_from: Option<crate::unison::Credit>,
 }
 
 impl SourceLyrics {
@@ -95,9 +100,13 @@ pub fn parse_lrc(lrc: &str) -> SourceLyrics {
             start: Some(*t),
             end: stamped.get(i + 1).map(|n| n.0),
             section: section.clone(),
+            singers: None,
         });
     }
-    SourceLyrics { lines }
+    SourceLyrics {
+        lines,
+        singers_from: None,
+    }
 }
 
 /// The label of a section line such as `[Chorus]` or `[Verse 2: Name]`, which is not sung.
@@ -121,9 +130,13 @@ pub fn parse_plain(text: &str) -> SourceLyrics {
             start: None,
             end: None,
             section: section.clone(),
+            singers: None,
         });
     }
-    SourceLyrics { lines }
+    SourceLyrics {
+        lines,
+        singers_from: None,
+    }
 }
 
 /// The words of a line as the stage shows them (split on spaces, punctuation kept).

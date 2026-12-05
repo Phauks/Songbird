@@ -43,6 +43,18 @@
 	--select-list-bg: var(--surface);
 	--select-icon: var(--pink);
 
+	/* Each song part's color in the mixer's output wave and the dot by its fader name. */
+	--part-vocals: var(--pink);
+	--part-backing: var(--pink-soft);
+	--part-drums: var(--gold);
+	--part-bass: var(--violet);
+	--part-guitar: var(--blue);
+	--part-piano: var(--info);
+	--part-other: var(--faint);
+	--part-mics: var(--text);
+	/* Master muted: the output wave in one grey, drawn faded. */
+	--part-muted: var(--faint);
+
 	/* Status: good (ready, in tune), warn (needs a look, uses --gold), bad (failed, uses --danger), info. */
 	--good: #7bffb0;
 	--good-text: #8ff0b8;
@@ -82,7 +94,6 @@
 	--bar-pad: 24px;
 	--brand-size: 24px;
 	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
-	--help-width: 440px;
 
 	/* Controls: the on/off switch and checkboxes (Switch.svelte, Checkbox.svelte). */
 	--switch-width: 56px;

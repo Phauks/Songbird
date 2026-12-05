@@ -6,7 +6,7 @@
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
+	import { micPick, sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
 	import { micName } from '#lib/ui/mics.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
@@ -19,8 +19,7 @@
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 
 	const wired = $derived(live.mics.filter((mic) => mic.kind === 'wired'));
-	let pickedId = $state<string | null>(null);
-	const picked = $derived(wired.find((mic) => mic.id === pickedId) ?? wired[0] ?? null);
+	const picked = $derived(wired.find((mic) => mic.id === micPick.id) ?? wired[0] ?? null);
 </script>
 
 <section class="card mic-settings" aria-labelledby="mic-settings-title">
@@ -39,7 +38,7 @@
 						look="segments"
 						value={picked.id}
 						items={wired.map((mic) => ({ value: mic.id, label: micName(mic) }))}
-						onpick={(id) => (pickedId = id)}
+						onpick={(id) => (micPick.id = id)}
 					/>
 				</SettingRow>
 			{/if}

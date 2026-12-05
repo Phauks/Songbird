@@ -16,14 +16,12 @@
 		place,
 		onplace,
 		alerts,
-		onhelp,
 		stage
 	}: {
 		place: PlaceId;
 		onplace: (place: PlaceId) => void;
 		/** Problems that need the host, shown on Tonight. */
 		alerts: number;
-		onhelp: () => void;
 		/** The button that opens the stage. */
 		stage: Snippet;
 	} = $props();
@@ -35,7 +33,8 @@
 		sound: SlidersHorizontal,
 		tv: Tv,
 		games: Gamepad,
-		settings: Settings
+		settings: Settings,
+		help: CircleHelp
 	};
 
 	/** The phone's More panel. */
@@ -66,7 +65,7 @@
 		{/each}
 	</div>
 	<div class="foot">
-		<button class="place" onclick={onhelp}><CircleHelp size={22} aria-hidden="true" /><span class="name">{m.admin_help()}</span></button>
+		{@render placeButton('help', () => onplace('help'))}
 		{@render stage()}
 	</div>
 </nav>
@@ -91,13 +90,7 @@
 			{#each PLACES.filter((item) => !BAR_PLACES.includes(item)) as item (item)}
 				{@render placeButton(item, () => goFromSheet(item))}
 			{/each}
-			<button
-				class="place"
-				onclick={() => {
-					moreOpen = false;
-					onhelp();
-				}}><CircleHelp size={22} aria-hidden="true" /><span class="name">{m.admin_help()}</span></button
-			>
+			{@render placeButton('help', () => goFromSheet('help'))}
 			{@render stage()}
 		</div>
 	</Sheet>

@@ -4,7 +4,7 @@
  * finding the line and word being sung at a moment for the stage highlight. Pure TypeScript; the
  * binary runs on the rented GPU worker (processor/src/jobs.rs), which sends `lyrics.json`.
  */
-import type { TimedLine, TimedLyrics, TimedWord } from '../ports.ts';
+import type { SingersCredit, TimedLine, TimedLyrics, TimedWord } from '../ports.ts';
 
 const isTime = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -15,10 +15,10 @@ const isTime = (value: unknown): value is number =>
  */
 export function parseTimedLyrics(value: unknown): TimedLyrics {
 	if (typeof value !== 'object' || value === null) throw new Error('lyrics file is not an object');
-	const doc = value as { lines?: unknown; source?: unknown; aligner?: unknown };
+	const doc = value as { lines?: unknown; source?: unknown; aligner?: unknown; singersFrom?: unknown };
 	if (!Array.isArray(doc.lines)) throw new Error('lyrics file has no lines');
 	const lines: TimedLine[] = doc.lines.map((raw, i) => {
-		const line = raw as { text?: unknown; section?: unknown; words?: unknown };
+		const line = raw as { text?: unknown; section?: unknown; singers?: unknown; words?: unknown };
 		if (!Array.isArray(line.words)) throw new Error(`line ${i + 1} has no words`);
 		const words: TimedWord[] = line.words.map((w, j) => {
 			const word = w as { text?: unknown; start?: unknown; end?: unknown };
@@ -29,6 +29,8 @@ export function parseTimedLyrics(value: unknown): TimedLyrics {
 		const out: TimedLine = { words };
 		if (typeof line.text === 'string') out.text = line.text;
 		if (typeof line.section === 'string') out.section = line.section;
+		const singers = singerNames(line.singers);
+		if (singers) out.singers = singers;
 		return out;
 	});
 	const out: TimedLyrics = {
@@ -36,7 +38,34 @@ export function parseTimedLyrics(value: unknown): TimedLyrics {
 		source: typeof doc.source === 'string' ? doc.source : 'unknown'
 	};
 	if (typeof doc.aligner === 'string') out.aligner = doc.aligner;
+	const credit = singersCredit(doc.singersFrom);
+	if (credit) out.singersFrom = credit;
 	return out;
+}
+
+/** Most singers one line can name, and the longest name kept (our own limits, past any real song). */
+const MAX_LINE_SINGERS = 8;
+const MAX_NAME = 80;
+
+/** A line's singer names, or undefined when there are none or they are not a list of names. */
+function singerNames(value: unknown): string[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	const names = value
+		.filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+		.map((name) => name.trim().slice(0, MAX_NAME))
+		.slice(0, MAX_LINE_SINGERS);
+	return names.length ? names : undefined;
+}
+
+const isWebLink = (value: unknown): value is string => typeof value === 'string' && /^https:\/\/[^\s"<>]+$/.test(value);
+
+/** The singer credit, kept only with a name and https links, since screens show it as links. */
+function singersCredit(value: unknown): SingersCredit | undefined {
+	if (typeof value !== 'object' || value === null) return undefined;
+	const c = value as Record<string, unknown>;
+	if (typeof c.name !== 'string' || !c.name.trim() || !isWebLink(c.url)) return undefined;
+	const by = typeof c.by === 'string' ? c.by.trim().slice(0, MAX_NAME) : '';
+	return { name: c.name.trim().slice(0, MAX_NAME), url: c.url, by, byUrl: by && isWebLink(c.byUrl) ? c.byUrl : '' };
 }
 
 /**

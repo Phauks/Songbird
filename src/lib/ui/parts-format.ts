@@ -2,7 +2,7 @@
  * Wording and colours for song parts (duets and groups, src/lib/core/lyrics/parts.ts), shared by the
  * stage, admin and phone screens. Approved duet mockups, 2026-12-03.
  */
-import { whoSings, type PartId, type SongPart, type SongParts } from '#lib/core/lyrics/parts.ts';
+import { castFor, whoSings, type Cast, type PartId, type SongPart, type SongParts } from '#lib/core/lyrics/parts.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { joinNames } from './library-format.ts';
 
@@ -73,4 +73,41 @@ export function lineTags(
 function nobodyLabel(song: SongParts, index: number): string {
 	const ids = song.lines[index]?.parts ?? [];
 	return joinNames(song.parts.filter((p) => ids.includes(p.id)).map(partName));
+}
+
+/**
+ * Tags for a song sung by one guest (or none) whose recording has parts: each line named after the
+ * recording's singer, in that singer's colour, and Everyone on shared lines (approved mockup "Singers
+ * on every line", 2026-12-05). Each part stands in for a singer. Lines the lyrics source left
+ * unmarked get no tag, so a guess never shows as fact.
+ */
+export function recordingTags(
+	song: SongParts,
+	colors: readonly string[],
+	lines: readonly { index: number; words: number }[]
+): Map<number, LineTag> {
+	const cast = song.parts.map((p) => [p.id]);
+	const tags = lineTags(song, cast, recordingHeads(song, colors), lines);
+	if (song.source === 'lyrics') for (const { index } of lines) if (song.lines[index]?.unsure) tags.delete(index);
+	return tags;
+}
+
+/** The recording's singers as heads for the two-sides view: names and colours, in part order. */
+export function recordingHeads(song: SongParts, colors: readonly string[]): { name: string; color: string }[] {
+	return song.parts.map((p, i) => ({ name: p.label || m.parts_letter({ letter: p.id }), color: colors[i % colors.length] }));
+}
+
+/**
+ * Who sings each line of a queue entry: the guests' names when two or more share it, else the
+ * recording's own singers (recordingTags). Empty for a solo recording sung by one guest.
+ */
+export function entryTags(
+	song: SongParts,
+	guests: readonly { name: string; color: string }[],
+	cast: Cast | undefined,
+	colors: readonly string[],
+	lines: readonly { index: number; words: number }[]
+): Map<number, LineTag> {
+	if (guests.length > 1) return lineTags(song, castFor(guests.length, song.parts, cast), guests, lines);
+	return song.parts.length > 1 ? recordingTags(song, colors, lines) : new Map();
 }

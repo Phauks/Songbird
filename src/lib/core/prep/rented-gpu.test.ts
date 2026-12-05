@@ -461,9 +461,21 @@ describe('preferred machines', () => {
 });
 
 describe('racing', () => {
-	it('adds one machine once none is ready by the extra time', () => {
-		expect(raceSize(3, 60, 0, 59_000)).toBe(3);
-		expect(raceSize(3, 60, 0, 60_000)).toBe(4);
+	it("adds one machine once none is ready by the extra time, never past the host's number", () => {
+		expect(raceSize(4, 3, 60, 0, 59_000)).toBe(3);
+		expect(raceSize(4, 3, 60, 0, 60_000)).toBe(4);
+		expect(raceSize(3, 3, 60, 0, 60_000)).toBe(3);
+		expect(raceSize(1, 3, 60, 0, 0)).toBe(1);
+		expect(raceSize(1, 3, 60, 0, 60_000)).toBe(1);
+	});
+
+	it('takes 1 to 3 machines to race, in whole numbers', () => {
+		expect(parseRentedGpuSettings({ raceMachines: 0 })).toEqual({ raceMachines: 1 });
+		expect(parseRentedGpuSettings({ raceMachines: 9 })).toEqual({ raceMachines: 3 });
+		expect(parseRentedGpuSettings({ raceMachines: 2.4 })).toEqual({ raceMachines: 2 });
+		expect(stepGpuLimit('raceMachines', 3, 1)).toBe(3);
+		expect(stepGpuLimit('raceMachines', 2, -1)).toBe(1);
+		expect(stepGpuLimit('raceMachines', 1, -1)).toBe(1);
 	});
 
 	it('keeps a ready worker, drops a failed one, and waits on one still checking', () => {

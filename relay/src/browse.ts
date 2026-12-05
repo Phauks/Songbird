@@ -13,11 +13,16 @@
  *   GET /api/browse/listens?…      a song's listen counts (src/charts.ts)
  *   GET /api/browse/playlists, genres, playlist?id=…, genre?id=…
  *                                  Discover's song lists (src/discover.ts)
+ *   GET /api/browse/lyrics?…       a song's lyrics (src/song-lyrics.ts)
+ *   GET /api/browse/similar?…, tag?name=…
+ *                                  similar artists and a genre's artists (src/artist-links.ts)
  */
 import type { AboutProvider, CatalogBrowser } from '../../src/lib/core/ports.ts';
 import { about as aboutSource } from './about.ts';
+import { artistLinksResponse } from './artist-links.ts';
 import { chartResponse, listensResponse } from './charts.ts';
 import { discoverResponse, isDiscoverPath } from './discover.ts';
+import { lyricsResponse } from './song-lyrics.ts';
 import {
 	albumPage,
 	artistPage,
@@ -88,6 +93,8 @@ export async function browseResponse(url: URL, source: CatalogBrowser = browser,
 	if (url.pathname === '/api/browse/about') return aboutResponse(url, more);
 	if (url.pathname === '/api/browse/chart') return chartResponse(url);
 	if (url.pathname === '/api/browse/listens') return listensResponse(url);
+	if (url.pathname === '/api/browse/lyrics') return lyricsResponse(url);
+	if (url.pathname === '/api/browse/similar' || url.pathname === '/api/browse/tag') return artistLinksResponse(url);
 	if (isDiscoverPath(url.pathname)) return discoverResponse(url);
 	const kind = url.pathname === '/api/browse' ? 'find' : PAGES[url.pathname.slice('/api/browse/'.length) as keyof typeof PAGES];
 	if (!kind) return new Response('Not found', { status: 404 });

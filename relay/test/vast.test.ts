@@ -37,6 +37,42 @@ describe('Vast.ai adapter', () => {
 		expect(vastOffer({ gpu_name: 'no id' })).toBeNull();
 	});
 
+	test("keeps the listing's hardware for the exported console, without its address", () => {
+		// Field names and values from a live RTX 5090 offer in Vast.ai's offer search, 2026-12-05.
+		const offer = vastOffer({
+			id: 61197634,
+			gpu_name: 'RTX 5090',
+			gpu_ram: 32607,
+			cpu_name: 'AMD EPYC 9755 128-Core Processor',
+			cpu_cores_effective: 48,
+			cpu_ram: 110647,
+			disk_name: 'QEMU HARDDISK',
+			disk_bw: 762,
+			mobo_name: 'MS-S3371',
+			pci_gen: 4,
+			pcie_bw: 27.1,
+			driver_version: '610.57.04',
+			static_ip: false,
+			public_ipaddr: '192.0.2.1',
+			hostname: null,
+			cpu_arch: ''
+		});
+		expect(offer?.specs).toEqual({
+			gpu_name: 'RTX 5090',
+			gpu_ram: 32607,
+			cpu_name: 'AMD EPYC 9755 128-Core Processor',
+			cpu_cores_effective: 48,
+			cpu_ram: 110647,
+			disk_name: 'QEMU HARDDISK',
+			disk_bw: 762,
+			mobo_name: 'MS-S3371',
+			pci_gen: 4,
+			pcie_bw: 27.1,
+			driver_version: '610.57.04',
+			static_ip: false
+		});
+	});
+
 	test('reads a machine the way Vast.ai sends it', () => {
 		const running = vastMachine({ actual_status: 'running', label: 'songbird-x' }, '7');
 		expect(running).toMatchObject({ id: '7', state: 'running', label: 'songbird-x' });
@@ -69,6 +105,12 @@ describe('Vast.ai adapter', () => {
 		expect(hello).toBeGreaterThan(0);
 		expect(lines.findIndex((line) => line.includes('get \''))).toBeGreaterThan(hello);
 		expect(script).toContain('nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits');
+		// The machine as it sees itself, in the same hello, before the download.
+		for (const name of ['cpu', 'cores', 'ram', 'driver', 'cuda', 'disk', 'kernel', 'os']) {
+			const line = lines.findIndex((l) => l.startsWith(`sys ${name} $(`));
+			expect(line).toBeGreaterThan(hello);
+			expect(line).toBeLessThan(lines.findIndex((l) => l.includes("get '")));
+		}
 		expect(script).toContain('sed \'s#^ws#http#\'');
 		for (const step of ['bundle', 'tools', 'models', 'worker']) expect(script).toContain(`say "step ${step}`);
 		expect(script.length).toBeLessThan(4048);

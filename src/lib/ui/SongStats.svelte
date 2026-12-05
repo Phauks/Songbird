@@ -6,6 +6,7 @@
 	import { chartPlace, type Listens } from '#lib/core/songs/charts.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { chartName, chartPick, loadChart, loadListens } from '#lib/client/charts.svelte.ts';
+	import Flag from '#lib/ui/Flag.svelte';
 	import { language } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
@@ -71,7 +72,7 @@
 			{/if}
 			{#if place}
 				<div>
-					<Globe size={20} aria-hidden="true" />
+					{#if chartPick.id === 'world'}<Globe size={20} aria-hidden="true" />{:else}<Flag code={chartPick.id} />{/if}
 					<dt>{chartName(chartPick.id)}</dt>
 					<dd>{m.song_stats_place({ place })}</dd>
 				</div>
@@ -121,6 +122,11 @@
 	dl div :global(svg) {
 		grid-area: icon;
 		color: var(--pink);
+	}
+	/* A country's flag in the icon's place, at about its size. */
+	dl div :global(.flag) {
+		grid-area: icon;
+		width: 20px;
 	}
 	dt {
 		grid-area: label;

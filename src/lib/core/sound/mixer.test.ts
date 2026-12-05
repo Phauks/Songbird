@@ -103,14 +103,14 @@ describe('mic presets', () => {
 	});
 
 	it('a saved preset matches only its own level and effects', () => {
-		const [preset] = parseSavedMicPresets([{ name: 'Dee', level: 65, fx: { ...PRESET_FX.hall, compressor: 'light', lowCut: true, presence: false } }]);
+		const [preset] = parseSavedMicPresets([{ name: 'Dee', level: 65, fx: { ...PRESET_FX.hall, compressor: 'light' } }]);
 		const fx = { ...DEFAULT_MIC_FX, ...PRESET_FX.hall, preset: 'hall' as const };
 		expect(matchesMicPreset(preset, fx, 65)).toBe(true);
 		expect(matchesMicPreset(preset, fx, 70)).toBe(false);
-		expect(matchesMicPreset(preset, { ...fx, presence: true }, 65)).toBe(false);
+		expect(matchesMicPreset(preset, { ...fx, compressor: 'strong' }, 65)).toBe(false);
 	});
 
 	it('drops saved mic presets with unknown values', () => {
-		expect(parseSavedMicPresets([{ name: 'Odd', level: 50, fx: { ...PRESET_FX.room, space: 'cave', compressor: 'off', lowCut: true, presence: true } }])).toEqual([]);
+		expect(parseSavedMicPresets([{ name: 'Odd', level: 50, fx: { ...PRESET_FX.room, space: 'cave', compressor: 'off' } }])).toEqual([]);
 	});
 });

@@ -15,6 +15,7 @@ use songbird_lyrics::anchor;
 use songbird_lyrics::model::AlignModel;
 use songbird_lyrics::pipeline::{Options, Placement, time_lyrics};
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
+use songbird_lyrics::unison;
 use songbird_lyrics::{language, lrclib, voice};
 use songbird_processor::{audio, engine};
 
@@ -64,6 +65,9 @@ enum Cmd {
         duration: Option<f64>,
         #[arg(long, default_value = lrclib::BASE_URL)]
         base_url: String,
+        /// Where to ask who sings each line (duets and groups); "off" skips it.
+        #[arg(long, default_value = unison::BASE_URL)]
+        unison_url: String,
     },
     /// Only estimate how far the lyrics' line times are from the recording (quick, no model).
     Offset {
@@ -101,6 +105,14 @@ enum Cmd {
         /// line times are close (docs/lyrics.md, "Second round").
         #[arg(long, default_value_t = 0.25)]
         line_pad: f64,
+        /// Lines on each side pooled into each line's own shift, for a recording whose timing
+        /// moves away from the database's part way through (0: one shift for the song;
+        /// docs/lyrics.md, "Fourth round").
+        #[arg(long, default_value_t = 3)]
+        local_lines: usize,
+        /// Use a line's own shift only when it differs from the song's by at least this many seconds.
+        #[arg(long, default_value_t = 1.0)]
+        local_min: f64,
         /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
         /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
         /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
@@ -136,6 +148,9 @@ fn main() {
 #[derive(serde::Deserialize)]
 struct JsonLyrics {
     lines: Vec<JsonLine>,
+    /// Who to credit for the singers, when Unison gave them.
+    #[serde(default, rename = "singersFrom")]
+    singers_from: Option<unison::Credit>,
 }
 
 #[derive(serde::Deserialize)]
@@ -145,6 +160,8 @@ struct JsonLine {
     end: Option<f64>,
     #[serde(default)]
     section: Option<String>,
+    #[serde(default)]
+    singers: Option<Vec<String>>,
 }
 
 fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
@@ -161,8 +178,10 @@ fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
                     start: l.start,
                     end: l.end,
                     section: l.section,
+                    singers: l.singers,
                 })
                 .collect(),
+            singers_from: j.singers_from,
         });
     }
     let lrc = parse_lrc(&text);
@@ -211,6 +230,7 @@ fn run(cli: Cli) -> Result<()> {
             album,
             duration,
             base_url,
+            unison_url,
         } => {
             let q = lrclib::Query {
                 title,
@@ -223,11 +243,25 @@ fn run(cli: Cli) -> Result<()> {
                 Some(lrclib::Found::Instrumental { id }) => emit(
                     json!({ "event": "done", "found": true, "instrumental": true, "lrclibId": id }),
                 ),
-                Some(lrclib::Found::Lyrics { id, lyrics }) => {
+                Some(lrclib::Found::Lyrics { id, mut lyrics }) => {
+                    // Who sings each line, from Unison. A failed lookup only means no labels.
+                    if unison_url != "off" {
+                        match unison::find(&unison_url, &q.title, &q.artist, q.duration) {
+                            Ok(Some(found)) => {
+                                if unison::attach(&mut lyrics, &found) > 0 {
+                                    lyrics.singers_from = Some(found.credit);
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(e) => emit(
+                                json!({ "event": "progress", "stage": "unison", "error": format!("{e:#}") }),
+                            ),
+                        }
+                    }
                     let lines: Vec<_> = lyrics
                         .lines
                         .iter()
-                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section }))
+                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section, "singers": l.singers }))
                         .collect();
                     let all: String = lyrics
                         .lines
@@ -237,7 +271,8 @@ fn run(cli: Cli) -> Result<()> {
                         .join("\n");
                     emit(json!({
                         "event": "done", "found": true, "instrumental": false, "lrclibId": id,
-                        "synced": lyrics.is_synced(), "language": language::guess(&all), "lines": lines
+                        "synced": lyrics.is_synced(), "language": language::guess(&all), "lines": lines,
+                        "singersFrom": lyrics.singers_from
                     }));
                 }
             }
@@ -273,6 +308,8 @@ fn run(cli: Cli) -> Result<()> {
             no_refine,
             span_windows,
             line_pad,
+            local_lines,
+            local_min,
             transcribe,
             transcript,
             backend,
@@ -314,6 +351,8 @@ fn run(cli: Cli) -> Result<()> {
                 refine: !no_refine,
                 line_windows: !span_windows,
                 line_pad,
+                local_lines,
+                local_min,
             };
             let started = std::time::Instant::now();
             let asr = AlignModel::builtin_asr()?;
@@ -367,6 +406,7 @@ fn run(cli: Cli) -> Result<()> {
                 "aligner": model.tag()?,
                 "language": language,
                 "report": report,
+                "singersFrom": src.singers_from,
             });
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             emit(

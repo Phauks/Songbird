@@ -131,8 +131,8 @@ export class Room extends DurableObject<Env> {
 	private fullSongsNow: RoomFullSongs | null = null;
 	/** The room's problems (src/room-problems.ts). */
 	private readonly problems = new RoomProblems({ storage: this.ctx.storage, sendByRole: (messageFor) => this.screens.sendByRole(messageFor), log: () => this.roomLog() });
-	/** Whether a song is ready to sing tonight. The sample songs play on the stage without prep. */
-	private readonly prepared = (song: Song) => isDemoSong(song.id) || (this.prepNow?.isPlayable(song.id) ?? false);
+	/** Whether a song is ready to sing tonight (stems and timed lyrics). The sample songs play on the stage without prep. */
+	private readonly prepared = (song: Song) => isDemoSong(song.id) || (this.prepNow?.isReadyToSing(song.id) ?? false);
 	/** The host's library and the room's cheers (src/room-library.ts). */
 	private readonly library = new RoomLibrary({
 		storage: this.ctx.storage,
@@ -369,6 +369,8 @@ export class Room extends DurableObject<Env> {
 		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
 		const machines = await this.machines();
 		const route = `${request.method} ${url.pathname}`;
+		// The whole console, archived lines included, for the host to save (RentalProgress.svelte's Download).
+		if (route === 'GET /api/gpu/console') return Response.json({ events: await machines.consoleLog() });
 		if (route === 'POST /api/gpu/start') {
 			await machines.startNow();
 			await this.schedule();
@@ -645,7 +647,7 @@ export class Room extends DurableObject<Env> {
 		prep.want(tonight);
 		const freed = prep.free(new Set(tonight.map((song) => song.id)), songFilesLimit(this.env));
 		if (freed.length) console.log('[prep] freed room storage', JSON.stringify(freed));
-		const next = this.planWhenMapped(applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isPlayable(songId), Date.now()));
+		const next = this.planWhenMapped(applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isReadyToSing(songId), Date.now()));
 		if (next !== room) {
 			await this.save(next);
 			this.screens.announce(next);

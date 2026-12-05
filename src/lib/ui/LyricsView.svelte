@@ -4,6 +4,7 @@
 	// romanization. Timing comes from the song's timed lyrics (lyricWindow in look.ts).
 	import { fitSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/stage/look.ts';
 	import type { DisplaySettings } from '#lib/core/room/queue.ts';
+	import type { Snippet } from 'svelte';
 	import type { LineTag } from './parts-format.ts';
 
 	let {
@@ -18,7 +19,8 @@
 		reduced,
 		tags,
 		sides = false,
-		heads = []
+		heads = [],
+		cue
 	}: {
 		lines: ShownLine[];
 		size: DisplaySettings['size'];
@@ -36,6 +38,8 @@
 		sides?: boolean;
 		/** With sides: the two singers, named over their side. */
 		heads?: readonly { name: string; color: string }[];
+		/** Drawn just over the current line: the count-in or the break timer (LyricsCue.svelte). */
+		cue?: Snippet;
 	} = $props();
 
 	const sung = $derived(palette.sung ?? singerColor);
@@ -77,6 +81,7 @@
 		{@const tag = tags?.get(line.index)}
 		{@const side = sides && tag ? tag.side : 'middle'}
 		{@const edge = tag && !tag.everyone ? tag.color : 'transparent'}
+		{#if line.current && cue}{@render cue()}{/if}
 		<div
 			class="line {side}"
 			class:current={line.current}

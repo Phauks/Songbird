@@ -2,7 +2,8 @@
 	// A panel that slides up over the screen, with a title and a close button at the top.
 	// It opens when shown and closes on the close button, Escape, or a tap outside it.
 	// On wide screens it sits at the bottom, centered (`size="narrow"`), or in the middle
-	// with rounded corners all round (`size="wide"`). Background dimming is `--scrim` in tokens.css.
+	// with rounded corners all round (`size="wide"`, or `size="large"` for two columns such as
+	// a video beside a list). Background dimming is `--scrim` in tokens.css.
 	import type { Snippet } from 'svelte';
 	import { X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,7 +16,7 @@
 	}: {
 		title: string;
 		onclose: () => void;
-		size?: 'narrow' | 'wide';
+		size?: 'narrow' | 'wide' | 'large';
 		children: Snippet;
 	} = $props();
 
@@ -56,7 +57,8 @@
 		max-height: calc(100dvh - 96px);
 		gap: 12px;
 	}
-	.wide {
+	.wide,
+	.large {
 		max-height: calc(100dvh - 48px);
 		gap: 14px;
 		overflow-y: auto;
@@ -68,11 +70,17 @@
 		}
 	}
 	@media (min-width: 720px) {
-		.wide {
+		.wide,
+		.large {
 			max-width: 680px;
 			margin: auto;
 			border: 1px solid var(--border-strong);
 			border-radius: 22px;
+		}
+	}
+	@media (min-width: 1000px) {
+		.large {
+			max-width: 980px;
 		}
 	}
 	.top {

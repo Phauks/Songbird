@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_KEY_TEMPO } from '#lib/core/playback/key-tempo.ts';
 import type { PlayPlan } from '#lib/core/ports.ts';
 import { AHEAD, SignalsmithTransport, splitStems } from './signalsmith-transport.ts';
+import { SETTLE, type FeedClock } from './stretch-feed.ts';
 import { RESTART_FADE } from './voices.ts';
 
 const STEMS = ['vocals', 'drums', 'bass', 'other'];
@@ -77,13 +78,30 @@ function rig(now = 10) {
 		STEMS.map((stem) => [stem, { duration: 200, numberOfChannels: 2, getChannelData: () => channel }] as const)
 	);
 	const outputs = new Map(STEMS.map((stem) => [stem, node()]));
+	// Timers on the audio clock: `tick(t)` moves the clock to t and runs what is due.
+	let timers: { at: number; run: () => void }[] = [];
+	const clock: FeedClock = {
+		now: () => context.currentTime,
+		after(seconds, run) {
+			const timer = { at: context.currentTime + seconds, run };
+			timers.push(timer);
+			return () => (timers = timers.filter((t) => t !== timer));
+		}
+	};
+	const tick = (t: number) => {
+		context.currentTime = t;
+		for (let due = timers.find((x) => x.at <= t); due; due = timers.find((x) => x.at <= t)) {
+			timers = timers.filter((x) => x !== due);
+			due.run();
+		}
+	};
 	const create = (settings = DEFAULT_KEY_TEMPO) =>
-		SignalsmithTransport.create(context as never, buffers as never, outputs as never, settings, makeDirect, factory as never);
-	return { context, create, changes, direct, fades, made };
+		SignalsmithTransport.create(context as never, buffers as never, outputs as never, settings, makeDirect, factory as never, clock);
+	return { context, create, changes, direct, fades, made, tick };
 }
 
-/** A change as sent: `outputTime` always matches `output` (see `schedule` in the transport). */
-const sent = (change: Change) => (change.output === undefined ? change : { ...change, outputTime: change.output });
+/** A change as sent: no `outputTime`, which would drop the change playing now (stretch-feed.ts). */
+const sent = (change: Change) => change;
 
 describe('SignalsmithTransport', () => {
 	it('loads one stretcher for three stereo stems and one for the drums', async () => {
@@ -146,11 +164,23 @@ describe('SignalsmithTransport', () => {
 		t.setKey(2);
 		t.start(10.2, 10, plan);
 		// First piece from 10 s at 10.2; the second piece starts 0.2 s before the first ends at 20.2.
-		expect(r.changes[0].map((c) => [c.output, c.input, c.active])).toEqual([
+		// Each later change goes once the one before it plays, or the worklet would drop it.
+		const sentNow = () => r.changes[0].map((c) => [c.output, c.input, c.active]);
+		expect(sentNow()).toEqual([[10.2, 10, true]]);
+		r.tick(10.2 + SETTLE / 2);
+		expect(sentNow()).toHaveLength(1);
+		r.tick(10.2 + SETTLE);
+		expect(sentNow()).toEqual([
+			[10.2, 10, true],
+			[20.1, 40.1, true]
+		]);
+		r.tick(20.1 + SETTLE);
+		expect(sentNow()).toEqual([
 			[10.2, 10, true],
 			[20.1, 40.1, true],
 			[40, undefined, false]
 		]);
+		expect(r.changes[0].every((c) => !('outputTime' in c))).toBe(true);
 		expect(r.fades).toContain('1@38');
 		expect(r.fades).toContain('ramp 0@40');
 		expect(r.direct.at(-1)).toBe('start drums at 10.2 from 10 with plan');
@@ -193,6 +223,24 @@ describe('SignalsmithTransport', () => {
 		expect(r.direct).toEqual([`stop drums at ${when}`, `start vocals,drums,bass,other at ${when} from ${at}`]);
 		expect(r.changes[0]).toEqual([sent({ output: when + RESTART_FADE, active: false })]);
 		expect(r.fades).toContain(`ramp 0@${when + RESTART_FADE}`);
+	});
+
+	it('drops the changes still waiting when the song is started again', async () => {
+		const r = rig();
+		const t = await r.create();
+		const plan: PlayPlan = { segments: [{ from: 0, to: 20 }, { from: 40, to: 60 }], fade: 0.2 };
+		t.setKey(2);
+		t.start(10.2, 10, plan);
+		t.setKey(3);
+		r.tick(30);
+		// The first start's jump and stop never go: the second start (the same song point, new key)
+		// replaced them with its own.
+		expect(r.changes[0].map((c) => [c.semitones, c.input])).toEqual([
+			[2, 10],
+			[3, 10],
+			[3, 40.1],
+			[undefined, undefined]
+		]);
 	});
 
 	it('goes quiet on stop and reports no song time', async () => {

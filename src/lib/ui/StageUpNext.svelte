@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Up next on the TV (approved Stage mockup, 2026-12-03): the next three songs, who sings them and
-	// about when, and how many more are waiting.
+	// Up next on the Soundstage (approved Stage mockup, 2026-12-03): the next three songs, who sings
+	// them and about when, and how many more are waiting. It is one turn of the side panel
+	// (StageSidePanel.svelte), which draws the card around it.
 	import { secondsUntil, type RoomState } from '#lib/core/room/queue.ts';
 	import { singerNames } from '#lib/client/words.ts';
 	import { formatWait } from '#lib/client/room.svelte.ts';
@@ -36,14 +37,9 @@
 
 <style>
 	.next {
-		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		padding: 22px;
-		border-radius: 22px;
-		background: rgba(29, 18, 48, 0.85);
-		border: 1px solid var(--border);
 	}
 	h2 {
 		margin: 0 0 4px;

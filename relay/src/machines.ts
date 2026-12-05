@@ -1,8 +1,8 @@
 /**
  * The night's rented GPU machine, run by the room (plan step 4,
  * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). Every song is prepared on one (Trevor,
- * 2026-12-04: "we have moved to total rental"). This is the desktop room server's
- * box/rented-gpu.ts moved into the room's Durable Object; the rules are the shared ones in
+ * 2026-12-04: "we have moved to total rental"). This is the old desktop room server's
+ * renting code moved into the room's Durable Object; the rules are the shared ones in
  * src/lib/core/prep/rented-gpu.ts, and the providers are relay/src/gpu-providers.ts.
  *
  * What changed on the way:
@@ -39,7 +39,6 @@ import {
 	songDataGb,
 	spentTonight,
 	WORKER_DISK_GB,
-	WORKER_PORT,
 	workerArgs,
 	workerReadiness,
 	workerTimers,
@@ -394,7 +393,6 @@ export class RoomMachines {
 			image: workerImage(this.#profile, this.o.image),
 			bundle,
 			diskGb: WORKER_DISK_GB,
-			port: WORKER_PORT,
 			workerArgs: workerArgs(host.settings, '/tmp/songbird'),
 			link: { roomUrl: this.o.roomUrl, token },
 			hardStopSeconds: workerTimers(host.settings).hardStopSeconds

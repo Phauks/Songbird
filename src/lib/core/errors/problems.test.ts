@@ -8,11 +8,9 @@ import {
 	HELP_TOPICS,
 	MAX_AUTO_ATTEMPTS,
 	MAX_PROBLEMS,
-	parseProblem,
 	PROBLEM_CODES,
 	needsHost,
 	retryDelay,
-	retryTarget,
 	type Problem
 } from './problems.ts';
 import { HELP, HELP_ERRORS, isHelpError } from './help.ts';
@@ -96,7 +94,7 @@ group('the problem list', () => {
 	});
 
 	it('drops the oldest info problem first when full', () => {
-		let list: Problem[] = [problem({ id: 'info', code: 'tool-restarted' })];
+		let list: Problem[] = [problem({ id: 'info', code: 'prep-slow' })];
 		for (let index = 0; index < MAX_PROBLEMS; index++) list = addProblem(list, problem({ id: `e${index}`, songId: `s${index}` }));
 		expect(list).toHaveLength(MAX_PROBLEMS);
 		expect(list.some((item) => item.id === 'info')).toBe(false);
@@ -110,27 +108,9 @@ group('the problem list', () => {
 	});
 });
 
-group('reading a problem from outside', () => {
-	it('keeps known fields and drops the rest', () => {
-		expect(parseProblem({ id: 'a', code: 'disk-full', at: 5, extra: 1, attempts: 2 })).toEqual({ id: 'a', code: 'disk-full', at: 5, attempts: 2 });
-	});
-
-	it('refuses unknown codes and missing fields', () => {
-		expect(parseProblem({ id: 'a', code: 'nope', at: 5 })).toBeNull();
-		expect(parseProblem({ code: 'disk-full', at: 5 })).toBeNull();
-		expect(parseProblem(null)).toBeNull();
-	});
-});
-
 group('trying again', () => {
-	it('gets a song ready again, connects to the relay again, or clears the problem', () => {
-		expect(retryTarget({ code: 'youtube-blocked', songId: 's1' })).toBe('song');
-		expect(retryTarget({ code: 'relay-failed' })).toBe('relay');
-		expect(retryTarget({ code: 'search-down' })).toBe('clear');
-	});
-
 	it('counts only problems that need the host for the banner', () => {
-		const list = [problem(), problem({ id: 'p2', code: 'lyrics-missing' }), problem({ id: 'p3', code: 'room-restored' })];
+		const list = [problem(), problem({ id: 'p2', code: 'lyrics-missing' }), problem({ id: 'p3', code: 'prep-slow' })];
 		expect(needsHost(list).map((item) => item.id)).toEqual(['p1']);
 	});
 });

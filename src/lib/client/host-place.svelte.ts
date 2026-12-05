@@ -17,6 +17,8 @@ class HostPlace {
 	settingsSection = $state<CardId | null>(null);
 	/** The open library page in Songs; none shows the library's list. */
 	library = $state<LibraryPage | null>(null);
+	/** The Singers panel for the song on stage is open over the page. */
+	singersOpen = $state(false);
 
 	/** Reads the place saved for this tab. */
 	load() {
@@ -48,6 +50,12 @@ class HostPlace {
 
 	/** Opens the card's place (and its Settings section), then scrolls the card into view and moves focus to it. */
 	async reveal(card: CardId) {
+		// Singers and the duet parts open over Room rather than being a card on it.
+		if (card === 'whoSings' || card === 'parts') {
+			this.go('tonight');
+			this.singersOpen = true;
+			return;
+		}
 		const home = placeOf(card);
 		this.go(home);
 		if (home === 'settings') this.settingsSection = card;

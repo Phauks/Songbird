@@ -12,10 +12,8 @@ The logo is the only custom drawing in the app. Buttons and other symbols come f
 | `src/lib/brand/join-qr.ts` | The join QR code with the mark in the middle and the room code under it (level H error correction; `join-qr.test.ts` decodes it). The stage, the host screen and the shared image (`src/lib/client/qr-image.ts`) all draw it. |
 | `src/lib/brand/Logo.svelte` | The logo in the app: mark, name, optional caption, optional neon glow or flicker. |
 | `scripts/make-icons.ts` | `bun run icons`: writes the files below from `mark.ts`. |
-| `src-tauri/icons/app-icon.svg` | The app icon source (mark on a rounded dark tile, 1024 px). |
-| `src-tauri/icons/*.png, icon.icns, icon.ico` | Every desktop icon size, made from the source by `tauri icon` ([Tauri docs](https://v2.tauri.app/develop/icons/)). |
 | `static/favicon.svg` | The browser tab icon for the phone and host pages. |
-| `static/icons/*.png` | Phone home screen icons (192 and 512 px, a 512 px maskable one with the mark inside the middle 80% circle, and a 180 px iPhone icon), made from `PHONE_ICONS` in `mark.ts` with `tauri icon --png`. |
+| `static/icons/*.png` | Phone home screen icons (192 and 512 px, a 512 px maskable one with the mark inside the middle 80% circle, and a 180 px iPhone icon), made from `PHONE_ICONS` in `mark.ts` with the Tauri command line's `icon --png`, which `bunx` fetches only when the script runs (https://v2.tauri.app/reference/cli/#icon). |
 | `static/manifest.webmanifest` | The web app manifest phones read to install Songbird (`webManifest()` in `mark.ts`). See [phones.md](phones.md). |
 
 ## Changing the logo

@@ -1,68 +1,23 @@
 /**
- * Adapters for the MicMonitor port (src/lib/core/ports.ts): mics through the speakers.
+ * The MicMonitor port's adapter (src/lib/core/ports.ts): mics through the speakers.
  *
- * - `NativeMicMonitor`: the desktop app's own engine (monitor/, cpal), reached through the Tauri
- *   commands in src-tauri/src/monitor.rs. Only the app's admin window may call them
- *   (src-tauri/capabilities/monitor.json).
- * - `WebAudioMicMonitor`: the same chain built from Web Audio nodes, for an admin page in a
- *   plain browser. It is slower, and its delay is an estimate from the browser's own figures
- *   (AudioContext.baseLatency and outputLatency, MediaTrackSettings.latency on MDN).
+ * `WebAudioMicMonitor` builds the effects chain from Web Audio nodes on the host page. Its delay
+ * is an estimate from the browser's own figures (AudioContext.baseLatency and outputLatency,
+ * MediaTrackSettings.latency on MDN).
  */
 import { ECHO_SECONDS, volumeGain, type MicFx, type MonitorMicPlan, type MonitorPlan, type MonitorStatus, type Space } from '#lib/core/sound/mic-fx.ts';
 import type { MicMonitor } from '#lib/core/ports.ts';
 
-type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
-
-function tauriInvoke(): Invoke | null {
-	if (typeof window === 'undefined') return null;
-	const internals = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: Invoke } }).__TAURI_INTERNALS__;
-	return internals?.invoke ? internals.invoke.bind(internals) : null;
-}
-
 const IDLE: MonitorStatus = { running: false, error: null, output: null, latencyMs: null, underruns: 0, mics: [] };
 
-export class NativeMicMonitor implements MicMonitor {
-	readonly id = 'native';
-	readonly name = "Songbird's own audio engine";
-	readonly #invoke: Invoke;
-
-	constructor(invoke: Invoke) {
-		this.#invoke = invoke;
-	}
-
-	static available(): boolean {
-		return tauriInvoke() !== null;
-	}
-
-	apply(plan: MonitorPlan): Promise<void> {
-		return this.#invoke('monitor_apply', { config: plan });
-	}
-
-	status(): Promise<MonitorStatus> {
-		return this.#invoke('monitor_status');
-	}
-
-	async outputs(): Promise<string[]> {
-		const devices = await this.#invoke<{ outputs: { name: string }[] }>('monitor_devices');
-		return devices.outputs.map((device) => device.name);
-	}
-
-	testDelay(): Promise<number> {
-		return this.#invoke('monitor_test_delay');
-	}
-}
-
-// ----------------------------------------------------------------------------------------------
-// Web Audio fallback.
-
-/** Reverb tail per space in seconds. Our own tuning, near the native Freeverb room sizes. */
+/** Reverb tail per space in seconds. Our own tuning, near Freeverb's room sizes. */
 const SPACE_SECONDS: Record<Space, number> = { room: 0.7, hall: 1.8, stadium: 3.2 };
 const COMPRESSOR: Record<MicFx['compressor'], { threshold: number; ratio: number }> = {
 	off: { threshold: 0, ratio: 1 },
 	light: { threshold: -18, ratio: 2.5 },
 	strong: { threshold: -26, ratio: 5 }
 };
-/** Howl guard, the same rule as HowlGuard in monitor/src/fx.rs: a narrow loud peak held half a second ducks 6 dB for 3 s. */
+/** Howl guard: a narrow loud peak held half a second ducks 6 dB for 3 s (our own rule). */
 const HOWL = { minDb: -30, overNeighboursDb: 25, holdMs: 500, duckMs: 3000, duck: 0.5 };
 
 interface WebChain {
@@ -298,10 +253,8 @@ export class WebAudioMicMonitor implements MicMonitor {
 	}
 }
 
-/** The best monitor this page can use: the native engine in the desktop app, else Web Audio, else none. */
+/** The monitor this page can use: Web Audio, or none when the browser lacks it. */
 export function pickMicMonitor(): MicMonitor | null {
-	const invoke = tauriInvoke();
-	if (invoke) return new NativeMicMonitor(invoke);
 	if (WebAudioMicMonitor.available()) return new WebAudioMicMonitor();
 	return null;
 }

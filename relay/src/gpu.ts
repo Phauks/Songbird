@@ -6,7 +6,7 @@
  * object (src/host.ts), so they last from night to night and a room can use the key even when
  * the host page is closed. The key is never sent back to a page, only whether one is kept.
  *
- * Same routes and answers as the desktop room server had (box/gpu-api.ts), so the Rented GPU card
+ * Same routes and answers as the old desktop room server had, so the Rented GPU card
  * works unchanged:
  *
  *   GET    /api/gpu            status: settings, whether a key is kept, the account, the machine

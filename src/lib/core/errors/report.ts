@@ -262,7 +262,7 @@ export function reportText(report: Report): string {
 }
 
 /** Codes that come from something stopping, where "Report this crash" shows. */
-export const CRASH_CODES: readonly ProblemCode[] = ['server-restarted', 'tool-crashed', 'tool-restarted', 'room-restored', 'room-reset'];
+export const CRASH_CODES: readonly ProblemCode[] = ['tool-crashed'];
 
 export function isCrash(code: ProblemCode): boolean {
 	return CRASH_CODES.includes(code);

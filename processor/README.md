@@ -44,7 +44,7 @@ since 2025.11.12 (https://github.com/yt-dlp/yt-dlp/wiki/EJS). ffmpeg is not need
 `separate` writes `<cache>/<sha256 of the input file>/<model>/` with one float WAV per stem
 (`vocals`, `drums`, `bass`, `guitar`, `piano`, `other`) and a `package.json`. With `--lead karaoke`
 the karaoke model first splits the lead singer from the rest, the main model splits the rest, and
-its vocals are saved as `backing`; the folder is then `<model>+karaoke`. The karaoke model has no
+its vocals are saved as `backing`; the folder is then `<model>-karaoke`. The karaoke model has no
 published GGUF, so `install --model karaoke` downloads its checkpoint and converts it with
 `audiocpp_gguf`, which must sit beside the `audiocpp_cli` given with `--engine`; the result is
 checked against the hash in engine.toml. The GPU worker installs it itself when it starts.

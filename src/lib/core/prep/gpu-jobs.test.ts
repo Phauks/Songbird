@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../songs/songs.ts';
-import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
+import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
 import { DEFAULT_PREP_SETTINGS } from './prep.ts';
 
 const song: Song = { id: 'deezer:123', title: 'Dancing Queen', artist: 'ABBA', duration: 231.4, album: 'Arrival', colors: ['#000', '#fff'] };
@@ -97,7 +97,7 @@ describe('files saved from the worker', () => {
 
 describe('the status card while the worker has a song', () => {
 	it('shows the download with its progress, then separating, then the remaining extras', () => {
-		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null });
+		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null, lyricsPending: false });
 		expect(stepFromJob(job({ phase: 'downloading', progress: 0.4 })).progress).toBe(0.4);
 		expect(stepFromJob(job({ phase: 'downloaded' })).progress).toBe(1);
 		expect(stepFromJob(job({ phase: 'separating', progress: 0.3 })).step).toBe('separating');
@@ -106,6 +106,13 @@ describe('the status card while the worker has a song', () => {
 		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['melody'] })).step).toBe('melody');
 		expect(stepFromJob(job({ phase: 'done' })).step).toBe('ready');
 		expect(stepFromJob(job({ phase: 'failed' })).step).toBe('failed');
+	});
+
+	it('says when the lyrics are still coming', () => {
+		expect(lyricsPending(job({ phase: 'finishing', pending: ['lyrics', 'melody'] }))).toBe(true);
+		expect(lyricsPending(job({ phase: 'finishing', pending: ['melody'] }))).toBe(false);
+		expect(lyricsPending(job({ phase: 'done', pending: ['lyrics'] }))).toBe(false);
+		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['lyrics'] })).lyricsPending).toBe(true);
 	});
 
 	it('passes on only the warnings the screens can word', () => {

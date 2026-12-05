@@ -4,7 +4,6 @@
 	// TV stage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
 	// canvas, scaled to fit whatever screen the window is on and widened or heightened to fill it.
 	import { m } from '#lib/paraglide/messages.js';
-	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import { formatDuration, hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
@@ -47,6 +46,7 @@
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import StageVideo from '#lib/ui/StageVideo.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
+	import LyricsCue from '#lib/ui/LyricsCue.svelte';
 	import { envelopesFile, lyricsFile, melodyFile, romanFile } from '#lib/client/song-file.svelte.ts';
 	import {
 		inLongBreak,
@@ -106,6 +106,7 @@
 		// The song clock for the lane moves every frame, not only on the quarter-second tick.
 		const tick = () => {
 			serverNow = connection.serverNow();
+			heardDelay = player?.heardDelay() ?? 0;
 			frame = requestAnimationFrame(tick);
 		};
 		let frame = requestAnimationFrame(tick);
@@ -118,6 +119,8 @@
 
 	/** The server's clock in ms, every animation frame. */
 	let serverNow = $state(Date.now());
+	/** Seconds from the room's clock to the speakers (stem-player.ts heardDelaySeconds). */
+	let heardDelay = $state(0);
 
 	const live = $derived(room?.state ?? null);
 	// The TV shows the language the host set for it, not one picked on this computer's host screen.
@@ -181,10 +184,12 @@
 	});
 
 	/**
-	 * Original song time in seconds, smooth for the lane (negative during the get ready
-	 * countdown). Skipped parts are left out, so lyrics, notes and scoring stay with the music.
+	 * Original song time in seconds as it is heard, smooth for the lane (negative during the get
+	 * ready countdown). Skipped parts are left out, so lyrics, notes and scoring stay with the
+	 * music. The audio leaves on the room's clock and reaches the speakers `heardDelay` later, so
+	 * the words are drawn that much later too.
 	 */
-	const songTime = $derived(live ? songSecondsAt(live, serverNow) : 0);
+	const songTime = $derived(live ? songSecondsAt(live, serverNow - heardDelay * 1000) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	// Parts of the TV the host shows or hides (TV display card, mockup approved 2026-12-04).
 	const parts = $derived(live ? stageParts(live.display, !!entry && countdown <= 0, live.joinShownUntil, serverNow) : null);
@@ -334,13 +339,6 @@
 		singing && mapNow && live ? countInAt(mapNow, live.trim, songTime, countStyle === 'numbers' ? 3 : 4) : null
 	);
 	const breakNow = $derived(singing && mapNow && live && !countNow ? breakAt(mapNow, live.trim, songTime) : null);
-	/** The words of the next line after a break, from the timed lyrics when there are any. */
-	const nextLineText = $derived.by(() => {
-		if (!breakNow || !mapNow || !lyrics) return '';
-		const from = mapNow.lines[breakNow.next]?.from ?? Infinity;
-		const line = lyrics.lines.find((l) => l.words.length && l.words[0].start >= from - 0.5);
-		return line ? line.words.map((w) => w.text).join(' ') : '';
-	});
 	/** The colour of the singer whose part comes next. */
 	const countColor = $derived(singers[0]?.color ?? '#49b6ff');
 	const lastSkip = $derived(live?.playback?.lastSkip ?? null);
@@ -443,33 +441,17 @@
 							</section>
 						{/if}
 
-						<!-- The count-in and break timer have their own row between the notes and the lyrics, so they
-						     never cover either (mockup approved 2026-12-05). The row stays while the song plays, so
-						     the lyrics never move when a cue comes or goes. -->
-						<div class="cue-row">
-							{#if countNow}
-								<div class="cue" style:--count-color={countColor} role="timer" aria-label={m.stage_singing_soon()}>
-									<span class="label">{m.stage_singing_starts_in()}</span>
-									<div class="beats" class:numbers={countStyle === 'numbers'}>
-										{#each Array.from({ length: countNow.count }, (_, i) => i) as i (i)}
-											<span class:lit={i < countNow.lit}>{countStyle === 'numbers' ? countNow.count - i : ''}</span>
-										{/each}
-									</div>
-								</div>
-							{:else if breakNow && breakNow.remaining >= 2}
-								<div class="cue" role="timer" aria-label={m.stage_break_label({ seconds: Math.ceil(breakNow.remaining) })}>
-									<span class="label">{breakNow.kind === 'intro' ? m.stage_intro() : m.stage_instrumental()}</span>
-									<strong
-										><ParaglideMessage message={m.stage_time_left} inputs={{ time: formatDuration(Math.ceil(breakNow.remaining)) }}
-											>{#snippet small({ children })}<small>{@render children?.()}</small>{/snippet}</ParaglideMessage
-										></strong
-									>
-									<div class="bar"><div style:width="{breakNow.progress * 100}%" style:transition={reduced ? 'none' : null}></div></div>
-									{#if nextLineText && !shownLines.length}<span class="label">{m.stage_next_line()}</span><span class="line" dir="auto">{nextLineText}</span>{/if}
-								</div>
-							{/if}
-						</div>
-
+						<!-- The count-in and the break timer sit just over the line about to be sung, inside the
+						     lyrics (mockups D and E approved 2026-12-05). -->
+						{#snippet lyricsCue()}
+							<LyricsCue
+								count={countNow}
+								pause={breakNow && breakNow.remaining >= 2 ? breakNow : null}
+								numbers={countStyle === 'numbers'}
+								color={countColor}
+								{reduced}
+							/>
+						{/snippet}
 						<div class="words">
 							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()}>
 								{#if twistHidesLyrics && entry?.twist}
@@ -488,8 +470,10 @@
 										{tags}
 										{sides}
 										heads={singers}
+										cue={singing ? lyricsCue : undefined}
 									/>
 								{:else}
+									{#if singing}{@render lyricsCue()}{/if}
 									<p class="waiting">{m.stage_lyrics_after_prep()}</p>
 								{/if}
 							</section>
@@ -740,75 +724,6 @@
 	}
 	.lyrics.top {
 		justify-content: flex-start;
-	}
-	.cue-row {
-		flex: none;
-		height: 54px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 0;
-	}
-	.cue {
-		display: flex;
-		align-items: center;
-		gap: 18px;
-		padding: 8px 22px;
-		border-radius: var(--radius-pill);
-		background: rgba(15, 10, 28, 0.7);
-		white-space: nowrap;
-	}
-	.cue .label {
-		font-size: 16px;
-		letter-spacing: 0.14em;
-		color: var(--muted);
-	}
-	.beats {
-		display: flex;
-		gap: 14px;
-	}
-	.beats span {
-		width: 26px;
-		height: 26px;
-		border-radius: 50%;
-		border: 3px solid var(--count-color);
-		opacity: 0.35;
-	}
-	.beats.numbers span {
-		width: auto;
-		height: auto;
-		border: 0;
-		font-size: 34px;
-		font-weight: 800;
-		line-height: 1;
-		color: var(--count-color);
-	}
-	/* No pulse or scale: a beat just lights, which also suits Reduce motion. */
-	.beats span.lit {
-		opacity: 1;
-		background: var(--count-color);
-	}
-	.beats.numbers span.lit {
-		background: none;
-	}
-	.cue strong {
-		font-size: 30px;
-		font-weight: 800;
-	}
-	.cue small {
-		font-size: 18px;
-		font-weight: 500;
-		color: var(--muted);
-	}
-	.cue .bar {
-		width: 220px;
-		flex: none;
-	}
-	.cue .line {
-		font-size: 22px;
-		max-width: 420px;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.notice {
 		position: absolute;

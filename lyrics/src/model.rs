@@ -27,8 +27,9 @@ pub const BUILTIN: &str = include_str!("../aligner.toml");
 
 /// Version of the timing method in `pipeline.rs`. Raise it when a change should re-time songs
 /// already prepared. 2 (2026-12-04): tighter line windows, settling the shift, transcripts for
-/// plain lyrics (docs/lyrics.md, "Second round").
-pub const TIMING_METHOD: u32 = 2;
+/// plain lyrics (docs/lyrics.md, "Second round"). 3 (2026-12-05): each line follows its
+/// neighbours' shift where part of the recording sits off the rest (docs/lyrics.md, "Fourth round").
+pub const TIMING_METHOD: u32 = 3;
 
 impl AlignModel {
     pub fn builtin() -> Result<Self> {

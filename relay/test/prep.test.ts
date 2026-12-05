@@ -183,6 +183,12 @@ describe("song prep in the night's room", () => {
 		const result = await inRoom(async (storage) => {
 			const machines = new FakeMachines([finishes]);
 			const { o, playable } = options(storage, machines, true);
+			// When the stems arrive the lyrics are still being timed, so the song is not ready to sing yet.
+			const readyWhenPlayable: boolean[] = [];
+			o.onPlayable = (id) => {
+				playable.push(id);
+				readyWhenPlayable.push(prep.isReadyToSing(id));
+			};
 			const prep = await RoomPrep.open(o);
 			prep.want([song]);
 			// Ready shows as soon as the worker is done; the song is finished once its video is kept too.
@@ -194,6 +200,7 @@ describe("song prep in the night's room", () => {
 			return {
 				status,
 				playable,
+				readyWhenPlayable,
 				submitted: machines.current.submitted,
 				removed: machines.current.removed,
 				done: machines.done,
@@ -201,7 +208,7 @@ describe("song prep in the night's room", () => {
 				vocals: new TextDecoder().decode(await stage(status.audio!.stems.vocals).arrayBuffer()),
 				video: new TextDecoder().decode(await stage(status.audio!.video!).arrayBuffer()),
 				lyrics: o.files.text(`stems/${pkg.input_sha256}/htdemucs/lyrics.json`),
-				readyAgain: again.isPlayable(song.id)
+				readyAgain: again.isReadyToSing(song.id)
 			};
 		});
 		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 128, video: 720 });
@@ -213,6 +220,7 @@ describe("song prep in the night's room", () => {
 		expect(result.video).toBe('MP4 video');
 		expect(result.lyrics).toBe('{"lines":[]}');
 		expect(result.playable).toEqual([song.id]);
+		expect(result.readyWhenPlayable).toEqual([false]);
 		expect(result.done).toEqual([10]);
 		expect(result.readyAgain).toBe(true);
 		// The console gets a line for each step the song moves to.

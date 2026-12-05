@@ -38,7 +38,8 @@ songbird-lyrics fetch   --title T --artist A [--album B] [--duration SECONDS]
 songbird-lyrics align   --vocals vocals.wav --lyrics FILE --models-dir DIR --out lyrics.json \
                         [--language en] [--placement auto|line-times|transcript|spread] \
                         [--transcribe auto|always|never] [--transcript FILE] [--no-refine] \
-                        [--span-windows] [--max-span 30] [--line-pad 0.25] [--backend best] \
+                        [--span-windows] [--max-span 30] [--line-pad 0.25] [--local-lines 3] \
+                        [--local-min 1.0] [--backend best] \
                         [--engine PATH]
 ```
 
@@ -56,8 +57,9 @@ becomes `ModelSet.alignment`.
 See `src/pipeline.rs` for the steps and `docs/lyrics.md` for the measurements and sources.
 In short: place each line on the recording (shifted line times, transcript pins or a spread over
 the singing), cut the song at quiet gaps into spans of at most 30 s, align each span, then
-re-place the lines from where they were actually found (re-measuring the shift until it settles)
-and align each line again in its own tight window.
+re-place the lines from where they were actually found (re-measuring the shift until it settles,
+and following a part of the song that sits a second or more off the rest line by line) and
+align each line again in its own tight window.
 
 `SONGBIRD_ALIGN_CACHE=DIR` keeps each aligner call's answer in DIR, so trying settings on a test
 set does not repeat identical calls. Only for test runs; the app never sets it.

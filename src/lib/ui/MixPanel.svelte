@@ -41,6 +41,8 @@
 	import StepStrip from '#lib/ui/kit/StepStrip.svelte';
 	import MixPresetSheet from '#lib/ui/MixPresetSheet.svelte';
 	import MicsSection from '#lib/ui/MicsSection.svelte';
+	import MasterVolume from '#lib/ui/MasterVolume.svelte';
+	import { MASTER } from '#lib/core/sound/master.ts';
 	import AudioLines from '@lucide/svelte/icons/audio-lines';
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Info from '@lucide/svelte/icons/info';
@@ -174,6 +176,9 @@
 	</div>
 	{#if live && ranked(live.party) && (live.party.noGuide || live.party.sameSpeed)}
 		<p class="hint"><Info size={18} aria-hidden="true" />{m.party_mix_locked()}</p>
+	{/if}
+	{#if live}
+		<MasterVolume value={live.mix.master} muted={isMuted(live.mix, MASTER)} oninput={(value) => setMix({ master: value })} onmute={() => toggleMute(MASTER)} />
 	{/if}
 	{#if live}
 		<Fold title={m.mix_song_presets()} summary={songSummary} remember="song-presets" look="eyebrow">

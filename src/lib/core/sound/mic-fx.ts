@@ -7,6 +7,7 @@
  * effect (the Dry preset turns them all off), the compressor, the rumble cut and the presence lift.
  * Phone mics are never played: they send pitch numbers only, never sound.
  */
+import { masterShare } from './master.ts';
 import type { Mic, MixSettings } from '../room/queue.ts';
 
 export const SPACES = ['room', 'hall', 'stadium'] as const;
@@ -238,7 +239,7 @@ export interface MonitorPlan {
  */
 export function monitorPlan(
 	mics: readonly Mic[],
-	mix: Pick<MixSettings, 'mic1' | 'mic2' | 'muted'>,
+	mix: Pick<MixSettings, 'mic1' | 'mic2' | 'muted'> & Partial<Pick<MixSettings, 'master'>>,
 	settings: MicMonitorSettings,
 	labels: Readonly<Record<string, string>> = {}
 ): MonitorPlan {
@@ -253,8 +254,9 @@ export function monitorPlan(
 				id: mic.id,
 				input: (mic.deviceId && labels[mic.deviceId]) || null,
 				channel: mic.channel ?? 0,
-				// A muted mic keeps its level for when it comes back (mixer mockup, 2026-12-04).
-				fx: { ...fx, volume: mix.muted.includes(mic.id) ? 0 : micVolume(mic, mix, settings) }
+				// A muted mic keeps its level for when it comes back (mixer mockup, 2026-12-04); the
+				// master volume turns every mic down with the song.
+				fx: { ...fx, volume: mix.muted.includes(mic.id) ? 0 : Math.round(micVolume(mic, mix, settings) * masterShare(mix)) }
 			};
 		})
 	};

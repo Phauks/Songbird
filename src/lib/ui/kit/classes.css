@@ -1,6 +1,6 @@
 /*
- * Plain classes shared by every screen: buttons (`class="btn"`, plus `primary`, `ghost`, `icon`,
- * `selected`), chips, cards, the pink eyebrow line and pick lists (select). Sizes and colors come from tokens.css.
+ * Plain classes shared by every screen: buttons (`class="btn"`, plus `primary`, `ghost`, `icon`, `filled`,
+ * `danger`, `danger-soft`, `selected`), chips, cards, the pink eyebrow line and pick lists (select). Sizes and colors come from tokens.css.
  */
 
 .btn {
@@ -11,14 +11,18 @@
 	min-height: var(--tap);
 	padding: 0 1rem;
 	border-radius: var(--radius);
-	border: 1px solid var(--border);
-	background: var(--surface-3);
+	/* Clear, so a button with a ring (selected, open) keeps its size. */
+	border: 1px solid transparent;
+	background: var(--btn-fill);
 	text-decoration: none;
 	color: var(--text);
+	transition:
+		background-color 0.12s,
+		transform 0.08s;
 }
 
+/* The main action: one per card or sheet. */
 .btn.primary {
-	border: none;
 	background: var(--accent);
 	color: var(--accent-ink);
 	font-weight: 700;
@@ -26,7 +30,6 @@
 
 /* For a step that takes something away, such as removing a phone. */
 .btn.danger {
-	border: none;
 	background: var(--danger);
 	color: var(--accent-ink);
 	font-weight: 700;
@@ -34,25 +37,79 @@
 
 /* The first step toward taking something away, such as Close room, before it is confirmed. */
 .btn.danger-soft {
-	border-color: var(--bad-border);
 	background: var(--bad-bg);
 	color: var(--bad-text);
 	font-weight: 700;
 }
 
+/* A quiet action beside others, such as Sound settings or Dismiss. */
 .btn.ghost {
-	background: transparent;
+	background: var(--btn-quiet);
 }
 
+/* An icon alone (the heart, +, "...", close): no box, a round halo under the pointer or finger, still a
+   full --tap to hit. `filled` keeps a soft square fill, for + and - beside a number. */
 .btn.icon {
 	min-width: var(--tap);
 	padding: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: var(--btn-icon);
+}
+
+.btn.icon.filled {
+	border-radius: var(--radius);
+	background: var(--btn-fill);
 }
 
 .btn.selected,
-.chip.selected {
-	border-color: var(--accent);
+button.chip.selected {
 	background: var(--accent-soft);
+	color: var(--pink-soft);
+}
+
+/* Under the pointer (only where there is one, so a tap never leaves a button lit). */
+@media (hover: hover) {
+	.btn:hover:not(:disabled),
+	button.chip:hover:not(:disabled, .selected) {
+		background: var(--btn-fill-hover);
+	}
+	.btn.primary:hover:not(:disabled) {
+		background: var(--btn-primary-hover);
+	}
+	.btn.danger:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--danger) 85%, white);
+	}
+	.btn.danger-soft:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--bad-bg) 75%, var(--bad-border));
+	}
+	.btn.ghost:hover:not(:disabled) {
+		background: var(--btn-quiet-hover);
+	}
+	.btn.icon:hover:not(:disabled) {
+		background: var(--btn-halo);
+	}
+	.btn.icon.filled:hover:not(:disabled) {
+		background: var(--btn-fill-hover);
+	}
+	.btn.selected:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--accent) 30%, var(--surface-3));
+	}
+}
+
+/* Pressed: a little smaller, and an icon's halo a little stronger. Never a flash. */
+.btn:active:not(:disabled) {
+	transform: scale(0.96);
+}
+
+.btn.icon:active:not(:disabled) {
+	background: var(--btn-halo-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.btn:active:not(:disabled) {
+		transform: none;
+	}
 }
 
 .chip {
@@ -62,6 +119,12 @@
 	border: 1px solid var(--border);
 	background: transparent;
 	white-space: nowrap;
+}
+
+/* A chip that is a button (search filters, pick-one chips) has a soft fill and no border, like .btn. */
+button.chip {
+	border-color: transparent;
+	background: var(--btn-fill);
 }
 
 .card {
@@ -94,13 +157,13 @@ select {
 	min-height: var(--tap);
 	padding: 0 0.75rem;
 	border-radius: var(--radius);
-	border: 1px solid var(--border);
-	background: var(--surface-2);
+	border: 1px solid transparent;
+	background: var(--btn-fill);
 	color: inherit;
 }
 
 select:hover:not(:disabled, :open) {
-	border-color: var(--border-strong);
+	background: var(--btn-fill-hover);
 }
 
 @supports (appearance: base-select) {

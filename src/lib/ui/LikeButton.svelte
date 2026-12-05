@@ -9,7 +9,7 @@
 	let { title, liked, onclick }: { title: string; liked: boolean; onclick: () => void } = $props();
 </script>
 
-<button class="btn ghost icon like" class:on={liked} aria-pressed={liked} aria-label={m.song_like_label({ title })} {onclick}>
+<button class="btn icon like" class:on={liked} aria-pressed={liked} aria-label={m.song_like_label({ title })} {onclick}>
 	<Heart size={20} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
 </button>
 

@@ -31,9 +31,9 @@
 	import BrowseView from '#lib/ui/BrowseView.svelte';
 	import Discover from '#lib/ui/Discover.svelte';
 	import GuestForYou from '#lib/ui/GuestForYou.svelte';
-	import { browsing, findBrowse } from '#lib/client/browse.svelte.ts';
+	import { browsing } from '#lib/client/browse.svelte.ts';
+	import { SEARCH_SHOWS, SongSearch, type SearchShow } from '#lib/client/song-search.svelte.ts';
 	import { guestActions } from '#lib/client/song-actions.ts';
-	import type { BrowseResults } from '#lib/core/songs/browse.ts';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import PhoneParts from '#lib/ui/PhoneParts.svelte';
 	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
@@ -81,31 +81,15 @@
 	/** The query once typing has settled: Japanese, Chinese or Korean input only counts once the characters are picked. */
 	let settledQuery = $state('');
 	/** With words typed: songs, artists and albums, or one of them (approved "Add menu and browsing" mockup, 2026-12-04). */
-	type Show = 'all' | 'songs' | 'artists' | 'albums';
-	let show = $state<Show>('all');
-	const SHOWS: { show: Show; label: () => string }[] = [
-		{ show: 'all', label: m.browse_all },
-		{ show: 'songs', label: m.browse_songs },
-		{ show: 'artists', label: m.browse_artists },
-		{ show: 'albums', label: m.browse_albums }
-	];
-	let found = $state<BrowseResults>({ artists: [], albums: [] });
+	let show = $state<SearchShow>('all');
 	let pinned = $state<HTMLElement | null>(null);
 	let resultsStart = $state<HTMLElement | null>(null);
-	/** The words whose results are showing, so a new search starts at the top of the list (Trevor, 2026-12-04). */
-	let shownQuery = '';
-
 	/** Scrolls back up to the first result when the page is scrolled past it, keeping it under the pinned search box. */
 	function scrollToResults() {
 		if (!pinned || !resultsStart) return;
 		const gap = resultsStart.getBoundingClientRect().top - pinned.getBoundingClientRect().bottom;
 		if (gap < 0) window.scrollBy({ top: gap - 8 });
 	}
-	let results = $state<Song[]>([]);
-	let searching = $state(false);
-	let searchError = $state<string | null>(null);
-	/** Bumped by "Try again" so the search runs again (errors mockup, 2026-12-03). */
-	let searchTry = $state(0);
 	const searchDown = $derived(wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest'));
 	let notice = $state<string | null>(null);
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -153,50 +137,11 @@
 		join();
 	}
 
-	// Searches on the room server (Deezer, with sample songs as a fallback), a moment after typing stops
-	// and after any input method has finished (docs/languages.md).
-	$effect(() => {
-		const text = settledQuery.trim();
-		void searchTry;
-		if (!name) return;
-		// An empty box shows Discover, so there is nothing to search.
-		if (!text) {
-			results = [];
-			searching = false;
-			searchError = null;
-			shownQuery = '';
-			return;
-		}
-		searching = true;
-		const timer = setTimeout(async () => {
-			try {
-				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
-				const body = (await response.json()) as { songs: Song[] };
-				if (text !== settledQuery.trim()) return;
-				results = body.songs;
-				if (text !== shownQuery) scrollToResults();
-				shownQuery = text;
-				searchError = response.ok ? null : m.problem_search_down_public_title();
-			} catch {
-				if (text === settledQuery.trim()) searchError = m.phone_search_failed();
-			} finally {
-				if (text === settledQuery.trim()) searching = false;
-			}
-		}, 300);
-		return () => clearTimeout(timer);
-	});
-
-	// Artists and albums for the same words; none for the chart.
-	$effect(() => {
-		const text = settledQuery.trim();
-		found = { artists: [], albums: [] };
-		if (!text || !name) return;
-		const timer = setTimeout(async () => {
-			const answer = await findBrowse(text);
-			if (answer && text === settledQuery.trim()) found = answer;
-		}, 300);
-		return () => clearTimeout(timer);
-	});
+	// Searches on the room server (Deezer, with sample songs as a fallback) once this device has
+	// joined. An empty box shows Discover, so there is nothing to search.
+	const search = new SongSearch(() => (name ? settledQuery : null), { chart: false, onNewWords: scrollToResults });
+	const results = $derived(search.results);
+	const found = $derived(search.found);
 
 	const live = $derived(room?.state ?? null);
 	const mine = $derived(
@@ -562,7 +507,7 @@
 			{@const typed = settledQuery.trim()}
 			{#if typed}
 				<div class="chips" role="group" aria-label={m.browse_show()} bind:this={resultsStart}>
-					{#each SHOWS as item (item.show)}
+					{#each SEARCH_SHOWS as item (item.show)}
 						<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
 					{/each}
 				</div>
@@ -589,18 +534,18 @@
 				<!-- The chart is above. -->
 			{:else if show === 'artists' || show === 'albums'}
 				<!-- Artists or albums only. -->
-			{:else if searchError}
+			{:else if search.problem}
 				<div class="problem" role="status">
 					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
 					<span>{searchDown?.fix}</span>
-					<button class="btn" onclick={() => searchTry++}>{m.common_try_again()}</button>
+					<button class="btn" onclick={() => search.retry()}>{m.common_try_again()}</button>
 				</div>
 			{:else}
 				<ul class="songs">
 					{#each results as song (song.id)}
 						<li><SongRow {song} {actions} /></li>
 					{:else}
-						<li class="empty">{searching ? m.phone_searching() : m.phone_no_match({ query })}</li>
+						<li class="empty">{search.searching ? m.phone_searching() : m.phone_no_match({ query })}</li>
 					{/each}
 				</ul>
 			{/if}

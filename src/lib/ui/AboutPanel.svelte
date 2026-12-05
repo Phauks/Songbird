@@ -4,6 +4,8 @@
 	// like the other Settings sections.
 	import { Info } from '#lib/ui/icons.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import { BUILD } from '#lib/client/build-info.ts';
 	import { builtDate, commitLink, shortCommit } from '#lib/core/updates/build.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -17,48 +19,18 @@
 
 <section class="card about" aria-labelledby="about-title">
 	<CardTitle id="about-title" icon={Info}>{m.settings_about()}</CardTitle>
-	<dl>
-		<div>
-			<dt>{m.about_version()}</dt>
-			<dd>{BUILD.version}</dd>
-		</div>
+	<SettingGroup>
+		<SettingRow title={m.about_version()}><span>{BUILD.version}</span></SettingRow>
 		{#if built}
-			<div>
-				<dt>{m.about_built()}</dt>
-				<dd><time datetime={BUILD.builtAt}>{builtText}</time></dd>
-			</div>
+			<SettingRow title={m.about_built()}><time datetime={BUILD.builtAt}>{builtText}</time></SettingRow>
 		{/if}
 		{#if commit && link}
-			<div>
-				<dt>{m.about_commit()}</dt>
-				<dd><a href={link} target="_blank" rel="noreferrer"><code>{commit}</code></a></dd>
-			</div>
+			<SettingRow title={m.about_commit()}><a href={link} target="_blank" rel="noreferrer"><code>{commit}</code></a></SettingRow>
 		{/if}
-	</dl>
+	</SettingGroup>
 </section>
 
 <style>
-	dl {
-		margin: 0;
-	}
-	dl > div {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		min-height: var(--tap);
-		border-top: 1px solid var(--border);
-	}
-	dl > div:first-child {
-		border-top: 0;
-	}
-	dt {
-		color: var(--muted);
-	}
-	dd {
-		margin: 0;
-		text-align: end;
-	}
 	a {
 		display: inline-flex;
 		align-items: center;

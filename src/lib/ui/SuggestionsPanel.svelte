@@ -5,10 +5,11 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import { KEY_SHIFTS, type PrepareView, type SuggestSettings } from '#lib/core/suggest/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import SongArt from '#lib/ui/SongArt.svelte';
 	import { voiceLine } from '#lib/ui/suggest-format.ts';
 	import { joinNames } from '#lib/ui/library-format.ts';
 
@@ -47,173 +48,67 @@
 	{#if !settings || !view}
 		<p class="note">{m.library_loading()}</p>
 	{:else}
-		<div class="part">
-			<h3>{m.admin_suggest_phones()}</h3>
-			<Checkbox checked={settings.fits} onchange={(checked) => set({ fits: checked })}>{m.admin_suggest_fits()}</Checkbox>
-			<Checkbox checked={settings.taste} onchange={(checked) => set({ taste: checked })}>{m.admin_suggest_taste()}</Checkbox>
-			<Checkbox checked={settings.rangeCheck} onchange={(checked) => set({ rangeCheck: checked })}>{m.admin_suggest_range()}</Checkbox>
+		<SettingGroup title={m.admin_suggest_phones()}>
+			<SwitchRow title={m.admin_suggest_fits()} checked={settings.fits} onclick={() => set({ fits: !settings.fits })} />
+			<SwitchRow title={m.admin_suggest_taste()} checked={settings.taste} onclick={() => set({ taste: !settings.taste })} />
+			<SwitchRow title={m.admin_suggest_range()} checked={settings.rangeCheck} onclick={() => set({ rangeCheck: !settings.rangeCheck })} />
+			<SettingRow title={m.admin_suggest_keys()} note={m.admin_suggest_keys_note()}>
+				<Choices
+					look="segments"
+					label={m.admin_suggest_keys()}
+					value={settings.maxKeyShift}
+					items={KEY_SHIFTS.map((keys) => ({ value: keys, label: keys ? m.admin_suggest_keys_n({ keys }) : m.admin_suggest_keys_none() }))}
+					onpick={(keys) => set({ maxKeyShift: keys })}
+				/>
+			</SettingRow>
+			<SettingRow title={m.admin_suggest_remember()}>
+				<Choices
+					look="segments"
+					label={m.admin_suggest_remember()}
+					value={settings.remember}
+					items={[
+						{ value: 'night', label: m.admin_suggest_tonight() },
+						{ value: 'always', label: m.admin_suggest_always() }
+					] as const}
+					onpick={(remember) => set({ remember })}
+				/>
+			</SettingRow>
+		</SettingGroup>
 
-			<span class="note">{m.admin_suggest_keys()}</span>
-			<Choices
-				label={m.admin_suggest_keys()}
-				value={settings.maxKeyShift}
-				items={KEY_SHIFTS.map((keys) => ({ value: keys, label: keys ? m.admin_suggest_keys_n({ keys }) : m.admin_suggest_keys_none() }))}
-				onpick={(keys) => set({ maxKeyShift: keys })}
-			/>
-			<span class="note">{m.admin_suggest_keys_note()}</span>
-
-			<span class="note">{m.admin_suggest_remember()}</span>
-			<Choices
-				label={m.admin_suggest_remember()}
-				value={settings.remember}
-				items={[
-					{ value: 'night', label: m.admin_suggest_tonight() },
-					{ value: 'always', label: m.admin_suggest_always() }
-				] as const}
-				onpick={(remember) => set({ remember })}
-			/>
-		</div>
-
-		<div class="part">
-			<h3>{m.admin_suggest_sources()}</h3>
+		<SettingGroup title={m.admin_suggest_sources()} note={m.admin_suggest_privacy()}>
 			{#each SOURCES as source (source.id)}
-				<div class="source">
-					<label>
-						<input type="checkbox" checked={settings[source.id]} onchange={(e) => set({ [source.id]: e.currentTarget.checked })} />
-						<span><strong>{source.name()}</strong><span class="note">{source.detail()}</span></span>
-					</label>
-				</div>
+				<SwitchRow title={source.name()} note={source.detail()} checked={settings[source.id]} onclick={() => set({ [source.id]: !settings[source.id] })} />
 			{/each}
-			<span class="note">{m.admin_suggest_privacy()}</span>
-		</div>
+		</SettingGroup>
 
-		<div class="part">
-			<div class="head">
-				<div>
-					<h3>{m.admin_suggest_prepare()}</h3>
-					<span class="note">{m.admin_suggest_prepare_note()}</span>
-				</div>
-				<Checkbox checked={settings.prepareAhead} onchange={(checked) => set({ prepareAhead: checked })}>{m.admin_suggest_prepare_idle()}</Checkbox>
-			</div>
-			<ul>
-				{#each view.prepare as p (p.song.id)}
-					<li>
-						<SongArt song={p.song} size={40} radius={8} />
-						<span class="text"><strong dir="auto">{p.song.title}</strong><span class="note" dir="auto">{why(p)}</span></span>
-						<button class="btn" onclick={() => room?.send({ type: 'prepareSuggested', song: p.song })} aria-label={m.admin_suggest_prepare_now_label({ title: p.song.title })}>{m.admin_suggest_prepare_now()}</button>
-					</li>
-				{:else}
-					<li class="empty note">{m.admin_suggest_prepare_empty()}</li>
-				{/each}
-			</ul>
-		</div>
+		<SettingGroup title={m.admin_suggest_prepare()} note={view.prepare.length ? undefined : m.admin_suggest_prepare_empty()}>
+			<SwitchRow
+				title={m.admin_suggest_prepare_idle()}
+				note={m.admin_suggest_prepare_note()}
+				checked={settings.prepareAhead}
+				onclick={() => set({ prepareAhead: !settings.prepareAhead })}
+			/>
+			{#each view.prepare as p (p.song.id)}
+				<SettingRow title={p.song.title} note={why(p)}>
+					<button class="btn ghost" onclick={() => room?.send({ type: 'prepareSuggested', song: p.song })} aria-label={m.admin_suggest_prepare_now_label({ title: p.song.title })}>{m.admin_suggest_prepare_now()}</button>
+				</SettingRow>
+			{/each}
+		</SettingGroup>
 
-		<div class="part">
-			<h3>{m.admin_suggest_voices()}</h3>
-			<ul>
-				{#each view.singers as v (v.name)}
-					<li>
-						<span class="initial" aria-hidden="true">{Array.from(v.name)[0]?.toLocaleUpperCase()}</span>
-						<span class="text"><strong dir="auto">{v.name}</strong><span class="note">{voiceLine(v)}</span></span>
-						<button class="btn ghost" onclick={() => room?.send({ type: 'forgetVoice', name: v.name })} aria-label={m.admin_suggest_forget_label({ name: v.name })}>{m.admin_suggest_forget()}</button>
-					</li>
-				{:else}
-					<li class="empty note">{m.admin_suggest_no_voices()}</li>
-				{/each}
-			</ul>
-		</div>
+		<SettingGroup title={m.admin_suggest_voices()} note={view.singers.length ? undefined : m.admin_suggest_no_voices()}>
+			{#each view.singers as v (v.name)}
+				<SettingRow title={v.name} note={voiceLine(v)}>
+					<button class="btn ghost" onclick={() => room?.send({ type: 'forgetVoice', name: v.name })} aria-label={m.admin_suggest_forget_label({ name: v.name })}>{m.admin_suggest_forget()}</button>
+				</SettingRow>
+			{/each}
+		</SettingGroup>
 	{/if}
 </section>
 
 <style>
-	.suggest {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-	}
-	h3 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.05rem;
-	}
-	.part {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		margin-top: 0.4rem;
-	}
 	.note {
+		margin: 0;
 		color: var(--muted);
 		font-size: var(--text-note);
-	}
-	input[type='checkbox'] {
-		width: var(--check-size);
-		height: var(--check-size);
-	}
-	.source {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.5rem 0.6rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
-	}
-	.source > label {
-		flex: 1 1 200px;
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: var(--tap);
-	}
-	.source > label > span,
-	.text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-	}
-	.head > div {
-		display: flex;
-		flex-direction: column;
-	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	li {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.6rem 0.75rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
-	}
-	li .text {
-		flex: 1;
-	}
-	li.empty {
-		display: block;
-	}
-	.initial {
-		flex: none;
-		width: 2rem;
-		height: 2rem;
-		border-radius: 50%;
-		background: var(--accent);
-		color: var(--bg);
-		font-weight: 700;
-		display: inline-grid;
-		place-items: center;
 	}
 </style>

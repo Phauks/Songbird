@@ -11,7 +11,8 @@
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
-	import Field from '#lib/ui/kit/Field.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
@@ -38,80 +39,47 @@
 	const rate = (value: number) => m.admin_tempo_value({ rate: formatDecimal(value, 2) });
 </script>
 
-<div class="keytempo">
-	<SwitchRow
-		title={m.keytempo_enabled()}
-		note={m.keytempo_enabled_note()}
-		checked={settings.enabled}
-		onclick={() => set({ enabled: !settings.enabled })}
-	/>
-
-	<div class="sub" class:dim={!settings.enabled} inert={!settings.enabled}>
-		{#each FLAGS as item (item.flag)}
-			<SwitchRow
-				title={item.title()}
-				note={item.note?.()}
-				checked={settings[item.flag]}
-				onclick={() => set({ [item.flag]: !settings[item.flag] })}
-			/>
-		{/each}
-
-		<Choices title={m.keytempo_engine()} items={ENGINES} value={settings.engine} onpick={(engine) => set({ engine })} />
-		<p class="note">{m.keytempo_engine_note()}</p>
-
-		<strong class="ranges">{m.keytempo_ranges()}</strong>
-		<Field label={m.keytempo_key_range()}>
-			<select value={settings.keyRange} onchange={(event) => set({ keyRange: Number(event.currentTarget.value) })}>
+<SettingGroup title={m.mix_key_tempo()}>
+	<SwitchRow title={m.keytempo_enabled()} note={m.keytempo_enabled_note()} checked={settings.enabled} onclick={() => set({ enabled: !settings.enabled })} />
+	{#each FLAGS as item (item.flag)}
+		<SwitchRow
+			sub
+			dim={!settings.enabled}
+			disabled={!settings.enabled}
+			title={item.title()}
+			note={item.note?.()}
+			checked={settings[item.flag]}
+			onclick={() => set({ [item.flag]: !settings[item.flag] })}
+		/>
+	{/each}
+	<SettingRow sub dim={!settings.enabled} title={m.keytempo_engine()} note={m.keytempo_engine_note()}>
+		<Choices label={m.keytempo_engine()} look="segments" disabled={!settings.enabled} items={ENGINES} value={settings.engine} onpick={(engine) => set({ engine })} />
+	</SettingRow>
+	<SettingRow sub dim={!settings.enabled} title={m.keytempo_key_range()}>
+		{#snippet children(id)}
+			<select aria-labelledby={id} disabled={!settings.enabled} value={settings.keyRange} onchange={(event) => set({ keyRange: Number(event.currentTarget.value) })}>
 				{#each choices.keyRange as value (value)}
 					<option {value}>{m.keytempo_semitones({ count: value })}</option>
 				{/each}
 			</select>
-		</Field>
-		<div class="pair">
-			<Field label={m.keytempo_slowest()} grow>
-				<select value={settings.minRate} onchange={(event) => set({ minRate: Number(event.currentTarget.value) })}>
-					{#each choices.minRate as value (value)}
-						<option {value}>{rate(value)}</option>
-					{/each}
-				</select>
-			</Field>
-			<Field label={m.keytempo_fastest()} grow>
-				<select value={settings.maxRate} onchange={(event) => set({ maxRate: Number(event.currentTarget.value) })}>
-					{#each choices.maxRate as value (value)}
-						<option {value}>{rate(value)}</option>
-					{/each}
-				</select>
-			</Field>
-		</div>
-	</div>
-</div>
-
-<style>
-	.keytempo,
-	.sub {
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-	}
-	.sub {
-		padding-inline-start: 0.75rem;
-		border-inline-start: 2px solid var(--border);
-	}
-	.sub.dim {
-		opacity: 0.45;
-	}
-	.note {
-		margin: 0;
-		color: var(--muted);
-		font-size: var(--text-note);
-	}
-	.ranges {
-		color: var(--text-soft);
-		font-size: var(--text-note);
-	}
-	.pair {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.6rem;
-	}
-</style>
+		{/snippet}
+	</SettingRow>
+	<SettingRow sub dim={!settings.enabled} title={m.keytempo_slowest()}>
+		{#snippet children(id)}
+			<select aria-labelledby={id} disabled={!settings.enabled} value={settings.minRate} onchange={(event) => set({ minRate: Number(event.currentTarget.value) })}>
+				{#each choices.minRate as value (value)}
+					<option {value}>{rate(value)}</option>
+				{/each}
+			</select>
+		{/snippet}
+	</SettingRow>
+	<SettingRow sub dim={!settings.enabled} title={m.keytempo_fastest()}>
+		{#snippet children(id)}
+			<select aria-labelledby={id} disabled={!settings.enabled} value={settings.maxRate} onchange={(event) => set({ maxRate: Number(event.currentTarget.value) })}>
+				{#each choices.maxRate as value (value)}
+					<option {value}>{rate(value)}</option>
+				{/each}
+			</select>
+		{/snippet}
+	</SettingRow>
+</SettingGroup>

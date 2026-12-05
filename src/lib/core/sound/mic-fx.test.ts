@@ -103,6 +103,12 @@ describe('monitorPlan', () => {
 		expect('preset' in plan.mics[0].fx).toBe(false);
 	});
 
+	it('turns every mic down with the master volume, and off while it is muted', () => {
+		const settings = on({ fx: { mic2: { ...DEFAULT_MIC_FX, ...presetChange('echo') } } });
+		expect(monitorPlan(wired, { ...mix, master: 50 }, settings).mics.map((m) => m.fx.volume)).toEqual([35, 20]);
+		expect(monitorPlan(wired, { ...mix, master: 50, muted: ['master'] }, settings).mics.map((m) => m.fx.volume)).toEqual([0, 0]);
+	});
+
 	it('is off when switched off or when there are no wired mics', () => {
 		expect(monitorPlan(wired, mix, DEFAULT_MIC_MONITOR).enabled).toBe(false);
 		expect(monitorPlan(wired.slice(2), mix, on()).enabled).toBe(false);

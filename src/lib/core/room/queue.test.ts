@@ -159,12 +159,12 @@ describe('mics when the singers change mid-song', () => {
 describe('saved mixer levels', () => {
 	it('turn the old music and guide faders into the stems', () => {
 		const room = upgradeRoom({ code: 'ABCD', mix: { music: 60, guide: 5, mic1: 40 } as never });
-		expect(room.mix).toEqual({ vocals: 5, backing: DEFAULT_MIX.backing, drums: 60, bass: 60, guitar: 60, piano: 60, other: 60, mic1: 40, mic2: 0, key: 0, tempo: 1, muted: [] });
+		expect(room.mix).toEqual({ vocals: 5, backing: DEFAULT_MIX.backing, drums: 60, bass: 60, guitar: 60, piano: 60, other: 60, mic1: 40, mic2: 0, master: 100, key: 0, tempo: 1, muted: [] });
 	});
 
 	it('keep stem levels saved by this version', () => {
-		const room = upgradeRoom({ code: 'ABCD', mix: { vocals: 30, backing: 55, drums: 100, bass: 0, guitar: 40, piano: 20, other: 50, mic1: 70, mic2: 70, key: -2, tempo: 0.9, muted: ['bass'] } });
-		expect(room.mix).toEqual({ vocals: 30, backing: 55, drums: 100, bass: 0, guitar: 40, piano: 20, other: 50, mic1: 70, mic2: 70, key: -2, tempo: 0.9, muted: ['bass'] });
+		const room = upgradeRoom({ code: 'ABCD', mix: { vocals: 30, backing: 55, drums: 100, bass: 0, guitar: 40, piano: 20, other: 50, mic1: 70, mic2: 70, master: 80, key: -2, tempo: 0.9, muted: ['bass'] } });
+		expect(room.mix).toEqual({ vocals: 30, backing: 55, drums: 100, bass: 0, guitar: 40, piano: 20, other: 50, mic1: 70, mic2: 70, master: 80, key: -2, tempo: 0.9, muted: ['bass'] });
 	});
 
 	it('give guitar and piano the starting level when a saved mix has only four stems', () => {

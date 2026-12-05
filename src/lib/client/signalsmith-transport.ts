@@ -18,7 +18,8 @@
  * tempo change waits for the stretcher's latency (about 120 ms). The node "compensates for its own
  * latency" when changes are scheduled ahead (https://unpkg.com/signalsmith-stretch@1.3.2/README.md),
  * so every change here is scheduled AHEAD seconds out, and the plain drums started at the same
- * audio-clock time line up with it.
+ * audio-clock time line up with it. Its worklet keeps only one waiting change, so a list of them
+ * (the pieces of a trim plan) is sent one at a time by stretch-feed.ts.
  *
  * Skipped intros and breaks (trim.ts PlayPlan): the stretchers jump to each kept piece in the
  * middle of its crossfade, and fade out a faded ending; the plain drums use the crossfades.
@@ -30,6 +31,7 @@ import type { PlayPlan, StemTransport } from '#lib/core/ports.ts';
 import { stemRoute, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import type { StretchChange, StretchNode } from 'signalsmith-stretch';
+import { browserClock, StretchFeed, type FeedClock } from './stretch-feed.ts';
 import { RESTART_FADE, voicesFor } from './voices.ts';
 
 /** How far ahead changes are scheduled: the 120 ms latency plus room for the message to arrive. */
@@ -41,16 +43,6 @@ export type StretchFactory = (context: BaseAudioContext, options: AudioWorkletNo
 /** Plays stems as they are; `stop(when)` fades out from that time so a stretcher can take over. */
 export interface DirectTransport extends StemTransport {
 	stop(when?: number): void;
-}
-
-/**
- * Sends one change. signalsmith-stretch 1.3.2 drops the changes scheduled after a new one by the
- * key `outputTime`, not the `output` its README names, so without it every change dropped all
- * pending ones, now or later (our reading of SignalsmithStretch.mjs, `schedule` in the worklet).
- * Sending both keeps the README's behaviour: only later changes are dropped.
- */
-function schedule(node: StretchNode, change: StretchChange): void {
-	void node.schedule(change.output === undefined ? change : { ...change, outputTime: change.output });
 }
 
 /** Which stems go through the shifting stretcher and which are kept in key. Pure, for tests. */
@@ -72,6 +64,8 @@ interface Stretcher {
 	fade: GainNode;
 	/** The shifting one gets the key and formant setting; the drum one stays at 0 semitones. */
 	shifts: boolean;
+	/** Its timed changes, sent one at a time (stretch-feed.ts). */
+	feed: StretchFeed;
 }
 
 /** One stretcher for a group of stereo stems, split back into one output per stem. */
@@ -82,7 +76,8 @@ async function stretcherFor(
 	buffers: ReadonlyMap<string, AudioBuffer>,
 	outputs: ReadonlyMap<string, AudioNode>,
 	settings: KeyTempoSettings,
-	shifts: boolean
+	shifts: boolean,
+	clock: FeedClock
 ): Promise<Stretcher> {
 	const channels = stems.length * 2;
 	// One input, left unconnected. With none, signalsmith-stretch 1.3.2 reads `inputList[0].length`
@@ -102,7 +97,7 @@ async function stretcherFor(
 		splitter.connect(merger, 2 * i + 1, 1);
 		merger.connect(outputs.get(stem)!);
 	});
-	return { node, fade, shifts };
+	return { node, fade, shifts, feed: new StretchFeed((change) => void node.schedule(change), clock) };
 }
 
 export class SignalsmithTransport implements StemTransport {
@@ -135,12 +130,13 @@ export class SignalsmithTransport implements StemTransport {
 		outputs: ReadonlyMap<string, AudioNode>,
 		settings: KeyTempoSettings,
 		makeDirect: (kept: ReadonlyMap<string, AudioBuffer>) => DirectTransport,
-		factory?: StretchFactory
+		factory?: StretchFactory,
+		clock: FeedClock = browserClock(context)
 	): Promise<SignalsmithTransport> {
 		const make = factory ?? ((await import('signalsmith-stretch')).default as StretchFactory);
 		const { shifted, kept } = splitStems([...buffers.keys()], settings);
-		const shifter = shifted.length ? await stretcherFor(context, make, shifted, buffers, outputs, settings, true) : null;
-		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, settings, false) : null;
+		const shifter = shifted.length ? await stretcherFor(context, make, shifted, buffers, outputs, settings, true, clock) : null;
+		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, settings, false, clock) : null;
 		const direct = kept.length ? makeDirect(new Map(kept.map((stem) => [stem, buffers.get(stem)!]))) : null;
 		return new SignalsmithTransport(context, settings, direct, makeDirect(buffers), shifter, keeper);
 	}
@@ -167,32 +163,32 @@ export class SignalsmithTransport implements StemTransport {
 		const stretchers = neutral ? [] : this.#rate === 1 ? [this.shifter] : [this.shifter, this.keeper];
 		for (const stretcher of [this.shifter, this.keeper]) {
 			if (!stretcher) continue;
-			const { node, fade } = stretcher;
+			const { fade, feed } = stretcher;
 			if (!stretchers.includes(stretcher)) {
 				// Not needed now: fade out what it was playing as the plain stems come in.
 				fade.gain.cancelScheduledValues(when);
 				fade.gain.setValueAtTime(1, when);
 				fade.gain.linearRampToValueAtTime(0, when + RESTART_FADE);
-				schedule(node, { output: when + RESTART_FADE, active: false });
+				feed.set([{ output: when + RESTART_FADE, active: false }]);
 				continue;
 			}
 			fade.gain.cancelScheduledValues(when);
 			fade.gain.setValueAtTime(1, when);
 			if (voices.length === 0) {
-				schedule(node, { output: when, active: false });
+				feed.set([{ output: when, active: false }]);
 				continue;
 			}
-			voices.forEach((voice, k) => {
+			const changes: StretchChange[] = voices.map((voice, k) => {
 				// Each later piece is jumped to in the middle of its crossfade, where songTimeAt jumps.
 				const into = k === 0 ? 0 : voice.fadeIn / 2;
-				schedule(node, {
+				return {
 					output: voice.at + into,
 					input: voice.offset + into * this.#rate,
 					rate: this.#rate,
 					semitones: stretcher.shifts ? this.#key : 0,
 					...(stretcher.shifts ? { formantCompensation: this.settings.formant } : {}),
 					active: true
-				});
+				};
 			});
 			const last = voices[voices.length - 1];
 			if (last.stop !== null) {
@@ -200,8 +196,9 @@ export class SignalsmithTransport implements StemTransport {
 					fade.gain.setValueAtTime(1, last.stop - last.fadeOut);
 					fade.gain.linearRampToValueAtTime(0, last.stop);
 				}
-				schedule(node, { output: last.stop, active: false });
+				changes.push({ output: last.stop, active: false });
 			}
+			feed.set(changes);
 		}
 		if (neutral) {
 			this.direct?.stop(when);
@@ -224,15 +221,14 @@ export class SignalsmithTransport implements StemTransport {
 		this.direct?.stop();
 		this.whole.stop();
 		if (this.#playing) {
-			for (const stretcher of [this.shifter, this.keeper]) if (stretcher) schedule(stretcher.node, { active: false });
+			for (const stretcher of [this.shifter, this.keeper]) stretcher?.feed.set([{ active: false }]);
 		}
 		this.#playing = false;
 	}
 
 	/**
 	 * Key change in semitones, heard about AHEAD seconds later. Drums never move. The whole schedule
-	 * is laid again from that point, since a new change drops the stretcher's later ones (the
-	 * skipped parts of a trim plan).
+	 * (the pieces of a trim plan) is laid again from that point.
 	 */
 	setKey(semitones: number): boolean {
 		if (semitones === this.#key) return true;
@@ -279,6 +275,7 @@ export class SignalsmithTransport implements StemTransport {
 		this.whole.dispose?.();
 		for (const stretcher of [this.shifter, this.keeper]) {
 			if (!stretcher) continue;
+			stretcher.feed.set([]);
 			stretcher.node.dropBuffers();
 			stretcher.node.disconnect();
 			stretcher.fade.disconnect();

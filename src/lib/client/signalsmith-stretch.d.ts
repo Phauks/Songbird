@@ -6,7 +6,10 @@ declare module 'signalsmith-stretch' {
 	export interface StretchChange {
 		/** AudioContext time for the change; the node compensates for its own latency. */
 		output?: number;
-		/** The same time: 1.3.2's worklet reads this key to drop later changes (signalsmith-transport.ts). */
+		/**
+		 * 1.3.2's worklet drops the changes timed from here on, and every change before this one
+		 * (stretch-feed.ts). Songbird leaves it out.
+		 */
 		outputTime?: number;
 		active?: boolean;
 		/** Position in the loaded buffers, in seconds. */

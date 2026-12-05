@@ -100,12 +100,8 @@ export const NIGHT_GAP_MS = 6 * 60 * 60 * 1000;
 /** A song stopped sooner than this was a skip, not a performance, and is not recorded. */
 export const MIN_SUNG_SECONDS = 30;
 export const MAX_FAVORITES = 500;
-export const MAX_NIGHTS = 200;
-export const MAX_SUNG_PER_NIGHT = 200;
 /** The recap shows by itself after this long with nothing playing or queued. */
 export const AUTO_RECAP_MS = 60 * 60 * 1000;
-/** How many past nights the screens are sent; older ones stay in the file. */
-export const NIGHTS_SHOWN = 30;
 
 export function emptyLibrary(): Library {
 	return { v: 1, songs: {}, favorites: [], nights: [], recap: null, recapped: null, playlists: [] };
@@ -195,8 +191,8 @@ export function recordSung(library: Library, entry: QueueEntry, now: number, ext
 	const [latest, ...older] = library.nights;
 	const nights =
 		latest && now - latest.lastAt < NIGHT_GAP_MS
-			? [{ ...latest, lastAt: now, sung: [sung, ...latest.sung].slice(0, MAX_SUNG_PER_NIGHT) }, ...older]
-			: [{ id: `night-${now}`, startedAt: now, lastAt: now, sung: [sung] }, ...library.nights].slice(0, MAX_NIGHTS);
+			? [{ ...latest, lastAt: now, sung: [sung, ...latest.sung] }, ...older]
+			: [{ id: `night-${now}`, startedAt: now, lastAt: now, sung: [sung] }, ...library.nights];
 	return prune({ ...withSong(library, entry.song), nights });
 }
 
@@ -297,7 +293,7 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 				return found ? [{ song: found, by: entry.by, at: entry.at, ready: isPrepared(found) }] : [];
 			})
 		})),
-		nights: library.nights.slice(0, NIGHTS_SHOWN).map((night) => ({
+		nights: library.nights.map((night) => ({
 			id: night.id,
 			startedAt: night.startedAt,
 			lastAt: night.lastAt,

@@ -1,0 +1,148 @@
+/**
+ * The room's screen sockets (src/room.ts): who each one is, sending to them, the guest count and
+ * names, and the host's list of phones. Sockets use the WebSocket Hibernation API, so what a socket
+ * needs to keep is in its attachment, and every list is read again from the object's sockets.
+ *
+ * Each screen socket is tagged `screen`, then `stage`, `admin` or `guest`. The host can take a
+ * phone out of the room (`removeGuest`): its sockets close, and a blocked phone's device id is
+ * kept until the room ends, so it cannot come back (rules in src/lib/core/room/phones.ts).
+ */
+import type { Peer } from '../../src/lib/core/room/hub.ts';
+import { phoneList, withBlocked } from '../../src/lib/core/room/phones.ts';
+import type { Role, ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import type { RoomState } from '../../src/lib/core/room/queue.ts';
+import type { Socket, SuggestWatch, SuggestWatchers } from './suggestions.ts';
+
+/** What a screen's socket keeps through hibernation: who it is, and the suggestions it looks at. */
+export interface Attachment {
+	peer: Peer;
+	watch?: SuggestWatch;
+	/** When this socket opened (server ms), for the host's phone list. */
+	joinedAt?: number;
+}
+
+/** The parts of the Durable Object's state the screens need. */
+export interface ScreenSockets {
+	getWebSockets(tag?: string): WebSocket[];
+	acceptWebSocket(ws: WebSocket, tags?: string[]): void;
+	storage: Pick<DurableObjectStorage, 'get' | 'put'>;
+}
+
+export class RoomScreens {
+	constructor(private readonly ctx: ScreenSockets) {}
+
+	/** Takes a screen's socket into the room. */
+	accept(socket: WebSocket, peer: Peer): void {
+		this.ctx.acceptWebSocket(socket, ['screen', peer.role]);
+		socket.serializeAttachment({ peer, joinedAt: Date.now() } satisfies Attachment);
+	}
+
+	/** Who a socket is, or undefined for a socket that is not a screen. */
+	peer(ws: WebSocket): Peer | undefined {
+		return (ws.deserializeAttachment() as Attachment | null)?.peer;
+	}
+
+	/** Sends one message to every screen. `except` is a socket that does not need it. */
+	broadcast(message: ServerMessage, except?: WebSocket): void {
+		const text = JSON.stringify(message);
+		for (const socket of this.open('screen')) if (socket !== except) send(socket, text);
+	}
+
+	/** Sends each screen its own message by its role (null: nothing for that role). */
+	sendByRole(messageFor: (role: Role) => ServerMessage | null): void {
+		for (const socket of this.open('screen')) {
+			const role = this.peer(socket)?.role;
+			const message = role ? messageFor(role) : null;
+			if (message) send(socket, JSON.stringify(message));
+		}
+	}
+
+	/** Sends the room to every screen, so counts stay right. `leaving` is a socket on its way out. */
+	announce(room: RoomState, leaving?: WebSocket): void {
+		this.broadcast({ type: 'state', state: room, listeners: this.listeners(leaving), serverTime: Date.now() }, leaving);
+	}
+
+	/** Phones connected as guests; the stage and host screens are not counted. */
+	listeners(leaving?: WebSocket): number {
+		return this.open('guest').filter((socket) => socket !== leaving).length;
+	}
+
+	/** Names of the phones in the room now, for Roulette and Teams. */
+	present(): string[] {
+		const names = this.ctx
+			.getWebSockets('guest')
+			.map((socket) => this.peer(socket)?.name)
+			.filter((name): name is string => !!name);
+		return [...new Set(names)];
+	}
+
+	/** How many host screens (host page and Soundstage) are connected. */
+	hostScreens(): number {
+		return this.ctx.getWebSockets('admin').length + this.ctx.getWebSockets('stage').length;
+	}
+
+	/** The phone list, to the host's screens only. `leaving` is a socket on its way out. */
+	sendPhones(leaving?: WebSocket): void {
+		const phones = phoneList(
+			this.open('guest')
+				.filter((socket) => socket !== leaving)
+				.map((socket) => {
+					const attachment = socket.deserializeAttachment() as Attachment | null;
+					return { deviceId: attachment?.peer.deviceId, name: attachment?.peer.name, joinedAt: attachment?.joinedAt ?? 0 };
+				})
+		);
+		const text = JSON.stringify({ type: 'phones', phones } satisfies ServerMessage);
+		for (const socket of this.open('admin')) send(socket, text);
+	}
+
+	/** Closes every socket of one phone, telling it why; a blocked phone stays out until the room ends. */
+	async removePhone(deviceId: string, block: boolean): Promise<void> {
+		if (block) await this.ctx.storage.put('blocked', withBlocked(await this.blocked(), deviceId));
+		const text = JSON.stringify({ type: 'removed', blocked: block } satisfies ServerMessage);
+		for (const socket of this.ctx.getWebSockets('guest')) {
+			if (this.peer(socket)?.deviceId !== deviceId) continue;
+			try {
+				socket.send(text);
+				socket.close(4001, block ? 'blocked' : 'removed');
+			} catch {
+				// Already gone.
+			}
+		}
+		this.sendPhones();
+	}
+
+	/** Device ids of the phones the host blocked. */
+	async blocked(): Promise<string[]> {
+		return (await this.ctx.storage.get<string[]>('blocked')) ?? [];
+	}
+
+	/** Which sockets look at suggestions, kept on each socket so it lasts while the object sleeps. */
+	readonly watchers: SuggestWatchers = {
+		set: (ws, watch) => {
+			const socket = ws as WebSocket;
+			socket.serializeAttachment({ ...(socket.deserializeAttachment() as Attachment), watch } satisfies Attachment);
+		},
+		delete: (ws) => {
+			const socket = ws as WebSocket;
+			const attachment = socket.deserializeAttachment() as Attachment | null;
+			if (attachment?.watch) socket.serializeAttachment({ peer: attachment.peer, joinedAt: attachment.joinedAt } satisfies Attachment);
+		},
+		all: () =>
+			this.open('screen').flatMap((socket) => {
+				const watch = (socket.deserializeAttachment() as Attachment | null)?.watch;
+				return watch ? [[socket, watch] as [Socket, SuggestWatch]] : [];
+			})
+	};
+
+	private open(tag: string): WebSocket[] {
+		return this.ctx.getWebSockets(tag).filter((socket) => socket.readyState === WebSocket.OPEN);
+	}
+}
+
+function send(socket: WebSocket, text: string): void {
+	try {
+		socket.send(text);
+	} catch {
+		// A screen that went away between the check and the send.
+	}
+}

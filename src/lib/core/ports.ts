@@ -440,6 +440,10 @@ export interface MicMonitor {
 	/** Starts, changes or stops monitoring to match the plan. */
 	apply(plan: import('./sound/mic-fx.ts').MonitorPlan): Promise<void>;
 	status(): Promise<import('./sound/mic-fx.ts').MonitorStatus>;
+	/** Each playing mic's sound now, for its meter; cheap enough to read many times a second. */
+	meters(): import('./sound/mic-fx.ts').MicMeter[];
+	/** Takes away every cut the feedback guard made, on every mic. */
+	clearCuts(): void;
 	/** Speaker and output device names the host can pick for the mics. */
 	outputs(): Promise<string[]>;
 	/** Measures mic to speaker delay in ms. */

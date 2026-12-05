@@ -13,6 +13,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
 | A slider with its name and value in one row | `Slider.svelte` | The slider color is `--accent`, set once for every input in `classes.css`. |
+| A slider that rests in the middle, with a word at each end (Bass, Treble) | `CenterSlider.svelte` | 0 is the middle and changes nothing. Sends its value when let go. |
 | An upright mixer fader with its set level, an optional live meter beside it, an `absent` look for a part the song lacks, and a value under it (Mix card) | `Fader.svelte` | The 0 to 100 lines behind a row of faders are `FaderScale.svelte`. Set `--fader-width` on a parent to make faders slimmer (60px by default). |
 | The level under a fader that mutes and unmutes it | `MuteLevel.svelte` | |
 | An upright + and − stepper that stands beside faders (Key, Tempo) | `StepStrip.svelte` | |
@@ -37,7 +38,7 @@ Everything that decides how Songbird looks starts in this folder.
 ## Rules for new screens
 
 - Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
-- Use the parts here (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `SettingRow`, `SettingGroup`, `Sheet`, `Menu`, `Stepper`, `Slider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
+- Use the parts here (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `SettingRow`, `SettingGroup`, `Sheet`, `Menu`, `Stepper`, `Slider`, `CenterSlider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
 - Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
 - Text people see goes in `messages/en.json` (see `docs/languages.md`).
 

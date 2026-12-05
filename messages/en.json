@@ -744,7 +744,7 @@
   "monitor_same_as_music": "Same as the music",
   "monitor_output_missing": "{name} (not connected)",
   "monitor_howl_guard": "Feedback guard",
-  "monitor_howl_guard_note": "Turns a mic down for a moment if feedback starts",
+  "monitor_howl_guard_note": "Cuts only the ringing note if feedback starts. Turns the mic down if that is not enough.",
   "monitor_testing": "Testing",
   "monitor_test_delay": "Test delay",
   "monitor_singer": "· {singer}",
@@ -753,12 +753,53 @@
   "monitor_echo_speed": "Echo speed",
   "monitor_evening_out": "Evening out",
   "monitor_cut_rumble": "Cut rumble",
-  "monitor_cut_rumble_note": "Helps stop feedback",
+  "monitor_cut_rumble_note": "Cuts thumps and boom.",
   "monitor_clearer": "Clearer voice",
   "monitor_clearer_note": "Lifts the presence range",
   "monitor_copy_all": "Apply to every mic",
   "monitor_no_wired": "No wired mics yet. Add one under Singer devices.",
   "monitor_phone_note": "Scored only. Guest device mics can't be heard through the speakers.",
+  "monitor_squeal_cut_note": "Feedback guard cut one ringing note. Hold the mic farther from the speakers.",
+  "monitor_cuts": "Notes cut in this room",
+  "monitor_cuts_mic": [
+    {
+      "declarations": [
+        "input mic",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{mic} · {count} note",
+        "countPlural=*": "{mic} · {count} notes"
+      }
+    }
+  ],
+  "monitor_cuts_none": "{mic} · none",
+  "monitor_clear_cuts": "Clear cuts",
+  "monitor_limiter": "Safety limiter",
+  "monitor_limiter_note": "Stops sudden loud sounds from the mics, such as a shout or a dropped mic.",
+  "monitor_input_level": "Input level",
+  "monitor_input_level_of": "Input level of {mic}",
+  "monitor_input_db": "{db} dB",
+  "monitor_set_level": "Set level",
+  "monitor_set_level_note": "Set level listens to a few lines of singing and picks a safe level.",
+  "monitor_listening": "Listening. Sing a few lines into {mic}.",
+  "monitor_too_quiet": "Set level heard too little singing on {mic}. Sing closer to the mic, then select Set level again.",
+  "monitor_too_loud_before": "{mic} is too loud before it reaches Songbird. Lower the gain knob on the mic or audio interface.",
+  "monitor_set_level_off": "Turn on Play through speakers in the mixer to use Set level.",
+  "monitor_auto_mute": "Automatic mute",
+  "monitor_auto_mute_note": "Silences this mic while no one sings into it.",
+  "monitor_bass": "Bass",
+  "monitor_treble": "Treble",
+  "monitor_less": "Less",
+  "monitor_more": "More",
+  "monitor_soft_s": "Softer S sounds",
+  "monitor_soft_s_note": "Makes sharp S and SH sounds softer.",
+  "monitor_clip_label": "{mic} went too loud. Open its settings.",
+  "monitor_clip_off": "Clip light for {mic}",
   "facts_source_musicbrainz": "Finds the song, writers and first release · no key",
   "facts_source_wikipedia": "The story behind the song · no key",
   "facts_source_wikidata": "Release, producers, chart peaks, awards · no key",

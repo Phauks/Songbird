@@ -42,14 +42,14 @@
 	{:else}
 		<p class="note">{m.monitor_browser()}</p>
 
-		{#each speakers.howling as id (id)}
+		{#each speakers.howling as howl (howl.id)}
 			<div class="banner" role="alert">
 				<TriangleAlert size={20} aria-hidden="true" />
 				<div class="text">
-					<strong>{m.monitor_squeal({ mic: micName(id) })}</strong>
-					<span class="note">{m.monitor_squeal_note()}</span>
+					<strong>{m.monitor_squeal({ mic: micName(howl.id) })}</strong>
+					<span class="note">{howl.cut ? m.monitor_squeal_cut_note() : m.monitor_squeal_note()}</span>
 				</div>
-				<button class="button" onclick={() => (speakers.howling = speakers.howling.filter((x) => x !== id))}>{m.monitor_ok()}</button>
+				<button class="button" onclick={() => (speakers.howling = speakers.howling.filter((x) => x.id !== howl.id))}>{m.monitor_ok()}</button>
 			</div>
 		{/each}
 

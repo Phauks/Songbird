@@ -2,11 +2,16 @@
 	// One wired mic in the Mix card (approved mixer mockup, 2026-12-04): its own presets (picking
 	// one changes only this mic) and its Level, Reverb and Echo faders. Its other sound settings are
 	// in Settings, under Mics (MicTone.svelte; approved "One place for settings" mockup, 2026-12-05).
-	// A saved preset keeps this mic's level and every effect setting.
+	// A saved preset keeps this mic's level and every effect setting. While the mics play here, a green
+	// meter beside Level shows the sound now and a clip light lights for 3 seconds when it goes too loud;
+	// selecting the light opens this mic's settings (approved "New sound controls" mockup, 2026-12-05,
+	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols).
 	import type { Mic, MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
-	import { PRESETS, PRESET_FX, fineTuneChange, fxFor, micVolume, presetChange, type MicFx } from '#lib/core/sound/mic-fx.ts';
+	import { PRESETS, PRESET_FX, fineTuneChange, fxFor, meterShare, micVolume, presetChange, type MicFx } from '#lib/core/sound/mic-fx.ts';
+	import { micPick, sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { isMuted, matchesMicPreset, micSound, muteChange, type SavedMicPreset } from '#lib/core/sound/mixer.ts';
 	import { mixPresets } from '#lib/client/mix-presets.svelte.ts';
 	import { COMPRESSION_LABELS, SPACE_LABELS, SPEED_LABELS, micName } from '#lib/ui/mics.ts';
@@ -39,6 +44,14 @@
 	const level = $derived(micVolume(mic, live.mix, settings));
 	const muted = $derived(isMuted(live.mix, mic.id));
 	const name = $derived(micName(mic));
+	const speakers = $derived(sharedSpeakers.current?.here ? sharedSpeakers.current : null);
+	const meterNow = $derived(speakers ? meterShare(speakers.meters[mic.id]?.levelDb ?? -Infinity) : null);
+	const clipping = $derived(!!speakers && (speakers.clipping(mic.id) || speakers.tooLoudBefore(mic.id)));
+
+	function openSettings() {
+		micPick.id = mic.id;
+		void hostPlace.reveal('computerMics');
+	}
 
 	function change(partial: Partial<MicFx>) {
 		room?.send({ type: 'sound', sound: { mics: { fx: { [mic.id]: partial } } } });
@@ -125,7 +138,20 @@
 </script>
 
 <div class="mic" role="group" aria-labelledby="mic-{mic.id}">
-	<strong class="title" id="mic-{mic.id}" dir="auto">{name}{#if mic.singer}{' '}{m.monitor_singer({ singer: mic.singer })}{/if}</strong>
+	<div class="head">
+		<strong class="title" id="mic-{mic.id}" dir="auto">{name}{#if mic.singer}{' '}{m.monitor_singer({ singer: mic.singer })}{/if}</strong>
+		{#if speakers}
+			<button
+				class="clip"
+				class:lit={clipping}
+				aria-label={clipping ? m.monitor_clip_label({ mic: name }) : m.monitor_clip_off({ mic: name })}
+				title={clipping ? m.monitor_clip_label({ mic: name }) : m.monitor_clip_off({ mic: name })}
+				onclick={openSettings}
+			>
+				<span class="light" aria-hidden="true"></span>
+			</button>
+		{/if}
+	</div>
 
 	<Fold title={m.mix_mic_presets()} {summary} remember="mic-presets-{mic.id}">
 		<PresetTiles label={m.mix_mic_presets()} {tiles} onpick={pick} saveLabel={m.mix_save_preset()} onsave={() => (saving = true)} min="6rem" />
@@ -142,6 +168,7 @@
 				value={level}
 				height={FADER_HEIGHT}
 				dim={muted}
+				meter={meterNow}
 				valueText={(value) => formatPercent(value / 100)}
 				oninput={(value) => setLevel(value)}
 			>
@@ -193,8 +220,38 @@
 		background: var(--surface-2);
 		min-width: 0;
 	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		min-height: var(--tap);
+	}
 	.title {
 		font-size: 1.05rem;
+	}
+	.clip {
+		flex: none;
+		width: var(--tap);
+		height: var(--tap);
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: none;
+		cursor: pointer;
+	}
+	.light {
+		width: 0.9rem;
+		height: 0.9rem;
+		border-radius: var(--radius-pill);
+		border: 2px solid var(--border-strong);
+		background: var(--surface-3);
+	}
+	.lit .light {
+		border-color: var(--danger);
+		background: var(--danger);
 	}
 	.faders {
 		display: grid;

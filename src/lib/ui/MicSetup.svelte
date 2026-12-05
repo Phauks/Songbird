@@ -11,7 +11,8 @@
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { MicSpeakers } from '#lib/client/mic-speakers.svelte.ts';
-	import { micTitle } from '#lib/ui/mics.ts';
+	import { micName, micTitle } from '#lib/ui/mics.ts';
+	import { formatList } from '#lib/client/language.svelte.ts';
 	import { monitorDelayText } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -30,6 +31,17 @@
 
 	const settings = $derived(speakers.settings);
 	const phones = $derived(live.mics.filter((mic) => mic.kind === 'phone'));
+	const wired = $derived(live.mics.filter((mic) => mic.kind === 'wired'));
+	/** The notes the feedback guard cut on each wired mic, as words. */
+	const cuts = $derived(
+		formatList(
+			wired.map((mic) => {
+				const count = speakers.status?.mics.find((item) => item.id === mic.id)?.cuts ?? 0;
+				return count ? m.monitor_cuts_mic({ mic: micName(mic), count }) : m.monitor_cuts_none({ mic: micName(mic) });
+			})
+		)
+	);
+	const anyCuts = $derived(!!speakers.status?.mics.some((mic) => mic.cuts > 0));
 </script>
 
 <SettingGroup title={m.mix_mic_setup()} note={m.monitor_note()}>
@@ -53,6 +65,17 @@
 			note={m.monitor_howl_guard_note()}
 			checked={settings.howlGuard}
 			onclick={() => speakers.change({ howlGuard: !settings.howlGuard })}
+		/>
+		{#if settings.howlGuard && wired.length}
+			<SettingRow title={m.monitor_cuts()} note={cuts} sub>
+				<button class="btn ghost" disabled={!anyCuts} onclick={() => speakers.clearCuts()}>{m.monitor_clear_cuts()}</button>
+			</SettingRow>
+		{/if}
+		<SwitchRow
+			title={m.monitor_limiter()}
+			note={m.monitor_limiter_note()}
+			checked={settings.limiter}
+			onclick={() => speakers.change({ limiter: !settings.limiter })}
 		/>
 		<SettingRow title={monitorDelayText(speakers.delay)}>
 			<button class="btn ghost" disabled={speakers.testing} onclick={() => speakers.testDelay()}>

@@ -1,17 +1,15 @@
 <script lang="ts">
 	// The Soundstage between songs: the battle winner, the last score or the party leaderboard
 	// (src/lib/core/stage/between-songs.ts), then the next singer's get-ready countdown with its
-	// wheel, twist and song facts. From the approved Stage, scoring, party modes and facts mockups
-	// (2026-12-03 and 2026-12-04).
+	// wheel or twist. From the approved Stage, scoring and party modes mockups (2026-12-03 and
+	// 2026-12-04). The next song's facts show in the side panel (StageSidePanel.svelte).
 	import { m } from '#lib/paraglide/messages.js';
 	import type { QueueEntry, RoomState } from '#lib/core/room/queue.ts';
 	import type { BetweenSongs } from '#lib/core/stage/between-songs.ts';
-	import type { Fact } from '#lib/core/ports.ts';
-	import { hiddenTitle, passesLeft } from '#lib/core/party/roulette.ts';
+	import { passesLeft } from '#lib/core/party/roulette.ts';
 	import { votingOpen } from '#lib/core/party/tally.ts';
 	import { crowdWords } from '#lib/client/party-words.ts';
 	import { singerNames } from '#lib/client/words.ts';
-	import FactStrip from './FactStrip.svelte';
 	import GetReady from './GetReady.svelte';
 	import ScoreCard from './ScoreCard.svelte';
 	import StageBattleWin from './StageBattleWin.svelte';
@@ -26,8 +24,7 @@
 		card,
 		countdown,
 		now,
-		reduced,
-		fact
+		reduced
 	}: {
 		live: RoomState;
 		/** The song on stage, or null when none. */
@@ -37,8 +34,6 @@
 		countdown: number;
 		now: number;
 		reduced: boolean;
-		/** One song fact for the get-ready countdown, as a line at the bottom; null when facts are off. */
-		fact: Fact | null;
 	} = $props();
 
 	const nextUp = $derived(entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null);
@@ -69,13 +64,4 @@
 	{:else}
 		<GetReady {entry} mics={live.mics} seconds={countdown} />
 	{/if}
-	{#if fact && !hiddenTitle(entry, false)}
-		<div class="fact-line"><FactStrip {fact} /></div>
-	{/if}
 {/if}
-
-<style>
-	.fact-line {
-		margin-top: auto;
-	}
-</style>

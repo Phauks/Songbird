@@ -55,6 +55,7 @@ import { afterSong, songEndsAt } from '../../src/lib/core/room/song-end.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from './gpu-providers.ts';
 import { MachineFactPicker, RoomFacts, type FactShelf } from './facts.ts';
+import { MachineVideoFinder, MusicBrainzVideoFinder, PrepVideoFinder, RoomFullSongs, YouTubeEmbedCheck } from './full-song.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';
 import { isPicturesPath } from './pictures.ts';
@@ -125,6 +126,7 @@ export class Room extends DurableObject<Env> {
 	private scoreTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Song facts (src/facts.ts), made once per wake. */
 	private factsNow: RoomFacts | null = null;
+	private fullSongsNow: RoomFullSongs | null = null;
 	/** The room's problems (src/room-problems.ts). */
 	private readonly problems = new RoomProblems({ storage: this.ctx.storage, sendByRole: (messageFor) => this.screens.sendByRole(messageFor), log: () => this.roomLog() });
 	/** Whether a song is ready to sing tonight. The sample songs play on the stage without prep. */
@@ -189,6 +191,7 @@ export class Room extends DurableObject<Env> {
 		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash));
 		if (isPicturesPath(url.pathname)) return this.pictures(request, secretHash);
 		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
+		if (url.pathname === '/api/full-song') return this.fullSongs().handle(request);
 		const stored = storedPathFor(url.pathname);
 		if (stored && (request.method === 'GET' || request.method === 'HEAD')) return this.files().serve(stored, request);
 		const songPath = SONG_DATA_PATH.exec(url.pathname);
@@ -429,6 +432,25 @@ export class Room extends DurableObject<Env> {
 	/** Photos guests send for the Soundstage (src/photos.ts). */
 	private guestPhotos(): RoomPhotos {
 		return new RoomPhotos(this.ctx.storage, async () => (await this.load()).display.guestPhotos);
+	}
+
+	/** The Full song player's videos for song pages, guests' and the host's (src/full-song.ts). */
+	private fullSongs(): RoomFullSongs {
+		this.fullSongsNow ??= new RoomFullSongs({
+			storage: this.ctx.storage,
+			finders: [
+				new PrepVideoFinder(async (songId) => {
+					const source = (await this.prep()).status(songId)?.source;
+					return source?.sourceId === 'youtube' ? source.ref : undefined;
+				}),
+				new MusicBrainzVideoFinder(),
+				// Like story facts, it uses the machine already running for songs and never rents one.
+				new MachineVideoFinder(async () => (await this.machines()).current())
+			],
+			embed: new YouTubeEmbedCheck(),
+			log: (message) => this.note('full-song', message)
+		});
+		return this.fullSongsNow;
 	}
 
 	private songFacts(): RoomFacts {

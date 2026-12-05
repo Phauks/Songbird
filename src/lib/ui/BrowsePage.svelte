@@ -9,6 +9,9 @@
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import BrowseAbout from '#lib/ui/BrowseAbout.svelte';
 	import PreviewArt from '#lib/ui/PreviewArt.svelte';
+	import FullSongButton from '#lib/ui/FullSongButton.svelte';
+	import FullSongPlayer from '#lib/ui/FullSongPlayer.svelte';
+	import { fullSongs } from '#lib/client/full-song.svelte.ts';
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import SongStats from '#lib/ui/SongStats.svelte';
@@ -245,8 +248,10 @@
 	{:else}
 		{@const { song, artist, album, more, albumSongs = [] } = loaded.page}
 		{@const liked = actions.liked(song)}
+		{@const video = fullSongs.open === song.id ? fullSongs.video(song) : null}
 		<header class="hero songhero">
-			<PreviewArt {song} size={narrow ? 220 : 280} />
+			<!-- Full song turns the art into YouTube's player, in the same place (Trevor, 2026-12-05). -->
+			{#if video}<FullSongPlayer {song} {video} />{:else}<PreviewArt {song} size={narrow ? 220 : 280} />{/if}
 			<div class="titles">
 				<span class="eyebrow">{m.browse_kind_song()}</span>
 				<h1 dir="auto">{song.title}</h1>
@@ -270,6 +275,7 @@
 						<Heart size={20} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
 					</button>
 					<SongMenu {song} {actions} here="song" />
+					<FullSongButton {song} />
 				</div>
 			</div>
 		</header>

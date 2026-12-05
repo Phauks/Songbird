@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import type { SongVideoFinder, VideoEmbedCheck } from '../../src/lib/core/ports.ts';
+import { NO_VIDEO_RETRY_MS } from '../../src/lib/core/songs/full-song.ts';
+import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
+import { MachineVideoFinder, PrepVideoFinder, RoomFullSongs } from '../src/full-song.ts';
+import type { WorkerApi } from '../src/machine-link.ts';
+
+const [song] = DEMO_SONGS;
+
+function memory() {
+	const kept = new Map<string, unknown>();
+	return {
+		kept,
+		get: async <T>(key: string) => kept.get(key) as T | undefined,
+		put: async (key: string, value: unknown) => void kept.set(key, value)
+	} as unknown as Pick<DurableObjectStorage, 'get' | 'put'> & { kept: Map<string, unknown> };
+}
+
+const allOk: VideoEmbedCheck = { check: async () => 'ok' };
+
+function counted(answer: string[]): SongVideoFinder & { asked: number } {
+	const f = { id: 'test', asked: 0, find: async () => (f.asked++, answer) };
+	return f;
+}
+
+const ask = (rooms: RoomFullSongs, body: unknown, method = 'POST') =>
+	rooms.handle(new Request('https://songbird.example/api/full-song', { method, body: method === 'POST' ? JSON.stringify(body) : undefined }));
+
+describe('full songs in the room', () => {
+	it('answers the video for a song and keeps it, so the next visit asks no one', async () => {
+		const finder = counted(['aaaaaaaaaaa']);
+		const rooms = new RoomFullSongs({ storage: memory(), finders: [finder], embed: allOk });
+		const first = await ask(rooms, { song });
+		expect(first.status).toBe(200);
+		expect(await first.json()).toEqual({ video: 'aaaaaaaaaaa' });
+		expect(await (await ask(rooms, { song })).json()).toEqual({ video: 'aaaaaaaaaaa' });
+		expect(finder.asked).toBe(1);
+	});
+
+	it('looks again for a song with no video once a while has passed', async () => {
+		let now = 0;
+		const finder = counted([]);
+		const rooms = new RoomFullSongs({ storage: memory(), finders: [finder], embed: allOk, now: () => now });
+		expect(await (await ask(rooms, { song })).json()).toEqual({ video: null });
+		await ask(rooms, { song });
+		expect(finder.asked).toBe(1);
+		now = NO_VIDEO_RETRY_MS;
+		await ask(rooms, { song });
+		expect(finder.asked).toBe(2);
+	});
+
+	it('asks once when two screens open the same song together', async () => {
+		const finder = counted(['aaaaaaaaaaa']);
+		const rooms = new RoomFullSongs({ storage: memory(), finders: [finder], embed: allOk });
+		await Promise.all([ask(rooms, { song }), ask(rooms, { song })]);
+		expect(finder.asked).toBe(1);
+	});
+
+	it('turns away anything but a song sent with POST', async () => {
+		const rooms = new RoomFullSongs({ storage: memory(), finders: [], embed: allOk });
+		expect((await ask(rooms, { song: { id: 'x' } })).status).toBe(400);
+		expect((await ask(rooms, null, 'GET')).status).toBe(405);
+	});
+});
+
+describe('finders', () => {
+	it("uses song prep's match only when it is a YouTube id", async () => {
+		expect(await new PrepVideoFinder(async () => 'aaaaaaaaaaa').find(song)).toEqual(['aaaaaaaaaaa']);
+		expect(await new PrepVideoFinder(async () => undefined).find(song)).toEqual([]);
+		expect(await new PrepVideoFinder(async () => '../files').find(song)).toEqual([]);
+	});
+
+	it('searches only on a machine that is already running, and ranks what it finds', async () => {
+		expect(await new MachineVideoFinder(async () => null).find(song)).toEqual([]);
+		const searched: unknown[] = [];
+		const worker = {
+			search: async (title: string, artist: string, video?: boolean) => {
+				searched.push({ title, artist, video });
+				return {
+					found: [
+						{ id: 'topicAAAAAA', title: song.title, channel: `${song.artist} - Topic`, duration: song.duration },
+						{ id: 'videoBBBBBB', title: `${song.artist} - ${song.title} (Official Video)`, channel: song.artist, duration: song.duration + 5 },
+						{ id: 'otherCCCCCC', title: 'Something else', channel: 'Nobody', duration: 30 }
+					]
+				};
+			}
+		} as unknown as WorkerApi;
+		expect(await new MachineVideoFinder(async () => worker).find(song)).toEqual(['videoBBBBBB', 'topicAAAAAA']);
+		expect(searched).toEqual([{ title: song.title, artist: song.artist, video: true }]);
+	});
+});

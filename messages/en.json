@@ -1844,6 +1844,23 @@
   "gpu_limit_budget": "12-hour budget",
   "gpu_limit_hours": "Stop after",
   "gpu_limit_idle": "Stop if idle for",
+  "gpu_race": "Machines to start at once",
+  "gpu_race_note": "Songbird keeps the first machine that is ready and stops the others. More machines are usually ready sooner.",
+  "gpu_race_value": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} machine",
+        "countPlural=*": "{count} machines"
+      }
+    }
+  ],
   "gpu_hours_value": "{hours} h",
   "gpu_minutes_value": "{minutes} min",
   "gpu_less": "Less: {name}",

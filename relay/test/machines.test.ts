@@ -141,6 +141,15 @@ describe("the night's rented machines", () => {
 		expect(route).toMatchObject({ place: 'rented', machine: 'i2' });
 	});
 
+	it("rents no more machines at once than the host's setting, even past the extra time", async () => {
+		const t = setup({ settings: { ...DEFAULT_RENTED_GPU_SETTINGS, raceMachines: 1 } });
+		await t.machines.start();
+		expect(t.gpu.launches).toHaveLength(1);
+		t.advance(61_000);
+		await t.machines.tick();
+		expect(t.gpu.launches).toHaveLength(1);
+	});
+
 	it('picks up where it was after the object wakes again', async () => {
 		const t = setup();
 		await t.machines.start();

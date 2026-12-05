@@ -405,7 +405,7 @@ export class RoomMachines {
 	async #topUp(s: MachinesStored, host: HostGpu, providerId: string, rental: GpuRental): Promise<unknown> {
 		let lastError: unknown;
 		const { race, raceExtraAfterSeconds } = this.#profile.machine;
-		const size = raceSize(race, raceExtraAfterSeconds, s.startingSince, this.#now);
+		const size = raceSize(host.settings.raceMachines, race, raceExtraAfterSeconds, s.startingSince, this.#now);
 		while (s.candidates.length < size && s.bundle) {
 			const offer = s.offers.shift();
 			if (!offer) break;

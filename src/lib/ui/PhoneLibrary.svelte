@@ -16,7 +16,8 @@
 		now,
 		onsing,
 		onheart,
-		queued
+		queued,
+		onremove
 	}: {
 		library: LibraryView | null;
 		tab: 'favorites' | 'sung';
@@ -26,6 +27,8 @@
 		onheart: (song: Song, on: boolean) => void;
 		/** In the queue for this person: its + shows a check (AddButton). */
 		queued: (song: Song) => boolean;
+		/** Takes a song this device added back out of the queue; undefined when it added none. */
+		onremove?: (song: Song) => (() => void) | undefined;
 	} = $props();
 
 	let onlyMine = $state(false);
@@ -92,7 +95,7 @@
 				>
 					<Heart size={22} fill={mine ? 'currentColor' : 'none'} aria-hidden="true" />
 				</button>
-				<AddButton song={favorite.song} queued={queued(favorite.song)} onadd={() => onsing(favorite.song)} />
+				<AddButton song={favorite.song} queued={queued(favorite.song)} onadd={() => onsing(favorite.song)} onremove={onremove?.(favorite.song)} />
 			</li>
 		{:else}
 			<li class="empty">

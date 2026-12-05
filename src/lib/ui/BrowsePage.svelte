@@ -264,7 +264,13 @@
 				<SongStats {song} />
 				<div class="actions">
 					<!-- + on every screen: it adds the song to the queue, for this person on a guest device (Trevor, 2026-12-04). -->
-					<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} wide />
+					<AddButton
+						{song}
+						queued={actions.queued(song)}
+						onadd={() => actions.add(song)}
+						onremove={actions.removable(song) ? () => actions.remove(song) : undefined}
+						wide
+					/>
 					<button
 						class="btn icon like"
 						class:on={liked}

@@ -22,6 +22,7 @@ import {
 	JOIN_CODE_FLASH_MS,
 	moveEntry,
 	normalizeName,
+	ownsEntry,
 	removeEntry,
 	sameSinger,
 	singersOf,
@@ -142,7 +143,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'remove': {
 			const entry = state.queue.find((item) => item.id === message.entryId);
 			if (!entry) return { kind: 'error', reason: 'not-in-queue' };
-			if (role === 'guest' && !ownsEntry(entry, context))
+			if (role === 'guest' && !ownsQueued(entry, context))
 				return { kind: 'error', reason: 'own-songs-only' };
 			const challenges = state.challenges.filter((c) => c.entryId !== message.entryId);
 			return { kind: 'state', state: { ...state, queue: removeEntry(state.queue, message.entryId), challenges } };
@@ -449,7 +450,7 @@ function challengeRule(
 		if (!to || sameSinger(to, me)) return { kind: 'error', reason: 'challenge-self' };
 		const entry = state.queue.find((item) => item.id === message.entryId);
 		if (!entry) return { kind: 'error', reason: 'not-in-queue' };
-		if (!ownsEntry(entry, context) || !sameSinger(entry.singer, me)) return { kind: 'error', reason: 'own-songs-only' };
+		if (!ownsQueued(entry, context) || !sameSinger(entry.singer, me)) return { kind: 'error', reason: 'own-songs-only' };
 		if (entry.battle || entry.partners?.length) return { kind: 'error', reason: 'already-battle' };
 		// A new challenge on the same song replaces the last one.
 		const challenge = { id: context.newId(), entryId: entry.id, from: me, to, at: context.now };
@@ -624,8 +625,7 @@ function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
 	return { ...state, mix: next, playback };
 }
 
-/** A phone owns an entry it queued; an entry from before device ids falls back to the name. */
-function ownsEntry(entry: { singer: string; deviceId?: string }, context: MessageContext): boolean {
-	if (entry.deviceId) return entry.deviceId === context.deviceId;
-	return !!context.sender && sameSinger(context.sender, entry.singer);
+/** A phone owns an entry it queued (queue.ts ownsEntry). */
+function ownsQueued(entry: QueueEntry, context: MessageContext): boolean {
+	return ownsEntry(entry, { name: context.sender, deviceId: context.deviceId });
 }

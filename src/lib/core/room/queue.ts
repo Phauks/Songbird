@@ -413,6 +413,32 @@ export function moveEntry(queue: readonly QueueEntry[], id: string, toIndex: num
 	return next;
 }
 
+/** A guest device: the name it sings under and the random id it keeps. */
+export interface GuestId {
+	name?: string;
+	deviceId?: string;
+}
+
+/** A device owns an entry it queued; an entry from before device ids falls back to the name. */
+export function ownsEntry(entry: Pick<QueueEntry, 'singer' | 'deviceId'>, who: GuestId): boolean {
+	if (entry.deviceId) return entry.deviceId === who.deviceId;
+	return !!who.name && sameSinger(who.name, entry.singer);
+}
+
+/**
+ * The entry a tap on a song's check takes back out of the queue (Trevor, 2026-12-05: "allow
+ * clicking a checkmarked "added to queue" song to uncheckmark it"): the newest entry of that song,
+ * any on the host screen (`who` left out), on a guest device only one that device owns, as the
+ * room's own remove rule asks. Null when there is none.
+ */
+export function entryToTakeBack(queue: readonly QueueEntry[], isSong: (entry: QueueEntry) => boolean, who?: GuestId): QueueEntry | null {
+	for (let i = queue.length - 1; i >= 0; i--) {
+		const entry = queue[i];
+		if (isSong(entry) && (!who || ownsEntry(entry, who))) return entry;
+	}
+	return null;
+}
+
 /** Removes an entry and lowers the round of that singer's later entries, so they move up fairly. */
 export function removeEntry(queue: readonly QueueEntry[], id: string): QueueEntry[] {
 	const removed = queue.find((entry) => entry.id === id);

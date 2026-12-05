@@ -120,17 +120,7 @@
 		{@render actionsBar(favorites.length)}
 		<div class="rows">
 			{#each favorites as favorite (songKey(favorite.song))}
-				<SongRow song={favorite.song} {actions}>
-					{#snippet extra()}
-						<button
-							class="btn ghost icon liked-on"
-							aria-label={m.libpanel_remove_label({ title: favorite.song.title })}
-							onclick={() => room?.send({ type: 'unfavorite', key: songKey(favorite.song) })}
-						>
-							<Heart size={20} fill="currentColor" aria-hidden="true" />
-						</button>
-					{/snippet}
-				</SongRow>
+				<SongRow song={favorite.song} {actions} />
 			{:else}
 				<p class="empty">{m.library_liked_empty()}</p>
 			{/each}
@@ -355,9 +345,6 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
-	}
-	.liked-on {
-		color: var(--pink);
 	}
 	.empty {
 		display: flex;

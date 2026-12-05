@@ -2681,7 +2681,7 @@
   "song_add_label": "Add {title} to the queue",
   "song_in_queue": "In the queue",
   "song_in_queue_label": "{title} is in the queue",
-  "song_liked_mark": "Liked",
+  "song_like_label": "Like {title}",
   "song_add_front": "Add to the front of the queue",
   "song_save_playlist": "Save to playlist",
   "playlist_save_title": "Save to playlist",

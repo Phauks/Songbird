@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A song's "..." menu in search and on artist, album and song pages (approved "Add menu and
 	// browsing" mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
-	// The host can add to the front of the queue; everyone can like the song, save it to a playlist
+	// The host can add to the front of the queue; everyone can save it to a playlist (the heart is on the row)
 	// (SavePlaylistSheet.svelte) and open its pages.
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
@@ -9,7 +9,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
 	import Menu from '#lib/ui/kit/Menu.svelte';
-	import { Heart, HeartOff, ListPlus, ListStart } from '#lib/ui/icons.ts';
+	import { ListPlus, ListStart } from '#lib/ui/icons.ts';
 	import { playlistSave } from '#lib/client/playlists.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -29,7 +29,6 @@
 		onopen?: () => void;
 	} = $props();
 
-	const liked = $derived(actions.liked(song));
 </script>
 
 <Menu label={m.song_more_label({ title: song.title })} {look}>
@@ -44,11 +43,6 @@
 		{#if actions.host}
 			<button role="menuitem" onclick={() => pick(() => actions.add(song, true))}><ListStart size={18} aria-hidden="true" />{m.song_add_front()}</button>
 			<hr />
-		{/if}
-		{#if liked}
-			<button role="menuitem" onclick={() => pick(() => actions.like(song, false))}><HeartOff size={18} aria-hidden="true" />{m.queue_unlike()}</button>
-		{:else}
-			<button role="menuitem" onclick={() => pick(() => actions.like(song, true))}><Heart size={18} aria-hidden="true" />{m.queue_like()}</button>
 		{/if}
 		<button role="menuitem" onclick={() => pick(() => playlistSave.open(song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 		<SongPageItems {song} {pick} {here} {onopen} />

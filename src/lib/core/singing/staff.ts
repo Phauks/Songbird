@@ -69,6 +69,8 @@ export interface StaffPlace {
 	step: number;
 	/** The sign to draw before the note, when the key signature does not already give it. */
 	accidental: Accidental;
+	/** How the note is raised (1, sharp) or lowered (-1, flat) from its letter, whatever the key. */
+	alter: -1 | 0 | 1;
 }
 
 /** Letter (0 = C ... 6 = B) and its natural pitch class. */
@@ -109,7 +111,7 @@ export function staffPlace(midi: number, key: Pick<Key, 'fifths'>): StaffPlace {
 	// B sharp and C flat belong to the octave next door.
 	const wrap = NATURAL[pick.letter] + pick.alter < 0 ? 1 : NATURAL[pick.letter] + pick.alter > 11 ? -1 : 0;
 	const accidental: Accidental = pick.alter === sig[pick.letter] ? null : pick.alter === 0 ? 'natural' : pick.alter > 0 ? 'sharp' : 'flat';
-	return { step: (octave + wrap) * 7 + pick.letter, accidental };
+	return { step: (octave + wrap) * 7 + pick.letter, accidental, alter: pick.alter as -1 | 0 | 1 };
 }
 
 export type Clef = 'treble' | 'treble8';
@@ -209,13 +211,13 @@ const VIEW_STRAY = 0.02;
 
 /**
  * Steps to show for this song: the staff itself with room for the clef (three steps above the top
- * line, two below the bottom line), widened to
+ * line, three below the bottom line), widened to
  * the song's range (less the rare stray note at each end) and kept inside STAFF_VIEW. Fixed for
  * the whole song, so the lines never move while singing.
  */
 export function staffView(notes: readonly Pick<MelodyNote, 'midi'>[], key: Pick<Key, 'fifths'>, clef: Clef): { low: number; high: number } {
 	const steps = notes.map((n) => drawnStep(staffPlace(n.midi, key), clef)).sort((a, b) => a - b);
-	let low = STAFF_LINES[0] - 2;
+	let low = STAFF_LINES[0] - 3;
 	let high = STAFF_LINES[STAFF_LINES.length - 1] + 2;
 	if (steps.length) {
 		low = Math.min(low, steps[Math.floor(steps.length * VIEW_STRAY)] - 1);
@@ -227,6 +229,31 @@ export function staffView(notes: readonly Pick<MelodyNote, 'midi'>[], key: Pick<
 /** A note shorter than this that runs straight into a note next to it is a slide, not a note. Our own pick. */
 export const SLIDE_SECONDS = 0.15;
 
+/**
+ * A note shorter than this that opens a sung stretch and runs into a longer note one or two
+ * semitones away is the singer sliding into that note. On the Children's Song Dataset (50 songs
+ * with hand-aligned sheet music) these were a quarter of the bars not in the sheet music. Our own
+ * measurement and pick.
+ */
+export const GLIDE_SECONDS = 0.25;
+
+/**
+ * Gaps between notes up to this long are drawn closed: they are consonants and quick breaths, and
+ * sheet music writes the notes on either side as one run. Our own measurement: on the Children's
+ * Song Dataset this cut the time a written note shows no bar from 13% to 6%, and the share of
+ * written notes with the right bar at their middle went from 89% to 92% (on vocadito, notes
+ * covered went from 92% to 97%).
+ */
+export const LEGATO_GAP = 0.2;
+
+/** The notes with short gaps closed (`LEGATO_GAP`), for drawing. */
+export function legato<T extends Pick<MelodyNote, 'start' | 'end'>>(notes: readonly T[], gap = LEGATO_GAP): T[] {
+	return notes.map((n, i) => {
+		const next = notes[i + 1];
+		return next && next.start > n.end && next.start - n.end <= gap ? { ...n, end: next.start } : n;
+	});
+}
+
 export interface StaffNote {
 	index: number;
 	/** Left edge and width as shares of the lane, as on the bars lane. */
@@ -235,6 +262,8 @@ export interface StaffNote {
 	/** Steps from middle C as drawn (an octave up under the treble-8 clef), kept inside the view. */
 	step: number;
 	accidental: Accidental;
+	/** Raised (1) or lowered (-1) from its letter, whatever the key. */
+	alter: -1 | 0 | 1;
 	/** Ledger lines it needs, as steps. */
 	ledgers: number[];
 	/** A quick slide into or out of a neighbour: drawn thin, so it does not read as a note. */
@@ -266,16 +295,21 @@ export function staffLayout(
 		const step = Math.max(view.low, Math.min(view.high, drawnStep(place, clef)));
 		const prev = notes[i - 1];
 		const next = notes[i + 1];
+		const length = n.end - n.start;
 		const touches = (o: MelodyNote | undefined) =>
-			!!o && Math.abs(o.midi - n.midi) <= 4 && (Math.abs(o.start - n.end) < 0.04 || Math.abs(n.start - o.end) < 0.04) && o.end - o.start > n.end - n.start;
+			!!o && Math.abs(o.midi - n.midi) <= 4 && (Math.abs(o.start - n.end) < 0.04 || Math.abs(n.start - o.end) < 0.04) && o.end - o.start > length;
+		const opens = !prev || n.start - prev.end > 0.05;
+		const glide =
+			length < GLIDE_SECONDS && opens && !!next && next.start - n.end <= 0.05 && next.end - next.start > length && next.midi !== n.midi && Math.abs(next.midi - n.midi) <= 2;
 		out.push({
 			index: i,
 			x: (n.start - from) / span,
 			w: (n.end - n.start) / span,
 			step,
 			accidental: place.accidental,
+			alter: place.alter,
 			ledgers: ledgerLines(step),
-			slide: n.end - n.start < SLIDE_SECONDS && (touches(prev) || touches(next)),
+			slide: (length < SLIDE_SECONDS && (touches(prev) || touches(next))) || glide,
 			state: n.end <= t ? 'past' : n.start <= t ? 'now' : 'next'
 		});
 	}

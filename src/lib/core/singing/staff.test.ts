@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clefFor, drawnStep, ledgerLines, signature, snapToBeats, songKey, staffPlace, staffView, STAFF_VIEW } from './staff.ts';
+import { clefFor, drawnStep, ledgerLines, signature, legato, snapToBeats, songKey, staffLayout, staffPlace, staffView, STAFF_VIEW } from './staff.ts';
 import type { MelodyNote } from './melody.ts';
 
 const n = (start: number, end: number, midi: number): MelodyNote => ({ start, end, midi, long: false });
@@ -25,17 +25,17 @@ describe('key of the song', () => {
 
 describe('places on the staff', () => {
 	it('puts middle C on step 0 and the treble lines on E G B D F', () => {
-		expect(staffPlace(60, { fifths: 0 })).toEqual({ step: 0, accidental: null });
+		expect(staffPlace(60, { fifths: 0 })).toEqual({ step: 0, accidental: null, alter: 0 });
 		expect([64, 67, 71, 74, 77].map((m) => staffPlace(m, { fifths: 0 }).step)).toEqual([2, 4, 6, 8, 10]);
 	});
 
 	it('spells notes outside the key with a sharp, flat or natural', () => {
-		expect(staffPlace(61, { fifths: 0 })).toEqual({ step: 0, accidental: 'sharp' });
-		expect(staffPlace(66, { fifths: 1 })).toEqual({ step: 3, accidental: null }); // F sharp in G major
-		expect(staffPlace(65, { fifths: 1 })).toEqual({ step: 3, accidental: 'natural' }); // F natural in G major
-		expect(staffPlace(70, { fifths: -1 })).toEqual({ step: 6, accidental: null }); // B flat in F major
-		expect(staffPlace(71, { fifths: -1 })).toEqual({ step: 6, accidental: 'natural' });
-		expect(staffPlace(63, { fifths: -1 })).toEqual({ step: 2, accidental: 'flat' }); // E flat
+		expect(staffPlace(61, { fifths: 0 })).toEqual({ step: 0, accidental: 'sharp', alter: 1 });
+		expect(staffPlace(66, { fifths: 1 })).toEqual({ step: 3, accidental: null, alter: 1 }); // F sharp in G major
+		expect(staffPlace(65, { fifths: 1 })).toEqual({ step: 3, accidental: 'natural', alter: 0 }); // F natural in G major
+		expect(staffPlace(70, { fifths: -1 })).toEqual({ step: 6, accidental: null, alter: -1 }); // B flat in F major
+		expect(staffPlace(71, { fifths: -1 })).toEqual({ step: 6, accidental: 'natural', alter: 0 });
+		expect(staffPlace(63, { fifths: -1 })).toEqual({ step: 2, accidental: 'flat', alter: -1 }); // E flat
 	});
 
 	it('knows the key signatures', () => {
@@ -79,7 +79,7 @@ describe('notes snapped to the beat', () => {
 
 describe('staffView', () => {
 	it('keeps the whole staff and room for the clef when the tune sits inside it', () => {
-		expect(staffView([{ midi: 67 }, { midi: 69 }], { fifths: 0 }, 'treble')).toEqual({ low: 0, high: 12 });
+		expect(staffView([{ midi: 67 }, { midi: 69 }], { fifths: 0 }, 'treble')).toEqual({ low: -1, high: 12 });
 	});
 	it('widens to a low tune and ignores nothing when every note counts', () => {
 		// G3 is three steps below middle C.
@@ -87,5 +87,29 @@ describe('staffView', () => {
 	});
 	it('never shows more than the widest view', () => {
 		expect(staffView([{ midi: 40 }, { midi: 100 }], { fifths: 0 }, 'treble')).toEqual(STAFF_VIEW);
+	});
+});
+
+describe('legato', () => {
+	it('closes gaps up to a fifth of a second and leaves longer rests', () => {
+		const out = legato([n(0, 1, 60), n(1.15, 2, 62), n(2.5, 3, 64)]);
+		expect(out.map((x) => [x.start, x.end])).toEqual([
+			[0, 1.15],
+			[1.15, 2],
+			[2.5, 3]
+		]);
+	});
+});
+
+describe('staffLayout slides', () => {
+	it('draws a short slide that opens a stretch into a nearby longer note as a slide', () => {
+		const notes = [n(1, 1.2, 60), n(1.2, 2, 62), n(2, 2.2, 67)];
+		const { notes: laid } = staffLayout(notes, 0, 0, 4, { fifths: 0 }, 'treble');
+		expect(laid.map((x) => x.slide)).toEqual([true, false, false]);
+	});
+	it('keeps a short note that follows another note as a note', () => {
+		const notes = [n(0.5, 1, 64), n(1, 1.2, 60), n(1.2, 2, 62)];
+		const { notes: laid } = staffLayout(notes, 0, 0, 4, { fifths: 0 }, 'treble');
+		expect(laid.map((x) => x.slide)).toEqual([false, false, false]);
 	});
 });

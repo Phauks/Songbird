@@ -5,7 +5,7 @@
 	// come from src/lib/core/singing/staff.ts; this only draws them.
 	import '@fontsource/noto-music/music-400.css';
 	import { laneViewFor, laneWords, playheadX } from '#lib/core/singing/lane.ts';
-	import { clefFor, songKey, staffLayout, staffView, STAFF_LINES, type StaffNote } from '#lib/core/singing/staff.ts';
+	import { clefFor, legato, songKey, staffLayout, staffView, STAFF_LINES, type StaffNote } from '#lib/core/singing/staff.ts';
 	import type { MelodyNote } from '#lib/core/singing/melody.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 
@@ -17,7 +17,8 @@
 		downbeats = [],
 		beat = 0.6,
 		color = '#49b6ff',
-		label = 'Notes'
+		label = 'Notes',
+		signs = 'signs'
 	}: {
 		notes: MelodyNote[];
 		t: number;
@@ -28,6 +29,8 @@
 		beat?: number;
 		color?: string;
 		label?: string;
+		/** 'signs': sharp and flat signs. 'colours': raised and lowered notes coloured, no signs, key signature kept. 'all': coloured by the note itself, no key signature. */
+		signs?: 'signs' | 'colours' | 'all';
 	} = $props();
 
 	let width = $state(0);
@@ -36,7 +39,7 @@
 	const key = $derived(songKey(notes));
 	const clef = $derived(clefFor(notes));
 	const range = $derived(staffView(notes, key, clef));
-	const gutter = $derived(Math.max(40, stepPx * 5.6 + Math.abs(key.fifths) * stepPx * 1.3 + stepPx));
+	const gutter = $derived(Math.max(40, stepPx * 5.6 + (signs === 'all' ? 0 : Math.abs(key.fifths)) * stepPx * 1.3 + stepPx));
 	const strip = $derived(lyrics ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
 	const fieldH = $derived(Math.max(120, (height || 320) - (strip.length ? 56 : 0)));
 	/** Size of one step: as big as the height allows, but no more than a 36th of the width, so a narrow screen keeps room for notes. */
@@ -44,7 +47,8 @@
 	/** Space left over when the width sets the size, split above and below the staff. */
 	const top = $derived(Math.max(0, (fieldH - stepPx * (range.high - range.low + 2)) / 2));
 	const y = (step: number) => top + (range.high + 1 - step) * stepPx;
-	const layout = $derived(staffLayout(notes, t, t - view.before, t + view.after, key, clef, downbeats, range));
+	const drawn = $derived(legato(notes));
+	const layout = $derived(staffLayout(drawn, t, t - view.before, t + view.after, key, clef, downbeats, range));
 	const head = $derived(playheadX(view));
 
 	/** Sharps and flats of the key signature, at their usual treble staff places. */
@@ -57,6 +61,12 @@
 	);
 
 	const ACC = { sharp: '♯', flat: '♭', natural: '♮' } as const;
+	/** Raised (up) or lowered (down) for the colour looks. */
+	function tint(n: StaffNote): '' | 'up' | 'down' {
+		if (signs === 'signs') return '';
+		const dir = signs === 'all' ? n.alter : n.accidental === 'sharp' ? 1 : n.accidental === 'flat' ? -1 : n.accidental === 'natural' ? -Math.sign(key.fifths) : 0;
+		return dir > 0 ? 'up' : dir < 0 ? 'down' : '';
+	}
 	function px(n: StaffNote): number {
 		return gutter + n.x * (width - gutter);
 	}
@@ -71,10 +81,10 @@
 		{#each layout.bars as b}<div class="bar" style:left="{gutter + b * (width - gutter)}px" style:top="{y(10)}px" style:height="{y(2) - y(10)}px"></div>{/each}
 		{#each layout.notes as n (n.index)}
 			{#each n.ledgers as l}<div class="ledger" style:left="{px(n) - 8}px" style:width="{mode === 'notes' ? stepPx * 3.2 : Math.max(pw(n), stepPx * 2) + 16}px" style:top="{y(l)}px"></div>{/each}
-			{#if n.accidental && !n.slide}<span class="acc {n.state}" style:left="{px(n) - stepPx * 1.9}px" style:top="{y(n.step) - stepPx * 2.2}px" style:font-size="{stepPx * 3}px">{ACC[n.accidental]}</span>{/if}
+			{#if signs === 'signs' && n.accidental && !n.slide}<span class="acc {n.state}" style:left="{px(n) - stepPx * 1.9}px" style:top="{y(n.step) - stepPx * 2.2}px" style:font-size="{stepPx * 3}px">{ACC[n.accidental]}</span>{/if}
 			{#if mode === 'bars'}
 				<div
-					class="nb {n.state}"
+					class="nb {n.state} {n.slide ? '' : tint(n)}"
 					class:slide={n.slide}
 					style:left="{px(n) + 1}px"
 					style:width="{Math.max(n.slide ? 4 : stepPx * 1.6, pw(n) - 3)}px"
@@ -99,7 +109,7 @@
 			{#each STAFF_LINES as s}<div class="line" style:top="{y(s)}px"></div>{/each}
 			<span class="clef" style:font-size="{stepPx * 7.6}px" style:top="{y(4) - stepPx * 5.4}px" style:left="{stepPx * 0.6}px">{'\u{1D11E}'}</span>
 			{#if clef === 'treble8'}<span class="eight" style:font-size="{stepPx * 1.8}px" style:top="{y(-1)}px" style:left="{stepPx * 2.2}px">8</span>{/if}
-			{#each sig as k, i}<span class="acc key" style:left="{stepPx * 5.6 + i * stepPx * 1.3}px" style:top="{y(k.s) - stepPx * 2.2}px" style:font-size="{stepPx * 3}px">{k.g}</span>{/each}
+			{#each signs === 'all' ? [] : sig as k, i}<span class="acc key" style:left="{stepPx * 5.6 + i * stepPx * 1.3}px" style:top="{y(k.s) - stepPx * 2.2}px" style:font-size="{stepPx * 3}px">{k.g}</span>{/each}
 		</div>
 	</div>
 	{#if strip.length}
@@ -162,6 +172,18 @@
 	}
 	.nb.past {
 		background: rgba(201, 188, 227, 0.4);
+	}
+	.nb.next.up {
+		background: var(--gold);
+	}
+	.nb.next.down {
+		background: var(--violet);
+	}
+	.nb.now.up {
+		box-shadow: 0 0 14px var(--note), inset 0 0 0 4px var(--gold);
+	}
+	.nb.now.down {
+		box-shadow: 0 0 14px var(--note), inset 0 0 0 4px var(--violet);
 	}
 	.nb.slide {
 		background: rgba(255, 255, 255, 0.45);

@@ -306,6 +306,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, mics: state.mics.filter((mic) => mic.id !== id) } };
 		}
 		case 'react':
+		case 'talk':
 			return { kind: 'broadcast-only' };
 		case 'pitchFrames':
 		case 'delayHeard':

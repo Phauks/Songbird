@@ -2,7 +2,9 @@
 	// Mic setup, folded under the mic cards of the Mix card (approved "Sound with the mixer" mockup,
 	// 2026-12-04, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): this device's mic inputs and
 	// delay check, then where the mics come out of the speakers, the feedback guard and the delay
-	// test, then a note for each guest device mic (scored only, never heard).
+	// test, then a note for each guest device mic (scored only, never heard). The feedback guard's cuts,
+	// Safety limiter and Lower music for speech come from the approved "New sound controls" mockup
+	// (Trevor, 2026-12-05, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols).
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
@@ -13,6 +15,8 @@
 	import type { MicSpeakers } from '#lib/client/mic-speakers.svelte.ts';
 	import { micName, micTitle } from '#lib/ui/mics.ts';
 	import { formatList } from '#lib/client/language.svelte.ts';
+	import { DUCK_DEPTHS, duckMic, type DuckDepth } from '#lib/core/sound/talk-over.ts';
+	import Choices from '#lib/ui/kit/Choices.svelte';
 	import { monitorDelayText } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -41,6 +45,7 @@
 			})
 		)
 	);
+	const DEPTH_LABELS: Record<DuckDepth, () => string> = { little: m.monitor_duck_little, half: m.monitor_duck_half, lot: m.monitor_duck_lot };
 	const anyCuts = $derived(!!speakers.status?.mics.some((mic) => mic.cuts > 0));
 </script>
 
@@ -77,6 +82,34 @@
 			checked={settings.limiter}
 			onclick={() => speakers.change({ limiter: !settings.limiter })}
 		/>
+		{#if wired.length}
+			<SwitchRow
+				title={m.monitor_duck()}
+				note={m.monitor_duck_note()}
+				checked={settings.duck.on}
+				onclick={() => speakers.change({ duck: { on: !settings.duck.on } })}
+			/>
+			{#if settings.duck.on}
+				<SettingRow title={m.monitor_duck_mic()} sub>
+					{#snippet children(id)}
+						<select aria-labelledby={id} value={duckMic(settings.duck, live.mics)?.id ?? ''} onchange={(event) => speakers.change({ duck: { mic: event.currentTarget.value } })}>
+							{#each wired as mic (mic.id)}
+								<option value={mic.id}>{mic.singer ? `${micName(mic)} ${m.monitor_singer({ singer: mic.singer })}` : micName(mic)}</option>
+							{/each}
+						</select>
+					{/snippet}
+				</SettingRow>
+				<SettingRow title={m.monitor_duck_level()} sub>
+					<Choices
+						label={m.monitor_duck_level()}
+						look="segments"
+						value={settings.duck.depth}
+						items={DUCK_DEPTHS.map((depth) => ({ value: depth, label: DEPTH_LABELS[depth]() }))}
+						onpick={(depth) => speakers.change({ duck: { depth } })}
+					/>
+				</SettingRow>
+			{/if}
+		{/if}
 		<SettingRow title={monitorDelayText(speakers.delay)}>
 			<button class="btn ghost" disabled={speakers.testing} onclick={() => speakers.testDelay()}>
 				{speakers.testing ? m.monitor_testing() : m.monitor_test_delay()}

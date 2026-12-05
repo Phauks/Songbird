@@ -75,6 +75,8 @@ export type ClientMessage =
 	| { type: 'factSettings'; facts: Partial<FactSettings> }
 	| { type: 'hideFact'; factId: string; hidden: boolean }
 	| { type: 'sound'; sound: SoundChange }
+	/** The host screen heard someone talk into the Lower music for speech mic (true), or stop (talk-over.ts). */
+	| { type: 'talk'; on: boolean }
 	| { type: 'trim'; trim: Partial<TrimSettings> }
 	/** The TV's language and the host screen's own language. */
 	| { type: 'languages'; languages: Partial<LanguageSettings> }
@@ -141,7 +143,9 @@ export type ServerMessage =
 	| { type: 'removed'; blocked: boolean }
 	| ScoreMessage
 	| DelayCheckMessage
-	| { type: 'pong'; sent: number; server: number };
+	| { type: 'pong'; sent: number; server: number }
+	/** Passed on from the host screen: someone talks into the mic, so the Soundstage lowers the music (talk-over.ts). */
+	| { type: 'talk'; on: boolean };
 
 /** Which messages each role may send. Guests can queue, remove their own songs and cheer. */
 export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
@@ -179,6 +183,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'factSettings',
 		'hideFact',
 		'sound',
+		'talk',
 		'trim',
 		'setLength',
 		'skip',
@@ -446,6 +451,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const sound = parseSoundSettings(message.sound);
 			return sound ? { type: 'sound', sound } : null;
 		}
+		case 'talk':
+			return typeof message.on === 'boolean' ? { type: 'talk', on: message.on } : null;
 		case 'trim': {
 			const trim = parseTrimSettings(message.trim);
 			return trim ? { type: 'trim', trim } : null;

@@ -9,6 +9,7 @@
  */
 import { masterShare } from './master.ts';
 import type { Mic, MixSettings } from '../room/queue.ts';
+import { DEFAULT_DUCK, FLAT_TONE, parseDuck, type DuckSettings, type SpeakerTone } from './talk-over.ts';
 
 export const SPACES = ['room', 'hall', 'stadium'] as const;
 export type Space = (typeof SPACES)[number];
@@ -99,12 +100,14 @@ export interface MicMonitorSettings {
 	player: string | null;
 	/** Effects per mic id; a mic without an entry uses DEFAULT_MIC_FX. */
 	fx: Record<string, MicFx>;
+	/** Lower music for speech (talk-over.ts). */
+	duck: DuckSettings;
 }
 
-export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, limiter: true, player: null, fx: {} };
+export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, limiter: true, player: null, fx: {}, duck: DEFAULT_DUCK };
 
 /** A change to the mic settings from the admin: per-mic effect changes are partial. */
-export type MicMonitorChange = Partial<Omit<MicMonitorSettings, 'fx'>> & { fx?: Record<string, Partial<MicFx>> };
+export type MicMonitorChange = Partial<Omit<MicMonitorSettings, 'fx' | 'duck'>> & { fx?: Record<string, Partial<MicFx>>; duck?: Partial<DuckSettings> };
 
 export const MAX_MIC_FX = 16;
 
@@ -129,13 +132,13 @@ export function fineTuneChange(current: MicFx, change: Partial<MicFx>): Partial<
 
 /** Applies an admin change. Unchanged mics keep their entries. */
 export function changeMicMonitor(settings: MicMonitorSettings, change: MicMonitorChange): MicMonitorSettings {
-	const { fx: fxChange, ...rest } = change;
+	const { fx: fxChange, duck, ...rest } = change;
 	const fx = { ...settings.fx };
 	for (const [id, partial] of Object.entries(fxChange ?? {})) fx[id] = { ...fxFor(settings, id), ...partial };
 	const ids = Object.keys(fx);
 	// Keep the newest entries if something sends too many.
 	for (const id of ids.slice(0, Math.max(0, ids.length - MAX_MIC_FX))) delete fx[id];
-	return { ...settings, ...rest, fx };
+	return { ...settings, ...rest, fx, duck: duck ? { ...settings.duck, ...duck } : settings.duck };
 }
 
 function oneOf<T extends string>(list: readonly T[], value: unknown): value is T {
@@ -209,6 +212,11 @@ export function parseMicMonitorChange(value: unknown): MicMonitorChange | null {
 		if (player !== null && (typeof player !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(player))) return null;
 		out.player = player as string | null;
 	}
+	if ('duck' in input) {
+		const duck = parseDuck(input.duck);
+		if (!duck) return null;
+		out.duck = duck;
+	}
 	if ('fx' in input) {
 		const fx = input.fx;
 		if (typeof fx !== 'object' || fx === null || Array.isArray(fx)) return null;
@@ -227,7 +235,7 @@ export function parseMicMonitorChange(value: unknown): MicMonitorChange | null {
 
 /** Reads saved settings, keeping every valid part. */
 export function upgradeMicMonitor(saved: unknown): MicMonitorSettings {
-	let settings: MicMonitorSettings = { ...DEFAULT_MIC_MONITOR, fx: {} };
+	let settings: MicMonitorSettings = { ...DEFAULT_MIC_MONITOR, fx: {}, duck: { ...DEFAULT_DUCK } };
 	if (typeof saved !== 'object' || saved === null) return settings;
 	for (const [key, value] of Object.entries(saved)) {
 		if (key === 'fx' && typeof value === 'object' && value !== null)
@@ -271,6 +279,8 @@ export interface MonitorPlan {
 	output: string | null;
 	howlGuard: boolean;
 	limiter: boolean;
+	/** Speaker tone on everything the mics play (talk-over.ts). */
+	tone: SpeakerTone;
 	mics: MonitorMicPlan[];
 }
 
@@ -282,7 +292,8 @@ export function monitorPlan(
 	mics: readonly Mic[],
 	mix: Pick<MixSettings, 'mic1' | 'mic2' | 'muted'> & Partial<Pick<MixSettings, 'master'>>,
 	settings: MicMonitorSettings,
-	labels: Readonly<Record<string, string>> = {}
+	labels: Readonly<Record<string, string>> = {},
+	tone: SpeakerTone = FLAT_TONE
 ): MonitorPlan {
 	const wired = mics.filter((mic) => mic.kind === 'wired');
 	return {
@@ -290,6 +301,7 @@ export function monitorPlan(
 		output: settings.output,
 		howlGuard: settings.howlGuard,
 		limiter: settings.limiter,
+		tone,
 		mics: wired.map((mic) => {
 			const { preset: _preset, ...fx } = fxFor(settings, mic.id);
 			return {

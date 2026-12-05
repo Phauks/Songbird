@@ -9,7 +9,8 @@
  * https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols): Input level, Cut rumble,
  * Automatic mute, Bass, Treble, Clearer voice, Softer S sounds, the feedback guard's cuts, Evening
  * out, the fader and the guard's turn-down, then reverb and echo alongside. Every mic then meets
- * on one bus with the Safety limiter last, before the speakers. Every step can be switched off.
+ * on one bus, then Speaker tone (talk-over.ts, the same Bass and Treble as the songs on the
+ * Soundstage), with the Safety limiter last, before the speakers. Every step can be switched off.
  */
 import {
 	CUT,
@@ -25,6 +26,7 @@ import {
 	type Space
 } from '#lib/core/sound/mic-fx.ts';
 import type { DynamicsKind, DynamicsMessage } from '#lib/core/sound/dynamics.ts';
+import { SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/talk-over.ts';
 import type { MicMonitor } from '#lib/core/ports.ts';
 import dynamicsUrl from './mic-dynamics.worklet.ts?worker&url';
 
@@ -114,6 +116,8 @@ export class WebAudioMicMonitor implements MicMonitor {
 	#howlGuard = true;
 	#limiterOn: boolean | null = null;
 	#bus: GainNode | null = null;
+	/** Speaker tone's two shelves, after the bus; at 0 dB they change nothing. */
+	#tone: { bass: BiquadFilterNode; treble: BiquadFilterNode } | null = null;
 	#limiter: DynamicsCompressorNode | null = null;
 	#output: string | null = null;
 	#error: string | null = null;
@@ -133,6 +137,7 @@ export class WebAudioMicMonitor implements MicMonitor {
 			if (plan.enabled) await this.#start(plan);
 		}
 		this.#route(plan.limiter);
+		this.#setTone(plan.tone);
 		for (const mic of plan.mics) {
 			const chain = this.#chains.get(mic.id);
 			if (chain) this.#set(chain, mic);
@@ -204,6 +209,11 @@ export class WebAudioMicMonitor implements MicMonitor {
 			}
 			this.#output = plan.output;
 			this.#bus = new GainNode(context);
+			this.#tone = {
+				bass: new BiquadFilterNode(context, { type: 'lowshelf', frequency: SPEAKER_TONE_HZ.bass, gain: 0 }),
+				treble: new BiquadFilterNode(context, { type: 'highshelf', frequency: SPEAKER_TONE_HZ.treble, gain: 0 })
+			};
+			this.#bus.connect(this.#tone.bass).connect(this.#tone.treble);
 			this.#limiter = new DynamicsCompressorNode(context, LIMITER);
 			this.#limiterOn = null;
 			// Automatic mute and Softer S sounds run in a worklet; without one the other steps still play.
@@ -235,16 +245,23 @@ export class WebAudioMicMonitor implements MicMonitor {
 		}
 	}
 
-	/** Puts the Safety limiter between the mics' bus and the speakers, or takes it out. */
+	/** Puts the Safety limiter between the mics' bus (after Speaker tone) and the speakers, or takes it out. */
 	#route(limiter: boolean) {
 		const context = this.#context;
-		const bus = this.#bus;
-		if (!context || !bus || !this.#limiter || this.#limiterOn === limiter) return;
+		const last = this.#tone?.treble;
+		if (!context || !last || !this.#limiter || this.#limiterOn === limiter) return;
 		this.#limiterOn = limiter;
-		bus.disconnect();
+		last.disconnect();
 		this.#limiter.disconnect();
-		if (limiter) bus.connect(this.#limiter).connect(context.destination);
-		else bus.connect(context.destination);
+		if (limiter) last.connect(this.#limiter).connect(context.destination);
+		else last.connect(context.destination);
+	}
+
+	#setTone(tone: SpeakerTone) {
+		const context = this.#context;
+		if (!context || !this.#tone) return;
+		this.#tone.bass.gain.setTargetAtTime(tone.bass, context.currentTime, 0.05);
+		this.#tone.treble.gain.setTargetAtTime(tone.treble, context.currentTime, 0.05);
 	}
 
 	#dynamics(context: AudioContext, kind: DynamicsKind): AudioWorkletNode {
@@ -392,6 +409,7 @@ export class WebAudioMicMonitor implements MicMonitor {
 		const context = this.#context;
 		this.#context = null;
 		this.#bus = null;
+		this.#tone = null;
 		this.#limiter = null;
 		this.#limiterOn = null;
 		if (context) await context.close().catch(() => {});

@@ -22,6 +22,8 @@ import {
 	type MonitorStatus
 } from '#lib/core/sound/mic-fx.ts';
 import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
+import { FLAT_TONE, QUIET_TALK, talkStep, type TalkState } from '#lib/core/sound/talk-over.ts';
+import { talkMic } from '#lib/core/sound/talk-mic.ts';
 
 /**
  * Any host screen on a secure page (the relay's https page, or localhost) can play the mics
@@ -64,6 +66,8 @@ export class MicSpeakers {
 	/** Set level heard too little singing on this mic. */
 	tooQuiet = $state<string | null>(null);
 	#readings: number[] = [];
+	/** Lower music for speech: whether someone talks into its mic now. */
+	#talk: TalkState = QUIET_TALK;
 	testing = $state(false);
 	problem = $state<string | null>(null);
 	#labels = $state<Record<string, string>>({});
@@ -83,7 +87,8 @@ export class MicSpeakers {
 				state.mics.map((mic) => (mic.kind === 'wired' ? { ...mic, deviceId: chosenInput(mic) } : mic)),
 				state.mix,
 				state.sound.mics,
-				this.#labels
+				this.#labels,
+				state.sound.speakerTone
 			);
 		});
 		let applyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -129,6 +134,7 @@ export class MicSpeakers {
 		const meterPoll = setInterval(() => {
 			if (!this.monitor || !this.here) {
 				if (Object.keys(this.meters).length) this.meters = {};
+				this.#hearTalk(-Infinity, Date.now(), false);
 				return;
 			}
 			const now = Date.now();
@@ -141,13 +147,17 @@ export class MicSpeakers {
 			}
 			this.meters = next;
 			this.#listen(now, next);
+			// Lower music for speech listens to its mic, unless someone singing now has that mic.
+			const mic = talkMic(this.#live());
+			this.#hearTalk(mic ? (next[mic.id]?.levelDb ?? -Infinity) : -Infinity, now, !!mic);
 		}, 66);
 
 		onDestroy(() => {
 			clearInterval(poll);
 			clearInterval(meterPoll);
 			if (applyTimer) clearTimeout(applyTimer);
-			void this.monitor?.apply({ enabled: false, output: null, howlGuard: true, limiter: true, mics: [] });
+			if (this.#talk.talking) this.#room()?.send({ type: 'talk', on: false });
+			void this.monitor?.apply({ enabled: false, output: null, howlGuard: true, limiter: true, tone: FLAT_TONE, mics: [] });
 		});
 	}
 
@@ -234,6 +244,13 @@ export class MicSpeakers {
 		this.#readings = [];
 		if (input === null) this.tooQuiet = listening.id;
 		else this.change({ fx: { [listening.id]: { input } } });
+	}
+
+	/** Tells the room when someone starts or stops talking into the Lower music for speech mic. */
+	#hearTalk(levelDb: number, now: number, allowed: boolean) {
+		const step = talkStep(this.#talk, levelDb, now, allowed);
+		this.#talk = step.state;
+		if (step.send !== null) this.#room()?.send({ type: 'talk', on: step.send });
 	}
 
 	async #readDevices() {

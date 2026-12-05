@@ -2,8 +2,11 @@
  * The output wave under Master in the host mixer (approved "Output sound" mockup, Trevor
  * 2026-12-05, page "Output sound" on https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): the
  * sound the speakers play, as a wave that moves right to left. The last WAVE_PAST seconds are left
- * of the now line and the next WAVE_AHEAD seconds right of it. Each part is a layer of its own
- * color, stacked from the middle out (WAVE_LAYERS), mics on the outside.
+ * of the now line and the next WAVE_AHEAD seconds right of it; the line is in the middle, with a
+ * mark under the wave for each second (Trevor picked "B: middle, second marks, Now", 2026-12-05,
+ * page "Output wave: scale and now"). No loudness scale: the height is against this song at its
+ * loudest, not a fixed level. Each part is a layer of its own
+ * color, stacked from the bottom up (WAVE_LAYERS), mics on top.
  *
  * The song plays on the Soundstage, not on the host screen, so the wave is not measured from the
  * sound itself: it comes from envelopes.json (each part's loudness 30 times a second, measured on
@@ -16,13 +19,13 @@ import type { RawEnvelopes } from '../stage/look.ts';
 import { STEMS, isMuted, type SongLevel } from './mixer.ts';
 import { MASTER } from './master.ts';
 
-/** The layers from the middle out. */
+/** The layers from the bottom up. */
 export const WAVE_LAYERS = ['bass', 'drums', 'other', 'piano', 'guitar', 'backing', 'vocals', 'mics'] as const;
 export type WaveLayer = (typeof WAVE_LAYERS)[number];
 
 /** Seconds of song shown before and after now. */
-export const WAVE_PAST = 8;
-export const WAVE_AHEAD = 3;
+export const WAVE_PAST = 6;
+export const WAVE_AHEAD = 6;
 
 // As processor/src/envelope.rs maps decibels to values: the stem's loud level at TOP, RANGE_DB
 // below it at 0, never lower than LOWEST_DB.
@@ -49,6 +52,13 @@ export interface WaveWindow {
 	to: number;
 	/** Song seconds at the now line. */
 	now: number;
+}
+
+/** Where the second marks under the wave sit: song seconds of each whole second in the window. */
+export function secondMarks(window: Pick<WaveWindow, 'from' | 'to'>): number[] {
+	const marks: number[] = [];
+	for (let s = Math.ceil(window.from); s <= window.to; s++) marks.push(s);
+	return marks;
 }
 
 /**

@@ -1,8 +1,11 @@
 <script lang="ts">
 	// The output wave under the Master slider (approved "Output sound" mockup, Trevor 2026-12-05,
 	// page "Output sound" on https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): the sound the
-	// speakers play, the last 8 seconds left of the now line and the next 3 faded to its right. Each
-	// part is a layer in its own color (--part-* tokens), mics on the outside; Master muted draws it
+	// speakers play, 6 seconds played left of the now line in the middle and the next 6 faded to its
+	// right, with a mark under the wave for each second and Now under the line (Trevor picked "B:
+	// middle, second marks, Now", 2026-12-05, page "Output wave: scale and now"). The parts rise
+	// from the bottom line, one-sided, as a mirror image adds nothing (Trevor, 2026-12-05). Each
+	// part is a layer in its own color (--part-* tokens), mics on top; Master muted draws it
 	// grey. It moves only sideways and smoothly, with fixed colors (no flashing rule, 2026-12-04);
 	// with reduced motion the wave stands still and the line moves across. The rules are in
 	// core/sound/output-wave.ts. It shows what the faders show, so screen readers skip it.
@@ -11,17 +14,24 @@
 	import { sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
 	import { songSecondsAt } from '#lib/core/room/queue.ts';
 	import { songPlaying } from '#lib/core/updates/reload.ts';
-	import { WAVE_LAYERS, WAVE_PAST, micAmplitude, waveColumns, waveMuted, waveWindow, type WaveColumn, type WaveLayer } from '#lib/core/sound/output-wave.ts';
+	import { WAVE_LAYERS, WAVE_PAST, micAmplitude, secondMarks, waveColumns, waveMuted, waveWindow, type WaveColumn, type WaveLayer } from '#lib/core/sound/output-wave.ts';
+
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, meters }: { room: RoomConnection | null; meters: PartMeters } = $props();
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
+	let marksCanvas = $state<HTMLCanvasElement | null>(null);
+	let nowLabel = $state<HTMLElement | null>(null);
 
 	$effect(() => {
 		const element = canvas;
-		if (!element) return;
+		const marksElement = marksCanvas;
+		const label = nowLabel;
+		if (!element || !marksElement || !label) return;
 		const context = element.getContext('2d');
-		if (!context) return;
+		const marksContext = marksElement.getContext('2d');
+		if (!context || !marksContext) return;
 		const style = getComputedStyle(element);
 		const color = (name: string) => style.getPropertyValue(name).trim() || '#888';
 		const colors = Object.fromEntries(WAVE_LAYERS.map((layer) => [layer, color(`--part-${layer}`)])) as Record<WaveLayer, string>;
@@ -41,10 +51,16 @@
 			if (document.visibilityState !== 'visible') return;
 			const width = element.clientWidth;
 			const height = element.clientHeight;
+			const marksHeight = marksElement.clientHeight;
 			const ratio = devicePixelRatio || 1;
 			if (element.width !== Math.round(width * ratio) || element.height !== Math.round(height * ratio)) {
 				element.width = Math.round(width * ratio);
 				element.height = Math.round(height * ratio);
+				last = '';
+			}
+			if (marksElement.width !== Math.round(width * ratio) || marksElement.height !== Math.round(marksHeight * ratio)) {
+				marksElement.width = Math.round(width * ratio);
+				marksElement.height = Math.round(marksHeight * ratio);
 				last = '';
 			}
 			const connection = room;
@@ -75,8 +91,10 @@
 
 			context.setTransform(ratio, 0, 0, ratio, 0, 0);
 			context.clearRect(0, 0, width, height);
-			const middle = height / 2;
-			const reach = middle - 3;
+			// One-sided: the parts rise from the bottom line (Trevor, 2026-12-05: a mirrored wave only
+			// repeats itself, since the wave knows how loud each part is, not the sound's swing).
+			const base = height - 1;
+			const reach = height - 6;
 			const x = (seconds: number) => ((seconds - view.from) / (view.to - view.from)) * width;
 			const nowX = x(view.now);
 
@@ -86,13 +104,11 @@
 					const top = columns.map((column, i) => below[i] + (column.layers[layer] ?? 0));
 					if (top.every((value, i) => value === below[i])) continue;
 					context.fillStyle = muted ? grey : colors[layer];
-					for (const side of [-1, 1]) {
-						context.beginPath();
-						columns.forEach((column, i) => context.lineTo(x(column.t), middle + side * top[i] * reach));
-						for (let i = columns.length - 1; i >= 0; i--) context.lineTo(x(columns[i].t), middle + side * below[i] * reach);
-						context.closePath();
-						context.fill();
-					}
+					context.beginPath();
+					columns.forEach((column, i) => context.lineTo(x(column.t), base - top[i] * reach));
+					for (let i = columns.length - 1; i >= 0; i--) context.lineTo(x(columns[i].t), base - below[i] * reach);
+					context.closePath();
+					context.fill();
 					top.forEach((value, i) => (below[i] = value));
 				}
 			};
@@ -114,11 +130,20 @@
 			}
 
 			context.fillStyle = line;
-			context.fillRect(0, Math.round(middle) - 0.5, width, 1);
+			context.fillRect(0, base, width, 1);
 			if (song) {
 				context.fillStyle = now;
 				context.fillRect(Math.round(nowX) - 1, 3, 2, height - 6);
 			}
+
+			// A mark for each second under the wave, a longer one at now with its word under it.
+			marksContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+			marksContext.clearRect(0, 0, width, marksHeight);
+			marksContext.fillStyle = line;
+			for (const second of secondMarks(view)) marksContext.fillRect(Math.round(x(second)) - 0.5, 0, 1, marksHeight * 0.6);
+			marksContext.fillStyle = now;
+			marksContext.fillRect(Math.round(nowX) - 1, 0, 2, marksHeight);
+			label.style.insetInlineStart = `${nowX}px`;
 		};
 		frame = requestAnimationFrame(draw);
 		return () => cancelAnimationFrame(frame);
@@ -126,23 +151,47 @@
 </script>
 
 <div class="wave"><canvas bind:this={canvas} aria-hidden="true"></canvas></div>
+<div class="marks" aria-hidden="true">
+	<canvas bind:this={marksCanvas}></canvas>
+	<span class="now" bind:this={nowLabel}>{m.mix_output_now()}</span>
+</div>
 
 <style>
 	/* As tall as the room beside it allows (Key and Tempo), never less than 6rem; the canvas fills it. */
 	.wave {
 		position: relative;
 		flex: 1;
-		margin-bottom: 0.35rem;
 		min-height: 6rem;
 		border-radius: calc(var(--radius) - 0.2rem);
 		background: var(--bg);
 		overflow: hidden;
 	}
-	canvas {
+	.wave canvas {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
+	}
+	/* The second marks and Now, under the wave. */
+	.marks {
+		position: relative;
+		height: 1.6rem;
+		margin-bottom: 0.2rem;
+	}
+	.marks canvas {
+		display: block;
+		width: 100%;
+		height: 0.6rem;
+	}
+	.now {
+		position: absolute;
+		top: 0.6rem;
+		inset-inline-start: 50%;
+		transform: translateX(-50%);
+		font-size: var(--text-small);
+		font-weight: 700;
+		line-height: 1;
+		white-space: nowrap;
 	}
 	@container (max-width: 26rem) {
 		.wave {

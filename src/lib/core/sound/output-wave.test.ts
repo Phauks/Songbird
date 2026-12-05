@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WAVE_AHEAD, WAVE_PAST, micAmplitude, stemDb, waveColumns, waveMuted, waveWindow } from './output-wave.ts';
+import { WAVE_AHEAD, WAVE_PAST, micAmplitude, secondMarks, stemDb, waveColumns, waveMuted, waveWindow } from './output-wave.ts';
 import { DEFAULT_MIX } from '../room/queue.ts';
 import { parseRawEnvelopes, type RawEnvelopes } from '../stage/look.ts';
 
@@ -23,14 +23,21 @@ describe('envelope values as decibels', () => {
 });
 
 describe('wave window', () => {
-	it('moves with the song, now near the right', () => {
+	it('moves with the song, now in the middle', () => {
 		expect(waveWindow(20, false)).toEqual({ from: 20 - WAVE_PAST, to: 20 + WAVE_AHEAD, now: 20 });
+		expect(WAVE_PAST).toBe(WAVE_AHEAD);
 	});
 
 	it('stands still with reduced motion and the line moves across', () => {
-		expect(waveWindow(9, true)).toEqual({ from: 8, to: 8 + WAVE_PAST + WAVE_AHEAD, now: 9 });
-		expect(waveWindow(15.9, true).from).toBe(8);
-		expect(waveWindow(16, true).from).toBe(16);
+		const page = WAVE_PAST;
+		expect(waveWindow(page + 1, true)).toEqual({ from: page, to: page + WAVE_PAST + WAVE_AHEAD, now: page + 1 });
+		expect(waveWindow(2 * page - 0.1, true).from).toBe(page);
+		expect(waveWindow(2 * page, true).from).toBe(2 * page);
+	});
+
+	it('marks each whole second in the window', () => {
+		expect(secondMarks({ from: 1.5, to: 4.2 })).toEqual([2, 3, 4]);
+		expect(secondMarks({ from: 2, to: 3 })).toEqual([2, 3]);
 	});
 });
 

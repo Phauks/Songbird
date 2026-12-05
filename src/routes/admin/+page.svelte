@@ -38,7 +38,7 @@
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
-	import SettingsPanel from '#lib/ui/SettingsPanel.svelte';
+	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
@@ -46,7 +46,7 @@
 	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
 	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
 	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
-	import { Download } from '#lib/ui/icons.ts';
+	import { AudioWaveform, Cpu, Download, Globe, RefreshCw, Sparkles } from '#lib/ui/icons.ts';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -63,13 +63,6 @@
 	const browseActions = hostActions(() => room, (text) => browsing.say(text));
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
-	// Help and Settings both open on the right, so one closes the other.
-	$effect(() => {
-		if (helpTopic) hostPlace.settingsOpen = false;
-	});
-	$effect(() => {
-		if (hostPlace.settingsOpen) helpTopic = null;
-	});
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
 	let reportingCrash = $state<Problem | null>(null);
 	const problems = $derived(room?.problems ?? []);
@@ -111,6 +104,16 @@
 	}
 
 	const live = $derived(room?.state ?? null);
+	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
+	const sections = $derived.by(() => {
+		const list: SettingsSection[] = [];
+		if (live) list.push({ card: 'languages', label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
+		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
+		if (key) list.push({ card: 'audioProcessing', label: m.audioproc_title(), note: m.settings_audio_note(), icon: AudioWaveform, tone: 'var(--good-text)', body: audioSection });
+		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
+		if (updates) list.push({ card: 'updates', label: m.updates_title(), note: m.settings_updates_note(), icon: RefreshCw, tone: 'var(--violet)', body: updatesSection });
+		return list;
+	});
 
 	function saveSingers(entry: QueueEntry, singer: string, partners: string[]) {
 		room?.send({ type: 'setSingers', entryId: entry.id, singer, partners });
@@ -152,7 +155,7 @@
 		<p>{m.admin_locked_note()}</p>
 	</main>
 {:else}
-	<div class="page" class:withhelp={!!helpTopic || hostPlace.settingsOpen}>
+	<div class="page" class:withhelp={!!helpTopic}>
 		<HostMenu
 			{place}
 			onplace={(next) => hostPlace.go(next)}
@@ -245,7 +248,6 @@
 							/>
 						</div>
 					{/each}
-					<div class="slot" data-card="suggestions" tabindex="-1"><SuggestionsPanel {room} /></div>
 				</div>
 
 				<!-- The mixer leads Sound (approved "Sound with the mixer" mockup, 2026-12-04); Mic setup
@@ -267,6 +269,9 @@
 					<div class="slot" data-card="scoring" tabindex="-1"><ScoringPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="partyGames" tabindex="-1"><PartyGamesPanel {room} {live} /></div>{/if}
 				</div>
+				<div class="view" hidden={place !== 'settings' || !!browsing.current}>
+					<SettingsPlace {sections} />
+				</div>
 			</div>
 		</main>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
@@ -278,14 +283,6 @@
 				title={wordsFor(reportingCrash, 'admin')?.title ?? ''}
 				onclose={() => (reportingCrash = null)}
 			/>
-		{/if}
-		{#if hostPlace.settingsOpen}
-			<SettingsPanel>
-				{#if key}<div class="slot" data-card="rentedGpu" tabindex="-1"><RentedGpuPanel hostKey={key} /></div>{/if}
-				{#if key}<div class="slot" data-card="audioProcessing" tabindex="-1"><AudioProcessingPanel hostKey={key} /></div>{/if}
-				{#if live}<div class="slot" data-card="languages" tabindex="-1"><LanguagesPanel {room} {live} /></div>{/if}
-				{#if updates}<div class="slot" data-card="updates" tabindex="-1"><UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} /></div>{/if}
-			</SettingsPanel>
 		{/if}
 		{#if helpTopic}
 			<HelpView
@@ -305,6 +302,22 @@
 		{/if}
 	</div>
 {/if}
+
+{#snippet languagesSection()}
+	{#if live}<LanguagesPanel {room} {live} />{/if}
+{/snippet}
+{#snippet gpuSection()}
+	<RentedGpuPanel hostKey={key} />
+{/snippet}
+{#snippet audioSection()}
+	<AudioProcessingPanel hostKey={key} />
+{/snippet}
+{#snippet suggestionsSection()}
+	<SuggestionsPanel {room} />
+{/snippet}
+{#snippet updatesSection()}
+	{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} />{/if}
+{/snippet}
 
 <style>
 	.page {

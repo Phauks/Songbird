@@ -4,7 +4,6 @@
 	// functionality"). Liked songs and History are fixed at the top, a small divider, then the
 	// playlists and + to make one. A page shows one of them with Queue all and Queue one at random;
 	// its rows open song, artist and album pages like search does.
-	import type { Snippet } from 'svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { hostPlace, type LibraryPage } from '#lib/client/host-place.svelte.ts';
@@ -15,14 +14,18 @@
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import PlaylistCover from '#lib/ui/PlaylistCover.svelte';
-	import { ChevronLeft, ChevronRight, Heart, History, ListPlus, Pencil, Play, Plus, Shuffle, Trash } from '#lib/ui/icons.ts';
+	import HistoryPlaylist from '#lib/ui/HistoryPlaylist.svelte';
+	import { historyStats } from '#lib/core/songs/history.ts';
+	import { ChevronLeft, ChevronRight, Heart, History, ListPlus, Pencil, Play, Plus, Shuffle, Trash, Trophy } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { room, actions, history }: { room: RoomConnection | null; actions: SongActions; history: Snippet } = $props();
+	let { room, actions }: { room: RoomConnection | null; actions: SongActions } = $props();
 
 	const library = $derived(room?.library ?? null);
 	const favorites = $derived(library?.favorites ?? []);
 	const playlists = $derived(library?.playlists ?? []);
+	const nights = $derived(library?.nights ?? []);
+	const stats = $derived(historyStats(nights));
 	const page = $derived(hostPlace.library);
 	const playlist = $derived(page?.kind === 'playlist' ? (playlists.find((item) => item.id === page.id) ?? null) : null);
 
@@ -105,7 +108,7 @@
 			<li>
 				<button class="tile" onclick={() => open({ kind: 'history' })}>
 					<span class="fixed history"><History size={26} aria-hidden="true" /></span>
-					<span class="words"><strong>{m.libpanel_history_title()}</strong><span>{m.library_session_count({ count: library?.nights.length ?? 0 })}</span></span>
+					<span class="words"><strong>{m.libpanel_history_title()}</strong><span>{m.library_song_count({ count: stats.songs })}</span></span>
 					<span class="go" aria-hidden="true"><ChevronRight size={18} /></span>
 				</button>
 			</li>
@@ -152,10 +155,27 @@
 			<span class="fixed history big"><History size={48} aria-hidden="true" /></span>
 			<div class="head">
 				<h2>{m.libpanel_history_title()}</h2>
-				<span class="line">{m.library_session_count({ count: library?.nights.length ?? 0 })}</span>
+				<span class="line"
+					>{m.history_line({
+						songs: m.library_song_count({ count: stats.songs }),
+						sessions: m.library_session_count({ count: stats.sessions }),
+						singers: m.library_singer_count({ count: stats.singers })
+					})}</span
+				>
 			</div>
+			{#if stats.songs || library?.recap}
+				<Menu label={m.history_more()}>
+					{#snippet children(pick)}
+						{#if library?.recap}
+							<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'recap', on: false }))}>{m.libpanel_hide_recap()}</button>
+						{:else}
+							<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'recap', on: true }))}><Trophy size={18} aria-hidden="true" />{m.libpanel_end_night()}</button>
+						{/if}
+					{/snippet}
+				</Menu>
+			{/if}
 		</header>
-		<div class="historybody">{@render history()}</div>
+		<HistoryPlaylist {nights} now={room?.now ?? Date.now()} {actions} onqueuesession={(nightId) => room?.send({ type: 'queueNight', nightId })} />
 	{:else if playlist}
 		{@render back()}
 		<header>
@@ -387,20 +407,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-	}
-	/* History's card keeps its contents; the header above names it. */
-	.historybody > :global(.card) {
-		padding: 0;
-		border: 0;
-		background: none;
-	}
-	.historybody > :global(.card > h2:first-child) {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 	.empty {
 		display: flex;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historySessions, historySingers, historyStats, mostSung } from './history.ts';
+import { historySessions, historySingers, historyStats, mostSung, randomHistorySong } from './history.ts';
 import type { NightView, SungView } from './library.ts';
 import { DEMO_SONGS } from './songs.ts';
 
@@ -48,5 +48,12 @@ describe('history', () => {
 			[a.id, 1],
 			[c.id, 1]
 		]);
+	});
+
+	it('picks one song at random, each song once whatever its count', () => {
+		expect(randomHistorySong(nights, null, () => 0)?.id).toBe(a.id);
+		expect(randomHistorySong(nights, null, () => 0.999)?.id).toBe(c.id);
+		expect(randomHistorySong(nights, 'Ben', () => 0.5)?.id).toBe(b.id);
+		expect(randomHistorySong([], null)).toBeNull();
 	});
 });

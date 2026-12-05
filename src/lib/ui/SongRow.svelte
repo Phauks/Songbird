@@ -3,6 +3,7 @@
 	// mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
 	// Tap the art to hear a preview, the title to open the song's page. + adds the song at once (a
 	// check while it is in the queue), the heart likes and unlikes it (LikeButton.svelte), and "..." holds the rest, on the host screen and guest devices alike.
+	import type { Snippet } from 'svelte';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { browsing, hasSongPage, type BrowseKind } from '#lib/client/browse.svelte.ts';
@@ -18,6 +19,8 @@
 		line,
 		here,
 		number,
+		lead,
+		meta,
 		onopen
 	}: {
 		/** Left out while the list loads: the row draws its own shape at its real size. */
@@ -26,8 +29,12 @@
 		/** The second line; the artist when left out. Empty for none. */
 		line?: string;
 		here?: BrowseKind;
-		/** Track number on an album page. */
+		/** Track number on an album page, or a rank in Most sung. */
 		number?: number;
+		/** Before the art: the check on a song sung in the room (SungList.svelte). */
+		lead?: Snippet;
+		/** Before the heart: a sung song's score. */
+		meta?: Snippet;
 		onopen?: () => void;
 	} = $props();
 
@@ -46,6 +53,7 @@
 {:else}
 <div class="songrow">
 	{#if number !== undefined}<span class="number">{number}</span>{/if}
+	{@render lead?.()}
 	<PreviewArt {song} />
 	{#if hasSongPage(song)}
 		<button
@@ -65,6 +73,7 @@
 		</div>
 	{/if}
 	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
+	{@render meta?.()}
 	<LikeButton title={song.title} liked={actions.liked(song)} onclick={() => actions.like(song, !actions.liked(song))} />
 	{#if actions.host && song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
 	<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} onremove={actions.removable(song) ? () => actions.remove(song) : undefined} />

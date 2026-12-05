@@ -87,3 +87,10 @@ export function mostSung(nights: readonly NightView[], name: string | null = nul
 		.map(({ item, names }) => ({ ...item, singers: rankNames(names) }))
 		.sort((x, y) => y.times - x.times || y.lastAt - x.lastAt);
 }
+
+/** Queue one at random: any song in these sessions (one person's, when `name` is given), each song as likely as another. */
+export function randomHistorySong(nights: readonly NightView[], name: string | null, random: () => number = Math.random): Song | null {
+	const songs = mostSung(nights, name);
+	if (!songs.length) return null;
+	return songs[Math.min(songs.length - 1, Math.floor(random() * songs.length))].song;
+}

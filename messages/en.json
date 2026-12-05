@@ -324,21 +324,9 @@
       }
     }
   ],
-  "libpanel_added_by": "{artist} · added by {name}",
-  "libpanel_added_liked": "{artist} · added by {name}, liked by {names}",
-  "libpanel_ready": "Ready",
-  "libpanel_failed": "Couldn't prepare",
-  "libpanel_preparing": "Preparing",
-  "libpanel_queue_label": "Add {title} to queue",
-  "libpanel_remove_label": "Remove {title} from liked songs for everyone",
-  "libpanel_no_favorites": "No liked songs yet. Guests tap the heart on a song to add it.",
   "libpanel_hide_recap": "Hide recap",
   "libpanel_end_night": "Show recap",
   "libpanel_night_summary": "{songs} · {names}",
-  "libpanel_queue_night": "Queue these songs again",
-  "libpanel_hide_songs": "Hide songs",
-  "libpanel_show_songs": "Show songs",
-  "libpanel_sung_line": "{title} · {artist} · {names}",
   "phonemic_blocked": "Songbird needs your mic to score you. Allow it in the browser and try again.",
   "phonemic_failed": "This device's mic couldn't be opened.",
   "phonemic_too_loud": "Too loud",
@@ -2420,8 +2408,6 @@
   "mix_part_missing": "{channel} is not in this song",
   "libpanel_favorites_title": "Liked songs",
   "libpanel_history_title": "History",
-  "libpanel_everyone": "Everyone",
-  "libpanel_filter_label": "Show songs added by",
   "host_search_clear": "Clear the search",
   "host_search_songs": "Songs",
   "host_top_label": "Room and song search",
@@ -2809,5 +2795,64 @@
   "discover_failed": "This list can't be loaded right now.",
   "phone_tab_discover": "Discover",
   "full_song_button": "Full song",
-  "full_song_player_title": "YouTube player: {title}"
+  "full_song_player_title": "YouTube player: {title}",
+  "queue_up_next_count": "Up next · {count}",
+  "queue_sung_count": "Sung · {count}",
+  "queue_sung": "Sung",
+  "queue_sung_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Show {count} more",
+        "countPlural=*": "Show {count} more"
+      }
+    }
+  ],
+  "common_show_less": "Show less",
+  "score_badge_label": "Score {score}",
+  "history_order": "Order",
+  "history_recent": "Recent",
+  "history_most_sung": "Most sung",
+  "history_sung_by": "Show songs sung by",
+  "history_line": "{songs} · {sessions} · {singers}",
+  "history_queue_again": "Queue again",
+  "history_queue_again_label": "Queue the songs of {session} again",
+  "history_more_songs": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Show {count} more",
+        "countPlural=*": "Show {count} more"
+      }
+    }
+  ],
+  "history_times": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{artist} · {count} time",
+        "countPlural=*": "{artist} · {count} times"
+      }
+    }
+  ],
+  "history_more": "More for History",
+  "history_empty": "Songs show here once someone sings them."
 }

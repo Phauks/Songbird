@@ -5,7 +5,9 @@
  * words.ts so the rented GPU option can be taken out in one piece (docs/rented-gpu.md).
  */
 import type { GpuProblem, RentedGpuSettings, RentedGpuStatus, StopReason } from '#lib/core/prep/rented-gpu.ts';
-import type { DropReason, RentalEvent, StartStage } from '#lib/core/prep/rental-log.ts';
+import type { DropReason, RentalEvent, StartStage, SwapReason } from '#lib/core/prep/rental-log.ts';
+import { prepStepWords } from '#lib/client/words.ts';
+import { wordsFor } from '#lib/client/problem-words.ts';
 import { formatDecimal, formatDollars, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -150,5 +152,36 @@ export function rentalEventWords(event: RentalEvent, onlyCountries: boolean): st
 			return m.gpu_log_dropped({ why: DROP_WORDS[event.why](), cost: formatDollars(event.cost, 3) });
 		case 'ready':
 			return m.gpu_log_ready({ seconds: event.seconds });
+		case 'song': {
+			if (event.step !== 'failed') return m.gpu_log_song({ title: event.title, step: prepStepWords(event.step) });
+			const why = event.problem ? wordsFor({ id: '', code: event.problem, at: 0 }, 'admin')?.title : undefined;
+			return why ? m.gpu_log_song_failed({ title: event.title, why }) : m.gpu_log_song({ title: event.title, step: prepStepWords('failed') });
+		}
+		case 'no-answer':
+			return m.gpu_log_no_answer({ times: event.times });
+		case 'swap':
+			return m.gpu_log_swap({ why: SWAP_WORDS[event.why]() });
+		case 'stopped':
+			return m.gpu_log_dropped({ why: STOP_LOG_WORDS[event.reason](), cost: formatDollars(event.cost, 3) });
 	}
 }
+
+const SWAP_WORDS: Record<SwapReason, () => string> = {
+	'no-answer': m.gpu_swap_no_answer,
+	youtube: m.gpu_swap_youtube,
+	stalled: m.gpu_swap_stalled,
+	host: m.gpu_swap_host
+};
+
+/** Why the machine at work stopped, as one short sentence in the console. */
+const STOP_LOG_WORDS: Record<StopReason, () => string> = {
+	'max-hours': m.gpu_log_stop_max_hours,
+	idle: m.gpu_log_stop_idle,
+	budget: m.gpu_log_stop_budget,
+	'start-timeout': m.gpu_log_stop_start_timeout,
+	host: m.gpu_log_stop_host,
+	closing: m.gpu_log_stop_closing,
+	failed: m.gpu_log_stop_failed,
+	leftover: m.gpu_log_stop_leftover,
+	'signed-out': m.gpu_log_stop_signed_out
+};

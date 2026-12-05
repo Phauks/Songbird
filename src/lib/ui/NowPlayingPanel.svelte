@@ -109,7 +109,7 @@
 				</button>
 			{/if}
 		</div>
-		<HostLyrics lyrics={lyrics.lyrics} {time} />
+		<HostLyrics lyrics={lyrics.lyrics} {time} onseek={(to) => room?.send({ type: 'seek', to })} />
 		</div>
 	</section>
 {:else}
@@ -192,6 +192,11 @@
 	@container (min-width: 46rem) {
 		.layout {
 			grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
+		}
+		/* The lyrics take the player's height and scroll inside it. */
+		.layout > :global(.lyrics:not(.folded)) {
+			contain: size;
+			max-height: none;
 		}
 	}
 	.controls {

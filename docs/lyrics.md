@@ -29,6 +29,12 @@ unofficial access (developer.musixmatch.com plans; help.apple.com/itc/videoaudio
 "Overview of TTML for Lyrics"). Any of them would still be timed to the album track, not our
 upload. Any of them would be added to the GPU worker's `songbird-lyrics fetch`.
 
+**Unison** (https://unison.betterlyrics.org) is asked after LRCLIB, only for who sings each line
+(`lyrics/src/unison.rs`). Its TTML names each singer (`ttm:agent`), which LRCLIB never does; its
+lines are matched onto LRCLIB's in order, and its own text is not kept. Reading needs no key; its
+terms allow people and open-source projects, and ask apps to credit Unison and the submitter,
+linked (github.com/better-lyrics/unison, README, read 2026-12-05).
+
 ## Choosing the aligner
 
 | Option | Verdict |

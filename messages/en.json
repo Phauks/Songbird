@@ -2687,6 +2687,8 @@
   "player_instrumental": "Instrumental · {seconds} s",
   "player_lyric_go": "Go to this line: {line}",
   "player_follow_song": "Follow the song",
+  "lyrics_singers_credit": "Singers from {source} · submitted by {name}",
+  "lyrics_singers_credit_source": "Singers from {source}",
   "song_more_label": "More for {title}",
   "song_add_label": "Add {title} to the queue",
   "song_in_queue": "In the queue",

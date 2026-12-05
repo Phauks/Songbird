@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	artistMbid,
-	lastFmSimilar,
-	lastFmTop,
 	listenBrainzSimilar,
 	listenBrainzSitewide,
 	listenBrainzTop,
@@ -59,14 +57,5 @@ describe('outside sources', () => {
 		expect(wikidataVoiceType(answer('whistle register'))).toBeNull();
 		expect(voiceTypeQuery(ADELE)).toContain(`"${ADELE}"`);
 		expect(() => voiceTypeQuery('" } DROP')).toThrow();
-	});
-
-	it('reads Last.fm answers', () => {
-		expect(lastFmSimilar({ similarartists: { artist: [{ name: 'Sia', match: '0.83' }, { name: 'Bad', match: 'x' }] } }, 5)).toEqual([
-			{ name: 'Sia', score: 0.83 }
-		]);
-		expect(lastFmTop({ toptracks: { track: [{ name: 'Hello', listeners: '1000', artist: { name: 'Adele' } }] } }, 5)).toEqual([
-			{ title: 'Hello', artist: 'Adele', listeners: 1000 }
-		]);
 	});
 });

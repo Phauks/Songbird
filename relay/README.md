@@ -9,7 +9,7 @@ A room starts when a host taps "Start a new room" on the code page (`POST /host`
 | Worker: starting rooms, joining by code, song search, the version, the built pages, passing room requests on by cookie | `src/index.ts` |
 | Durable Object, one per code: the room itself (sockets with the Hibernation API, the rules in `src/lib/core/room/hub.ts`, storage, closing the room) | `src/room.ts` |
 | Durable Object, one per host: favorites, history, recap, suggestion settings and singers' voices, from room to room | `src/host.ts` |
-| Song suggestions for phones, and their outside sources (ListenBrainz, Last.fm, Wikidata) | `src/suggestions.ts`, `src/suggest-sources.ts` |
+| Song suggestions for phones, and their outside sources (ListenBrainz, Wikidata) | `src/suggestions.ts`, `src/suggest-sources.ts` |
 | Song search (Deezer, then MusicBrainz, then the sample list) | `src/catalog.ts` |
 | The host's rented GPU account (Vast.ai key, settings, account check, offers, what was learned about machines), kept in the host's object | `src/gpu.ts` |
 | The room's rented GPU machines: renting a race of machines with the host's key, keeping the first ready one, failsafes on the room's alarm, stopping them when the room closes | `src/machines.ts` |

@@ -10,8 +10,7 @@
  *   No token needed for these; LB Radio now needs one, so it is not used.
  * - Wikidata voice type, P412, found by MusicBrainz artist ID, P434
  *   (https://www.wikidata.org/wiki/Property:P412, https://query.wikidata.org/).
- * - Last.fm artist.getSimilar and artist.getTopTracks, with the host's own key
- *   (https://www.last.fm/api/show/artist.getSimilar, https://www.last.fm/api/show/artist.getTopTracks).
+ * Last.fm is not used: Trevor has no key, and its API needs a paid one (Trevor, 2026-12-05).
  */
 import type { SongRef } from '../ports.ts';
 import { foldForSearch } from '../languages/text.ts';
@@ -118,25 +117,3 @@ export function voiceTypeQuery(mbid: string): string {
 	return `SELECT ?label WHERE { ?a wdt:P434 "${mbid}"; wdt:P412 ?t. ?t rdfs:label ?label. FILTER(LANG(?label) = "en") }`;
 }
 
-/** Last.fm artist.getSimilar: match is already 0 to 1. */
-export function lastFmSimilar(data: unknown, limit: number): { name: string; score: number }[] {
-	const artists = (data as { similarartists?: { artist?: unknown } } | null)?.similarartists?.artist;
-	return list(artists)
-		.map((a) => ({ name: text(a.name), score: Number(a.match) }))
-		.filter((a): a is { name: string; score: number } => !!a.name && Number.isFinite(a.score) && a.score > 0)
-		.slice(0, limit)
-		.map((a) => ({ name: a.name, score: Math.min(1, Math.round(a.score * 100) / 100) }));
-}
-
-/** Last.fm artist.getTopTracks. */
-export function lastFmTop(data: unknown, limit: number): SongRef[] {
-	const tracks = (data as { toptracks?: { track?: unknown } } | null)?.toptracks?.track;
-	return list(tracks)
-		.map((t) => ({
-			title: text(t.name),
-			artist: text((t.artist as { name?: unknown } | undefined)?.name),
-			listeners: Number(t.listeners) || undefined
-		}))
-		.flatMap((t): SongRef[] => (t.title && t.artist ? [{ title: t.title, artist: t.artist, listeners: t.listeners }] : []))
-		.slice(0, limit);
-}

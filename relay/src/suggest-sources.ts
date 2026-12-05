@@ -12,8 +12,6 @@
 import type { PopularityProvider, SimilarityProvider, SongRef, VoicePriorProvider } from '../../src/lib/core/ports.ts';
 import {
 	artistMbid,
-	lastFmSimilar,
-	lastFmTop,
 	listenBrainzSimilar,
 	listenBrainzSitewide,
 	listenBrainzTop,
@@ -111,31 +109,6 @@ export class ListenBrainzPopularity implements PopularityProvider {
 	async topSongs(limit: number): Promise<SongRef[]> {
 		const data = await this.web.json(`https://api.listenbrainz.org/1/stats/sitewide/recordings?range=month&count=100`);
 		return listenBrainzSitewide(data, limit);
-	}
-}
-
-/** Last.fm, with the host's own free key; its terms allow non-commercial use (https://www.last.fm/api/tos). */
-export class LastFmSimilarity implements SimilarityProvider {
-	readonly id = 'lastfm';
-	constructor(
-		private readonly web: PoliteFetch,
-		private readonly key: () => string
-	) {}
-
-	#url(method: string, artist: string, limit: number): string | null {
-		const key = this.key();
-		if (!key) return null;
-		return `https://ws.audioscrobbler.com/2.0/?method=${method}&artist=${encodeURIComponent(artist)}&limit=${limit}&autocorrect=1&api_key=${encodeURIComponent(key)}&format=json`;
-	}
-
-	async similarArtists(artist: string, limit: number): Promise<{ name: string; score: number }[]> {
-		const url = this.#url('artist.getsimilar', artist, limit);
-		return url ? lastFmSimilar(await this.web.json(url), limit) : [];
-	}
-
-	async topSongs(artist: string, limit: number): Promise<SongRef[]> {
-		const url = this.#url('artist.gettoptracks', artist, limit);
-		return url ? lastFmTop(await this.web.json(url), limit) : [];
 	}
 }
 

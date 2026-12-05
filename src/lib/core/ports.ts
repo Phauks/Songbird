@@ -493,8 +493,8 @@ export interface SongRef {
 }
 
 /**
- * Similar artists and their best-known songs, for "You might like". Adapters: ListenBrainz (no
- * key) and Last.fm with the host's own key (relay/src/suggest-sources.ts).
+ * Similar artists and their best-known songs, for "You might like". Adapter: ListenBrainz (no
+ * key, relay/src/suggest-sources.ts).
  */
 export interface SimilarityProvider {
 	readonly id: string;

@@ -35,7 +35,7 @@
 
 	<div class="speakers">
 		<p class="note">{m.monitor_note()}</p>
-		{#if settings.on && speakers.monitor}
+		{#if speakers.here}
 			<label class="choice">
 				<span class="label">{m.monitor_output()}</span>
 				<select bind:this={output} value={settings.output ?? ''} onchange={(event) => speakers.change({ output: event.currentTarget.value || null })}>

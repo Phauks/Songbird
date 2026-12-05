@@ -1,7 +1,7 @@
 /**
  * Which language the TV uses (approved language picker mockup, 2026-12-03; docs/languages.md).
- * Each screen keeps its own language. The host screen tells the room which language it is in,
- * so "Same as this host screen" works for the TV. Guests always start in their own device's
+ * Each screen keeps its own language, its device's own unless picked. The host screen still tells
+ * the room which language it is in. Guests always start in their own device's
  * language and can change it on their phone; the host has no setting for them (Trevor, 2026-12-04).
  *
  * Languages are BCP 47 tags such as "en", "pt-BR" or "zh-Hans"
@@ -12,7 +12,7 @@
 export interface LanguageSettings {
 	/** The language the host screen is showing, reported by the host screen; null until it does. */
 	host: string | null;
-	/** The TV's language; null means the same as the host screen. */
+	/** The Soundstage's language; null means its own device's language. */
 	stage: string | null;
 }
 
@@ -41,7 +41,10 @@ export function upgradeLanguages(saved: unknown): LanguageSettings {
 	return { ...DEFAULT_LANGUAGES, ...(parseLanguageSettings(saved) ?? {}) };
 }
 
-/** The TV's language, or null when nobody has said (the TV then follows its own computer). */
+/**
+ * The Soundstage's language, or null for its own device's language (Trevor, 2026-12-05: "for
+ * soundstage, also just have device default"), the same as the Host Screen picker.
+ */
 export function stageLanguage(settings: LanguageSettings): string | null {
-	return settings.stage ?? settings.host;
+	return settings.stage;
 }

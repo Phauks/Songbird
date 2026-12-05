@@ -84,8 +84,11 @@
 		align-items: start;
 	}
 	.list {
+		/* Stays in view while a long section scrolls. The top is above where the list already sits
+		   (below the 85px top bar plus the page's padding), so it never moves while the page is at
+		   the top, however tall the open section is. */
 		position: sticky;
-		top: 112px;
+		top: 96px;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;

@@ -13,7 +13,7 @@
  * the same calls the old desktop room server made over its locked link.
  */
 import type { JobSpec, WorkerBoard } from '../../src/lib/core/prep/gpu-jobs.ts';
-import type { FactPickAsk } from '../../src/lib/core/ports.ts';
+import type { StoryAsk } from '../../src/lib/core/songs/fact-stories.ts';
 
 /** The worker refused (an HTTP status) or could not be reached (`status` null). */
 export class WorkerError extends Error {
@@ -47,7 +47,7 @@ export interface WorkerApi {
 	 * a gap between songs, so it can take minutes; 503 while the model is not ready or songs keep
 	 * the GPU busy.
 	 */
-	facts(ask: FactPickAsk): Promise<{ content: string; model: string; seconds: number }>;
+	facts(ask: StoryAsk): Promise<{ content: string; model: string; seconds: number }>;
 }
 
 /** The socket the link sends on: the machine's, while it is connected. */
@@ -212,7 +212,7 @@ export class MachineLink implements WorkerApi {
 		return this.#json('POST', '/search', { title, artist, video }, 60_000);
 	}
 
-	facts(ask: FactPickAsk): Promise<{ content: string; model: string; seconds: number }> {
+	facts(ask: StoryAsk): Promise<{ content: string; model: string; seconds: number }> {
 		// The worker waits up to 240 s for the GPU (text_model.rs GPU_WAIT), then loads and asks.
 		return this.#json('POST', '/facts', ask, 330_000);
 	}

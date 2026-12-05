@@ -4,10 +4,11 @@
  *
  *   GET /api/browse/playlists       the editor playlists for singing, as tiles
  *   GET /api/browse/genres          Deezer's genres, as tiles
- *   GET /api/browse/playlist?id=…   one of those playlists with its songs
+ *   GET /api/browse/playlist?id=…   a Deezer playlist with its songs: one of those, or one found
+ *                                   in search (src/browse.ts)
  *   GET /api/browse/genre?id=…      a genre's chart
  *
- * Only the hand-picked playlists open, so the relay never fetches a playlist someone names.
+ * A playlist id must be a Deezer number, so only Deezer's public playlist answer is fetched.
  */
 import type { SongLists } from '../../src/lib/core/ports.ts';
 import {
@@ -15,7 +16,6 @@ import {
 	genreListFromDeezer,
 	genresFromDeezer,
 	isListId,
-	isSingingPlaylist,
 	playlistFromDeezer,
 	playlistTileFromDeezer,
 	type ListTile,
@@ -57,7 +57,7 @@ export class DeezerLists implements SongLists {
 	}
 
 	async playlist(id: string): Promise<SongList | null> {
-		return isSingingPlaylist(id) ? playlistFromDeezer(await get(`/playlist/${id}`)) : null;
+		return isListId(id) ? playlistFromDeezer(await get(`/playlist/${id}`)) : null;
 	}
 
 	async genre(id: string): Promise<SongList | null> {

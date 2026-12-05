@@ -40,7 +40,7 @@ describe('song facts in the room', () => {
 			}
 		};
 		const kept = shelf();
-		const facts = new RoomFacts(async () => kept, [provider]);
+		const facts = new RoomFacts(async () => kept, [provider], undefined, null);
 		const room = roomWith();
 		const ask = () => facts.handle(new Request(`${ORIGIN}/api/facts?song=${one.id}`), new URL(`${ORIGIN}/api/facts?song=${one.id}`), room, async () => false);
 		const [a, b] = await Promise.all([ask(), ask()]);
@@ -64,7 +64,7 @@ describe('song facts in the room', () => {
 	it('collects ahead for the queue, and gives the idle channel facts the host did not hide', async () => {
 		const kept = shelf();
 		const provider: FactsProvider = { id: 'wikipedia', name: 'Wikipedia', needsKey: false, factsFor: async () => ({ facts: [story], ids: {} }) };
-		const facts = new RoomFacts(async () => kept, [provider]);
+		const facts = new RoomFacts(async () => kept, [provider], undefined, null);
 		const room = roomWith();
 		await facts.ahead(room);
 		expect(kept.kept.has(one.id)).toBe(true);
@@ -95,18 +95,14 @@ describe('song facts in the room', () => {
 		let machine = false;
 		let asked = 0;
 		const picker: FactPicker = {
+			id: 'gemma4-e4b',
 			pick: async () => {
 				if (!machine) return null;
 				asked++;
-				return {
-					model: 'gemma4-e4b',
-					content: JSON.stringify({
-						facts: [
-							{ text: 'The band wrote the whole song in ten minutes while riding a train to Hull.', quote: 'written in ten minutes on a train to Hull' },
-							{ text: 'The song was played at the moon landing in 1969, which nobody expected.', quote: 'played at the moon landing' }
-						]
-					})
-				};
+				return [
+					{ text: 'The band wrote the whole song in ten minutes while riding a train to Hull.', quote: 'written in ten minutes on a train to Hull' },
+					{ text: 'The song was played at the moon landing in 1969, which nobody expected.', quote: 'played at the moon landing' }
+				];
 			}
 		};
 		let now = 1_000_000;
@@ -133,5 +129,17 @@ describe('song facts in the room', () => {
 		kept.kept.set(one.id, { ...saved, stories: undefined });
 		await facts.ahead(off, now + 5 * 60_000);
 		expect(asked).toBe(1);
+	});
+
+	it('picks story facts by simple rules when no model is set, word for word', async () => {
+		const kept = shelf();
+		const provider: FactsProvider = { id: 'wikipedia', name: 'Wikipedia', needsKey: false, factsFor: async () => ({ facts: [story], ids: { wikipedia: 'X' } }) };
+		const article = `Lead text.\n\n== Background ==\n${'The band played on and on. '.repeat(40)}\nThe song was originally written in only ten minutes on a train to Hull.\n`;
+		const facts = new RoomFacts(async () => kept, [provider], undefined, undefined, async () => article);
+		await facts.ahead(roomWith());
+		const saved = kept.kept.get(one.id)!;
+		expect(saved.stories?.model).toBe('rules');
+		expect(saved.facts[0]).toMatchObject({ text: 'The song was originally written in only ten minutes on a train to Hull.', kind: 'story', sourceName: 'Wikipedia' });
+		expect(saved.facts[0].reworded).toBeUndefined();
 	});
 });

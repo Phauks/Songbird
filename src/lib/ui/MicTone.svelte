@@ -9,6 +9,7 @@
 	import { COMPRESSION_LABELS, SPACE_LABELS, SPEED_LABELS } from '#lib/ui/mics.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import { Copy } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -30,47 +31,42 @@
 	}
 </script>
 
-<div class="tone">
+<!-- Rows of the Each mic group (MicSettingsPanel.svelte). -->
+<SettingRow title={m.mix_reverb_size()}>
 	<Choices
-		title={m.mix_reverb_size()}
+		label={m.mix_reverb_size()}
 		look="segments"
 		value={fx.space}
 		items={SPACES.map((space) => ({ value: space, label: SPACE_LABELS[space]() }))}
 		onpick={(space) => change(fineTuneChange(fx, { space }))}
 	/>
+</SettingRow>
+<SettingRow title={m.monitor_echo_speed()}>
 	<Choices
-		title={m.monitor_echo_speed()}
+		label={m.monitor_echo_speed()}
 		look="segments"
 		value={fx.echoSpeed}
 		items={ECHO_SPEEDS.map((speed) => ({ value: speed, label: SPEED_LABELS[speed]() }))}
 		onpick={(echoSpeed) => change(fineTuneChange(fx, { echoSpeed }))}
 	/>
+</SettingRow>
+<SettingRow title={m.monitor_evening_out()}>
 	<Choices
-		title={m.monitor_evening_out()}
+		label={m.monitor_evening_out()}
 		look="segments"
 		value={fx.compressor}
 		items={COMPRESSION.map((item) => ({ value: item, label: COMPRESSION_LABELS[item]() }))}
 		onpick={(compressor) => change({ compressor })}
 	/>
-	<div>
-		<SwitchRow title={m.monitor_cut_rumble()} note={m.monitor_cut_rumble_note()} checked={fx.lowCut} onclick={() => change({ lowCut: !fx.lowCut })} />
-		<SwitchRow title={m.monitor_clearer()} note={m.monitor_clearer_note()} checked={fx.presence} onclick={() => change({ presence: !fx.presence })} />
-	</div>
-	{#if wired.length > 1}
-		<button class="btn ghost copy" onclick={copyToAll}><Copy size={18} aria-hidden="true" />{m.monitor_copy_all()}</button>
-	{/if}
-</div>
+</SettingRow>
+<SwitchRow title={m.monitor_cut_rumble()} note={m.monitor_cut_rumble_note()} checked={fx.lowCut} onclick={() => change({ lowCut: !fx.lowCut })} />
+<SwitchRow title={m.monitor_clearer()} note={m.monitor_clearer_note()} checked={fx.presence} onclick={() => change({ presence: !fx.presence })} />
+{#if wired.length > 1}
+	<div class="copy"><button class="btn ghost" onclick={copyToAll}><Copy size={18} aria-hidden="true" />{m.monitor_copy_all()}</button></div>
+{/if}
 
 <style>
-	.tone {
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-	}
 	.copy {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
+		display: flex;
 	}
 </style>

@@ -47,11 +47,14 @@ import { ListenBrainzPopularity, ListenBrainzSimilarity, PoliteFetch, WikidataVo
 
 /** Songs per list on a phone. */
 const LIMIT = 8;
+/** Songs per list when a screen asks for more (Discover's Show more; our own pick). */
+const MORE_LIMIT = 30;
 /** Artists of a person's taste looked up outside, similar artists each, and songs each. */
 const TASTE_ARTISTS = 3;
 const SIMILAR_ARTISTS = 4;
 const SONGS_EACH = 2;
-const POPULAR_SONGS = 10;
+/** Popular songs looked up once a day: enough to fill a longer list (our own pick). */
+const POPULAR_SONGS = 30;
 /** Most songs kept on the admin's Prepare ahead list. */
 const PREPARE_LIST = 30;
 
@@ -302,15 +305,16 @@ export class Suggestions {
 		const rules = { ...FIT_RULES, maxKeyShift: Math.min(this.settings.maxKeyShift, keyRoom) };
 		const mine = entryOf(book, name);
 		const theirs = partner ? entryOf(book, partner) : null;
+		const limit = request.more ? MORE_LIMIT : LIMIT;
 		let shelves: Shelves;
 		if (request.mode === 'room') {
 			const voices = [name, ...partners].map((who) => entryOf(book, who)?.voice).filter((v) => !!v);
-			shelves = rankRoom({ candidates, voices, tonight, rules, limit: LIMIT });
+			shelves = rankRoom({ candidates, voices, tonight, rules, limit });
 		} else {
 			const hidden = new Set<string>([...(mine?.notForMe ?? []), ...(theirs?.notForMe ?? [])]);
 			for (const entry of room.queue) if (singersOf(entry).some((who) => people.some((p) => sameSinger(p, who)))) hidden.add(songKey(entry.song));
 			const voices = partner ? (mine && theirs ? [mine.voice, theirs.voice] : []) : mine ? [mine.voice] : [];
-			shelves = rankShelves({ candidates, voices, taste, tonight, hidden, rules, limit: LIMIT });
+			shelves = rankShelves({ candidates, voices, taste, tonight, hidden, rules, limit });
 		}
 		if (!this.settings.fits) shelves.well = [];
 		if (!this.settings.taste) shelves.like = [];

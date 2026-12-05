@@ -9,6 +9,8 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
 	import { browsing } from '#lib/client/browse.svelte.ts';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
+	import { matchesAllWords } from '#lib/core/languages/text.ts';
 	import { SEARCH_SHOWS, SongSearch, type SearchShow } from '#lib/client/song-search.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -39,10 +41,16 @@
 		box.focus();
 	}
 
-	// An empty search gives the catalogue's chart, as on guest devices.
-	const search = new SongSearch(() => settled, { chart: true, onNewWords: () => panel?.scrollTo({ top: 0 }) });
+	const search = new SongSearch(() => settled, { onNewWords: () => panel?.scrollTo({ top: 0 }) });
 	const results = $derived(search.results);
 	const found = $derived(search.found);
+	/** The room's own playlists whose names have every word typed. */
+	const mine = $derived(typed ? (room?.library?.playlists ?? []).filter((playlist) => matchesAllWords(playlist.name, typed)) : []);
+
+	function openMine(id: string) {
+		browsing.close();
+		hostPlace.openLibrary({ kind: 'playlist', id });
+	}
 
 	function close() {
 		showing = false;
@@ -102,7 +110,8 @@
 		{/if}
 	</label>
 
-	{#if showing}
+	<!-- Nothing shows until something is typed: charts are in Discover (Trevor, 2026-12-05). -->
+	{#if showing && query.trim()}
 	<div class="panel" id={panelId} bind:this={panel}>
 	{#if typed}
 		<div class="chips" role="group" aria-label={m.browse_show()}>
@@ -112,16 +121,20 @@
 		</div>
 	{/if}
 
-	{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
-		<BrowseCards artists={found.artists} albums={found.albums} row onopen={close} />
+	{#if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length || mine.length)}
+		<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} {mine} onmine={openMine} row onopen={close} />
 	{:else if typed && show === 'artists'}
 		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 	{:else if typed && show === 'albums'}
 		{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} onopen={close} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
+	{:else if typed && show === 'playlists'}
+		{#if found.playlists.length || mine.length}
+			<BrowseCards artists={[]} albums={[]} playlists={found.playlists} {mine} onmine={openMine} onopen={close} />
+		{:else}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
 	{/if}
 
-	{#if show === 'all' || show === 'songs' || !typed}
-		<span class="label panelhead">{typed ? m.host_search_songs() : m.host_search_popular()}</span>
+	{#if typed && (show === 'all' || show === 'songs')}
+		<span class="label panelhead">{m.host_search_songs()}</span>
 		{#if search.problem === 'failed'}
 			<div class="problem" role="status">
 				<span>{m.host_search_failed()}</span>

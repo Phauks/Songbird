@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	carryStories,
 	checkedStoryFacts,
+	parseStoryAnswer,
 	quoteFold,
+	RULE_PICKER,
+	ruleStoryPicks,
 	storiesWanted,
 	storyAsk,
 	storyLine,
@@ -40,7 +43,6 @@ Weekly charts: UK 12.
 1. A source.
 `;
 
-const answer = (facts: { text: string; quote: string }[]) => JSON.stringify({ facts });
 
 describe('story facts', () => {
 	it('keeps the lead and story sections of the article, without lists, charts or other versions', () => {
@@ -69,7 +71,7 @@ describe('story facts', () => {
 		const facts = checkedStoryFacts(
 			song,
 			'Night Train (song)',
-			answer([
+			[
 				// Curly quotes, other dashes and spacing still match the article.
 				{ text: 'The singer wrote the whole song in ten minutes while riding a train to Hull.', quote: 'wrote the song in  ten minutes on a train to Hull' },
 				{ text: 'It was recorded in a single take at 3 in the morning in a kitchen studio.', quote: 'recorded in one take at 3 a.m. at the band’s “kitchen studio”' },
@@ -79,7 +81,7 @@ describe('story facts', () => {
 				{ text: 'The label turned the song down 7 times before it finally came out.', quote: 'The label turned it down twice' },
 				// Too short to be a fact.
 				{ text: 'Train song.', quote: 'is a song by the Example Band' }
-			]),
+			],
 			article
 		);
 		expect(facts.map((fact) => fact.text)).toEqual([
@@ -97,10 +99,26 @@ describe('story facts', () => {
 		expect(facts[0].id.startsWith('stories:')).toBe(true);
 	});
 
-	it('drops an answer that is not the JSON asked for', () => {
-		expect(checkedStoryFacts(song, 'X', 'Sure! Here are some facts', ARTICLE)).toEqual([]);
-		expect(checkedStoryFacts(song, 'X', '{"facts":"none"}', ARTICLE)).toEqual([]);
-		expect(checkedStoryFacts(song, 'X', '{"facts":[{"text":1}]}', ARTICLE)).toEqual([]);
+	it('reads a text model answer, and nothing from one that is not the JSON asked for', () => {
+		expect(parseStoryAnswer('{"facts":[{"text":"A","quote":"B"},{"text":1}]}')).toEqual([{ text: 'A', quote: 'B' }]);
+		expect(parseStoryAnswer('Sure! Here are some facts')).toEqual([]);
+		expect(parseStoryAnswer('{"facts":"none"}')).toEqual([]);
+	});
+
+	it('picks trivia sentences from the story sections by simple rules, word for word', async () => {
+		const article = storyText(`${ARTICLE.replace('== Background ==', '== Background ==\nThe song was originally called "Day Bus" and was nearly left off the album. He said it was fine. ...and then it ended.\nThe band toured a lot.\nCritics praised the first single for its record sound.\nI was the first to hear it, the singer said.')}`);
+		const picks = ruleStoryPicks(article);
+		// Best first: "in ten minutes" and "one take" weigh more than "originally" and "nearly".
+		expect(picks.map((pick) => pick.text)).toEqual([
+			'The singer wrote the song in ten minutes on a train to Hull in 1984.',
+			'It was recorded in one take at 3 a.m. at the band\'s "kitchen studio".',
+			'The song was originally called "Day Bus" and was nearly left off the album.'
+		]);
+		// The lead is the Wikipedia source's; it is never picked again.
+		expect(ruleStoryPicks('A first song ever recorded in one take.\n')).toEqual([]);
+		const facts = checkedStoryFacts(song, 'X', await RULE_PICKER.pick(song, article) ?? [], article);
+		expect(facts).toHaveLength(3);
+		expect(facts[0].reworded).toBeUndefined();
 	});
 
 	it('cleans a fact for the screens', () => {
@@ -114,12 +132,7 @@ describe('story facts', () => {
 		expect(storiesWanted(saved)).toBe(true);
 		expect(storiesWanted({ ...saved, ids: {} })).toBe(false);
 		expect(storiesWanted(null)).toBe(false);
-		const [story] = checkedStoryFacts(
-			song,
-			'X',
-			answer([{ text: 'The singer wrote the whole song in ten minutes while riding a train to Hull.', quote: 'ten minutes on a train to Hull' }]),
-			ARTICLE
-		);
+		const [story] = checkedStoryFacts(song, 'X', [{ text: 'The singer wrote the whole song in ten minutes while riding a train to Hull.', quote: 'ten minutes on a train to Hull' }], ARTICLE);
 		const withOne = withStories(saved, [story], 'gemma4-e4b', 5);
 		expect(withOne.facts[0]).toBe(story);
 		expect(withOne.facts).toHaveLength(MAX_FACTS_PER_SONG);

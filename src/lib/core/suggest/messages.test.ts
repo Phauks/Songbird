@@ -14,6 +14,8 @@ describe('suggestion messages', () => {
 		expect(parse({ type: 'suggest', mode: 'me', singer: 'Ana' })).toEqual({ type: 'suggest', mode: 'me', singer: 'Ana' });
 		expect(parse({ type: 'suggest', mode: 'room', singer: 'Ana' })).toEqual({ type: 'suggest', mode: 'room' });
 		expect(parse({ type: 'suggest', mode: 'me', singer: '  ' })).toEqual({ type: 'suggest', mode: 'me' });
+		expect(parse({ type: 'suggest', mode: 'room', more: true })).toEqual({ type: 'suggest', mode: 'room', more: true });
+		expect(parse({ type: 'suggest', mode: 'room', more: 'yes' })).toEqual({ type: 'suggest', mode: 'room' });
 	});
 
 	it('only takes sensible range check notes', () => {

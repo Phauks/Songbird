@@ -1,14 +1,14 @@
 <script lang="ts">
-	// Admin's "Key and tempo" card, from the approved key and tempo controls mockup (Trevor,
-	// 2026-12-03, https://claude.ai/artifact/E6Ekvj947F7R8HuZRKSZW1, board B). Every step can be
+	// Key and tempo settings, in More settings under the Key and Tempo strips of the Mix card
+	// (approved "Sound with the mixer" mockup, 2026-12-04, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro;
+	// first drawn in the key and tempo controls mockup, 2026-12-03,
+	// https://claude.ai/artifact/E6Ekvj947F7R8HuZRKSZW1, board B). Every step can be
 	// switched off (Trevor, 2026-12-03); with the top switch off the stage plays the stems as they
 	// are, with no stretcher loaded (key-tempo.ts transportKind).
-	import Music2 from '@lucide/svelte/icons/music-2';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { rangeChoices, type KeyTempoEngine, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
-	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
@@ -38,9 +38,7 @@
 	const rate = (value: number) => m.admin_tempo_value({ rate: formatDecimal(value, 2) });
 </script>
 
-<section class="card keytempo" aria-labelledby="keytempo-title">
-	<CardTitle id="keytempo-title" icon={Music2}>{m.keytempo_title()}</CardTitle>
-
+<div class="keytempo">
 	<SwitchRow
 		title={m.keytempo_enabled()}
 		note={m.keytempo_enabled_note()}
@@ -86,7 +84,7 @@
 			</Field>
 		</div>
 	</div>
-</section>
+</div>
 
 <style>
 	.keytempo,

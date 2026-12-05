@@ -1,13 +1,10 @@
 <script lang="ts">
-	// Admin's "Sound" card, from the approved Sound controls mockups (2026-12-03,
-	// https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8): even out song volume, how loud, and what
-	// happens to very quiet songs, then mics through the speakers (MicMonitorPanel). Every step can be
-	// switched off (Trevor, 2026-12-03).
-	import Volume2 from '@lucide/svelte/icons/volume-2';
+	// Even out song volume, in More settings under the Song faders of the Mix card (approved "Sound
+	// with the mixer" mockup, 2026-12-04, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro; first
+	// drawn in the Sound controls mockups, 2026-12-03, https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8):
+	// how loud, and what happens to very quiet songs. Every step can be switched off (Trevor, 2026-12-03).
 	import Choices from '#lib/ui/kit/Choices.svelte';
-	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
-	import MicMonitorPanel from '#lib/ui/MicMonitorPanel.svelte';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -37,9 +34,7 @@
 	}
 </script>
 
-<section class="card sound" aria-labelledby="sound-title">
-	<CardTitle id="sound-title" icon={Volume2}>{m.sound_title()}</CardTitle>
-
+<div class="sound">
 	<SwitchRow title={m.sound_even_title()} note={m.sound_even_note()} checked={sound.evenVolume} onclick={() => set({ evenVolume: !sound.evenVolume })} />
 
 	{#if sound.evenVolume}
@@ -70,9 +65,7 @@
 		</div>
 	{/if}
 	<p class="note">{m.sound_measured_note()}</p>
-
-	<MicMonitorPanel {room} {live} />
-</section>
+</div>
 
 <style>
 	.sound {

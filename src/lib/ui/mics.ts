@@ -1,4 +1,5 @@
 import type { Mic } from '#lib/core/room/queue.ts';
+import type { MicFx } from '#lib/core/sound/mic-fx.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** Dot colours for singer slots, from the approved WhoSings board (2026-12-03). */
@@ -50,3 +51,20 @@ export function livePitch(
 	if (!scores || scores.entryId !== entryId) return undefined;
 	return scores.mics[micId]?.midi;
 }
+
+/** Names for a mic's sound settings, shared by its card in the mixer and its Settings section. */
+export const SPACE_LABELS: Record<MicFx['space'], () => string> = {
+	room: m.mix_space_room,
+	hall: m.mix_space_hall,
+	stadium: m.mix_space_stadium
+};
+export const SPEED_LABELS: Record<MicFx['echoSpeed'], () => string> = {
+	quick: m.monitor_speed_quick,
+	medium: m.monitor_speed_medium,
+	slow: m.monitor_speed_slow
+};
+export const COMPRESSION_LABELS: Record<MicFx['compressor'], () => string> = {
+	off: m.monitor_compression_off,
+	light: m.monitor_compression_light,
+	strong: m.monitor_compression_strong
+};

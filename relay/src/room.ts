@@ -65,7 +65,7 @@ import { RoomMachines, roomMachineLabel } from './machines.ts';
 import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { handleRecording } from './recordings.ts';
-import { RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
+import { RECORDING_CHOICES_PATH, RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { RoomLibrary, type LibraryShelf } from './room-library.ts';
 import { RoomProblems } from './room-problems.ts';
@@ -394,18 +394,19 @@ export class Room extends DurableObject<Env> {
 	 *   POST /api/prep/settings          host only: changes them
 	 *   POST /api/prep/retry {songId}    host only: tries a failed song again
 	 *   POST /api/prep/swap              host only: sends the machine's songs to a fresh machine
-	 *   GET, POST /api/prep/recording    host only: Change recording (src/recordings.ts)
+	 *   POST /api/prep/recording(/choices)   host only: Change recording (src/recordings.ts)
 	 */
 	private async prepRequest(request: Request, url: URL, secretHash: string): Promise<Response> {
 		const host = await this.host();
 		if (url.pathname === '/api/prep/settings' && request.method === 'GET') return Response.json(await host.prepSettings());
-		if (url.pathname === RECORDING_PATH) {
+		if (url.pathname === RECORDING_PATH || url.pathname === RECORDING_CHOICES_PATH) {
 			if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
 			return handleRecording(request, url, {
 				prep: () => this.prep(),
 				song: async (songId) => songInRoom(await this.load(), songId) ?? null,
 				worker: async () => (await this.machines()).current(),
 				save: (songId, pick) => host.saveRecording(songId, pick),
+				saved: (songId) => host.recording(songId),
 				changed: async (song) => {
 					await this.problems.clear({ songId: song.id });
 					await this.fullSongs().forget(song.id);

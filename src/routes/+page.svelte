@@ -139,7 +139,7 @@
 
 	// Searches on the room server (Deezer, with sample songs as a fallback) once this device has
 	// joined. An empty box shows Discover, so there is nothing to search.
-	const search = new SongSearch(() => (name ? settledQuery : null), { chart: false, onNewWords: scrollToResults });
+	const search = new SongSearch(() => (name ? settledQuery : null), { onNewWords: scrollToResults });
 	const results = $derived(search.results);
 	const found = $derived(search.found);
 
@@ -522,18 +522,20 @@
 				</div>
 			{/if}
 
-			{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
-				<BrowseCards artists={found.artists} albums={found.albums} row />
+			{#if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length)}
+				<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} row />
 			{:else if typed && show === 'artists'}
 				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 			{:else if typed && show === 'albums'}
 				{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
+			{:else if typed && show === 'playlists'}
+				{#if found.playlists.length}<BrowseCards artists={[]} albums={[]} playlists={found.playlists} />{:else}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
 			{/if}
 
 			{#if !typed}
-				<!-- The chart is above. -->
-			{:else if show === 'artists' || show === 'albums'}
-				<!-- Artists or albums only. -->
+				<!-- Discover is above. -->
+			{:else if show === 'artists' || show === 'albums' || show === 'playlists'}
+				<!-- Artists, albums or playlists only. -->
 			{:else if search.problem}
 				<div class="problem" role="status">
 					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>

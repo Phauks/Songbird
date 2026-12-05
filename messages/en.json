@@ -2424,7 +2424,6 @@
   "libpanel_filter_label": "Show songs added by",
   "host_search_clear": "Clear the search",
   "host_search_songs": "Songs",
-  "host_search_popular": "Popular songs",
   "host_top_label": "Room and song search",
   "phones_newest": "Newest first",
   "phones_no_name": "No name yet",
@@ -2701,6 +2700,8 @@
   "browse_songs": "Songs",
   "browse_artists": "Artists",
   "browse_albums": "Albums",
+  "browse_playlists": "Playlists",
+  "browse_show_album": "Show album",
   "browse_kind_artist": "Artist",
   "browse_kind_album": "Album",
   "browse_kind_song": "Song",
@@ -2712,6 +2713,7 @@
   "browse_missing": "This page can't be shown right now.",
   "browse_no_artists": "No artists match \"{query}\".",
   "browse_no_albums": "No albums match \"{query}\".",
+  "browse_no_playlists": "No playlists match \"{query}\".",
   "browse_album_count": [
     {
       "declarations": [
@@ -2786,6 +2788,8 @@
   "discover_why_favorite": "{artist} · liked by {name}",
   "discover_playlists_title": "Playlists for singing",
   "discover_playlists_credit": "Playlists made by the editors at {#link}Deezer{/link}",
+  "discover_maker_credit": "Made by {name} on {#link}Deezer{/link}",
+  "browse_playlist_yours": "Your playlist",
   "discover_editors_credit": "Made by the editors at {#link}Deezer{/link}",
   "discover_genres_title": "Genres",
   "discover_add_random": "Add one at random",

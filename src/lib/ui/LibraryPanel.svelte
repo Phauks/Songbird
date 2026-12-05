@@ -7,7 +7,7 @@
 	import type { SongPrep } from '#lib/core/prep/prep.ts';
 	import { songKey } from '#lib/core/songs/library.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
-	import { Check, ChevronDown, ChevronUp, LoaderCircle, Plus, Repeat, Trophy, X } from '#lib/ui/icons.ts';
+	import { Check, ChevronDown, ChevronUp, Heart, LoaderCircle, Plus, Repeat, Trophy, X } from '#lib/ui/icons.ts';
 	import { joinNames, nightLabel } from '#lib/ui/library-format.ts';
 	import { prepFailure } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,7 +19,8 @@
 		prep = {},
 		now,
 		send,
-		onqueue
+		onqueue,
+		queued = () => false
 	}: {
 		/** Which card this is. */
 		show: 'liked' | 'history';
@@ -30,6 +31,8 @@
 		send: (message: LibraryMessage) => void;
 		/** Queues a favorite, sung by whoever added it; the host can change singers in the queue. */
 		onqueue: (song: Song, singer: string) => void;
+		/** The song is in the queue already: its + shows a check. */
+		queued?: (song: Song) => boolean;
 	} = $props();
 
 	let open = $state<string | null>(null);
@@ -75,6 +78,7 @@
 		<ul>
 			{#each shown as favorite (songKey(favorite.song))}
 				{@const status = prep[favorite.song.id]}
+				{@const inQueue = queued(favorite.song)}
 				<li>
 					<SongArt song={favorite.song} size={40} radius={8} />
 					<div class="ftext">
@@ -92,15 +96,16 @@
 					{:else if status && status.step !== 'waiting'}
 						<span class="status busy"><LoaderCircle size={16} aria-hidden="true" />{m.libpanel_preparing()}</span>
 					{/if}
-					<button class="btn ghost" onclick={() => onqueue(favorite.song, favorite.by[0])} aria-label={m.libpanel_queue_label({ title: favorite.song.title })}>
-						<Plus size={16} aria-hidden="true" />{m.libpanel_queue()}
+					<!-- Just + (a check once queued), and the filled heart unlikes (Trevor, 2026-12-05). -->
+					<button class="btn ghost icon" class:done={inQueue} onclick={() => onqueue(favorite.song, favorite.by[0])} aria-label={m.libpanel_queue_label({ title: favorite.song.title })}>
+						{#if inQueue}<Check size={20} aria-hidden="true" />{:else}<Plus size={20} aria-hidden="true" />{/if}
 					</button>
 					<button
-						class="btn ghost icon remove"
+						class="btn ghost icon liked"
 						aria-label={m.libpanel_remove_label({ title: favorite.song.title })}
 						onclick={() => send({ type: 'unfavorite', key: songKey(favorite.song) })}
 					>
-						<X size={16} aria-hidden="true" />
+						<Heart size={20} fill="currentColor" aria-hidden="true" />
 					</button>
 				</li>
 			{:else}
@@ -108,17 +113,16 @@
 			{/each}
 		</ul>
 	{:else}
-		<div class="recapbar">
-			{#if library.recap}
-				<span>{m.libpanel_recap_showing()}</span>
-				<button class="btn" onclick={() => send({ type: 'recap', on: false })}>{m.libpanel_hide_recap()}</button>
-			{:else}
-				<span>{m.libpanel_recap_hint()}</span>
-				<button class="btn" disabled={!library.nights.length} onclick={() => send({ type: 'recap', on: true })}>
-					<Trophy size={16} aria-hidden="true" />{m.libpanel_end_night()}
-				</button>
-			{/if}
-		</div>
+		<!-- History needs no explaining (Trevor, 2026-12-05: "history is history, self-explanatory"). -->
+		{#if library.nights.length || library.recap}
+			<div class="recapbar">
+				{#if library.recap}
+					<button class="btn" onclick={() => send({ type: 'recap', on: false })}>{m.libpanel_hide_recap()}</button>
+				{:else}
+					<button class="btn" onclick={() => send({ type: 'recap', on: true })}><Trophy size={16} aria-hidden="true" />{m.libpanel_end_night()}</button>
+				{/if}
+			</div>
+		{/if}
 		<ul class="nights">
 			{#each library.nights as night (night.id)}
 				{@const expanded = open === night.id}
@@ -148,8 +152,6 @@
 						</ol>
 					{/if}
 				</li>
-			{:else}
-				<li class="empty">{m.libpanel_no_nights()}</li>
 			{/each}
 		</ul>
 	{/if}
@@ -215,20 +217,17 @@
 	.status.failed {
 		color: var(--danger);
 	}
-	.remove {
-		color: var(--danger);
+	.liked {
+		color: var(--pink);
+	}
+	.done {
+		color: var(--good-text);
 	}
 	.recapbar {
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		flex-wrap: wrap;
-	}
-	.recapbar span {
-		flex: 1;
-		min-width: 200px;
-		font-size: 14px;
-		color: var(--muted);
 	}
 	.nights > li {
 		flex-direction: column;

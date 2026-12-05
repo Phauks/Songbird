@@ -37,6 +37,7 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
+	import { songKey } from '#lib/core/songs/library.ts';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
@@ -245,6 +246,7 @@
 								now={room?.now ?? Date.now()}
 								send={(message) => room?.send(message)}
 								onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
+								queued={(song) => !!live?.queue.some((entry) => songKey(entry.song) === songKey(song))}
 							/>
 						</div>
 					{/each}

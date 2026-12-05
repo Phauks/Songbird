@@ -497,6 +497,8 @@
   "share_join_text": "Join room {code} and sing with us. Scan the QR code or open {address}",
   "admin_song_line": "{artist} · {singers}",
   "admin_song_line_round": "{artist} · {singers}, song {number}",
+  "admin_resume": "Resume",
+  "admin_pause": "Pause",
   "admin_skip_intro_seconds": "Skip intro ({seconds} s)",
   "admin_skip_break_seconds": "Skip break ({seconds} s)",
   "admin_next_singer": "Next singer",

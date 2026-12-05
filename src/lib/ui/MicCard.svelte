@@ -139,7 +139,7 @@
 
 <div class="mic" role="group" aria-labelledby="mic-{mic.id}">
 	<div class="head">
-		<strong class="title" id="mic-{mic.id}" dir="auto">{name}{#if mic.singer}{' '}{m.monitor_singer({ singer: mic.singer })}{/if}</strong>
+		<strong class="title" id="mic-{mic.id}" dir="auto"><span class="dot" aria-hidden="true"></span>{name}{#if mic.singer}{' '}{m.monitor_singer({ singer: mic.singer })}{/if}</strong>
 		{#if speakers}
 			<button
 				class="clip"
@@ -291,5 +291,15 @@
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-soft);
+	}
+	/* The mics' color in the output wave (OutputWave.svelte). */
+	.dot {
+		display: inline-block;
+		width: 0.5rem;
+		height: 0.5rem;
+		margin-inline-end: 0.4rem;
+		border-radius: var(--radius-pill);
+		background: var(--part-mics);
+		vertical-align: 0.1em;
 	}
 </style>

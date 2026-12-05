@@ -57,7 +57,7 @@ function fakeProvider() {
 		account: async () => ({ canDeleteKey: false }),
 		deleteKey: async () => undefined
 	};
-	const provider: GpuProvider = { id: 'vast', name: 'Fake', keyPage: 'https://example.com', create: () => rental };
+	const provider: GpuProvider = { id: 'vast', name: 'Fake', keyPage: 'https://example.com', creditPage: 'https://example.com/credit', create: () => rental };
 	return { provider, launches, machines, stopped };
 }
 
@@ -141,6 +141,15 @@ describe("the night's rented machines", () => {
 		expect(route).toMatchObject({ place: 'rented', machine: 'i2' });
 	});
 
+	it("rents no more machines at once than the host's setting, even past the extra time", async () => {
+		const t = setup({ settings: { ...DEFAULT_RENTED_GPU_SETTINGS, raceMachines: 1 } });
+		await t.machines.start();
+		expect(t.gpu.launches).toHaveLength(1);
+		t.advance(61_000);
+		await t.machines.tick();
+		expect(t.gpu.launches).toHaveLength(1);
+	});
+
 	it('picks up where it was after the object wakes again', async () => {
 		const t = setup();
 		await t.machines.start();
@@ -197,6 +206,39 @@ describe("the night's rented machines", () => {
 		expect(rental.events.find((e) => e.code === 'dropped')).toMatchObject({ machine: 'i2', why: 'wrong-gpu' });
 		// 10% and 20% are one line; 60% passes a quarter mark.
 		expect(rental.events.filter((e) => e.code === 'step').map((e) => (e as { percent?: number }).percent)).toEqual([10, 60]);
+	});
+
+	it("logs each machine's hardware: the listing's at rent, its own at hello", async () => {
+		const t = setup();
+		t.gpu.provider.create = () => ({ ...fakeProvider().provider.create('k'), offers: async () => [{ ...offer('1'), specs: { cpu_name: 'AMD EPYC 9755', cpu_ram: 110647 } }] });
+		await t.machines.start();
+		await t.machines.report('hash-1', 'hello\nNVIDIA GeForce RTX 3060, 12288, 1, 0\nsys cpu AMD EPYC 9755\nsys ram 115975304');
+		const events = (await t.machines.status()).rental!.events;
+		expect(events.find((e) => e.code === 'rented')).toMatchObject({ specs: { cpu_name: 'AMD EPYC 9755', cpu_ram: 110647 } });
+		expect(events.find((e) => e.code === 'hello')).toMatchObject({
+			gpus: [{ name: 'NVIDIA GeForce RTX 3060', totalGb: 12 }],
+			system: { cpu: 'AMD EPYC 9755', ramGb: 110.6 }
+		});
+	});
+
+	it('archives older console lines and exports every one, oldest first', async () => {
+		const t = setup();
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'ready');
+		await t.machines.tick();
+		for (let i = 0; i < 2100; i++) await t.machines.activity({ code: 'song', title: `Song ${i}`, step: 'separating' });
+		const all = await t.machines.consoleLog();
+		const songs = all.filter((e) => e.code === 'song');
+		// Every line of the room, none dropped.
+		expect(songs.map((e) => (e as { title: string }).title)).toEqual(Array.from({ length: 2100 }, (_, i) => `Song ${i}`));
+		expect(all[0]).toMatchObject({ code: 'search' });
+		// The screen gets the latest lines only, and each archive page is its own value.
+		expect((await t.machines.status()).rental!.events.length).toBeLessThanOrEqual(200);
+		expect([...t.storage.data.keys()].filter((key) => key.startsWith('machines-log-')).length).toBeGreaterThan(8);
+		// After the object wakes again, the export reads the pages back.
+		const again = new RoomMachines(t.options);
+		expect(await again.consoleLog()).toEqual(all);
 	});
 
 	it('keeps the console going while the machine works, up to its stop', async () => {

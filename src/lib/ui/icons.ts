@@ -100,3 +100,6 @@ export { default as DoorClosed } from '@lucide/svelte/icons/door-closed';
 export { default as Ban } from '@lucide/svelte/icons/ban';
 /** Full song on a song page: YouTube's player in place of the art. */
 export { default as MonitorPlay } from '@lucide/svelte/icons/monitor-play';
+/** The rented GPU's details in the top bar (GpuMenu.svelte): Activity and Stop. */
+export { default as Terminal } from '@lucide/svelte/icons/terminal';
+export { default as CircleStop } from '@lucide/svelte/icons/circle-stop';

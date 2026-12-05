@@ -255,7 +255,13 @@ pub enum Made {
 /// The heavy work, so the scheduling is tested without YouTube or a GPU.
 pub trait Work: Send + Sync + 'static {
     fn download(&self, spec: &JobSpec, progress: &(dyn Fn(f64) + Sync)) -> Result<Downloaded>;
-    fn separate(&self, spec: &JobSpec, input: &Path) -> Result<Separated>;
+    /// `part` is told each model pass as it starts: its number from 1, and how many there are.
+    fn separate(
+        &self,
+        spec: &JobSpec,
+        input: &Path,
+        part: &(dyn Fn(u32, u32) + Sync),
+    ) -> Result<Separated>;
     /// Look the words up; returns the `done` line of `songbird-lyrics fetch`.
     fn find_lyrics(&self, spec: &JobSpec) -> Result<Value>;
     /// Run one finishing task. `lyrics` is the looked-up or sent words, for `Task::Lyrics`.
@@ -307,8 +313,13 @@ struct Job {
     seq: u64,
     phase: Phase,
     progress: Option<f64>,
+    /// While separating: the model pass running now (from 1) and how many there are, so the
+    /// host sees the step move (Trevor, 2026-12-05: "it looks stuck until it is finished").
+    part: Option<(u32, u32)>,
     /// Served name to file.
     files: BTreeMap<String, PathBuf>,
+    /// Every finishing task, settled or not, so the room can count them.
+    tasks: Vec<Task>,
     /// Tasks not yet settled.
     pending: BTreeSet<Task>,
     /// Tasks that failed, with why (the room server's log keeps it).
@@ -340,8 +351,10 @@ impl Job {
             "priority": self.spec.priority,
             "phase": self.phase.name(),
             "progress": self.progress,
+            "part": self.part.map(|(at, of)| json!({ "at": at, "of": of })),
             "playable": self.playable(),
             "files": files,
+            "tasks": self.tasks.iter().map(Task::key).collect::<Vec<_>>(),
             "pending": self.pending.iter().map(Task::key).collect::<Vec<_>>(),
             "warnings": self.warnings,
             "failed": self.failed,
@@ -481,7 +494,9 @@ impl<W: Work> Jobs<W> {
                 seq,
                 phase: Phase::Queued,
                 progress: None,
+                part: None,
                 files: BTreeMap::new(),
+                tasks: Vec::new(),
                 pending: BTreeSet::new(),
                 failed: BTreeMap::new(),
                 warnings: BTreeSet::new(),
@@ -565,6 +580,7 @@ impl<W: Work> Jobs<W> {
                 let job = board.jobs.get_mut(&id).unwrap();
                 job.phase = to;
                 job.progress = None;
+                job.part = None;
                 let taken = (job.spec.clone(), job.download.clone());
                 self.touch(&mut board);
                 return taken;
@@ -644,7 +660,16 @@ impl<W: Work> Jobs<W> {
             let (spec, download) = self.take(Phase::Downloaded, Phase::Separating);
             let download = download.expect("a downloaded job has its download");
             let started = Instant::now();
-            let result = self.work.separate(&spec, &download.path);
+            let part = |at: u32, of: u32| {
+                let mut board = self.board.lock().unwrap();
+                if let Some(job) = board.jobs.get_mut(&spec.id)
+                    && job.part != Some((at, of))
+                {
+                    job.part = Some((at, of));
+                    self.touch(&mut board);
+                }
+            };
+            let result = self.work.separate(&spec, &download.path, &part);
             let seconds = started.elapsed().as_secs_f64();
             match result {
                 Ok(song) => {
@@ -669,6 +694,7 @@ impl<W: Work> Jobs<W> {
                         job.timings.insert("separate", seconds);
                         job.song = Some(song.clone());
                         job.phase = Phase::Finishing;
+                        job.part = None;
                         if written.is_ok() {
                             job.files.insert("package.json".into(), package);
                         }
@@ -694,7 +720,8 @@ impl<W: Work> Jobs<W> {
     /// Run a song's finishing tasks on a thread of their own, so its GPU slot is free at once.
     fn finish(self: Arc<Self>, spec: JobSpec, tasks: Vec<Task>) {
         self.update(&spec.id, |job| {
-            job.pending = tasks.iter().cloned().collect()
+            job.tasks = tasks.clone();
+            job.pending = tasks.iter().cloned().collect();
         });
         thread::spawn(move || {
             let (download, song) = {
@@ -961,7 +988,12 @@ impl Work for MachineWork {
         })
     }
 
-    fn separate(&self, spec: &JobSpec, input: &Path) -> Result<Separated> {
+    fn separate(
+        &self,
+        spec: &JobSpec,
+        input: &Path,
+        part: &(dyn Fn(u32, u32) + Sync),
+    ) -> Result<Separated> {
         let model = self.manifest.model(&spec.model)?;
         let lead = spec.steps.backing.then(|| package::LEAD_MODEL.to_string());
         if let Some(id) = &lead {
@@ -987,7 +1019,13 @@ impl Work for MachineWork {
             lead,
         };
         let turn = self.gpu.song();
-        let pkg = package::separate(&self.manifest, &req, |_, _| {});
+        // With a lead model the lead singer is split off first, then the rest: two passes.
+        let passes = 1 + u32::from(req.lead.is_some());
+        let pkg = package::separate(&self.manifest, &req, |event, _| match event {
+            "separate-lead" => part(1, passes),
+            "separate" => part(passes, passes),
+            _ => {}
+        });
         drop(turn);
         let pkg = pkg?;
         let dir = package::package_dir(&req.cache, &pkg.input_sha256, &req.model_key());
@@ -1275,7 +1313,13 @@ mod tests {
                 info: json!({ "title": spec.id }),
             })
         }
-        fn separate(&self, spec: &JobSpec, _input: &Path) -> Result<Separated> {
+        fn separate(
+            &self,
+            spec: &JobSpec,
+            _input: &Path,
+            part: &(dyn Fn(u32, u32) + Sync),
+        ) -> Result<Separated> {
+            part(1, 1);
             bump(&self.separating, &self.most_separating);
             self.log
                 .lock()
@@ -1448,7 +1492,39 @@ mod tests {
         for t in ["download", "separate", "opus", "lyrics", "lyricsLookup"] {
             assert!(a["timings"][t].is_number(), "{t} timing in {a}");
         }
+        // Every finishing task stays listed, so the room can count what is done.
+        let tasks = a["tasks"].as_array().unwrap();
+        for key in ["stem:vocals", "stem:drums", "loudness", "lyrics", "melody"] {
+            assert!(tasks.iter().any(|t| t == key), "{key} in {tasks:?}");
+        }
+        assert_eq!(a["pending"], json!([]));
+        assert_eq!(a["part"], Value::Null);
         assert_eq!(jobs.active(), 0);
+    }
+
+    #[test]
+    fn the_separation_pass_is_reported_while_it_runs() {
+        let fake = Arc::new(Fake::default());
+        let jobs = Jobs::start(
+            fake,
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        jobs.submit(spec("a", 0)).unwrap();
+        let started = Instant::now();
+        loop {
+            let s = jobs.statuses(None, Duration::ZERO);
+            let a = job(&s, "a");
+            if a["phase"] == "separating" && !a["part"].is_null() {
+                assert_eq!(a["part"], json!({ "at": 1, "of": 1 }));
+                break;
+            }
+            assert!(a["phase"] != "done", "never saw the pass: {a}");
+            assert!(started.elapsed() < Duration::from_secs(10), "stuck: {a}");
+            thread::sleep(Duration::from_millis(1));
+        }
     }
 
     #[test]

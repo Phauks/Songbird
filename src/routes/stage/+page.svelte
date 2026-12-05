@@ -28,6 +28,7 @@
 	import { betweenSongs } from '#lib/core/stage/between-songs.ts';
 	import StageNowSinging from '#lib/ui/StageNowSinging.svelte';
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
+	import StageGettingReady from '#lib/ui/StageGettingReady.svelte';
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import { stageParts } from '#lib/core/stage/stage-parts.ts';
@@ -450,7 +451,7 @@
 						{/if}
 
 						{#if held}
-							<StagePreparing {prep} />
+							<StagePreparing {prep} now={room?.now} />
 						{:else if laneOn && melody && live && live.display.laneStyle !== 'meter'}
 							<NotesLane
 								{melody}
@@ -544,12 +545,13 @@
 				{#if showAside}
 					<aside>
 						{#if videoSrc && videoWhere === 'corner'}<StageVideo src={videoSrc} layout="corner" song={videoClock} />{/if}
-						{#if side}<StageSidePanel {live} now={room?.now} onStage={!!entry} panel={side} facts={sideFacts} upNext={parts?.upNext !== false} {reduced} />{/if}
+						{#if side}<StageSidePanel {live} now={room?.now} onStage={!!entry} panel={side} facts={sideFacts} upNext={parts?.upNext !== false} {reduced} prep={room?.prep} />{/if}
 						{#if live && parts?.joinCode}<StageJoin url={joinUrl} code={shownRoomCode(live.join)} />{/if}
 					</aside>
 				{/if}
 			</div>
 
+			{#if !held}<StageGettingReady {live} prep={room?.prep} />{/if}
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
 			{#if soundBlocked && entry}
 				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>

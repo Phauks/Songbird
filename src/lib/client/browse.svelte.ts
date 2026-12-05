@@ -3,7 +3,8 @@
 // screen, so Back goes to the page before. The relay answers /api/browse* from the catalogue
 // (relay/src/browse.ts); "about" comes from MusicBrainz and Wikipedia (relay/src/about.ts).
 import type { About } from '#lib/core/songs/about.ts';
-import { deezerSongNumber, type AlbumPage, type ArtistPage, type BrowseResults, type SongPage } from '#lib/core/songs/browse.ts';
+import { deezerSongNumber, type AlbumPage, type ArtistPage, type ArtistRef, type BrowseResults, type SongPage } from '#lib/core/songs/browse.ts';
+import type { SongLyrics } from '#lib/core/songs/song-lyrics.ts';
 import type { ListKind } from '#lib/core/songs/discover.ts';
 import type { Song } from '#lib/core/songs/songs.ts';
 
@@ -21,7 +22,12 @@ export interface PageTarget {
  * What Back steps through: catalogue pages, Discover's lists (an editor playlist, a genre's chart
  * or a country's chart, src/lib/core/songs/discover.ts) and the full suggestions list.
  */
-export type BrowseTarget = PageTarget | { kind: ListKind; id: string; all?: undefined } | { kind: 'suggested'; id: ''; all?: undefined };
+export type BrowseTarget =
+	| PageTarget
+	| { kind: ListKind; id: string; all?: undefined }
+	| { kind: 'suggested'; id: ''; all?: undefined }
+	/** The artists of a genre from an artist's page (src/lib/core/songs/artist-links.ts); `id` is the genre's name. */
+	| { kind: 'tag'; id: string; all?: undefined };
 
 /** True for an artist, album or song page. */
 export function isPage(target: BrowseTarget): target is PageTarget {
@@ -70,6 +76,38 @@ export function loadAbout(id: string, name: string, artist?: string): Promise<Ab
 	const params = new URLSearchParams({ id, name });
 	if (artist) params.set('artist', artist);
 	return getJson<About>(`/api/browse/about?${params}`);
+}
+
+/** Answers that change slowly, kept for the visit by address; a failed one is asked again next time. */
+const kept = new Map<string, Promise<unknown>>();
+function keep<T>(path: string): Promise<T | null> {
+	let answer = kept.get(path) as Promise<T | null> | undefined;
+	if (!answer) {
+		answer = getJson<T>(path);
+		kept.set(path, answer);
+		void answer.then((found) => found ?? kept.delete(path));
+	}
+	return answer;
+}
+
+/** A song's lyrics for its page: null when none are found, undefined when they could not be asked. */
+export async function loadLyrics(song: Pick<Song, 'title' | 'artist' | 'album' | 'duration'>): Promise<SongLyrics | null | undefined> {
+	const params = new URLSearchParams({ title: song.title, artist: song.artist, duration: String(Math.round(song.duration || 0)) });
+	if (song.album) params.set('album', song.album);
+	const answer = await keep<{ lyrics: SongLyrics | null }>(`/api/browse/lyrics?${params}`);
+	return answer ? answer.lyrics : undefined;
+}
+
+/** Artists like this one; null when they could not be asked. */
+export async function loadSimilar(artist: Pick<ArtistRef, 'id' | 'name'>): Promise<ArtistRef[] | null> {
+	const answer = await keep<{ artists: ArtistRef[] }>(`/api/browse/similar?${new URLSearchParams({ id: artist.id, name: artist.name })}`);
+	return answer ? answer.artists : null;
+}
+
+/** A genre's artists, most listened first; null when they could not be asked. */
+export async function loadGenreArtists(name: string): Promise<ArtistRef[] | null> {
+	const answer = await keep<{ artists: ArtistRef[] }>(`/api/browse/tag?${new URLSearchParams({ name })}`);
+	return answer ? answer.artists : null;
 }
 
 /** Whether a song can open its own page (songs from the Deezer catalogue). */

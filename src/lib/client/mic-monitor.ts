@@ -180,6 +180,10 @@ export class WebAudioMicMonitor implements MicMonitor {
 		}
 	}
 
+	levels(): number[] {
+		return [...this.#chains.values()].map((chain) => this.#level(chain));
+	}
+
 	async outputs(): Promise<string[]> {
 		if (!navigator.mediaDevices?.enumerateDevices) return [];
 		const devices = await navigator.mediaDevices.enumerateDevices();
@@ -339,6 +343,18 @@ export class WebAudioMicMonitor implements MicMonitor {
 			chain.space = fx.space;
 			n.convolver.buffer = impulse(context, SPACE_SECONDS[fx.space]);
 		}
+	}
+
+	#buffer = new Float32Array(2048);
+
+	#level(chain: WebChain): number {
+		const size = chain.nodes.analyser.fftSize;
+		if (this.#buffer.length !== size) this.#buffer = new Float32Array(size);
+		const data = this.#buffer;
+		chain.nodes.analyser.getFloatTimeDomainData(data);
+		let sum = 0;
+		for (const x of data) sum += x * x;
+		return Math.max(-90, 10 * Math.log10(sum / data.length || 1e-9));
 	}
 
 	#guard() {

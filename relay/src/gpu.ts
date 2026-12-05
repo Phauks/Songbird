@@ -147,7 +147,7 @@ export class GpuAccountDesk {
 		}
 		return {
 			settings: stored.settings,
-			providers: this.providers.map(({ id, name, keyPage }) => ({ id, name, keyPage })),
+			providers: this.providers.map(({ id, name, keyPage, creditPage }) => ({ id, name, keyPage, creditPage })),
 			keySaved: !!key,
 			account: key ? stored.account : undefined,
 			phase: 'none',

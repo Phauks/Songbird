@@ -6,7 +6,7 @@
 	// thing plays at a time: it stops a preview when it opens and closes when a preview starts.
 	import { fullSongs } from '#lib/client/full-song.svelte.ts';
 	import { preview } from '#lib/client/preview.svelte.ts';
-	import { PAUSE_PLAYER_MESSAGE, youtubePlayerAddress } from '#lib/core/songs/full-song.ts';
+	import { LISTEN_PLAYER_MESSAGE, PAUSE_PLAYER_MESSAGE, playerTime, youtubePlayerAddress } from '#lib/core/songs/full-song.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
@@ -31,12 +31,24 @@
 		return () => fullSongs.closeIf(id);
 	});
 
+	// The player tells the page its time, so the lyrics can follow it (SongLyrics).
+	function listen() {
+		frame?.contentWindow?.postMessage(LISTEN_PLAYER_MESSAGE, 'https://www.youtube.com');
+	}
+
+	function heard(event: MessageEvent) {
+		if (event.origin !== 'https://www.youtube.com' || event.source !== frame?.contentWindow) return;
+		const time = playerTime(event.data);
+		if (time !== null && fullSongs.open === song.id) fullSongs.time = time;
+	}
+
 	function pauseWhenHidden() {
 		if (document.visibilityState === 'hidden') frame?.contentWindow?.postMessage(PAUSE_PLAYER_MESSAGE, 'https://www.youtube.com');
 	}
 </script>
 
 <svelte:document onvisibilitychange={pauseWhenHidden} />
+<svelte:window onmessage={heard} />
 
 <iframe
 	bind:this={frame}
@@ -46,6 +58,7 @@
 	allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
 	allowfullscreen
 	referrerpolicy="strict-origin-when-cross-origin"
+	onload={listen}
 ></iframe>
 
 <style>

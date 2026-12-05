@@ -36,7 +36,7 @@ function fakeProvider(calls: string[]): GpuProvider {
 		},
 		deleteKey: async () => void calls.push(`delete ${key}`)
 	});
-	return { id: 'vast', name: 'Fake GPUs', keyPage: 'https://example.com/keys', create: rental };
+	return { id: 'vast', name: 'Fake GPUs', keyPage: 'https://example.com/keys', creditPage: 'https://example.com/credit', create: rental };
 }
 
 const call = (desk: GpuAccountDesk, method: string, path: string, body?: unknown) =>

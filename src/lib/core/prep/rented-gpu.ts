@@ -53,6 +53,11 @@ export interface RentedGpuSettings {
 	gpus: string[];
 	/** Within the price, try the newest RTX series first (Trevor, 2026-12-04: prefers newer cards). */
 	preferNewer: boolean;
+	/**
+	 * Machines rented at once at a start, keeping the first one ready; never more than this
+	 * (Trevor, 2026-12-05: "allow setting how many machines to race, 1-3, in gpu settings").
+	 */
+	raceMachines: number;
 }
 
 /** The tier name for the host's own price and cards. */
@@ -74,7 +79,8 @@ export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	onlyCountries: false,
 	tier: 'budget',
 	gpus: [],
-	preferNewer: true
+	preferNewer: true,
+	raceMachines: 3
 };
 
 /** Limits on what the host may set, so a typo cannot rent a machine for a week. */
@@ -85,7 +91,8 @@ const LIMITS = {
 	idleMinutes: [5, 240],
 	startWaitMinutes: [1, 30],
 	minGpuRamGb: [4, 96],
-	minReliability: [0, 1]
+	minReliability: [0, 1],
+	raceMachines: [1, 3]
 } as const;
 
 /** Changes the host sent, checked and clamped; null when nothing usable was sent. */
@@ -102,7 +109,7 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 	for (const key of ['onlyCountries', 'preferNewer'] as const) if (typeof raw[key] === 'boolean') out[key] = raw[key];
 	for (const [key, [min, max]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) {
 		const value = raw[key];
-		if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, value));
+		if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, key === 'raceMachines' ? Math.round(value) : value));
 	}
 	return Object.keys(out).length ? out : null;
 }
@@ -319,10 +326,11 @@ export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSetti
 /**
  * How many machines to race now: the profile's number, and one more once the start has gone on
  * past `raceExtraAfterSeconds` with none ready (vast-study/REPORT.md: over 60 s for 12% of starts
- * racing 3, against 6% racing 4).
+ * racing 3, against 6% racing 4), but never more than the host's `raceMachines` setting. Our own
+ * choice: the setting is the most machines at once, so a host who picks 1 never pays for a second.
  */
-export function raceSize(race: number, extraAfterSeconds: number, startedAt: number, now: number): number {
-	return now - startedAt >= extraAfterSeconds * 1000 ? race + 1 : race;
+export function raceSize(setting: number, race: number, extraAfterSeconds: number, startedAt: number, now: number): number {
+	return Math.min(setting, now - startedAt >= extraAfterSeconds * 1000 ? race + 1 : race);
 }
 
 /** What a starting worker's health says: keep it, drop it, or wait. Workers before checks are ready. */
@@ -501,7 +509,7 @@ export function isGpuProblem(value: unknown): value is GpuProblem {
 /** What `GET /api/gpu` answers (relay/src/gpu.ts). The key itself is never in it. */
 export interface RentedGpuStatus {
 	settings: RentedGpuSettings;
-	providers: { id: string; name: string; keyPage: string }[];
+	providers: { id: string; name: string; keyPage: string; creditPage: string }[];
 	keySaved: boolean;
 	/** Whose account the saved key opens, from the last check; unset until one answers. */
 	account?: GpuAccount & { checkedAt: number };
@@ -525,7 +533,7 @@ export interface RentedGpuStatus {
 }
 
 /** The limits the card has + and - buttons for. */
-export type GpuLimit = 'maxDollarsPerHour' | 'nightBudget' | 'maxHours' | 'idleMinutes';
+export type GpuLimit = 'maxDollarsPerHour' | 'nightBudget' | 'maxHours' | 'idleMinutes' | 'raceMachines';
 
 /** Step sizes are our own choice: small enough to matter, few enough taps to reach the defaults. */
 const GPU_STEPS: Record<GpuLimit, { step: number; min: number; max: number }> = {
@@ -540,7 +548,8 @@ const GPU_STEPS: Record<GpuLimit, { step: number; min: number; max: number }> = 
 		step: 5,
 		min: LIMITS.idleMinutes[0],
 		max: LIMITS.idleMinutes[1]
-	}
+	},
+	raceMachines: { step: 1, min: LIMITS.raceMachines[0], max: LIMITS.raceMachines[1] }
 };
 
 /** One tap of + or - on a limit: onto the next step, within the allowed range. */

@@ -10,6 +10,8 @@ class FullSongs {
 	videos = $state<Record<string, string | null>>({});
 	/** The song whose player is showing, by id. */
 	open = $state<string | null>(null);
+	/** Where the open player is, in seconds, as YouTube's player tells it; null before it says. */
+	time = $state<number | null>(null);
 	readonly #asking = new Map<string, Promise<void>>();
 
 	/** The song's video once the room has answered: a video id, or null for none. */
@@ -47,15 +49,17 @@ class FullSongs {
 
 	toggle(song: Pick<Song, 'id'>) {
 		this.open = this.open === song.id ? null : song.id;
+		this.time = null;
 	}
 
 	/** Closes the player if this song's is open (its page is going away). */
 	closeIf(id: string) {
-		if (this.open === id) this.open = null;
+		if (this.open === id) this.close();
 	}
 
 	close() {
 		this.open = null;
+		this.time = null;
 	}
 }
 

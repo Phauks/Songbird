@@ -4,7 +4,9 @@
 //!
 //! Each value is the stem's RMS level in decibels, mapped so the stem's own loud parts (its 98th
 //! percentile) sit near the top and anything 48 dB below that is 0. Scaling per stem is our own
-//! choice: a quiet bass line still moves the picture.
+//! choice: a quiet bass line still moves the picture. Each stem's loud level is kept too (`loud`,
+//! in dB), so the host mixer's output wave can put the stems back on one scale and show the real
+//! mix (src/lib/core/sound/output-wave.ts).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,7 +18,7 @@ use crate::audio::{self, Pcm};
 use crate::package::Package;
 
 /// Changes when the measurement changes, so packages made before are measured again.
-pub const ENVELOPE_TAG: &str = "rms-db-30fps-1";
+pub const ENVELOPE_TAG: &str = "rms-db-30fps-2";
 pub const FPS: u32 = 30;
 /// Range below the stem's loud level that still shows, in dB.
 const RANGE_DB: f32 = 48.0;
@@ -30,6 +32,10 @@ pub struct Envelopes {
     pub fps: u32,
     /// Stem name to one value (0 to 255) per frame.
     pub stems: std::collections::BTreeMap<String, Vec<u8>>,
+    /// Stem name to its loud level (the 98th percentile RMS, in dB below full scale), which the
+    /// frame values are relative to. A stem that is silent throughout has none.
+    #[serde(default)]
+    pub loud: std::collections::BTreeMap<String, f32>,
 }
 
 /// RMS of the channels mixed to mono, one value per 1/`fps` second.
@@ -50,15 +56,26 @@ pub fn rms_frames(pcm: &Pcm, fps: u32) -> Vec<f32> {
         .collect()
 }
 
-/// Maps RMS values to 0 to 255 on a decibel scale relative to the stem's own loud parts.
-pub fn to_levels(rms: &[f32]) -> Vec<u8> {
-    let db: Vec<f32> = rms.iter().map(|&r| 20.0 * r.max(1e-6).log10()).collect();
-    let mut sorted: Vec<f32> = db.iter().copied().filter(|&d| d > -100.0).collect();
+fn to_db(rms: &[f32]) -> Vec<f32> {
+    rms.iter().map(|&r| 20.0 * r.max(1e-6).log10()).collect()
+}
+
+/// The stem's loud level in dB (its 98th percentile), or None when it is silent throughout.
+pub fn loud_db(rms: &[f32]) -> Option<f32> {
+    let mut sorted: Vec<f32> = to_db(rms).into_iter().filter(|&d| d > -100.0).collect();
     if sorted.is_empty() {
-        return vec![0; rms.len()];
+        return None;
     }
     sorted.sort_by(f32::total_cmp);
-    let loud = sorted[((sorted.len() - 1) as f32 * 0.98) as usize];
+    Some(sorted[((sorted.len() - 1) as f32 * 0.98) as usize])
+}
+
+/// Maps RMS values to 0 to 255 on a decibel scale relative to the stem's own loud parts.
+pub fn to_levels(rms: &[f32]) -> Vec<u8> {
+    let Some(loud) = loud_db(rms) else {
+        return vec![0; rms.len()];
+    };
+    let db = to_db(rms);
     // Silence stays dark even in a stem that is quiet throughout.
     let floor = (loud - RANGE_DB).max(-70.0);
     db.iter()
@@ -71,15 +88,22 @@ pub fn to_levels(rms: &[f32]) -> Vec<u8> {
 }
 
 pub fn envelopes_of(stems: &[(String, Pcm)]) -> Envelopes {
-    Envelopes {
+    let mut env = Envelopes {
         version: 1,
         tag: ENVELOPE_TAG.to_string(),
         fps: FPS,
-        stems: stems
-            .iter()
-            .map(|(name, pcm)| (name.clone(), to_levels(&rms_frames(pcm, FPS))))
-            .collect(),
+        stems: Default::default(),
+        loud: Default::default(),
+    };
+    for (name, pcm) in stems {
+        let rms = rms_frames(pcm, FPS);
+        if let Some(loud) = loud_db(&rms) {
+            // One decimal is plenty and keeps the file small.
+            env.loud.insert(name.clone(), (loud * 10.0).round() / 10.0);
+        }
+        env.stems.insert(name.clone(), to_levels(&rms));
     }
+    env
 }
 
 /// Make (or read from the package) `envelopes.json` for a stem package folder.
@@ -150,6 +174,22 @@ mod tests {
     }
 
     #[test]
+    fn keeps_each_stems_loud_level() {
+        let loud = tone(44_100, &[(1.0, 0.5)]);
+        let quiet = tone(44_100, &[(1.0, 0.05)]);
+        let silent = tone(44_100, &[(1.0, 0.0)]);
+        let env = envelopes_of(&[
+            ("drums".into(), loud),
+            ("piano".into(), quiet),
+            ("guitar".into(), silent),
+        ]);
+        // 20 dB apart, as the samples are.
+        assert!((env.loud["drums"] - env.loud["piano"] - 20.0).abs() < 0.3);
+        assert!(!env.loud.contains_key("guitar"));
+        assert_eq!(env.stems["guitar"].iter().max(), Some(&0));
+    }
+
+    #[test]
     fn all_silent_is_all_zero() {
         let pcm = tone(44_100, &[(1.0, 0.0)]);
         assert!(to_levels(&rms_frames(&pcm, FPS)).iter().all(|&v| v == 0));
@@ -168,6 +208,12 @@ mod tests {
         fs::write(dir.path().join("package.json"), pkg.to_string()).unwrap();
         let (env, path) = envelopes_for_package(dir.path(), false).unwrap();
         assert_eq!(env.stems["bass"].len(), 15);
+        // A 0.3 sine is about 0.21 RMS, so about -13.5 dB.
+        assert!(
+            (env.loud["bass"] + 13.5).abs() < 0.5,
+            "{}",
+            env.loud["bass"]
+        );
         assert!(path.exists());
         let (again, _) = envelopes_for_package(dir.path(), false).unwrap();
         assert_eq!(again, env);

@@ -4,13 +4,15 @@
 	// credited and linked as its CC BY-SA 4.0 licence asks
 	// (https://en.wikipedia.org/wiki/Wikipedia:Reusing_Wikipedia_content), and years, country and
 	// genres from MusicBrainz (CC0). Loads after the page, since the lookups are slow; shows
-	// nothing when the sources know nothing.
+	// nothing when the sources know nothing. Each genre opens its artists (Trevor, 2026-12-05: "can
+	// we make genres clickable on an artist page to see other artists?"; GenreArtists).
 	import type { About, AboutFact, AboutFactKind } from '#lib/core/songs/about.ts';
-	import { loadAbout } from '#lib/client/browse.svelte.ts';
+	import { browsing, loadAbout } from '#lib/client/browse.svelte.ts';
+	import { genreNames } from '#lib/core/songs/artist-links.ts';
 	import { language } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
-	import { ExternalLink } from '#lib/ui/icons.ts';
+	import { ChevronRight, ExternalLink } from '#lib/ui/icons.ts';
 
 	let {
 		id,
@@ -87,7 +89,15 @@
 				{#each about.facts as fact (fact.kind)}
 					<div>
 						<dt>{LABELS[fact.kind]()}</dt>
-						<dd>{value(fact)}</dd>
+						{#if fact.kind === 'genres'}
+							<dd class="genres">
+								{#each genreNames(fact.value) as genre (genre)}
+									<button class="chip" onclick={() => browsing.open({ kind: 'tag', id: genre })}>{genre}<ChevronRight size={16} aria-hidden="true" /></button>
+								{/each}
+							</dd>
+						{:else}
+							<dd>{value(fact)}</dd>
+						{/if}
 					</div>
 				{/each}
 			</dl>
@@ -153,6 +163,27 @@
 	dd {
 		margin: 0;
 		font-weight: 700;
+	}
+	/* Each genre is the kit's chip, a button that opens the genre's artists. */
+	.genres {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.25rem;
+	}
+	.genres .chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.15rem;
+		min-height: var(--tap);
+		padding-inline: 0.8rem 0.55rem;
+		color: inherit;
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.genres .chip:hover {
+		border-color: var(--border-strong);
 	}
 	.summary {
 		margin: 0;

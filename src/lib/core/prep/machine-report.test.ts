@@ -20,6 +20,28 @@ describe('machine reports', () => {
 		expect(parseMachineReport('hello')).toEqual({ kind: 'hello', gpus: [] });
 	});
 
+	it('reads the machine as it sees itself, skipping empty lines', () => {
+		const text = [
+			'hello',
+			'NVIDIA GeForce RTX 5090, 32607, 1, 0',
+			'sys cpu  AMD EPYC 9755 128-Core Processor',
+			'sys cores 48',
+			'sys ram 115975304',
+			'sys driver 580.119.02',
+			'sys cuda 13.0',
+			'sys disk 52428800',
+			'sys kernel 6.8.0-49-generic',
+			'sys os Ubuntu 22.04.5 LTS',
+			'sys gpu-clock ',
+			'sys cores lots'
+		].join('\n');
+		expect(parseMachineReport(text)).toEqual({
+			kind: 'hello',
+			gpus: [{ name: 'NVIDIA GeForce RTX 5090', totalGb: 32607 / 1024, usedGb: 1 / 1024, busyPercent: 0 }],
+			system: { cpu: 'AMD EPYC 9755 128-Core Processor', cores: 48, ramGb: 110.6, driver: '580.119.02', cuda: '13.0', diskFreeGb: 50, kernel: '6.8.0-49-generic', os: 'Ubuntu 22.04.5 LTS' }
+		});
+	});
+
 	it('reads start-up steps, with the download size when given', () => {
 		expect(parseMachineReport('step tools')).toEqual({ kind: 'step', step: 'tools' });
 		expect(parseMachineReport('step bundle 54000000 88000000')).toEqual({ kind: 'step', step: 'bundle', bytes: 54000000, total: 88000000 });

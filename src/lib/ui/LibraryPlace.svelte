@@ -26,8 +26,13 @@
 	const page = $derived(hostPlace.library);
 	const playlist = $derived(page?.kind === 'playlist' ? (playlists.find((item) => item.id === page.id) ?? null) : null);
 
-	/** The name sheet: making a playlist, or renaming one. */
-	let naming = $state<{ id: string | null; name: string } | null>(null);
+	/** The name sheet, for a new playlist. */
+	let naming = $state<string | null>(null);
+	/**
+	 * The open playlist's name while it is edited in place, where the title is (Trevor, 2026-12-05:
+	 * "renaming playlist was weird on desktop": a sheet at the bottom of the screen, away from the name).
+	 */
+	let renaming = $state<string | null>(null);
 	let deleting = $state<PlaylistView | null>(null);
 
 	function open(next: LibraryPage) {
@@ -40,12 +45,30 @@
 	}
 
 	function saveName() {
-		if (!naming) return;
-		const name = cleanPlaylistName(naming.name);
+		const name = cleanPlaylistName(naming ?? '');
 		if (!name) return;
-		if (naming.id) room?.send({ type: 'renamePlaylist', playlistId: naming.id, name });
-		else room?.send({ type: 'makePlaylist', name });
+		room?.send({ type: 'makePlaylist', name });
 		naming = null;
+	}
+
+	/** Enter or leaving the box keeps the new name; an empty or unchanged name keeps the old one. */
+	function finishRename(keep: boolean) {
+		if (renaming === null) return;
+		const name = cleanPlaylistName(renaming);
+		renaming = null;
+		if (keep && playlist && name && name !== playlist.name) room?.send({ type: 'renamePlaylist', playlistId: playlist.id, name });
+	}
+
+	/**
+	 * Puts the cursor in the name box with the old name selected, so typing replaces it. A frame
+	 * later, since a sheet opening first moves focus to its close button.
+	 */
+	function focusName(node: HTMLInputElement) {
+		const frame = requestAnimationFrame(() => {
+			node.focus();
+			node.select();
+		});
+		return () => cancelAnimationFrame(frame);
 	}
 
 	function queue(pick: 'all' | 'random', playlistId?: string) {
@@ -100,7 +123,7 @@
 				</li>
 			{/each}
 			<li>
-				<button class="tile new" onclick={() => (naming = { id: null, name: '' })}>
+				<button class="tile new" onclick={() => (naming = '')}>
 					<span class="fixed plus"><Plus size={26} aria-hidden="true" /></span>
 					<span class="words"><strong>{m.playlist_make()}</strong></span>
 				</button>
@@ -139,7 +162,24 @@
 			<PlaylistCover {playlist} size={120} />
 			<div class="head">
 				<span class="kind">{m.library_playlist_kind()}</span>
-				<h2 dir="auto">{playlist.name}</h2>
+				{#if renaming !== null}
+					<input
+						class="rename"
+						aria-label={m.playlist_new_name()}
+						enterkeyhint="done"
+						bind:value={renaming}
+						{@attach typing({ maxGraphemes: MAX_PLAYLIST_NAME, onenter: () => finishRename(true) })}
+						{@attach focusName}
+						onkeydown={(event) => {
+							if (event.key !== 'Escape') return;
+							event.preventDefault();
+							finishRename(false);
+						}}
+						onblur={() => finishRename(true)}
+					/>
+				{:else}
+					<h2 dir="auto">{playlist.name}</h2>
+				{/if}
 				<span class="line"
 					>{playlist.by
 						? m.library_playlist_line({ name: playlist.by, songs: m.library_song_count({ count: playlist.songs.length }), minutes: minutes(playlist.songs) })
@@ -148,7 +188,7 @@
 			</div>
 			<Menu label={m.library_playlist_more({ name: playlist.name })}>
 				{#snippet children(pick)}
-					<button role="menuitem" onclick={() => pick(() => (naming = { id: playlist.id, name: playlist.name }))}><Pencil size={18} aria-hidden="true" />{m.library_rename()}</button>
+					<button role="menuitem" onclick={() => pick(() => (renaming = playlist.name))}><Pencil size={18} aria-hidden="true" />{m.library_rename()}</button>
 					<hr />
 					<button role="menuitem" class="danger" onclick={() => pick(() => (deleting = playlist))}><Trash size={18} aria-hidden="true" />{m.library_delete()}</button>
 				{/snippet}
@@ -165,8 +205,8 @@
 	{/if}
 </div>
 
-{#if naming}
-	<Sheet title={naming.id ? m.library_rename() : m.playlist_make()} onclose={() => (naming = null)}>
+{#if naming !== null}
+	<Sheet title={m.playlist_make()} onclose={() => (naming = null)}>
 		<form
 			class="name"
 			onsubmit={(event) => {
@@ -174,8 +214,14 @@
 				saveName();
 			}}
 		>
-			<input aria-label={m.playlist_new_name()} placeholder={m.playlist_new_name()} bind:value={naming.name} {@attach typing({ maxGraphemes: MAX_PLAYLIST_NAME })} />
-			<button class="btn primary" type="submit" disabled={!cleanPlaylistName(naming.name)}>{naming.id ? m.library_rename() : m.playlist_make()}</button>
+			<input
+				aria-label={m.playlist_new_name()}
+				placeholder={m.playlist_new_name()}
+				bind:value={naming}
+				{@attach typing({ maxGraphemes: MAX_PLAYLIST_NAME })}
+				{@attach focusName}
+			/>
+			<button class="btn primary" type="submit" disabled={!cleanPlaylistName(naming)}>{m.playlist_make()}</button>
 		</form>
 	</Sheet>
 {/if}
@@ -314,6 +360,21 @@
 		font-size: 2rem;
 		overflow-wrap: anywhere;
 	}
+	/* The name box takes the title's place and size, so nothing on the page moves. */
+	.rename {
+		width: 100%;
+		margin: -2px 0 -2px -0.5rem;
+		padding: 0 0.5rem;
+		border: 1px solid var(--accent);
+		border-radius: 0.5rem;
+		background: var(--bg);
+		color: var(--text);
+		font-family: var(--font-display);
+		font-size: 2rem;
+		font-weight: 700;
+		line-height: inherit;
+		outline: none;
+	}
 	.line {
 		color: var(--muted);
 	}
@@ -392,7 +453,8 @@
 			width: 88px;
 			height: 88px;
 		}
-		h2 {
+		h2,
+		.rename {
 			font-size: 1.5rem;
 		}
 	}

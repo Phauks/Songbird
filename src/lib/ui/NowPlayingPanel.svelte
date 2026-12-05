@@ -12,7 +12,7 @@
 	import { singerNames } from '#lib/client/words.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
-	import { LyricsFetch } from '#lib/client/lyrics-fetch.svelte.ts';
+	import { lyricsFile } from '#lib/client/song-file.svelte.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { FastForward, MicVocal, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
@@ -36,8 +36,8 @@
 
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(entry?.song.id));
-	const lyrics = new LyricsFetch();
-	$effect(() => lyrics.follow(entry?.song, prep?.step ?? ''));
+	const lyrics = lyricsFile();
+	$effect(() => lyrics.follow(entry?.song, prep?.step));
 	const parts = $derived(timelineParts(songMap.map, duration));
 	const offer = $derived(live && songMap.map && !paused && countdown === 0 ? skipOffer(songMap.map, live.trim, time) : null);
 
@@ -109,7 +109,7 @@
 				</button>
 			{/if}
 		</div>
-		<HostLyrics lyrics={lyrics.lyrics} {time} onseek={(to) => room?.send({ type: 'seek', to })} />
+		<HostLyrics lyrics={lyrics.value} {time} onseek={(to) => room?.send({ type: 'seek', to })} />
 		</div>
 	</section>
 {:else}

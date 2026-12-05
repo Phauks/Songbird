@@ -111,7 +111,6 @@
 		gap: 2px;
 		margin-inline: -8px;
 		padding-block: 4rem;
-		mask-image: linear-gradient(transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
 		outline: none;
 	}
 	.line {

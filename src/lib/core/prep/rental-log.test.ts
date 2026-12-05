@@ -7,9 +7,30 @@ import {
 	latestStart,
 	leading,
 	MAX_EVENTS,
+	newChecks,
 	startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
 
 describe('rental log', () => {
+	it('logs each start-up check and download once, in the order they finished', () => {
+		const health = {
+			checks: { engine: 'ok', 'lead-model': 'pending', youtube: 'failed: refused', 'beat-models': 'ok' },
+			later: { 'lyrics-models': 'ok' },
+			check_seconds: { engine: 6.36, youtube: 2.5, 'beat-models': 7.42, 'lyrics-models': 23.64 }
+		};
+		expect(newChecks(health, [])).toEqual([
+			{ check: 'youtube', seconds: 2.5, ok: false },
+			{ check: 'engine', seconds: 6.4, ok: true },
+			{ check: 'beat-models', seconds: 7.4, ok: true },
+			{ check: 'lyrics-models', seconds: 23.6, ok: true }
+		]);
+		expect(newChecks(health, ['youtube', 'engine', 'beat-models']).map((c) => c.check)).toEqual(['lyrics-models']);
+		// An older worker without times, or no answer at all, adds no lines.
+		expect(newChecks({ checks: { engine: 'ok' } }, [])).toEqual([]);
+		expect(newChecks(null, [])).toEqual([]);
+		expect(badEvent({ at: 1, code: 'check', machine: 'm', gpu: 'g', check: 'youtube', seconds: 2, ok: false })).toBe(true);
+		expect(badEvent({ at: 1, code: 'check', machine: 'm', gpu: 'g', check: 'engine', seconds: 2, ok: true })).toBe(false);
+	});
+
 	it('keeps the newest lines, archives the oldest page, and finds the latest start from its search on', () => {
 		let events: RentalEvent[] = [];
 		const archived: RentalEvent[][] = [];

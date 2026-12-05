@@ -74,6 +74,8 @@ import { SongFiles, storedPathFor } from './song-files.ts';
 import { catalog } from './catalog.ts';
 import type { Env } from './index.ts';
 import { Suggestions, type SuggestStored } from './suggestions.ts';
+import { WORKER_PROFILE } from '../../src/lib/core/prep/worker-profile.ts';
+import { RULE_PICKER } from '../../src/lib/core/songs/fact-stories.ts';
 
 /** What a rented machine's socket keeps: which machine it is. */
 interface MachineAttachment {
@@ -457,8 +459,9 @@ export class Room extends DurableObject<Env> {
 			async () => (await this.host()) as unknown as FactShelf,
 			undefined,
 			(message, detail) => this.note('facts', message, detail),
-			// Story facts use the machine already running for songs; they never rent one.
-			new MachineFactPicker(async () => (await this.machines()).current())
+			// Simple rules unless worker/profile.json names a text model; a model uses the machine
+			// already running for songs and never rents one.
+			WORKER_PROFILE.worker.textModel ? new MachineFactPicker(WORKER_PROFILE.worker.textModel, async () => (await this.machines()).current()) : RULE_PICKER
 		);
 		return this.factsNow;
 	}

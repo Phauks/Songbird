@@ -286,7 +286,8 @@
 					<div class="sectionhead">
 						<h2 dir="auto">{m.browse_on_album({ album: album.title })}</h2>
 						{#if albumSongs.length > TOP_SHOWN}
-							<button class="btn" onclick={() => browsing.open({ kind: 'album', id: album.id })}>{m.browse_show_all_count({ count: albumSongs.length + 1 })}</button>
+							<!-- Opens the album, so it says so (Trevor, 2026-12-05: "instead of show 16, just say show Album"). -->
+							<button class="btn" onclick={() => browsing.open({ kind: 'album', id: album.id })}>{m.browse_show_album()}</button>
 						{/if}
 					</div>
 					<div class="rows">

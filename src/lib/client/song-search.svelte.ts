@@ -1,6 +1,6 @@
 /**
  * The song search shared by guest devices and the host's top search (/api/search, Deezer first),
- * with artists and albums for the same words (browse.svelte.ts). It searches a moment after
+ * with artists, albums and playlists for the same words (browse.svelte.ts). It searches a moment after
  * typing stops and after any input method has finished (docs/languages.md).
  */
 import type { Song } from '#lib/core/songs/songs.ts';
@@ -8,29 +8,31 @@ import type { BrowseResults } from '#lib/core/songs/browse.ts';
 import { findBrowse } from '#lib/client/browse.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
-export type SearchShow = 'all' | 'songs' | 'artists' | 'albums';
+export type SearchShow = 'all' | 'songs' | 'artists' | 'albums' | 'playlists';
 
-/** The All, Songs, Artists and Albums chips over the results (Add menu and browsing mockup, 2026-12-04). */
+/**
+ * The All, Songs, Artists, Albums and Playlists chips over the results (Add menu and browsing
+ * mockup, 2026-12-04; playlists: Trevor, 2026-12-05).
+ */
 export const SEARCH_SHOWS: { show: SearchShow; label: () => string }[] = [
 	{ show: 'all', label: m.browse_all },
 	{ show: 'songs', label: m.browse_songs },
 	{ show: 'artists', label: m.browse_artists },
-	{ show: 'albums', label: m.browse_albums }
+	{ show: 'albums', label: m.browse_albums },
+	{ show: 'playlists', label: m.browse_playlists }
 ];
 
 /** Wait after the last key before searching, in ms (our own pick). */
 const SETTLE_MS = 300;
 
 export interface SongSearchOptions {
-	/** An empty box searches too, which gives the catalogue's chart (host). Otherwise it clears the results. */
-	chart: boolean;
 	/** Called when results come for words other than the ones shown, so the list can go back to its top. */
 	onNewWords?: () => void;
 }
 
 export class SongSearch {
 	results = $state.raw<Song[]>([]);
-	found = $state.raw<BrowseResults>({ artists: [], albums: [] });
+	found = $state.raw<BrowseResults>({ artists: [], albums: [], playlists: [] });
 	searching = $state(false);
 	/** `down`: the search answered with an error; `failed`: no answer at all. */
 	problem = $state<'down' | 'failed' | null>(null);
@@ -49,7 +51,9 @@ export class SongSearch {
 			const text = current();
 			void this.#tries;
 			if (text === null) return;
-			if (!text && !options.chart) {
+			// An empty box shows nothing: charts are in Discover (Trevor, 2026-12-05: "we shouldn't show
+			// popular songs as soon as opening search").
+			if (!text) {
 				this.results = [];
 				this.searching = false;
 				this.problem = null;
@@ -73,15 +77,15 @@ export class SongSearch {
 						if (text === current()) this.searching = false;
 					}
 				},
-				text ? SETTLE_MS : 0
+				SETTLE_MS
 			);
 			return () => clearTimeout(timer);
 		});
 
-		// Artists and albums for the same words; none for the chart.
+		// Artists, albums and playlists for the same words.
 		$effect(() => {
 			const text = current();
-			this.found = { artists: [], albums: [] };
+			this.found = { artists: [], albums: [], playlists: [] };
 			if (!text) return;
 			const timer = setTimeout(async () => {
 				const answer = await findBrowse(text);

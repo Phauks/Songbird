@@ -13,13 +13,15 @@ Everything that decides how Songbird looks starts in this folder.
 | Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
 | A slider with its name and value in one row | `Slider.svelte` | The slider color is `--accent`, set once for every input in `classes.css`. |
-| An upright mixer fader with its set level, an optional live meter and a value under it (Mix card) | `Fader.svelte` | The 0 to 100 lines behind a row of faders are `FaderScale.svelte`. Set `--fader-width` on a parent to make faders slimmer (60px by default). |
+| An upright mixer fader with its set level, an optional live meter beside it, an `absent` look for a part the song lacks, and a value under it (Mix card) | `Fader.svelte` | The 0 to 100 lines behind a row of faders are `FaderScale.svelte`. Set `--fader-width` on a parent to make faders slimmer (60px by default). |
 | The level under a fader that mutes and unmutes it | `MuteLevel.svelte` | |
 | An upright + and − stepper that stands beside faders (Key, Tempo) | `StepStrip.svelte` | |
 | Preset tiles with small level bars, a tick on the one in use and a Save tile | `PresetTiles.svelte` | Tiles wrap; they never scroll sideways. |
 | A part of a card that folds away, showing what is picked while folded | `Fold.svelte` | `remember` keeps it open or folded in this browser. Bind `open` to open it from outside. `keep` leaves what is inside running while folded (live mic inputs). `look="title"` makes a whole card fold under its card title (Intros, breaks and length). |
 | A heading inside a card with an icon square and a line (Song, Mics) | `SectionTitle.svelte` | `end` puts a control at the end of the row, such as the Play through speakers switch. |
-| A setting row: title, note and switch (for example Even volume, Cut rumble) | `SwitchRow.svelte` | `divided` adds the thin line above rows in a list. |
+| A setting row: title, note and switch (for example Even volume, Cut rumble) | `SwitchRow.svelte` | `sub` indents it under the row above; `divided` adds the thin line above rows outside a `SettingGroup`. |
+| Any other setting: name and note on the left, its control on the right (a pick list, segments, a stepper, a button) | `SettingRow.svelte` | The control goes under the words in a narrow space or with `wide`. `sub` indents, `dim` greys the name. A pick list gets the row's id to use as `aria-labelledby`. |
+| A group of setting rows in Settings, with a small heading, lines between rows and a footnote | `SettingGroup.svelte` | Every Settings section is made of these, so they all look the same. |
 | Checkboxes with words | `Checkbox.svelte` | |
 | Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, four looks: `buttons`, `chips`, `tiles`, `segments` (a joined bar, as in Echo speed). |
 | A small label above a pick list, slider or text box | `Field.svelte` | Every pick list (`select`) shares one look, set in `classes.css`. |
@@ -35,7 +37,7 @@ Everything that decides how Songbird looks starts in this folder.
 ## Rules for new screens
 
 - Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
-- Use the parts here (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Menu`, `Stepper`, `Slider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
+- Use the parts here (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `SettingRow`, `SettingGroup`, `Sheet`, `Menu`, `Stepper`, `Slider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
 - Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
 - Text people see goes in `messages/en.json` (see `docs/languages.md`).
 

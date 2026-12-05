@@ -9,7 +9,7 @@ function source(down = false): CatalogBrowser & { asked: string[] } {
 	const answer = <T>(what: string, value: T) => (asked.push(what), down ? Promise.reject(new Error('offline')) : Promise.resolve(value));
 	return {
 		asked,
-		find: (q) => answer(`find ${q}`, { artists: [artist], albums: [] }),
+		find: (q) => answer(`find ${q}`, { artists: [artist], albums: [], playlists: [] }),
 		artist: (id) => answer(`artist ${id}`, id === artist.id ? { artist, top: [], albums: [] } : null),
 		album: (id) => answer(`album ${id}`, null),
 		song: (id) => answer(`song ${id}`, null)
@@ -31,7 +31,8 @@ describe('browse answers', () => {
 		const from = source();
 		expect((await ask('/api/browse/artist?id=deezer-artist%3A180', from)).status).toBe(200);
 		expect((await ask('/api/browse/album?id=deezer-album%3A1', from)).status).toBe(404);
-		expect((await ask('/api/browse/playlist?id=1', from)).status).toBe(404);
+		// Only Deezer numbers are looked up.
+		expect((await ask('/api/browse/playlist?id=x', from)).status).toBe(404);
 	});
 
 	it('answers 502 when the catalogue is down', async () => {

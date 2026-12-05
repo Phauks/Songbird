@@ -5,6 +5,8 @@
 	// how loud, and what happens to very quiet songs. Every step can be switched off (Trevor, 2026-12-03).
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -34,61 +36,29 @@
 	}
 </script>
 
-<div class="sound">
+<SettingGroup title={m.settings_even_volume()} note={m.sound_measured_note()}>
 	<SwitchRow title={m.sound_even_title()} note={m.sound_even_note()} checked={sound.evenVolume} onclick={() => set({ evenVolume: !sound.evenVolume })} />
-
 	{#if sound.evenVolume}
-		<Choices
-			title={m.sound_how_loud()}
-			look="tiles"
-			min="6rem"
-			value={sound.target}
-			items={TARGETS.map((option) => ({ value: option.value, label: option.label(), detail: m.sound_lufs({ value: option.value }) }))}
-			onpick={(target) => set({ target })}
-		/>
-
-		<Choices
-			title={m.sound_very_quiet()}
-			look="tiles"
-			min="10rem"
-			align="start"
-			value={sound.quietSongs}
-			items={QUIET.map((option) => ({ value: option.value, label: option.label(), detail: option.detail() }))}
-			onpick={(quietSongs) => set({ quietSongs })}
-		/>
+		<SettingRow title={m.sound_how_loud()} sub>
+			<Choices
+				label={m.sound_how_loud()}
+				look="segments"
+				value={sound.target}
+				items={TARGETS.map((option) => ({ value: option.value, label: option.label(), detail: m.sound_lufs({ value: option.value }) }))}
+				onpick={(target) => set({ target })}
+			/>
+		</SettingRow>
+		<SettingRow title={m.sound_very_quiet()} sub wide>
+			<Choices
+				label={m.sound_very_quiet()}
+				look="segments"
+				value={sound.quietSongs}
+				items={QUIET.map((option) => ({ value: option.value, label: option.label(), detail: option.detail() }))}
+				onpick={(quietSongs) => set({ quietSongs })}
+			/>
+		</SettingRow>
 	{/if}
 	{#if playing && nowLine}
-		<div class="now">
-			<span class="label">{m.sound_now_playing()}</span>
-			<span dir="auto">{m.stage_title_artist({ title: playing.song.title, artist: playing.song.artist })}</span>
-			<span class="note">{nowLine}</span>
-		</div>
+		<SettingRow title={m.sound_now_playing()} note={`${m.stage_title_artist({ title: playing.song.title, artist: playing.song.artist })} · ${nowLine}`} />
 	{/if}
-	<p class="note">{m.sound_measured_note()}</p>
-</div>
-
-<style>
-	.sound {
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-	}
-	.note {
-		margin: 0;
-		color: var(--muted);
-		font-size: var(--text-note);
-	}
-	.now {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-		padding: 0.6rem 0.75rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
-	}
-	.label {
-		font-weight: 700;
-		color: var(--text-soft);
-		font-size: 0.9rem;
-	}
-</style>
+</SettingGroup>

@@ -155,4 +155,13 @@
 		font-size: var(--text-small);
 		white-space: nowrap;
 	}
+	/* A narrow row leaves the length out, so the song's name has room beside the heart. */
+	@media (max-width: 30rem) {
+		.len {
+			display: none;
+		}
+		.songrow {
+			gap: 0.4rem;
+		}
+	}
 </style>

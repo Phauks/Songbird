@@ -16,16 +16,6 @@
 
 <section class="card sound-settings" aria-labelledby="sound-settings-title">
 	<CardTitle id="sound-settings-title" icon={SlidersHorizontal}>{m.settings_sound()}</CardTitle>
-	<h3>{m.settings_even_volume()}</h3>
 	<EvenVolume {room} {live} />
-	<h3>{m.mix_key_tempo()}</h3>
 	<KeyTempoSettings {room} {live} />
 </section>
-
-<style>
-	.sound-settings {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-</style>

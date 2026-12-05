@@ -16,7 +16,8 @@
 		label,
 		look = 'buttons',
 		min = '8rem',
-		align = 'center'
+		align = 'center',
+		disabled = false
 	}: {
 		items: readonly Item[];
 		/** The picked value; it may be one the list does not show (then nothing is picked). */
@@ -27,6 +28,7 @@
 		look?: 'buttons' | 'chips' | 'tiles' | 'segments';
 		min?: string;
 		align?: 'center' | 'start';
+		disabled?: boolean;
 	} = $props();
 
 	const id = $props.id();
@@ -41,6 +43,7 @@
 				class:start={align === 'start'}
 				class:selected={item.value === value}
 				aria-pressed={item.value === value}
+				{disabled}
 				onclick={() => onpick(item.value)}
 			>
 				{#if item.detail}<strong>{item.label}</strong><span class="detail">{item.detail}</span>{:else}{item.label}{/if}
@@ -94,7 +97,7 @@
 	}
 	.segment {
 		min-height: calc(var(--tap) - 2px);
-		padding: 0 0.4rem;
+		padding: 0 0.9rem;
 		border: none;
 		border-radius: calc(var(--radius) - 3px);
 		background: transparent;
@@ -106,6 +109,10 @@
 		background: var(--accent);
 		color: var(--accent-ink);
 		font-weight: 700;
+	}
+	.segment:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 	.segment:focus-visible {
 		outline: 3px solid var(--pink);
@@ -150,5 +157,12 @@
 	}
 	.selected .detail {
 		color: var(--pink);
+	}
+	.segment.detailed {
+		min-height: 52px;
+		padding-block: 0.3rem;
+	}
+	.segment.selected .detail {
+		color: var(--accent-ink);
 	}
 </style>

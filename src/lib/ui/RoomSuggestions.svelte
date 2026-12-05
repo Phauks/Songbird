@@ -27,7 +27,8 @@
 	$effect(() => {
 		if (!room?.connected) return;
 		const name = suggestFor.name;
-		room.send(name ? { type: 'suggest', mode: 'me', singer: name } : { type: 'suggest', mode: 'room' });
+		// Longer lists than a phone's, so Show more has more to show (Trevor, 2026-12-05: "it only showed 8").
+		room.send(name ? { type: 'suggest', mode: 'me', singer: name, more: true } : { type: 'suggest', mode: 'room', more: true });
 	});
 
 	/** The answer for the pick on screen; an older one for someone else is not shown. */

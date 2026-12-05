@@ -28,7 +28,7 @@ describe('browsing by artist and album', () => {
 		const results = browseResults({ data: [abba, { name: 'no id' }] }, { data: [gold] });
 		expect(results.artists.map((a) => a.name)).toEqual(['ABBA']);
 		expect(results.albums.map((a) => a.title)).toEqual(['ABBA Gold']);
-		expect(browseResults(null, { error: { message: 'quota' } })).toEqual({ artists: [], albums: [] });
+		expect(browseResults(null, { error: { message: 'quota' } })).toEqual({ artists: [], albums: [], playlists: [] });
 	});
 
 	it('puts albums named like the search first', () => {

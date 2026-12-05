@@ -10,6 +10,8 @@
 	import { micName } from '#lib/ui/mics.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import MicSetup from '#lib/ui/MicSetup.svelte';
 	import MicTone from '#lib/ui/MicTone.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -24,44 +26,24 @@
 <section class="card mic-settings" aria-labelledby="mic-settings-title">
 	<CardTitle id="mic-settings-title" icon={MicIcon}>{m.settings_mics()}</CardTitle>
 
-	<h3>{m.mix_mic_setup()}</h3>
 	{#if sharedSpeakers.current}
 		<MicSetup {room} {live} speakers={sharedSpeakers.current} />
 	{/if}
 
-	<h3>{m.settings_each_mic()}</h3>
-	{#if picked}
-		<div class="each">
+	<SettingGroup title={m.settings_each_mic()} note={picked ? undefined : m.monitor_no_wired()}>
+		{#if picked}
 			{#if wired.length > 1}
-				<Choices
-					label={m.settings_pick_mic()}
-					look="segments"
-					value={picked.id}
-					items={wired.map((mic) => ({ value: mic.id, label: micName(mic) }))}
-					onpick={(id) => (pickedId = id)}
-				/>
+				<SettingRow title={m.settings_pick_mic()}>
+					<Choices
+						label={m.settings_pick_mic()}
+						look="segments"
+						value={picked.id}
+						items={wired.map((mic) => ({ value: mic.id, label: micName(mic) }))}
+						onpick={(id) => (pickedId = id)}
+					/>
+				</SettingRow>
 			{/if}
 			{#key picked.id}<MicTone {room} {live} mic={picked} />{/key}
-		</div>
-	{:else}
-		<p class="hint">{m.monitor_no_wired()}</p>
-	{/if}
+		{/if}
+	</SettingGroup>
 </section>
-
-<style>
-	.mic-settings {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-	.each {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-	.hint {
-		margin: 0;
-		color: var(--muted);
-		font-size: var(--text-note);
-	}
-</style>

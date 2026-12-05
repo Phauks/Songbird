@@ -112,6 +112,11 @@ export function formatDecimal(value: number, digits: number): string {
 	return new Intl.NumberFormat(state.current, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
 
+/** Names joined as a list in the screen's language: "Guitar and Piano", "Gitarre und Klavier". */
+export function formatList(names: readonly string[]): string {
+	return new Intl.ListFormat(state.current, { type: 'conjunction' }).format(names);
+}
+
 /**
  * A list of names split for showing each name on its own (with a colour dot, say): each row has
  * the joining word before it ("and", "y", "und") and any punctuation after it, in the screen's

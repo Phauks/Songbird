@@ -5,7 +5,7 @@
 	// opens here from Show all instead of growing in place (Trevor, 2026-12-05: "either allow
 	// incremental expansion, or open elsewhere").
 	import type { ListKind, SongList } from '#lib/core/songs/discover.ts';
-	import { randomSong } from '#lib/core/songs/discover.ts';
+	import { byDeezerEditors, randomSong } from '#lib/core/songs/discover.ts';
 	import { loadList } from '#lib/client/discover.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
@@ -68,8 +68,13 @@
 				<span class="eyebrow">{eyebrow}</span>
 				<h1 dir="auto">{list.title}</h1>
 				<p class="line">
-					<span>{m.browse_song_count({ count: list.songs.length })}</span><span aria-hidden="true"> · </span>
-					{#if kind === 'playlist'}
+					<span>{m.browse_song_count({ count: list.songs.length })}</span><span aria-hidden="true">{' · '}</span>
+					{#if kind === 'playlist' && list.by && !byDeezerEditors(list)}
+						<!-- A listener's playlist found in search names its maker. -->
+						<ParaglideMessage message={m.discover_maker_credit} inputs={{ name: list.by }}
+							>{#snippet link({ children })}<a href="https://www.deezer.com/" target="_blank" rel="noopener noreferrer">{@render children?.()}</a>{/snippet}</ParaglideMessage
+						>
+					{:else if kind === 'playlist'}
 						<ParaglideMessage message={m.discover_editors_credit} inputs={{}}
 							>{#snippet link({ children })}<a href="https://www.deezer.com/" target="_blank" rel="noopener noreferrer">{@render children?.()}</a>{/snippet}</ParaglideMessage
 						>

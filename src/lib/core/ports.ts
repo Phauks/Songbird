@@ -371,23 +371,25 @@ export interface FactsProvider {
 	factsFor(song: Song, known: SongIds): Promise<{ facts: Fact[]; ids: SongIds }>;
 }
 
-/** What a text model is asked: the prompt, and the JSON schema its answer must follow. */
-export interface FactPickAsk {
-	system: string;
-	user: string;
-	schema: unknown;
-	/** Most tokens in the answer. */
-	maxTokens: number;
+/** One fact a FactPicker chose, with the words of the article that back it up. */
+export interface PickedFact {
+	text: string;
+	quote: string;
 }
 
 /**
- * A text model that picks story facts from an article (docs/facts.md): today the small model on
- * the rented GPU (relay/src/facts.ts). Behind a port so the model or the place it runs can be
- * swapped (Trevor, 2026-12-05: "make the ai interchangeable"). Answers null when no model can be
- * reached now (no machine running, or it is busy with songs), so the song is asked about later.
+ * Picks story facts from a song's Wikipedia article (docs/facts.md, src/lib/core/songs/fact-stories.ts):
+ * simple rules by default, or a text model on the rented GPU (relay/src/facts.ts). Behind a port
+ * so the way facts are picked can be swapped (Trevor, 2026-12-05: "make the ai interchangeable").
+ * Answers null when it cannot pick now (no machine running, or it is busy with songs), so the song
+ * is asked about later.
  */
 export interface FactPicker {
-	pick(ask: FactPickAsk): Promise<{ content: string; model: string } | null>;
+	/** Saved with the facts, such as "rules" or the model's id. */
+	readonly id: string;
+	/** True when the same article always gives the same picks, so an empty answer is not retried. */
+	readonly steady?: boolean;
+	pick(song: { title: string; artist: string }, article: string): Promise<PickedFact[] | null>;
 }
 
 /**

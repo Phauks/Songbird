@@ -161,7 +161,7 @@
 	{#if browsing.notice && !browsing.current}<p class="status" role="status" dir="auto">{browsing.notice}</p>{/if}
 
 	{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
-		<BrowseCards artists={found.artists.slice(0, 1)} albums={found.albums.slice(0, found.artists.length ? 2 : 3)} row onopen={close} />
+		<BrowseCards artists={found.artists} albums={found.albums} row onopen={close} />
 	{:else if typed && show === 'artists'}
 		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 	{:else if typed && show === 'albums'}

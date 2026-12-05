@@ -3,7 +3,7 @@
 	import { favoritesOf, sungBefore, type LibraryView } from '#lib/core/songs/library.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
-	import { Heart, Repeat } from '#lib/ui/icons.ts';
+	import { Heart, Plus, Repeat } from '#lib/ui/icons.ts';
 	import { isTonight, joinNames, nightLabel, timeOfDay } from '#lib/ui/library-format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -88,7 +88,7 @@
 				>
 					<Heart size={22} fill={mine ? 'currentColor' : 'none'} aria-hidden="true" />
 				</button>
-				<button class="btn primary" onclick={() => onsing(favorite.song)} aria-label={m.phone_sing_label({ title: favorite.song.title })}>{m.phone_sing()}</button>
+				<button class="btn icon" onclick={() => onsing(favorite.song)} aria-label={m.song_add_label({ title: favorite.song.title })}><Plus size={20} aria-hidden="true" /></button>
 			</li>
 		{:else}
 			<li class="empty">

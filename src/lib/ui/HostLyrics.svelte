@@ -5,7 +5,8 @@
 	// "allow scrolling through full lyrics ... you can make it stick to where song is, but should be
 	// able to navigate through the lyrics, and click a lyric to go to that part of the song").
 	// Scrolling by hand stops the following until Follow the song. Always shown (Trevor, 2026-12-05:
-	// "remove hide lyrics option").
+	// "remove hide lyrics option"). Lines before and after the current one share one look, like the
+	// Soundstage's (Trevor's pick, 2026-12-05).
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import { hostLyrics } from '#lib/core/lyrics/around.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -104,9 +105,9 @@
 		border: 0;
 		border-radius: var(--radius);
 		background: transparent;
-		color: var(--muted);
+		color: var(--text-soft);
 		font: inherit;
-		font-size: 1.1rem;
+		font-size: 1rem;
 		line-height: 1.3;
 		text-align: start;
 		cursor: pointer;
@@ -115,12 +116,11 @@
 	.line:focus-visible {
 		background: var(--surface-3);
 	}
-	.past {
-		color: var(--faint);
-	}
+	/* Lines before and after the one being sung look the same, as on the Soundstage
+	   (LyricsView.svelte: one colour, 0.6 of the current line's size); Trevor picked this 2026-12-05. */
 	.now {
 		color: var(--text);
-		font-size: 1.45rem;
+		font-size: 1.65rem;
 		font-weight: 700;
 	}
 	.now .lit {

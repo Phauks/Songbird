@@ -7,10 +7,9 @@
 	// are, with no stretcher loaded (key-tempo.ts transportKind).
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
-	import { rangeChoices, type KeyTempoEngine, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
+	import { rangeChoices, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
-	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -28,10 +27,6 @@
 		{ flag: 'formant', title: m.keytempo_formant, note: m.keytempo_formant_note },
 		{ flag: 'limiter', title: m.keytempo_limiter, note: m.keytempo_limiter_note }
 	];
-	const ENGINES = $derived<{ value: KeyTempoEngine; label: string }[]>([
-		{ value: 'live', label: m.keytempo_engine_live() },
-		{ value: 'live-light', label: m.keytempo_engine_light() }
-	]);
 
 	function set(change: Partial<KeyTempoSettings>) {
 		room?.send({ type: 'keyTempo', keyTempo: change });
@@ -52,9 +47,6 @@
 			onclick={() => set({ [item.flag]: !settings[item.flag] })}
 		/>
 	{/each}
-	<SettingRow sub dim={!settings.enabled} title={m.keytempo_engine()} note={m.keytempo_engine_note()}>
-		<Choices label={m.keytempo_engine()} look="segments" disabled={!settings.enabled} items={ENGINES} value={settings.engine} onpick={(engine) => set({ engine })} />
-	</SettingRow>
 	<SettingRow sub dim={!settings.enabled} title={m.keytempo_key_range()}>
 		{#snippet children(id)}
 			<select aria-labelledby={id} disabled={!settings.enabled} value={settings.keyRange} onchange={(event) => set({ keyRange: Number(event.currentTarget.value) })}>

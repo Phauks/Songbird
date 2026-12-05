@@ -12,20 +12,14 @@
  * playback runs the song clock at `rate` song seconds per real second (playedSecondsAt).
  */
 
-/** How the stage changes key and tempo. */
-export type KeyTempoEngine =
-	/** Signalsmith Stretch in the stage's Web Audio, default preset: changes are heard within about 120 ms. */
-	| 'live'
-	/** The same, with Signalsmith's cheaper preset: less CPU, about 140 ms. */
-	| 'live-light';
-
 /**
- * Shifting the stems ahead on the rented GPU ("rendered") was dropped (Trevor, 2026-12-04: "then let
- * us not prepare ahead"), since live change used about 7% of one core in our test (key and tempo
- * report). A room saved with it plays live.
+ * The stage changes key and tempo live, with Signalsmith Stretch in its Web Audio. Its cheaper
+ * preset was offered as a "lighter" engine until 2026-12-05: it used about a third less processing
+ * but blurred drum hits more when sped up (our own measurement, thread "Fix key and tempo changes
+ * sounding bad"), and Trevor chose one engine with the best sound ("Just do the best one and don't
+ * make it an option"). Shifting the stems ahead on the rented GPU was dropped on 2026-12-04 ("then
+ * let us not prepare ahead"). A room saved with an engine choice ignores it.
  */
-export const KEY_TEMPO_ENGINES: readonly KeyTempoEngine[] = ['live', 'live-light'];
-
 export interface KeyTempoSettings {
 	/** Master switch. Off: plain playback, no stretcher loaded, key 0 and tempo 1.00x. */
 	enabled: boolean;
@@ -35,7 +29,6 @@ export interface KeyTempoSettings {
 	tempo: boolean;
 	/** Never pitch-shift the drum stem; it is only stretched when the tempo changes. */
 	keepDrums: boolean;
-	engine: KeyTempoEngine;
 	/** Keep the original singer's voice character when the vocals stem is shifted (formant compensation). */
 	formant: boolean;
 	/** Largest key change either way, in semitones. */
@@ -52,7 +45,6 @@ export const DEFAULT_KEY_TEMPO: KeyTempoSettings = {
 	key: true,
 	tempo: true,
 	keepDrums: true,
-	engine: 'live',
 	formant: false,
 	keyRange: 6,
 	// The widest range by default (Trevor, 2026-12-04: ".5 to 1.5x please").
@@ -92,11 +84,6 @@ export function parseKeyTempoSettings(value: unknown): Partial<KeyTempoSettings>
 		if (typeof input[flag] !== 'boolean') return null;
 		out[flag] = input[flag] as boolean;
 	}
-	if ('engine' in input) {
-		const engine = input.engine === 'rendered' ? 'live' : input.engine;
-		if (!KEY_TEMPO_ENGINES.includes(engine as KeyTempoEngine)) return null;
-		out.engine = engine as KeyTempoEngine;
-	}
 	if ('keyRange' in input) {
 		const range = input.keyRange;
 		if (typeof range !== 'number' || !Number.isInteger(range) || range < 1 || range > MAX_KEY_RANGE) return null;
@@ -132,8 +119,8 @@ export function allowedRate(settings: KeyTempoSettings, rate: number): number {
 }
 
 /** What the stage should play with: no stretcher at all when the master switch is off. */
-export function transportKind(settings: KeyTempoSettings): 'plain' | KeyTempoEngine {
-	return settings.enabled ? settings.engine : 'plain';
+export function transportKind(settings: KeyTempoSettings): 'plain' | 'live' {
+	return settings.enabled ? 'live' : 'plain';
 }
 
 /**

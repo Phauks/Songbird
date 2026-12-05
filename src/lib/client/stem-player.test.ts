@@ -250,9 +250,9 @@ describe('StemPlayer key and tempo', () => {
 		const player = new StemPlayer(() => 0, stage() as never, stretcher);
 		await player.load(audio);
 		expect(player.engine).toBe('plain');
-		player.setKeyTempo({ ...DEFAULT_KEY_TEMPO, engine: 'live-light' }, 2);
+		player.setKeyTempo(DEFAULT_KEY_TEMPO, 2);
 		await new Promise((r) => setTimeout(r, 0));
-		expect(player.engine).toBe('live-light');
+		expect(player.engine).toBe('live');
 		player.setKeyTempo({ ...DEFAULT_KEY_TEMPO, enabled: false }, 0);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(player.engine).toBe('plain');

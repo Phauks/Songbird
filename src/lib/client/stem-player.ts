@@ -347,9 +347,9 @@ export class StemPlayer {
 		else this.#transport?.setKey(key);
 	}
 
-	/** Which engine is playing: 'plain', 'live' or 'live-light'. */
+	/** Which transport is playing: 'plain' or 'live'. */
 	get engine(): string {
-		return this.#transport instanceof SignalsmithTransport ? (this.#keyTempo?.engine ?? 'live') : 'plain';
+		return this.#transport instanceof SignalsmithTransport ? 'live' : 'plain';
 	}
 
 	/** Why key and tempo fell back to plain playback (the worklet would not load), or null. */

@@ -132,12 +132,6 @@ describe('SignalsmithTransport', () => {
 		expect(r.made.every((m) => m.inputs === 1)).toBe(true);
 	});
 
-	it('uses the cheaper preset for the light engine', async () => {
-		const r = rig();
-		await r.create({ ...DEFAULT_KEY_TEMPO, engine: 'live-light' });
-		expect(r.made[0].configured).toEqual([{ blockMs: null, preset: 'cheaper' }]);
-	});
-
 	it('shifts the key and plays the drums as they are at 1.00x, all from the same moment', async () => {
 		const r = rig();
 		const t = await r.create();

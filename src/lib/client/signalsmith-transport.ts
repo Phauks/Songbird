@@ -1,6 +1,6 @@
 /**
  * Key and tempo change on the stage with Signalsmith Stretch (MIT, signalsmith-stretch 1.3.2, a
- * WASM AudioWorklet): the `live` and `live-light` engines of key-tempo.ts.
+ * WASM AudioWorklet): the `live` transport of key-tempo.ts.
  *
  *   every part -> one shared stretcher (key + tempo) -> fade -> splitter -> each stem's output
  *   drums      -> with a key change, their channels from the shared stretcher are faded out
@@ -50,7 +50,7 @@ export const AHEAD = 0.2;
  * done in one 128-frame render quantum: with 14 channels, 9% of quanta took longer than the 2.7 ms
  * a quantum lasts (up to 8 ms), which can crackle on a slow device; spread, the slowest 1% took
  * 0.8 ms (our own timing of the worklet's process(), 2026-12-05). Same sound in our measurements;
- * latency 150 ms instead of 120 ms, still inside AHEAD. The cheaper preset already spreads it.
+ * latency 150 ms instead of 120 ms, still inside AHEAD.
  */
 export const LIVE_CONFIG = { blockMs: 120, intervalMs: 30, splitComputation: true } as const;
 
@@ -106,7 +106,7 @@ async function stretcherFor(
 	// lost (seen in Chromium as a processorerror, "Cannot read properties of undefined").
 	const node = await factory(context, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [channels] });
 	node.onprocessorerror = () => console.error('Key and tempo engine stopped with an error');
-	await node.configure(settings.engine === 'live-light' ? { blockMs: null, preset: 'cheaper' } : LIVE_CONFIG);
+	await node.configure(LIVE_CONFIG);
 	await node.addBuffers(stems.flatMap((stem) => stereo(buffers.get(stem)!)));
 	const fade = context.createGain();
 	const splitter = context.createChannelSplitter(channels);

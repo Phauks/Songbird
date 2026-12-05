@@ -1,17 +1,17 @@
 <script lang="ts">
-	// The Queue card's "..." settings (approved "Next song and player controls" mockup, 2026-12-04,
+	// The queue's settings (approved "Next song and player controls" mockup, 2026-12-04,
 	// https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu#page-next-song): start the next song by
-	// itself, the wait before it in 5 s steps, and new singers first. Shuffle is its own button beside it (QueuePanel).
+	// itself, the wait before it in 5 s steps, and new singers first. A section of Settings (approved
+	// "One place for settings" mockup, 2026-12-05); Shuffle stays on the queue, since it is an action.
 	import { AUTO_NEXT_MAX, AUTO_NEXT_STEP, type QueueSettings, type RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import Menu from '#lib/ui/kit/Menu.svelte';
+	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Stepper from '#lib/ui/kit/Stepper.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 
-	let open = $state(false);
 	const settings = $derived(live.queueSettings);
 
 	function change(next: Partial<QueueSettings>) {
@@ -19,7 +19,8 @@
 	}
 </script>
 
-<Menu label={m.queue_settings_label()} title={m.queue_settings_label()} kind="dialog" width="340px" bind:open>
+<section class="card queue-settings" aria-labelledby="queue-settings-title">
+	<CardTitle id="queue-settings-title">{m.admin_queue_title()}</CardTitle>
 	<div class="settings">
 		<SwitchRow title={m.queue_auto_next()} note={m.queue_auto_next_note()} checked={settings.autoNext} onclick={() => change({ autoNext: !settings.autoNext })} />
 		<div class="wait">
@@ -37,14 +38,13 @@
 		</div>
 		<SwitchRow divided title={m.queue_new_first()} note={m.queue_new_first_note()} checked={settings.newSingersFirst} onclick={() => change({ newSingersFirst: !settings.newSingersFirst })} />
 	</div>
-</Menu>
+</section>
 
 <style>
 	.settings {
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		padding: 6px 8px 8px;
 	}
 	.wait {
 		display: flex;

@@ -150,3 +150,9 @@ export class MicSpeakers {
 		}
 	}
 }
+
+/**
+ * The host screen's one MicSpeakers, made by the mixer's Mics part, which stays mounted while the
+ * host is on another place. Mic setup in Settings uses it, so the mics never restart when it opens.
+ */
+export const sharedSpeakers = $state<{ current: MicSpeakers | null }>({ current: null });

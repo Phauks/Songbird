@@ -16,6 +16,9 @@
 	import MixPanel from '#lib/ui/MixPanel.svelte';
 	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
+	import SoundSettingsPanel from '#lib/ui/SoundSettingsPanel.svelte';
+	import MicSettingsPanel from '#lib/ui/MicSettingsPanel.svelte';
+	import QueueSettings from '#lib/ui/QueueSettings.svelte';
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
 	import OpenSoundstage from '#lib/ui/OpenSoundstage.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
@@ -46,7 +49,7 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { AudioWaveform, Cpu, Globe, Sparkles } from '#lib/ui/icons.ts';
+	import { AudioWaveform, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles } from '#lib/ui/icons.ts';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -97,7 +100,15 @@
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
 		const list: SettingsSection[] = [];
-		if (live) list.push({ card: 'languages', label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
+		// What the host sets once for the sound, mics and queue comes first; the app's own settings
+		// follow under a line (approved "One place for settings" mockup, 2026-12-05).
+		if (live) {
+			list.push({ card: 'soundSettings', label: m.settings_sound(), note: m.settings_sound_note(), icon: SlidersHorizontal, tone: 'var(--rose)', body: soundSection });
+			list.push({ card: 'computerMics', label: m.settings_mics(), note: m.settings_mics_note(), icon: Mic, tone: 'var(--violet)', body: micsSection });
+			list.push({ card: 'trims', label: m.admin_trim_title(), note: m.settings_trims_note(), icon: Scissors, tone: 'var(--gold)', body: trimsSection });
+			list.push({ card: 'queueSettings', label: m.admin_queue_title(), note: m.settings_queue_note(), icon: ListMusic, tone: 'var(--blue)', body: queueSection });
+		}
+		if (live) list.push({ card: 'languages', rule: true, label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		if (key) list.push({ card: 'audioProcessing', label: m.audioproc_title(), note: m.settings_audio_note(), icon: AudioWaveform, tone: 'var(--good-text)', body: audioSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
@@ -199,13 +210,11 @@
 					</LibraryPlace>
 				</div>
 
-				<!-- The mixer leads Sound (approved "Sound with the mixer" mockup, 2026-12-04); Mic setup
-				     (computerMics) is inside it. -->
+				<!-- Sound is the mixer (the song on stage is in the top bar); its settings are sections of Settings
+				     (approved "One place for settings" mockup, 2026-12-05). -->
 				<div class="view stack" hidden={place !== 'sound' || !!browsing.current}>
-					
 					<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
 					<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
-					<div class="slot" data-card="trims" tabindex="-1"><TrimPanel {room} {live} /></div>
 				</div>
 
 				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
@@ -290,6 +299,18 @@
 	</div>
 {/if}
 
+{#snippet soundSection()}
+	{#if live}<SoundSettingsPanel {room} {live} />{/if}
+{/snippet}
+{#snippet micsSection()}
+	{#if live}<MicSettingsPanel {room} {live} />{/if}
+{/snippet}
+{#snippet trimsSection()}
+	<TrimPanel {room} {live} />
+{/snippet}
+{#snippet queueSection()}
+	{#if live}<QueueSettings {room} {live} />{/if}
+{/snippet}
 {#snippet languagesSection()}
 	{#if live}<LanguagesPanel {room} {live} />{/if}
 {/snippet}

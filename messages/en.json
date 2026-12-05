@@ -108,7 +108,6 @@
       }
     }
   ],
-  "phone_added": "Added {title}.",
   "phone_favorite_added": "Added {title} to your liked songs.",
   "phone_favorite_removed": "Removed {title} from your liked songs.",
   "phone_header_room": "Room {code} · singing as",
@@ -2658,6 +2657,9 @@
   "player_instrumental": "Instrumental · {seconds} s",
   "song_more_label": "More for {title}",
   "song_add_label": "Add {title} to the queue",
+  "song_in_queue": "In the queue",
+  "song_in_queue_label": "{title} is in the queue",
+  "song_liked_mark": "Liked",
   "song_add_front": "Add to the front of the queue",
   "song_open_page": "Open song page",
   "song_open_artist": "Open artist",

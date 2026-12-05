@@ -19,6 +19,7 @@
 	import HostLyrics from '#lib/ui/HostLyrics.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import SongPageItems from '#lib/ui/SongPageItems.svelte';
 	import SongTimeline from '#lib/ui/SongTimeline.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -80,6 +81,7 @@
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'now' }))}><VolumeX size={18} aria-hidden="true" />{m.admin_fade_now()}</button>
 						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('mix'))}><Music size={18} aria-hidden="true" />{m.player_key_tempo()}</button>
 						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
+						<SongPageItems song={entry.song} {pick} />
 						<hr />
 						<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'stop' }))}><Square size={18} aria-hidden="true" />{m.player_end_now()}</button>
 					{/snippet}

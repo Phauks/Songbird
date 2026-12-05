@@ -28,6 +28,7 @@
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import BrowseCards from '#lib/ui/BrowseCards.svelte';
 	import ChartList from '#lib/ui/ChartList.svelte';
+	import BrowseBack from '#lib/ui/BrowseBack.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
 	import { browsing, findBrowse } from '#lib/client/browse.svelte.ts';
 	import { guestActions } from '#lib/client/song-actions.ts';
@@ -276,7 +277,6 @@
 	function sing(song: Song) {
 		preview.stop();
 		room?.send({ type: 'enqueue', song, singer: name });
-		flash(m.phone_added({ title: song.title }));
 	}
 
 	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
@@ -311,11 +311,10 @@
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
 	function heart(song: Song, on: boolean) {
 		room?.send({ type: 'favorite', song, on });
-		flash(on ? m.phone_favorite_added({ title: song.title }) : m.phone_favorite_removed({ title: song.title }));
 	}
 
-	/** Song rows in search and on artist, album and song pages: Sing, and the heart in the "..." menu. */
-	const actions = guestActions(() => room, () => name, flash);
+	/** Song rows in search and on artist, album and song pages: +, and the heart in the "..." menu. */
+	const actions = guestActions(() => room, () => name);
 </script>
 
 <svelte:head>
@@ -359,14 +358,12 @@
 		</main>
 	{:else if showAbout && singing && live}
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
-	{:else if browsing.current}
-		<main>
-			<BrowsePage target={browsing.current} {actions} />
-		</main>
 	{:else}
 		<main>
 			<!-- Pinned at the top so a song is always one tap away (approved top search mockup, Trevor 2026-12-04). -->
 			<div class="pinned" bind:this={pinned}>
+				<div class="searchrow">
+				<BrowseBack />
 				<label class="search">
 					<Search size={20} color="var(--muted)" aria-hidden="true" />
 					<span class="visually-hidden">{m.phone_search_label()}</span>
@@ -375,11 +372,17 @@
 						bind:value={query}
 						{@attach typing({ onsettle: (text) => (settledQuery = text) })}
 						onfocus={() => (tab = 'search')}
-						oninput={() => (tab = 'search')}
+						oninput={() => {
+							tab = 'search';
+							// Typing starts a new search, so an open page gives way to the results.
+							browsing.close();
+						}}
 						enterkeyhint="search"
 						placeholder={m.phone_search_placeholder()}
 					/>
 				</label>
+				</div>
+				{#if !browsing.current}
 				<div class="tabs" role="group" aria-label={m.phone_find_song()}>
 					{#if suggestOn}
 						<button class:selected={tab === 'foryou'} aria-pressed={tab === 'foryou'} onclick={() => (tab = 'foryou')}>
@@ -398,7 +401,13 @@
 						</button>
 					{/if}
 				</div>
+				{/if}
 			</div>
+
+			<!-- An artist, album or song page opens under the search bar, which keeps Back beside the box (approved loading and Back mockup, Trevor 2026-12-04). -->
+			{#if browsing.current}
+				<BrowsePage target={browsing.current} {actions} />
+			{:else}
 
 			{#if offer !== 'none'}
 				<InstallCard {offer} oninstall={() => void install.install()} ondismiss={() => install.dismiss()} />
@@ -552,7 +561,7 @@
 			{:else if tab === 'foryou' && room}
 				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
 			{:else if tab === 'favorites' || tab === 'sung'}
-				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
+				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} />
 			{:else}
 			{@const typed = settledQuery.trim()}
 			{#if typed}
@@ -592,6 +601,7 @@
 						<li class="empty">{searching ? m.phone_searching() : m.phone_no_match({ query })}</li>
 					{/each}
 				</ul>
+			{/if}
 			{/if}
 			{/if}
 		</main>
@@ -824,7 +834,13 @@
 		flex-direction: column;
 		gap: 10px;
 	}
+	.searchrow {
+		display: flex;
+		gap: 10px;
+	}
 	.search {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: 10px;

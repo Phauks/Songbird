@@ -29,6 +29,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Pick lists (`select`): the box, its pink chevron and the open list with its rows and tick | `classes.css` (`select`, `::picker(select)`, `option`) | Colors are `--select-list-bg` and `--select-icon` in `tokens.css`. Use a plain `<select>`; Chrome, Edge and Safari 27 draw the open list in Songbird colors, other browsers show their own dark list. |
 | Scrollbars on every screen | `tokens.css` (`--scrollbar-thumb`, `--scrollbar-thumb-hover`, `--scrollbar-track`, `--scrollbar-size`) | The rules are in `scrollbars.css`; the relay's own page uses them too. |
 | Buttons (`.btn`, `.primary`, `.ghost`, `.icon`, `.danger` and `.danger-soft` for a step that takes something away and the step before it), chips, cards, the pink eyebrow line, pick lists | `classes.css` | These are plain classes, used as `class="btn primary"`. |
+| Loading shapes: a part drawn at its real size while it loads, so nothing moves when the content arrives | `classes.css` (`.skel`, `.skel line`, `.skel round`) | Still, never shimmering. Draw the shape inside the same part (for example `SongRow` with no song), so it keeps the part's sizes. |
 | One screen's layout | that screen's part in `src/lib/ui`, or its page in `src/routes` | Pages: `src/routes/+page.svelte` (phones), `admin/` (host), `stage/` (TV). |
 
 ## Rules for new screens

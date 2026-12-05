@@ -7,7 +7,8 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { barsLayout, laneRange, meterReading, pitchY, type LaneView } from '#lib/core/singing/lane.ts';
 	import type { LivePitchFrame } from '#lib/core/singing/live-pitch.ts';
-	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
+	import { notePitch } from '#lib/core/singing/melody.ts';
+	import { melodyFile } from '#lib/client/song-file.svelte.ts';
 	import type { DelayCheckMessage } from '#lib/core/singing/mic-protocol.ts';
 	import { songSecondsAt } from '#lib/core/room/queue.ts';
 	import { phoneMicId } from '#lib/core/room/room.ts';
@@ -28,9 +29,9 @@
 	let checking = $state(false);
 	let levels = $state<number[]>(Array(24).fill(0));
 	let sung = $state<number | null>(null);
-	let melody = $state<Melody | null>(null);
-	let melodyFor = '';
-	let melodyAsked = '';
+	// The song's melody, for this phone's small lane (asked again as the song's prep moves on).
+	const melodyLoad = melodyFile();
+	const melody = $derived(melodyLoad.value);
 	let input: MicInput | null = null;
 	let stopStream: (() => void) | null = null;
 	let wakeLock: { release(): Promise<void> } | null = null;
@@ -130,22 +131,7 @@
 	}
 	onDestroy(stop);
 
-	// The song's melody, for this phone's small lane.
-	$effect(() => {
-		const id = entry?.song.id;
-		// Asked again each time the song's prep moves on, until it has one.
-		const asked = id ? `${id}:${room.prep[id]?.step ?? ''}` : '';
-		if (!id || asked === melodyAsked) return;
-		melodyAsked = asked;
-		if (id !== melodyFor) {
-			melodyFor = id;
-			melody = null;
-		} else if (melody) return;
-		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
-			.then((r) => (r.ok ? r.json() : null))
-			.then((found: Melody | null) => melodyFor === id && (melody = found))
-			.catch(() => {});
-	});
+	$effect(() => melodyLoad.follow(entry?.song, entry ? room.prep[entry.song.id]?.step : undefined));
 	$effect(() => {
 		if (step !== 'singing') return;
 		const tick = () => {

@@ -515,6 +515,11 @@ export interface RawEnvelopes {
 	version: 1;
 	fps: number;
 	stems: Record<string, number[]>;
+	/**
+	 * Each stem's loud level in dB, which its values are relative to (processor/src/envelope.rs).
+	 * Files made before it was measured have none.
+	 */
+	loud?: Record<string, number>;
 }
 
 export function parseRawEnvelopes(value: unknown): RawEnvelopes | null {
@@ -528,7 +533,13 @@ export function parseRawEnvelopes(value: unknown): RawEnvelopes | null {
 		if (!Array.isArray(values) || !values.every((v) => typeof v === 'number' && v >= 0 && v <= 255)) return null;
 		stems[name] = values;
 	}
-	return { version: 1, fps: input.fps, stems };
+	const loud: Record<string, number> = {};
+	if (typeof input.loud === 'object' && input.loud !== null) {
+		for (const [name, db] of Object.entries(input.loud)) {
+			if (Object.hasOwn(stems, name) && typeof db === 'number' && db >= -200 && db <= 50) loud[name] = db;
+		}
+	}
+	return Object.keys(loud).length ? { version: 1, fps: input.fps, stems, loud } : { version: 1, fps: input.fps, stems };
 }
 
 /** The four stems the visuals follow, from envelopes.json or from already folded envelopes. */

@@ -14,7 +14,8 @@ import { isDemoSong } from '#lib/core/stage/demo-stage.ts';
 export class PartMeters {
 	/** Each part's meter, 0 to 100; a part without one is left out. */
 	levels = $state<Partial<Record<SongLevel, number>>>({});
-	#envelopes: RawEnvelopes | null = null;
+	/** The song on stage's envelopes.json once fetched; the output wave reads it too (OutputWave.svelte). */
+	envelopes: RawEnvelopes | null = null;
 	#song: string | null = null;
 	/** The song whose file was asked for, so it is asked for once. */
 	#asked: string | null = null;
@@ -28,7 +29,7 @@ export class PartMeters {
 			const ready = id ? isDemoSong(id) || (connection?.prep[id]?.playable ?? false) : false;
 			if (id !== this.#song) {
 				this.#song = id;
-				this.#envelopes = null;
+				this.envelopes = null;
 				this.#asked = null;
 				this.levels = {};
 			}
@@ -42,8 +43,8 @@ export class PartMeters {
 			const tick = () => {
 				const connection = room();
 				const state = connection?.state;
-				if (state && this.#envelopes && document.visibilityState === 'visible') {
-					const next = meterLevels(this.#envelopes, songSecondsAt(state, connection.serverNow()), state.mix, songPlaying(state));
+				if (state && this.envelopes && document.visibilityState === 'visible') {
+					const next = meterLevels(this.envelopes, songSecondsAt(state, connection.serverNow()), state.mix, songPlaying(state));
 					if (!same(next, this.levels)) this.levels = next;
 				}
 				frame = requestAnimationFrame(tick);
@@ -58,7 +59,7 @@ export class PartMeters {
 			const response = await fetch(`/api/songs/${id}/envelopes`);
 			if (!response.ok) return;
 			const envelopes = parseRawEnvelopes(await response.json());
-			if (this.#song === id) this.#envelopes = envelopes;
+			if (this.#song === id) this.envelopes = envelopes;
 		} catch {
 			// No meters for this song; the faders still work.
 		}

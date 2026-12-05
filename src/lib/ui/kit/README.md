@@ -14,6 +14,7 @@ Everything that decides how Songbird looks starts in this folder.
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
 | A slider with its name and value in one row | `Slider.svelte` | The slider color is `--accent`, set once for every input in `classes.css`. |
 | An upright mixer fader with its set level, an optional live meter beside it, an `absent` look for a part the song lacks, and a value under it (Mix card) | `Fader.svelte` | The 0 to 100 lines behind a row of faders are `FaderScale.svelte`. Set `--fader-width` on a parent to make faders slimmer (60px by default). |
+| Each song part's color (the mixer's output wave and the dot over each fader name) | `tokens.css` (`--part-vocals` to `--part-mics`, `--part-muted`) | The wave itself is `src/lib/ui/OutputWave.svelte`. |
 | The level under a fader that mutes and unmutes it | `MuteLevel.svelte` | |
 | An upright + and − stepper that stands beside faders (Key, Tempo) | `StepStrip.svelte` | |
 | Preset tiles with small level bars, a tick on the one in use and a Save tile | `PresetTiles.svelte` | Tiles wrap; they never scroll sideways. |

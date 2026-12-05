@@ -3,22 +3,27 @@
 	// title", 2026-12-05, mockup page "Master volume" on
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): one wide slider that turns the song and
 	// the mics through the speakers up or down together (core/sound/master.ts). Its level is also
-	// its mute button, like every fader's, and keeps the level while muted.
+	// its mute button, like every fader's, and keeps the level while muted. What `children` holds
+	// sits under the slider in the same box: the output wave (approved "Output sound" mockup,
+	// 2026-12-05).
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { Volume2 } from '#lib/ui/icons.ts';
 	import MuteLevel from '#lib/ui/kit/MuteLevel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Snippet } from 'svelte';
 
 	let {
 		value,
 		muted,
 		oninput,
-		onmute
+		onmute,
+		children
 	}: {
 		value: number;
 		muted: boolean;
 		oninput: (value: number) => void;
 		onmute: () => void;
+		children?: Snippet;
 	} = $props();
 
 	/** The value while it is being dragged, until the room shows it too, so the slider doesn't jump back. */
@@ -40,6 +45,7 @@
 </script>
 
 <div class="wrap">
+<div class="box">
 <div class="master" class:muted role="group" aria-labelledby="mix-master">
 	<span class="tile" aria-hidden="true"><Volume2 size={18} /></span>
 	<span id="mix-master" class="name">{m.mix_master()}</span>
@@ -55,20 +61,31 @@
 	/>
 	<MuteLevel channel={m.mix_master()} level={shown} {muted} onclick={onmute} />
 </div>
+{@render children?.()}
+</div>
 </div>
 
 <style>
 	.wrap {
 		container-type: inline-size;
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+	}
+	.box {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		padding: 0.4rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
 	}
 	.master {
 		display: grid;
 		grid-template-columns: auto auto minmax(0, 1fr) 5.25rem;
 		align-items: center;
 		gap: 0.75rem;
-		padding: 0.4rem 0.75rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
 	}
 	.tile {
 		width: 2.1rem;
@@ -93,6 +110,9 @@
 		filter: grayscale(1);
 	}
 	@container (max-width: 26rem) {
+		.box {
+			padding-inline: 0.6rem;
+		}
 		.master {
 			grid-template-columns: auto minmax(0, 1fr) 4.5rem;
 			gap: 0.5rem;

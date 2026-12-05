@@ -503,6 +503,13 @@ describe("a host's own data", () => {
 		nextHost.send({ type: 'suggestAdmin' });
 		const admin = await nextHost.next('suggestAdmin');
 		expect(admin.view.singers.map((singer) => singer.name)).toEqual(['Ana']);
+		// Discover on the host screen: lists for the room, or for one singer, beside the settings.
+		nextHost.send({ type: 'suggest', mode: 'room' });
+		expect((await nextHost.next('suggestions')).view).toMatchObject({ mode: 'room', singer: '' });
+		nextHost.send({ type: 'suggest', mode: 'me', singer: 'Ana' });
+		const ana = await nextHost.next('suggestions');
+		expect(ana.view).toMatchObject({ mode: 'me', singer: 'Ana' });
+		expect(ana.view.voice).not.toBeNull();
 		nextHost.socket.close();
 	});
 

@@ -1,11 +1,13 @@
 <script lang="ts">
 	// Charts by country (approved "Charts and listen counts" mockup, Trevor 2026-12-04:
-	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-charts). On the host screen a card at the
-	// top of Songs, two columns wide; on guest devices under the empty search box. The top 8 show,
-	// Show all opens the rest in place. Each device picks its own chart (charts.svelte.ts).
+	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-charts), a section of Discover on the
+	// host screen and guest devices (approved Discover mockup, 2026-12-05). The top 8 show; Show all
+	// opens the whole chart on its own page (Trevor, 2026-12-05: "either allow incremental
+	// expansion, or open elsewhere"). Each device picks its own chart (charts.svelte.ts).
 	import type { Chart } from '#lib/core/songs/charts.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { chartChoices, chartPick, loadChart } from '#lib/client/charts.svelte.ts';
+	import { browsing } from '#lib/client/browse.svelte.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,7 +21,6 @@
 
 	/** undefined while loading, null when it failed. */
 	let chart = $state<Chart | null | undefined>(undefined);
-	let all = $state(false);
 	let retry = $state(0);
 	const choices = $derived(chartChoices());
 
@@ -28,7 +29,6 @@
 		void retry;
 		let current = true;
 		chart = undefined;
-		all = false;
 		void loadChart(id).then((found) => {
 			if (current) chart = found;
 		});
@@ -37,7 +37,7 @@
 		};
 	});
 
-	const songs = $derived(chart ? (all ? chart.songs : chart.songs.slice(0, SHOWN)) : []);
+	const songs = $derived(chart ? chart.songs.slice(0, SHOWN) : []);
 </script>
 
 <section class="charts" class:card aria-labelledby={titleId}>
@@ -73,8 +73,8 @@
 				></span
 			>
 			{#if chart.songs.length > SHOWN}
-				<button class="btn" aria-expanded={all} onclick={() => (all = !all)}>
-					{all ? m.chart_show_fewer() : m.browse_show_all_count({ count: chart.songs.length })}
+				<button class="btn" onclick={() => chart && browsing.open({ kind: 'chart', id: chart.id })}>
+					{m.browse_show_all_count({ count: chart.songs.length })}
 				</button>
 			{/if}
 		</div>

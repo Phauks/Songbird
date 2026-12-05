@@ -76,7 +76,8 @@ function fakeWorkers() {
 		search: async () => ({ found: [] }),
 		file: async () => {
 			throw new Error('not used');
-		}
+		},
+		facts: async () => ({ content: '{"facts":[]}', model: 'test', seconds: 1 })
 	});
 	return { connected, ready, worker };
 }
@@ -196,6 +197,25 @@ describe("the night's rented machines", () => {
 		expect(rental.events.find((e) => e.code === 'dropped')).toMatchObject({ machine: 'i2', why: 'wrong-gpu' });
 		// 10% and 20% are one line; 60% passes a quarter mark.
 		expect(rental.events.filter((e) => e.code === 'step').map((e) => (e as { percent?: number }).percent)).toEqual([10, 60]);
+	});
+
+	it('keeps the console going while the machine works, up to its stop', async () => {
+		const t = setup();
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'ready');
+		await t.machines.tick();
+		await t.machines.activity({ code: 'song', title: 'Dreams', step: 'separating' });
+		await t.machines.activity({ code: 'swap', why: 'stalled' });
+		t.advance(60_000);
+		await t.machines.stop('host');
+		const events = (await t.machines.status()).rental!.events;
+		expect(events.slice(-3)).toMatchObject([
+			{ code: 'song', title: 'Dreams', step: 'separating', machine: 'i1', gpu: 'RTX 3060' },
+			{ code: 'swap', why: 'stalled', machine: 'i1' },
+			{ code: 'stopped', reason: 'host', machine: 'i1' }
+		]);
+		expect((events.at(-1) as { cost: number }).cost).toBeGreaterThan(0);
 	});
 
 	it('drops a machine that has not said hello in time, and keeps one that has', async () => {

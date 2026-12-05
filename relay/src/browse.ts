@@ -2,7 +2,7 @@
  * Browsing by artist and album for the relay, from Deezer's public API, which needs no key
  * (src/lib/core/songs/browse.ts; https://developers.deezer.com/api).
  *
- *   GET /api/browse?q=…            artists and albums for a search
+ *   GET /api/browse?q=…            artists, albums and playlists for a search
  *   GET /api/browse/artist?id=…    an artist's top songs and albums
  *   GET /api/browse/album?id=…     an album's songs
  *   GET /api/browse/song?id=…      a song with its artist, album and more by the artist
@@ -11,10 +11,13 @@
  *                                  after the page shows, since it can take a few seconds
  *   GET /api/browse/chart?id=…     a country's chart, and
  *   GET /api/browse/listens?…      a song's listen counts (src/charts.ts)
+ *   GET /api/browse/playlists, genres, playlist?id=…, genre?id=…
+ *                                  Discover's song lists (src/discover.ts)
  */
 import type { AboutProvider, CatalogBrowser } from '../../src/lib/core/ports.ts';
 import { about as aboutSource } from './about.ts';
 import { chartResponse, listensResponse } from './charts.ts';
+import { discoverResponse, isDiscoverPath } from './discover.ts';
 import {
 	albumPage,
 	artistPage,
@@ -38,10 +41,15 @@ async function get(path: string): Promise<unknown> {
 export class DeezerBrowser implements CatalogBrowser {
 	async find(query: string): Promise<BrowseResults> {
 		const text = query.trim();
-		if (!text) return { artists: [], albums: [] };
+		if (!text) return { artists: [], albums: [], playlists: [] };
 		const q = encodeURIComponent(text);
-		const [artists, albums] = await Promise.all([get(`/search/artist?q=${q}&limit=10`), get(`/search/album?q=${q}&limit=20`)]);
-		return browseResults(artists, albums, text, 10);
+		// Playlists are an extra: artists and albums still show when that search fails.
+		const [artists, albums, playlists] = await Promise.all([
+			get(`/search/artist?q=${q}&limit=10`),
+			get(`/search/album?q=${q}&limit=20`),
+			get(`/search/playlist?q=${q}&limit=100`).catch(() => null)
+		]);
+		return browseResults(artists, albums, text, 10, playlists);
 	}
 
 	async artist(id: string) {
@@ -80,6 +88,7 @@ export async function browseResponse(url: URL, source: CatalogBrowser = browser,
 	if (url.pathname === '/api/browse/about') return aboutResponse(url, more);
 	if (url.pathname === '/api/browse/chart') return chartResponse(url);
 	if (url.pathname === '/api/browse/listens') return listensResponse(url);
+	if (isDiscoverPath(url.pathname)) return discoverResponse(url);
 	const kind = url.pathname === '/api/browse' ? 'find' : PAGES[url.pathname.slice('/api/browse/'.length) as keyof typeof PAGES];
 	if (!kind) return new Response('Not found', { status: 404 });
 	try {

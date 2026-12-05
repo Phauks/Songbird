@@ -7,7 +7,7 @@
  * term, but it needs to look better", https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-settingsab).
  */
 
-export const PLACES = ['tonight', 'songs', 'sound', 'tv', 'games', 'settings'] as const;
+export const PLACES = ['tonight', 'songs', 'discover', 'sound', 'tv', 'games', 'settings'] as const;
 export type PlaceId = (typeof PLACES)[number];
 
 /** Every card on the host screen, named by what it holds. */
@@ -24,6 +24,8 @@ export const CARDS = [
 	'history',
 	'suggestions',
 	'audioProcessing',
+	'soundSettings',
+	'queueSettings',
 	'trims',
 	'computerMics',
 	'tvDisplay',
@@ -33,7 +35,8 @@ export const CARDS = [
 	'scoring',
 	'partyGames',
 	'rentedGpu',
-	'languages'
+	'languages',
+	'about'
 ] as const;
 export type CardId = (typeof CARDS)[number];
 
@@ -43,20 +46,28 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// with the duet parts) open over the page from the player; Singer devices are in Sound and Guest
 	// photos in Soundstage.
 	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue'],
-	// Song search is the bar at the top of every place, so Songs holds what to sing next: charts
-	// first (approved charts mockup, Trevor 2026-12-04), then Liked songs and History.
-	songs: ['charts', 'likedSongs', 'history'],
-	// The mixer leads Sound (the song on stage is in the top bar, NowPlayingMini.svelte); even volume, the key and tempo settings
-	// and Mic setup (computerMics) fold inside it, and Intros, breaks and length follows (approved
-	// "Sound with the mixer" mockup, Trevor 2026-12-04: "Okay with top of sound").
-	sound: ['mix', 'computerMics', 'singerDevices', 'trims'],
+	// Song search is the bar at the top of every place. Songs holds the room's own lists: Liked
+	// songs, History and playlists (Trevor, 2026-12-05: "songs should be devoted to history, liked
+	// songs, and playlists").
+	songs: ['likedSongs', 'history'],
+	// Lists nobody in the room made, after suggestions for the room: Charts, then editor playlists
+	// and genres (approved Discover mockup, Trevor 2026-12-05).
+	discover: ['charts'],
+	// Sound is the mixer (the song on stage is in the top bar, NowPlayingMini.svelte): only what the
+	// host changes during a song ("Okay with top of sound", Trevor 2026-12-04), then Singer devices
+	// (Trevor, 2026-12-05). Its settings live in Settings.
+	sound: ['mix', 'singerDevices'],
 	tv: ['tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
 	games: ['scoring', 'partyGames'],
 	// One section at a time, picked from a list (SettingsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
 	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:
-	// "suggestions should move into settings").
-	settings: ['languages', 'rentedGpu', 'audioProcessing', 'suggestions']
+	// "suggestions should move into settings"). Every setting the host sets once comes first: the
+	// sound (even volume, key and tempo), the mics (Mic setup and each mic), intros and breaks, and
+	// the queue, so the mixer and queue keep only live controls (approved "One place for settings"
+	// mockup, Trevor 2026-12-05: "all advanced settings should be combined together", then "perfect";
+	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
+	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'audioProcessing', 'suggestions', 'about']
 };
 
 /** The place a card lives in. */
@@ -70,4 +81,4 @@ export function parsePlace(text: string | null | undefined): PlaceId {
 }
 
 /** Places on a phone's bottom bar; the rest sit behind More. */
-export const BAR_PLACES: readonly PlaceId[] = ['tonight', 'songs', 'sound', 'tv'];
+export const BAR_PLACES: readonly PlaceId[] = ['tonight', 'songs', 'discover', 'sound'];

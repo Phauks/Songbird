@@ -57,7 +57,7 @@ import { resolveBundle } from './worker-bundle.ts';
 import type { GpuProvider } from './gpu-providers.ts';
 import type { WorkerApi } from './machine-link.ts';
 import { helloProblem, missedHello, parseMachineReport, type HelloProblem, type StartStep } from '../../src/lib/core/prep/machine-report.ts';
-import { addEvent, downloadLine, latestStart, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus } from '../../src/lib/core/prep/rental-log.ts';
+import { addEvent, downloadLine, latestStart, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus, type WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 
 /** What the room keeps about its machines. */
 export interface MachinesStored {
@@ -74,7 +74,7 @@ export interface MachinesStored {
 	runs: MachineRun[];
 	lastStop?: RentedGpuStatus['lastStop'];
 	problem?: RentedGpuStatus['problem'];
-	/** What happened while starting, for the host's console (src/lib/core/prep/rental-log.ts). */
+	/** What happened while starting and since, for the host's console (src/lib/core/prep/rental-log.ts). */
 	events?: RentalEvent[];
 }
 
@@ -510,6 +510,8 @@ export class RoomMachines {
 		s.phase = reason === 'failed' || reason === 'start-timeout' ? 'failed' : 'none';
 		if (m) {
 			this.#endRun(s, m);
+			const run = s.runs[m.run];
+			this.#log(s, { at: this.#now, code: 'stopped', machine: m.id, gpu: m.offer.gpu, reason, cost: run ? runCost(run, this.#now) : 0 });
 			s.lastStop = { reason, at: this.#now };
 			try {
 				await (key ? this.#rental(m, key) : null)?.stop(m.id);
@@ -546,6 +548,13 @@ export class RoomMachines {
 		if (reason) return this.stop(reason);
 	}
 
+	/** The running machine's worker if it is connected now; never starts one (song facts use it). */
+	async current(): Promise<WorkerApi | null> {
+		const s = await this.#load();
+		const worker = s.machine ? this.o.worker(s.machine.id) : null;
+		return worker?.connected ? worker : null;
+	}
+
 	/** The worker for tonight's songs. Starts a machine when none is running and waits for it. */
 	async worker(): Promise<WorkerRoute> {
 		const step = this.o.waitStepMs ?? 5000;
@@ -568,6 +577,14 @@ export class RoomMachines {
 			await new Promise((resolve) => setTimeout(resolve, step));
 			await this.tick();
 		}
+	}
+
+	/** A line for the host's console from song prep, naming the machine at work. */
+	async activity(event: WorkActivity): Promise<void> {
+		const s = await this.#load();
+		const m = s.machine;
+		this.#log(s, { ...event, at: this.#now, ...(m ? { machine: m.id, gpu: m.offer.gpu } : {}) });
+		await this.#save();
 	}
 
 	/** Songs are on the machine, or none are left; the idle clock runs only when none are. */

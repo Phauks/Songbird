@@ -14,12 +14,14 @@
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
-	import UserRound from '@lucide/svelte/icons/user-round';
 	import CircleStop from '@lucide/svelte/icons/circle-stop';
-	import Minus from '@lucide/svelte/icons/minus';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Play from '@lucide/svelte/icons/play';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
+	import Stepper from '#lib/ui/kit/Stepper.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import GpuMachineChoice from '#lib/ui/GpuMachineChoice.svelte';
 	import RentalProgress from '#lib/ui/RentalProgress.svelte';
@@ -83,12 +85,12 @@
 
 	$effect(() => {
 		// The machine starts, stops and spends in the background; keep the card close to the truth,
-		// every 2 s while machines start so the console stays live, else every 10 s.
+		// every 2 s while machines start and 5 s while one works, so the console stays live; else 10 s.
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const poll = async () => {
 			await call('/api/gpu');
-			if (!stopped) timer = setTimeout(poll, status?.phase === 'starting' ? 2000 : 10_000);
+			if (!stopped) timer = setTimeout(poll, status?.phase === 'starting' ? 2000 : status?.phase === 'ready' ? 5000 : 10_000);
 		};
 		void poll();
 		const clock = setInterval(() => (now = Date.now()), 30_000);
@@ -195,45 +197,84 @@
 		<p class="note" role="alert">{m.common_server_unreachable()}</p>
 	{:else if status && s}
 		{#if status.keySaved}
-			<div class="who">
-				<span class="avatar"><UserRound size={18} aria-hidden="true" /></span>
-				<div class="text">
-					<strong>
-						{#if email}<span dir="ltr">{email.slice(0, email.lastIndexOf('@'))}<wbr />{email.slice(email.lastIndexOf('@'))}</span>
-						{:else}{m.gpu_signed_in({ provider: providerName })}{/if}
-					</strong>
-					{#if status.account?.balance !== undefined}
-						<span class="note">{m.gpu_balance({ provider: providerName, balance: formatDollars(status.account.balance) })}</span>
-					{/if}
-				</div>
-				<button
-					class="btn"
-					disabled={busy || confirmingOut}
-					onclick={() => {
-						confirmingOut = true;
-						deleteOnSite = false;
-					}}
+			<SettingGroup note={m.gpu_balance_foot({ provider: providerName })}>
+				<SettingRow
+					title={email ?? m.gpu_signed_in({ provider: providerName })}
+					note={status.account?.balance !== undefined ? m.gpu_balance({ provider: providerName, balance: formatDollars(status.account.balance) }) : undefined}
 				>
-					<LogOut size={18} aria-hidden="true" />{m.gpu_sign_out()}
-				</button>
-			</div>
-			{#if confirmingOut}
-				<div class="confirm" role="alertdialog" aria-labelledby="gpu-out-title" aria-describedby="gpu-out-note">
-					<strong id="gpu-out-title">{m.gpu_sign_out_title({ provider: providerName })}</strong>
-					<span class="note" id="gpu-out-note">{m.gpu_sign_out_note()}</span>
-					{#if status.account?.canDeleteKey}
-						<Checkbox bind:checked={deleteOnSite} note={m.gpu_sign_out_delete_note()}>{m.gpu_sign_out_delete({ provider: providerName })}</Checkbox>
-					{/if}
-					<div class="actions">
-						<button class="btn primary" disabled={busy} onclick={signOut}><LogOut size={18} aria-hidden="true" />{m.gpu_sign_out()}</button>
-						<button class="btn" disabled={busy} onclick={() => (confirmingOut = false)}>{m.common_cancel()}</button>
+					<button
+						class="btn"
+						disabled={busy || confirmingOut}
+						onclick={() => {
+							confirmingOut = true;
+							deleteOnSite = false;
+						}}
+					>
+						<LogOut size={18} aria-hidden="true" />{m.gpu_sign_out()}
+					</button>
+				</SettingRow>
+				{#if confirmingOut}
+					<div class="confirm" role="alertdialog" aria-labelledby="gpu-out-title" aria-describedby="gpu-out-note">
+						<strong id="gpu-out-title">{m.gpu_sign_out_title({ provider: providerName })}</strong>
+						<span class="note" id="gpu-out-note">{m.gpu_sign_out_note()}</span>
+						{#if status.account?.canDeleteKey}
+							<Checkbox bind:checked={deleteOnSite} note={m.gpu_sign_out_delete_note()}>{m.gpu_sign_out_delete({ provider: providerName })}</Checkbox>
+						{/if}
+						<div class="actions">
+							<button class="btn primary" disabled={busy} onclick={signOut}><LogOut size={18} aria-hidden="true" />{m.gpu_sign_out()}</button>
+							<button class="btn" disabled={busy} onclick={() => (confirmingOut = false)}>{m.common_cancel()}</button>
+						</div>
 					</div>
+				{:else if status.problem?.code === 'key-refused'}
+					<span class="warn" role="alert">{gpuProblemWords('key-refused', providerName)}</span>
+				{:else if status.account}
+					<span class="ok"><Check size={16} aria-hidden="true" />{m.gpu_key_works()}</span>
+				{/if}
+			</SettingGroup>
+		{:else}
+			<SettingGroup note={m.gpu_sign_in_foot({ provider: providerName })}>
+				<SettingRow title={m.gpu_rent_from()}>
+					{#snippet children(id)}
+						<select aria-labelledby={id} value={s.provider} disabled={busy} onchange={(event) => set({ provider: event.currentTarget.value })}>
+							{#each status?.providers ?? [] as option (option.id)}
+								<option value={option.id}>{option.name}</option>
+							{/each}
+						</select>
+					{/snippet}
+				</SettingRow>
+				<div class="setup">
+					{#if provider}
+						<a class="btn primary" href={provider.keyPage} target="_blank" rel="noreferrer">
+							<LogIn size={18} aria-hidden="true" />{m.gpu_sign_in({ provider: providerName })}
+						</a>
+					{/if}
+					<ol class="steps">
+						<li>{m.gpu_sign_in_step_site({ provider: providerName })}</li>
+						<li>{m.gpu_sign_in_step_key()}</li>
+						<li>{m.gpu_sign_in_step_paste()}</li>
+					</ol>
+					<div class="field">
+						<input
+							type="password"
+							autocomplete="off"
+							spellcheck="false"
+							aria-label={m.gpu_key_paste({ provider: providerName })}
+							placeholder={m.gpu_key_paste({ provider: providerName })}
+							disabled={signing}
+							bind:value={keyText}
+							{@attach typing({ onenter: () => void signIn() })}
+						/>
+						<button class="btn" disabled={signing || !keyText.trim()} onclick={signIn}>
+							{#if signing}<LoaderCircle class="spin" size={18} aria-hidden="true" />{m.gpu_key_checking()}
+							{:else}<Link size={18} aria-hidden="true" />{m.gpu_key_connect()}{/if}
+						</button>
+					</div>
+					{#if signInError === 'keychain'}<span class="warn" role="alert">{gpuProblemWords('keychain', providerName)}</span>
+					{:else if signInError && signInError !== 'ok'}<span class="warn" role="alert">{SIGN_IN_ERRORS[signInError]({ provider: providerName })}</span>
+						{#if signInDetail}<span class="detail" dir="ltr">{m.gpu_sign_in_detail({ detail: signInDetail })}</span>{/if}
+					{:else}<span class="warn">{m.gpu_problem_no_key({ provider: providerName })}</span>{/if}
 				</div>
-			{:else if status.problem?.code === 'key-refused'}
-				<span class="warn" role="alert">{gpuProblemWords('key-refused', providerName)}</span>
-			{:else if status.account}
-				<span class="ok"><Check size={16} aria-hidden="true" />{m.gpu_key_works()}</span>
-			{/if}
+			</SettingGroup>
 		{/if}
 		{#if keyKept && provider}
 			<span class="warn" role="alert">
@@ -242,64 +283,15 @@
 			</span>
 		{/if}
 
-		{#if !status.keySaved}
-			<div class="row setup">
-				<label class="between">
-					<strong>{m.gpu_rent_from()}</strong>
-					<select value={s.provider} disabled={busy} onchange={(event) => set({ provider: event.currentTarget.value })}>
-						{#each status.providers as option (option.id)}
-							<option value={option.id}>{option.name}</option>
-						{/each}
-					</select>
-				</label>
-				{#if provider}
-					<a class="btn primary" href={provider.keyPage} target="_blank" rel="noreferrer">
-						<LogIn size={18} aria-hidden="true" />{m.gpu_sign_in({ provider: providerName })}
-					</a>
-				{/if}
-				<ol class="steps">
-					<li>{m.gpu_sign_in_step_site({ provider: providerName })}</li>
-					<li>{m.gpu_sign_in_step_key()}</li>
-					<li>{m.gpu_sign_in_step_paste()}</li>
-				</ol>
-				<div class="field">
-					<input
-						type="password"
-						autocomplete="off"
-						spellcheck="false"
-						aria-label={m.gpu_key_paste({ provider: providerName })}
-						placeholder={m.gpu_key_paste({ provider: providerName })}
-						disabled={signing}
-						bind:value={keyText}
-						{@attach typing({ onenter: () => void signIn() })}
-					/>
-					<button class="btn" disabled={signing || !keyText.trim()} onclick={signIn}>
-						{#if signing}<LoaderCircle class="spin" size={18} aria-hidden="true" />{m.gpu_key_checking()}
-						{:else}<Link size={18} aria-hidden="true" />{m.gpu_key_connect()}{/if}
-					</button>
-				</div>
-				{#if signInError === 'keychain'}<span class="warn" role="alert">{gpuProblemWords('keychain', providerName)}</span>
-				{:else if signInError && signInError !== 'ok'}<span class="warn" role="alert">{SIGN_IN_ERRORS[signInError]({ provider: providerName })}</span>
-					{#if signInDetail}<span class="detail" dir="ltr">{m.gpu_sign_in_detail({ detail: signInDetail })}</span>{/if}
-				{:else}<span class="warn">{m.gpu_problem_no_key({ provider: providerName })}</span>{/if}
-			</div>
-			<p class="foot">{m.gpu_sign_in_foot({ provider: providerName })}</p>
-		{:else}
-			<p class="foot">{m.gpu_balance_foot({ provider: providerName })}</p>
-		{/if}
-
 		{#if status.keySaved}
 			<div class="status" aria-live="polite">
 				{#if view === 'starting' && status.rental}
-					<RentalProgress
-						rental={status.rental}
-						{receivedAt}
-						starting
-						onlyCountries={s.onlyCountries}
-						{busy}
-						onretry={() => act('/api/gpu/retry')}
-						onstop={() => act('/api/gpu/stop')}
-					/>
+					<RentalProgress rental={status.rental} {receivedAt} mode="starting" onlyCountries={s.onlyCountries}>
+						{#snippet actions()}
+							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/retry')}><RefreshCw size={18} aria-hidden="true" />{m.gpu_try_other()}</button>
+							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/stop')}><CircleStop size={18} aria-hidden="true" />{m.common_cancel()}</button>
+						{/snippet}
+					</RentalProgress>
 				{:else if view === 'starting'}
 					<div class="head"><span class="dot wait"></span>{machineName ? m.gpu_starting_on({ machine: machineName }) : m.gpu_starting()}</div>
 					<span class="note">
@@ -320,11 +312,16 @@
 						})}
 					</span>
 					{@render tonight(status.spentTonight, s.nightBudget)}
-					<div class="actions">
+					{#snippet stopNow()}
 						<button class="btn" disabled={busy} onclick={() => act('/api/gpu/stop')}>
 							<CircleStop size={18} aria-hidden="true" />{m.gpu_stop_now()}
 						</button>
-					</div>
+					{/snippet}
+					{#if status.rental}
+						<RentalProgress rental={status.rental} {receivedAt} mode="working" onlyCountries={s.onlyCountries} actions={stopNow} />
+					{:else}
+						<div class="actions">{@render stopNow()}</div>
+					{/if}
 				{:else if view === 'budget-used'}
 					<div class="head">
 						<span class="dot off"></span>{status.lastStop ? m.gpu_stopped_at({ time: clockTime(status.lastStop.at) }) : m.gpu_not_running()}
@@ -343,13 +340,20 @@
 						{#if status.lastStop}{stopWords(status.lastStop, s)} {m.gpu_next_song()}{:else}{m.gpu_not_started()}{/if}
 					</span>
 					{#if status.spentTonight > 0}{@render tonight(status.spentTonight, s.nightBudget)}{/if}
-					<div class="actions">
-						<button class="btn primary" disabled={busy} onclick={() => act('/api/gpu/start')}>
-							<Play size={18} aria-hidden="true" />{m.gpu_start_now()}
-						</button>
-					</div>
 					{#if status.rental && status.phase === 'failed'}
-						<RentalProgress rental={status.rental} {receivedAt} starting={false} onlyCountries={s.onlyCountries} {busy} onretry={() => act('/api/gpu/retry')} onstop={() => act('/api/gpu/stop')} />
+						<RentalProgress rental={status.rental} {receivedAt} mode="stopped" onlyCountries={s.onlyCountries}>
+							{#snippet actions()}
+								<button class="btn primary" disabled={busy} onclick={() => act('/api/gpu/start')}>
+									<Play size={18} aria-hidden="true" />{m.gpu_start_now()}
+								</button>
+							{/snippet}
+						</RentalProgress>
+					{:else}
+						<div class="actions">
+							<button class="btn primary" disabled={busy} onclick={() => act('/api/gpu/start')}>
+								<Play size={18} aria-hidden="true" />{m.gpu_start_now()}
+							</button>
+						</div>
 					{/if}
 				{/if}
 			</div>
@@ -357,31 +361,22 @@
 
 		<GpuMachineChoice settings={s} {hostKey} {busy} {set} />
 
-		<h3 class="sec">{m.gpu_limits()}</h3>
-		{#each LIMITS as limit (limit.key)}
-			<div class="limit">
-				<span class="text" id="gpu-{limit.key}">{limit.title()}</span>
-				<div class="stepper" role="group" aria-labelledby="gpu-{limit.key}">
-					<button
-						aria-label={m.gpu_less({ name: limit.title() })}
-						disabled={busy}
-						onclick={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], -1) })}
-					>
-						<Minus size={18} aria-hidden="true" />
-					</button>
-					<output aria-live="polite">{limit.value(s[limit.key])}</output>
-					<button
-						aria-label={m.gpu_more({ name: limit.title() })}
-						disabled={busy}
-						onclick={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], 1) })}
-					>
-						<Plus size={18} aria-hidden="true" />
-					</button>
-				</div>
-			</div>
-		{/each}
-
-		<p class="foot">{m.gpu_limits_foot()}</p>
+		<SettingGroup title={m.gpu_limits()} note={m.gpu_limits_foot()}>
+			{#each LIMITS as limit (limit.key)}
+				<SettingRow title={limit.title()}>
+					<Stepper
+						label={limit.title()}
+						value={limit.value(s[limit.key])}
+						downLabel={m.gpu_less({ name: limit.title() })}
+						upLabel={m.gpu_more({ name: limit.title() })}
+						canDown={!busy && stepGpuLimit(limit.key, s[limit.key], -1) !== s[limit.key]}
+						canUp={!busy && stepGpuLimit(limit.key, s[limit.key], 1) !== s[limit.key]}
+						ondown={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], -1) })}
+						onup={() => set({ [limit.key]: stepGpuLimit(limit.key, s[limit.key], 1) })}
+					/>
+				</SettingRow>
+			{/each}
+		</SettingGroup>
 
 		{#if failed}<p class="note" role="alert">{m.common_did_not_work()}</p>{/if}
 	{/if}
@@ -392,24 +387,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding-top: 0.75rem;
-		border-top: 1px solid var(--border);
-	}
-	.row.setup {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 0.5rem;
-	}
-	.text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
 	}
 	.note {
 		margin: 0;
@@ -424,27 +401,6 @@
 		color: var(--muted);
 		font-size: var(--text-note);
 		overflow-wrap: anywhere;
-	}
-	.who {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.75rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
-	}
-	.who strong {
-		overflow-wrap: anywhere;
-	}
-	.avatar {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 36px;
-		height: 36px;
-		border-radius: 50%;
-		background: var(--surface-3);
-		color: var(--title-icon);
 	}
 	.ok {
 		display: flex;
@@ -462,6 +418,14 @@
 		border: 1px solid var(--accent);
 		background: var(--accent-soft);
 	}
+	.setup {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.setup > .btn {
+		align-self: flex-start;
+	}
 	.steps {
 		margin: 0;
 		padding-inline-start: 1.4rem;
@@ -476,15 +440,6 @@
 		to {
 			transform: rotate(360deg);
 		}
-	}
-	.between {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-	}
-	select {
-		min-width: 9rem;
 	}
 	.field {
 		display: flex;
@@ -547,45 +502,5 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 		margin-top: 0.25rem;
-	}
-	.sec {
-		margin: 0.25rem 0 0;
-		font-family: var(--font-display);
-		font-size: 0.95rem;
-		color: var(--text-soft);
-	}
-	.limit {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-	.stepper {
-		display: flex;
-		align-items: center;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		overflow: hidden;
-	}
-	.stepper button {
-		display: grid;
-		place-items: center;
-		width: var(--tap);
-		height: var(--tap);
-		border: none;
-		background: var(--surface-3);
-	}
-	.stepper output {
-		min-width: 5rem;
-		text-align: center;
-		font-weight: 700;
-		white-space: nowrap;
-	}
-	.foot {
-		margin: 0;
-		padding: 0.6rem 0.75rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
-		color: var(--text-soft);
-		font-size: var(--text-note);
 	}
 </style>

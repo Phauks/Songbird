@@ -3,7 +3,8 @@
 	// row mockup, Trevor 2026-12-04, https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu): each
 	// song's full title, its prep with one Try again (the reason is an alert in the top bar), its
 	// singers, its length (trim.ts), how long until it starts, and a "..." menu (QueueMenu.svelte)
-	// to move, like or remove it. The header has Shuffle and the queue's settings (QueueSettings.svelte).
+	// to move, like or remove it. The header has Shuffle and a button to the queue's settings,
+	// which are a section of Settings (QueueSettings.svelte; approved "One place for settings" mockup, 2026-12-05).
 	import type { Problem } from '#lib/core/errors/problems.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/room/queue.ts';
@@ -12,8 +13,10 @@
 	import { LENGTHS, lengthFrom, lengthKey } from '#lib/ui/song-length.ts';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import QueueMenu from '#lib/ui/QueueMenu.svelte';
-	import QueueSettings from '#lib/ui/QueueSettings.svelte';
-	import { Shuffle } from '#lib/ui/icons.ts';
+	import LikeButton from '#lib/ui/LikeButton.svelte';
+	import { songKey } from '#lib/core/songs/library.ts';
+	import { Settings, Shuffle } from '#lib/ui/icons.ts';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import BattleSheet from '#lib/ui/BattleSheet.svelte';
@@ -84,7 +87,9 @@
 				<button class="btn ghost icon" aria-label={m.queue_shuffle()} title={m.queue_shuffle()} disabled={live.queue.length < 2} onclick={() => room?.send({ type: 'shuffleQueue' })}
 					><Shuffle size={20} aria-hidden="true" /></button
 				>
-				<QueueSettings {room} {live} />
+				<button class="btn ghost icon" aria-label={m.queue_settings_label()} title={m.queue_settings_label()} onclick={() => hostPlace.reveal('queueSettings')}
+					><Settings size={20} aria-hidden="true" /></button
+				>
 			</div>
 		{/if}
 	</div>
@@ -134,6 +139,15 @@
 					</div>
 					<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
 					<div class="more">
+						<LikeButton
+							title={entry.song.title}
+							liked={!!room?.library?.favorites.some((favorite) => songKey(favorite.song) === songKey(entry.song))}
+							onclick={() => {
+								const key = songKey(entry.song);
+								if (room?.library?.favorites.some((favorite) => songKey(favorite.song) === key)) room?.send({ type: 'unfavorite', key });
+								else room?.send({ type: 'favorite', song: entry.song, on: true });
+							}}
+						/>
 						<QueueMenu
 							{room}
 							{entry}
@@ -267,6 +281,8 @@
 	}
 	.more {
 		grid-area: more;
+		display: flex;
+		align-items: center;
 	}
 	.qtext span.battle,
 	.btn.on {

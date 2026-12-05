@@ -18,8 +18,8 @@ export const STEMS = ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', '
 export type SongLevel = (typeof STEMS)[number];
 export type SongLevels = Record<SongLevel, number>;
 
-/** At most this many muted channels are kept (seven stems plus up to a dozen mics). */
-export const MAX_MUTED = 19;
+/** At most this many muted channels are kept (seven stems, the master and up to a dozen mics). */
+export const MAX_MUTED = 20;
 /** At most this many saved presets of each kind, and this many characters in a name. Our own limits. */
 export const MAX_SAVED_PRESETS = 24;
 export const MAX_PRESET_NAME = 24;

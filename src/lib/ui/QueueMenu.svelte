@@ -10,7 +10,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
-	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, Heart, HeartOff, ListPlus, MicVocal, RotateCw, Trash, UserPlus } from '#lib/ui/icons.ts';
+	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, ListPlus, MicVocal, RotateCw, Trash, UserPlus } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import { playlistSave } from '#lib/client/playlists.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -41,7 +41,6 @@
 	const badge = $derived(prepBadge(prep));
 	const moves = $derived(queueMoves(index, length));
 	const key = $derived(songKey(entry.song));
-	const liked = $derived(!!room?.library?.favorites.some((favorite) => songKey(favorite.song) === key));
 	const MOVE_WORDS: Record<QueueMove, () => string> = {
 		top: m.queue_move_top,
 		up: m.queue_move_up,
@@ -87,11 +86,6 @@
 			{/each}
 		{/if}
 		<hr />
-		{#if liked}
-			<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'unfavorite', key }))}><HeartOff size={18} aria-hidden="true" />{m.queue_unlike()}</button>
-		{:else}
-			<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'favorite', song: entry.song, on: true }))}><Heart size={18} aria-hidden="true" />{m.queue_like()}</button>
-		{/if}
 		<button role="menuitem" onclick={() => pick(() => playlistSave.open(entry.song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 		<SongPageItems song={entry.song} {pick} />
 		<hr />

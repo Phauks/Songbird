@@ -507,20 +507,42 @@ function louder(a: number[], b: number[]): number[] {
 	return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => Math.max(a[i] ?? 0, b[i] ?? 0));
 }
 
-export function parseEnvelopes(value: unknown): StemEnvelopes | null {
+/**
+ * envelopes.json as the rented GPU writes it: every stem by its own name (vocals, backing, drums,
+ * bass, guitar, piano, other), so the mixer can show each fader its own part. Values 0 to 255.
+ */
+export interface RawEnvelopes {
+	version: 1;
+	fps: number;
+	stems: Record<string, number[]>;
+}
+
+export function parseRawEnvelopes(value: unknown): RawEnvelopes | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	if (input.version !== 1 || typeof input.fps !== 'number' || !(input.fps > 0 && input.fps <= 200)) return null;
 	if (typeof input.stems !== 'object' || input.stems === null) return null;
-	const stems: StemEnvelopes['stems'] = {};
+	const stems: Record<string, number[]> = {};
 	for (const [name, values] of Object.entries(input.stems)) {
+		if (!/^[a-z0-9_-]{1,40}$/.test(name)) continue;
+		if (!Array.isArray(values) || !values.every((v) => typeof v === 'number' && v >= 0 && v <= 255)) return null;
+		stems[name] = values;
+	}
+	return { version: 1, fps: input.fps, stems };
+}
+
+/** The four stems the visuals follow, from envelopes.json or from already folded envelopes. */
+export function parseEnvelopes(value: unknown): StemEnvelopes | null {
+	const raw = parseRawEnvelopes(value);
+	if (!raw) return null;
+	const stems: StemEnvelopes['stems'] = {};
+	for (const [name, values] of Object.entries(raw.stems)) {
 		const stem = (Object.hasOwn(FOLDED, name) ? FOLDED[name] : name) as VisualStem;
 		if (!VISUAL_STEMS.includes(stem)) continue;
-		if (!Array.isArray(values) || !values.every((v) => typeof v === 'number' && v >= 0 && v <= 255)) return null;
 		const had = stems[stem];
 		stems[stem] = had ? louder(had, values) : values;
 	}
-	return { version: 1, fps: input.fps, stems };
+	return { version: 1, fps: raw.fps, stems };
 }
 
 export type StemLevels = Record<VisualStem, number> & { energy: number };

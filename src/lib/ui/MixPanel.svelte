@@ -2,14 +2,15 @@
 	// Admin's Mix card, laid out like an audio desk (approved mixer mockup, 2026-12-04,
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the song
 	// faders on one scale with Key and Tempo strips beside them; then a card for each wired mic.
-	// It leads the Sound place, and each part keeps its own settings folded under it: even volume
-	// under Song, the key and tempo settings under Key and tempo, Mic setup under Mics (approved
-	// "Sound with the mixer" mockup, Trevor 2026-12-04: "looks good!").
+	// It leads the Sound place and holds only what the host changes during a song; even volume, the
+	// key and tempo settings and Mic setup are sections of Settings, opened by the Sound settings
+	// button (approved "One place for settings" mockup, Trevor 2026-12-05: "all advanced settings
+	// should be combined together").
 	// Only the faders change levels; the number under a fader mutes it. Trevor wants full control
 	// of every stem, the vocals included.
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
+	import { formatDecimal, formatList, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
 	import { ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
 	import {
@@ -29,6 +30,10 @@
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SectionTitle from '#lib/ui/kit/SectionTitle.svelte';
 	import Fold from '#lib/ui/kit/Fold.svelte';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
+	import { Ban, Settings } from '#lib/ui/icons.ts';
+	import { missingParts, songParts } from '#lib/core/sound/meters.ts';
+	import { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import PresetTiles from '#lib/ui/kit/PresetTiles.svelte';
 	import Fader from '#lib/ui/kit/Fader.svelte';
 	import FaderScale from '#lib/ui/kit/FaderScale.svelte';
@@ -36,8 +41,8 @@
 	import StepStrip from '#lib/ui/kit/StepStrip.svelte';
 	import MixPresetSheet from '#lib/ui/MixPresetSheet.svelte';
 	import MicsSection from '#lib/ui/MicsSection.svelte';
-	import EvenVolume from '#lib/ui/EvenVolume.svelte';
-	import KeyTempoSettings from '#lib/ui/KeyTempoSettings.svelte';
+	import MasterVolume from '#lib/ui/MasterVolume.svelte';
+	import { MASTER } from '#lib/core/sound/master.ts';
 	import AudioLines from '@lucide/svelte/icons/audio-lines';
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Info from '@lucide/svelte/icons/info';
@@ -58,10 +63,17 @@
 			})
 			.catch(() => {});
 	});
-	const shown = $derived(STEMS.filter((key) => key !== 'backing' || backingOn));
+	// The parts the song on stage really has (its stems): a fader for a part it lacks is empty, and
+	// each part has a meter of the sound playing now (Trevor picked "A: meter beside each fader",
+	// 2026-12-05). A song prepared with backing vocals split shows that fader whatever the setting.
+	const parts = $derived(live?.nowPlaying ? songParts(room?.prep[live.nowPlaying.song.id]?.audio?.stems) : null);
+	const meters = new PartMeters(() => room);
+	const shown = $derived(STEMS.filter((key) => key !== 'backing' || backingOn || !!parts?.has('backing')));
+	const missing = $derived(missingParts(shown, parts));
+	const split = $derived(shown.includes('backing'));
 
 	const CHANNELS: Record<SongLevel, () => string> = {
-		vocals: () => (backingOn ? m.admin_mix_lead() : m.admin_mix_vocals()),
+		vocals: () => (split ? m.admin_mix_lead() : m.admin_mix_vocals()),
 		backing: m.admin_mix_backing,
 		drums: m.admin_mix_drums,
 		bass: m.admin_mix_bass,
@@ -72,7 +84,7 @@
 
 	/** One-word names for narrow screens, so a name never breaks inside a word (Trevor, 2026-12-05). */
 	const SHORT: Record<SongLevel, () => string> = {
-		vocals: () => (backingOn ? m.admin_mix_lead_short() : m.admin_mix_vocals()),
+		vocals: () => (split ? m.admin_mix_lead_short() : m.admin_mix_vocals()),
 		backing: m.admin_mix_backing_short,
 		drums: m.admin_mix_drums,
 		bass: m.admin_mix_bass,
@@ -90,28 +102,6 @@
 	const keyTempo = $derived(live?.keyTempo ?? null);
 	const keyOn = $derived(!!keyTempo?.enabled && keyTempo.key);
 	const tempoOn = $derived(!!keyTempo?.enabled && keyTempo.tempo);
-	const TARGET_NAMES: Record<number, () => string> = {
-		[-20]: m.sound_target_quieter,
-		[-18]: m.sound_target_standard,
-		[-16]: m.sound_target_louder,
-		[-14]: m.sound_target_loudest
-	};
-	const evenSummary = $derived(
-		!live
-			? ''
-			: live.sound.evenVolume
-				? m.mix_even_summary({ target: (TARGET_NAMES[live.sound.target] ?? m.sound_target_standard)() })
-				: m.mix_even_off_summary()
-	);
-	const keyTempoSummary = $derived(
-		!keyTempo?.enabled
-			? m.mix_keytempo_off_summary()
-			: m.mix_keytempo_summary({
-					engine: keyTempo.engine === 'live' ? m.keytempo_engine_live() : m.keytempo_engine_light(),
-					range: m.keytempo_semitones({ count: keyTempo.keyRange })
-				})
-	);
-
 	function send(change: Partial<MixSettings>) {
 		room?.send({ type: 'mix', mix: change });
 	}
@@ -180,9 +170,15 @@
 </script>
 
 <section class="card mix" aria-labelledby="mix-title">
-	<CardTitle id="mix-title">{m.admin_mix_title()}</CardTitle>
+	<div class="mixhead">
+		<CardTitle id="mix-title">{m.admin_mix_title()}</CardTitle>
+		<button class="btn ghost" onclick={() => hostPlace.reveal('soundSettings')}><Settings size={18} aria-hidden="true" />{m.mix_sound_settings()}</button>
+	</div>
 	{#if live && ranked(live.party) && (live.party.noGuide || live.party.sameSpeed)}
 		<p class="hint"><Info size={18} aria-hidden="true" />{m.party_mix_locked()}</p>
+	{/if}
+	{#if live}
+		<MasterVolume value={live.mix.master} muted={isMuted(live.mix, MASTER)} oninput={(value) => setMix({ master: value })} onmute={() => toggleMute(MASTER)} />
 	{/if}
 	{#if live}
 		<Fold title={m.mix_song_presets()} summary={songSummary} remember="song-presets" look="eyebrow">
@@ -199,25 +195,32 @@
 					<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
 					{#each shown as key, index (key)}
 						{@const muted = isMuted(live.mix, key)}
+						{@const absent = missing.includes(key)}
 						<div class="fader" style:grid-column={index + 2}>
 							<Fader
 								label={m.mix_level_of({ channel: CHANNELS[key]() })}
 								value={live.mix[key]}
 								height={FADER_HEIGHT}
 								dim={muted}
+								{absent}
+								meter={meters.levels[key] ?? null}
 								valueText={(value) => formatPercent(value / 100)}
 								oninput={(value) => setMix({ [key]: value })}
 							>
 								{#snippet readout(level)}
-									<MuteLevel channel={CHANNELS[key]()} {level} {muted} onclick={() => toggleMute(key)} />
+									{#if absent}
+										<span class="gone" role="img" aria-label={m.mix_part_missing({ channel: CHANNELS[key]() })}><Ban size={18} aria-hidden="true" /></span>
+									{:else}
+										<MuteLevel channel={CHANNELS[key]()} {level} {muted} onclick={() => toggleMute(key)} />
+									{/if}
 								{/snippet}
 							</Fader>
 						</div>
 					{/each}
 				</div>
-				<Fold title={m.mix_more_settings()} summary={evenSummary} remember="song-settings" open={false}>
-					<EvenVolume {room} {live} />
-				</Fold>
+				{#if missing.length}
+					<p class="hint"><Ban size={18} aria-hidden="true" />{m.mix_not_in_song({ parts: formatList(missing.map((key) => CHANNELS[key]())) })}</p>
+				{/if}
 			</div>
 
 			<div class="group tempo" role="group" aria-labelledby="mix-key-tempo">
@@ -271,9 +274,6 @@
 				{:else}
 					<p class="hint"><Info size={18} aria-hidden="true" />{m.admin_keytempo_off()}</p>
 				{/if}
-				<Fold title={m.mix_more_settings()} summary={keyTempoSummary} remember="key-tempo-settings" open={false}>
-					<KeyTempoSettings {room} {live} />
-				</Fold>
 			</div>
 		</div>
 
@@ -298,6 +298,18 @@
 		display: flex;
 		flex-direction: column;
 		gap: 1.4rem;
+	}
+	.mixhead {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
+	}
+	.mixhead .btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.desk {
 		display: flex;
@@ -390,6 +402,18 @@
 		grid-row: 2;
 		min-width: 0;
 		display: flex;
+		justify-content: center;
+	}
+	/* In place of the level, under a part the song does not have. */
+	.gone {
+		width: min(100%, 5.25rem);
+		min-height: var(--tap);
+		box-sizing: border-box;
+		border-radius: var(--radius-pill);
+		border: 1px dashed var(--border-strong);
+		color: var(--faint);
+		display: inline-flex;
+		align-items: center;
 		justify-content: center;
 	}
 	.hint {

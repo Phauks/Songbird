@@ -4,15 +4,28 @@
 // (relay/src/browse.ts); "about" comes from MusicBrainz and Wikipedia (relay/src/about.ts).
 import type { About } from '#lib/core/songs/about.ts';
 import { deezerSongNumber, type AlbumPage, type ArtistPage, type BrowseResults, type SongPage } from '#lib/core/songs/browse.ts';
+import type { ListKind } from '#lib/core/songs/discover.ts';
 import type { Song } from '#lib/core/songs/songs.ts';
 
 export type BrowseKind = 'artist' | 'album' | 'song';
 
-export interface BrowseTarget {
+/** An artist, album or song page. */
+export interface PageTarget {
 	kind: BrowseKind;
 	id: string;
 	/** An artist's full list of songs or albums ("Show all"), on the same page data. */
 	all?: 'songs' | 'albums';
+}
+
+/**
+ * What Back steps through: catalogue pages, Discover's lists (an editor playlist, a genre's chart
+ * or a country's chart, src/lib/core/songs/discover.ts) and the full suggestions list.
+ */
+export type BrowseTarget = PageTarget | { kind: ListKind; id: string; all?: undefined } | { kind: 'suggested'; id: ''; all?: undefined };
+
+/** True for an artist, album or song page. */
+export function isPage(target: BrowseTarget): target is PageTarget {
+	return target.kind === 'artist' || target.kind === 'album' || target.kind === 'song';
 }
 
 export interface BrowsePages {

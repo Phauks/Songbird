@@ -12,6 +12,7 @@ import {
 	parseMicMonitorChange,
 	presetChange,
 	upgradeMicMonitor,
+	playsHere,
 	volumeGain,
 	type MicMonitorSettings,
 	type MonitorStatus
@@ -67,6 +68,23 @@ describe('parsing and saving', () => {
 		expect(settings.fx.mic2).toBeUndefined();
 		expect(upgradeMicMonitor(null)).toEqual(DEFAULT_MIC_MONITOR);
 	});
+
+	it('takes a screen id as the player, or null', () => {
+		expect(parseMicMonitorChange({ on: true, player: 'a1b2c3d4e5f6' })).toEqual({ on: true, player: 'a1b2c3d4e5f6' });
+		expect(parseMicMonitorChange({ player: null })).toEqual({ player: null });
+		expect(parseMicMonitorChange({ player: 'short' })).toBeNull();
+		expect(parseMicMonitorChange({ player: 'has spaces in it' })).toBeNull();
+		expect(upgradeMicMonitor({ on: true, player: 'a1b2c3d4e5f6' }).player).toBe('a1b2c3d4e5f6');
+	});
+});
+
+describe('playsHere', () => {
+	it('is true only on the screen that turned the mics on, while they are on', () => {
+		expect(playsHere({ on: true, player: 'screen-one' }, 'screen-one')).toBe(true);
+		expect(playsHere({ on: true, player: 'screen-one' }, 'screen-two')).toBe(false);
+		expect(playsHere({ on: false, player: 'screen-one' }, 'screen-one')).toBe(false);
+		expect(playsHere({ on: true, player: null }, 'screen-one')).toBe(false);
+	});
 });
 
 describe('monitorPlan', () => {
@@ -83,6 +101,12 @@ describe('monitorPlan', () => {
 		expect(plan.mics[0]).toMatchObject({ input: 'Scarlett 2i2 USB', channel: 0, fx: { volume: 70, reverb: 20 } });
 		expect(plan.mics[1]).toMatchObject({ channel: 1, fx: { volume: 40, echo: 35 } });
 		expect('preset' in plan.mics[0].fx).toBe(false);
+	});
+
+	it('turns every mic down with the master volume, and off while it is muted', () => {
+		const settings = on({ fx: { mic2: { ...DEFAULT_MIC_FX, ...presetChange('echo') } } });
+		expect(monitorPlan(wired, { ...mix, master: 50 }, settings).mics.map((m) => m.fx.volume)).toEqual([35, 20]);
+		expect(monitorPlan(wired, { ...mix, master: 50, muted: ['master'] }, settings).mics.map((m) => m.fx.volume)).toEqual([0, 0]);
 	});
 
 	it('is off when switched off or when there are no wired mics', () => {

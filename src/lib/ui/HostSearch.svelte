@@ -6,11 +6,12 @@
 	// browsing" mockup (Trevor 2026-12-04, https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse):
 	// + adds a song at once with no singer yet (picked later in the queue), "..." holds the rest,
 	// and All, Songs, Artists and Albums chips show artists and albums too, which open their pages.
-	import type { Song } from '#lib/core/songs/songs.ts';
-	import type { BrowseResults } from '#lib/core/songs/browse.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
-	import { browsing, findBrowse } from '#lib/client/browse.svelte.ts';
+	import { browsing } from '#lib/client/browse.svelte.ts';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
+	import { matchesAllWords } from '#lib/core/languages/text.ts';
+	import { SEARCH_SHOWS, SongSearch, type SearchShow } from '#lib/client/song-search.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Search, X } from '#lib/ui/icons.ts';
@@ -20,14 +21,6 @@
 
 	let { room }: { room: RoomConnection | null } = $props();
 
-	type Show = 'all' | 'songs' | 'artists' | 'albums';
-	const SHOWS: { show: Show; label: () => string }[] = [
-		{ show: 'all', label: m.browse_all },
-		{ show: 'songs', label: m.browse_songs },
-		{ show: 'artists', label: m.browse_artists },
-		{ show: 'albums', label: m.browse_albums }
-	];
-
 	let root = $state<HTMLElement | null>(null);
 	let box = $state<HTMLInputElement | null>(null);
 	/** Results show while the host is searching; Escape or a tap outside hides them. */
@@ -35,15 +28,8 @@
 	const panelId = $props.id();
 	let query = $state('');
 	let settled = $state('');
-	let results = $state<Song[]>([]);
-	let found = $state<BrowseResults>({ artists: [], albums: [] });
-	let show = $state<Show>('all');
-	let searching = $state(false);
-	let failed = $state(false);
-	let retry = $state(0);
+	let show = $state<SearchShow>('all');
 	let panel = $state<HTMLElement | null>(null);
-	/** The words whose results are showing, so a new search starts at the top of the list (Trevor, 2026-12-04). */
-	let shown = '';
 
 	const actions = hostActions(() => room);
 	const typed = $derived(settled.trim());
@@ -55,41 +41,16 @@
 		box.focus();
 	}
 
-	// Searches a moment after typing stops and after any input method has finished (docs/languages.md).
-	// An empty search gives the catalogue's chart, as on guest devices.
-	$effect(() => {
-		const text = typed;
-		void retry;
-		searching = true;
-		const timer = setTimeout(async () => {
-			try {
-				const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
-				const body = (await response.json()) as { songs: Song[]; error?: string };
-				if (text !== typed) return;
-				results = body.songs;
-				failed = false;
-				if (text !== shown) panel?.scrollTo({ top: 0 });
-				shown = text;
-			} catch {
-				if (text === typed) failed = true;
-			} finally {
-				if (text === typed) searching = false;
-			}
-		}, text ? 300 : 0);
-		return () => clearTimeout(timer);
-	});
+	const search = new SongSearch(() => settled, { onNewWords: () => panel?.scrollTo({ top: 0 }) });
+	const results = $derived(search.results);
+	const found = $derived(search.found);
+	/** The room's own playlists whose names have every word typed. */
+	const mine = $derived(typed ? (room?.library?.playlists ?? []).filter((playlist) => matchesAllWords(playlist.name, typed)) : []);
 
-	// Artists and albums for the same words; none for the chart.
-	$effect(() => {
-		const text = typed;
-		found = { artists: [], albums: [] };
-		if (!text) return;
-		const timer = setTimeout(async () => {
-			const answer = await findBrowse(text);
-			if (answer && text === typed) found = answer;
-		}, 300);
-		return () => clearTimeout(timer);
-	});
+	function openMine(id: string) {
+		browsing.close();
+		hostPlace.openLibrary({ kind: 'playlist', id });
+	}
 
 	function close() {
 		showing = false;
@@ -149,37 +110,42 @@
 		{/if}
 	</label>
 
-	{#if showing}
+	<!-- Nothing shows until something is typed: charts are in Discover (Trevor, 2026-12-05). -->
+	{#if showing && query.trim()}
 	<div class="panel" id={panelId} bind:this={panel}>
 	{#if typed}
 		<div class="chips" role="group" aria-label={m.browse_show()}>
-			{#each SHOWS as item (item.show)}
+			{#each SEARCH_SHOWS as item (item.show)}
 				<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
 			{/each}
 		</div>
 	{/if}
 
-	{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
-		<BrowseCards artists={found.artists} albums={found.albums} row onopen={close} />
+	{#if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length || mine.length)}
+		<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} {mine} onmine={openMine} row onopen={close} />
 	{:else if typed && show === 'artists'}
 		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 	{:else if typed && show === 'albums'}
 		{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} onopen={close} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
+	{:else if typed && show === 'playlists'}
+		{#if found.playlists.length || mine.length}
+			<BrowseCards artists={[]} albums={[]} playlists={found.playlists} {mine} onmine={openMine} onopen={close} />
+		{:else}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
 	{/if}
 
-	{#if show === 'all' || show === 'songs' || !typed}
-		<span class="label panelhead">{typed ? m.host_search_songs() : m.host_search_popular()}</span>
-		{#if failed}
+	{#if typed && (show === 'all' || show === 'songs')}
+		<span class="label panelhead">{m.host_search_songs()}</span>
+		{#if search.problem === 'failed'}
 			<div class="problem" role="status">
 				<span>{m.host_search_failed()}</span>
-				<button class="btn" onclick={() => retry++}>{m.common_try_again()}</button>
+				<button class="btn" onclick={() => search.retry()}>{m.common_try_again()}</button>
 			</div>
 		{:else}
 			<ul class="results">
 				{#each results as song (song.id)}
 					<li><SongRow {song} {actions} line={song.album ? m.song_line_album({ artist: song.artist, album: song.album }) : song.artist} onopen={close} /></li>
 				{:else}
-					<li class="empty">{searching ? m.host_search_searching() : m.host_search_none({ query })}</li>
+					<li class="empty">{search.searching ? m.host_search_searching() : m.host_search_none({ query })}</li>
 				{/each}
 			</ul>
 		{/if}

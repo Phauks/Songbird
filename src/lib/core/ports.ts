@@ -7,6 +7,7 @@
 import type { About } from './songs/about.ts';
 import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
 import type { Chart, ChartId, Listens } from './songs/charts.ts';
+import type { ListTile, SongList } from './songs/discover.ts';
 import type { Song } from './songs/songs.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
@@ -46,6 +47,18 @@ export interface SongCharts {
 }
 
 /**
+ * Song lists nobody in the room made, for Discover (src/lib/core/songs/discover.ts): editor
+ * playlists for singing and genres. Deezer today (relay/src/discover.ts). Opening one gives null
+ * for an id it does not offer.
+ */
+export interface SongLists {
+	playlists(): Promise<ListTile[]>;
+	genres(): Promise<ListTile[]>;
+	playlist(id: string): Promise<SongList | null>;
+	genre(id: string): Promise<SongList | null>;
+}
+
+/**
  * How often a song has been listened to (src/lib/core/songs/charts.ts). ListenBrainz, matched
  * through MusicBrainz, today (relay/src/charts.ts). Null when the song has no counts.
  */
@@ -60,6 +73,23 @@ export interface ListenStats {
 export interface SongPreviews {
 	/** A fresh link to play now, or null when the song has no preview. */
 	find(song: Pick<Song, 'id' | 'isrc'>): Promise<string | null>;
+}
+
+/**
+ * Finds YouTube uploads of a song for its page's Full song player, with no API key
+ * (src/lib/core/songs/full-song.ts). The room chains three (relay/src/full-song.ts): song prep's
+ * match, MusicBrainz's links by ISRC, and the running machine's YouTube search.
+ */
+export interface SongVideoFinder {
+	/** A short name for logs. */
+	readonly id: string;
+	/** YouTube video ids, best first; an empty list when it knows none. */
+	find(song: Song): Promise<string[]>;
+}
+
+/** Asks YouTube whether a video can play in its player on another site (relay/src/full-song.ts: oEmbed). */
+export interface VideoEmbedCheck {
+	check(video: string): Promise<'ok' | 'blocked' | 'missing' | 'unknown'>;
 }
 
 /** Playable audio for a song, split into parts so each can have its own volume. */
@@ -301,6 +331,8 @@ export interface Fact {
 	 * English for the fact's id and for files saved before this.
 	 */
 	words?: FactWords;
+	/** Set when a text model reworded the source's text (story facts, src/lib/core/songs/fact-stories.ts). */
+	reworded?: boolean;
 }
 
 /** The sentences Songbird builds from structured data. Names and dates are data, not words. */
@@ -337,6 +369,27 @@ export interface FactsProvider {
 	readonly name: string;
 	readonly needsKey: boolean;
 	factsFor(song: Song, known: SongIds): Promise<{ facts: Fact[]; ids: SongIds }>;
+}
+
+/** One fact a FactPicker chose, with the words of the article that back it up. */
+export interface PickedFact {
+	text: string;
+	quote: string;
+}
+
+/**
+ * Picks story facts from a song's Wikipedia article (docs/facts.md, src/lib/core/songs/fact-stories.ts):
+ * simple rules by default, or a text model on the rented GPU (relay/src/facts.ts). Behind a port
+ * so the way facts are picked can be swapped (Trevor, 2026-12-05: "make the ai interchangeable").
+ * Answers null when it cannot pick now (no machine running, or it is busy with songs), so the song
+ * is asked about later.
+ */
+export interface FactPicker {
+	/** Saved with the facts, such as "rules" or the model's id. */
+	readonly id: string;
+	/** True when the same article always gives the same picks, so an empty answer is not retried. */
+	readonly steady?: boolean;
+	pick(song: { title: string; artist: string }, article: string): Promise<PickedFact[] | null>;
 }
 
 /**

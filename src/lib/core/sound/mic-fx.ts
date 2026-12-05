@@ -7,6 +7,7 @@
  * effect (the Dry preset turns them all off), the compressor, the rumble cut and the presence lift.
  * Phone mics are never played: they send pitch numbers only, never sound.
  */
+import { masterShare } from './master.ts';
 import type { Mic, MixSettings } from '../room/queue.ts';
 
 export const SPACES = ['room', 'hall', 'stadium'] as const;
@@ -61,11 +62,17 @@ export interface MicMonitorSettings {
 	/** Output device name; null plays from the same place as the music. */
 	output: string | null;
 	howlGuard: boolean;
+	/**
+	 * The one host screen that plays the mics: the device id of the screen that last turned them on.
+	 * Other host screens (a second laptop, a phone) never open their own mics, so two screens never
+	 * play at once.
+	 */
+	player: string | null;
 	/** Effects per mic id; a mic without an entry uses DEFAULT_MIC_FX. */
 	fx: Record<string, MicFx>;
 }
 
-export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, fx: {} };
+export const DEFAULT_MIC_MONITOR: MicMonitorSettings = { on: false, tipSeen: false, output: null, howlGuard: true, player: null, fx: {} };
 
 /** A change to the mic settings from the admin: per-mic effect changes are partial. */
 export type MicMonitorChange = Partial<Omit<MicMonitorSettings, 'fx'>> & { fx?: Record<string, Partial<MicFx>> };
@@ -157,6 +164,11 @@ export function parseMicMonitorChange(value: unknown): MicMonitorChange | null {
 		if (output !== null && (typeof output !== 'string' || output.length === 0 || output.length > 200)) return null;
 		out.output = output as string | null;
 	}
+	if ('player' in input) {
+		const player = input.player;
+		if (player !== null && (typeof player !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(player))) return null;
+		out.player = player as string | null;
+	}
 	if ('fx' in input) {
 		const fx = input.fx;
 		if (typeof fx !== 'object' || fx === null || Array.isArray(fx)) return null;
@@ -191,6 +203,11 @@ export function upgradeMicMonitor(saved: unknown): MicMonitorSettings {
 	return settings;
 }
 
+/** True when this host screen (its device id) is the one that plays the mics. */
+export function playsHere(settings: Pick<MicMonitorSettings, 'on' | 'player'>, screen: string): boolean {
+	return settings.on && settings.player !== null && settings.player === screen;
+}
+
 /** A mic's volume: Mics 1 and 2 follow the mixer's faders, others their own setting. */
 export function micVolume(mic: Pick<Mic, 'id'>, mix: Pick<MixSettings, 'mic1' | 'mic2'>, settings: MicMonitorSettings): number {
 	if (mic.id === 'mic1') return mix.mic1;
@@ -222,7 +239,7 @@ export interface MonitorPlan {
  */
 export function monitorPlan(
 	mics: readonly Mic[],
-	mix: Pick<MixSettings, 'mic1' | 'mic2' | 'muted'>,
+	mix: Pick<MixSettings, 'mic1' | 'mic2' | 'muted'> & Partial<Pick<MixSettings, 'master'>>,
 	settings: MicMonitorSettings,
 	labels: Readonly<Record<string, string>> = {}
 ): MonitorPlan {
@@ -237,8 +254,9 @@ export function monitorPlan(
 				id: mic.id,
 				input: (mic.deviceId && labels[mic.deviceId]) || null,
 				channel: mic.channel ?? 0,
-				// A muted mic keeps its level for when it comes back (mixer mockup, 2026-12-04).
-				fx: { ...fx, volume: mix.muted.includes(mic.id) ? 0 : micVolume(mic, mix, settings) }
+				// A muted mic keeps its level for when it comes back (mixer mockup, 2026-12-04); the
+				// master volume turns every mic down with the song.
+				fx: { ...fx, volume: mix.muted.includes(mic.id) ? 0 : Math.round(micVolume(mic, mix, settings) * masterShare(mix)) }
 			};
 		})
 	};

@@ -8,6 +8,7 @@
  */
 import { colorsFor, dedupeSongs, songFromDeezer } from './catalog.ts';
 import type { Song } from './songs.ts';
+import { playlistsFromSearch, type ListTile } from './discover.ts';
 import { matchesAllWords } from '../languages/text.ts';
 
 export interface ArtistRef {
@@ -63,6 +64,8 @@ export interface SongPage {
 export interface BrowseResults {
 	artists: ArtistRef[];
 	albums: AlbumRef[];
+	/** Deezer playlists for the words (discover.ts playlistsFromSearch). */
+	playlists: ListTile[];
 }
 
 const ARTIST_ID = /^deezer-artist:(\d{1,20})$/;
@@ -136,14 +139,15 @@ function present<T>(item: T | null): item is T {
  * also matches song titles inside albums, so "abba" brought up Abbey Road ahead of ABBA Gold
  * (tried 2026-12-04).
  */
-export function browseResults(artists: unknown, albums: unknown, query = '', limit = 6): BrowseResults {
+export function browseResults(artists: unknown, albums: unknown, query = '', limit = 6, playlists: unknown = null): BrowseResults {
 	const found = list(albums)
 		.map((album) => albumFromDeezer(album))
 		.filter(present);
 	const named = (album: AlbumRef) => !query || matchesAllWords(`${album.title} ${album.artist ?? ''}`, query);
 	return {
 		artists: list(artists).map(artistFromDeezer).filter(present).slice(0, limit),
-		albums: [...found.filter(named), ...found.filter((album) => !named(album))].slice(0, limit)
+		albums: [...found.filter(named), ...found.filter((album) => !named(album))].slice(0, limit),
+		playlists: playlistsFromSearch(playlists, query, limit)
 	};
 }
 

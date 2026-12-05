@@ -12,6 +12,11 @@
 /* scrollbar-color is inherited, so one value on the page reaches every scrolling box. */
 :root {
 	scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+	/* Keep room for the page's scrollbar even when a page is short, so moving between a short and a
+	   tall page (such as two Settings sections) does not shift everything sideways where scrollbars
+	   take space, as on Windows (Trevor, 2026-12-05: "moving between setting submenus causes reflow";
+	   https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter). */
+	scrollbar-gutter: stable;
 }
 
 /* scrollbar-width is not inherited. A box that hides its bar (scrollbar-width: none) still wins. */

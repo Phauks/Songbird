@@ -6,8 +6,24 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { PARAGLIDE } from './scripts/paraglide-options.ts';
 import { LINT } from './scripts/lint-options.ts';
+import { execSync } from 'node:child_process';
+import { APP_VERSION } from './src/lib/core/updates/version.ts';
+import type { BuildInfo } from './src/lib/core/updates/build.ts';
+
+/** The commit this checkout is on, or empty outside a git checkout. */
+function gitCommit(): string {
+	try {
+		return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+	} catch {
+		return '';
+	}
+}
+
+// Stamped into the pages for Settings > About (src/lib/client/build-info.ts).
+const BUILD: BuildInfo = { version: APP_VERSION, builtAt: new Date().toISOString(), commit: gitCommit() };
 
 export default defineConfig({
+	define: { __SONGBIRD_BUILD__: JSON.stringify(BUILD) },
 	// lazyPlugins keeps `vp lint` from loading SvelteKit and Paraglide, which only builds and tests need
 	// (https://viteplus.dev/guide/migrate).
 	plugins: lazyPlugins(() => [

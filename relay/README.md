@@ -21,6 +21,7 @@ A room starts when a host taps "Start a new room" on the code page (`POST /host`
 | The app manifest and icons, for every device, room or not (`docs/phones.md`). Guest, host and Soundstage are one installed app: it opens at `/?app`, which sends the browser that started the current room to `/admin` and everyone else to the guest page | `src/home-screen.ts`, `src/index.ts` |
 | The Problems card's buttons, the diagnostics file and Report a problem (GitHub issue links), host only, with the room's own log | `src/help.ts`, `src/room-log.ts` |
 | Song facts (MusicBrainz, Wikipedia, Wikidata) for songs in the room, collected ahead for the queue and kept in the host's object | `src/facts.ts` |
+| Full song on song pages: the YouTube video to play in YouTube's own player, found with no API key ([docs/full-song.md](../docs/full-song.md)) | `src/full-song.ts` |
 | Photos guests send for the Soundstage, kept in the room until the recap shows, a day passes or the room closes | `src/photos.ts` |
 | Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 

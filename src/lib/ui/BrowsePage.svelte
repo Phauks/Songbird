@@ -4,12 +4,14 @@
 	// the main area under the top bar; on guest devices it fills the screen. Back goes to the page
 	// before, or back to where browsing started.
 	import type { AlbumPage, AlbumRef, ArtistPage, SongPage } from '#lib/core/songs/browse.ts';
-	import { browsing, loadPage, type BrowseTarget } from '#lib/client/browse.svelte.ts';
+	import { browsing, loadPage, type PageTarget } from '#lib/client/browse.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
-	import { preview } from '#lib/client/preview.svelte.ts';
 	import BrowseAbout from '#lib/ui/BrowseAbout.svelte';
 	import PreviewArt from '#lib/ui/PreviewArt.svelte';
+	import FullSongButton from '#lib/ui/FullSongButton.svelte';
+	import FullSongPlayer from '#lib/ui/FullSongPlayer.svelte';
+	import { fullSongs } from '#lib/client/full-song.svelte.ts';
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import SongStats from '#lib/ui/SongStats.svelte';
@@ -17,7 +19,7 @@
 	import AddButton from '#lib/ui/AddButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { target, actions }: { target: BrowseTarget; actions: SongActions } = $props();
+	let { target, actions }: { target: PageTarget; actions: SongActions } = $props();
 
 	type Loaded = { kind: 'artist'; page: ArtistPage } | { kind: 'album'; page: AlbumPage } | { kind: 'song'; page: SongPage };
 	let loaded = $state<Loaded | null>(null);
@@ -246,8 +248,10 @@
 	{:else}
 		{@const { song, artist, album, more, albumSongs = [] } = loaded.page}
 		{@const liked = actions.liked(song)}
+		{@const video = fullSongs.open === song.id ? fullSongs.video(song) : null}
 		<header class="hero songhero">
-			<PreviewArt {song} size={narrow ? 220 : 280} />
+			<!-- Full song turns the art into YouTube's player, in the same place (Trevor, 2026-12-05). -->
+			{#if video}<FullSongPlayer {song} {video} />{:else}<PreviewArt {song} size={narrow ? 220 : 280} />{/if}
 			<div class="titles">
 				<span class="eyebrow">{m.browse_kind_song()}</span>
 				<h1 dir="auto">{song.title}</h1>
@@ -257,7 +261,6 @@
 					album?.year ? { text: year(album.year) } : null,
 					song.duration ? { text: formatDuration(song.duration) } : null
 				])}
-				{#if preview.offers(song)}<span class="hint">{m.browse_tap_art()}</span>{/if}
 				<SongStats {song} />
 				<div class="actions">
 					<!-- + on every screen: it adds the song to the queue, for this person on a guest device (Trevor, 2026-12-04). -->
@@ -272,6 +275,7 @@
 						<Heart size={20} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
 					</button>
 					<SongMenu {song} {actions} here="song" />
+					<FullSongButton {song} />
 				</div>
 			</div>
 		</header>
@@ -282,7 +286,8 @@
 					<div class="sectionhead">
 						<h2 dir="auto">{m.browse_on_album({ album: album.title })}</h2>
 						{#if albumSongs.length > TOP_SHOWN}
-							<button class="btn" onclick={() => browsing.open({ kind: 'album', id: album.id })}>{m.browse_show_all_count({ count: albumSongs.length + 1 })}</button>
+							<!-- Opens the album, so it says so (Trevor, 2026-12-05: "instead of show 16, just say show Album"). -->
+							<button class="btn" onclick={() => browsing.open({ kind: 'album', id: album.id })}>{m.browse_show_album()}</button>
 						{/if}
 					</div>
 					<div class="rows">
@@ -440,10 +445,6 @@
 	.link:hover,
 	.link:focus-visible {
 		text-decoration: underline;
-	}
-	.hint {
-		color: var(--muted);
-		font-size: var(--text-small);
 	}
 	.actions {
 		display: flex;

@@ -5,13 +5,13 @@
 	// Custom; the price limit an hour; newer cards first; Server location by country; and the cards
 	// allowed, grouped by RTX series, with speed against an RTX 3060 and today's lowest price.
 	// Changing the price or the cards switches to Custom. Rules: src/lib/core/prep/rented-gpu.ts.
-	import Minus from '@lucide/svelte/icons/minus';
-	import Plus from '@lucide/svelte/icons/plus';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
-	import Field from '#lib/ui/kit/Field.svelte';
 	import Fold from '#lib/ui/kit/Fold.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
+	import Stepper from '#lib/ui/kit/Stepper.svelte';
 	import { allowedCards, CUSTOM_TIER, gpuTier, machineChoice, stepGpuLimit, type RentedGpuSettings } from '#lib/core/prep/rented-gpu.ts';
 	import { WORKER_PROFILE } from '#lib/core/prep/worker-profile.ts';
 	import { formatDollars, language } from '#lib/client/language.svelte.ts';
@@ -60,6 +60,7 @@
 		};
 	});
 
+	const presetName = $derived(s.tier === 'fast' ? m.gpu_preset_fast() : s.tier === 'budget' ? m.gpu_preset_budget() : m.gpu_preset_custom());
 	const presetNote = $derived(
 		s.tier === 'fast'
 			? m.gpu_preset_fast_note({ price: formatDollars(gpuTier(s).maxDollarsPerHour) })
@@ -125,144 +126,88 @@
 	}
 </script>
 
-<div class="machines">
-	<h3 class="sec">{m.gpu_machines()}</h3>
-
-	<Choices
-		label={m.gpu_preset()}
-		items={[
-			{ value: 'budget', label: m.gpu_preset_budget() },
-			{ value: 'fast', label: m.gpu_preset_fast() },
-			{ value: CUSTOM_TIER, label: m.gpu_preset_custom() }
-		]}
-		value={s.tier}
-		onpick={pickPreset}
-		look="segments"
-	/>
-	<p class="note">{presetNote}</p>
-
-	<div class="limit">
-		<span class="text" id="gpu-machine-price">{m.gpu_limit_price()}</span>
-		<div class="stepper" role="group" aria-labelledby="gpu-machine-price">
-			<button
-				aria-label={m.gpu_less({ name: m.gpu_limit_price() })}
+<!-- The whole section folds away (Trevor, 2026-12-05: "allow machines submenu to be collapsable"); folded, it shows the preset. -->
+<Fold title={m.gpu_machines()} summary={presetName} remember="gpu-machines">
+	<SettingGroup>
+		<SettingRow title={m.gpu_preset()} note={presetNote}>
+			<Choices
+				label={m.gpu_preset()}
+				items={[
+					{ value: 'budget', label: m.gpu_preset_budget() },
+					{ value: 'fast', label: m.gpu_preset_fast() },
+					{ value: CUSTOM_TIER, label: m.gpu_preset_custom() }
+				]}
+				value={s.tier}
+				onpick={pickPreset}
 				disabled={busy}
-				onclick={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, -1) })}
-			>
-				<Minus size={18} aria-hidden="true" />
-			</button>
-			<output aria-live="polite">{formatDollars(choice.maxDollarsPerHour)}</output>
-			<button
-				aria-label={m.gpu_more({ name: m.gpu_limit_price() })}
-				disabled={busy}
-				onclick={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, 1) })}
-			>
-				<Plus size={18} aria-hidden="true" />
-			</button>
-		</div>
-	</div>
-
-	<SwitchRow title={m.gpu_newer()} note={m.gpu_newer_note()} checked={s.preferNewer} disabled={busy} onclick={() => set({ preferNewer: !s.preferNewer })} divided />
-
-	<div class="location">
-		<Field label={m.gpu_location()}>
-			<select value={s.countries[0] ?? ''} disabled={busy} onchange={(event) => pickCountry(event.currentTarget.value)}>
-				<option value="">{m.gpu_location_any()}</option>
-				{#each countries as code (code)}
-					<option value={code}>{countryName(code)}</option>
-				{/each}
-			</select>
-		</Field>
+				look="segments"
+			/>
+		</SettingRow>
+		<SettingRow sub title={m.gpu_limit_price()}>
+			<Stepper
+				label={m.gpu_limit_price()}
+				value={formatDollars(choice.maxDollarsPerHour)}
+				downLabel={m.gpu_less({ name: m.gpu_limit_price() })}
+				upLabel={m.gpu_more({ name: m.gpu_limit_price() })}
+				canDown={!busy && stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, -1) !== choice.maxDollarsPerHour}
+				canUp={!busy && stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, 1) !== choice.maxDollarsPerHour}
+				ondown={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, -1) })}
+				onup={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, 1) })}
+			/>
+		</SettingRow>
+		<SwitchRow title={m.gpu_newer()} note={m.gpu_newer_note()} checked={s.preferNewer} disabled={busy} onclick={() => set({ preferNewer: !s.preferNewer })} />
+		<SettingRow title={m.gpu_location()}>
+			{#snippet children(id)}
+				<select aria-labelledby={id} value={s.countries[0] ?? ''} disabled={busy} onchange={(event) => pickCountry(event.currentTarget.value)}>
+					<option value="">{m.gpu_location_any()}</option>
+					{#each countries as code (code)}
+						<option value={code}>{countryName(code)}</option>
+					{/each}
+				</select>
+			{/snippet}
+		</SettingRow>
 		<SwitchRow
+			sub
 			title={m.gpu_location_only()}
 			note={locationNote}
 			checked={s.onlyCountries}
 			disabled={busy || !s.countries.length}
 			onclick={() => set({ onlyCountries: !s.onlyCountries })}
 		/>
-	</div>
-
-	<Fold title={m.gpu_cards({ count: allowed.size })} remember="gpu-cards" open={false}>
-		<div class="cards">
-			{#each groups as group (group.series)}
-				<div class="group">
-					<div class="group-head">
-						<Checkbox checked={group.all} disabled={busy} onchange={(on) => toggleCards(group.cards.map((card) => card.name), on)} tone="strong">
-							{m.gpu_cards_series({ series: group.series })}
-						</Checkbox>
-						<span class="count">{m.gpu_cards_count({ allowed: group.on, all: group.cards.length })}</span>
-					</div>
-					{#each group.cards as card (card.name)}
-						<div class="card-row">
-							<Checkbox checked={allowed.has(card.name)} disabled={busy} onchange={(on) => toggleCards([card.name], on)} tone={allowed.has(card.name) ? undefined : 'muted'}>
-								{card.name}
+		<Fold title={m.gpu_cards({ count: allowed.size })} remember="gpu-cards" open={false}>
+			<div class="cards">
+				{#each groups as group (group.series)}
+					<div class="group">
+						<div class="group-head">
+							<Checkbox checked={group.all} disabled={busy} onchange={(on) => toggleCards(group.cards.map((card) => card.name), on)} tone="strong">
+								{m.gpu_cards_series({ series: group.series })}
 							</Checkbox>
-							<span class="speed">{speedWords(card.speedVs3060)}</span>
-							<span class="price">{priceWords(card.name)}</span>
+							<span class="count">{m.gpu_cards_count({ allowed: group.on, all: group.cards.length })}</span>
 						</div>
-					{/each}
-				</div>
-			{/each}
-		</div>
-		<p class="foot">{m.gpu_cards_note()}</p>
-	</Fold>
-</div>
+						{#each group.cards as card (card.name)}
+							<div class="card-row">
+								<Checkbox checked={allowed.has(card.name)} disabled={busy} onchange={(on) => toggleCards([card.name], on)} tone={allowed.has(card.name) ? undefined : 'muted'}>
+									{card.name}
+								</Checkbox>
+								<span class="speed">{speedWords(card.speedVs3060)}</span>
+								<span class="price">{priceWords(card.name)}</span>
+							</div>
+						{/each}
+					</div>
+				{/each}
+			</div>
+			<p class="foot">{m.gpu_cards_note()}</p>
+		</Fold>
+	</SettingGroup>
+</Fold>
 
 <style>
-	.machines {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-	.sec {
-		margin: 0.25rem 0 0;
-		font-family: var(--font-display);
-		font-size: 0.95rem;
-		color: var(--text-soft);
-	}
-	.note,
 	.count,
 	.speed,
 	.price {
 		margin: 0;
 		color: var(--muted);
 		font-size: var(--text-note);
-	}
-	.limit {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-	.text {
-		flex: 1;
-	}
-	.stepper {
-		display: flex;
-		align-items: center;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		overflow: hidden;
-	}
-	.stepper button {
-		display: grid;
-		place-items: center;
-		width: var(--tap);
-		height: var(--tap);
-		border: none;
-		background: var(--surface-3);
-	}
-	.stepper output {
-		min-width: 5rem;
-		text-align: center;
-		font-weight: 700;
-		white-space: nowrap;
-	}
-	.location {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding-top: 0.75rem;
-		border-top: 1px solid var(--border);
 	}
 	.cards {
 		display: flex;

@@ -83,8 +83,13 @@ export function loadSuggestSettings(value: unknown): SuggestSettings {
 export type SuggestMode = 'me' | 'duet' | 'room';
 
 export type SuggestMessage =
-	/** A phone asks for its lists. A duet names the partner. */
-	| { type: 'suggest'; mode: SuggestMode; partner?: string }
+	/**
+	 * A phone asks for its lists. A duet names the partner. The host screen's Discover asks too
+	 * (approved Discover mockup, Trevor 2026-12-05): `room` for everyone, or `me` for the singer
+	 * it names, since the host has no name of its own. `more` asks for longer lists (Discover's
+	 * Show more; Trevor, 2026-12-05: "it only showed 8").
+	 */
+	| { type: 'suggest'; mode: SuggestMode; partner?: string; singer?: string; more?: true }
 	/** The range check's lowest and highest held notes (MIDI). */
 	| { type: 'rangeCheck'; lowest: number; highest: number }
 	| { type: 'notForMe'; key: string }
@@ -97,7 +102,7 @@ export type SuggestMessage =
 
 export const SUGGEST_ALLOWED: Record<Role, readonly SuggestMessage['type'][]> = {
 	stage: [],
-	admin: ['suggestSettings', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
+	admin: ['suggest', 'suggestSettings', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
 	guest: ['suggest', 'rangeCheck', 'notForMe']
 };
 
@@ -116,10 +121,13 @@ export function parseSuggestMessage(text: string, parseSong: (value: unknown) =>
 	const isText = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 	const isNote = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= RANGE_RULES.lowest && v <= RANGE_RULES.highest;
 	switch (m.type) {
-		case 'suggest':
+		case 'suggest': {
 			if (!MODES.includes(m.mode as SuggestMode)) return null;
-			if (m.mode === 'duet') return isText(m.partner, MAX_NAME_LENGTH * 2) ? { type: 'suggest', mode: 'duet', partner: m.partner as string } : null;
-			return { type: 'suggest', mode: m.mode as SuggestMode };
+			const more = m.more === true ? ({ more: true } as const) : {};
+			if (m.mode === 'duet') return isText(m.partner, MAX_NAME_LENGTH * 2) ? { type: 'suggest', mode: 'duet', partner: m.partner as string, ...more } : null;
+			if (m.mode === 'me' && isText(m.singer, MAX_NAME_LENGTH * 2)) return { type: 'suggest', mode: 'me', singer: m.singer as string, ...more };
+			return { type: 'suggest', mode: m.mode as SuggestMode, ...more };
+		}
 		case 'rangeCheck':
 			return isNote(m.lowest) && isNote(m.highest) && (m.lowest as number) <= (m.highest as number)
 				? { type: 'rangeCheck', lowest: m.lowest as number, highest: m.highest as number }

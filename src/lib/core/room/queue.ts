@@ -154,6 +154,11 @@ export type LaneStyle = (typeof LANE_STYLES)[number];
  * The song part levels themselves are SongLevels (STEMS in sound/mixer.ts).
  */
 export interface MixSettings extends SongLevels {
+	/**
+	 * Master volume, 0 to 100: everything the speakers play, the song and the mics through the
+	 * speakers, together (Trevor picked "B: slider under the Mix title", 2026-12-05). Muted as "master".
+	 */
+	master: number;
 	mic1: number;
 	mic2: number;
 	/** Key change in semitones, and tempo as a playback rate (1 = as recorded); key-tempo.ts checks both. */
@@ -281,7 +286,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
-export const DEFAULT_MIX: MixSettings = { vocals: 15, backing: 70, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1, muted: [] };
+export const DEFAULT_MIX: MixSettings = { vocals: 15, backing: 70, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85, mic1: 70, mic2: 0, master: 100, key: 0, tempo: 1, muted: [] };
 
 /** Reads saved levels, turning the older two faders (music, guide vocal) into the stems. */
 function upgradeMix(saved: unknown): MixSettings {
@@ -292,7 +297,7 @@ function upgradeMix(saved: unknown): MixSettings {
 	const music = level(old.music);
 	if (music !== undefined) mix.drums = mix.bass = mix.guitar = mix.piano = mix.other = music;
 	mix.vocals = level(old.guide) ?? mix.vocals;
-	for (const key of [...STEMS, 'mic1', 'mic2', 'key', 'tempo'] as const) mix[key] = level(old[key]) ?? mix[key];
+	for (const key of [...STEMS, 'master', 'mic1', 'mic2', 'key', 'tempo'] as const) mix[key] = level(old[key]) ?? mix[key];
 	mix.muted = parseMuted(old.muted) ?? [];
 	return mix;
 }

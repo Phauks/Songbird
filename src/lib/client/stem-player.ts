@@ -22,6 +22,7 @@
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
 import type { MixSettings, Playback } from '#lib/core/room/queue.ts';
 import { STEMS } from '#lib/core/sound/mixer.ts';
+import { masterShare } from '#lib/core/sound/master.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import { transportKind, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
@@ -396,10 +397,12 @@ export class StemPlayer {
 	setMix(mix: Partial<MixSettings>): void {
 		this.#mix = mix;
 		const now = this.context.currentTime;
+		// The master volume turns every part down together (mixer.ts masterShare).
+		const master = masterShare(mix);
 		for (const [stem, gain] of this.#gains) {
 			const set = (STEMS as readonly string[]).includes(stem) ? ((mix[stem as keyof MixSettings] as number | undefined) ?? 100) : 100;
 			const level = mix.muted?.includes(stem) ? 0 : set;
-			gain.gain.setTargetAtTime(Math.max(0, Math.min(100, level)) / 100, now, 0.02);
+			gain.gain.setTargetAtTime((Math.max(0, Math.min(100, level)) / 100) * master, now, 0.02);
 		}
 	}
 

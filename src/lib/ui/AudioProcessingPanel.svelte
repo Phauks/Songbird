@@ -7,6 +7,7 @@
 	import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep/prep.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -63,19 +64,18 @@
 
 <section class="card audio" aria-labelledby="audioproc-title">
 	<CardTitle id="audioproc-title" icon={AudioWaveform}>{m.audioproc_title()}</CardTitle>
-	<p class="note">{m.audioproc_note()}</p>
-
-	{#each STEPS as step (step.key)}
-		{@const blocked = step.needsStems && !settings.separation}
-		{@const on = settings[step.key]}
-		<SwitchRow divided dim={blocked} title={step.title()} checked={on && !blocked} disabled={blocked || busy} onclick={() => toggle(step.key)}>
-			{#if blocked}<span class="needs">{m.audioproc_needs_separation()}</span>
-			{:else}<span class="note">{on ? step.on() : step.off()}</span>{/if}
-		</SwitchRow>
-	{/each}
-
+	<SettingGroup note={m.audioproc_applies()}>
+		{#each STEPS as step (step.key)}
+			{@const blocked = step.needsStems && !settings.separation}
+			{@const on = settings[step.key]}
+			<!-- Every later step works on the separated parts, so it sits under Remove the vocals. -->
+			<SwitchRow sub={step.needsStems} dim={blocked} title={step.title()} checked={on && !blocked} disabled={blocked || busy} onclick={() => toggle(step.key)}>
+				{#if blocked}<span class="needs">{m.audioproc_needs_separation()}</span>
+				{:else}<span class="note">{on ? step.on() : step.off()}</span>{/if}
+			</SwitchRow>
+		{/each}
+	</SettingGroup>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
-	<p class="foot">{m.audioproc_applies()}</p>
 </section>
 
 <style>
@@ -96,14 +96,6 @@
 	.error {
 		margin: 0;
 		color: var(--danger);
-		font-size: 0.9rem;
-	}
-	.foot {
-		margin: 0;
-		padding: 0.6rem 0.75rem;
-		border-radius: var(--radius);
-		background: var(--surface-2);
-		color: var(--text-soft);
 		font-size: 0.9rem;
 	}
 </style>

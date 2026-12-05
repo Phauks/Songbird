@@ -48,6 +48,7 @@ import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { DEFAULT_STORAGE_SETTINGS, songsToClear, type StoredSong } from '../../src/lib/core/prep/storage.ts';
 import { WorkerError, type WorkerApi } from './machine-link.ts';
 import type { WorkerRoute } from './machines.ts';
+import type { SwapReason, WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 import { storedPathFor, type SongFiles } from './song-files.ts';
 
 /** What song prep needs from tonight's machines (src/machines.ts), so it never sees a provider. */
@@ -56,6 +57,8 @@ export interface PrepMachines {
 	busy(active: boolean): Promise<void>;
 	songDone(seconds: number): Promise<void>;
 	replace(machine: string, why: string): Promise<void>;
+	/** A line for the host's console: what the machine does with the songs. */
+	activity?(event: WorkActivity): Promise<void>;
 }
 
 export interface PrepOptions {
@@ -168,6 +171,8 @@ export class RoomPrep {
 	#version: number | undefined;
 	#machine: string | null = null;
 	#linkFailures = 0;
+	/** Song titles by id, for the console's lines. */
+	readonly #titles = new Map<string, string>();
 
 	private constructor(private readonly o: PrepOptions) {}
 
@@ -228,7 +233,7 @@ export class RoomPrep {
 	async swapMachine(why = 'the host asked for another machine'): Promise<boolean> {
 		const machine = this.#machine;
 		if (!machine || !this.#flights.size) return false;
-		await this.#swap(machine, why);
+		await this.#swap(machine, 'host', why);
 		return true;
 	}
 
@@ -306,7 +311,8 @@ export class RoomPrep {
 				}
 				this.#linkFailures++;
 				this.o.log?.('the worker did not answer', { error: String(error), times: this.#linkFailures });
-				if (this.#linkFailures >= LINK_FAILURES_TO_SWAP) await this.#swap(route.machine, `stopped answering: ${String(error).slice(0, 120)}`);
+				this.#activity({ code: 'no-answer', times: this.#linkFailures });
+				if (this.#linkFailures >= LINK_FAILURES_TO_SWAP) await this.#swap(route.machine, 'no-answer', `stopped answering: ${String(error).slice(0, 120)}`);
 				else await sleep(this.o.retryMs ?? 5000);
 			}
 		}
@@ -317,6 +323,7 @@ export class RoomPrep {
 		for (const { song, priority } of wanted) {
 			const jobId = jobIdFor(song.id);
 			let flight = this.#flights.get(jobId);
+			this.#titles.set(song.id, song.title);
 			if (!flight) {
 				flight = { song, jobId, saved: [], movedAt: this.#now, refusals: 0 };
 				this.#flights.set(jobId, flight);
@@ -369,7 +376,7 @@ export class RoomPrep {
 				flight.motion = motion;
 				flight.movedAt = this.#now;
 			} else if (jobWorking(job) && this.#now - flight.movedAt > STALL_MS) {
-				return this.#swap(machine, `a song made no progress for ${Math.round(STALL_MS / 60_000)} min`);
+				return this.#swap(machine, 'stalled', `a song made no progress for ${Math.round(STALL_MS / 60_000)} min`);
 			}
 			if (job.phase === 'failed') {
 				await client.remove(job.id).catch(() => undefined);
@@ -377,7 +384,7 @@ export class RoomPrep {
 				if (problem === 'youtube-blocked' && flight.refusals === 0) {
 					// YouTube refuses some machines' addresses; another machine usually gets the song.
 					flight.refusals++;
-					return this.#swap(machine, 'YouTube refused a song');
+					return this.#swap(machine, 'youtube', 'YouTube refused a song');
 				}
 				this.#flights.delete(job.id);
 				this.#fail(flight.song, problem, job.error ?? 'The worker could not prepare the song');
@@ -508,8 +515,9 @@ export class RoomPrep {
 	}
 
 	/** Swap the machine; every song it had is sent to the next one. */
-	async #swap(machine: string, why: string): Promise<void> {
+	async #swap(machine: string, reason: SwapReason, why: string): Promise<void> {
 		this.o.log?.('swapping the GPU machine', { why });
+		this.#activity({ code: 'swap', why: reason });
 		this.#linkFailures = 0;
 		for (const flight of this.#flights.values()) {
 			flight.machine = undefined;
@@ -534,13 +542,24 @@ export class RoomPrep {
 
 	#fail(song: Song, problem: ProblemCode, detail: string, cause?: string): void {
 		this.o.log?.('prep failed', { song: song.id, problem, detail });
+		this.#titles.set(song.id, song.title);
 		this.#update(song.id, { step: 'failed', progress: null, secondsLeft: null, playable: false, problem });
 		this.o.onFailed?.(song, problem, detail, cause);
 	}
 
 	#update(songId: string, change: Partial<PrepStatus>): void {
 		const current = this.#statuses.get(songId) ?? waiting(songId, this.#now);
-		this.#set({ ...current, ...change, songId, updatedAt: this.#now });
+		const next = { ...current, ...change, songId, updatedAt: this.#now };
+		// The console gets a line when a song moves to another step, not for each percent.
+		const title = this.#titles.get(songId);
+		if (title !== undefined && next.step !== current.step && next.step !== 'waiting')
+			this.#activity({ code: 'song', title, step: next.step, ...(next.step === 'failed' && next.problem ? { problem: next.problem } : {}) });
+		this.#set(next);
+	}
+
+	/** Console lines never hold up song prep; one that cannot be kept is skipped. */
+	#activity(event: WorkActivity): void {
+		void this.o.machines.activity?.(event).catch(() => undefined);
 	}
 
 	#set(prep: PrepStatus): void {

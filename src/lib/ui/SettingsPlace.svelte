@@ -10,6 +10,8 @@
 		icon: Component<{ size?: number; 'aria-hidden'?: 'true' }>;
 		/** A color token, such as var(--blue), for the section's icon. */
 		tone: string;
+		/** A line above this section in the list, between groups of sections. */
+		rule?: boolean;
 		body: Snippet;
 	};
 </script>
@@ -46,7 +48,7 @@
 <div class="settings" class:picked={!!picked}>
 	<nav class="list" aria-label={m.settings_sections()}>
 		{#each sections as section (section.card)}
-			<button class="item" aria-current={shown?.card === section.card ? 'true' : undefined} onclick={() => open(section.card)}>
+			<button class="item" class:rule={section.rule} aria-current={shown?.card === section.card ? 'true' : undefined} onclick={() => open(section.card)}>
 				{@render tile(section, 40)}
 				<span class="words">
 					<strong>{section.label}</strong>
@@ -84,8 +86,11 @@
 		align-items: start;
 	}
 	.list {
+		/* Stays in view while a long section scrolls. The top is above where the list already sits
+		   (below the 85px top bar plus the page's padding), so it never moves while the page is at
+		   the top, however tall the open section is. */
 		position: sticky;
-		top: 112px;
+		top: 96px;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
@@ -105,6 +110,17 @@
 		color: var(--text-soft);
 		font: inherit;
 		text-align: start;
+	}
+	.item.rule {
+		margin-top: 9px;
+		position: relative;
+	}
+	.item.rule::before {
+		content: '';
+		position: absolute;
+		inset-inline: 12px;
+		top: -6px;
+		border-top: 1px solid var(--surface-3);
 	}
 	.item:hover {
 		background: var(--surface);
@@ -215,6 +231,13 @@
 		}
 		.item + .item {
 			border-top: 1px solid var(--surface-3);
+		}
+		.item.rule {
+			margin-top: 0;
+			border-top-width: 8px;
+		}
+		.item.rule::before {
+			display: none;
 		}
 		.item[aria-current='true'] {
 			background: transparent;

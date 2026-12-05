@@ -47,11 +47,14 @@ import { ListenBrainzPopularity, ListenBrainzSimilarity, PoliteFetch, WikidataVo
 
 /** Songs per list on a phone. */
 const LIMIT = 8;
+/** Songs per list when a screen asks for more (Discover's Show more; our own pick). */
+const MORE_LIMIT = 30;
 /** Artists of a person's taste looked up outside, similar artists each, and songs each. */
 const TASTE_ARTISTS = 3;
 const SIMILAR_ARTISTS = 4;
 const SONGS_EACH = 2;
-const POPULAR_SONGS = 10;
+/** Popular songs looked up once a day: enough to fill a longer list (our own pick). */
+const POPULAR_SONGS = 30;
 /** Most songs kept on the admin's Prepare ahead list. */
 const PREPARE_LIST = 30;
 
@@ -61,14 +64,22 @@ interface Peer {
 	name?: string;
 }
 
-/** What a socket is looking at: a phone's lists, or the admin's suggestions card. */
-export type SuggestWatch = { kind: 'phone'; peer: Peer; request: Extract<SuggestMessage, { type: 'suggest' }> } | { kind: 'admin' };
+/**
+ * What a socket is looking at: lists for one person or the room (a phone's For you, the host's
+ * Discover), the admin's Suggestions settings, or both on the host screen. `name` is who the lists
+ * are for: the phone's own name, or the singer the host picked ('' for everyone).
+ */
+export interface SuggestWatch {
+	list?: { name: string; request: Extract<SuggestMessage, { type: 'suggest' }> };
+	admin?: boolean;
+}
 
 /**
  * Which sockets hear again when the lists change. The relay keeps this on each socket, so it
  * lasts while the room sleeps between messages; elsewhere a Map does (`memoryWatchers`).
  */
 export interface SuggestWatchers {
+	get(ws: Socket): SuggestWatch | undefined;
 	set(ws: Socket, watch: SuggestWatch): void;
 	delete(ws: Socket): void;
 	all(): Iterable<[Socket, SuggestWatch]>;
@@ -76,7 +87,7 @@ export interface SuggestWatchers {
 
 export function memoryWatchers(): SuggestWatchers {
 	const map = new Map<Socket, SuggestWatch>();
-	return { set: (ws, watch) => void map.set(ws, watch), delete: (ws) => void map.delete(ws), all: () => map.entries() };
+	return { get: (ws) => map.get(ws), set: (ws, watch) => void map.set(ws, watch), delete: (ws) => void map.delete(ws), all: () => map.entries() };
 }
 
 /** What is kept between rooms: the host's settings and singers' voices. */
@@ -177,13 +188,14 @@ export class Suggestions {
 			ws.send(JSON.stringify({ type: 'error', reason: 'not-allowed' } satisfies ServerMessage));
 			return;
 		}
-		const name = normalizeName(peer.name ?? '');
+		// The host has no name of its own: its lists are for the singer it picked, or the room.
+		const name = normalizeName((peer.role === 'admin' && message.type === 'suggest' ? message.singer : peer.name) ?? '');
 		const now = Date.now();
 		switch (message.type) {
 			case 'suggest':
-				if (!name) return;
-				this.#watchers.set(ws, { kind: 'phone', peer, request: message });
-				return this.#answer(ws, peer, message);
+				if (!name && !(peer.role === 'admin' && message.mode === 'room')) return;
+				this.#watchers.set(ws, { ...this.#watchers.get(ws), list: { name, request: message } });
+				return this.#answer(ws, name, message);
 			case 'rangeCheck':
 				if (!name || !this.settings.rangeCheck) return;
 				this.#setBook(addRangeCheck(this.#book, name, message.lowest, message.highest, now));
@@ -209,7 +221,7 @@ export class Suggestions {
 				this.deps.prepareNow(message.song);
 				return;
 			case 'suggestAdmin':
-				this.#watchers.set(ws, { kind: 'admin' });
+				this.#watchers.set(ws, { ...this.#watchers.get(ws), admin: true });
 				ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
 				return;
 		}
@@ -242,15 +254,15 @@ export class Suggestions {
 		clearTimeout(this.#refreshTimer);
 		this.#refreshTimer = setTimeout(() => {
 			for (const [ws, watch] of this.#watchers.all()) {
-				if (watch.kind === 'phone') void this.#answer(ws, watch.peer, watch.request);
-				else ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
+				if (watch.list) void this.#answer(ws, watch.list.name, watch.list.request);
+				if (watch.admin) ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
 			}
 		}, 500);
 	}
 
-	async #answer(ws: Socket, peer: Peer, request: Extract<SuggestMessage, { type: 'suggest' }>): Promise<void> {
+	async #answer(ws: Socket, name: string, request: Extract<SuggestMessage, { type: 'suggest' }>): Promise<void> {
 		try {
-			const view = await this.#view(normalizeName(peer.name ?? ''), request);
+			const view = await this.#view(name, request);
 			ws.send(JSON.stringify({ type: 'suggestions', view } satisfies ServerMessage));
 		} catch (error) {
 			console.error(`Suggestions failed: ${error instanceof Error ? error.message : error}`);
@@ -293,19 +305,21 @@ export class Suggestions {
 		const rules = { ...FIT_RULES, maxKeyShift: Math.min(this.settings.maxKeyShift, keyRoom) };
 		const mine = entryOf(book, name);
 		const theirs = partner ? entryOf(book, partner) : null;
+		const limit = request.more ? MORE_LIMIT : LIMIT;
 		let shelves: Shelves;
 		if (request.mode === 'room') {
 			const voices = [name, ...partners].map((who) => entryOf(book, who)?.voice).filter((v) => !!v);
-			shelves = rankRoom({ candidates, voices, tonight, rules, limit: LIMIT });
+			shelves = rankRoom({ candidates, voices, tonight, rules, limit });
 		} else {
 			const hidden = new Set<string>([...(mine?.notForMe ?? []), ...(theirs?.notForMe ?? [])]);
 			for (const entry of room.queue) if (singersOf(entry).some((who) => people.some((p) => sameSinger(p, who)))) hidden.add(songKey(entry.song));
 			const voices = partner ? (mine && theirs ? [mine.voice, theirs.voice] : []) : mine ? [mine.voice] : [];
-			shelves = rankShelves({ candidates, voices, taste, tonight, hidden, rules, limit: LIMIT });
+			shelves = rankShelves({ candidates, voices, taste, tonight, hidden, rules, limit });
 		}
 		if (!this.settings.fits) shelves.well = [];
 		if (!this.settings.taste) shelves.like = [];
-		this.#noteUnmeasured(shelves, name);
+		// The host's room-wide lists are for nobody in particular, so they name no one on Prepare ahead.
+		if (name) this.#noteUnmeasured(shelves, name);
 
 		return {
 			mode: request.mode,

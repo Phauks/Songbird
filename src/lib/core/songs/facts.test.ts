@@ -319,7 +319,7 @@ describe('fact settings', () => {
 
 	it('changes one source without resetting the others', () => {
 		const changed = changeFactSettings(DEFAULT_FACT_SETTINGS, { sources: { wikipedia: false } as never });
-		expect(changed.sources).toEqual({ musicbrainz: true, wikidata: true, wikipedia: false });
+		expect(changed.sources).toEqual({ musicbrainz: true, wikidata: true, wikipedia: false, stories: true });
 	});
 
 	it('reads a saved facts file and drops broken facts', () => {

@@ -782,7 +782,7 @@
   "facts_seconds": "{seconds} s",
   "facts_minutes": "{minutes} min",
   "facts_sources": "Sources",
-  "facts_sources_note": "Genius, Last.fm and TheAudioDB come later. Facts already saved stay until you refresh them.",
+  "facts_sources_note": "Genius and TheAudioDB come later. Facts already saved stay until you refresh them.",
   "facts_for_song": "Facts for {title}",
   "facts_count": [
     {
@@ -1516,12 +1516,6 @@
   "admin_suggest_lb_detail": "Similar artists and popular songs · no key",
   "admin_suggest_wd": "Wikidata",
   "admin_suggest_wd_detail": "Singer voice type, for songs not prepared yet · no key",
-  "admin_suggest_lfm": "Last.fm",
-  "admin_suggest_lfm_detail": "More similar artists · your own free key",
-  "admin_suggest_lfm_key": "Last.fm API key",
-  "admin_suggest_lfm_paste": "Paste here",
-  "admin_suggest_lfm_saved": "Key saved",
-  "admin_suggest_lfm_clear": "Remove key",
   "admin_suggest_privacy": "Only song and artist names are looked up. No audio and no singers' names are sent.",
   "admin_suggest_prepare": "Prepare ahead",
   "admin_suggest_prepare_note": "Suggested songs whose range isn't known until they're prepared",

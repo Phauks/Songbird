@@ -20,16 +20,9 @@
 
 	const view = $derived(room?.suggestAdmin ?? null);
 	const settings = $derived(view?.settings ?? null);
-	let key = $state('');
 
 	function set(change: Partial<SuggestSettings>) {
 		room?.send({ type: 'suggestSettings', settings: change });
-	}
-
-	function saveKey(event: SubmitEvent) {
-		event.preventDefault();
-		room?.send({ type: 'lastfmKey', key: key.trim() });
-		key = '';
 	}
 
 	function why(p: PrepareView): string {
@@ -45,8 +38,7 @@
 
 	const SOURCES = [
 		{ id: 'listenbrainz', name: () => m.admin_suggest_lb(), detail: () => m.admin_suggest_lb_detail() },
-		{ id: 'wikidata', name: () => m.admin_suggest_wd(), detail: () => m.admin_suggest_wd_detail() },
-		{ id: 'lastfm', name: () => m.admin_suggest_lfm(), detail: () => m.admin_suggest_lfm_detail() }
+		{ id: 'wikidata', name: () => m.admin_suggest_wd(), detail: () => m.admin_suggest_wd_detail() }
 	] as const;
 </script>
 
@@ -90,22 +82,6 @@
 						<input type="checkbox" checked={settings[source.id]} onchange={(e) => set({ [source.id]: e.currentTarget.checked })} />
 						<span><strong>{source.name()}</strong><span class="note">{source.detail()}</span></span>
 					</label>
-					{#if source.id === 'lastfm'}
-						{#if view.lastfmKeySet}
-							<span class="keyset">
-								<span class="note">{m.admin_suggest_lfm_saved()}</span>
-								<button class="btn ghost" onclick={() => room?.send({ type: 'lastfmKey', key: '' })}>{m.admin_suggest_lfm_clear()}</button>
-							</span>
-						{:else}
-							<form class="key" onsubmit={saveKey}>
-								<label>
-									<span class="note">{m.admin_suggest_lfm_key()}</span>
-									<input type="password" bind:value={key} autocomplete="off" spellcheck="false" placeholder={m.admin_suggest_lfm_paste()} />
-								</label>
-								<button class="btn" type="submit" disabled={!/^[0-9a-f]{32}$/i.test(key.trim())}>{m.common_save()}</button>
-							</form>
-						{/if}
-					{/if}
 				</div>
 			{/each}
 			<span class="note">{m.admin_suggest_privacy()}</span>
@@ -195,30 +171,6 @@
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
-	}
-	.key {
-		flex: 1 1 220px;
-		display: flex;
-		align-items: flex-end;
-		gap: 0.5rem;
-	}
-	.key label {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-	}
-	.key input {
-		min-height: var(--tap);
-		border-radius: 0.6rem;
-		border: 1px solid var(--border);
-		background: var(--surface);
-		padding: 0 0.6rem;
-	}
-	.keyset {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
 	}
 	.head {
 		display: flex;

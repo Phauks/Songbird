@@ -1,16 +1,14 @@
 /**
- * Songbird's service worker, used only on pages that came through the Songbird relay, where guest,
- * host and Soundstage pages are one installed app (src/lib/core/joining/install.ts). The room server
- * refuses this file anywhere else, and `src/lib/client/install.svelte.ts` registers it only there.
+ * Songbird's service worker. Guest, host and Soundstage pages are one installed app, served by the
+ * Songbird relay (src/lib/core/joining/install.ts); `src/lib/client/install.svelte.ts` registers it.
  *
- * Songbird on a phone is a remote for a room on the host's computer, so there is nothing to do
- * offline (our own analysis). This worker only keeps the page's own files, so the icon opens fast
- * and can say "Songbird isn't on right now" while the room is closed:
- * - pages: the network first, so an app update reaches phones as before; the saved page when the
- *   network fails or the answer is not OK, such as an error page from Cloudflare while the
- *   laptop is off. The relay's own room-code page is shown as it is and never saved
- *   (`pageAnswer` in src/lib/core/joining/install.ts), so after the night's room closes the icon
- *   still reaches the box for tonight's code;
+ * Songbird is a remote for a room on the relay, so there is nothing to do offline (our own
+ * analysis). This worker only keeps the page's own files, so the icon opens fast and can say
+ * "Songbird isn't on right now" while the room cannot be reached:
+ * - pages: the network first, so an update reaches every device as before; the saved page when
+ *   the network fails or the answer is not OK, such as an error page from Cloudflare. The
+ *   relay's own room-code page is shown as it is and never saved (`pageAnswer` in
+ *   src/lib/core/joining/install.ts), so after a room closes the icon still reaches the code box;
  * - built files, whose names change with every build: from the cache first;
  * - nothing under /api (songs, searches, stems, photos) is ever stored.
  * Service worker behaviour: https://svelte.dev/docs/kit/service-workers and

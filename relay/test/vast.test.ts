@@ -8,9 +8,8 @@ const launch: WorkerLaunch = {
 	image: 'vastai/base-image:cuda-12.8.1-auto',
 	bundle: { url: 'https://github.com/Phauks/Songbird/releases/download/v0.2.0/songbird-worker-linux-x64.tgz', sha256: 'a'.repeat(64) },
 	diskGb: 20,
-	port: 8443,
-	workerArgs: ['--port', '8443', '--max-seconds', '14700', '--idle-seconds', '1500'],
-	link: { ca: 'CA\nPEM', cert: 'CERT\nPEM', key: "KEY'PEM" },
+	workerArgs: ['--max-seconds', '14700', '--idle-seconds', '1500'],
+	link: { roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: "t'oken" },
 	hardStopSeconds: 15600
 };
 
@@ -38,12 +37,9 @@ describe('Vast.ai adapter', () => {
 		expect(vastOffer({ gpu_name: 'no id' })).toBeNull();
 	});
 
-	test('finds the worker address from the public IP and the mapped port', () => {
-		const running = vastMachine(
-			{ actual_status: 'running', public_ipaddr: '65.130.162.74 ', ports: { '8443/tcp': [{ HostIp: '0.0.0.0', HostPort: '33526' }] }, label: 'songbird-x' },
-			'7'
-		);
-		expect(running).toMatchObject({ id: '7', state: 'running', address: '65.130.162.74:33526', label: 'songbird-x' });
+	test('reads a machine the way Vast.ai sends it', () => {
+		const running = vastMachine({ actual_status: 'running', label: 'songbird-x' }, '7');
+		expect(running).toMatchObject({ id: '7', state: 'running', label: 'songbird-x' });
 		expect(vastMachine({ actual_status: 'loading' }, '7').state).toBe('starting');
 		// Vast.ai: an instance that becomes exited, unknown or offline "will never reach running".
 		for (const status of ['exited', 'unknown', 'offline']) expect(vastMachine({ actual_status: status }, '7').state).toBe('failed');
@@ -66,7 +62,7 @@ describe('Vast.ai adapter', () => {
 	});
 
 	test('a machine of a room in the browser says hello and reports its steps to the room', () => {
-		const script = startScript({ ...launch, link: { roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: 't' } });
+		const script = startScript(launch);
 		const lines = script.split('\n');
 		// Hello comes before the download, with what nvidia-smi sees.
 		const hello = lines.findIndex((line) => line.startsWith('say "hello'));
@@ -76,17 +72,14 @@ describe('Vast.ai adapter', () => {
 		expect(script).toContain('sed \'s#^ws#http#\'');
 		for (const step of ['bundle', 'tools', 'models', 'worker']) expect(script).toContain(`say "step ${step}`);
 		expect(script.length).toBeLessThan(4048);
-		// A machine linked by keys has no room to report to.
-		expect(startScript(launch)).toContain('say() { :; }');
 	});
 
-	test('the keys reach the machine as Base64 environment values, with the worker port open', () => {
+	test('the room address and token reach the machine as environment values, with no port open', () => {
 		const body = rentRequest(launch);
-		const env = body.env as Record<string, string>;
-		expect(env['-p 8443:8443']).toBe('1');
-		expect(atob(env.SB_KEY)).toBe("KEY'PEM");
+		expect(body.env).toEqual({ SONGBIRD_ROOM_URL: launch.link.roomUrl, SONGBIRD_ROOM_TOKEN: "t'oken" });
 		expect(body).toMatchObject({ image: launch.image, label: launch.label, disk: 20, runtype: 'ssh_proxy' });
-		expect(JSON.stringify(body)).not.toContain('KEY\'PEM');
+		// The token is never in the start script itself.
+		expect(String(body.onstart)).not.toContain("t'oken");
 	});
 
 	test('talks to the API with the key and reads its answers', async () => {

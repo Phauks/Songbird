@@ -7,7 +7,7 @@ const API = 'https://api.deezer.com';
 /**
  * CatalogProvider using Deezer's public API, which needs no key or sign-in
  * (https://developers.deezer.com/api). An empty search shows Deezer's current chart.
- * Runs on the room server, so phones never call Deezer themselves.
+ * Runs in the relay, so phones never call Deezer themselves.
  */
 export class DeezerCatalog implements CatalogProvider {
 	readonly id = 'deezer';

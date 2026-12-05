@@ -448,7 +448,7 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * Song prep from the host screen (as box/prep-api.ts):
+	 * Song prep from the host screen:
 	 *
 	 *   GET  /api/prep/settings          the Audio processing switches (kept in the host's object)
 	 *   POST /api/prep/settings          host only: changes them
@@ -513,7 +513,7 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte), as box/help-api.ts:
+	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte):
 	 *
 	 *   POST /api/problems {action: 'retry', id}     tries again: a song problem gets its song
 	 *        prepared again (every song, for a shared cause like no GPU machine); others clear

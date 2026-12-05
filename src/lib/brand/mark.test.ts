@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { appIconSvg, BRAND, MARK_SHAPES, markSvg, PHONE_ICONS, webManifest } from './mark';
+import { BRAND, MARK_SHAPES, markSvg, PHONE_ICONS, webManifest } from './mark';
 
 describe('logo', () => {
 	it('splits the name into parts that spell it', () => {
@@ -22,10 +22,6 @@ describe('logo', () => {
 
 	// The icon files are made by `bun run icons`. If these fail, the logo in mark.ts changed
 	// and the icons were not rebuilt.
-	it('matches the committed app icon source', () => {
-		expect(readFileSync('src-tauri/icons/app-icon.svg', 'utf8')).toBe(appIconSvg());
-	});
-
 	it('matches the committed favicon', () => {
 		expect(readFileSync('static/favicon.svg', 'utf8')).toBe(markSvg());
 	});

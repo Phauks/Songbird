@@ -1,54 +1,10 @@
 /**
  * Lyrics as the rest of Songbird uses them: reading what the Rust `songbird-lyrics` binary
- * prints and writes (lyrics/ in this repo), checking timed lyrics before they reach a room, and
+ * writes (lyrics/ in this repo), checking timed lyrics before they reach a room, and
  * finding the line and word being sung at a moment for the stage highlight. Pure TypeScript; the
  * binary runs on the rented GPU worker (processor/src/jobs.rs), which sends `lyrics.json`.
  */
-import type { LyricsLine, LyricsText, TimedLine, TimedLyrics, TimedWord } from '../ports.ts';
-import type { Song } from '../songs/songs.ts';
-
-/** What `songbird-lyrics fetch` prints as its final `done` event. */
-export interface FetchDone {
-	event: 'done';
-	found: boolean;
-	instrumental?: boolean;
-	lrclibId?: number;
-	synced?: boolean;
-	language?: string | null;
-	lines?: { text: string; start?: number | null; end?: number | null; section?: string | null }[];
-}
-
-/** The lookup to send LRCLIB: the catalogue's own length, never a music video's (lrclib.rs). */
-export function lrclibArgs(song: Song): string[] {
-	const args = ['fetch', '--title', song.title, '--artist', song.artist];
-	if (song.album) args.push('--album', song.album);
-	if (song.duration > 0) args.push('--duration', String(Math.round(song.duration)));
-	return args;
-}
-
-/** A fetch result as LyricsText; null when nothing was found. Instrumentals have no lines. */
-export function lyricsTextFromFetch(done: FetchDone): LyricsText | null {
-	if (!done.found) return null;
-	const source = `lrclib:${done.lrclibId ?? 'unknown'}`;
-	if (done.instrumental) return { lines: [], synced: false, instrumental: true, source };
-	const lines: LyricsLine[] = (done.lines ?? [])
-		.filter((line) => typeof line.text === 'string' && line.text.trim() !== '')
-		.map((line) => {
-			const out: LyricsLine = { text: line.text };
-			if (typeof line.start === 'number') out.start = line.start;
-			if (typeof line.end === 'number') out.end = line.end;
-			if (typeof line.section === 'string') out.section = line.section;
-			return out;
-		});
-	if (lines.length === 0) return null;
-	return {
-		lines,
-		synced: lines.every((line) => line.start !== undefined),
-		instrumental: false,
-		language: done.language ?? undefined,
-		source
-	};
-}
+import type { TimedLine, TimedLyrics, TimedWord } from '../ports.ts';
 
 const isTime = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -137,7 +93,3 @@ export function positionAt(lyrics: TimedLyrics, t: number): LyricsPosition {
 	return { line, word };
 }
 
-/** Whether a cached lyrics file can be reused: it parses and was made with this aligner. */
-export function cachedLyricsUsable(cached: TimedLyrics, alignerTag: string): boolean {
-	return cached.aligner === alignerTag && timedLyricsProblems(cached).length === 0;
-}

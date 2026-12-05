@@ -10,7 +10,7 @@
  *                    or {"id", "error"} when the answer broke off.
  *
  * `MachineLink` is one machine's end: the worker's whole-song API (processor/src/remote.rs), with
- * the same calls the desktop room server made over its locked link (box/gpu-link.ts).
+ * the same calls the old desktop room server made over its locked link.
  */
 import type { JobSpec, WorkerBoard } from '../../src/lib/core/prep/gpu-jobs.ts';
 

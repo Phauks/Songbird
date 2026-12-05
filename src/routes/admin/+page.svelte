@@ -44,10 +44,7 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import UpdatesPanel from '#lib/ui/UpdatesPanel.svelte';
-	import { AppUpdates, TauriAppUpdater } from '#lib/client/app-updates.svelte.ts';
-	import { headerShowsUpdate } from '#lib/core/updates/updates.ts';
-	import { AudioWaveform, Cpu, Download, Globe, RefreshCw, Sparkles } from '#lib/ui/icons.ts';
+	import { AudioWaveform, Cpu, Globe, Sparkles } from '#lib/ui/icons.ts';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -57,8 +54,6 @@
 	onMount(() => followNewBuilds(() => songPlaying(room?.state)));
 	let key = $state('');
 	let missingKey = $state(false);
-	/** Inside the desktop app the stage has its own window already. */
-	let inApp = $state(false);
 	const place = $derived(hostPlace.current);
 	/** What song rows on artist, album and song pages do here: + adds with no singer yet. */
 	const browseActions = hostActions(() => room);
@@ -69,7 +64,6 @@
 	const problems = $derived(room?.problems ?? []);
 
 	onMount(() => {
-		inApp = '__TAURI_INTERNALS__' in window;
 		hostPlace.load();
 		key = hostKey();
 		if (!key) {
@@ -79,30 +73,14 @@
 		}
 		room = new RoomConnection('admin', { hostKey: key });
 		room.connect();
-		// Only the desktop app updates itself (docs/releasing.md).
-		const updater = TauriAppUpdater.create();
-		if (updater) {
-			updates = new AppUpdates(updater);
-			updates.start();
-		}
 	});
 	onDestroy(() => {
 		room?.close();
-		updates?.close();
 	});
 	// Not this room's host, or no room: off to the room-code page rather than a dead end.
 	$effect(() => {
 		if (room?.lost) void leaveRoom();
 	});
-
-	/** The desktop app's updates; null in a plain browser. */
-	let updates = $state<AppUpdates | null>(null);
-	const showUpdate = $derived(
-		!!updates && headerShowsUpdate(updates.status) && updates.dismissed !== updates.status?.newer?.version
-	);
-	function goToUpdates() {
-		hostPlace.reveal('updates');
-	}
 
 	const live = $derived(room?.state ?? null);
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
@@ -112,7 +90,6 @@
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		if (key) list.push({ card: 'audioProcessing', label: m.audioproc_title(), note: m.settings_audio_note(), icon: AudioWaveform, tone: 'var(--good-text)', body: audioSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
-		if (updates) list.push({ card: 'updates', label: m.updates_title(), note: m.settings_updates_note(), icon: RefreshCw, tone: 'var(--violet)', body: updatesSection });
 		return list;
 	});
 
@@ -164,7 +141,7 @@
 			onhelp={() => (helpTopic = 'youtube')}
 		>
 			{#snippet stage()}
-				{#if !inApp}<OpenSoundstage stageUrl="/stage#key={key}" />{/if}
+				<OpenSoundstage stageUrl="/stage#key={key}" />
 			{/snippet}
 		</HostMenu>
 
@@ -178,11 +155,6 @@
 			<div class="wrap">
 				<!-- No visible title: the side menu already shows the place (Trevor, 2026-12-04). -->
 				<h1 class="visually-hidden">{placeName(place)}</h1>
-				{#if showUpdate}
-					<header>
-						<button class="btn update" onclick={goToUpdates}><Download size={18} aria-hidden="true" />{m.updates_header_ready()}</button>
-					</header>
-				{/if}
 
 				<!-- Artist, album and song pages open here, under the top bar; the places stay on the page, hidden. -->
 				{#if browsing.current}
@@ -318,9 +290,6 @@
 {#snippet suggestionsSection()}
 	<SuggestionsPanel {room} />
 {/snippet}
-{#snippet updatesSection()}
-	{#if updates}<UpdatesPanel {updates} songOnStage={!!live?.nowPlaying} />{/if}
-{/snippet}
 
 <style>
 	.page {
@@ -354,14 +323,6 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-size: 2rem;
-	}
-	header {
-		display: flex;
-		justify-content: flex-end;
-	}
-	.btn.update {
-		border-color: var(--accent);
-		background: var(--accent-soft);
 	}
 	.view[hidden] {
 		display: none;

@@ -40,15 +40,9 @@ export const PROBLEM_CODES = [
 	'prep-slow',
 	// Helpers Songbird runs
 	'tool-crashed',
-	'tool-restarted',
 	// Search and the room
 	'search-down',
-	'room-restored',
-	'room-reset',
-	'server-restarted',
 	// Joining and mics
-	'relay-failed',
-	'relay-changed',
 	'mic-silent',
 	'mic-blocked',
 	'unknown'
@@ -162,46 +156,10 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
-	'tool-restarted': {
-		severity: 'info',
-		retry: 'none',
-		audiences: ['admin'],
-		help: 'crash-recovery'
-	},
 	'search-down': {
 		severity: 'warning',
 		retry: 'auto',
 		audiences: ['admin', 'guest'],
-	},
-	'room-restored': {
-		severity: 'info',
-		retry: 'none',
-		audiences: ['admin'],
-		help: 'crash-recovery'
-	},
-	'room-reset': {
-		severity: 'warning',
-		retry: 'none',
-		audiences: ['admin'],
-		help: 'crash-recovery'
-	},
-	'server-restarted': {
-		severity: 'info',
-		retry: 'none',
-		audiences: ['admin'],
-		help: 'crash-recovery'
-	},
-	'relay-failed': {
-		severity: 'error',
-		retry: 'button',
-		audiences: ['admin'],
-		help: 'guests-cant-join'
-	},
-	'relay-changed': {
-		severity: 'info',
-		retry: 'none',
-		audiences: ['admin'],
-		help: 'guests-cant-join'
 	},
 	'mic-silent': {
 		severity: 'warning',
@@ -329,29 +287,6 @@ export function clearProblems(list: readonly Problem[], match: { songId?: string
 				(match.code === undefined || problem.code === match.code)
 			)
 	);
-}
-
-/** Checks a problem that came over the wire or from a saved file; keeps only known fields. */
-export function parseProblem(value: unknown): Problem | null {
-	if (typeof value !== 'object' || value === null) return null;
-	const input = value as Record<string, unknown>;
-	if (typeof input.id !== 'string' || input.id.length === 0 || input.id.length > 64) return null;
-	if (!isProblemCode(input.code)) return null;
-	if (typeof input.at !== 'number' || !Number.isFinite(input.at)) return null;
-	const problem: Problem = { id: input.id, code: input.code, at: input.at };
-	if (typeof input.songId === 'string' && input.songId.length <= 128) problem.songId = input.songId;
-	if (typeof input.subject === 'string') problem.subject = input.subject.slice(0, 200);
-	if (typeof input.detail === 'string') problem.detail = input.detail.slice(-2000);
-	if (typeof input.attempts === 'number' && Number.isInteger(input.attempts) && input.attempts > 0) problem.attempts = input.attempts;
-	if (typeof input.cause === 'string' && /^[a-z-]{1,32}$/.test(input.cause)) problem.cause = input.cause;
-	return problem;
-}
-
-/** What "Try again" on a problem does: get its song ready again, connect to the relay again, or just clear it. */
-export function retryTarget(problem: Pick<Problem, 'code' | 'songId'>): 'song' | 'relay' | 'clear' {
-	if (problem.code === 'relay-failed') return 'relay';
-	if (problem.songId) return 'song';
-	return 'clear';
 }
 
 /** How many problems still need the host, for the admin banner. Info and warnings do not count. */

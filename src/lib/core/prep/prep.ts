@@ -1,6 +1,6 @@
 /**
  * Getting queued songs ready to sing: find the original recording, download it, separate the
- * stems, then read the melody and time the lyrics. The room server (box/prep.ts) does the work;
+ * stems, then read the melody and time the lyrics. The room (relay/src/prep.ts) does the work;
  * these are the rules, pure and tested, so every screen describes a song's state the same way.
  *
  * A song can play as soon as its stems exist. Melody and lyrics finish in the background and a
@@ -89,28 +89,6 @@ export function songsToPrepare(state: RoomState): Song[] {
 		songs.push(entry.song);
 	}
 	return songs;
-}
-
-export type PrepPriority = 'tonight' | 'background';
-
-/**
- * The next song to work on, or null. Tonight's songs come first, in queue order; background
- * songs (favorites made ready ahead of time) only when nothing for tonight is waiting. Songs that
- * failed are left alone until the host asks to try again.
- */
-export function nextToPrepare(
-	tonight: readonly Song[],
-	statuses: ReadonlyMap<string, SongPrep>,
-	background: readonly Song[] = []
-): { song: Song; priority: PrepPriority } | null {
-	const pending = (song: Song) => {
-		const prep = statuses.get(song.id);
-		return !prep || prep.step === 'waiting';
-	};
-	const first = tonight.find(pending);
-	if (first) return { song: first, priority: 'tonight' };
-	const later = background.find(pending);
-	return later ? { song: later, priority: 'background' } : null;
 }
 
 /**

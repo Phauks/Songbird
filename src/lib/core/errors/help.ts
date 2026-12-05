@@ -37,7 +37,7 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 		steps: [{ action: 'retry-failed' }, {}, { action: 'export-diagnostics' }],
 		sources: [
 			'https://github.com/yt-dlp/yt-dlp/wiki/FAQ (bot check)',
-			'box/prep.ts: a song YouTube refuses is moved to a fresh rented machine once'
+			'relay/src/prep.ts: a song YouTube refuses is moved to a fresh rented machine once'
 		]
 	},
 	'slow-prep': {

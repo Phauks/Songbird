@@ -1,7 +1,7 @@
 import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
 import { relayJoinUrl } from '../core/joining/relay.ts';
-import { JOIN_QR_BORDER, JOIN_QR_COLORS, codeRuns, joinQrLayout, joinQrSvg } from './join-qr.ts';
+import { JOIN_QR_BORDER, JOIN_QR_COLORS, joinQrLayout, joinQrSvg } from './join-qr.ts';
 
 /** WCAG relative luminance of a #rrggbb color (https://www.w3.org/TR/WCAG22/#dfn-relative-luminance). */
 function luminance(hex: string): number {
@@ -67,29 +67,19 @@ describe('join QR code', () => {
 	});
 
 	it('draws the name on top, the code in the middle and the room code on a ribbon', () => {
-		const picture = joinQrSvg(ADDRESSES[0], 'KXPTRM');
+		const picture = joinQrSvg(ADDRESSES[0], 'KXP TRM');
 		expect(picture.height).toBeGreaterThan(picture.width);
 		expect(picture.svg).toContain('>Songbird</text>');
-		expect(picture.svg).toContain('KXP<tspan');
 		expect(picture.svg).toContain('url(#join-qr-ribbon)');
 		expect(picture.svg).toContain('<circle');
 		expect(picture.svgWithoutText).not.toContain('<text');
-		expect(picture.texts.map((t) => t.runs.map((r) => r.text).join(''))).toEqual(['Songbird', 'KXP\u00b7TRM']);
+		expect(picture.texts.map((t) => t.runs.map((r) => r.text).join(''))).toEqual(['Songbird', 'KXP TRM']);
 	});
 
 	it('leaves the ribbon out without a code', () => {
 		const picture = joinQrSvg(ADDRESSES[0], '');
 		expect(picture.svg).not.toContain('url(#join-qr-ribbon)');
 		expect(picture.texts).toHaveLength(1);
-	});
-
-	it('splits a six-letter code into two halves with a faint dot', () => {
-		expect(codeRuns('KXPTRM')).toEqual([
-			{ text: 'KXP', opacity: 1 },
-			{ text: '\u00b7', opacity: 0.55 },
-			{ text: 'TRM', opacity: 1 }
-		]);
-		expect(codeRuns('AB')).toEqual([{ text: 'AB', opacity: 1 }]);
 	});
 
 	it('draws no logo when the middle of the code holds an alignment pattern', () => {

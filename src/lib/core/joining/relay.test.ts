@@ -4,6 +4,7 @@ import {
 	isRelayCode,
 	newRelayCode,
 	readRelayCode,
+	showRelayCode,
 	relayJoinUrl,
 	RELAY_ROOM_TTL_MS,
 	relayCodeFromCookie,
@@ -29,6 +30,12 @@ describe('relay codes', () => {
 		expect(readRelayCode(' kxp trm ')).toBe('KXPTRM');
 		expect(readRelayCode('KXP-TRM')).toBe('KXPTRM');
 		expect(readRelayCode('KXPTR0')).toBeNull();
+	});
+
+	it('are shown in two halves with a space, and read back the same', () => {
+		expect(showRelayCode('KXPTRM')).toBe('KXP TRM');
+		expect(readRelayCode(showRelayCode('KXPTRM'))).toBe('KXPTRM');
+		expect(showRelayCode('AB')).toBe('AB');
 	});
 
 	it('travel in a cookie that lasts the night, and can be cleared', () => {

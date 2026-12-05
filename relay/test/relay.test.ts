@@ -536,7 +536,8 @@ describe('the relay pages', () => {
 		expect(response.headers.get('content-type')).toContain('text/html');
 		const page = await response.text();
 		expect(page).toContain('Type the 6 letters shown on the Soundstage');
-		expect(page).toContain('maxlength="6"');
+		expect(page).toContain('maxlength="7"');
+		expect(page).toContain('placeholder="··· ···"');
 		expect(page).toContain('<span class="slots" aria-hidden="true">');
 		expect(page).toContain("font-family:'Pacifico'");
 		expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest">');

@@ -169,20 +169,6 @@ export type JoinQrPicture = {
 	height: number;
 };
 
-/**
- * The six letters split into two halves with a faint middle dot between, "KXP · TRM", so the
- * code is easier to read and remember (Trevor picked this "pink ribbon" style, 2026-12-04).
- * A code of any other length stays whole.
- */
-export function codeRuns(code: string): { text: string; opacity: number }[] {
-	if (code.length !== 6) return [{ text: code, opacity: 1 }];
-	return [
-		{ text: code.slice(0, 3), opacity: 1 },
-		{ text: '\u00b7', opacity: 0.55 },
-		{ text: code.slice(3), opacity: 1 }
-	];
-}
-
 function textSvg(t: JoinQrText): string {
 	const runs = t.runs.map((r) => (r.opacity === 1 ? escapeXml(r.text) : `<tspan fill-opacity="${r.opacity}">${escapeXml(r.text)}</tspan>`)).join('');
 	const spacing = t.size * t.spacing;
@@ -197,7 +183,7 @@ function textSvg(t: JoinQrText): string {
  * The whole picture (approved "pink ribbon" mockup, option D1, 2026-12-04): a light card with the
  * Songbird name in the logo's script at the top, the QR code with the mark in the middle, and the
  * room code on a pink to gold ribbon along the bottom. `code` is the room code as screens show
- * it (letters are never translated); leave it empty for no ribbon.
+ * it, "KXP TRM" from `shownRoomCode` (letters are never translated); leave it empty for no ribbon.
  */
 export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOIN_QR_COLORS): JoinQrPicture {
 	const layout = joinQrLayout(text);
@@ -229,7 +215,7 @@ export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOI
 			weight: 700,
 			fill: colors.code,
 			spacing: 0.08,
-			runs: codeRuns(code)
+			runs: [{ text: code, opacity: 1 }]
 		});
 	}
 	const shapes = [

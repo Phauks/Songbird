@@ -67,7 +67,7 @@
 	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
 	<LikeButton title={song.title} liked={actions.liked(song)} onclick={() => actions.like(song, !actions.liked(song))} />
 	{#if actions.host && song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
-	<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} />
+	<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} onremove={actions.removable(song) ? () => actions.remove(song) : undefined} />
 	<SongMenu {song} {actions} {here} {onopen} />
 </div>
 {/if}

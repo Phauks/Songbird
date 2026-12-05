@@ -257,7 +257,7 @@
 	}
 
 	/** Song rows in search and on artist, album and song pages: +, and the heart in the "..." menu. */
-	const actions = guestActions(() => room, () => name);
+	const actions = guestActions(() => room, () => name, () => device);
 </script>
 
 <svelte:head>
@@ -502,7 +502,7 @@
 			{#if tab === 'standings' && live}
 				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
 			{:else if tab === 'favorites' || tab === 'sung'}
-				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} />
+				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
 			{:else}
 			{@const typed = settledQuery.trim()}
 			{#if typed}

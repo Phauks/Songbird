@@ -3,13 +3,15 @@
 	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-charts), a section of Discover on the
 	// host screen and guest devices (approved Discover mockup, 2026-12-05). The top 8 show; Show all
 	// opens the whole chart on its own page (Trevor, 2026-12-05: "either allow incremental
-	// expansion, or open elsewhere"). Each device picks its own chart (charts.svelte.ts).
+	// expansion, or open elsewhere"). Each device picks its own chart (charts.svelte.ts). Country
+	// charts show their flag (Trevor, 2026-12-05: "charts should include the flags for country ones").
 	import type { Chart } from '#lib/core/songs/charts.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { chartChoices, chartPick, loadChart } from '#lib/client/charts.svelte.ts';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
+	import Flag from '#lib/ui/Flag.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 
@@ -44,8 +46,10 @@
 	<div class="head">
 		{#if card}<CardTitle id={titleId}>{m.chart_title()}</CardTitle>{:else}<h2 id={titleId}>{m.chart_title()}</h2>{/if}
 		<select aria-label={m.chart_pick()} value={chartPick.id} onchange={(event) => chartPick.pick(event.currentTarget.value)}>
+			<!-- Where the browser draws its own list (appearance: base-select), the closed box shows the flag too. -->
+			<button><selectedcontent></selectedcontent></button>
 			{#each choices as choice (choice.id)}
-				<option value={choice.id}>{choice.name}</option>
+				<option value={choice.id}><Flag code={choice.id} />{choice.name}</option>
 			{/each}
 		</select>
 	</div>

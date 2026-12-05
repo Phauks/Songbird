@@ -32,6 +32,7 @@
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import { stageParts } from '#lib/core/stage/stage-parts.ts';
+	import { duckGain } from '#lib/core/sound/talk-over.ts';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import StageSidePanel from '#lib/ui/StageSidePanel.svelte';
@@ -183,6 +184,14 @@
 		const level = songLevel(prep?.loudness ?? null, live.sound);
 		player.setSongLevel(level.gain);
 		player.setLimiter(level.limiter);
+	});
+	// Speaker tone and Lower music for speech (talk-over.ts): the host screen says when someone talks.
+	$effect(() => {
+		if (live) player?.setTone(live.sound.speakerTone);
+	});
+	$effect(() => {
+		if (!live || !room) return;
+		player?.setDuck(duckGain(live.sound.mics.duck, room.talkUntil, room.now));
 	});
 
 	/**

@@ -194,7 +194,8 @@ describe('StemPlayer level and limiter', () => {
 			destination: { name: 'speakers' },
 			createGain: () => node(`gain${next++}`, { gain: param() }),
 			createDynamicsCompressor: () =>
-				node('limiter', { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() })
+				node('limiter', { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }),
+			createBiquadFilter: () => node(`shelf${next++}`, { type: '', frequency: param(), gain: param() })
 		};
 		return { context, edges };
 	}
@@ -210,6 +211,34 @@ describe('StemPlayer level and limiter', () => {
 		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
 		player.setLimiter(false);
 		expect([...edges]).toEqual(['gain0>speakers']);
+	});
+
+	it('puts Speaker tone in only while it is not flat, before the limiter', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const { context, edges } = graph();
+		const player = new StemPlayer(() => 0, context as never);
+		player.setTone({ bass: 0, treble: 0 });
+		expect([...edges]).toEqual(['gain0>speakers']);
+		player.setTone({ bass: 3, treble: 0 });
+		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>speakers']));
+		player.setLimiter(true);
+		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>limiter', 'limiter>speakers']));
+		player.setTone({ bass: 0, treble: 0 });
+		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
+	});
+
+	it('lowers the song for speech on top of its level', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const { context } = graph();
+		const player = new StemPlayer(() => 0, context as never);
+		const target = () => (player.songLevel.gain as unknown as { target: number }).target;
+		player.setSongLevel(0.5);
+		player.setDuck(0.25);
+		expect(target()).toBe(0.125);
+		player.setSongLevel(0.8);
+		expect(target()).toBeCloseTo(0.2);
+		player.setDuck(1);
+		expect(target()).toBe(0.8);
 	});
 });
 

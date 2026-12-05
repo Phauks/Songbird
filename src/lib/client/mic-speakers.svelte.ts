@@ -8,8 +8,22 @@ import { onDestroy } from 'svelte';
 import type { RoomState, Mic as RoomMic } from '#lib/core/room/queue.ts';
 import { deviceId, type RoomConnection } from '#lib/client/room.svelte.ts';
 import type { MicMonitor } from '#lib/core/ports.ts';
-import { monitorPlan, newHowls, playsHere, type MicMonitorChange, type MonitorStatus } from '#lib/core/sound/mic-fx.ts';
+import {
+	CLIP_DB,
+	CLIP_HOLD_MS,
+	RAW_CLIP_DB,
+	SET_LEVEL,
+	monitorPlan,
+	newHowls,
+	playsHere,
+	setLevelInput,
+	type MicMeter,
+	type MicMonitorChange,
+	type MonitorStatus
+} from '#lib/core/sound/mic-fx.ts';
 import { pickMicMonitor } from '#lib/client/mic-monitor.ts';
+import { FLAT_TONE, QUIET_TALK, talkStep, type TalkState } from '#lib/core/sound/talk-over.ts';
+import { talkMic } from '#lib/core/sound/talk-mic.ts';
 
 /**
  * Any host screen on a secure page (the relay's https page, or localhost) can play the mics
@@ -38,8 +52,22 @@ export class MicSpeakers {
 	tipOpen = $state(false);
 	outputs = $state<string[]>([]);
 	status = $state<MonitorStatus | null>(null);
-	/** Mics the feedback guard turned down, until the host closes the warning. */
-	howling = $state<string[]>([]);
+	/** Mics the feedback guard acted on, until the host closes the warning; `cut` when it cut a note. */
+	howling = $state<{ id: string; cut: boolean }[]>([]);
+	/** Each mic's sound now, read about 15 times a second while the mics play here. */
+	meters = $state<Record<string, MicMeter>>({});
+	/** When each mic last went too loud after Input level, and before it (the gain knob), in ms. */
+	#clipAt = $state<Record<string, number>>({});
+	#knobAt = $state<Record<string, number>>({});
+	/** Clock for the clip lights, so they go out on time. */
+	#now = $state(0);
+	/** Set level listening to a mic: which one, and when it started. */
+	listening = $state<{ id: string; started: number } | null>(null);
+	/** Set level heard too little singing on this mic. */
+	tooQuiet = $state<string | null>(null);
+	#readings: number[] = [];
+	/** Lower music for speech: whether someone talks into its mic now. */
+	#talk: TalkState = QUIET_TALK;
 	testing = $state(false);
 	problem = $state<string | null>(null);
 	#labels = $state<Record<string, string>>({});
@@ -59,7 +87,8 @@ export class MicSpeakers {
 				state.mics.map((mic) => (mic.kind === 'wired' ? { ...mic, deviceId: chosenInput(mic) } : mic)),
 				state.mix,
 				state.sound.mics,
-				this.#labels
+				this.#labels,
+				state.sound.speakerTone
 			);
 		});
 		let applyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -88,18 +117,47 @@ export class MicSpeakers {
 			}
 			try {
 				const next = await this.monitor.status();
-				const fresh = newHowls(this.status, next);
-				if (fresh.length) this.howling = [...new Set([...this.howling, ...fresh])];
+				const fresh = newHowls(this.status, next).filter((id) => !this.howling.some((item) => item.id === id));
+				const cutsBefore = (id: string) => this.status?.mics.find((mic) => mic.id === id)?.cuts ?? 0;
+				if (fresh.length)
+					this.howling = [
+						...this.howling,
+						...fresh.map((id) => ({ id, cut: (next.mics.find((mic) => mic.id === id)?.cuts ?? 0) > cutsBefore(id) }))
+					];
 				this.status = next;
 			} catch {
 				// The next poll tries again.
 			}
 		}, 1000);
 
+		// The meters and clip lights, and Set level's readings.
+		const meterPoll = setInterval(() => {
+			if (!this.monitor || !this.here) {
+				if (Object.keys(this.meters).length) this.meters = {};
+				this.#hearTalk(-Infinity, Date.now(), false);
+				return;
+			}
+			const now = Date.now();
+			this.#now = now;
+			const next: Record<string, MicMeter> = {};
+			for (const meter of this.monitor.meters()) {
+				next[meter.id] = meter;
+				if (meter.peakDb >= CLIP_DB) this.#clipAt[meter.id] = now;
+				if (meter.rawPeakDb >= RAW_CLIP_DB) this.#knobAt[meter.id] = now;
+			}
+			this.meters = next;
+			this.#listen(now, next);
+			// Lower music for speech listens to its mic, unless someone singing now has that mic.
+			const mic = talkMic(this.#live());
+			this.#hearTalk(mic ? (next[mic.id]?.levelDb ?? -Infinity) : -Infinity, now, !!mic);
+		}, 66);
+
 		onDestroy(() => {
 			clearInterval(poll);
+			clearInterval(meterPoll);
 			if (applyTimer) clearTimeout(applyTimer);
-			void this.monitor?.apply({ enabled: false, output: null, howlGuard: true, mics: [] });
+			if (this.#talk.talking) this.#room()?.send({ type: 'talk', on: false });
+			void this.monitor?.apply({ enabled: false, output: null, tone: FLAT_TONE, mics: [] });
 		});
 	}
 
@@ -146,6 +204,55 @@ export class MicSpeakers {
 		}
 	}
 
+	/** The clip light: this mic went too loud in the last CLIP_HOLD_MS. */
+	clipping(id: string): boolean {
+		return this.#now - (this.#clipAt[id] ?? -Infinity) < CLIP_HOLD_MS;
+	}
+
+	/** The sound was already too loud before it reached Songbird: only the gain knob can fix it. */
+	tooLoudBefore(id: string): boolean {
+		return this.#now - (this.#knobAt[id] ?? -Infinity) < CLIP_HOLD_MS;
+	}
+
+	/** Set level: listens to the mic for SET_LEVEL.seconds, then sets its Input level. */
+	setLevel(id: string) {
+		if (!this.here) return;
+		this.#readings = [];
+		this.tooQuiet = null;
+		this.listening = { id, started: Date.now() };
+	}
+
+	cancelSetLevel() {
+		this.listening = null;
+		this.#readings = [];
+	}
+
+	/** Takes away the feedback guard's cuts on every mic. */
+	clearCuts() {
+		this.monitor?.clearCuts();
+		if (this.status) this.status = { ...this.status, mics: this.status.mics.map((mic) => ({ ...mic, cuts: 0 })) };
+	}
+
+	#listen(now: number, meters: Record<string, MicMeter>) {
+		const listening = this.listening;
+		if (!listening) return;
+		const meter = meters[listening.id];
+		if (meter) this.#readings.push(meter.rawPeakDb);
+		if (now - listening.started < SET_LEVEL.seconds * 1000) return;
+		const input = setLevelInput(this.#readings);
+		this.listening = null;
+		this.#readings = [];
+		if (input === null) this.tooQuiet = listening.id;
+		else this.change({ fx: { [listening.id]: { input } } });
+	}
+
+	/** Tells the room when someone starts or stops talking into the Lower music for speech mic. */
+	#hearTalk(levelDb: number, now: number, allowed: boolean) {
+		const step = talkStep(this.#talk, levelDb, now, allowed);
+		this.#talk = step.state;
+		if (step.send !== null) this.#room()?.send({ type: 'talk', on: step.send });
+	}
+
 	async #readDevices() {
 		if (!this.monitor) return;
 		try {
@@ -163,3 +270,6 @@ export class MicSpeakers {
  * host is on another place. Mic setup in Settings uses it, so the mics never restart when it opens.
  */
 export const sharedSpeakers = $state<{ current: MicSpeakers | null }>({ current: null });
+
+/** The mic Settings shows under Each mic, when another part (a lit clip light) picks it. */
+export const micPick = $state<{ id: string | null }>({ id: null });

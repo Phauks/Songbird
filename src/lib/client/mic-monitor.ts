@@ -4,9 +4,32 @@
  * `WebAudioMicMonitor` builds the effects chain from Web Audio nodes on the host page. Its delay
  * is an estimate from the browser's own figures (AudioContext.baseLatency and outputLatency,
  * MediaTrackSettings.latency on MDN).
+ *
+ * Each mic runs, in order (approved "New sound controls" mockups, Trevor 2026-12-05,
+ * https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols): Input level, the rumble
+ * cut, Automatic mute, Bass, Treble, Softer S sounds, the feedback guard's cuts, Evening out, the
+ * fader and the guard's turn-down, then reverb and echo alongside. Every mic then meets
+ * on one bus, then Speaker tone (talk-over.ts, the same Bass and Treble as the songs on the
+ * Soundstage), with the Safety limiter last, before the speakers. The rumble cut, the feedback guard
+ * and the Safety limiter are always on (Trevor, 2026-12-05: "Remove 13, keep 5").
  */
-import { ECHO_SECONDS, volumeGain, type MicFx, type MonitorMicPlan, type MonitorPlan, type MonitorStatus, type Space } from '#lib/core/sound/mic-fx.ts';
+import {
+	CUT,
+	ECHO_SECONDS,
+	TONE_HZ,
+	cutFeedback,
+	volumeGain,
+	type MicFx,
+	type MicMeter,
+	type MonitorMicPlan,
+	type MonitorPlan,
+	type MonitorStatus,
+	type Space
+} from '#lib/core/sound/mic-fx.ts';
+import type { DynamicsKind, DynamicsMessage } from '#lib/core/sound/dynamics.ts';
+import { SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/talk-over.ts';
 import type { MicMonitor } from '#lib/core/ports.ts';
+import dynamicsUrl from './mic-dynamics.worklet.ts?worker&url';
 
 const IDLE: MonitorStatus = { running: false, error: null, output: null, latencyMs: null, underruns: 0, mics: [] };
 
@@ -17,15 +40,26 @@ const COMPRESSOR: Record<MicFx['compressor'], { threshold: number; ratio: number
 	light: { threshold: -18, ratio: 2.5 },
 	strong: { threshold: -26, ratio: 5 }
 };
-/** Howl guard: a narrow loud peak held half a second ducks 6 dB for 3 s (our own rule). */
-const HOWL = { minDb: -30, overNeighboursDb: 25, holdMs: 500, duckMs: 3000, duck: 0.5 };
+/**
+ * Feedback guard: a narrow loud peak held half a second gets a cut at its note (mic-fx.ts
+ * cutFeedback); when that is not enough the mic is turned down 6 dB for 3 s (our own rule).
+ */
+const HOWL = { minDb: -30, overNeighboursDb: 25, holdMs: 500, duckMs: 3000, duck: 0.5, settleMs: 600 };
+/** The Safety limiter: the same settings as the song limiter on the Soundstage (stem-player.ts). */
+const LIMITER = { threshold: -1, ratio: 20, attack: 0.001, release: 0.1, knee: 0 };
 
 interface WebChain {
 	plan: MonitorMicPlan;
 	stream: MediaStream;
 	nodes: {
+		raw: AnalyserNode;
+		input: GainNode;
 		lowCut: BiquadFilterNode;
-		presence: BiquadFilterNode;
+		gate: AudioWorkletNode | null;
+		bass: BiquadFilterNode;
+		treble: BiquadFilterNode;
+		deEss: AudioWorkletNode | null;
+		cuts: BiquadFilterNode[];
 		compressor: DynamicsCompressorNode;
 		volume: GainNode;
 		guard: GainNode;
@@ -34,12 +68,19 @@ interface WebChain {
 		echoSend: GainNode;
 		delay: DelayNode;
 		feedback: GainNode;
+		/** After Input level, for the meter and Set level. */
+		meter: AnalyserNode;
+		/** After the guard, for spotting feedback. */
 		analyser: AnalyserNode;
 	};
 	space: Space | null;
 	loudSince: number | null;
 	duckedUntil: number;
 	howls: number;
+	/** The notes the guard cut, in Hz. */
+	cuts: number[];
+	gateOn: boolean | null;
+	deEssOn: boolean | null;
 	inputLatency: number;
 }
 
@@ -53,29 +94,46 @@ function impulse(context: AudioContext, seconds: number): AudioBuffer {
 	return buffer;
 }
 
+/** Loudness (RMS) and highest sample of what an analyser holds now, in dBFS. */
+function readLevel(analyser: AnalyserNode, data: Float32Array<ArrayBuffer>): { levelDb: number; peakDb: number } {
+	analyser.getFloatTimeDomainData(data);
+	let sum = 0;
+	let peak = 0;
+	for (const x of data) {
+		sum += x * x;
+		const a = Math.abs(x);
+		if (a > peak) peak = a;
+	}
+	return { levelDb: Math.max(-90, 10 * Math.log10(sum / data.length || 1e-9)), peakDb: Math.max(-90, 20 * Math.log10(peak || 1e-9)) };
+}
+
 export class WebAudioMicMonitor implements MicMonitor {
 	readonly id = 'web-audio';
 	readonly name = 'Browser audio (slower)';
 	#context: AudioContext | null = null;
 	#chains = new Map<string, WebChain>();
 	#shape = '';
-	#howlGuard = true;
+	#bus: GainNode | null = null;
+	/** Speaker tone's two shelves, after the bus; at 0 dB they change nothing. */
+	#tone: { bass: BiquadFilterNode; treble: BiquadFilterNode } | null = null;
+	#limiter: DynamicsCompressorNode | null = null;
 	#output: string | null = null;
 	#error: string | null = null;
 	#timer: ReturnType<typeof setInterval> | null = null;
+	#scratch = new Float32Array(2048);
 
 	static available(): boolean {
 		return typeof window !== 'undefined' && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && 'AudioContext' in window;
 	}
 
 	async apply(plan: MonitorPlan): Promise<void> {
-		this.#howlGuard = plan.howlGuard;
 		const shape = JSON.stringify([plan.enabled, plan.output, plan.mics.map((m) => [m.id, m.input, m.channel])]);
 		if (shape !== this.#shape) {
 			this.#shape = shape;
 			await this.#stop();
 			if (plan.enabled) await this.#start(plan);
 		}
+		this.#setTone(plan.tone);
 		for (const mic of plan.mics) {
 			const chain = this.#chains.get(mic.id);
 			if (chain) this.#set(chain, mic);
@@ -94,8 +152,32 @@ export class WebAudioMicMonitor implements MicMonitor {
 			output: this.#output,
 			latencyMs: (context.baseLatency + outputLatency + input) * 1000,
 			underruns: 0,
-			mics: chains.map((chain) => ({ id: chain.plan.id, input: chain.plan.input, levelDb: this.#level(chain), howls: chain.howls }))
+			mics: chains.map((chain) => ({
+				id: chain.plan.id,
+				input: chain.plan.input,
+				levelDb: readLevel(chain.nodes.analyser, this.#scratch).levelDb,
+				howls: chain.howls,
+				cuts: chain.cuts.length
+			}))
 		};
+	}
+
+	meters(): MicMeter[] {
+		if (!this.#context) return [];
+		return [...this.#chains.values()].map((chain) => {
+			const after = readLevel(chain.nodes.meter, this.#scratch);
+			const raw = readLevel(chain.nodes.raw, this.#scratch);
+			return { id: chain.plan.id, levelDb: after.levelDb, peakDb: after.peakDb, rawPeakDb: raw.peakDb };
+		});
+	}
+
+	clearCuts(): void {
+		const context = this.#context;
+		if (!context) return;
+		for (const chain of this.#chains.values()) {
+			chain.cuts = [];
+			for (const cut of chain.nodes.cuts) cut.gain.setTargetAtTime(0, context.currentTime, 0.05);
+		}
 	}
 
 	levels(): number[] {
@@ -126,6 +208,20 @@ export class WebAudioMicMonitor implements MicMonitor {
 				if (sink && settable.setSinkId) await settable.setSinkId(sink.deviceId);
 			}
 			this.#output = plan.output;
+			this.#bus = new GainNode(context);
+			this.#tone = {
+				bass: new BiquadFilterNode(context, { type: 'lowshelf', frequency: SPEAKER_TONE_HZ.bass, gain: 0 }),
+				treble: new BiquadFilterNode(context, { type: 'highshelf', frequency: SPEAKER_TONE_HZ.treble, gain: 0 })
+			};
+			this.#limiter = new DynamicsCompressorNode(context, LIMITER);
+			this.#bus.connect(this.#tone.bass).connect(this.#tone.treble).connect(this.#limiter).connect(context.destination);
+			// Automatic mute and Softer S sounds run in a worklet; without one the other steps still play.
+			let dynamics = true;
+			try {
+				await context.audioWorklet.addModule(dynamicsUrl);
+			} catch {
+				dynamics = false;
+			}
 			for (const mic of plan.mics) {
 				const device = devices.find((d) => d.kind === 'audioinput' && mic.input !== null && d.label === mic.input);
 				const stream = await navigator.mediaDevices.getUserMedia({
@@ -137,7 +233,7 @@ export class WebAudioMicMonitor implements MicMonitor {
 						channelCount: { ideal: mic.channel + 1 }
 					}
 				});
-				this.#chains.set(mic.id, this.#build(context, mic, stream));
+				this.#chains.set(mic.id, this.#build(context, mic, stream, dynamics));
 			}
 			await context.resume();
 			this.#timer = setInterval(() => this.#guard(), 100);
@@ -148,12 +244,37 @@ export class WebAudioMicMonitor implements MicMonitor {
 		}
 	}
 
-	#build(context: AudioContext, plan: MonitorMicPlan, stream: MediaStream): WebChain {
+	#setTone(tone: SpeakerTone) {
+		const context = this.#context;
+		if (!context || !this.#tone) return;
+		this.#tone.bass.gain.setTargetAtTime(tone.bass, context.currentTime, 0.05);
+		this.#tone.treble.gain.setTargetAtTime(tone.treble, context.currentTime, 0.05);
+	}
+
+	#dynamics(context: AudioContext, kind: DynamicsKind): AudioWorkletNode {
+		return new AudioWorkletNode(context, 'songbird-mic-dynamics', {
+			numberOfInputs: 1,
+			numberOfOutputs: 1,
+			outputChannelCount: [1],
+			processorOptions: { kind }
+		});
+	}
+
+	#build(context: AudioContext, plan: MonitorMicPlan, stream: MediaStream, dynamics: boolean): WebChain {
+		const bus = this.#bus as GainNode;
 		const source = context.createMediaStreamSource(stream);
 		const split = context.createChannelSplitter(Math.max(1, source.channelCount));
 		source.connect(split);
-		const lowCut = new BiquadFilterNode(context, { type: 'highpass', Q: 0.707 });
-		const presence = new BiquadFilterNode(context, { type: 'peaking', frequency: 3500, Q: 0.8 });
+		const raw = new AnalyserNode(context, { fftSize: 2048, smoothingTimeConstant: 0 });
+		const input = new GainNode(context);
+		const meter = new AnalyserNode(context, { fftSize: 2048, smoothingTimeConstant: 0 });
+		// The rumble cut: always on (Trevor, 2026-12-05). 100 Hz is under the lowest sung notes of most voices (own pick).
+		const lowCut = new BiquadFilterNode(context, { type: 'highpass', frequency: 100, Q: 0.707 });
+		const gate = dynamics ? this.#dynamics(context, 'gate') : null;
+		const bass = new BiquadFilterNode(context, { type: 'lowshelf', frequency: TONE_HZ.bass });
+		const treble = new BiquadFilterNode(context, { type: 'highshelf', frequency: TONE_HZ.treble });
+		const deEss = dynamics ? this.#dynamics(context, 'deEss') : null;
+		const cuts = Array.from({ length: CUT.max }, () => new BiquadFilterNode(context, { type: 'peaking', frequency: 1000, Q: CUT.q, gain: 0 }));
 		const compressor = new DynamicsCompressorNode(context, { attack: 0.005, release: 0.12, knee: 6 });
 		const volume = new GainNode(context);
 		const guard = new GainNode(context);
@@ -164,23 +285,30 @@ export class WebAudioMicMonitor implements MicMonitor {
 		const feedback = new GainNode(context, { gain: 0.35 });
 		const analyser = new AnalyserNode(context, { fftSize: 2048, smoothingTimeConstant: 0 });
 		const channel = Math.min(plan.channel, split.numberOfOutputs - 1);
-		split.connect(lowCut, channel);
-		lowCut.connect(presence).connect(compressor).connect(volume).connect(guard);
+		split.connect(raw, channel);
+		split.connect(input, channel);
+		input.connect(meter);
+		// Input level, the rumble cut, Automatic mute, Bass, Treble, Softer S sounds, cuts, Evening out.
+		const steps: AudioNode[] = [input, lowCut, ...(gate ? [gate] : []), bass, treble, ...(deEss ? [deEss] : []), ...cuts, compressor, volume, guard];
+		for (let i = 0; i < steps.length - 1; i++) steps[i].connect(steps[i + 1]);
 		guard.connect(analyser);
-		guard.connect(context.destination);
-		guard.connect(reverbSend).connect(convolver).connect(context.destination);
-		guard.connect(echoSend).connect(delay).connect(context.destination);
+		guard.connect(bus);
+		guard.connect(reverbSend).connect(convolver).connect(bus);
+		guard.connect(echoSend).connect(delay).connect(bus);
 		delay.connect(feedback).connect(delay);
 		const settings = stream.getAudioTracks()[0]?.getSettings() as (MediaTrackSettings & { latency?: number }) | undefined;
 		const latency = settings?.latency ?? 0.01;
 		const chain: WebChain = {
 			plan,
 			stream,
-			nodes: { lowCut, presence, compressor, volume, guard, reverbSend, convolver, echoSend, delay, feedback, analyser },
+			nodes: { raw, input, lowCut, gate, bass, treble, deEss, cuts, compressor, volume, guard, reverbSend, convolver, echoSend, delay, feedback, meter, analyser },
 			space: null,
 			loudSince: null,
 			duckedUntil: 0,
 			howls: 0,
+			cuts: [],
+			gateOn: null,
+			deEssOn: null,
 			inputLatency: latency
 		};
 		this.#set(chain, plan);
@@ -194,14 +322,23 @@ export class WebAudioMicMonitor implements MicMonitor {
 		const n = chain.nodes;
 		const now = context.currentTime;
 		chain.plan = plan;
-		n.lowCut.frequency.setTargetAtTime(fx.lowCut ? 100 : 10, now, 0.02);
-		n.presence.gain.setTargetAtTime(fx.presence ? 3 : 0, now, 0.02);
+		n.input.gain.setTargetAtTime(10 ** (fx.input / 20), now, 0.02);
+		n.bass.gain.setTargetAtTime(fx.bass, now, 0.02);
+		n.treble.gain.setTargetAtTime(fx.treble, now, 0.02);
 		n.compressor.threshold.setTargetAtTime(COMPRESSOR[fx.compressor].threshold, now, 0.02);
 		n.compressor.ratio.setTargetAtTime(COMPRESSOR[fx.compressor].ratio, now, 0.02);
 		n.volume.gain.setTargetAtTime(volumeGain(fx.volume), now, 0.02);
 		n.reverbSend.gain.setTargetAtTime((fx.reverb / 100) * 0.5, now, 0.02);
 		n.echoSend.gain.setTargetAtTime((fx.echo / 100) * 0.6, now, 0.02);
 		n.delay.delayTime.setTargetAtTime(ECHO_SECONDS[fx.echoSpeed], now, 0.02);
+		if (n.gate && chain.gateOn !== fx.gate) {
+			chain.gateOn = fx.gate;
+			n.gate.port.postMessage({ on: fx.gate } satisfies DynamicsMessage);
+		}
+		if (n.deEss && chain.deEssOn !== fx.deEss) {
+			chain.deEssOn = fx.deEss;
+			n.deEss.port.postMessage({ on: fx.deEss } satisfies DynamicsMessage);
+		}
 		if (chain.space !== fx.space) {
 			chain.space = fx.space;
 			n.convolver.buffer = impulse(context, SPACE_SECONDS[fx.space]);
@@ -228,10 +365,6 @@ export class WebAudioMicMonitor implements MicMonitor {
 			const n = chain.nodes;
 			if (now < chain.duckedUntil) continue;
 			n.guard.gain.setTargetAtTime(1, context.currentTime, 0.1);
-			if (!this.#howlGuard) {
-				chain.loudSince = null;
-				continue;
-			}
 			const bins = new Float32Array(n.analyser.frequencyBinCount);
 			n.analyser.getFloatFrequencyData(bins);
 			let peak = 0;
@@ -243,9 +376,20 @@ export class WebAudioMicMonitor implements MicMonitor {
 			else if (chain.loudSince === null) chain.loudSince = now;
 			else if (now - chain.loudSince >= HOWL.holdMs) {
 				chain.loudSince = null;
-				chain.duckedUntil = now + HOWL.duckMs;
 				chain.howls += 1;
-				n.guard.gain.setTargetAtTime(HOWL.duck, context.currentTime, 0.01);
+				const hz = (peak * context.sampleRate) / n.analyser.fftSize;
+				const step = cutFeedback(chain.cuts, hz);
+				if (step.duck) {
+					chain.duckedUntil = now + HOWL.duckMs;
+					n.guard.gain.setTargetAtTime(HOWL.duck, context.currentTime, 0.01);
+				} else {
+					const cut = n.cuts[step.cuts.length - 1];
+					chain.cuts = step.cuts;
+					cut.frequency.setValueAtTime(hz, context.currentTime);
+					cut.gain.setTargetAtTime(CUT.gainDb, context.currentTime, 0.01);
+					// Give the cut a moment to work before listening again.
+					chain.duckedUntil = now + HOWL.settleMs;
+				}
 			}
 		}
 	}
@@ -257,6 +401,9 @@ export class WebAudioMicMonitor implements MicMonitor {
 		this.#chains.clear();
 		const context = this.#context;
 		this.#context = null;
+		this.#bus = null;
+		this.#tone = null;
+		this.#limiter = null;
 		if (context) await context.close().catch(() => {});
 	}
 }

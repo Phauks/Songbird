@@ -1,6 +1,6 @@
 /**
  * Vast.ai, behind the `GpuRental` port (src/lib/core/ports.ts). This is the only file that knows
- * about Vast.ai; removing it and its line in box/gpu-providers.ts removes the provider
+ * about Vast.ai; removing it and its line in relay/src/gpu-providers.ts removes the provider
  * (Trevor, 2026-12-04: "design port and seams so it can easily be removed if deemed ineffective").
  *
  * Vast.ai's REST API (https://docs.vast.ai/api-reference, read 2026-12-04):
@@ -32,8 +32,8 @@
  * Vast.ai has no spending cap of its own: its prepaid credit is the cap, since instances are
  * stopped when the balance reaches zero (docs.vast.ai billing). docs/rented-gpu.md says so.
  */
-import type { GpuAccount, GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../src/lib/core/ports.ts';
-import { WORKER_HOME } from '../src/lib/core/prep/worker-profile.ts';
+import type { GpuAccount, GpuOffer, GpuOfferFilter, GpuRental, RentedMachine, WorkerLaunch } from '../../src/lib/core/ports.ts';
+import { WORKER_HOME } from '../../src/lib/core/prep/worker-profile.ts';
 
 const API = 'https://console.vast.ai/api/v0';
 

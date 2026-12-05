@@ -1,0 +1,173 @@
+/**
+ * Playlists in the host's library (approved Library and Playlists mockups, Trevor 2026-12-04:
+ * https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-library; 2026-12-05: "add playlist
+ * functionality"). Anyone in the room can make a playlist and save songs to it; the host renames,
+ * deletes and changes covers. Liked songs and History are not playlists here: the screens show
+ * them as two fixed lists above these.
+ *
+ * Songs are kept by their library key (see SavedSong in library.ts); these rules only arrange
+ * keys, so they need no catalogue data.
+ */
+import { normalizeName, sameSinger } from '../room/queue.ts';
+
+export interface PlaylistSong {
+	key: string;
+	/** Who saved it. */
+	by: string;
+	at: number;
+}
+
+/** What a playlist's cover shows (approved cover mockup: four covers, one song, a random song, a color). */
+export type PlaylistCover =
+	| { kind: 'four' }
+	| { kind: 'song'; key: string }
+	| { kind: 'random' }
+	| { kind: 'color'; color: PlaylistColor };
+
+/** Theme colors a cover can take; screens map each to a token. */
+export const PLAYLIST_COLORS = ['pink', 'violet', 'blue', 'gold', 'green'] as const;
+export type PlaylistColor = (typeof PLAYLIST_COLORS)[number];
+
+export interface Playlist {
+	id: string;
+	name: string;
+	/** Who made it. */
+	by: string;
+	at: number;
+	/** In the order they show, first saved first. */
+	songs: PlaylistSong[];
+	cover: PlaylistCover;
+}
+
+export const MAX_PLAYLISTS = 100;
+export const MAX_PLAYLIST_SONGS = 500;
+export const MAX_PLAYLIST_NAME = 60;
+
+/** A playlist name with spaces tidied and cut to MAX_PLAYLIST_NAME; empty when nothing is left. */
+export function cleanPlaylistName(text: string): string {
+	return [...text.replace(/\s+/g, ' ').trim()].slice(0, MAX_PLAYLIST_NAME).join('').trim();
+}
+
+export type PlaylistChange = { ok: true; playlists: Playlist[] } | { ok: false; reason: 'playlist-name' | 'playlists-full' | 'playlist-gone' | 'playlist-full' };
+
+/** Adds a new, empty playlist at the end of the list. */
+export function makePlaylist(playlists: readonly Playlist[], id: string, name: string, by: string, now: number): PlaylistChange {
+	const clean = cleanPlaylistName(name);
+	if (!clean) return { ok: false, reason: 'playlist-name' };
+	if (playlists.length >= MAX_PLAYLISTS) return { ok: false, reason: 'playlists-full' };
+	return { ok: true, playlists: [...playlists, { id, name: clean, by: normalizeName(by), at: now, songs: [], cover: { kind: 'four' } }] };
+}
+
+function change(playlists: readonly Playlist[], id: string, edit: (playlist: Playlist) => Playlist | PlaylistChange): PlaylistChange {
+	const index = playlists.findIndex((playlist) => playlist.id === id);
+	if (index < 0) return { ok: false, reason: 'playlist-gone' };
+	const result = edit(playlists[index]);
+	if ('ok' in result) return result;
+	return { ok: true, playlists: playlists.map((playlist, at) => (at === index ? result : playlist)) };
+}
+
+export function renamePlaylist(playlists: readonly Playlist[], id: string, name: string): PlaylistChange {
+	const clean = cleanPlaylistName(name);
+	if (!clean) return { ok: false, reason: 'playlist-name' };
+	return change(playlists, id, (playlist) => ({ ...playlist, name: clean }));
+}
+
+export function deletePlaylist(playlists: readonly Playlist[], id: string): PlaylistChange {
+	if (!playlists.some((playlist) => playlist.id === id)) return { ok: false, reason: 'playlist-gone' };
+	return { ok: true, playlists: playlists.filter((playlist) => playlist.id !== id) };
+}
+
+/** Saves a song at the end of a playlist; a song already in it stays where it is. */
+export function addToPlaylist(playlists: readonly Playlist[], id: string, key: string, by: string, now: number): PlaylistChange {
+	return change(playlists, id, (playlist) => {
+		if (playlist.songs.some((song) => song.key === key)) return playlist;
+		if (playlist.songs.length >= MAX_PLAYLIST_SONGS) return { ok: false, reason: 'playlist-full' };
+		return { ...playlist, songs: [...playlist.songs, { key, by: normalizeName(by), at: now }] };
+	});
+}
+
+/**
+ * Takes a song out of a playlist. The host can take out any song; anyone else only songs they
+ * saved. A song cover that showed it goes back to four covers.
+ */
+export function removeFromPlaylist(playlists: readonly Playlist[], id: string, key: string, who: { host: boolean; name: string }): PlaylistChange {
+	return change(playlists, id, (playlist) => {
+		const song = playlist.songs.find((item) => item.key === key);
+		if (!song) return playlist;
+		if (!who.host && !sameSinger(song.by, who.name)) return { ok: false, reason: 'playlist-gone' };
+		const cover = playlist.cover.kind === 'song' && playlist.cover.key === key ? { kind: 'four' as const } : playlist.cover;
+		return { ...playlist, songs: playlist.songs.filter((item) => item.key !== key), cover };
+	});
+}
+
+export function setPlaylistCover(playlists: readonly Playlist[], id: string, cover: PlaylistCover): PlaylistChange {
+	return change(playlists, id, (playlist) => {
+		if (cover.kind === 'song' && !playlist.songs.some((song) => song.key === cover.key)) return playlist;
+		return { ...playlist, cover };
+	});
+}
+
+/** Every song key any playlist holds, so the library keeps those songs. */
+export function playlistKeys(playlists: readonly Playlist[]): string[] {
+	return playlists.flatMap((playlist) => playlist.songs.map((song) => song.key));
+}
+
+/** The songs whose art makes the cover: up to four, one, or none for a color. */
+export function coverKeys(playlist: Pick<Playlist, 'songs' | 'cover'>, random: () => number = Math.random): string[] {
+	const keys = playlist.songs.map((song) => song.key);
+	switch (playlist.cover.kind) {
+		case 'four':
+			return keys.slice(0, 4);
+		case 'song':
+			return keys.includes(playlist.cover.key) ? [playlist.cover.key] : keys.slice(0, 4);
+		case 'random':
+			return keys.length ? [keys[Math.floor(random() * keys.length) % keys.length]] : [];
+		case 'color':
+			return [];
+	}
+}
+
+/** One item picked at random, or undefined from an empty list. */
+export function pickOne<T>(items: readonly T[], random: () => number = Math.random): T | undefined {
+	return items.length ? items[Math.floor(random() * items.length) % items.length] : undefined;
+}
+
+/** Reads a saved playlist list loosely; anything malformed is dropped. */
+export function upgradePlaylists(saved: unknown): Playlist[] {
+	if (!Array.isArray(saved)) return [];
+	return saved.flatMap((item): Playlist[] => {
+		if (typeof item !== 'object' || item === null) return [];
+		const input = item as Partial<Playlist>;
+		if (typeof input.id !== 'string' || typeof input.name !== 'string' || !Array.isArray(input.songs)) return [];
+		const songs = input.songs.filter(
+			(song): song is PlaylistSong => typeof song === 'object' && song !== null && typeof song.key === 'string' && typeof song.by === 'string' && typeof song.at === 'number'
+		);
+		return [
+			{
+				id: input.id,
+				name: input.name,
+				by: typeof input.by === 'string' ? input.by : '',
+				at: typeof input.at === 'number' ? input.at : 0,
+				songs,
+				cover: parseCover(input.cover) ?? { kind: 'four' }
+			}
+		];
+	});
+}
+
+/** A cover from a message or a saved file, or null when it is not one. */
+export function parseCover(value: unknown): PlaylistCover | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const cover = value as Record<string, unknown>;
+	switch (cover.kind) {
+		case 'four':
+		case 'random':
+			return { kind: cover.kind };
+		case 'song':
+			return typeof cover.key === 'string' && cover.key.length > 0 && cover.key.length <= 160 ? { kind: 'song', key: cover.key } : null;
+		case 'color':
+			return (PLAYLIST_COLORS as readonly unknown[]).includes(cover.color) ? { kind: 'color', color: cover.color as PlaylistColor } : null;
+		default:
+			return null;
+	}
+}

@@ -10,8 +10,9 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
-	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, Heart, HeartOff, MicVocal, RotateCw, Trash, UserPlus } from '#lib/ui/icons.ts';
+	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, Heart, HeartOff, ListPlus, MicVocal, RotateCw, Trash, UserPlus } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
+	import { playlistSave } from '#lib/client/playlists.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -91,6 +92,7 @@
 		{:else}
 			<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'favorite', song: entry.song, on: true }))}><Heart size={18} aria-hidden="true" />{m.queue_like()}</button>
 		{/if}
+		<button role="menuitem" onclick={() => pick(() => playlistSave.open(entry.song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 		<SongPageItems song={entry.song} {pick} />
 		<hr />
 		<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'remove', entryId: entry.id }))}><Trash size={18} aria-hidden="true" />{m.queue_remove()}</button>

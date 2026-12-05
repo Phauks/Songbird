@@ -184,7 +184,11 @@ const ROOM_ERROR_WORDS: Record<Exclude<RoomErrorReason, 'delay-heard'>, () => st
 	'nothing-queued': m.roomerr_nothing_queued,
 	'no-passes': m.roomerr_no_passes,
 	'cannot-pass': m.roomerr_cannot_pass,
-	'song-taken': m.roomerr_song_taken
+	'song-taken': m.roomerr_song_taken,
+	'playlist-gone': m.roomerr_playlist_gone,
+	'playlist-name': m.roomerr_playlist_name,
+	'playlists-full': m.roomerr_playlists_full,
+	'playlist-full': m.roomerr_playlist_full,
 };
 
 /** Why the room turned a message down, from its reason code (src/lib/core/room/room-errors.ts). */

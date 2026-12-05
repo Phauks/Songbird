@@ -14,6 +14,22 @@ import { normalizeName, sameSinger, singersOf, type QueueEntry, type RoomState }
 import type { Role } from '../room/protocol.ts';
 import { parseSong } from '../room/protocol.ts';
 import { songKey, type Song } from './songs.ts';
+import {
+	addToPlaylist,
+	deletePlaylist,
+	makePlaylist,
+	parseCover,
+	pickOne,
+	playlistKeys,
+	removeFromPlaylist,
+	renamePlaylist,
+	setPlaylistCover,
+	upgradePlaylists,
+	MAX_PLAYLIST_NAME,
+	type Playlist,
+	type PlaylistChange,
+	type PlaylistCover
+} from './playlists.ts';
 
 export { songKey };
 
@@ -76,6 +92,8 @@ export interface Library {
 	recap: string | null;
 	/** The last night that got a recap, so the automatic one shows only once. */
 	recapped: string | null;
+	/** Playlists (playlists.ts), in the order they were made. */
+	playlists: Playlist[];
 }
 
 export const NIGHT_GAP_MS = 6 * 60 * 60 * 1000;
@@ -90,7 +108,7 @@ export const AUTO_RECAP_MS = 60 * 60 * 1000;
 export const NIGHTS_SHOWN = 30;
 
 export function emptyLibrary(): Library {
-	return { v: 1, songs: {}, favorites: [], nights: [], recap: null, recapped: null };
+	return { v: 1, songs: {}, favorites: [], nights: [], recap: null, recapped: null, playlists: [] };
 }
 
 export function saveSong(song: Song): SavedSong {
@@ -124,9 +142,9 @@ function withSong(library: Library, song: Song): Library {
 	return { ...library, songs: { ...library.songs, [saved.key]: saved } };
 }
 
-/** Drops saved songs that no favorite or night refers to any more. */
+/** Drops saved songs that no favorite, night or playlist refers to any more. */
 function prune(library: Library): Library {
-	const used = new Set<string>(library.favorites.map((favorite) => favorite.key));
+	const used = new Set<string>([...library.favorites.map((favorite) => favorite.key), ...playlistKeys(library.playlists)]);
 	for (const night of library.nights) for (const entry of night.sung) used.add(entry.key);
 	const songs: Record<string, SavedSong> = {};
 	for (const key of used) if (library.songs[key]) songs[key] = library.songs[key];
@@ -234,8 +252,25 @@ export interface NightView {
 	sung: SungView[];
 }
 
+export interface PlaylistSongView {
+	song: Song;
+	by: string;
+	at: number;
+	ready: boolean;
+}
+
+export interface PlaylistView {
+	id: string;
+	name: string;
+	by: string;
+	at: number;
+	cover: PlaylistCover;
+	songs: PlaylistSongView[];
+}
+
 export interface LibraryView {
 	favorites: FavoriteView[];
+	playlists: PlaylistView[];
 	nights: NightView[];
 	/** The end-of-night recap to show now, or null. */
 	recap: Recap | null;
@@ -251,6 +286,17 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 			const found = song(favorite.key);
 			return found ? [{ song: found, by: favorite.by, at: favorite.at, ready: isPrepared(found) }] : [];
 		}),
+		playlists: library.playlists.map((playlist) => ({
+			id: playlist.id,
+			name: playlist.name,
+			by: playlist.by,
+			at: playlist.at,
+			cover: playlist.cover,
+			songs: playlist.songs.flatMap((entry) => {
+				const found = song(entry.key);
+				return found ? [{ song: found, by: entry.by, at: entry.at, ready: isPrepared(found) }] : [];
+			})
+		})),
 		nights: library.nights.slice(0, NIGHTS_SHOWN).map((night) => ({
 			id: night.id,
 			startedAt: night.startedAt,
@@ -370,12 +416,21 @@ export type LibraryMessage =
 	| { type: 'unfavorite'; key: string }
 	| { type: 'queueNight'; nightId: string }
 	/** Show the latest night's recap on the TV and phones (on), or put it away (off). */
-	| { type: 'recap'; on: boolean };
+	| { type: 'recap'; on: boolean }
+	/** A new playlist, with a first song when made from a song's Save to playlist. */
+	| { type: 'makePlaylist'; name: string; song?: Song }
+	| { type: 'renamePlaylist'; playlistId: string; name: string }
+	| { type: 'deletePlaylist'; playlistId: string }
+	| { type: 'playlistSong'; playlistId: string; song: Song; on: boolean }
+	| { type: 'playlistCover'; playlistId: string; cover: PlaylistCover }
+	/** Queue every song of a playlist, or of Liked songs when there is no playlistId, or one at random. */
+	| { type: 'queueList'; playlistId?: string; pick: 'all' | 'random' };
 
 export const LIBRARY_ALLOWED: Record<Role, readonly LibraryMessage['type'][]> = {
 	stage: [],
-	admin: ['favorite', 'unfavorite', 'queueNight', 'recap'],
-	guest: ['favorite']
+	admin: ['favorite', 'unfavorite', 'queueNight', 'recap', 'makePlaylist', 'renamePlaylist', 'deletePlaylist', 'playlistSong', 'playlistCover', 'queueList'],
+	// Anyone in the room can make a playlist and save songs to it (Trevor, 2026-12-04).
+	guest: ['favorite', 'makePlaylist', 'playlistSong']
 };
 
 /** Parses a library message; anything else (including room messages) gives null. */
@@ -389,6 +444,8 @@ export function parseLibraryMessage(text: string): LibraryMessage | null {
 	if (typeof data !== 'object' || data === null) return null;
 	const message = data as Record<string, unknown>;
 	const isId = (value: unknown, max: number) => typeof value === 'string' && value.length > 0 && value.length <= max;
+	// Names are cut to MAX_PLAYLIST_NAME later; this only stops absurd input.
+	const isName = (value: unknown) => typeof value === 'string' && value.length <= MAX_PLAYLIST_NAME * 4;
 	switch (message.type) {
 		case 'favorite': {
 			const song = parseSong(message.song);
@@ -400,6 +457,31 @@ export function parseLibraryMessage(text: string): LibraryMessage | null {
 			return isId(message.nightId, 64) ? { type: 'queueNight', nightId: message.nightId as string } : null;
 		case 'recap':
 			return typeof message.on === 'boolean' ? { type: message.type, on: message.on } : null;
+		case 'makePlaylist': {
+			if (!isName(message.name)) return null;
+			if (message.song === undefined) return { type: 'makePlaylist', name: message.name as string };
+			const song = parseSong(message.song);
+			return song ? { type: 'makePlaylist', name: message.name as string, song } : null;
+		}
+		case 'renamePlaylist':
+			return isId(message.playlistId, 64) && isName(message.name) ? { type: 'renamePlaylist', playlistId: message.playlistId as string, name: message.name as string } : null;
+		case 'deletePlaylist':
+			return isId(message.playlistId, 64) ? { type: 'deletePlaylist', playlistId: message.playlistId as string } : null;
+		case 'playlistSong': {
+			const song = parseSong(message.song);
+			return song && isId(message.playlistId, 64) && typeof message.on === 'boolean'
+				? { type: 'playlistSong', playlistId: message.playlistId as string, song, on: message.on }
+				: null;
+		}
+		case 'playlistCover': {
+			const cover = parseCover(message.cover);
+			return cover && isId(message.playlistId, 64) ? { type: 'playlistCover', playlistId: message.playlistId as string, cover } : null;
+		}
+		case 'queueList': {
+			if (message.pick !== 'all' && message.pick !== 'random') return null;
+			if (message.playlistId === undefined) return { type: 'queueList', pick: message.pick };
+			return isId(message.playlistId, 64) ? { type: 'queueList', playlistId: message.playlistId as string, pick: message.pick } : null;
+		}
 		default:
 			return null;
 	}
@@ -411,6 +493,8 @@ export interface LibraryContext {
 	role: Role;
 	/** The guest's name; the host's own screen counts as "Host". */
 	sender?: string;
+	/** For Queue one at random; Math.random when left out. */
+	random?: () => number;
 }
 
 export type LibraryOutcome =
@@ -437,6 +521,50 @@ export function applyLibraryMessage(
 			const latest = library.nights[0];
 			if (!latest) return { kind: 'error', reason: 'nothing-sung' };
 			return { kind: 'changed', library: { ...library, recap: latest.id, recapped: latest.id } };
+		}
+		case 'makePlaylist': {
+			if (!who) return { kind: 'error', reason: 'name-first' };
+			const id = `playlist-${context.newId()}`;
+			let result = makePlaylist(library.playlists, id, message.name, who, context.now);
+			if (result.ok && message.song) result = addToPlaylist(result.playlists, id, songKey(message.song), who, context.now);
+			return playlistOutcome(message.song ? withSong(library, message.song) : library, result);
+		}
+		case 'renamePlaylist':
+			return playlistOutcome(library, renamePlaylist(library.playlists, message.playlistId, message.name));
+		case 'deletePlaylist':
+			return playlistOutcome(library, deletePlaylist(library.playlists, message.playlistId));
+		case 'playlistSong': {
+			if (!who) return { kind: 'error', reason: 'name-first' };
+			const key = songKey(message.song);
+			if (message.on) return playlistOutcome(withSong(library, message.song), addToPlaylist(library.playlists, message.playlistId, key, who, context.now));
+			return playlistOutcome(library, removeFromPlaylist(library.playlists, message.playlistId, key, { host: context.role === 'admin', name: who }));
+		}
+		case 'playlistCover':
+			return playlistOutcome(library, setPlaylistCover(library.playlists, message.playlistId, message.cover));
+		case 'queueList': {
+			let keys: string[];
+			if (message.playlistId === undefined) keys = [...library.favorites].reverse().map((favorite) => favorite.key);
+			else {
+				const playlist = library.playlists.find((item) => item.id === message.playlistId);
+				if (!playlist) return { kind: 'error', reason: 'playlist-gone' };
+				keys = playlist.songs.map((song) => song.key);
+			}
+			keys = keys.filter((key) => library.songs[key]);
+			if (!keys.length) return { kind: 'error', reason: 'no-songs' };
+			if (message.pick === 'random') keys = [pickOne(keys, context.random)!];
+			let next = room;
+			for (const key of keys) {
+				// The host adds with no singer yet, as + does elsewhere; singers are picked in the queue.
+				const outcome = applyMessage(next, { type: 'enqueue', song: songOf(library.songs[key]), singer: '' }, 'admin', {
+					now: context.now,
+					newId: context.newId,
+					sender: 'Host'
+				});
+				if (outcome.kind !== 'state') break;
+				next = outcome.state;
+			}
+			if (next === room) return { kind: 'error', reason: 'queue-full' };
+			return { kind: 'changed', room: next };
 		}
 		case 'queueNight': {
 			const night = library.nights.find((item) => item.id === message.nightId);
@@ -470,6 +598,11 @@ export function applyLibraryMessage(
 	}
 }
 
+function playlistOutcome(library: Library, result: PlaylistChange): LibraryOutcome {
+	if (!result.ok) return { kind: 'error', reason: result.reason };
+	return { kind: 'changed', library: prune({ ...library, playlists: result.playlists }) };
+}
+
 /** Loose check of a saved library file; anything unreadable starts an empty library. */
 export function upgradeLibrary(saved: unknown): Library {
 	const fresh = emptyLibrary();
@@ -481,7 +614,8 @@ export function upgradeLibrary(saved: unknown): Library {
 		favorites: Array.isArray(input.favorites) ? input.favorites : [],
 		nights: Array.isArray(input.nights) ? input.nights : [],
 		recap: typeof input.recap === 'string' ? input.recap : null,
-		recapped: typeof input.recapped === 'string' ? input.recapped : null
+		recapped: typeof input.recapped === 'string' ? input.recapped : null,
+		playlists: upgradePlaylists(input.playlists)
 	};
 }
 

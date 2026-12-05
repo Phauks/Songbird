@@ -1,7 +1,7 @@
 /**
  * Rules for preparing songs on a rented GPU machine. Every song is prepared on one; there is no
  * switch to turn it off (Trevor, 2026-12-04: "you must use a rented GPU"). Nothing here names
- * a provider: the provider is an adapter behind the `GpuRental` port (box/gpu-providers.ts), so it
+ * a provider: the provider is an adapter behind the `GpuRental` port (relay/src/gpu-providers.ts), so it
  * can be removed or swapped without touching these rules (Trevor, 2026-12-04: "design port and
  * seams so it can easily be removed if deemed ineffective").
  *
@@ -20,7 +20,7 @@ import type { GpuAccount, GpuOffer, GpuOfferFilter } from '../ports.ts';
 import { WORKER_HOME, WORKER_PROFILE, type GpuTier } from './worker-profile.ts';
 
 export interface RentedGpuSettings {
-	/** Which adapter rents machines (box/gpu-providers.ts). */
+	/** Which adapter rents machines (relay/src/gpu-providers.ts). */
 	provider: string;
 	/** With the `custom` tier: never rent a machine that costs more an hour than this, storage included. */
 	maxDollarsPerHour: number;

@@ -1,7 +1,7 @@
 /**
  * What a rented machine tells its room while it starts, before its worker is up.
  *
- * The start script (box/vast.ts) posts short text reports to the room at the machine's own
+ * The start script (relay/src/vast.ts) posts short text reports to the room at the machine's own
  * address, with the token it was rented with:
  * - `hello` first of all, with what nvidia-smi sees, one GPU a line:
  *   `name, memory.total MiB, memory.used MiB, utilization.gpu %`. Trevor (2026-12-04) asked for

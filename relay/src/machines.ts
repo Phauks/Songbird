@@ -3,7 +3,7 @@
  * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). Every song is prepared on one (Trevor,
  * 2026-12-04: "we have moved to total rental"). This is the desktop room server's
  * box/rented-gpu.ts moved into the room's Durable Object; the rules are the shared ones in
- * src/lib/core/prep/rented-gpu.ts, and the providers are box/gpu-providers.ts.
+ * src/lib/core/prep/rented-gpu.ts, and the providers are relay/src/gpu-providers.ts.
  *
  * What changed on the way:
  * - The machine connects out to the room (processor/src/tunnel.rs) with a one-off token made
@@ -17,7 +17,7 @@
  *
  * Failsafes, as before: `tick` stops the machine at the host's hour, idle and money limits and
  * gives up on a machine that does not start; the room stops it when the night ends; and the
- * machine deletes itself at its own limits (workerTimers, the start script in box/vast.ts).
+ * machine deletes itself at its own limits (workerTimers, the start script in relay/src/vast.ts).
  */
 import type { GpuOffer, GpuRental, RentedMachine, WorkerLaunch } from '../../src/lib/core/ports.ts';
 import {
@@ -54,8 +54,8 @@ import {
 import { hostsToAvoid, quickMachines, recordFailure, recordReady, type GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
 import { bundleUrls, WORKER_PROFILE, workerImage, type WorkerProfile } from '../../src/lib/core/prep/worker-profile.ts';
 import { APP_VERSION } from '../../src/lib/core/updates/version.ts';
-import { resolveBundle } from '../../box/worker-bundle.ts';
-import type { GpuProvider } from '../../box/gpu-providers.ts';
+import { resolveBundle } from './worker-bundle.ts';
+import type { GpuProvider } from './gpu-providers.ts';
 import type { WorkerApi } from './machine-link.ts';
 import { helloProblem, missedHello, parseMachineReport, type HelloProblem, type StartStep } from '../../src/lib/core/prep/machine-report.ts';
 import { addEvent, downloadLine, latestStart, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus } from '../../src/lib/core/prep/rental-log.ts';

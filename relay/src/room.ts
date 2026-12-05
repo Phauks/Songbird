@@ -67,7 +67,7 @@ import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.
 import { withPlan } from '../../src/lib/core/room/room.ts';
 import { afterSong, songEndsAt } from '../../src/lib/core/room/song-end.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
-import { gpuProviders } from '../../box/gpu-providers.ts';
+import { gpuProviders } from './gpu-providers.ts';
 import { RoomFacts, type FactShelf } from './facts.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';

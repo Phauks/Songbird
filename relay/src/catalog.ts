@@ -4,8 +4,8 @@
  * MusicBrainz's pacing carry over between requests. The adapters still live in box/ and move
  * here when box/ is removed (plan step 6).
  */
-import { DeezerCatalog } from '../../box/catalog-deezer.ts';
-import { MusicBrainzCatalog } from '../../box/catalog-musicbrainz.ts';
+import { DeezerCatalog } from './catalog-deezer.ts';
+import { MusicBrainzCatalog } from './catalog-musicbrainz.ts';
 import type { CatalogProvider } from '../../src/lib/core/ports.ts';
 import { firstWorking } from '../../src/lib/core/songs/catalog.ts';
 import { demoCatalog } from '../../src/lib/core/songs/demo-catalog.ts';

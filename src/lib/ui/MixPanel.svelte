@@ -10,7 +10,7 @@
 	import { stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
 	import {
-		SONG_LEVELS,
+		STEMS,
 		SONG_PRESETS,
 		SONG_PRESET_LEVELS,
 		isMuted,
@@ -55,7 +55,7 @@
 			})
 			.catch(() => {});
 	});
-	const shown = $derived(SONG_LEVELS.filter((key) => key !== 'backing' || backingOn));
+	const shown = $derived(STEMS.filter((key) => key !== 'backing' || backingOn));
 
 	const CHANNELS: Record<SongLevel, () => string> = {
 		vocals: () => (backingOn ? m.admin_mix_lead() : m.admin_mix_vocals()),

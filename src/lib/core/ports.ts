@@ -4,7 +4,6 @@
  * adapters at start-up (desktop app or Songbird Box, Spotify or a local library, and so on).
  * See docs/architecture.md for the map of ports and their adapters.
  */
-import type { RoomState } from './room/queue.ts';
 import type { About } from './songs/about.ts';
 import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
 import type { Song } from './songs/songs.ts';
@@ -111,24 +110,12 @@ export interface AudioSource {
 }
 
 /**
- * Splits a recording into stems: audio.cpp's prebuilt CLI, called by the Rust worker on a rented
- * GPU machine (`GpuRental`). The room server no longer separates songs itself: it sends whole songs
- * to the worker's /jobs (box/prep.ts), so no adapter implements this port today.
- */
-export interface StemSeparator {
-	readonly id: string;
-	/** Model name and version, recorded in each song package (see version.ts ModelSet). */
-	readonly model: string;
-	separate(audio: RawAudio): Promise<SongAudio>;
-}
-
-/**
  * Rents a GPU machine for song prep. First optional (Trevor, 2026-12-04: "design port and seams so
  * it can easily be removed if deemed ineffective"), now the only place songs are prepared (Trevor,
  * 2026-12-04: "we have moved to total rental"). An adapter only rents, watches and deletes machines. Everything else (which offer,
  * when to start, time and money limits, the locked link, the worker program) is the same for every
  * provider and lives in `src/lib/core/prep/rented-gpu.ts` and `box/rented-gpu.ts`. First adapter:
- * `VastRental` (box/vast.ts), registered in box/gpu-providers.ts.
+ * `VastRental` (relay/src/vast.ts), registered in relay/src/gpu-providers.ts.
  */
 export interface GpuRental {
 	readonly id: string;
@@ -290,33 +277,6 @@ export interface TimedLyrics {
 }
 
 /**
- * Guesses which part sings each lyric line of a duet or group song, for the host to check.
- * Saved parts and hand edits always win over a guess (see parts.ts). First adapter: the rules in
- * parts.ts (take turns by verse, everyone on the chorus). A later, optional adapter can listen to
- * the separated vocal stem and group lines by voice; published singer diarization still gets
- * roughly a quarter of lines wrong (Ng, arXiv 2611.33247; Munakata et al., Interspeech 2024),
- * so its lines come back marked unsure.
- */
-export interface PartGuesser {
-	readonly id: string;
-	/** `singers` are the catalogue's main artists, which name the parts; `packageDir` is the song package. */
-	guess(lines: import('./lyrics/parts.ts').PartLine[], singers: string[], packageDir?: string): Promise<import('./lyrics/parts.ts').SongParts>;
-}
-
-/**
- * Lyrics with section labels that say who sings, such as "[Verse 1: Danny]" or
- * "[Pre-Chorus: Danny, Sandy & Both]" (parts.ts reads them with labelledLines and applyLabels).
- * Planned adapter: Genius, opt-in, on the host's computer. Genius pages label duet sections this
- * way (Trevor's example, 2026-12-03), but its API returns no lyrics, so the adapter has to read the
- * song's page (https://lyricsgenius.readthedocs.io); Trevor to confirm Genius's terms allow that.
- */
-export interface PartLabelSource {
-	readonly id: string;
-	/** The labelled lyrics as plain text, one line per line, or null when the song is not found. */
-	labelledLyrics(song: Song): Promise<string | null>;
-}
-
-/**
  * One line of lyrics as a lyrics database gives it. `start` and `end` are seconds on the
  * database's own timeline (the album track), only when it is line-synced. They are hints for
  * alignment, never shown as they are: a music video's audio can start earlier or later.
@@ -339,27 +299,6 @@ export interface LyricsText {
 	language?: string;
 	/** Where the words came from, e.g. "lrclib:12345". */
 	source: string;
-}
-
-/**
- * Where the words come from: LRCLIB first. Only song metadata (title, artist, album, length) is
- * sent; audio never leaves the hub (Trevor, 2026-12-03).
- */
-export interface LyricsSource {
-	readonly id: string;
-	find(song: Song): Promise<LyricsText | null>;
-}
-
-/**
- * Times every word against the song's own separated vocal stem, on the hub, so the timings
- * follow the exact upload being played (music video intros included). First adapter: the Rust
- * `songbird-lyrics` binary running audio.cpp's Qwen3 forced aligner.
- */
-export interface LyricsAligner {
-	readonly id: string;
-	/** Model tag, recorded in each song package (version.ts ModelSet.alignment). */
-	readonly model: string;
-	align(text: LyricsText, vocalsPath: string): Promise<TimedLyrics>;
 }
 
 /** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */
@@ -425,24 +364,13 @@ export interface FactsProvider {
 	factsFor(song: Song, known: SongIds): Promise<{ facts: Fact[]; ids: SongIds }>;
 }
 
-/** Where a room's state is kept: a file next to the room server. */
-export interface RoomStore {
-	load(code: string): Promise<RoomState | null>;
-	save(state: RoomState): Promise<void>;
-}
-
 /**
  * Where favorites and song history are kept between nights: a JSON file next to the room's
- * (box/library-store.ts). Kept apart from RoomStore so a new room never loses them.
+ * (box/library-store.ts). Kept apart from the room so a new room never loses them.
  */
 export interface LibraryStore {
 	load(): Promise<import('./songs/library.ts').Library>;
 	save(library: import('./songs/library.ts').Library): Promise<void>;
-}
-
-/** How the screens reach their room: a WebSocket today; anything that carries the protocol. */
-export interface RoomTransportUrl {
-	socketUrl(code: string, params: URLSearchParams): string;
 }
 
 /**
@@ -459,20 +387,6 @@ export interface RemoteAccess {
 	close(): Promise<void>;
 	/** The public address while open, or null. */
 	current(): string | null;
-}
-
-/**
- * Reads the sung melody from a song package's separated vocal stem, for the notes lane and for
- * scoring. Today the rented GPU worker runs the Rust processor's own pYIN tracker and sends
- * `melody.json` (processor/src/jobs.rs), so no adapter on the host implements this. A neural tracker
- * such as RMVPE could replace it later.
- */
-export interface MelodyExtractor {
-	readonly id: string;
-	/** Tracker name and version, stored as ModelSet.pitch (version.ts). */
-	readonly version: string;
-	/** `packageDir` is the folder `separate` made: <cache>/<recording sha256>/<model>/. */
-	melodyFor(packageDir: string): Promise<import('./singing/melody.ts').Melody>;
 }
 
 /**
@@ -547,19 +461,6 @@ export interface StemTransport {
 	songTime(): number | null;
 	/** Lets go of anything the adapter holds beyond its sources (a worklet, copies of the stems). */
 	dispose?(): void;
-}
-
-/**
- * Measures how loud a song is for even volume (sound.ts). Today the rented GPU worker runs the Rust
- * processor's EBU R128 meter and sends `loudness.json` (processor/src/jobs.rs), so no adapter on the
- * host implements this.
- */
-export interface LoudnessMeter {
-	readonly id: string;
-	/** Measures a stem package (its stems added up) and stores loudness.json beside them. */
-	ofPackage(packageDir: string): Promise<import('./sound/sound.ts').Loudness>;
-	/** Measures one audio file, such as the original when vocal removal is off. Nothing is stored. */
-	ofFile(path: string): Promise<import('./sound/sound.ts').Loudness>;
 }
 
 /**

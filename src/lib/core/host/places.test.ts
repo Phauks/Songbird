@@ -14,6 +14,10 @@ describe('host places', () => {
 		expect(placeOf('history')).toBe('songs');
 		expect(placeOf('mix')).toBe('sound');
 		expect(placeOf('computerMics')).toBe('sound');
+		// Room holds what plays now and next; the cards around it moved (Trevor, 2026-12-05).
+		expect(placeOf('singerDevices')).toBe('sound');
+		expect(placeOf('guestPhotos')).toBe('tv');
+		expect(PLACE_CARDS.tonight).toEqual(['nowPlaying', 'whoSings', 'parts', 'queue']);
 		expect(placeOf('audioProcessing')).toBe('settings');
 		expect(placeOf('suggestions')).toBe('settings');
 	});

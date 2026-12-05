@@ -20,9 +20,12 @@
 		pitchOf = () => undefined,
 		parts = null,
 		cast = [],
-		onpart
+		onpart,
+		heading = true
 	}: {
 		entry: QueueEntry;
+		/** Shows the card title; off where a panel around it already has one (the Singers panel). */
+		heading?: boolean;
 		/** Everyone who has sung or queued tonight, offered in the name menus. */
 		known: readonly string[];
 		/** The room's mics, for the song that is playing; null for a queued song. */
@@ -116,7 +119,11 @@
 
 <section class="who" aria-labelledby="who-{entry.id}">
 	<div class="head">
-		<CardTitle id="who-{entry.id}">{mics ? m.whosings_title_live() : m.whosings_title_queued({ title: entry.song.title })}</CardTitle>
+		{#if heading}
+			<CardTitle id="who-{entry.id}">{mics ? m.whosings_title_live() : m.whosings_title_queued({ title: entry.song.title })}</CardTitle>
+		{:else}
+			<h2 id="who-{entry.id}" class="visually-hidden">{m.whosings_title_live()}</h2>
+		{/if}
 		<span class="note">
 			{mics ? m.whosings_note_live() : m.whosings_note_queued()}
 		</span>

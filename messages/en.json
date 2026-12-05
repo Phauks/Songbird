@@ -2655,6 +2655,8 @@
   "player_show_lyrics": "Show lyrics",
   "player_no_lyrics": "The lyrics show here once the song is ready.",
   "player_instrumental": "Instrumental · {seconds} s",
+  "player_lyric_go": "Go to this line: {line}",
+  "player_follow_song": "Follow the song",
   "song_more_label": "More for {title}",
   "song_add_label": "Add {title} to the queue",
   "song_in_queue": "In the queue",

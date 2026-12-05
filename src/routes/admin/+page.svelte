@@ -7,6 +7,7 @@
 	// where is src/lib/core/host/places.ts. The song search and the room (code, join link, QR and guests)
 	// sit in the top bar of every place (approved top search and room menu mockups, Trevor 2026-12-04).
 	import { onDestroy, onMount } from 'svelte';
+	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -105,6 +106,15 @@
 	}
 
 	const live = $derived(room?.state ?? null);
+	// The Singers panel belongs to one song: it closes when the next one comes on.
+	let singersFor = '';
+	$effect(() => {
+		const id = live?.nowPlaying?.id ?? '';
+		if (id !== singersFor) {
+			singersFor = id;
+			hostPlace.singersOpen = false;
+		}
+	});
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
 		const list: SettingsSection[] = [];
@@ -190,48 +200,12 @@
 				{/if}
 
 				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->
-				<div class="view columns" hidden={place !== 'tonight' || !!browsing.current}>
-					<div class="main">
-						<div class="slot" data-card="nowPlaying" tabindex="-1"><NowPlayingPanel {room} {live} hostKey={key} /></div>
-
-						{#if live?.nowPlaying}
-							{@const entry = live.nowPlaying}
-							<section class="card slot" data-card="whoSings" tabindex="-1">
-								<WhoSings
-									{entry}
-									known={knownSingers}
-									mics={live.mics}
-									onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
-									onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
-									onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
-									{pitchOf}
-									parts={duet?.song ?? null}
-									cast={duet?.cast ?? []}
-									onpart={(singer, parts) => room?.send({ type: 'setPart', entryId: entry.id, singer, parts })}
-								/>
-							</section>
-							{#if duet && duetEntry}
-								<section class="card slot" data-card="parts" tabindex="-1">
-									<PartsEditor
-										songId={duetEntry.song.id}
-										song={duet.song}
-										lines={songParts.lines}
-										cast={duet.cast}
-										colors={SLOT_COLORS}
-										hostKey={key}
-									/>
-								</section>
-							{/if}
-						{/if}
-
-						<div class="slot" data-card="queue" tabindex="-1">
-							<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} />
-						</div>
-					</div>
-
-					<div class="side">
-						<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
-						{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}
+				<!-- Room: what is on stage and what comes next (Trevor, 2026-12-05). Singers open over the page;
+				     Singer devices are in Sound and Guest photos in Soundstage. -->
+				<div class="view stack" hidden={place !== 'tonight' || !!browsing.current}>
+					<div class="slot" data-card="nowPlaying" tabindex="-1"><NowPlayingPanel {room} {live} hostKey={key} /></div>
+					<div class="slot" data-card="queue" tabindex="-1">
+						<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} />
 					</div>
 				</div>
 
@@ -258,12 +232,14 @@
 				<div class="view stack" hidden={place !== 'sound' || !!browsing.current}>
 					
 					<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
+					<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
 					<div class="slot" data-card="trims" tabindex="-1"><TrimPanel {room} {live} /></div>
 				</div>
 
 				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
 					<div class="slot" data-card="tvDisplay" tabindex="-1"><DisplayPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="stageLook" tabindex="-1"><StageLookPanel {room} {live} hostKey={key} /></div>{/if}
+					{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}
 					{#if live}<div class="slot" data-card="reading" tabindex="-1"><ReadingPanel {room} {live} /></div>{/if}
 					{#if live}<div class="slot" data-card="facts" tabindex="-1"><FactsPanel {room} {live} hostKey={key} /></div>{/if}
 				</div>
@@ -286,6 +262,41 @@
 				title={wordsFor(reportingCrash, 'admin')?.title ?? ''}
 				onclose={() => (reportingCrash = null)}
 			/>
+		{/if}
+		<!-- Singers for the song on stage, over the page (player "..." menu or Change singers; Trevor, 2026-12-05). -->
+		{#if hostPlace.singersOpen && live?.nowPlaying}
+			<Sheet title={m.whosings_title_live()} size="wide" onclose={() => (hostPlace.singersOpen = false)}>
+				{#if live?.nowPlaying}
+					{@const entry = live.nowPlaying}
+					<section class="slot" data-card="whoSings" tabindex="-1">
+						<WhoSings
+							{entry}
+							heading={false}
+							known={knownSingers}
+							mics={live.mics}
+							onsingers={(singer, partners) => saveSingers(entry, singer, partners)}
+							onassign={(micId, singer) => room?.send({ type: 'assignMic', micId, singer })}
+							onswap={(a, b) => room?.send({ type: 'swapMics', a, b })}
+							{pitchOf}
+							parts={duet?.song ?? null}
+							cast={duet?.cast ?? []}
+							onpart={(singer, parts) => room?.send({ type: 'setPart', entryId: entry.id, singer, parts })}
+						/>
+					</section>
+					{#if duet && duetEntry}
+						<section class="slot" data-card="parts" tabindex="-1">
+							<PartsEditor
+								songId={duetEntry.song.id}
+								song={duet.song}
+								lines={songParts.lines}
+								cast={duet.cast}
+								colors={SLOT_COLORS}
+								hostKey={key}
+							/>
+						</section>
+					{/if}
+				{/if}
+			</Sheet>
 		{/if}
 		{#if helpTopic}
 			<HelpView
@@ -373,26 +384,6 @@
 	}
 	.slot:empty {
 		display: none;
-	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 1.25rem;
-		align-items: flex-start;
-	}
-	.main {
-		flex: 999 1 560px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
-	}
-	.side {
-		flex: 1 1 340px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
 	}
 	/* Sound: one full-width column, the mixer first. */
 	.stack {

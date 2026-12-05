@@ -40,16 +40,18 @@ export type CardId = (typeof CARDS)[number];
 
 /** The cards in each place, in the order they show. */
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
-	// The room itself: what is on stage, who sings and the queue.
-	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'singerDevices', 'guestPhotos'],
+	// The room itself: what is on stage and what comes next (Trevor, 2026-12-05). Singers (whoSings,
+	// with the duet parts) open over the page from the player; Singer devices are in Sound and Guest
+	// photos in Soundstage.
+	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue'],
 	// Song search is the bar at the top of every place, so Songs holds what to sing next: charts
 	// first (approved charts mockup, Trevor 2026-12-04), then Liked songs and History.
 	songs: ['charts', 'likedSongs', 'history'],
 	// The mixer leads Sound (the song on stage is in the top bar, NowPlayingMini.svelte); even volume, the key and tempo settings
 	// and Mic setup (computerMics) fold inside it, and Intros, breaks and length follows (approved
 	// "Sound with the mixer" mockup, Trevor 2026-12-04: "Okay with top of sound").
-	sound: ['mix', 'computerMics', 'trims'],
-	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
+	sound: ['mix', 'computerMics', 'singerDevices', 'trims'],
+	tv: ['tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
 	games: ['scoring', 'partyGames'],
 	// One section at a time, picked from a list (SettingsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are

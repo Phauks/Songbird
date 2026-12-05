@@ -26,6 +26,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
+	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
 	import BrowseCards from '#lib/ui/BrowseCards.svelte';
 	import ChartList from '#lib/ui/ChartList.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
@@ -595,6 +596,7 @@
 			{/if}
 			{/if}
 		</main>
+		<SavePlaylistSheet {room} {actions} />
 
 		<nav class="cheer" aria-label={m.phone_cheer_label()}>
 			<span>{singing ? m.phone_cheer_for({ singer: singing.singer }) : m.phone_cheers_idle()}</span>

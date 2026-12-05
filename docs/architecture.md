@@ -48,7 +48,7 @@ Songs are downloaded and prepared on a rented GPU machine, not on the host compu
 | Folder | What it holds |
 | --- | --- |
 | `room/` | The room itself: state, the queue, the socket protocol and hub, and why a message was turned down |
-| `songs/` | Songs, catalogues, choosing the recording, favorites and history, song facts |
+| `songs/` | Songs, catalogues, choosing the recording, liked songs, history and playlists (`playlists.ts`), song facts |
 | `prep/` | Getting songs ready: prep steps, separation, disk storage, the rented GPU, where each job runs, the prep comparison test |
 | `playback/` | Trims and endings, key and tempo |
 | `sound/` | Even volume and mics through the speakers |

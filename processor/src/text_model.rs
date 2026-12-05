@@ -8,7 +8,7 @@
 //! for songs, llama.cpp and the model are fetched in the background. A fact request then waits
 //! until no song is separating, starts the server if it is not running, and asks. When a song
 //! starts separating the server is stopped, so the model's memory (3.6 GB for Gemma 4 E4B) is
-//! free for the separation; reloading it from the disk cache takes seconds.
+//! free for the separation; reloading it took 3 s on an RTX 5060 Ti (2026-12-05).
 //!
 //! The worker passes the room's request through: the room writes the prompt and the answer's
 //! JSON schema, and checks every fact against the article itself (src/lib/core/songs).
@@ -131,6 +131,16 @@ fn default_tokens() -> u32 {
     700
 }
 
+/// A request as long as a song's article, to prepare the GPU.
+fn warm_up() -> Ask {
+    Ask {
+        system: "Answer with JSON.".into(),
+        user: "Karaoke songs are fun to sing. ".repeat(400),
+        schema: json!({ "type": "object", "properties": { "ok": { "type": "boolean" } } }),
+        max_tokens: 8,
+    }
+}
+
 /// Why a request was not answered.
 #[derive(Debug)]
 pub enum AskError {
@@ -149,7 +159,7 @@ pub struct TextModel {
     /// llama-server's output, for the log.
     log: PathBuf,
     gpu: Arc<GpuTurns>,
-    /// "waiting" (for the machine to be ready), "fetching", "ready" or "failed: <why>".
+    /// "waiting" (for the machine to be ready), "fetching", "warming", "ready" or "failed: <why>".
     status: Mutex<String>,
     paths: Mutex<Option<(PathBuf, PathBuf)>>,
     server: Mutex<Option<Child>>,
@@ -227,6 +237,13 @@ impl TextModel {
             match fetch() {
                 Ok(paths) => {
                     *me.paths.lock().unwrap() = Some(paths);
+                    // The first request on a machine spent 48 s preparing the GPU, later ones,
+                    // even after a restart, under 1 s (RTX 5060 Ti, 2026-12-05), so that is
+                    // done now, in a gap between songs, rather than on a song's facts.
+                    me.set_status("warming".into());
+                    if let Err(e) = me.ask(&warm_up()) {
+                        me.set_status(format!("warm-up: {e:?}"));
+                    }
                     me.set_status("ready".into());
                 }
                 Err(e) => me.set_status(format!("failed: {e:#}")),

@@ -66,7 +66,8 @@
 	/** What song rows on artist, album and song pages do here: + adds with no singer yet. */
 	const browseActions = hostActions(() => room);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
-	let helpTopic = $state<HelpTopicId | null>(null);
+	/** The Help topic open in the Help place. */
+	let helpTopic = $state<HelpTopicId>('youtube');
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
 	let reportingCrash = $state<Problem | null>(null);
 	const problems = $derived(room?.problems ?? []);
@@ -159,12 +160,11 @@
 		<p>{m.admin_locked_note()}</p>
 	</main>
 {:else}
-	<div class="page" class:withhelp={!!helpTopic}>
+	<div class="page">
 		<HostMenu
 			{place}
 			onplace={(next) => hostPlace.go(next)}
 			alerts={needsHost(problems).length}
-			onhelp={() => (helpTopic = 'youtube')}
 		>
 			{#snippet stage()}
 				<OpenSoundstage stageUrl="/stage#key={key}" />
@@ -175,7 +175,10 @@
 			<HostTopBar
 				{room}
 				hostKey={key}
-				onhelp={(topic) => (helpTopic = topic)}
+				onhelp={(topic) => {
+					helpTopic = topic;
+					hostPlace.go('help');
+				}}
 				onreport={(problem) => (reportingCrash = problem)}
 			/>
 			<div class="wrap">
@@ -244,6 +247,15 @@
 				<div class="view" hidden={place !== 'settings' || !!browsing.current}>
 					<SettingsPlace {sections} />
 				</div>
+				{#if place === 'help' && !browsing.current}
+					<HelpView
+						hostKey={key}
+						bind:topic={helpTopic}
+						failedSongs={problems.filter((item) => item.songId && describeProblem(item.code).retry !== 'none').length}
+						ontestmics={() => hostPlace.reveal('computerMics')}
+						onopengpu={() => hostPlace.reveal('rentedGpu')}
+					/>
+				{/if}
 			</div>
 		</main>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
@@ -293,22 +305,6 @@
 				{/if}
 			</Sheet>
 		{/if}
-		{#if helpTopic}
-			<HelpView
-				hostKey={key}
-				bind:topic={helpTopic}
-				failedSongs={problems.filter((item) => item.songId && describeProblem(item.code).retry !== 'none').length}
-				onclose={() => (helpTopic = null)}
-				ontestmics={() => {
-					helpTopic = null;
-					hostPlace.reveal('computerMics');
-				}}
-				onopengpu={() => {
-					helpTopic = null;
-					hostPlace.reveal('rentedGpu');
-				}}
-			/>
-		{/if}
 	</div>
 {/if}
 
@@ -349,12 +345,6 @@
 		flex: 1;
 		min-width: 0;
 		padding: 1.5rem 2rem;
-	}
-	/* Help and Settings open on the right; wide screens make room so no card is hidden under them. */
-	@media (min-width: 1200px) {
-		.page.withhelp .content {
-			padding-right: calc(var(--help-width) + 2rem);
-		}
 	}
 	.wrap {
 		max-width: 1280px;

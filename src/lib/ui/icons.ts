@@ -63,6 +63,10 @@ export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';
 export { default as SlidersHorizontal } from '@lucide/svelte/icons/sliders-horizontal';
 export { default as Tv } from '@lucide/svelte/icons/tv';
 export { default as Settings } from '@lucide/svelte/icons/settings';
+/** Settings sections (SettingsPlace.svelte). */
+export { default as ChevronRight } from '@lucide/svelte/icons/chevron-right';
+export { default as AudioWaveform } from '@lucide/svelte/icons/audio-waveform';
+export { default as Sparkles } from '@lucide/svelte/icons/sparkles';
 export { default as QrCode } from '@lucide/svelte/icons/qr-code';
 export { default as Smartphone } from '@lucide/svelte/icons/smartphone';
 export { default as UserX } from '@lucide/svelte/icons/user-x';

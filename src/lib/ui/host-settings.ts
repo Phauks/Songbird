@@ -9,7 +9,8 @@ export function placeName(place: PlaceId): string {
 		songs: m.host_place_songs,
 		sound: m.host_place_sound,
 		tv: m.host_place_tv,
-		games: m.host_place_games
+		games: m.host_place_games,
+		settings: m.host_place_settings
 	}[place]();
 }
 

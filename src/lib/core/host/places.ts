@@ -2,12 +2,12 @@
  * The host screen's places (approved side-menu mockup, option A, Trevor 2026-12-04:
  * https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1). The host page was one page about 18 screens
  * tall; each card now lives in one place, picked from a side menu (a bottom bar on phones).
- * Which card goes where is our own grouping of the cards. Setup is not a place: its cards open from
- * the Settings cog in the top bar (approved Settings cog mockup, Trevor 2026-12-04: "just add a cog
- * to the top right of the screen").
+ * Which card goes where is our own grouping of the cards. Settings is the last place: a list of
+ * sections, one open at a time (approved Settings mockup, Trevor 2026-12-05: "B is better long
+ * term, but it needs to look better", https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-settingsab).
  */
 
-export const PLACES = ['tonight', 'songs', 'sound', 'tv', 'games'] as const;
+export const PLACES = ['tonight', 'songs', 'sound', 'tv', 'games', 'settings'] as const;
 export type PlaceId = (typeof PLACES)[number];
 
 /** Every card on the host screen, named by what it holds. */
@@ -44,26 +44,19 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'singerDevices', 'guestPhotos'],
 	// Song search is the bar at the top of every place, so Songs holds what to sing next: charts
 	// first (approved charts mockup, Trevor 2026-12-04), then Liked songs and History.
-	songs: ['charts', 'likedSongs', 'history', 'suggestions'],
+	songs: ['charts', 'likedSongs', 'history'],
 	// The mixer leads Sound (the song on stage is in the top bar, NowPlayingMini.svelte); even volume, the key and tempo settings
 	// and Mic setup (computerMics) fold inside it, and Intros, breaks and length follows (approved
 	// "Sound with the mixer" mockup, Trevor 2026-12-04: "Okay with top of sound").
 	sound: ['mix', 'computerMics', 'trims'],
 	tv: ['tvDisplay', 'stageLook', 'reading', 'facts'],
-	games: ['scoring', 'partyGames']
+	games: ['scoring', 'partyGames'],
+	// One section at a time, picked from a list (SettingsPlace.svelte). The join link, QR and guests
+	// are the room menu in the top bar, not a section. Audio processing changes how songs are
+	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:
+	// "suggestions should move into settings").
+	settings: ['languages', 'rentedGpu', 'audioProcessing', 'suggestions', 'updates']
 };
-
-/**
- * The cards behind the Settings cog, in the order they show. The join link, QR and guests are the
- * room menu in the top bar (RoomMenu.svelte), not a card. Audio processing changes how songs are
- * prepared, so it sits beside the rented GPU (approved "Sound with the mixer" mockup, 2026-12-04).
- */
-export const SETTINGS_CARDS: readonly CardId[] = ['rentedGpu', 'audioProcessing', 'languages', 'updates'];
-
-/** Where a card is: one of the places, or Settings. */
-export function cardHome(card: CardId): PlaceId | 'settings' {
-	return SETTINGS_CARDS.includes(card) ? 'settings' : placeOf(card);
-}
 
 /** The place a card lives in. */
 export function placeOf(card: CardId): PlaceId {

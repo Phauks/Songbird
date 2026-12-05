@@ -21,6 +21,7 @@ pub mod package;
 pub mod pitch;
 pub mod remote;
 pub mod roman;
+pub mod text_model;
 pub mod tools;
 pub mod tunnel;
 pub mod youtube;

@@ -68,6 +68,7 @@ in the desktop app.
 | audio.cpp (`audiocpp_cli`) | v0.9.7 | Apache-2.0 | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/LICENSE), "Copyright 2026 ShugoAI LLC" |
 | Deno | v2.9.8 | MIT | [LICENSE.md](https://github.com/denoland/deno/blob/v2.9.8/LICENSE.md), "Copyright 2018-2026 the Deno authors" |
 | yt-dlp (standalone builds) | nightly | GPL-3.0-or-later as built; source Unlicense | [README, Licensing](https://github.com/yt-dlp/yt-dlp#licensing) |
+| llama.cpp (`llama-server`, Ubuntu Vulkan build), for story facts; fetched on the rented machine once it is ready, not in the bundle | b13002 | MIT | [LICENSE](https://github.com/ggml-org/llama.cpp/blob/b13002/LICENSE), "Copyright (c) 2023-2026 The ggml authors" |
 
 ### On a rented GPU machine
 
@@ -92,6 +93,7 @@ says its licence names "follow audio.cpp's model license reference".
 | Qwen3-ForcedAligner 0.6B | Word timing | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B) |
 | Qwen3-ASR 0.6B | Finding where plain lyrics are sung | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) (`license: apache-2.0`) |
 | Beat This! (small and large, mel front end) | Beats and bars | MIT | "The code and the published model weights are released under the MIT license" ([CPJKU/beat_this](https://github.com/CPJKU/beat_this#license)); Rust port [danigb/beat-this-rs](https://github.com/danigb/beat-this-rs) is MIT |
+| Gemma 4 E4B, 4-bit GGUF by Unsloth (`gemma-4-E4B-it-Q4_K_M.gguf`) | Picking story facts from a song's Wikipedia article (docs/facts.md) | Apache-2.0 | [Google model card](https://huggingface.co/google/gemma-4-E4B-it); [GGUF](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF) (`license: apache-2.0`) |
 | IPADIC for lindera 7.3.0 | Japanese readings | NAIST and ICOT notice (permissive, keep the "NO WARRANTY" section with it) | NOTICE.txt inside [lindera-ipadic-7.3.0.zip](https://github.com/lindera/lindera/releases/tag/v7.3.0), from mecab-ipadic-2.7.0-20070801 |
 | Mel-RoFormer (off) | Vocal removal | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) |
 | BS-RoFormer ep368 (off) | Vocal removal | Apache-2.0 per the GGUF repo, source unclear | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) |

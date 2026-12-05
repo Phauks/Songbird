@@ -16,6 +16,25 @@ pub struct Manifest {
     pub models: BTreeMap<String, ModelInfo>,
     /// Helper programs fetched into the tools folder (tools.rs).
     pub tools: crate::tools::ToolPins,
+    /// Small text models that pick song facts on the rented GPU (text_model.rs), by id.
+    #[serde(default)]
+    pub text_models: BTreeMap<String, TextModelInfo>,
+}
+
+/// A text model llama.cpp's server runs (engine.toml, `[text_models]`).
+#[derive(Debug, Deserialize, Clone)]
+pub struct TextModelInfo {
+    pub label: String,
+    /// The GGUF's name in the models folder.
+    pub file: String,
+    pub url: String,
+    pub sha256: String,
+    pub license: String,
+    /// Context size in tokens (`llama-server --ctx-size`).
+    pub context: u32,
+    /// Merged into every chat request: settings this model needs, such as turning thinking off.
+    #[serde(default)]
+    pub request: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -88,6 +107,14 @@ impl Manifest {
                 bail!("model {id}: no stems listed");
             }
         }
+        for (id, model) in &m.text_models {
+            if !is_sha256(&model.sha256) {
+                bail!("text model {id}: sha256 must be 64 hex characters");
+            }
+            if model.context < 1024 {
+                bail!("text model {id}: context must be at least 1024 tokens");
+            }
+        }
         Ok(m)
     }
 
@@ -98,6 +125,19 @@ impl Manifest {
             ),
             None => Self::parse(BUILTIN_MANIFEST),
         }
+    }
+
+    pub fn text_model(&self, id: &str) -> Result<&TextModelInfo> {
+        self.text_models.get(id).ok_or_else(|| {
+            anyhow!(
+                "unknown text model {id}; known: {}",
+                self.text_models
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
     }
 
     pub fn model(&self, id: &str) -> Result<&ModelInfo> {

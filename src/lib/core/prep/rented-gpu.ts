@@ -463,6 +463,7 @@ export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 		'--songs-at-once', String(gpuTier(settings).songsAtOnce),
 		'--downloads-at-once', String(WORKER_PROFILE.worker.downloadsAtOnce),
 		'--youtube-check', WORKER_PROFILE.worker.youtubeCheck,
+		...(WORKER_PROFILE.worker.textModel ? ['--text-model', WORKER_PROFILE.worker.textModel] : []),
 		'--max-seconds', String(timers.maxSeconds),
 		'--idle-seconds', String(timers.idleSeconds)
 	];

@@ -19,7 +19,8 @@ export const MAX_HIDDEN_FACTS = 500;
  */
 export const INTRO_SECONDS = 30;
 
-export const FACT_SOURCES = ['musicbrainz', 'wikidata', 'wikipedia'] as const;
+/** `stories`: facts a text model picks from the whole Wikipedia article (fact-stories.ts). */
+export const FACT_SOURCES = ['musicbrainz', 'wikidata', 'wikipedia', 'stories'] as const;
 export type FactSource = (typeof FACT_SOURCES)[number];
 
 export const FACT_INTERVALS = [30, 60, 90, 120] as const;
@@ -49,7 +50,7 @@ export const DEFAULT_FACT_SETTINGS: FactSettings = {
 	phone: true,
 	lyricNotes: false,
 	interval: 90,
-	sources: { musicbrainz: true, wikidata: true, wikipedia: true }
+	sources: { musicbrainz: true, wikidata: true, wikipedia: true, stories: true }
 };
 
 /** What is kept for one song, in the host's own object on the relay (relay/src/host.ts). */
@@ -61,6 +62,8 @@ export interface SongFacts {
 	facts: Fact[];
 	/** Sources that failed (offline, busy), so they are asked again later. */
 	incomplete?: string[];
+	/** Set once a text model has picked story facts from the article (fact-stories.ts). */
+	stories?: { model: string; at: number };
 }
 
 /** Most interesting first: stories and chart runs before dates. Our own ranking. */

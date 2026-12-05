@@ -42,6 +42,7 @@ use crate::audio;
 use crate::engine::{self, Manifest};
 use crate::jobs::{self, Jobs, Limits, MachineWork};
 use crate::package::{self, Package};
+use crate::text_model;
 use crate::tunnel;
 use crate::youtube;
 
@@ -387,6 +388,11 @@ pub struct WorkerOptions {
     pub downloads_at_once: usize,
     /// A YouTube video id to read at start, so a machine YouTube refuses is never kept.
     pub youtube_check: Option<String>,
+    /// The text model that picks song facts (engine.toml `[text_models]`, worker/profile.json
+    /// `worker.textModel`), fetched once the machine is ready; None for no `/facts`.
+    pub text_model: Option<String>,
+    /// Where llama.cpp goes for the text model (the tools folder).
+    pub tools_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -421,6 +427,8 @@ struct WorkerState {
     warmed: Option<f64>,
     /// Start-up checks by name: "pending", "ok", or "failed: <why>".
     checks: BTreeMap<&'static str, String>,
+    /// The text model for `/facts`, when the worker runs one.
+    text: Option<Arc<text_model::TextModel>>,
 }
 
 /// Where the start-up checks stand: "pending" while any runs, then "failed" if any failed, else
@@ -492,9 +500,33 @@ pub fn serve(
         jobs: 0,
         warmed: None,
         checks: start_checks(opts.youtube_check.is_some()),
+        text: None,
     }));
     let emit: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(emit);
     let manifest = Arc::new(manifest);
+    let gpu = Arc::new(text_model::GpuTurns::default());
+    if let Some(id) = &opts.text_model {
+        let st = state.clone();
+        let ready = move || match readiness(st.lock().unwrap().checks.values()) {
+            "ready" => Some(true),
+            "failed" => Some(false),
+            _ => None,
+        };
+        let tools_dir = opts
+            .tools_dir
+            .clone()
+            .unwrap_or_else(|| opts.work.join("tools"));
+        let model = text_model::TextModel::start(
+            &manifest,
+            id,
+            tools_dir,
+            opts.models_dir.clone(),
+            &opts.work,
+            gpu.clone(),
+            ready,
+        )?;
+        state.lock().unwrap().text = Some(model);
+    }
     let work = MachineWork {
         manifest: manifest.clone(),
         work: opts.work.join("jobs"),
@@ -510,6 +542,7 @@ pub fn serve(
         lyrics_bin: opts.lyrics_bin.clone(),
         lyrics_models: Arc::default(),
         beat_models: Arc::default(),
+        gpu: gpu.clone(),
     };
     let report: Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync> = {
         let (state, emit) = (state.clone(), emit.clone());
@@ -761,6 +794,47 @@ fn answer<S: Read + Write>(
                 ),
             }
         }
+        ("POST", "/facts") => {
+            let text = state.lock().unwrap().text.clone();
+            let Some(text) = text else {
+                return write_json(
+                    reader.get_mut(),
+                    "404 Not Found",
+                    &json!({ "error": "this machine runs no text model" }),
+                );
+            };
+            let ask = read_json_body(reader, &head).and_then(|b| {
+                serde_json::from_slice::<text_model::Ask>(&b).context("request is not valid JSON")
+            });
+            let ask = match ask {
+                Ok(ask) => ask,
+                Err(e) => {
+                    return write_json(
+                        reader.get_mut(),
+                        "400 Bad Request",
+                        &json!({ "error": format!("{e:#}") }),
+                    );
+                }
+            };
+            match text.ask(&ask) {
+                Ok(answer) => write_json(reader.get_mut(), "200 OK", &answer),
+                Err(text_model::AskError::NotReady(status)) => write_json(
+                    reader.get_mut(),
+                    "503 Service Unavailable",
+                    &json!({ "error": "not ready", "status": status }),
+                ),
+                Err(text_model::AskError::Busy) => write_json(
+                    reader.get_mut(),
+                    "503 Service Unavailable",
+                    &json!({ "error": "busy" }),
+                ),
+                Err(text_model::AskError::Failed(e)) => write_json(
+                    reader.get_mut(),
+                    "502 Bad Gateway",
+                    &json!({ "error": format!("{e:#}") }),
+                ),
+            }
+        }
         ("GET", "/health") => {
             let s = state.lock().unwrap();
             let tags: BTreeMap<&String, String> = manifest
@@ -781,6 +855,8 @@ fn answer<S: Read + Write>(
                 "warmed_seconds": s.warmed,
                 "ready": readiness(s.checks.values()),
                 "checks": s.checks,
+                // The fact-picking model: fetched after the machine is ready, so not a check.
+                "text_model": s.text.as_ref().map(|t| json!({ "id": t.id, "status": t.status() })),
                 // The whole-song API (src/jobs.rs) and how much it does at once.
                 "songs": {
                     "active": jobs.active(),
@@ -1234,6 +1310,7 @@ fn test_jobs(opts: &WorkerOptions) -> Arc<Jobs<MachineWork>> {
             lyrics_bin: opts.lyrics_bin.clone(),
             lyrics_models: Arc::default(),
             beat_models: Arc::default(),
+            gpu: Arc::default(),
         },
         Limits {
             songs_at_once: 1,
@@ -1382,6 +1459,7 @@ mod tests {
             jobs: 0,
             warmed: None,
             checks: BTreeMap::new(),
+            text: None,
         }));
         let opts = Arc::new(WorkerOptions {
             room: None,
@@ -1404,6 +1482,8 @@ mod tests {
             songs_at_once: 1,
             downloads_at_once: 1,
             youtube_check: None,
+            text_model: None,
+            tools_dir: None,
         });
         {
             let (state, opts) = (state.clone(), opts.clone());
@@ -1543,6 +1623,7 @@ mod end_to_end {
             jobs: 0,
             warmed: None,
             checks: BTreeMap::new(),
+            text: None,
         }));
         let opts = Arc::new(WorkerOptions {
             room: None,
@@ -1565,6 +1646,8 @@ mod end_to_end {
             songs_at_once: 1,
             downloads_at_once: 1,
             youtube_check: None,
+            text_model: None,
+            tools_dir: None,
         });
         {
             let (state, opts, manifest) = (state.clone(), opts.clone(), manifest.clone());

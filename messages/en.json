@@ -257,6 +257,7 @@
   "about_no_facts": "No facts for this song yet.",
   "about_license": "{source} text is {license}.",
   "about_cc0": "MusicBrainz and Wikidata data are CC0.",
+  "about_reworded": "An AI model reworded some of the Wikipedia text.",
   "recap_stat_songs": [
     {
       "declarations": [
@@ -746,6 +747,8 @@
   "facts_source_musicbrainz": "Finds the song, writers and first release · no key",
   "facts_source_wikipedia": "The story behind the song · no key",
   "facts_source_wikidata": "Release, producers, chart peaks, awards · no key",
+  "facts_source_stories_name": "Story facts",
+  "facts_source_stories": "Surprising facts from the whole Wikipedia article, picked by an AI model on the rented GPU · no key",
   "facts_strip_off": "Off",
   "facts_strip_intro": "Song intros",
   "facts_strip_always": "Whole song",

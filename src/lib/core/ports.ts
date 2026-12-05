@@ -326,6 +326,8 @@ export interface Fact {
 	 * English for the fact's id and for files saved before this.
 	 */
 	words?: FactWords;
+	/** Set when a text model reworded the source's text (story facts, src/lib/core/songs/fact-stories.ts). */
+	reworded?: boolean;
 }
 
 /** The sentences Songbird builds from structured data. Names and dates are data, not words. */
@@ -362,6 +364,25 @@ export interface FactsProvider {
 	readonly name: string;
 	readonly needsKey: boolean;
 	factsFor(song: Song, known: SongIds): Promise<{ facts: Fact[]; ids: SongIds }>;
+}
+
+/** What a text model is asked: the prompt, and the JSON schema its answer must follow. */
+export interface FactPickAsk {
+	system: string;
+	user: string;
+	schema: unknown;
+	/** Most tokens in the answer. */
+	maxTokens: number;
+}
+
+/**
+ * A text model that picks story facts from an article (docs/facts.md): today the small model on
+ * the rented GPU (relay/src/facts.ts). Behind a port so the model or the place it runs can be
+ * swapped (Trevor, 2026-12-05: "make the ai interchangeable"). Answers null when no model can be
+ * reached now (no machine running, or it is busy with songs), so the song is asked about later.
+ */
+export interface FactPicker {
+	pick(ask: FactPickAsk): Promise<{ content: string; model: string } | null>;
 }
 
 /**

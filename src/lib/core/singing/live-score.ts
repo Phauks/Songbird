@@ -4,7 +4,7 @@
  * and a saved result when the song ends. Also keeps the beeps planned for each delay check.
  *
  * The room server holds one LiveScoring and passes it to the hub (hub.ts). It knows nothing of
- * sockets or files: the server hands it each song's melody (MelodyExtractor port). Pure TypeScript.
+ * sockets or files: the server hands it each song's melody (melody.json from the GPU worker). Pure TypeScript.
  */
 import type { Melody } from './melody.ts';
 import { delayFromReport, songFrames, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';

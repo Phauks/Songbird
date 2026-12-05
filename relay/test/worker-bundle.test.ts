@@ -1,6 +1,6 @@
-/** Finding the worker bundle on GitHub Releases, against a stand-in. Run with `bun test box`. */
-import { describe, expect, test } from 'bun:test';
-import { resolveBundle } from './worker-bundle.ts';
+/** Finding the worker bundle on GitHub Releases, against a stand-in. */
+import { describe, expect, test } from 'vitest';
+import { resolveBundle } from '../src/worker-bundle.ts';
 
 const hex = 'c'.repeat(64);
 const release = 'https://github.com/Phauks/Songbird/releases/download/v0.2.0/songbird-worker-linux-x64.tgz';

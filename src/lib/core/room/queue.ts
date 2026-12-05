@@ -11,7 +11,7 @@ import { twistMix, type Twist } from '../party/twist-mix.ts';
 import type { SongTally } from '../party/tally.ts';
 import type { Song } from '../songs/songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from '../sound/sound.ts';
-import { parseMuted } from '../sound/mixer.ts';
+import { parseMuted, STEMS, type SongLevels } from '../sound/mixer.ts';
 import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from '../playback/trim.ts';
 
 /** One request in the queue: a song and who will sing it. */
@@ -151,15 +151,9 @@ export type LaneStyle = (typeof LANE_STYLES)[number];
  * with a karaoke model). `vocals` is the lead singer and `backing` the other voices; when the host
  * turns that split off (prep.ts PrepSettings.backing), `vocals` holds every voice and songs have
  * no backing stem.
+ * The song part levels themselves are SongLevels (STEMS in sound/mixer.ts).
  */
-export interface MixSettings {
-	vocals: number;
-	backing: number;
-	drums: number;
-	bass: number;
-	guitar: number;
-	piano: number;
-	other: number;
+export interface MixSettings extends SongLevels {
 	mic1: number;
 	mic2: number;
 	/** Key change in semitones, and tempo as a playback rate (1 = as recorded); key-tempo.ts checks both. */
@@ -288,9 +282,6 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 };
 
 export const DEFAULT_MIX: MixSettings = { vocals: 15, backing: 70, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85, mic1: 70, mic2: 0, key: 0, tempo: 1, muted: [] };
-
-/** The seven stem levels, in the order the mixer shows them. */
-export const STEMS = ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 
 /** Reads saved levels, turning the older two faders (music, guide vocal) into the stems. */
 function upgradeMix(saved: unknown): MixSettings {

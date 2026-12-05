@@ -1,8 +1,8 @@
-import { VastRental } from '../../box/vast.ts';
-import { resolveBundle } from '../../box/worker-bundle.ts';
+import { VastRental } from '../src/vast.ts';
+import { resolveBundle } from '../src/worker-bundle.ts';
 import { describe, expect, it } from 'vitest';
 import { GpuAccountDesk, type GpuStorage } from '../src/gpu.ts';
-import type { GpuProvider } from '../../box/gpu-providers.ts';
+import type { GpuProvider } from '../src/gpu-providers.ts';
 import type { GpuAccount, GpuOffer, GpuRental } from '../../src/lib/core/ports.ts';
 
 function memory(): GpuStorage & { data: Map<string, unknown> } {

@@ -11,7 +11,7 @@
  * the admin screen or a phone. Lyrics databases do not mark parts (our own check of LRCLIB on
  * 2026-12-03: no part labels in 40 results for three duets), and published singer diarization
  * still gets about 28% of lines wrong in groups (Ng, arXiv 2611.33247, line accuracy 72.4%), so
- * an automatic guess from the recording is a later, optional `PartGuesser` adapter.
+ * an automatic guess from the recording would be a later, optional step.
  *
  * The rules and thresholds below are our own first design. Pure TypeScript.
  */

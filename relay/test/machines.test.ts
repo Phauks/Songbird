@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RoomMachines, roomMachineLabel, type HostGpu, type MachinesOptions } from '../src/machines.ts';
-import type { GpuProvider } from '../../box/gpu-providers.ts';
+import type { GpuProvider } from '../src/gpu-providers.ts';
 import type { GpuOffer, GpuRental, RentedMachine, WorkerLaunch } from '../../src/lib/core/ports.ts';
 import { DEFAULT_RENTED_GPU_SETTINGS } from '../../src/lib/core/prep/rented-gpu.ts';
 import { emptyHistory, type GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';

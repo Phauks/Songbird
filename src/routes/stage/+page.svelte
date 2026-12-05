@@ -393,7 +393,7 @@
 		<p>{m.stage_locked_note()}</p>
 	</main>
 {:else}
-	<div class="viewport">
+	<div class="viewport soundstage">
 		<div
 			class="canvas"
 			style:width="{canvasWidth}px"
@@ -584,6 +584,14 @@
 		max-width: 32rem;
 		margin: 20vh auto;
 		padding: 1.5rem;
+	}
+	/* The Soundstage never scrolls, so the page keeps no room for a scrollbar. Every other page keeps
+	   that room (scrollbar-gutter: stable in kit/scrollbars.css), which here left an empty strip down
+	   the right side and moved the stage half a scrollbar to the left (Trevor, 2026-12-05: "vertical
+	   line on right side of stage"). :has() is in every current browser
+	   (https://developer.mozilla.org/en-US/docs/Web/CSS/:has). */
+	:global(:root:has(.soundstage)) {
+		scrollbar-gutter: auto;
 	}
 	.viewport {
 		position: fixed;

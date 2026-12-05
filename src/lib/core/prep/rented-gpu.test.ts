@@ -182,6 +182,7 @@ describe("the machine's own failsafe", () => {
 		expect(args.join(' ')).toContain(`--backend ${WORKER_PROFILE.engine.backend}`);
 		expect(args.join(' ')).toContain(`--songs-at-once ${WORKER_PROFILE.tiers.budget.songsAtOnce}`);
 		expect(workerArgs({ ...on, tier: 'fast' }, '/tmp/songbird').join(' ')).toContain(`--songs-at-once ${WORKER_PROFILE.tiers.fast.songsAtOnce}`);
+		expect(args.join(' ')).toContain(`--text-model ${WORKER_PROFILE.worker.textModel}`);
 		expect(args.join(' ')).toContain(`--downloads-at-once ${WORKER_PROFILE.worker.downloadsAtOnce}`);
 		expect(args.join(' ')).toContain('--tools-dir /opt/songbird/tools');
 		expect(args.join(' ')).toContain('--lyrics-bin /opt/songbird/songbird-lyrics');

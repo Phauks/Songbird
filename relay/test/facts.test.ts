@@ -1,6 +1,6 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import type { FactsProvider } from '../../src/lib/core/ports.ts';
+import type { FactPicker, FactsProvider } from '../../src/lib/core/ports.ts';
 import { emptyRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { makeFact, type SongFacts } from '../../src/lib/core/songs/facts.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
@@ -86,5 +86,52 @@ describe('song facts in the room', () => {
 		await host.saveFacts({ song: one, fetchedAt: 1, ids: {}, facts: [story] });
 		const library = (await (await SELF.fetch(`${ORIGIN}/api/facts/library`, { headers: { cookie } })).json()) as { items: { fact: { id: string } }[] };
 		expect(library.items.map((item) => item.fact.id)).toEqual([story.id]);
+	});
+
+	it('adds story facts the article backs up, once a machine can pick them, and keeps them on a retry', async () => {
+		const kept = shelf();
+		const provider: FactsProvider = { id: 'wikipedia', name: 'Wikipedia', needsKey: false, factsFor: async () => ({ facts: [story], ids: { wikipedia: 'X' } }) };
+		const article = `${'The band played on. '.repeat(40)}The song was written in ten minutes on a train to Hull in 1984.`;
+		let machine = false;
+		let asked = 0;
+		const picker: FactPicker = {
+			pick: async () => {
+				if (!machine) return null;
+				asked++;
+				return {
+					model: 'gemma4-e4b',
+					content: JSON.stringify({
+						facts: [
+							{ text: 'The band wrote the whole song in ten minutes while riding a train to Hull.', quote: 'written in ten minutes on a train to Hull' },
+							{ text: 'The song was played at the moon landing in 1969, which nobody expected.', quote: 'played at the moon landing' }
+						]
+					})
+				};
+			}
+		};
+		let now = 1_000_000;
+		const facts = new RoomFacts(async () => kept, [provider], undefined, picker, async () => article);
+		const room = roomWith();
+		await facts.ahead(room, now);
+		// No machine yet: the base facts are kept and the song waits for story facts.
+		expect(kept.kept.get(one.id)?.facts).toEqual([story]);
+		expect(kept.kept.get(one.id)?.stories).toBeUndefined();
+		machine = true;
+		await facts.ahead(room, (now += 60_000));
+		expect(asked).toBe(0); // Tried a minute ago: not yet.
+		await facts.ahead(room, (now += 5 * 60_000));
+		expect(asked).toBe(1);
+		const saved = kept.kept.get(one.id)!;
+		expect(saved.stories?.model).toBe('gemma4-e4b');
+		// The made-up fact has no quote in the article, so only the true one is kept, first.
+		expect(saved.facts.map((fact) => fact.text)).toEqual(['The band wrote the whole song in ten minutes while riding a train to Hull.', 'A story.']);
+		expect(saved.facts[0]).toMatchObject({ kind: 'story', sourceName: 'Wikipedia', license: 'CC BY-SA 4.0', reworded: true });
+		await facts.ahead(room, (now += 5 * 60_000));
+		expect(asked).toBe(1);
+		// The host turns the source off: nothing is asked.
+		const off = { ...room, facts: { ...room.facts, sources: { ...room.facts.sources, stories: false } } };
+		kept.kept.set(one.id, { ...saved, stories: undefined });
+		await facts.ahead(off, now + 5 * 60_000);
+		expect(asked).toBe(1);
 	});
 });

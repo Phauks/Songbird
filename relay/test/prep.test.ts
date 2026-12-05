@@ -104,6 +104,9 @@ class FakeWorker implements WorkerApi {
 		this.#jobs.delete(id);
 		return {};
 	}
+	async facts() {
+		return { content: '{"facts":[]}', model: 'test', seconds: 1 };
+	}
 	async file(_id: string, name: string): Promise<WorkerAnswer> {
 		const body = new TextEncoder().encode(FILES[name]);
 		return { status: 200, headers: { 'content-length': String(body.length) }, body: new Response(body).body! };

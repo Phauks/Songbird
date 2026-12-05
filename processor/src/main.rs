@@ -121,6 +121,10 @@ enum Cmd {
         /// A YouTube video id read at start; the worker is not ready until it can be fetched.
         #[arg(long)]
         youtube_check: Option<String>,
+        /// The text model that picks song facts (engine.toml `[text_models]`), fetched once the
+        /// machine is ready for songs.
+        #[arg(long)]
+        text_model: Option<String>,
     },
     /// Read the sung melody from a package's vocal stem and store it as melody.json beside it.
     /// With --input instead, track any vocal file and print the melody (nothing is stored).
@@ -400,8 +404,12 @@ fn run(cli: Cli) -> Result<()> {
             songs_at_once,
             downloads_at_once,
             youtube_check,
+            text_model,
         } => {
-            let tools = match tools_dir {
+            if let Some(id) = &text_model {
+                manifest.text_model(id)?;
+            }
+            let tools = match tools_dir.clone() {
                 Some(dir) => {
                     let paths = tools::paths(&dir, &manifest.tools);
                     ToolArgs {
@@ -446,6 +454,8 @@ fn run(cli: Cli) -> Result<()> {
                 songs_at_once,
                 downloads_at_once,
                 youtube_check,
+                text_model,
+                tools_dir,
             };
             let stop = worker::serve(manifest, opts, emit)?;
             emit(json!({ "event": "done", "stopped": format!("{stop:?}") }));

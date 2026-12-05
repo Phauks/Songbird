@@ -19,6 +19,7 @@
 	}: { entry: QueueEntry; facts: SongFacts; hidden: readonly string[]; onclose: () => void } = $props();
 
 	const list = $derived(visibleFacts(facts.facts, hidden));
+	const reworded = $derived(list.some((fact) => fact.reworded));
 	const licensed = $derived([...new Set(list.flatMap((fact) => (fact.license ? [m.about_license({ source: fact.sourceName, license: fact.license })] : [])))]);
 </script>
 
@@ -53,6 +54,7 @@
 
 	{#if list.length}
 		<footer>
+			{#if reworded}<span>{m.about_reworded()}</span>{/if}
 			{#each licensed as line (line)}<span>{line}</span>{/each}
 			<span>{m.about_cc0()}</span>
 		</footer>

@@ -55,6 +55,12 @@ describe('the GPU worker profile', () => {
 		const t = copy();
 		t.worker.youtubeCheck = 'not an id';
 		expect(() => parseWorkerProfile(t)).toThrow('worker.youtubeCheck');
+		const u = copy();
+		u.worker.textModel = '--rm';
+		expect(() => parseWorkerProfile(u)).toThrow('worker.textModel');
+		const none = copy();
+		none.worker.textModel = '';
+		expect(parseWorkerProfile(none).worker.textModel).toBe('');
 	});
 
 	it('holds the host study values', () => {

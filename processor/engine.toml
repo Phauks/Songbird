@@ -40,6 +40,22 @@ program = "deno"
 url = "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip"
 sha256 = "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609"
 
+# llama.cpp's prebuilt server, which runs the small text model that picks song facts (see
+# [text_models] below; docs/facts.md). Not in the worker bundle: a machine fetches it only after it
+# is ready for songs, so start-up stays as fast as before. MIT licence, "Copyright (c) 2023-2026 The
+# ggml authors" (https://github.com/ggml-org/llama.cpp/blob/b13002/LICENSE). The Vulkan build runs
+# on any NVIDIA card the engine runs on. https://github.com/ggml-org/llama.cpp/releases/tag/b13002;
+# sha256 computed from the downloaded file on 2026-12-05. The archive keeps its files in one folder,
+# named by `inside`.
+[tools.llamacpp]
+version = "b13002"
+license = "MIT"
+program = "llama-server"
+inside = "llama-b13002/"
+[tools.llamacpp.files.x86_64-unknown-linux-gnu]
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-ubuntu-vulkan-x64.tar.gz"
+sha256 = "a29daa218a0d97d88371fbac51d4ec51be214bd6a807f77a3d18e497b825b3d1"
+
 # yt-dlp is not pinned: YouTube changes break older versions, so it follows yt-dlp's nightly
 # channel, "the recommended channel for regular users" (https://github.com/yt-dlp/yt-dlp#update).
 # Each rented machine fetches the newest one when it starts, checked against the release's
@@ -227,3 +243,25 @@ config = '''
 # sha256 = "c3d3fc0ebf20a21f6dec38df66f919c892efed680dd006de367ec462611200bc"
 # license = "Apache-2.0"
 # stems = ["vocals", "instrumental"]
+
+# Text models that pick fun facts about a song from its Wikipedia article (docs/facts.md). Which one
+# a machine runs is `worker.textModel` in worker/profile.json, so a model is swapped by adding an
+# entry here and naming it there (Trevor, 2026-12-05: "make the ai interchangeable"). The worker
+# passes the room's request through to llama.cpp's OpenAI-style chat API, so nothing else changes.
+# `request` is merged into every request (settings this model needs); `context` is llama-server's
+# context size in tokens. sha256 values are the Hugging Face LFS ids, re-checked after download.
+#
+# Gemma 4 E4B, 4-bit (Q4_K_M), Apache-2.0 (https://huggingface.co/google/gemma-4-E4B-it). Measured
+# 2026-12-05 with llama.cpp b13002 Vulkan, 2,048-token article and 400-token answer: 5.9 s a song on
+# an RTX 4060 Ti, 4.6 s on an RTX 5060 Ti 8 GB, 3.6 GB of GPU memory. Its thinking is turned off:
+# with it on, it spent the whole answer budget thinking (our tests, 2026-12-04).
+[text_models.gemma4-e4b]
+label = "Gemma 4 E4B (4-bit)"
+file = "gemma-4-E4B-it-Q4_K_M.gguf"
+url = "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf"
+sha256 = "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87"
+license = "Apache-2.0"
+context = 8192
+[text_models.gemma4-e4b.request]
+temperature = 0.3
+chat_template_kwargs = { enable_thinking = false }

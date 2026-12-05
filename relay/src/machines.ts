@@ -546,6 +546,13 @@ export class RoomMachines {
 		if (reason) return this.stop(reason);
 	}
 
+	/** The running machine's worker if it is connected now; never starts one (song facts use it). */
+	async current(): Promise<WorkerApi | null> {
+		const s = await this.#load();
+		const worker = s.machine ? this.o.worker(s.machine.id) : null;
+		return worker?.connected ? worker : null;
+	}
+
 	/** The worker for tonight's songs. Starts a machine when none is running and waits for it. */
 	async worker(): Promise<WorkerRoute> {
 		const step = this.o.waitStepMs ?? 5000;

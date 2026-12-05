@@ -13,6 +13,7 @@
  * the same calls the old desktop room server made over its locked link.
  */
 import type { JobSpec, WorkerBoard } from '../../src/lib/core/prep/gpu-jobs.ts';
+import type { FactPickAsk } from '../../src/lib/core/ports.ts';
 
 /** The worker refused (an HTTP status) or could not be reached (`status` null). */
 export class WorkerError extends Error {
@@ -41,6 +42,12 @@ export interface WorkerApi {
 	search(title: string, artist: string, video?: boolean): Promise<{ found: unknown[] }>;
 	/** One of a job's files, as it streams in. Throws a `WorkerError` unless the worker answers 200. */
 	file(id: string, name: string, timeoutMs?: number): Promise<WorkerAnswer>;
+	/**
+	 * Asks the machine's text model (processor/src/text_model.rs) to pick story facts. It waits for
+	 * a gap between songs, so it can take minutes; 503 while the model is not ready or songs keep
+	 * the GPU busy.
+	 */
+	facts(ask: FactPickAsk): Promise<{ content: string; model: string; seconds: number }>;
 }
 
 /** The socket the link sends on: the machine's, while it is connected. */
@@ -203,6 +210,11 @@ export class MachineLink implements WorkerApi {
 
 	search(title: string, artist: string, video = false): Promise<{ found: unknown[] }> {
 		return this.#json('POST', '/search', { title, artist, video }, 60_000);
+	}
+
+	facts(ask: FactPickAsk): Promise<{ content: string; model: string; seconds: number }> {
+		// The worker waits up to 240 s for the GPU (text_model.rs GPU_WAIT), then loads and asks.
+		return this.#json('POST', '/facts', ask, 330_000);
 	}
 
 	async file(id: string, name: string, timeoutMs = 120_000): Promise<WorkerAnswer> {

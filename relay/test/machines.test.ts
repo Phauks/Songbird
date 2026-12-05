@@ -76,7 +76,8 @@ function fakeWorkers() {
 		search: async () => ({ found: [] }),
 		file: async () => {
 			throw new Error('not used');
-		}
+		},
+		facts: async () => ({ content: '{"facts":[]}', model: 'test', seconds: 1 })
 	});
 	return { connected, ready, worker };
 }

@@ -18,10 +18,11 @@
 
 	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState; hostKey: string } = $props();
 
-	const SOURCES: { id: FactSource; name: string; detail: () => string }[] = [
-		{ id: 'musicbrainz', name: 'MusicBrainz', detail: m.facts_source_musicbrainz },
-		{ id: 'wikipedia', name: 'Wikipedia', detail: m.facts_source_wikipedia },
-		{ id: 'wikidata', name: 'Wikidata', detail: m.facts_source_wikidata }
+	const SOURCES: { id: FactSource; name: () => string; detail: () => string }[] = [
+		{ id: 'musicbrainz', name: () => 'MusicBrainz', detail: m.facts_source_musicbrainz },
+		{ id: 'wikipedia', name: () => 'Wikipedia', detail: m.facts_source_wikipedia },
+		{ id: 'wikidata', name: () => 'Wikidata', detail: m.facts_source_wikidata },
+		{ id: 'stories', name: m.facts_source_stories_name, detail: m.facts_source_stories }
 	];
 	const STRIP: [FactSettings['strip'], () => string][] = [
 		['off', m.facts_strip_off],
@@ -74,7 +75,7 @@
 		{#each SOURCES as source (source.id)}
 			<label class="source">
 				<input type="checkbox" checked={settings.sources[source.id]} onchange={(event) => set({ sources: { [source.id]: event.currentTarget.checked } as FactSettings['sources'] })} />
-				<span><strong>{source.name}</strong><span class="note">{source.detail()}</span></span>
+				<span><strong>{source.name()}</strong><span class="note">{source.detail()}</span></span>
 			</label>
 		{/each}
 		<span class="note">{m.facts_sources_note()}</span>

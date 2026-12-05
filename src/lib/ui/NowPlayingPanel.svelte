@@ -196,7 +196,7 @@
 			grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
 		}
 		/* The lyrics take the player's height and scroll inside it. */
-		.layout > :global(.lyrics:not(.folded)) {
+		.layout > :global(.lyrics) {
 			contain: size;
 			max-height: none;
 		}

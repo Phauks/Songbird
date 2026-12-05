@@ -8,9 +8,22 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { stageUrl }: { stageUrl: string } = $props();
+
+	const TARGET = 'songbird-stage';
+	/**
+	 * A tab keeps its name when it moves to another page of the same site. A tab that once was the
+	 * Soundstage and is now this host screen (the room closed, then a new one started in it) would
+	 * still be named for the Soundstage, and the link would open the Soundstage over the host screen
+	 * (Trevor, 2026-12-05: "i oppened soundstaeg and it opened in the same tab"). Clearing the name
+	 * here makes the link open a new tab or window.
+	 */
+	function freeName() {
+		if (window.name === TARGET) window.name = '';
+	}
+	$effect(freeName);
 </script>
 
-<a class="row" href={stageUrl} target="songbird-stage" title={m.stage_open()}>
+<a class="row" href={stageUrl} target={TARGET} title={m.stage_open()} onclick={freeName}>
 	<ExternalLink size={22} aria-hidden="true" />{m.stage_open()}
 </a>
 

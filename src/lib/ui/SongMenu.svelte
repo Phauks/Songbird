@@ -1,16 +1,18 @@
 <script lang="ts">
 	// A song's "..." menu in search and on artist, album and song pages (approved "Add menu and
 	// browsing" mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
-	// The host can add to the front of the queue; everyone can save it to a playlist (the heart is on the row)
-	// (SavePlaylistSheet.svelte) and open its pages.
+	// The host can add to the front of the queue and change the recording (RecordingSheet.svelte);
+	// everyone can save it to a playlist (the heart is on the row) (SavePlaylistSheet.svelte) and
+	// open its pages.
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import type { BrowseKind } from '#lib/client/browse.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
 	import Menu from '#lib/ui/kit/Menu.svelte';
-	import { ListPlus, ListStart } from '#lib/ui/icons.ts';
+	import { FileMusic, ListPlus, ListStart } from '#lib/ui/icons.ts';
 	import { playlistSave } from '#lib/client/playlists.svelte.ts';
+	import { recordingChange } from '#lib/client/recording.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -45,6 +47,9 @@
 			<hr />
 		{/if}
 		<button role="menuitem" onclick={() => pick(() => playlistSave.open(song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
+		{#if actions.host}
+			<button role="menuitem" onclick={() => pick(() => recordingChange.open(song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
+		{/if}
 		<SongPageItems {song} {pick} {here} {onopen} />
 	{/snippet}
 </Menu>

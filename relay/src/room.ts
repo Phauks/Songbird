@@ -65,7 +65,7 @@ import { RoomMachines, roomMachineLabel } from './machines.ts';
 import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { handleRecording } from './recordings.ts';
-import { RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
+import { RECORDING_CHOICES_PATH, RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { RoomLibrary, type LibraryShelf } from './room-library.ts';
 import { RoomProblems } from './room-problems.ts';
@@ -131,8 +131,8 @@ export class Room extends DurableObject<Env> {
 	private fullSongsNow: RoomFullSongs | null = null;
 	/** The room's problems (src/room-problems.ts). */
 	private readonly problems = new RoomProblems({ storage: this.ctx.storage, sendByRole: (messageFor) => this.screens.sendByRole(messageFor), log: () => this.roomLog() });
-	/** Whether a song is ready to sing tonight. The sample songs play on the stage without prep. */
-	private readonly prepared = (song: Song) => isDemoSong(song.id) || (this.prepNow?.isPlayable(song.id) ?? false);
+	/** Whether a song is ready to sing tonight (stems and timed lyrics). The sample songs play on the stage without prep. */
+	private readonly prepared = (song: Song) => isDemoSong(song.id) || (this.prepNow?.isReadyToSing(song.id) ?? false);
 	/** The host's library and the room's cheers (src/room-library.ts). */
 	private readonly library = new RoomLibrary({
 		storage: this.ctx.storage,
@@ -394,18 +394,19 @@ export class Room extends DurableObject<Env> {
 	 *   POST /api/prep/settings          host only: changes them
 	 *   POST /api/prep/retry {songId}    host only: tries a failed song again
 	 *   POST /api/prep/swap              host only: sends the machine's songs to a fresh machine
-	 *   GET, POST /api/prep/recording    host only: Change recording (src/recordings.ts)
+	 *   POST /api/prep/recording(/choices)   host only: Change recording (src/recordings.ts)
 	 */
 	private async prepRequest(request: Request, url: URL, secretHash: string): Promise<Response> {
 		const host = await this.host();
 		if (url.pathname === '/api/prep/settings' && request.method === 'GET') return Response.json(await host.prepSettings());
-		if (url.pathname === RECORDING_PATH) {
+		if (url.pathname === RECORDING_PATH || url.pathname === RECORDING_CHOICES_PATH) {
 			if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
 			return handleRecording(request, url, {
 				prep: () => this.prep(),
 				song: async (songId) => songInRoom(await this.load(), songId) ?? null,
 				worker: async () => (await this.machines()).current(),
 				save: (songId, pick) => host.saveRecording(songId, pick),
+				saved: (songId) => host.recording(songId),
 				changed: async (song) => {
 					await this.problems.clear({ songId: song.id });
 					await this.fullSongs().forget(song.id);
@@ -644,7 +645,7 @@ export class Room extends DurableObject<Env> {
 		prep.want(tonight);
 		const freed = prep.free(new Set(tonight.map((song) => song.id)), songFilesLimit(this.env));
 		if (freed.length) console.log('[prep] freed room storage', JSON.stringify(freed));
-		const next = this.planWhenMapped(applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isPlayable(songId), Date.now()));
+		const next = this.planWhenMapped(applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isReadyToSing(songId), Date.now()));
 		if (next !== room) {
 			await this.save(next);
 			this.screens.announce(next);
@@ -732,6 +733,13 @@ export class Room extends DurableObject<Env> {
 	async alarm(): Promise<void> {
 		if (!(await this.isOpen())) return;
 		const now = Date.now();
+		// A room made before rooms named their host's object has no host to ask for settings or
+		// the GPU key, so nothing in it can work: end it. Such a room's alarm failed every few
+		// seconds and never ended it (relay logs, 2026-12-05 18:08 UTC: "The room has no host").
+		if (!(await this.ctx.storage.get<string>('host'))) return this.end();
+		// Over first: ending needs nothing else to work.
+		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
+		if (!this.screens.hostScreens() && roomExpired(seenAt, now)) return this.end();
 		await this.endSongIfOver();
 		const room = await this.load();
 		// Tonight's machines: failsafes and machines still starting; and songs still to prepare.
@@ -740,8 +748,6 @@ export class Room extends DurableObject<Env> {
 		await this.followPrep();
 		await this.library.change(updateRecap(await this.library.load(), room, now));
 		if (this.screens.hostScreens()) return this.seen();
-		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
-		if (roomExpired(seenAt, now)) return this.end();
 		await this.schedule();
 	}
 
@@ -751,9 +757,14 @@ export class Room extends DurableObject<Env> {
 	 * (room.svelte.ts checkRoom). Liked songs and History stay in the host's own object.
 	 */
 	private async end(): Promise<void> {
-		const machines = await this.machines();
-		await machines.stop('closing');
-		await machines.cleanUp();
+		// The room is deleted whatever happens here; the machines' own timers stop any left.
+		try {
+			const machines = await this.machines();
+			await machines.stop('closing');
+			await machines.cleanUp();
+		} catch (error) {
+			this.note('gpu', 'machines not stopped as the room ended', { error: String(error) });
+		}
 		for (const socket of this.ctx.getWebSockets()) {
 			try {
 				socket.close(1001, 'room closed');

@@ -240,6 +240,60 @@ before it measured anything.
 On the CPU the gain is smaller (237 s to 131 s), because there the aligning itself is most of
 the time.
 
+## Fourth round: following a shift part way through (2026-12-05)
+
+Trevor's live test of a song prepared on the rented GPU: "Lyric sync was sometimes off". The
+timing so far measured one shift for the whole song between the database's line times and our
+recording. Then each line is aligned in a tight window (0.25 s of slack) around its shifted time.
+A recording whose timing moves away from the database's part way through, such as a music video
+with an added interlude or an edit with a longer bridge, puts every later line outside its window
+(our reading of the method; how often real LRCLIB entries do this was not measured).
+
+**Test.** The same 8 songs, scorer and audio.cpp v0.9.7 CPU release, vocals separated again with the
+pinned HT-Demucs (q8) on a 4-core cloud CPU. A new stand-in: "part shifted" is the rough line
+times (0.3 s) with every line from the middle of the song on moved 2 s more, as if the recording
+had 2 s added half way. The stand-in LRC is made by our own script, with the same wobble pattern
+as `lyrics/examples/jamendo.rs`.
+
+**What was tried** (share of words within 0.3 s, all 8 songs pooled, before → after):
+
+- Placing each line where the span pass found it when that is within 1 s of its shifted time:
+  part shifted 58% → 60%, but line times 91% → 89%. Dropped.
+- Each line takes the median shift of itself and the 3 lines on each side: part shifted 58% → 88%,
+  but very rough line times on "Embers" 57% → 50%, because noisy found starts move lines that were
+  in the right place. Kept, with a guard:
+- **The same, used only where a line's own shift differs from the song's by 1 s or more.**
+  (0.75 s scored the same except "Embers" with line times, 66% against 67%.)
+
+**Change:** `--local-lines 3 --local-min 1.0` are the defaults (`pipeline.rs` `place_locally`);
+`--local-lines 0` gives the old behaviour. The timing tag gains `/timing-3`, so songs prepared
+before are timed again.
+
+Share of words within 0.3 s, before → after:
+
+| Song (words) | Line times | Very rough line times | Part shifted |
+| --- | --- | --- | --- |
+| Give Me the Same (322) | 92% → 91% | 86% → 86% | 76% → 90% |
+| Embers (189) | 67% → 67% | 57% → 57% | 29% → 58% |
+| Crowd Pleaser (521) | 100% → 100% | 95% → 95% | 52% → 92% |
+| Peyote (147) | 93% → 93% | 94% → 94% | 59% → 92% |
+| Baila (282) | 94% → 94% | 94% → 94% | 73% → 93% |
+| **All 5 (1461)** | **92% → 92%** | **88% → 88%** | **59% → 87%** |
+| Falling Star (224) | 87% → 87% | 83% → 83% | 63% → 80% |
+| Voices (203) | 85% → 85% | 80% → 80% | 54% → 76% |
+| durch dick und dünn (135) | 90% → 90% | 82% → 82% | 44% → 87% |
+| **All 3 new (562)** | **87% → 87%** | **82% → 82%** | **55% → 80%** |
+
+Within 1 s, part shifted: 68% → 95% on the 5 songs and 71% → 92% on the 3 new ones; line times
+96% → 96% and 95% → 94%.
+
+What this shows (our reading): where the recording agrees with the database nothing changes, to
+within a point on two songs ("Give Me the Same" and "Voices" with line times, where a few lines'
+found starts were 1 s off). Where part of the recording sits 2 s off, the old method lost about
+a third of the words and the new one gets back to within a few points of the unshifted song.
+"Very rough" numbers this round match the second round's within a few points (for example
+"Embers" 57% against 50%), from re-separating the vocals; both columns here used the same stems.
+
 ## Options for later
 
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).

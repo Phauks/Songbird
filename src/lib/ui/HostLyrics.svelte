@@ -4,7 +4,9 @@
 	// the line being sung, with its sung words lit; tap a line to go to it (Trevor, 2026-12-05:
 	// "allow scrolling through full lyrics ... you can make it stick to where song is, but should be
 	// able to navigate through the lyrics, and click a lyric to go to that part of the song").
-	// Scrolling by hand stops the following until Follow the song. Hide folds them away on this device.
+	// Scrolling by hand stops the following until Follow the song. Always shown (Trevor, 2026-12-05:
+	// "remove hide lyrics option"). Lines before and after the current one share one look, like the
+	// Soundstage's (Trevor's pick, 2026-12-05).
 	import type { SingersCredit as Credit, TimedLyrics } from '#lib/core/ports.ts';
 	import type { LineTag } from './parts-format.ts';
 	import PartTag from './PartTag.svelte';
@@ -24,24 +26,6 @@
 		/** Who sings each line, for duets and groups (approved mockup "Singers on every line", 2026-12-05). */
 		tagsOf?: (lines: readonly { index: number; words: number }[]) => ReadonlyMap<number, LineTag>;
 	} = $props();
-
-	const KEY = 'songbird.hostLyrics';
-	let shown = $state(true);
-	$effect(() => {
-		try {
-			shown = localStorage.getItem(KEY) !== 'hidden';
-		} catch {
-			// Storage blocked: shown.
-		}
-	});
-	function toggle() {
-		shown = !shown;
-		try {
-			localStorage.setItem(KEY, shown ? 'shown' : 'hidden');
-		} catch {
-			// Kept for this visit only.
-		}
-	}
 
 	const all = $derived(hostLyrics(lyrics, time));
 	const tags = $derived(tagsOf?.(all.lines.map((line) => ({ index: line.index, words: line.words.length }))));
@@ -69,7 +53,7 @@
 	});
 	$effect(() => {
 		void nowIndex;
-		if (follow && shown) center(true);
+		if (follow) center(true);
 	});
 	function go(at: number) {
 		onseek(at);
@@ -77,30 +61,25 @@
 	}
 </script>
 
-<section class="lyrics" class:folded={!shown} aria-label={m.player_lyrics()}>
-	<div class="head">
-		<span class="eyebrow">{m.player_lyrics()}</span>
-		<button class="btn ghost" aria-expanded={shown} onclick={toggle}>{shown ? m.player_hide_lyrics() : m.player_show_lyrics()}</button>
-	</div>
-	{#if shown}
-		{#if all.lines.length}
-			<div class="scroll" bind:this={box}>
-				{#each all.lines as line (line.index)}
-					{@const tag = tags?.get(line.index)}
-					<button class="line {line.when}" data-line={line.index} dir="auto" onclick={() => go(line.at)} aria-label={m.player_lyric_go({ line: line.words.map((w) => w.text).join(' ') })}>
-						{#if line.when === 'now' && all.waitSeconds !== null}<span class="wait">{m.player_instrumental({ seconds: Math.ceil(all.waitSeconds) })}</span>{/if}
-						{#if tag}<PartTag {tag} />{/if}
-						<span>{#each line.words as word, w (w)}<span class:lit={line.when === 'now' && word.progress > 0}>{word.text}</span>{' '}{/each}</span>
-					</button>
-				{/each}
-				{#if credit}<SingersCredit {credit} />{/if}
-			</div>
-			{#if !follow}
-				<button class="btn follow" onclick={() => ((follow = true), center(true))}>{m.player_follow_song()}</button>
-			{/if}
-		{:else}
-			<p class="none">{m.player_no_lyrics()}</p>
+<section class="lyrics" aria-label={m.player_lyrics()}>
+	<span class="eyebrow">{m.player_lyrics()}</span>
+	{#if all.lines.length}
+		<div class="scroll" bind:this={box}>
+			{#each all.lines as line (line.index)}
+				{@const tag = tags?.get(line.index)}
+				<button class="line {line.when}" data-line={line.index} dir="auto" onclick={() => go(line.at)} aria-label={m.player_lyric_go({ line: line.words.map((w) => w.text).join(' ') })}>
+					{#if line.when === 'now' && all.waitSeconds !== null}<span class="wait">{m.player_instrumental({ seconds: Math.ceil(all.waitSeconds) })}</span>{/if}
+					{#if tag}<PartTag {tag} />{/if}
+					<span>{#each line.words as word, w (w)}<span class:lit={line.when === 'now' && word.progress > 0}>{word.text}</span>{' '}{/each}</span>
+				</button>
+			{/each}
+			{#if credit}<SingersCredit {credit} />{/if}
+		</div>
+		{#if !follow}
+			<button class="btn follow" onclick={() => ((follow = true), center(true))}>{m.player_follow_song()}</button>
 		{/if}
+	{:else}
+		<p class="none">{m.player_no_lyrics()}</p>
 	{/if}
 </section>
 
@@ -116,22 +95,12 @@
 		border-radius: var(--radius-card);
 		background: var(--surface-2);
 		overflow: hidden;
-	}
-	.lyrics:not(.folded) {
 		height: 100%;
 		max-height: 30rem;
 		box-sizing: border-box;
 	}
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.head .eyebrow {
+	.eyebrow {
 		color: var(--muted);
-	}
-	.head .btn {
-		color: var(--pink);
 	}
 	.scroll {
 		flex: 1;
@@ -155,9 +124,9 @@
 		border: 0;
 		border-radius: var(--radius);
 		background: transparent;
-		color: var(--muted);
+		color: var(--text-soft);
 		font: inherit;
-		font-size: 1.1rem;
+		font-size: 1rem;
 		line-height: 1.3;
 		text-align: start;
 		cursor: pointer;
@@ -166,12 +135,11 @@
 	.line:focus-visible {
 		background: var(--surface-3);
 	}
-	.past {
-		color: var(--faint);
-	}
+	/* Lines before and after the one being sung look the same, as on the Soundstage
+	   (LyricsView.svelte: one colour, 0.6 of the current line's size); Trevor picked this 2026-12-05. */
 	.now {
 		color: var(--text);
-		font-size: 1.45rem;
+		font-size: 1.65rem;
 		font-weight: 700;
 	}
 	.now .lit {

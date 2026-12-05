@@ -7,7 +7,7 @@ import type { Fact, FactKind, FactWords, SongIds } from '../ports.ts';
 import type { Song } from './songs.ts';
 import { foldForSearch } from '../languages/text.ts';
 
-/** Longest fact, in characters, so one fits the stage's fact strip in two lines. */
+/** Longest fact, in characters, so one fits the Soundstage side panel (StageSidePanel.svelte). */
 export const FACT_MAX_LENGTH = 160;
 /** Most facts kept per song. */
 export const MAX_FACTS_PER_SONG = 12;
@@ -28,9 +28,9 @@ export type FactInterval = (typeof FACT_INTERVALS)[number];
 
 /** Where facts show and which sources fill them; every place is the host's choice. */
 export interface FactSettings {
-	/** The strip under the progress bar while someone sings. */
+	/** Facts taking turns with Up next in the Soundstage side panel while someone sings. */
 	strip: 'off' | 'intro' | 'always';
-	/** The card while the next singer gets ready. */
+	/** Facts in the side panel while the next singer gets ready. */
 	betweenSongs: boolean;
 	/** Facts from the library when the queue is empty, like a music TV channel. */
 	idleChannel: boolean;
@@ -38,7 +38,7 @@ export interface FactSettings {
 	phone: boolean;
 	/** Genius notes beside lyric lines (needs Genius and lyric timing, so off for now). */
 	lyricNotes: boolean;
-	/** Seconds between facts. */
+	/** Seconds between facts on the facts channel. */
 	interval: FactInterval;
 	sources: Record<FactSource, boolean>;
 }
@@ -144,7 +144,7 @@ export function factAt<T>(facts: readonly T[], seconds: number, interval: number
 	return facts[step % facts.length];
 }
 
-/** Whether the fact strip shows at this point of the song. */
+/** Whether facts take turns in the Soundstage side panel at this point of the song. */
 export function stripShowing(settings: FactSettings, elapsedSeconds: number): boolean {
 	if (settings.strip === 'always') return true;
 	if (settings.strip === 'intro') return elapsedSeconds < INTRO_SECONDS;

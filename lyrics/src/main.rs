@@ -105,6 +105,14 @@ enum Cmd {
         /// line times are close (docs/lyrics.md, "Second round").
         #[arg(long, default_value_t = 0.25)]
         line_pad: f64,
+        /// Lines on each side pooled into each line's own shift, for a recording whose timing
+        /// moves away from the database's part way through (0: one shift for the song;
+        /// docs/lyrics.md, "Fourth round").
+        #[arg(long, default_value_t = 3)]
+        local_lines: usize,
+        /// Use a line's own shift only when it differs from the song's by at least this many seconds.
+        #[arg(long, default_value_t = 1.0)]
+        local_min: f64,
         /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
         /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
         /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
@@ -300,6 +308,8 @@ fn run(cli: Cli) -> Result<()> {
             no_refine,
             span_windows,
             line_pad,
+            local_lines,
+            local_min,
             transcribe,
             transcript,
             backend,
@@ -341,6 +351,8 @@ fn run(cli: Cli) -> Result<()> {
                 refine: !no_refine,
                 line_windows: !span_windows,
                 line_pad,
+                local_lines,
+                local_min,
             };
             let started = std::time::Instant::now();
             let asr = AlignModel::builtin_asr()?;

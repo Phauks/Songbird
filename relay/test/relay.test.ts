@@ -376,6 +376,16 @@ describe('a night in the relay', () => {
 		expect(await stub.claim('another-secret', code, ORIGIN, 'another-host')).toBe(true);
 	});
 
+	it('ends a room from before rooms named their host, at its next alarm', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, async (_room, state) => {
+			await state.storage.delete('host');
+		});
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await stub.isOpen()).toBe(false);
+	});
+
 	it('keeps the night going while a host screen is open', async () => {
 		const { code, key, cookie } = await startNight();
 		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));

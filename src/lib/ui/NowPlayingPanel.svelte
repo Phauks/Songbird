@@ -21,7 +21,7 @@
 	import { entryTags } from '#lib/ui/parts-format.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
-	import { Disc3, FastForward, MicVocal, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
+	import { FastForward, FileMusic, MicVocal, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import HostLyrics from '#lib/ui/HostLyrics.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
@@ -99,7 +99,7 @@
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'now' }))}><VolumeX size={18} aria-hidden="true" />{m.admin_fade_now()}</button>
 						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('mix'))}><Music size={18} aria-hidden="true" />{m.player_key_tempo()}</button>
 						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
-						<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><Disc3 size={18} aria-hidden="true" />{m.recording_change()}</button>
+						<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
 						<SongPageItems song={entry.song} {pick} />
 						<hr />
 						<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'stop' }))}><Square size={18} aria-hidden="true" />{m.player_end_now()}</button>
@@ -213,7 +213,7 @@
 			grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
 		}
 		/* The lyrics take the player's height and scroll inside it. */
-		.layout > :global(.lyrics:not(.folded)) {
+		.layout > :global(.lyrics) {
 			contain: size;
 			max-height: none;
 		}

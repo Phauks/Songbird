@@ -20,7 +20,7 @@ use crate::pitch::{self, PitchConfig, PitchTrack};
 /// Names this tracker and its settings. Stored in each melody and as `ModelSet.pitch`, so a change
 /// to the tracker or the note rules shows up in `staleSongs` (src/lib/core/updates/version.ts). Raise the
 /// number whenever output would change.
-pub const PITCH_TAG: &str = "pyin-songbird-1";
+pub const PITCH_TAG: &str = "pyin-songbird-2";
 
 /// Smallest note kept, in seconds.
 const MIN_NOTE: f64 = 0.10;
@@ -28,6 +28,10 @@ const MIN_NOTE: f64 = 0.10;
 const SWITCH_SEMITONES: f64 = 0.65;
 /// ...for this many frames in a row (40 ms) before a new note starts.
 const SWITCH_FRAMES: usize = 4;
+/// Notes are placed this much earlier than the tracker finds them. On vocadito our note starts came
+/// a median 31 ms after the hand-labelled ones (the 5-frame median and the frames a new pitch must
+/// hold first), so bars start where the singer should start.
+const NOTE_LEAD: f64 = 0.03;
 /// Unvoiced gaps up to this long (consonants, breaths caught mid-word) do not end a note.
 const BRIDGE_GAP: f64 = 0.05;
 /// Notes at least this long are "long notes": held tones where steadiness and vibrato count.
@@ -158,8 +162,10 @@ pub fn notes_from_track(track: &PitchTrack, tuning: f64) -> Vec<Note> {
                         cur = Some((ps, i, pending[0].1.round(), ms));
                         pending.clear();
                     } else if pending.len() >= SWITCH_FRAMES {
-                        // Wandering, not a new note: keep only the latest frames.
+                        // Wandering, not a new note: keep only the latest frames, and the voice still
+                        // sings this note (a slide or wide vibrato), so the bar keeps going.
                         pending.remove(0);
+                        c.1 = i;
                     }
                 }
             }
@@ -189,23 +195,59 @@ pub fn notes_from_track(track: &PitchTrack, tuning: f64) -> Vec<Note> {
         })
         .collect();
 
+    let min_len = (MIN_NOTE / hop).round() as usize;
+    let mut notes: Vec<(usize, usize, Vec<f64>)> = notes
+        .into_iter()
+        .filter(|(s, e, _)| e - s >= min_len)
+        .collect();
+    let fills = uncovered_runs(&smooth, &notes, min_len);
+    notes.extend(fills);
+    notes.sort_by_key(|n| n.0);
+
     notes
         .into_iter()
-        .filter_map(|(s, e, mut ps)| {
-            let start = s as f64 * hop;
-            let end = e as f64 * hop;
-            if end - start < MIN_NOTE {
-                return None;
-            }
-            let midi = median(&mut ps).round() as i32;
-            Some(Note {
+        .map(|(s, e, mut ps)| {
+            let start = (s as f64 * hop - NOTE_LEAD).max(0.0);
+            let end = e as f64 * hop - NOTE_LEAD;
+            Note {
                 start: (start * 1000.0).round() / 1000.0,
                 end: (end * 1000.0).round() / 1000.0,
-                midi,
+                midi: median(&mut ps).round() as i32,
                 long: end - start >= LONG_NOTE,
-            })
+            }
         })
         .collect()
+}
+
+/// Sung stretches that no note covers, at least `min_len` frames long, as notes at their middle
+/// pitch. The rules above leave out a voice that slides or wavers without settling on a pitch:
+/// on vocadito, 28% of the hand-labelled notes had no bar, and 95% of those were sung stretches the
+/// tracker had heard. Without this the lane shows nothing where the singer sings.
+fn uncovered_runs(
+    smooth: &[Option<f64>],
+    notes: &[(usize, usize, Vec<f64>)],
+    min_len: usize,
+) -> Vec<(usize, usize, Vec<f64>)> {
+    let mut covered = vec![false; smooth.len()];
+    for (s, e, _) in notes {
+        covered[*s..(*e).min(smooth.len())].fill(true);
+    }
+    let mut out = Vec::new();
+    let mut start: Option<usize> = None;
+    for i in 0..=smooth.len() {
+        let free = i < smooth.len() && smooth[i].is_some() && !covered[i];
+        match (free, start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                if i - s >= min_len {
+                    out.push((s, i, smooth[s..i].iter().flatten().copied().collect()));
+                }
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Frames `s..e` cut where loudness dips: a local minimum below `DIP_RATIO` of the quieter of
@@ -356,12 +398,13 @@ mod tests {
             .iter()
             .map(|n| (n.start, n.end, n.midi, n.long))
             .collect();
+        // Each note starts NOTE_LEAD (30 ms) before the tracker hears it.
         assert_eq!(
             got,
             vec![
-                (0.1, 0.6, 60, false),
-                (0.6, 0.9, 62, false),
-                (1.1, 2.3, 64, true)
+                (0.07, 0.57, 60, false),
+                (0.57, 0.87, 62, false),
+                (1.07, 2.27, 64, true)
             ]
         );
     }
@@ -440,6 +483,25 @@ mod tests {
         let notes = notes_from_track(&t, 0.0);
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].midi, 65);
+    }
+
+    #[test]
+    fn a_voice_that_slides_without_settling_still_gets_a_bar() {
+        // A held 60, then a slow climb that never holds one pitch for 40 ms: before, the lane
+        // showed nothing under the climb.
+        let mut parts: Vec<(Option<f64>, usize)> = vec![(Some(60.0), 30)];
+        for k in 0..20 {
+            parts.push((Some(61.0 + f64::from(k) * 0.4), 2));
+        }
+        let t = track_of(&parts);
+        let notes = notes_from_track(&t, 0.0);
+        let covered = |at: f64| notes.iter().any(|n| n.start <= at && at < n.end);
+        for k in 0..14 {
+            assert!(
+                covered(0.3 + f64::from(k) * 0.025),
+                "no bar at {k}: {notes:?}"
+            );
+        }
     }
 
     #[test]

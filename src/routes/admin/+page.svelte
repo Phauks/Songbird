@@ -37,7 +37,8 @@
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
 	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
-	import { songKey } from '#lib/core/songs/library.ts';
+	import LibraryPlace from '#lib/ui/LibraryPlace.svelte';
+	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
 	import BrowsePage from '#lib/ui/BrowsePage.svelte';
@@ -183,22 +184,21 @@
 					</div>
 				</div>
 
-				<div class="view cards" hidden={place !== 'songs' || !!browsing.current}>
-					<div class="slot wide" data-card="charts" tabindex="-1"><ChartList actions={browseActions} card /></div>
-					<!-- Liked songs and History are two cards (approved top search mockup, Trevor 2026-12-04). -->
-					{#each ['likedSongs', 'history'] as const as card (card)}
-						<div class="slot" data-card={card} tabindex="-1">
+				<!-- Songs is the library: Liked songs, History and playlists (approved Library mockup, 2026-12-04). -->
+				<div class="view" hidden={place !== 'songs' || !!browsing.current}>
+					<LibraryPlace {room} actions={browseActions}>
+						{#snippet charts()}<div data-card="charts" tabindex="-1"><ChartList actions={browseActions} card /></div>{/snippet}
+						{#snippet history()}
 							<LibraryPanel
-								show={card === 'likedSongs' ? 'liked' : 'history'}
+								show="history"
 								library={room?.library ?? null}
 								prep={room?.prep ?? {}}
 								now={room?.now ?? Date.now()}
 								send={(message) => room?.send(message)}
 								onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
-								queued={(song) => !!live?.queue.some((entry) => songKey(entry.song) === songKey(song))}
 							/>
-						</div>
-					{/each}
+						{/snippet}
+					</LibraryPlace>
 				</div>
 
 				<!-- The mixer leads Sound (approved "Sound with the mixer" mockup, 2026-12-04); Mic setup
@@ -228,6 +228,7 @@
 			</div>
 		</main>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
+		<SavePlaylistSheet {room} actions={browseActions} />
 		{#if reportingCrash}
 			<ReportSheet
 				hostKey={key}
@@ -365,10 +366,6 @@
 	.cards > .slot {
 		break-inside: avoid;
 		margin-bottom: 1.25rem;
-	}
-	/* Charts runs across both columns, two songs a row (charts mockup). */
-	.cards > .slot.wide {
-		column-span: all;
 	}
 	.toast {
 		position: fixed;

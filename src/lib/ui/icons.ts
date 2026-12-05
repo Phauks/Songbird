@@ -67,6 +67,9 @@ export { default as Settings } from '@lucide/svelte/icons/settings';
 export { default as ChevronRight } from '@lucide/svelte/icons/chevron-right';
 export { default as AudioWaveform } from '@lucide/svelte/icons/audio-waveform';
 export { default as Sparkles } from '@lucide/svelte/icons/sparkles';
+/** Playlists (SavePlaylistSheet.svelte, the library). */
+export { default as ListPlus } from '@lucide/svelte/icons/list-plus';
+export { default as Pencil } from '@lucide/svelte/icons/pencil';
 export { default as QrCode } from '@lucide/svelte/icons/qr-code';
 export { default as Smartphone } from '@lucide/svelte/icons/smartphone';
 export { default as UserX } from '@lucide/svelte/icons/user-x';

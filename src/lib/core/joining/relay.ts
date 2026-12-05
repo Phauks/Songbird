@@ -43,6 +43,16 @@ export function newRelayCode(random: (below: number) => number): string {
 	return code;
 }
 
+/**
+ * A code as every screen, share text and QR picture shows it: two halves with a space between,
+ * "KXP TRM", so it is easier to read and remember. One format everywhere (Trevor 2026-12-05:
+ * "if it has a gap, everywhere needs it"); links keep the plain six letters. A code of any other
+ * length stays whole.
+ */
+export function showRelayCode(code: string): string {
+	return code.length === RELAY_CODE_LENGTH ? `${code.slice(0, RELAY_CODE_LENGTH / 2)} ${code.slice(RELAY_CODE_LENGTH / 2)}` : code;
+}
+
 /** Reads a code typed or scanned by a guest: spaces and case do not matter. */
 export function readRelayCode(typed: string): string | null {
 	const code = typed.replace(/[\s-]/g, '').toUpperCase();

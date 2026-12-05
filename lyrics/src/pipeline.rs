@@ -50,6 +50,13 @@ pub struct Options {
     /// close: a window holding part of a neighbouring line's singing makes the aligner put this
     /// line's first words on it (measured in docs/lyrics.md, "Second round").
     pub line_pad: f64,
+    /// Lines on each side whose measured shift is pooled into each line's own shift (0: one
+    /// shift for the whole song). Follows a recording whose timing moves away from the
+    /// database's part way through, such as an added interlude (docs/lyrics.md, "Fourth round").
+    pub local_lines: usize,
+    /// A line's own shift is used only when it differs from the song's by at least this many
+    /// seconds, so a recording that agrees with the database keeps the song's steadier shift.
+    pub local_min: f64,
 }
 
 impl Default for Options {
@@ -61,6 +68,8 @@ impl Default for Options {
             refine: true,
             line_windows: true,
             line_pad: 0.25,
+            local_lines: 3,
+            local_min: 1.0,
         }
     }
 }
@@ -174,7 +183,7 @@ pub fn time_lyrics(
     )?;
 
     if opts.refine {
-        let found: Vec<Option<f64>> = first.clone();
+        let mut found: Vec<Option<f64>> = first.clone();
         let est2: Vec<f64> = if use_times {
             let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
             let measure = |found: &[Option<f64>], fallback: f64| {
@@ -199,7 +208,7 @@ pub fn time_lyrics(
             let mut rounds = 0;
             while (off - prev).abs() > SETTLED && rounds < MAX_SHIFT_ROUNDS {
                 let again: Vec<f64> = lrc.iter().map(|t| t + off).collect();
-                let (_, found) = align_pass(
+                (_, found) = align_pass(
                     aligner,
                     vocals,
                     &act,
@@ -215,7 +224,7 @@ pub fn time_lyrics(
                 rounds += 1;
             }
             report.line_offset = Some(off);
-            lrc.iter().map(|t| t + off).collect()
+            place_locally(&lrc, &found, off, opts.local_lines, opts.local_min)
         } else {
             found
                 .iter()
@@ -241,6 +250,43 @@ pub fn time_lyrics(
         line.section = src.section.clone();
     }
     Ok((lines, std::mem::take(&mut report)))
+}
+
+/// Each line's start for the line-window pass, from the database's line times `lrc`, the song's
+/// shift `off` and where the span pass found each line (`found`). With `local_lines`, a line
+/// takes the median shift of itself and its neighbours (at least 3 measured) instead of the
+/// song's, when that differs from the song's by `local_min` or more. Our own rule: aligning
+/// each line in a tight window only works when its placed start is close, so a part of the
+/// recording that sits later or earlier than the rest has to be followed line by line.
+fn place_locally(
+    lrc: &[f64],
+    found: &[Option<f64>],
+    off: f64,
+    local_lines: usize,
+    local_min: f64,
+) -> Vec<f64> {
+    let shifts: Vec<Option<f64>> = found
+        .iter()
+        .zip(lrc)
+        .map(|(f, l)| f.map(|f| f - l))
+        .collect();
+    (0..lrc.len())
+        .map(|i| {
+            let mut shift = off;
+            if local_lines > 0 {
+                let from = i.saturating_sub(local_lines);
+                let to = (i + local_lines + 1).min(lrc.len());
+                let near: Vec<f64> = shifts[from..to].iter().flatten().copied().collect();
+                if near.len() >= 3 {
+                    let here = median(near);
+                    if (here - off).abs() >= local_min {
+                        shift = here;
+                    }
+                }
+            }
+            lrc[i] + shift
+        })
+        .collect()
 }
 
 /// A shift that moved less than this between two measurements has settled, in seconds (our choice).
@@ -489,6 +535,46 @@ mod tests {
 
     fn w(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn a_line_follows_its_neighbours_shift() {
+        // The second half of the recording sits 2 s later than the song's shift says.
+        let lrc: Vec<f64> = (0..8).map(|i| i as f64 * 5.0).collect();
+        let found: Vec<Option<f64>> = lrc
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Some(t + if i < 4 { 5.0 } else { 7.0 }))
+            .collect();
+        let placed = place_locally(&lrc, &found, 5.0, 1, 1.0);
+        assert_eq!(placed[1], 10.0);
+        assert_eq!(placed[6], 37.0);
+        // With no local shifts every line keeps the song's.
+        assert_eq!(place_locally(&lrc, &found, 5.0, 0, 1.0)[6], 35.0);
+        // Fewer than 3 measured lines nearby keep the song's shift.
+        let sparse = [Some(9.0), None, None, None];
+        assert_eq!(
+            place_locally(&[0.0, 5.0, 10.0, 15.0], &sparse, 5.0, 1, 1.0)[0],
+            5.0
+        );
+    }
+
+    #[test]
+    fn small_differences_keep_the_song_shift() {
+        // Lines found up to 0.6 s off their shifted time (rough line times, or aligner noise).
+        let lrc: Vec<f64> = (0..8).map(|i| i as f64 * 5.0).collect();
+        let found: Vec<Option<f64>> = lrc
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Some(t + 5.0 + if i % 2 == 0 { 0.6 } else { -0.4 }))
+            .collect();
+        let placed = place_locally(&lrc, &found, 5.0, 3, 1.0);
+        assert!(
+            placed
+                .iter()
+                .zip(&lrc)
+                .all(|(p, l)| (p - l - 5.0).abs() < 1e-9)
+        );
     }
 
     #[test]

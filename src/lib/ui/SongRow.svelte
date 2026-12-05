@@ -64,9 +64,12 @@
 			{#if sub}<span dir="auto">{sub}</span>{/if}
 		</div>
 	{/if}
-	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
+	<!-- The length sits before the buttons, in one width on every row, so the heart, + and "..." stay
+	     together and line up (Trevor, 2026-12-05: "the buttons don't look aligned"; "let's move the
+	     time not in between the buttons, we can keep all the buttons together"). -->
+	{#if actions.host}<span class="len">{song.duration ? formatDuration(song.duration) : ''}</span>{/if}
 	<LikeButton title={song.title} liked={actions.liked(song)} onclick={() => actions.like(song, !actions.liked(song))} />
-	{#if actions.host && song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
+	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
 	<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} onremove={actions.removable(song) ? () => actions.remove(song) : undefined} />
 	<SongMenu {song} {actions} {here} {onopen} />
 </div>
@@ -151,8 +154,12 @@
 		pointer-events: none;
 	}
 	.len {
+		flex: none;
+		min-width: 5ch;
 		color: var(--muted);
 		font-size: var(--text-small);
+		font-variant-numeric: tabular-nums;
+		text-align: end;
 		white-space: nowrap;
 	}
 	/* A narrow row leaves the length out, so the song's name has room beside the heart. */

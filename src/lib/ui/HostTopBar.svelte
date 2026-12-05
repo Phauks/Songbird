@@ -97,9 +97,15 @@
 			margin: -1rem -1rem 0;
 			padding-bottom: 0.75rem;
 		}
+		/* The search's results open across the whole row, not just the box beside the back button
+		   and the player, so song names have room (found 2026-12-05 at 412 px: "A d.."). */
 		.search {
 			order: 1;
 			flex-basis: 100%;
+			position: relative;
+		}
+		.search > :global(.topsearch) {
+			position: static;
 		}
 	}
 </style>

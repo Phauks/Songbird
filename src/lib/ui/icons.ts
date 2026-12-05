@@ -90,6 +90,8 @@ export { default as VolumeX } from '@lucide/svelte/icons/volume-x';
 export { default as ListStart } from '@lucide/svelte/icons/list-start';
 export { default as UserRound } from '@lucide/svelte/icons/user-round';
 export { default as Disc3 } from '@lucide/svelte/icons/disc-3';
+/** Change recording, in song menus. */
+export { default as FileMusic } from '@lucide/svelte/icons/file-music';
 export { default as Music } from '@lucide/svelte/icons/music';
 export { default as Headphones } from '@lucide/svelte/icons/headphones';
 /** Close room, in the room menu. */

@@ -118,15 +118,14 @@ export interface RentalStatus {
 
 /**
  * Lines kept with the room's machines: a start and a good stretch of songs (each song is a few
- * lines). Past this, the oldest page of lines moves to the room's archive, which keeps the last
- * `ARCHIVE_PAGES` pages for the exported console (Trevor, 2026-12-05: "I want to be able to
- * export it for our analysis"). Sizes are our own choice: 2000 lines in all, each page one
- * storage value well under the 2 MB a Durable Object value may hold
- * (https://developers.cloudflare.com/durable-objects/platform/limits/).
+ * lines). Past this, the oldest page of lines moves to the room's archive, one storage value a
+ * page, so the exported console has every line of the room (Trevor, 2026-12-05: "I want to be
+ * able to export it for our analysis", then "why not just everything??"). Each page is far under
+ * the 2 MB a Durable Object value may hold, and the room deletes it all when it ends
+ * (https://developers.cloudflare.com/durable-objects/platform/limits/). The sizes are our own choice.
  */
 export const MAX_EVENTS = 400;
 export const ARCHIVE_PAGE = 200;
-export const ARCHIVE_PAGES = 8;
 /** Lines the status sends for the console on screen; the export has them all. */
 export const CONSOLE_LINES = 200;
 
@@ -135,17 +134,6 @@ export function addEvent(events: readonly RentalEvent[], event: RentalEvent): { 
 	const all = [...events, event];
 	if (all.length <= MAX_EVENTS) return { events: all, archived: null };
 	return { events: all.slice(ARCHIVE_PAGE), archived: all.slice(0, ARCHIVE_PAGE) };
-}
-
-/** The archive's pages still kept, oldest first, when `pages` pages were ever archived: their numbers. */
-export function archivePages(pages: number): number[] {
-	const first = Math.max(0, pages - ARCHIVE_PAGES);
-	return Array.from({ length: pages - first }, (_, i) => first + i);
-}
-
-/** The archive's storage slot for page number `page`: pages past the last kept reuse old slots. */
-export function archiveSlot(page: number): number {
-	return page % ARCHIVE_PAGES;
 }
 
 /** The events of the latest start: from its search on. */

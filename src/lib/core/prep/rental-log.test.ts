@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	addEvent,
 	ARCHIVE_PAGE,
-	ARCHIVE_PAGES,
-	archivePages,
-	archiveSlot,
 	badEvent,
 	downloadLine,
 	latestStart,
@@ -37,12 +34,6 @@ describe('rental log', () => {
 		expect(latestStart([{ at: 1, code: 'found', count: 1 }])).toHaveLength(1);
 	});
 
-	it('keeps the last pages of the archive in slots that go round', () => {
-		expect(archivePages(0)).toEqual([]);
-		expect(archivePages(3)).toEqual([0, 1, 2]);
-		expect(archivePages(ARCHIVE_PAGES + 2)).toEqual(Array.from({ length: ARCHIVE_PAGES }, (_, i) => i + 2));
-		expect(archiveSlot(ARCHIVE_PAGES + 2)).toBe(2);
-	});
 
 	it('logs the download at its start and at each quarter', () => {
 		expect(downloadLine(undefined, undefined)).toBe(true);

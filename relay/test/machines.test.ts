@@ -212,7 +212,7 @@ describe("the night's rented machines", () => {
 		});
 	});
 
-	it('archives older console lines and exports them all, oldest first', async () => {
+	it('archives older console lines and exports every one, oldest first', async () => {
 		const t = setup();
 		await t.machines.start();
 		t.workers.connected.add('i1');
@@ -221,14 +221,12 @@ describe("the night's rented machines", () => {
 		for (let i = 0; i < 2100; i++) await t.machines.activity({ code: 'song', title: `Song ${i}`, step: 'separating' });
 		const all = await t.machines.consoleLog();
 		const songs = all.filter((e) => e.code === 'song');
-		// 1800 to 2000 lines: the oldest went with the archive's oldest pages.
-		expect(all.length).toBeGreaterThan(1800);
-		expect(all.length).toBeLessThanOrEqual(2000);
-		expect(songs.at(-1)).toMatchObject({ title: 'Song 2099' });
-		expect(songs.map((e) => (e as { title: string }).title)).toEqual(Array.from({ length: songs.length }, (_, i) => `Song ${2100 - songs.length + i}`));
+		// Every line of the room, none dropped.
+		expect(songs.map((e) => (e as { title: string }).title)).toEqual(Array.from({ length: 2100 }, (_, i) => `Song ${i}`));
+		expect(all[0]).toMatchObject({ code: 'search' });
 		// The screen gets the latest lines only, and each archive page is its own value.
 		expect((await t.machines.status()).rental!.events.length).toBeLessThanOrEqual(200);
-		expect([...t.storage.data.keys()].filter((key) => key.startsWith('machines-log-'))).toHaveLength(8);
+		expect([...t.storage.data.keys()].filter((key) => key.startsWith('machines-log-')).length).toBeGreaterThan(8);
 		// After the object wakes again, the export reads the pages back.
 		const again = new RoomMachines(t.options);
 		expect(await again.consoleLog()).toEqual(all);

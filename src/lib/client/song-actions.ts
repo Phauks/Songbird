@@ -2,28 +2,33 @@
 // mockup, Trevor 2026-12-04: "the + just adds normally to queue, ... can also be add to front of
 // queue"; and "I want to just press add and it adds to queue. We should leave assigning of
 // singers later, or have it automatically just select it from whoever added it"). The host's
-// + adds with no singer yet, picked later in the queue row's menu; a guest's Sing adds it for them.
-import { sameSinger } from '#lib/core/room/queue.ts';
+// + adds with no singer yet, picked later in the queue row's menu; a guest's + adds it for them.
+// No note after adding or liking: the + turns into a check while the song is in the queue, and
+// the heart fills while it is liked, wherever the song shows (Trevor, 2026-12-05: "change the +
+// to a check and keep it a check in other potential searches. load checkmarks if in queue"; "we
+// don't need this inline confirmation, If liked, show it as liked").
+import { sameSinger, type QueueEntry } from '#lib/core/room/queue.ts';
 import { songKey } from '#lib/core/songs/library.ts';
 import type { Song } from '#lib/core/songs/songs.ts';
 import type { RoomConnection } from '#lib/client/room.svelte.ts';
 import { preview } from '#lib/client/preview.svelte.ts';
-import { m } from '#lib/paraglide/messages.js';
 
 export interface SongActions {
 	/** The host screen: + adds, and the menu can add to the front of the queue. */
 	host: boolean;
 	add(song: Song, front?: boolean): void;
+	/** In the queue: the host sees any entry, a guest only the songs they sing. */
+	queued(song: Song): boolean;
 	liked(song: Song): boolean;
 	like(song: Song, on: boolean): void;
 }
 
-function sameSong(a: Song, b: Song): boolean {
+export function sameSong(a: Song, b: Song): boolean {
 	return a.id === b.id || (!!a.isrc && a.isrc === b.isrc) || songKey(a) === songKey(b);
 }
 
-/** The host's rows. `notice` shows a short line after each change. */
-export function hostActions(room: () => RoomConnection | null, notice: (text: string) => void): SongActions {
+/** The host's rows. */
+export function hostActions(room: () => RoomConnection | null): SongActions {
 	return {
 		host: true,
 		add(song, front = false) {
@@ -31,7 +36,9 @@ export function hostActions(room: () => RoomConnection | null, notice: (text: st
 			if (!connection) return;
 			preview.stop();
 			connection.send({ type: 'enqueue', song, singer: '', ...(front ? { front: true } : {}) });
-			notice(front ? m.song_added_front({ title: song.title }) : m.song_added({ title: song.title }));
+		},
+		queued(song) {
+			return !!room()?.state?.queue.some((entry) => sameSong(entry.song, song));
 		},
 		liked(song) {
 			return !!room()?.library?.favorites.some((favorite) => sameSong(favorite.song, song));
@@ -41,13 +48,12 @@ export function hostActions(room: () => RoomConnection | null, notice: (text: st
 			if (!connection) return;
 			if (on) connection.send({ type: 'favorite', song, on: true });
 			else connection.send({ type: 'unfavorite', key: songKey(song) });
-			notice(on ? m.song_liked({ title: song.title }) : m.song_unliked({ title: song.title }));
 		}
 	};
 }
 
-/** A guest's rows: Sing adds the song for this person; hearts are their own. */
-export function guestActions(room: () => RoomConnection | null, name: () => string, notice: (text: string) => void): SongActions {
+/** A guest's rows: + adds the song for this person; checks and hearts are their own. */
+export function guestActions(room: () => RoomConnection | null, name: () => string): SongActions {
 	return {
 		host: false,
 		add(song) {
@@ -55,14 +61,20 @@ export function guestActions(room: () => RoomConnection | null, name: () => stri
 			if (!connection) return;
 			preview.stop();
 			connection.send({ type: 'enqueue', song, singer: name() });
-			notice(m.phone_added({ title: song.title }));
+		},
+		queued(song) {
+			return !!room()?.state?.queue.some((entry) => sameSong(entry.song, song) && singsIn(entry, name()));
 		},
 		liked(song) {
 			return !!room()?.library?.favorites.some((favorite) => sameSong(favorite.song, song) && favorite.by.some((other) => sameSinger(other, name())));
 		},
 		like(song, on) {
 			room()?.send({ type: 'favorite', song, on });
-			notice(on ? m.phone_favorite_added({ title: song.title }) : m.phone_favorite_removed({ title: song.title }));
 		}
 	};
+}
+
+/** This person sings the entry, as the lead or a partner. */
+function singsIn(entry: QueueEntry, name: string): boolean {
+	return !!name && (sameSinger(entry.singer, name) || !!entry.partners?.some((partner) => sameSinger(partner, name)));
 }

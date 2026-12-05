@@ -3,7 +3,8 @@
 	import { favoritesOf, sungBefore, type LibraryView } from '#lib/core/songs/library.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
-	import { Heart, Plus, Repeat } from '#lib/ui/icons.ts';
+	import { Heart, Repeat } from '#lib/ui/icons.ts';
+	import AddButton from '#lib/ui/AddButton.svelte';
 	import { isTonight, joinNames, nightLabel, timeOfDay } from '#lib/ui/library-format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -14,7 +15,8 @@
 		name,
 		now,
 		onsing,
-		onheart
+		onheart,
+		queued
 	}: {
 		library: LibraryView | null;
 		tab: 'favorites' | 'sung';
@@ -22,6 +24,8 @@
 		now: number;
 		onsing: (song: Song) => void;
 		onheart: (song: Song, on: boolean) => void;
+		/** In the queue for this person: its + shows a check (AddButton). */
+		queued: (song: Song) => boolean;
 	} = $props();
 
 	let onlyMine = $state(false);
@@ -88,7 +92,7 @@
 				>
 					<Heart size={22} fill={mine ? 'currentColor' : 'none'} aria-hidden="true" />
 				</button>
-				<button class="btn icon" onclick={() => onsing(favorite.song)} aria-label={m.song_add_label({ title: favorite.song.title })}><Plus size={20} aria-hidden="true" /></button>
+				<AddButton song={favorite.song} queued={queued(favorite.song)} onadd={() => onsing(favorite.song)} />
 			</li>
 		{:else}
 			<li class="empty">

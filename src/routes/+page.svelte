@@ -277,7 +277,6 @@
 	function sing(song: Song) {
 		preview.stop();
 		room?.send({ type: 'enqueue', song, singer: name });
-		flash(m.phone_added({ title: song.title }));
 	}
 
 	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
@@ -312,11 +311,10 @@
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
 	function heart(song: Song, on: boolean) {
 		room?.send({ type: 'favorite', song, on });
-		flash(on ? m.phone_favorite_added({ title: song.title }) : m.phone_favorite_removed({ title: song.title }));
 	}
 
-	/** Song rows in search and on artist, album and song pages: Sing, and the heart in the "..." menu. */
-	const actions = guestActions(() => room, () => name, flash);
+	/** Song rows in search and on artist, album and song pages: +, and the heart in the "..." menu. */
+	const actions = guestActions(() => room, () => name);
 </script>
 
 <svelte:head>
@@ -563,7 +561,7 @@
 			{:else if tab === 'foryou' && room}
 				<PhoneForYou {room} {name} {micAllowed} onadded={flash} />
 			{:else if tab === 'favorites' || tab === 'sung'}
-				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} />
+				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} />
 			{:else}
 			{@const typed = settledQuery.trim()}
 			{#if typed}

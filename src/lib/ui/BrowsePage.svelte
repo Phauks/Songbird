@@ -13,10 +13,11 @@
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import SongStats from '#lib/ui/SongStats.svelte';
-	import { Heart, Plus } from '#lib/ui/icons.ts';
+	import { Heart } from '#lib/ui/icons.ts';
+	import AddButton from '#lib/ui/AddButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { target, actions, notice = null }: { target: BrowseTarget; actions: SongActions; notice?: string | null } = $props();
+	let { target, actions }: { target: BrowseTarget; actions: SongActions } = $props();
 
 	type Loaded = { kind: 'artist'; page: ArtistPage } | { kind: 'album'; page: AlbumPage } | { kind: 'song'; page: SongPage };
 	let loaded = $state<Loaded | null>(null);
@@ -96,7 +97,6 @@
 {/snippet}
 
 <div class="browsepage" bind:this={root}>
-	{#if notice}<p class="notice" role="status" dir="auto">{notice}</p>{/if}
 
 	{#if loaded?.kind === 'artist' && target.all}<h1 class="alltitle" dir="auto">{loaded.page.artist.name}</h1>{/if}
 	{#if failed}
@@ -261,7 +261,7 @@
 				<SongStats {song} />
 				<div class="actions">
 					<!-- + on every screen: it adds the song to the queue, for this person on a guest device (Trevor, 2026-12-04). -->
-					<button class="btn primary add" onclick={() => actions.add(song)}><Plus size={20} aria-hidden="true" />{m.song_add_to_queue()}</button>
+					<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} wide />
 					<button
 						class="btn icon like"
 						class:on={liked}
@@ -350,10 +350,6 @@
 	.skel-primary {
 		width: 11rem;
 		opacity: 0.35;
-	}
-	.notice {
-		margin: 0;
-		color: var(--gold);
 	}
 	.problem {
 		display: flex;
@@ -565,7 +561,8 @@
 		.actions {
 			align-self: stretch;
 		}
-		.add {
+		/* AddButton's wide button or check fills the row beside the heart and the menu. */
+		.actions > :global(.wide) {
 			flex: 1;
 			justify-content: center;
 		}

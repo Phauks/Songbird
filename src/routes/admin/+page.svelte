@@ -50,7 +50,8 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { AudioWaveform, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles } from '#lib/ui/icons.ts';
+	import { AudioWaveform, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
+	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -113,6 +114,7 @@
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		if (key) list.push({ card: 'audioProcessing', label: m.audioproc_title(), note: m.settings_audio_note(), icon: AudioWaveform, tone: 'var(--good-text)', body: audioSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
+		list.push({ card: 'about', label: m.settings_about(), note: m.settings_about_note(), icon: Info, tone: 'var(--muted)', body: aboutSection });
 		return list;
 	});
 
@@ -331,6 +333,9 @@
 {/snippet}
 {#snippet suggestionsSection()}
 	<SuggestionsPanel {room} />
+{/snippet}
+{#snippet aboutSection()}
+	<AboutPanel />
 {/snippet}
 
 <style>

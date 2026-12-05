@@ -4,30 +4,13 @@
 	// the line being sung, with its sung words lit; tap a line to go to it (Trevor, 2026-12-05:
 	// "allow scrolling through full lyrics ... you can make it stick to where song is, but should be
 	// able to navigate through the lyrics, and click a lyric to go to that part of the song").
-	// Scrolling by hand stops the following until Follow the song. Hide folds them away on this device.
+	// Scrolling by hand stops the following until Follow the song. Always shown (Trevor, 2026-12-05:
+	// "remove hide lyrics option").
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import { hostLyrics } from '#lib/core/lyrics/around.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { lyrics, time, onseek }: { lyrics: TimedLyrics | null; time: number; onseek: (to: number) => void } = $props();
-
-	const KEY = 'songbird.hostLyrics';
-	let shown = $state(true);
-	$effect(() => {
-		try {
-			shown = localStorage.getItem(KEY) !== 'hidden';
-		} catch {
-			// Storage blocked: shown.
-		}
-	});
-	function toggle() {
-		shown = !shown;
-		try {
-			localStorage.setItem(KEY, shown ? 'shown' : 'hidden');
-		} catch {
-			// Kept for this visit only.
-		}
-	}
 
 	const all = $derived(hostLyrics(lyrics, time));
 	const nowIndex = $derived(all.lines.find((line) => line.when === 'now')?.index ?? -1);
@@ -53,7 +36,7 @@
 	});
 	$effect(() => {
 		void nowIndex;
-		if (follow && shown) center(true);
+		if (follow) center(true);
 	});
 	function go(at: number) {
 		onseek(at);
@@ -61,27 +44,22 @@
 	}
 </script>
 
-<section class="lyrics" class:folded={!shown} aria-label={m.player_lyrics()}>
-	<div class="head">
-		<span class="eyebrow">{m.player_lyrics()}</span>
-		<button class="btn ghost" aria-expanded={shown} onclick={toggle}>{shown ? m.player_hide_lyrics() : m.player_show_lyrics()}</button>
-	</div>
-	{#if shown}
-		{#if all.lines.length}
-			<div class="scroll" bind:this={box}>
-				{#each all.lines as line (line.index)}
-					<button class="line {line.when}" data-line={line.index} dir="auto" onclick={() => go(line.at)} aria-label={m.player_lyric_go({ line: line.words.map((w) => w.text).join(' ') })}>
-						{#if line.when === 'now' && all.waitSeconds !== null}<span class="wait">{m.player_instrumental({ seconds: Math.ceil(all.waitSeconds) })}</span>{/if}
-						<span>{#each line.words as word, w (w)}<span class:lit={line.when === 'now' && word.progress > 0}>{word.text}</span>{' '}{/each}</span>
-					</button>
-				{/each}
-			</div>
-			{#if !follow}
-				<button class="btn follow" onclick={() => ((follow = true), center(true))}>{m.player_follow_song()}</button>
-			{/if}
-		{:else}
-			<p class="none">{m.player_no_lyrics()}</p>
+<section class="lyrics" aria-label={m.player_lyrics()}>
+	<span class="eyebrow">{m.player_lyrics()}</span>
+	{#if all.lines.length}
+		<div class="scroll" bind:this={box}>
+			{#each all.lines as line (line.index)}
+				<button class="line {line.when}" data-line={line.index} dir="auto" onclick={() => go(line.at)} aria-label={m.player_lyric_go({ line: line.words.map((w) => w.text).join(' ') })}>
+					{#if line.when === 'now' && all.waitSeconds !== null}<span class="wait">{m.player_instrumental({ seconds: Math.ceil(all.waitSeconds) })}</span>{/if}
+					<span>{#each line.words as word, w (w)}<span class:lit={line.when === 'now' && word.progress > 0}>{word.text}</span>{' '}{/each}</span>
+				</button>
+			{/each}
+		</div>
+		{#if !follow}
+			<button class="btn follow" onclick={() => ((follow = true), center(true))}>{m.player_follow_song()}</button>
 		{/if}
+	{:else}
+		<p class="none">{m.player_no_lyrics()}</p>
 	{/if}
 </section>
 
@@ -97,22 +75,12 @@
 		border-radius: var(--radius-card);
 		background: var(--surface-2);
 		overflow: hidden;
-	}
-	.lyrics:not(.folded) {
 		height: 100%;
 		max-height: 30rem;
 		box-sizing: border-box;
 	}
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.head .eyebrow {
+	.eyebrow {
 		color: var(--muted);
-	}
-	.head .btn {
-		color: var(--pink);
 	}
 	.scroll {
 		flex: 1;

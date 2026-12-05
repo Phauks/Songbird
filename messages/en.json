@@ -2703,7 +2703,6 @@
   "browse_back": "Back",
   "browse_top_songs": "Top songs",
   "browse_more_by": "More by {artist}",
-  "browse_tap_art": "Tap the art to hear a preview.",
   "browse_loading": "Loading…",
   "browse_missing": "This page can't be shown right now.",
   "browse_no_artists": "No artists match \"{query}\".",

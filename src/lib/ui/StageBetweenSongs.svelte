@@ -11,10 +11,10 @@
 	import { votingOpen } from '#lib/core/party/tally.ts';
 	import { crowdWords } from '#lib/client/party-words.ts';
 	import { singerNames } from '#lib/client/words.ts';
+	import FactStrip from './FactStrip.svelte';
 	import GetReady from './GetReady.svelte';
 	import ScoreCard from './ScoreCard.svelte';
 	import StageBattleWin from './StageBattleWin.svelte';
-	import StageFactCards from './StageFactCards.svelte';
 	import StageStandings from './StageStandings.svelte';
 	import StageTeams from './StageTeams.svelte';
 	import StageTwist from './StageTwist.svelte';
@@ -27,7 +27,7 @@
 		countdown,
 		now,
 		reduced,
-		facts
+		fact
 	}: {
 		live: RoomState;
 		/** The song on stage, or null when none. */
@@ -37,8 +37,8 @@
 		countdown: number;
 		now: number;
 		reduced: boolean;
-		/** Song facts for the get-ready countdown; empty when they are off. */
-		facts: Fact[];
+		/** One song fact for the get-ready countdown, as a line at the bottom; null when facts are off. */
+		fact: Fact | null;
 	} = $props();
 
 	const nextUp = $derived(entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null);
@@ -69,7 +69,13 @@
 	{:else}
 		<GetReady {entry} mics={live.mics} seconds={countdown} />
 	{/if}
-	{#if facts.length && !hiddenTitle(entry, false)}
-		<StageFactCards {facts} />
+	{#if fact && !hiddenTitle(entry, false)}
+		<div class="fact-line"><FactStrip {fact} /></div>
 	{/if}
 {/if}
+
+<style>
+	.fact-line {
+		margin-top: auto;
+	}
+</style>

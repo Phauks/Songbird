@@ -9,8 +9,9 @@
  * The MusicBrainz, Wikipedia and Wikidata adapters behind the FactsProvider port live here; the
  * text rules are pure and tested in src/lib/core/songs/facts.ts and fact-collect.ts. Story facts
  * come after: once a song's article is known, its whole text goes to a text model behind the
- * FactPicker port (the rented GPU's worker, MachineFactPicker below), and the facts it picks are
- * checked against the article (src/lib/core/songs/fact-stories.ts). Each song's
+ * FactPicker port: simple rules by default, or a text model on the rented GPU's worker
+ * (MachineFactPicker below), and the facts it picks are checked against the article
+ * (src/lib/core/songs/fact-stories.ts). Each song's
  * facts are kept in the host's own object (src/host.ts), so they last from room to room and fill
  * the idle facts channel.
  *
@@ -20,7 +21,7 @@
  * second; Wikimedia allows 200 a minute with a proper User-Agent
  * (https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits).
  */
-import type { Fact, FactPickAsk, FactPicker, FactsProvider, SongIds } from '../../src/lib/core/ports.ts';
+import type { Fact, FactPicker, FactsProvider, PickedFact, SongIds } from '../../src/lib/core/ports.ts';
 import { WorkerError, type WorkerApi } from './machine-link.ts';
 import type { RoomState } from '../../src/lib/core/room/queue.ts';
 import {
@@ -57,6 +58,8 @@ import {
 import {
 	carryStories,
 	checkedStoryFacts,
+	parseStoryAnswer,
+	RULE_PICKER,
 	storiesWanted,
 	storyAsk,
 	storyText,
@@ -210,14 +213,17 @@ async function articleText(client: PoliteClient, title: string): Promise<string 
  * machine: with none running, or one busy with songs, it answers null and the song waits.
  */
 export class MachineFactPicker implements FactPicker {
-	constructor(private readonly worker: () => Promise<WorkerApi | null>) {}
+	constructor(
+		/** The model's id in worker/profile.json, saved with the facts. */
+		readonly id: string,
+		private readonly worker: () => Promise<WorkerApi | null>
+	) {}
 
-	async pick(ask: FactPickAsk): Promise<{ content: string; model: string } | null> {
+	async pick(song: { title: string; artist: string }, article: string): Promise<PickedFact[] | null> {
 		const worker = await this.worker();
 		if (!worker) return null;
 		try {
-			const answer = await worker.facts(ask);
-			return { content: answer.content, model: answer.model };
+			return parseStoryAnswer((await worker.facts(storyAsk(song, article))).content);
 		} catch (error) {
 			// 503: the model is still loading or songs kept the GPU busy. 404: a worker with no model.
 			if (error instanceof WorkerError && (error.status === 503 || error.status === 404)) return null;
@@ -251,7 +257,7 @@ export class RoomFacts {
 		private readonly shelf: () => Promise<FactShelf>,
 		private readonly providers: readonly FactsProvider[] = factProviders(),
 		private readonly log: (message: string, detail?: unknown) => void = () => {},
-		private readonly picker: FactPicker | null = null,
+		private readonly picker: FactPicker | null = RULE_PICKER,
 		/** The article's plain text; tests pass their own. */
 		private readonly article?: (title: string) => Promise<string | null>
 	) {}
@@ -305,21 +311,20 @@ export class RoomFacts {
 			this.#storyTries.set(song.id, { ...tries, at: now });
 			const title = saved.ids.wikipedia;
 			const article = await this.#storyText(title);
-			let picked: { facts: Fact[]; model: string } | null;
-			if (wordCount(article) < STORY_MIN_WORDS) picked = { facts: [], model: '' };
-			else {
-				const answer = await picker.pick(storyAsk(song, article));
-				if (!answer) return;
+			let facts: Fact[] = [];
+			if (wordCount(article) >= STORY_MIN_WORDS) {
+				const picks = await picker.pick(song, article);
+				if (!picks) return;
 				this.#storyTries.set(song.id, { at: now, asked: tries.asked + 1 });
-				picked = { facts: checkedStoryFacts(song, title, answer.content, article), model: answer.model };
-				this.log(`story facts for ${song.title}`, `${picked.facts.length} kept from ${answer.model}`);
-				// An answer with nothing usable is asked again later, up to STORY_MAX_TRIES times.
-				if (!picked.facts.length && tries.asked + 1 < STORY_MAX_TRIES) return;
+				facts = checkedStoryFacts(song, title, picks, article);
+				this.log(`story facts for ${song.title}`, `${facts.length} kept from ${picker.id}`);
+				// A model's answer with nothing usable is asked again later, up to STORY_MAX_TRIES times.
+				if (!facts.length && !picker.steady && tries.asked + 1 < STORY_MAX_TRIES) return;
 			}
 			// Read again: the sources may have saved newer facts while the model worked.
 			const latest = await shelf.savedFacts(song.id);
 			if (!storiesWanted(latest)) return;
-			await shelf.saveFacts(withStories(latest, picked.facts, picked.model, Date.now()));
+			await shelf.saveFacts(withStories(latest, facts, picker.id, Date.now()));
 		})().finally(() => this.#storyRuns.delete(song.id));
 		this.#storyRuns.set(song.id, run);
 		return run;

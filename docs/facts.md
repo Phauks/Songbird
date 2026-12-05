@@ -7,7 +7,7 @@ Facts about the song on the TV and on phones, like a music TV channel's pop-up f
 | Place | What it shows | Setting |
 | --- | --- | --- |
 | Stage fact strip | One fact at a time under the lyrics, with its source and a position marker | `facts.strip`: off, song intros (first 30 seconds), whole song |
-| Between songs | Three fact cards for the next song under "you're up next" | `facts.betweenSongs` |
+| Between songs | One fact at a time for the next song, as a line at the bottom (Trevor, 2026-12-04: "we should only show one fact at a time") | `facts.betweenSongs` |
 | Facts channel | Facts from songs already saved, when the queue is empty | `facts.idleChannel` |
 | Phone, "About this song" | Every fact for the song playing, with links to each source and its license | `facts.phone` |
 | Admin, "Song facts" | All of the above, the interval, the sources, and Hide for any wrong fact | admin only |
@@ -40,22 +40,26 @@ Wikidata properties read: P577 release date, P86 composer, P676 lyricist, P162 p
 
 Genius (lyric notes) and TheAudioDB are later phases and need keys. Last.fm is not used: its API now needs a paid key (Trevor, 2026-12-05).
 
-## Story facts from the rented GPU
+## Story facts
 
-The sources above give mostly dates and credits. Story facts are the fun part of a music TV channel: how the song was written, a near miss, a strange record. A small text model reads the song's whole Wikipedia article and picks them (thread "Find better sources for song facts"; research and tests: https://claude.ai/artifact/25uJtdZYv2BLHsHyWZY8gQ). Trevor chose to run it on the rented GPU (2026-12-04: "I want to run whatever it is on the GPU in Vast") and to keep the model swappable (2026-12-05: "make the ai interchangeable"). It is the `stories` source in Song facts, on by default.
+The sources above give mostly dates and credits. Story facts are the fun part of a music TV channel: how the song was written, a near miss, a strange record, taken from the song's whole Wikipedia article (thread "Find better sources for song facts"; research and tests: https://claude.ai/artifact/25uJtdZYv2BLHsHyWZY8gQ). It is the `stories` source in Song facts, on by default. How facts are picked sits behind the `FactPicker` port (`src/lib/core/ports.ts`; Trevor, 2026-12-05: "make the ai interchangeable").
 
 1. Once Wikipedia has found the song's article, the relay fetches its whole text (MediaWiki action API, `prop=extracts&explaintext=1`) and keeps the lead and story sections, without track lists, charts, references or sections on other artists' versions, up to 2,000 words (`storyText` in `src/lib/core/songs/fact-stories.ts`).
-2. It sends the text, a prompt and the JSON shape of the answer to the text model behind the `FactPicker` port (`src/lib/core/ports.ts`). Today that is the rented machine's worker (`MachineFactPicker` in `relay/src/facts.ts`, `POST /facts`). It only uses a machine that is already running for songs; it never rents one. With no machine, the song is tried again two minutes later.
-3. The model answers up to six facts, each with a quote copied from the article. A fact is kept only when its quote is in the article and every number in it is too (`checkedStoryFacts`): in our tests the small model misread 3 of 18 facts, and checks like these catch made-up details. Kept facts go in front of the song's other facts, as Wikipedia facts under CC BY-SA 4.0 marked `reworded`; "About this song" says an AI model reworded some of the Wikipedia text, as the licence asks for changes to be shown ([CC BY-SA 4.0, section 3(a)(1)(B)](https://creativecommons.org/licenses/by-sa/4.0/legalcode.en)).
-4. They are kept with the song (`stories` in `SongFacts`) and survive the background retries of the other sources. Refresh picks them again. A song is asked about at most three times.
+2. A `FactPicker` picks up to six facts, each with a quote from the article.
+3. A fact is kept only when its quote is in the article and every number in it is too (`checkedStoryFacts`). Kept facts go in front of the song's other facts, as Wikipedia facts under CC BY-SA 4.0. A fact worded differently from its quote is marked `reworded`, and "About this song" then says an AI model reworded some of the Wikipedia text, as the licence asks for changes to be shown ([CC BY-SA 4.0, section 3(a)(1)(B)](https://creativecommons.org/licenses/by-sa/4.0/legalcode.en)).
+4. They are kept with the song (`stories` in `SongFacts`) and survive the background retries of the other sources. Refresh picks them again.
 
-On the machine (`processor/src/text_model.rs`): the worker runs llama.cpp's prebuilt `llama-server` (MIT, Vulkan build `b13002`) with the model named by `worker.textModel` in `worker/profile.json`, one of the `[text_models]` in `processor/engine.toml`. Both are fetched only after the machine is ready for songs, so start-up is no slower. Song prep comes first on the GPU: a fact request waits (up to 4 minutes) until no song is separating, and when a song starts separating the server is stopped so the model's memory is free. Checked on a rented RTX 5060 Ti 8 GB (2026-12-05) with the pinned archive, model, flags and the request the room sends, on the "Mr. Brightside" article (3,145 tokens): the model downloaded in 72 s, the server loaded in 13 s and answered with well-formed facts and quotes. The first request spent 48 s preparing the GPU, so the worker sends a warm-up request once the model is fetched; after a restart the server loaded in 3 s and answered in 6.3 s.
+### Simple rules (the default)
 
-| Model | Licence | Speed (our tests, llama.cpp b13002 Vulkan, 2,048-token article) | Notes |
-| --- | --- | --- | --- |
-| Gemma 4 E4B, 4-bit (`gemma4-e4b`, the default) | Apache-2.0 ([model card](https://huggingface.co/google/gemma-4-E4B-it)) | 5.9 s a song on an RTX 4060 Ti, 4.6 s on an RTX 5060 Ti 8 GB; 3.6 GB of GPU memory | Thinking turned off (`enable_thinking: false`): with it on, it spent its whole answer thinking |
+Trevor chose "Simple rules, no AI model" on 2026-12-04, as the model below is a 5 GB download per machine. `ruleStoryPicks` scores each sentence of the story sections (not the lead, which the Wikipedia source already shows) for trivia words, such as "originally", "one take", "in just ... minutes", "first", "only", "inspired", "turned down", and skips sentences about chart runs, labels, release dates or reviews, cut quotes in the first person, and sentences that need the one before them ("He said ..."). The best six that fit the fact strip are kept, word for word. These are our own rules: on the 20 test articles they found facts for 18 songs, 67 in all, such as "The song was built backwards, as the title hook was the only lyric the band had developed initially." (Don't Stop Believin').
 
-To try another model: add it to `[text_models]` with its file, URL, SHA-256, licence, context size and any request settings it needs, and name it in `worker.textModel`. Leave `worker.textModel` empty to turn story facts off on every machine. To ask something other than the rented machine, write another `FactPicker`.
+### A text model on the rented GPU (off)
+
+Set `worker.textModel` in `worker/profile.json` to one of the `[text_models]` in `processor/engine.toml` (today `gemma4-e4b`, Gemma 4 E4B 4-bit, Apache-2.0, [model card](https://huggingface.co/google/gemma-4-E4B-it)) and the room uses `MachineFactPicker` (`relay/src/facts.ts`) instead: the article, a prompt and the JSON shape of the answer go to the worker's `POST /facts`, and the model rewords up to six facts. It only uses a machine already running for songs and never rents one; with no machine, the song is tried again two minutes later, at most three times once the model has answered. In our tests the model misread 3 of 18 facts, which the quote and number checks are there to catch.
+
+On the machine (`processor/src/text_model.rs`): the worker runs llama.cpp's prebuilt `llama-server` (MIT, Vulkan build `b13002`). It and the model are fetched only after the machine is ready for songs, so start-up is no slower. Song prep comes first on the GPU: a fact request waits (up to 4 minutes) until no song is separating, and when a song starts separating the server is stopped so the model's memory is free. Measured (2026-12-04/05, llama.cpp b13002 Vulkan): 5.9 s a song on an RTX 4060 Ti, 4.6 s on an RTX 5060 Ti 8 GB, 3.6 GB of GPU memory. On a rented RTX 5060 Ti with the room's real request ("Mr. Brightside", 3,145 tokens) the model downloaded in 72 s, the server loaded in 13 s, the first request spent 48 s preparing the GPU (so the worker sends a warm-up request once the model is fetched), and after a restart the server loaded in 3 s and answered in 6.3 s. Gemma 4's thinking is turned off (`enable_thinking: false`): with it on, it spent its whole answer thinking.
+
+To try another model: add it to `[text_models]` with its file, URL, SHA-256, licence, context size and any request settings it needs, and name it in `worker.textModel`. Another way of picking is another `FactPicker`.
 
 ## Saving and offline use
 

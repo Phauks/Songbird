@@ -2416,6 +2416,7 @@
   "settings_queue_note": "Next song and singer order",
   "mix_sound_settings": "Sound settings",
   "mix_master": "Master",
+  "mix_output_now": "Now",
   "mix_not_in_song": "Not in this song: {parts}",
   "mix_part_missing": "{channel} is not in this song",
   "libpanel_favorites_title": "Liked songs",

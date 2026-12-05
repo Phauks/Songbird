@@ -196,3 +196,24 @@ input {
 input[type='range'] {
 	touch-action: pan-y;
 }
+
+/*
+ * Loading shapes (approved "Loading and Back" mockup, Trevor 2026-12-04). A part draws its own
+ * shape while it loads with these, at its real size, so nothing moves when the content arrives.
+ * Still, never shimmering or pulsing (docs/writing.md visual comfort rule: no flashing).
+ * `.skel` is a block of the loading color; `.skel.line` is one line of text, `.skel.round` a circle.
+ */
+.skel {
+	display: block;
+	background: var(--border);
+	border-radius: var(--radius);
+}
+
+.skel.line {
+	height: 0.9rem;
+	border-radius: 0.45rem;
+}
+
+.skel.round {
+	border-radius: 50%;
+}

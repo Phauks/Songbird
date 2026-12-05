@@ -66,9 +66,6 @@ export function hasSongPage(song: Pick<Song, 'id'>): boolean {
 
 class Browsing {
 	stack = $state<BrowseTarget[]>([]);
-	/** A short line after a song is added or liked, on the host screen. */
-	notice = $state<string | null>(null);
-	#noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	/** The page in view, or null when no page is open. */
 	current = $derived<BrowseTarget | null>(this.stack.at(-1) ?? null);
 
@@ -83,13 +80,6 @@ class Browsing {
 		const page = await loadPage('song', song.id);
 		const ref = page?.[kind];
 		if (ref) this.open({ kind, id: ref.id });
-	}
-
-	/** Shows `text` for a few seconds. */
-	say(text: string) {
-		this.notice = text;
-		clearTimeout(this.#noticeTimer);
-		this.#noticeTimer = setTimeout(() => (this.notice = null), 4000);
 	}
 
 	back() {

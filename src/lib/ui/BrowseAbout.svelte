@@ -16,13 +16,16 @@
 		id,
 		name,
 		artist,
-		inHero = false
+		inHero = false,
+		placeholder = false
 	}: {
-		id: string;
-		name: string;
+		id?: string;
+		name?: string;
 		artist?: string;
 		/** Inside the page's top band, to the right of the name on wide screens and under it on narrow ones (Trevor, 2026-12-04). */
 		inHero?: boolean;
+		/** Only the loading shape, while the page itself loads. */
+		placeholder?: boolean;
 	} = $props();
 
 	/** undefined while loading, null when the open sources know nothing. */
@@ -40,6 +43,7 @@
 		let current = true;
 		about = undefined;
 		open = false;
+		if (placeholder || !id || !name) return;
 		void loadAbout(id, name, artist).then((found) => {
 			if (current) about = found;
 		});
@@ -71,10 +75,10 @@
 {#if about === undefined}
 	<!-- Holds the place while the lookups run, so nothing below moves when the text arrives (Trevor, 2026-12-04). -->
 	<div class="about loading" class:inhero={inHero} aria-hidden="true">
-		<span class="bar short"></span>
-		<span class="bar"></span>
-		<span class="bar"></span>
-		<span class="bar mid"></span>
+		<span class="skel line facts"></span>
+		<span class="skel line"></span>
+		<span class="skel line"></span>
+		<span class="skel line mid"></span>
 	</div>
 {:else if about && (about.summary || about.facts.length)}
 	<section class="about" class:inhero={inHero} aria-label={m.browse_about()}>
@@ -198,17 +202,11 @@
 		gap: 0.7rem;
 		justify-content: center;
 	}
-	.bar {
-		display: block;
-		height: 0.9rem;
-		border-radius: 0.45rem;
-		background: var(--border);
-	}
-	.bar.short {
+	.skel.facts {
 		width: 45%;
 		height: 1.6rem;
 	}
-	.bar.mid {
+	.skel.mid {
 		width: 70%;
 	}
 	/* Narrow screens: under the name, the line moves to the top. */

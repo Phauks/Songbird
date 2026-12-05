@@ -8,6 +8,7 @@
 	// share the logo bar's first row (BrandBar); the search and the song share the next.
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
+	import BrowseBack from '#lib/ui/BrowseBack.svelte';
 	import NowPlayingMini from '#lib/ui/NowPlayingMini.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import RoomMenu from '#lib/ui/RoomMenu.svelte';
@@ -32,7 +33,7 @@
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
 	<BrandBar tag="div" logo="narrow" compact>
-		<div class="search"><HostSearch {room} /><NowPlayingMini {room} live={room?.state ?? null} /></div>
+		<div class="search"><BrowseBack /><HostSearch {room} /><NowPlayingMini {room} live={room?.state ?? null} /></div>
 		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} {onreport} /></div>
 		<div class="room"><RoomMenu {room} /></div>
 	</BrandBar>

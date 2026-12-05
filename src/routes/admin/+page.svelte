@@ -62,7 +62,7 @@
 	let inApp = $state(false);
 	const place = $derived(hostPlace.current);
 	/** What song rows on artist, album and song pages do here: + adds with no singer yet. */
-	const browseActions = hostActions(() => room, (text) => browsing.say(text));
+	const browseActions = hostActions(() => room);
 	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
 	let helpTopic = $state<HelpTopicId | null>(null);
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
@@ -187,7 +187,7 @@
 
 				<!-- Artist, album and song pages open here, under the top bar; the places stay on the page, hidden. -->
 				{#if browsing.current}
-					<BrowsePage target={browsing.current} actions={browseActions} notice={browsing.notice} />
+					<BrowsePage target={browsing.current} actions={browseActions} />
 				{/if}
 
 				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->

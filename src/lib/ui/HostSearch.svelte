@@ -45,7 +45,7 @@
 	/** The words whose results are showing, so a new search starts at the top of the list (Trevor, 2026-12-04). */
 	let shown = '';
 
-	const actions = hostActions(() => room, (text) => browsing.say(text));
+	const actions = hostActions(() => room);
 	const typed = $derived(settled.trim());
 
 	/** Puts the cursor in the search box. */
@@ -158,7 +158,6 @@
 			{/each}
 		</div>
 	{/if}
-	{#if browsing.notice && !browsing.current}<p class="status" role="status" dir="auto">{browsing.notice}</p>{/if}
 
 	{#if typed && show === 'all' && (found.artists.length || found.albums.length)}
 		<BrowseCards artists={found.artists} albums={found.albums} row onopen={close} />
@@ -294,10 +293,6 @@
 		background: none;
 		font-size: 1.05rem;
 		outline: none;
-	}
-	.status {
-		margin: 0;
-		color: var(--gold);
 	}
 	.problem {
 		display: flex;

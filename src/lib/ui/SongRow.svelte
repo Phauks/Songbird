@@ -1,8 +1,8 @@
 <script lang="ts">
 	// One song in search and on artist, album and song pages (approved "Add menu and browsing"
 	// mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
-	// Tap the art to hear a preview, the title to open the song's page. + adds the song at once
-	// and "..." holds the rest, on the host screen and guest devices alike.
+	// Tap the art to hear a preview, the title to open the song's page. + adds the song at once (a
+	// check while it is in the queue), a heart marks a liked song, and "..." holds the rest, on the host screen and guest devices alike.
 	import type { Snippet } from 'svelte';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
@@ -10,8 +10,8 @@
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import PreviewArt from '#lib/ui/PreviewArt.svelte';
 	import SongMenu from '#lib/ui/SongMenu.svelte';
-	import { Plus } from '#lib/ui/icons.ts';
-	import { m } from '#lib/paraglide/messages.js';
+	import AddButton from '#lib/ui/AddButton.svelte';
+	import LikedMark from '#lib/ui/LikedMark.svelte';
 
 	let {
 		song,
@@ -22,21 +22,32 @@
 		onopen,
 		extra
 	}: {
-		song: Song;
-		actions: SongActions;
+		/** Left out while the list loads: the row draws its own shape at its real size. */
+		song?: Song;
+		actions?: SongActions;
 		/** The second line; the artist when left out. Empty for none. */
 		line?: string;
 		here?: BrowseKind;
 		/** Track number on an album page. */
 		number?: number;
 		onopen?: () => void;
-		/** One more button before the menu, such as Liked songs' heart. */
+		/** One more button before the menu, such as Liked songs' heart, which takes the liked mark's place. */
 		extra?: Snippet;
 	} = $props();
 
-	const sub = $derived(line ?? song.artist);
+	const sub = $derived(line ?? song?.artist ?? '');
 </script>
 
+{#if !song || !actions}
+	<!-- Loading: the same row with still shapes (approved "Loading and Back" mockup, Trevor 2026-12-04). -->
+	<div class="songrow" aria-hidden="true">
+		{#if number !== undefined}<span class="number">{number}</span>{/if}
+		<span class="artskel"><span class="skel"></span></span>
+		<span class="text skeltext"><span class="skel line" style:width="60%"></span><span class="skel line short" style:width="32%"></span></span>
+		<span class="btn icon skelbtn"></span>
+		<span class="btn icon skelbtn"></span>
+	</div>
+{:else}
 <div class="songrow">
 	{#if number !== undefined}<span class="number">{number}</span>{/if}
 	<PreviewArt {song} />
@@ -58,11 +69,14 @@
 		</div>
 	{/if}
 	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
+	<!-- A row with its own heart button (Liked songs) shows that instead of the mark. -->
+	{#if actions.liked(song) && !extra}<LikedMark />{/if}
 	{#if actions.host && song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
-	<button class="btn icon" aria-label={m.song_add_label({ title: song.title })} onclick={() => actions.add(song)}><Plus size={20} aria-hidden="true" /></button>
+	<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} />
 	{@render extra?.()}
 	<SongMenu {song} {actions} {here} {onopen} />
 </div>
+{/if}
 
 <style>
 	.songrow {
@@ -116,6 +130,31 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* The loading shapes keep PreviewArt's 52px button and its 46px art. */
+	.artskel {
+		flex: none;
+		width: 52px;
+		height: 52px;
+		display: grid;
+		place-items: center;
+	}
+	.artskel .skel {
+		width: 46px;
+		height: 46px;
+		border-radius: 9px;
+	}
+	.skeltext {
+		gap: 0.45rem;
+		min-height: var(--tap);
+		justify-content: center;
+	}
+	.skel.short {
+		height: 0.7rem;
+	}
+	.skelbtn {
+		flex: none;
+		pointer-events: none;
 	}
 	.len {
 		color: var(--muted);

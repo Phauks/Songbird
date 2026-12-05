@@ -13,10 +13,11 @@
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import SongStats from '#lib/ui/SongStats.svelte';
-	import { ChevronLeft, Heart, Plus } from '#lib/ui/icons.ts';
+	import { Heart } from '#lib/ui/icons.ts';
+	import AddButton from '#lib/ui/AddButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { target, actions, notice = null }: { target: BrowseTarget; actions: SongActions; notice?: string | null } = $props();
+	let { target, actions }: { target: BrowseTarget; actions: SongActions } = $props();
 
 	type Loaded = { kind: 'artist'; page: ArtistPage } | { kind: 'album'; page: AlbumPage } | { kind: 'song'; page: SongPage };
 	let loaded = $state<Loaded | null>(null);
@@ -50,19 +51,33 @@
 	function year(value: number | undefined): string {
 		return value ? String(value) : '';
 	}
-
-	/** The middle-dot line under a page title, from the parts that are known. */
-	function dots(...parts: (string | undefined)[]): string {
-		return parts.filter(Boolean).join(' · ');
-	}
 </script>
 
 <svelte:window bind:innerWidth={width} />
 
-<!-- No Back row (Trevor, 2026-12-04: "it takes a lot of space up"): a small round back arrow in the page's top corner,
-     beside the picture rather than over it ("Just always show the back arrow"). -->
-{#snippet navButton()}
-	<button class="btn ghost icon navbtn" aria-label={m.browse_back()} onclick={() => browsing.back()}><ChevronLeft size={20} aria-hidden="true" /></button>
+<!-- The line under a title: one left-aligned line that wraps like text, with a dot only between
+     parts that are there (Trevor, 2026-12-04: no dot "when nothing is there", not centered). -->
+{#snippet metaLine(parts: ({ text: string; open?: () => void } | null)[])}
+	<p class="line">
+		{#each parts.filter((part) => part !== null) as part, index (index)}
+			{#if index}<span class="sep" aria-hidden="true"> · </span>{/if}
+			{#if part.open}<button class="link" onclick={part.open} dir="auto">{part.text}</button>{:else}<span dir="auto">{part.text}</span>{/if}
+		{/each}
+	</p>
+{/snippet}
+
+{#snippet albumSkeleton(count: number, all: boolean)}
+	<ul class="albums" class:all aria-hidden="true">
+		{#each { length: count } as _, index (index)}
+			<li>
+				<span class="album">
+					<span class="pic skel"></span>
+					<span class="skel line" style:width="75%"></span>
+					<span class="skel line short" style:width="35%"></span>
+				</span>
+			</li>
+		{/each}
+	</ul>
 {/snippet}
 
 {#snippet albumGrid(list: AlbumRef[], all: boolean)}
@@ -82,21 +97,67 @@
 {/snippet}
 
 <div class="browsepage" bind:this={root}>
-	{#if notice}<p class="notice" role="status" dir="auto">{notice}</p>{/if}
 
-	{#if failed || !loaded || target.all}
-		<div class="allhead">
-			{@render navButton()}
-			{#if loaded?.kind === 'artist' && target.all}<h1 class="alltitle" dir="auto">{loaded.page.artist.name}</h1>{/if}
-		</div>
-	{/if}
+	{#if loaded?.kind === 'artist' && target.all}<h1 class="alltitle" dir="auto">{loaded.page.artist.name}</h1>{/if}
 	{#if failed}
 		<div class="problem" role="status">
 			<span>{m.browse_missing()}</span>
 			<button class="btn" onclick={() => retry++}>{m.common_try_again()}</button>
 		</div>
 	{:else if !loaded}
-		<p class="loading" role="status">{m.browse_loading()}</p>
+		<!-- Loading: the page's own shape at its real size, drawn by the same parts (approved "Loading and Back"
+		     mockup, Trevor 2026-12-04: "skeleton of what will load"). Headings that never change show at once. -->
+		<p class="visually-hidden" role="status">{m.browse_loading()}</p>
+		{#if target.all}
+			<span class="skel line alltitle-skel"></span>
+			{#if target.all === 'songs'}
+				<div class="rows">{#each { length: 10 } as _, index (index)}<SongRow />{/each}</div>
+			{:else}
+				{@render albumSkeleton(12, true)}
+			{/if}
+		{:else if target.kind === 'song'}
+			<header class="hero songhero" aria-hidden="true">
+				<span class="skel songart" style:width="{narrow ? 220 : 280}px" style:height="{narrow ? 220 : 280}px"></span>
+				<div class="titles skeltitles">
+					<span class="skel line eyebrow-skel"></span>
+					<span class="skel line h1-skel"></span>
+					<span class="skel line" style:width="45%"></span>
+					<SongStats />
+					<div class="actions"><span class="btn primary add skel-primary">&nbsp;</span><span class="btn icon skelbtn"></span><span class="btn icon skelbtn"></span></div>
+				</div>
+			</header>
+			<div class="columns">
+				<section><span class="skel line h2-skel"></span><div class="rows">{#each { length: 5 } as _, index (index)}<SongRow />{/each}</div></section>
+				<section><span class="skel line h2-skel"></span><div class="rows">{#each { length: 5 } as _, index (index)}<SongRow />{/each}</div></section>
+			</div>
+		{:else}
+			<header class="hero" aria-hidden="true">
+				<span class="skel pic" class:round={target.kind === 'artist'}></span>
+				<div class="titles skeltitles">
+					<span class="skel line eyebrow-skel"></span>
+					<span class="skel line h1-skel"></span>
+					<span class="skel line" style:width="55%"></span>
+				</div>
+				<BrowseAbout inHero placeholder />
+			</header>
+			{#if target.kind === 'artist'}
+				<div class="columns">
+					<section>
+						<div class="sectionhead"><h2>{m.browse_top_songs()}</h2></div>
+						<div class="rows">{#each { length: TOP_SHOWN } as _, index (index)}<SongRow />{/each}</div>
+					</section>
+					<section>
+						<div class="sectionhead"><h2>{m.browse_albums()}</h2></div>
+						{@render albumSkeleton(ALBUMS_SHOWN, false)}
+					</section>
+				</div>
+			{:else}
+				<section>
+					<h2>{m.browse_songs()}</h2>
+					<div class="rows">{#each { length: 10 } as _, index (index)}<SongRow number={index + 1} />{/each}</div>
+				</section>
+			{/if}
+		{/if}
 	{:else if loaded.kind === 'artist'}
 		{@const { artist, top, albums, albumCount } = loaded.page}
 		{#if target.all}
@@ -118,7 +179,6 @@
 			{/if}
 		{:else}
 			<header class="hero">
-				{@render navButton()}
 				<span class="pic round" style:--a={artist.colors[0]} style:--b={artist.colors[1]}>
 					{#if artist.picture}<img src={artist.picture} alt="" referrerpolicy="no-referrer" />{/if}
 				</span>
@@ -160,19 +220,18 @@
 	{:else if loaded.kind === 'album'}
 		{@const { album, songs, duration } = loaded.page}
 		<header class="hero">
-			{@render navButton()}
 			<span class="pic" style:--a={album.colors[0]} style:--b={album.colors[1]}>
 				{#if album.cover}<img src={album.cover} alt="" referrerpolicy="no-referrer" />{/if}
 			</span>
 			<div class="titles">
 				<span class="eyebrow">{m.browse_kind_album()}</span>
 				<h1 dir="auto">{album.title}</h1>
-				<span class="line">
-					{#if album.artist && songs[0]}
-						<button class="link" onclick={() => void browsing.openFrom(songs[0], 'artist')} dir="auto">{album.artist}</button> ·
-					{/if}
-					{dots(year(album.year), m.browse_song_count({ count: songs.length }), duration ? formatDuration(duration) : '')}
-				</span>
+				{@render metaLine([
+					album.artist && songs[0] ? { text: album.artist, open: () => void browsing.openFrom(songs[0], 'artist') } : null,
+					album.year ? { text: year(album.year) } : null,
+					{ text: m.browse_song_count({ count: songs.length }) },
+					duration ? { text: formatDuration(duration) } : null
+				])}
 			</div>
 			<BrowseAbout id={album.id} name={album.title} artist={album.artist} inHero />
 		</header>
@@ -188,21 +247,21 @@
 		{@const { song, artist, album, more, albumSongs = [] } = loaded.page}
 		{@const liked = actions.liked(song)}
 		<header class="hero songhero">
-			{@render navButton()}
 			<PreviewArt {song} size={narrow ? 220 : 280} />
 			<div class="titles">
 				<span class="eyebrow">{m.browse_kind_song()}</span>
 				<h1 dir="auto">{song.title}</h1>
-				<span class="line">
-					{#if artist}<button class="link" onclick={() => browsing.open({ kind: 'artist', id: artist.id })} dir="auto">{artist.name}</button>{:else}<span dir="auto">{song.artist}</span>{/if}
-					{#if album}· <button class="link" onclick={() => browsing.open({ kind: 'album', id: album.id })} dir="auto">{album.title}</button>{/if}
-					{#if album?.year || song.duration}· {dots(year(album?.year), song.duration ? formatDuration(song.duration) : '')}{/if}
-				</span>
+				{@render metaLine([
+					artist ? { text: artist.name, open: () => browsing.open({ kind: 'artist', id: artist.id }) } : { text: song.artist },
+					album ? { text: album.title, open: () => browsing.open({ kind: 'album', id: album.id }) } : null,
+					album?.year ? { text: year(album.year) } : null,
+					song.duration ? { text: formatDuration(song.duration) } : null
+				])}
 				{#if preview.offers(song)}<span class="hint">{m.browse_tap_art()}</span>{/if}
 				<SongStats {song} />
 				<div class="actions">
 					<!-- + on every screen: it adds the song to the queue, for this person on a guest device (Trevor, 2026-12-04). -->
-					<button class="btn primary add" onclick={() => actions.add(song)}><Plus size={20} aria-hidden="true" />{m.song_add_to_queue()}</button>
+					<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} wide />
 					<button
 						class="btn icon like"
 						class:on={liked}
@@ -254,31 +313,48 @@
 		gap: 1rem;
 		scroll-margin-top: 6rem;
 	}
-	.navbtn {
-		flex: none;
-		align-self: flex-start;
-		border-radius: 50%;
-		background: var(--surface);
-	}
-	.allhead {
-		display: flex;
-		align-items: center;
+	/* Loading shapes, at the sizes of what they stand for. */
+	.skeltitles {
+		flex: 1;
 		gap: 0.6rem;
 	}
-	.allhead h1 {
-		margin: 0;
+	.eyebrow-skel {
+		width: 4rem;
+		height: 0.75rem;
 	}
-	.notice {
-		margin: 0;
-		color: var(--gold);
+	.h1-skel {
+		width: 85%;
+		height: clamp(1.75rem, 4vw, 2.75rem);
+		border-radius: 0.6rem;
+	}
+	.h2-skel {
+		width: 10rem;
+		height: 1.25rem;
+		margin-bottom: 0.9rem;
+	}
+	.alltitle-skel {
+		width: 14rem;
+		height: 2rem;
+	}
+	.songart {
+		flex: none;
+		border-radius: 16px;
+	}
+	.skel.short {
+		height: 0.7rem;
+	}
+	.skelbtn,
+	.skel-primary {
+		pointer-events: none;
+	}
+	.skel-primary {
+		width: 11rem;
+		opacity: 0.35;
 	}
 	.problem {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
-		color: var(--muted);
-	}
-	.loading {
 		color: var(--muted);
 	}
 	.hero {
@@ -341,21 +417,24 @@
 		font-family: var(--font-display);
 		font-size: 1.25rem;
 	}
+	/* Plain text flow, so a long album name wraps with the rest of the line instead of standing apart. */
 	.line {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.35rem;
+		margin: 0;
 		color: var(--muted);
+		line-height: 1.5;
+		text-align: start;
 	}
+	/* Inline links with the 44px tap height made by padding that does not push the lines apart. */
 	.link {
-		min-height: var(--tap);
-		padding: 0;
+		display: inline;
+		padding: 0.7rem 0;
+		margin: -0.7rem 0;
 		border: 0;
 		background: none;
 		color: var(--pink);
 		font: inherit;
 		font-weight: 700;
+		text-align: start;
 		cursor: pointer;
 	}
 	.link:hover,
@@ -463,9 +542,6 @@
 			flex: 1;
 			max-width: none;
 		}
-		.hero .navbtn {
-			margin: -0.25rem -0.25rem 0 -0.25rem;
-		}
 		.songhero {
 			position: relative;
 			flex-direction: column;
@@ -473,17 +549,11 @@
 			text-align: center;
 			padding: 0;
 		}
-		.songhero .navbtn {
-			position: absolute;
-			top: 0;
-			inset-inline-start: 0;
-			margin: 0;
-		}
 		.songhero .titles {
 			align-items: center;
 		}
 		.songhero .line {
-			justify-content: center;
+			text-align: center;
 		}
 		.eyebrow {
 			display: none;
@@ -491,7 +561,8 @@
 		.actions {
 			align-self: stretch;
 		}
-		.add {
+		/* AddButton's wide button or check fills the row beside the heart and the menu. */
+		.actions > :global(.wide) {
 			flex: 1;
 			justify-content: center;
 		}

@@ -71,6 +71,17 @@
 		other: m.admin_mix_other
 	};
 
+	/** One-word names for narrow screens, so a name never breaks inside a word (Trevor, 2026-12-05). */
+	const SHORT: Record<SongLevel, () => string> = {
+		vocals: () => (backingOn ? m.admin_mix_lead_short() : m.admin_mix_vocals()),
+		backing: m.admin_mix_backing_short,
+		drums: m.admin_mix_drums,
+		bass: m.admin_mix_bass,
+		guitar: m.admin_mix_guitar,
+		piano: m.admin_mix_piano,
+		other: m.admin_mix_other_short
+	};
+
 	const BUILT_IN_NAMES: Record<SongPreset, () => string> = {
 		standard: m.mix_preset_standard,
 		noVocals: m.mix_preset_no_vocals,
@@ -184,7 +195,7 @@
 				<SectionTitle id="mix-song" icon={AudioLines}>{m.mix_song()}</SectionTitle>
 				<div class="strips" style:--count={shown.length}>
 					{#each shown as key, index (key)}
-						<span class="name" style:grid-column={index + 2}>{CHANNELS[key]()}</span>
+						<span class="name" style:grid-column={index + 2}><span class="long">{CHANNELS[key]()}</span><span class="short">{SHORT[key]()}</span></span>
 					{/each}
 					<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
 					{#each shown as key, index (key)}
@@ -331,7 +342,13 @@
 			display: none;
 		}
 		.strips .name {
-			font-size: 0.75rem;
+			font-size: 0.7rem;
+		}
+		.strips .long {
+			display: none;
+		}
+		.strips .short {
+			display: inline;
 		}
 		.strips :global(.level) {
 			font-size: 0.85rem;
@@ -359,8 +376,12 @@
 		line-height: 1.2;
 		font-weight: 700;
 		min-width: 0;
-		overflow-wrap: anywhere;
-		hyphens: auto;
+		/* Names wrap only between words, never inside one. */
+		overflow-wrap: normal;
+		hyphens: manual;
+	}
+	.short {
+		display: none;
 	}
 	.scale {
 		grid-row: 2;

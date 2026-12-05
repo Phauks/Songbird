@@ -117,11 +117,26 @@
 			<strong dir="auto">{live?.queue.length ? m.admin_up_next({ singer: live.queue[0].singer }) : m.admin_queue_empty()}</strong>
 			<span class="sub">{live?.queue.length ? m.admin_start_when_ready() : m.admin_guests_add()}</span>
 		</div>
-		<button class="btn primary" disabled={!live?.queue.length} onclick={() => room?.send({ type: 'next' })}>{m.admin_start_next()}</button>
+		{#if live?.queue.length}
+			<button class="btn primary play-next" onclick={() => room?.send({ type: 'next' })}>
+				<Play size={18} aria-hidden="true" /><span dir="auto">{m.admin_play_song({ title: live.queue[0].song.title })}</span>
+			</button>
+		{/if}
 	</section>
 {/if}
 
 <style>
+	.play-next {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		max-width: 100%;
+	}
+	.play-next span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.text {
 		flex: 1 1 12rem;
 		min-width: 0;

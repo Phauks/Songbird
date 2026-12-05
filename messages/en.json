@@ -502,7 +502,7 @@
   "admin_queue_empty": "The queue is empty",
   "admin_start_when_ready": "Start when they are ready.",
   "admin_guests_add": "Guests add songs from their own devices.",
-  "admin_start_next": "Start next song",
+  "admin_play_song": "Play: {title}",
   "admin_queue_title": "Queue",
   "admin_change_singers": "Change singers for {title}",
   "admin_singers": "Singers",

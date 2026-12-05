@@ -6,6 +6,7 @@
  */
 import type { About } from './songs/about.ts';
 import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
+import type { Chart, ChartId, Listens } from './songs/charts.ts';
 import type { Song } from './songs/songs.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
@@ -36,6 +37,20 @@ export interface CatalogBrowser {
 export interface AboutProvider {
 	artist(id: string, name: string): Promise<About | null>;
 	album(id: string, title: string, artist: string): Promise<About | null>;
+}
+
+/** Song charts by country (src/lib/core/songs/charts.ts). Deezer's chart playlists today (relay/src/charts.ts). */
+export interface SongCharts {
+	/** The chart's songs in order, or null for a chart that is not known. */
+	chart(id: ChartId): Promise<Chart | null>;
+}
+
+/**
+ * How often a song has been listened to (src/lib/core/songs/charts.ts). ListenBrainz, matched
+ * through MusicBrainz, today (relay/src/charts.ts). Null when the song has no counts.
+ */
+export interface ListenStats {
+	find(song: Pick<Song, 'isrc' | 'title' | 'artist'>): Promise<Listens | null>;
 }
 
 /**

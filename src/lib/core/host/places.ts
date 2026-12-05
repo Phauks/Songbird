@@ -19,6 +19,7 @@ export const CARDS = [
 	'mix',
 	'singerDevices',
 	'guestPhotos',
+	'charts',
 	'likedSongs',
 	'history',
 	'suggestions',
@@ -41,8 +42,9 @@ export type CardId = (typeof CARDS)[number];
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// The room itself: what is on stage, who sings and the queue.
 	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue', 'singerDevices', 'guestPhotos'],
-	// Song search is the bar at the top of every place, so Songs holds what to sing next.
-	songs: ['likedSongs', 'history'],
+	// Song search is the bar at the top of every place, so Songs holds what to sing next: charts
+	// first (approved charts mockup, Trevor 2026-12-04), then Liked songs and History.
+	songs: ['charts', 'likedSongs', 'history'],
 	// The mixer leads Sound (the song on stage is in the top bar, NowPlayingMini.svelte); even volume, the key and tempo settings
 	// and Mic setup (computerMics) fold inside it, and Intros, breaks and length follows (approved
 	// "Sound with the mixer" mockup, Trevor 2026-12-04: "Okay with top of sound").

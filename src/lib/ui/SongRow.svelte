@@ -1,8 +1,8 @@
 <script lang="ts">
 	// One song in search and on artist, album and song pages (approved "Add menu and browsing"
 	// mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
-	// Tap the art to hear a preview, the title to open the song's page. On the host screen, +
-	// adds the song at once and "..." holds the rest; guests get "..." and Sing.
+	// Tap the art to hear a preview, the title to open the song's page. + adds the song at once
+	// and "..." holds the rest, on the host screen and guest devices alike.
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { browsing, hasSongPage, type BrowseKind } from '#lib/client/browse.svelte.ts';
@@ -53,14 +53,10 @@
 			{#if sub}<span dir="auto">{sub}</span>{/if}
 		</div>
 	{/if}
-	{#if actions.host}
-		{#if song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
-		<button class="btn icon" aria-label={m.song_add_label({ title: song.title })} onclick={() => actions.add(song)}><Plus size={20} aria-hidden="true" /></button>
-		<SongMenu {song} {actions} {here} {onopen} />
-	{:else}
-		<SongMenu {song} {actions} {here} {onopen} look="ghost" />
-		<button class="btn primary" onclick={() => actions.add(song)} aria-label={m.phone_sing_label({ title: song.title })}>{m.phone_sing()}</button>
-	{/if}
+	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
+	{#if actions.host && song.duration}<span class="len">{formatDuration(song.duration)}</span>{/if}
+	<button class="btn icon" aria-label={m.song_add_label({ title: song.title })} onclick={() => actions.add(song)}><Plus size={20} aria-hidden="true" /></button>
+	<SongMenu {song} {actions} {here} {onopen} />
 </div>
 
 <style>

@@ -52,6 +52,11 @@ export interface SongPage {
 	album?: AlbumRef;
 	/** Other songs by the same artist, the song itself left out. */
 	more: Song[];
+	/**
+	 * The album's other songs in album order, each with its track number (Trevor, 2026-12-04:
+	 * "when on a song, if it is in an album, should show other songs in the album").
+	 */
+	albumSongs?: { number: number; song: Song }[];
 }
 
 /** What search shows beside songs. */
@@ -176,8 +181,8 @@ export function albumPage(value: unknown): AlbumPage | null {
 	return { album: ref, songs, duration };
 }
 
-/** A song's page from `/track/<id>` and its artist's `/artist/<id>/top`. */
-export function songPage(track: unknown, top: unknown): SongPage | null {
+/** A song's page from `/track/<id>`, its artist's `/artist/<id>/top` and its `/album/<id>`. */
+export function songPage(track: unknown, top: unknown, album: unknown = null): SongPage | null {
 	const song = songFromDeezer(track);
 	if (!song) return null;
 	const own = record(track)!;
@@ -187,7 +192,17 @@ export function songPage(track: unknown, top: unknown): SongPage | null {
 	};
 	const artist = artistFromDeezer(own.artist);
 	if (artist) page.artist = artist;
-	const album = albumFromDeezer(own.album, song.artist);
-	if (album) page.album = album;
+	const ref = albumFromDeezer(own.album, song.artist);
+	if (ref) page.album = ref;
+	const full = album ? albumPage(album) : null;
+	if (full && ref && full.album.id === ref.id) {
+		const others = full.songs.map((other, index) => ({ number: index + 1, song: other })).filter(({ song: other }) => other.id !== song.id);
+		if (others.length) page.albumSongs = others;
+	}
 	return page;
+}
+
+/** The Deezer album number of a `/track/<id>` answer, or null. */
+export function deezerAlbumOfTrack(track: unknown): string | null {
+	return idOf(record(record(track)?.album)?.id);
 }

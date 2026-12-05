@@ -12,6 +12,7 @@
 	import PreviewArt from '#lib/ui/PreviewArt.svelte';
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
+	import SongStats from '#lib/ui/SongStats.svelte';
 	import { ChevronLeft, Heart, Plus } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -184,7 +185,7 @@
 			</div>
 		</section>
 	{:else}
-		{@const { song, artist, album, more } = loaded.page}
+		{@const { song, artist, album, more, albumSongs = [] } = loaded.page}
 		{@const liked = actions.liked(song)}
 		<header class="hero songhero">
 			{@render navButton()}
@@ -198,12 +199,10 @@
 					{#if album?.year || song.duration}· {dots(year(album?.year), song.duration ? formatDuration(song.duration) : '')}{/if}
 				</span>
 				{#if preview.offers(song)}<span class="hint">{m.browse_tap_art()}</span>{/if}
+				<SongStats {song} />
 				<div class="actions">
-					{#if actions.host}
-						<button class="btn primary" onclick={() => actions.add(song)}><Plus size={20} aria-hidden="true" />{m.song_add_to_queue()}</button>
-					{:else}
-						<button class="btn primary sing" onclick={() => actions.add(song)}>{m.phone_sing()}</button>
-					{/if}
+					<!-- + on every screen: it adds the song to the queue, for this person on a guest device (Trevor, 2026-12-04). -->
+					<button class="btn primary add" onclick={() => actions.add(song)}><Plus size={20} aria-hidden="true" />{m.song_add_to_queue()}</button>
 					<button
 						class="btn icon like"
 						class:on={liked}
@@ -217,16 +216,34 @@
 				</div>
 			</div>
 		</header>
-		{#if more.length}
-			<section>
-				<h2 dir="auto">{m.browse_more_by({ artist: artist?.name ?? song.artist })}</h2>
-				<div class="rows">
-					{#each more as other (other.id)}
-						<SongRow song={other} {actions} line={other.album ?? ''} here="artist" />
-					{/each}
-				</div>
-			</section>
-		{/if}
+		<!-- The album's other songs beside more by the artist (Trevor, 2026-12-04: "if it is in an album, should show other songs in the album"). -->
+		<div class="columns" class:single={!albumSongs.length || !more.length}>
+			{#if album && albumSongs.length}
+				<section>
+					<div class="sectionhead">
+						<h2 dir="auto">{m.browse_on_album({ album: album.title })}</h2>
+						{#if albumSongs.length > TOP_SHOWN}
+							<button class="btn" onclick={() => browsing.open({ kind: 'album', id: album.id })}>{m.browse_show_all_count({ count: albumSongs.length + 1 })}</button>
+						{/if}
+					</div>
+					<div class="rows">
+						{#each albumSongs.slice(0, TOP_SHOWN) as { number, song: other } (other.id)}
+							<SongRow song={other} {actions} line={other.artist === song.artist ? '' : other.artist} here="album" {number} />
+						{/each}
+					</div>
+				</section>
+			{/if}
+			{#if more.length}
+				<section>
+					<h2 dir="auto">{m.browse_more_by({ artist: artist?.name ?? song.artist })}</h2>
+					<div class="rows">
+						{#each more.slice(0, TOP_SHOWN) as other (other.id)}
+							<SongRow song={other} {actions} line={other.album ?? ''} here="artist" />
+						{/each}
+					</div>
+				</section>
+			{/if}
+		</div>
 	{/if}
 </div>
 
@@ -276,6 +293,11 @@
 		align-items: flex-start;
 		background: none;
 		padding: 0;
+	}
+	/* A song page has nothing beside its title, so the title takes the room. */
+	.songhero .titles {
+		flex: 1;
+		max-width: none;
 	}
 	.pic {
 		flex: none;
@@ -356,6 +378,9 @@
 		display: grid;
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		gap: 1.5rem;
+	}
+	.columns.single {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.rows {
 		display: flex;
@@ -466,8 +491,9 @@
 		.actions {
 			align-self: stretch;
 		}
-		.sing {
+		.add {
 			flex: 1;
+			justify-content: center;
 		}
 		.albums {
 			grid-template-columns: repeat(3, minmax(0, 1fr));

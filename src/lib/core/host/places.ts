@@ -7,7 +7,7 @@
  * term, but it needs to look better", https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-settingsab).
  */
 
-export const PLACES = ['tonight', 'songs', 'sound', 'tv', 'games', 'settings'] as const;
+export const PLACES = ['tonight', 'songs', 'discover', 'sound', 'tv', 'games', 'settings'] as const;
 export type PlaceId = (typeof PLACES)[number];
 
 /** Every card on the host screen, named by what it holds. */
@@ -46,9 +46,13 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// with the duet parts) open over the page from the player; Singer devices are in Sound and Guest
 	// photos in Soundstage.
 	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue'],
-	// Song search is the bar at the top of every place, so Songs holds what to sing next: charts
-	// first (approved charts mockup, Trevor 2026-12-04), then Liked songs and History.
-	songs: ['charts', 'likedSongs', 'history'],
+	// Song search is the bar at the top of every place. Songs holds the room's own lists: Liked
+	// songs, History and playlists (Trevor, 2026-12-05: "songs should be devoted to history, liked
+	// songs, and playlists").
+	songs: ['likedSongs', 'history'],
+	// Lists nobody in the room made, after suggestions for the room: Charts, then editor playlists
+	// and genres (approved Discover mockup, Trevor 2026-12-05).
+	discover: ['charts'],
 	// Sound is the mixer (the song on stage is in the top bar, NowPlayingMini.svelte): only what the
 	// host changes during a song ("Okay with top of sound", Trevor 2026-12-04), then Singer devices
 	// (Trevor, 2026-12-05). Its settings live in Settings.
@@ -77,4 +81,4 @@ export function parsePlace(text: string | null | undefined): PlaceId {
 }
 
 /** Places on a phone's bottom bar; the rest sit behind More. */
-export const BAR_PLACES: readonly PlaceId[] = ['tonight', 'songs', 'sound', 'tv'];
+export const BAR_PLACES: readonly PlaceId[] = ['tonight', 'songs', 'discover', 'sound'];

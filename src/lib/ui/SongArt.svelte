@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Song } from '#lib/core/songs/songs.ts';
+	import { artFor } from '#lib/core/songs/art.ts';
 
 	let { song, size = 44, radius = 10, glow = false }: { song: Song; size?: number; radius?: number; glow?: boolean } =
 		$props();
 	/** Art that failed to load (Cover Art Archive has no cover for some albums); the colours show instead. */
 	let broken = $state('');
+	// Saved songs carry no art (library.ts), so they show the relay's look-up (art.ts).
+	const art = $derived(artFor(song));
 </script>
 
 <div
@@ -18,13 +21,13 @@
 	role="img"
 	aria-label={m.songart_label({ title: song.title })}
 >
-	{#if song.art && song.art !== broken}<img
-			src={song.art}
+	{#if art && art !== broken}<img
+			src={art}
 			alt=""
 			width={size}
 			height={size}
 			style:border-radius="{radius}px"
-			onerror={() => (broken = song.art ?? '')}
+			onerror={() => (broken = art ?? '')}
 		/>{/if}
 </div>
 

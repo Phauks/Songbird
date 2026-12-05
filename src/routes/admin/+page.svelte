@@ -44,8 +44,9 @@
 	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
-	import BrowsePage from '#lib/ui/BrowsePage.svelte';
-	import ChartList from '#lib/ui/ChartList.svelte';
+	import BrowseView from '#lib/ui/BrowseView.svelte';
+	import Discover from '#lib/ui/Discover.svelte';
+	import RoomSuggestions from '#lib/ui/RoomSuggestions.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
@@ -180,9 +181,11 @@
 				<!-- No visible title: the side menu already shows the place (Trevor, 2026-12-04). -->
 				<h1 class="visually-hidden">{placeName(place)}</h1>
 
-				<!-- Artist, album and song pages open here, under the top bar; the places stay on the page, hidden. -->
+				<!-- Artist, album and song pages and Discover's lists open here, under the top bar; the places stay on the page, hidden. -->
 				{#if browsing.current}
-					<BrowsePage target={browsing.current} actions={browseActions} />
+					<BrowseView target={browsing.current} actions={browseActions}>
+						{#snippet suggested()}<RoomSuggestions {room} actions={browseActions} full />{/snippet}
+					</BrowseView>
 				{/if}
 
 				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->
@@ -198,7 +201,6 @@
 				<!-- Songs is the library: Liked songs, History and playlists (approved Library mockup, 2026-12-04). -->
 				<div class="view" hidden={place !== 'songs' || !!browsing.current}>
 					<LibraryPlace {room} actions={browseActions}>
-						{#snippet charts()}<div data-card="charts" tabindex="-1"><ChartList actions={browseActions} card /></div>{/snippet}
 						{#snippet history()}
 							<LibraryPanel
 								show="history"
@@ -210,6 +212,13 @@
 							/>
 						{/snippet}
 					</LibraryPlace>
+				</div>
+
+				<!-- Discover: suggestions, charts, editor playlists and genres (approved Discover mockup, Trevor 2026-12-05). -->
+				<div class="view" hidden={place !== 'discover' || !!browsing.current}>
+					<Discover actions={browseActions}>
+						{#snippet suggestions()}<RoomSuggestions {room} actions={browseActions} />{/snippet}
+					</Discover>
 				</div>
 
 				<!-- Sound is the mixer (the song on stage is in the top bar); its settings are sections of Settings

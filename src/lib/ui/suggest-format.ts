@@ -64,3 +64,33 @@ export function voiceLine(v: SingerVoiceView): string {
 }
 
 export { noteName };
+
+/** Pass as `singer` to `roomLineOf` for a guest's own For you, which says "you". */
+export const YOU = Symbol('you');
+
+/**
+ * The second line of a row in Discover's suggestions: the artist and why (approved Discover
+ * mockup, Trevor 2026-12-05). On the host screen it names the singer the host picked ('' for
+ * everyone), since "you" there would be the host; on a guest's own device it says "you" (`YOU`).
+ */
+export function roomLineOf(s: SuggestedSong, singer: string | typeof YOU): string {
+	const artist = s.song.artist;
+	const reason = s.reason;
+	if (reason.kind === 'room') return `${artist} · ${m.suggest_room_fits({ fits: reason.fits, of: reason.of })}`;
+	if (reason.kind === 'fit') {
+		if (singer === YOU) {
+			const badge = badgeOf(s, false);
+			return badge ? `${artist} · ${badge.text}` : artist;
+		}
+		return singer ? m.discover_why_fits({ artist, name: singer }) : artist;
+	}
+	if (reason.kind === 'best' || reason.kind === 'sung' || reason.kind === 'favorite') {
+		if (singer === YOU) return whyOf(reason, artist);
+		if (!singer) return artist;
+		if (reason.kind === 'best') return m.discover_why_best({ artist, name: singer, score: reason.score });
+		if (reason.kind === 'sung') return m.discover_why_sung({ artist, name: singer });
+		return m.discover_why_favorite({ artist, name: singer });
+	}
+	// "More from…", "Fans of… play this", "Popular this month": the artist first.
+	return `${artist} · ${whyOf(reason, artist)}`;
+}

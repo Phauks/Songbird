@@ -12,6 +12,7 @@ describe('host places', () => {
 		expect(placeOf('queue')).toBe('tonight');
 		expect(placeOf('stageLook')).toBe('tv');
 		expect(placeOf('history')).toBe('songs');
+		expect(placeOf('charts')).toBe('discover');
 		expect(placeOf('mix')).toBe('sound');
 		// Room holds what plays now and next; the cards around it moved (Trevor, 2026-12-05).
 		expect(placeOf('singerDevices')).toBe('sound');
@@ -36,8 +37,10 @@ describe('host places', () => {
 		expect(parsePlace(null)).toBe('tonight');
 	});
 
-	it('keeps Tonight first on the phone bar', () => {
+	it('keeps Tonight first on the phone bar, with Discover after Songs', () => {
 		expect(BAR_PLACES[0]).toBe('tonight');
+		expect(PLACES.indexOf('discover')).toBe(PLACES.indexOf('songs') + 1);
+		expect(BAR_PLACES).toContain('discover');
 		expect(BAR_PLACES.every((place) => PLACES.includes(place))).toBe(true);
 	});
 });

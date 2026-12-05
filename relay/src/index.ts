@@ -12,6 +12,7 @@
  *   GET  /api/version       which kind of Songbird this is
  *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list)
  *   GET  /api/preview       a redirect to a song's 30-second preview (src/previews.ts)
+ *   GET  /api/art           a redirect to a saved song's album cover (src/previews.ts)
  *   GET  /api/browse[/…]    artists and albums for a search, and artist, album and song pages (src/browse.ts)
  *   /_relay/machine/<CODE>  a rented GPU machine's socket to its room (its token is checked there)
  *   /api/*                  the room's own requests and its socket, passed to the room by cookie
@@ -37,7 +38,7 @@ import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../../src/lib/c
 import { catalog } from './catalog.ts';
 import { fontResponse } from './fonts.ts';
 import { homeScreenResponse } from './home-screen.ts';
-import { previewResponse } from './previews.ts';
+import { artResponse, previewResponse } from './previews.ts';
 import { browseResponse } from './browse.ts';
 import { codePage } from './page.ts';
 import type { Host } from './host.ts';
@@ -95,6 +96,7 @@ export default {
 		}
 		if (url.pathname === '/api/search' && read) return search(url);
 		if (url.pathname === '/api/preview' && read) return previewResponse(url);
+		if (url.pathname === '/api/art' && read) return artResponse(url);
 		if ((url.pathname === '/api/browse' || url.pathname.startsWith('/api/browse/')) && read) return browseResponse(url);
 
 		const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();

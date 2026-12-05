@@ -4,10 +4,9 @@
 	// the main area under the top bar; on guest devices it fills the screen. Back goes to the page
 	// before, or back to where browsing started.
 	import type { AlbumPage, AlbumRef, ArtistPage, SongPage } from '#lib/core/songs/browse.ts';
-	import { browsing, loadPage, type BrowseTarget } from '#lib/client/browse.svelte.ts';
+	import { browsing, loadPage, type PageTarget } from '#lib/client/browse.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
-	import { preview } from '#lib/client/preview.svelte.ts';
 	import BrowseAbout from '#lib/ui/BrowseAbout.svelte';
 	import PreviewArt from '#lib/ui/PreviewArt.svelte';
 	import SongMenu from '#lib/ui/SongMenu.svelte';
@@ -17,7 +16,7 @@
 	import AddButton from '#lib/ui/AddButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { target, actions }: { target: BrowseTarget; actions: SongActions } = $props();
+	let { target, actions }: { target: PageTarget; actions: SongActions } = $props();
 
 	type Loaded = { kind: 'artist'; page: ArtistPage } | { kind: 'album'; page: AlbumPage } | { kind: 'song'; page: SongPage };
 	let loaded = $state<Loaded | null>(null);
@@ -257,7 +256,6 @@
 					album?.year ? { text: year(album.year) } : null,
 					song.duration ? { text: formatDuration(song.duration) } : null
 				])}
-				{#if preview.offers(song)}<span class="hint">{m.browse_tap_art()}</span>{/if}
 				<SongStats {song} />
 				<div class="actions">
 					<!-- + on every screen: it adds the song to the queue, for this person on a guest device (Trevor, 2026-12-04). -->
@@ -440,10 +438,6 @@
 	.link:hover,
 	.link:focus-visible {
 		text-decoration: underline;
-	}
-	.hint {
-		color: var(--muted);
-		font-size: var(--text-small);
 	}
 	.actions {
 		display: flex;

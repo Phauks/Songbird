@@ -118,6 +118,7 @@ export class RoomScreens {
 
 	/** Which sockets look at suggestions, kept on each socket so it lasts while the object sleeps. */
 	readonly watchers: SuggestWatchers = {
+		get: (ws) => ((ws as WebSocket).deserializeAttachment() as Attachment | null)?.watch,
 		set: (ws, watch) => {
 			const socket = ws as WebSocket;
 			socket.serializeAttachment({ ...(socket.deserializeAttachment() as Attachment), watch } satisfies Attachment);

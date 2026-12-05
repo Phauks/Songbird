@@ -10,31 +10,23 @@
 	import { formatDuration, hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
+	import { artFor } from '#lib/core/songs/art.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
-	import type { Melody } from '#lib/core/singing/melody.ts';
-	import { READY_SECONDS, sameSinger, singersOf, songSecondsAt } from '#lib/core/room/queue.ts';
+	import { sameSinger, singersOf, songSecondsAt } from '#lib/core/room/queue.ts';
 	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
 	import { scoringOn } from '#lib/core/singing/live-score.ts';
-	import GetReady from '#lib/ui/GetReady.svelte';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
 	import NotesLane from '#lib/ui/NotesLane.svelte';
-	import ScoreCard from '#lib/ui/ScoreCard.svelte';
-	import StageStandings from '#lib/ui/StageStandings.svelte';
-	import StageTeams from '#lib/ui/StageTeams.svelte';
-	import StageTwist from '#lib/ui/StageTwist.svelte';
 	import { lyricsHidden, vanishSpan } from '#lib/core/party/twists.ts';
 	import StageBattle from '#lib/ui/StageBattle.svelte';
-	import StageBattleWin from '#lib/ui/StageBattleWin.svelte';
-	import StageWheel from '#lib/ui/StageWheel.svelte';
-	import { hiddenTitle, passesLeft } from '#lib/core/party/roulette.ts';
-	import { battleOutcome } from '#lib/core/party/battle.ts';
-	import { kingOn, STANDINGS_SECONDS, standingsBetweenSongs, teamsOn } from '#lib/core/party/settings.ts';
+	import { kingOn, teamsOn } from '#lib/core/party/settings.ts';
 	import { crownOf } from '#lib/core/party/king.ts';
 	import { entryTeam } from '#lib/core/party/teams.ts';
-	import { votingOpen } from '#lib/core/party/tally.ts';
-	import { crowdWords, teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
+	import { teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
 	import CheerIcon from '#lib/ui/CheerIcon.svelte';
 	import { CHEERS } from '#lib/ui/cheers.ts';
+	import StageBetweenSongs from '#lib/ui/StageBetweenSongs.svelte';
+	import { betweenSongs } from '#lib/core/stage/between-songs.ts';
 	import StageNowSinging from '#lib/ui/StageNowSinging.svelte';
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
 	import StageChannel from '#lib/ui/StageChannel.svelte';
@@ -54,20 +46,15 @@
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import StageVideo from '#lib/ui/StageVideo.svelte';
 	import LyricsView from '#lib/ui/LyricsView.svelte';
-	import { demoLyrics, isDemoSong } from '#lib/core/stage/demo-stage.ts';
+	import { envelopesFile, lyricsFile, melodyFile, romanFile } from '#lib/client/song-file.svelte.ts';
 	import {
 		inLongBreak,
 		lookForSong,
 		videoLayout,
 		lyricWindow,
 		palette,
-		parseEnvelopes,
-		parseRoman,
-		reducedMotion,
-		type RomanLine,
-		type StemEnvelopes
+		reducedMotion
 	} from '#lib/core/stage/look.ts';
-	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
 	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
@@ -130,9 +117,6 @@
 
 	/** The server's clock in ms, every animation frame. */
 	let serverNow = $state(Date.now());
-	let melody = $state<Melody | null>(null);
-	let melodyFor = '';
-	let melodyAsked = '';
 
 	const live = $derived(room?.state ?? null);
 	// The TV shows the language the host set for it, not one picked on this computer's host screen.
@@ -152,6 +136,22 @@
 	const held = $derived(!!live?.playback?.held);
 	const songEnd = $derived(entry ? (live?.playback?.plan ? playLength : songEndSeconds(entry, prep)) : 0);
 	const progress = $derived(entry ? Math.min(100, (elapsed / songEnd) * 100) : 0);
+	// The song's files from the room, each asked for again as its prep moves on (song-file.svelte.ts).
+	// Nothing is fetched while finding the tune is off (Admin, Pitch and scoring), or romanized
+	// lyrics while romanization is off.
+	const melodyLoad = melodyFile();
+	const lyricsLoad = lyricsFile();
+	const envelopesLoad = envelopesFile();
+	const romanLoad = romanFile();
+	$effect(() => melodyLoad.follow(live?.scoring.tune ? entry?.song : null, prep?.step));
+	$effect(() => lyricsLoad.follow(entry?.song, prep?.step));
+	$effect(() => envelopesLoad.follow(entry?.song, prep?.step));
+	$effect(() => romanLoad.follow(display && display.romanization !== 'off' ? entry?.song : null, prep?.step));
+	const melody = $derived(melodyLoad.value);
+	const lyrics = $derived(lyricsLoad.value);
+	const envelopes = $derived(envelopesLoad.value);
+	const roman = $derived(romanLoad.value ?? []);
+
 	$effect(() => {
 		const audio = prep?.playable ? prep.audio : undefined;
 		if (!player) return;
@@ -187,10 +187,8 @@
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	// Parts of the TV the host shows or hides (TV display card, mockup approved 2026-12-04).
 	const parts = $derived(live ? stageParts(live.display, !!entry && countdown <= 0, live.joinShownUntil, serverNow) : null);
-	const lastScore = $derived(live?.scores[0] ?? null);
-	/** Seconds of the countdown the party leaderboard takes between songs (0 without Party games). */
-	const standingsSeconds = $derived(live && standingsBetweenSongs(live.party, live.tally.length) ? STANDINGS_SECONDS : 0);
-	const lastTally = $derived(live?.tally[0] ?? null);
+	/** The battle winner, score or leaderboard card before the countdown (between-songs.ts). */
+	const between = $derived(live ? betweenSongs(live, entry, countdown, serverNow) : null);
 	/** King of the stage: whether someone singing now holds the crown. */
 	const crowned = $derived.by(() => {
 		if (!live || !entry || !kingOn(live.party)) return false;
@@ -203,43 +201,6 @@
 		const team = live.teams.find((t) => t.id === entryTeam(live.teams, entry));
 		return team ? { id: team.id, name: teamName(team) } : null;
 	});
-	/** A battle's last song just ended: who won (Party games, Battle). */
-	const lastBattle = $derived.by(() => {
-		if (!live || !lastTally?.battle || lastTally.entryId !== live.history[0]?.id) return null;
-		const outcome = battleOutcome(live.tally, lastTally.battle.id, serverNow);
-		return outcome?.done ? outcome : null;
-	});
-	/** The get-ready countdown before each song, as the host set it on the Queue card. */
-	const readySeconds = $derived(live?.queueSettings.wait ?? READY_SECONDS);
-	/** The winner card takes the score card's place after a battle's last song. */
-	const showBattleWin = $derived(
-		!!lastBattle && !!lastTally && (entry ? countdown > readySeconds + standingsSeconds : serverNow - lastTally.at < 30_000)
-	);
-	/** The score card shows during the first part of the countdown, or for a while after the last song. */
-	const showScore = $derived(
-		!showBattleWin &&
-			!!lastScore &&
-			!!live &&
-			scoringOn(live.scoring) &&
-			lastScore.entryId === live.history[0]?.id &&
-			(entry ? countdown > readySeconds + standingsSeconds : serverNow - lastScore.at < (standingsSeconds ? 15_000 : 30_000))
-	);
-	/** The party leaderboard follows the score card (party modes mockup), or shows alone after an unscored song. */
-	const showStandings = $derived(
-		!!live &&
-			standingsSeconds > 0 &&
-			!showScore &&
-			!showBattleWin &&
-			!!lastTally &&
-			lastTally.entryId === live.history[0]?.id &&
-			(entry ? countdown > readySeconds : serverNow - lastTally.at < 45_000)
-	);
-	/** The crowd's verdict on the score card, while or after phones vote (Party games, Crowd vote). */
-	const scoreCrowd = $derived.by(() => {
-		if (!live || !lastScore || !lastTally || lastTally.entryId !== lastScore.entryId || !live.party.on || !live.party.vote) return null;
-		if (!live.party.voteLive && votingOpen(lastTally, serverNow)) return m.party_voting_now();
-		return crowdWords(lastTally);
-	});
 	const singers = $derived(
 		entry
 			? singersOf(entry).map((name, i) => {
@@ -251,33 +212,7 @@
 			: []
 	);
 	// The Notes lane only twist shows the lane even when the host has it off.
-	const laneOn = $derived((!!live?.display.notesLane || (!!live?.party.on && entry?.twist?.kind === 'notesOnly')) && !!melody && melodyFor === entry?.song.id);
-
-	// Each song's melody, from the room server once the song is prepared.
-	$effect(() => {
-		// Nothing to fetch while finding the tune is off (Admin, Pitch and scoring).
-		const id = live?.scoring.tune ? entry?.song.id : undefined;
-		if (!id) {
-			melodyFor = '';
-			melodyAsked = '';
-			melody = null;
-			return;
-		}
-		// Asked again each time the song's prep moves on, until it has one.
-		const asked = `${id}:${prep?.step ?? ''}`;
-		if (asked === melodyAsked) return;
-		melodyAsked = asked;
-		if (id !== melodyFor) {
-			melodyFor = id;
-			melody = null;
-		} else if (melody) return;
-		fetch(`/api/songs/${encodeURIComponent(id)}/melody`)
-			.then((response) => (response.ok ? response.json() : null))
-			.then((found: Melody | null) => {
-				if (melodyFor === id) melody = found;
-			})
-			.catch(() => {});
-	});
+	const laneOn = $derived((!!live?.display.notesLane || (!!live?.party.on && entry?.twist?.kind === 'notesOnly')) && !!melody);
 
 	// Song facts (approved mockup 2026-12-03): a strip while someone sings, a card while the next
 	// singer gets ready, and a facts channel from the library when nobody is queued.
@@ -323,10 +258,6 @@
 	// When a song ends the room itself moves on (src/lib/core/room/song-end.ts), so it works with
 	// no Soundstage open; the host chooses whether the next song starts by itself.
 	// Stage look and lyric reading (approved mockups 2026-12-03, src/lib/core/stage/look.ts).
-	let envelopes = $state<StemEnvelopes | null>(null);
-	let lyrics = $state<TimedLyrics | null>(null);
-	let stageFilesFor = '';
-	let stageFilesAsked = '';
 	let systemReduced = $state(false);
 	onMount(() => {
 		const query = matchMedia('(prefers-reduced-motion: reduce)');
@@ -334,35 +265,6 @@
 		const change = () => (systemReduced = query.matches);
 		query.addEventListener('change', change);
 		return () => query.removeEventListener('change', change);
-	});
-	$effect(() => {
-		const song = entry?.song;
-		if (!song) return;
-		// Song prep keeps the lyrics and loudness lines as the rented GPU makes them, often after
-		// the stems, so they are asked for again each time the song's prep moves on.
-		const asked = `${song.id}:${prep?.step ?? ''}`;
-		if (asked === stageFilesAsked) return;
-		stageFilesAsked = asked;
-		if (song.id !== stageFilesFor) {
-			stageFilesFor = song.id;
-			envelopes = null;
-			lyrics = isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null;
-		}
-		const id = encodeURIComponent(song.id);
-		if (!envelopes)
-			fetch(`/api/songs/${id}/envelopes`)
-			.then((response) => (response.ok ? response.json() : null))
-			.then((found) => {
-				if (stageFilesFor === song.id) envelopes = parseEnvelopes(found);
-			})
-			.catch(() => {});
-		if (!lyrics)
-			fetch(`/api/songs/${id}/lyrics`)
-				.then((response) => (response.ok ? response.json() : null))
-				.then((found: TimedLyrics | null) => {
-					if (stageFilesFor === song.id && found && Array.isArray(found.lines)) lyrics = found;
-				})
-				.catch(() => {});
 	});
 	const display = $derived(live?.display ?? null);
 	// The host's pictures and loops, read only while the pictures look is chosen.
@@ -378,29 +280,6 @@
 			source.stop();
 			pictures = null;
 		};
-	});
-	// Romanized lyrics, asked for only while romanization is on: making them can download the
-	// Japanese dictionary the first time.
-	let roman = $state<(RomanLine | null)[]>([]);
-	let romanFor = '';
-	let romanAsked = '';
-	$effect(() => {
-		const song = entry?.song;
-		const wanted = song && display && display.romanization !== 'off' ? song.id : '';
-		const asked = `${wanted}:${prep?.step ?? ''}`;
-		if (asked === romanAsked) return;
-		romanAsked = asked;
-		if (wanted !== romanFor) {
-			romanFor = wanted;
-			roman = [];
-		} else if (roman.length) return;
-		if (!wanted) return;
-		fetch(`/api/songs/${encodeURIComponent(wanted)}/roman`)
-			.then((response) => (response.ok ? response.json() : null))
-			.then((found) => {
-				if (romanFor === wanted) roman = parseRoman(found);
-			})
-			.catch(() => {});
 	});
 	const reduced = $derived(display ? reducedMotion(display.motion, systemReduced) : systemReduced);
 	const colorsNow = $derived(display ? palette(display) : null);
@@ -495,7 +374,7 @@
 					quality={display.quality}
 					reactTo={display.reactTo}
 					colors={entry?.song.colors ?? ['#7c5cff', '#2a1650']}
-					art={entry?.song.art}
+					art={entry ? (artFor(entry.song) ?? undefined) : undefined}
 					t={entry ? songTime : serverNow / 1000}
 					{envelopes}
 					{reduced}
@@ -510,49 +389,16 @@
 			{#if skipNotice}<div class="notice" role="status">{skipNotice}</div>{/if}
 			<div class="grid" class:wide={!showAside}>
 				<main>
-					{#if showBattleWin && lastBattle && lastTally}
-						<StageBattleWin
-							outcome={lastBattle}
-							title={lastTally.title}
-							thumbs={lastTally.voteStyle === 'thumbs'}
-							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
-						/>
-					{:else if showScore && lastScore && live}
-						<ScoreCard
-							score={lastScore}
-							scores={live.scores}
-							crowd={scoreCrowd}
-							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
-						/>
-					{:else if showStandings && live && teamsOn(live.party)}
-						<StageTeams
-							party={live.party}
-							teams={live.teams}
-							tally={live.tally}
-							next={entry}
-							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
-						/>
-					{:else if showStandings && live}
-						<StageStandings
-							party={live.party}
-							tally={live.tally}
+					{#if live && (between || (entry && countdown > 0))}
+						<StageBetweenSongs
+							{live}
+							{entry}
+							card={between}
+							{countdown}
 							now={serverNow}
-							nextUp={entry ? m.stage_next_up_in({ singers: singerNames(entry), seconds: Math.ceil(countdown) }) : null}
+							{reduced}
+							fact={factSettings?.betweenSongs ? (nowList[0] ?? null) : null}
 						/>
-					{:else if entry && countdown > 0 && live}
-						{#if entry.roulette && live.party.on}
-							{#key `${entry.id}:${entry.roulette.at}`}
-								<StageWheel {entry} seconds={countdown} passes={passesLeft(live, entry.singer)} {reduced} />
-							{/key}
-						{:else if entry.twist && live.party.on}
-							<StageTwist {entry} kinds={live.party.twistKinds} seconds={countdown} passes={passesLeft(live, entry.singer)} />
-						{:else}
-							<GetReady {entry} mics={live.mics} seconds={countdown} />
-						{/if}
-						{#if factSettings?.betweenSongs && nowList.length && !hiddenTitle(entry, false)}
-							<!-- One song fact while the singer gets ready, as a line at the bottom. -->
-							<div class="fact-line"><FactStrip fact={nowList[0]} /></div>
-						{/if}
 					{:else if entry}
 						{#if entry.battle && live?.party.on}
 							<StageBattle {entry} {singers} party={live.party} tally={live.tally} scored={scoringOn(live.scoring)} />
@@ -983,9 +829,6 @@
 	}
 	.idle h1 {
 		font-size: 72px;
-	}
-	.fact-line {
-		margin-top: auto;
 	}
 	.kind {
 		text-transform: uppercase;

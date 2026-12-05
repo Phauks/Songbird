@@ -13,6 +13,8 @@
 	import { LENGTHS, lengthFrom, lengthKey } from '#lib/ui/song-length.ts';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import QueueMenu from '#lib/ui/QueueMenu.svelte';
+	import LikeButton from '#lib/ui/LikeButton.svelte';
+	import { songKey } from '#lib/core/songs/library.ts';
 	import { Settings, Shuffle } from '#lib/ui/icons.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -137,6 +139,15 @@
 					</div>
 					<span class="wait">{formatWait(secondsUntil(live, entry.id, room?.now) ?? 0)}</span>
 					<div class="more">
+						<LikeButton
+							title={entry.song.title}
+							liked={!!room?.library?.favorites.some((favorite) => songKey(favorite.song) === songKey(entry.song))}
+							onclick={() => {
+								const key = songKey(entry.song);
+								if (room?.library?.favorites.some((favorite) => songKey(favorite.song) === key)) room?.send({ type: 'unfavorite', key });
+								else room?.send({ type: 'favorite', song: entry.song, on: true });
+							}}
+						/>
 						<QueueMenu
 							{room}
 							{entry}
@@ -270,6 +281,8 @@
 	}
 	.more {
 		grid-area: more;
+		display: flex;
+		align-items: center;
 	}
 	.qtext span.battle,
 	.btn.on {

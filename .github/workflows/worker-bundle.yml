@@ -1,6 +1,6 @@
 # The rented GPU worker bundle (worker/profile.json `bundle`, docs/rented-gpu.md): songbird-processor,
 # songbird-lyrics and the pinned tools as one gzipped tar with a .sha256 file beside it. A rented
-# machine runs Vast.ai's own base image as it is and fetches this archive (box/worker-bundle.ts).
+# machine runs Vast.ai's own base image as it is and fetches this archive (relay/src/worker-bundle.ts).
 #
 # - Pull requests build it, to prove it still builds.
 # - The Release workflow calls this to attach it to the release it is making (Trevor, 2026-12-04:

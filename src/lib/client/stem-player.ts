@@ -21,15 +21,13 @@
  */
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
 import type { MixSettings, Playback } from '#lib/core/room/queue.ts';
+import { STEMS } from '#lib/core/sound/mixer.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import { transportKind, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
 import { curve, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
 
 export { RESTART_FADE, voicesFor, type Voice };
-
-/** The stems the mixer has faders for. A package with others plays them at full level. */
-export const MIXER_STEMS = ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 
 /** How far playback may drift from the room's clock before it is started again, in seconds. */
 export const MAX_DRIFT_SECONDS = 0.08;
@@ -399,7 +397,7 @@ export class StemPlayer {
 		this.#mix = mix;
 		const now = this.context.currentTime;
 		for (const [stem, gain] of this.#gains) {
-			const set = (MIXER_STEMS as readonly string[]).includes(stem) ? ((mix[stem as keyof MixSettings] as number | undefined) ?? 100) : 100;
+			const set = (STEMS as readonly string[]).includes(stem) ? ((mix[stem as keyof MixSettings] as number | undefined) ?? 100) : 100;
 			const level = mix.muted?.includes(stem) ? 0 : set;
 			gain.gain.setTargetAtTime(Math.max(0, Math.min(100, level)) / 100, now, 0.02);
 		}

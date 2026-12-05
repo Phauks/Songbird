@@ -8,7 +8,7 @@ import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
 import { MAX_KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSettings } from '../playback/key-tempo.ts';
 import type { SongPrep } from '../prep/prep.ts';
 import { parseLookSettings } from '../stage/look.ts';
-import { parseMuted } from '../sound/mixer.ts';
+import { parseMuted, STEMS } from '../sound/mixer.ts';
 import { parseSoundSettings, type SoundChange } from '../sound/sound.ts';
 import { parseLanguageSettings, type LanguageSettings } from '../languages/languages.ts';
 import type { Song } from '../songs/songs.ts';
@@ -274,7 +274,7 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: Partial<MixSettings> = {};
-	for (const key of ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other', 'mic1', 'mic2'] as const)
+	for (const key of [...STEMS, 'mic1', 'mic2'] as const)
 		if (key in input) {
 			const level = input[key];
 			if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100) return null;

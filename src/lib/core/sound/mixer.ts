@@ -9,8 +9,13 @@ import { clipGraphemes, foldForSearch } from '../languages/text.ts';
 import type { MixSettings } from '../room/queue.ts';
 import { COMPRESSION, ECHO_SPEEDS, PRESETS, SPACES, type MicFx, type Preset } from './mic-fx.ts';
 
-export const SONG_LEVELS = ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
-export type SongLevel = (typeof SONG_LEVELS)[number];
+/**
+ * The song's parts, each with its own fader, in the order the mixer shows them: lead vocals,
+ * backing vocals, then the instruments. The one list of them: the room, the protocol, the mixer
+ * and the stage's player all read it, so a new part is added here.
+ */
+export const STEMS = ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
+export type SongLevel = (typeof STEMS)[number];
 export type SongLevels = Record<SongLevel, number>;
 
 /** At most this many muted channels are kept (seven stems plus up to a dozen mics). */
@@ -71,7 +76,7 @@ export function songLevels(mix: SongLevels): SongLevels {
 }
 
 export function sameSongLevels(a: SongLevels, b: SongLevels): boolean {
-	return SONG_LEVELS.every((key) => a[key] === b[key]);
+	return STEMS.every((key) => a[key] === b[key]);
 }
 
 /** The built-in preset the levels match, if any. */
@@ -92,7 +97,7 @@ function cleanName(value: unknown): string | null {
 function parseSongLevels(value: unknown): SongLevels | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
-	if (!SONG_LEVELS.every((key) => isLevel(input[key]))) return null;
+	if (!STEMS.every((key) => isLevel(input[key]))) return null;
 	return songLevels(input as unknown as SongLevels);
 }
 

@@ -6,6 +6,7 @@
  */
 import type { SongPreviews } from '../../src/lib/core/ports.ts';
 import { deezerTrackPath, previewFromDeezer, previewRequest } from '../../src/lib/core/songs/preview.ts';
+import { artFromDeezer } from '../../src/lib/core/songs/art.ts';
 
 const API = 'https://api.deezer.com';
 
@@ -33,5 +34,26 @@ export async function previewResponse(url: URL, source: SongPreviews = previews)
 		return new Response(null, { status: 302, headers: { ...headers, location: link } });
 	} catch {
 		return new Response('Song previews are not available right now.', { status: 502, headers });
+	}
+}
+
+/**
+ * GET /api/art?id=…&isrc=…: a redirect to the song's album cover on Deezer, for songs the
+ * library kept without art (src/lib/core/songs/art.ts). Covers don't change, so the browser keeps
+ * the answer for a week and asks again only after that.
+ */
+export async function artResponse(url: URL): Promise<Response> {
+	const missing = { 'cache-control': 'no-store' };
+	const song = previewRequest(url.searchParams);
+	const path = song && deezerTrackPath(song);
+	if (!path) return new Response('This song has no art.', { status: 404, headers: missing });
+	try {
+		const response = await fetch(API + path, { signal: AbortSignal.timeout(6000) });
+		if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
+		const cover = artFromDeezer(await response.json());
+		if (!cover) return new Response('This song has no art.', { status: 404, headers: missing });
+		return new Response(null, { status: 302, headers: { 'cache-control': 'public, max-age=604800', location: cover } });
+	} catch {
+		return new Response('Album art is not available right now.', { status: 502, headers: missing });
 	}
 }

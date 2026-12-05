@@ -241,7 +241,7 @@ export class StemPlayer {
 	#loading: AbortController | null = null;
 	#mix: Partial<MixSettings> = {};
 	#limiter: DynamicsCompressorNode | null = null;
-	/** Who wants the limiter: even volume (setLimiter) and key and tempo (its `limiter` switch). */
+	/** Who wants the limiter: even volume (setLimiter) and key and tempo (always, once its settings arrive). */
 	#limiterFor = { level: false, keyTempo: false };
 	/** Even volume's gain and Lower music for speech's gain; songLevel plays both together. */
 	#level = 1;
@@ -423,7 +423,8 @@ export class StemPlayer {
 		const rebuild = transportShape(settings) !== transportShape(this.#keyTempo);
 		this.#keyTempo = settings;
 		this.#key = key;
-		this.#limiterFor.keyTempo = settings.enabled && settings.limiter;
+		// Shifted audio peaked up to 4 dB higher in our tests, so the limiter is always in with key and tempo.
+		this.#limiterFor.keyTempo = true;
 		this.#applyLimiter();
 		if (rebuild && this.#buffers) void this.#rebuild();
 		else this.#transport?.setKey(key);

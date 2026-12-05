@@ -53,7 +53,6 @@ describe('song level', () => {
 		expect(songLevelText(quiet, songLevel(quiet, settings()))).toBe('Measured -24.0 LUFS · turned up 3.0 dB, as far as its peaks allow');
 		expect(songLevelText(quiet, songLevel(quiet, settings({ quietSongs: 'limiter' })))).toBe('Measured -24.0 LUFS · turned up 6.0 dB, limiter on');
 		expect(songLevelText(null, songLevel(null, settings()))).toBe('Not measured yet: playing at its own level.');
-		expect(songLevelText(loud, songLevel(loud, settings({ evenVolume: false })))).toMatch(/off/);
 	});
 
 	it('uses no em dash or pipe', () => {

@@ -301,14 +301,9 @@ describe('a night in the relay', () => {
 		machine.close();
 	});
 
-	it('keeps the Audio processing switches with the host, changed by the host only', async () => {
+	it('lets only the host retry a song', async () => {
 		const { key, cookie } = await startNight();
-		expect(await (await SELF.fetch(`${ORIGIN}/api/prep/settings`, { headers: { cookie } })).json()).toMatchObject({ separation: true, lyrics: true });
-		const asPhone = await SELF.fetch(`${ORIGIN}/api/prep/settings`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ lyrics: false }) });
-		expect(asPhone.status).toBe(403);
-		const changed = await SELF.fetch(`${ORIGIN}/api/prep/settings`, { method: 'POST', headers: { cookie, 'x-songbird-key': key }, body: JSON.stringify({ lyrics: false }) });
-		expect(await changed.json()).toMatchObject({ lyrics: false, separation: true });
-		expect(await (await SELF.fetch(`${ORIGIN}/api/prep/settings`, { headers: { cookie } })).json()).toMatchObject({ lyrics: false });
+		expect((await SELF.fetch(`${ORIGIN}/api/prep/retry`, { method: 'POST', headers: { cookie }, body: '{"songId":"x"}' })).status).toBe(403);
 		expect((await SELF.fetch(`${ORIGIN}/api/prep/retry`, { method: 'POST', headers: { cookie, 'x-songbird-key': key }, body: '{"songId":"x"}' })).status).toBe(409);
 	});
 

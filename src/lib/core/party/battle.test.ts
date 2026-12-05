@@ -209,7 +209,7 @@ describe('battles in the room', () => {
 
 	it('locks tempo and guide vocals when a battle starts, even without the leaderboard', () => {
 		let state = apply(battleRoom(), { type: 'party', party: { leaderboard: false } });
-		state = apply(state, { type: 'keyTempo', keyTempo: { enabled: true } });
+		state = apply(state, { type: 'keyTempo', keyTempo: { tempo: true } });
 		state = apply(state, { type: 'mix', mix: { tempo: 0.9, vocals: 30 } });
 		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 		state = apply(state, { type: 'battle', entryId: state.queue[0].id, battle: { singers: ['Ana', 'Ben'], format: 'side', judge: 'score', rounds: 1 } });

@@ -148,9 +148,8 @@ export type LaneStyle = (typeof LANE_STYLES)[number];
  * separator makes has its own level, so a singer can leave some of the original voice in
  * (Trevor, 2026-12-03: "give full control of the audio to people"; 2026-12-04: guitar and piano
  * split out of the rest with HT-Demucs 6-stem, and the lead singer split from the backing vocals
- * with a karaoke model). `vocals` is the lead singer and `backing` the other voices; when the host
- * turns that split off (prep.ts PrepSettings.backing), `vocals` holds every voice and songs have
- * no backing stem.
+ * with a karaoke model). `vocals` is the lead singer and `backing` the other voices; a song
+ * prepared before that split has no backing stem, and its `vocals` holds every voice.
  * The song part levels themselves are SongLevels (STEMS in sound/mixer.ts).
  */
 export interface MixSettings extends SongLevels {
@@ -193,7 +192,7 @@ export interface RoomState {
 	hiddenFacts: string[];
 	/** Whether and how key and tempo can change (Admin, key-tempo.ts). */
 	keyTempo: KeyTempoSettings;
-	/** Even volume and, later, mic monitoring (src/lib/core/sound/sound.ts). Every step can be switched off. */
+	/** Even volume, Speaker tone and the mics (src/lib/core/sound/sound.ts). */
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;

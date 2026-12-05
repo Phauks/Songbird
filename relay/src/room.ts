@@ -733,6 +733,13 @@ export class Room extends DurableObject<Env> {
 	async alarm(): Promise<void> {
 		if (!(await this.isOpen())) return;
 		const now = Date.now();
+		// A room made before rooms named their host's object has no host to ask for settings or
+		// the GPU key, so nothing in it can work: end it. Such a room's alarm failed every few
+		// seconds and never ended it (relay logs, 2026-12-05 18:08 UTC: "The room has no host").
+		if (!(await this.ctx.storage.get<string>('host'))) return this.end();
+		// Over first: ending needs nothing else to work.
+		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
+		if (!this.screens.hostScreens() && roomExpired(seenAt, now)) return this.end();
 		await this.endSongIfOver();
 		const room = await this.load();
 		// Tonight's machines: failsafes and machines still starting; and songs still to prepare.
@@ -741,8 +748,6 @@ export class Room extends DurableObject<Env> {
 		await this.followPrep();
 		await this.library.change(updateRecap(await this.library.load(), room, now));
 		if (this.screens.hostScreens()) return this.seen();
-		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
-		if (roomExpired(seenAt, now)) return this.end();
 		await this.schedule();
 	}
 
@@ -752,9 +757,14 @@ export class Room extends DurableObject<Env> {
 	 * (room.svelte.ts checkRoom). Liked songs and History stay in the host's own object.
 	 */
 	private async end(): Promise<void> {
-		const machines = await this.machines();
-		await machines.stop('closing');
-		await machines.cleanUp();
+		// The room is deleted whatever happens here; the machines' own timers stop any left.
+		try {
+			const machines = await this.machines();
+			await machines.stop('closing');
+			await machines.cleanUp();
+		} catch (error) {
+			this.note('gpu', 'machines not stopped as the room ended', { error: String(error) });
+		}
 		for (const socket of this.ctx.getWebSockets()) {
 			try {
 				socket.close(1001, 'room closed');

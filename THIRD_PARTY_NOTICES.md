@@ -104,6 +104,7 @@ says its licence names "follow audio.cpp's model license reference".
 | --- | --- | --- |
 | Lucide icons (`@lucide/svelte` in the app; `lucide` in the relay, for the room-code page's icons) | ISC | its package.json |
 | Atkinson Hyperlegible, Lexend, Pacifico, Space Grotesk (`@fontsource/*`; Atkinson Hyperlegible and Pacifico are also served by the relay's room-code page, `relay/src/fonts.ts`) | OFL-1.1 | their package.json |
+| Country flags for the charts (`flag-icons`, only the countries with a chart) | MIT | its package.json |
 | uqr (QR codes) | MIT | its package.json |
 | signalsmith-stretch (key and tempo) | MIT | its package.json |
 
@@ -113,8 +114,8 @@ The app's `dependencies` and everything they pull in, grouped by licence. Regene
 `bun run licenses --notice`.
 
 <!-- npm:start -->
+- **MIT** (4): @inlang/paraglide-js-svelte, flag-icons, signalsmith-stretch, uqr
 - **OFL-1.1** (4): @fontsource/atkinson-hyperlegible, @fontsource/lexend, @fontsource/pacifico, @fontsource/space-grotesk
-- **MIT** (3): @inlang/paraglide-js-svelte, signalsmith-stretch, uqr
 - **ISC** (1): @lucide/svelte
 <!-- npm:end -->
 

@@ -140,7 +140,7 @@ export interface DisplaySettings extends LookSettings {
 export const PARTS_VIEWS = ['tags', 'sides'] as const;
 export type PartsView = (typeof PARTS_VIEWS)[number];
 
-export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
+export const LANE_STYLES = ['staff', 'bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
 export type LaneStyle = (typeof LANE_STYLES)[number];
 
 /**
@@ -274,7 +274,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	size: 'large',
 	highlight: 'wipe',
 	notesLane: true,
-	laneStyle: 'bars',
+	laneStyle: 'staff',
 	video: false,
 	partsView: 'tags',
 	upNext: true,

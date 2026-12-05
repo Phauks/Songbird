@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clefFor, drawnStep, ledgerLines, signature, legato, snapToBeats, songKey, staffLayout, staffPlace, staffView, STAFF_VIEW } from './staff.ts';
+import { clefFor, drawnStep, ledgerLines, signature, legato, songKey, staffLayout, staffPlace, staffView, stepAt, STAFF_VIEW } from './staff.ts';
 import type { MelodyNote } from './melody.ts';
 
 const n = (start: number, end: number, midi: number): MelodyNote => ({ start, end, midi, long: false });
@@ -46,34 +46,11 @@ describe('places on the staff', () => {
 	it('picks treble with an 8 below for low tunes, with ledger lines off the staff', () => {
 		expect(clefFor([n(0, 1, 48), n(1, 2, 52), n(2, 3, 55)])).toBe('treble8');
 		expect(clefFor([n(0, 1, 67)])).toBe('treble');
-		expect(drawnStep({ step: -7, accidental: null }, 'treble8')).toBe(0);
+		expect(drawnStep({ step: -7, accidental: null, alter: 0 }, 'treble8')).toBe(0);
 		expect(ledgerLines(0)).toEqual([0]);
 		expect(ledgerLines(-3)).toEqual([0, -2]);
 		expect(ledgerLines(6)).toEqual([]);
 		expect(ledgerLines(13)).toEqual([12]);
-	});
-});
-
-describe('notes snapped to the beat', () => {
-	const beats = [0, 1, 2, 3, 4];
-
-	it('moves starts and ends to the nearest sixteenth', () => {
-		expect(snapToBeats([n(0.03, 0.97, 60), n(1.02, 1.48, 62)], beats)).toEqual([n(0, 1, 60), n(1, 1.5, 62)]);
-	});
-
-	it('gives a passing note shorter than a sixteenth to the note before it', () => {
-		const out = snapToBeats([n(0, 0.9, 60), n(0.9, 0.98, 61), n(1, 2, 62)], beats);
-		expect(out).toEqual([n(0, 1, 60), n(1, 2, 62)]);
-	});
-
-	it('keeps the longer of two notes landing on the same start, and leaves notes outside the beats', () => {
-		const out = snapToBeats([n(1, 1.1, 64), n(1.1, 1.9, 65), n(6, 7, 67)], beats);
-		expect(out).toEqual([n(1, 2, 65), n(6, 7, 67)]);
-	});
-
-	it('changes nothing without beats', () => {
-		const notes = [n(0.03, 0.97, 60)];
-		expect(snapToBeats(notes, [])).toEqual(notes);
 	});
 });
 
@@ -111,5 +88,16 @@ describe('staffLayout slides', () => {
 		const notes = [n(0.5, 1, 64), n(1, 1.2, 60), n(1.2, 2, 62)];
 		const { notes: laid } = staffLayout(notes, 0, 0, 4, { fifths: 0 }, 'treble');
 		expect(laid.map((x) => x.slide)).toEqual([false, false, false]);
+	});
+});
+
+describe('stepAt', () => {
+	it('puts whole notes on their places and a slide between them', () => {
+		expect(stepAt(64, { fifths: 0 }, 'treble')).toBe(2); // E4, bottom line
+		expect(stepAt(65, { fifths: 0 }, 'treble')).toBe(3); // F4
+		expect(stepAt(64.5, { fifths: 0 }, 'treble')).toBe(2.5);
+		// F sharp sits on F's place, so F to F sharp stays on one step.
+		expect(stepAt(65.5, { fifths: 0 }, 'treble')).toBe(3);
+		expect(stepAt(52, { fifths: 0 }, 'treble8')).toBe(2);
 	});
 });

@@ -1,7 +1,8 @@
 /**
  * The notes lane drawn on a music staff (Trevor, 2026-12-05: "could we just integrate music
- * lines?"): the song's key, each note's place on the staff with its sharp or flat, and the notes
- * tidied to the song's beat so they read like sheet music rather than a pitch trace.
+ * lines?"): the song's key, each note's place on the staff and whether it is raised or lowered
+ * (shown by colour, not signs: Trevor's pick, 2026-12-05), and the notes drawn so they read like
+ * sheet music rather than a pitch trace.
  *
  * Staff positions follow standard notation: one step per letter (C D E F G A B), lines and spaces
  * alternating, the treble staff's lines on E4 G4 B4 D5 F5. Pure TypeScript.
@@ -114,6 +115,18 @@ export function staffPlace(midi: number, key: Pick<Key, 'fifths'>): StaffPlace {
 	return { step: (octave + wrap) * 7 + pick.letter, accidental, alter: pick.alter as -1 | 0 | 1 };
 }
 
+/**
+ * A sung pitch's height on the staff, in steps, for the singer's dot and line: between the places
+ * of the two nearest whole notes, so a voice sliding from E to F moves one step and from F to G
+ * (through F sharp, on F's line) moves one step too.
+ */
+export function stepAt(midi: number, key: Pick<Key, 'fifths'>, clef: Clef): number {
+	const low = Math.floor(midi);
+	const a = drawnStep(staffPlace(low, key), clef);
+	const b = drawnStep(staffPlace(low + 1, key), clef);
+	return a + (b - a) * (midi - low);
+}
+
 export type Clef = 'treble' | 'treble8';
 
 /**
@@ -140,67 +153,6 @@ export function ledgerLines(step: number): number[] {
 	for (let s = 0; s >= step; s -= 2) out.push(s);
 	for (let s = 12; s <= step; s += 2) out.push(s);
 	return out;
-}
-
-/** Beat parts the notes are snapped to: 4 means sixteenth notes in 4/4. Our own pick. */
-export const GRID_PER_BEAT = 4;
-
-/**
- * Snaps notes to the song's beat, so they start and end where sheet music would put them. Each
- * beat is cut into `perBeat` parts; a note's start and end move to the nearest part, a note that
- * ends up shorter than one part is given to its longer neighbour, and two notes that land on the
- * same start keep the longer. Notes outside the beats are left as they are.
- */
-export function snapToBeats(notes: readonly MelodyNote[], beats: readonly number[], perBeat = GRID_PER_BEAT): MelodyNote[] {
-	if (beats.length < 2 || !notes.length) return notes.slice();
-	const grid: number[] = [];
-	for (let i = 0; i + 1 < beats.length; i++) {
-		const step = (beats[i + 1] - beats[i]) / perBeat;
-		for (let k = 0; k < perBeat; k++) grid.push(beats[i] + k * step);
-	}
-	grid.push(beats[beats.length - 1]);
-	const nearest = (t: number): number => {
-		let lo = 0;
-		let hi = grid.length - 1;
-		while (hi - lo > 1) {
-			const mid = (lo + hi) >> 1;
-			if (grid[mid] <= t) lo = mid;
-			else hi = mid;
-		}
-		return t - grid[lo] <= grid[hi] - t ? lo : hi;
-	};
-	const first = grid[0];
-	const last = grid[grid.length - 1];
-	type Snapped = { a: number; b: number; note: MelodyNote; length: number };
-	const snapped: Snapped[] = [];
-	const kept: MelodyNote[] = [];
-	for (const n of notes) {
-		if (n.end <= first || n.start >= last) {
-			kept.push(n);
-			continue;
-		}
-		snapped.push({ a: nearest(n.start), b: nearest(n.end), note: n, length: n.end - n.start });
-	}
-	// Too short for one grid part: the note goes, and the neighbour it touches takes its time.
-	const out: Snapped[] = [];
-	for (const s of snapped) {
-		const prev = out[out.length - 1];
-		if (s.b <= s.a) {
-			if (prev && prev.b >= s.a - 1 && prev.length >= s.length) prev.b = Math.max(prev.b, s.a);
-			continue;
-		}
-		if (prev && s.a < prev.b) {
-			if (s.a <= prev.a) {
-				// Same start: keep the longer note.
-				if (s.length > prev.length) out[out.length - 1] = s;
-				continue;
-			}
-			prev.b = s.a;
-		}
-		out.push(s);
-	}
-	const result = out.map((s) => ({ ...s.note, start: grid[s.a], end: grid[s.b], long: s.note.long }));
-	return [...kept, ...result].sort((x, y) => x.start - y.start);
 }
 
 /** Steps the staff lane shows at most, low to high: from A3 (three ledger lines below) to E6. Our own pick. */

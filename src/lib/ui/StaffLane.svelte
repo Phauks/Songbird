@@ -1,115 +1,157 @@
 <script lang="ts">
-	// The notes lane on a music staff (Trevor, 2026-12-05: "could we just integrate music lines?").
-	// Two looks: 'bars' keeps the lane's bars (length = how long to hold) on the staff's lines and
-	// spaces; 'notes' draws note heads and stems like sheet music, with a thin hold line. Positions
-	// come from src/lib/core/singing/staff.ts; this only draws them.
+	// The notes lane on a music staff (Trevor, 2026-12-05: "could we just integrate music lines?";
+	// look A, bars on the staff, and colours in place of sharp and flat signs, both picked by Trevor
+	// on 2026-12-05). Bar length is how long to hold; the line or space is the note; gold is raised
+	// a half step and violet lowered. Positions come from src/lib/core/singing/staff.ts and the note
+	// looks (sung, missed, gold) from src/lib/core/singing/lane.ts; this only draws them.
 	import '@fontsource/noto-music/music-400.css';
-	import { laneViewFor, laneWords, playheadX } from '#lib/core/singing/lane.ts';
-	import { clefFor, legato, songKey, staffLayout, staffView, STAFF_LINES, type StaffNote } from '#lib/core/singing/staff.ts';
-	import type { MelodyNote } from '#lib/core/singing/melody.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { SingerLive } from '#lib/client/room.svelte.ts';
+	import { barsLayout, foldToward, goldAhead, laneViewFor, laneWords, playheadX, traceLines, type NoteLook, type Polyline } from '#lib/core/singing/lane.ts';
+	import { clefFor, legato, songKey, staffLayout, staffView, stepAt, STAFF_LINES, type StaffNote } from '#lib/core/singing/staff.ts';
+	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
+	import { noteAt } from '#lib/core/singing/scoring.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 
+	interface Singer {
+		name: string;
+		color: string;
+		live?: SingerLive;
+	}
+
 	let {
-		notes,
+		melody,
 		t,
-		mode = 'bars',
+		singers,
+		keyShift = 0,
+		octaveFree = true,
 		lyrics = null,
 		downbeats = [],
-		beat = 0.6,
-		color = '#49b6ff',
-		label = 'Notes',
-		signs = 'signs'
+		soon = -1
 	}: {
-		notes: MelodyNote[];
+		melody: Melody;
+		/** Song time in seconds. */
 		t: number;
-		mode?: 'bars' | 'notes';
+		singers: Singer[];
+		keyShift?: number;
+		octaveFree?: boolean;
 		lyrics?: TimedLyrics | null;
-		downbeats?: number[];
-		/** Seconds per beat, for hollow note heads on notes of two beats or more. */
-		beat?: number;
-		color?: string;
-		label?: string;
-		/** 'signs': sharp and flat signs. 'colours': raised and lowered notes coloured, no signs, key signature kept. 'all': coloured by the note itself, no key signature. */
-		signs?: 'signs' | 'colours' | 'all';
+		/** Bar starts in seconds, for bar lines. */
+		downbeats?: readonly number[];
+		/** The next note to start while nothing is sung, by index, drawn with a ring; -1 for none. */
+		soon?: number;
 	} = $props();
 
 	let width = $state(0);
 	let height = $state(0);
 	const view = $derived(laneViewFor(width));
+	/** The song's notes in the key being played. */
+	const notes = $derived(keyShift ? melody.notes.map((n) => ({ ...n, midi: n.midi + keyShift })) : melody.notes);
 	const key = $derived(songKey(notes));
 	const clef = $derived(clefFor(notes));
 	const range = $derived(staffView(notes, key, clef));
-	const gutter = $derived(Math.max(40, stepPx * 5.6 + (signs === 'all' ? 0 : Math.abs(key.fifths)) * stepPx * 1.3 + stepPx));
 	const strip = $derived(lyrics ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
-	const fieldH = $derived(Math.max(120, (height || 320) - (strip.length ? 56 : 0)));
-	/** Size of one step: as big as the height allows, but no more than a 36th of the width, so a narrow screen keeps room for notes. */
+	const stripH = $derived(Math.min(64, Math.max(48, (height || 320) * 0.18)));
+	const fieldH = $derived(Math.max(120, (height || 320) - (strip.length ? stripH : 0)));
+	/** One step: as big as the height allows, but at most a 36th of the width, so a narrow screen keeps room for notes. */
 	const stepPx = $derived(Math.min(fieldH / (range.high - range.low + 2), Math.max(6, (width || 1200) / 36)));
 	/** Space left over when the width sets the size, split above and below the staff. */
 	const top = $derived(Math.max(0, (fieldH - stepPx * (range.high - range.low + 2)) / 2));
 	const y = (step: number) => top + (range.high + 1 - step) * stepPx;
-	const drawn = $derived(legato(notes));
-	const layout = $derived(staffLayout(drawn, t, t - view.before, t + view.after, key, clef, downbeats, range));
+	const gutter = $derived(Math.max(40, stepPx * 6.6));
+	const layout = $derived(staffLayout(legato(notes), t, t - view.before, t + view.after, key, clef, downbeats, range));
 	const head = $derived(playheadX(view));
 
-	/** Sharps and flats of the key signature, at their usual treble staff places. */
-	const SHARP_STEPS = [10, 7, 11, 8, 5, 9, 6];
-	const FLAT_STEPS = [6, 9, 5, 8, 4, 7, 3];
-	const sig = $derived(
-		key.fifths > 0
-			? SHARP_STEPS.slice(0, key.fifths).map((s) => ({ s, g: '♯' }))
-			: FLAT_STEPS.slice(0, -key.fifths).map((s) => ({ s, g: '♭' }))
+	/** Note colours come from the first singer being scored; the others show as their own lines. */
+	const lead = $derived(singers.find((s) => s.live) ?? singers[0]);
+	const leadColor = $derived(lead?.color ?? 'var(--blue)');
+	/** How each note looks (sung, missed, gold), by index, from the bars lane's rules. */
+	const looks = $derived(
+		new Map(barsLayout(melody, t, { low: 0, high: 1 }, lead?.live?.shares ?? new Map(), keyShift, view).map((n) => [n.index, n] as const))
 	);
+	const gold = $derived(goldAhead(melody.notes, t));
 
-	const ACC = { sharp: '♯', flat: '♭', natural: '♮' } as const;
-	/** Raised (up) or lowered (down) for the colour looks. */
-	function tint(n: StaffNote): '' | 'up' | 'down' {
-		if (signs === 'signs') return '';
-		const dir = signs === 'all' ? n.alter : n.accidental === 'sharp' ? 1 : n.accidental === 'flat' ? -1 : n.accidental === 'natural' ? -Math.sign(key.fifths) : 0;
-		return dir > 0 ? 'up' : dir < 0 ? 'down' : '';
+	/** Height of a sung pitch (A = 440 Hz) on the staff, as a share of the field. */
+	function share(midi: number): number {
+		return y(stepAt(midi - melody.tuningCents / 100, key, clef)) / fieldH;
 	}
+	/** The singer's dot: their latest pitch at the playhead, folded toward the note being sung. */
+	function dotY(s: Singer): number | null {
+		const midi = s.live?.midi;
+		if (midi === null || midi === undefined) return null;
+		const i = noteAt(melody.notes, t);
+		const target = i >= 0 ? notePitch(melody, melody.notes[i], keyShift) : null;
+		return share(octaveFree && target !== null ? foldToward(midi, target) : midi) * fieldH;
+	}
+	function path(lines: Polyline[]): string {
+		const w = width - gutter;
+		return lines.map((line) => 'M' + line.map(([x, v]) => `${(gutter + x * w).toFixed(1)} ${(v * fieldH).toFixed(1)}`).join(' L')).join(' ');
+	}
+
 	function px(n: StaffNote): number {
 		return gutter + n.x * (width - gutter);
 	}
 	function pw(n: StaffNote): number {
 		return n.w * (width - gutter);
 	}
+	/** Raised (up) or lowered (down) from the note's letter, whatever the key. */
+	function tint(n: StaffNote): string {
+		return n.alter > 0 ? 'up' : n.alter < 0 ? 'down' : '';
+	}
+	function look(n: StaffNote): NoteLook {
+		return looks.get(n.index)?.look ?? n.state;
+	}
+	/** The sung share of a note, filled in the singer's colour from the left. */
+	function fill(n: StaffNote): string | undefined {
+		const l = looks.get(n.index);
+		if (!l || (l.look !== 'now' && l.look !== 'part')) return undefined;
+		const p = Math.round(Math.min(1, l.share) * 100);
+		return `linear-gradient(90deg, ${leadColor} 0 ${p}%, var(--bar) ${p}%)`;
+	}
 </script>
 
-<section class="staff" class:words={strip.length > 0} aria-label={label} bind:clientWidth={width} bind:clientHeight={height} style:--note={color}>
+<section
+	class="staff"
+	class:words={strip.length > 0}
+	aria-label={m.lane_label()}
+	bind:clientWidth={width}
+	bind:clientHeight={height}
+	style:--lead={leadColor}
+	style:--strip="{stripH}px"
+	style:--dot="{Math.max(16, Math.min(28, stepPx * 2.2))}px"
+>
 	<div class="field" style:height="{fieldH}px">
 		{#each STAFF_LINES as s}<div class="line" style:top="{y(s)}px"></div>{/each}
-		{#each layout.bars as b}<div class="bar" style:left="{gutter + b * (width - gutter)}px" style:top="{y(10)}px" style:height="{y(2) - y(10)}px"></div>{/each}
+		{#each layout.bars as b}<div class="bar-line" style:left="{gutter + b * (width - gutter)}px" style:top="{y(10)}px" style:height="{y(2) - y(10)}px"></div>{/each}
 		{#each layout.notes as n (n.index)}
-			{#each n.ledgers as l}<div class="ledger" style:left="{px(n) - 8}px" style:width="{mode === 'notes' ? stepPx * 3.2 : Math.max(pw(n), stepPx * 2) + 16}px" style:top="{y(l)}px"></div>{/each}
-			{#if signs === 'signs' && n.accidental && !n.slide}<span class="acc {n.state}" style:left="{px(n) - stepPx * 1.9}px" style:top="{y(n.step) - stepPx * 2.2}px" style:font-size="{stepPx * 3}px">{ACC[n.accidental]}</span>{/if}
-			{#if mode === 'bars'}
-				<div
-					class="nb {n.state} {n.slide ? '' : tint(n)}"
-					class:slide={n.slide}
-					style:left="{px(n) + 1}px"
-					style:width="{Math.max(n.slide ? 4 : stepPx * 1.6, pw(n) - 3)}px"
-					style:top="{y(n.step) - (n.slide ? 2 : stepPx * 0.85)}px"
-					style:height="{n.slide ? 4 : stepPx * 1.7}px"
-				></div>
-			{:else if !n.slide}
-				{@const hollow = n.w * (view.before + view.after) >= beat * 1.9}
-				{@const up = n.step < 6}
-				<div class="hold {n.state}" style:left="{px(n)}px" style:width="{Math.max(0, pw(n) - 4)}px" style:top="{y(n.step) - 1.5}px"></div>
-				<div class="nh {n.state}" class:hollow style:left="{px(n)}px" style:top="{y(n.step) - stepPx * 0.95}px" style:width="{stepPx * 2.6}px" style:height="{stepPx * 1.9}px"></div>
-				<div
-					class="stem {n.state}"
-					style:left="{px(n) + (up ? stepPx * 2.6 - 2.5 : 0)}px"
-					style:top="{up ? y(n.step + 6.5) : y(n.step)}px"
-					style:height="{stepPx * 6.5}px"
-				></div>
-			{/if}
+			{#each n.ledgers as l}<div class="ledger" style:left="{px(n) - 8}px" style:width="{Math.max(pw(n), stepPx * 2) + 16}px" style:top="{y(l)}px"></div>{/each}
+			<div
+				class="note {look(n)} {tint(n)}"
+				class:slide={n.slide}
+				class:soon={n.index === soon}
+				style:left="{px(n) + 1}px"
+				style:width="{Math.max(n.slide ? 4 : stepPx * 1.6, pw(n) - 3)}px"
+				style:top="{y(n.step) - (n.slide ? 2 : stepPx * 0.85)}px"
+				style:height="{n.slide ? 4 : stepPx * 1.7}px"
+				style:background={n.slide ? undefined : fill(n)}
+			></div>
 		{/each}
+		<svg aria-hidden="true">
+			{#each singers as s}
+				{#if s.live}
+					<path d={path(traceLines(s.live.trace, melody, t - view.before, t + view.after, { low: 0, high: 1 }, octaveFree, keyShift, share))} stroke={s.color} />
+				{/if}
+			{/each}
+		</svg>
 		<div class="playhead" style:left="{gutter + head * (width - gutter)}px"></div>
+		{#each singers as s}
+			{@const dy = dotY(s)}
+			{#if dy !== null}<div class="dot" style:left="{gutter + head * (width - gutter)}px" style:top="{dy}px" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+		{/each}
 		<div class="gutter" style:width="{gutter}px">
 			{#each STAFF_LINES as s}<div class="line" style:top="{y(s)}px"></div>{/each}
-			<span class="clef" style:font-size="{stepPx * 7.6}px" style:top="{y(4) - stepPx * 5.4}px" style:left="{stepPx * 0.6}px">{'\u{1D11E}'}</span>
-			{#if clef === 'treble8'}<span class="eight" style:font-size="{stepPx * 1.8}px" style:top="{y(-1)}px" style:left="{stepPx * 2.2}px">8</span>{/if}
-			{#each signs === 'all' ? [] : sig as k, i}<span class="acc key" style:left="{stepPx * 5.6 + i * stepPx * 1.3}px" style:top="{y(k.s) - stepPx * 2.2}px" style:font-size="{stepPx * 3}px">{k.g}</span>{/each}
+			<span class="clef" aria-hidden="true" style:font-size="{stepPx * 7.6}px" style:top="{y(4) - stepPx * 5.4}px" style:left="{stepPx * 0.6}px">{'\u{1D11E}'}</span>
+			{#if clef === 'treble8'}<span class="eight" aria-hidden="true" style:font-size="{stepPx * 1.8}px" style:top="{y(-1)}px" style:left="{stepPx * 2.2}px">8</span>{/if}
 		</div>
 	</div>
 	{#if strip.length}
@@ -119,21 +161,25 @@
 			{/each}
 		</div>
 	{/if}
+	{#if gold}<span class="chip">{m.lane_gold_ahead()}</span>{/if}
 </section>
 
 <style>
 	.staff {
 		position: relative;
 		flex: none;
-		height: clamp(240px, 38vh, 420px);
+		/* Taller on a big screen, never so tall on a small one that the lyrics lose their room. */
+		height: clamp(220px, 36vh, 400px);
 		border-radius: 20px;
-		background: rgba(255, 255, 255, 0.035);
+		background: color-mix(in srgb, var(--text) 3.5%, transparent);
 		border: 1px solid var(--border);
 		overflow: hidden;
+		--staff-line: color-mix(in srgb, var(--muted) 42%, transparent);
+		--bar: var(--text);
 	}
 	@media (max-width: 720px) {
 		.staff {
-			height: clamp(220px, 32vh, 300px);
+			height: clamp(200px, 30vh, 300px);
 		}
 	}
 	.field {
@@ -148,116 +194,74 @@
 		right: 0;
 		height: 2px;
 		margin-top: -1px;
-		background: rgba(201, 188, 227, 0.42);
+		background: var(--staff-line);
 	}
-	.bar {
+	.bar-line {
 		position: absolute;
 		width: 2px;
-		background: rgba(201, 188, 227, 0.42);
+		background: var(--staff-line);
 	}
 	.ledger {
 		position: absolute;
 		height: 2px;
 		margin-top: -1px;
-		background: rgba(201, 188, 227, 0.6);
+		background: color-mix(in srgb, var(--muted) 60%, transparent);
 	}
-	.nb {
+	.note {
 		position: absolute;
 		border-radius: 999px;
-		background: var(--text);
+		background: var(--bar);
 	}
-	.nb.now {
-		background: var(--note);
-		box-shadow: 0 0 14px var(--note);
+	.note.up {
+		--bar: var(--gold);
 	}
-	.nb.past {
-		background: rgba(201, 188, 227, 0.4);
+	.note.down {
+		--bar: var(--violet);
 	}
-	.nb.next.up {
-		background: var(--gold);
+	.note.hit {
+		background: var(--lead);
+		box-shadow: 0 0 14px var(--lead);
 	}
-	.nb.next.down {
-		background: var(--violet);
+	.note.now {
+		box-shadow: 0 0 14px var(--lead);
 	}
-	.nb.now.up {
-		box-shadow: 0 0 14px var(--note), inset 0 0 0 4px var(--gold);
+	.note.gold {
+		box-shadow:
+			0 0 0 3px var(--gold),
+			0 0 16px color-mix(in srgb, var(--gold) 55%, transparent);
 	}
-	.nb.now.down {
-		box-shadow: 0 0 14px var(--note), inset 0 0 0 4px var(--violet);
+	.note.miss {
+		background: color-mix(in srgb, var(--muted) 28%, transparent);
 	}
-	.nb.slide {
-		background: rgba(255, 255, 255, 0.45);
+	.note.past {
+		background: color-mix(in srgb, var(--muted) 40%, transparent);
 	}
-	.nb.slide.past {
-		background: rgba(201, 188, 227, 0.25);
+	/* A quick slide into or between notes: a thin line, so it does not read as a note. */
+	.note.slide {
+		background: color-mix(in srgb, var(--text) 45%, transparent);
+		box-shadow: none;
 	}
-	.nh {
+	.note.slide.past,
+	.note.slide.miss,
+	.note.slide.hit {
+		background: color-mix(in srgb, var(--muted) 25%, transparent);
+	}
+	/* The next note to sing, when nothing is being sung: a soft ring, no flashing. */
+	.note.soon {
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 35%, transparent);
+	}
+	svg {
 		position: absolute;
-		border-radius: 50%;
-		background: var(--text);
-		transform: rotate(-20deg);
+		inset: 0;
+		width: 100%;
+		height: 100%;
 	}
-	.nh.hollow {
-		background: transparent;
-		border: 3px solid var(--text);
-		box-sizing: border-box;
-	}
-	.nh.now {
-		background: var(--note);
-		border-color: var(--note);
-	}
-	.nh.past {
-		background: rgba(201, 188, 227, 0.4);
-		border-color: rgba(201, 188, 227, 0.4);
-	}
-	.nh.hollow.now,
-	.nh.hollow.past {
-		background: transparent;
-	}
-	.stem {
-		position: absolute;
-		width: 2.5px;
-		background: var(--text);
-	}
-	.stem.now {
-		background: var(--note);
-	}
-	.stem.past {
-		background: rgba(201, 188, 227, 0.4);
-	}
-	.hold {
-		position: absolute;
-		height: 3px;
-		border-radius: 2px;
-		background: rgba(255, 255, 255, 0.22);
-	}
-	.hold.now {
-		background: var(--note);
-		opacity: 0.6;
-	}
-	.acc,
-	.clef,
-	.eight {
-		position: absolute;
-		font-family: 'Noto Music', serif;
-		line-height: 1;
-		color: var(--text);
-	}
-	.acc.past {
-		color: rgba(201, 188, 227, 0.4);
-	}
-	.eight {
-		font-family: var(--font-body, sans-serif);
-		font-weight: 700;
-		color: var(--muted);
-	}
-	.gutter {
-		position: absolute;
-		left: 0;
-		top: 0;
-		bottom: 0;
-		background: var(--bg);
-		border-right: 1px solid var(--border);
+	svg path {
+		fill: none;
+		stroke-width: 4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		opacity: 0.9;
 	}
 	.playhead {
 		position: absolute;
@@ -267,12 +271,42 @@
 		margin-left: -1px;
 		background: var(--pink);
 	}
+	.dot {
+		position: absolute;
+		width: var(--dot);
+		height: var(--dot);
+		margin: calc(var(--dot) / -2) 0 0 calc(var(--dot) / -2);
+		border-radius: 50%;
+		transition: top 0.08s linear;
+	}
+	.gutter {
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		background: var(--bg);
+		border-right: 1px solid var(--border);
+	}
+	.clef,
+	.eight {
+		position: absolute;
+		line-height: 1;
+		color: var(--text);
+	}
+	.clef {
+		font-family: 'Noto Music', serif;
+	}
+	.eight {
+		font-family: var(--font-body);
+		font-weight: 700;
+		color: var(--muted);
+	}
 	.strip {
 		position: absolute;
 		left: 0;
 		right: 0;
 		bottom: 0;
-		height: 56px;
+		height: var(--strip);
 		border-top: 1px solid var(--border);
 		overflow: hidden;
 	}
@@ -293,5 +327,16 @@
 	}
 	.lw.past {
 		color: var(--faint);
+	}
+	.chip {
+		position: absolute;
+		right: 18px;
+		top: 12px;
+		padding: 4px 12px;
+		border-radius: var(--radius-pill);
+		background: var(--warn-bg);
+		color: var(--gold);
+		font-size: 15px;
+		font-weight: 700;
 	}
 </style>

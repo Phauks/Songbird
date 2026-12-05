@@ -23,10 +23,14 @@ import type { GpuOffer, GpuRental, RentedMachine, WorkerLaunch } from '../../src
 import {
 	cannotStart,
 	failsafe,
+	machineChoice,
+	runCost,
+	isRateLimited,
 	gpuTier,
 	hourlyCost,
 	machineLabel,
 	offerSearches,
+	widerSearch,
 	pastStartDeadline,
 	preferences,
 	raceSize,
@@ -54,6 +58,7 @@ import { resolveBundle } from '../../box/worker-bundle.ts';
 import type { GpuProvider } from '../../box/gpu-providers.ts';
 import type { WorkerApi } from './machine-link.ts';
 import { helloProblem, missedHello, parseMachineReport, type HelloProblem, type StartStep } from '../../src/lib/core/prep/machine-report.ts';
+import { addEvent, downloadLine, latestStart, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus } from '../../src/lib/core/prep/rental-log.ts';
 
 /** What the room keeps about its machines. */
 export interface MachinesStored {
@@ -70,6 +75,8 @@ export interface MachinesStored {
 	runs: MachineRun[];
 	lastStop?: RentedGpuStatus['lastStop'];
 	problem?: RentedGpuStatus['problem'];
+	/** What happened while starting, for the host's console (src/lib/core/prep/rental-log.ts). */
+	events?: RentalEvent[];
 }
 
 export interface MachineRecord {
@@ -175,6 +182,10 @@ export class RoomMachines {
 		this.o.log?.(`rented GPU: ${code}`, detail === undefined ? undefined : errorText(detail));
 	}
 
+	#log(s: MachinesStored, event: RentalEvent) {
+		s.events = addEvent(s.events ?? [], event);
+	}
+
 	/** Whether a machine is up or starting, so the room keeps its alarm coming. */
 	async active(): Promise<boolean> {
 		const s = await this.#load();
@@ -182,8 +193,9 @@ export class RoomMachines {
 	}
 
 	/** The room's part of the Rented GPU card: what the machines are doing tonight. */
-	async status(): Promise<Pick<RentedGpuStatus, 'phase' | 'machine' | 'spentTonight' | 'lastStop' | 'problem'>> {
+	async status(): Promise<Pick<RentedGpuStatus, 'phase' | 'machine' | 'spentTonight' | 'lastStop' | 'problem' | 'rental'>> {
 		const s = await this.#load();
+		const rental = await this.#rentalStatus(s);
 		const m = s.machine ?? s.candidates[0];
 		return {
 			phase: s.phase,
@@ -201,7 +213,31 @@ export class RoomMachines {
 				: undefined,
 			spentTonight: this.#spent(s),
 			lastStop: s.lastStop,
-			problem: s.problem
+			problem: s.problem,
+			...(rental ? { rental } : {})
+		};
+	}
+
+	/** The start-up summary and console, while machines start and after a start that failed. */
+	async #rentalStatus(s: MachinesStored): Promise<RentalStatus | null> {
+		const events = latestStart(s.events ?? []);
+		if (!events.length) return null;
+		const history = await this.o.history().catch(() => null);
+		const now = this.#now;
+		return {
+			since: s.startingSince,
+			now,
+			machines: s.candidates.map((c) => ({
+				id: c.id,
+				gpu: c.offer.gpu,
+				place: c.offer.place,
+				dollarsPerHour: s.runs[c.run]?.dollarsPerHour ?? hourlyCost(c.offer),
+				startedAt: c.clock.startedAt,
+				...startStage({ hello: c.hello, step: c.step })
+			})),
+			usualSeconds: history ? usualReadySeconds(Object.values(history.machines).map((m) => m.readySeconds)) : null,
+			cost: s.runs.filter((run) => run.startedAt >= s.startingSince).reduce((sum, run) => sum + runCost(run, now), 0),
+			events
 		};
 	}
 
@@ -222,6 +258,11 @@ export class RoomMachines {
 		const m = [s.machine, ...s.candidates].find((c) => c && c.tokenHash === hash);
 		if (!report || !m) return false;
 		if (report.kind === 'step') {
+			const before = m.step;
+			const beforePercent = before?.name === 'bundle' ? startStage({ step: before }).percent : undefined;
+			const percent = report.step === 'bundle' ? startStage({ step: { name: 'bundle', bytes: report.bytes, total: report.total } }).percent : undefined;
+			if (before?.name !== report.step || (report.step === 'bundle' && downloadLine(beforePercent, percent) && percent !== undefined))
+				this.#log(s, { at: this.#now, code: 'step', machine: m.id, gpu: m.offer.gpu, step: report.step, ...(percent === undefined ? {} : { percent }) });
 			m.step = { name: report.step, at: this.#now, ...(report.bytes === undefined ? {} : { bytes: report.bytes }), ...(report.total ? { total: report.total } : {}) };
 			await this.#save();
 			return true;
@@ -235,6 +276,7 @@ export class RoomMachines {
 			...(problem ? { problem } : {}),
 			...(report.error ? { error: report.error } : {})
 		};
+		this.#log(s, { at: this.#now, code: 'hello', machine: m.id, gpu: m.offer.gpu, ...(m.hello.freeGb === undefined ? {} : { freeGb: Math.round(m.hello.freeGb) }) });
 		await this.#save();
 		this.o.log?.(`rented GPU: hello from ${m.offer.gpu}${problem ? ` (${problem})` : ''}`, { id: m.id, gpus: report.gpus, error: report.error });
 		if (problem && s.candidates.includes(m)) void this.tick();
@@ -269,12 +311,15 @@ export class RoomMachines {
 		}
 		s.problem = undefined;
 		s.phase = 'starting';
+		s.startingSince = this.#now;
+		this.#log(s, { at: this.#now, code: 'search', price: machineChoice(host.settings).maxDollarsPerHour, countries: host.settings.countries });
 		await this.#save();
 		const rental = provider.create(host.key);
 		try {
 			const history = await this.o.history();
 			const prefs = preferences(host.settings, quickMachines(history, this.#now), hostsToAvoid(history, this.#now, this.#profile.machine.avoidHostDays));
 			const [offers, bundle] = await Promise.all([this.#search(rental, host.settings, prefs), this.#bundle()]);
+			this.#log(s, offers.length ? { at: this.#now, code: 'found', count: offers.length } : { at: this.#now, code: 'none-found' });
 			if (!offers.length) {
 				s.phase = 'failed';
 				this.#fail(s, 'no-offer');
@@ -287,7 +332,6 @@ export class RoomMachines {
 			}
 			s.offers = offers;
 			s.bundle = bundle.bundle;
-			s.startingSince = this.#now;
 			const error = await this.#topUp(s, host, provider.id, rental);
 			if (!s.candidates.length) {
 				s.offers = [];
@@ -296,7 +340,7 @@ export class RoomMachines {
 			}
 		} catch (error) {
 			s.phase = 'failed';
-			this.#fail(s, 'start-failed', error);
+			this.#fail(s, isRateLimited(error) ? 'search-limit' : 'start-failed', error);
 		} finally {
 			await this.#save();
 		}
@@ -304,9 +348,12 @@ export class RoomMachines {
 
 	/** Every offer that fits, best first; only the general search must answer. */
 	async #search(rental: GpuRental, settings: RentedGpuSettings, prefs: ReturnType<typeof preferences>): Promise<GpuOffer[]> {
-		const [general, ...preferred] = await Promise.allSettled(offerSearches(settings, prefs).map((filter) => rental.offers(filter)));
+		const searches = offerSearches(settings, prefs);
+		const [general, ...preferred] = await Promise.allSettled(searches.map((filter) => rental.offers(filter)));
 		if (general.status === 'rejected') throw general.reason;
-		const found = [...general.value, ...preferred.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))];
+		const wider = widerSearch(settings, searches[0]!, general.value.length);
+		const more = wider ? await rental.offers(wider).catch(() => []) : [];
+		const found = [...general.value, ...more, ...preferred.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))];
 		return rankOffers(found, settings, prefs);
 	}
 
@@ -333,6 +380,7 @@ export class RoomMachines {
 				await this.#save();
 			} catch (error) {
 				lastError = error;
+				this.#log(s, { at: this.#now, code: 'rent-failed', gpu: offer.gpu, place: offer.place });
 				this.o.log?.(`rented GPU: could not rent ${offer.gpu} in ${offer.place}`, errorText(error));
 			}
 		}
@@ -353,6 +401,7 @@ export class RoomMachines {
 		});
 		const now = this.#now;
 		s.runs.push({ startedAt: now, dollarsPerHour: hourlyCost(offer) });
+		this.#log(s, { at: now, code: 'rented', machine: machine.id, gpu: offer.gpu, place: offer.place, price: hourlyCost(offer) });
 		this.o.log?.(`rented GPU: renting ${offer.gpu} in ${offer.place}`, { id: machine.id });
 		return { id: machine.id, provider: providerId, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run: s.runs.length - 1, tokenHash: hash, songs: 0 };
 	}
@@ -363,10 +412,12 @@ export class RoomMachines {
 	}
 
 	/** Delete a machine that is still starting. Never throws. With `blame`, its host is skipped a while. */
-	async #drop(s: MachinesStored, key: string | null, m: MachineRecord, why: string, blame = false): Promise<void> {
+	async #drop(s: MachinesStored, key: string | null, m: MachineRecord, reason: DropReason, why: string, blame = false): Promise<void> {
 		if (blame) await this.o.saveHistory((h) => recordFailure(h, m.offer.hostId, why, this.#now));
 		s.candidates = s.candidates.filter((c) => c.id !== m.id);
 		this.#endRun(s, m);
+		const run = s.runs[m.run];
+		this.#log(s, { at: this.#now, code: 'dropped', machine: m.id, gpu: m.offer.gpu, why: reason, cost: run ? runCost(run, this.#now) : 0 });
 		await this.#save();
 		const rental = key ? this.#rental(m, key) : null;
 		try {
@@ -383,16 +434,16 @@ export class RoomMachines {
 		const key = host.key;
 		for (const c of [...s.candidates]) {
 			if (pastStartDeadline(c.clock, this.#now, deadline)) {
-				await this.#drop(s, key, c, `not ready after ${deadline} s`, true);
+				await this.#drop(s, key, c, 'too-slow', `not ready after ${deadline} s`, true);
 				continue;
 			}
 			// The hello check (Trevor, 2026-12-04: "check if they would stall from the get-go").
 			if (c.hello?.problem) {
-				await this.#drop(s, key, c, `hello: ${c.hello.problem}${c.hello.error ? ` (${c.hello.error})` : ''}`, true);
+				await this.#drop(s, key, c, c.hello.problem, `hello: ${c.hello.problem}${c.hello.error ? ` (${c.hello.error})` : ''}`, true);
 				continue;
 			}
 			if (missedHello({ startedAt: c.clock.startedAt, helloAt: c.hello?.at }, this.#now, helloSeconds)) {
-				await this.#drop(s, key, c, `no hello after ${helloSeconds} s`, true);
+				await this.#drop(s, key, c, 'no-hello', `no hello after ${helloSeconds} s`, true);
 				continue;
 			}
 			const rental = key ? this.#rental(c, key) : null;
@@ -405,7 +456,7 @@ export class RoomMachines {
 				continue;
 			}
 			if (machine.state === 'failed' || machine.state === 'stopped') {
-				await this.#drop(s, key, c, machine.message ?? machine.state, machine.state === 'failed');
+				await this.#drop(s, key, c, 'machine-failed', machine.message ?? machine.state, machine.state === 'failed');
 				continue;
 			}
 			const worker = this.o.worker(c.id);
@@ -422,10 +473,10 @@ export class RoomMachines {
 			if (readiness === 'failed') {
 				const checks = (health as { checks?: Record<string, string> }).checks ?? {};
 				const failed = Object.entries(checks).filter(([, v]) => v !== 'ok' && v !== 'pending');
-				await this.#drop(s, key, c, `start-up check failed: ${failed.map(([k, v]) => `${k} ${v}`).join('; ')}`, true);
+				await this.#drop(s, key, c, 'checks-failed', `start-up check failed: ${failed.map(([k, v]) => `${k} ${v}`).join('; ')}`, true);
 				continue;
 			}
-			for (const other of [...s.candidates]) if (other.id !== c.id) await this.#drop(s, key, other, 'another machine was ready first');
+			for (const other of [...s.candidates]) if (other.id !== c.id) await this.#drop(s, key, other, 'lost-race', 'another machine was ready first');
 			s.candidates = [];
 			s.offers = [];
 			c.clock.readyAt = this.#now;
@@ -433,6 +484,7 @@ export class RoomMachines {
 			await this.o.saveHistory((h) => recordReady(h, c.offer.machineId, (this.#now - c.clock.startedAt) / 1000, this.#now));
 			s.machine = c;
 			s.phase = 'ready';
+			this.#log(s, { at: this.#now, code: 'ready', machine: c.id, gpu: c.offer.gpu, seconds: Math.round((this.#now - c.clock.startedAt) / 1000) });
 			await this.#save();
 			this.o.log?.('rented GPU: ready', { id: c.id, seconds: Math.round((this.#now - s.startingSince) / 1000) });
 			return;
@@ -456,7 +508,7 @@ export class RoomMachines {
 		const m = s.machine;
 		s.machine = null;
 		s.offers = [];
-		for (const c of [...s.candidates]) await this.#drop(s, key, c, reason);
+		for (const c of [...s.candidates]) await this.#drop(s, key, c, 'stopped', reason);
 		s.phase = reason === 'failed' || reason === 'start-timeout' ? 'failed' : 'none';
 		if (m) {
 			this.#endRun(s, m);

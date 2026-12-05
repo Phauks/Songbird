@@ -54,7 +54,8 @@ describe('muting', () => {
 describe('song presets', () => {
 	it('Standard is the starting mix', () => {
 		expect(matchingSongPreset(DEFAULT_MIX)).toBe('standard');
-		expect(matchingSongPreset({ ...DEFAULT_MIX, vocals: 0 })).toBe('noVocals');
+		expect(matchingSongPreset({ ...DEFAULT_MIX, vocals: 0, backing: 0 })).toBe('noVocals');
+		expect(matchingSongPreset({ ...DEFAULT_MIX, vocals: 0 })).toBeNull();
 		expect(matchingSongPreset({ ...SONG_PRESET_LEVELS.fullSong })).toBe('fullSong');
 		expect(matchingSongPreset({ ...DEFAULT_MIX, drums: 40 })).toBeNull();
 	});
@@ -80,13 +81,14 @@ describe('song presets', () => {
 	it('reads saved presets, dropping malformed ones', () => {
 		expect(
 			parseSavedSongPresets([
-				{ name: 'Good', levels: { vocals: 1, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
-				{ name: 'Too loud', levels: { vocals: 101, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
+				{ name: 'Good', levels: { vocals: 1, backing: 7, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
+				{ name: 'Too loud', levels: { vocals: 101, backing: 7, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
 				{ name: 'Four parts', levels: { vocals: 1, drums: 2, bass: 3, other: 4 } },
+				{ name: 'Six parts', levels: { vocals: 1, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
 				{ name: '', levels: SONG_PRESET_LEVELS.standard },
 				'nonsense'
 			])
-		).toEqual([{ name: 'Good', levels: { vocals: 1, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } }]);
+		).toEqual([{ name: 'Good', levels: { vocals: 1, backing: 7, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } }]);
 		expect(parseSavedSongPresets(null)).toEqual([]);
 	});
 });

@@ -1,49 +1,48 @@
 <script lang="ts">
 	// The host screen's top bar (approved top search mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-search): the song search on every place,
-	// the room code (Trevor: "room code may benefit from being in top, with new search") and the
-	// phones count, which opens the phones list. Below 900px wide the logo, alerts, room code and
-	// phones share the logo bar's first row (BrandBar) and the search has a row of its own.
+	// the alerts and the room (Trevor: "room code may benefit from being in top, with new search"),
+	// one button with the code and the guests that opens the room menu (RoomMenu.svelte), then the
+	// Settings cog (approved Settings cog mockup, Trevor 2026-12-04). Below 900px wide the logo,
+	// alerts, room and cog share the logo bar's first row (BrandBar) and the search has a row of its own.
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import PhonesMenu from '#lib/ui/PhonesMenu.svelte';
+	import RoomMenu from '#lib/ui/RoomMenu.svelte';
 	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
-	import type { HelpTopicId } from '#lib/core/errors/problems.ts';
-	import { QrCode } from '#lib/ui/icons.ts';
+	import type { HelpTopicId, Problem } from '#lib/core/errors/problems.ts';
+	import { hostPlace } from '#lib/client/host-place.svelte.ts';
+	import { Settings } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		room,
-		code,
-		joinOpen,
-		ontogglejoin,
 		hostKey,
-		onhelp
+		onhelp,
+		onreport
 	}: {
 		room: RoomConnection | null;
-		/** The room code as shown, or null before the room is known. */
-		code: string | null;
-		joinOpen: boolean;
-		ontogglejoin: () => void;
 		hostKey: string;
 		/** Opens Help on a topic, from an alert's Get help. */
 		onhelp: (topic: HelpTopicId) => void;
+		/** Report a crash, from a crash alert. */
+		onreport: (problem: Problem) => void;
 	} = $props();
 </script>
 
 <div class="topbar" aria-label={m.host_top_label()} role="region">
 	<BrandBar tag="div" logo="narrow" compact>
 		<div class="search"><HostSearch {room} /></div>
-		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} /></div>
-		{#if code}
-			<button class="code" onclick={ontogglejoin} aria-expanded={joinOpen} aria-label={m.admin_room_code({ code })}>
-				<span class="long" aria-hidden="true">{m.admin_room_code({ code })}</span>
-				<span class="short" aria-hidden="true">{code}</span>
-				<span class="qr"><QrCode size={18} aria-hidden="true" /></span>
-			</button>
-		{/if}
-		<div class="phones"><PhonesMenu {room} /></div>
+		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} {onreport} /></div>
+		<div class="room"><RoomMenu {room} /></div>
+		<button
+			class="cog"
+			aria-label={m.settings_open()}
+			aria-expanded={hostPlace.settingsOpen}
+			onclick={() => (hostPlace.settingsOpen = !hostPlace.settingsOpen)}
+		>
+			<Settings size={22} aria-hidden="true" />
+		</button>
 	</BrandBar>
 </div>
 
@@ -57,13 +56,14 @@
 		margin: -1.5rem -2rem 0;
 		background: var(--bg);
 		border-bottom: 1px solid var(--border);
+		container: topbar / inline-size;
 	}
 	.search {
 		flex: 1;
 		min-width: 0;
 		display: flex;
 	}
-	.phones,
+	.room,
 	.alerts {
 		flex: none;
 	}
@@ -71,33 +71,37 @@
 	.alerts:empty {
 		display: none;
 	}
-	.code {
+	.cog {
 		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 52px;
-		padding: 0 14px;
+		display: grid;
+		place-items: center;
+		width: 52px;
+		height: 52px;
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius);
-		white-space: nowrap;
-		border: none;
-		background: var(--surface-3);
-		color: var(--text);
-		font: inherit;
-		font-weight: 700;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
+		background: transparent;
+		color: var(--text-soft);
 	}
-	.code[aria-expanded='true'] {
+	.cog:hover {
+		background: var(--surface-2);
+	}
+	.cog[aria-expanded='true'] {
+		border-color: var(--accent);
 		background: var(--accent-soft);
+		color: var(--text);
 	}
-	.qr {
-		display: flex;
+	/* With Help or Settings open beside it the bar is narrower than the window: the room button
+	   drops its words, as on narrow screens, so the search keeps its room. */
+	@container topbar (max-width: 960px) {
+		.room :global(.word),
+		.room :global(.long) {
+			display: none;
+		}
+		.room :global(.short) {
+			display: inline;
+		}
 	}
-	.short {
-		display: none;
-	}
-	/* Narrow screens: logo, alerts, room code and phones in the bar's first row, the search under them. */
+	/* Narrow screens: logo, alerts, room and cog in the bar's first row, the search under them. */
 	@media (max-width: 899px) {
 		.topbar {
 			margin: -1rem -1rem 0;
@@ -107,18 +111,9 @@
 			order: 1;
 			flex-basis: 100%;
 		}
-		.long {
-			display: none;
-		}
-		.short {
-			display: inline;
-		}
-		.code {
-			min-height: var(--tap);
-			padding: 0 12px;
-		}
-		.qr {
-			display: none;
+		.cog {
+			width: var(--tap);
+			height: var(--tap);
 		}
 	}
 </style>

@@ -200,6 +200,11 @@ export interface GpuOfferFilter {
 	/** Only these machines, or only machines of these hosts (the preferred lists). */
 	onlyMachines?: string[];
 	onlyHosts?: string[];
+	/**
+	 * Most offers to return, cheapest first. Providers can count the rows an account searches in a
+	 * day (Vast.ai: 20,000, reset at midnight UTC, from its answer's x-ratelimit headers, 2026-12-04).
+	 */
+	limit?: number;
 }
 
 export interface GpuOffer {

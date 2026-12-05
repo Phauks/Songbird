@@ -40,6 +40,8 @@ pub fn ipadic() -> ModelInfo {
         sha256: "fdf5e04c40be2d49d98610d875ac575fac21ffc67463a8bf808ec717d72d6451".into(),
         license: "NAIST and ICOT (see NOTICE.txt)".into(),
         stems: Vec::new(),
+        overlap: None,
+        convert: None,
     }
 }
 

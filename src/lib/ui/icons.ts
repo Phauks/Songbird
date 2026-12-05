@@ -54,7 +54,7 @@ export { default as Stethoscope } from '@lucide/svelte/icons/stethoscope';
 export { default as Volume2 } from '@lucide/svelte/icons/volume-2';
 export { default as Mic } from '@lucide/svelte/icons/mic';
 export { default as Wifi } from '@lucide/svelte/icons/wifi';
-/** Report a problem or idea (ReportSheet.svelte, HelpView.svelte, ProblemCard.svelte). */
+/** Report a problem or idea (ReportSheet.svelte, HelpView.svelte, AlertsMenu.svelte). */
 export { default as Bug } from '@lucide/svelte/icons/bug';
 export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
 export { default as Copy } from '@lucide/svelte/icons/copy';
@@ -62,7 +62,7 @@ export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';
 /** The host screen's side menu (HostMenu.svelte). */
 export { default as SlidersHorizontal } from '@lucide/svelte/icons/sliders-horizontal';
 export { default as Tv } from '@lucide/svelte/icons/tv';
-export { default as Settings2 } from '@lucide/svelte/icons/settings-2';
+export { default as Settings } from '@lucide/svelte/icons/settings';
 export { default as QrCode } from '@lucide/svelte/icons/qr-code';
 export { default as Smartphone } from '@lucide/svelte/icons/smartphone';
 export { default as UserX } from '@lucide/svelte/icons/user-x';
@@ -84,3 +84,5 @@ export { default as UserRound } from '@lucide/svelte/icons/user-round';
 export { default as Disc3 } from '@lucide/svelte/icons/disc-3';
 export { default as Music } from '@lucide/svelte/icons/music';
 export { default as Headphones } from '@lucide/svelte/icons/headphones';
+/** Close room, in the room menu. */
+export { default as DoorClosed } from '@lucide/svelte/icons/door-closed';

@@ -130,13 +130,13 @@ describe('songsToClear', () => {
 });
 
 describe('sizes and room', () => {
-	it('estimates a 4-minute song at about 23 MB of six 128 kbps Opus stems', () => {
+	it('estimates a 4-minute song at about 27 MB of seven 128 kbps Opus stems', () => {
 		expect(stemBytesPerSecond()).toBe(16_000);
 		expect(stemBytesPerSecond(64)).toBe(8_000);
-		expect(songBytesEstimate(240)).toBe(23_040_000);
+		expect(songBytesEstimate(240)).toBe(26_880_000);
 		expect(songBytesEstimate(240, { stems: 4 })).toBe(15_360_000);
-		expect(songBytesEstimate(240, { kbps: 160 })).toBe(28_800_000);
-		expect(songBytesEstimate(240, { download: true })).toBe(23_040_000 + 3_840_000);
+		expect(songBytesEstimate(240, { kbps: 160 })).toBe(33_600_000);
+		expect(songBytesEstimate(240, { download: true })).toBe(26_880_000 + 3_840_000);
 		expect(songBytesEstimate(240, { video: true })).toBeGreaterThan(songBytesEstimate(240));
 	});
 
@@ -199,7 +199,7 @@ describe('size limit steps', () => {
 	});
 
 	it('says about how many four-minute songs fit', () => {
-		expect(songsThatFit(8, { dropDownload: true })).toBe(347);
-		expect(songsThatFit(1, { dropDownload: false })).toBe(37);
+		expect(songsThatFit(8, { dropDownload: true })).toBe(297);
+		expect(songsThatFit(1, { dropDownload: false })).toBe(32);
 	});
 });

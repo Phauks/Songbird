@@ -43,7 +43,7 @@ export type ClientMessage =
 	/** The Queue card's settings: start the next song by itself, the wait before it, new singers first. */
 	| { type: 'queueSettings'; settings: Partial<QueueSettings> }
 	| { type: 'display'; display: Partial<DisplaySettings> }
-	/** Shows the scan code on the TV for a minute, whatever the TV display card says. */
+	/** Shows the scan code on the Soundstage for a minute, whatever its display card says. */
 	| { type: 'showJoinCode' }
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	/** Host settings for key and tempo change (key-tempo.ts). */
@@ -51,6 +51,8 @@ export type ClientMessage =
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
 	/** The host takes a phone out of the room (phones.ts); the room server closes its sockets. */
 	| { type: 'removeGuest'; deviceId: string; block: boolean; dropSongs: boolean }
+	/** The host closes the room now (Trevor, 2026-12-04); the room server ends it as when its time runs out. */
+	| { type: 'closeRoom' }
 	/** A phone takes a song the host added with no singer; the first phone to ask gets it. */
 	| { type: 'claimSong'; entryId: string }
 	/** Which parts one singer of a song takes; null goes back to the default split. */
@@ -160,6 +162,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'display',
 		'showJoinCode',
 		'removeGuest',
+		'closeRoom',
 		'mix',
 		'keyTempo',
 		'setSingers',
@@ -271,7 +274,7 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: Partial<MixSettings> = {};
-	for (const key of ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other', 'mic1', 'mic2'] as const)
+	for (const key of ['vocals', 'backing', 'drums', 'bass', 'guitar', 'piano', 'other', 'mic1', 'mic2'] as const)
 		if (key in input) {
 			const level = input[key];
 			if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100) return null;
@@ -433,6 +436,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.entryId, 64) ? { type: 'claimSong', entryId: message.entryId as string } : null;
 		case 'showJoinCode':
 			return { type: 'showJoinCode' };
+		case 'closeRoom':
+			return { type: 'closeRoom' };
 		case 'hideFact':
 			return isText(message.factId, 64) && typeof message.hidden === 'boolean'
 				? { type: 'hideFact', factId: message.factId as string, hidden: message.hidden }

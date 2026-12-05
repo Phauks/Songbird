@@ -450,6 +450,8 @@
   "admin_part_bonus": "Bonus points",
   "admin_part_bonus_hint": "Vibrato and long notes held",
   "admin_mix_vocals": "Vocals",
+  "admin_mix_lead": "Lead vocals",
+  "admin_mix_backing": "Backing vocals",
   "admin_mix_drums": "Drums",
   "admin_mix_bass": "Bass",
   "admin_mix_guitar": "Guitar",
@@ -467,22 +469,6 @@
   "admin_page_title": "Songbird host",
   "admin_locked_title": "Host screen",
   "admin_locked_note": "Open this screen from the link you got when you started the room.",
-  "admin_room_code": "Room {code}",
-  "admin_phones_connected": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} guest device connected",
-        "countPlural=*": "{count} guest devices connected"
-      }
-    }
-  ],
   "admin_connecting": "Connecting…",
   "admin_help": "Help",
   "tv_open": "Open Soundstage",
@@ -497,7 +483,6 @@
   "tv_blocked": "Songbird can not see your other screens. Allow \"Window management\" for this site in the browser settings, then try again.",
   "tv_other_browsers": "In browsers other than Chrome and Edge, the Soundstage opens in a new window. Move it to the screen you want, then tap it to show it full screen.",
   "tv_new_window": "Open in a new window",
-  "admin_join_code": "Join code",
   "admin_qr_label": "QR code to join room {code}",
   "share_join_button": "Share",
   "share_join_download": "Download image",
@@ -505,8 +490,6 @@
   "share_join_copied": "Link copied",
   "share_join_title": "Songbird room {code}",
   "share_join_text": "Join room {code} and sing with us. Scan the QR code or open {address}",
-  "admin_scan_to_sing": "Scan to sing",
-  "admin_or_open": "or open {#addr}{address}{/addr}",
   "admin_paused_time": "Paused · {elapsed} of {length}",
   "admin_singing_time": "Now singing · {elapsed} of {length}",
   "admin_song_line": "{artist} · {singers}",
@@ -588,7 +571,7 @@
   "admin_tv_join_always": "Always",
   "admin_tv_join_between": "Between songs",
   "admin_tv_join_hidden": "Hidden",
-  "admin_tv_join_note": "Tap the room code at the top of this page to show it for one minute, even when it is hidden.",
+  "admin_tv_join_note": "To show it for one minute, even when it is hidden, open the room at the top of this page and select Show on the Soundstage.",
   "admin_show_lane": "Show the notes lane",
   "admin_lane_needs_tune": "Needs \"Find each song's tune\" in Pitch and scoring.",
   "admin_lane_style": "Notes lane style",
@@ -605,7 +588,6 @@
   "admin_octave_free_note": "So anyone can sing any song",
   "admin_score_parts": "Parts of the score beside pitch:",
   "admin_scoring_note": "Pitch is worked out on the device each mic is on. No sound is sent anywhere. Changes apply from the next song.",
-  "admin_guests_title": "Guests joining",
   "problems_diagnostics_failed": "Songbird couldn't make the file.",
   "helperr_not_available": "This Songbird can't do that yet.",
   "helperr_update_failed": "The update didn't work. Check the internet connection.",
@@ -615,57 +597,6 @@
   "prep_badge_ready": "Ready",
   "prep_badge_failed": "Not ready",
   "prep_retry_failed": "Couldn't try again. Reload the host screen.",
-  "problems_title": "Problems",
-  "problems_newest_first": "Newest first",
-  "problems_note": "Fixed problems leave the list automatically. Everything here is also in the log, which stays on this device.",
-  "problems_songs_need_you": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} song needs you",
-        "countPlural=*": "{count} songs need you"
-      }
-    }
-  ],
-  "problems_things_need_you": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} thing needs you",
-        "countPlural=*": "{count} things need you"
-      }
-    }
-  ],
-  "problems_and_more": "{detail}, and {count} more",
-  "problems_show": "Show",
-  "problems_tries": [
-    {
-      "declarations": [
-        "input count",
-        "input time",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} try · {time}",
-        "countPlural=*": "{count} tries · {time}"
-      }
-    }
-  ],
   "problems_what_can_i_do": "Get help",
   "problems_ok": "OK",
   "problems_dismiss": "Dismiss",
@@ -1153,7 +1084,7 @@
   "helptopic_mic_not_heard_step_4": "On a guest device, tap Allow when the browser asks for the microphone. Guests join on a secure (https) address through the relay, so the browser can offer the microphone.",
   "helptopic_guests_cant_join_title": "Guests can't join",
   "helptopic_guests_cant_join_summary": "Every guest joins through the Songbird relay on the internet. Guests scan the QR code on the Soundstage or open its address, so the host's device and the guest's device both need to be online.",
-  "helptopic_guests_cant_join_step_1": "Check that this device is online. While it can't reach the relay, the Guests joining card says so.",
+  "helptopic_guests_cant_join_step_1": "Check that this device is online. While it can't reach the relay, the room menu at the top of the host screen says so.",
   "helptopic_guests_cant_join_step_2": "Check that the guest's device is online, on any Wi-Fi or on mobile data.",
   "helptopic_guests_cant_join_step_3": "Scan the QR code on the Soundstage again. After a new code, older links stop working.",
   "helptopic_crash_recovery_title": "Songbird closed or restarted",
@@ -1162,7 +1093,7 @@
   "helptopic_crash_recovery_step_2": "Guest devices reconnect automatically. If one doesn't, reload its page or scan the QR code again.",
   "helptopic_crash_recovery_step_3": "If it keeps happening, report it. You see everything that goes in the report first.",
   "helptopic_disk_space_title": "Out of space",
-  "helptopic_disk_space_summary": "Each prepared song keeps its separated parts, about 23 MB for a four-minute song. Songs with music videos take more.",
+  "helptopic_disk_space_summary": "Each prepared song keeps its separated parts, about 27 MB for a four-minute song. Songs with music videos take more.",
   "helptopic_disk_space_step_1": "Clear songs nobody has sung for a while. Liked songs are kept.",
   "helptopic_disk_space_step_2": "Free space on the drive, then try the failed songs again.",
   "timing_none": "No notes caught yet",
@@ -1182,6 +1113,9 @@
   "audioproc_separation": "Remove the vocals",
   "audioproc_separation_on": "Splits each song into vocals, drums, bass, guitar, piano and other instruments, so the mix faders work. The slowest step.",
   "audioproc_separation_off": "Off: the original recording plays, vocals and all. Songs are ready as soon as they download.",
+  "audioproc_backing": "Backing vocals fader",
+  "audioproc_backing_on": "Gives backing vocals their own fader, so the room can still hear the harmonies. Each song takes longer to prepare.",
+  "audioproc_backing_off": "Off: lead and backing vocals share one Vocals fader.",
   "audioproc_melody": "Notes lane and pitch scores",
   "audioproc_melody_on": "Reads the tune from the vocals for the notes lane and scoring.",
   "audioproc_melody_off": "Off: no notes lane and no pitch scores.",
@@ -1336,7 +1270,6 @@
   "phone_removed_body": "You can join again.",
   "phone_removed_blocked": "This device can't join this room again.",
   "phone_join_again": "Join again",
-  "admin_install_ready": "Guests can install Songbird",
   "phone_tab_for_you": "For you",
   "suggest_for_label": "Suggest for",
   "suggest_mode_me": "Just me",
@@ -1708,12 +1641,7 @@
   "updates_unavailable": "This copy of Songbird can't update itself. The newest one is on GitHub Releases.",
   "updates_open_releases": "Open GitHub releases",
   "updates_error": "Couldn't check or download the update. Check the internet connection and try again.",
-  "admin_relay_code": "Room code {code} · lasts until the room closes",
-  "admin_join_at": "Guests join at {#addr}{address}{/addr}",
-  "admin_new_code": "Make a new code",
   "admin_relay_connecting": "Opening the room to guests…",
-  "admin_relay_unreachable": "This device can't reach the Songbird relay, so guests can't join yet. Check the internet connection.",
-  "admin_relay_help": "Get help",
   "stage_phones_getting_ready": "Opening the room to guests",
   "stage_phones_need_internet": "Guests can join when this device is online",
   "relay_page_title": "Join a Songbird room",
@@ -1792,6 +1720,7 @@
   "gpu_problem_no_offer": "No machine for rent fits your limits right now. A higher price an hour finds more.",
   "gpu_problem_start_failed": "The machine didn't start. Songbird tries again after 10 minutes.",
   "gpu_problem_unreachable": "Couldn't reach the machine. Songbird tries again after 10 minutes.",
+  "gpu_problem_search_limit": "{provider} limits how many machine searches an account can make in a day, and the limit is used up. Songbird tries again after 10 minutes.",
   "gpu_problem_keychain": "Couldn't keep the key on the Songbird server.",
   "gpu_problem_provider": "{provider} didn't answer. Check the key and your balance there.",
   "gpu_machines": "Machines",
@@ -1805,9 +1734,8 @@
   "gpu_newer": "Prefer newer cards",
   "gpu_newer_note": "When prices are close, rent an RTX 50 or 40 card first.",
   "gpu_location": "Server location",
-  "gpu_location_add": "Add a country",
-  "gpu_location_pick": "Select a country",
-  "gpu_location_only": "Only these countries",
+  "gpu_location_any": "Any country",
+  "gpu_location_only": "Only this country",
   "gpu_location_note_any": "Machines in any country can be rented.",
   "gpu_location_note_only": "Only machines in {countries} are rented.",
   "gpu_location_note_first": "Machines in {countries} are rented first. Other countries are used if no machine is free.",
@@ -1819,6 +1747,51 @@
   "gpu_card_price": "From {price} an hour",
   "gpu_card_price_none": "None free now",
   "gpu_cards_note": "Speed is compared with an RTX 3060, which is 1x. Prices are the lowest offers now, and they change often.",
+  "gpu_rental_closest": "{machine} is closest to ready.",
+  "gpu_rental_step": "Step {index} of 6 \u00b7 {step}",
+  "gpu_rental_usual": "Usually ready in about {time}",
+  "gpu_rental_count": "Machines starting: {count}",
+  "gpu_rental_cost": "Cost so far: {cost}",
+  "gpu_rental_progress": "Start-up of the machine closest to ready",
+  "gpu_stage_rented": "Rented",
+  "gpu_stage_machine": "Machine start",
+  "gpu_stage_bundle": "Songbird download",
+  "gpu_stage_bundle_percent": "Songbird download {percent}%",
+  "gpu_stage_setup": "Tools and models",
+  "gpu_stage_checks": "Start-up checks",
+  "gpu_stage_ready": "Ready",
+  "gpu_console": "Console",
+  "gpu_console_live": "Live",
+  "gpu_console_copy": "Copy",
+  "gpu_console_copied": "Copied",
+  "gpu_console_note": "Newest at the bottom. Scroll up for earlier lines.",
+  "gpu_try_other": "Try other machines",
+  "gpu_log_search_in": "Looking for machines up to {price} an hour, {countries} first",
+  "gpu_log_search_only": "Looking for machines up to {price} an hour in {countries}",
+  "gpu_log_search_any": "Looking for machines up to {price} an hour",
+  "gpu_log_found": "Offers that fit: {count}. Renting the best ones.",
+  "gpu_log_none": "No offer fits the limits.",
+  "gpu_log_rented": "Rented \u00b7 {place} \u00b7 {price} an hour",
+  "gpu_log_rent_failed": "{gpu} in {place} could not be rented. Trying the next offer.",
+  "gpu_log_hello": "Hello: GPU found, {free} GB free",
+  "gpu_log_hello_plain": "Hello: GPU found",
+  "gpu_log_step_bundle": "Songbird download started",
+  "gpu_log_step_bundle_percent": "Songbird download {percent}%",
+  "gpu_log_step_tools": "Getting tools",
+  "gpu_log_step_models": "Getting models",
+  "gpu_log_step_worker": "Start-up checks: separation, word timing, beats and YouTube",
+  "gpu_log_dropped": "Stopped. {why} Cost {cost}.",
+  "gpu_log_ready": "Ready after {seconds} s. Songs go to this machine.",
+  "gpu_drop_no_hello": "It did not say hello in time.",
+  "gpu_drop_no_gpu": "It has no GPU that works.",
+  "gpu_drop_wrong_gpu": "Its GPU is not the one rented.",
+  "gpu_drop_small_gpu": "Its GPU has too little memory.",
+  "gpu_drop_gpu_busy": "Its GPU is already in use.",
+  "gpu_drop_too_slow": "It was not ready in time.",
+  "gpu_drop_checks_failed": "A start-up check failed.",
+  "gpu_drop_machine_failed": "The machine reported an error.",
+  "gpu_drop_lost_race": "Another machine was ready first.",
+  "gpu_drop_stopped": "The start was canceled.",
   "gpu_limits": "Limits",
   "gpu_limit_price": "Highest price an hour",
   "gpu_limit_budget": "12-hour budget",
@@ -1847,7 +1820,7 @@
   "keytempo_drums": "Leave drums in the original key",
   "keytempo_drums_note": "Keeps drums crisp. Off shifts the whole song, like a karaoke machine.",
   "keytempo_formant": "Keep the original singer's voice natural",
-  "keytempo_formant_note": "For the Vocals fader. Uses a little more power.",
+  "keytempo_formant_note": "For the vocals. Uses a little more power.",
   "keytempo_limiter": "Protect speakers from loud peaks",
   "keytempo_limiter_note": "Shifted music can peak higher. Off adds no limiter.",
   "keytempo_engine": "Engine",
@@ -2441,8 +2414,9 @@
   "host_place_sound": "Sound",
   "host_place_tv": "Soundstage",
   "host_place_games": "Games",
-  "host_place_setup": "Setup",
   "host_place_more": "More",
+  "settings_title": "Settings",
+  "settings_open": "Settings",
   "libpanel_favorites_title": "Liked songs",
   "libpanel_history_title": "History",
   "libpanel_everyone": "Everyone",
@@ -2451,7 +2425,6 @@
   "host_search_songs": "Songs",
   "host_search_popular": "Popular songs",
   "host_top_label": "Room and song search",
-  "phones_title": "Guest devices in the room",
   "phones_newest": "Newest first",
   "phones_no_name": "No name yet",
   "phones_singing": "Singing now",
@@ -2473,8 +2446,7 @@
   "phones_no_songs": "No songs in the queue",
   "phones_joined": "Joined at {time}",
   "phones_remove_label": "Remove {name}",
-  "phones_none": "No guest devices yet. Show the join code so guests can scan it.",
-  "phones_note": "Names come from the guest page. A device shows here while its page is open.",
+  "phones_none": "No guests yet. They show here as they join.",
   "phones_remove_title": "Remove {name}?",
   "phones_remove_note": "The device leaves the room right away and sees a short note that the host removed it.",
   "phones_drop_songs": [
@@ -2498,6 +2470,46 @@
   "phones_block": "Block this device",
   "phones_block_note": "The code stops working on this device until the room closes.",
   "phones_remove": "Remove",
+  "room_menu_label": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Room {code}, {count} guest",
+        "countPlural=*": "Room {code}, {count} guests"
+      }
+    }
+  ],
+  "room_menu_title": "Room {code}",
+  "room_join_link": "Join link",
+  "room_show_on_stage": "Show on the Soundstage",
+  "room_show_on_stage_note": "Shows the QR code there for one minute.",
+  "room_showing_on_stage": "On the Soundstage now",
+  "room_guests_title": "Guests · {count}",
+  "room_close": "Close room",
+  "room_close_title": "Close room {code}?",
+  "room_close_note": "Every guest device leaves the room, the queue is cleared, the rented GPU stops and the code stops working. Liked songs and History stay.",
+  "room_closing": "Closing the room…",
+  "room_close_auto": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "The room also closes by itself {count} hour after the host screen was last open.",
+        "countPlural=*": "The room also closes by itself {count} hours after the host screen was last open."
+      }
+    }
+  ],
   "mix_song": "Song",
   "mix_key_tempo": "Key and tempo",
   "mix_mics": "Mics",
@@ -2576,6 +2588,7 @@
   "gpu_cause_no_worker": "Songbird couldn't fetch its programs for the GPU machine. Try again in a few minutes.",
   "gpu_cause_start_failed": "The machine didn't start. Songbird tries again after 10 minutes, or you can try again now.",
   "gpu_cause_unreachable": "Songbird couldn't reach the machine. It tries again after 10 minutes, or you can try again now.",
+  "gpu_cause_search_limit": "The rental site limits how many machine searches an account can make in a day, and the limit is used up. Songbird tries again after 10 minutes.",
   "gpu_cause_keychain": "Songbird couldn't keep the key. Sign in again on the Rented GPU card in Setup.",
   "gpu_cause_provider": "The rental site didn't answer. Check the key and the account balance, then try again.",
   "alerts_title": "Alerts",

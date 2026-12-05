@@ -496,10 +496,11 @@ export interface StemEnvelopes {
 }
 
 /**
- * Stems the visuals count as the rest of the band: HT-Demucs 6-stem splits guitar and piano out
- * of "other" (processor/engine.toml), and the look's switches still name four stems.
+ * Stems the visuals count as one of their four: HT-Demucs 6-stem splits guitar and piano out of
+ * "other", and the karaoke model splits backing vocals from the lead (processor/engine.toml), while
+ * the look's switches still name four stems.
  */
-const FOLDED_INTO_OTHER: readonly string[] = ['guitar', 'piano'];
+const FOLDED: Readonly<Record<string, VisualStem>> = { guitar: 'other', piano: 'other', backing: 'vocals' };
 
 /** Frame by frame, the louder of two envelopes; the longer one's tail is kept. */
 function louder(a: number[], b: number[]): number[] {
@@ -513,7 +514,7 @@ export function parseEnvelopes(value: unknown): StemEnvelopes | null {
 	if (typeof input.stems !== 'object' || input.stems === null) return null;
 	const stems: StemEnvelopes['stems'] = {};
 	for (const [name, values] of Object.entries(input.stems)) {
-		const stem = (FOLDED_INTO_OTHER.includes(name) ? 'other' : name) as VisualStem;
+		const stem = (Object.hasOwn(FOLDED, name) ? FOLDED[name] : name) as VisualStem;
 		if (!VISUAL_STEMS.includes(stem)) continue;
 		if (!Array.isArray(values) || !values.every((v) => typeof v === 'number' && v >= 0 && v <= 255)) return null;
 		const had = stems[stem];

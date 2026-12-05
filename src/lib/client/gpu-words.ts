@@ -5,7 +5,8 @@
  * words.ts so the rented GPU option can be taken out in one piece (docs/rented-gpu.md).
  */
 import type { GpuProblem, RentedGpuSettings, RentedGpuStatus, StopReason } from '#lib/core/prep/rented-gpu.ts';
-import { formatDecimal, language } from '#lib/client/language.svelte.ts';
+import type { DropReason, RentalEvent, StartStage } from '#lib/core/prep/rental-log.ts';
+import { formatDecimal, formatDollars, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** "11:42 PM" in the screen's language. */
@@ -86,5 +87,68 @@ export function gpuProblemWords(code: GpuProblem, provider: string): string {
 			return m.gpu_problem_keychain();
 		case 'provider':
 			return m.gpu_problem_provider({ provider });
+		case 'search-limit':
+			return m.gpu_problem_search_limit({ provider });
+	}
+}
+
+const STAGE_WORDS: Record<StartStage, () => string> = {
+	rented: m.gpu_stage_rented,
+	machine: m.gpu_stage_machine,
+	bundle: m.gpu_stage_bundle,
+	setup: m.gpu_stage_setup,
+	checks: m.gpu_stage_checks,
+	ready: m.gpu_stage_ready
+};
+
+/** "Songbird download 62%", "Start-up checks". */
+export function stageWords(stage: StartStage, percent?: number): string {
+	return stage === 'bundle' && percent !== undefined ? m.gpu_stage_bundle_percent({ percent }) : STAGE_WORDS[stage]();
+}
+
+const DROP_WORDS: Record<DropReason, () => string> = {
+	'no-hello': m.gpu_drop_no_hello,
+	'no-gpu': m.gpu_drop_no_gpu,
+	'wrong-gpu': m.gpu_drop_wrong_gpu,
+	'small-gpu': m.gpu_drop_small_gpu,
+	'gpu-busy': m.gpu_drop_gpu_busy,
+	'too-slow': m.gpu_drop_too_slow,
+	'checks-failed': m.gpu_drop_checks_failed,
+	'machine-failed': m.gpu_drop_machine_failed,
+	'lost-race': m.gpu_drop_lost_race,
+	stopped: m.gpu_drop_stopped
+};
+
+const countryList = (codes: readonly string[]) => {
+	const names = new Intl.DisplayNames([language()], { type: 'region' });
+	return new Intl.ListFormat(language(), { type: 'conjunction' }).format(codes.map((code) => names.of(code) ?? code));
+};
+
+/** One console line's words; the machine's card is shown beside it, so lines about one machine leave it out. */
+export function rentalEventWords(event: RentalEvent, onlyCountries: boolean): string {
+	switch (event.code) {
+		case 'search': {
+			const price = formatDollars(event.price);
+			if (!event.countries.length) return m.gpu_log_search_any({ price });
+			const countries = countryList(event.countries);
+			return onlyCountries ? m.gpu_log_search_only({ price, countries }) : m.gpu_log_search_in({ price, countries });
+		}
+		case 'found':
+			return m.gpu_log_found({ count: event.count });
+		case 'none-found':
+			return m.gpu_log_none();
+		case 'rented':
+			return m.gpu_log_rented({ place: event.place, price: formatDollars(event.price, 3) });
+		case 'rent-failed':
+			return m.gpu_log_rent_failed({ gpu: event.gpu, place: event.place });
+		case 'hello':
+			return event.freeGb === undefined ? m.gpu_log_hello_plain() : m.gpu_log_hello({ free: event.freeGb });
+		case 'step':
+			if (event.step === 'bundle') return event.percent === undefined ? m.gpu_log_step_bundle() : m.gpu_log_step_bundle_percent({ percent: event.percent });
+			return event.step === 'tools' ? m.gpu_log_step_tools() : event.step === 'models' ? m.gpu_log_step_models() : m.gpu_log_step_worker();
+		case 'dropped':
+			return m.gpu_log_dropped({ why: DROP_WORDS[event.why](), cost: formatDollars(event.cost, 3) });
+		case 'ready':
+			return m.gpu_log_ready({ seconds: event.seconds });
 	}
 }

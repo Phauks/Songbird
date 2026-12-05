@@ -108,7 +108,7 @@ export class VastRental implements GpuRental {
 			...field('machine_id', filter.onlyMachines && vastIds(filter.onlyMachines), undefined),
 			type: 'ondemand',
 			order: [['dph_total', 'asc']],
-			limit: 64
+			limit: filter.limit ?? 64
 		});
 		const offers = Array.isArray(json.offers) ? json.offers : [];
 		return offers.map(vastOffer).filter((offer): offer is GpuOffer => offer !== null);

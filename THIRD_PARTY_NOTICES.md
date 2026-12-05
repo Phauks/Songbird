@@ -28,6 +28,15 @@ Last audited 2026-12-04 (worker bundle licence texts added the same day).
   does not ship it: the rented GPU machine downloads it from yt-dlp's own releases when it starts and
   runs it as a separate program (processor/src/tools.rs). Our reading: that is not a combined work with
   Songbird, so nothing changes, but processor/engine.toml now records the right licence.
+- **The karaoke model** (anvuew's BS-RoFormer karaoke, which splits the lead singer from the
+  backing vocals) is GPL-3.0, stated on its
+  [model card](https://huggingface.co/anvuew/karaoke_bs_roformer) (`license: gpl-3.0`). Trevor picked
+  it on 2026-12-04 ("GPL model, best quality") over models with no licence stated. Like yt-dlp,
+  Songbird does not ship it: the rented GPU machine downloads the checkpoint from Hugging Face when it
+  starts, turns it into a GGUF there with audio.cpp's own `audiocpp_gguf`, and audio.cpp's separate
+  `audiocpp_cli` program runs it (processor/src/engine.rs). Our reading: Songbird's own programs only
+  start that program and read the audio it writes, so that is not a combined work with Songbird, and
+  neither the checkpoint nor the GGUF is ever passed on. processor/engine.toml records the licence.
 - **BS-RoFormer** is off. audio.cpp marks its checkpoint "Unclear" because "the source of the
   ep368 checkpoint is not documented"
   ([model licence table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md)).
@@ -72,13 +81,14 @@ programs above onto it. Songbird does not publish or pass on the image.
 ## Models Songbird downloads
 
 Fetched hash-checked into the rented GPU machine's models folder when it starts; none is passed
-on by Songbird. The GGUF files come from
+on by Songbird. The GGUF files, all but the karaoke model's, come from
 [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf), whose model card
 says its licence names "follow audio.cpp's model license reference".
 
 | Model | Used for | Licence | Source |
 | --- | --- | --- | --- |
 | HT-Demucs 6-stem (`htdemucs-6stems-q8_0.gguf`, the default) and 4-stem (`htdemucs-q8_0.gguf`) | Vocal removal and the mixer's parts | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) ("Yes" for commercial use); [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE), "Copyright (c) Meta Platforms, Inc. and affiliates" |
+| BS-RoFormer karaoke by anvuew (`karaoke_bs_roformer_anvuew.ckpt`, made into `karaoke-bs-roformer-anvuew-q8_0.gguf` on the machine) | Lead vocals, so the rest's vocals become backing vocals | GPL-3.0 | [model card](https://huggingface.co/anvuew/karaoke_bs_roformer); fetched and converted on the rented machine only, never passed on |
 | Qwen3-ForcedAligner 0.6B | Word timing | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B) |
 | Qwen3-ASR 0.6B | Finding where plain lyrics are sung | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) (`license: apache-2.0`) |
 | Beat This! (small and large, mel front end) | Beats and bars | MIT | "The code and the published model weights are released under the MIT license" ([CPJKU/beat_this](https://github.com/CPJKU/beat_this#license)); Rust port [danigb/beat-this-rs](https://github.com/danigb/beat-this-rs) is MIT |

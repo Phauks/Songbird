@@ -88,6 +88,9 @@ pub struct TimedLine {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
+    /// Who sings the line, by name, when the lyrics source marks it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub singers: Option<Vec<String>>,
     pub words: Vec<TimedWord>,
 }
 
@@ -248,6 +251,7 @@ pub fn time_lyrics(
     for (line, src) in lines.iter_mut().zip(&lyrics.lines) {
         line.text = src.text.clone();
         line.section = src.section.clone();
+        line.singers = src.singers.clone();
     }
     Ok((lines, std::mem::take(&mut report)))
 }
@@ -346,6 +350,7 @@ fn align_pass(
         .map(|_| TimedLine {
             text: String::new(),
             section: None,
+            singers: None,
             words: Vec::new(),
         })
         .collect();

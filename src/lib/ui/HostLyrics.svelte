@@ -7,13 +7,29 @@
 	// Scrolling by hand stops the following until Follow the song. Always shown (Trevor, 2026-12-05:
 	// "remove hide lyrics option"). Lines before and after the current one share one look, like the
 	// Soundstage's (Trevor's pick, 2026-12-05).
-	import type { TimedLyrics } from '#lib/core/ports.ts';
+	import type { SingersCredit as Credit, TimedLyrics } from '#lib/core/ports.ts';
+	import type { LineTag } from './parts-format.ts';
+	import PartTag from './PartTag.svelte';
+	import SingersCredit from './SingersCredit.svelte';
 	import { hostLyrics } from '#lib/core/lyrics/around.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { lyrics, time, onseek }: { lyrics: TimedLyrics | null; time: number; onseek: (to: number) => void } = $props();
+	let {
+		lyrics,
+		time,
+		onseek,
+		tagsOf
+	}: {
+		lyrics: TimedLyrics | null;
+		time: number;
+		onseek: (to: number) => void;
+		/** Who sings each line, for duets and groups (approved mockup "Singers on every line", 2026-12-05). */
+		tagsOf?: (lines: readonly { index: number; words: number }[]) => ReadonlyMap<number, LineTag>;
+	} = $props();
 
 	const all = $derived(hostLyrics(lyrics, time));
+	const tags = $derived(tagsOf?.(all.lines.map((line) => ({ index: line.index, words: line.words.length }))));
+	const credit = $derived<Credit | undefined>(tags?.size ? lyrics?.singersFrom : undefined);
 	const nowIndex = $derived(all.lines.find((line) => line.when === 'now')?.index ?? -1);
 
 	let box = $state<HTMLElement | null>(null);
@@ -50,11 +66,14 @@
 	{#if all.lines.length}
 		<div class="scroll" bind:this={box}>
 			{#each all.lines as line (line.index)}
+				{@const tag = tags?.get(line.index)}
 				<button class="line {line.when}" data-line={line.index} dir="auto" onclick={() => go(line.at)} aria-label={m.player_lyric_go({ line: line.words.map((w) => w.text).join(' ') })}>
 					{#if line.when === 'now' && all.waitSeconds !== null}<span class="wait">{m.player_instrumental({ seconds: Math.ceil(all.waitSeconds) })}</span>{/if}
+					{#if tag}<PartTag {tag} />{/if}
 					<span>{#each line.words as word, w (w)}<span class:lit={line.when === 'now' && word.progress > 0}>{word.text}</span>{' '}{/each}</span>
 				</button>
 			{/each}
+			{#if credit}<SingersCredit {credit} />{/if}
 		</div>
 		{#if !follow}
 			<button class="btn follow" onclick={() => ((follow = true), center(true))}>{m.player_follow_song()}</button>

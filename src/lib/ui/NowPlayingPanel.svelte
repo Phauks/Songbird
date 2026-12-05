@@ -13,6 +13,12 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { lyricsFile } from '#lib/client/song-file.svelte.ts';
+	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
+	import { partsFor } from '#lib/core/lyrics/parts.ts';
+	import { singersOf } from '#lib/core/room/queue.ts';
+	import { palette } from '#lib/core/stage/look.ts';
+	import { SLOT_COLORS } from '#lib/ui/mics.ts';
+	import { entryTags } from '#lib/ui/parts-format.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
 	import { FastForward, FileMusic, MicVocal, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
@@ -39,6 +45,17 @@
 	$effect(() => songMap.follow(entry?.song.id));
 	const lyrics = lyricsFile();
 	$effect(() => lyrics.follow(entry?.song, prep?.step));
+	// Who sings each line, beside the lyrics (approved mockup "Singers on every line", 2026-12-05).
+	const songParts = new SongPartsFetch();
+	$effect(() => songParts.follow(entry?.song.id, live?.partsRev ?? 0));
+	const lineTagsOf = $derived.by(() => {
+		if (!entry || !songParts.lines.length || entry.battle?.format === 'side') return undefined;
+		const names = singersOf(entry);
+		const colors = (live?.display && palette(live.display).singers) || SLOT_COLORS;
+		const guests = names.map((name, i) => ({ name, color: colors[i % colors.length] }));
+		const song = partsFor(songParts.lines, songParts.saved, names.length);
+		return (lines: readonly { index: number; words: number }[]) => entryTags(song, guests, entry.cast, colors, lines);
+	});
 	const parts = $derived(timelineParts(songMap.map, duration));
 	const offer = $derived(live && songMap.map && !paused && countdown === 0 ? skipOffer(songMap.map, live.trim, time) : null);
 
@@ -111,7 +128,7 @@
 				</button>
 			{/if}
 		</div>
-		<HostLyrics lyrics={lyrics.value} {time} onseek={(to) => room?.send({ type: 'seek', to })} />
+		<HostLyrics lyrics={lyrics.value} {time} onseek={(to) => room?.send({ type: 'seek', to })} tagsOf={lineTagsOf} />
 		</div>
 	</section>
 {:else}

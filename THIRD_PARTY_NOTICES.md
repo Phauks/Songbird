@@ -41,6 +41,14 @@ Last audited 2026-12-04 (worker bundle licence texts added the same day).
   ep368 checkpoint is not documented"
   ([model licence table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md)).
   Keep it off until that changes.
+- **Unison singer labels** (lyrics/src/unison.rs). The rented GPU machine reads who sings each
+  line from [Unison](https://unison.betterlyrics.org)'s free API; no lyrics text from it is kept.
+  Its data is under the Unison Community License: people, non-profits and open-source projects may
+  use the API, companies may not, and apps that show its data must credit Unison and the submitter,
+  linked, by 7 February 2027 ([Unison README](https://github.com/better-lyrics/unison#who-can-use-unison),
+  [LICENSE-DATA.md](https://github.com/better-lyrics/unison/blob/master/LICENSE-DATA.md)). Songbird is
+  an MIT OR Apache-2.0 project, and `lyrics.json` carries the credit (`singersFrom`) for the screens
+  to show.
 - **libvips** (LGPL-3.0-or-later) is installed only as a wrangler tool for working on relay/ and
   never deployed; allowed as a named exception in scripts/licenses.ts.
 - **MPL-2.0** (symphonia, cssparser, lightningcss) asks only that changes to its own files stay

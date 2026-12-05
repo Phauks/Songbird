@@ -23,7 +23,6 @@ import { readJson, writeJson } from './stored-json.ts';
 import { GpuAccountDesk } from './gpu.ts';
 import { HostPictures, isPicturesPath } from './pictures.ts';
 import type { GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
-import { DEFAULT_PREP_SETTINGS, parsePrepSettings, type PrepSettings } from '../../src/lib/core/prep/prep.ts';
 import type { HostGpu } from './machines.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.ts';
@@ -50,19 +49,6 @@ export class Host extends DurableObject<Env> {
 
 	saveGpuHistory(history: GpuHistory): Promise<void> {
 		return new GpuAccountDesk(this.ctx.storage).saveHistory(history);
-	}
-
-	async prepSettings(): Promise<PrepSettings> {
-		return { ...DEFAULT_PREP_SETTINGS, ...(parsePrepSettings(await this.ctx.storage.get('prepSettings')) ?? {}) };
-	}
-
-	/** Changes some switches; null when the change is not valid. */
-	async changePrepSettings(input: unknown): Promise<PrepSettings | null> {
-		const change = parsePrepSettings(input);
-		if (!change) return null;
-		const next = { ...(await this.prepSettings()), ...change };
-		await this.ctx.storage.put('prepSettings', next);
-		return next;
 	}
 
 	async library(): Promise<Library> {

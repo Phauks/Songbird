@@ -284,40 +284,5 @@ export function songEndSeconds(entry: QueueEntry, prep: SongPrep | undefined): n
 	return prep?.seconds && prep.seconds > 0 ? Math.min(prep.seconds, entry.song.duration) : entry.song.duration;
 }
 
-/**
- * Which processing steps run (Trevor, 2026-12-03: "all our processing of audio should be able to
- * be configured or enabled and disabled"). With vocal removal off a song plays as the original
- * recording, one track, and melody and lyric timing (which read the vocal stem) are skipped.
- */
-export interface PrepSettings {
-	separation: boolean;
-	/**
-	 * Split the lead singer from the backing vocals first, so the mixer has a Backing vocals fader
-	 * (Trevor, 2026-12-04, picked the GPL karaoke model for the best quality). Needs separation.
-	 */
-	backing: boolean;
-	melody: boolean;
-	lyrics: boolean;
-	/** Measure each stem's loudness so the stage visuals move with the song (envelopes.json). */
-	visuals: boolean;
-	/** Find beats and bar starts so trims land on bar lines and count-ins follow the beat (beats.json). */
-	beats: boolean;
-}
-
-export const DEFAULT_PREP_SETTINGS: PrepSettings = { separation: true, backing: true, melody: true, lyrics: true, visuals: true, beats: true };
-
-/** Checks a settings change from the host; unknown keys are dropped, a bad value refuses all. */
-export function parsePrepSettings(value: unknown): Partial<PrepSettings> | null {
-	if (typeof value !== 'object' || value === null) return null;
-	const input = value as Record<string, unknown>;
-	const out: Partial<PrepSettings> = {};
-	for (const key of Object.keys(DEFAULT_PREP_SETTINGS) as (keyof PrepSettings)[])
-		if (key in input) {
-			if (typeof input[key] !== 'boolean') return null;
-			out[key] = input[key] as boolean;
-		}
-	return out;
-}
-
 /** The stem name a song gets when it plays unseparated. Mixer faders leave it at full level. */
 export const ORIGINAL_STEM = 'original';

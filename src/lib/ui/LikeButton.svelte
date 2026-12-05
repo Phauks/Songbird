@@ -14,11 +14,19 @@
 </button>
 
 <style>
+	/* Just the heart, with no border or fill (Trevor, 2026-12-05: "I don't want heart to look like a
+	   button, no border around it"); it keeps its full tap size. */
 	.like {
 		flex: none;
+		border-color: transparent;
+		background: transparent;
 		color: var(--muted);
 	}
-	.like.on {
+	.like:hover {
+		color: var(--text);
+	}
+	.like.on,
+	.like.on:hover {
 		color: var(--pink);
 	}
 </style>

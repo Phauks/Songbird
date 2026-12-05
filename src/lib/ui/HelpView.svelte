@@ -12,14 +12,13 @@
 	import { HELP_TOPICS, type HelpTopicId } from '#lib/core/errors/problems.ts';
 	import { exportDiagnostics, problemAction } from '#lib/client/problems.ts';
 	import ReadyCheck from '#lib/ui/ReadyCheck.svelte';
-	import { Bug, Download, Lightbulb, RotateCw, Stethoscope, X } from '#lib/ui/icons.ts';
+	import { Bug, Download, Lightbulb, RotateCw, Stethoscope } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		hostKey,
 		topic = $bindable('youtube'),
 		failedSongs = 0,
-		onclose,
 		ontestmics,
 		onopengpu
 	}: {
@@ -27,7 +26,6 @@
 		topic?: HelpTopicId;
 		/** Songs with a problem "Try again" can fix, for "Try N songs again". */
 		failedSongs?: number;
-		onclose: () => void;
 		ontestmics: () => void;
 		/** Opens the Rented GPU card, for "Ready to host?". */
 		onopengpu: () => void;
@@ -42,11 +40,6 @@
 
 	const page = $derived(HELP[topic]);
 	const words = $derived(HELP_WORDS[topic]);
-
-	let heading: HTMLHeadingElement;
-	onMount(() => {
-		heading.focus();
-	});
 
 	function canDo(action: HelpAction | undefined): action is HelpAction {
 		if (!action || !HELP_ACTIONS.includes(action)) return false;
@@ -95,80 +88,71 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && !reporting && !readyCheck && onclose()} />
-
 {#if readyCheck}<ReadyCheck {hostKey} onclose={() => (readyCheck = false)} {onopengpu} />{/if}
 
-<aside class="help" aria-labelledby="help-title">
-	<div class="wrap">
-		<header>
-			<h1 id="help-title" tabindex="-1" bind:this={heading}>{m.help_title()}</h1>
-			<button class="btn ghost icon" aria-label={m.common_close()} onclick={onclose}><X size={20} aria-hidden="true" /></button>
-		</header>
+<section class="help" aria-label={m.help_title()}>
+	<div class="grid">
+		<nav class="topics" aria-label={m.help_topics()}>
+			{#each HELP_TOPICS as id (id)}
+				<button class="topic" class:selected={topic === id} aria-current={topic === id ? 'page' : undefined} onclick={() => (topic = id)}>
+					{HELP_WORDS[id].title()}
+				</button>
+			{/each}
+		</nav>
 
-		<div class="grid">
-			<nav class="topics" aria-label={m.help_topics()}>
-				{#each HELP_TOPICS as id (id)}
-					<button class="topic" class:selected={topic === id} aria-current={topic === id ? 'page' : undefined} onclick={() => (topic = id)}>
-						{HELP_WORDS[id].title()}
-					</button>
+		<article class="card page">
+			<h2>{words.title()}</h2>
+			<p class="summary">{words.summary()}</p>
+			<ol>
+				{#each page.steps as step, index (index)}
+					<li>
+						<span class="num" aria-hidden="true">{index + 1}</span>
+						<div class="step">
+							<span>{words.steps[index]()}</span>
+							{#if canDo(step.action)}
+								{@const action = step.action}
+								<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>
+									{#if action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
+									{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />
+									{:else if action === 'report-crash'}<Bug size={16} aria-hidden="true" />{/if}
+									{label(action)}
+								</button>
+							{/if}
+						</div>
+					</li>
 				{/each}
-			</nav>
+			</ol>
+			{#if message}<p class:error={message.error} class="message" role="status">{message.text}</p>{/if}
+		</article>
 
-			<article class="card page">
-				<h2>{words.title()}</h2>
-				<p class="summary">{words.summary()}</p>
-				<ol>
-					{#each page.steps as step, index (index)}
-						<li>
-							<span class="num" aria-hidden="true">{index + 1}</span>
-							<div class="step">
-								<span>{words.steps[index]()}</span>
-								{#if canDo(step.action)}
-									{@const action = step.action}
-									<button class="btn" class:primary={index === 0} disabled={busy !== null} onclick={() => run(action)}>
-										{#if action === 'export-diagnostics'}<Download size={16} aria-hidden="true" />
-										{:else if action === 'retry-failed'}<RotateCw size={16} aria-hidden="true" />
-										{:else if action === 'report-crash'}<Bug size={16} aria-hidden="true" />{/if}
-										{label(action)}
-									</button>
-								{/if}
-							</div>
-						</li>
-					{/each}
-				</ol>
-				{#if message}<p class:error={message.error} class="message" role="status">{message.text}</p>{/if}
-			</article>
+		<div class="side">
+			<section class="card" aria-labelledby="report-title">
+				<h2 id="report-title">{m.report_card_title()}</h2>
+				<p class="note">{m.report_card_note()}</p>
+				<button class="btn primary" onclick={() => (reporting = 'problem')}><Bug size={18} aria-hidden="true" />{m.report_problem()}</button>
+				<button class="btn" onclick={() => (reporting = 'idea')}><Lightbulb size={18} aria-hidden="true" />{m.report_idea()}</button>
+			</section>
 
-			<div class="side">
-				<section class="card" aria-labelledby="report-title">
-					<h2 id="report-title">{m.report_card_title()}</h2>
-					<p class="note">{m.report_card_note()}</p>
-					<button class="btn primary" onclick={() => (reporting = 'problem')}><Bug size={18} aria-hidden="true" />{m.report_problem()}</button>
-					<button class="btn" onclick={() => (reporting = 'idea')}><Lightbulb size={18} aria-hidden="true" />{m.report_idea()}</button>
-				</section>
+			<section class="card" aria-labelledby="diag-title">
+				<h2 id="diag-title">{m.help_diagnostics_title()}</h2>
+				<p class="note">{m.help_diagnostics_note()}</p>
+				<Checkbox bind:checked={includeNames}>{m.help_include_names()}</Checkbox>
+				<button class="btn primary" disabled={busy !== null} onclick={() => run('export-diagnostics')}>
+					<Download size={18} aria-hidden="true" />{m.help_export_diagnostics()}
+				</button>
+			</section>
 
-				<section class="card" aria-labelledby="diag-title">
-					<h2 id="diag-title">{m.help_diagnostics_title()}</h2>
-					<p class="note">{m.help_diagnostics_note()}</p>
-					<Checkbox bind:checked={includeNames}>{m.help_include_names()}</Checkbox>
-					<button class="btn primary" disabled={busy !== null} onclick={() => run('export-diagnostics')}>
-						<Download size={18} aria-hidden="true" />{m.help_export_diagnostics()}
-					</button>
-				</section>
+			<section class="card" aria-labelledby="ready-check-open">
+				<h2 id="ready-check-open">{m.ready_title()}</h2>
+				<p class="note">{m.ready_help_note()}</p>
+				<button class="btn" onclick={() => (readyCheck = true)}>
+					<Stethoscope size={18} aria-hidden="true" />{m.ready_open()}
+				</button>
+			</section>
 
-				<section class="card" aria-labelledby="ready-check-open">
-					<h2 id="ready-check-open">{m.ready_title()}</h2>
-					<p class="note">{m.ready_help_note()}</p>
-					<button class="btn" onclick={() => (readyCheck = true)}>
-						<Stethoscope size={18} aria-hidden="true" />{m.ready_open()}
-					</button>
-				</section>
-
-			</div>
 		</div>
 	</div>
-</aside>
+</section>
 
 {#if reporting}
 	<ReportSheet {hostKey} kind={reporting} title={reporting === 'crash' ? m.helptopic_crash_recovery_title() : ''} onclose={() => (reporting = null)} />
@@ -176,43 +160,7 @@
 
 <style>
 	.help {
-		position: fixed;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		z-index: 50;
-		width: min(var(--help-width), 100%);
-		box-sizing: border-box;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		background: var(--menu-bg);
-		border-left: 1px solid var(--border-strong);
-		box-shadow: -18px 0 50px var(--scrim);
-		padding: 1.25rem;
-	}
-	.wrap {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-	header {
-		position: sticky;
-		top: -1.25rem;
-		z-index: 1;
-		margin: -1.25rem -1.25rem 0;
-		padding: 1rem 1.25rem;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.85rem;
-		background: var(--menu-bg);
-		border-bottom: 1px solid var(--border);
-	}
-	h1 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.5rem;
-		outline: none;
+		container: help / inline-size;
 	}
 	h2 {
 		margin: 0;
@@ -233,7 +181,7 @@
 		flex-direction: column;
 		gap: 0.75rem;
 	}
-	/* Topics wrap as chips across the top of the panel. */
+	/* Topics wrap as chips across the top on narrow screens. */
 	.topics {
 		display: flex;
 		flex-wrap: wrap;
@@ -309,5 +257,23 @@
 	}
 	.message.error {
 		color: var(--danger);
+	}
+	/* Wide: topics down the left, the open topic in the middle, reports and checks on the right. */
+	@container help (min-width: 900px) {
+		.grid {
+			display: grid;
+			grid-template-columns: 14rem minmax(0, 1fr) 20rem;
+			align-items: start;
+		}
+		.topics {
+			flex-direction: column;
+			flex-wrap: nowrap;
+			position: sticky;
+			top: 96px;
+		}
+		.topic {
+			border-color: transparent;
+			border-radius: var(--radius);
+		}
 	}
 </style>

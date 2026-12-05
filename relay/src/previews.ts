@@ -7,17 +7,15 @@
 import type { SongPreviews } from '../../src/lib/core/ports.ts';
 import { deezerTrackPath, previewFromDeezer, previewRequest } from '../../src/lib/core/songs/preview.ts';
 import { artFromDeezer } from '../../src/lib/core/songs/art.ts';
-
-const API = 'https://api.deezer.com';
+import { playableTrack } from './playable.ts';
 
 export class DeezerPreviews implements SongPreviews {
 	async find(song: Parameters<SongPreviews['find']>[0]): Promise<string | null> {
 		const path = deezerTrackPath(song);
 		if (!path) return null;
-		const response = await fetch(API + path, { signal: AbortSignal.timeout(6000) });
-		if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
-		// A track Deezer does not know answers 200 with an `error` object, which has no preview.
-		return previewFromDeezer(await response.json());
+		// A track Deezer does not know answers 200 with an `error` object, which has no preview. One
+		// it has taken down plays the same song from a release that still plays (src/playable.ts).
+		return previewFromDeezer(await playableTrack(path));
 	}
 }
 
@@ -48,9 +46,7 @@ export async function artResponse(url: URL): Promise<Response> {
 	const path = song && deezerTrackPath(song);
 	if (!path) return new Response('This song has no art.', { status: 404, headers: missing });
 	try {
-		const response = await fetch(API + path, { signal: AbortSignal.timeout(6000) });
-		if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
-		const cover = artFromDeezer(await response.json());
+		const cover = artFromDeezer(await playableTrack(path));
 		if (!cover) return new Response('This song has no art.', { status: 404, headers: missing });
 		return new Response(null, { status: 302, headers: { 'cache-control': 'public, max-age=604800', location: cover } });
 	} catch {

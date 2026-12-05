@@ -21,13 +21,21 @@ import { PoliteFetch } from './suggest-sources.ts';
 
 const MB = 'https://musicbrainz.org/ws/2';
 
+/** One polite client for the open data services, so their one-a-second limits hold across pages (artist-links.ts uses it too). */
+export const openData = new PoliteFetch('https://github.com/Phauks/Songbird');
+
+/** An artist's MusicBrainz ID from its Deezer page link, else by exact name; null when not found. */
+export async function artistMbid(web: PoliteFetch, id: string, name: string): Promise<string | null> {
+	const page = deezerPageFor(id);
+	const mbid = page ? mbidFromUrlLookup(await web.json(`${MB}/url?fmt=json&inc=artist-rels&resource=${encodeURIComponent(page)}`), 'artist') : null;
+	return mbid ?? (name ? web.mbid(name) : null);
+}
+
 export class OpenDataAbout implements AboutProvider {
-	constructor(private readonly web = new PoliteFetch('https://github.com/Phauks/Songbird')) {}
+	constructor(private readonly web = openData) {}
 
 	async artist(id: string, name: string): Promise<About | null> {
-		const page = deezerPageFor(id);
-		let mbid = page ? mbidFromUrlLookup(await this.web.json(`${MB}/url?fmt=json&inc=artist-rels&resource=${encodeURIComponent(page)}`), 'artist') : null;
-		if (!mbid && name) mbid = await this.web.mbid(name);
+		const mbid = await artistMbid(this.web, id, name);
 		if (!mbid) return null;
 		return this.#finish(aboutArtistFromMusicBrainz(await this.web.json(`${MB}/artist/${mbid}?fmt=json&inc=url-rels+genres`)));
 	}

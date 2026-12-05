@@ -32,6 +32,7 @@
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import { stageParts } from '#lib/core/stage/stage-parts.ts';
+	import { duckGain } from '#lib/core/sound/talk-over.ts';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import StageSidePanel from '#lib/ui/StageSidePanel.svelte';
@@ -183,6 +184,14 @@
 		const level = songLevel(prep?.loudness ?? null, live.sound);
 		player.setSongLevel(level.gain);
 		player.setLimiter(level.limiter);
+	});
+	// Speaker tone and Lower music for speech (talk-over.ts): the host screen says when someone talks.
+	$effect(() => {
+		if (live) player?.setTone(live.sound.speakerTone);
+	});
+	$effect(() => {
+		if (!live || !room) return;
+		player?.setDuck(duckGain(live.sound.mics.duck, room.talkUntil, room.now));
 	});
 
 	/**
@@ -384,7 +393,7 @@
 		<p>{m.stage_locked_note()}</p>
 	</main>
 {:else}
-	<div class="viewport">
+	<div class="viewport soundstage">
 		<div
 			class="canvas"
 			style:width="{canvasWidth}px"
@@ -448,7 +457,8 @@
 								{melody}
 								style={live.display.laneStyle}
 								t={songTime}
-
+								{lyrics}
+								downbeats={mapNow?.downbeats ?? []}
 								{singers}
 								keyShift={live.mix.key}
 								octaveFree={live.scoring.octaveFree}
@@ -503,7 +513,6 @@
 									{melody}
 									style="meter"
 									t={songTime}
-
 									{singers}
 									keyShift={live.mix.key}
 									octaveFree={live.scoring.octaveFree}
@@ -575,6 +584,14 @@
 		max-width: 32rem;
 		margin: 20vh auto;
 		padding: 1.5rem;
+	}
+	/* The Soundstage never scrolls, so the page keeps no room for a scrollbar. Every other page keeps
+	   that room (scrollbar-gutter: stable in kit/scrollbars.css), which here left an empty strip down
+	   the right side and moved the stage half a scrollbar to the left (Trevor, 2026-12-05: "vertical
+	   line on right side of stage"). :has() is in every current browser
+	   (https://developer.mozilla.org/en-US/docs/Web/CSS/:has). */
+	:global(:root:has(.soundstage)) {
+		scrollbar-gutter: auto;
 	}
 	.viewport {
 		position: fixed;

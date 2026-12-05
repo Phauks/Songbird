@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACES, placeOf } from './places.ts';
+import { ALL_PLACES, BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACES, placeOf } from './places.ts';
 
 describe('host places', () => {
 	it('puts every card in exactly one place', () => {
@@ -18,7 +18,6 @@ describe('host places', () => {
 		expect(placeOf('singerDevices')).toBe('sound');
 		expect(placeOf('guestPhotos')).toBe('tv');
 		expect(PLACE_CARDS.tonight).toEqual(['nowPlaying', 'whoSings', 'parts', 'queue']);
-		expect(placeOf('audioProcessing')).toBe('settings');
 		expect(placeOf('suggestions')).toBe('settings');
 		expect(placeOf('about')).toBe('settings');
 	});
@@ -41,6 +40,13 @@ describe('host places', () => {
 		expect(BAR_PLACES[0]).toBe('tonight');
 		expect(PLACES.indexOf('discover')).toBe(PLACES.indexOf('songs') + 1);
 		expect(BAR_PLACES).toContain('discover');
-		expect(BAR_PLACES.every((place) => PLACES.includes(place))).toBe(true);
+		expect(BAR_PLACES.every((place) => ALL_PLACES.includes(place))).toBe(true);
+	});
+
+	it('opens Help like any other place, outside the main list of the menu', () => {
+		expect(ALL_PLACES).toContain('help');
+		expect((PLACES as readonly string[]).includes('help')).toBe(false);
+		expect(PLACE_CARDS.help).toEqual([]);
+		expect(parsePlace('help')).toBe('help');
 	});
 });

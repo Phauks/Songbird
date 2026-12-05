@@ -5,7 +5,7 @@
  */
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREP_SETTINGS, type SongPrep } from '../../src/lib/core/prep/prep.ts';
+import type { SongPrep } from '../../src/lib/core/prep/prep.ts';
 import { jobIdFor, type JobSpec, type WorkerBoard, type WorkerJob } from '../../src/lib/core/prep/gpu-jobs.ts';
 import type { StemPackage } from '../../src/lib/core/prep/separation.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
@@ -171,7 +171,6 @@ function options(storage: DurableObjectStorage, machines: PrepMachines, videoMod
 		storage,
 		files: new SongFiles(storage.sql),
 		machines,
-		settings: async () => DEFAULT_PREP_SETTINGS,
 		videoMode: () => videoMode,
 		onChange: () => undefined,
 		onFailed: (_song, code) => void failed.push(code),

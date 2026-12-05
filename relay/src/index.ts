@@ -131,9 +131,13 @@ export default {
 		if (page) {
 			if (!code) return codePage(null, 200);
 			if (!(await room(env, code).isOpen())) return gone(true);
-			// The installed app opens at /?app (webManifest in src/lib/brand/mark.ts): the browser that
-			// started tonight's room goes to the host screen, which keeps its key in this browser.
-			if (url.searchParams.has(APP_START)) {
+			// The browser that started tonight's room goes to the host screen, which keeps its key in
+			// this browser: when the installed app opens (at /?app, webManifest in
+			// src/lib/brand/mark.ts) and whenever the host's browser itself opens this address, such as
+			// a reload after an error (Trevor, 2026-12-05: "i got a 500 error and then reloaded, and
+			// when i enter a name i get a phone screen"). Only page visits: the service worker's copy
+			// of this page (a plain fetch) stays the page itself.
+			if (url.searchParams.has(APP_START) || request.headers.get('sec-fetch-mode') === 'navigate') {
 				const hostId = relayHostIdFromCookie(request.headers.get('cookie'));
 				if (hostId && (await room(env, code).startedBy(await hashSecret(hostId)))) {
 					return new Response(null, { status: 302, headers: { location: '/admin', 'cache-control': 'no-store' } });

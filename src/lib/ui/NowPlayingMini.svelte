@@ -161,7 +161,7 @@
 		height: 100%;
 		background: var(--accent);
 	}
-	/* Little room (Help or Settings open beside the bar, or a narrow screen): the art and pause only, so the search keeps its room. */
+	/* Little room (a narrow screen): the art and pause only, so the search keeps its room. */
 	@container topbar (max-width: 960px) {
 		.mini {
 			width: auto;

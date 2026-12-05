@@ -94,7 +94,6 @@
 	--bar-pad: 24px;
 	--brand-size: 24px;
 	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
-	--help-width: 440px;
 
 	/* Buttons (classes.css .btn, Trevor 2026-12-05 "Soft fills": no borders on any button). A second
 	   action has a soft fill and a quiet one a fainter fill, each a little lighter under the pointer; an

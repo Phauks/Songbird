@@ -26,7 +26,6 @@
 		type SongPreset
 	} from '#lib/core/sound/mixer.ts';
 	import { mixPresets } from '#lib/client/mix-presets.svelte.ts';
-	import { DEFAULT_PREP_SETTINGS, type PrepSettings } from '#lib/core/prep/prep.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SectionTitle from '#lib/ui/kit/SectionTitle.svelte';
 	import Fold from '#lib/ui/kit/Fold.svelte';
@@ -55,23 +54,12 @@
 	/** Key and Tempo sit beside Master and the output wave, so they are shorter than the faders (Trevor, 2026-12-05). */
 	const STEP_HEIGHT = '10rem';
 
-	// Lead and backing vocals have faders of their own only while the host has that split on
-	// (Audio processing, /api/prep/settings); otherwise one Vocals fader holds every voice.
-	let backingOn = $state(DEFAULT_PREP_SETTINGS.backing);
-	$effect(() => {
-		void fetch('/api/prep/settings')
-			.then((response) => (response.ok ? (response.json() as Promise<Partial<PrepSettings>>) : null))
-			.then((settings) => {
-				if (settings) backingOn = (settings.separation ?? true) && (settings.backing ?? true);
-			})
-			.catch(() => {});
-	});
 	// The parts the song on stage really has (its stems): a fader for a part it lacks is empty, and
 	// each part has a meter of the sound playing now (Trevor picked "A: meter beside each fader",
-	// 2026-12-05). A song prepared with backing vocals split shows that fader whatever the setting.
+	// 2026-12-05). Every song is prepared with backing vocals split out, so every part has a fader.
 	const parts = $derived(live?.nowPlaying ? songParts(room?.prep[live.nowPlaying.song.id]?.audio?.stems) : null);
 	const meters = new PartMeters(() => room);
-	const shown = $derived(STEMS.filter((key) => key !== 'backing' || backingOn || !!parts?.has('backing')));
+	const shown = STEMS;
 	const missing = $derived(missingParts(shown, parts));
 	const split = $derived(shown.includes('backing'));
 
@@ -103,8 +91,8 @@
 	};
 
 	const keyTempo = $derived(live?.keyTempo ?? null);
-	const keyOn = $derived(!!keyTempo?.enabled && keyTempo.key);
-	const tempoOn = $derived(!!keyTempo?.enabled && keyTempo.tempo);
+	const keyOn = $derived(!!keyTempo?.key);
+	const tempoOn = $derived(!!keyTempo?.tempo);
 	function send(change: Partial<MixSettings>) {
 		room?.send({ type: 'mix', mix: change });
 	}

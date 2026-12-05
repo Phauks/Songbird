@@ -8,7 +8,7 @@
  *   /api/downloads/<video id>.m4a           the original, when vocal removal is off
  *   /api/downloads/<video id>.video.mp4     the music video, in video mode
  *
- * the same addresses the desktop room server used (box/song-data.ts), so the stage is unchanged.
+ * the same addresses the old desktop room server used, so the stage is unchanged.
  *
  * Each file is stored as rows of 1 MiB in the object's SQLite database, so a byte range (for
  * seeking in the video) reads only its rows. A SQLite row may be up to 8 MB and an object may

@@ -18,9 +18,7 @@ import {
 	cannotStart,
 	failsafe,
 	hourlyCost,
-	keepRecentRuns,
 	machineLabel,
-	NIGHT_MS,
 	offerFilter,
 	offerFits,
 	offerSearches,
@@ -34,7 +32,6 @@ import {
 	PREFERRED_HOST_ROWS,
 	CARD_PRICE_ROWS,
 	pastStartDeadline,
-	pickOffer,
 	preferences,
 	raceSize,
 	rankOffers,
@@ -49,6 +46,9 @@ import {
 	type MachinePreferences,
 	type RentedGpuSettings
 } from './rented-gpu.ts';
+
+/** The best offer, as the race rents first. */
+const pickOffer = (offers: readonly GpuOffer[], settings: RentedGpuSettings) => rankOffers(offers, settings)[0] ?? null;
 import { WORKER_PROFILE } from './worker-profile.ts';
 
 const on: RentedGpuSettings = { ...DEFAULTS };
@@ -131,8 +131,6 @@ describe('spending', () => {
 		];
 		expect(runCost(runs[0], now)).toBeCloseTo(0.11, 6);
 		expect(spentTonight(runs, now)).toBeCloseTo(0.11 + 0.1, 6);
-		expect(keepRecentRuns(runs, now)).toHaveLength(2);
-		expect(keepRecentRuns([{ startedAt: 0, endedAt: now - NIGHT_MS, dollarsPerHour: 1 }], now)).toHaveLength(0);
 	});
 });
 

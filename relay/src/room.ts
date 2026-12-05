@@ -41,7 +41,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
 import { newRoomCode, parseClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import { phoneList, withBlocked } from '../../src/lib/core/room/phones.ts';
-import { emptyRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
+import { emptyRoom, upgradeRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { hashSecret, relayJoinUrl, RELAY_ROOM_TTL_MS, roomExpired, sameHash } from '../../src/lib/core/joining/relay.ts';
 import { fairInputFor } from '../../src/lib/core/party/fair-input.ts';
 import { rouletteSongs } from '../../src/lib/core/party/roulette-pool.ts';
@@ -448,7 +448,7 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * Song prep from the host screen (as box/prep-api.ts):
+	 * Song prep from the host screen:
 	 *
 	 *   GET  /api/prep/settings          the Audio processing switches (kept in the host's object)
 	 *   POST /api/prep/settings          host only: changes them
@@ -519,7 +519,7 @@ export class Room extends DurableObject<Env> {
 	}
 
 	/**
-	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte), as box/help-api.ts:
+	 * The host screen's alerts (src/lib/ui/AlertsMenu.svelte):
 	 *
 	 *   POST /api/problems {action: 'retry', id}     tries again: a song problem gets its song
 	 *        prepared again (every song, for a shared cause like no GPU machine); others clear
@@ -904,7 +904,13 @@ export class Room extends DurableObject<Env> {
 	}
 
 	private async load(): Promise<RoomState> {
-		this.room ??= (await this.ctx.storage.get<RoomState>('room')) ?? null;
+		// A room outlives a deploy: fields added since it was saved get their defaults, so new
+		// rules never meet a room without them (a song added after the Queue settings deploy
+		// threw on the missing queueSettings, 2026-12-05).
+		if (!this.room) {
+			const saved = await this.ctx.storage.get<RoomState>('room');
+			this.room = saved ? upgradeRoom(saved) : null;
+		}
 		if (!this.room) throw new Error('The room has no state');
 		return this.room;
 	}

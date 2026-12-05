@@ -38,7 +38,7 @@ pub struct Request {
     pub engine: Option<PathBuf>,
     pub force: bool,
     /// Label the package with this engine version instead of engine.toml's, for a GPU machine
-    /// whose audio.cpp is another build (src/remote.rs). None for every local run.
+    /// whose audio.cpp is another build (src/worker.rs). None for a run by hand.
     pub engine_version: Option<String>,
     /// Run this model (LEAD_MODEL) on the mix first: its vocals become `vocals` and the main
     /// model runs on its instrumental, whose vocals become `backing`. None for one plain split.
@@ -46,10 +46,12 @@ pub struct Request {
 }
 
 impl Request {
-    /// The package's name in the cache and in package.json: the model, plus the lead model.
+    /// The package's name in the cache and in package.json: the model, plus the lead model. Only
+    /// lower-case letters, digits and `-`: the relay refuses any other model name, since it is a
+    /// folder name there (relay/src/prep.ts, `#package`).
     pub fn model_key(&self) -> String {
         match &self.lead {
-            Some(lead) => format!("{}+{lead}", self.model),
+            Some(lead) => format!("{}-{lead}", self.model),
             None => self.model.clone(),
         }
     }
@@ -409,9 +411,14 @@ pub(crate) mod tests {
             pkg.stems.keys().map(String::as_str).collect::<Vec<_>>(),
             want
         );
-        assert_eq!(pkg.model, "htdemucs6+karaoke");
+        assert_eq!(pkg.model, "htdemucs6-karaoke");
+        assert!(
+            pkg.model
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        );
         assert!(pkg.model_tag.contains("/htdemucs6@") && pkg.model_tag.contains("+karaoke@"));
-        let dir = package_dir(&req.cache, &pkg.input_sha256, "htdemucs6+karaoke");
+        let dir = package_dir(&req.cache, &pkg.input_sha256, "htdemucs6-karaoke");
         assert!(dir.join("backing.wav").is_file() && dir.join("vocals.wav").is_file());
         // A plain split of the same recording is a different package.
         req.lead = None;

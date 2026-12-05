@@ -85,7 +85,7 @@ jobs:
 
       # Tools come from their pinned, hash-checked releases (processor/engine.toml). yt-dlp is
       # left out: its standalone build is GPL-3.0 as built, so the machine fetches it from yt-dlp's
-      # own release at start (`tools install`), as the desktop app does, rather than us passing it on.
+      # own release at start (`tools install`), rather than us passing it on.
       - name: Pack the bundle
         env:
           ASSET: ${{ steps.profile.outputs.asset }}

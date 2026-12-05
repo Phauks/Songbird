@@ -113,7 +113,7 @@ describe("the night's rented machines", () => {
 		const t = setup();
 		await t.machines.start();
 		expect(t.gpu.launches).toHaveLength(3);
-		// Each machine gets the room's address and a token of its own, and no locked link keys.
+		// Each machine gets the room's address and a token of its own.
 		expect(t.gpu.launches.map((l) => l.link)).toEqual([
 			{ roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: 'token-1' },
 			{ roomUrl: 'wss://relay.test/_relay/machine/ABCDEF', token: 'token-2' },

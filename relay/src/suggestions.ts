@@ -7,8 +7,7 @@
  * away with what is known, and again when more arrives. Nothing here blocks the room.
  *
  * Runs in the relay's room (src/room.ts), which keeps the voices and settings in the host's own
- * object, and in the Bun room server until it is removed (box/server.ts, files in its data
- * folder). It uses only web features, so both can run it.
+ * object.
  */
 import { NIGHT_GAP_MS, songKey, type Library } from '../../src/lib/core/songs/library.ts';
 import type { Melody } from '../../src/lib/core/singing/melody.ts';
@@ -44,7 +43,7 @@ import {
 	voiceViews,
 	type VoiceBook
 } from '../../src/lib/core/suggest/voices.ts';
-import { LastFmSimilarity, ListenBrainzPopularity, ListenBrainzSimilarity, PoliteFetch, WikidataVoiceType } from './suggest-sources.ts';
+import { ListenBrainzPopularity, ListenBrainzSimilarity, PoliteFetch, WikidataVoiceType } from './suggest-sources.ts';
 
 /** Songs per list on a phone. */
 const LIMIT = 8;
@@ -80,11 +79,10 @@ export function memoryWatchers(): SuggestWatchers {
 	return { set: (ws, watch) => void map.set(ws, watch), delete: (ws) => void map.delete(ws), all: () => map.entries() };
 }
 
-/** What is kept between nights: the host's settings, singers' voices and an optional Last.fm key. */
+/** What is kept between rooms: the host's settings and singers' voices. */
 export interface SuggestStored {
 	settings: unknown;
 	voices: unknown;
-	lastfmKey: string;
 }
 
 export interface SuggestionDeps {
@@ -104,7 +102,7 @@ export interface SuggestionDeps {
 	/** Called when the songs to prepare ahead change; the server combines them with favorites. */
 	prepareChanged: () => void;
 	prepareNow: (song: Song) => void;
-	/** For duets: the stretches each of two singers would sing (box/parts-api.ts), null without timed lyrics. */
+	/** For duets: the stretches each of two singers would sing, null without timed lyrics. */
 	duetRanges: (song: Song) => Promise<[[number, number][], [number, number][]] | null>;
 	/** Tells the phones which lists are on. */
 	publish: (message: ServerMessage) => void;
@@ -113,7 +111,6 @@ export interface SuggestionDeps {
 export class Suggestions {
 	settings: SuggestSettings;
 	#book: VoiceBook;
-	#lastfmKey: string;
 	#watchers: SuggestWatchers;
 	#similar: SimilarityProvider[];
 	#popularity: PopularityProvider;
@@ -136,10 +133,9 @@ export class Suggestions {
 	constructor(private readonly deps: SuggestionDeps) {
 		this.settings = loadSuggestSettings(deps.stored.settings);
 		this.#book = parseBook(deps.stored.voices);
-		this.#lastfmKey = deps.stored.lastfmKey.trim();
 		this.#watchers = deps.watchers ?? memoryWatchers();
 		const web = new PoliteFetch(deps.contact);
-		this.#similar = [new ListenBrainzSimilarity(web), new LastFmSimilarity(web, () => this.#lastfmKey)];
+		this.#similar = [new ListenBrainzSimilarity(web)];
 		this.#popularity = new ListenBrainzPopularity(web);
 		this.#voicePrior = new WikidataVoiceType(web);
 	}
@@ -206,12 +202,6 @@ export class Suggestions {
 				this.#refreshSoon();
 				return;
 			}
-			case 'lastfmKey':
-				this.#lastfmKey = message.key;
-				this.#save('lastfmKey', message.key);
-				this.#similarSongs.clear();
-				this.#refreshSoon();
-				return;
 			case 'forgetVoice':
 				this.#setBook(forget(this.#book, message.name));
 				return;
@@ -239,7 +229,6 @@ export class Suggestions {
 	#adminView(): SuggestAdminView {
 		return {
 			settings: this.settings,
-			lastfmKeySet: !!this.#lastfmKey,
 			singers: voiceViews(this.#book),
 			prepare: [...this.#unmeasured.values()]
 				.reverse()
@@ -400,7 +389,7 @@ export class Suggestions {
 	}
 
 	#similarFor(artist: string): Candidate[] {
-		const providers = this.#similar.filter((p) => (p.id === 'listenbrainz' ? this.settings.listenbrainz : this.settings.lastfm && !!this.#lastfmKey));
+		const providers = this.#similar.filter((p) => p.id !== 'listenbrainz' || this.settings.listenbrainz);
 		if (!providers.length) return [];
 		const folded = foldForSearch(artist);
 		const key = `${folded}\u0000${providers.map((p) => p.id).join(',')}`;

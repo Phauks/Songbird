@@ -1,12 +1,11 @@
 //! The worker's link to the night's room, for Songbird in the browser (plan step 4,
 //! https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). The room is a Cloudflare Durable Object,
-//! which cannot open a connection to a machine itself, nor take part in the per-machine TLS
-//! link `gpu-worker` otherwise uses. So the machine connects out instead: one WebSocket to
+//! which cannot open a connection to a machine itself. So the machine connects out instead: one WebSocket to
 //! `wss://<relay>/_relay/machine/<CODE>`, proving itself with the one-off token the room gave it
 //! when it was rented (`Authorization: Bearer`, read from `SONGBIRD_ROOM_TOKEN`).
 //!
 //! Over that socket the room sends the same requests it would have sent over HTTP, and the worker
-//! answers them with the same code ([`crate::remote`]), so every route works unchanged:
+//! answers them as HTTP requests (src/worker.rs):
 //!
 //! - room -> worker, text: `{"id": 7, "method": "GET", "path": "/jobs?after=3&wait=20",
 //!   "headers": {"range": "bytes=0-"}, "body": "..."}` (body and headers optional);

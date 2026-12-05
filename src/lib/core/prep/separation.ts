@@ -1,7 +1,7 @@
 /**
  * Song packages made by the Rust processor (`processor/`, binary `songbird-processor`), which runs
  * audio.cpp to split a recording into stems on the rented GPU worker. Pure TypeScript: the room
- * server (box/prep.ts) reads the package the worker sends with these functions.
+ * server (relay/src/prep.ts) reads the package the worker sends with these functions.
  */
 import type { SongAudio } from '../ports.ts';
 
@@ -9,7 +9,7 @@ import type { SongAudio } from '../ports.ts';
 export interface StemPackage {
 	input_sha256: string;
 	model: string;
-	/** Stored as ModelSet.separation (version.ts), so a model update can find stale songs. */
+	/** The separation model, recorded with the song. */
 	model_tag: string;
 	input_rate: number;
 	input_frames: number;
@@ -22,25 +22,6 @@ export interface StemPackage {
 	length_fix_frames: Record<string, number>;
 	backend: string;
 	seconds_taken: number;
-}
-
-export type ProcessorEvent =
-	| { event: 'progress'; stage: string; [key: string]: unknown }
-	| { event: 'done'; package?: StemPackage; [key: string]: unknown }
-	| { event: 'error'; message: string };
-
-/** One stdout line to an event; anything that is not a processor event gives null. */
-export function parseProcessorLine(line: string): ProcessorEvent | null {
-	const text = line.trim();
-	if (!text.startsWith('{')) return null;
-	try {
-		const value = JSON.parse(text) as { event?: unknown };
-		if (value.event === 'progress' || value.event === 'done' || value.event === 'error')
-			return value as ProcessorEvent;
-	} catch {
-		// Not JSON: ignore it.
-	}
-	return null;
 }
 
 /** Frames a recording of `frames` at `from` Hz has at `to` Hz, rounded like the processor. */
@@ -73,7 +54,7 @@ export function songAudioFromPackage(
 	return { stems, sampleRate: pkg.rate };
 }
 
-/** The URL path the Box serves a stem file at. Hash and model are checked so no path escapes. */
+/** The URL path a stem file is served at. Hash and model are checked so no path escapes. */
 export function stemPath(pkg: Pick<StemPackage, 'input_sha256' | 'model'>, file: string): string {
 	if (!/^[0-9a-f]{64}$/.test(pkg.input_sha256)) throw new Error('bad package hash');
 	if (!/^[a-z0-9-]+$/.test(pkg.model)) throw new Error('bad model id');

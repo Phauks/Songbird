@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumFromDeezer, albumPage, artistFromDeezer, artistPage, browseResults, deezerAlbumNumber, deezerArtistNumber, deezerSongNumber, songPage } from './browse.ts';
+import { albumFromDeezer, albumPage, artistFromDeezer, artistPage, browseResults, deezerAlbumNumber, deezerAlbumOfTrack, deezerArtistNumber, deezerSongNumber, songPage } from './browse.ts';
 
 // Trimmed from Deezer's answers for ABBA on 2026-12-04.
 const abba = { id: 180, name: 'ABBA', picture_medium: 'https://cdn-images.dzcdn.net/images/artist/1cd9/250x250.jpg', nb_album: 37 };
@@ -59,5 +59,14 @@ describe('browsing by artist and album', () => {
 		expect(page.album).toMatchObject({ id: 'deezer-album:100323', title: 'ABBA Gold' });
 		expect(page.more.map((s) => s.title)).toEqual(['Mamma Mia']);
 		expect(songPage({}, null)).toBeNull();
+	});
+
+	it("lists the album's other songs with their track numbers", () => {
+		const album = { ...gold, tracks: { data: [track(1, 'Dancing Queen'), track(884025, 'Knowing Me, Knowing You'), track(3, 'Take a Chance on Me')] } };
+		const page = songPage(track(884025, 'Knowing Me, Knowing You'), null, album)!;
+		expect(page.albumSongs?.map(({ number, song }) => `${number} ${song.title}`)).toEqual(['1 Dancing Queen', '3 Take a Chance on Me']);
+		expect(songPage(track(884025, 'X'), null, { ...album, id: 9 })!.albumSongs).toBeUndefined();
+		expect(deezerAlbumOfTrack(track(1, 'A'))).toBe('100323');
+		expect(deezerAlbumOfTrack({})).toBeNull();
 	});
 });

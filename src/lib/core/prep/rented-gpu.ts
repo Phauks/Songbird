@@ -5,13 +5,13 @@
  * can be removed or swapped without touching these rules (Trevor, 2026-12-04: "design port and
  * seams so it can easily be removed if deemed ineffective").
  *
- * The laptop talks to the machine directly over a locked link (songbird-processor `remote-keys`);
- * nothing goes through a relay (Trevor, 2026-12-04). Machines are stopped by several separate
- * failsafes (Trevor, 2026-12-04: "need failsafes ... to kill machines if they go for too long"):
+ * The machine connects out to the room that rented it (processor/src/tunnel.rs). Machines are
+ * stopped by several separate failsafes (Trevor, 2026-12-04: "need failsafes ... to kill machines
+ * if they go for too long"):
  *
- * 1. this computer stops the machine at the host's time, idle and money limits (`failsafe`);
+ * 1. the room stops the machine at the host's time, idle and money limits (`failsafe`);
  * 2. the worker on the machine ends itself a little later on its own clocks, and its start
- *    script then deletes the machine, so it ends even if this computer is off (`workerTimers`);
+ *    script then deletes the machine, so it ends even if the room cannot reach it (`workerTimers`);
  * 3. the start script also deletes the machine at a hard limit, whatever the worker does;
  * 4. Songbird deletes its machines when it closes, and any left over when it starts.
  */
@@ -110,7 +110,6 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 // ---------------------------------------------------------------------------------------------
 // The worker and what it runs on.
 
-export const WORKER_PORT = 8443;
 /** The image, the models and a few songs' work files (worker/profile.json). */
 export const WORKER_DISK_GB = WORKER_PROFILE.machine.diskGb;
 
@@ -334,11 +333,6 @@ export function workerReadiness(health: unknown): 'ready' | 'failed' | 'pending'
 	return 'ready';
 }
 
-/** The single best offer, or null when none fits. */
-export function pickOffer(offers: readonly GpuOffer[], settings: RentedGpuSettings): GpuOffer | null {
-	return rankOffers(offers, settings)[0] ?? null;
-}
-
 /**
  * Whether a machine that is still starting has had its chance: Vast.ai does not bill while an
  * image loads (docs.vast.ai/guides/instances/manage-instances), so a slow one is simply dropped
@@ -383,11 +377,6 @@ export function runCost(run: MachineRun, now: number): number {
 
 export function spentTonight(runs: readonly MachineRun[], now: number): number {
 	return runs.filter((run) => (run.endedAt ?? now) > now - NIGHT_MS).reduce((sum, run) => sum + runCost(run, now), 0);
-}
-
-/** Old runs are dropped once they no longer count for any night. */
-export function keepRecentRuns(runs: readonly MachineRun[], now: number): MachineRun[] {
-	return runs.filter((run) => (run.endedAt ?? now) > now - NIGHT_MS);
 }
 
 export type StopReason =
@@ -453,7 +442,6 @@ export function workerTimers(settings: RentedGpuSettings): { maxSeconds: number;
 export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 	const timers = workerTimers(settings);
 	return [
-		'--port', String(WORKER_PORT),
 		'--work', `${dir}/work`,
 		'--models-dir', `${dir}/models`,
 		'--backend', WORKER_PROFILE.engine.backend,
@@ -510,7 +498,7 @@ export function isGpuProblem(value: unknown): value is GpuProblem {
 	return typeof value === 'string' && (GPU_PROBLEMS as readonly string[]).includes(value);
 }
 
-/** What `GET /api/gpu` answers (box/gpu-api.ts). The key itself is never in it. */
+/** What `GET /api/gpu` answers (relay/src/gpu.ts). The key itself is never in it. */
 export interface RentedGpuStatus {
 	settings: RentedGpuSettings;
 	providers: { id: string; name: string; keyPage: string }[];

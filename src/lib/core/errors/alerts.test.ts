@@ -28,7 +28,7 @@ describe('alerts', () => {
 		const alerts = alertsFrom([
 			problem({ id: 'warn', code: 'lyrics-missing', at: 9 }),
 			problem({ id: 'old', code: 'no-recording', at: 1 }),
-			problem({ id: 'info', code: 'room-restored', at: 10 }),
+			problem({ id: 'info', code: 'prep-slow', at: 10 }),
 			problem({ id: 'new', code: 'disk-full', at: 5 })
 		]);
 		expect(alerts.map((alert) => alert.id)).toEqual(['new', 'old', 'warn', 'info']);
@@ -39,7 +39,7 @@ describe('alerts', () => {
 			problem({ id: 'a', code: 'separator-missing', songId: 's1' }),
 			problem({ id: 'b', code: 'separator-missing', songId: 's2' }),
 			problem({ id: 'c', code: 'lyrics-missing', songId: 's3' }),
-			problem({ id: 'd', code: 'room-restored' })
+			problem({ id: 'd', code: 'prep-slow' })
 		]);
 		expect(alertCount(alerts)).toBe(2);
 	});
@@ -48,7 +48,7 @@ describe('alerts', () => {
 		const alerts = alertsFrom([
 			problem({ id: 'a', code: 'separator-missing', songId: 's1' }),
 			problem({ id: 'b', code: 'separator-missing', songId: 's2' }),
-			problem({ id: 'c', code: 'tool-restarted', songId: 's3' })
+			problem({ id: 'c', code: 'prep-slow', songId: 's3' })
 		]);
 		expect(alertForSong(alerts, 's2')?.id).toBe('a');
 		expect(alertForSong(alerts, 's3')).toBeNull();

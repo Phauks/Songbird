@@ -43,18 +43,17 @@ Behind the ports in `src/lib/core/ports.ts`; answers read in `sources.ts` (teste
 | Port | Adapter | Source |
 | --- | --- | --- |
 | `SimilarityProvider` | `ListenBrainzSimilarity` | Artist MBID from MusicBrainz search (https://musicbrainz.org/doc/MusicBrainz_API/Search), similar artists from the ListenBrainz labs API (https://labs.api.listenbrainz.org/similar-artists, the same data LB Radio uses), top songs from ListenBrainz popularity (https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html). No token needed. LB Radio itself now answers 401 without a token, so it is not used. |
-| `SimilarityProvider` | `LastFmSimilarity` | `artist.getSimilar` and `artist.getTopTracks` (https://www.last.fm/api/show/artist.getSimilar), off until the host pastes their own key. Last.fm's API terms allow non-commercial use. |
 | `PopularityProvider` | `ListenBrainzPopularity` | Sitewide top recordings this month (https://listenbrainz.readthedocs.io/en/latest/users/api/statistics.html), at most two per artist. |
 | `VoicePriorProvider` | `WikidataVoiceType` | Voice type, P412 (https://www.wikidata.org/wiki/Property:P412), found by MusicBrainz artist ID, P434, through the query service (https://query.wikidata.org/). With several types the middle one is used. |
 
-Deezer's related artists are not used (its terms of 27 Oct 2026). All User-Agents name Songbird; `SONGBIRD_CONTACT` adds contact details, as MusicBrainz asks.
+Last.fm is not used: its API now needs a paid key and Trevor has none (Trevor, 2026-12-05: "remove last.fm api key, we don't have it"). Deezer's related artists are not used (its terms of 27 Oct 2026). All User-Agents name Songbird; `SONGBIRD_CONTACT` adds contact details, as MusicBrainz asks.
 
 ## Screens
 
 - Phone **For you** tab (beside Search, Favorites and Sung before): Just me, Duet and The room; the two lists with fit badges; the range check offer for singers with no voice yet. Lists update by themselves as outside lookups finish or a song ends.
 - **How it fits you**: the singer's range, the song as written and at the suggested key or octave as bars, why it is suggested, and Add at the key, Add as written, Not for me.
 - **Find your range**: the optional two-step range check. Pitch is found on the phone; only the two notes are sent.
-- Admin **Suggestions** card: lists on or off, range check offer, largest key change, how long voices are kept, outside sources and the Last.fm key (kept in `DATA_DIR/lastfm-key.txt`, never sent to any screen), Prepare ahead with Prepare now, and singers' voices with Forget. It is a card on the admin page like the others, rather than a page of its own as in the mockup, since the admin screen has no separate pages.
+- Admin **Suggestions** card: lists on or off, range check offer, largest key change, how long voices are kept, outside sources, Prepare ahead with Prepare now, and singers' voices with Forget. It is a card on the admin page like the others, rather than a page of its own as in the mockup, since the admin screen has no separate pages.
 
 ## Not built yet
 

@@ -23,7 +23,7 @@ hash-checked.
 1. Build it from the repo root: `cargo build --release -p songbird-lyrics`.
 2. Have `audiocpp_cli` v0.9.7 ready, as in `processor/README.md`.
 3. Download the aligner and the recogniser:
-   `target/release/songbird-lyrics install --models-dir .box-data/models --asr`.
+   `target/release/songbird-lyrics install --models-dir models --asr`.
    Without `--asr`, songs whose lyrics have no line times are timed much less well (62% of words
    within 0.3 s against 86% on the test songs; docs/lyrics.md, "Second round").
 

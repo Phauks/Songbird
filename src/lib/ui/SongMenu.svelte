@@ -5,10 +5,11 @@
 	// Save to playlist waits for playlists.
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
-	import { browsing, hasSongPage, type BrowseKind } from '#lib/client/browse.svelte.ts';
+	import type { BrowseKind } from '#lib/client/browse.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import SongPageItems from '#lib/ui/SongPageItems.svelte';
 	import Menu from '#lib/ui/kit/Menu.svelte';
-	import { Disc3, Heart, HeartOff, ListStart, Music, UserRound } from '#lib/ui/icons.ts';
+	import { Heart, HeartOff, ListStart } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -28,13 +29,6 @@
 	} = $props();
 
 	const liked = $derived(actions.liked(song));
-	const pages = $derived(hasSongPage(song));
-
-	function open(kind: BrowseKind) {
-		onopen?.();
-		if (kind === 'song') browsing.open({ kind, id: song.id });
-		else void browsing.openFrom(song, kind);
-	}
 </script>
 
 <Menu label={m.song_more_label({ title: song.title })} {look}>
@@ -55,18 +49,7 @@
 		{:else}
 			<button role="menuitem" onclick={() => pick(() => actions.like(song, true))}><Heart size={18} aria-hidden="true" />{m.queue_like()}</button>
 		{/if}
-		{#if pages}
-			<hr />
-			{#if here !== 'song'}
-				<button role="menuitem" onclick={() => pick(() => open('song'))}><Music size={18} aria-hidden="true" />{m.song_open_page()}</button>
-			{/if}
-			{#if here !== 'artist'}
-				<button role="menuitem" onclick={() => pick(() => open('artist'))}><UserRound size={18} aria-hidden="true" />{m.song_open_artist()}</button>
-			{/if}
-			{#if here !== 'album'}
-				<button role="menuitem" onclick={() => pick(() => open('album'))}><Disc3 size={18} aria-hidden="true" />{m.song_open_album()}</button>
-			{/if}
-		{/if}
+		<SongPageItems {song} {pick} {here} {onopen} />
 	{/snippet}
 </Menu>
 

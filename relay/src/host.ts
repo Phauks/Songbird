@@ -1,7 +1,7 @@
 /**
  * One host's own data, kept from night to night: favorites, song history and the recap
  * (src/lib/core/songs/library.ts), and for song suggestions the host's settings, singers' voices
- * and an optional Last.fm key (src/suggestions.ts). Named by a hash of the host id in the host's browser cookie
+ * (src/suggestions.ts). Named by a hash of the host id in the host's browser cookie
  * (`songbird_host`), so only that browser's nights reach it (plan step 2,
  * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). The night's room (src/room.ts) reads it when
  * it wakes and writes it after each change; the rules run there, not here.
@@ -72,11 +72,9 @@ export class Host extends DurableObject<Env> {
 	}
 
 	async suggestions(): Promise<SuggestStored> {
-		const stored = await this.ctx.storage.get<unknown>(['suggest:settings', 'suggest:lastfmKey']);
 		return {
-			settings: stored.get('suggest:settings') ?? null,
-			voices: await readJson(this.ctx.storage, 'suggest:voices'),
-			lastfmKey: (stored.get('suggest:lastfmKey') as string | undefined) ?? ''
+			settings: (await this.ctx.storage.get<unknown>('suggest:settings')) ?? null,
+			voices: await readJson(this.ctx.storage, 'suggest:voices')
 		};
 	}
 

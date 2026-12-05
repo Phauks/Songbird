@@ -32,7 +32,6 @@ export interface SuggestSettings {
 	/** Outside sources (docs/suggestions.md). Only song and artist names are sent. */
 	listenbrainz: boolean;
 	wikidata: boolean;
-	lastfm: boolean;
 	/** Get suggested songs ready while the computer is idle, so their range becomes known. */
 	prepareAhead: boolean;
 }
@@ -45,11 +44,10 @@ export const DEFAULT_SUGGEST_SETTINGS: SuggestSettings = {
 	remember: 'always',
 	listenbrainz: true,
 	wikidata: true,
-	lastfm: false,
 	prepareAhead: false
 };
 
-const SWITCHES = ['fits', 'taste', 'rangeCheck', 'listenbrainz', 'wikidata', 'lastfm', 'prepareAhead'] as const;
+const SWITCHES = ['fits', 'taste', 'rangeCheck', 'listenbrainz', 'wikidata', 'prepareAhead'] as const;
 
 /** A partial change from the admin page; null when anything in it is wrong. */
 export function parseSuggestSettings(value: unknown): Partial<SuggestSettings> | null {
@@ -91,8 +89,6 @@ export type SuggestMessage =
 	| { type: 'rangeCheck'; lowest: number; highest: number }
 	| { type: 'notForMe'; key: string }
 	| { type: 'suggestSettings'; settings: Partial<SuggestSettings> }
-	/** The host's own Last.fm API key; empty clears it. Never sent back to any screen. */
-	| { type: 'lastfmKey'; key: string }
 	| { type: 'forgetVoice'; name: string }
 	/** Get one suggested song ready now. */
 	| { type: 'prepareSuggested'; song: Song }
@@ -101,7 +97,7 @@ export type SuggestMessage =
 
 export const SUGGEST_ALLOWED: Record<Role, readonly SuggestMessage['type'][]> = {
 	stage: [],
-	admin: ['suggestSettings', 'lastfmKey', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
+	admin: ['suggestSettings', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
 	guest: ['suggest', 'rangeCheck', 'notForMe']
 };
 
@@ -134,8 +130,6 @@ export function parseSuggestMessage(text: string, parseSong: (value: unknown) =>
 			const settings = parseSuggestSettings(m.settings);
 			return settings ? { type: 'suggestSettings', settings } : null;
 		}
-		case 'lastfmKey':
-			return typeof m.key === 'string' && /^[0-9a-f]{0,64}$/i.test(m.key.trim()) ? { type: 'lastfmKey', key: m.key.trim() } : null;
 		case 'forgetVoice':
 			return isText(m.name, MAX_NAME_LENGTH * 2) ? { type: 'forgetVoice', name: m.name as string } : null;
 		case 'prepareSuggested': {
@@ -178,7 +172,6 @@ export interface PrepareView {
 
 export interface SuggestAdminView {
 	settings: SuggestSettings;
-	lastfmKeySet: boolean;
 	singers: SingerVoiceView[];
 	prepare: PrepareView[];
 }

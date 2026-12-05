@@ -156,7 +156,7 @@ impl Manifest {
     }
 
     /// The same tag for another build of the engine, such as the CUDA build a GPU machine runs
-    /// (src/remote.rs): the model part stays, so the model file is still checked.
+    /// (src/worker.rs): the model part stays, so the model file is still checked.
     pub fn model_tag_on(&self, id: &str, engine_version: &str) -> Result<String> {
         let m = self.model(id)?;
         Ok(format!(

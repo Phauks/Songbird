@@ -19,12 +19,13 @@ describe('suggestion messages', () => {
 		expect(parse({ type: 'rangeCheck', lowest: 45.5, highest: 64 })).toBeNull();
 	});
 
-	it('checks settings and the Last.fm key', () => {
-		expect(parseSuggestSettings({ maxKeyShift: 4, remember: 'night', lastfm: true })).toEqual({ maxKeyShift: 4, remember: 'night', lastfm: true });
+	it('checks settings', () => {
+		expect(parseSuggestSettings({ maxKeyShift: 4, remember: 'night', wikidata: false })).toEqual({ maxKeyShift: 4, remember: 'night', wikidata: false });
 		expect(parseSuggestSettings({ maxKeyShift: 3 })).toBeNull();
 		expect(parseSuggestSettings({ secret: true })).toBeNull();
-		expect(parse({ type: 'lastfmKey', key: ' 0123abcd ' })).toEqual({ type: 'lastfmKey', key: '0123abcd' });
-		expect(parse({ type: 'lastfmKey', key: '<script>' })).toBeNull();
+		// Last.fm was dropped (its API now needs a paid key): its switch and key are not settings.
+		expect(parseSuggestSettings({ lastfm: true })).toBeNull();
+		expect(parse({ type: 'lastfmKey', key: '0123abcd' })).toBeNull();
 		expect(loadSuggestSettings({ fits: false, maxKeyShift: 99 })).toEqual({ ...DEFAULT_SUGGEST_SETTINGS, fits: false });
 	});
 

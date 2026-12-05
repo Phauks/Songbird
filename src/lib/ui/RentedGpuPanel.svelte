@@ -2,7 +2,7 @@
 	// Admin's "Rented GPU" card, from the approved mockup (Trevor, 2026-12-04, "Approve and build
 	// it"; project files songbird/screens/rented-gpu/admin-rented-gpu.png). Off by default: when on,
 	// songs are separated on a machine rented by the hour (docs/rented-gpu.md). The rules are in
-	// src/lib/core/prep/rented-gpu.ts and the room server's side is box/gpu-api.ts.
+	// src/lib/core/prep/rented-gpu.ts and the room's side is relay/src/gpu.ts.
 	//
 	// Signing in and out follows a second approved mockup (Trevor, 2026-12-04; project files
 	// songbird/screens/rented-gpu/vast-sign-in.png): each host signs in with their own account on

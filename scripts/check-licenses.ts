@@ -51,7 +51,7 @@ function resolve(name: string, from: string): string | null {
 	}
 }
 
-/** The app's `dependencies` and everything they need, as installed: what the pages and room server ship. */
+/** The app's `dependencies` and everything they need, as installed: what the pages ship. */
 function shipped(): Package[] {
 	const found = new Map<string, Package>();
 	const visit = (name: string, from: string) => {

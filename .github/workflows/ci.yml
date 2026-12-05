@@ -62,16 +62,6 @@ jobs:
       - name: npm licences
         run: bun run licenses
 
-      - name: Build the room server
-        run: bun run box:compile
-
-      # libasound2-dev: the mic monitor (monitor/, cpal) uses ALSA on Linux.
-      # libudev-dev: game controllers (src-tauri/src/gamepad.rs, gilrs) find pads through udev.
-      - name: Install the desktop app's system libraries
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libasound2-dev libudev-dev
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

@@ -43,9 +43,8 @@ export interface ConnectionOptions {
 }
 
 /**
- * A live connection to the room on the server that served this page (the desktop app, a
- * Songbird Box, or the Songbird relay in front of either). Reconnects by itself and reloads the page when the
- * server runs a newer protocol.
+ * A live connection to this page's room in the Songbird relay. Reconnects by itself and reloads
+ * the page when the room runs a newer protocol.
  */
 export class RoomConnection {
 	state = $state<RoomState | null>(null);
@@ -311,17 +310,10 @@ export class RoomConnection {
 /**
  * Takes a host screen or Soundstage that can't be in a room to the room-code page, where the
  * person can join a room or start a new one (Trevor, 2026-12-04: "i deleted cookies and ended up
- * at /admin with no flow out"). Only on the Songbird relay, which has that page; the desktop app
- * keeps its own locked screen.
+ * at /admin with no flow out").
  */
 export async function leaveRoom(): Promise<void> {
-	try {
-		const response = await fetch('/api/version', { cache: 'no-store' });
-		const info = (await response.json()) as { mode?: string };
-		if (info.mode === 'web') location.replace('/host');
-	} catch {
-		// Offline: stay on the locked screen.
-	}
+	location.replace('/host');
 }
 
 /** Reloads to get the new build, but not in a loop if the server keeps refusing. */

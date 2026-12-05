@@ -17,7 +17,7 @@ import {
 const context: ReportContext = {
 	app: { version: '0.1.0', protocol: 1, mode: 'web' },
 	system: { browser: 'Chrome 131', os: 'Windows' },
-	problems: [{ code: 'server-restarted', at: Date.UTC(2026, 11, 4, 19, 41, 2) }],
+	problems: [{ code: 'tool-crashed', at: Date.UTC(2026, 11, 4, 19, 41, 2) }],
 	log: ['19:41:02 error room: The room server hit an unexpected error and will restart.']
 };
 
@@ -95,7 +95,7 @@ describe('building a report', () => {
 		expect(report.template).toBe('bug_report.yml');
 		expect(report.fields.map(([id]) => id)).toEqual(['what-happened', 'version', 'problems', 'log']);
 		expect(report.fields[1][1]).toBe('0.1.0 (protocol 1) · web · Chrome 131 · Windows');
-		expect(report.fields[2][1]).toBe('- server-restarted (19:41:02)');
+		expect(report.fields[2][1]).toBe('- tool-crashed (19:41:02)');
 	});
 
 	it('leaves out what the host unticked', () => {
@@ -104,9 +104,9 @@ describe('building a report', () => {
 	});
 
 	it('names the problem a crash report started from, and uses the crash form', () => {
-		const report = buildReport({ ...problem, kind: 'crash', problemCode: 'server-restarted', include: { system: true, problems: false, log: false } }, context);
+		const report = buildReport({ ...problem, kind: 'crash', problemCode: 'tool-crashed', include: { system: true, problems: false, log: false } }, context);
 		expect(report.template).toBe('crash_report.yml');
-		expect(report.fields.find(([id]) => id === 'problems')?.[1]).toBe('Reported from: server-restarted');
+		expect(report.fields.find(([id]) => id === 'problems')?.[1]).toBe('Reported from: tool-crashed');
 	});
 
 	it('sends only the version and system with an idea', () => {
@@ -176,7 +176,6 @@ describe('the text version', () => {
 
 describe('crash codes', () => {
 	it('are the problems that come from something stopping', () => {
-		expect(isCrash('server-restarted')).toBe(true);
 		expect(isCrash('tool-crashed')).toBe(true);
 		expect(isCrash('download-failed')).toBe(false);
 	});

@@ -12,7 +12,7 @@ Last audited 2026-12-04 (worker bundle licence texts added the same day).
 - **The `yt-dlp` Rust crate was GPL-3.0-only** ([crates.io](https://crates.io/crates/yt-dlp),
   [LICENSE.md](https://github.com/boul2gom/yt-dlp/blob/develop/LICENSE.md)), and it was compiled into
   `songbird-processor` and `songbird-lyrics`, which the desktop app shipped then (they now run only
-  on the rented GPU). Our own reading: a program
+  on the rented GPU, and the desktop app is gone). Our own reading: a program
   that links GPL-3.0 code may only be passed on under GPL-3.0. Trevor chose to replace it
   (2026-12-04): processor/src/youtube.rs now runs the yt-dlp program itself, so no GPL code is
   linked and deny.toml has no exceptions.
@@ -61,7 +61,7 @@ asset, `.github/workflows/worker-bundle.yml`), each checked against a pinned SHA
 (processor/engine.toml) and packed with its own licence text: `tools/audio.cpp/LICENSE` from
 audio.cpp's archive and `tools/deno/LICENSE.md` from Deno's repository at the pinned tag. yt-dlp is
 not in the bundle; the machine fetches it from yt-dlp's own releases when it starts. None of them is
-in the desktop app.
+in the pages the relay serves.
 
 | Program | Version | Licence | Source |
 | --- | --- | --- | --- |
@@ -106,7 +106,6 @@ says its licence names "follow audio.cpp's model license reference".
 | Atkinson Hyperlegible, Lexend, Pacifico, Space Grotesk (`@fontsource/*`; Atkinson Hyperlegible and Pacifico are also served by the relay's room-code page, `relay/src/fonts.ts`) | OFL-1.1 | their package.json |
 | uqr (QR codes) | MIT | its package.json |
 | signalsmith-stretch (key and tempo) | MIT | its package.json |
-| Tauri (`tauri`, `@tauri-apps/api`) | Apache-2.0 OR MIT | crates.io and package.json |
 
 ## npm packages the app ships
 
@@ -116,7 +115,6 @@ The app's `dependencies` and everything they pull in, grouped by licence. Regene
 <!-- npm:start -->
 - **OFL-1.1** (4): @fontsource/atkinson-hyperlegible, @fontsource/lexend, @fontsource/pacifico, @fontsource/space-grotesk
 - **MIT** (3): @inlang/paraglide-js-svelte, signalsmith-stretch, uqr
-- **Apache-2.0 OR MIT** (1): @tauri-apps/api
 - **ISC** (1): @lucide/svelte
 <!-- npm:end -->
 
@@ -126,38 +124,30 @@ Every crate in Cargo.lock, for all platforms, grouped by licence. Regenerate wit
 `bun run licenses --notice`.
 
 <!-- cargo:start -->
-- **MIT OR Apache-2.0** (259): android_system_properties, anstream, anstyle, anstyle-parse, anstyle-query, anstyle-wincon, anyhow, asn1-rs, asn1-rs-derive, async-broadcast, async-recursion, async-trait, audio-core, audioadapter, audioadapter-buffers, audioadapter-sample, base64, bitflags, block-buffer, bumpalo, camino, cargo-platform, cc, cfg-expr, cfg-if, chacha20, chrono, clap, clap_builder, clap_derive, clap_lex, colorchoice, cookie, cookie_store, core-foundation, core-foundation-sys, core-graphics, core-graphics-types, cpufeatures, crawdad, crc32fast, crossbeam-channel, crossbeam-deque, crossbeam-epoch, crossbeam-utils, crypto-common, daachorse, dasp_frame, dasp_sample, der-parser, deranged, digest, dirs, dirs-sys, displaydoc, document-features, dtoa, dyn-clone, either, embed_plist, encoding_rs_io, enumflags2, enumflags2_derive, erased-serde, errno, fdeflate, field-offset, find-msvc-tools, flate2, form_urlencoded, futures-channel, futures-core, futures-executor, futures-io, futures-macro, futures-sink, futures-task, futures-util, getrandom, glob, hashbrown, heck, hermit-abi, hex, html5ever, http, httparse, hybrid-array, iana-time-zone, iana-time-zone-haiku, idna, ipnet, is_terminal_polyfill, itoa, jni, jni-macros, jni-sys, jni-sys-macros, js-sys, jsonptr, keyboard-types, lazy_static, libc, litrs, lock_api, log, markup5ever, mime, ndk, ndk-context, ndk-sys, num-bigint, num-complex, num-conv, num-derive, num-integer, num-traits, num_cpus, oid-registry, once_cell, once_cell_polyfill, openssl-probe, ordered-stream, osakit, parking_lot, parking_lot_core, percent-encoding, piper, pkg-config, png, powerfmt, primal-check, proc-macro-crate, proc-macro2, quote, rand, rand_core, rayon, rayon-core, rcgen, ref-cast, ref-cast-impl, regex, regex-automata, regex-lite, regex-syntax, reqwest, rten, rten-base, rten-gemm, rten-model-file, rten-onnx, rten-shape-inference, rten-simd, rten-tensor, rten-vecmath, rtrb, rustc_version, rustfft, rustls-pki-types, rustls-platform-verifier, rustls-platform-verifier-android, rustversion, scopeguard, security-framework, security-framework-sys, semver, serde, serde-untagged, serde_core, serde_derive, serde_derive_internals, serde_json, serde_repr, serde_spanned, serde_with, serde_with_macros, serialize-to-javascript, serialize-to-javascript-impl, servo_arc, sha1, sha2, shlex, signal-hook-registry, simdutf8, siphasher, smallvec, socket2, softbuffer, stable_deref_trait, strength_reduce, string_cache, string_cache_codegen, swift-rs, syn, system-configuration, system-configuration-sys, system-deps, tao-macros, tar, tempfile, tendril, thiserror, thiserror-impl, time, time-core, time-macros, tokio-rustls, toml, toml_datetime, toml_edit, toml_parser, toml_writer, transpose, tray-icon, tungstenite, typed-path, typeid, typenum, unicode-segmentation, ureq, ureq-proto, url, utf8-zero, wasm-bindgen, wasm-bindgen-futures, wasm-bindgen-macro, wasm-bindgen-macro-support, wasm-bindgen-shared, wasm-streams, web-sys, web-time, web_atoms, windows, windows-collections, windows-core, windows-future, windows-implement, windows-interface, windows-link, windows-numerics, windows-registry, windows-result, windows-strings, windows-sys, windows-targets, windows-threading, windows-version, windows_aarch64_gnullvm, windows_aarch64_msvc, windows_i686_gnu, windows_i686_gnullvm, windows_i686_msvc, windows_x86_64_gnu, windows_x86_64_gnullvm, windows_x86_64_msvc, x509-parser, xattr, yasna
-- **MIT** (141): alsa-sys, atk, atk-sys, beat-this, block2, bytecheck, bytecheck_derive, bytes, cairo-rs, cairo-sys-rs, cargo_metadata, cfb, cfg_aliases, combine, darling, darling_core, darling_macro, data-encoding, derive_more, derive_more-impl, dlopen2, dlopen2_derive, dom_query, ebur128, embed-resource, endi, extended, gdk, gdk-pixbuf, gdk-pixbuf-sys, gdk-sys, gdkwayland-sys, gdkx11, gdkx11-sys, gio, gio-sys, glib, glib-macros, glib-sys, gobject-sys, gtk, gtk-sys, gtk3-macros, http-body, http-body-util, hyper, hyper-util, ico, infer, is-docker, is-wsl, javascriptcore-rs, javascriptcore-rs-sys, libredox, lindera, lindera-dictionary, lindera-segmenter, memoffset, minisign-verify, mio, munge, munge_macro, new_debug_unreachable, nix, nom, objc2, objc2-encode, objc2-foundation, open, os_pipe, pango, pango-sys, pem, phf, phf_codegen, phf_generator, phf_macros, phf_shared, pinyin, plist, precomputed-hash, ptr_meta, ptr_meta_derive, quick-xml, rancor, realfft, redox_syscall, redox_users, rend, rkyv, rkyv_derive, rubato, schannel, schemars, schemars_derive, shared_child, simd-adler32, slab, soup3, soup3-sys, strsim, strum, strum_macros, synstructure, tauri-winres, tokio, tokio-util, tower, tower-http, tower-layer, tower-service, tracing, tracing-attributes, tracing-core, try-lock, uds_windows, urlpattern, version-compare, vswhom, vswhom-sys, wana_kana, want, webkit2gtk, webkit2gtk-sys, webview2-com, webview2-com-macros, webview2-com-sys, windowfunctions, winnow, winreg, x11, x11-dl, zbus, zbus_macros, zbus_names, zcheapstr, zip, zmij, zvariant, zvariant_derive, zvariant_utils
-- **Apache-2.0 OR MIT** (54): async-channel, async-executor, async-io, async-lock, async-process, async-signal, async-task, atomic-waker, autocfg, bit-set, bit-vec, blocking, cargo_toml, concurrent-queue, const-oid, ctor, equivalent, event-listener, event-listener-strategy, fastrand, futures-lite, idna_adapter, indexmap, libappindicator, libappindicator-sys, link-section, muda, multiversion_no_op, parking, pin-project-lite, polling, portable-atomic, portable-atomic-util, rustc-hash, simd_cesu8, tauri, tauri-build, tauri-codegen, tauri-macros, tauri-plugin, tauri-plugin-opener, tauri-plugin-shell, tauri-plugin-updater, tauri-runtime, tauri-runtime-wry, tauri-utils, utf8_iter, utf8parse, utf_types, uuid, window-vibrancy, wry, zeroize, zeroize_derive
-- **Zlib OR Apache-2.0 OR MIT** (22): bytemuck, dispatch2, objc2-app-kit, objc2-audio-toolbox, objc2-avf-audio, objc2-cloud-kit, objc2-core-audio, objc2-core-audio-types, objc2-core-data, objc2-core-foundation, objc2-core-graphics, objc2-core-image, objc2-core-location, objc2-core-text, objc2-exception-helper, objc2-io-surface, objc2-osa-kit, objc2-quartz-core, objc2-ui-kit, objc2-user-notifications, objc2-web-kit, tinyvec
-- **MPL-2.0** (21): cssparser, cssparser-macros, dtoa-short, option-ext, selectors, symphonia, symphonia-bundle-flac, symphonia-bundle-mp3, symphonia-codec-aac, symphonia-codec-adpcm, symphonia-codec-alac, symphonia-codec-pcm, symphonia-codec-vorbis, symphonia-common, symphonia-core, symphonia-format-caf, symphonia-format-isomp4, symphonia-format-mkv, symphonia-format-ogg, symphonia-format-riff, symphonia-metadata
-- **MIT/Apache-2.0** (19): asn1-rs-impl, bitflags, bs58, core_detect, coreaudio-rs, filetime, foreign-types, foreign-types-macros, foreign-types-shared, ident_case, itertools, jni, json-patch, minimal-lexical, rusticata-macros, version_check, winapi, winapi-i686-pc-windows-gnu, winapi-x86_64-pc-windows-gnu
+- **MIT OR Apache-2.0** (145): anstream, anstyle, anstyle-parse, anstyle-query, anstyle-wincon, anyhow, audio-core, audioadapter, audioadapter-buffers, audioadapter-sample, base64, bitflags, block-buffer, bumpalo, cc, cfg-if, chacha20, clap, clap_builder, clap_derive, clap_lex, colorchoice, cookie, cookie_store, cpufeatures, crawdad, crc32fast, crossbeam-deque, crossbeam-epoch, crossbeam-utils, crypto-common, daachorse, dasp_frame, dasp_sample, deranged, digest, displaydoc, document-features, either, encoding_rs_io, errno, find-msvc-tools, flate2, form_urlencoded, futures-core, futures-task, futures-util, getrandom, glob, hashbrown, heck, hermit-abi, hex, http, httparse, hybrid-array, idna, is_terminal_polyfill, itoa, js-sys, lazy_static, libc, litrs, log, num-complex, num-conv, num-integer, num-traits, num_cpus, once_cell, once_cell_polyfill, percent-encoding, powerfmt, primal-check, proc-macro2, quote, rand, rand_core, rayon, rayon-core, regex-lite, rten, rten-base, rten-gemm, rten-model-file, rten-onnx, rten-shape-inference, rten-simd, rten-tensor, rten-vecmath, rustc_version, rustfft, rustls-pki-types, rustversion, scopeguard, semver, serde, serde_core, serde_derive, serde_json, serde_spanned, sha1, sha2, shlex, simdutf8, smallvec, stable_deref_trait, strength_reduce, syn, tar, tempfile, thiserror, thiserror-impl, time, time-core, time-macros, toml, toml_datetime, toml_parser, toml_writer, transpose, tungstenite, typed-path, typeid, typenum, ureq, ureq-proto, url, utf8-zero, wasm-bindgen, wasm-bindgen-macro, wasm-bindgen-macro-support, wasm-bindgen-shared, windows-link, windows-sys, windows-targets, windows_aarch64_gnullvm, windows_aarch64_msvc, windows_i686_gnu, windows_i686_gnullvm, windows_i686_msvc, windows_x86_64_gnu, windows_x86_64_gnullvm, windows_x86_64_msvc, xattr
+- **MIT** (34): beat-this, bytecheck, bytecheck_derive, bytes, cfg_aliases, data-encoding, ebur128, extended, lindera, lindera-dictionary, lindera-segmenter, munge, munge_macro, nix, pinyin, ptr_meta, ptr_meta_derive, rancor, realfft, rend, rkyv, rkyv_derive, rubato, simd-adler32, slab, strsim, strum, strum_macros, synstructure, wana_kana, windowfunctions, winnow, zip, zmij
 - **Unicode-3.0** (18): icu_collections, icu_locale_core, icu_normalizer, icu_normalizer_data, icu_properties, icu_properties_data, icu_provider, litemap, potential_utf, tinystr, writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie, zerovec, zerovec-derive
-- **Unlicense OR MIT** (9): aho-corasick, byteorder, jiff, jiff-core, jiff-static, jiff-tzdb, jiff-tzdb-platform, memchr, winapi-util
-- **Apache-2.0** (6): cpal, flatbuffers, hound, sync_wrapper, tao, zopfli
+- **MPL-2.0** (16): symphonia, symphonia-bundle-flac, symphonia-bundle-mp3, symphonia-codec-aac, symphonia-codec-adpcm, symphonia-codec-alac, symphonia-codec-pcm, symphonia-codec-vorbis, symphonia-common, symphonia-core, symphonia-format-caf, symphonia-format-isomp4, symphonia-format-mkv, symphonia-format-ogg, symphonia-format-riff, symphonia-metadata
+- **Apache-2.0 OR MIT** (15): autocfg, const-oid, equivalent, fastrand, idna_adapter, indexmap, multiversion_no_op, pin-project-lite, rustc-hash, utf8_iter, utf8parse, utf_types, uuid, zeroize, zeroize_derive
 - **Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT** (5): linux-raw-sys, rustix, wasi, wasip2, wit-bindgen
-- **BSD-3-Clause** (5): alloc-no-stdlib, alloc-stdlib, ogg, opus-rs, subtle
-- **Apache-2.0/MIT** (4): alsa, cesu8, dbus, libdbus-sys
-- **ISC** (4): any_ascii, libloading, rustls-webpki, untrusted
-- **Unlicense/MIT** (4): csv, csv-core, same-file, walkdir
-- **Apache-2.0 OR ISC OR MIT** (3): hyper-rustls, rustls, rustls-native-certs
-- **BSD-3-Clause OR MIT OR Apache-2.0** (2): num_enum, num_enum_derive
-- **CC0-1.0 OR MIT-0 OR Apache-2.0** (2): constant_time_eq, dunce
-- **CDLA-Permissive-2.0** (2): webpki-root-certs, webpki-roots
-- **MIT OR Apache-2.0 OR Zlib** (2): raw-window-handle, static_vcruntime
-- **Zlib** (2): foldhash, zlib-rs
+- **MIT/Apache-2.0** (5): bitflags, core_detect, filetime, itertools, version_check
+- **Apache-2.0** (3): flatbuffers, hound, zopfli
+- **BSD-3-Clause** (3): ogg, opus-rs, subtle
+- **ISC** (3): any_ascii, rustls-webpki, untrusted
+- **Unlicense OR MIT** (2): byteorder, memchr
+- **Unlicense/MIT** (2): csv, csv-core
+- **Zlib OR Apache-2.0 OR MIT** (2): bytemuck, tinyvec
 - **(Apache-2.0 OR MIT) AND BSD-3-Clause** (1): encoding_rs
 - **(MIT OR Apache-2.0) AND Unicode-3.0** (1): unicode-ident
 - **0BSD OR MIT OR Apache-2.0** (1): adler2
 - **Apache-2.0 / MIT** (1): fnv
 - **Apache-2.0 AND ISC** (1): ring
-- **Apache-2.0 AND MIT** (1): dpi
 - **Apache-2.0 OR BSL-1.0** (1): ryu
-- **Apache-2.0 WITH LLVM-exception** (1): target-lexicon
-- **BSD-2-Clause OR MIT OR Apache-2.0** (1): mach2
-- **BSD-3-Clause AND MIT** (1): brotli
-- **BSD-3-Clause/MIT** (1): brotli-decompressor
+- **Apache-2.0 OR ISC OR MIT** (1): rustls
+- **CC0-1.0 OR MIT-0 OR Apache-2.0** (1): constant_time_eq
+- **CDLA-Permissive-2.0** (1): webpki-roots
 - **MIT OR Apache-2.0 OR LGPL-2.1-or-later** (1): r-efi
 - **MIT OR Zlib OR Apache-2.0** (1): miniz_oxide
+- **Zlib** (1): zlib-rs
 - **Zlib OR MIT OR Apache-2.0** (1): visibility
 <!-- cargo:end -->

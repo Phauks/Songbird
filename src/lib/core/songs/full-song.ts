@@ -160,11 +160,11 @@ export function parseFullSongAnswer(value: unknown): FullSongAnswer {
 /**
  * The address of YouTube's player for a video. `origin` is the page's own origin, which the
  * player asks for when the page sends it commands (https://developers.google.com/youtube/player_parameters).
- * It starts at once (the person just pressed Full song), plays in place on phones and shows no
- * other channels' videos at the end.
+ * It starts at once (the person just pressed Full song) unless `autoplay` is false, plays in place
+ * on phones and shows no other channels' videos at the end.
  */
-export function youtubePlayerAddress(video: string, origin: string): string {
-	const query = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', enablejsapi: '1', origin });
+export function youtubePlayerAddress(video: string, origin: string, { autoplay = true }: { autoplay?: boolean } = {}): string {
+	const query = new URLSearchParams({ autoplay: autoplay ? '1' : '0', playsinline: '1', rel: '0', enablejsapi: '1', origin });
 	return `https://www.youtube.com/embed/${video}?${query}`;
 }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The notes lane on the stage, in every style from the approved mockups (2026-12-03): A bars,
 	// B one line at a time, C words on the melody, D the singer's real line plus breaks, E a small
-	// meter beside the lyrics. Positions come from src/lib/core/singing/lane.ts; this only draws them.
+	// meter beside the lyrics; and the music staff (approved 2026-12-05), drawn by StaffLane. Positions come from src/lib/core/singing/lane.ts; this only draws them.
 	import { m } from '#lib/paraglide/messages.js';
 	import { meterWords } from '#lib/client/words.ts';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
@@ -34,6 +34,7 @@
 	import type { LaneStyle } from '#lib/core/room/queue.ts';
 	import { untrack } from 'svelte';
 	import { noteAt } from '#lib/core/singing/scoring.ts';
+	import StaffLane from './StaffLane.svelte';
 
 	interface Singer {
 		name: string;
@@ -49,7 +50,8 @@
 		keyShift = 0,
 		octaveFree = true,
 		tolerance = 50,
-		lyrics = null
+		lyrics = null,
+		downbeats = []
 	}: {
 		melody: Melody;
 		style: LaneStyle;
@@ -60,6 +62,8 @@
 		octaveFree?: boolean;
 		tolerance?: number;
 		lyrics?: TimedLyrics | null;
+		/** Bar starts in seconds, for the staff's bar lines. */
+		downbeats?: readonly number[];
 	} = $props();
 
 	let width = $state(0);
@@ -168,6 +172,8 @@
 		<span>{m.lane_lower()}</span>
 		<strong class:good={meter?.inTune}>{meter ? meterWords(meter.word) : (target === null ? m.lane_wait() : m.lane_sing_along())}</strong>
 	</section>
+{:else if style === 'staff'}
+	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} />
 {:else}
 	<section class="lane" class:words={strip.length > 0} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
 		{#if style === 'bars'}

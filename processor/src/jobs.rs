@@ -33,6 +33,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::engine::Manifest;
+use crate::gpu_use::{GpuSampler, separation_parts};
 use crate::{beats, engine, envelope, loudness, melody, opus_out, package, roman, youtube};
 
 /// Longest a status request may wait for a change.
@@ -191,6 +192,9 @@ pub struct Separated {
     pub seconds: f64,
     /// package.json as the room server gets it: stems point at the Opus files.
     pub package: Value,
+    /// Extra lines for the job's timings: each part of the separation in seconds, and how busy
+    /// the GPU was (gpu_use.rs), for the host's console.
+    pub timings: BTreeMap<&'static str, f64>,
 }
 
 /// One piece of finishing work.
@@ -692,6 +696,8 @@ impl<W: Work> Jobs<W> {
                     let written = fs::write(&package, song.package.to_string());
                     let kept = self.update(&spec.id, |job| {
                         job.timings.insert("separate", seconds);
+                        job.timings
+                            .extend(song.timings.iter().map(|(k, v)| (*k, *v)));
                         job.song = Some(song.clone());
                         job.phase = Phase::Finishing;
                         job.part = None;
@@ -871,9 +877,10 @@ pub struct MachineWork {
     pub tools: youtube::Tools,
     /// The songbird-lyrics program, for LRCLIB and word timing.
     pub lyrics_bin: PathBuf,
-    /// Held while the word-timing and beat models download at start, so a song's first use
-    /// waits for them instead of racing the download.
-    pub lyrics_models: Arc<Mutex<()>>,
+    /// Held while the word-timing models download at start, so a song's first use waits for them
+    /// instead of racing the download; true once they are installed.
+    pub lyrics_models: Arc<Mutex<bool>>,
+    /// Held while the beat models download at start.
     pub beat_models: Arc<Mutex<()>>,
     /// Held while the lead vocal model downloads and converts at start (package::LEAD_MODEL).
     pub lead_model: Arc<Mutex<()>>,
@@ -881,12 +888,32 @@ pub struct MachineWork {
     pub gpu: Arc<crate::text_model::GpuTurns>,
 }
 
+/// Hears how a start-up download or check ended, by name.
+pub type Report = Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync>;
+
+/// The word-timing models: the aligner, and the speech recogniser for lyrics with no line times.
+fn install_lyrics_models(bin: &Path, models_dir: &Path) -> Result<(), String> {
+    let args = [
+        "install".into(),
+        "--models-dir".into(),
+        models_dir.display().to_string(),
+        "--asr".into(),
+    ];
+    run_tool(bin, &args)
+        .map(|_| ())
+        .map_err(|e| format!("{e:#}"))
+}
+
 impl MachineWork {
-    /// Fetch the models the finishing steps use while the first song downloads.
     /// Fetch the models the finishing steps use while the first song downloads. `report` hears
-    /// how each ended ("lyrics-models", "beat-models", "lead-model"), for the worker's readiness
-    /// checks.
-    pub fn warm_up(&self, report: Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync>) {
+    /// how the start-up checks ended ("beat-models", "lead-model"), for the worker's readiness.
+    /// `later` hears how the word-timing models ended ("lyrics-models"): they are fetched at the
+    /// same time but are not a start-up check, because no song times its words before its stems
+    /// exist. On a rented RTX 4080 Super they were the last check by 16 s (2026-12-05: the
+    /// aligner and speech recogniser, 2.3 GB from Hugging Face, took 23.6 s against 7.4 s for
+    /// every other check; vast-study/speed). Hugging Face is still checked at start, as the lead
+    /// vocal model comes from there too.
+    pub fn warm_up(&self, report: Report, later: Report) {
         let (bin, dir, lock) = (
             self.lyrics_bin.clone(),
             self.models_dir.clone(),
@@ -894,22 +921,12 @@ impl MachineWork {
         );
         let held = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let count = held.clone();
-        let say = report.clone();
         thread::spawn(move || {
-            let _held = lock.lock().unwrap();
+            let mut installed = lock.lock().unwrap();
             count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let args = [
-                "install".into(),
-                "--models-dir".into(),
-                dir.display().to_string(),
-                "--asr".into(),
-            ];
-            say(
-                "lyrics-models",
-                run_tool(&bin, &args)
-                    .map(|_| ())
-                    .map_err(|e| format!("{e:#}")),
-            );
+            let result = install_lyrics_models(&bin, &dir);
+            *installed = result.is_ok();
+            later("lyrics-models", result);
         });
         let (dir, lock, manifest, engine) = (
             self.models_dir.clone(),
@@ -1021,11 +1038,25 @@ impl Work for MachineWork {
         let turn = self.gpu.song();
         // With a lead model the lead singer is split off first, then the rest: two passes.
         let passes = 1 + u32::from(req.lead.is_some());
-        let pkg = package::separate(&self.manifest, &req, |event, _| match event {
-            "separate-lead" => part(1, passes),
-            "separate" => part(passes, passes),
-            _ => {}
+        let started = Instant::now();
+        let mut marks: Vec<(&'static str, f64)> = Vec::new();
+        let sampler = GpuSampler::start();
+        let pkg = package::separate(&self.manifest, &req, |event, _| {
+            let at = started.elapsed().as_secs_f64();
+            match event {
+                "separate-lead" => {
+                    part(1, passes);
+                    marks.push(("separate-lead", at));
+                }
+                "separate" => {
+                    part(passes, passes);
+                    marks.push(("separate", at));
+                }
+                "check" => marks.push(("check", at)),
+                _ => {}
+            }
         });
+        let used = sampler.finish();
         drop(turn);
         let pkg = pkg?;
         let dir = package::package_dir(&req.cache, &pkg.input_sha256, &req.model_key());
@@ -1033,11 +1064,17 @@ impl Work for MachineWork {
         if pkg.stems.len() != expected {
             bail!("expected stems {:?}, got {:?}", model.stems, pkg.stems);
         }
+        let mut timings = separation_parts(&marks, started.elapsed().as_secs_f64());
+        if let Some(used) = used {
+            timings.insert("gpuBusyPercent", used.busy_percent);
+            timings.insert("gpuPeakMb", used.peak_mb);
+        }
         Ok(Separated {
             package: Self::served_package(&pkg, spec.kbps),
             stems: pkg.stems.clone(),
             seconds: pkg.seconds,
             dir,
+            timings,
         })
     }
 
@@ -1169,7 +1206,13 @@ impl Work for MachineWork {
                     args.extend(["--engine".into(), engine.display().to_string()]);
                 }
                 {
-                    let _ready = self.lyrics_models.lock().unwrap();
+                    // Waits for the start-up download, and fetches the models again if it failed.
+                    let mut installed = self.lyrics_models.lock().unwrap();
+                    if !*installed {
+                        install_lyrics_models(&self.lyrics_bin, &self.models_dir)
+                            .map_err(|e| anyhow!("word timing models: {e}"))?;
+                        *installed = true;
+                    }
                 }
                 run_tool(&self.lyrics_bin, &args)?;
                 let mut files = vec![
@@ -1335,6 +1378,7 @@ mod tests {
                     .collect(),
                 seconds: 200.0,
                 package: json!({}),
+                timings: BTreeMap::from([("separateRest", 0.04)]),
             })
         }
         fn find_lyrics(&self, _spec: &JobSpec) -> Result<Value> {

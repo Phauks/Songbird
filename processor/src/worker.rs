@@ -84,6 +84,11 @@ struct WorkerState {
     warmed: Option<f64>,
     /// Start-up checks by name: "pending", "ok", or "failed: <why>".
     checks: BTreeMap<&'static str, String>,
+    /// Seconds from the worker's start to each check's end, and to each download in `later`'s,
+    /// for the host's console (Trevor, 2026-12-05: "can we get more verbose logs").
+    seconds: BTreeMap<&'static str, f64>,
+    /// Downloads that are not start-up checks (the word-timing models), the same way.
+    later: BTreeMap<&'static str, String>,
     /// The text model for `/facts`, when the worker runs one.
     text: Option<Arc<text_model::TextModel>>,
 }
@@ -102,9 +107,10 @@ pub fn readiness<'a>(checks: impl IntoIterator<Item = &'a String>) -> &'static s
     if failed { "failed" } else { "ready" }
 }
 
-/// The checks a starting worker runs before it counts as ready.
+/// The checks a starting worker runs before it counts as ready. The word-timing models are not
+/// one of them (jobs.rs `MachineWork::warm_up`).
 fn start_checks(youtube: bool) -> BTreeMap<&'static str, String> {
-    let mut names = vec!["engine", "lyrics-models", "beat-models", "lead-model"];
+    let mut names = vec!["engine", "beat-models", "lead-model"];
     if youtube {
         names.push("youtube");
     }
@@ -144,6 +150,8 @@ pub fn serve(
         started: Instant::now(),
         warmed: None,
         checks: start_checks(opts.youtube_check.is_some()),
+        seconds: BTreeMap::new(),
+        later: BTreeMap::from([("lyrics-models", "pending".to_string())]),
         text: None,
     }));
     let emit: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(emit);
@@ -188,15 +196,23 @@ pub fn serve(
         beat_models: Arc::default(),
         gpu: gpu.clone(),
     };
-    let report: Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync> = {
+    let heard = |later: bool| -> jobs::Report {
         let (state, emit) = (state.clone(), emit.clone());
         Arc::new(move |name, result| {
             let value = check_result(&result);
-            emit(json!({ "event": "progress", "stage": "check", "check": name, "result": value }));
-            state.lock().unwrap().checks.insert(name, value);
+            let mut s = state.lock().unwrap();
+            let seconds = s.started.elapsed().as_secs_f64();
+            let stage = if later { "later" } else { "check" };
+            emit(json!({
+                "event": "progress", "stage": stage, "check": name, "result": value, "seconds": seconds,
+            }));
+            s.seconds.insert(name, seconds);
+            let list = if later { &mut s.later } else { &mut s.checks };
+            list.insert(name, value);
         })
     };
-    work.warm_up(report.clone());
+    let report = heard(false);
+    work.warm_up(report.clone(), heard(true));
     if let Some(id) = opts.youtube_check.clone() {
         let (report, tools) = (
             report.clone(),
@@ -445,6 +461,8 @@ fn answer<S: Read + Write>(
                 "warmed_seconds": s.warmed,
                 "ready": readiness(s.checks.values()),
                 "checks": s.checks,
+                "later": s.later,
+                "check_seconds": s.seconds,
                 // The fact-picking model: fetched after the machine is ready, so not a check.
                 "text_model": s.text.as_ref().map(|t| json!({ "id": t.id, "status": t.status() })),
                 // The whole-song API (src/jobs.rs) and how much it does at once.
@@ -568,7 +586,9 @@ mod tests {
         assert_eq!(readiness(&checks(&["ok", "failed: no route"])), "failed");
         assert_eq!(readiness(&checks(&["ok", "ok"])), "ready");
         assert_eq!(readiness(&checks(&[])), "ready");
-        assert_eq!(start_checks(true).len(), 5);
+        assert_eq!(start_checks(true).len(), 4);
+        // Word timing's models are fetched beside the checks, never holding a machine back.
+        assert!(!start_checks(true).contains_key("lyrics-models"));
         assert!(!start_checks(false).contains_key("youtube"));
         assert_eq!(check_result(&Ok(())), "ok");
         assert_eq!(check_result(&Err("refused".into())), "failed: refused");
@@ -584,6 +604,8 @@ mod tests {
             started: Instant::now(),
             warmed: None,
             checks: BTreeMap::new(),
+            seconds: BTreeMap::new(),
+            later: BTreeMap::new(),
             text: None,
         }));
         let opts = Arc::new(WorkerOptions {

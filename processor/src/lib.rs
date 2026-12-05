@@ -12,6 +12,7 @@ pub mod audio;
 pub mod beats;
 pub mod engine;
 pub mod envelope;
+pub mod gpu_use;
 pub mod http;
 pub mod jobs;
 pub mod loudness;

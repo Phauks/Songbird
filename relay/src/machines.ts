@@ -61,7 +61,7 @@ import {
 	addEvent,
 	CONSOLE_LINES,
 	downloadLine,
-	latestStart, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus, type WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
+	latestStart, newChecks, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus, type WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 
 /** What the room keeps about its machines. */
 export interface MachinesStored {
@@ -98,6 +98,8 @@ export interface MachineRecord {
 	hello?: { at: number; gpu?: string; freeGb?: number; problem?: HelloProblem; error?: string };
 	/** The start-up step it reported last. */
 	step?: { name: StartStep; at: number; bytes?: number; total?: number };
+	/** The start-up checks and downloads already in the console. */
+	checksLogged?: string[];
 }
 
 /** The host's side, from the host's object (src/gpu.ts). */
@@ -499,6 +501,10 @@ export class RoomMachines {
 				health = await worker.health();
 			} catch {
 				continue;
+			}
+			for (const done of newChecks(health, c.checksLogged ?? [])) {
+				c.checksLogged = [...(c.checksLogged ?? []), done.check];
+				this.#log(s, { at: this.#now, code: 'check', machine: c.id, gpu: c.offer.gpu, ...done });
 			}
 			// Ready means models, engine warm-up and a YouTube check done (vast-study/REPORT.md).
 			const readiness = workerReadiness(health);

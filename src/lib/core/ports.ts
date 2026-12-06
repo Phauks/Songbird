@@ -318,6 +318,12 @@ export interface TimedLine {
 	 * lyrics/src/unison.rs). A line sung together lists every singer.
 	 */
 	singers?: string[];
+	/**
+	 * Sung while the line before it is still being sung, by another singer with other words (from
+	 * Unison's line times). The screens show both lines at once (approved mockup "Two singers at
+	 * once", 2026-12-06).
+	 */
+	together?: boolean;
 	words: TimedWord[];
 }
 

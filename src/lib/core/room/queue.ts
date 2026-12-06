@@ -127,6 +127,8 @@ export interface DisplaySettings extends LookSettings {
 	video: boolean;
 	/** How a duet or group shows who sings each line (duet mockups A and B, 2026-12-03); sides is for two singers. */
 	partsView: PartsView;
+	/** Where two singers sing at once: both note tracks in one lane, or a lane each (approved mockup "Two singers at once", 2026-12-06). */
+	togetherLane: TogetherLane;
 	/** Parts of the TV the host can hide (TV display card, mockup approved 2026-12-04). */
 	upNext: boolean;
 	roomCode: boolean;
@@ -138,6 +140,8 @@ export interface DisplaySettings extends LookSettings {
 }
 
 export const PARTS_VIEWS = ['tags', 'sides'] as const;
+export const TOGETHER_LANES = ['one', 'each'] as const;
+export type TogetherLane = (typeof TOGETHER_LANES)[number];
 export type PartsView = (typeof PARTS_VIEWS)[number];
 
 export const LANE_STYLES = ['staff', 'bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
@@ -276,6 +280,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	laneStyle: 'staff',
 	video: false,
 	partsView: 'tags',
+	togetherLane: 'one',
 	upNext: true,
 	roomCode: true,
 	phones: true,

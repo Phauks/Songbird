@@ -2,7 +2,7 @@
 	// Admin's "TV display" card (approved Admin mockup, 2026-12-03): the parts of the TV the host
 	// shows or hides and the scan code choice (mockup approved 2026-12-04), the notes lane, its style,
 	// and how duet parts show. Every lane style stays a choice (Trevor, 2026-12-03).
-	import { PARTS_VIEWS, type DisplaySettings, type JoinCodeShow, type RoomState } from '#lib/core/room/queue.ts';
+	import { PARTS_VIEWS, TOGETHER_LANES, type DisplaySettings, type JoinCodeShow, type RoomState } from '#lib/core/room/queue.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Choices from '#lib/ui/kit/Choices.svelte';
@@ -34,6 +34,7 @@
 		['hidden', m.admin_tv_join_hidden]
 	];
 	const PARTS_VIEW_NAMES: Record<DisplaySettings['partsView'], () => string> = { tags: m.parts_view_tags, sides: m.parts_view_sides };
+	const TOGETHER_LANE_NAMES: Record<DisplaySettings['togetherLane'], () => string> = { one: m.together_lane_one, each: m.together_lane_each };
 
 	function setDisplay(display: Partial<DisplaySettings>) {
 		room?.send({ type: 'display', display });
@@ -75,6 +76,13 @@
 					{#each PARTS_VIEWS as value (value)}<option {value}>{PARTS_VIEW_NAMES[value]()}</option>{/each}
 				</select>
 			</Field>
+			{#if live.display.notesLane}
+				<Field label={m.together_lane_label()}>
+					<select value={live.display.togetherLane} onchange={(event) => setDisplay({ togetherLane: event.currentTarget.value as DisplaySettings['togetherLane'] })}>
+						{#each TOGETHER_LANES as value (value)}<option {value}>{TOGETHER_LANE_NAMES[value]()}</option>{/each}
+					</select>
+				</Field>
+			{/if}
 		</div>
 		<span class="note">{m.admin_display_note()}</span>
 	{/if}

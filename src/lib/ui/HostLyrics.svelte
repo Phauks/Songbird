@@ -11,7 +11,7 @@
 	import type { LineTag } from './parts-format.ts';
 	import PartTag from './PartTag.svelte';
 	import SingersCredit from './SingersCredit.svelte';
-	import { hostLyrics } from '#lib/core/lyrics/around.ts';
+	import { hostLyrics, type HostLyricLine } from '#lib/core/lyrics/around.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -30,6 +30,14 @@
 	const all = $derived(hostLyrics(lyrics, time));
 	const tags = $derived(tagsOf?.(all.lines.map((line) => ({ index: line.index, words: line.words.length }))));
 	const credit = $derived<Credit | undefined>(tags?.size ? lyrics?.singersFrom : undefined);
+	/** Lines sung at the same time, grouped so they show as one row. */
+	const groups = $derived(
+		all.lines.reduce<HostLyricLine[][]>((out, line) => {
+			if (line.together && out.length) out[out.length - 1].push(line);
+			else out.push([line]);
+			return out;
+		}, [])
+	);
 	const nowIndex = $derived(all.lines.find((line) => line.when === 'now')?.index ?? -1);
 
 	let box = $state<HTMLElement | null>(null);
@@ -65,13 +73,23 @@
 	<span class="eyebrow">{m.player_lyrics()}</span>
 	{#if all.lines.length}
 		<div class="scroll" bind:this={box}>
-			{#each all.lines as line (line.index)}
+			{#snippet row(line: HostLyricLine)}
 				{@const tag = tags?.get(line.index)}
 				<button class="line {line.when}" data-line={line.index} dir="auto" onclick={() => go(line.at)} aria-label={m.player_lyric_go({ line: line.words.map((w) => w.text).join(' ') })}>
 					{#if line.when === 'now' && all.waitSeconds !== null}<span class="wait">{m.player_instrumental({ seconds: Math.ceil(all.waitSeconds) })}</span>{/if}
 					{#if tag}<PartTag {tag} />{/if}
 					<span>{#each line.words as word, w (w)}<span class:lit={line.when === 'now' && word.progress > 0}>{word.text}</span>{' '}{/each}</span>
 				</button>
+			{/snippet}
+			{#each groups as group (group[0].index)}
+				{#if group.length > 1}
+					<!-- Lines sung at the same time by different singers share one row (approved mockup "Two singers at once", 2026-12-06). -->
+					<div class="together" class:current={group.some((line) => line.when === 'now')}>
+						{#each group as line (line.index)}{@render row(line)}{/each}
+					</div>
+				{:else}
+					{@render row(group[0])}
+				{/if}
 			{/each}
 			{#if credit}<SingersCredit {credit} />{/if}
 		</div>
@@ -143,6 +161,19 @@
 	}
 	.now .lit {
 		color: var(--pink);
+	}
+	.together {
+		display: flex;
+		flex-direction: column;
+		border-inline-start: 3px solid var(--border-strong);
+		border-radius: var(--radius);
+	}
+	.together.current {
+		background: var(--surface-3);
+		border-inline-start-color: var(--pink);
+	}
+	.together .now {
+		font-size: 1.3rem;
 	}
 	.wait {
 		color: var(--faint);

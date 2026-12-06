@@ -37,3 +37,23 @@ describe('host lyrics', () => {
 		expect(hostLyrics(null, 5)).toEqual({ lines: [], waitSeconds: null });
 	});
 });
+
+describe('host lyrics, two singers at once', () => {
+	it('keeps lines sung together in one row, all being sung until the last ends', () => {
+		const duet: TimedLyrics = {
+			source: 'test',
+			lines: [
+				{ words: [{ text: 'two', start: 3, end: 6 }] },
+				{ words: [{ text: 'over', start: 4, end: 8 }], together: true },
+				{ words: [{ text: 'after', start: 9, end: 10 }] }
+			]
+		};
+		const shown = hostLyrics(duet, 7);
+		expect(shown.lines.map((l) => [l.when, l.together ?? false])).toEqual([
+			['now', false],
+			['now', true],
+			['later', false]
+		]);
+		expect(shown.lines[1].words[0].progress).toBeCloseTo(0.75);
+	});
+});

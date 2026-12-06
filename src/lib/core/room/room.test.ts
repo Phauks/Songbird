@@ -139,6 +139,8 @@ describe('protocol', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'confetti' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'sides' } }))).toEqual({ type: 'display', display: { partsView: 'sides' } });
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'circle' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { togetherLane: 'each' } }))).toEqual({ type: 'display', display: { togetherLane: 'each' } });
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { togetherLane: 'stacked' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
 	});
 

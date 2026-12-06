@@ -63,6 +63,14 @@
 	}
 
 	const fontStack = $derived(`'${font}', system-ui, sans-serif`);
+	/** Lines sung at the same time (approved mockup "Two singers at once", 2026-12-06) are shown as one group. */
+	const groups = $derived(
+		lines.reduce<ShownLine[][]>((out, line) => {
+			if (line.together && out.length) out[out.length - 1].push(line);
+			else out.push([line]);
+			return out;
+		}, [])
+	);
 </script>
 
 <div class="lyrics {backdrop}" class:sides style:font-family={fontStack} aria-live="off">
@@ -74,19 +82,19 @@
 				>{/each}
 		</div>
 	{/if}
-	{#each lines as line (line.index)}
+	{#snippet one(line: ShownLine, pair: number)}
 		{@const romanOnly = romanization === 'instead'}
 		{@const hasRoman = romanization !== 'off' && (line.roman !== undefined || line.words.some((w) => w.roman !== undefined))}
 		{@const letters = line.words.reduce((n, w) => n + w.text.length + 1, 0)}
 		{@const tag = tags?.get(line.index)}
 		{@const side = sides && tag ? tag.side : 'middle'}
 		{@const edge = tag && !tag.everyone ? tag.color : 'transparent'}
-		{#if line.current && cue}{@render cue()}{/if}
+		{#if line.current && cue && !line.together}{@render cue()}{/if}
 		<div
 			class="line {side}"
 			class:current={line.current}
 			style:--edge={edge}
-			style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
+			style:font-size="{fitSize(line.current ? Math.round(px * (pair > 1 ? 0.8 : 1)) : Math.round(px * 0.6), letters, sides && pair > 1 ? 560 : 1020, line.current && pair < 2 ? 2 : 1)}px">
 			<p class="text" dir="auto" style:color={line.current ? palette.unsung : palette.next}>
 				{#if tag && !sides}<span class="tag" class:everyone={tag.everyone} style:background={tag.everyone ? null : tag.color}
 						>{#if tag.everyone}{#each tag.dots as dot, d (d)}<span class="dot" style:background={dot}></span>{/each}{/if}<span
@@ -124,6 +132,16 @@
 				</p>
 			{/if}
 		</div>
+	{/snippet}
+	{#each groups as group (group[0].index)}
+		{#if group.length > 1}
+			<!-- Lines sung at the same time by different singers: one block with a bar, or one row on two sides. -->
+			<div class="pair" class:row={sides && group.length === 2}>
+				{#each group as line (line.index)}{@render one(line, group.length)}{/each}
+			</div>
+		{:else}
+			{@render one(group[0], 1)}
+		{/if}
 	{/each}
 </div>
 
@@ -166,6 +184,27 @@
 		align-self: flex-end;
 		text-align: end;
 		border-inline-end: 6px solid var(--edge);
+	}
+	.pair {
+		display: flex;
+		flex-direction: column;
+		align-self: stretch;
+		align-items: center;
+		gap: 8px;
+		padding-inline-start: 14px;
+		border-inline-start: 4px solid color-mix(in srgb, var(--text) 35%, transparent);
+	}
+	.pair.row {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 24px;
+		padding-inline-start: 0;
+		border-inline-start: none;
+	}
+	.pair.row .line.start,
+	.pair.row .line.end {
+		max-width: 48%;
 	}
 	.tag {
 		display: inline-flex;

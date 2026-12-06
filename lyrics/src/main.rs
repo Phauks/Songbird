@@ -162,6 +162,8 @@ struct JsonLine {
     section: Option<String>,
     #[serde(default)]
     singers: Option<Vec<String>>,
+    #[serde(default)]
+    together: bool,
 }
 
 fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
@@ -179,6 +181,7 @@ fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
                     end: l.end,
                     section: l.section,
                     singers: l.singers,
+                    together: l.together,
                 })
                 .collect(),
             singers_from: j.singers_from,
@@ -261,7 +264,7 @@ fn run(cli: Cli) -> Result<()> {
                     let lines: Vec<_> = lyrics
                         .lines
                         .iter()
-                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section, "singers": l.singers }))
+                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section, "singers": l.singers, "together": l.together }))
                         .collect();
                     let all: String = lyrics
                         .lines

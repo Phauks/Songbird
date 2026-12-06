@@ -35,6 +35,16 @@ lines are matched onto LRCLIB's in order, and its own text is not kept. Reading 
 terms allow people and open-source projects, and ask apps to credit Unison and the submitter,
 linked (github.com/better-lyrics/unison, README, read 2026-12-05).
 
+Unison's lines carry their own start and end (`<p begin end>`). Where a line by one singer overlaps
+the line before it, sung by other singers with other words, for at least 0.3 s and a quarter of the
+shorter line, the LRCLIB line gets `together: true` in `lyrics.json` (`sung_over` in
+`lyrics/src/unison.rs`). Word timing then keeps that line's window running to the line after it,
+not to the next line's start. Screens show such lines as one group, and the notes lane draws a
+second note track from the backing vocals there (approved mockup "Two singers at once",
+2026-12-06; `src/lib/core/singing/two-voices.ts`). In Unison's dump, 482 of 1,259 duets (38%) have
+such moments, and 5.1% of their lines (our own count, project files `singer-labels/RESULTS.md`,
+trial 2).
+
 ## Choosing the aligner
 
 | Option | Verdict |

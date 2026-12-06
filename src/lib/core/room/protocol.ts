@@ -1,7 +1,7 @@
 import type { Problem } from '../errors/problems.ts';
 import type { RoomErrorReason } from './room-errors.ts';
 import type { PhoneInfo } from './phones.ts';
-import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNERS, parseQueueSettings, type QueueSettings, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, TOGETHER_LANES, MAX_NAME_LENGTH, MAX_PARTNERS, parseQueueSettings, type QueueSettings, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from '../singing/live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from '../singing/mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
@@ -246,6 +246,10 @@ function parseDisplay(value: unknown): Partial<DisplaySettings> | null {
 	if ('partsView' in input) {
 		if (!PARTS_VIEWS.includes(input.partsView as DisplaySettings['partsView'])) return null;
 		out.partsView = input.partsView as DisplaySettings['partsView'];
+	}
+	if ('togetherLane' in input) {
+		if (!TOGETHER_LANES.includes(input.togetherLane as DisplaySettings['togetherLane'])) return null;
+		out.togetherLane = input.togetherLane as DisplaySettings['togetherLane'];
 	}
 	if ('joinCode' in input) {
 		if (!JOIN_CODE_SHOWS.includes(input.joinCode as DisplaySettings['joinCode'])) return null;

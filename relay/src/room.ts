@@ -672,7 +672,9 @@ export class Room extends DurableObject<Env> {
 		// With finding the tune off (Pitch and scoring) no melody is read.
 		if (!entry || !room.scoring.tune) return this.scoring.setSong(null, null);
 		this.scoring.setSong(entry.id, this.songData.melody(entry.song));
-		this.scoring.setRanges(this.songData.ranges(entry, await this.songs.savedParts(entry.song.id)));
+		const saved = await this.songs.savedParts(entry.song.id);
+		this.scoring.setRanges(this.songData.ranges(entry, saved));
+		this.scoring.setMelodies(this.songData.melodies(entry, saved));
 	}
 
 	/** Sends the live scores a quarter second from now, once, while anyone is being scored. */

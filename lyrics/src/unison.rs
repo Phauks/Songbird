@@ -42,6 +42,9 @@ pub struct SungLine {
     pub full: String,
     /// The singers' names. A group line (Unison's `type="group"` agent) lists every person.
     pub singers: Vec<String>,
+    /// When the line starts and ends on Unison's own timeline (its YouTube upload), if given.
+    pub start: Option<f64>,
+    pub end: Option<f64>,
 }
 
 /// What Unison had: the lines with their singers, and the credit.
@@ -140,23 +143,36 @@ pub fn find(base: &str, title: &str, artist: &str, duration: Option<f64>) -> Res
 
 /// The sung lines of a TTML document with who sings each, and every person in order of first
 /// singing. Background words (`ttm:role="x-bg"`) are left out of a line's text.
+/// A `<p>` being read: main words, all words, agent id, begin and end.
+type Line = (String, String, Option<String>, Option<f64>, Option<f64>);
+
+/// A TTML clock time ("1:02.5", "0:08.685", "12.3s", "1:00:02.000") in seconds.
+fn clock(t: &str) -> Option<f64> {
+    let t = t.trim().trim_end_matches('s');
+    let mut secs = 0.0;
+    for part in t.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    secs.is_finite().then_some(secs)
+}
+
 pub fn parse_ttml(ttml: &str) -> (Vec<SungLine>, Vec<String>) {
     let mut agents: Vec<(String, String, bool)> = Vec::new(); // id, name, is a group
-    let mut lines: Vec<(String, String, Option<String>)> = Vec::new();
+    let mut lines: Vec<Line> = Vec::new();
     let mut rest = ttml;
     // The agent being read, until its </ttm:agent>.
     let mut agent: Option<(String, bool)> = None;
     let mut in_name = false;
     let mut name = String::new();
     // The line being read, until its </p>.
-    let mut line: Option<(String, String, Option<String>)> = None;
+    let mut line: Option<Line> = None;
     // Open spans inside the line, and how many of them are background.
     let mut spans: Vec<bool> = Vec::new();
     while let Some(lt) = rest.find('<') {
         let text = &rest[..lt];
         if in_name {
             name.push_str(text);
-        } else if let Some((words, full, _)) = line.as_mut() {
+        } else if let Some((words, full, ..)) = line.as_mut() {
             full.push_str(text);
             if !spans.iter().any(|&bg| bg) {
                 words.push_str(text);
@@ -193,12 +209,19 @@ pub fn parse_ttml(ttml: &str) -> (Vec<SungLine>, Vec<String>) {
             ("ttm:name", false) => in_name = agent.is_some() && !self_closing,
             ("ttm:name", true) => in_name = false,
             ("p", false) if !self_closing => {
-                line = Some((String::new(), String::new(), attr(tag, "ttm:agent")));
+                let at = |name| attr(tag, name).and_then(|t| clock(&t));
+                line = Some((
+                    String::new(),
+                    String::new(),
+                    attr(tag, "ttm:agent"),
+                    at("begin"),
+                    at("end"),
+                ));
                 spans.clear();
             }
             ("p", true) => {
-                if let Some((words, full, who)) = line.take() {
-                    lines.push((words, full, who));
+                if let Some(done) = line.take() {
+                    lines.push(done);
                 }
             }
             ("span", false) if line.is_some() && !self_closing => {
@@ -215,7 +238,7 @@ pub fn parse_ttml(ttml: &str) -> (Vec<SungLine>, Vec<String>) {
     let mut people: Vec<String> = Vec::new();
     let sung: Vec<SungLine> = lines
         .into_iter()
-        .map(|(words, full, who)| {
+        .map(|(words, full, who, start, end)| {
             let tidy = |s: &str| unescape(s).split_whitespace().collect::<Vec<_>>().join(" ");
             let full = tidy(&full);
             let text = unescape(&words)
@@ -237,6 +260,8 @@ pub fn parse_ttml(ttml: &str) -> (Vec<SungLine>, Vec<String>) {
                 text,
                 full,
                 singers,
+                start,
+                end,
             }
         })
         .filter(|l| !l.text.is_empty())
@@ -402,6 +427,7 @@ pub fn attach(lyrics: &mut SourceLyrics, found: &Found) -> usize {
         }
     }
     let (mut i, mut j) = (0, 0);
+    let mut theirs_of: Vec<Option<usize>> = vec![None; n];
     while i < n && j < m {
         if like[i][j] >= SAME_LINE
             && (score[i][j] - (like[i][j] + score[i + 1][j + 1])).abs() < 1e-9
@@ -409,6 +435,7 @@ pub fn attach(lyrics: &mut SourceLyrics, found: &Found) -> usize {
             if !found.lines[j].singers.is_empty() {
                 lyrics.lines[i].singers = Some(found.lines[j].singers.clone());
             }
+            theirs_of[i] = Some(j);
             i += 1;
             j += 1;
         } else if score[i + 1][j] >= score[i][j + 1] {
@@ -430,8 +457,38 @@ pub fn attach(lyrics: &mut SourceLyrics, found: &Found) -> usize {
             }
         }
     }
+    for k in 1..n {
+        if let (Some(a), Some(b)) = (theirs_of[k - 1], theirs_of[k]) {
+            lyrics.lines[k].together = sung_over(&found.lines[a], &found.lines[b]);
+        }
+    }
     lyrics.lines.iter().filter(|l| l.singers.is_some()).count()
 }
+
+/// Whether line `b` is sung over line `a`: different singers, other words, and at least
+/// [`OVERLAP_SECONDS`] and [`OVERLAP_SHARE`] of the shorter line at the same time on Unison's
+/// timeline. A line shared with a group, or an echo of the same words, does not count.
+fn sung_over(a: &SungLine, b: &SungLine) -> bool {
+    let (Some(a0), Some(a1), Some(b0), Some(b1)) = (a.start, a.end, b.start, b.end) else {
+        return false;
+    };
+    let apart = !a.singers.is_empty()
+        && !b.singers.is_empty()
+        && a.singers.iter().all(|x| !b.singers.contains(x));
+    let both = a1.min(b1) - a0.max(b0);
+    let shorter = (a1 - a0).min(b1 - b0);
+    apart
+        && both >= OVERLAP_SECONDS
+        && shorter > 0.0
+        && both >= OVERLAP_SHARE * shorter
+        && likeness(&line_key(&a.text), &line_key(&b.text)) < SAME_LINE
+}
+
+/// The least time two lines must share to count as sung together (our own choice, as in the
+/// overlap count of 2026-12-05, /mnt/project-files/singer-labels/RESULTS.md).
+const OVERLAP_SECONDS: f64 = 0.3;
+/// ... and the least share of the shorter line (our own choice).
+const OVERLAP_SHARE: f64 = 0.25;
 
 #[cfg(test)]
 mod tests {
@@ -485,6 +542,7 @@ mod tests {
             end: None,
             section: None,
             singers: None,
+            together: false,
         }
     }
 
@@ -522,6 +580,51 @@ mod tests {
             Some(&["Olivia Newton-John".to_string()][..])
         );
         assert_eq!(ours.lines[3].singers.as_ref().map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn marks_a_line_sung_over_another_singers_line() {
+        // From "You're the One That I Want": John Travolta's line runs on while Olivia
+        // Newton-John starts hers; then an echo of the same words, which does not count.
+        let ttml = r#"<tt><head><metadata>
+          <ttm:agent xml:id="v1" type="person"><ttm:name>John Travolta</ttm:name></ttm:agent>
+          <ttm:agent xml:id="v2" type="person"><ttm:name>Olivia Newton-John</ttm:name></ttm:agent>
+        </metadata></head><body><div>
+          <p begin="1:31.0" end="1:35.0" ttm:agent="v1">I better shape up</p>
+          <p begin="1:32.9" end="1:36.1" ttm:agent="v2">Who can keep me satisfied</p>
+          <p begin="1:40.0" end="1:42.0" ttm:agent="v1">You need a man</p>
+          <p begin="1:41.0" end="1:43.0" ttm:agent="v2">You need a man</p>
+          <p begin="1:44.0" end="1:46.0" ttm:agent="v1">Are you sure</p>
+        </div></body></tt>"#;
+        let (lines, people) = parse_ttml(ttml);
+        assert_eq!(lines[0].start, Some(91.0));
+        assert_eq!(lines[1].end, Some(96.1));
+        let found = Found {
+            lines,
+            people,
+            credit: Credit {
+                name: "Unison".into(),
+                url: String::new(),
+                by: String::new(),
+                by_url: String::new(),
+            },
+        };
+        let mut ours = SourceLyrics {
+            singers_from: None,
+            lines: vec![
+                line("I better shape up"),
+                line("Who can keep me satisfied"),
+                line("You need a man"),
+                line("You need a man"),
+                line("Are you sure"),
+            ],
+        };
+        attach(&mut ours, &found);
+        let together: Vec<bool> = ours.lines.iter().map(|l| l.together).collect();
+        assert_eq!(together, [false, true, false, false, false]);
+        assert_eq!(clock("12.5s"), Some(12.5));
+        assert_eq!(clock("1:00:02.000"), Some(3602.0));
+        assert_eq!(clock("x"), None);
     }
 
     #[test]

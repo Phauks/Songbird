@@ -30,6 +30,9 @@ describe('parseTimedLyrics', () => {
 		});
 		expect(parsed.lines[0].singers).toEqual(['John Travolta']);
 		expect(parsed.lines[1].singers).toBeUndefined();
+		const over = parseTimedLyrics({ ...timed, lines: [{ ...timed.lines[0], together: true }, { ...timed.lines[1], together: true }] });
+		// The first line has nothing before it to be sung over.
+		expect(over.lines.map((l) => l.together)).toEqual([undefined, true]);
 		expect(parsed.singersFrom).toEqual(credit);
 		expect(parseTimedLyrics({ ...timed, singersFrom: { ...credit, url: 'javascript:alert(1)' } }).singersFrom).toBeUndefined();
 		expect(parseTimedLyrics({ ...timed, singersFrom: { ...credit, byUrl: 'http://x' } }).singersFrom?.byUrl).toBe('');

@@ -15,6 +15,9 @@ pub struct SourceLine {
     /// Who sings the line, by name, when a source marks it (Unison, unison.rs). A line everyone
     /// sings lists every singer.
     pub singers: Option<Vec<String>>,
+    /// Sung while the line before it is still being sung, by another singer with other words
+    /// (Unison's line times, unison.rs). The screens show both lines at once.
+    pub together: bool,
 }
 
 /// Lyrics as fetched, before alignment.
@@ -101,6 +104,7 @@ pub fn parse_lrc(lrc: &str) -> SourceLyrics {
             end: stamped.get(i + 1).map(|n| n.0),
             section: section.clone(),
             singers: None,
+            together: false,
         });
     }
     SourceLyrics {
@@ -131,6 +135,7 @@ pub fn parse_plain(text: &str) -> SourceLyrics {
             end: None,
             section: section.clone(),
             singers: None,
+            together: false,
         });
     }
     SourceLyrics {

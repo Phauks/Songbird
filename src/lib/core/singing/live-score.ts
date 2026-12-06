@@ -6,7 +6,7 @@
  * The room server holds one LiveScoring and passes it to the hub (hub.ts). It knows nothing of
  * sockets or files: the server hands it each song's melody (melody.json from the GPU worker). Pure TypeScript.
  */
-import type { Melody } from './melody.ts';
+import type { Melody, MelodyNote } from './melody.ts';
 import { delayFromReport, songFrames, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from './mic-protocol.ts';
 import { planBeeps, type BeepPlan, type DelayResult } from './mic-sync.ts';
 import type { QueueEntry, RoomState } from '../room/queue.ts';
@@ -136,6 +136,8 @@ export function earlierBest(scores: readonly SongScore[], current: SongScore, si
 interface Track {
 	micId: string;
 	singer: string;
+	/** The notes this singer is scored on: the song's, or their own track where two sing at once. */
+	melody: Melody;
 	session: ScoreSession;
 	/** In-tune frames per note, for the lane colours. */
 	hits: Map<number, number>;
@@ -171,6 +173,17 @@ export interface SungPerformance {
 	at: number;
 }
 
+/** The same notes, as the room asks for each singer's notes again on every change. */
+function sameNotes(a: Melody, b: Melody): boolean {
+	return a === b || (a.notes.length === b.notes.length && a.notes.every((n, i) => n.start === b.notes[i].start && n.end === b.notes[i].end && n.midi === b.notes[i].midi));
+}
+
+/** A note's number among the song's notes: the same note, or one cut short to make room for another. */
+function songIndex(melody: Melody, note: MelodyNote): number {
+	const same = melody.notes.indexOf(note);
+	return same >= 0 ? same : melody.notes.findIndex((n) => n.start === note.start && n.midi === note.midi);
+}
+
 export class LiveScoring {
 	private song: Song | null = null;
 	private finished: SungPerformance[] = [];
@@ -178,6 +191,8 @@ export class LiveScoring {
 	private checks = new Map<string, { plan: BeepPlan; until: number }>();
 	/** The stretches each singer is scored on, by name (song parts, parts.ts); undefined scores the whole song. */
 	private ranges: (singer: string) => readonly [number, number][] | undefined = () => undefined;
+	/** Each singer's own notes, where two sing at once (two-voices.ts); undefined scores the song's notes. */
+	private melodies: (singer: string) => Melody | undefined = () => undefined;
 
 	/** The song now on stage and its melody (null when it has none yet: nothing is scored). */
 	setSong(entryId: string | null, melody: Melody | null): void {
@@ -195,6 +210,18 @@ export class LiveScoring {
 		for (const track of this.tracks.values()) track.session.setRanges(ranges(track.singer));
 	}
 
+	/**
+	 * Each singer's own notes, where two singers sing different words at once (approved mockup "Two
+	 * singers at once", 2026-12-06): the singer is scored on their own track. A singer already being
+	 * scored on other notes starts again on theirs.
+	 */
+	setMelodies(melodies: (singer: string) => Melody | undefined): void {
+		this.melodies = melodies;
+		const song = this.song;
+		if (!song) return;
+		for (const [key, track] of this.tracks) if (!sameNotes(melodies(track.singer) ?? song.melody, track.melody)) this.tracks.delete(key);
+	}
+
 	/** The entry currently being scored, if any. */
 	get entryId(): string | null {
 		return this.song?.entryId ?? null;
@@ -210,10 +237,12 @@ export class LiveScoring {
 		const key = `${mic.id}\u0000${mic.singer}`;
 		let track = this.tracks.get(key);
 		if (!track) {
+			const melody = this.melodies(mic.singer) ?? song.melody;
 			track = {
 				micId: mic.id,
 				singer: mic.singer,
-				session: new ScoreSession(song.melody, {
+				melody,
+				session: new ScoreSession(melody, {
 					strictness: settings.strictness,
 					octaveFree: settings.octaveFree,
 					keyShift: state.mix.key,
@@ -254,10 +283,14 @@ export class LiveScoring {
 		for (const track of this.tracks.values()) {
 			if (track.frames.length === 0 && track.changed.size === 0) continue;
 			const r = track.session.result(track.lastT);
-			const notes: [number, number][] = [...track.changed].map((i) => {
-				const n = song.melody.notes[i];
+			// Note shares go to the lanes by the song's note numbers; notes of a singer's own track that
+			// the song's notes lack (the second track) have none.
+			const notes: [number, number][] = [...track.changed].flatMap((i): [number, number][] => {
+				const n = track.melody.notes[i];
+				const index = track.melody === song.melody ? i : songIndex(song.melody, n);
+				if (index < 0) return [];
 				const frames = Math.max(1, Math.round((n.end - n.start) / track.session.options.hop));
-				return [i, Math.min(1, Math.round(((track.hits.get(i) ?? 0) / frames) * 100) / 100)];
+				return [[index, Math.min(1, Math.round(((track.hits.get(i) ?? 0) / frames) * 100) / 100)]];
 			});
 			scores.push({
 				micId: track.micId,
@@ -292,7 +325,7 @@ export class LiveScoring {
 			const { keyShift, strictness, hop, ranges } = track.session.options;
 			this.finished.push({
 				singer: track.singer,
-				melody: song.melody,
+				melody: track.melody,
 				frames: track.session.sungFrames(),
 				keyShift,
 				strictness,

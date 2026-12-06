@@ -18,7 +18,7 @@ export function parseTimedLyrics(value: unknown): TimedLyrics {
 	const doc = value as { lines?: unknown; source?: unknown; aligner?: unknown; singersFrom?: unknown };
 	if (!Array.isArray(doc.lines)) throw new Error('lyrics file has no lines');
 	const lines: TimedLine[] = doc.lines.map((raw, i) => {
-		const line = raw as { text?: unknown; section?: unknown; singers?: unknown; words?: unknown };
+		const line = raw as { text?: unknown; section?: unknown; singers?: unknown; together?: unknown; words?: unknown };
 		if (!Array.isArray(line.words)) throw new Error(`line ${i + 1} has no words`);
 		const words: TimedWord[] = line.words.map((w, j) => {
 			const word = w as { text?: unknown; start?: unknown; end?: unknown };
@@ -31,6 +31,7 @@ export function parseTimedLyrics(value: unknown): TimedLyrics {
 		if (typeof line.section === 'string') out.section = line.section;
 		const singers = singerNames(line.singers);
 		if (singers) out.singers = singers;
+		if (line.together === true && i > 0) out.together = true;
 		return out;
 	});
 	const out: TimedLyrics = {

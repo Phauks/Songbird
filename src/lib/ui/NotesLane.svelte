@@ -34,6 +34,7 @@
 	import type { LaneStyle } from '#lib/core/room/queue.ts';
 	import { untrack } from 'svelte';
 	import { noteAt } from '#lib/core/singing/scoring.ts';
+	import type { TwoVoices } from '#lib/core/singing/two-voices.ts';
 	import StaffLane from './StaffLane.svelte';
 
 	interface Singer {
@@ -51,7 +52,9 @@
 		octaveFree = true,
 		tolerance = 50,
 		lyrics = null,
-		downbeats = []
+		downbeats = [],
+		voices = [],
+		split = false
 	}: {
 		melody: Melody;
 		style: LaneStyle;
@@ -64,13 +67,48 @@
 		lyrics?: TimedLyrics | null;
 		/** Bar starts in seconds, for the staff's bar lines. */
 		downbeats?: readonly number[];
+		/**
+		 * Where two singers sing at once, a second note track and each track's colour (approved mockup
+		 * "Two singers at once", 2026-12-06; singing/two-voices.ts).
+		 */
+		voices?: readonly TwoVoices[];
+		/** Bars style: give each singer half the lane while two sing at once. */
+		split?: boolean;
 	} = $props();
+
+	/** The second track's notes, in song order, and the colour of each. */
+	const secondNotes = $derived(voices.flatMap((v) => v.second).sort((a, b) => a.start - b.start));
+	const secondMelody = $derived({ notes: secondNotes, tuningCents: melody.tuningCents });
+	const secondColor = $derived(new Map(voices.flatMap((v) => v.second.map((n) => [n, v.other] as const))));
+	/** Both tracks together, for fitting the lane's height to every note on screen. */
+	const both = $derived(secondNotes.length ? { notes: [...melody.notes, ...secondNotes].sort((a, b) => a.start - b.start), tuningCents: melody.tuningCents } : melody);
+	/** The stretch of two singers in view, if any. */
+	const voiceAt = (time: number) => voices.find((v) => time >= v.span.start && time < v.span.end);
+	const inView = $derived(voices.find((v) => v.span.start < t + view.after && v.span.end > t - view.before) ?? null);
+	const halves = $derived(split && style === 'bars' && inView && secondNotes.length > 0);
+	/** In a split lane, the half the lead track takes: the higher track goes on top. */
+	const leadOnTop = $derived.by(() => {
+		if (!inView) return true;
+		const mid = (list: readonly { midi: number }[]) => (list.length ? [...list].map((n) => n.midi).sort((a, b) => a - b)[list.length >> 1] : 0);
+		const inSpan = <T extends { start: number; end: number }>(list: readonly T[]) => list.filter((n) => n.start < inView.span.end && n.end > inView.span.start);
+		return mid(inSpan(melody.notes)) >= mid(inView.second);
+	});
+	/** A height in one track's range, placed in that track's half when the lane is split. */
+	function inHalf(y: number, lead: boolean): number {
+		if (!halves) return y;
+		return lead === leadOnTop ? y * 0.5 : 0.5 + y * 0.5;
+	}
+	/** The colour a lead note shows in a stretch of two singers, else none. */
+	function leadTint(start: number, end: number): string | undefined {
+		return voiceAt((start + end) / 2)?.lead;
+	}
 
 	let width = $state(0);
 	let height = $state(0);
 	const view = $derived(laneViewFor(width));
 	/** The height range fitted to the notes near the playhead, eased so a new phrase slides in. */
-	const fit = $derived(windowRange(melody, t, keyShift, view));
+	const fit = $derived(windowRange(halves ? melody : both, t, keyShift, view));
+	const secondRange = $derived(halves ? windowRange(secondMelody, t, keyShift, view) : null);
 	let range = $state<PitchRange>(untrack(() => fit));
 	let lastT = untrack(() => t);
 	$effect(() => {
@@ -80,7 +118,7 @@
 		lastT = now;
 	});
 	/** Pixels per semitone, for bars a little shorter than one step so neighbours never touch. */
-	const barHeight = $derived(Math.max(14, Math.min(30, ((height || 300) / (range.high - range.low)) * 0.8)));
+	const barHeight = $derived(Math.max(halves ? 10 : 14, Math.min(30, ((height || 300) / (range.high - range.low)) * (halves ? 0.4 : 0.8))));
 	/** One character's rough width as a share of the lane, for the word strip's rows. */
 	const charShare = $derived(width > 0 ? 13 / width : 0.012);
 	const strip = $derived(style === 'bars' ? laneWords(lyrics, t, charShare, view) : []);
@@ -106,7 +144,10 @@
 		return out;
 	});
 
-	function look(n: LaneNote): string {
+	function look(n: LaneNote, own?: string): string {
+		const target = own ?? leadTint(n.note.start, n.note.end);
+		if (target && (n.look === 'next' || n.look === 'gold' || n.look === 'past')) return `background:${target};opacity:${n.look === 'past' ? 0.45 : 1}`;
+		if (target && n.look === 'now') return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(Math.min(1, n.share) * 100)}%, ${target} ${Math.round(Math.min(1, n.share) * 100)}%)`;
 		switch (n.look) {
 			case 'hit':
 				return `background:${leadColor};box-shadow:0 0 14px ${leadColor}99`;
@@ -133,12 +174,21 @@
 	function dotY(s: Singer): number | null {
 		const midi = s.live?.midi;
 		if (midi === null || midi === undefined) return null;
-		const i = noteAt(melody.notes, t);
-		const target = i >= 0 ? notePitch(melody, melody.notes[i], keyShift) : null;
-		return pitchY(octaveFree && target !== null ? foldToward(midi, target) : midi, range);
+		const own = isSecond(s);
+		const notes = own ? secondNotes : melody.notes;
+		const i = noteAt(notes, t);
+		const target = i >= 0 ? notePitch(melody, notes[i], keyShift) : null;
+		return inHalf(pitchY(octaveFree && target !== null ? foldToward(midi, target) : midi, own && secondRange ? secondRange : range), !own);
+	}
+	/** Whether this singer sings the second track right now. */
+	function isSecond(s: Singer): boolean {
+		return voiceAt(t)?.other === s.color;
 	}
 
-	const bars = $derived(style === 'bars' ? barsLayout(melody, t, range, shares, keyShift, view) : []);
+	const bars = $derived(style === 'bars' ? barsLayout(melody, t, range, shares, keyShift, view).map((n) => ({ ...n, y: inHalf(n.y, true) })) : []);
+	const secondBars = $derived(
+		style === 'bars' && secondNotes.length ? barsLayout(secondMelody, t, secondRange ?? range, new Map(), keyShift, view).map((n) => ({ ...n, y: inHalf(n.y, false) })) : []
+	);
 	const phrase = $derived(
 		(style === 'phrase' || style === 'words') && current >= 0 ? phraseLayout(melody, list[current], t, range, shares, keyShift) : null
 	);
@@ -173,12 +223,12 @@
 		<strong class:good={meter?.inTune}>{meter ? meterWords(meter.word) : (target === null ? m.lane_wait() : m.lane_sing_along())}</strong>
 	</section>
 {:else if style === 'staff'}
-	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} />
+	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} {voices} />
 {:else}
 	<section class="lane" class:words={strip.length > 0} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
 		{#if style === 'bars'}
 			<div class="field">
-			{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}
+			{#if halves}<div class="divide"></div>{:else}{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}{/if}
 			{#each bars as n (n.index)}
 				<div
 					class="note"
@@ -187,11 +237,26 @@
 						2}px;{look(n)}"
 				></div>
 			{/each}
+			{#each secondBars as n (n.index)}
+				<div
+					class="note second"
+					style="left:{n.x * 100}%;width:max({barHeight}px, calc({n.w * 100}% - 4px));height:{barHeight}px;top:calc({n.y * 100}% - {barHeight / 2}px);border-radius:{barHeight /
+						2}px;{look(n, secondColor.get(n.note))}"
+				></div>
+			{/each}
 			<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
 				{#each singers as s}
 					{#if s.live}
+						{@const own = isSecond(s)}
+						{@const r = own && secondRange ? secondRange : range}
 						<path
-							d={path(traceLines(s.live.trace, melody, t - view.before, t + view.after, range, octaveFree, keyShift), W, H)}
+							d={path(
+								traceLines(s.live.trace, own ? secondMelody : melody, t - view.before, t + view.after, r, octaveFree, keyShift, (midi) =>
+									inHalf(pitchY(midi, r), !own)
+								),
+								W,
+								H
+							)}
 							stroke={s.color}
 						/>
 					{/if}
@@ -314,6 +379,15 @@
 	}
 	.note {
 		position: absolute;
+	}
+	/* The split lane's middle, while two singers each have half. */
+	.divide {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 50%;
+		height: 1px;
+		background: rgba(201, 188, 227, 0.2);
 	}
 	/* The next note to sing, when nothing is being sung: a soft ring, no flashing. */
 	.note.soon {

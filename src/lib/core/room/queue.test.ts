@@ -91,7 +91,7 @@ describe('playback', () => {
 	it('fills in fields an older saved room lacks', () => {
 		const old = { code: 'ABCD', nowPlaying: null, queue: [], history: [] };
 		const room = upgradeRoom(old);
-		expect(room.mix.drums).toBe(85);
+		expect(room.mix.drums).toBe(100);
 		expect(room.display.video).toBe(false);
 		expect(room.join).toEqual({ url: null, code: null, installable: false });
 	});

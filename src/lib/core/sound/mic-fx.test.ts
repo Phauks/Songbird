@@ -114,6 +114,8 @@ describe('monitorPlan', () => {
 		const settings = on({ fx: { mic2: { ...DEFAULT_MIC_FX, ...presetChange('echo') } } });
 		expect(monitorPlan(wired, { ...mix, master: 50 }, settings).mics.map((m) => m.fx.volume)).toEqual([35, 20]);
 		expect(monitorPlan(wired, { ...mix, master: 50, muted: ['master'] }, settings).mics.map((m) => m.fx.volume)).toEqual([0, 0]);
+		// Master past 100 lifts the song only, so the mics stay at their own level.
+		expect(monitorPlan(wired, { ...mix, master: 150 }, settings).mics.map((m) => m.fx.volume)).toEqual(monitorPlan(wired, mix, settings).mics.map((m) => m.fx.volume));
 	});
 
 	it('is off when switched off or when there are no wired mics', () => {

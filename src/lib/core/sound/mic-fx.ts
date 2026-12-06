@@ -9,7 +9,7 @@
  * music for speech can be switched off.
  * Phone mics are never played: they send pitch numbers only, never sound.
  */
-import { masterShare } from './master.ts';
+import { micMasterShare } from './master.ts';
 import type { Mic, MixSettings } from '../room/queue.ts';
 import { DEFAULT_DUCK, FLAT_TONE, parseDuck, type DuckSettings, type SpeakerTone } from './talk-over.ts';
 
@@ -301,7 +301,7 @@ export function monitorPlan(
 				channel: mic.channel ?? 0,
 				// A muted mic keeps its level for when it comes back (mixer mockup, 2026-12-04); the
 				// master volume turns every mic down with the song.
-				fx: { ...fx, volume: mix.muted.includes(mic.id) ? 0 : Math.round(micVolume(mic, mix, settings) * masterShare(mix)) }
+				fx: { ...fx, volume: mix.muted.includes(mic.id) ? 0 : Math.round(micVolume(mic, mix, settings) * micMasterShare(mix)) }
 			};
 		})
 	};

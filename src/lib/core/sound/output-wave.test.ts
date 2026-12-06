@@ -73,6 +73,11 @@ describe('wave columns', () => {
 		expect(total(half)).toBeLessThan(total(loud));
 		const [silent] = waveColumns(envelopes, { from: 0, to: 0 }, { ...full, master: 0 });
 		expect(silent.layers).toEqual({});
+		// A part lifted past 100 adds more, and the wave never runs past the top.
+		const [lifted] = waveColumns(envelopes, { from: 0, to: 0 }, { ...full, drums: 150, master: 50 });
+		expect(total(lifted)).toBeGreaterThan(total(half));
+		const [top] = waveColumns(envelopes, { from: 0, to: 0 }, { ...full, drums: 150, master: 150 });
+		expect(total(top)).toBeLessThanOrEqual(1 + 1e-9);
 	});
 
 	it('draws Master muted at its slider level, and says it is muted', () => {

@@ -26,6 +26,7 @@ import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
 import { MAX_STAGE_DELAY, type MixSettings, type Playback } from '#lib/core/room/queue.ts';
 import { STEMS } from '#lib/core/sound/mixer.ts';
 import { masterShare } from '#lib/core/sound/master.ts';
+import { levelGain } from '#lib/core/sound/levels.ts';
 import { FLAT_TONE, SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/talk-over.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
@@ -449,7 +450,7 @@ export class StemPlayer {
 		return new PlainTransport(this.context, buffers, this.#gains);
 	}
 
-	/** Mixer levels (0 to 100) to stem volumes. Changes glide over about 20 ms, so no clicks. */
+	/** Mixer levels (0 to MAX_LEVEL, 100 as recorded) to stem volumes; the limiter catches a louder sum. Changes glide over about 20 ms, so no clicks. */
 	setMix(mix: Partial<MixSettings>): void {
 		this.#mix = mix;
 		const now = this.context.currentTime;
@@ -458,7 +459,7 @@ export class StemPlayer {
 		for (const [stem, gain] of this.#gains) {
 			const set = (STEMS as readonly string[]).includes(stem) ? ((mix[stem as keyof MixSettings] as number | undefined) ?? 100) : 100;
 			const level = mix.muted?.includes(stem) ? 0 : set;
-			gain.gain.setTargetAtTime((Math.max(0, Math.min(100, level)) / 100) * master, now, 0.02);
+			gain.gain.setTargetAtTime(levelGain(level) * master, now, 0.02);
 		}
 	}
 

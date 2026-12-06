@@ -23,10 +23,10 @@ describe('muting', () => {
 		const muted = { ...DEFAULT_MIX, ...muteChange(DEFAULT_MIX, 'drums') };
 		expect(muted.muted).toEqual(['drums']);
 		expect(heardLevel(muted, 'drums', muted.drums)).toBe(0);
-		expect(muted.drums).toBe(85);
+		expect(muted.drums).toBe(100);
 		const back = { ...muted, ...muteChange(muted, 'drums') };
 		expect(back.muted).toEqual([]);
-		expect(heardLevel(back, 'drums', back.drums)).toBe(85);
+		expect(heardLevel(back, 'drums', back.drums)).toBe(100);
 	});
 
 	it('a muted mic is silent in the monitor plan but keeps its level', () => {
@@ -82,7 +82,7 @@ describe('song presets', () => {
 		expect(
 			parseSavedSongPresets([
 				{ name: 'Good', levels: { vocals: 1, backing: 7, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
-				{ name: 'Too loud', levels: { vocals: 101, backing: 7, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
+				{ name: 'Too loud', levels: { vocals: 151, backing: 7, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
 				{ name: 'Four parts', levels: { vocals: 1, drums: 2, bass: 3, other: 4 } },
 				{ name: 'Six parts', levels: { vocals: 1, drums: 2, bass: 3, guitar: 5, piano: 6, other: 4 } },
 				{ name: '', levels: SONG_PRESET_LEVELS.standard },

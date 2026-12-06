@@ -1,7 +1,7 @@
 import type { Problem } from '../errors/problems.ts';
 import type { RoomErrorReason } from './room-errors.ts';
 import type { PhoneInfo } from './phones.ts';
-import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, TOGETHER_LANES, MAX_NAME_LENGTH, MAX_PARTNERS, parseQueueSettings, type QueueSettings, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
+import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, TOGETHER_LANES, MAX_NAME_LENGTH, MAX_PARTNERS, parseQueueSettings, parseStageDelay, type QueueSettings, type DisplaySettings, type MixSettings, type RoomState } from './queue.ts';
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from '../singing/live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from '../singing/mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
@@ -70,6 +70,8 @@ export type ClientMessage =
 	| { type: 'checkDelay'; micId: string }
 	/** Clock check: the server answers with its time (mic-sync.ts clockOffset). */
 	| { type: 'ping'; sent: number }
+	/** The Soundstage: seconds its speakers play after the room's clock (queue.ts RoomState.stageDelay). */
+	| { type: 'stageDelay'; seconds: number }
 	| PitchFramesMessage
 	| DelayHeardMessage
 	| { type: 'factSettings'; facts: Partial<FactSettings> }
@@ -149,7 +151,7 @@ export type ServerMessage =
 
 /** Which messages each role may send. Guests can queue, remove their own songs and cheer. */
 export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
-	stage: ['next', 'stop', 'ping'],
+	stage: ['next', 'stop', 'ping', 'stageDelay'],
 	admin: [
 		'enqueue',
 		'remove',
@@ -428,6 +430,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return { type: message.type };
 		case 'checkDelay':
 			return isText(message.micId, 64) ? { type: 'checkDelay', micId: message.micId as string } : null;
+		case 'stageDelay': {
+			const seconds = parseStageDelay(message.seconds);
+			return seconds === null ? null : { type: 'stageDelay', seconds };
+		}
 		case 'ping':
 			return typeof message.sent === 'number' && Number.isFinite(message.sent) ? { type: 'ping', sent: message.sent } : null;
 		case 'pitchFrames':

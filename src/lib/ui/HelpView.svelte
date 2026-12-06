@@ -190,14 +190,13 @@
 	.topic {
 		min-height: var(--tap);
 		padding: 0 0.85rem;
-		border: 1px solid var(--border);
+		border: 0;
 		border-radius: var(--radius-pill);
-		background: transparent;
+		background: var(--btn-fill);
 		color: var(--text-soft);
 		text-align: start;
 	}
 	.topic.selected {
-		border-color: var(--accent);
 		background: var(--accent-soft);
 		color: var(--text);
 		font-weight: 700;

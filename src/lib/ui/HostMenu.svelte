@@ -5,7 +5,8 @@
 	// search sit in the top bar (HostTopBar.svelte, top search mockup, Trevor 2026-12-04). Places and
 	// their cards are in src/lib/core/host/places.ts.
 	import type { Component, Snippet } from 'svelte';
-	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
+	import RailPlace from '#lib/ui/kit/RailPlace.svelte';
+	import SideRail from '#lib/ui/kit/SideRail.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -48,27 +49,22 @@
 </script>
 
 {#snippet placeButton(item: PlaceId, onclick: () => void)}
-	{@const Icon = ICONS[item]}
-	<button class="place" class:here={item === place} aria-current={item === place ? 'page' : undefined} {onclick}>
-		<Icon size={22} aria-hidden="true" />
-		<span class="name">{placeName(item)}</span>
+	<RailPlace icon={ICONS[item]} label={placeName(item)} here={item === place} {onclick}>
 		{#if item === 'tonight' && alerts > 0}<span class="alert">{alerts}</span>{/if}
-	</button>
+	</RailPlace>
 {/snippet}
 
-<div class="railroom" aria-hidden="true"></div>
-<nav class="rail" aria-label={m.host_menu_label()}>
-	<div class="brand"><BrandBar tag="div" /></div>
-	<div class="places">
+<SideRail label={m.host_menu_label()}>
+	{#snippet places()}
 		{#each PLACES as item (item)}
 			{@render placeButton(item, () => onplace(item))}
 		{/each}
-	</div>
-	<div class="foot">
+	{/snippet}
+	{#snippet foot()}
 		{@render placeButton('help', () => onplace('help'))}
 		{@render stage()}
-	</div>
-</nav>
+	{/snippet}
+</SideRail>
 
 <nav class="bar" aria-label={m.host_menu_label()}>
 	{#each BAR_PLACES as item (item)}
@@ -97,75 +93,10 @@
 {/if}
 
 <style>
-	/* The menu is fixed, not sticky: Chrome redraws a sticky menu at a slightly different pixel
-	   while the page scrolls under Windows display scaling (125%, 150%), so its icons shook
-	   (Trevor, 2026-12-04). This empty box keeps its place in the page. */
-	.railroom {
-		width: 256px;
-		flex: none;
-	}
-	.rail {
-		position: fixed;
-		top: 0;
-		inset-inline-start: 0;
-		z-index: 5;
-		width: 256px;
-		flex: none;
-		box-sizing: border-box;
-		height: 100dvh;
-		overflow-y: auto;
-		padding: 0 14px 22px;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		background: var(--menu-bg);
-		border-right: 1px solid var(--border);
-	}
-	/* The logo bar spans the menu's full width, so the logo lines up with the top bar beside it and
-	   sits where every other screen has it (BrandBar). */
-	.brand {
-		margin-inline: -14px;
-	}
-	.places,
-	.foot,
 	.sheetlist {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-	}
-	.places {
-		margin-top: 6px;
-	}
-	.foot {
-		margin-top: auto;
-		padding-top: 12px;
-	}
-	.place {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 48px;
-		width: 100%;
-		padding: 0 14px;
-		border: none;
-		border-radius: var(--radius);
-		background: transparent;
-		color: var(--muted);
-		font: inherit;
-		text-align: start;
-	}
-	.place:hover {
-		background: var(--surface-2);
-	}
-	.place.here {
-		background: var(--accent-soft);
-		color: var(--text);
-	}
-	.place.here :global(svg) {
-		color: var(--pink);
-	}
-	.name {
-		flex: 1;
 	}
 	.alert {
 		min-width: 22px;
@@ -184,10 +115,6 @@
 		display: none;
 	}
 	@media (max-width: 899px) {
-		.rail,
-		.railroom {
-			display: none;
-		}
 		.bar {
 			display: flex;
 			position: fixed;

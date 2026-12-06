@@ -7,14 +7,14 @@
 	// from the bottom line, one-sided, as a mirror image adds nothing (Trevor, 2026-12-05). Each
 	// part is a layer in its own color (--part-* tokens), mics on top; Master muted draws it
 	// grey. It moves only sideways and smoothly, with fixed colors (no flashing rule, 2026-12-04);
-	// with reduced motion the wave stands still and the line moves across. The rules are in
-	// core/sound/output-wave.ts. It shows what the faders show, so screen readers skip it.
+	// with reduced motion the wave stands still and the line moves across. It runs on real seconds
+	// as the Soundstage's speakers play them (its delay, the tempo and the trim plan). The rules are
+	// in core/sound/output-wave.ts. It shows what the faders show, so screen readers skip it.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import { sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
-	import { songSecondsAt } from '#lib/core/room/queue.ts';
 	import { songPlaying } from '#lib/core/updates/reload.ts';
-	import { WAVE_LAYERS, WAVE_PAST, micAmplitude, secondMarks, waveColumns, waveMuted, waveWindow, type WaveColumn, type WaveLayer } from '#lib/core/sound/output-wave.ts';
+	import { WAVE_LAYERS, WAVE_PAST, heardSeconds, micAmplitude, secondMarks, songAt, waveColumns, waveMuted, waveWindow, type WaveColumn, type WaveLayer } from '#lib/core/sound/output-wave.ts';
 
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -40,7 +40,7 @@
 		const now = color('--text');
 		const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
-		// The mics' sound by envelope frame, as this screen measured it while the song played.
+		// The mics' sound by wave column, as this screen measured it while the song played.
 		const heard = new Map<number, number>();
 		let heardSong: string | null = null;
 		let last = '';
@@ -71,7 +71,8 @@
 				heard.clear();
 				heardSong = song;
 			}
-			const t = state && connection ? songSecondsAt(state, connection.serverNow()) : 0;
+			const playback = song ? state?.playback : null;
+			const t = playback && connection ? heardSeconds(playback, connection.serverNow(), state?.stageDelay ?? 0) : 0;
 			const playing = songPlaying(state);
 			const fps = envelopes?.fps ?? 30;
 			const speakers = sharedSpeakers.current;
@@ -82,10 +83,11 @@
 				for (const key of heard.keys()) if (key < at - (WAVE_PAST + 1) * fps) heard.delete(key);
 			}
 			const view = waveWindow(t, motion.matches);
-			const columns: WaveColumn[] = state && song && envelopes ? waveColumns(envelopes, view, state.mix, (at) => heard.get(at)) : [];
+			const columns: WaveColumn[] =
+				state && playback && envelopes ? waveColumns(envelopes, view, state.mix, (real) => songAt(playback, real), (at) => heard.get(at)) : [];
 			const muted = state ? waveMuted(state.mix) : false;
 			// Nothing to draw again while nothing changed (paused, or between songs).
-			const key = `${width}x${height}:${view.from.toFixed(3)}:${t.toFixed(3)}:${columns.length}:${muted}:${JSON.stringify(state?.mix ?? null)}:${heard.size}`;
+			const key = `${width}x${height}:${view.from.toFixed(3)}:${t.toFixed(3)}:${columns.length}:${muted}:${JSON.stringify(state?.mix ?? null)}:${JSON.stringify(playback ?? null)}:${heard.size}`;
 			if (key === last) return;
 			last = key;
 

@@ -251,9 +251,9 @@
 		gap: 8px;
 		min-height: 52px;
 		padding: 0 14px;
-		border: 2px solid var(--border);
+		border: 0;
 		border-radius: var(--radius);
-		background: var(--surface-2);
+		background: var(--btn-fill);
 		color: var(--muted);
 		font: inherit;
 		font-weight: 700;
@@ -267,22 +267,18 @@
 	.chip.starting,
 	.chip.switching {
 		background: var(--warn-bg);
-		border-color: var(--gold);
 		color: var(--gold);
 	}
 	.chip.working {
 		background: var(--info-bg);
-		border-color: var(--blue);
 		color: var(--info);
 	}
 	.chip.ready {
 		background: var(--good-bg);
-		border-color: var(--good);
 		color: var(--good);
 	}
 	.chip.problem {
 		background: var(--bad-bg);
-		border-color: var(--danger);
 		color: var(--bad-text);
 	}
 	.chip[aria-expanded='true'] {
@@ -477,7 +473,6 @@
 		font-weight: 700;
 	}
 	.actions .swap {
-		border-color: var(--accent);
 		background: var(--accent-soft);
 	}
 	@media (prefers-reduced-motion: reduce) {

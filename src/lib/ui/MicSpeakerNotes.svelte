@@ -28,8 +28,8 @@
 			<li>{m.monitor_tip_phones()}</li>
 		</ul>
 		<div class="actions">
-			<button class="button" onclick={() => (speakers.tipOpen = false)}>{m.monitor_not_now()}</button>
-			<button class="button primary" onclick={() => speakers.acceptTip()}>{m.monitor_turn_on()}</button>
+			<button class="btn" onclick={() => (speakers.tipOpen = false)}>{m.monitor_not_now()}</button>
+			<button class="btn primary" onclick={() => speakers.acceptTip()}>{m.monitor_turn_on()}</button>
 		</div>
 	</div>
 {/if}
@@ -49,7 +49,7 @@
 					<strong>{m.monitor_squeal({ mic: micName(howl.id) })}</strong>
 					<span class="note">{howl.cut ? m.monitor_squeal_cut_note() : m.monitor_squeal_note()}</span>
 				</div>
-				<button class="button" onclick={() => (speakers.howling = speakers.howling.filter((x) => x.id !== howl.id))}>{m.monitor_ok()}</button>
+				<button class="btn" onclick={() => (speakers.howling = speakers.howling.filter((x) => x.id !== howl.id))}>{m.monitor_ok()}</button>
 			</div>
 		{/each}
 
@@ -60,7 +60,7 @@
 					<strong>{m.monitor_late()}</strong>
 					<span class="note">{slow}</span>
 				</div>
-				<button class="button" onclick={onchange}>{m.monitor_change()}</button>
+				<button class="btn" onclick={onchange}>{m.monitor_change()}</button>
 			</div>
 		{/if}
 
@@ -84,23 +84,6 @@
 	}
 	.warn {
 		color: var(--gold);
-	}
-	.button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.4rem;
-		min-height: var(--tap);
-		padding: 0 1rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--surface-2);
-	}
-	.button.primary {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: var(--accent-ink);
-		font-weight: 700;
 	}
 	.tip,
 	.banner {

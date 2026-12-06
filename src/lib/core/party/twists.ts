@@ -43,12 +43,12 @@ export function possibleTwists(state: RoomState, entry: QueueEntry, map: SongMap
 		switch (kind) {
 			case 'keyUp': {
 				const key = (entry.key ?? 0) + TWIST_KEY;
-				return allowedKey(state.keyTempo, key) === key;
+				return allowedKey(key) === key;
 			}
 			case 'faster':
-				return !sameSpeed && allowedRate(state.keyTempo, FASTER_RATE) === FASTER_RATE;
+				return !sameSpeed && allowedRate(FASTER_RATE) === FASTER_RATE;
 			case 'ballad':
-				return !sameSpeed && allowedRate(state.keyTempo, BALLAD_RATE) === BALLAD_RATE;
+				return !sameSpeed && allowedRate(BALLAD_RATE) === BALLAD_RATE;
 			case 'noGuide':
 				return !(locked(state) && party.noGuide) && state.mix.vocals > 0 && !state.mix.muted.includes('vocals');
 			case 'vanish':
@@ -130,10 +130,10 @@ export function dropTwist(state: RoomState, name: string, now: number): RoomStat
 	const next = usePass(state, name);
 	const plain = withoutTwist(entry);
 	if (entry !== state.nowPlaying) return { ...next, queue: state.queue.map((item) => (item === entry ? plain : item)) };
-	let mix = { ...state.mix, key: allowedKey(state.keyTempo, plain.key ?? 0) };
+	let mix = { ...state.mix, key: allowedKey(plain.key ?? 0) };
 	if (twistRate(entry) !== null) mix = { ...mix, tempo: 1 };
 	if (entry.twist?.kind === 'noGuide' && entry.twist.vocals !== undefined) mix = { ...mix, vocals: entry.twist.vocals };
-	const playback = state.playback ? changeRate(state.playback, allowedRate(state.keyTempo, mix.tempo), now) : null;
+	const playback = state.playback ? changeRate(state.playback, allowedRate(mix.tempo), now) : null;
 	return { ...next, mix, nowPlaying: plain, playback };
 }
 

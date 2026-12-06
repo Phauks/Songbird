@@ -35,7 +35,7 @@
  * https://claude.ai/artifact/TNQfcbpWuY5gLC7eZSamHv
  */
 import type { PlayPlan, StemTransport } from '#lib/core/ports.ts';
-import { stemRoute, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
+import { stemRoute } from '#lib/core/playback/key-tempo.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import type { StretchChange, StretchNode } from 'signalsmith-stretch';
 import { browserClock, StretchFeed, type FeedClock } from './stretch-feed.ts';
@@ -63,8 +63,8 @@ export interface DirectTransport extends StemTransport {
 }
 
 /** The stems kept in key: they leave the shared stretcher when the key moves. Pure, for tests. */
-export function keptStems(stems: readonly string[], settings: KeyTempoSettings): string[] {
-	return stems.filter((stem) => stemRoute(stem, settings, 1, 1) === 'direct');
+export function keptStems(stems: readonly string[]): string[] {
+	return stems.filter((stem) => stemRoute(stem, 1, 1) === 'direct');
 }
 
 /** A stem's two channels; a mono stem plays its one channel on both sides. */
@@ -77,7 +77,7 @@ interface Stretcher {
 	node: StretchNode;
 	/** For a faded ending, and to come back up after one. */
 	fade: GainNode;
-	/** The shifting one gets the key and formant setting; the drum one stays at 0 semitones. */
+	/** The shared one gets the key; the drum one stays at 0 semitones. */
 	shifts: boolean;
 	/** Its timed changes, sent one at a time (stretch-feed.ts). */
 	feed: StretchFeed;
@@ -95,7 +95,6 @@ async function stretcherFor(
 	stems: readonly string[],
 	buffers: ReadonlyMap<string, AudioBuffer>,
 	outputs: ReadonlyMap<string, AudioNode>,
-	settings: KeyTempoSettings,
 	shifts: boolean,
 	clock: FeedClock,
 	gated: readonly string[] = []
@@ -140,7 +139,6 @@ export class SignalsmithTransport implements StemTransport {
 
 	private constructor(
 		private readonly context: BaseAudioContext,
-		private readonly settings: KeyTempoSettings,
 		/** The stems kept in key, played as they are while the key is changed at 1.00x. */
 		private readonly direct: DirectTransport | null,
 		/** Every stem played as it is, for the song's own key and tempo. */
@@ -160,18 +158,17 @@ export class SignalsmithTransport implements StemTransport {
 		context: BaseAudioContext,
 		buffers: ReadonlyMap<string, AudioBuffer>,
 		outputs: ReadonlyMap<string, AudioNode>,
-		settings: KeyTempoSettings,
 		makeDirect: (kept: ReadonlyMap<string, AudioBuffer>) => DirectTransport,
 		factory?: StretchFactory,
 		clock: FeedClock = browserClock(context)
 	): Promise<SignalsmithTransport> {
 		const make = factory ?? ((await import('signalsmith-stretch')).default as StretchFactory);
 		const stems = [...buffers.keys()];
-		const kept = keptStems(stems, settings);
-		const shared = await stretcherFor(context, make, stems, buffers, outputs, settings, true, clock, kept);
-		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, settings, false, clock) : null;
+		const kept = keptStems(stems);
+		const shared = await stretcherFor(context, make, stems, buffers, outputs, true, clock, kept);
+		const keeper = kept.length ? await stretcherFor(context, make, kept, buffers, outputs, false, clock) : null;
 		const direct = kept.length ? makeDirect(new Map(kept.map((stem) => [stem, buffers.get(stem)!]))) : null;
-		return new SignalsmithTransport(context, settings, direct, makeDirect(buffers), shared, keeper);
+		return new SignalsmithTransport(context, direct, makeDirect(buffers), shared, keeper);
 	}
 
 	get key(): number {
@@ -222,7 +219,6 @@ export class SignalsmithTransport implements StemTransport {
 					input: voice.offset + into * this.#rate,
 					rate: this.#rate,
 					semitones: stretcher.shifts ? this.#key : 0,
-					...(stretcher.shifts ? { formantCompensation: this.settings.formant } : {}),
 					active: true
 				};
 			});

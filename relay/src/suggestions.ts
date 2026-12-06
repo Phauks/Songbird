@@ -301,9 +301,8 @@ export class Suggestions {
 		for (const entry of [...room.queue, ...room.history]) add(entry.song);
 		const candidates = await this.#withProfiles([...base, ...outside], request.mode === 'duet' ? room.partsRev : null);
 
-		// Key changes only when the room can play them (Admin, Key and tempo; key-tempo.ts).
-		const keyRoom = room.keyTempo.key ? KEY_RANGE : 0;
-		const rules = { ...FIT_RULES, maxKeyShift: Math.min(this.settings.maxKeyShift, keyRoom) };
+		// Key changes as far as the room can play them (key-tempo.ts).
+		const rules = { ...FIT_RULES, maxKeyShift: Math.min(this.settings.maxKeyShift, KEY_RANGE) };
 		const mine = entryOf(book, name);
 		const theirs = partner ? entryOf(book, partner) : null;
 		const limit = request.more ? MORE_LIMIT : LIMIT;

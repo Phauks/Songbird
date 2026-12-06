@@ -175,15 +175,13 @@
 		if (live) player?.setMix(live.mix);
 	});
 	$effect(() => {
-		// Key and tempo engine and key; the tempo comes with the playback (positionOf).
-		if (live) player?.setKeyTempo(live.keyTempo, live.mix.key);
+		// The key; the tempo comes with the playback (positionOf).
+		if (live) player?.setKey(live.mix.key);
 	});
 	// Even volume: one gain for the whole song from its measured loudness (sound.ts), under the faders.
 	$effect(() => {
 		if (!live || !player) return;
-		const level = songLevel(prep?.loudness ?? null, live.sound);
-		player.setSongLevel(level.gain);
-		player.setLimiter(level.limiter);
+		player.setSongLevel(songLevel(prep?.loudness ?? null).gain);
 	});
 	// Speaker tone and Lower music for speech (talk-over.ts): the host screen says when someone talks.
 	$effect(() => {

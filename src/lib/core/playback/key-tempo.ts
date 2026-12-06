@@ -4,39 +4,24 @@
  * The plan ("Key and tempo change for Songbird", https://claude.ai/artifact/TNQfcbpWuY5gLC7eZSamHv):
  * the stage shifts vocals, bass and other live with Signalsmith Stretch, and never pitch-shifts the
  * drum stem, since drums have no key. Our own test kept drum transients at 35.0 of the original 39.3
- * that way, against 17.7 when the whole mix was shifted. Every step can be configured or turned
- * off (Trevor, 2026-12-03: "all our processing of audio should be able to be configured or enabled
- * and disabled").
+ * that way, against 17.7 when the whole mix was shifted.
+ *
+ * There are no key and tempo settings (Trevor, 2026-12-06, "Remove all six"): key and tempo can
+ * always change, as far as the ranges below; drums never change key; formant compensation is off,
+ * since the one shared stretcher would apply it to every part, not only the voice.
  *
  * Nothing on disk is rescaled for tempo. Lyrics, melody notes and scoring stay in song seconds;
  * playback runs the song clock at `rate` song seconds per real second (playedSecondsAt).
  */
 
-/**
+/*
  * The stage changes key and tempo live, with Signalsmith Stretch in its Web Audio. Its cheaper
  * preset was offered as a "lighter" engine until 2026-12-05: it used about a third less processing
  * but blurred drum hits more when sped up (our own measurement, thread "Fix key and tempo changes
  * sounding bad"), and Trevor chose one engine with the best sound ("Just do the best one and don't
  * make it an option"). Shifting the stems ahead on the rented GPU was dropped on 2026-12-04 ("then
- * let us not prepare ahead"). A room saved with an engine choice ignores it.
+ * let us not prepare ahead").
  */
-export interface KeyTempoSettings {
-	/** Allow key changes. */
-	key: boolean;
-	/** Allow tempo changes. */
-	tempo: boolean;
-	/** Never pitch-shift the drum stem; it is only stretched when the tempo changes. */
-	keepDrums: boolean;
-	/** Keep the original singer's voice character when the vocals stem is shifted (formant compensation). */
-	formant: boolean;
-}
-
-export const DEFAULT_KEY_TEMPO: KeyTempoSettings = {
-	key: true,
-	tempo: true,
-	keepDrums: true,
-	formant: false
-};
 
 /**
  * How far the key and tempo can go. Always the widest, with no setting (Trevor, 2026-12-06: "just
@@ -60,42 +45,16 @@ export const DRUM_STEMS: readonly string[] = ['drums'];
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-/** Checks settings from a message or a saved room; anything malformed gives null. Partial: only the fields sent. */
-export function parseKeyTempoSettings(value: unknown): Partial<KeyTempoSettings> | null {
-	if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-	const input = value as Record<string, unknown>;
-	const out: Partial<KeyTempoSettings> = {};
-	for (const flag of ['key', 'tempo', 'keepDrums', 'formant'] as const) {
-		if (!(flag in input)) continue;
-		if (typeof input[flag] !== 'boolean') return null;
-		out[flag] = input[flag] as boolean;
-	}
-	return Object.keys(out).length ? out : null;
-}
-
-/** Merges a change into the room's settings. */
-export function withKeyTempo(current: KeyTempoSettings, change: Partial<KeyTempoSettings>): KeyTempoSettings {
-	return { ...current, ...change };
-}
-
-/** The key change the room may use: a whole number of semitones in range, or 0 when switched off. */
-export function allowedKey(settings: KeyTempoSettings, semitones: number): number {
-	if (!settings.key || !Number.isFinite(semitones)) return 0;
+/** The key change the room may use: a whole number of semitones in range. */
+export function allowedKey(semitones: number): number {
+	if (!Number.isFinite(semitones)) return 0;
 	return Math.max(-KEY_RANGE, Math.min(KEY_RANGE, Math.round(semitones)));
 }
 
-/** The playback rate the room may use, to 0.01, or 1 when switched off. */
-export function allowedRate(settings: KeyTempoSettings, rate: number): number {
-	if (!settings.tempo || !Number.isFinite(rate) || rate <= 0) return 1;
+/** The playback rate the room may use, to 0.01. */
+export function allowedRate(rate: number): number {
+	if (!Number.isFinite(rate) || rate <= 0) return 1;
 	return round2(Math.max(RATE_LIMITS.min, Math.min(RATE_LIMITS.max, rate)));
-}
-
-/**
- * What the stage should play with: always the live stretcher, with no master switch (Trevor,
- * 2026-12-05, "Remove 13, keep 5"). At key 0 and 1.00x it plays every stem as it is (stemRoute).
- */
-export function transportKind(_settings: KeyTempoSettings): 'plain' | 'live' {
-	return 'live';
 }
 
 /**
@@ -103,7 +62,7 @@ export function transportKind(_settings: KeyTempoSettings): 'plain' | 'live' {
  * shares, at the room's key and tempo), `stretch` (a stretcher of its own at 0 semitones: tempo
  * only) or `direct` (played as it is). At the song's own key and tempo every stem plays as it is.
  *
- * Drums never move key, unless the host turned "Leave drums unshifted" off. For a tempo change at
+ * Drums never move key. For a tempo change at
  * the song's key they go through the shared stretcher with the other parts: separated parts share
  * some of each other's sound, and stretched together that sound stays in step. On two songs split
  * into six parts, the shared stretcher came out about 0.4 dB closer to the original's spectrum at
@@ -111,9 +70,9 @@ export function transportKind(_settings: KeyTempoSettings): 'plain' | 'live' {
  * tempo changes sounding bad", 2026-12-05). With a key change they play as they are at 1.00x, and
  * on their own stretcher at other tempos.
  */
-export function stemRoute(stem: string, settings: KeyTempoSettings, rate: number, key: number): 'shift' | 'stretch' | 'direct' {
+export function stemRoute(stem: string, rate: number, key: number): 'shift' | 'stretch' | 'direct' {
 	if (key === 0 && rate === 1) return 'direct';
-	if (key !== 0 && settings.keepDrums && DRUM_STEMS.includes(stem)) return rate === 1 ? 'direct' : 'stretch';
+	if (key !== 0 && DRUM_STEMS.includes(stem)) return rate === 1 ? 'direct' : 'stretch';
 	return 'shift';
 }
 
@@ -155,17 +114,17 @@ export function realSeconds(songSeconds: number, rate = 1): number {
 /** One press of the Tempo stepper (approved controls mockup, 2026-12-03). */
 export const TEMPO_STEP = 0.05;
 
-/** The key one stepper press up (+1) or down (-1), within the room's range. */
-export function stepKey(settings: KeyTempoSettings, key: number, direction: 1 | -1): number {
-	return allowedKey(settings, key + direction);
+/** The key one stepper press up (+1) or down (-1), within the range. */
+export function stepKey(key: number, direction: 1 | -1): number {
+	return allowedKey(key + direction);
 }
 
 /** The tempo one stepper press faster (+1) or slower (-1), on the 0.05 grid and within range. */
-export function stepRate(settings: KeyTempoSettings, rate: number, direction: 1 | -1): number {
+export function stepRate(rate: number, direction: 1 | -1): number {
 	// The next grid point that way, so a rate off the grid (a range edge like 0.83) lands on it.
 	const near = 1e-6;
 	const next = direction > 0 ? Math.ceil((rate + near) / TEMPO_STEP) : Math.floor((rate - near) / TEMPO_STEP);
-	return allowedRate(settings, next * TEMPO_STEP);
+	return allowedRate(next * TEMPO_STEP);
 }
 
 /** Whether the stage should say the song is changed: what the chips show (null when original). */

@@ -291,17 +291,13 @@ describe('StemPlayer level and limiter', () => {
 		return { context, edges };
 	}
 
-	it('sets the song level and puts the limiter in and out of the chain', async () => {
+	it('sets the song level, with the limiter always last before the speakers', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
 		const { context, edges } = graph();
 		const player = new StemPlayer(() => 0, context as never);
 		player.setSongLevel(0.5);
 		expect((player.songLevel.gain as unknown as { target: number }).target).toBe(0.5);
-		expect([...edges]).toEqual(['gain0>speakers']);
-		player.setLimiter(true);
 		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
-		player.setLimiter(false);
-		expect([...edges]).toEqual(['gain0>speakers']);
 	});
 
 	it('puts Speaker tone in only while it is not flat, before the limiter', async () => {
@@ -309,10 +305,8 @@ describe('StemPlayer level and limiter', () => {
 		const { context, edges } = graph();
 		const player = new StemPlayer(() => 0, context as never);
 		player.setTone({ bass: 0, treble: 0 });
-		expect([...edges]).toEqual(['gain0>speakers']);
+		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
 		player.setTone({ bass: 3, treble: 0 });
-		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>speakers']));
-		player.setLimiter(true);
 		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>limiter', 'limiter>speakers']));
 		player.setTone({ bass: 0, treble: 0 });
 		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
@@ -364,28 +358,21 @@ describe('StemPlayer key and tempo', () => {
 			async schedule() {}
 		}) as never;
 
-	it('plays plain until the key and tempo settings arrive, then uses the engine', async () => {
+	it('plays with the stretcher as soon as a song loads, with no settings to wait for', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
-		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/playback/key-tempo.ts');
 		const player = new StemPlayer(() => 0, stage() as never, stretcher);
 		await player.load(audio);
-		expect(player.engine).toBe('plain');
-		player.setKeyTempo(DEFAULT_KEY_TEMPO, 2);
-		await new Promise((r) => setTimeout(r, 0));
-		expect(player.engine).toBe("live");
-		player.setKeyTempo(DEFAULT_KEY_TEMPO, 0);
-		await new Promise((r) => setTimeout(r, 0));
+		expect(player.engine).toBe('live');
+		player.setKey(2);
 		expect(player.engine).toBe('live');
 	});
 
 	it('falls back to plain playback when the stretcher will not load', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
-		const { DEFAULT_KEY_TEMPO } = await import('#lib/core/playback/key-tempo.ts');
 		const broken = async () => {
 			throw new Error('no AudioWorklet');
 		};
 		const player = new StemPlayer(() => 0, stage() as never, broken as never);
-		player.setKeyTempo(DEFAULT_KEY_TEMPO, 0);
 		await player.load(audio);
 		expect(player.engine).toBe('plain');
 		expect(player.fallback).toBe('no AudioWorklet');

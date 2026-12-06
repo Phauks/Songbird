@@ -90,9 +90,6 @@
 		fullSong: m.mix_preset_full_song
 	};
 
-	const keyTempo = $derived(live?.keyTempo ?? null);
-	const keyOn = $derived(!!keyTempo?.key);
-	const tempoOn = $derived(!!keyTempo?.tempo);
 	function send(change: Partial<MixSettings>) {
 		room?.send({ type: 'mix', mix: change });
 	}
@@ -177,9 +174,8 @@
 			</div>
 			<div class="group tempo" role="group" aria-labelledby="mix-key-tempo">
 				<SectionTitle id="mix-key-tempo" icon={Gauge}>{m.mix_key_tempo()}</SectionTitle>
-				{#if keyTempo && (keyOn || tempoOn)}
+				{#if live}
 					<div class="steppers">
-						{#if keyOn}
 							<div class="column">
 								<span class="name">{m.admin_mix_key()}</span>
 								<StepStrip
@@ -193,13 +189,11 @@
 									resetLabel={m.admin_key_reset()}
 									canUp={live.mix.key < KEY_RANGE}
 									canDown={live.mix.key > -KEY_RANGE}
-									onup={() => send({ key: stepKey(keyTempo, live.mix.key, 1) })}
-									ondown={() => send({ key: stepKey(keyTempo, live.mix.key, -1) })}
+									onup={() => send({ key: stepKey(live.mix.key, 1) })}
+									ondown={() => send({ key: stepKey(live.mix.key, -1) })}
 									onreset={() => send({ key: 0 })}
 								/>
 							</div>
-						{/if}
-						{#if tempoOn}
 							<div class="column">
 								<span class="name">{m.admin_mix_tempo()}</span>
 								<StepStrip
@@ -213,18 +207,15 @@
 									resetLabel={m.admin_tempo_reset()}
 									canUp={live.mix.tempo < RATE_LIMITS.max}
 									canDown={live.mix.tempo > RATE_LIMITS.min}
-									onup={() => send({ tempo: stepRate(keyTempo, live.mix.tempo, 1) })}
-									ondown={() => send({ tempo: stepRate(keyTempo, live.mix.tempo, -1) })}
+									onup={() => send({ tempo: stepRate(live.mix.tempo, 1) })}
+									ondown={() => send({ tempo: stepRate(live.mix.tempo, -1) })}
 									onreset={() => send({ tempo: 1 })}
 								/>
 							</div>
-						{/if}
 					</div>
-					{#if tempoOn && roughTempo(live.mix.tempo)}
+					{#if roughTempo(live.mix.tempo)}
 						<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_tempo_rough({ rate: m.admin_tempo_value({ rate: formatDecimal(ROUGH_BELOW_RATE, 2) }) })}</p>
 					{/if}
-				{:else}
-					<p class="hint"><Info size={18} aria-hidden="true" />{m.admin_keytempo_off()}</p>
 				{/if}
 			</div>
 		</div>

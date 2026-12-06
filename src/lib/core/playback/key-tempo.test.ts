@@ -6,71 +6,43 @@ import {
 	allowedKey,
 	allowedRate,
 	changeRate,
-	DEFAULT_KEY_TEMPO,
-	parseKeyTempoSettings,
 	realSeconds,
 	playedSecondsAt,
 	stemRoute,
-	transportKind,
-	withKeyTempo,
 	roughTempo
 } from './key-tempo.ts';
 
-
-describe('key and tempo, always on (Trevor, 2026-12-05)', () => {
-	it('always plays live', () => {
-		expect(transportKind(DEFAULT_KEY_TEMPO)).toBe('live');
-	});
-	it('locks key at 0 and tempo at 1.00x when either is off', () => {
-		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, key: false }, 3)).toBe(0);
-		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, key: false }, 0.9)).toBe(0.9);
-		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9)).toBe(1);
-		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, tempo: false }, 3)).toBe(3);
-	});
-	it('has no master switch or limiter switch', () => {
-		expect(parseKeyTempoSettings({ enabled: false, limiter: false })).toBeNull();
-		expect(DEFAULT_KEY_TEMPO).not.toHaveProperty('enabled');
-	});
-});
-
 describe('ranges', () => {
 	it('keeps the key a whole number within the range', () => {
-		expect(allowedKey(DEFAULT_KEY_TEMPO, 2.4)).toBe(2);
+		expect(allowedKey(2.4)).toBe(2);
 		// Always the widest range, 12 semitones each way (Trevor, 2026-12-06).
-		expect(allowedKey(DEFAULT_KEY_TEMPO, -9)).toBe(-9);
-		expect(allowedKey(DEFAULT_KEY_TEMPO, 14)).toBe(12);
+		expect(allowedKey(-9)).toBe(-9);
+		expect(allowedKey(14)).toBe(12);
 	});
 	it('keeps the tempo within the range, to 0.01', () => {
-		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.3)).toBe(0.5);
-		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.9)).toBe(1.5);
-		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.333)).toBe(1.33);
-		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.876)).toBe(0.88);
-		expect(allowedRate(DEFAULT_KEY_TEMPO, Number.NaN)).toBe(1);
-	});
-	it('has no range settings', () => {
-		expect(parseKeyTempoSettings({ keyRange: 3, minRate: 0.8, maxRate: 1.2 })).toBeNull();
-		expect(withKeyTempo(DEFAULT_KEY_TEMPO, { formant: true })).toEqual({ ...DEFAULT_KEY_TEMPO, formant: true });
+		expect(allowedRate(0.3)).toBe(0.5);
+		expect(allowedRate(1.9)).toBe(1.5);
+		expect(allowedRate(1.333)).toBe(1.33);
+		expect(allowedRate(0.876)).toBe(0.88);
+		expect(allowedRate(Number.NaN)).toBe(1);
 	});
 });
 
 describe('drums', () => {
 	it('never shifts the drums: as they are at 1.00x, on their own stretcher at other tempos', () => {
-		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1, 2)).toBe('direct');
-		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 0.9, -1)).toBe('stretch');
-		expect(stemRoute('bass', DEFAULT_KEY_TEMPO, 1, 2)).toBe('shift');
-		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1, 2)).toBe('shift');
-		expect(stemRoute('instrumental', DEFAULT_KEY_TEMPO, 1, 2)).toBe('shift');
+		expect(stemRoute('drums', 1, 2)).toBe('direct');
+		expect(stemRoute('drums', 0.9, -1)).toBe('stretch');
+		expect(stemRoute('bass', 1, 2)).toBe('shift');
+		expect(stemRoute('vocals', 1, 2)).toBe('shift');
+		expect(stemRoute('instrumental', 1, 2)).toBe('shift');
 	});
 	it('stretches the drums with the other parts for a tempo change at the song key', () => {
-		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1.2, 0)).toBe('shift');
-		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1.2, 0)).toBe('shift');
+		expect(stemRoute('drums', 1.2, 0)).toBe('shift');
+		expect(stemRoute('vocals', 1.2, 0)).toBe('shift');
 	});
 	it('plays every part as it is at the song key and tempo', () => {
-		expect(stemRoute('drums', DEFAULT_KEY_TEMPO, 1, 0)).toBe('direct');
-		expect(stemRoute('vocals', DEFAULT_KEY_TEMPO, 1, 0)).toBe('direct');
-	});
-	it('shifts the drums with the rest when the host turns that off', () => {
-		expect(stemRoute('drums', { ...DEFAULT_KEY_TEMPO, keepDrums: false }, 1, 2)).toBe('shift');
+		expect(stemRoute('drums', 1, 0)).toBe('direct');
+		expect(stemRoute('vocals', 1, 0)).toBe('direct');
 	});
 });
 
@@ -118,34 +90,20 @@ describe('the song clock', () => {
 	});
 });
 
-describe('parseKeyTempoSettings', () => {
-	it('takes only well-formed fields', () => {
-		expect(parseKeyTempoSettings({ formant: true })).toEqual({ formant: true });
-		// An engine choice, from a room saved before there was one engine, is left out.
-		expect(parseKeyTempoSettings({ engine: 'live-light', key: false })).toEqual({ key: false });
-		expect(parseKeyTempoSettings({ engine: 'live-light' })).toBeNull();
-		expect(parseKeyTempoSettings({ keepDrums: 'yes' })).toBeNull();
-		expect(parseKeyTempoSettings({})).toBeNull();
-		expect(parseKeyTempoSettings(null)).toBeNull();
-	});
-});
-
 describe('stepper controls', () => {
 	it('steps the key by a semitone, stopping at the range', () => {
-		expect(stepKey(DEFAULT_KEY_TEMPO, 0, 1)).toBe(1);
-		expect(stepKey(DEFAULT_KEY_TEMPO, -12, -1)).toBe(-12);
-		expect(stepKey({ ...DEFAULT_KEY_TEMPO, key: false }, 2, 1)).toBe(0);
+		expect(stepKey(0, 1)).toBe(1);
+		expect(stepKey(-12, -1)).toBe(-12);
 	});
 	it('steps the tempo by 0.05 on the grid, stopping at the range', () => {
-		expect(stepRate(DEFAULT_KEY_TEMPO, 1, -1)).toBe(0.95);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 0.9, 1)).toBe(0.95);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 0.5, -1)).toBe(0.5);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 1.5, 1)).toBe(1.5);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 0.55, -1)).toBe(0.5);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 1.45, 1)).toBe(1.5);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 0.83, 1)).toBe(0.85);
-		expect(stepRate(DEFAULT_KEY_TEMPO, 0.93, -1)).toBe(0.9);
-		expect(stepRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9, 1)).toBe(1);
+		expect(stepRate(1, -1)).toBe(0.95);
+		expect(stepRate(0.9, 1)).toBe(0.95);
+		expect(stepRate(0.5, -1)).toBe(0.5);
+		expect(stepRate(1.5, 1)).toBe(1.5);
+		expect(stepRate(0.55, -1)).toBe(0.5);
+		expect(stepRate(1.45, 1)).toBe(1.5);
+		expect(stepRate(0.83, 1)).toBe(0.85);
+		expect(stepRate(0.93, -1)).toBe(0.9);
 	});
 	it('shows chips only for a change', () => {
 		expect(keyTempoChips({ key: 0, tempo: 1 })).toEqual({ key: null, tempo: null });

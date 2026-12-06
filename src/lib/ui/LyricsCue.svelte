@@ -1,8 +1,10 @@
 <script lang="ts">
-	// The cue over the line about to be sung, inside the lyrics on the Soundstage (approved mockups
-	// D and E, 2026-12-05, https://claude.ai/artifact/DzVg5z71yrzYUTHkZrtJ6V): a few small beat
-	// dots before a line, and during an intro or instrumental break a label, the time left and a
-	// thin bar, in the same spot. Nothing pulses: a beat just lights (no flashing rule).
+	// The cue before the line about to be sung, inside the lyrics on the Soundstage (approved mockups
+	// D and E, 2026-12-05, and "I · Cue in the middle", 2026-12-06,
+	// https://claude.ai/artifact/DzVg5z71yrzYUTHkZrtJ6V): a few beat dots before a line, and during
+	// an intro or instrumental break a label, the time left and a thin bar. It takes the current
+	// line's place and is sized from the lyrics' font size (em). Nothing pulses: a beat just lights
+	// (no flashing rule).
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 
@@ -42,9 +44,7 @@
 </div>
 
 <style>
-	/* Always the same height, so the lines never move when a cue comes or goes. */
 	.cue {
-		height: 24px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -53,14 +53,14 @@
 	.beats {
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 0.6em;
 	}
 	.beats span {
-		width: 16px;
-		height: 16px;
+		width: 1em;
+		height: 1em;
 		box-sizing: border-box;
 		border-radius: 50%;
-		border: 2px solid var(--cue-color);
+		border: max(2px, 0.1em) solid var(--cue-color);
 		opacity: 0.4;
 	}
 	.beats span.lit {
@@ -71,7 +71,7 @@
 		width: auto;
 		height: auto;
 		border: 0;
-		font-size: 22px;
+		font-size: 1.4em;
 		font-weight: 800;
 		line-height: 1;
 		color: var(--cue-color);
@@ -82,9 +82,8 @@
 	.pause {
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 0.6em;
 		color: var(--muted);
-		font-size: 16px;
 	}
 	.label {
 		font-weight: 700;
@@ -93,8 +92,8 @@
 	}
 	.bar {
 		display: block;
-		width: 200px;
-		height: 5px;
+		width: 8em;
+		height: 0.24em;
 		border-radius: var(--radius-pill);
 		background: var(--border);
 		overflow: hidden;

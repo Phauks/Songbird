@@ -9,6 +9,7 @@ import {
 	LOOK_ROTATION,
 	lookForSong,
 	lyricWindow,
+	lyricsBoxHeight,
 	mergeLook,
 	palette,
 	parseEnvelopes,
@@ -315,6 +316,35 @@ describe('lyric window', () => {
 	it('steps whole words for reduced motion', () => {
 		expect(lyricWindow(lyrics, 1.1, 1, true)[0].words[0].progress).toBe(1);
 		expect(wordProgress(5, 6, 4, true)).toBe(0);
+	});
+
+	it('gives the current place to the cue while one shows', () => {
+		// In the break after line 0 the cue is in the middle: line 0 above, line 1 waiting below.
+		const shown = lyricWindow(lyrics, 3.5, 'previous', false, [], true);
+		expect(shown.map((l) => [l.index, l.current, l.next ?? false])).toEqual([
+			[0, false, false],
+			[1, false, true]
+		]);
+		// With current and next lines, the cue and line 1; with one line, the cue alone.
+		expect(lyricWindow(lyrics, 3.5, 2, false, [], true).map((l) => [l.index, l.next])).toEqual([[1, true]]);
+		expect(lyricWindow(lyrics, 3.5, 3, false, [], true).map((l) => l.index)).toEqual([1, 2]);
+		expect(lyricWindow(lyrics, 3.5, 1, false, [], true)).toEqual([]);
+		// The intro: nothing above, the first line below.
+		expect(lyricWindow(lyrics, 0, 'previous', false, [], true).map((l) => [l.index, l.next])).toEqual([[0, true]]);
+	});
+
+	it('keeps one box height for the whole song', () => {
+		const short = { source: 'test', lines: [{ words: [{ text: 'la', start: 1, end: 2 }] }, { words: [{ text: 'la', start: 3, end: 4 }] }] };
+		const long = { source: 'test', lines: [short.lines[0], { words: Array.from({ length: 30 }, (_, i) => ({ text: 'word' + i, start: 5 + i, end: 5.5 + i })) }, short.lines[1]] };
+		const o = { px: 46, count: 'previous' as const, roman: false, sides: false, heads: false };
+		const one = lyricsBoxHeight(short.lines, o);
+		// Short lines: one current row and a small row above and below, with the gaps and padding.
+		expect(one).toBe(Math.ceil(48 + 46 * 1.12 + 2 * 28 * 1.12 + 2 * 16));
+		// A line that wraps makes the whole song's box taller; romanization and fewer lines change it too.
+		expect(lyricsBoxHeight(long.lines, o)).toBeGreaterThan(one);
+		expect(lyricsBoxHeight(short.lines, { ...o, roman: true })).toBeGreaterThan(one);
+		expect(lyricsBoxHeight(short.lines, { ...o, count: 1 })).toBeLessThan(one);
+		expect(lyricsBoxHeight([], o)).toBe(0);
 	});
 
 	it('adds romanization when it still matches the line', () => {

@@ -22,7 +22,9 @@
 		tags,
 		sides = false,
 		heads = [],
-		cue
+		cue,
+		waiting = false,
+		boxHeight = 0
 	}: {
 		lines: ShownLine[];
 		size: DisplaySettings['size'];
@@ -40,8 +42,13 @@
 		sides?: boolean;
 		/** With sides: the two singers, named over their side. */
 		heads?: readonly { name: string; color: string }[];
-		/** Drawn just over the current line: the count-in or the break timer (LyricsCue.svelte). */
+		/** The count-in or the break timer (LyricsCue.svelte), drawn in the current line's place
+		 * while `waiting` (approved mockup "I · Cue in the middle", 2026-12-06). */
 		cue?: Snippet;
+		/** A cue shows: no line is current, and the lines marked `next` wait below it. */
+		waiting?: boolean;
+		/** The box's height for the whole song, in stage pixels (lyricsBoxHeight in look.ts). */
+		boxHeight?: number;
 	} = $props();
 
 	const sung = $derived(palette.sung ?? singerColor);
@@ -78,6 +85,15 @@
 			return out;
 		}, [])
 	);
+	/** The groups in order, with the cue in the current line's place while one shows. */
+	const items = $derived.by(() => {
+		const out: { key: number; group: ShownLine[] | null }[] = groups.map((group) => ({ key: group[0].index, group }));
+		if (waiting && cue) {
+			const at = out.findIndex((item) => item.group?.[0].next);
+			out.splice(at === -1 ? out.length : at, 0, { key: -1, group: null });
+		}
+		return out;
+	});
 	/** A line's side in the two-sides view. */
 	function sideOf(line: ShownLine): LineTag['side'] {
 		const tag = tags?.get(line.index);
@@ -104,7 +120,12 @@
 	}
 </script>
 
-<div class="lyrics {backdrop}" class:sides style:font-family={fontStack} aria-live="off">
+<div
+	class="lyrics {backdrop}"
+	class:sides
+	style:font-family={fontStack}
+	style:min-height={boxHeight ? `${boxHeight}px` : null}
+	aria-live="off">
 	{#if sides && heads.length === 2}
 		<div class="heads">
 			{#each heads as head, i (i)}<span class="head" style:color={head.color}><span class="dot" style:background={head.color}></span><span dir="auto"
@@ -125,7 +146,6 @@
 			class:current={line.current}
 			style:--edge={edge}
 		>
-			{#if line.current && cue && !line.together}{@render cue()}{/if}
 			<div
 				class="sized"
 				style:font-size="{fitSize(line.current ? Math.round(px * (pair > 1 ? 0.8 : 1)) : Math.round(px * 0.6), letters, sides && pair > 1 ? 560 : 1020, line.current && pair < 2 ? 2 : 1)}px">
@@ -168,26 +188,36 @@
 			</div>
 		</div>
 	{/snippet}
-	{#each groups as group (group[0].index)}
+	{#each items as item (item.key)}
 		<!-- One line, or lines sung at the same time by different singers (approved mockup "Two singers
-		     at once", 2026-12-06): one block with a bar, or one row on two sides. The group glides as one. -->
+		     at once", 2026-12-06): one block with a bar, or one row on two sides. The group glides as one.
+		     Or the cue, one current row high, in the middle place. -->
+		{@const group = item.group}
 		<div
-			class="group {group.length > 1 ? 'middle' : sideOf(group[0])}"
-			class:pair={group.length > 1}
-			class:row={sides && group.length === 2}
+			class={group ? `group ${group.length > 1 ? 'middle' : sideOf(group[0])}` : 'cue-slot'}
+			class:pair={group && group.length > 1}
+			class:row={sides && group?.length === 2}
+			style:min-height={group ? null : `${Math.round(px * 1.12)}px`}
+			style:font-size={group ? null : `${Math.round(px * 0.5)}px`}
 			animate:glide
 			in:fly={{ y: reduced ? 0 : 24, duration: reduced ? 300 : GLIDE_MS, easing: cubicOut }}
 			out:fade={{ duration: reduced ? 300 : GLIDE_MS * 0.6 }}>
-			{#each group as line (line.index)}{@render one(line, group.length)}{/each}
+			{#if group}
+				{#each group as line (line.index)}{@render one(line, group.length)}{/each}
+			{:else if cue}
+				{@render cue()}
+			{/if}
 		</div>
 	{/each}
 </div>
 
 <style>
 	.lyrics {
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+		justify-content: center;
 		gap: 16px;
 		padding: 24px 28px;
 		border-radius: 28px;
@@ -224,6 +254,11 @@
 		align-items: center;
 		gap: 12px;
 		max-width: 100%;
+	}
+	.cue-slot {
+		display: flex;
+		align-items: center;
+		justify-content: center;
 	}
 	.group.start,
 	.group.end {

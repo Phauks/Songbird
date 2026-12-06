@@ -8,6 +8,10 @@
 	import { changeLanguage, chosenLanguage, followDevice, locales, nativeName, toLocaleOrNull } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
+	/** row: a full-width row with the language's name, for the foot of a side menu (GuestMenu.svelte). */
+	let { row = false }: { row?: boolean } = $props();
+	const chosen = $derived(chosenLanguage());
+
 	function pick(value: string) {
 		const locale = toLocaleOrNull(value);
 		if (locale) changeLanguage(locale);
@@ -15,10 +19,11 @@
 	}
 </script>
 
-<span class="picker">
-	<Globe size={20} aria-hidden="true" />
-	<ChevronDown size={14} aria-hidden="true" />
-	<select aria-label={m.phone_language_button()} value={chosenLanguage() ?? ''} onchange={(event) => pick(event.currentTarget.value)}>
+<span class="picker" class:row>
+	<Globe size={row ? 22 : 20} aria-hidden="true" />
+	{#if row}<span class="name">{chosen ? nativeName(chosen) : m.language_device_default()}</span>{/if}
+	<ChevronDown size={row ? 18 : 14} aria-hidden="true" />
+	<select aria-label={m.phone_language_button()} value={chosen ?? ''} onchange={(event) => pick(event.currentTarget.value)}>
 		<option value="">{m.language_device_default()}</option>
 		{#each locales as code (code)}<option value={code} lang={code}>{nativeName(code)}</option>{/each}
 	</select>
@@ -37,6 +42,26 @@
 		border-radius: var(--radius);
 		border: 1px solid var(--border);
 		color: var(--text);
+	}
+	/* In a side menu: a row like the places above it (RailPlace.svelte). */
+	.picker.row {
+		justify-content: flex-start;
+		gap: 12px;
+		width: 100%;
+		box-sizing: border-box;
+		min-height: 48px;
+		padding: 0 14px;
+		border: none;
+		color: var(--muted);
+	}
+	.picker.row:hover {
+		background: var(--surface-2);
+	}
+	.picker.row :global(svg:last-of-type) {
+		color: var(--pink);
+	}
+	.name {
+		flex: 1;
 	}
 	.picker:focus-within {
 		outline: 2px solid var(--accent);

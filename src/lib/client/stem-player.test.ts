@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gainAt } from './voices.ts';
 import { easeHeardDelay, heardDelaySeconds, MAX_HEARD_DELAY, PlainTransport, positionOf, RESTART_FADE, schedule, voicesFor } from './stem-player.ts';
 
 describe('schedule', () => {
@@ -30,6 +31,23 @@ describe('positionOf', () => {
 	});
 });
 
+describe('gainAt', () => {
+	it('follows a voice through its fade in, its full level and its fade out', () => {
+		const voice = { at: 10, offset: 0, stop: 20, fadeIn: 1, fadeOut: 2 };
+		expect(gainAt(voice, 9)).toBe(0);
+		expect(gainAt(voice, 10)).toBe(0);
+		expect(gainAt(voice, 10.5)).toBeCloseTo(Math.SQRT1_2, 2);
+		expect(gainAt(voice, 15)).toBe(1);
+		expect(gainAt(voice, 19)).toBeCloseTo(Math.SQRT1_2, 2);
+		expect(gainAt(voice, 20)).toBe(0);
+		expect(gainAt({ ...voice, fadeIn: 0, stop: null }, 9)).toBe(1);
+		expect(gainAt({ ...voice, smooth: true }, 10.25)).toBeCloseTo(0.25);
+	});
+	it('takes a fade out that begins inside the fade in straight down from its end', () => {
+		expect(gainAt({ at: 0, offset: 0, stop: 3, fadeIn: 1, fadeOut: 2.5 }, 2)).toBeCloseTo(0.5);
+	});
+});
+
 describe('voicesFor (skipped intros and breaks)', () => {
 	const plan = { segments: [{ from: 20, to: 38 }, { from: 56, to: 78 }], fade: 0.5, fadeOut: 2 };
 
@@ -56,23 +74,71 @@ describe('voicesFor (skipped intros and breaks)', () => {
 	});
 });
 
+type ParamEvent = { kind: 'set' | 'ramp'; time: number; value: number } | { kind: 'curve'; time: number; values: Float32Array; duration: number };
+
+/**
+ * An AudioParam that keeps its events and answers its value at a time, by the Web Audio rules for
+ * the calls the transport makes: a ramp runs from the event before it, a curve is straight lines
+ * between its points, and cancelScheduledValues drops events at or after its time
+ * (https://webaudio.github.io/web-audio-api/#AudioParam). No cancelAndHoldAtTime, like Firefox.
+ */
+function timelineParam() {
+	const events: ParamEvent[] = [];
+	const add = (event: ParamEvent) => {
+		events.push(event);
+		events.sort((a, b) => a.time - b.time);
+	};
+	return {
+		value: 1,
+		events,
+		setValueAtTime(value: number, time: number) {
+			add({ kind: 'set', time, value });
+		},
+		linearRampToValueAtTime(value: number, time: number) {
+			add({ kind: 'ramp', time, value });
+		},
+		setValueCurveAtTime(values: Float32Array, time: number, duration: number) {
+			add({ kind: 'curve', time, values, duration });
+		},
+		cancelScheduledValues(time: number) {
+			for (let i = events.length - 1; i >= 0; i--) if (events[i].time >= time) events.splice(i, 1);
+		},
+		setTargetAtTime() {},
+		at(t: number): number {
+			let value = 1;
+			let since = 0;
+			for (const event of events) {
+				if (event.kind === 'curve') {
+					if (t < event.time) break;
+					const x = Math.min(1, (t - event.time) / event.duration) * (event.values.length - 1);
+					const k = Math.min(event.values.length - 2, Math.floor(x));
+					value = event.values[k] + (event.values[k + 1] - event.values[k]) * (x - k);
+					since = event.time + event.duration;
+					if (t < since) return value;
+				} else if (event.time <= t) {
+					value = event.value;
+					since = event.time;
+				} else {
+					return event.kind === 'ramp' ? value + ((event.value - value) * (t - since)) / (event.time - since) : value;
+				}
+			}
+			return value;
+		}
+	};
+}
+
 /** Just enough of Web Audio to see what the transport schedules. */
 function fakeContext(now: number) {
 	const started: { stem: string; when: number; offset: number }[] = [];
 	const stops: number[] = [];
 	const rates: number[] = [];
-	const param = () => ({
-		value: 1,
-		setValueAtTime() {},
-		linearRampToValueAtTime() {},
-		setValueCurveAtTime() {},
-		cancelScheduledValues() {},
-		setTargetAtTime() {}
-	});
+	const gains: ReturnType<typeof timelineParam>[] = [];
 	const context = {
 		currentTime: now,
 		createGain() {
-			return { gain: param(), connect() {}, disconnect() {} };
+			const gain = timelineParam();
+			gains.push(gain);
+			return { gain, connect() {}, disconnect() {} };
 		},
 		createBufferSource() {
 			const source = {
@@ -91,7 +157,7 @@ function fakeContext(now: number) {
 			return source;
 		}
 	};
-	return { context, started, stops, rates };
+	return { context, started, stops, rates, gains };
 }
 
 describe('PlainTransport', () => {
@@ -133,6 +199,31 @@ describe('PlainTransport', () => {
 		transport.start(100, 20);
 		transport.start(100.05, 25);
 		expect(stops.slice(0, 4)).toEqual(Array(4).fill(100.05 + RESTART_FADE));
+	});
+	it('a start ahead keeps the old sources at full level until then, then crossfades', () => {
+		// A key change is heard 0.2 s after it is made (signalsmith-transport.ts AHEAD): the drums
+		// played as they are must carry on until then. They dropped out for those 0.2 s before.
+		const { context, gains } = fakeContext(100);
+		const transport = new PlainTransport(context as never, buffers as never, outputs as never);
+		transport.start(100, 20);
+		context.currentTime = 102;
+		transport.start(102.2, 22.2);
+		const [old, fresh] = [gains[0], gains[4]];
+		for (const t of [102, 102.1, 102.19, 102.2]) expect(old.at(t)).toBeCloseTo(1);
+		expect(old.at(102.2 + RESTART_FADE / 2)).toBeCloseTo(0.5);
+		expect(old.at(102.2 + RESTART_FADE)).toBe(0);
+		for (const t of [102.2, 102.21, 102.22, 102.23]) expect(old.at(t) + fresh.at(t)).toBeCloseTo(1);
+	});
+	it('a start in the middle of a crossfade takes the old sources down from where they are', () => {
+		const { context, gains } = fakeContext(100);
+		const transport = new PlainTransport(context as never, buffers as never, outputs as never);
+		transport.start(100, 20);
+		transport.start(101, 21);
+		// The second set is half faded in when a third start comes.
+		transport.start(101 + RESTART_FADE / 2, 21 + RESTART_FADE / 2);
+		const second = gains[4];
+		expect(second.at(101 + RESTART_FADE / 2)).toBeCloseTo(0.5);
+		expect(second.at(101 + RESTART_FADE)).toBeCloseTo(0.25);
 	});
 	it('reports nothing once stopped and cannot change key', () => {
 		const { context } = fakeContext(50);

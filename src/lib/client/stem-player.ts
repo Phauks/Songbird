@@ -30,7 +30,7 @@ import { FLAT_TONE, SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/ta
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import { transportKind, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
-import { curve, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
+import { curve, gainAt, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
 
 export { RESTART_FADE, voicesFor, type Voice };
 
@@ -46,7 +46,7 @@ export const MAX_DRIFT_SECONDS = 0.08;
  * main engine.
  */
 export class PlainTransport implements StemTransport {
-	#sources: { source: AudioBufferSourceNode; gain: GainNode }[] = [];
+	#sources: { source: AudioBufferSourceNode; gain: GainNode; voice: Voice }[] = [];
 	#startedAt = 0;
 	#offset = 0;
 	#plan: PlayPlan | undefined;
@@ -84,7 +84,7 @@ export class PlainTransport implements StemTransport {
 				source.connect(gain);
 				source.start(voice.at, voice.offset);
 				if (voice.stop !== null) source.stop(voice.stop);
-				this.#sources.push({ source, gain });
+				this.#sources.push({ source, gain, voice });
 			}
 		this.#startedAt = when;
 		this.#offset = voices[0]?.offset ?? offset;
@@ -104,14 +104,27 @@ export class PlainTransport implements StemTransport {
 		else param.linearRampToValueAtTime(0, voice.stop);
 	}
 
-	/** Fades out what is playing over a moment from `when`; true when something was playing. */
+	/**
+	 * Fades out what is playing over a moment from `when`; true when something was playing. The
+	 * fade is pinned to its level at `when` first: a ramp runs from the event before it
+	 * (https://webaudio.github.io/web-audio-api/#dom-audioparam-linearramptovalueattime), and
+	 * `cancelAndHoldAtTime` adds no event when nothing was planned after `when`, so with `when`
+	 * ahead (a key change is heard 0.2 s later) the old sources faded from the moment of the change
+	 * and the drums dropped out until the new ones began (heard as a warble on each key change,
+	 * thread "Fix key and tempo changes sounding bad", 2026-12-06).
+	 */
 	#release(when: number): boolean {
 		const had = this.#sources.length > 0;
 		const end = when + RESTART_FADE;
-		for (const { source, gain } of this.#sources) {
+		for (const { source, gain, voice } of this.#sources) {
 			const param = gain.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
 			if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(when);
 			else param.cancelScheduledValues(when);
+			try {
+				param.setValueAtTime(gainAt(voice, when), when);
+			} catch {
+				// Inside a fade curve, which cancelAndHoldAtTime has already ended at `when`.
+			}
 			param.linearRampToValueAtTime(0, end);
 			try {
 				source.stop(end);

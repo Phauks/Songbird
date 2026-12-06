@@ -100,8 +100,8 @@ jobs:
           DENO_VERSION=$(sed -n '/^\[tools.deno\]/,/^\[/s/^version = "\(.*\)"/\1/p' processor/engine.toml)
           curl -fsSL "https://raw.githubusercontent.com/denoland/deno/$DENO_VERSION/LICENSE.md" -o bundle/tools/deno/LICENSE.md
           grep -q "MIT License" bundle/tools/deno/LICENSE.md
-          # audio.cpp's server is never run on the machine (39 MB of the archive).
-          rm -f bundle/tools/audio.cpp/audiocpp_server
+          # Only the release's converter is kept (engine.toml skips its Vulkan engine and server).
+          test -x bundle/tools/audio.cpp/audiocpp_gguf && test ! -e bundle/tools/audio.cpp/audiocpp_cli && test ! -e bundle/tools/audio.cpp/libggml-vulkan.so
           # audio.cpp's CUDA build, from two layers of its own image pinned by digest
           # (processor/engine.toml [tools.audiocpp_cuda]): the program and its libraries only.
           # audiocpp_gguf, which turns the karaoke checkpoint into a GGUF, is the release's own.

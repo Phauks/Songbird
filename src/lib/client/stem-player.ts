@@ -505,6 +505,15 @@ export class StemPlayer {
 		return this.#heard;
 	}
 
+	/**
+	 * Seconds between the room's clock and the speakers as the browser reports them now, not eased:
+	 * what the stage tells the room (RoomState.stageDelay), which keeps it only when it moved.
+	 */
+	outputDelay(): number {
+		const context = this.context as AudioContext & { outputLatency?: number; baseLatency?: number };
+		return heardDelaySeconds(context.baseLatency, context.outputLatency);
+	}
+
 	/** Seconds into the song as heard, for lyrics, the notes lane and scoring; null when silent. */
 	songTime(): number | null {
 		return this.#transport?.songTime() ?? null;

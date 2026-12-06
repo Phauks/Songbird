@@ -62,6 +62,7 @@ export { default as Wifi } from '@lucide/svelte/icons/wifi';
 export { default as Bug } from '@lucide/svelte/icons/bug';
 export { default as Lightbulb } from '@lucide/svelte/icons/lightbulb';
 export { default as Copy } from '@lucide/svelte/icons/copy';
+export { default as ScrollText } from '@lucide/svelte/icons/scroll-text';
 export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';
 /** The host screen's side menu (HostMenu.svelte). */
 export { default as SlidersHorizontal } from '@lucide/svelte/icons/sliders-horizontal';

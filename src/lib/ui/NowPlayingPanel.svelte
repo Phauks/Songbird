@@ -16,7 +16,8 @@
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
-	import { FastForward, FileMusic, ListPlus, MicVocal, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
+	import { lyricsDetailsOpen } from '#lib/client/lyrics-details.svelte.ts';
+	import { FastForward, FileMusic, ListPlus, MicVocal, Pause, Play, RotateCcw, RotateCw, ScrollText, SkipBack, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -90,6 +91,7 @@
 						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
 						<button role="menuitem" onclick={() => pick(() => playlistSave.open(entry.song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 						<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
+						<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(entry.song))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
 						<SongPageItems song={entry.song} {pick} />
 						<hr />
 						<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'stop' }))}><Square size={18} aria-hidden="true" />{m.player_end_now()}</button>

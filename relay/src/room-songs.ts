@@ -62,6 +62,11 @@ export class RoomSongs {
 				const lyrics = data.lyrics(song);
 				return lyrics ? Response.json(lyrics) : notReady();
 			}
+			case 'lyrics-details': {
+				if (!(await isHost())) return Response.json({ error: 'host-only' }, { status: 403 });
+				const details = data.lyricsDetails(song);
+				return details ? Response.json(details) : notReady();
+			}
 			case 'songmap': {
 				const map = data.songMap(song);
 				return map ? Response.json(map) : notReady();

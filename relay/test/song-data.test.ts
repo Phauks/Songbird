@@ -56,6 +56,17 @@ describe("a song's files in the room", () => {
 		expect(songData.partLines(SONG)).toHaveLength(2);
 	});
 
+	it("gives the host the lyrics details from the timed lyrics and what was found, apart from the lyrics", () => {
+		const { songData } = data({
+			[`${FOLDER}lyrics.json`]: JSON.stringify({ ...LYRICS, report: { placement: 'line-times', line_offset: -0.5, word_timed_lines: 2, repaired_lines: 1 } }),
+			[`${FOLDER}lyrics.found.json`]: JSON.stringify({ found: true, lrclibId: 42, lrclibDuration: 60, synced: true })
+		});
+		expect(songData.lyrics(SONG)?.lines).toHaveLength(2);
+		expect(songData.lyricsDetails(SONG)).toMatchObject({ wordsFrom: 'lrclib', lrclibId: 42, lineShift: -0.5, repairedLines: 1, words: 4 });
+		expect(songData.lyrics(SONG)?.lines).toHaveLength(2);
+		expect(data({}).songData.lyricsDetails(SONG)).toBeNull();
+	});
+
 	it('has nothing for a song that is not prepared, or whose file is damaged', () => {
 		expect(data({}, null).songData.lyrics(SONG)).toBeNull();
 		expect(data({ [`${FOLDER}lyrics.json`]: '{"lines": [' }).songData.lyrics(SONG)).toBeNull();

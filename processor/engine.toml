@@ -18,14 +18,16 @@ sample_rate = 44100
 # rental"). sha256 values were computed from the downloaded files on 2026-12-04; Deno's match the
 # .sha256sum files on its release.
 
-# audio.cpp's prebuilt programs for the engine version above
-# (https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.7). The "portable" Linux build
-# carries CPU code for every x86-64 generation plus Vulkan for GPUs.
+# audio.cpp's release for the engine version above
+# (https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.7), kept only for `audiocpp_gguf`, which
+# turns the karaoke checkpoint into a GGUF on the machine: the CUDA build below runs every model,
+# and its image has no converter. Its Vulkan engine, Vulkan library and server are left out
+# (Trevor, 2026-12-06: "drop old vulkan engine"); the converter loads the CPU libraries beside it.
 [tools.audiocpp]
 version = "v0.9.7"
 license = "Apache-2.0"
-program = "audiocpp_cli"
-skip = ["tools/"]
+program = "audiocpp_gguf"
+skip = ["tools/", "audiocpp_cli", "audiocpp_server", "libggml-vulkan.so"]
 [tools.audiocpp.files.x86_64-unknown-linux-gnu]
 url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-bin-ubuntu-x64-vulkan-portable.tar.gz"
 sha256 = "31b238ae41289fd72829fd0bf83c0813eef9e4ba99dcb407baf64161875eb91a"
@@ -38,6 +40,7 @@ sha256 = "31b238ae41289fd72829fd0bf83c0813eef9e4ba99dcb407baf64161875eb91a"
 # the release; ggml inside is MIT. Its NVIDIA libraries (cudart, cuBLAS, cuFFT, NCCL) are not
 # copied: the rented image (vastai/base-image:cuda-12.8.1) has them. `version` is the build's name
 # in each package's model tag. audiocpp_gguf comes from the release above: this image has none.
+# It is the only engine in the bundle since 2026-12-06.
 #
 # Measured 2026-12-05 on rented machines, a 4-minute song, karaoke model (2 passes) then HT-Demucs
 # 6-stem, the engine's runs only (vast-study/speed in the project files): RTX 5060 Ti 42 s on the

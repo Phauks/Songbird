@@ -10,9 +10,10 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
 	import Menu from '#lib/ui/kit/Menu.svelte';
-	import { FileMusic, ListPlus, ListStart } from '#lib/ui/icons.ts';
+	import { FileMusic, ListPlus, ListStart, ScrollText } from '#lib/ui/icons.ts';
 	import { playlistSave } from '#lib/client/playlists.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
+	import { lyricsDetailsOpen } from '#lib/client/lyrics-details.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -49,6 +50,7 @@
 		<button role="menuitem" onclick={() => pick(() => playlistSave.open(song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 		{#if actions.host}
 			<button role="menuitem" onclick={() => pick(() => recordingChange.open(song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
+			<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(song))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
 		{/if}
 		<SongPageItems {song} {pick} {here} {onopen} />
 	{/snippet}

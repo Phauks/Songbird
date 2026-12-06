@@ -1272,6 +1272,9 @@
   "parts_view_label": "Singer marks for duets and groups",
   "parts_view_tags": "Name tags on each line",
   "parts_view_sides": "Two sides, for two singers",
+  "together_lane_label": "Notes for two singers at once",
+  "together_lane_one": "One lane, two colors",
+  "together_lane_each": "A lane for each singer",
   "phone_parts_pick": "Pick your part",
   "phone_parts_lines": [
     {

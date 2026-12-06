@@ -23,6 +23,15 @@ describe('parseMelody', () => {
 		expect(m?.contour).toEqual([0, 6000, 6012]);
 	});
 
+	it('reads the backing vocals notes, and leaves damaged ones out', () => {
+		const backing_notes = [{ start: 1, end: 2, midi: 67, long: false }];
+		expect(parseMelody({ ...file, backing_notes })?.backing).toEqual([{ start: 1, end: 2, midi: 67, long: false }]);
+		expect(parseMelody(file)?.backing).toBeUndefined();
+		const damaged = parseMelody({ ...file, backing_notes: [{ start: 2, end: 1, midi: 60 }] });
+		expect(damaged?.notes).toHaveLength(3);
+		expect(damaged?.backing).toBeUndefined();
+	});
+
 	it('refuses broken files', () => {
 		expect(parseMelody(null)).toBeNull();
 		expect(parseMelody({ ...file, version: 2 })).toBeNull();

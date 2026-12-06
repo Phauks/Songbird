@@ -61,8 +61,9 @@
 	} from '#lib/core/stage/look.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
-	import { castFor, partsFor } from '#lib/core/lyrics/parts.ts';
+	import { castFor, partsFor, soloSlot } from '#lib/core/lyrics/parts.ts';
 	import { lineTags, recordingHeads, recordingTags } from '#lib/ui/parts-format.ts';
+	import { twoVoices } from '#lib/core/singing/two-voices.ts';
 	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
@@ -349,6 +350,19 @@
 		return recording ? recordingTags(recording, partColors, shown) : undefined;
 	});
 	const heads = $derived(recording ? recordingHeads(recording, partColors) : singers);
+	// Two singers at once (approved mockup "Two singers at once", 2026-12-06): where a line is sung
+	// over the one before, the notes lane draws the backing vocals as a second track, each track in
+	// the colour of its singer (src/lib/core/singing/two-voices.ts).
+	const voices = $derived.by(() => {
+		const parts = duet?.song ?? recording;
+		if (!melody?.backing || !lyrics || !parts) return [];
+		const cast = duet?.cast ?? parts.parts.map((p) => [p.id]);
+		const colorOf = (i: number) => {
+			const slot = soloSlot(parts, cast, i, lyrics.lines[i]?.words.length ?? 0);
+			return slot === null ? null : (heads[slot]?.color ?? null);
+		};
+		return twoVoices(melody, lyrics.lines, colorOf);
+	});
 	const sides = $derived(heads.length === 2 && (!!duet || !!recording) && display?.partsView === 'sides');
 	/** Unison's credit for the singer labels, shown once the last line is sung (its terms ask for it at the end of the lyrics). */
 	const creditNow = $derived.by(() => {
@@ -470,6 +484,8 @@
 								keyShift={live.mix.key}
 								octaveFree={live.scoring.octaveFree}
 								tolerance={STRICTNESS[live.scoring.strictness]}
+								{voices}
+								split={live.display.togetherLane === 'each'}
 							/>
 						{:else if live?.display.notesLane && live.scoring.tune && !laneOn}
 							<section class="lane" aria-label={m.stage_upcoming_notes()}>

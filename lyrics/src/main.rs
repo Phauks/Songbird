@@ -167,6 +167,8 @@ struct JsonLine {
     section: Option<String>,
     #[serde(default)]
     singers: Option<Vec<String>>,
+    #[serde(default)]
+    together: bool,
     /// Each word's start on the same timeline as `start`, when LRCLIB had word timing.
     #[serde(default)]
     words: Option<Vec<f64>>,
@@ -187,6 +189,7 @@ fn load_lyrics(path: &PathBuf) -> Result<SourceLyrics> {
                     end: l.end,
                     section: l.section,
                     singers: l.singers,
+                    together: l.together,
                     words: l.words,
                 })
                 .collect(),
@@ -278,7 +281,7 @@ fn run(cli: Cli) -> Result<()> {
                     let lines: Vec<_> = lyrics
                         .lines
                         .iter()
-                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section, "singers": l.singers, "words": l.words }))
+                        .map(|l| json!({ "text": l.text, "start": l.start, "end": l.end, "section": l.section, "singers": l.singers, "together": l.together, "words": l.words }))
                         .collect();
                     let all: String = lyrics
                         .lines

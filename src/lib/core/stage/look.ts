@@ -592,6 +592,8 @@ export interface ShownLine {
 	words: { text: string; progress: number; roman?: string }[];
 	current: boolean;
 	roman?: string;
+	/** Sung over the line before it by another singer: drawn beside it, both lit at once. */
+	together?: boolean;
 }
 
 /**
@@ -623,7 +625,9 @@ export function parseRoman(value: unknown): (RomanLine | null)[] {
 /**
  * The lines on screen at song time `t`: the line being sung (or the next one coming) and the
  * `count - 1` lines after it, or with 'previous' the line before it and the one after it. With `stepWords` (reduce motion) a word lights up whole when it
- * starts instead of wiping across.
+ * starts instead of wiping across. Lines sung at the same time by two singers (`together`) count
+ * as one: all of them are current until the last one ends (approved mockup "Two singers at once",
+ * 2026-12-06).
  */
 export function lyricWindow(
 	lyrics: TimedLyrics | null,
@@ -638,16 +642,22 @@ export function lyricWindow(
 	// The first line not yet finished; past the last one, the last line stays up.
 	let current = lines.findIndex((_, i) => lineEnd(i) > t);
 	if (current === -1) current = lines.length - 1;
+	// The group of lines sung together that the current line belongs to.
+	let from = current;
+	while (from > 0 && lines[from].together) from--;
+	let to = current;
+	while (lines[to + 1]?.together) to++;
 	const shown: ShownLine[] = [];
-	const first = count === 'previous' ? Math.max(0, current - 1) : current;
-	const last = count === 'previous' ? current + 1 : current + count - 1;
+	const first = count === 'previous' ? Math.max(0, from - 1) : from;
+	const last = count === 'previous' ? to + 1 : to + count - 1;
 	for (let i = first; i < Math.min(lines.length, last + 1); i++) {
 		const text = lines[i].words.map((w) => w.text).join(' ');
 		const r = roman[i] && roman[i]!.line === text ? roman[i]! : null;
 		const fitWords = r?.words && r.words.length === lines[i].words.length ? r.words : null;
 		shown.push({
 			index: i,
-			current: i === current,
+			current: i >= from && i <= to,
+			...(lines[i].together && i > first ? { together: true } : {}),
 			words: lines[i].words.map((word, w) => ({
 				text: word.text,
 				progress: wordProgress(word.start, word.end, t, stepWords),

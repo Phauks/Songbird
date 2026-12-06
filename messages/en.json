@@ -2701,6 +2701,7 @@
   "recording_link": "YouTube link",
   "recording_use": "Use",
   "recording_missing": "No video at this link",
+  "recording_no_search": "YouTube search needs the rented GPU. You can paste a YouTube link.",
   "recording_player_title": "YouTube player: {title}",
   "queue_move_top": "Move to the top",
   "queue_move_up": "Move up one",

@@ -15,6 +15,7 @@
  * (no key; 404 when the video does not exist, https://oembed.com section 2.3.4).
  */
 import {
+	MAX_OTHER_UPLOADS,
 	parseChoicesRequest,
 	parseRecordingRequest,
 	pastedRecording,
@@ -28,6 +29,7 @@ import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { APP_VERSION } from '../../src/lib/core/updates/version.ts';
 import type { WorkerApi } from './machine-link.ts';
 import type { RoomPrep } from './prep.ts';
+import type { SongVideoFinder } from '../../src/lib/core/ports.ts';
 
 const USER_AGENT = `Songbird/${APP_VERSION} ( https://github.com/Phauks/Songbird )`;
 
@@ -43,6 +45,11 @@ export interface RecordingOptions {
 	saved: (songId: string) => Promise<Recording | null>;
 	/** After a pick: the room clears the song's problems and follows prep again. */
 	changed: (song: Song) => Promise<void>;
+	/**
+	 * Uploads found with no YouTube search, for when no machine is running: the videos MusicBrainz
+	 * links to the song's ISRC (open data, no key; src/full-song.ts).
+	 */
+	linked?: SongVideoFinder;
 	/** YouTube's oEmbed answer for a video: its status and JSON (tests swap it). */
 	oembed?: (video: string) => Promise<{ status: number; body: unknown }>;
 	log?: (message: string) => void;
@@ -55,6 +62,18 @@ export async function youtubeOembed(video: string): Promise<{ status: number; bo
 		signal: AbortSignal.timeout(5000)
 	});
 	return { status: response.status, body: response.ok ? await response.json().catch(() => null) : null };
+}
+
+/** The uploads a finder names for a song, as recordings named by YouTube's oEmbed; missing videos are left out. */
+export async function linkedRecordings(song: Song, finder: SongVideoFinder, oembed: (video: string) => Promise<{ status: number; body: unknown }>): Promise<Recording[]> {
+	const ids = (await finder.find(song).catch(() => [] as string[])).slice(0, MAX_OTHER_UPLOADS);
+	const found = await Promise.all(
+		ids.map(async (id) => {
+			const answer = await oembed(id).catch(() => null);
+			return answer?.status === 200 ? pastedRecording(id, answer.body, song) : null;
+		})
+	);
+	return found.filter((recording): recording is Recording => !!recording);
 }
 
 /** Answers one Change recording request the room has already checked is from the host. */
@@ -70,11 +89,15 @@ export async function handleRecording(request: Request, url: URL, o: RecordingOp
 		const status = prep.status(song.id);
 		const inUse = recordingFromSource(status?.source, status?.seconds) ?? (await o.saved(song.id).catch(() => null));
 		const worker = await o.worker().catch(() => null);
-		const others = await prep.otherRecordings(song, worker).catch((error) => {
+		const searched = !!worker || prep.searched(song.id);
+		let others = await prep.otherRecordings(song, worker).catch((error) => {
 			o.log?.(`No other uploads for "${song.title}": ${String(error).slice(0, 200)}`);
 			return [];
 		});
-		return Response.json({ inUse, others: others.filter((upload) => upload.ref !== inUse?.ref) } satisfies RecordingChoices, { headers });
+		// YouTube search runs on the rented GPU (no YouTube key, Trevor 2026-12-05); with none
+		// running, MusicBrainz's links for the song stand in.
+		if (!searched && o.linked) others = await linkedRecordings(song, o.linked, o.oembed ?? youtubeOembed);
+		return Response.json({ inUse, others: others.filter((upload) => upload.ref !== inUse?.ref), searched } satisfies RecordingChoices, { headers });
 	}
 	if (url.pathname !== RECORDING_PATH) return Response.json({ error: 'not-found' }, { status: 404, headers });
 	const ask = parseRecordingRequest(body);

@@ -408,6 +408,7 @@ export class Room extends DurableObject<Env> {
 				worker: async () => (await this.machines()).current(),
 				save: (songId, pick) => host.saveRecording(songId, pick),
 				saved: (songId) => host.recording(songId),
+				linked: new MusicBrainzVideoFinder(),
 				changed: async (song) => {
 					await this.problems.clear({ songId: song.id });
 					await this.fullSongs().forget(song.id);

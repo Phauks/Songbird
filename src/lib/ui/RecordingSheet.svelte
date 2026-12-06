@@ -31,6 +31,8 @@
 	/** The room's answer for the upload in use: the host's saved pick for a song not prepared here. */
 	let saved = $state<Recording | null>(null);
 	let loaded = $state(false);
+	/** False when the room could not search YouTube: the search runs on the rented GPU. */
+	let searched = $state(true);
 	const inUse = $derived(recordingFromSource(prep?.source, prep?.seconds) ?? saved);
 	/** The song's search has not run yet: its uploads come once it has (Trevor, 2026-12-05). */
 	const finding = $derived(!!prep && !prep.source && (prep.step === 'waiting' || prep.step === 'finding'));
@@ -53,6 +55,7 @@
 			others = [];
 			saved = null;
 			loaded = false;
+			searched = true;
 			watching = null;
 			// One thing plays at a time: a song preview stops when the sheet opens.
 			if (id) preview.stop();
@@ -78,6 +81,7 @@
 				const choices = parseRecordingChoices(value);
 				others = choices.others;
 				saved = choices.inUse;
+				searched = choices.searched;
 				loaded = true;
 			})
 			.catch(() => undefined);
@@ -181,6 +185,7 @@
 						</button>
 					{/each}
 				</div>
+				{#if loaded && !searched && !finding}<p class="note">{m.recording_no_search()}</p>{/if}
 				<label class="paste">
 					<span>{m.recording_link()}</span>
 					<input
@@ -334,6 +339,11 @@
 		background: var(--good-bg);
 		color: var(--good-text);
 		font-weight: 700;
+	}
+	.note {
+		margin: 0;
+		color: var(--muted);
+		font-size: var(--text-small);
 	}
 	.paste {
 		display: flex;

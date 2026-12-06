@@ -17,17 +17,22 @@
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
 	import { lyricsDetailsOpen } from '#lib/client/lyrics-details.svelte.ts';
-	import { FastForward, FileMusic, MicVocal, Pause, Play, RotateCcw, RotateCw, ScrollText, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
+	import { FastForward, FileMusic, ListPlus, MicVocal, Pause, Play, RotateCcw, RotateCw, ScrollText, SkipBack, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
 	import SongTimeline from '#lib/ui/SongTimeline.svelte';
+	import LikeButton from '#lib/ui/LikeButton.svelte';
+	import { hostActions } from '#lib/client/song-actions.ts';
+	import { playlistSave } from '#lib/client/playlists.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState | null; hostKey: string } = $props();
 
 	const SEEK_STEP = 15;
+	/** Like and Save to playlist, as on every song row (Trevor, 2026-12-06: "should be able to like and add to playlist from mixer"). */
+	const actions = hostActions(() => room);
 	const entry = $derived(live?.nowPlaying ?? null);
 	const paused = $derived(!!live?.playback && live.playback.pausedAt !== null);
 	const time = $derived(room?.songTime ?? 0);
@@ -77,12 +82,14 @@
 						<PrepStatus {prep} {hostKey} title={entry.song.title} problems={room?.problems ?? []} now={room?.now} />
 					{/if}
 				</div>
+				<LikeButton title={entry.song.title} liked={actions.liked(entry.song)} onclick={() => actions.like(entry.song, !actions.liked(entry.song))} />
 				<Menu label={m.player_more()}>
 					{#snippet children(pick)}
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'restart' }))}><RotateCcw size={18} aria-hidden="true" />{m.player_restart()}</button>
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'after-line' }))}><Square size={18} aria-hidden="true" />{m.admin_end_after_line()}</button>
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'now' }))}><VolumeX size={18} aria-hidden="true" />{m.admin_fade_now()}</button>
 						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
+						<button role="menuitem" onclick={() => pick(() => playlistSave.open(entry.song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 						<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
 						<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(entry.song))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
 						<SongPageItems song={entry.song} {pick} />
@@ -91,8 +98,12 @@
 					{/snippet}
 				</Menu>
 			</div>
-			<div class="timeline"><SongTimeline {parts} {duration} position={time} onseek={(to) => room?.send({ type: 'seek', to })} /></div>
+			<div class="timeline"><SongTimeline {parts} {duration} position={time} onseek={(to) => room?.send({ type: 'seek', to })} inline /></div>
 			<div class="transport">
+				<!-- Back to the start of the song (Trevor, 2026-12-06: "add back to beginning of song button"). -->
+				<button class="btn ghost round" aria-label={m.player_to_start()} title={m.player_to_start()} onclick={() => room?.send({ type: 'seek', to: 0 })}>
+					<SkipBack size={26} aria-hidden="true" />
+				</button>
 				<button class="btn ghost round" aria-label={m.player_back()} onclick={() => room?.send({ type: 'seek', by: -SEEK_STEP })}>
 					<RotateCcw size={32} strokeWidth={1.6} aria-hidden="true" /><small aria-hidden="true">{SEEK_STEP}</small>
 				</button>
@@ -265,6 +276,21 @@
 		.play {
 			width: 56px;
 			height: 56px;
+		}
+	}
+	/* Beside the buttons, the song keeps to one line each, so the player stays short. */
+	@container (min-width: 34rem) {
+		.text strong,
+		.text .sub {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+	/* Beside the buttons on a small laptop, the title gets the art's room. */
+	@container (min-width: 34rem) and (max-width: 44rem) {
+		.song > :global(:first-child) {
+			display: none;
 		}
 	}
 </style>

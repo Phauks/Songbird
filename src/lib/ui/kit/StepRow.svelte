@@ -58,6 +58,13 @@
 		gap: 0.5rem;
 		min-width: 0;
 	}
+	/* In a narrow column the parts sit closer, so the number keeps its room. */
+	@container (max-width: 18rem) {
+		.row {
+			grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+			gap: 0.35rem;
+		}
+	}
 	.name {
 		font-weight: 700;
 	}

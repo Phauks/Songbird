@@ -387,6 +387,32 @@ than are sung, and from a "do do do" passage with no lyric. So the repair is now
 (`/timing-5`). Trevor's notes also point at lines whose middle words run too fast or start late
 in both timings, which neither source fixes.
 
+## Seventh round: the MUSDB18 test songs (2026-12-06)
+
+A second set of hand-marked songs, to check that the JamendoLyrics numbers hold elsewhere: the
+42 MUSDB18 test songs with at least 40 marked words (word starts by Huang and Benetos 2025,
+zenodo 15547046, MIT; audio from MUSDB18, Rafii et al. 2017, zenodo 1117372, research use only;
+11,696 words). Lines were made by grouping the marked words with the section times of the MUSDB18
+lyrics extension (Schulze-Forster et al. 2021, zenodo 3989267), starting a new line at a new
+section, a gap over 3 s or 14 words. As in the earlier rounds, the line times were moved by
+-7.3 s, and the "rough" case also jitters each line by up to 0.6 s. The aligner ran on the true
+vocal stem (no separation), on the CPU build, `--transcribe never`. Results (our own tally):
+
+| Line times | Words within 0.3 s | Within 1 s | Median song, within 0.3 s | Our starts minus the marks, median |
+| --- | --- | --- | --- | --- |
+| Exact | 82.3% | 94.7% | 82.3% | -0.22 s |
+| Rough (±0.6 s) | 79.9% | 91.9% | 81.5% | -0.22 s |
+
+Reading (our own): our starts land a steady 0.22 s before the marks on 41 of the 42 songs
+(each song's median between -0.20 and -0.24 s), while on JamendoLyrics the same aligner's
+median was +0.05 to +0.09 s. A gap that even across every song looks like a difference in how
+or on what audio the marks were made, not in our timing, but we have not checked it by ear.
+With that constant taken away, 89.7% (exact) and 84.5% (rough) of words land within 0.3 s,
+close to JamendoLyrics (90 to 92%). Only one song failed: "For I Am The Moon" (23% within
+0.3 s, median 3.6 s early), where the lines were placed in the wrong part of the song. Rough
+line times hurt two more songs ("Stitch Up" 26%, "Pony" 60%), which is the case the transcript
+check is meant to catch. So no change to the method from this round.
+
 ## Options for later
 
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).
@@ -395,4 +421,5 @@ in both timings, which neither source fixes.
 - Loosen the repair's checks: 3 of the 10 bunched lines they left alone were better with LRCLIB
   (none were worse), too few to tune on yet.
 - A host "nudge lyrics" control (needs a mockup first).
+- Listen to a few MUSDB18 lines to learn whether its marks or our starts hold the steady 0.22 s gap.
 - Try the recogniser's transcript as a check on songs with line times too, to catch a wrong shift.

@@ -3,8 +3,10 @@
 	// mockup, 2026-12-04, https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu#page-next-song): the
 	// song timeline with its sung parts (SongTimeline.svelte), back and forward 15 s, play and
 	// pause, next singer, Skip intro or Skip break while there is one (trim.ts), the rest in a
-	// "..." menu, and the live lyrics (HostLyrics.svelte). During the countdown before a song it is
-	// the Up next card, with Wait and Start now. With nothing on stage, Start next song.
+	// "..." menu. It leads Mixer in one short row where there is room, so every song control fits
+	// one laptop screen (approved Mixer mockup, Trevor 2026-12-06); the lyrics are beside it
+	// (NowLyrics.svelte). During the countdown before a song it is the Up next card, with Wait and
+	// Start now. With nothing on stage, Start next song.
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { skipOffer } from '#lib/core/playback/trim.ts';
 	import { timelineParts } from '#lib/core/playback/timeline.ts';
@@ -12,18 +14,10 @@
 	import { singerNames } from '#lib/client/words.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
-	import { lyricsFile } from '#lib/client/song-file.svelte.ts';
-	import { SongPartsFetch } from '#lib/client/song-parts.svelte.ts';
-	import { partsFor } from '#lib/core/lyrics/parts.ts';
-	import { singersOf } from '#lib/core/room/queue.ts';
-	import { palette } from '#lib/core/stage/look.ts';
-	import { SLOT_COLORS } from '#lib/ui/mics.ts';
-	import { entryTags } from '#lib/ui/parts-format.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
-	import { FastForward, FileMusic, MicVocal, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
+	import { FastForward, FileMusic, MicVocal, Pause, Play, RotateCcw, RotateCw, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
-	import HostLyrics from '#lib/ui/HostLyrics.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
@@ -43,19 +37,6 @@
 
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(entry?.song.id));
-	const lyrics = lyricsFile();
-	$effect(() => lyrics.follow(entry?.song, prep?.step));
-	// Who sings each line, beside the lyrics (approved mockup "Singers on every line", 2026-12-05).
-	const songParts = new SongPartsFetch();
-	$effect(() => songParts.follow(entry?.song.id, live?.partsRev ?? 0));
-	const lineTagsOf = $derived.by(() => {
-		if (!entry || !songParts.lines.length || entry.battle?.format === 'side') return undefined;
-		const names = singersOf(entry);
-		const colors = (live?.display && palette(live.display).singers) || SLOT_COLORS;
-		const guests = names.map((name, i) => ({ name, color: colors[i % colors.length] }));
-		const song = partsFor(songParts.lines, songParts.saved, names.length);
-		return (lines: readonly { index: number; words: number }[]) => entryTags(song, guests, entry.cast, colors, lines);
-	});
 	const parts = $derived(timelineParts(songMap.map, duration));
 	const offer = $derived(live && songMap.map && !paused && countdown === 0 ? skipOffer(songMap.map, live.trim, time) : null);
 
@@ -82,22 +63,24 @@
 	</section>
 {:else if entry}
 	<section class="card player" aria-label={m.player_now_singing()}>
-		<div class="layout">
 		<div class="controls">
 			<div class="song">
-				<SongArt song={entry.song} size={84} radius={14} />
+				<SongArt song={entry.song} size={64} radius={12} />
 				<div class="text">
 					<span class="eyebrow">{paused ? m.player_paused() : m.player_now_singing()}</span>
 					<strong dir="auto">{entry.song.title}</strong>
 					<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
-					<PrepStatus {prep} {hostKey} title={entry.song.title} problems={room?.problems ?? []} now={room?.now} />
+					<!-- Only while the rest of the song is still on its way, or a part of it went wrong: a song
+					     that is fully ready says nothing, so the player stays short. -->
+					{#if prep && prep.step !== 'waiting' && (prep.step !== 'ready' || prep.warnings?.length)}
+						<PrepStatus {prep} {hostKey} title={entry.song.title} problems={room?.problems ?? []} now={room?.now} />
+					{/if}
 				</div>
 				<Menu label={m.player_more()}>
 					{#snippet children(pick)}
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'restart' }))}><RotateCcw size={18} aria-hidden="true" />{m.player_restart()}</button>
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'after-line' }))}><Square size={18} aria-hidden="true" />{m.admin_end_after_line()}</button>
 						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'now' }))}><VolumeX size={18} aria-hidden="true" />{m.admin_fade_now()}</button>
-						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('mix'))}><Music size={18} aria-hidden="true" />{m.player_key_tempo()}</button>
 						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
 						<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
 						<SongPageItems song={entry.song} {pick} />
@@ -106,7 +89,7 @@
 					{/snippet}
 				</Menu>
 			</div>
-			<SongTimeline {parts} {duration} position={time} onseek={(to) => room?.send({ type: 'seek', to })} />
+			<div class="timeline"><SongTimeline {parts} {duration} position={time} onseek={(to) => room?.send({ type: 'seek', to })} /></div>
 			<div class="transport">
 				<button class="btn ghost round" aria-label={m.player_back()} onclick={() => room?.send({ type: 'seek', by: -SEEK_STEP })}>
 					<RotateCcw size={32} strokeWidth={1.6} aria-hidden="true" /><small aria-hidden="true">{SEEK_STEP}</small>
@@ -127,8 +110,6 @@
 					{(offer.kind === 'break' ? m.admin_skip_break_seconds : m.admin_skip_intro_seconds)({ seconds: Math.round(offer.seconds) })}
 				</button>
 			{/if}
-		</div>
-		<HostLyrics lyrics={lyrics.value} {time} onseek={(to) => room?.send({ type: 'seek', to })} tagsOf={lineTagsOf} />
 		</div>
 	</section>
 {:else}
@@ -167,7 +148,7 @@
 	}
 	.text strong {
 		font-family: var(--font-display);
-		font-size: 1.5rem;
+		font-size: 1.35rem;
 		line-height: 1.15;
 		overflow-wrap: anywhere;
 	}
@@ -199,35 +180,36 @@
 		background: var(--accent);
 		transition: width 0.3s linear;
 	}
-	/* Player and lyrics side by side where there is room, the lyrics under it where not. */
+	/* One column on narrow screens; where there is room, the song and the buttons share a row with
+	   the timeline under them, so the mixer starts higher (approved Mixer mockup, 2026-12-06). */
 	.player {
 		container-type: inline-size;
 	}
-	.layout {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 1.25rem;
-	}
-	@container (min-width: 46rem) {
-		.layout {
-			grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
-		}
-		/* The lyrics take the player's height and scroll inside it. */
-		.layout > :global(.lyrics) {
-			contain: size;
-			max-height: none;
-		}
-	}
 	.controls {
 		min-width: 0;
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas: 'song' 'timeline' 'transport' 'skip';
 		gap: 0.75rem;
 	}
 	.song {
+		grid-area: song;
+	}
+	.timeline {
+		grid-area: timeline;
+		min-width: 0;
+	}
+	.transport {
+		grid-area: transport;
+	}
+	.skip {
+		grid-area: skip;
+	}
+	.song {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: 1rem;
+		min-width: 0;
 	}
 	.transport {
 		display: flex;
@@ -263,5 +245,24 @@
 		align-items: center;
 		gap: 0.4rem;
 		border-radius: var(--radius-pill);
+		justify-self: center;
+	}
+	@container (min-width: 34rem) {
+		.controls {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas: 'song transport' 'timeline timeline' 'skip skip';
+			gap: 0.6rem 1.25rem;
+		}
+		.transport {
+			gap: 0.6rem;
+		}
+		.round {
+			width: 46px;
+			height: 46px;
+		}
+		.play {
+			width: 56px;
+			height: 56px;
+		}
 	}
 </style>

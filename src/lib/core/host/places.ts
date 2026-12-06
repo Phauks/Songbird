@@ -7,7 +7,7 @@
  * term, but it needs to look better", https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-settingsab).
  */
 
-export const PLACES = ['tonight', 'songs', 'discover', 'sound', 'tv', 'games', 'settings'] as const;
+export const PLACES = ['queue', 'songs', 'discover', 'mixer', 'mics', 'tv', 'games', 'settings'] as const;
 /**
  * Help sits at the foot of the side menu (in More on phones) but opens like any other place, in the
  * page (Trevor, 2026-12-05: "help shouldn't be a right side bar thing, it should open like any other
@@ -23,6 +23,8 @@ export const CARDS = [
 	'parts',
 	'queue',
 	'mix',
+	'keyTempo',
+	'mics',
 	'singerDevices',
 	'guestPhotos',
 	'charts',
@@ -48,10 +50,9 @@ export type CardId = (typeof CARDS)[number];
 
 /** The cards in each place, in the order they show. */
 export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
-	// The room itself: what is on stage and what comes next (Trevor, 2026-12-05). Singers (whoSings,
-	// with the duet parts) open over the page from the player; Singer devices are in Sound and Guest
-	// photos in Soundstage.
-	tonight: ['nowPlaying', 'whoSings', 'parts', 'queue'],
+	// The queue alone (Trevor, 2026-12-06: "the room just becomes the queue"). The song on stage is
+	// in the top bar; its player is in Mixer.
+	queue: ['queue'],
 	// Song search is the bar at the top of every place. Songs holds the room's own lists: Liked
 	// songs, History and playlists (Trevor, 2026-12-05: "songs should be devoted to history, liked
 	// songs, and playlists").
@@ -59,10 +60,15 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// Lists nobody in the room made, after suggestions for the room: Charts, then editor playlists
 	// and genres (approved Discover mockup, Trevor 2026-12-05).
 	discover: ['charts'],
-	// Sound is the mixer (the song on stage is in the top bar, NowPlayingMini.svelte): only what the
-	// host changes during a song ("Okay with top of sound", Trevor 2026-12-04), then Singer devices
-	// (Trevor, 2026-12-05). Its settings live in Settings.
-	sound: ['mix', 'singerDevices'],
+	// Mixer is everything the host touches during a song, sized so that all of it fits one laptop
+	// screen: the player, the song faders and Key and tempo (Trevor, 2026-12-06: "move the song
+	// controls into Sound, which becomes Mixer" and "on my laptop, i could see all controls";
+	// approved mockup in /mnt/project-files/songbird/screens/queue-mixer/v2/). Singers and the duet
+	// parts open over the page from the player. Its settings live in Settings.
+	mixer: ['nowPlaying', 'whoSings', 'parts', 'mix', 'keyTempo'],
+	// The mic cards and Singer devices, a place of their own (Trevor, 2026-12-06: "move microphone
+	// and singer devices to a separate left sidebar area").
+	mics: ['mics', 'singerDevices'],
 	tv: ['tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
 	// Standings first while a game has them, as guests have them (Trevor, 2026-12-05: "any page the
 	// guest has access to, the host should have access to").
@@ -82,13 +88,13 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 
 /** The place a card lives in. */
 export function placeOf(card: CardId): PlaceId {
-	return PLACES.find((place) => PLACE_CARDS[place].includes(card)) ?? 'tonight';
+	return PLACES.find((place) => PLACE_CARDS[place].includes(card)) ?? 'queue';
 }
 
-/** A place from saved text; anything unknown is Tonight. */
+/** A place from saved text; anything unknown is Queue. */
 export function parsePlace(text: string | null | undefined): PlaceId {
-	return ALL_PLACES.find((place) => place === text) ?? 'tonight';
+	return ALL_PLACES.find((place) => place === text) ?? 'queue';
 }
 
 /** Places on a phone's bottom bar; the rest sit behind More. */
-export const BAR_PLACES: readonly PlaceId[] = ['tonight', 'songs', 'discover', 'sound'];
+export const BAR_PLACES: readonly PlaceId[] = ['queue', 'songs', 'discover', 'mixer'];

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A value with − and + buttons on either side, in one row (Queue settings, "Wait before it
-	// starts", approved 2026-12-04). The upright one beside faders is StepStrip.svelte.
+	// starts", approved 2026-12-04). With a name and a reset button it is StepRow.svelte.
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 

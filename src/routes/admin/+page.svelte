@@ -11,9 +11,9 @@
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import { hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
-	import NowPlayingPanel from '#lib/ui/NowPlayingPanel.svelte';
+	import MixerPlace from '#lib/ui/MixerPlace.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
-	import MixPanel from '#lib/ui/MixPanel.svelte';
+	import MicsCard from '#lib/ui/MicsCard.svelte';
 	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import SoundSettingsPanel from '#lib/ui/SoundSettingsPanel.svelte';
@@ -193,10 +193,8 @@
 				{/if}
 
 				<!-- Every place stays on the page and is only hidden, so mics keep listening and cards keep what was typed when the host moves between places. -->
-				<!-- Room: what is on stage and what comes next (Trevor, 2026-12-05). Singers open over the page;
-				     Singer devices are in Sound and Guest photos in Soundstage. -->
-				<div class="view stack" hidden={place !== 'tonight' || !!browsing.current}>
-					<div class="slot" data-card="nowPlaying" tabindex="-1"><NowPlayingPanel {room} {live} hostKey={key} /></div>
+				<!-- Queue: only the queue (Trevor, 2026-12-06: "the room just becomes the queue"); the song on stage is in the top bar and its player in Mixer. -->
+				<div class="view stack" hidden={place !== 'queue' || !!browsing.current}>
 					<div class="slot" data-card="queue" tabindex="-1">
 						<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} />
 					</div>
@@ -225,10 +223,14 @@
 					</Discover>
 				</div>
 
-				<!-- Sound is the mixer (the song on stage is in the top bar); its settings are sections of Settings
-				     (approved "One place for settings" mockup, 2026-12-05). -->
-				<div class="view stack" hidden={place !== 'sound' || !!browsing.current}>
-					<div class="slot" data-card="mix" tabindex="-1"><MixPanel {room} {live} /></div>
+				<!-- Mixer: the player, the faders, Key and tempo and the lyrics, on one laptop screen (approved Mixer mockup, Trevor 2026-12-06). Its settings are sections of Settings. -->
+				<div class="view" hidden={place !== 'mixer' || !!browsing.current}>
+					<MixerPlace {room} {live} hostKey={key} />
+				</div>
+
+				<!-- Mics: a card for each mic, then Singer devices (Trevor, 2026-12-06). -->
+				<div class="view stack" hidden={place !== 'mics' || !!browsing.current}>
+					<div class="slot" data-card="mics" tabindex="-1"><MicsCard {room} {live} /></div>
 					<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
 				</div>
 
@@ -372,7 +374,7 @@
 	.slot:empty {
 		display: none;
 	}
-	/* Sound: one full-width column, the mixer first. */
+	/* Queue and Mics: one full-width column. */
 	.stack {
 		display: flex;
 		flex-direction: column;

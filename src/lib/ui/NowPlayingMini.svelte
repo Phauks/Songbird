@@ -43,7 +43,7 @@
 		watch.observe(card);
 		return () => watch.disconnect();
 	});
-	const shown = $derived(!!entry && (waiting || !(hostPlace.current === 'tonight' && !browsing.current && playerInView)));
+	const shown = $derived(!!entry && (waiting || !(hostPlace.current === 'mixer' && !browsing.current && playerInView)));
 </script>
 
 {#if entry && shown}

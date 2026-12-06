@@ -75,6 +75,7 @@
 
 <style>
 	.keytempo {
+		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;

@@ -14,6 +14,7 @@ export { default as Download } from '@lucide/svelte/icons/download';
 export { default as ChevronLeft } from '@lucide/svelte/icons/chevron-left';
 export { default as FastForward } from '@lucide/svelte/icons/fast-forward';
 export { default as Scissors } from '@lucide/svelte/icons/scissors';
+export { default as SkipBack } from '@lucide/svelte/icons/skip-back';
 export { default as SkipForward } from '@lucide/svelte/icons/skip-forward';
 export { default as Square } from '@lucide/svelte/icons/square';
 export { default as ChevronDown } from '@lucide/svelte/icons/chevron-down';

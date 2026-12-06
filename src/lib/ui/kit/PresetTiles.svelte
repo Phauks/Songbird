@@ -2,6 +2,8 @@
 	// A row of preset tiles that wraps, never scrolls sideways (approved mixer mockup, 2026-12-04).
 	// Each tile shows small bars for the levels the preset sets, its name, and a line under it;
 	// the tile that matches what is set now gets a pink edge and a tick. The last tile saves.
+	// `compact` makes each tile one short row (bars, then the name, no line under it), for the
+	// presets beside the faders in Mixer (Trevor, 2026-12-06: "combine presets into sliders area").
 	import Check from '@lucide/svelte/icons/check';
 	import Plus from '@lucide/svelte/icons/plus';
 
@@ -20,7 +22,8 @@
 		onpick,
 		saveLabel,
 		onsave,
-		min = '8rem'
+		min = '8rem',
+		compact = false
 	}: {
 		/** Names the group for screen readers. */
 		label: string;
@@ -30,10 +33,12 @@
 		onsave: () => void;
 		/** The narrowest a tile gets. */
 		min?: string;
+		/** One short row per tile. */
+		compact?: boolean;
 	} = $props();
 </script>
 
-<div class="tiles" role="group" aria-label={label} style:--min={min}>
+<div class="tiles" class:compact role="group" aria-label={label} style:--min={min}>
 	{#each tiles as tile (tile.id)}
 		<button class="tile" class:on={tile.on} aria-pressed={tile.on} onclick={() => onpick(tile.id)}>
 			<span class="bars" aria-hidden="true">
@@ -43,7 +48,7 @@
 			</span>
 			<span class="words">
 				<span class="name" dir="auto">{tile.name}</span>
-				<span class="detail">{tile.detail}</span>
+				{#if !compact}<span class="detail">{tile.detail}</span>{/if}
 			</span>
 			{#if tile.on}<span class="tick" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>{/if}
 		</button>
@@ -143,6 +148,38 @@
 		align-items: center;
 		justify-content: center;
 		text-align: center;
+	}
+	.compact {
+		gap: 0.4rem;
+	}
+	.compact .tile {
+		min-height: var(--tap);
+		padding: 0.35rem 0.6rem;
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 0.5rem;
+	}
+	.compact .bars {
+		flex: none;
+		gap: 2px;
+		height: 20px;
+	}
+	.compact .bar {
+		width: 4px;
+		border-radius: 2px;
+	}
+	.compact .bar.gap {
+		margin-inline-start: 3px;
+	}
+	/* In a row the pink edge marks the pick, so the name keeps the tick's room. */
+	.compact .tick {
+		display: none;
+	}
+	.compact .save {
+		flex-direction: row;
+		gap: 0.35rem;
+		font-size: var(--text-note);
 	}
 	.tile:focus-visible {
 		outline: 3px solid var(--pink);

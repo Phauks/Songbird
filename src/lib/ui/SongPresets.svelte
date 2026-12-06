@@ -1,14 +1,14 @@
 <script lang="ts">
 	// Song presets: four song levels at a tap (approved mixer mockup, 2026-12-04): Standard, No
 	// vocals and Full song, then the host's own saved in this browser, and a Custom tile while the
-	// levels match none of them. In Mixer it sits beside the faders, so every song control fits one
-	// laptop screen (approved Mixer mockup, Trevor 2026-12-06).
+	// levels match none of them. In Mixer they sit in the faders' card as short tiles, beside the
+	// faders where there is room and above them where not (Trevor, 2026-12-06: "combine presets into
+	// sliders area, recover space so all sliders can be seen without scroll").
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { STEMS, SONG_PRESETS, SONG_PRESET_LEVELS, sameSongLevels, songLevels, type SongLevels, type SongPreset } from '#lib/core/sound/mixer.ts';
 	import { mixPresets } from '#lib/client/mix-presets.svelte.ts';
-	import Fold from '#lib/ui/kit/Fold.svelte';
 	import PresetTiles from '#lib/ui/kit/PresetTiles.svelte';
 	import MixPresetSheet from '#lib/ui/MixPresetSheet.svelte';
 	import { partName } from '#lib/ui/mix-names.ts';
@@ -37,7 +37,6 @@
 	const current = $derived(live ? songLevels(live.mix) : null);
 	const matching = $derived(current ? songPresets.find((preset) => sameSongLevels(preset.levels, current)) : undefined);
 	// Levels that match no preset are "Custom" (Trevor, 2026-12-04), shown as a tile of their own.
-	const songSummary = $derived(matching ? matching.name : m.mix_preset_custom_name());
 	const tiles = $derived([
 		...songPresets.map((preset) => ({
 			id: preset.id,
@@ -63,11 +62,10 @@
 </script>
 
 {#if live}
-	<section class="card presets" aria-label={m.mix_song_presets()}>
-		<Fold title={m.mix_song_presets()} summary={songSummary} remember="song-presets" look="eyebrow">
-			<PresetTiles label={m.mix_song_presets()} {tiles} onpick={pickSong} saveLabel={m.mix_save_preset()} onsave={() => (saving = true)} />
-		</Fold>
-	</section>
+	<div class="presets">
+		<span class="eyebrow" aria-hidden="true">{m.mix_song_presets()}</span>
+		<PresetTiles label={m.mix_song_presets()} {tiles} onpick={pickSong} saveLabel={m.mix_save_preset()} onsave={() => (saving = true)} min="9rem" compact />
+	</div>
 {/if}
 
 {#if saving && current}
@@ -81,3 +79,12 @@
 		onclose={() => (saving = false)}
 	/>
 {/if}
+
+<style>
+	.presets {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		min-width: 0;
+	}
+</style>

@@ -2733,6 +2733,7 @@
   "player_pause": "Pause",
   "player_more": "More for this song",
   "player_restart": "Restart the song",
+  "player_to_start": "Back to the start",
   "player_end_now": "End the song now",
   "player_position": "Song position",
   "player_position_value": "{elapsed} of {length}",

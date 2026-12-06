@@ -2,7 +2,8 @@
 	// The player's seek bar (approved player mockup, 2026-12-04): thick where there are lyrics,
 	// thin for the intro, breaks and outro, with those named under it (timeline.ts). It is a real
 	// range input on top of the drawn bar, so keys, touch and screen readers work; the song moves
-	// when the thumb is let go.
+	// when the thumb is let go. `inline` puts the times at the bar's two ends instead of under it,
+	// which keeps the Mixer's player short (Trevor, 2026-12-06: "recover space").
 	import type { TimelinePart } from '#lib/core/playback/timeline.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,7 +12,8 @@
 		parts,
 		duration,
 		position,
-		onseek
+		onseek,
+		inline = false
 	}: {
 		parts: TimelinePart[];
 		/** Song seconds from start to end. */
@@ -19,6 +21,8 @@
 		/** Where the song is now, in song seconds. */
 		position: number;
 		onseek: (seconds: number) => void;
+		/** The times beside the bar, not under it. */
+		inline?: boolean;
 	} = $props();
 
 	/** While the thumb is held, where it is; the bar shows that instead of the song. */
@@ -36,7 +40,7 @@
 	}
 </script>
 
-<div class="timeline">
+<div class="timeline" class:inline>
 	<div class="track">
 		<div class="parts" aria-hidden="true">
 			{#each parts as part (part.from)}
@@ -79,6 +83,30 @@
 	.track {
 		position: relative;
 		height: var(--tap);
+	}
+	/* Inline: the elapsed time, the bar and the time left in one row, the gap names under the bar. */
+	.inline {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas: 'start track end' '. labels .';
+		align-items: center;
+		column-gap: 0.75rem;
+		row-gap: 0;
+	}
+	.inline .track {
+		grid-area: track;
+	}
+	.inline .labels {
+		grid-area: labels;
+	}
+	.inline .times {
+		display: contents;
+	}
+	.inline .times > :first-child {
+		grid-area: start;
+	}
+	.inline .times > :last-child {
+		grid-area: end;
 	}
 	.parts {
 		position: absolute;

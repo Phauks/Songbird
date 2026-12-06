@@ -1,7 +1,7 @@
 import { DEFAULT_SCORING_SETTINGS, type ScoringSettings, type SongScore } from '../singing/live-score.ts';
 import { DEFAULT_LANGUAGES, upgradeLanguages, type LanguageSettings } from '../languages/languages.ts';
 import { DEFAULT_FACT_SETTINGS, type FactSettings } from '../songs/facts.ts';
-import { allowedKey, allowedRate, DEFAULT_KEY_TEMPO, parseKeyTempoSettings, realSeconds, playedSecondsAt, withKeyTempo, type KeyTempoSettings } from '../playback/key-tempo.ts';
+import { allowedKey, allowedRate, realSeconds, playedSecondsAt } from '../playback/key-tempo.ts';
 import { DEFAULT_LOOK, upgradeLook, type LookSettings } from '../stage/look.ts';
 import { DEFAULT_PARTY, STANDINGS_SECONDS, standingsBetweenSongs, upgradeParty, type PartySettings } from '../party/settings.ts';
 import type { Battle, Challenge } from '../party/battle.ts';
@@ -194,8 +194,6 @@ export interface RoomState {
 	facts: FactSettings;
 	/** Ids of facts the host hid from Admin. */
 	hiddenFacts: string[];
-	/** Whether and how key and tempo can change (Admin, key-tempo.ts). */
-	keyTempo: KeyTempoSettings;
 	/** Even volume, Speaker tone and the mics (src/lib/core/sound/sound.ts). */
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
@@ -352,7 +350,6 @@ export function emptyRoom(code: string): RoomState {
 		scores: [],
 		facts: { ...DEFAULT_FACT_SETTINGS, sources: { ...DEFAULT_FACT_SETTINGS.sources } },
 		hiddenFacts: [],
-		keyTempo: { ...DEFAULT_KEY_TEMPO },
 		sound: { ...DEFAULT_SOUND },
 		trim: { ...DEFAULT_TRIM },
 		languages: { ...DEFAULT_LANGUAGES },
@@ -383,7 +380,6 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		scores: Array.isArray(saved.scores) ? saved.scores : [],
 		facts: { ...fresh.facts, ...saved.facts, sources: { ...fresh.facts.sources, ...saved.facts?.sources } },
 		hiddenFacts: Array.isArray(saved.hiddenFacts) ? saved.hiddenFacts.filter((id) => typeof id === 'string') : [],
-		keyTempo: withKeyTempo(fresh.keyTempo, parseKeyTempoSettings(saved.keyTempo) ?? {}),
 		sound: upgradeSound(saved.sound),
 		trim: { ...fresh.trim, ...saved.trim },
 		languages: upgradeLanguages(saved.languages),
@@ -515,7 +511,7 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const [queued, ...queue] = state.queue;
 	if (!queued) return { ...state, nowPlaying: null, playback: null, history };
 	// A song added at a key sets the room's key; the song after it goes back to as written.
-	const key = queued.key !== undefined ? allowedKey(state.keyTempo, queued.key) : state.nowPlaying?.key !== undefined ? 0 : state.mix.key;
+	const key = queued.key !== undefined ? allowedKey(queued.key) : state.nowPlaying?.key !== undefined ? 0 : state.mix.key;
 	// A twist can change the tempo and the vocals fader for its song (party/twist-mix.ts).
 	const twisted = twistMix(key === state.mix.key ? state.mix : { ...state.mix, key }, queued, state.nowPlaying ?? state.history[0] ?? null);
 	const mix = twisted.mix;
@@ -531,8 +527,8 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 }
 
 /** A fresh playback starting at `at`, at the room's tempo when tempo change is on. */
-export function startPlayback(state: Pick<RoomState, 'mix' | 'keyTempo'>, at: number): Playback {
-	const rate = allowedRate(state.keyTempo, state.mix.tempo);
+export function startPlayback(state: Pick<RoomState, 'mix'>, at: number): Playback {
+	const rate = allowedRate(state.mix.tempo);
 	return rate === 1 ? { startedAt: at, pausedAt: null } : { startedAt: at, pausedAt: null, rate };
 }
 

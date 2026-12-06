@@ -167,7 +167,7 @@ describe('room', () => {
 		if (changed.kind !== 'state') throw new Error('expected state');
 		expect(changed.state.sound.mics.on).toBe(true);
 		expect(changed.state.sound.mics.fx.mic1).toMatchObject({ reverb: 40, compressor: 'light' });
-		expect(changed.state.sound.target).toBe(-18);
+		expect(changed.state.sound.speakerTone).toEqual({ bass: 0, treble: 0 });
 		expect(applyMessage(emptyRoom('ABCD'), message, 'guest', { now: 0, newId: () => 'x' }).kind).toBe('error');
 	});
 });

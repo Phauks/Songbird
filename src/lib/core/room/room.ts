@@ -35,7 +35,7 @@ import {
 } from './queue.ts';
 import { dropPhoneSongs } from './phones.ts';
 import { shuffled } from './queue-moves.ts';
-import { allowedKey, allowedRate, changeRate, withKeyTempo } from '../playback/key-tempo.ts';
+import { allowedKey, allowedRate, changeRate } from '../playback/key-tempo.ts';
 import { battlesOn, kingOn, ranked, teamsOn } from '../party/settings.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
@@ -200,10 +200,6 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, joinShownUntil: context.now + JOIN_CODE_FLASH_MS } };
 		case 'mix':
 			return { kind: 'state', state: withMix(state, { ...state.mix, ...message.mix }, context.now) };
-		case 'keyTempo': {
-			const keyTempo = withKeyTempo(state.keyTempo, message.keyTempo);
-			return { kind: 'state', state: withMix({ ...state, keyTempo }, state.mix, context.now) };
-		}
 		case 'setSingers': {
 			const singer = normalizeName(message.singer);
 			if (!singer) return { kind: 'error', reason: 'needs-singer' };
@@ -622,9 +618,9 @@ function contest(state: RoomState): boolean {
  */
 function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
 	const locked = contest(state);
-	const tempo = locked && state.party.sameSpeed ? 1 : allowedRate(state.keyTempo, mix.tempo);
+	const tempo = locked && state.party.sameSpeed ? 1 : allowedRate(mix.tempo);
 	const vocals = locked && state.party.noGuide ? 0 : mix.vocals;
-	const next = { ...mix, vocals, key: allowedKey(state.keyTempo, mix.key), tempo };
+	const next = { ...mix, vocals, key: allowedKey(mix.key), tempo };
 	const playback = state.playback ? changeRate(state.playback, next.tempo, now) : null;
 	return { ...state, mix: next, playback };
 }

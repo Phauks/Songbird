@@ -12,11 +12,10 @@ import type { PrepStep, PrepWarning, SongPrep } from '#lib/core/prep/prep.ts';
 import { stepSeconds, type TrackStep } from '#lib/core/prep/prep-track.ts';
 import { startClock } from '#lib/core/prep/rental-log.ts';
 import { wordsFor } from '#lib/client/problem-words.ts';
-import type { Loudness, SongLevel } from '#lib/core/sound/sound.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
 import { RELAY_CODE_LENGTH, showRelayCode } from '#lib/core/joining/relay.ts';
-import { formatDecimal, formatPercent, language } from '#lib/client/language.svelte.ts';
+import { formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 const TIMING = { none: m.timing_none, early: m.timing_early, late: m.timing_late, 'on-beat': m.timing_on_beat };
@@ -128,21 +127,6 @@ export function prepLine(prep: SongPrep | undefined, now?: number): string {
 /** "Stopped at Download", under a song that could not be made ready. */
 export function stoppedWords(step: TrackStep): string {
 	return m.prep_stopped_at({ step: trackStepWords(step) });
-}
-
-/** What the admin's "Now playing" line says, for example "Measured -10.4 LUFS · turned down 7.6 dB". */
-export function songLevelText(loudness: Loudness | null, level: SongLevel): string {
-	if (!loudness) return m.sound_level_unmeasured();
-	if (level.reason === 'silent' || loudness.integratedLufs === null) return m.sound_level_silent();
-	const inputs = { lufs: formatDecimal(loudness.integratedLufs, 1), db: formatDecimal(Math.abs(level.gainDb), 1) };
-	const on = level.limiter;
-	if (level.gainDb > 0.05) {
-		if (level.reason === 'peaks') return (on ? m.sound_level_up_peaks_limiter : m.sound_level_up_peaks)(inputs);
-		if (level.reason === 'max-boost') return (on ? m.sound_level_up_max_limiter : m.sound_level_up_max)(inputs);
-		return (on ? m.sound_level_up_limiter : m.sound_level_up)(inputs);
-	}
-	if (level.gainDb < -0.05) return (on ? m.sound_level_down_limiter : m.sound_level_down)(inputs);
-	return (on ? m.sound_level_same_limiter : m.sound_level_same)(inputs);
 }
 
 export const PRESET_LABELS: Record<Preset, () => string> = {

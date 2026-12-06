@@ -10,7 +10,6 @@
 		contourLines,
 		firstNoteAfter,
 		foldToward,
-		goldAhead,
 		easeRange,
 		laneViewFor,
 		laneWords,
@@ -119,7 +118,7 @@
 	});
 	/** Pixels per semitone, for bars a little shorter than one step so neighbours never touch. */
 	const barHeight = $derived(Math.max(halves ? 10 : 14, Math.min(30, ((height || 300) / (range.high - range.low)) * (halves ? 0.4 : 0.8))));
-	/** One character's rough width as a share of the lane, for the word strip's rows. */
+	/** One character's rough width as a share of the lane, for placing the word strip's words. */
 	const charShare = $derived(width > 0 ? 13 / width : 0.012);
 	const strip = $derived(style === 'bars' ? laneWords(lyrics, t, charShare, view) : []);
 	/** The next note to start, drawn brighter so the eye knows where to go. */
@@ -146,7 +145,7 @@
 
 	function look(n: LaneNote, own?: string): string {
 		const target = own ?? leadTint(n.note.start, n.note.end);
-		if (target && (n.look === 'next' || n.look === 'gold' || n.look === 'past')) return `background:${target};opacity:${n.look === 'past' ? 0.45 : 1}`;
+		if (target && (n.look === 'next' || n.look === 'past')) return `background:${target};opacity:${n.look === 'past' ? 0.45 : 1}`;
 		if (target && n.look === 'now') return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(Math.min(1, n.share) * 100)}%, ${target} ${Math.round(Math.min(1, n.share) * 100)}%)`;
 		switch (n.look) {
 			case 'hit':
@@ -157,8 +156,6 @@
 				return 'background:rgba(201,188,227,0.28)';
 			case 'past':
 				return 'background:rgba(201,188,227,0.4)';
-			case 'gold':
-				return 'background:var(--lane-gold, #ffd166);box-shadow:0 0 16px rgba(255,209,102,0.55)';
 			case 'now':
 				return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(Math.min(1, n.share) * 100)}%, var(--lane-target, rgba(255,255,255,0.9)) ${Math.round(Math.min(1, n.share) * 100)}%)`;
 			default:
@@ -196,7 +193,6 @@
 	const preview = $derived(nextPhrase ? phraseLayout(melody, nextPhrase, t, range) : null);
 	const words = $derived(phrase && current >= 0 ? list[current].words : []);
 	const wordYs = $derived(words.length ? wordPitches(words, melody, keyShift).map((midi) => (midi === null ? null : pitchY(midi, range))) : []);
-	const gold = $derived(goldAhead(melody.notes, t));
 	const pause = $derived(style === 'ribbon' ? nextBreak(melody.notes, t) : null);
 	const target = $derived.by(() => {
 		const i = noteAt(melody.notes, t);
@@ -270,14 +266,13 @@
 			</div>
 			{#if strip.length}
 				<div class="strip" aria-hidden="true">
-					{#each strip as w, i (i + w.text + w.x)}
-						<span class="lw {w.state}" class:second={w.row === 1} style:left="{w.x * 100}%" dir="auto">{w.text}</span>
+					{#each strip as w (w.key)}
+						<span class="lw {w.state}" style:left="{w.x * 100}%" style:--scale={w.scale} dir="auto">{w.text}</span>
 					{/each}
 				</div>
 			{/if}
 			<span class="tag high">{m.lane_higher()}</span>
 			<span class="tag low">{m.lane_lower()}</span>
-			{#if gold}<span class="chip">{m.lane_gold_ahead()}</span>{/if}
 			{#if octaveFree && !strip.length}<span class="tag hint" style:left="calc({head * 100}% + 20px)">{m.lane_octave_ok()}</span>{/if}
 		{:else if style === 'phrase' || style === 'words'}
 			{#if phrase}
@@ -372,7 +367,7 @@
 		bottom: var(--strip);
 	}
 	.lane.words {
-		--strip: clamp(48px, 7vh, 64px);
+		--strip: clamp(40px, 5.5vh, 52px);
 	}
 	.lane.words .tag.low {
 		bottom: calc(var(--strip) + 8px);
@@ -402,16 +397,15 @@
 		border-top: 1px solid var(--border);
 		overflow: hidden;
 	}
+	/* One row of words, in the middle of the strip (see StaffLane.svelte). */
 	.lw {
 		position: absolute;
-		top: 12%;
+		top: 50%;
+		translate: 0 -50%;
 		white-space: nowrap;
-		font-size: clamp(16px, 1.4vw, 26px);
+		font-size: calc(clamp(16px, 1.4vw, 26px) * var(--scale, 1));
 		line-height: 1;
 		color: var(--muted);
-	}
-	.lw.second {
-		top: 54%;
 	}
 	.lw.now {
 		color: var(--text);

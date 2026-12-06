@@ -460,7 +460,6 @@
   "lane_wait": "Wait for it",
   "lane_sing_along": "Sing along",
   "lane_label": "Notes lane",
-  "lane_gold_ahead": "Gold note ahead · hold it",
   "lane_octave_ok": "Singing an octave lower counts too",
   "lane_words_unsynced": "Words sit on their notes once this song's lyrics are synced",
   "lane_line_of": "Line {line} of {total}",

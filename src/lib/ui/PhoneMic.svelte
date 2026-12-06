@@ -218,7 +218,7 @@
 			<section class="pitch" aria-label={m.phonemic_your_pitch()}>
 				<span class="now-tag">{m.phonemic_now()}</span>
 				{#each notes as n (n.index)}
-					<div class="note" class:gold={n.look === 'gold'} class:hit={n.look === 'hit'} class:miss={n.look === 'miss' || n.look === 'past'} style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>
+					<div class="note" class:hit={n.look === 'hit'} class:miss={n.look === 'miss' || n.look === 'past'} style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>
 				{/each}
 				<div class="playhead" style:left="{(view.before / (view.before + view.after)) * 100}%"></div>
 				{#if dotY !== null}<div class="dot" style:left="{(view.before / (view.before + view.after)) * 100}%" style:top="{dotY * 100}%"></div>{/if}
@@ -386,9 +386,6 @@
 	}
 	.note.miss {
 		background: rgba(201, 188, 227, 0.3);
-	}
-	.note.gold {
-		background: var(--gold);
 	}
 	.playhead {
 		position: absolute;

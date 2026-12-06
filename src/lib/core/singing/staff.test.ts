@@ -25,17 +25,17 @@ describe('key of the song', () => {
 
 describe('places on the staff', () => {
 	it('puts middle C on step 0 and the treble lines on E G B D F', () => {
-		expect(staffPlace(60, { fifths: 0 })).toEqual({ step: 0, accidental: null, alter: 0 });
+		expect(staffPlace(60, { fifths: 0 })).toEqual({ step: 0, accidental: null, offKey: 0 });
 		expect([64, 67, 71, 74, 77].map((m) => staffPlace(m, { fifths: 0 }).step)).toEqual([2, 4, 6, 8, 10]);
 	});
 
 	it('spells notes outside the key with a sharp, flat or natural', () => {
-		expect(staffPlace(61, { fifths: 0 })).toEqual({ step: 0, accidental: 'sharp', alter: 1 });
-		expect(staffPlace(66, { fifths: 1 })).toEqual({ step: 3, accidental: null, alter: 1 }); // F sharp in G major
-		expect(staffPlace(65, { fifths: 1 })).toEqual({ step: 3, accidental: 'natural', alter: 0 }); // F natural in G major
-		expect(staffPlace(70, { fifths: -1 })).toEqual({ step: 6, accidental: null, alter: -1 }); // B flat in F major
-		expect(staffPlace(71, { fifths: -1 })).toEqual({ step: 6, accidental: 'natural', alter: 0 });
-		expect(staffPlace(63, { fifths: -1 })).toEqual({ step: 2, accidental: 'flat', alter: -1 }); // E flat
+		expect(staffPlace(61, { fifths: 0 })).toEqual({ step: 0, accidental: 'sharp', offKey: 1 });
+		expect(staffPlace(66, { fifths: 1 })).toEqual({ step: 3, accidental: null, offKey: 0 }); // F sharp in G major
+		expect(staffPlace(65, { fifths: 1 })).toEqual({ step: 3, accidental: 'natural', offKey: -1 }); // F natural in G major
+		expect(staffPlace(70, { fifths: -1 })).toEqual({ step: 6, accidental: null, offKey: 0 }); // B flat in F major
+		expect(staffPlace(71, { fifths: -1 })).toEqual({ step: 6, accidental: 'natural', offKey: 1 });
+		expect(staffPlace(63, { fifths: -1 })).toEqual({ step: 2, accidental: 'flat', offKey: -1 }); // E flat
 	});
 
 	it('knows the key signatures', () => {
@@ -46,7 +46,7 @@ describe('places on the staff', () => {
 	it('picks treble with an 8 below for low tunes, with ledger lines off the staff', () => {
 		expect(clefFor([n(0, 1, 48), n(1, 2, 52), n(2, 3, 55)])).toBe('treble8');
 		expect(clefFor([n(0, 1, 67)])).toBe('treble');
-		expect(drawnStep({ step: -7, accidental: null, alter: 0 }, 'treble8')).toBe(0);
+		expect(drawnStep({ step: -7, accidental: null, offKey: 0 }, 'treble8')).toBe(0);
 		expect(ledgerLines(0)).toEqual([0]);
 		expect(ledgerLines(-3)).toEqual([0, -2]);
 		expect(ledgerLines(6)).toEqual([]);

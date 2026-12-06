@@ -70,8 +70,11 @@ export interface StaffPlace {
 	step: number;
 	/** The sign to draw before the note, when the key signature does not already give it. */
 	accidental: Accidental;
-	/** How the note is raised (1, sharp) or lowered (-1, flat) from its letter, whatever the key. */
-	alter: -1 | 0 | 1;
+	/**
+	 * Raised (1) or lowered (-1) from the note the song's key gives this letter; 0 for a note in the
+	 * key. Sheet music marks these with a sign; the staff lane colours them (Trevor, 2026-12-06).
+	 */
+	offKey: -1 | 0 | 1;
 }
 
 /** Letter (0 = C ... 6 = B) and its natural pitch class. */
@@ -112,7 +115,7 @@ export function staffPlace(midi: number, key: Pick<Key, 'fifths'>): StaffPlace {
 	// B sharp and C flat belong to the octave next door.
 	const wrap = NATURAL[pick.letter] + pick.alter < 0 ? 1 : NATURAL[pick.letter] + pick.alter > 11 ? -1 : 0;
 	const accidental: Accidental = pick.alter === sig[pick.letter] ? null : pick.alter === 0 ? 'natural' : pick.alter > 0 ? 'sharp' : 'flat';
-	return { step: (octave + wrap) * 7 + pick.letter, accidental, alter: pick.alter as -1 | 0 | 1 };
+	return { step: (octave + wrap) * 7 + pick.letter, accidental, offKey: Math.sign(pick.alter - sig[pick.letter]) as -1 | 0 | 1 };
 }
 
 /**
@@ -214,8 +217,8 @@ export interface StaffNote {
 	/** Steps from middle C as drawn (an octave up under the treble-8 clef), kept inside the view. */
 	step: number;
 	accidental: Accidental;
-	/** Raised (1) or lowered (-1) from its letter, whatever the key. */
-	alter: -1 | 0 | 1;
+	/** Raised (1) or lowered (-1) from the song's key, 0 in the key (see `StaffPlace`). */
+	offKey: -1 | 0 | 1;
 	/** Ledger lines it needs, as steps. */
 	ledgers: number[];
 	/** A quick slide into or out of a neighbour: drawn thin, so it does not read as a note. */
@@ -259,7 +262,7 @@ export function staffLayout(
 			w: (n.end - n.start) / span,
 			step,
 			accidental: place.accidental,
-			alter: place.alter,
+			offKey: place.offKey,
 			ledgers: ledgerLines(step),
 			slide: (length < SLIDE_SECONDS && (touches(prev) || touches(next))) || glide,
 			state: n.end <= t ? 'past' : n.start <= t ? 'now' : 'next'

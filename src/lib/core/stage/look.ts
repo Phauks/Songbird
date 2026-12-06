@@ -241,10 +241,9 @@ export interface Palette {
 	sung: string | null;
 	unsung: string;
 	next: string;
-	/** Notes of the tune in the lane, the singer's own pitch, and gold notes. */
+	/** Notes of the tune in the lane, and the singer's own pitch. */
 	laneTarget: string;
 	laneVoice: string | null;
-	laneGold: string;
 	/** The stage background behind the lyric area, when the scheme sets one. */
 	ground: string | null;
 	/** Singer colours to use instead of the usual ones, for duets and groups. */
@@ -260,7 +259,6 @@ export function palette(settings: Pick<LookSettings, 'colors' | 'customSung' | '
 				next: '#d9d9d9',
 				laneTarget: '#56b4e9',
 				laneVoice: '#e69f00',
-				laneGold: '#f0e442',
 				ground: null,
 				singers: ['#56b4e9', '#e69f00', '#f0e442', '#cc79a7']
 			};
@@ -271,7 +269,6 @@ export function palette(settings: Pick<LookSettings, 'colors' | 'customSung' | '
 				next: '#e6e6e6',
 				laneTarget: '#ffffff',
 				laneVoice: '#ffd400',
-				laneGold: '#ffd400',
 				ground: '#000000',
 				singers: null
 			};
@@ -282,7 +279,6 @@ export function palette(settings: Pick<LookSettings, 'colors' | 'customSung' | '
 				next: settings.customUnsung,
 				laneTarget: settings.customUnsung,
 				laneVoice: settings.customSung,
-				laneGold: '#ffd166',
 				ground: null,
 				singers: null
 			};
@@ -293,7 +289,6 @@ export function palette(settings: Pick<LookSettings, 'colors' | 'customSung' | '
 				next: '#d9cff0',
 				laneTarget: 'rgba(255, 255, 255, 0.85)',
 				laneVoice: null,
-				laneGold: '#ffd166',
 				ground: null,
 				singers: null
 			};

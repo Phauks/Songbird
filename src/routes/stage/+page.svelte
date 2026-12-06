@@ -399,7 +399,7 @@
 					: m.stage_break_skipped({ seconds: Math.round(lastSkip.saved) })
 			: ''
 	);
-	const laneVars = $derived(colorsNow ? `--lane-target: ${colorsNow.laneTarget}; --lane-gold: ${colorsNow.laneGold};` : '');
+	const laneVars = $derived(colorsNow ? `--lane-target: ${colorsNow.laneTarget};` : '');
 </script>
 
 <svelte:head><title>{m.stage_page_title()}</title></svelte:head>

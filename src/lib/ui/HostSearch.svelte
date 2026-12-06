@@ -82,7 +82,8 @@
 
 <svelte:window onkeydown={onWindowKey} onpointerdown={onWindowPointer} />
 
-<div class="topsearch" role="search" bind:this={root}>
+<!-- While open it takes the top bar's whole width (HostTopBar.svelte). -->
+<div class="topsearch" class:open={showing} role="search" bind:this={root}>
 	<label class="box">
 		<Search size={20} color="var(--muted)" aria-hidden="true" />
 		<span class="visually-hidden">{m.host_search_label()}</span>

@@ -1,58 +1,34 @@
 <script lang="ts">
-	// Admin's Mix card, laid out like an audio desk (approved mixer mockup, 2026-12-04,
-	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Song presets on top; then the song
-	// faders on one scale with Key and Tempo strips beside them; then a card for each wired mic.
-	// It leads the Sound place and holds only what the host changes during a song; even volume, the
-	// key and tempo settings and Mic setup are sections of Settings, opened by the Sound settings
-	// button (approved "One place for settings" mockup, Trevor 2026-12-05: "all advanced settings
-	// should be combined together").
+	// Admin's mixer card, laid out like an audio desk (approved mixer mockup, 2026-12-04,
+	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): Master and the song faders on one scale,
+	// with the output wave under them. In Mixer it sits under the player, with the song presets, Key
+	// and tempo and the lyrics beside it, and the faders are as tall as the screen allows, so every
+	// song control fits one laptop screen (approved Mixer mockup, Trevor 2026-12-06: "on my laptop, i
+	// could see all controls"). The mics have their own place (MicsCard.svelte).
 	// Only the faders change levels; the number under a fader mutes it. Trevor wants full control
 	// of every stem, the vocals included.
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { formatDecimal, formatList, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
-	import { KEY_RANGE, RATE_LIMITS, ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
+	import { formatList, formatPercent } from '#lib/client/language.svelte.ts';
+	import { mixSender } from '#lib/client/mix-sender.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
-	import {
-		STEMS,
-		SONG_PRESETS,
-		SONG_PRESET_LEVELS,
-		isMuted,
-		muteChange,
-		sameSongLevels,
-		songLevels,
-		type SongLevel,
-		type SongLevels,
-		type SongPreset
-	} from '#lib/core/sound/mixer.ts';
-	import { mixPresets } from '#lib/client/mix-presets.svelte.ts';
-	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import SectionTitle from '#lib/ui/kit/SectionTitle.svelte';
-	import Fold from '#lib/ui/kit/Fold.svelte';
-	import { hostPlace } from '#lib/client/host-place.svelte.ts';
-	import { Ban, Settings } from '#lib/ui/icons.ts';
+	import { STEMS, isMuted, muteChange } from '#lib/core/sound/mixer.ts';
+	import { partName, partShortName } from '#lib/ui/mix-names.ts';
+	import { Ban } from '#lib/ui/icons.ts';
 	import { missingParts, songParts } from '#lib/core/sound/meters.ts';
 	import { PartMeters } from '#lib/client/part-meters.svelte.ts';
-	import PresetTiles from '#lib/ui/kit/PresetTiles.svelte';
 	import Fader from '#lib/ui/kit/Fader.svelte';
 	import FaderScale from '#lib/ui/kit/FaderScale.svelte';
 	import MuteLevel from '#lib/ui/kit/MuteLevel.svelte';
-	import StepStrip from '#lib/ui/kit/StepStrip.svelte';
-	import MixPresetSheet from '#lib/ui/MixPresetSheet.svelte';
-	import MicsSection from '#lib/ui/MicsSection.svelte';
-	import MasterVolume from '#lib/ui/MasterVolume.svelte';
 	import OutputWave from '#lib/ui/OutputWave.svelte';
 	import { MASTER } from '#lib/core/sound/master.ts';
-	import AudioLines from '@lucide/svelte/icons/audio-lines';
-	import Gauge from '@lucide/svelte/icons/gauge';
 	import Info from '@lucide/svelte/icons/info';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState | null } = $props();
 
-	const FADER_HEIGHT = '15rem';
-	/** Key and Tempo sit beside Master and the output wave, so they are shorter than the faders (Trevor, 2026-12-05). */
-	const STEP_HEIGHT = '10rem';
+	/** As tall as the screen allows (--fader-h below), so the whole mixer fits a laptop screen. */
+	const FADER_HEIGHT = 'var(--fader-h)';
 
 	// The parts the song on stage really has (its stems): a fader for a part it lacks is empty, and
 	// each part has a meter of the sound playing now (Trevor picked "A: meter beside each fader",
@@ -61,182 +37,49 @@
 	const meters = new PartMeters(() => room);
 	const shown = STEMS;
 	const missing = $derived(missingParts(shown, parts));
-	const split = $derived(shown.includes('backing'));
-
-	const CHANNELS: Record<SongLevel, () => string> = {
-		vocals: () => (split ? m.admin_mix_lead() : m.admin_mix_vocals()),
-		backing: m.admin_mix_backing,
-		drums: m.admin_mix_drums,
-		bass: m.admin_mix_bass,
-		guitar: m.admin_mix_guitar,
-		piano: m.admin_mix_piano,
-		other: m.admin_mix_other
-	};
-
-	/** One-word names for narrow screens, so a name never breaks inside a word (Trevor, 2026-12-05). */
-	const SHORT: Record<SongLevel, () => string> = {
-		vocals: () => (split ? m.admin_mix_lead_short() : m.admin_mix_vocals()),
-		backing: m.admin_mix_backing_short,
-		drums: m.admin_mix_drums,
-		bass: m.admin_mix_bass,
-		guitar: m.admin_mix_guitar,
-		piano: m.admin_mix_piano,
-		other: m.admin_mix_other_short
-	};
-
-	const BUILT_IN_NAMES: Record<SongPreset, () => string> = {
-		standard: m.mix_preset_standard,
-		noVocals: m.mix_preset_no_vocals,
-		fullSong: m.mix_preset_full_song
-	};
-
 	function send(change: Partial<MixSettings>) {
 		room?.send({ type: 'mix', mix: change });
 	}
-
-	let mixTimer: ReturnType<typeof setTimeout> | undefined;
-	let pendingMix: Partial<MixSettings> = {};
-	function setMix(change: Partial<MixSettings>) {
-		pendingMix = { ...pendingMix, ...change };
-		clearTimeout(mixTimer);
-		// A fader fires many times a second; send the last value after a short pause.
-		mixTimer = setTimeout(() => {
-			send(pendingMix);
-			pendingMix = {};
-		}, 120);
-	}
+	const setMix = mixSender(() => room);
 
 	function toggleMute(channel: string) {
 		if (live) send(muteChange(live.mix, channel));
 	}
-
-	// ---- Song presets: the built-in ones, then the host's own from this browser.
-	let saving = $state(false);
-
-	const songPresets = $derived([
-		...SONG_PRESETS.map((id) => ({ id: `built:${id}`, name: BUILT_IN_NAMES[id](), detail: m.mix_preset_built_in(), levels: SONG_PRESET_LEVELS[id] })),
-		...mixPresets.song.map((preset) => ({ id: `saved:${preset.name}`, name: preset.name, detail: m.mix_preset_saved(), levels: preset.levels }))
-	]);
-	const current = $derived(live ? songLevels(live.mix) : null);
-	const matching = $derived(current ? songPresets.find((preset) => sameSongLevels(preset.levels, current)) : undefined);
-	// Levels that match no preset are "Custom" (Trevor, 2026-12-04), shown as a tile of their own.
-	const songSummary = $derived(matching ? matching.name : m.mix_preset_custom_name());
-	const tiles = $derived([
-		...songPresets.map((preset) => ({
-			id: preset.id,
-			name: preset.name,
-			detail: preset.detail,
-			bars: shown.map((key) => ({ level: preset.levels[key] })),
-			on: preset.id === matching?.id
-		})),
-		...(current && !matching
-			? [{ id: 'custom', name: m.mix_preset_custom_name(), detail: m.mix_preset_not_saved(), bars: shown.map((key) => ({ level: current[key] })), on: true }]
-			: [])
-	]);
-
-	function pickSong(id: string) {
-		const preset = songPresets.find((item) => item.id === id);
-		if (!preset) return;
-		send({ ...preset.levels });
-	}
-
-	function levelsLine(levels: SongLevels): string {
-		return shown.map((key) => formatPercent(levels[key] / 100)).join(' · ');
-	}
-
-	// ---- Key and tempo.
-	function keyDetail(key: number): string {
-		if (key === 0) return m.mix_key_original();
-		return key > 0 ? m.mix_key_up_steps({ count: key }) : m.mix_key_down_steps({ count: -key });
-	}
-
-	function tempoDetail(rate: number): string {
-		if (rate === 1) return m.mix_tempo_original();
-		const percent = formatPercent(Math.abs(rate - 1));
-		return rate > 1 ? m.mix_tempo_faster({ percent }) : m.mix_tempo_slower({ percent });
-	}
 </script>
 
-<section class="card mix" aria-labelledby="mix-title">
-	<div class="mixhead">
-		<CardTitle id="mix-title">{m.admin_mix_title()}</CardTitle>
-		<button class="btn ghost" onclick={() => hostPlace.reveal('soundSettings')}><Settings size={18} aria-hidden="true" />{m.mix_sound_settings()}</button>
-	</div>
+<section class="card mix" aria-label={m.admin_mix_title()}>
 	{#if live && ranked(live.party) && (live.party.noGuide || live.party.sameSpeed)}
 		<p class="hint"><Info size={18} aria-hidden="true" />{m.party_mix_locked()}</p>
 	{/if}
 	{#if live}
-		<div class="top">
-			<div class="out">
-				<MasterVolume value={live.mix.master} muted={isMuted(live.mix, MASTER)} oninput={(value) => setMix({ master: value })} onmute={() => toggleMute(MASTER)}>
-					<OutputWave {room} {meters} />
-				</MasterVolume>
-			</div>
-			<div class="group tempo" role="group" aria-labelledby="mix-key-tempo">
-				<SectionTitle id="mix-key-tempo" icon={Gauge}>{m.mix_key_tempo()}</SectionTitle>
-				{#if live}
-					<div class="steppers">
-							<div class="column">
-								<span class="name">{m.admin_mix_key()}</span>
-								<StepStrip
-									label={m.admin_mix_key()}
-									value={formatSigned(live.mix.key)}
-									detail={keyDetail(live.mix.key)}
-									changed={live.mix.key !== 0}
-									height={STEP_HEIGHT}
-									upLabel={m.admin_key_up()}
-									downLabel={m.admin_key_down()}
-									resetLabel={m.admin_key_reset()}
-									canUp={live.mix.key < KEY_RANGE}
-									canDown={live.mix.key > -KEY_RANGE}
-									onup={() => send({ key: stepKey(live.mix.key, 1) })}
-									ondown={() => send({ key: stepKey(live.mix.key, -1) })}
-									onreset={() => send({ key: 0 })}
-								/>
-							</div>
-							<div class="column">
-								<span class="name">{m.admin_mix_tempo()}</span>
-								<StepStrip
-									label={m.admin_mix_tempo()}
-									value={m.admin_tempo_value({ rate: formatDecimal(live.mix.tempo, 2) })}
-									detail={tempoDetail(live.mix.tempo)}
-									changed={live.mix.tempo !== 1}
-									height={STEP_HEIGHT}
-									upLabel={m.admin_tempo_faster()}
-									downLabel={m.admin_tempo_slower()}
-									resetLabel={m.admin_tempo_reset()}
-									canUp={live.mix.tempo < RATE_LIMITS.max}
-									canDown={live.mix.tempo > RATE_LIMITS.min}
-									onup={() => send({ tempo: stepRate(live.mix.tempo, 1) })}
-									ondown={() => send({ tempo: stepRate(live.mix.tempo, -1) })}
-									onreset={() => send({ tempo: 1 })}
-								/>
-							</div>
-					</div>
-					{#if roughTempo(live.mix.tempo)}
-						<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_tempo_rough({ rate: m.admin_tempo_value({ rate: formatDecimal(ROUGH_BELOW_RATE, 2) }) })}</p>
-					{/if}
-				{/if}
-			</div>
-		</div>
 
-		<Fold title={m.mix_song_presets()} summary={songSummary} remember="song-presets" look="eyebrow">
-			<PresetTiles label={m.mix_song_presets()} {tiles} onpick={pickSong} saveLabel={m.mix_save_preset()} onsave={() => (saving = true)} />
-		</Fold>
-
-		<div class="group song" role="group" aria-labelledby="mix-song">
-			<SectionTitle id="mix-song" icon={AudioLines}>{m.mix_song()}</SectionTitle>
+		<div class="group song" role="group" aria-label={m.mix_song()}>
 			<div class="strips" style:--count={shown.length}>
+				<span class="name" style:grid-column={2}><span class="dot" aria-hidden="true"></span>{m.mix_master()}</span>
 				{#each shown as key, index (key)}
-					<span class="name" style:grid-column={index + 2}><span class="dot" style:background="var(--part-{key})" aria-hidden="true"></span><span class="long">{CHANNELS[key]()}</span><span class="short">{SHORT[key]()}</span></span>
+					<span class="name" style:grid-column={index + 4}><span class="dot" style:background="var(--part-{key})" aria-hidden="true"></span><span class="long">{partName(key)}</span><span class="short">{partShortName(key)}</span></span>
 				{/each}
 				<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
+				<!-- Master turns the song and the mics up or down together (core/sound/master.ts); a line sets it apart from the parts. -->
+				<div class="fader" style:grid-column={2}>
+					<Fader
+						label={m.mix_master()}
+						value={live.mix.master}
+						height={FADER_HEIGHT}
+						dim={isMuted(live.mix, MASTER)}
+						valueText={(value) => formatPercent(value / 100)}
+						oninput={(value) => setMix({ master: value })}
+					>
+						{#snippet readout(level)}<MuteLevel channel={m.mix_master()} {level} muted={isMuted(live.mix, MASTER)} onclick={() => toggleMute(MASTER)} />{/snippet}
+					</Fader>
+				</div>
+				<span class="split" aria-hidden="true"></span>
 				{#each shown as key, index (key)}
 					{@const muted = isMuted(live.mix, key)}
 					{@const absent = missing.includes(key)}
-					<div class="fader" style:grid-column={index + 2}>
+					<div class="fader" style:grid-column={index + 4}>
 						<Fader
-							label={m.mix_level_of({ channel: CHANNELS[key]() })}
+							label={m.mix_level_of({ channel: partName(key) })}
 							value={live.mix[key]}
 							height={FADER_HEIGHT}
 							dim={muted}
@@ -247,9 +90,9 @@
 						>
 							{#snippet readout(level)}
 								{#if absent}
-									<span class="gone" role="img" aria-label={m.mix_part_missing({ channel: CHANNELS[key]() })}><Ban size={18} aria-hidden="true" /></span>
+									<span class="gone" role="img" aria-label={m.mix_part_missing({ channel: partName(key) })}><Ban size={18} aria-hidden="true" /></span>
 								{:else}
-									<MuteLevel channel={CHANNELS[key]()} {level} {muted} onclick={() => toggleMute(key)} />
+									<MuteLevel channel={partName(key)} {level} {muted} onclick={() => toggleMute(key)} />
 								{/if}
 							{/snippet}
 						</Fader>
@@ -257,57 +100,30 @@
 				{/each}
 			</div>
 			{#if missing.length}
-				<p class="hint"><Ban size={18} aria-hidden="true" />{m.mix_not_in_song({ parts: formatList(missing.map((key) => CHANNELS[key]())) })}</p>
+				<p class="hint"><Ban size={18} aria-hidden="true" />{m.mix_not_in_song({ parts: formatList(missing.map((key) => partName(key))) })}</p>
 			{/if}
+			<!-- The sound the speakers play, under the faders (approved "Output sound" mockup, 2026-12-05). -->
+			<div class="out"><OutputWave {room} {meters} /></div>
 		</div>
-
-		<MicsSection {room} {live} {setMix} />
 	{/if}
 </section>
 
-{#if saving && current}
-	<MixPresetSheet
-		title={m.mix_save_song_title()}
-		keeps={shown.map((key) => m.mix_preset_line({ name: CHANNELS[key](), level: formatPercent(current[key] / 100) }))}
-		note={m.mix_song_built_in_note()}
-		saved={mixPresets.song.map((preset) => ({ name: preset.name, detail: levelsLine(preset.levels) }))}
-		onsave={(name) => mixPresets.saveSong({ name, levels: current })}
-		ondelete={(name) => mixPresets.deleteSong(name)}
-		onclose={() => (saving = false)}
-	/>
-{/if}
-
 <style>
 	.mix {
+		/* Mixer sets it from the screen's height (MixerPlace.svelte). */
+		--fader-h: 15rem;
 		display: flex;
 		flex-direction: column;
-		gap: 1.4rem;
+		gap: 1rem;
 	}
-	.mixhead {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 0.5rem 1rem;
-	}
-	.mixhead .btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	/* Master with the output wave, and Key and Tempo beside it, so the song faders get a row of
-	   their own and the page scrolls less (Trevor, 2026-12-05). */
-	.top {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: stretch;
-		gap: 1.4rem 1.5rem;
-	}
+	/* The wave and its second marks, short so the faders keep their height. */
 	.out {
-		flex: 3 1 26rem;
-		min-width: 0;
 		display: flex;
 		flex-direction: column;
+		height: 5.5rem;
+	}
+	.out :global(.wave) {
+		min-height: 3.5rem;
 	}
 	.group {
 		display: flex;
@@ -318,25 +134,31 @@
 	.song {
 		container-type: inline-size;
 	}
-	.tempo {
-		flex: 1 1 14rem;
-	}
 	/* Seven faders need about 26rem. Narrower, they lose the scale and get slimmer so all of them fit on a
 	   phone (approved "Sound with the mixer" mockup, 2026-12-04); only when even that is too wide do
 	   they scroll sideways (song parts mockup, 2026-12-04), which leaves room for longer names. */
 	.strips {
 		display: grid;
-		grid-template-columns: 2.25rem repeat(var(--count), minmax(3.75rem, 1fr));
+		grid-template-columns: 2.25rem minmax(3.75rem, 1fr) 1px repeat(var(--count), minmax(3.75rem, 1fr));
 		gap: 0.75rem;
 		align-items: start;
 		overflow-x: auto;
 		padding-bottom: 0.25rem;
 	}
+	/* Short names keep the names on one line, so the faders can be taller. */
+	@container (max-width: 52rem) {
+		.strips .long {
+			display: none;
+		}
+		.strips .short {
+			display: inline;
+		}
+	}
 	@container (max-width: 26rem) {
 		.strips {
-			grid-template-columns: 0 repeat(var(--count), minmax(2.45rem, 1fr));
-			gap: 0.75rem 0.3rem;
-			--fader-width: 2.45rem;
+			grid-template-columns: 0 minmax(2.3rem, 1fr) 1px repeat(var(--count), minmax(2.3rem, 1fr));
+			gap: 0.75rem 0.15rem;
+			--fader-width: 2.3rem;
 		}
 		.scale {
 			display: none;
@@ -353,18 +175,6 @@
 		.strips :global(.level) {
 			font-size: 0.85rem;
 		}
-	}
-	.steppers {
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: minmax(0, 1fr);
-		gap: 0.75rem;
-	}
-	.column {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		min-width: 0;
 	}
 	.name {
 		grid-row: 1;
@@ -401,6 +211,13 @@
 		position: relative;
 		align-self: stretch;
 		pointer-events: none;
+	}
+	/* The line between Master and the song's parts. */
+	.split {
+		grid-row: 1 / span 2;
+		grid-column: 3;
+		align-self: stretch;
+		background: var(--border);
 	}
 	.fader {
 		grid-row: 2;

@@ -5,10 +5,11 @@ import { m } from '#lib/paraglide/messages.js';
 /** The name of each place on the side menu and bottom bar. */
 export function placeName(place: PlaceId): string {
 	return {
-		tonight: m.host_place_tonight,
+		queue: m.host_place_queue,
 		songs: m.host_place_songs,
 		discover: m.host_place_discover,
-		sound: m.host_place_sound,
+		mixer: m.host_place_mixer,
+		mics: m.host_place_mics,
 		tv: m.host_place_tv,
 		games: m.host_place_games,
 		settings: m.host_place_settings,

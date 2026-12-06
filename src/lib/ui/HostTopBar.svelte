@@ -69,6 +69,17 @@
 	.alerts {
 		flex: none;
 	}
+	/* An open search takes the bar's whole width, so a full bar never crunches it (Trevor,
+	   2026-12-06: "whenever opening search, it should always be full width"). The song beside it
+	   steps aside until the search closes. */
+	.search:has(:global(.topsearch.open)) > :global(.mini) {
+		display: none;
+	}
+	@media (min-width: 900px) {
+		.topbar:has(:global(.topsearch.open)) :is(.alerts, .gpu, .room) {
+			display: none;
+		}
+	}
 	/* AlertsMenu draws nothing while there is no alert; then its spot takes no room. */
 	.alerts:empty,
 	.gpu:empty {

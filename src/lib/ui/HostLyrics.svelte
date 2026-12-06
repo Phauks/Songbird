@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The lyrics beside the host's player (approved player mockup, 2026-12-04; Trevor: "should
+	// The lyrics card in Mixer, beside the player (approved player mockup, 2026-12-04; Trevor: "should
 	// have lyrics here, not just on the screen"). All of the song's lines scroll here and follow
 	// the line being sung, with its sung words lit; tap a line to go to it (Trevor, 2026-12-05:
 	// "allow scrolling through full lyrics ... you can make it stick to where song is, but should be
@@ -111,10 +111,10 @@
 		gap: 10px;
 		padding: 14px 18px;
 		border-radius: var(--radius-card);
-		background: var(--surface-2);
+		background: var(--surface);
+		border: 1px solid var(--border);
 		overflow: hidden;
 		height: 100%;
-		max-height: 30rem;
 		box-sizing: border-box;
 	}
 	.eyebrow {

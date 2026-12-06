@@ -9,35 +9,40 @@ describe('host places', () => {
 	});
 
 	it('finds the place of a card', () => {
-		expect(placeOf('queue')).toBe('tonight');
+		expect(placeOf('queue')).toBe('queue');
 		expect(placeOf('stageLook')).toBe('tv');
 		expect(placeOf('history')).toBe('songs');
 		expect(placeOf('charts')).toBe('discover');
-		expect(placeOf('mix')).toBe('sound');
-		// Room holds what plays now and next; the cards around it moved (Trevor, 2026-12-05).
-		expect(placeOf('singerDevices')).toBe('sound');
+		expect(placeOf('mix')).toBe('mixer');
+		// Queue is only the queue; the player moved into Mixer and the mics have their own place
+		// (Trevor, 2026-12-06).
+		expect(PLACE_CARDS.queue).toEqual(['queue']);
+		expect(placeOf('nowPlaying')).toBe('mixer');
+		expect(placeOf('keyTempo')).toBe('mixer');
+		expect(placeOf('mics')).toBe('mics');
+		expect(placeOf('singerDevices')).toBe('mics');
 		expect(placeOf('guestPhotos')).toBe('tv');
-		expect(PLACE_CARDS.tonight).toEqual(['nowPlaying', 'whoSings', 'parts', 'queue']);
 		expect(placeOf('suggestions')).toBe('settings');
 		expect(placeOf('about')).toBe('settings');
 	});
 
-	it('keeps only live controls on Sound and every set-once setting in Settings', () => {
-		expect(PLACE_CARDS.sound).toEqual(['mix', 'singerDevices']);
+	it('keeps only live controls on Mixer and every set-once setting in Settings', () => {
+		expect(PLACE_CARDS.mixer).toEqual(['nowPlaying', 'whoSings', 'parts', 'mix', 'keyTempo']);
 		expect(PLACE_CARDS.settings.slice(0, 4)).toEqual(['soundSettings', 'computerMics', 'trims', 'queueSettings']);
 		expect(placeOf('computerMics')).toBe('settings');
 		expect(placeOf('trims')).toBe('settings');
 		expect(placeOf('rentedGpu')).toBe('settings');
 	});
 
-	it('reads a saved place and falls back to Tonight', () => {
-		expect(parsePlace('sound')).toBe('sound');
-		expect(parsePlace('nope')).toBe('tonight');
-		expect(parsePlace(null)).toBe('tonight');
+	it('reads a saved place and falls back to Queue', () => {
+		expect(parsePlace('mixer')).toBe('mixer');
+		expect(parsePlace('nope')).toBe('queue');
+		expect(parsePlace(null)).toBe('queue');
 	});
 
-	it('keeps Tonight first on the phone bar, with Discover after Songs', () => {
-		expect(BAR_PLACES[0]).toBe('tonight');
+	it('keeps Queue first on the phone bar, with Discover after Songs and Mics behind More', () => {
+		expect(BAR_PLACES).toEqual(['queue', 'songs', 'discover', 'mixer']);
+		expect(PLACES.indexOf('mics')).toBe(PLACES.indexOf('mixer') + 1);
 		expect(PLACES.indexOf('discover')).toBe(PLACES.indexOf('songs') + 1);
 		expect(BAR_PLACES).toContain('discover');
 		expect(BAR_PLACES.every((place) => ALL_PLACES.includes(place))).toBe(true);

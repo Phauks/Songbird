@@ -28,6 +28,7 @@ export { default as Plus } from '@lucide/svelte/icons/plus';
 export { default as Trophy } from '@lucide/svelte/icons/trophy';
 export { default as Flame } from '@lucide/svelte/icons/flame';
 export { default as ListMusic } from '@lucide/svelte/icons/list-music';
+export { default as ListOrdered } from '@lucide/svelte/icons/list-ordered';
 export { default as Compass } from '@lucide/svelte/icons/compass';
 export { default as Undo } from '@lucide/svelte/icons/undo-2';
 export { default as Users } from '@lucide/svelte/icons/users';
@@ -63,6 +64,7 @@ export { default as Copy } from '@lucide/svelte/icons/copy';
 export { default as ShieldCheck } from '@lucide/svelte/icons/shield-check';
 /** The host screen's side menu (HostMenu.svelte). */
 export { default as SlidersHorizontal } from '@lucide/svelte/icons/sliders-horizontal';
+export { default as SlidersVertical } from '@lucide/svelte/icons/sliders-vertical';
 export { default as Tv } from '@lucide/svelte/icons/tv';
 export { default as Settings } from '@lucide/svelte/icons/settings';
 /** Settings sections (SettingsPlace.svelte). */

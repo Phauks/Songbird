@@ -17,7 +17,7 @@ Everything that decides how Songbird looks starts in this folder.
 | An upright mixer fader with its set level, an optional live meter beside it, an `absent` look for a part the song lacks, and a value under it (Mix card) | `Fader.svelte` | The 0 to 100 lines behind a row of faders are `FaderScale.svelte`. Set `--fader-width` on a parent to make faders slimmer (60px by default). |
 | Each song part's color (the mixer's output wave and the dot over each fader name) | `tokens.css` (`--part-vocals` to `--part-mics`, `--part-muted`) | The wave itself is `src/lib/ui/OutputWave.svelte`. |
 | The level under a fader that mutes and unmutes it | `MuteLevel.svelte` | |
-| An upright + and − stepper that stands beside faders (Key, Tempo) | `StepStrip.svelte` | |
+| A named value with −, + and back to the original, in one short row (Key, Tempo) | `StepRow.svelte` | |
 | Preset tiles with small level bars, a tick on the one in use and a Save tile | `PresetTiles.svelte` | Tiles wrap; they never scroll sideways. |
 | A part of a card that folds away, showing what is picked while folded | `Fold.svelte` | `remember` keeps it open or folded in this browser. Bind `open` to open it from outside. `keep` leaves what is inside running while folded (live mic inputs). `look="title"` makes a whole card fold under its card title (Intros, breaks and length). |
 | A heading inside a card with an icon square and a line (Song, Mics) | `SectionTitle.svelte` | `end` puts a control at the end of the row, such as the Play through speakers switch. |
@@ -27,7 +27,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Checkboxes with words | `Checkbox.svelte` | |
 | Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, four looks: `buttons`, `chips`, `tiles`, `segments` (a joined bar, as in Echo speed). |
 | A small label above a pick list, slider or text box | `Field.svelte` | Every pick list (`select`) shares one look, set in `classes.css`. |
-| A value with − and + on either side in one row (Wait before it starts) | `Stepper.svelte` | The upright one beside faders is `StepStrip.svelte`. |
+| A value with − and + on either side in one row (Wait before it starts) | `Stepper.svelte` | With a name and a reset button, use `StepRow.svelte`. |
 | A panel that slides up with a title and close button (Language, Where things run) | `Sheet.svelte` | `size="wide"` centers it on big screens; `size="large"` is wider still for two columns (Change recording). The dim layer behind it is `--scrim` in `tokens.css`. |
 | The side menu on wide screens, 900px and up (host screen, guest page) | `SideRail.svelte`, `RailPlace.svelte` | The logo at the top, places as `RailPlace` (icon, name, `here`, an optional badge after the name), a `foot` snippet. Hidden below 900px, where each screen has its own narrow navigation. |
 | A "..." button with a menu or a few settings (queue rows, song rows, Queue settings, the player) | `Menu.svelte` | Below the button on wide screens (above it when there is no room below), a panel at the bottom on narrow ones. Items are `<button role="menuitem">`, `<hr />` between groups, `class="danger"` for red; `pick(run)` from the children snippet runs a choice and closes. `kind="dialog"` with a `title` holds settings; `bind:open` to close it yourself. |

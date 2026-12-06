@@ -10,9 +10,9 @@ import {
 	parseLoudness,
 	parseSoundSettings,
 	songLevel,
+	TARGET_LUFS,
 	upgradeSound,
-	type Loudness,
-	type SoundSettings
+	type Loudness
 } from './sound.ts';
 
 const song = (integratedLufs: number | null, truePeakDbtp: number | null): Loudness => ({
@@ -22,55 +22,41 @@ const song = (integratedLufs: number | null, truePeakDbtp: number | null): Loudn
 	loudnessRangeLu: 6,
 	seconds: 200
 });
-const settings = (change: Partial<SoundSettings> = {}): SoundSettings => ({ ...DEFAULT_SOUND, ...change });
 
 describe('songLevel', () => {
 	it('turns a loud master down to the target', () => {
-		const level = songLevel(song(-9, 0.5), settings());
+		const level = songLevel(song(-9, 0.5));
 		expect(level.gainDb).toBe(-9);
 		expect(level.gain).toBeCloseTo(0.3548, 4);
-		expect(level).toMatchObject({ limiter: false, reason: 'target' });
+		expect(level).toMatchObject({ reason: 'target' });
 	});
 
 	it('turns a quiet song up when its peaks allow', () => {
-		expect(songLevel(song(-24, -10), settings())).toMatchObject({ gainDb: 6, reason: 'target', limiter: false });
+		expect(songLevel(song(-24, -10))).toMatchObject({ gainDb: 6, reason: 'target' });
 	});
 
-	it('clip-safe stops at the peak ceiling', () => {
-		// -24 LUFS needs +6 dB, but a -4 dBTP peak only leaves 3 dB below -1 dBTP.
-		expect(songLevel(song(-24, -4), settings())).toMatchObject({ gainDb: 3, reason: 'peaks', limiter: false });
-	});
-
-	it('clip-safe also turns down a song whose peaks are already over the ceiling', () => {
-		// At the target already, but peaking at +0.5 dBTP: brought down to -1 dBTP.
-		expect(songLevel(song(-18, 0.5), settings())).toMatchObject({ gainDb: -1.5, reason: 'peaks' });
-	});
-
-	it('limiter mode reaches the target and asks for the limiter', () => {
-		expect(songLevel(song(-24, -4), settings({ quietSongs: 'limiter' }))).toMatchObject({
-			gainDb: 6,
-			reason: 'target',
-			limiter: true
-		});
-		expect(songLevel(song(-24, -10), settings({ quietSongs: 'limiter' })).limiter).toBe(false);
+	it('brings a quiet song all the way up, past its peaks: the stage limiter catches them', () => {
+		// -24 LUFS needs +6 dB; a -4 dBTP peak reaches +2 dBTP.
+		expect(songLevel(song(-24, -4))).toMatchObject({ gainDb: 6, reason: 'target' });
+		expect(songLevel(song(-18, 0.5))).toMatchObject({ gainDb: 0, reason: 'target' });
 	});
 
 	it('never boosts more than the maximum', () => {
-		expect(songLevel(song(-45, -30), settings())).toMatchObject({ gainDb: MAX_BOOST_DB, reason: 'max-boost' });
+		expect(songLevel(song(-45, -30))).toMatchObject({ gainDb: MAX_BOOST_DB, reason: 'max-boost' });
 	});
 
-	it('follows the chosen target', () => {
-		expect(songLevel(song(-10, -0.5), settings({ target: -14 })).gainDb).toBe(-4);
-		expect(songLevel(song(-10, -0.5), settings({ target: -20 })).gainDb).toBe(-10);
+	it('brings every song to Standard, -18 LUFS, with no setting (Trevor, 2026-12-06)', () => {
+		expect(TARGET_LUFS).toBe(-18);
+		expect(songLevel(song(-10, -12)).gainDb).toBe(-8);
 	});
 
 	it('leaves songs alone when unmeasured or silent', () => {
-		expect(songLevel(null, settings()).reason).toBe('unmeasured');
-		expect(songLevel(song(null, null), settings()).reason).toBe('silent');
+		expect(songLevel(null).reason).toBe('unmeasured');
+		expect(songLevel(song(null, null)).reason).toBe('silent');
 	});
 
 	it('works without a peak reading', () => {
-		expect(songLevel(song(-20, null), settings())).toMatchObject({ gainDb: 2, reason: 'target' });
+		expect(songLevel(song(-20, null))).toMatchObject({ gainDb: 2, reason: 'target' });
 	});
 });
 
@@ -107,21 +93,20 @@ describe('parseLoudness', () => {
 describe('settings', () => {
 	it('parses a valid change and refuses bad values', () => {
 		expect(parseSoundSettings({ evenVolume: false })).toBeNull();
-		expect(parseSoundSettings({ target: -14, quietSongs: 'limiter' })).toEqual({ target: -14, quietSongs: 'limiter' });
-		expect(parseSoundSettings({ target: -15 })).toBeNull();
-		expect(parseSoundSettings({ quietSongs: 'loud' })).toBeNull();
+		// Volume and Very quiet songs are gone (Trevor, 2026-12-06): saved choices are ignored.
+		expect(parseSoundSettings({ target: -14, quietSongs: 'limiter' })).toBeNull();
+		expect(parseSoundSettings({ speakerTone: { bass: 3 } })).toEqual({ speakerTone: { bass: 3 } });
 		expect(parseSoundSettings({})).toBeNull();
 	});
 
 	it('fills in saved settings from the defaults', () => {
 		expect(upgradeSound(undefined)).toEqual(DEFAULT_SOUND);
-		expect(upgradeSound({ target: -20 })).toEqual({ ...DEFAULT_SOUND, target: -20 });
-		expect(upgradeSound({ target: 99 })).toEqual(DEFAULT_SOUND);
-		expect(upgradeSound({ evenVolume: false, target: 99 })).toEqual(DEFAULT_SOUND);
+		expect(upgradeSound({ target: -20, quietSongs: 'limiter' })).toEqual(DEFAULT_SOUND);
 	});
 
-	it('defaults to standard and clip-safe', () => {
-		expect(DEFAULT_SOUND).toMatchObject({ target: -18, quietSongs: 'clip-safe' });
+	it('has no volume choices', () => {
+		expect(DEFAULT_SOUND).not.toHaveProperty('target');
+		expect(DEFAULT_SOUND).not.toHaveProperty('quietSongs');
 		expect(DEFAULT_SOUND.mics.on).toBe(false);
 		expect(dbToGain(0)).toBe(1);
 	});
@@ -134,17 +119,17 @@ describe('room', () => {
 		expect(emptyRoom('ABCD').sound).toEqual(DEFAULT_SOUND);
 		const { sound: _dropped, ...older } = emptyRoom('ABCD');
 		expect(upgradeRoom(older).sound).toEqual(DEFAULT_SOUND);
-		expect(upgradeRoom({ ...older, sound: { ...DEFAULT_SOUND, target: -20 } }).sound.target).toBe(-20);
+		expect(upgradeRoom({ ...older, sound: { ...DEFAULT_SOUND, speakerTone: { bass: 2, treble: 0 } } }).sound.speakerTone.bass).toBe(2);
 	});
 
 	it('lets only the host change sound settings', () => {
 		const room = emptyRoom('ABCD');
-		const message = parseClientMessage(JSON.stringify({ type: 'sound', sound: { quietSongs: 'limiter', target: -16 } }));
-		expect(message).toEqual({ type: 'sound', sound: { quietSongs: 'limiter', target: -16 } });
+		const message = parseClientMessage(JSON.stringify({ type: 'sound', sound: { speakerTone: { treble: -2 } } }));
+		expect(message).toEqual({ type: 'sound', sound: { speakerTone: { treble: -2 } } });
 		if (!message) throw new Error('expected a message');
 		expect(ALLOWED.guest).not.toContain('sound');
 		const changed = applyMessage(room, message, 'admin', context());
-		expect(changed.kind === 'state' && changed.state.sound).toEqual({ ...DEFAULT_SOUND, quietSongs: 'limiter', target: -16 });
-		expect(parseClientMessage(JSON.stringify({ type: 'sound', sound: { target: 3 } }))).toBeNull();
+		expect(changed.kind === 'state' && changed.state.sound).toEqual({ ...DEFAULT_SOUND, speakerTone: { bass: 0, treble: -2 } });
+		expect(parseClientMessage(JSON.stringify({ type: 'sound', sound: { target: -16 } }))).toBeNull();
 	});
 });

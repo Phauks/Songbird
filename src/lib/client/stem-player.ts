@@ -19,7 +19,7 @@
  *
  * Seams: the transport is a `StemTransport` (ports.ts). `PlainTransport` plays the stems as they
  * are; `SignalsmithTransport` (signalsmith-transport.ts) changes key and tempo, chosen by the room's
- * key and tempo settings (key-tempo.ts transportKind). `songLevel` is where per-song loudness
+ * stage whenever the worklet loads, with plain playback as the fallback. `songLevel` is where per-song loudness
  * evening plugs in.
  */
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
@@ -28,9 +28,8 @@ import { STEMS } from '#lib/core/sound/mixer.ts';
 import { masterShare } from '#lib/core/sound/master.ts';
 import { FLAT_TONE, SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/talk-over.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
-import { transportKind, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
-import { curve, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
+import { curve, gainAt, RESTART_FADE, voicesFor, type Voice } from './voices.ts';
 
 export { RESTART_FADE, voicesFor, type Voice };
 
@@ -46,7 +45,7 @@ export const MAX_DRIFT_SECONDS = 0.08;
  * main engine.
  */
 export class PlainTransport implements StemTransport {
-	#sources: { source: AudioBufferSourceNode; gain: GainNode }[] = [];
+	#sources: { source: AudioBufferSourceNode; gain: GainNode; voice: Voice }[] = [];
 	#startedAt = 0;
 	#offset = 0;
 	#plan: PlayPlan | undefined;
@@ -84,7 +83,7 @@ export class PlainTransport implements StemTransport {
 				source.connect(gain);
 				source.start(voice.at, voice.offset);
 				if (voice.stop !== null) source.stop(voice.stop);
-				this.#sources.push({ source, gain });
+				this.#sources.push({ source, gain, voice });
 			}
 		this.#startedAt = when;
 		this.#offset = voices[0]?.offset ?? offset;
@@ -104,14 +103,27 @@ export class PlainTransport implements StemTransport {
 		else param.linearRampToValueAtTime(0, voice.stop);
 	}
 
-	/** Fades out what is playing over a moment from `when`; true when something was playing. */
+	/**
+	 * Fades out what is playing over a moment from `when`; true when something was playing. The
+	 * fade is pinned to its level at `when` first: a ramp runs from the event before it
+	 * (https://webaudio.github.io/web-audio-api/#dom-audioparam-linearramptovalueattime), and
+	 * `cancelAndHoldAtTime` adds no event when nothing was planned after `when`, so with `when`
+	 * ahead (a key change is heard 0.2 s later) the old sources faded from the moment of the change
+	 * and the drums dropped out until the new ones began (heard as a warble on each key change,
+	 * thread "Fix key and tempo changes sounding bad", 2026-12-06).
+	 */
 	#release(when: number): boolean {
 		const had = this.#sources.length > 0;
 		const end = when + RESTART_FADE;
-		for (const { source, gain } of this.#sources) {
+		for (const { source, gain, voice } of this.#sources) {
 			const param = gain.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
 			if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(when);
 			else param.cancelScheduledValues(when);
+			try {
+				param.setValueAtTime(gainAt(voice, when), when);
+			} catch {
+				// Inside a fade curve, which cancelAndHoldAtTime has already ended at `when`.
+			}
 			param.linearRampToValueAtTime(0, end);
 			try {
 				source.stop(end);
@@ -224,12 +236,6 @@ export function easeHeardDelay(previous: number | null, reading: number, share =
 	return previous === null ? reading : previous + (reading - previous) * share;
 }
 
-/** Settings that need a new transport when they change; the key alone does not. */
-function transportShape(settings: KeyTempoSettings | null): string {
-	if (!settings) return 'plain';
-	return JSON.stringify([transportKind(settings), settings.keepDrums, settings.formant]);
-}
-
 export class StemPlayer {
 	readonly context: AudioContext;
 	/** Per-song level, after the stem faders: for evening out loudness between songs. */
@@ -240,9 +246,12 @@ export class StemPlayer {
 	#position: Position = { playing: false };
 	#loading: AbortController | null = null;
 	#mix: Partial<MixSettings> = {};
-	#limiter: DynamicsCompressorNode | null = null;
-	/** Who wants the limiter: even volume (setLimiter) and key and tempo (always, once its settings arrive). */
-	#limiterFor = { level: false, keyTempo: false };
+	/**
+	 * Always last before the speakers: even volume brings quiet songs all the way up, and shifted audio
+	 * peaked up to 4 dB higher in our tests. Settings from the "Even out volume" thread: threshold
+	 * -1 dB, ratio 20, attack 1 ms, release 100 ms.
+	 */
+	readonly #limiter: DynamicsCompressorNode;
 	/** Even volume's gain and Lower music for speech's gain; songLevel plays both together. */
 	#level = 1;
 	#duck = 1;
@@ -251,7 +260,6 @@ export class StemPlayer {
 	/** The nodes after songLevel now, so a change knows what to undo. */
 	#chain: AudioNode[] = [];
 	#buffers: ReadonlyMap<string, AudioBuffer> | null = null;
-	#keyTempo: KeyTempoSettings | null = null;
 	#key = 0;
 	#rate = 1;
 	/** Counts transport builds, so a slow one that is no longer wanted is dropped. */
@@ -270,7 +278,14 @@ export class StemPlayer {
 	) {
 		this.context = context;
 		this.songLevel = context.createGain();
-		this.songLevel.connect(context.destination);
+		const limiter = context.createDynamicsCompressor();
+		limiter.threshold.value = -1;
+		limiter.knee.value = 0;
+		limiter.ratio.value = 20;
+		limiter.attack.value = 0.001;
+		limiter.release.value = 0.1;
+		this.#limiter = limiter;
+		this.#wire();
 	}
 
 	/**
@@ -316,40 +331,12 @@ export class StemPlayer {
 		if (wasFlat !== flat(this.#tone)) this.#wire();
 	}
 
-	/**
-	 * Puts a limiter after the song level, for when even volume raises a quiet song enough to clip
-	 * (sound.ts `level.limiter`). Settings from the "Even out volume" thread: threshold -1 dB,
-	 * ratio 20, attack 1 ms, release 100 ms.
-	 */
-	setLimiter(on: boolean): void {
-		this.#limiterFor.level = on;
-		this.#applyLimiter();
-	}
-
-	#applyLimiter(): void {
-		const on = this.#limiterFor.level || this.#limiterFor.keyTempo;
-		if (on === (this.#limiter !== null)) return;
-		if (on) {
-			const limiter = this.context.createDynamicsCompressor();
-			limiter.threshold.value = -1;
-			limiter.knee.value = 0;
-			limiter.ratio.value = 20;
-			limiter.attack.value = 0.001;
-			limiter.release.value = 0.1;
-			this.#limiter = limiter;
-		} else {
-			this.#limiter?.disconnect();
-			this.#limiter = null;
-		}
-		this.#wire();
-	}
-
-	/** Joins songLevel, the tone shelves (when not flat) and the limiter (when wanted) to the speakers. */
+	/** Joins songLevel, the tone shelves (when not flat) and the limiter to the speakers. */
 	#wire(): void {
 		this.songLevel.disconnect();
 		for (const node of this.#chain) node.disconnect();
 		const tone = this.#shelves && (this.#tone.bass !== 0 || this.#tone.treble !== 0) ? [this.#shelves.bass, this.#shelves.treble] : [];
-		this.#chain = [...tone, ...(this.#limiter ? [this.#limiter] : [])];
+		this.#chain = [...tone, this.#limiter];
 		let last: AudioNode = this.songLevel;
 		for (const node of this.#chain) {
 			last.connect(node);
@@ -414,25 +401,15 @@ export class StemPlayer {
 		this.#songKey = null;
 	}
 
-	/**
-	 * The room's key and tempo settings and its key in semitones (MixSettings.key). A new engine,
-	 * or the master switch, builds a new transport; the key alone is a live change. The tempo comes
-	 * with the playback (positionOf).
-	 */
-	setKeyTempo(settings: KeyTempoSettings, key: number): void {
-		const rebuild = transportShape(settings) !== transportShape(this.#keyTempo);
-		this.#keyTempo = settings;
+	/** The room's key in semitones (MixSettings.key), a live change. The tempo comes with the playback (positionOf). */
+	setKey(key: number): void {
 		this.#key = key;
-		// Shifted audio peaked up to 4 dB higher in our tests, so the limiter is always in with key and tempo.
-		this.#limiterFor.keyTempo = true;
-		this.#applyLimiter();
-		if (rebuild && this.#buffers) void this.#rebuild();
-		else this.#transport?.setKey(key);
+		this.#transport?.setKey(key);
 	}
 
-	/** Which engine is playing: 'plain', 'live' or 'live-light'. */
+	/** Which transport is playing: 'plain' or 'live'. */
 	get engine(): string {
-		return this.#transport instanceof SignalsmithTransport ? (this.#keyTempo?.engine ?? 'live') : 'plain';
+		return this.#transport instanceof SignalsmithTransport ? 'live' : 'plain';
 	}
 
 	/** Why key and tempo fell back to plain playback (the worklet would not load), or null. */
@@ -440,7 +417,7 @@ export class StemPlayer {
 		return this.#fallback;
 	}
 
-	/** Builds the transport the settings ask for, then swaps it in and picks up where the room is. */
+	/** Builds the transport, then swaps it in and picks up where the room is. */
 	async #rebuild(): Promise<void> {
 		const buffers = this.#buffers;
 		if (!buffers) return;
@@ -461,17 +438,13 @@ export class StemPlayer {
 	}
 
 	async #makeTransport(buffers: ReadonlyMap<string, AudioBuffer>): Promise<StemTransport> {
-		const settings = this.#keyTempo;
-		const kind = settings ? transportKind(settings) : 'plain';
-		if (settings && kind !== 'plain') {
-			try {
-				const plain = (kept: ReadonlyMap<string, AudioBuffer>) => new PlainTransport(this.context, kept, this.#gains);
-				const transport = await SignalsmithTransport.create(this.context, buffers, this.#gains, settings, plain, this.stretcher);
-				this.#fallback = null;
-				return transport;
-			} catch (error) {
-				this.#fallback = error instanceof Error ? error.message : String(error);
-			}
+		try {
+			const plain = (kept: ReadonlyMap<string, AudioBuffer>) => new PlainTransport(this.context, kept, this.#gains);
+			const transport = await SignalsmithTransport.create(this.context, buffers, this.#gains, plain, this.stretcher);
+			this.#fallback = null;
+			return transport;
+		} catch (error) {
+			this.#fallback = error instanceof Error ? error.message : String(error);
 		}
 		return new PlainTransport(this.context, buffers, this.#gains);
 	}
@@ -543,6 +516,5 @@ export class StemPlayer {
 		this.songLevel.disconnect();
 		for (const node of this.#chain) node.disconnect();
 		this.#chain = [];
-		this.#limiter = null;
 	}
 }

@@ -50,8 +50,8 @@ describe('twists', () => {
 		expect(possibleTwists(room(), entry('a', 'Ana'), null)).not.toContain('vanish');
 		// The fairness locks keep the speed the same and the guide vocals out.
 		expect(possibleTwists(room({ leaderboard: true }), entry('a', 'Ana'), MAP)).toEqual(['keyUp', 'vanish', 'notesOnly']);
-		// The host's key limit leaves Key up out when the song is already at the top.
-		expect(possibleTwists(room(), entry('a', 'Ana', { key: 5 }), MAP)).not.toContain('keyUp');
+		// The key limit (12 semitones) leaves Key up out when the song is already at the top.
+		expect(possibleTwists(room(), entry('a', 'Ana', { key: 11 }), MAP)).not.toContain('keyUp');
 		expect(possibleTwists(room({ twistKinds: ['ballad'] }), entry('a', 'Ana'), MAP)).toEqual(['ballad']);
 	});
 

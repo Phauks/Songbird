@@ -8,9 +8,9 @@ import {
 	LANE_VIEW_NARROW,
 	laneViewFor,
 	laneWords,
+	LANE_WORD_MIN_SCALE,
 	windowRange,
 	foldToward,
-	goldAhead,
 	laneRange,
 	meterReading,
 	nextBreak,
@@ -62,9 +62,9 @@ describe('lane range and heights', () => {
 });
 
 describe('note looks', () => {
-	it('tells upcoming, gold, current and finished notes apart', () => {
+	it('tells upcoming, current and finished notes apart, with long notes like any other', () => {
 		expect(noteLook(notes[0], 0, undefined)).toBe('next');
-		expect(noteLook(notes[1], 0, undefined)).toBe('gold');
+		expect(noteLook(notes[1], 0, undefined)).toBe('next');
 		expect(noteLook(notes[0], 1.2, 0.5)).toBe('now');
 		expect(noteLook(notes[0], 2, 0.9)).toBe('hit');
 		expect(noteLook(notes[0], 2, 0.4)).toBe('part');
@@ -165,11 +165,6 @@ describe('option D, the real line', () => {
 		expect(nextBreak(notes, 0)).toEqual({ startsIn: 4.4, length: 15.6 });
 		expect(nextBreak(notes, 21)).toBeNull();
 	});
-
-	it('warns of a gold note coming up', () => {
-		expect(goldAhead(notes, 0)).toBe(true);
-		expect(goldAhead(notes, 2)).toBe(false);
-	});
 });
 
 describe('option E, the meter', () => {
@@ -254,13 +249,34 @@ describe('words under the bars', () => {
 		expect(words.map((w) => w.state)).toEqual(['past', 'now', 'next']);
 		const from = 1.3 - LANE_VIEW.before;
 		expect(words[0].x).toBeCloseTo((1 - from) / (LANE_VIEW.before + LANE_VIEW.after));
-		expect(words.every((w) => w.row === 0)).toBe(true);
+		expect(words.map((w) => w.key)).toEqual([0, 1, 2]);
 	});
 
-	it('moves a word that would run into the one before to the second row', () => {
-		const words = laneWords(lyrics, 1.3, 0.05);
-		expect(words[1].row).toBe(1);
-		expect(words[2].x).toBeGreaterThanOrEqual(words[0].x + 3 * 0.05);
+	it('keeps every word on one row, after the word before when that one needs the room', () => {
+		const words = laneWords(lyrics, 1.3, 0.02);
+		const span = LANE_VIEW.before + LANE_VIEW.after;
+		const from = 1.3 - LANE_VIEW.before;
+		// "oh" ends at 1 + 3 letters' room; "my" waits for it instead of moving to another row.
+		const room = 3 * 0.02 * span * words[0].scale;
+		expect(words[1].x).toBeCloseTo((1 + room - from) / span);
+		expect(words[2].x).toBeGreaterThan(words[1].x);
+	});
+
+	it('makes the text of a line sung too fast smaller, down to a floor', () => {
+		const line = { words: lyrics.lines[0].words.slice(0, 3) };
+		const quick = { source: 'test', lines: [line] };
+		// 14 letters and spaces sung in 1.5 s: at 0.015 of an 8 s lane they need 1.68 s.
+		expect(laneWords(quick, 1.3, 0.02)[0].scale).toBe(LANE_WORD_MIN_SCALE);
+		expect(laneWords(quick, 1.3, 0.015)[0].scale).toBeCloseTo(1.5 / 1.68);
+		expect(laneWords(quick, 1.3, 0.001)[0].scale).toBe(1);
+	});
+
+	it('never moves upcoming words when earlier words leave the lane', () => {
+		const at = (t: number) => new Map(laneWords(lyrics, t, 0.02).map((w) => [w.key, w.x + t / (LANE_VIEW.before + LANE_VIEW.after)]));
+		const before = at(1.3);
+		const later = at(4.6);
+		expect(later.has(0)).toBe(false);
+		for (const [key, x] of later) expect(x).toBeCloseTo(before.get(key) ?? x);
 	});
 
 	it('shows nothing without timed lyrics', () => {

@@ -59,8 +59,11 @@ export function foldToward(sung: number, target: number): number {
 	return sung + 12 * Math.round((target - sung) / 12);
 }
 
-/** How a note looks: still to come, a gold (long) note to come, being sung, or how it went. */
-export type NoteLook = 'next' | 'gold' | 'now' | 'hit' | 'part' | 'miss' | 'past';
+/**
+ * How a note looks: still to come, being sung, or how it went. Long notes look like any other
+ * note: nothing about scoring shows on the lane before anyone sings (Trevor, 2026-12-06).
+ */
+export type NoteLook = 'next' | 'now' | 'hit' | 'part' | 'miss' | 'past';
 
 /** Share of a note sung in tune that counts as a hit, and as partly sung. Our own picks. */
 export const HIT_SHARE = 0.7;
@@ -68,7 +71,7 @@ export const PART_SHARE = 0.25;
 
 /** `share` is the part of the note sung in tune so far, or undefined when nobody is scored. */
 export function noteLook(note: MelodyNote, t: number, share: number | undefined): NoteLook {
-	if (note.start > t) return note.long ? 'gold' : 'next';
+	if (note.start > t) return 'next';
 	if (note.end > t) return 'now';
 	if (share === undefined) return 'past';
 	return share >= HIT_SHARE ? 'hit' : share >= PART_SHARE ? 'part' : 'miss';
@@ -370,13 +373,6 @@ export function nextBreak(notes: readonly MelodyNote[], t: number, min = 8, with
 	return null;
 }
 
-/** Whether a long (gold) note starts within `within` seconds: the lane says "hold it". */
-export function goldAhead(notes: readonly MelodyNote[], t: number, within = 4): boolean {
-	for (let i = firstNoteAfter(notes, t); i < notes.length && notes[i].start < t + within; i++)
-		if (notes[i].long && notes[i].start > t) return true;
-	return false;
-}
-
 /** Seconds shown on a narrow lane (a screen held upright): fewer, so bars stay wide enough to read. */
 export const LANE_VIEW_NARROW: LaneView = { before: 1.5, after: 3.5 };
 /** Lanes narrower than this many pixels use `LANE_VIEW_NARROW`. Our own pick. */
@@ -438,38 +434,76 @@ export function easeRange(from: PitchRange, target: PitchRange, dt: number, seco
 	return { low: from.low + (target.low - from.low) * k, high: from.high + (target.high - from.high) * k };
 }
 
-/** A lyric word on the bars lane, under the notes it is sung on. */
+/** A lyric word on the lane, under the notes it is sung on. */
 export interface LaneWord {
+	/** The word's place in the song, so a screen keeps the same word in the same element. */
+	key: number;
 	text: string;
 	/** Where the word's text starts, as a share of the lane's width: when it is sung, or a little later when the word before needs the room. */
 	x: number;
-	/** 0 for the first word row, 1 for the second (when that keeps the word nearer its time). */
-	row: 0 | 1;
+	/** Text size, as a share of the usual size: below 1 on a line sung too fast for its words to fit. */
+	scale: number;
 	state: 'past' | 'now' | 'next';
 }
 
+/** Smallest text size for a fast line, as a share of the usual size. Our own pick: smaller is hard to read across a room. */
+export const LANE_WORD_MIN_SCALE = 0.75;
+
+/** A word placed on the lane's one row. */
+export interface PlacedWord {
+	text: string;
+	start: number;
+	end: number;
+	/** Where the text starts and ends, in song seconds. */
+	at: number;
+	until: number;
+	scale: number;
+}
+
+/** Placements already worked out, per lyrics and character width, so each frame only picks the words in view. */
+const placedCache = new WeakMap<object, { perChar: number; words: PlacedWord[] }>();
+
 /**
- * Option A's words: each lyric word at the time it is sung, in a strip under the notes. A word
- * that would run into the one before goes on a second row. `charShare` is the rough width of
- * one character as a share of the lane (the screen knows its size; this does not).
+ * Every word of the song on one row, in song seconds. A word starts when it is sung, or just after
+ * the word before when that one still needs the room. A line sung too fast for its words gets
+ * smaller text (down to `LANE_WORD_MIN_SCALE`), so its words stay near their notes. Placed once for
+ * the whole song, so a word that leaves the lane never moves the ones after it (Trevor,
+ * 2026-12-06: words going off the left caused upcoming words to reflow, and words moving between
+ * two rows felt strange).
+ */
+export function placeLaneWords(lyrics: TimedLyrics, perChar: number): PlacedWord[] {
+	const cached = placedCache.get(lyrics);
+	if (cached && cached.perChar === perChar) return cached.words;
+	const words: PlacedWord[] = [];
+	let free = -Infinity;
+	for (const line of lyrics.lines) {
+		if (!line.words.length) continue;
+		const letters = line.words.reduce((n, w) => n + w.text.length + 1, 0);
+		const sung = line.words[line.words.length - 1].end - line.words[0].start;
+		const scale = Math.min(1, Math.max(LANE_WORD_MIN_SCALE, sung / (letters * perChar)));
+		for (const w of line.words) {
+			const at = Math.max(w.start, free);
+			free = at + (w.text.length + 1) * perChar * scale;
+			words.push({ text: w.text, start: w.start, end: w.end, at, until: free, scale });
+		}
+	}
+	placedCache.set(lyrics, { perChar, words });
+	return words;
+}
+
+/**
+ * The words in view on the lane, each under the notes it is sung on (see `placeLaneWords`).
+ * `charShare` is the rough width of one character as a share of the lane (the screen knows its
+ * size; this does not).
  */
 export function laneWords(lyrics: TimedLyrics | null | undefined, t: number, charShare: number, view: LaneView = LANE_VIEW): LaneWord[] {
 	if (!lyrics) return [];
-	const from = t - view.before;
 	const span = view.before + view.after;
+	const from = t - view.before;
 	const out: LaneWord[] = [];
-	const rowEnd = [-Infinity, -Infinity];
-	for (const line of lyrics.lines)
-		for (const w of line.words) {
-			if (w.end < from || w.start > from + span) continue;
-			const start = (w.start - from) / span;
-			const width = (w.text.length + 1) * charShare;
-			// The row where the word can sit nearest its own time; pushed a little later when the
-			// word before is still there.
-			const row: 0 | 1 = Math.max(start, rowEnd[0]) <= Math.max(start, rowEnd[1]) ? 0 : 1;
-			const x = Math.max(start, rowEnd[row]);
-			rowEnd[row] = x + width;
-			out.push({ text: w.text, x, row, state: w.end <= t ? 'past' : w.start <= t ? 'now' : 'next' });
-		}
+	placeLaneWords(lyrics, charShare * span).forEach((w, key) => {
+		if (w.until < from || w.at > from + span) return;
+		out.push({ key, text: w.text, x: (w.at - from) / span, scale: w.scale, state: w.end <= t ? 'past' : w.start <= t ? 'now' : 'next' });
+	});
 	return out;
 }

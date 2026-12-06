@@ -2,12 +2,12 @@
 	// The notes lane on a music staff (Trevor, 2026-12-05: "could we just integrate music lines?";
 	// look A, bars on the staff, and colours in place of sharp and flat signs, both picked by Trevor
 	// on 2026-12-05). Bar length is how long to hold; the line or space is the note; gold is raised
-	// a half step and violet lowered. Positions come from src/lib/core/singing/staff.ts and the note
-	// looks (sung, missed, gold) from src/lib/core/singing/lane.ts; this only draws them.
+	// a half step from the song's key and violet lowered, so notes in the key stay plain (2026-12-06). Positions come from src/lib/core/singing/staff.ts and the note
+	// looks (sung, missed) from src/lib/core/singing/lane.ts; this only draws them.
 	import '@fontsource/noto-music/music-400.css';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
-	import { barsLayout, foldToward, goldAhead, laneViewFor, laneWords, playheadX, traceLines, type NoteLook, type Polyline } from '#lib/core/singing/lane.ts';
+	import { barsLayout, foldToward, laneViewFor, laneWords, playheadX, traceLines, type NoteLook, type Polyline } from '#lib/core/singing/lane.ts';
 	import { clefFor, legato, songKey, staffLayout, staffView, stepAt, STAFF_LINES, type StaffNote } from '#lib/core/singing/staff.ts';
 	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
 	import { noteAt } from '#lib/core/singing/scoring.ts';
@@ -51,7 +51,7 @@
 	const clef = $derived(clefFor(notes));
 	const range = $derived(staffView(notes, key, clef));
 	const strip = $derived(lyrics ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
-	const stripH = $derived(Math.min(64, Math.max(48, (height || 320) * 0.18)));
+	const stripH = $derived(Math.min(52, Math.max(40, (height || 320) * 0.14)));
 	const fieldH = $derived(Math.max(120, (height || 320) - (strip.length ? stripH : 0)));
 	/** One step: as big as the height allows, but at most a 36th of the width, so a narrow screen keeps room for notes. */
 	const stepPx = $derived(Math.min(fieldH / (range.high - range.low + 2), Math.max(6, (width || 1200) / 36)));
@@ -65,11 +65,10 @@
 	/** Note colours come from the first singer being scored; the others show as their own lines. */
 	const lead = $derived(singers.find((s) => s.live) ?? singers[0]);
 	const leadColor = $derived(lead?.color ?? 'var(--blue)');
-	/** How each note looks (sung, missed, gold), by index, from the bars lane's rules. */
+	/** How each note looks (sung, missed), by index, from the bars lane's rules. */
 	const looks = $derived(
 		new Map(barsLayout(melody, t, { low: 0, high: 1 }, lead?.live?.shares ?? new Map(), keyShift, view).map((n) => [n.index, n] as const))
 	);
-	const gold = $derived(goldAhead(melody.notes, t));
 
 	/** Height of a sung pitch (A = 440 Hz) on the staff, as a share of the field. */
 	function share(midi: number): number {
@@ -94,9 +93,9 @@
 	function pw(n: StaffNote): number {
 		return n.w * (width - gutter);
 	}
-	/** Raised (up) or lowered (down) from the note's letter, whatever the key. */
+	/** Raised (up) or lowered (down) from the song's key; notes in the key stay plain (Trevor, 2026-12-06). */
 	function tint(n: StaffNote): string {
-		return n.alter > 0 ? 'up' : n.alter < 0 ? 'down' : '';
+		return n.offKey > 0 ? 'up' : n.offKey < 0 ? 'down' : '';
 	}
 	function look(n: StaffNote): NoteLook {
 		return looks.get(n.index)?.look ?? n.state;
@@ -156,12 +155,11 @@
 	</div>
 	{#if strip.length}
 		<div class="strip" aria-hidden="true">
-			{#each strip as w, i (i + w.text + w.x)}
-				<span class="lw {w.state}" class:second={w.row === 1} style:left="{gutter + w.x * (width - gutter)}px" dir="auto">{w.text}</span>
+			{#each strip as w (w.key)}
+				<span class="lw {w.state}" style:left="{gutter + w.x * (width - gutter)}px" style:--scale={w.scale} dir="auto">{w.text}</span>
 			{/each}
 		</div>
 	{/if}
-	{#if gold}<span class="chip">{m.lane_gold_ahead()}</span>{/if}
 </section>
 
 <style>
@@ -224,11 +222,6 @@
 	}
 	.note.now {
 		box-shadow: 0 0 14px var(--lead);
-	}
-	.note.gold {
-		box-shadow:
-			0 0 0 3px var(--gold),
-			0 0 16px color-mix(in srgb, var(--gold) 55%, transparent);
 	}
 	.note.miss {
 		background: color-mix(in srgb, var(--muted) 28%, transparent);
@@ -310,16 +303,16 @@
 		border-top: 1px solid var(--border);
 		overflow: hidden;
 	}
+	/* One row of words, in the middle of the strip: a word never moves to another row (Trevor,
+	   2026-12-06: the up and down felt strange). */
 	.lw {
 		position: absolute;
-		top: 12%;
+		top: 50%;
+		translate: 0 -50%;
 		white-space: nowrap;
-		font-size: clamp(16px, 1.4vw, 26px);
+		font-size: calc(clamp(16px, 1.4vw, 26px) * var(--scale, 1));
 		line-height: 1;
 		color: var(--muted);
-	}
-	.lw.second {
-		top: 54%;
 	}
 	.lw.now {
 		color: var(--text);
@@ -327,16 +320,5 @@
 	}
 	.lw.past {
 		color: var(--faint);
-	}
-	.chip {
-		position: absolute;
-		right: 18px;
-		top: 12px;
-		padding: 4px 12px;
-		border-radius: var(--radius-pill);
-		background: var(--warn-bg);
-		color: var(--gold);
-		font-size: 15px;
-		font-weight: 700;
 	}
 </style>

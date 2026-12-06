@@ -97,7 +97,11 @@
 
 	function press() {
 		if (button?.state === 'sign-in') void hostPlace.reveal('rentedGpu');
-		else open = !open;
+		else {
+			open = !open;
+			// The details show the credit left: read it again now.
+			if (open) void gpuFeed.refresh(true);
+		}
 	}
 
 	function activity() {

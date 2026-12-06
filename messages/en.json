@@ -1909,24 +1909,6 @@
   "keytempo_drums_note": "Keeps drums crisp. Off shifts the whole song, like a karaoke machine.",
   "keytempo_formant": "Keep the original singer's voice natural",
   "keytempo_formant_note": "For the vocals. Uses a little more power.",
-  "keytempo_key_range": "Key change each way",
-  "keytempo_slowest": "Slowest tempo",
-  "keytempo_fastest": "Fastest tempo",
-  "keytempo_semitones": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} semitone",
-        "countPlural=*": "{count} semitones"
-      }
-    }
-  ],
   "stage_chip_key": "Key {value}",
   "stage_chip_tempo": "Tempo {rate}x",
   "ready_title": "Ready to host?",

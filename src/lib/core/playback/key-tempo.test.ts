@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	keyTempoChips,
-	rangeChoices,
 	stepKey,
 	stepRate,
 	allowedKey,
@@ -37,21 +36,20 @@ describe('key and tempo, always on (Trevor, 2026-12-05)', () => {
 describe('ranges', () => {
 	it('keeps the key a whole number within the range', () => {
 		expect(allowedKey(DEFAULT_KEY_TEMPO, 2.4)).toBe(2);
-		expect(allowedKey(DEFAULT_KEY_TEMPO, -9)).toBe(-6);
-		expect(allowedKey({ ...DEFAULT_KEY_TEMPO, keyRange: 3 }, 5)).toBe(3);
+		// Always the widest range, 12 semitones each way (Trevor, 2026-12-06).
+		expect(allowedKey(DEFAULT_KEY_TEMPO, -9)).toBe(-9);
+		expect(allowedKey(DEFAULT_KEY_TEMPO, 14)).toBe(12);
 	});
 	it('keeps the tempo within the range, to 0.01', () => {
 		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.3)).toBe(0.5);
 		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.9)).toBe(1.5);
 		expect(allowedRate(DEFAULT_KEY_TEMPO, 1.333)).toBe(1.33);
-		expect(allowedRate({ ...DEFAULT_KEY_TEMPO, minRate: 0.8, maxRate: 1.2 }, 0.5)).toBe(0.8);
 		expect(allowedRate(DEFAULT_KEY_TEMPO, 0.876)).toBe(0.88);
 		expect(allowedRate(DEFAULT_KEY_TEMPO, Number.NaN)).toBe(1);
 	});
-	it('always allows 1.00x when the host narrows the range', () => {
-		const s = withKeyTempo(DEFAULT_KEY_TEMPO, { minRate: 1.1, maxRate: 0.9 });
-		expect(s.minRate).toBe(1);
-		expect(s.maxRate).toBe(1);
+	it('has no range settings', () => {
+		expect(parseKeyTempoSettings({ keyRange: 3, minRate: 0.8, maxRate: 1.2 })).toBeNull();
+		expect(withKeyTempo(DEFAULT_KEY_TEMPO, { formant: true })).toEqual({ ...DEFAULT_KEY_TEMPO, formant: true });
 	});
 });
 
@@ -124,10 +122,8 @@ describe('parseKeyTempoSettings', () => {
 	it('takes only well-formed fields', () => {
 		expect(parseKeyTempoSettings({ formant: true })).toEqual({ formant: true });
 		// An engine choice, from a room saved before there was one engine, is left out.
-		expect(parseKeyTempoSettings({ engine: 'live-light', keyRange: 4, minRate: 0.754 })).toEqual({ keyRange: 4, minRate: 0.75 });
+		expect(parseKeyTempoSettings({ engine: 'live-light', key: false })).toEqual({ key: false });
 		expect(parseKeyTempoSettings({ engine: 'live-light' })).toBeNull();
-		expect(parseKeyTempoSettings({ keyRange: 13 })).toBeNull();
-		expect(parseKeyTempoSettings({ maxRate: 3 })).toBeNull();
 		expect(parseKeyTempoSettings({ keepDrums: 'yes' })).toBeNull();
 		expect(parseKeyTempoSettings({})).toBeNull();
 		expect(parseKeyTempoSettings(null)).toBeNull();
@@ -137,7 +133,7 @@ describe('parseKeyTempoSettings', () => {
 describe('stepper controls', () => {
 	it('steps the key by a semitone, stopping at the range', () => {
 		expect(stepKey(DEFAULT_KEY_TEMPO, 0, 1)).toBe(1);
-		expect(stepKey(DEFAULT_KEY_TEMPO, -6, -1)).toBe(-6);
+		expect(stepKey(DEFAULT_KEY_TEMPO, -12, -1)).toBe(-12);
 		expect(stepKey({ ...DEFAULT_KEY_TEMPO, key: false }, 2, 1)).toBe(0);
 	});
 	it('steps the tempo by 0.05 on the grid, stopping at the range', () => {
@@ -147,16 +143,9 @@ describe('stepper controls', () => {
 		expect(stepRate(DEFAULT_KEY_TEMPO, 1.5, 1)).toBe(1.5);
 		expect(stepRate(DEFAULT_KEY_TEMPO, 0.55, -1)).toBe(0.5);
 		expect(stepRate(DEFAULT_KEY_TEMPO, 1.45, 1)).toBe(1.5);
-		expect(stepRate({ ...DEFAULT_KEY_TEMPO, minRate: 0.83 }, 0.83, 1)).toBe(0.85);
+		expect(stepRate(DEFAULT_KEY_TEMPO, 0.83, 1)).toBe(0.85);
 		expect(stepRate(DEFAULT_KEY_TEMPO, 0.93, -1)).toBe(0.9);
 		expect(stepRate({ ...DEFAULT_KEY_TEMPO, tempo: false }, 0.9, 1)).toBe(1);
-	});
-	it('offers ranges that always include the original', () => {
-		const choices = rangeChoices();
-		expect(choices.keyRange).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-		expect(choices.minRate[0]).toBe(0.5);
-		expect(choices.minRate.at(-1)).toBe(1);
-		expect(choices.maxRate).toEqual([1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5]);
 	});
 	it('shows chips only for a change', () => {
 		expect(keyTempoChips({ key: 0, tempo: 1 })).toEqual({ key: null, tempo: null });

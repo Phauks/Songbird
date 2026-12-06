@@ -5,7 +5,7 @@ import { JOIN_CODE_SHOWS, LANE_STYLES, PARTS_VIEWS, MAX_NAME_LENGTH, MAX_PARTNER
 import { SCORING_SWITCHES, STRICTNESS_NAMES, type ScoreMessage, type ScoringSettings } from '../singing/live-score.ts';
 import { parseMicMessage, type DelayCheckMessage, type DelayHeardMessage, type PitchFramesMessage } from '../singing/mic-protocol.ts';
 import { parseFactSettings, type FactSettings } from '../songs/facts.ts';
-import { MAX_KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSettings } from '../playback/key-tempo.ts';
+import { KEY_RANGE, parseKeyTempoSettings, RATE_LIMITS, type KeyTempoSettings } from '../playback/key-tempo.ts';
 import type { SongPrep } from '../prep/prep.ts';
 import { parseLookSettings } from '../stage/look.ts';
 import { parseMuted, STEMS } from '../sound/mixer.ts';
@@ -287,7 +287,7 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 		}
 	if ('key' in input) {
 		const key = input.key;
-		if (typeof key !== 'number' || !Number.isInteger(key) || Math.abs(key) > MAX_KEY_RANGE) return null;
+		if (typeof key !== 'number' || !Number.isInteger(key) || Math.abs(key) > KEY_RANGE) return null;
 		out.key = key;
 	}
 	if ('tempo' in input) {

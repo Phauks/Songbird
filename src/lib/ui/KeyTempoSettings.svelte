@@ -3,11 +3,11 @@
 	// (approved "One place for settings" mockup, 2026-12-05, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro;
 	// first drawn in the key and tempo controls mockup, 2026-12-03,
 	// https://claude.ai/artifact/E6Ekvj947F7R8HuZRKSZW1, board B). Key and tempo is
-	// always on, and so is its limiter (Trevor, 2026-12-05: "Remove 13, keep 5").
+	// always on, and so is its limiter (Trevor, 2026-12-05: "Remove 13, keep 5"). Key and tempo
+	// always reach their widest, with no range settings (Trevor, 2026-12-06).
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
-	import { rangeChoices, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
-	import { formatDecimal } from '#lib/client/language.svelte.ts';
+	import type { KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
@@ -16,7 +16,6 @@
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 
 	const settings = $derived(live.keyTempo);
-	const choices = rangeChoices();
 
 	type Flag = 'key' | 'tempo' | 'keepDrums' | 'formant';
 	const FLAGS: { flag: Flag; title: () => string; note?: () => string }[] = [
@@ -29,7 +28,6 @@
 	function set(change: Partial<KeyTempoSettings>) {
 		room?.send({ type: 'keyTempo', keyTempo: change });
 	}
-	const rate = (value: number) => m.admin_tempo_value({ rate: formatDecimal(value, 2) });
 </script>
 
 <SettingGroup title={m.mix_key_tempo()}>
@@ -41,31 +39,4 @@
 			onclick={() => set({ [item.flag]: !settings[item.flag] })}
 		/>
 	{/each}
-	<SettingRow title={m.keytempo_key_range()}>
-		{#snippet children(id)}
-			<select aria-labelledby={id} value={settings.keyRange} onchange={(event) => set({ keyRange: Number(event.currentTarget.value) })}>
-				{#each choices.keyRange as value (value)}
-					<option {value}>{m.keytempo_semitones({ count: value })}</option>
-				{/each}
-			</select>
-		{/snippet}
-	</SettingRow>
-	<SettingRow title={m.keytempo_slowest()}>
-		{#snippet children(id)}
-			<select aria-labelledby={id} value={settings.minRate} onchange={(event) => set({ minRate: Number(event.currentTarget.value) })}>
-				{#each choices.minRate as value (value)}
-					<option {value}>{rate(value)}</option>
-				{/each}
-			</select>
-		{/snippet}
-	</SettingRow>
-	<SettingRow title={m.keytempo_fastest()}>
-		{#snippet children(id)}
-			<select aria-labelledby={id} value={settings.maxRate} onchange={(event) => set({ maxRate: Number(event.currentTarget.value) })}>
-				{#each choices.maxRate as value (value)}
-					<option {value}>{rate(value)}</option>
-				{/each}
-			</select>
-		{/snippet}
-	</SettingRow>
 </SettingGroup>

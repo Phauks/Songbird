@@ -29,30 +29,22 @@ export interface KeyTempoSettings {
 	keepDrums: boolean;
 	/** Keep the original singer's voice character when the vocals stem is shifted (formant compensation). */
 	formant: boolean;
-	/** Largest key change either way, in semitones. */
-	keyRange: number;
-	/** Slowest and fastest tempo, as a playback rate. */
-	minRate: number;
-	maxRate: number;
 }
 
 export const DEFAULT_KEY_TEMPO: KeyTempoSettings = {
 	key: true,
 	tempo: true,
 	keepDrums: true,
-	formant: false,
-	keyRange: 6,
-	// The widest range by default (Trevor, 2026-12-04: ".5 to 1.5x please").
-	minRate: 0.5,
-	maxRate: 1.5
+	formant: false
 };
 
 /**
- * Outer limits the host can widen the ranges to. Signalsmith "can handle a wide-range of
- * pitch-shifts (multiple octaves) but time-stretching sounds best for more modest changes (between
- * 0.75x and 1.5x)" (https://github.com/Signalsmith-Audio/signalsmith-stretch).
+ * How far the key and tempo can go. Always the widest, with no setting (Trevor, 2026-12-06: "just
+ * have those be set to max"; earlier, 2026-12-04: ".5 to 1.5x please"). Signalsmith "can handle a
+ * wide-range of pitch-shifts (multiple octaves) but time-stretching sounds best for more modest
+ * changes (between 0.75x and 1.5x)" (https://github.com/Signalsmith-Audio/signalsmith-stretch).
  */
-export const MAX_KEY_RANGE = 12;
+export const KEY_RANGE = 12;
 export const RATE_LIMITS = { min: 0.5, max: 1.5 } as const;
 
 /** Slower than this, stretching may sound less natural (Signalsmith's note above), so the host sees a hint. */
@@ -78,38 +70,24 @@ export function parseKeyTempoSettings(value: unknown): Partial<KeyTempoSettings>
 		if (typeof input[flag] !== 'boolean') return null;
 		out[flag] = input[flag] as boolean;
 	}
-	if ('keyRange' in input) {
-		const range = input.keyRange;
-		if (typeof range !== 'number' || !Number.isInteger(range) || range < 1 || range > MAX_KEY_RANGE) return null;
-		out.keyRange = range;
-	}
-	for (const edge of ['minRate', 'maxRate'] as const) {
-		if (!(edge in input)) continue;
-		const rate = input[edge];
-		if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < RATE_LIMITS.min || rate > RATE_LIMITS.max) return null;
-		out[edge] = round2(rate);
-	}
 	return Object.keys(out).length ? out : null;
 }
 
-/** Merges a change into the room's settings, keeping minRate <= 1 <= maxRate so 1.00x is always allowed. */
+/** Merges a change into the room's settings. */
 export function withKeyTempo(current: KeyTempoSettings, change: Partial<KeyTempoSettings>): KeyTempoSettings {
-	const next = { ...current, ...change };
-	next.minRate = Math.min(next.minRate, 1);
-	next.maxRate = Math.max(next.maxRate, 1);
-	return next;
+	return { ...current, ...change };
 }
 
 /** The key change the room may use: a whole number of semitones in range, or 0 when switched off. */
 export function allowedKey(settings: KeyTempoSettings, semitones: number): number {
 	if (!settings.key || !Number.isFinite(semitones)) return 0;
-	return Math.max(-settings.keyRange, Math.min(settings.keyRange, Math.round(semitones)));
+	return Math.max(-KEY_RANGE, Math.min(KEY_RANGE, Math.round(semitones)));
 }
 
 /** The playback rate the room may use, to 0.01, or 1 when switched off. */
 export function allowedRate(settings: KeyTempoSettings, rate: number): number {
 	if (!settings.tempo || !Number.isFinite(rate) || rate <= 0) return 1;
-	return round2(Math.max(settings.minRate, Math.min(settings.maxRate, rate)));
+	return round2(Math.max(RATE_LIMITS.min, Math.min(RATE_LIMITS.max, rate)));
 }
 
 /**
@@ -188,17 +166,6 @@ export function stepRate(settings: KeyTempoSettings, rate: number, direction: 1 
 	const near = 1e-6;
 	const next = direction > 0 ? Math.ceil((rate + near) / TEMPO_STEP) : Math.floor((rate - near) / TEMPO_STEP);
 	return allowedRate(settings, next * TEMPO_STEP);
-}
-
-/** The choices for the range pickers: key 1 to 12 each way, slowest 0.50 to 1.00, fastest 1.00 to 1.50. */
-export function rangeChoices(): { keyRange: number[]; minRate: number[]; maxRate: number[] } {
-	const steps = (from: number, to: number) =>
-		Array.from({ length: Math.round((to - from) / TEMPO_STEP) + 1 }, (_, i) => round2(from + i * TEMPO_STEP));
-	return {
-		keyRange: Array.from({ length: MAX_KEY_RANGE }, (_, i) => i + 1),
-		minRate: steps(RATE_LIMITS.min, 1),
-		maxRate: steps(1, RATE_LIMITS.max)
-	};
 }
 
 /** Whether the stage should say the song is changed: what the chips show (null when original). */

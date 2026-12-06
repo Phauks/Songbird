@@ -400,9 +400,10 @@ describe('key and tempo', () => {
 		expect(playedSecondsAt(room.playback!, 40_000)).toBeCloseTo(39);
 	});
 
-	it('keeps key and tempo inside what the host allows', () => {
+	it('keeps key and tempo inside their widest range', () => {
 		const room = state(applyMessage(playing(), { type: 'mix', mix: { key: 9, tempo: 0.3 } }, 'admin', ctx(0)));
-		expect(room.mix.key).toBe(6);
+		expect(room.mix.key).toBe(9);
+		expect(state(applyMessage(playing(), { type: 'mix', mix: { key: -12 } }, 'admin', ctx(0))).mix.key).toBe(-12);
 		expect(room.mix.tempo).toBe(0.5);
 		const fast = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 1.8 } }, 'admin', ctx(0)));
 		expect(fast.mix.tempo).toBe(1.5);

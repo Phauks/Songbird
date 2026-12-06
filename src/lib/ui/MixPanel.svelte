@@ -11,7 +11,7 @@
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatList, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
-	import { ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
+	import { KEY_RANGE, RATE_LIMITS, ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import { ranked } from '#lib/core/party/settings.ts';
 	import {
 		STEMS,
@@ -191,8 +191,8 @@
 									upLabel={m.admin_key_up()}
 									downLabel={m.admin_key_down()}
 									resetLabel={m.admin_key_reset()}
-									canUp={live.mix.key < keyTempo.keyRange}
-									canDown={live.mix.key > -keyTempo.keyRange}
+									canUp={live.mix.key < KEY_RANGE}
+									canDown={live.mix.key > -KEY_RANGE}
 									onup={() => send({ key: stepKey(keyTempo, live.mix.key, 1) })}
 									ondown={() => send({ key: stepKey(keyTempo, live.mix.key, -1) })}
 									onreset={() => send({ key: 0 })}
@@ -211,8 +211,8 @@
 									upLabel={m.admin_tempo_faster()}
 									downLabel={m.admin_tempo_slower()}
 									resetLabel={m.admin_tempo_reset()}
-									canUp={live.mix.tempo < keyTempo.maxRate}
-									canDown={live.mix.tempo > keyTempo.minRate}
+									canUp={live.mix.tempo < RATE_LIMITS.max}
+									canDown={live.mix.tempo > RATE_LIMITS.min}
 									onup={() => send({ tempo: stepRate(keyTempo, live.mix.tempo, 1) })}
 									ondown={() => send({ tempo: stepRate(keyTempo, live.mix.tempo, -1) })}
 									onreset={() => send({ tempo: 1 })}

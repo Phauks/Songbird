@@ -58,8 +58,8 @@ pub struct Options {
     /// seconds, so a recording that agrees with the database keeps the song's steadier shift.
     pub local_min: f64,
     /// Repair lines whose words our aligner bunched with the source's own word starts, when the
-    /// source has them and they pass the checks in [`repair_bunched`]. Off by default until it is
-    /// measured on real songs (docs/lyrics.md, "Fifth round").
+    /// source has them and they pass the checks in [`repair_bunched`]. On by default since a blind
+    /// listening test on popular songs (docs/lyrics.md, "Sixth round").
     pub word_sync: bool,
 }
 
@@ -74,7 +74,7 @@ impl Default for Options {
             line_pad: 0.25,
             local_lines: 3,
             local_min: 1.0,
-            word_sync: false,
+            word_sync: true,
         }
     }
 }

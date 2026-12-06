@@ -335,9 +335,10 @@ the same length (within 2 s, `/api/get`'s own tolerance) and passes each line's 
 After timing, a line our aligner bunched takes LRCLIB's word starts, moved by the line's measured
 shift, when LRCLIB's own words in that line are not bunched and at least two of our unbunched
 words, and a third of them, sit within 0.3 s of LRCLIB's (their median difference fine-tunes the
-shift). It runs only with `--word-sync`: off by default until LRCLIB's real word timing is
-measured against ours on popular songs (the stand-in test below cannot show that). The timing tag
-gains `/timing-4` for the new lyrics pick, so songs prepared before are timed again.
+shift). It first shipped behind `--word-sync`, off until LRCLIB's real word timing was measured
+against ours on popular songs (the stand-in test below cannot show that); the listening test in
+the sixth round turned it on by default (`--no-word-sync` turns it off). The timing tag gains
+`/timing-4` for the new lyrics pick, so songs prepared before are timed again.
 
 **Test.** JamendoLyrics songs have no word timing on LRCLIB, so stand-in Lyricsfiles were made
 from the hand marks (moved by the same -7.3 s as the stand-in LRC): "good" with 50 ms of random
@@ -356,12 +357,42 @@ On the 14 pop previews with LRCLIB's real files, 14 of 89 word-timed lines were 
 bunched words fell from 16% to 7%. What this shows (our reading): the repair only touches lines
 our aligner already gets wrong, a badly made file is left out by its own bunching, and the gain
 depends on how good LRCLIB's words are, which the stand-ins assume and the pop songs could not
-prove. A hand-marked check of a few pop songs would settle it.
+prove. The sixth round below measured that.
+
+## Sixth round: a blind listening test on popular songs (2026-12-06)
+
+No hand-marked word starts exist for popular songs with LRCLIB word timing (the MUSDB18 test
+songs, which have them, are not on LRCLIB), so Trevor judged by ear. A local test page played 50
+lines from 27 popular songs (Deezer's 30 s previews), each twice with the words lighting up from
+our aligner's starts and from LRCLIB's, in a hidden random order, and he picked the better one,
+"Same" or "Neither". The lines were picked at random, at most two a song, from the 121 of 180
+matched lines where the two timings differ by more than 0.3 s on some word (the other 59 agree).
+LRCLIB's words were moved by each clip's median difference, so only timing inside lines was
+compared. Answers (our own tally):
+
+| Lines | Ours better | LRCLIB better | Same | Neither |
+| --- | --- | --- | --- | --- |
+| All 50 | 15 | 23 | 3 | 9 |
+| Our words bunched (18) | 0 | 11 | 0 | 7 |
+| Our words not bunched (32) | 15 | 12 | 3 | 2 |
+| Of the bunched, lines the repair's checks pass (8) | 0 | 7 | 0 | 1 |
+| Of the bunched, lines the checks leave alone (10) | 0 | 3 | 0 | 4 |
+
+Reading (our own): where our aligner bunches words, LRCLIB is better every time it is not
+"Neither" (11 to 0; a two-sided sign test gives p of about 0.001), and the repair's checks never
+picked a line where ours was better. Elsewhere the two are even (15 to 12, p of about 0.7), so
+replacing our timing wholesale is not supported. Most "Neither" lines came from two clips whose
+placement on the preview was off by 1 to 2.4 s, from a line whose LRCLIB text holds more words
+than are sung, and from a "do do do" passage with no lyric. So the repair is now on by default
+(`/timing-5`). Trevor's notes also point at lines whose middle words run too fast or start late
+in both timings, which neither source fixes.
 
 ## Options for later
 
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).
-- Use LRCLIB's word starts beyond bunched lines (for example as anchors for the aligner), once a
-  hand-marked check of pop songs shows how good they are.
+- Use LRCLIB's word starts beyond bunched lines (for example as anchors for the aligner): the
+  listening test found them no better than ours there (15 to 12 for ours), so only as anchors.
+- Loosen the repair's checks: 3 of the 10 bunched lines they left alone were better with LRCLIB
+  (none were worse), too few to tune on yet.
 - A host "nudge lyrics" control (needs a mockup first).
 - Try the recogniser's transcript as a check on songs with line times too, to catch a wrong shift.

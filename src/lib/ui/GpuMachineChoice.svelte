@@ -2,7 +2,7 @@
 	// The Machines part of the Rented GPU card, from the "Rented GPU · new settings" mockup
 	// (https://claude.ai/artifact/U8pbFfp1eo1J7oamNNJDB6) after Trevor asked for it (2026-12-04: "i
 	// didn't see ability to choose what kind of gpu i could get, or the rate"): Budget, Fast or
-	// Custom; the price limit an hour; newer cards first; Server location by country; machines to
+	// Custom; the price limit an hour; Server location by country; machines to
 	// start at once, 1 to 3 (Trevor, 2026-12-05); and the cards
 	// allowed, grouped by RTX series, with speed against an RTX 3060 and today's lowest price.
 	// Changing the price or the cards switches to Custom. Rules: src/lib/core/prep/rented-gpu.ts.
@@ -156,7 +156,6 @@
 				onup={() => customize({ maxDollarsPerHour: stepGpuLimit('maxDollarsPerHour', choice.maxDollarsPerHour, 1) })}
 			/>
 		</SettingRow>
-		<SwitchRow title={m.gpu_newer()} note={m.gpu_newer_note()} checked={s.preferNewer} disabled={busy} onclick={() => set({ preferNewer: !s.preferNewer })} />
 		<SettingRow title={m.gpu_location()}>
 			{#snippet children(id)}
 				<select aria-labelledby={id} value={s.countries[0] ?? ''} disabled={busy} onchange={(event) => pickCountry(event.currentTarget.value)}>

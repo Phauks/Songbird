@@ -6,6 +6,7 @@
  * Album art for saved songs is looked up again from the catalogue when shown and kept in memory
  * only, so no Deezer art addresses are stored (Deezer's developer terms, 27 Oct 2026).
  */
+import { linkedVideo, videoPicture } from '../../src/lib/core/songs/youtube-link.ts';
 import type { ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import { libraryView, type Library } from '../../src/lib/core/songs/library.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
@@ -94,7 +95,9 @@ export class RoomLibrary {
 		let found = false;
 		for (const song of songs) {
 			try {
-				const art = (await catalog.get(song.id))?.art ?? null;
+				// A song added from a YouTube link no catalogue knows shows a picture from its video.
+				const video = linkedVideo(song);
+				const art = (await catalog.get(song.id))?.art ?? (video && !song.isrc ? videoPicture(video) : null);
 				this.#art.set(song.id, art);
 				found ||= !!art;
 			} catch {

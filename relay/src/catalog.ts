@@ -9,4 +9,7 @@ import type { CatalogProvider } from '../../src/lib/core/ports.ts';
 import { firstWorking } from '../../src/lib/core/songs/catalog.ts';
 import { demoCatalog } from '../../src/lib/core/songs/demo-catalog.ts';
 
-export const catalog: CatalogProvider = firstWorking([new DeezerCatalog(), new MusicBrainzCatalog(''), demoCatalog]);
+/** MusicBrainz, shared so its one-request-a-second pacing covers link lookups too (src/youtube-link.ts). */
+export const musicBrainz = new MusicBrainzCatalog('');
+
+export const catalog: CatalogProvider = firstWorking([new DeezerCatalog(), musicBrainz, demoCatalog]);

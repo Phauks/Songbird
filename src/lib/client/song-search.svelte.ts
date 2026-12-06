@@ -1,12 +1,14 @@
 /**
  * The song search shared by guest devices and the host's top search (/api/search, Deezer first),
- * with artists, albums and playlists for the same words (browse.svelte.ts). It searches a moment after
+ * with artists, albums and playlists for the same words (browse.svelte.ts). A pasted YouTube link
+ * answers that one song instead (youtube-link.ts; Trevor, 2026-12-06). It searches a moment after
  * typing stops and after any input method has finished (docs/languages.md).
  */
 import type { Song } from '#lib/core/songs/songs.ts';
 import type { BrowseResults } from '#lib/core/songs/browse.ts';
 import { findBrowse } from '#lib/client/browse.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { readYouTubeLink, type LinkAnswer } from '#lib/core/songs/youtube-link.ts';
 
 export type SearchShow = 'all' | 'songs' | 'artists' | 'albums' | 'playlists';
 
@@ -36,6 +38,11 @@ export class SongSearch {
 	searching = $state(false);
 	/** `down`: the search answered with an error; `failed`: no answer at all. */
 	problem = $state<'down' | 'failed' | null>(null);
+	/** For a pasted YouTube link: whether it gave a song, or why not; null for words. */
+	link = $state<LinkAnswer | null>(null);
+	/** The box holds a YouTube link, so there are no artists, albums or playlists to show. */
+	pasted = $derived.by(() => !!readYouTubeLink(this.#words()?.trim() ?? ''));
+	#words: () => string | null;
 	#tries = $state(0);
 	/** The words whose results are showing, so a new search starts at the top of the list (Trevor, 2026-12-04). */
 	#shown = '';
@@ -45,6 +52,7 @@ export class SongSearch {
 	 * gives the settled text of the box, or null while nothing may be searched yet.
 	 */
 	constructor(words: () => string | null, options: SongSearchOptions) {
+		this.#words = words;
 		const current = () => words()?.trim() ?? null;
 
 		$effect(() => {
@@ -57,6 +65,7 @@ export class SongSearch {
 				this.results = [];
 				this.searching = false;
 				this.problem = null;
+				this.link = null;
 				this.#shown = '';
 				return;
 			}
@@ -65,9 +74,10 @@ export class SongSearch {
 				async () => {
 					try {
 						const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
-						const body = (await response.json()) as { songs: Song[] };
+						const body = (await response.json()) as { songs: Song[]; link?: LinkAnswer };
 						if (text !== current()) return;
 						this.results = body.songs;
+						this.link = body.link ?? null;
 						if (text !== this.#shown) options.onNewWords?.();
 						this.#shown = text;
 						this.problem = response.ok ? null : 'down';
@@ -86,7 +96,7 @@ export class SongSearch {
 		$effect(() => {
 			const text = current();
 			this.found = { artists: [], albums: [], playlists: [] };
-			if (!text) return;
+			if (!text || readYouTubeLink(text)) return;
 			const timer = setTimeout(async () => {
 				const answer = await findBrowse(text);
 				if (answer && text === current()) this.found = answer;

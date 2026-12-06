@@ -185,9 +185,10 @@ export function withRecordingLength(state: RoomState, songId: string, seconds: n
 	const duration = Math.ceil(seconds * 10 - 1e-9) / 10;
 	let changed = false;
 	const fix = (entry: QueueEntry): QueueEntry => {
-		if (entry.song.id !== songId || entry.song.duration === duration) return entry;
+		if (entry.song.id !== songId || (entry.song.duration === duration && !entry.song.guessedLength)) return entry;
 		changed = true;
-		return { ...entry, song: { ...entry.song, duration } };
+		const { guessedLength: _guessed, ...song } = entry.song;
+		return { ...entry, song: { ...song, duration } };
 	};
 	const nowPlaying = state.nowPlaying ? fix(state.nowPlaying) : null;
 	const queue = state.queue.map(fix);

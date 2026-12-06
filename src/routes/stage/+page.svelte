@@ -57,6 +57,8 @@
 		lookForSong,
 		videoLayout,
 		lyricWindow,
+		lyricsBoxHeight,
+		LYRIC_SIZES,
 		palette,
 		reducedMotion
 	} from '#lib/core/stage/look.ts';
@@ -335,7 +337,8 @@
 		const position = positionOf(live?.playback ?? null);
 		return { time: songTime, playing: position.playing, rate: position.playing ? position.rate : 1 };
 	});
-	const shownLines = $derived(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman) : []);
+	// While a cue shows (cueWaiting, below), it takes the current line's place.
+	const shownLines = $derived.by(() => (display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman, cueWaiting) : []));
 	// Duets and groups (approved duet mockups, 2026-12-03): each line tagged with who sings it, in
 	// their colour, or (two singers) placed on their side. Parts come from the room server. Every
 	// song asks, so with one guest the recording's own singers name the lines (approved mockup
@@ -375,6 +378,18 @@
 		return twoVoices(melody, lyrics.lines, colorOf);
 	});
 	const sides = $derived(heads.length === 2 && (!!duet || !!recording) && display?.partsView === 'sides');
+	/** One lyrics box height for the whole song (Trevor, 2026-12-06), from the song and the reading settings. */
+	const boxHeight = $derived(
+		display && lyrics
+			? lyricsBoxHeight(lyrics.lines, {
+					px: LYRIC_SIZES[display.size],
+					count: display.lines,
+					roman: display.romanization !== 'off' && roman.some(Boolean),
+					sides,
+					heads: sides && heads.length === 2
+				})
+			: 0
+	);
 	/** Unison's credit for the singer labels, shown once the last line is sung (its terms ask for it at the end of the lyrics). */
 	const creditNow = $derived.by(() => {
 		const credit = lyrics?.singersFrom;
@@ -400,6 +415,12 @@
 		singing && mapNow && live ? countInAt(mapNow, live.trim, songTime, countStyle === 'numbers' ? 3 : 4) : null
 	);
 	const breakNow = $derived(singing && mapNow && live && !countNow ? breakAt(mapNow, live.trim, songTime) : null);
+	/**
+	 * A cue shows, in the current line's place (approved mockup "I · Cue in the middle", 2026-12-06):
+	 * the count-in, or the break timer. Without a count-in the timer goes 2 s before the line, so the
+	 * line comes up in time to read; with one, the timer stays until the beats start.
+	 */
+	const cueWaiting = $derived(!!countNow || (!!breakNow && (breakNow.remaining >= 2 || countStyle !== 'off')));
 	/** The colour of the singer whose part comes next. */
 	const countColor = $derived(singers[0]?.color ?? '#49b6ff');
 	const lastSkip = $derived(live?.playback?.lastSkip ?? null);
@@ -497,12 +518,12 @@
 							</section>
 						{/if}
 
-						<!-- The count-in and the break timer sit just over the line about to be sung, inside the
-						     lyrics (mockups D and E approved 2026-12-05). -->
+						<!-- The count-in and the break timer take the current line's place inside the lyrics
+						     (mockups D and E approved 2026-12-05, "I · Cue in the middle" 2026-12-06). -->
 						{#snippet lyricsCue()}
 							<LyricsCue
 								count={countNow}
-								pause={breakNow && breakNow.remaining >= 2 ? breakNow : null}
+								pause={cueWaiting ? breakNow : null}
 								numbers={countStyle === 'numbers'}
 								color={countColor}
 								{reduced}
@@ -512,7 +533,7 @@
 							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()}>
 								{#if twistHidesLyrics && entry?.twist}
 									<p class="waiting">{TWIST_WORDS[entry.twist.kind].head()}</p>
-								{:else if shownLines.length && display && colorsNow}
+								{:else if (shownLines.length || (cueWaiting && lyrics?.lines.length)) && display && colorsNow}
 									<LyricsView
 										lines={shownLines}
 										size={display.size}
@@ -527,6 +548,8 @@
 										{sides}
 										{heads}
 										cue={singing ? lyricsCue : undefined}
+										waiting={cueWaiting}
+										boxHeight={boxHeight}
 									/>
 								{:else}
 									{#if singing}{@render lyricsCue()}{/if}

@@ -589,6 +589,9 @@ export interface ShownLine {
 	roman?: string;
 	/** Sung over the line before it by another singer: drawn beside it, both lit at once. */
 	together?: boolean;
+	/** While a cue shows (break timer or count-in), the line about to be sung and those after it:
+	 * they wait small below the cue, which takes the middle place. */
+	next?: boolean;
 }
 
 /**
@@ -622,14 +625,16 @@ export function parseRoman(value: unknown): (RomanLine | null)[] {
  * `count - 1` lines after it, or with 'previous' the line before it and the one after it. With `stepWords` (reduce motion) a word lights up whole when it
  * starts instead of wiping across. Lines sung at the same time by two singers (`together`) count
  * as one: all of them are current until the last one ends (approved mockup "Two singers at once",
- * 2026-12-06).
+ * 2026-12-06). With `waiting` (a cue shows) no line is current: the lines from the one about to
+ * be sung on are marked `next` and one fewer of them shows, as the cue takes the current place.
  */
 export function lyricWindow(
 	lyrics: TimedLyrics | null,
 	t: number,
 	count: LyricLines,
 	stepWords = false,
-	roman: readonly (RomanLine | null)[] = []
+	roman: readonly (RomanLine | null)[] = [],
+	waiting = false
 ): ShownLine[] {
 	if (!lyrics?.lines.length) return [];
 	const lines = lyrics.lines;
@@ -642,17 +647,21 @@ export function lyricWindow(
 	while (from > 0 && lines[from].together) from--;
 	let to = current;
 	while (lines[to + 1]?.together) to++;
+	// While a cue shows (approved mockup "I · Cue in the middle", 2026-12-06), the cue takes the
+	// current line's place: the line just sung stays above and the lines to come wait below, so
+	// the window holds the same number of rows.
 	const shown: ShownLine[] = [];
 	const first = count === 'previous' ? Math.max(0, from - 1) : from;
-	const last = count === 'previous' ? to + 1 : to + count - 1;
+	const last = count === 'previous' ? to + (waiting ? 0 : 1) : to + count - (waiting ? 2 : 1);
 	for (let i = first; i < Math.min(lines.length, last + 1); i++) {
 		const text = lines[i].words.map((w) => w.text).join(' ');
 		const r = roman[i] && roman[i]!.line === text ? roman[i]! : null;
 		const fitWords = r?.words && r.words.length === lines[i].words.length ? r.words : null;
 		shown.push({
 			index: i,
-			current: i >= from && i <= to,
+			current: !waiting && i >= from && i <= to,
 			...(lines[i].together && i > first ? { together: true } : {}),
+			...(waiting && i >= from ? { next: true } : {}),
 			words: lines[i].words.map((word, w) => ({
 				text: word.text,
 				progress: wordProgress(word.start, word.end, t, stepWords),
@@ -680,6 +689,64 @@ export const LYRIC_SIZES = { medium: 46, large: 58, huge: 76, giant: 96 } as con
 export function fitSize(px: number, letters: number, width = 1020, rows = 2): number {
 	const perRow = width / (px * 0.55);
 	return letters <= perRow * rows ? px : Math.max(28, Math.floor((width * rows) / (letters * 0.55)));
+}
+
+/** Line height of the lyrics on the stage (LyricsView.svelte `.sized`). */
+const LYRIC_LINE_HEIGHT = 1.12;
+
+/**
+ * The height, in stage pixels, of the lyrics box for a whole song, so it never grows or shrinks to
+ * fit a line (Trevor, 2026-12-06: "it should be a fixed (well, not changing during song) height").
+ * The tallest window the song can show: the current line (up to two rows, smaller when sung
+ * together), the lines around it at 0.6 of its size on one row, or the cue in the current line's
+ * place. Sizes follow LyricsView.svelte; widths and letter sizes are our own estimates (fitSize).
+ */
+export function lyricsBoxHeight(
+	lines: TimedLyrics['lines'],
+	o: { px: number; count: LyricLines; roman: boolean; sides: boolean; heads: boolean }
+): number {
+	const GAP = 16;
+	const INNER = 12;
+	const PAD = 48;
+	const groups: number[][] = [];
+	lines.forEach((line, i) => {
+		if (line.together && groups.length) groups[groups.length - 1].push(i);
+		else groups.push([i]);
+	});
+	if (!groups.length) return 0;
+	const letters = (i: number) => lines[i].words.reduce((n, w) => n + w.text.length + 1, 0);
+	const lineHeight = (i: number, px: number, rows: number, width: number) => {
+		const size = fitSize(px, letters(i), width, rows);
+		// fitSize stops shrinking at 28 px, so a very long line can still take more rows.
+		const used = Math.max(1, Math.ceil((letters(i) * size * 0.55) / width));
+		return used * size * LYRIC_LINE_HEIGHT + (o.roman ? 4 + size * 0.5 * LYRIC_LINE_HEIGHT : 0);
+	};
+	const groupHeight = (g: number, current: boolean) => {
+		const group = groups[g];
+		if (!group) return null;
+		const k = group.length;
+		const px = Math.round(o.px * (current ? (k > 1 ? 0.8 : 1) : 0.6));
+		const width = o.sides && k > 1 ? 560 : 1020;
+		return group.reduce((h, i) => h + lineHeight(i, px, current && k < 2 ? 2 : 1, width), 0) + INNER * (k - 1);
+	};
+	/** The cue sits in a place one current row high (LyricsView.svelte `.cue-slot`). */
+	const cue = o.px * LYRIC_LINE_HEIGHT;
+	const stack = (rows: (number | null)[]) => {
+		const shown = rows.filter((h): h is number => h !== null);
+		return shown.reduce((a, b) => a + b, 0) + GAP * (shown.length - 1);
+	};
+	let tallest = 0;
+	for (let g = 0; g < groups.length; g++) {
+		const after = (n: number) => Array.from({ length: n }, (_, j) => groupHeight(g + 1 + j, false));
+		const upcoming = (n: number) => Array.from({ length: n }, (_, j) => groupHeight(g + j, false));
+		const singing =
+			o.count === 'previous'
+				? stack([groupHeight(g - 1, false), groupHeight(g, true), groupHeight(g + 1, false)])
+				: stack([groupHeight(g, true), ...after(o.count - 1)]);
+		const waiting = o.count === 'previous' ? stack([groupHeight(g - 1, false), cue, groupHeight(g, false)]) : stack([cue, ...upcoming(o.count - 1)]);
+		tallest = Math.max(tallest, singing, waiting);
+	}
+	return Math.ceil(PAD + (o.heads ? 22 * LYRIC_LINE_HEIGHT + GAP : 0) + tallest);
 }
 
 /**

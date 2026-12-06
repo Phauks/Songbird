@@ -45,6 +45,12 @@ export interface Recording {
 export interface RecordingChoices {
 	inUse: Recording | null;
 	others: Recording[];
+	/**
+	 * False when YouTube could not be searched: the search runs on the rented GPU, and none is
+	 * running (no key set, or none rented yet). `others` then holds only the uploads MusicBrainz
+	 * links to the song's ISRC, and the sheet says that search needs the rented GPU.
+	 */
+	searched: boolean;
 }
 
 /**
@@ -75,10 +81,11 @@ export function parseRecording(value: unknown): Recording | null {
 }
 
 export function parseRecordingChoices(value: unknown): RecordingChoices {
-	const v = value as { inUse?: unknown; others?: unknown } | null;
+	const v = value as { inUse?: unknown; others?: unknown; searched?: unknown } | null;
 	return {
 		inUse: parseRecording(v?.inUse),
-		others: Array.isArray(v?.others) ? v.others.map(parseRecording).filter((r): r is Recording => !!r) : []
+		others: Array.isArray(v?.others) ? v.others.map(parseRecording).filter((r): r is Recording => !!r) : [],
+		searched: v?.searched !== false
 	};
 }
 

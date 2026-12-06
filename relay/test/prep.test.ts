@@ -342,7 +342,7 @@ describe("song prep in the night's room", () => {
 				new URL('https://relay.test/api/prep/recording/choices'),
 				desk
 			);
-			const choices = (await list.json()) as { inUse: Recording; others: Recording[] };
+			const choices = (await list.json()) as { inUse: Recording; others: Recording[]; searched: boolean };
 			return {
 				missing,
 				okay,
@@ -354,6 +354,7 @@ describe("song prep in the night's room", () => {
 				removed: machines.current.removed,
 				inUse: choices.inUse.ref,
 				others: choices.others.map((r) => r.ref),
+				searched: choices.searched,
 				searches: machines.current.searches
 			};
 		});
@@ -368,6 +369,7 @@ describe("song prep in the night's room", () => {
 		// The first upload is offered back, from the song's own search; nothing was searched again.
 		expect(result.inUse).toBe(PICK);
 		expect(result.others).toEqual([VIDEO]);
+		expect(result.searched).toBe(true);
 		expect(result.searches).toBe(1);
 	});
 
@@ -400,17 +402,25 @@ describe("song prep in the night's room", () => {
 				save: async (id: string, pick: Recording) => void saved.set(id, pick),
 				saved: async (id: string) => saved.get(id) ?? null,
 				changed: async () => undefined,
-				oembed: async () => ({ status: 200, body: { title: 'ABBA - Waterloo', author_name: 'ABBA' } })
+				// MusicBrainz links two videos to the song; YouTube no longer has the second.
+				linked: { id: 'test', find: async () => ['ueLKoC0wFJo', 'gone0000000'] },
+				oembed: async (video: string) =>
+					video === 'gone0000000'
+						? { status: 404, body: null }
+						: { status: 200, body: { title: video === PICK ? 'ABBA - Waterloo' : 'ABBA - Waterloo (Official Music Video)', author_name: 'ABBA' } }
 			};
 			const post = (path: string, body: unknown) => handleRecording(new Request(`https://relay.test${path}`, { method: 'POST', body: JSON.stringify(body) }), new URL(`https://relay.test${path}`), desk);
-			const before = (await (await post('/api/prep/recording/choices', { song: other })).json()) as { inUse: Recording | null; others: Recording[] };
+			const before = (await (await post('/api/prep/recording/choices', { song: other })).json()) as { inUse: Recording | null; others: Recording[]; searched: boolean };
 			const ok = (await post('/api/prep/recording', { songId: other.id, video: PICK, song: other })).status;
 			const after = (await (await post('/api/prep/recording/choices', { song: other })).json()) as { inUse: Recording | null };
 			const mismatch = (await post('/api/prep/recording', { songId: 'deezer:9', video: PICK, song: other })).status;
 			return { before, ok, after, mismatch, status: prep.status(other.id), submitted: machines.current.submitted.length };
 		});
-		// No machine is running, so nothing was searched: the sheet offers the link box.
-		expect(result.before).toEqual({ inUse: null, others: [] });
+		// No machine is running, so YouTube was not searched: the sheet offers what MusicBrainz links
+		// to the song, says search needs the rented GPU, and offers the link box.
+		expect(result.before.inUse).toBeNull();
+		expect(result.before.searched).toBe(false);
+		expect(result.before.others).toEqual([{ ref: 'ueLKoC0wFJo', title: 'ABBA - Waterloo (Official Music Video)', channel: 'ABBA', duration: null, kind: 'music-video' }]);
 		expect(result.ok).toBe(200);
 		expect(result.after.inUse).toMatchObject({ ref: PICK, title: 'ABBA - Waterloo' });
 		expect(result.mismatch).toBe(400);

@@ -291,6 +291,11 @@ export class RoomPrep {
 		return (found ?? []).filter((recording) => recording.ref !== inUse).slice(0, MAX_OTHER_UPLOADS);
 	}
 
+	/** Whether the room has this song's search results (its own search, or one made for the sheet). */
+	searched(songId: string): boolean {
+		return this.#others.has(songId);
+	}
+
 	/** Whether the room is still working on this flight (the host may have changed the recording). */
 	#current(flight: Flight): boolean {
 		return this.#flights.get(flight.jobId) === flight;

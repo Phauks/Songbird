@@ -73,7 +73,8 @@ describe('Change recording', () => {
 		expect(parseRecording({ ref: 'bad', title: 'x', channel: 'y', kind: 'other' })).toBeNull();
 		expect(parseRecording({ ref: 'ueLKoC0wFJo', title: 'x', channel: 'y', kind: 'tape' })).toBeNull();
 		expect(parseRecordingChoices({ others: [{ ref: 'ueLKoC0wFJo', title: 'x', channel: 'y', kind: 'other' }, { ref: 'bad' }] }).others).toHaveLength(1);
-		expect(parseRecordingChoices(null)).toEqual({ inUse: null, others: [] });
+		expect(parseRecordingChoices(null)).toEqual({ inUse: null, others: [], searched: true });
+		expect(parseRecordingChoices({ others: [], searched: false }).searched).toBe(false);
 		expect(parseRecordingChoices({ inUse: { ref: 'ueLKoC0wFJo', title: 'x', channel: 'y', kind: 'other' }, others: [] }).inUse?.ref).toBe('ueLKoC0wFJo');
 		// A song from its song page comes with the request, and must be the song named.
 		expect(parseRecordingRequest({ songId: song.id, video: 'ueLKoC0wFJo', song })).toEqual({ songId: song.id, video: 'ueLKoC0wFJo', song });

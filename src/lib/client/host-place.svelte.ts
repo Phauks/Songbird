@@ -12,7 +12,7 @@ const KEY = 'songbird.hostPlace';
 export type LibraryPage = { kind: 'liked' } | { kind: 'history' } | { kind: 'playlist'; id: string };
 
 class HostPlace {
-	current = $state<PlaceId>('tonight');
+	current = $state<PlaceId>('queue');
 	/** The open Settings section; none shows the list on narrow screens and the first section on wide ones. */
 	settingsSection = $state<CardId | null>(null);
 	/** The open library page in Songs; none shows the library's list. */
@@ -25,7 +25,7 @@ class HostPlace {
 		try {
 			this.current = parsePlace(sessionStorage.getItem(KEY));
 		} catch {
-			// Storage blocked: Tonight.
+			// Storage blocked: Queue.
 		}
 	}
 
@@ -50,9 +50,8 @@ class HostPlace {
 
 	/** Opens the card's place (and its Settings section), then scrolls the card into view and moves focus to it. */
 	async reveal(card: CardId) {
-		// Singers and the duet parts open over Room rather than being a card on it.
+		// Singers and the duet parts open over the page rather than being a card on it.
 		if (card === 'whoSings' || card === 'parts') {
-			this.go('tonight');
 			this.singersOpen = true;
 			return;
 		}

@@ -16,12 +16,13 @@
  */
 import { parseTimedLyrics } from '../../src/lib/core/lyrics/lyrics.ts';
 import type { TimedLyrics } from '../../src/lib/core/ports.ts';
-import { partLines, singerRanges, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
+import { lineSingers, partLines, singerRanges, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { melodyDifficulty } from '../../src/lib/core/party/fair-score.ts';
 import { linesFromLyrics, linesFromNotes, parseBeats, parseSongMap, plainMap, songMapOf, type SongMap } from '../../src/lib/core/playback/trim.ts';
-import { singersOf, type QueueEntry, type RoomState } from '../../src/lib/core/room/queue.ts';
+import { sameSinger, singersOf, type QueueEntry, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { demoMelody } from '../../src/lib/core/singing/demo-melody.ts';
 import { parseMelody, type Melody } from '../../src/lib/core/singing/melody.ts';
+import { melodyFor, twoVoices } from '../../src/lib/core/singing/two-voices.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { demoEnvelopes, demoLyrics, demoRoman, isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
 import { parseRawEnvelopes, parseRoman, type RawEnvelopes, type RomanLine, type StemEnvelopes } from '../../src/lib/core/stage/look.ts';
@@ -116,6 +117,26 @@ export class RoomSongData {
 		// A side by side battle: everyone sings the whole song (party/battle.ts).
 		if (singers.length < 2 || entry.battle?.format === 'side') return () => undefined;
 		return singerRanges(singers, entry.cast, this.lyrics(entry.song)?.lines ?? [], saved);
+	}
+
+	/**
+	 * Each singer's own notes where two sing different words at once (approved mockup "Two singers
+	 * at once", 2026-12-06): the backing vocals' notes for the singer of the line sung over.
+	 */
+	melodies(entry: QueueEntry | null, saved: SongParts | null): (singer: string) => Melody | undefined {
+		if (!entry) return () => undefined;
+		const singers = singersOf(entry);
+		const melody = this.melody(entry.song);
+		const lines = this.lyrics(entry.song)?.lines ?? [];
+		if (singers.length < 2 || entry.battle?.format === 'side' || !melody?.backing || !lines.length) return () => undefined;
+		const voices = twoVoices(melody, lines, lineSingers(singers, entry.cast, lines, saved));
+		if (!voices.length) return () => undefined;
+		const own = new Map(singers.map((name) => [name, melodyFor(melody, voices, name)] as const));
+		return (singer) => {
+			const name = singers.find((n) => sameSinger(n, singer));
+			const mine = name === undefined ? undefined : own.get(name);
+			return mine === melody ? undefined : mine;
+		};
 	}
 
 	/** For duet suggestions: what each of two singers would sing. Null without timed lyrics. */

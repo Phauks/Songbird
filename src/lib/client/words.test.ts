@@ -1,17 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { waiting, type SongPrep } from '#lib/core/prep/prep.ts';
-import { DEFAULT_SOUND, LOUDNESS_TAG, songLevel, type Loudness, type SoundSettings } from '#lib/core/sound/sound.ts';
 import type { Fact } from '#lib/core/ports.ts';
-import { factText, meterWords, roomErrorWords, monitorDelayText, prepLine, prepWarnings, singerNames, slowText, songLevelText, stoppedWords, timingWords } from './words.ts';
+import { factText, meterWords, roomErrorWords, monitorDelayText, prepLine, prepWarnings, singerNames, slowText, stoppedWords, timingWords } from './words.ts';
 
-const song = (integratedLufs: number | null, truePeakDbtp: number | null): Loudness => ({
-	loudnessTag: LOUDNESS_TAG,
-	integratedLufs,
-	truePeakDbtp,
-	loudnessRangeLu: 6,
-	seconds: 200
-});
-const settings = (change: Partial<SoundSettings> = {}): SoundSettings => ({ ...DEFAULT_SOUND, ...change });
 const prep = (step: SongPrep['step'], extra: Partial<SongPrep> = {}): SongPrep => ({ ...waiting('a', 0), step, ...extra });
 
 describe('timing words', () => {
@@ -42,22 +33,6 @@ describe('prep line', () => {
 	it('words what a ready song is missing', () => {
 		expect(prepWarnings(['no-melody', 'no-timed-lyrics'])).toBe("No notes lane for this song · The lyrics couldn't be timed");
 		expect(prepWarnings([])).toBe('');
-	});
-});
-
-describe('song level', () => {
-	it('says what happened to the song', () => {
-		const loud = song(-10.4, 0);
-		expect(songLevelText(loud, songLevel(loud, settings()))).toBe('Measured -10.4 LUFS · turned down 7.6 dB');
-		const quiet = song(-24, -4);
-		expect(songLevelText(quiet, songLevel(quiet, settings()))).toBe('Measured -24.0 LUFS · turned up 3.0 dB, as far as its peaks allow');
-		expect(songLevelText(quiet, songLevel(quiet, settings({ quietSongs: 'limiter' })))).toBe('Measured -24.0 LUFS · turned up 6.0 dB, limiter on');
-		expect(songLevelText(null, songLevel(null, settings()))).toBe('Not measured yet: playing at its own level.');
-	});
-
-	it('uses no em dash or pipe', () => {
-		const text = songLevelText(song(-30, -20), songLevel(song(-30, -20), settings()));
-		expect(text).not.toMatch(/[—|]/);
 	});
 });
 

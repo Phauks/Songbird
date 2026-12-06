@@ -291,6 +291,27 @@ describe('lyric window', () => {
 		expect(lyricWindow(lyrics, 99, 'previous').map((l) => l.index)).toEqual([1, 2]);
 	});
 
+	it('lights lines sung together at once, until the last of them ends', () => {
+		const duet: TimedLyrics = {
+			source: 'test',
+			lines: [
+				{ words: [{ text: 'one', start: 1, end: 2 }] },
+				{ words: [{ text: 'two', start: 3, end: 6 }] },
+				{ words: [{ text: 'over', start: 4, end: 8 }], together: true },
+				{ words: [{ text: 'after', start: 9, end: 10 }] }
+			]
+		};
+		// Line 1 is over, line 2 still sung: both stay current, and the next line follows them.
+		const shown = lyricWindow(duet, 7, 2);
+		expect(shown.map((l) => [l.index, l.current, l.together ?? false])).toEqual([
+			[1, true, false],
+			[2, true, true],
+			[3, false, false]
+		]);
+		expect(lyricWindow(duet, 1.5, 2).map((l) => l.index)).toEqual([0, 1]);
+		expect(lyricWindow(duet, 8.5, 'previous').map((l) => l.index)).toEqual([2, 3]);
+	});
+
 	it('steps whole words for reduced motion', () => {
 		expect(lyricWindow(lyrics, 1.1, 1, true)[0].words[0].progress).toBe(1);
 		expect(wordProgress(5, 6, 4, true)).toBe(0);

@@ -96,6 +96,9 @@ pub struct TimedLine {
     /// Who sings the line, by name, when the lyrics source marks it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub singers: Option<Vec<String>>,
+    /// Sung while the line before it is still being sung, by another singer with other words.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub together: bool,
     pub words: Vec<TimedWord>,
 }
 
@@ -134,6 +137,7 @@ pub fn time_lyrics(
         .iter()
         .map(|l| display_words(&l.text))
         .collect();
+    let together: Vec<bool> = lyrics.lines.iter().map(|l| l.together).collect();
     let act = voice::activity(&voice::envelope_db(vocals, ALIGN_RATE));
     let mut report = Report {
         lines: words.len(),
@@ -189,6 +193,7 @@ pub fn time_lyrics(
         &act,
         duration,
         &words,
+        &together,
         &est,
         false,
         opts,
@@ -227,6 +232,7 @@ pub fn time_lyrics(
                     &act,
                     duration,
                     &words,
+                    &together,
                     &again,
                     false,
                     opts,
@@ -252,6 +258,7 @@ pub fn time_lyrics(
             &act,
             duration,
             &words,
+            &together,
             &est2,
             opts.line_windows,
             opts,
@@ -272,6 +279,7 @@ pub fn time_lyrics(
         line.text = src.text.clone();
         line.section = src.section.clone();
         line.singers = src.singers.clone();
+        line.together = src.together;
     }
     Ok((lines, std::mem::take(&mut report)))
 }
@@ -416,13 +424,14 @@ fn align_pass(
     act: &[bool],
     duration: f64,
     words: &[Vec<String>],
+    together: &[bool],
     est: &[f64],
     per_line: bool,
     opts: &Options,
     report: &mut Report,
 ) -> Result<(Vec<TimedLine>, Vec<Option<f64>>)> {
     let spans = if per_line {
-        line_spans(est, words, duration, opts.line_pad)
+        line_spans(est, words, together, duration, opts.line_pad)
     } else {
         cut_spans(act, duration, est, opts.max_span)
     };
@@ -452,6 +461,7 @@ fn align_pass(
             text: String::new(),
             section: None,
             singers: None,
+            together: false,
             words: Vec::new(),
         })
         .collect();
@@ -491,17 +501,23 @@ fn cut_spans(
 
 /// One window per line: from `pad` seconds before its estimated start to `pad` after the next
 /// line's estimated start (or, for the last line, about 0.2 s a character later). Windows may
-/// overlap; each call only aligns its own line, so a word cannot drift into another line.
+/// overlap; each call only aligns its own line, so a word cannot drift into another line. A line
+/// that others are sung over (`together`) runs to the start of the first line after them, so its
+/// words are not squeezed in before the line sung over it begins.
 fn line_spans(
     est: &[f64],
     words: &[Vec<String>],
+    together: &[bool],
     duration: f64,
     pad: f64,
 ) -> Vec<(f64, f64, Vec<usize>)> {
     (0..est.len())
         .map(|i| {
             let natural = est[i] + 1.0 + chars(&words[i]) as f64 * 0.2;
-            let end = est.get(i + 1).map_or(natural, |n| n.max(est[i] + 1.0));
+            let next = (i + 1..est.len())
+                .find(|&k| !together.get(k).copied().unwrap_or(false))
+                .unwrap_or(est.len());
+            let end = est.get(next).map_or(natural, |n| n.max(est[i] + 1.0));
             let mut from = (est[i] - pad).clamp(0.0, duration);
             let to = (end + pad).clamp(from, duration);
             // A line placed past the end still gets a window (the last few seconds), so no line
@@ -688,6 +704,7 @@ mod tests {
             text: String::new(),
             section: None,
             singers: None,
+            together: false,
             words: starts
                 .iter()
                 .enumerate()
@@ -707,6 +724,7 @@ mod tests {
             end: None,
             section: None,
             singers: None,
+            together: false,
             words: Some(words.to_vec()),
         }
     }
@@ -795,9 +813,26 @@ mod tests {
 
     #[test]
     fn line_past_the_end_keeps_a_window() {
-        let spans = line_spans(&[10.0, 99.5], &[w(&["a"]), w(&["b"])], 100.0, 1.0);
+        let spans = line_spans(&[10.0, 99.5], &[w(&["a"]), w(&["b"])], &[], 100.0, 1.0);
         assert_eq!(spans.len(), 2);
         assert!(spans[1].1 - spans[1].0 >= 1.0);
+    }
+
+    #[test]
+    fn a_line_sung_over_keeps_its_window_to_the_line_after() {
+        let lines = [w(&["a"]), w(&["b"]), w(&["c"])];
+        let spans = line_spans(
+            &[10.0, 12.0, 20.0],
+            &lines,
+            &[false, true, false],
+            100.0,
+            1.0,
+        );
+        // Line 0 runs past line 1's start, to line 2's.
+        assert_eq!(spans[0].1, 21.0);
+        assert_eq!(spans[1].1, 21.0);
+        let alone = line_spans(&[10.0, 12.0, 20.0], &lines, &[], 100.0, 1.0);
+        assert_eq!(alone[0].1, 13.0);
     }
 
     #[test]

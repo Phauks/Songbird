@@ -10,7 +10,7 @@
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
-	import { CircleHelp, Compass, Ellipsis, Gamepad, ListMusic, MicVocal, Settings, SlidersHorizontal, Tv } from '#lib/ui/icons.ts';
+	import { CircleHelp, Compass, Ellipsis, Gamepad, ListMusic, ListOrdered, Mic, Settings, SlidersVertical, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -21,17 +21,18 @@
 	}: {
 		place: PlaceId;
 		onplace: (place: PlaceId) => void;
-		/** Problems that need the host, shown on Tonight. */
+		/** Problems that need the host, shown on Queue. */
 		alerts: number;
 		/** The button that opens the stage. */
 		stage: Snippet;
 	} = $props();
 
 	const ICONS: Record<PlaceId, Component<{ size?: number; 'aria-hidden'?: 'true' }>> = {
-		tonight: MicVocal,
+		queue: ListOrdered,
 		songs: ListMusic,
 		discover: Compass,
-		sound: SlidersHorizontal,
+		mixer: SlidersVertical,
+		mics: Mic,
 		tv: Tv,
 		games: Gamepad,
 		settings: Settings,
@@ -50,7 +51,7 @@
 
 {#snippet placeButton(item: PlaceId, onclick: () => void)}
 	<RailPlace icon={ICONS[item]} label={placeName(item)} here={item === place} {onclick}>
-		{#if item === 'tonight' && alerts > 0}<span class="alert">{alerts}</span>{/if}
+		{#if item === 'queue' && alerts > 0}<span class="alert">{alerts}</span>{/if}
 	</RailPlace>
 {/snippet}
 
@@ -70,7 +71,7 @@
 	{#each BAR_PLACES as item (item)}
 		{@const Icon = ICONS[item]}
 		<button class="tab" class:here={item === place} aria-current={item === place ? 'page' : undefined} onclick={() => onplace(item)}>
-			<span class="pip"><Icon size={22} aria-hidden="true" />{#if item === 'tonight' && alerts > 0}<span class="alert small">{alerts}</span>{/if}</span>
+			<span class="pip"><Icon size={22} aria-hidden="true" />{#if item === 'queue' && alerts > 0}<span class="alert small">{alerts}</span>{/if}</span>
 			{placeName(item)}
 		</button>
 	{/each}

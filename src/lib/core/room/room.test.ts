@@ -65,14 +65,13 @@ describe('room messages', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'enqueue', song, singer: 'Ana', key: 2, partners: ['Sam'] }))).toMatchObject({ key: 2, partners: ['Sam'] });
 	});
 
-	it('plays a saved key only as far as Key and tempo allows', () => {
-		const base = emptyRoom('ABCD');
-		const state = { ...base, keyTempo: { ...base.keyTempo, key: false } };
-		const out = applyMessage(state, { type: 'enqueue', song, singer: 'Ana', key: -2 }, 'guest', context('Ana'));
+	it('plays a saved key with no setting to turn key changes off (Trevor, 2026-12-06)', () => {
+		const out = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana', key: -2 }, 'guest', context('Ana'));
 		if (out.kind !== 'state') throw new Error('expected state');
 		const next = applyMessage(out.state, { type: 'next' }, 'admin', context());
 		if (next.kind !== 'state') throw new Error('expected state');
-		expect(next.state.mix.key).toBe(0);
+		expect(next.state.mix.key).toBe(-2);
+		expect(emptyRoom('ABCD')).not.toHaveProperty('keyTempo');
 	});
 
 	it('leaves the host key alone for songs added without one', () => {
@@ -139,6 +138,8 @@ describe('protocol', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { laneStyle: 'confetti' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'sides' } }))).toEqual({ type: 'display', display: { partsView: 'sides' } });
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { partsView: 'circle' } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { togetherLane: 'each' } }))).toEqual({ type: 'display', display: { togetherLane: 'each' } });
+		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { togetherLane: 'stacked' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
 	});
 
@@ -400,21 +401,13 @@ describe('key and tempo', () => {
 		expect(playedSecondsAt(room.playback!, 40_000)).toBeCloseTo(39);
 	});
 
-	it('keeps key and tempo inside what the host allows', () => {
+	it('keeps key and tempo inside their widest range', () => {
 		const room = state(applyMessage(playing(), { type: 'mix', mix: { key: 9, tempo: 0.3 } }, 'admin', ctx(0)));
-		expect(room.mix.key).toBe(6);
+		expect(room.mix.key).toBe(9);
+		expect(state(applyMessage(playing(), { type: 'mix', mix: { key: -12 } }, 'admin', ctx(0))).mix.key).toBe(-12);
 		expect(room.mix.tempo).toBe(0.5);
 		const fast = state(applyMessage(playing(), { type: 'mix', mix: { tempo: 1.8 } }, 'admin', ctx(0)));
 		expect(fast.mix.tempo).toBe(1.5);
-	});
-
-	it('turning tempo changes off sends the song back to its own speed', () => {
-		let room = state(applyMessage(playing(), { type: 'mix', mix: { key: 2, tempo: 0.9 } }, 'admin', ctx(10_000)));
-		room = state(applyMessage(room, { type: 'keyTempo', keyTempo: { key: false, tempo: false } }, 'admin', ctx(20_000)));
-		expect(room.mix.key).toBe(0);
-		expect(room.mix.tempo).toBe(1);
-		expect(playedSecondsAt(room.playback!, 20_000)).toBeCloseTo(19);
-		expect(playedSecondsAt(room.playback!, 30_000)).toBeCloseTo(29);
 	});
 
 	it('keeps the tempo through a pause and starts the next song at it', () => {
@@ -427,7 +420,7 @@ describe('key and tempo', () => {
 		expect(room.playback!.rate).toBe(0.9);
 	});
 
-	it('is a host setting only', () => {
-		expect(applyMessage(playing(), { type: 'keyTempo', keyTempo: { tempo: false } }, 'guest', ctx(0)).kind).toBe('error');
+	it('has no settings message', () => {
+		expect(parseClientMessage(JSON.stringify({ type: 'keyTempo', keyTempo: { tempo: false } }))).toBeNull();
 	});
 });

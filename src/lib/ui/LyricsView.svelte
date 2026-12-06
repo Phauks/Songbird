@@ -70,6 +70,20 @@
 	 * (approved mockup G, "Lines glide up", 2026-12-06). Calm motion only: no flashing rule. */
 	const GLIDE_MS = 450;
 
+	/** Lines sung at the same time (approved mockup "Two singers at once", 2026-12-06) are shown as one group. */
+	const groups = $derived(
+		lines.reduce<ShownLine[][]>((out, line) => {
+			if (line.together && out.length) out[out.length - 1].push(line);
+			else out.push([line]);
+			return out;
+		}, [])
+	);
+	/** A line's side in the two-sides view. */
+	function sideOf(line: ShownLine): LineTag['side'] {
+		const tag = tags?.get(line.index);
+		return sides && tag ? tag.side : 'middle';
+	}
+
 	/**
 	 * Moves a line from where it was to its new place and size. Like Svelte's `flip`, but with one
 	 * scale for both directions, so a line that wraps differently as the current line is not
@@ -99,7 +113,7 @@
 				>{/each}
 		</div>
 	{/if}
-	{#each lines as line (line.index)}
+	{#snippet one(line: ShownLine, pair: number)}
 		{@const romanOnly = romanization === 'instead'}
 		{@const hasRoman = romanization !== 'off' && (line.roman !== undefined || line.words.some((w) => w.roman !== undefined))}
 		{@const letters = line.words.reduce((n, w) => n + w.text.length + 1, 0)}
@@ -110,11 +124,11 @@
 			class="line {side}"
 			class:current={line.current}
 			style:--edge={edge}
-			animate:glide
-			in:fly={{ y: reduced ? 0 : 24, duration: reduced ? 300 : GLIDE_MS, easing: cubicOut }}
-			out:fade={{ duration: reduced ? 300 : GLIDE_MS * 0.6 }}>
-			{#if line.current && cue}{@render cue()}{/if}
-			<div class="sized" style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
+		>
+			{#if line.current && cue && !line.together}{@render cue()}{/if}
+			<div
+				class="sized"
+				style:font-size="{fitSize(line.current ? Math.round(px * (pair > 1 ? 0.8 : 1)) : Math.round(px * 0.6), letters, sides && pair > 1 ? 560 : 1020, line.current && pair < 2 ? 2 : 1)}px">
 			<p class="text" dir="auto" style:color={line.current ? palette.unsung : palette.next}>
 				{#if tag && !sides}<span class="tag" class:everyone={tag.everyone} style:background={tag.everyone ? null : tag.color}
 						>{#if tag.everyone}{#each tag.dots as dot, d (d)}<span class="dot" style:background={dot}></span>{/each}{/if}<span
@@ -152,6 +166,19 @@
 				</p>
 			{/if}
 			</div>
+		</div>
+	{/snippet}
+	{#each groups as group (group[0].index)}
+		<!-- One line, or lines sung at the same time by different singers (approved mockup "Two singers
+		     at once", 2026-12-06): one block with a bar, or one row on two sides. The group glides as one. -->
+		<div
+			class="group {group.length > 1 ? 'middle' : sideOf(group[0])}"
+			class:pair={group.length > 1}
+			class:row={sides && group.length === 2}
+			animate:glide
+			in:fly={{ y: reduced ? 0 : 24, duration: reduced ? 300 : GLIDE_MS, easing: cubicOut }}
+			out:fade={{ duration: reduced ? 300 : GLIDE_MS * 0.6 }}>
+			{#each group as line (line.index)}{@render one(line, group.length)}{/each}
 		</div>
 	{/each}
 </div>
@@ -191,9 +218,41 @@
 	.word {
 		transition: color 0.45s ease-out;
 	}
+	.group {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+		max-width: 100%;
+	}
+	.group.start,
+	.group.end {
+		max-width: 62%;
+	}
+	.group.start {
+		align-self: flex-start;
+	}
+	.group.end {
+		align-self: flex-end;
+	}
+	.pair {
+		align-self: stretch;
+		padding-inline-start: 14px;
+		border-inline-start: 4px solid color-mix(in srgb, var(--text) 35%, transparent);
+	}
+	.pair.row {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 24px;
+		padding-inline-start: 0;
+		border-inline-start: none;
+	}
+	.pair.row .line {
+		max-width: 48%;
+	}
 	.line.start,
 	.line.end {
-		max-width: 62%;
 		padding-inline: 18px;
 	}
 	.line.start {

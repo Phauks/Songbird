@@ -4,8 +4,8 @@
  * Each song's loudness is measured once while it is prepared (`songbird-processor loudness`,
  * EBU R128 / ITU-R BS.1770, stored as loudness.json beside the stems). The stage then plays the
  * whole song through one gain so quiet songs come up and loud ones come down, while the stem faders
- * keep working on top. Every step can be switched off (Trevor, 2026-12-03: "all our processing of
- * audio should be able to be configured or enabled and disabled").
+ * keep working on top. It is always on, with no settings (Trevor, 2026-12-05: "Remove 13, keep 5";
+ * 2026-12-06: the Volume and Very quiet songs choices removed, "Remove all six").
  *
  * Defaults come from the approved proposal (https://claude.ai/artifact/4GNLW8qEECBHpCZvXg6njv):
  * -18 LUFS is the ReplayGain 2.0 reference level (https://wiki.hydrogenaud.io/index.php/ReplayGain)
@@ -23,22 +23,13 @@ import {
 } from './mic-fx.ts';
 import { FLAT_TONE, parseSpeakerTone, type SpeakerTone } from './talk-over.ts';
 
-/** Loudness targets the admin offers, in LUFS: Quieter, Standard, Louder, Loudest. */
-export const LOUDNESS_TARGETS = [-20, -18, -16, -14] as const;
-export type LoudnessTarget = (typeof LOUDNESS_TARGETS)[number];
-
 /**
- * What happens when reaching the target would push a song's peaks past the ceiling:
- * `clip-safe` turns it up only as far as its peaks allow ("Never distort"), `limiter` turns it
- * all the way up and a limiter on the stage catches the peaks ("Bring all the way up").
+ * The loudness every song is brought to, in LUFS: the "Standard" choice before the choices were
+ * removed. The host sets how loud the room is with the master fader and the speakers.
  */
-export const QUIET_SONG_MODES = ['clip-safe', 'limiter'] as const;
-export type QuietSongMode = (typeof QUIET_SONG_MODES)[number];
+export const TARGET_LUFS = -18;
 
 export interface SoundSettings {
-	/** Even volume is always on (Trevor, 2026-12-05, "Remove 13, keep 5"); this is how loud. */
-	target: LoudnessTarget;
-	quietSongs: QuietSongMode;
 	/** Wired mics through the speakers, with effects (src/lib/core/sound/mic-fx.ts). */
 	mics: MicMonitorSettings;
 	/** Bass and Treble for the songs and the mics together (talk-over.ts); 0 changes nothing. */
@@ -49,14 +40,9 @@ export interface SoundSettings {
 export type SoundChange = Partial<Omit<SoundSettings, 'mics' | 'speakerTone'>> & { mics?: MicMonitorChange; speakerTone?: Partial<SpeakerTone> };
 
 export const DEFAULT_SOUND: SoundSettings = {
-	target: -18,
-	quietSongs: 'clip-safe',
 	mics: DEFAULT_MIC_MONITOR,
 	speakerTone: FLAT_TONE
 };
-
-/** Highest true peak a song may reach after its gain, in dBTP. */
-export const PEAK_CEILING_DBTP = -1;
 
 /**
  * The most a song is ever turned up, in dB, in either mode. Our own limit: a nearly silent
@@ -101,8 +87,6 @@ export type SongLevelReason =
 	| 'silent'
 	/** Gain brings the song to the target. */
 	| 'target'
-	/** Clip-safe: the song's peaks stopped it short of the target. */
-	| 'peaks'
 	/** The song would need more than MAX_BOOST_DB. */
 	| 'max-boost';
 
@@ -111,8 +95,6 @@ export interface SongLevel {
 	gainDb: number;
 	/** The same as a plain multiplier, for a Web Audio GainNode. */
 	gain: number;
-	/** Whether the stage should put a limiter after the gain. */
-	limiter: boolean;
 	reason: SongLevelReason;
 }
 
@@ -120,33 +102,23 @@ export function dbToGain(db: number): number {
 	return 10 ** (db / 20);
 }
 
-const unity = (reason: SongLevelReason): SongLevel => ({ gainDb: 0, gain: 1, limiter: false, reason });
+const unity = (reason: SongLevelReason): SongLevel => ({ gainDb: 0, gain: 1, reason });
 
-/** The gain a song plays at under these settings. */
-export function songLevel(loudness: Loudness | null, settings: SoundSettings): SongLevel {
+/**
+ * The gain a song plays at. A quiet song is brought all the way up, and the stage's limiter, always
+ * in (stem-player.ts), catches peaks past the ceiling.
+ */
+export function songLevel(loudness: Loudness | null): SongLevel {
 	if (!loudness) return unity('unmeasured');
 	if (loudness.integratedLufs === null) return unity('silent');
-	let gainDb = settings.target - loudness.integratedLufs;
+	let gainDb = TARGET_LUFS - loudness.integratedLufs;
 	let reason: SongLevelReason = 'target';
 	if (gainDb > MAX_BOOST_DB) {
 		gainDb = MAX_BOOST_DB;
 		reason = 'max-boost';
 	}
-	const peak = loudness.truePeakDbtp;
-	let limiter = false;
-	if (peak !== null) {
-		const headroom = PEAK_CEILING_DBTP - peak;
-		if (settings.quietSongs === 'clip-safe') {
-			if (gainDb > headroom) {
-				gainDb = headroom;
-				reason = 'peaks';
-			}
-		} else {
-			limiter = peak + gainDb > PEAK_CEILING_DBTP;
-		}
-	}
 	const rounded = Math.round(gainDb * 100) / 100;
-	return { gainDb: rounded, gain: dbToGain(rounded), limiter, reason };
+	return { gainDb: rounded, gain: dbToGain(rounded), reason };
 }
 
 
@@ -174,14 +146,6 @@ export function parseSoundSettings(value: unknown): SoundChange | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: SoundChange = {};
-	if ('target' in input) {
-		if (!LOUDNESS_TARGETS.includes(input.target as LoudnessTarget)) return null;
-		out.target = input.target as LoudnessTarget;
-	}
-	if ('quietSongs' in input) {
-		if (!QUIET_SONG_MODES.includes(input.quietSongs as QuietSongMode)) return null;
-		out.quietSongs = input.quietSongs as QuietSongMode;
-	}
 	if ('speakerTone' in input) {
 		const tone = parseSpeakerTone(input.speakerTone);
 		if (!tone) return null;

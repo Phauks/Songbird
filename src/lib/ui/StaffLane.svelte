@@ -12,6 +12,7 @@
 	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
 	import { noteAt } from '#lib/core/singing/scoring.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
+	import { melodyFor, type TwoVoices } from '#lib/core/singing/two-voices.ts';
 
 	interface Singer {
 		name: string;
@@ -27,7 +28,8 @@
 		octaveFree = true,
 		lyrics = null,
 		downbeats = [],
-		soon = -1
+		soon = -1,
+		voices = []
 	}: {
 		melody: Melody;
 		/** Song time in seconds. */
@@ -40,7 +42,19 @@
 		downbeats?: readonly number[];
 		/** The next note to start while nothing is sung, by index, drawn with a ring; -1 for none. */
 		soon?: number;
+		/** Where two singers sing at once: the second note track and each track's colour (singing/two-voices.ts). */
+		voices?: readonly TwoVoices[];
 	} = $props();
+
+	/** The second track in the key being played, with each note's colour, in song order. */
+	const second = $derived(
+		voices
+			.flatMap((v) => v.second.map((n) => ({ note: keyShift ? { ...n, midi: n.midi + keyShift } : n, color: v.other })))
+			.sort((a, b) => a.note.start - b.note.start)
+	);
+	const voiceAt = (time: number) => voices.find((v) => time >= v.span.start && time < v.span.end);
+	/** Each singer's own notes: the second track's in place of the lead's where they sing it. */
+	const own = $derived(new Map(singers.map((s) => [s.color, voices.length ? melodyFor(melody, voices, s.color) : melody] as const)));
 
 	let width = $state(0);
 	let height = $state(0);
@@ -49,7 +63,7 @@
 	const notes = $derived(keyShift ? melody.notes.map((n) => ({ ...n, midi: n.midi + keyShift })) : melody.notes);
 	const key = $derived(songKey(notes));
 	const clef = $derived(clefFor(notes));
-	const range = $derived(staffView(notes, key, clef));
+	const range = $derived(staffView(second.length ? [...notes, ...second.map((x) => x.note)] : notes, key, clef));
 	const strip = $derived(lyrics ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
 	const stripH = $derived(Math.min(52, Math.max(40, (height || 320) * 0.14)));
 	const fieldH = $derived(Math.max(120, (height || 320) - (strip.length ? stripH : 0)));
@@ -61,6 +75,9 @@
 	const gutter = $derived(Math.max(40, stepPx * 6.6));
 	const layout = $derived(staffLayout(legato(notes), t, t - view.before, t + view.after, key, clef, downbeats, range));
 	const head = $derived(playheadX(view));
+	const secondLayout = $derived(
+		second.length ? staffLayout(second.map((x) => x.note), t, t - view.before, t + view.after, key, clef, [], range).notes : []
+	);
 
 	/** Note colours come from the first singer being scored; the others show as their own lines. */
 	const lead = $derived(singers.find((s) => s.live) ?? singers[0]);
@@ -78,8 +95,9 @@
 	function dotY(s: Singer): number | null {
 		const midi = s.live?.midi;
 		if (midi === null || midi === undefined) return null;
-		const i = noteAt(melody.notes, t);
-		const target = i >= 0 ? notePitch(melody, melody.notes[i], keyShift) : null;
+		const mel = own.get(s.color) ?? melody;
+		const i = noteAt(mel.notes, t);
+		const target = i >= 0 ? notePitch(mel, mel.notes[i], keyShift) : null;
 		return share(octaveFree && target !== null ? foldToward(midi, target) : midi) * fieldH;
 	}
 	function path(lines: Polyline[]): string {
@@ -107,6 +125,17 @@
 		const p = Math.round(Math.min(1, l.share) * 100);
 		return `linear-gradient(90deg, ${leadColor} 0 ${p}%, var(--bar) ${p}%)`;
 	}
+	/**
+	 * Where two singers sing at once, a ring in the colour of the singer a note belongs to. On the
+	 * staff the fill already says raised or lowered, so the singer's colour goes around the note.
+	 */
+	function ring(color: string | undefined, state: string): string | undefined {
+		if (!color) return undefined;
+		return `3px solid ${state === 'past' ? `color-mix(in srgb, ${color} 45%, transparent)` : color}`;
+	}
+	function leadRing(n: StaffNote): string | undefined {
+		return n.slide ? undefined : ring(voiceAt((notes[n.index].start + notes[n.index].end) / 2)?.lead, n.state);
+	}
 </script>
 
 <section
@@ -133,12 +162,25 @@
 				style:top="{y(n.step) - (n.slide ? 2 : stepPx * 0.85)}px"
 				style:height="{n.slide ? 4 : stepPx * 1.7}px"
 				style:background={n.slide ? undefined : fill(n)}
+				style:outline={leadRing(n)}
+			></div>
+		{/each}
+		{#each secondLayout as n (n.index)}
+			{#each n.ledgers as l}<div class="ledger" style:left="{px(n) - 8}px" style:width="{Math.max(pw(n), stepPx * 2) + 16}px" style:top="{y(l)}px"></div>{/each}
+			<div
+				class="note second {n.state} {tint(n)}"
+				class:slide={n.slide}
+				style:left="{px(n) + 1}px"
+				style:width="{Math.max(n.slide ? 4 : stepPx * 1.6, pw(n) - 3)}px"
+				style:top="{y(n.step) - (n.slide ? 2 : stepPx * 0.85)}px"
+				style:height="{n.slide ? 4 : stepPx * 1.7}px"
+				style:outline={n.slide ? undefined : ring(second[n.index].color, n.state)}
 			></div>
 		{/each}
 		<svg aria-hidden="true">
 			{#each singers as s}
 				{#if s.live}
-					<path d={path(traceLines(s.live.trace, melody, t - view.before, t + view.after, { low: 0, high: 1 }, octaveFree, keyShift, share))} stroke={s.color} />
+					<path d={path(traceLines(s.live.trace, own.get(s.color) ?? melody, t - view.before, t + view.after, { low: 0, high: 1 }, octaveFree, keyShift, share))} stroke={s.color} />
 				{/if}
 			{/each}
 		</svg>
@@ -209,6 +251,8 @@
 		position: absolute;
 		border-radius: 999px;
 		background: var(--bar);
+		/* A singer's ring, where two sing at once, sits just outside the note so the fill keeps its raised or lowered colour. */
+		outline-offset: 1px;
 	}
 	.note.up {
 		--bar: var(--gold);
@@ -229,6 +273,7 @@
 	.note.past {
 		background: color-mix(in srgb, var(--muted) 40%, transparent);
 	}
+
 	/* A quick slide into or between notes: a thin line, so it does not read as a note. */
 	.note.slide {
 		background: color-mix(in srgb, var(--text) 45%, transparent);

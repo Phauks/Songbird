@@ -33,8 +33,7 @@ describe('party games in the room', () => {
 	});
 
 	it('locks the tempo at 1.00x and the guide vocals at 0 while songs are ranked', () => {
-		let state = apply(emptyRoom('ABCD'), { type: 'keyTempo', keyTempo: { tempo: true } });
-		state = apply(state, { type: 'mix', mix: { tempo: 0.9, vocals: 30 } });
+		let state = apply(emptyRoom('ABCD'), { type: 'mix', mix: { tempo: 0.9, vocals: 30 } });
 		expect(state.mix.tempo).toBe(0.9);
 		state = apply(state, { type: 'party', party: { on: true } });
 		expect(state.mix).toMatchObject({ tempo: 1, vocals: 0 });

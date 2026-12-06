@@ -490,6 +490,25 @@ export function singerRanges(
 	};
 }
 
+/**
+ * Each line's one singer by name, or null for a shared, split or unsure line: for scoring each
+ * singer on their own note track where two sing at once (singing/two-voices.ts).
+ */
+export function lineSingers(
+	singers: readonly string[],
+	cast: Cast | undefined,
+	lines: readonly PartSourceLine[],
+	saved: SongParts | null
+): (line: number) => string | null {
+	if (singers.length < 2 || lines.length === 0) return () => null;
+	const song = partsFor(partLines(lines), saved, singers.length);
+	const full = castFor(singers.length, song.parts, cast);
+	return (line) => {
+		const slot = soloSlot(song, full, line, lines[line]?.words.length ?? 0);
+		return slot === null ? null : (singers[slot] ?? null);
+	};
+}
+
 /** Who sings a line, for tagging it on screens. */
 export interface LineWho {
 	/** Singer slots singing the line's first word. */
@@ -508,4 +527,14 @@ export function whoSings(song: SongParts, cast: PartId[][], line: number, words:
 	const switches = parts.switchAt !== undefined && parts.switchAt < words;
 	const everyone = !switches && (parts.parts.length === 0 || slots.length === cast.length);
 	return switches ? { slots, everyone, words: wordSlots(song, cast, line, words) } : { slots, everyone };
+}
+
+/**
+ * The one singer slot that sings a whole line alone, or null for a shared, split, unsure or
+ * unmarked line. Used to colour the two note tracks where two singers sing at once.
+ */
+export function soloSlot(song: SongParts, cast: PartId[][], line: number, words: number): number | null {
+	if (song.source === 'lyrics' && song.lines[line]?.unsure) return null;
+	const who = whoSings(song, cast, line, words);
+	return who && !who.everyone && !who.words && who.slots.length === 1 ? who.slots[0] : null;
 }

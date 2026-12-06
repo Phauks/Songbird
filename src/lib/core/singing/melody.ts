@@ -28,6 +28,11 @@ export interface Melody {
 	notes: MelodyNote[];
 	/** Pitch every hop as MIDI x 100, or 0 where nobody sings. */
 	contour: number[];
+	/**
+	 * The backing vocals' notes, in the same tuning, when the lead singer was split off. Where two
+	 * singers sing at once these are the second singer's notes (singing/two-voices.ts).
+	 */
+	backing?: MelodyNote[];
 }
 
 /** Reads `melody.json` as the processor writes it (snake_case); anything malformed gives null. */
@@ -45,14 +50,21 @@ export function parseMelody(value: unknown): Melody | null {
 		!Array.isArray(v.contour)
 	)
 		return null;
-	const notes: MelodyNote[] = [];
-	for (const n of v.notes as unknown[]) {
-		if (typeof n !== 'object' || n === null) return null;
-		const note = n as Record<string, unknown>;
-		if (!num(note.start) || !num(note.end) || !Number.isInteger(note.midi) || !((note.end as number) > (note.start as number)))
-			return null;
-		notes.push({ start: note.start as number, end: note.end as number, midi: note.midi as number, long: note.long === true });
-	}
+	const readNotes = (list: unknown[]): MelodyNote[] | null => {
+		const out: MelodyNote[] = [];
+		for (const n of list) {
+			if (typeof n !== 'object' || n === null) return null;
+			const note = n as Record<string, unknown>;
+			if (!num(note.start) || !num(note.end) || !Number.isInteger(note.midi) || !((note.end as number) > (note.start as number)))
+				return null;
+			out.push({ start: note.start as number, end: note.end as number, midi: note.midi as number, long: note.long === true });
+		}
+		return out;
+	};
+	const notes = readNotes(v.notes as unknown[]);
+	if (!notes) return null;
+	// Backing notes are extra: damaged ones are left out, the melody still reads.
+	const backing = Array.isArray(v.backing_notes) ? readNotes(v.backing_notes) : null;
 	const contour = v.contour as unknown[];
 	if (!contour.every((c) => Number.isInteger(c) && (c as number) >= 0 && (c as number) < 12800)) return null;
 	return {
@@ -61,7 +73,8 @@ export function parseMelody(value: unknown): Melody | null {
 		hopSeconds: v.hop_seconds as number,
 		tuningCents: v.tuning_cents as number,
 		notes,
-		contour: contour as number[]
+		contour: contour as number[],
+		...(backing ? { backing } : {})
 	};
 }
 

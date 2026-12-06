@@ -20,7 +20,9 @@ import {
 	setLineParts,
 	singingRanges,
 	singerRanges,
+	lineSingers,
 	whoSings,
+	soloSlot,
 	sings,
 	takeTurnsByLine,
 	takeTurnsByVerse,
@@ -210,6 +212,9 @@ describe('parts', () => {
 		expect(ranges('Someone else')).toBeUndefined();
 		expect(singerRanges(['Ivy'], undefined, timed, null)('Ivy')).toBeUndefined();
 		expect(singerRanges(['Ivy', 'Theo'], [['B'], ['A']], timed, null)('Ivy')).toEqual([[10, 11]]);
+		const who = lineSingers(['Ivy', 'Theo'], undefined, timed, null);
+		expect([0, 1, 2].map(who)).toEqual(['Ivy', 'Ivy', 'Theo']);
+		expect(lineSingers(['Ivy'], undefined, timed, null)(0)).toBeNull();
 	});
 
 	it('takes parts from the singers the lyrics source marks, before any rule', () => {
@@ -247,5 +252,8 @@ describe('parts', () => {
 		expect(whoSings(parts, [['A', 'B'], ['B']], 1, 5)).toEqual({ slots: [0, 1], everyone: true });
 		expect(whoSings(setLineParts(parts, 1, ['A'], 1, ['B']), cast, 1, 2)).toEqual({ slots: [0], everyone: false, words: [[0], [1]] });
 		expect(whoSings(parts, cast, 9, 1)).toBeNull();
+		expect(soloSlot(parts, cast, 0, 5)).toBe(0);
+		expect(soloSlot(parts, [['A', 'B'], ['B']], 1, 5)).toBeNull();
+		expect(soloSlot(setLineParts(parts, 1, ['A'], 1, ['B']), cast, 1, 2)).toBeNull();
 	});
 });

@@ -40,6 +40,11 @@ pub struct Record {
     pub instrumental: bool,
     pub plain_lyrics: Option<String>,
     pub synced_lyrics: Option<String>,
+    /// The Lyricsfile (YAML), which holds word starts when `has_word_sync` (lyricsfile.rs).
+    #[serde(default)]
+    pub lyricsfile: Option<String>,
+    #[serde(default)]
+    pub has_word_sync: bool,
 }
 
 /// What LRCLIB had for a song.
@@ -66,6 +71,14 @@ impl Record {
             .as_deref()
             .map(parse_lrc)
             .filter(|l| !l.lines.is_empty());
+        let synced = synced.map(|mut l| {
+            if self.has_word_sync
+                && let Some(file) = &self.lyricsfile
+            {
+                crate::lyricsfile::attach(&mut l, file);
+            }
+            l
+        });
         let lyrics = synced.or_else(|| {
             self.plain_lyrics
                 .as_deref()
@@ -102,34 +115,64 @@ pub fn find(base: &str, q: &Query) -> Result<Option<Found>> {
         req = req.query("duration", format!("{}", d.round()));
     }
     let mut resp = req.call().context("LRCLIB /api/get")?;
+    let mut exact: Option<Record> = None;
     if resp.status() == 200 {
         let rec: Record = resp
             .body_mut()
             .read_json()
             .context("LRCLIB /api/get body")?;
-        if let Some(found) = rec.into_found() {
-            return Ok(Some(found));
+        // An exact match with word timing, or an instrumental, needs nothing more. Otherwise
+        // search too, for a copy of the same length with word timing (lyricsfile.rs).
+        if rec.instrumental || (rec.has_word_sync && rec.synced_lyrics.is_some()) {
+            return Ok(rec.into_found());
         }
+        exact = Some(rec);
     }
 
-    let mut resp = agent
+    let resp = agent
         .get(format!("{base}/api/search"))
         .query("track_name", &q.title)
         .query("artist_name", &q.artist)
-        .call()
-        .context("LRCLIB /api/search")?;
-    if resp.status() != 200 {
+        .call();
+    let recs: Vec<Record> = match resp {
+        Ok(mut r) if r.status() == 200 => r.body_mut().read_json().unwrap_or_default(),
+        Ok(_) => Vec::new(),
+        // The exact match still stands when the search fails.
+        Err(e) if exact.is_some() => {
+            eprintln!("LRCLIB /api/search: {e}");
+            Vec::new()
+        }
+        Err(e) => return Err(e).context("LRCLIB /api/search"),
+    };
+    if let Some(rec) = exact {
+        let len = q.duration.or(rec.duration);
+        let timed = word_timed_close(recs, len);
+        if let Some(found) = timed.or(Some(rec)).and_then(Record::into_found) {
+            return Ok(Some(found));
+        }
         return Ok(None);
     }
-    let recs: Vec<Record> = resp
-        .body_mut()
-        .read_json()
-        .context("LRCLIB /api/search body")?;
     Ok(pick(recs, q.duration).and_then(Record::into_found))
 }
 
-/// From search results, the synced record whose length is closest to the catalogue's, within
-/// 10 seconds; otherwise the closest with any lyrics. The 10 s bound is our own choice: search
+/// Seconds a copy's length may differ from the song's and still count as the same recording for
+/// its word timing: `/api/get`'s own tolerance (core/src/repositories/track_repository.rs).
+const SAME_LENGTH: f64 = 2.0;
+
+/// The word-timed, line-synced copy closest in length, within [`SAME_LENGTH`].
+fn word_timed_close(recs: Vec<Record>, duration: Option<f64>) -> Option<Record> {
+    let d = duration?;
+    recs.into_iter()
+        .filter(|r| r.has_word_sync && r.synced_lyrics.is_some() && !r.instrumental)
+        .filter_map(|r| Some(((r.duration? - d).abs(), r)))
+        .filter(|(off, _)| *off <= SAME_LENGTH)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, r)| r)
+}
+
+/// From search results, the word-timed record closest in length within [`SAME_LENGTH`]; then
+/// the synced record whose length is closest to the catalogue's, within 10 seconds; otherwise
+/// the closest with any lyrics. The 10 s bound is our own choice: search
 /// results include live and extended versions whose line timings would mislead.
 fn pick(mut recs: Vec<Record>, duration: Option<f64>) -> Option<Record> {
     let off = |r: &Record| match (duration, r.duration) {
@@ -137,6 +180,21 @@ fn pick(mut recs: Vec<Record>, duration: Option<f64>) -> Option<Record> {
         _ => 0.0,
     };
     recs.retain(|r| r.instrumental || r.plain_lyrics.is_some() || r.synced_lyrics.is_some());
+    // A word-timed copy of the same length first (lyricsfile.rs), the closest of them.
+    let timed = recs
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| {
+            r.has_word_sync
+                && r.synced_lyrics.is_some()
+                && duration.is_some()
+                && off(r) <= SAME_LENGTH
+        })
+        .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
+        .map(|(i, _)| i);
+    if let Some(i) = timed {
+        return Some(recs.swap_remove(i));
+    }
     recs.sort_by(|a, b| off(a).total_cmp(&off(b)));
     let synced_close = recs
         .iter()
@@ -161,6 +219,8 @@ mod tests {
             instrumental: false,
             plain_lyrics: Some("a\nb".into()),
             synced_lyrics: synced.then(|| "[00:01.00]a\n[00:02.00]b".into()),
+            lyricsfile: None,
+            has_word_sync: false,
         }
     }
 
@@ -181,6 +241,38 @@ mod tests {
     fn pick_falls_back_to_closest_plain() {
         let got = pick(vec![rec(1, 200.0, false), rec(2, 260.0, true)], Some(201.0));
         assert_eq!(got.unwrap().id, 1);
+    }
+
+    #[test]
+    fn pick_prefers_word_timed_of_the_same_length() {
+        let mut timed = rec(4, 203.0, true);
+        timed.has_word_sync = true;
+        let mut far = rec(5, 215.0, true);
+        far.has_word_sync = true;
+        let got = pick(vec![rec(3, 201.0, true), far, timed], Some(201.0));
+        assert_eq!(got.unwrap().id, 4);
+        // Too far in length: the closest synced copy stays.
+        let mut far = rec(5, 215.0, true);
+        far.has_word_sync = true;
+        let got = pick(vec![rec(3, 201.0, true), far], Some(201.0));
+        assert_eq!(got.unwrap().id, 3);
+    }
+
+    #[test]
+    fn record_attaches_word_times() {
+        let mut r = rec(6, 1.0, true);
+        r.has_word_sync = true;
+        r.lyricsfile = Some(
+            "lines:\n- text: a\n  start_ms: 1000\n  words:\n  - text: a\n    start_ms: 1100\n"
+                .into(),
+        );
+        match r.into_found().unwrap() {
+            Found::Lyrics { lyrics, .. } => {
+                assert_eq!(lyrics.lines[0].words, Some(vec![1.1]));
+                assert_eq!(lyrics.lines[1].words, None);
+            }
+            _ => panic!(),
+        }
     }
 
     #[test]

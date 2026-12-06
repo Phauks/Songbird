@@ -18,6 +18,10 @@ pub struct SourceLine {
     /// Sung while the line before it is still being sung, by another singer with other words
     /// (Unison's line times, unison.rs). The screens show both lines at once.
     pub together: bool,
+    /// When each of the line's words ([`display_words`]) starts, on the same timeline as
+    /// `start`, when the source timed every word (LRCLIB's word-synced Lyricsfile). Only a
+    /// second opinion: see `pipeline::repair_bunched`.
+    pub words: Option<Vec<f64>>,
 }
 
 /// Lyrics as fetched, before alignment.
@@ -105,6 +109,7 @@ pub fn parse_lrc(lrc: &str) -> SourceLyrics {
             section: section.clone(),
             singers: None,
             together: false,
+            words: None,
         });
     }
     SourceLyrics {
@@ -136,6 +141,7 @@ pub fn parse_plain(text: &str) -> SourceLyrics {
             section: section.clone(),
             singers: None,
             together: false,
+            words: None,
         });
     }
     SourceLyrics {

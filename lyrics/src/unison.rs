@@ -543,6 +543,7 @@ mod tests {
             section: None,
             singers: None,
             together: false,
+            words: None,
         }
     }
 

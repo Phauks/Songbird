@@ -42,6 +42,7 @@
 	import LibraryPlace from '#lib/ui/LibraryPlace.svelte';
 	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
 	import RecordingSheet from '#lib/ui/RecordingSheet.svelte';
+	import LyricsDetailsSheet from '#lib/ui/LyricsDetailsSheet.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
 	import BrowseView from '#lib/ui/BrowseView.svelte';
@@ -264,6 +265,7 @@
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
 		<SavePlaylistSheet {room} actions={browseActions} />
 		<RecordingSheet {room} hostKey={key} />
+		<LyricsDetailsSheet {room} hostKey={key} />
 		{#if reportingCrash}
 			<ReportSheet
 				hostKey={key}

@@ -51,11 +51,11 @@ pub struct Record {
 #[derive(Debug, Clone)]
 pub enum Found {
     /// The song has no words.
-    Instrumental {
-        id: i64,
-    },
+    Instrumental { id: i64 },
     Lyrics {
         id: i64,
+        /// The entry's length in seconds, for the host's lyrics details.
+        duration: Option<f64>,
         lyrics: SourceLyrics,
     },
 }
@@ -87,6 +87,7 @@ impl Record {
         })?;
         Some(Found::Lyrics {
             id: self.id,
+            duration: self.duration,
             lyrics,
         })
     }

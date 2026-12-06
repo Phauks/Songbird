@@ -4,6 +4,7 @@
  *
  *   GET /api/songs/<song id>/melody      melody.json (notes lane, live scores); 404 while finding the tune is off
  *   GET /api/songs/<song id>/lyrics      lyrics.json (timed lyrics)
+ *   GET /api/songs/<song id>/lyrics-details  host only: where the words and times came from (core/lyrics/details.ts)
  *   GET /api/songs/<song id>/songmap     songmap.json, or sung lines joined with beats.json
  *   GET /api/songs/<song id>/envelopes   envelopes.json (each stem's loudness 30 times a second)
  *   GET /api/songs/<song id>/roman       roman.json (Latin letters for non-Latin lyrics)
@@ -14,6 +15,7 @@
  * be tried before any song is prepared. Reading a file here is a SQLite read in the room's own
  * object (src/song-files.ts), so the room rules can ask for a song map without waiting.
  */
+import { lyricsDetails, type LyricsDetails } from '../../src/lib/core/lyrics/details.ts';
 import { parseTimedLyrics } from '../../src/lib/core/lyrics/lyrics.ts';
 import type { TimedLyrics } from '../../src/lib/core/ports.ts';
 import { lineSingers, partLines, singerRanges, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
@@ -27,7 +29,7 @@ import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { demoEnvelopes, demoLyrics, demoRoman, isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
 import { parseRawEnvelopes, parseRoman, type RawEnvelopes, type RomanLine, type StemEnvelopes } from '../../src/lib/core/stage/look.ts';
 
-export const SONG_DATA_PATH = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/(melody|lyrics|songmap|envelopes|roman|parts)$/;
+export const SONG_DATA_PATH = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/(melody|lyrics|lyrics-details|songmap|envelopes|roman|parts)$/;
 
 export interface SongDataSource {
 	/** The stored folder (`stems/<package>/`, with the slash) of a prepared song's files, or null. */
@@ -44,13 +46,16 @@ export class RoomSongData {
 
 	constructor(private readonly source: SongDataSource) {}
 
-	/** One of a prepared song's JSON files, parsed with `parse`; null when missing or damaged. */
-	#file<T>(songId: string, name: string, parse: (value: unknown) => T | null): T | null {
+	/**
+	 * One of a prepared song's JSON files, parsed with `parse`; null when missing or damaged. `as`
+	 * names a second reading of the same file, so the two are kept apart.
+	 */
+	#file<T>(songId: string, name: string, parse: (value: unknown) => T | null, as = ''): T | null {
 		const folder = this.source.folder(songId);
 		if (!folder) return null;
 		const text = this.source.text(`${folder}${name}`);
 		if (text === null) return null;
-		const key = `${folder}${name}:${text.length}`;
+		const key = `${folder}${name}:${text.length}${as}`;
 		if (this.#parsed.has(key)) return this.#parsed.get(key) as T | null;
 		let value: T | null;
 		try {
@@ -69,6 +74,13 @@ export class RoomSongData {
 
 	lyrics(song: Song): TimedLyrics | null {
 		return this.#file(song.id, 'lyrics.json', parseTimedLyrics) ?? (isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null);
+	}
+
+	/** Where the song's words and times came from, for the host's Lyrics details; null before its lyrics are timed. */
+	lyricsDetails(song: Song): LyricsDetails | null {
+		const found = this.#file(song.id, 'lyrics.found.json', (value) => value);
+		const foundSize = found === null ? 0 : JSON.stringify(found).length;
+		return this.#file(song.id, 'lyrics.json', (value) => lyricsDetails(value, found), `:details:${foundSize}`);
 	}
 
 	/** Every stem by its own name: the stage folds them into its four (parseEnvelopes), the mixer meters each part. */

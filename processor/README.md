@@ -89,7 +89,7 @@ The room rents a GPU machine and the machine's start script runs the worker ([do
 # The room's address and the machine's one-off token, from the environment so the token is not in the process list.
 SONGBIRD_ROOM_URL=wss://<relay>/_relay/machine/<CODE> SONGBIRD_ROOM_TOKEN=<token> \
 songbird-processor gpu-worker --work /tmp/songbird/work --models-dir /tmp/songbird/models \
-  --backend vulkan --engine /opt/songbird/tools/audio.cpp/audiocpp_cli --max-seconds 14700 --idle-seconds 1500
+  --backend cuda --engine /opt/songbird/tools/audio.cpp-cuda/audiocpp_cli --max-seconds 14700 --idle-seconds 1500
 ```
 
 - The worker connects out to the room over a WebSocket and listens on no port (`src/tunnel.rs`). The room sends its requests down it (`/health`, `/jobs`, a song's files, `/search`; `src/worker.rs`, `src/http.rs`).

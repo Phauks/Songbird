@@ -464,10 +464,8 @@ export function workerTimers(settings: RentedGpuSettings): { maxSeconds: number;
 	};
 }
 
-/** The bundle's folder for the engine build of a backend (.github/workflows/worker-bundle.yml). */
-export function engineFolder(backend: string): string {
-	return backend === 'cuda' ? 'audio.cpp-cuda' : 'audio.cpp';
-}
+/** The engine in the worker bundle: audio.cpp's CUDA build (.github/workflows/worker-bundle.yml). */
+export const WORKER_ENGINE = `${WORKER_HOME}/tools/audio.cpp-cuda/audiocpp_cli`;
 
 /** The worker's command line after `songbird-processor gpu-worker`. */
 export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
@@ -476,7 +474,7 @@ export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 		'--work', `${dir}/work`,
 		'--models-dir', `${dir}/models`,
 		'--backend', WORKER_PROFILE.engine.backend,
-		'--engine', `${WORKER_HOME}/tools/${engineFolder(WORKER_PROFILE.engine.backend)}/audiocpp_cli`,
+		'--engine', WORKER_ENGINE,
 		'--tools-dir', `${WORKER_HOME}/tools`,
 		'--lyrics-bin', `${WORKER_HOME}/songbird-lyrics`,
 		'--songs-at-once', String(gpuTier(settings).songsAtOnce),

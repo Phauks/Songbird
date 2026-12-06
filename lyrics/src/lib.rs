@@ -11,6 +11,7 @@ pub mod align;
 pub mod anchor;
 pub mod language;
 pub mod lrclib;
+pub mod lyricsfile;
 pub mod model;
 pub mod pipeline;
 pub mod text;

@@ -485,6 +485,7 @@ mod tests {
             end: None,
             section: None,
             singers: None,
+            words: None,
         }
     }
 

@@ -294,9 +294,64 @@ a third of the words and the new one gets back to within a few points of the uns
 "Very rough" numbers this round match the second round's within a few points (for example
 "Embers" 57% against 50%), from re-separating the vocals; both columns here used the same stems.
 
+## Fifth round: LRCLIB's word timing as a second opinion (2026-12-05)
+
+Trevor asked whether LRCLIB's "word synced" lyrics could help. LRCLIB now serves a Lyricsfile
+(YAML) beside the LRC text; when someone timed it word by word, each line lists its words with
+a start time (`lines[].words[].start_ms`, no word ends), and results carry `hasWordSync`
+([LRCLIB ARCHITECTURE.md](https://raw.githubusercontent.com/tranxuanthang/lrclib/master/ARCHITECTURE.md),
+[core/src/lyricsfile.rs](https://raw.githubusercontent.com/tranxuanthang/lrclib/master/core/src/lyricsfile.rs)).
+People make them by hand in LRCGET 2.0's word editor
+([LRCGET 2.0.0 release notes](https://newreleases.io/project/github/tranxuanthang/lrcget/release/2.0.0)).
+Full write-up: https://claude.ai/artifact/YM76u5cygnceWAiZCoARwt.
+
+**How many songs have it.** 526 songs (the Deezer global chart and three large Deezer karaoke
+playlists, 2026-12-05), looked up the way `lrclib.rs` does: 520 found, 503 line-synced, 277 (53%)
+word-synced with today's pick, 303 (58%) when a word-synced copy within 10 s is preferred. Of the
+277 picked files, 47 (17%) have more than 10% of their words bunched (our own check below); the
+rap verse of one song had almost every word of each line within 0.3 s.
+
+**Our aligner's weak spot.** On JamendoLyrics with exact line times, 131 of 2,023 words (6.5%) sit
+in a bunched run, three or more word starts under 0.1 s apart. Those are within 0.3 s of the hand
+marks only 56% of the time, against 93% for the rest. On 14 pop songs (30 s Deezer previews of the
+album tracks, placed in the song with Qwen3-ASR, timed from LRCLIB's line times only) 16% of
+words were bunched. In the bunched lines checked by eye, LRCLIB's word starts followed the tune
+and ours squeezed several sung words into a second. Elsewhere the two agreed within 0.3 s on 74%
+of words; no ground truth exists for these songs, so which is right where they disagree was not
+measured.
+
+**Change** (`pipeline.rs` `repair_bunched`, `lyricsfile.rs`): `fetch` prefers a word-timed copy of
+the same length (within 2 s, `/api/get`'s own tolerance) and passes each line's word starts on.
+After timing, a line our aligner bunched takes LRCLIB's word starts, moved by the line's measured
+shift, when LRCLIB's own words in that line are not bunched and at least two of our unbunched
+words, and a third of them, sit within 0.3 s of LRCLIB's (their median difference fine-tunes the
+shift). It runs only with `--word-sync`: off by default until LRCLIB's real word timing is
+measured against ours on popular songs (the stand-in test below cannot show that). The timing tag
+gains `/timing-4` for the new lyrics pick, so songs prepared before are timed again.
+
+**Test.** JamendoLyrics songs have no word timing on LRCLIB, so stand-in Lyricsfiles were made
+from the hand marks (moved by the same -7.3 s as the stand-in LRC): "good" with 50 ms of random
+error per word, "sloppy" with 150 ms, and "bunched" with every word 40 ms after the line start,
+like a badly made file. Exact line times, share of words within 0.3 s (within 1 s):
+
+| Stand-in word timing | Lines repaired | All 8 songs (2,023 words) | Embers (189) |
+| --- | --- | --- | --- |
+| None (before) | 0 | 90.4% (95.2%) | 67.2% (79.4%) |
+| Good | 25 | 92.0% (96.3%) | 78.8% (87.8%) |
+| Sloppy | 21 | 91.8% (96.4%) | 77.2% (87.8%) |
+| Bunched | 0 | 90.4% (95.2%) | 67.2% (79.4%) |
+
+No song got worse within 0.3 s; "Give Me the Same" lost one word within 1 s with the good file.
+On the 14 pop previews with LRCLIB's real files, 14 of 89 word-timed lines were repaired and
+bunched words fell from 16% to 7%. What this shows (our reading): the repair only touches lines
+our aligner already gets wrong, a badly made file is left out by its own bunching, and the gain
+depends on how good LRCLIB's words are, which the stand-ins assume and the pop songs could not
+prove. A hand-marked check of a few pop songs would settle it.
+
 ## Options for later
 
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).
-- A word-synced Lyricsfile from LRCLIB as extra hints, when an entry has one.
+- Use LRCLIB's word starts beyond bunched lines (for example as anchors for the aligner), once a
+  hand-marked check of pop songs shows how good they are.
 - A host "nudge lyrics" control (needs a mockup first).
 - Try the recogniser's transcript as a check on songs with line times too, to catch a wrong shift.

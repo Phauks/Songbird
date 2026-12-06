@@ -5,6 +5,8 @@
 	import { fitSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/stage/look.ts';
 	import type { DisplaySettings } from '#lib/core/room/queue.ts';
 	import type { Snippet } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import type { LineTag } from './parts-format.ts';
 
 	let {
@@ -63,6 +65,29 @@
 	}
 
 	const fontStack = $derived(`'${font}', system-ui, sans-serif`);
+
+	/** How long a line takes to move to its new place when the singer reaches the next line
+	 * (approved mockup G, "Lines glide up", 2026-12-06). Calm motion only: no flashing rule. */
+	const GLIDE_MS = 450;
+
+	/**
+	 * Moves a line from where it was to its new place and size. Like Svelte's `flip`, but with one
+	 * scale for both directions, so a line that wraps differently as the current line is not
+	 * stretched on the way. With reduced motion, lines take their new place at once.
+	 */
+	function glide(node: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
+		const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+		const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+		const scale = Math.sqrt((from.width * from.height) / Math.max(1, to.width * to.height)) || 1;
+		const base = getComputedStyle(node).transform;
+		const start = base === 'none' ? '' : base;
+		return {
+			duration: reduced ? 0 : GLIDE_MS,
+			easing: cubicOut,
+			css: (t: number, u: number) =>
+				`transform: ${start} translate(${u * dx}px, ${u * dy}px) scale(${t + u * scale});`
+		};
+	}
 </script>
 
 <div class="lyrics {backdrop}" class:sides style:font-family={fontStack} aria-live="off">
@@ -81,12 +106,15 @@
 		{@const tag = tags?.get(line.index)}
 		{@const side = sides && tag ? tag.side : 'middle'}
 		{@const edge = tag && !tag.everyone ? tag.color : 'transparent'}
-		{#if line.current && cue}{@render cue()}{/if}
 		<div
 			class="line {side}"
 			class:current={line.current}
 			style:--edge={edge}
-			style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
+			animate:glide
+			in:fly={{ y: reduced ? 0 : 24, duration: reduced ? 300 : GLIDE_MS, easing: cubicOut }}
+			out:fade={{ duration: reduced ? 300 : GLIDE_MS * 0.6 }}>
+			{#if line.current && cue}{@render cue()}{/if}
+			<div class="sized" style:font-size="{fitSize(line.current ? px : Math.round(px * 0.6), letters, 1020, line.current ? 2 : 1)}px">
 			<p class="text" dir="auto" style:color={line.current ? palette.unsung : palette.next}>
 				{#if tag && !sides}<span class="tag" class:everyone={tag.everyone} style:background={tag.everyone ? null : tag.color}
 						>{#if tag.everyone}{#each tag.dots as dot, d (d)}<span class="dot" style:background={dot}></span>{/each}{/if}<span
@@ -123,6 +151,7 @@
 					{/if}
 				</p>
 			{/if}
+			</div>
 		</div>
 	{/each}
 </div>
@@ -149,8 +178,18 @@
 	.line {
 		display: flex;
 		flex-direction: column;
+		gap: 12px;
+	}
+	.sized {
+		display: flex;
+		flex-direction: column;
 		gap: 4px;
 		line-height: 1.12;
+	}
+	/* The line just sung and the one coming up change colour over the glide, not at once. */
+	.text,
+	.word {
+		transition: color 0.45s ease-out;
 	}
 	.line.start,
 	.line.end {

@@ -29,7 +29,9 @@ pub const BUILTIN: &str = include_str!("../aligner.toml");
 /// already prepared. 2 (2026-12-04): tighter line windows, settling the shift, transcripts for
 /// plain lyrics (docs/lyrics.md, "Second round"). 3 (2026-12-05): each line follows its
 /// neighbours' shift where part of the recording sits off the rest (docs/lyrics.md, "Fourth round").
-pub const TIMING_METHOD: u32 = 3;
+/// 4 (2026-12-05): lines the aligner bunched take LRCLIB's own word starts when they pass the
+/// checks (docs/lyrics.md, "Fifth round").
+pub const TIMING_METHOD: u32 = 4;
 
 impl AlignModel {
     pub fn builtin() -> Result<Self> {

@@ -217,6 +217,33 @@ export interface RoomState {
 	joinShownUntil: number;
 	/** The Queue card's settings: the next song starting by itself, the wait before it, and new singers first. */
 	queueSettings: QueueSettings;
+	/**
+	 * Seconds the Soundstage's speakers play after the room's clock (its audio output delay), sent by
+	 * the Soundstage, so other screens can draw the song where it is heard (OutputWave, part meters).
+	 */
+	stageDelay: number;
+}
+
+/** The longest Soundstage delay the room keeps; stem-player.ts caps its own at the same value. */
+export const MAX_STAGE_DELAY = 0.5;
+
+/** The smallest change in the Soundstage delay worth telling the room, and how often it may (our own choices: 20 ms is under a 30 fps frame and a hundredth of the window). */
+export const STAGE_DELAY_STEP = 0.02;
+export const STAGE_DELAY_EVERY_MS = 2000;
+
+/**
+ * Whether the Soundstage should send its delay: it differs from the room's by a step or more and
+ * none was sent in the last STAGE_DELAY_EVERY_MS. Comparing with the room's value, not the last one
+ * sent, repairs a message lost while the connection was down.
+ */
+export function stageDelayDue(delay: number, room: number, lastSentAt: number, now: number): boolean {
+	return Math.abs(delay - room) >= STAGE_DELAY_STEP && now - lastSentAt >= STAGE_DELAY_EVERY_MS;
+}
+
+/** A Soundstage delay from a message or a saved room: 0 to MAX_STAGE_DELAY seconds, in hundredths; null if not a number. */
+export function parseStageDelay(value: unknown): number | null {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+	return Math.round(Math.min(MAX_STAGE_DELAY, Math.max(0, value)) * 100) / 100;
 }
 
 /**
@@ -331,7 +358,8 @@ export function emptyRoom(code: string): RoomState {
 		roulette: { volunteers: [], passesUsed: {}, sinceSpin: 0 },
 		teams: [],
 		joinShownUntil: 0,
-		queueSettings: { ...DEFAULT_QUEUE_SETTINGS }
+		queueSettings: { ...DEFAULT_QUEUE_SETTINGS },
+		stageDelay: 0
 	};
 }
 
@@ -359,7 +387,8 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		challenges: Array.isArray(saved.challenges) ? saved.challenges : [],
 		roulette: { ...fresh.roulette, ...saved.roulette },
 		teams: Array.isArray(saved.teams) ? saved.teams : [],
-		queueSettings: { ...fresh.queueSettings, ...parseQueueSettings(saved.queueSettings) }
+		queueSettings: { ...fresh.queueSettings, ...parseQueueSettings(saved.queueSettings) },
+		stageDelay: parseStageDelay(saved.stageDelay) ?? 0
 	};
 }
 

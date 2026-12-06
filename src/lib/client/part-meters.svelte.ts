@@ -44,7 +44,7 @@ export class PartMeters {
 				const connection = room();
 				const state = connection?.state;
 				if (state && this.envelopes && document.visibilityState === 'visible') {
-					const next = meterLevels(this.envelopes, songSecondsAt(state, connection.serverNow()), state.mix, songPlaying(state));
+					const next = meterLevels(this.envelopes, songSecondsAt(state, connection.serverNow() - state.stageDelay * 1000), state.mix, songPlaying(state));
 					if (!same(next, this.levels)) this.levels = next;
 				}
 				frame = requestAnimationFrame(tick);

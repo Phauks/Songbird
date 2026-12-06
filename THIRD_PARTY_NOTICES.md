@@ -74,6 +74,7 @@ in the pages the relay serves.
 | Program | Version | Licence | Source |
 | --- | --- | --- | --- |
 | audio.cpp (`audiocpp_cli`) | v0.9.7 | Apache-2.0 | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/LICENSE), "Copyright 2026 ShugoAI LLC" |
+| audio.cpp CUDA build (`audiocpp_cli` and its ggml libraries, `tools/audio.cpp-cuda`) | 5cfb72a-cuda12, from two layers of audio.cpp's image `ghcr.io/0xshug0/audio.cpp:full-cuda12-20261201-5cfb72a`, pinned by digest | Apache-2.0; ggml inside is MIT | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/5cfb72a/LICENSE), "Copyright 2026 ShugoAI LLC"; [ggml LICENSE](https://github.com/ggml-org/ggml/blob/master/LICENSE), "Copyright (c) 2023-2026 The ggml authors". NVIDIA's CUDA libraries are not passed on: the rented image has them. |
 | Deno | v2.9.8 | MIT | [LICENSE.md](https://github.com/denoland/deno/blob/v2.9.8/LICENSE.md), "Copyright 2018-2026 the Deno authors" |
 | yt-dlp (standalone builds) | nightly | GPL-3.0-or-later as built; source Unlicense | [README, Licensing](https://github.com/yt-dlp/yt-dlp#licensing) |
 | llama.cpp (`llama-server`, Ubuntu Vulkan build), for story facts with a text model, off by default (`worker.textModel` empty); fetched on the rented machine once it is ready, never in the bundle | b13002 | MIT | [LICENSE](https://github.com/ggml-org/llama.cpp/blob/b13002/LICENSE), "Copyright (c) 2023-2026 The ggml authors" |
@@ -111,7 +112,7 @@ says its licence names "follow audio.cpp's model license reference".
 | Part | Licence | Source |
 | --- | --- | --- |
 | Lucide icons (`@lucide/svelte` in the app; `lucide` in the relay, for the room-code page's icons) | ISC | its package.json |
-| Atkinson Hyperlegible, Lexend, Pacifico, Space Grotesk (`@fontsource/*`; Atkinson Hyperlegible and Pacifico are also served by the relay's room-code page, `relay/src/fonts.ts`) | OFL-1.1 | their package.json |
+| Atkinson Hyperlegible, Lexend, Noto Music (the treble clef on the notes lane's staff), Pacifico, Space Grotesk (`@fontsource/*`; Atkinson Hyperlegible and Pacifico are also served by the relay's room-code page, `relay/src/fonts.ts`) | OFL-1.1 | their package.json |
 | Country flags for the charts (`flag-icons`, only the countries with a chart) | MIT | its package.json |
 | uqr (QR codes) | MIT | its package.json |
 | signalsmith-stretch (key and tempo) | MIT | its package.json |
@@ -122,8 +123,8 @@ The app's `dependencies` and everything they pull in, grouped by licence. Regene
 `bun run licenses --notice`.
 
 <!-- npm:start -->
+- **OFL-1.1** (5): @fontsource/atkinson-hyperlegible, @fontsource/lexend, @fontsource/noto-music, @fontsource/pacifico, @fontsource/space-grotesk
 - **MIT** (4): @inlang/paraglide-js-svelte, flag-icons, signalsmith-stretch, uqr
-- **OFL-1.1** (4): @fontsource/atkinson-hyperlegible, @fontsource/lexend, @fontsource/pacifico, @fontsource/space-grotesk
 - **ISC** (1): @lucide/svelte
 <!-- npm:end -->
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../songs/songs.ts';
 import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
-import { DEFAULT_PREP_SETTINGS } from './prep.ts';
 
 const song: Song = { id: 'deezer:123', title: 'Dancing Queen', artist: 'ABBA', duration: 231.4, album: 'Arrival', colors: ['#000', '#fff'] };
 
@@ -41,8 +40,8 @@ describe('job ids', () => {
 });
 
 describe('what the worker is asked for', () => {
-	it('follows the Audio processing switches, with 128 kbps stems by default', () => {
-		const spec = jobSpecFor(song, 'vid12345678', 3, DEFAULT_PREP_SETTINGS);
+	it('asks for every step, with 128 kbps stems by default', () => {
+		const spec = jobSpecFor(song, 'vid12345678', 3);
 		expect(spec).toEqual({
 			id: jobIdFor(song.id),
 			youtube: 'vid12345678',
@@ -55,28 +54,21 @@ describe('what the worker is asked for', () => {
 		expect(DEFAULT_KBPS).toBe(128);
 	});
 
-	it('skips the lyrics lookup and romanizing when lyrics are off, and always measures loudness', () => {
-		const spec = jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, lyrics: false, separation: false }, { kbps: 96, beats: 'small' });
-		expect(spec.lyrics).toBeUndefined();
-		expect(spec.steps).toMatchObject({ lyrics: false, roman: false, separation: false, backing: false, loudness: true });
+	it('takes the bitrate and beat model from the options', () => {
+		const spec = jobSpecFor(song, 'v', 0, { kbps: 96, beats: 'small' });
 		expect(spec.kbps).toBe(96);
 		expect(spec.beats).toBe('small');
 	});
 
-	it('splits off the backing vocals only when the host asks and the song is separated', () => {
-		expect(jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, backing: false }).steps?.backing).toBe(false);
-		expect(jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, separation: false, backing: true }).steps?.backing).toBe(false);
-	});
-
 	it('leaves out an album or length the catalogue did not give', () => {
-		const spec = jobSpecFor({ ...song, album: undefined, duration: 0 }, 'v', 0, DEFAULT_PREP_SETTINGS);
+		const spec = jobSpecFor({ ...song, album: undefined, duration: 0 }, 'v', 0);
 		expect(spec.lyrics).toEqual({ title: 'Dancing Queen', artist: 'ABBA' });
 	});
 
 	it('asks for the music video at 720p only in video mode', () => {
-		expect(jobSpecFor(song, 'v', 0, DEFAULT_PREP_SETTINGS, { video: true }).video).toBe(VIDEO_HEIGHT);
+		expect(jobSpecFor(song, 'v', 0, { video: true }).video).toBe(VIDEO_HEIGHT);
 		expect(VIDEO_HEIGHT).toBe(720);
-		expect(jobSpecFor(song, 'v', 0, DEFAULT_PREP_SETTINGS).video).toBeUndefined();
+		expect(jobSpecFor(song, 'v', 0).video).toBeUndefined();
 	});
 });
 

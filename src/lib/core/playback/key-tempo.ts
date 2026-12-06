@@ -27,8 +27,6 @@ export type KeyTempoEngine =
 export const KEY_TEMPO_ENGINES: readonly KeyTempoEngine[] = ['live', 'live-light'];
 
 export interface KeyTempoSettings {
-	/** Master switch. Off: plain playback, no stretcher loaded, key 0 and tempo 1.00x. */
-	enabled: boolean;
 	/** Allow key changes. */
 	key: boolean;
 	/** Allow tempo changes. */
@@ -43,12 +41,9 @@ export interface KeyTempoSettings {
 	/** Slowest and fastest tempo, as a playback rate. */
 	minRate: number;
 	maxRate: number;
-	/** Limiter on the stage's mix bus: shifted audio peaked up to 4 dB higher in our tests. */
-	limiter: boolean;
 }
 
 export const DEFAULT_KEY_TEMPO: KeyTempoSettings = {
-	enabled: true,
 	key: true,
 	tempo: true,
 	keepDrums: true,
@@ -57,8 +52,7 @@ export const DEFAULT_KEY_TEMPO: KeyTempoSettings = {
 	keyRange: 6,
 	// The widest range by default (Trevor, 2026-12-04: ".5 to 1.5x please").
 	minRate: 0.5,
-	maxRate: 1.5,
-	limiter: true
+	maxRate: 1.5
 };
 
 /**
@@ -87,7 +81,7 @@ export function parseKeyTempoSettings(value: unknown): Partial<KeyTempoSettings>
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
 	const input = value as Record<string, unknown>;
 	const out: Partial<KeyTempoSettings> = {};
-	for (const flag of ['enabled', 'key', 'tempo', 'keepDrums', 'formant', 'limiter'] as const) {
+	for (const flag of ['key', 'tempo', 'keepDrums', 'formant'] as const) {
 		if (!(flag in input)) continue;
 		if (typeof input[flag] !== 'boolean') return null;
 		out[flag] = input[flag] as boolean;
@@ -121,19 +115,23 @@ export function withKeyTempo(current: KeyTempoSettings, change: Partial<KeyTempo
 
 /** The key change the room may use: a whole number of semitones in range, or 0 when switched off. */
 export function allowedKey(settings: KeyTempoSettings, semitones: number): number {
-	if (!settings.enabled || !settings.key || !Number.isFinite(semitones)) return 0;
+	if (!settings.key || !Number.isFinite(semitones)) return 0;
 	return Math.max(-settings.keyRange, Math.min(settings.keyRange, Math.round(semitones)));
 }
 
 /** The playback rate the room may use, to 0.01, or 1 when switched off. */
 export function allowedRate(settings: KeyTempoSettings, rate: number): number {
-	if (!settings.enabled || !settings.tempo || !Number.isFinite(rate) || rate <= 0) return 1;
+	if (!settings.tempo || !Number.isFinite(rate) || rate <= 0) return 1;
 	return round2(Math.max(settings.minRate, Math.min(settings.maxRate, rate)));
 }
 
-/** What the stage should play with: no stretcher at all when the master switch is off. */
+/**
+ * What the stage should play with. Key and tempo is always on, with no master switch (Trevor,
+ * 2026-12-05, "Remove 13, keep 5"); at key 0 and 1.00x the stretcher passes the sound straight
+ * through (signalsmith-transport.ts).
+ */
 export function transportKind(settings: KeyTempoSettings): 'plain' | KeyTempoEngine {
-	return settings.enabled ? settings.engine : 'plain';
+	return settings.engine;
 }
 
 /**
@@ -142,7 +140,6 @@ export function transportKind(settings: KeyTempoSettings): 'plain' | KeyTempoEng
  * turned "Leave drums unshifted" off.
  */
 export function stemRoute(stem: string, settings: KeyTempoSettings, rate: number): 'shift' | 'stretch' | 'direct' {
-	if (!settings.enabled) return 'direct';
 	if (settings.keepDrums && DRUM_STEMS.includes(stem)) return rate === 1 ? 'direct' : 'stretch';
 	return 'shift';
 }

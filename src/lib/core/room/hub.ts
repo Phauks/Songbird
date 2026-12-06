@@ -102,9 +102,9 @@ export function handleSocketText(
 		case 'error':
 			return { broadcast: [], reply: { type: 'error', reason: outcome.reason } };
 		case 'broadcast-only':
-			return message.type === 'react'
-				? { broadcast: [{ type: 'reaction', reaction: message.reaction, from: message.from }] }
-				: { broadcast: [] };
+			if (message.type === 'react') return { broadcast: [{ type: 'reaction', reaction: message.reaction, from: message.from }] };
+			if (message.type === 'talk') return { broadcast: [{ type: 'talk', on: message.on }] };
+			return { broadcast: [] };
 		case 'state':
 			return {
 				state: outcome.state,

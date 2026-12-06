@@ -105,8 +105,8 @@
 		display: flex;
 	}
 	.more.on {
-		border-color: var(--pink);
 		background: var(--accent-soft);
+		color: var(--pink);
 	}
 	.scrim {
 		display: none;

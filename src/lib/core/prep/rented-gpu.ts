@@ -446,6 +446,11 @@ export function workerTimers(settings: RentedGpuSettings): { maxSeconds: number;
 	};
 }
 
+/** The bundle's folder for the engine build of a backend (.github/workflows/worker-bundle.yml). */
+export function engineFolder(backend: string): string {
+	return backend === 'cuda' ? 'audio.cpp-cuda' : 'audio.cpp';
+}
+
 /** The worker's command line after `songbird-processor gpu-worker`. */
 export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 	const timers = workerTimers(settings);
@@ -453,7 +458,7 @@ export function workerArgs(settings: RentedGpuSettings, dir: string): string[] {
 		'--work', `${dir}/work`,
 		'--models-dir', `${dir}/models`,
 		'--backend', WORKER_PROFILE.engine.backend,
-		'--engine', `${WORKER_HOME}/tools/audio.cpp/audiocpp_cli`,
+		'--engine', `${WORKER_HOME}/tools/${engineFolder(WORKER_PROFILE.engine.backend)}/audiocpp_cli`,
 		'--tools-dir', `${WORKER_HOME}/tools`,
 		'--lyrics-bin', `${WORKER_HOME}/songbird-lyrics`,
 		'--songs-at-once', String(gpuTier(settings).songsAtOnce),
@@ -602,8 +607,15 @@ export function keyLooksRight(key: string): boolean {
 	return /^[\x21-\x7e]{8,512}$/.test(key.trim());
 }
 
-/** How often a saved key is checked again, so a key deleted on the site shows up as signed out. */
-export const ACCOUNT_CHECK_MS = 10 * 60_000;
+/**
+ * How often a saved key's account is asked again while the host screen follows it: the credit left
+ * moves as machines run and when the host adds credit (Trevor, 2026-12-05: "i added credit but app
+ * doesn't reflect new balance"), and a key deleted on the site shows up as signed out. One small
+ * call a minute is our own choice.
+ */
+export const ACCOUNT_CHECK_MS = 60_000;
+/** Asked for a fresh look (the GPU details open, the screen comes back into view): not more often than this. */
+export const ACCOUNT_FRESH_MS = 10_000;
 
 /** "tr••••@gmail.com": enough to tell accounts apart on a screen others may see. */
 export function maskEmail(email: string): string {

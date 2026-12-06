@@ -13,6 +13,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Card titles | `CardTitle.svelte` (size `--text-title`, icon color `--title-icon`) | Every card title, with its optional icon. |
 | The on/off switch | `Switch.svelte` (sizes in `tokens.css`) | |
 | A slider with its name and value in one row | `Slider.svelte` | The slider color is `--accent`, set once for every input in `classes.css`. |
+| A slider that rests in the middle, with a word at each end (Bass, Treble) | `CenterSlider.svelte` | 0 is the middle and changes nothing. Sends its value when let go. |
 | An upright mixer fader with its set level, an optional live meter beside it, an `absent` look for a part the song lacks, and a value under it (Mix card) | `Fader.svelte` | The 0 to 100 lines behind a row of faders are `FaderScale.svelte`. Set `--fader-width` on a parent to make faders slimmer (60px by default). |
 | Each song part's color (the mixer's output wave and the dot over each fader name) | `tokens.css` (`--part-vocals` to `--part-mics`, `--part-muted`) | The wave itself is `src/lib/ui/OutputWave.svelte`. |
 | The level under a fader that mutes and unmutes it | `MuteLevel.svelte` | |
@@ -20,7 +21,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Preset tiles with small level bars, a tick on the one in use and a Save tile | `PresetTiles.svelte` | Tiles wrap; they never scroll sideways. |
 | A part of a card that folds away, showing what is picked while folded | `Fold.svelte` | `remember` keeps it open or folded in this browser. Bind `open` to open it from outside. `keep` leaves what is inside running while folded (live mic inputs). `look="title"` makes a whole card fold under its card title (Intros, breaks and length). |
 | A heading inside a card with an icon square and a line (Song, Mics) | `SectionTitle.svelte` | `end` puts a control at the end of the row, such as the Play through speakers switch. |
-| A setting row: title, note and switch (for example Even volume, Cut rumble) | `SwitchRow.svelte` | `sub` indents it under the row above; `divided` adds the thin line above rows outside a `SettingGroup`. |
+| A setting row: title, note and switch (for example Even volume, Automatic mute) | `SwitchRow.svelte` | `sub` indents it under the row above; `divided` adds the thin line above rows outside a `SettingGroup`. |
 | Any other setting: name and note on the left, its control on the right (a pick list, segments, a stepper, a button) | `SettingRow.svelte` | The control goes under the words in a narrow space or with `wide`. `sub` indents, `dim` greys the name. A pick list gets the row's id to use as `aria-labelledby`. |
 | A group of setting rows in Settings, with a small heading, lines between rows and a footnote | `SettingGroup.svelte` | Every Settings section is made of these, so they all look the same. |
 | Checkboxes with words | `Checkbox.svelte` | |
@@ -32,14 +33,14 @@ Everything that decides how Songbird looks starts in this folder.
 | A "..." button with a menu or a few settings (queue rows, song rows, Queue settings, the player) | `Menu.svelte` | Below the button on wide screens (above it when there is no room below), a panel at the bottom on narrow ones. Items are `<button role="menuitem">`, `<hr />` between groups, `class="danger"` for red; `pick(run)` from the children snippet runs a choice and closes. `kind="dialog"` with a `title` holds settings; `bind:open` to close it yourself. |
 | Pick lists (`select`): the box, its pink chevron and the open list with its rows and tick | `classes.css` (`select`, `::picker(select)`, `option`) | Colors are `--select-list-bg` and `--select-icon` in `tokens.css`. Use a plain `<select>`; Chrome, Edge and Safari 27 draw the open list in Songbird colors, other browsers show their own dark list. |
 | Scrollbars on every screen | `tokens.css` (`--scrollbar-thumb`, `--scrollbar-thumb-hover`, `--scrollbar-track`, `--scrollbar-size`) | The rules are in `scrollbars.css`; the relay's own page uses them too. |
-| Buttons (`.btn`, `.primary`, `.ghost`, `.icon`, `.danger` and `.danger-soft` for a step that takes something away and the step before it), chips, cards, the pink eyebrow line, pick lists | `classes.css` | These are plain classes, used as `class="btn primary"`. |
+| Buttons, chips, cards, the pink eyebrow line, pick lists | `classes.css` | Plain classes, used as `class="btn primary"`. No button has a border (Trevor, 2026-12-05, "Soft fills"). `.btn` alone is a second action (soft fill), `.primary` the main action (one per card or sheet), `.ghost` a quiet one, `.icon` an icon with no box and a round halo under the pointer (`.icon.filled` keeps a soft square, for + and - beside a number), `.danger` and `.danger-soft` a step that takes something away and the step before it, `.selected` the picked one. The fills are the `--btn-*` tokens in `tokens.css`. Use these instead of styling a `<button>` yourself. |
 | Loading shapes: a part drawn at its real size while it loads, so nothing moves when the content arrives | `classes.css` (`.skel`, `.skel line`, `.skel round`) | Still, never shimmering. Draw the shape inside the same part (for example `SongRow` with no song), so it keeps the part's sizes. |
 | One screen's layout | that screen's part in `src/lib/ui`, or its page in `src/routes` | Pages: `src/routes/+page.svelte` (phones), `admin/` (host), `stage/` (TV). |
 
 ## Rules for new screens
 
 - Use a token (`var(--surface)`) instead of typing a color or size. Add a token here if a value will be used in more than one place.
-- Use the parts here (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `SettingRow`, `SettingGroup`, `Sheet`, `Menu`, `SideRail`, `RailPlace`, `Stepper`, `Slider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
+- Use the parts here (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `SettingRow`, `SettingGroup`, `Sheet`, `Menu`, `SideRail`, `RailPlace`, `Stepper`, `Slider`, `CenterSlider`, `Fader`, `PresetTiles`, `Fold`, `SectionTitle`) instead of copying their markup and styles.
 - Icons come from Lucide (`@lucide/svelte`), never hand-drawn. Only the logo is custom (`src/lib/brand`).
 - Text people see goes in `messages/en.json` (see `docs/languages.md`).
 

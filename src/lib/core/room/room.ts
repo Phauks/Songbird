@@ -306,6 +306,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, mics: state.mics.filter((mic) => mic.id !== id) } };
 		}
 		case 'react':
+		case 'talk':
 			return { kind: 'broadcast-only' };
 		case 'pitchFrames':
 		case 'delayHeard':
@@ -313,6 +314,9 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'ping':
 			// Handled by the hub with the room's live scoring (hub.ts); they never change state here.
 			return { kind: 'broadcast-only' };
+		case 'stageDelay':
+			// Kept only when it changed, so a Soundstage repeating itself sends nothing to the screens.
+			return message.seconds === state.stageDelay ? { kind: 'broadcast-only' } : { kind: 'state', state: { ...state, stageDelay: message.seconds } };
 		case 'closeRoom':
 			// Closing every socket and deleting the room are the room server's part (relay/src/room.ts).
 			return { kind: 'broadcast-only' };

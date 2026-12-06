@@ -24,7 +24,6 @@
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
 	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
-	import AudioProcessingPanel from '#lib/ui/AudioProcessingPanel.svelte';
 	import RentedGpuPanel from '#lib/ui/RentedGpuPanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
 	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
@@ -51,7 +50,7 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { AudioWaveform, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import HostStandings from '#lib/ui/HostStandings.svelte';
@@ -116,7 +115,6 @@
 		}
 		if (live) list.push({ card: 'languages', rule: true, label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
-		if (key) list.push({ card: 'audioProcessing', label: m.audioproc_title(), note: m.settings_audio_note(), icon: AudioWaveform, tone: 'var(--good-text)', body: audioSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
 		list.push({ card: 'about', label: m.settings_about(), note: m.settings_about_note(), icon: Info, tone: 'var(--muted)', body: aboutSection });
 		return list;
@@ -328,9 +326,6 @@
 {/snippet}
 {#snippet gpuSection()}
 	<RentedGpuPanel hostKey={key} />
-{/snippet}
-{#snippet audioSection()}
-	<AudioProcessingPanel hostKey={key} />
 {/snippet}
 {#snippet suggestionsSection()}
 	<SuggestionsPanel {room} />

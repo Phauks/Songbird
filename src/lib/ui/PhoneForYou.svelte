@@ -210,7 +210,7 @@
 			</span>
 		</button>
 		<button
-			class="add"
+			class="btn icon add"
 			onclick={() => add(s)}
 			aria-label={duet ? m.suggest_add_duet_label({ title: s.song.title }) : m.suggest_add_label({ title: s.song.title })}
 		>
@@ -262,11 +262,10 @@
 		min-height: var(--tap);
 		padding: 0 12px;
 		border-radius: var(--radius-pill);
-		border: 1px solid var(--border);
-		background: transparent;
+		border: 0;
+		background: var(--btn-fill);
 	}
 	.partner.on {
-		border-color: var(--accent);
 		background: var(--accent-soft);
 	}
 	.initial {
@@ -401,13 +400,6 @@
 	}
 	.add {
 		flex: none;
-		width: var(--tap);
-		height: var(--tap);
-		border-radius: 12px;
-		border: 1px solid var(--accent);
-		background: var(--accent-soft);
-		display: grid;
-		place-items: center;
 	}
 	.empty,
 	.foot {

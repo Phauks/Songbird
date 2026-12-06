@@ -2,9 +2,9 @@
 	// Even out song volume, in Settings under Sound (approved "One place for settings" mockup,
 	// 2026-12-05, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro; first
 	// drawn in the Sound controls mockups, 2026-12-03, https://claude.ai/artifact/SHYVtxKNYqwqQyFww1HLx8):
-	// how loud, and what happens to very quiet songs. Every step can be switched off (Trevor, 2026-12-03).
+	// how loud, and what happens to very quiet songs. Even volume is always on, with no switch (Trevor,
+	// 2026-12-05: "Remove 13, keep 5").
 	import Choices from '#lib/ui/kit/Choices.svelte';
-	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import type { RoomState } from '#lib/core/room/queue.ts';
@@ -37,27 +37,24 @@
 </script>
 
 <SettingGroup title={m.settings_even_volume()} note={m.sound_measured_note()}>
-	<SwitchRow title={m.sound_even_title()} note={m.sound_even_note()} checked={sound.evenVolume} onclick={() => set({ evenVolume: !sound.evenVolume })} />
-	{#if sound.evenVolume}
-		<SettingRow title={m.sound_how_loud()} sub>
-			<Choices
-				label={m.sound_how_loud()}
-				look="segments"
-				value={sound.target}
-				items={TARGETS.map((option) => ({ value: option.value, label: option.label(), detail: m.sound_lufs({ value: option.value }) }))}
-				onpick={(target) => set({ target })}
-			/>
-		</SettingRow>
-		<SettingRow title={m.sound_very_quiet()} sub wide>
-			<Choices
-				label={m.sound_very_quiet()}
-				look="segments"
-				value={sound.quietSongs}
-				items={QUIET.map((option) => ({ value: option.value, label: option.label(), detail: option.detail() }))}
-				onpick={(quietSongs) => set({ quietSongs })}
-			/>
-		</SettingRow>
-	{/if}
+	<SettingRow title={m.sound_how_loud()}>
+		<Choices
+			label={m.sound_how_loud()}
+			look="segments"
+			value={sound.target}
+			items={TARGETS.map((option) => ({ value: option.value, label: option.label(), detail: m.sound_lufs({ value: option.value }) }))}
+			onpick={(target) => set({ target })}
+		/>
+	</SettingRow>
+	<SettingRow title={m.sound_very_quiet()} wide>
+		<Choices
+			label={m.sound_very_quiet()}
+			look="segments"
+			value={sound.quietSongs}
+			items={QUIET.map((option) => ({ value: option.value, label: option.label(), detail: option.detail() }))}
+			onpick={(quietSongs) => set({ quietSongs })}
+		/>
+	</SettingRow>
 	{#if playing && nowLine}
 		<SettingRow title={m.sound_now_playing()} note={`${m.stage_title_artist({ title: playing.song.title, artist: playing.song.artist })} · ${nowLine}`} />
 	{/if}

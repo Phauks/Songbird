@@ -5,7 +5,7 @@
  */
 import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
 import type { Song } from '../songs/songs.ts';
-import { PREP_WARNINGS, type PrepSettings, type PrepWarning, type SongPrep } from './prep.ts';
+import { PREP_WARNINGS, type PrepWarning, type SongPrep } from './prep.ts';
 import type { PrepDetail } from './prep-track.ts';
 
 /** One song for the worker (processor/src/jobs.rs JobSpec). */
@@ -94,12 +94,14 @@ export function jobIdFor(songId: string): string {
 	return `s${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
 }
 
-/** What to ask the worker for one song, from the host's Audio processing switches. */
+/**
+ * What to ask the worker for one song: every step, always (Trevor, 2026-12-05, "Remove 13, keep 5":
+ * no step of song prep has a realistic reason to be switched off).
+ */
 export function jobSpecFor(
 	song: Song,
 	youtube: string,
 	priority: number,
-	settings: PrepSettings,
 	options: { kbps?: number; beats?: 'full' | 'small'; video?: boolean } = {}
 ): JobSpec {
 	const spec: JobSpec = {
@@ -107,24 +109,13 @@ export function jobSpecFor(
 		youtube,
 		priority,
 		kbps: options.kbps ?? DEFAULT_KBPS,
-		steps: {
-			separation: settings.separation,
-			backing: settings.separation && settings.backing,
-			loudness: true,
-			lyrics: settings.lyrics,
-			roman: settings.lyrics,
-			beats: settings.beats,
-			melody: settings.melody,
-			envelopes: settings.visuals
-		},
+		steps: { separation: true, backing: true, loudness: true, lyrics: true, roman: true, beats: true, melody: true, envelopes: true },
 		beats: options.beats ?? 'full'
 	};
 	if (options.video) spec.video = VIDEO_HEIGHT;
-	if (settings.lyrics) {
-		spec.lyrics = { title: song.title, artist: song.artist };
-		if (song.album) spec.lyrics.album = song.album;
-		if (song.duration > 0) spec.lyrics.seconds = Math.round(song.duration);
-	}
+	spec.lyrics = { title: song.title, artist: song.artist };
+	if (song.album) spec.lyrics.album = song.album;
+	if (song.duration > 0) spec.lyrics.seconds = Math.round(song.duration);
 	return spec;
 }
 

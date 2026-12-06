@@ -408,9 +408,9 @@ describe('key and tempo', () => {
 		expect(fast.mix.tempo).toBe(1.5);
 	});
 
-	it('turning key and tempo off resets both and the song plays at its own speed', () => {
+	it('turning tempo changes off sends the song back to its own speed', () => {
 		let room = state(applyMessage(playing(), { type: 'mix', mix: { key: 2, tempo: 0.9 } }, 'admin', ctx(10_000)));
-		room = state(applyMessage(room, { type: 'keyTempo', keyTempo: { enabled: false } }, 'admin', ctx(20_000)));
+		room = state(applyMessage(room, { type: 'keyTempo', keyTempo: { key: false, tempo: false } }, 'admin', ctx(20_000)));
 		expect(room.mix.key).toBe(0);
 		expect(room.mix.tempo).toBe(1);
 		expect(playedSecondsAt(room.playback!, 20_000)).toBeCloseTo(19);
@@ -428,6 +428,6 @@ describe('key and tempo', () => {
 	});
 
 	it('is a host setting only', () => {
-		expect(applyMessage(playing(), { type: 'keyTempo', keyTempo: { enabled: false } }, 'guest', ctx(0)).kind).toBe('error');
+		expect(applyMessage(playing(), { type: 'keyTempo', keyTempo: { tempo: false } }, 'guest', ctx(0)).kind).toBe('error');
 	});
 });

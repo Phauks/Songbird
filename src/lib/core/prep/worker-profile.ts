@@ -21,7 +21,7 @@ export interface WorkerProfile {
 		devTag: string;
 	};
 	engine: {
-		/** audio.cpp backend on the machine: `vulkan` for the pinned release, `cuda` for a CUDA build. */
+		/** audio.cpp backend on the machine: `cuda` for its CUDA build, `vulkan` for the pinned release. */
 		backend: string;
 	};
 	worker: {

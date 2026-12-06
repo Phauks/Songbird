@@ -85,6 +85,10 @@
 	// The machine starts, stops and spends in the background; the shared feed keeps the card close
 	// to the truth, so the console stays live.
 	$effect(() => gpuFeed.follow(hostKey));
+	// Opening the card reads the credit left again.
+	$effect(() => {
+		if (hostKey) void gpuFeed.refresh(true);
+	});
 	$effect(() => {
 		const clock = setInterval(() => (now = Date.now()), 30_000);
 		return () => clearInterval(clock);

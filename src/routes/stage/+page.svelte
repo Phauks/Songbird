@@ -11,7 +11,7 @@
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { artFor } from '#lib/core/songs/art.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
-	import { sameSinger, singersOf, songSecondsAt } from '#lib/core/room/queue.ts';
+	import { sameSinger, singersOf, songSecondsAt, stageDelayDue } from '#lib/core/room/queue.ts';
 	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
 	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -32,6 +32,7 @@
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import { stageParts } from '#lib/core/stage/stage-parts.ts';
+	import { duckGain } from '#lib/core/sound/talk-over.ts';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import StageSidePanel from '#lib/ui/StageSidePanel.svelte';
@@ -106,9 +107,16 @@
 		soundBlocked = player.blocked;
 		player.context.addEventListener('statechange', () => (soundBlocked = player?.blocked ?? false));
 		// The song clock for the lane moves every frame, not only on the quarter-second tick.
+		// The delay goes to the room too, so the host's output wave draws what these speakers play.
+		let delaySentAt = -Infinity;
 		const tick = () => {
 			serverNow = connection.serverNow();
 			heardDelay = player?.heardDelay() ?? 0;
+			const roomDelay = connection.state?.stageDelay;
+			if (roomDelay !== undefined && stageDelayDue(heardDelay, roomDelay, delaySentAt, performance.now())) {
+				delaySentAt = performance.now();
+				connection.send({ type: 'stageDelay', seconds: heardDelay });
+			}
 			frame = requestAnimationFrame(tick);
 		};
 		let frame = requestAnimationFrame(tick);
@@ -183,6 +191,14 @@
 		const level = songLevel(prep?.loudness ?? null, live.sound);
 		player.setSongLevel(level.gain);
 		player.setLimiter(level.limiter);
+	});
+	// Speaker tone and Lower music for speech (talk-over.ts): the host screen says when someone talks.
+	$effect(() => {
+		if (live) player?.setTone(live.sound.speakerTone);
+	});
+	$effect(() => {
+		if (!live || !room) return;
+		player?.setDuck(duckGain(live.sound.mics.duck, room.talkUntil, room.now));
 	});
 
 	/**
@@ -384,7 +400,7 @@
 		<p>{m.stage_locked_note()}</p>
 	</main>
 {:else}
-	<div class="viewport">
+	<div class="viewport soundstage">
 		<div
 			class="canvas"
 			style:width="{canvasWidth}px"
@@ -448,7 +464,8 @@
 								{melody}
 								style={live.display.laneStyle}
 								t={songTime}
-
+								{lyrics}
+								downbeats={mapNow?.downbeats ?? []}
 								{singers}
 								keyShift={live.mix.key}
 								octaveFree={live.scoring.octaveFree}
@@ -503,7 +520,6 @@
 									{melody}
 									style="meter"
 									t={songTime}
-
 									{singers}
 									keyShift={live.mix.key}
 									octaveFree={live.scoring.octaveFree}
@@ -575,6 +591,14 @@
 		max-width: 32rem;
 		margin: 20vh auto;
 		padding: 1.5rem;
+	}
+	/* The Soundstage never scrolls, so the page keeps no room for a scrollbar. Every other page keeps
+	   that room (scrollbar-gutter: stable in kit/scrollbars.css), which here left an empty strip down
+	   the right side and moved the stage half a scrollbar to the left (Trevor, 2026-12-05: "vertical
+	   line on right side of stage"). :has() is in every current browser
+	   (https://developer.mozilla.org/en-US/docs/Web/CSS/:has). */
+	:global(:root:has(.soundstage)) {
+		scrollbar-gutter: auto;
 	}
 	.viewport {
 		position: fixed;

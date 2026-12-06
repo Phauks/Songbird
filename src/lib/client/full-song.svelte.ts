@@ -52,6 +52,12 @@ class FullSongs {
 		this.time = null;
 	}
 
+	/** YouTube can't play the song's video here: back to the art, and no button for the rest of the visit. */
+	refused(song: Pick<Song, 'id'>) {
+		this.videos = { ...this.videos, [song.id]: null };
+		this.closeIf(song.id);
+	}
+
 	/** Closes the player if this song's is open (its page is going away). */
 	closeIf(id: string) {
 		if (this.open === id) this.close();

@@ -8,6 +8,7 @@
 	import '../app.css';
 	import { install } from '#lib/client/install.svelte.ts';
 	import { applyLanguage } from '#lib/client/language.svelte.ts';
+	import { reloadOnce } from '#lib/client/room.svelte.ts';
 
 	let { children } = $props();
 
@@ -15,6 +16,17 @@
 	$effect(() => applyLanguage());
 	// Every page is the same installed app (src/lib/client/install.svelte.ts).
 	$effect(() => install.serve());
+	// A page left open across a deploy asks for built files the new build no longer has, and
+	// would show an error page; Vite reports that here, and a reload gets the new build
+	// (https://vite.dev/guide/build#load-error-handling).
+	$effect(() => {
+		const reload = (event: Event) => {
+			event.preventDefault();
+			reloadOnce();
+		};
+		window.addEventListener('vite:preloadError', reload);
+		return () => window.removeEventListener('vite:preloadError', reload);
+	});
 </script>
 
 <svelte:head>

@@ -23,14 +23,15 @@
 		display: grid;
 		place-items: center;
 		padding: 0;
-		border: 2px solid var(--border);
+		border: 0;
 		border-radius: var(--radius);
-		background: var(--surface-2);
+		background: var(--btn-fill);
 		color: var(--text);
 		cursor: pointer;
 	}
-	.browseback:hover,
-	.browseback:focus-visible {
-		border-color: var(--border-strong);
+	@media (hover: hover) {
+		.browseback:hover {
+			background: var(--btn-fill-hover);
+		}
 	}
 </style>

@@ -30,6 +30,31 @@ skip = ["tools/"]
 url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-bin-ubuntu-x64-vulkan-portable.tar.gz"
 sha256 = "31b238ae41289fd72829fd0bf83c0813eef9e4ba99dcb407baf64161875eb91a"
 
+# audio.cpp's CUDA build, which the rented GPU worker runs (worker/profile.json `engine.backend`).
+# audio.cpp publishes no CUDA program on its releases, only container images, so the worker bundle
+# takes the program and its libraries from two layers of its own image `full-cuda12-20261201-5cfb72a`
+# (ghcr.io/0xshug0/audio.cpp, built from commit 5cfb72a), pinned by digest: a layer's digest is the
+# SHA-256 of its file, so CI checks each one (.github/workflows/worker-bundle.yml). Apache-2.0 like
+# the release; ggml inside is MIT. Its NVIDIA libraries (cudart, cuBLAS, cuFFT, NCCL) are not
+# copied: the rented image (vastai/base-image:cuda-12.8.1) has them. `version` is the build's name
+# in each package's model tag. audiocpp_gguf comes from the release above: this image has none.
+#
+# Measured 2026-12-05 on rented machines, a 4-minute song, karaoke model (2 passes) then HT-Demucs
+# 6-stem, the engine's runs only (vast-study/speed in the project files): RTX 5060 Ti 42 s on the
+# Vulkan release, 31 s on this build; RTX 5070 23.9 to 26.8 s and 17.6 to 18.9 s; RTX 4080 Super
+# 20.6 s and 15.1 s. The stems differ from the Vulkan build's by 35 to 42 dB below the lead vocal
+# and 49 dB below the drums, and word timing gave the same time for every word.
+[tools.audiocpp_cuda]
+version = "5cfb72a-cuda12"
+license = "Apache-2.0"
+program = "audiocpp_cli"
+image = "ghcr.io/0xshug0/audio.cpp"
+# The libraries layer (libggml-cuda.so and the CPU fallbacks), then the programs layer.
+layers = [
+  "sha256:545c3a84cd0648400e542226b4c2208650814a5cd06c42838657a02c9e4432bf",
+  "sha256:187df1ba9e9d93081678049cdfa731c6dea361fa5a44858a23011d29072419c4",
+]
+
 # Deno, the JavaScript runtime yt-dlp needs for YouTube (https://github.com/yt-dlp/yt-dlp/wiki/EJS,
 # minimum 2.3.0). https://github.com/denoland/deno/releases/tag/v2.9.8
 [tools.deno]

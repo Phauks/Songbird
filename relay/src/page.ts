@@ -84,8 +84,9 @@ button:active{transform:translateY(1px)}
 .or{display:flex;align-items:center;gap:14px;margin:0;color:var(--muted);font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .or::before,.or::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--border-strong),transparent)}
 .host{display:flex;flex-direction:column}
-.host button{min-height:56px;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:8px 20px;background:linear-gradient(180deg,var(--surface-3),var(--surface-2));border:2px solid var(--border-strong);color:var(--text);font-size:19px;box-shadow:none}
-.host button:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
+.host button{min-height:56px;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:8px 20px;background:var(--btn-fill);border:0;color:var(--text);font-size:19px;box-shadow:none}
+.host button:focus-visible{outline:none;box-shadow:0 0 0 4px ${glow(25)}}
+@media(hover:hover){.host button:hover{background:var(--btn-fill-hover)}}
 .host button svg{width:24px;height:24px;flex:none;color:var(--pink)}
 @media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;

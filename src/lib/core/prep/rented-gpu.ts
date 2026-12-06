@@ -51,8 +51,6 @@ export interface RentedGpuSettings {
 	tier: string;
 	/** With the `custom` tier: the cards allowed (worker/profile.json `cards`). */
 	gpus: string[];
-	/** Within the price, try the newest RTX series first (Trevor, 2026-12-04: prefers newer cards). */
-	preferNewer: boolean;
 	/**
 	 * Machines rented at once at a start, keeping the first one ready; never more than this
 	 * (Trevor, 2026-12-05: "allow setting how many machines to race, 1-3, in gpu settings").
@@ -79,7 +77,6 @@ export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	onlyCountries: false,
 	tier: 'budget',
 	gpus: [],
-	preferNewer: true,
 	raceMachines: 3
 };
 
@@ -106,7 +103,7 @@ export function parseRentedGpuSettings(input: unknown): Partial<RentedGpuSetting
 	if (typeof raw.tier === 'string' && (raw.tier === CUSTOM_TIER || Object.hasOwn(WORKER_PROFILE.tiers, raw.tier))) out.tier = raw.tier;
 	const known = new Set(WORKER_PROFILE.cards.map((card) => card.name));
 	if (Array.isArray(raw.gpus) && raw.gpus.every((g) => typeof g === 'string' && known.has(g))) out.gpus = [...new Set(raw.gpus as string[])];
-	for (const key of ['onlyCountries', 'preferNewer'] as const) if (typeof raw[key] === 'boolean') out[key] = raw[key];
+	for (const key of ['onlyCountries'] as const) if (typeof raw[key] === 'boolean') out[key] = raw[key];
 	for (const [key, [min, max]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) {
 		const value = raw[key];
 		if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, key === 'raceMachines' ? Math.round(value) : value));
@@ -191,6 +188,27 @@ export function allowedCards(settings: Pick<RentedGpuSettings, 'tier' | 'maxDoll
 export function gpuSeries(gpu: string): number {
 	const match = /RTX\s*([1-9])0\d{2}/i.exec(gpu);
 	return match ? Number(match[1]) * 10 : 0;
+}
+
+/**
+ * How many times faster than an RTX 3060 a card prepares a song (worker/profile.json
+ * `speedVs3060`), or null when it was not measured.
+ */
+export function cardSpeed(gpu: string): number | null {
+	return WORKER_PROFILE.cards.find((card) => card.name === gpu)?.speedVs3060 ?? null;
+}
+
+/**
+ * Fastest first: measured cards by speed, then unmeasured ones by RTX series, newest first
+ * (Trevor, 2026-12-06: "best graphics card is always the goal, at the price beneath what we have
+ * designated as max"). Equal cards keep their order, so the cheaper stays first.
+ */
+export function fasterFirst(a: string, b: string): number {
+	const sa = cardSpeed(a);
+	const sb = cardSpeed(b);
+	if (sa !== null && sb !== null) return sb - sa;
+	if (sa !== null || sb !== null) return sa === null ? 1 : -1;
+	return gpuSeries(b) - gpuSeries(a);
 }
 
 /** The price cap used when looking up what each card costs, whatever the host's own cap. */
@@ -297,8 +315,8 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
 /**
  * The offers to rent, best first, each once: the preferred machines in their order (Trevor,
  * 2026-12-04: "attempt with these" before going elsewhere), then other machines of the preferred
- * hosts in theirs, then machines in the host's countries, then the rest; the newest RTX series
- * first within those two when the host prefers newer cards. Within each group the
+ * hosts in theirs, then machines in the host's countries, then the rest; within those two the
+ * fastest card first (fasterFirst). Among equal cards the
  * cheapest night comes first, counting a 40-song night's data at each machine's own prices, then
  * the more reliable. Preferred machines and hosts may cost more for data than the cap.
  */
@@ -317,8 +335,8 @@ export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSetti
 	const first = fitting.filter((offer) => machineRank(offer) >= 0).sort((a, b) => machineRank(a) - machineRank(b));
 	const hosts = fitting.filter((offer) => !first.includes(offer) && hostRank(offer) >= 0).sort((a, b) => hostRank(a) - hostRank(b));
 	const rest = fitting.filter((offer) => !first.includes(offer) && !hosts.includes(offer));
-	// Within the price, the newest series first (a stable sort keeps the cheapest first in each).
-	if (settings.preferNewer) rest.sort((a, b) => gpuSeries(b.gpu) - gpuSeries(a.gpu));
+	// Within the price, the fastest card first (a stable sort keeps the cheapest first among equals).
+	rest.sort((a, b) => fasterFirst(a.gpu, b.gpu));
 	const home = settings.countries.length ? rest.filter((offer) => inCountries(offer, settings.countries)) : rest;
 	return [...first, ...hosts, ...home, ...rest.filter((offer) => !home.includes(offer))];
 }

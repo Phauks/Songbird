@@ -1764,8 +1764,6 @@
   "gpu_preset_budget_note": "Any card up to {price} an hour. Songs can take longer to prepare.",
   "gpu_preset_fast_note": "The fastest cards, up to {price} an hour. Songs are ready sooner.",
   "gpu_preset_custom_note": "Your own price limit and cards.",
-  "gpu_newer": "Prefer newer cards",
-  "gpu_newer_note": "When prices are close, rent an RTX 50 or 40 card first.",
   "gpu_location": "Server location",
   "gpu_location_any": "Any country",
   "gpu_location_only": "Only this country",

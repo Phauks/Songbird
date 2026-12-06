@@ -42,6 +42,8 @@ import {
 	START_TIMEOUT_MS,
 	workerArgs,
 	engineFolder,
+	cardSpeed,
+	fasterFirst,
 	workerReadiness,
 	workerTimers,
 	type MachinePreferences,
@@ -301,11 +303,17 @@ describe('where the machine is', () => {
 		expect(offerFilter({ ...on, countries: ['DE'] }).countries).toBeUndefined();
 	});
 
-	it('tries the newest RTX series first within the price when the host prefers newer cards', () => {
+	it('tries the fastest card first within the price, then the cheaper of equal cards', () => {
 		const card = (id: string, gpu: string, dollarsPerHour: number) => ({ ...offer(id, 'Texas, US', dollarsPerHour), gpu });
-		const offers = [card('30', 'RTX 3060', 0.05), card('40', 'RTX 4060 Ti', 0.1), card('50', 'RTX 5060 Ti', 0.12)];
-		expect(pickOffer(offers, on)?.id).toBe('50');
-		expect(pickOffer(offers, { ...on, preferNewer: false })?.id).toBe('30');
+		const fast = WORKER_PROFILE.cards.filter((c) => c.speedVs3060 !== null).sort((a, b) => b.speedVs3060! - a.speedVs3060!);
+		const [top, next] = [fast[0]!.name, fast.at(-1)!.name];
+		const offers = [card('slow', next, 0.05), card('top2', top, 0.12), card('top1', top, 0.11)];
+		expect(pickOffer(offers, { ...on, maxDollarsPerHour: 0.2 })?.id).toBe('top1');
+		expect(rankOffers(offers, { ...on, maxDollarsPerHour: 0.2 }).map((o) => o.id)).toEqual(['top1', 'top2', 'slow']);
+		// A card with no measured speed comes after measured ones; among those, the newest series first.
+		expect(fasterFirst('Tesla T4', top)).toBeGreaterThan(0);
+		expect(fasterFirst('RTX 6090', 'Tesla T4')).toBeLessThan(0);
+		expect(cardSpeed(top)).toBe(fast[0]!.speedVs3060);
 		expect(gpuSeries('RTX 4060 Ti')).toBe(40);
 		expect(gpuSeries('Tesla T4')).toBe(0);
 	});
@@ -325,7 +333,7 @@ describe('where the machine is', () => {
 		expect(parseRentedGpuSettings({ countries: ['ca', 'US', 'CA'] })).toEqual({ countries: ['CA', 'US'] });
 		expect(parseRentedGpuSettings({ countries: [] })).toEqual({ countries: [] });
 		expect(parseRentedGpuSettings({ countries: ['USA'] })).toBeNull();
-		expect(parseRentedGpuSettings({ onlyCountries: true, preferNewer: false })).toEqual({ onlyCountries: true, preferNewer: false });
+		expect(parseRentedGpuSettings({ onlyCountries: true })).toEqual({ onlyCountries: true });
 	});
 });
 

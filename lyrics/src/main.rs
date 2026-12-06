@@ -263,7 +263,11 @@ fn run(cli: Cli) -> Result<()> {
                 Some(lrclib::Found::Instrumental { id }) => emit(
                     json!({ "event": "done", "found": true, "instrumental": true, "lrclibId": id }),
                 ),
-                Some(lrclib::Found::Lyrics { id, mut lyrics }) => {
+                Some(lrclib::Found::Lyrics {
+                    id,
+                    duration,
+                    mut lyrics,
+                }) => {
                     // Who sings each line, from Unison. A failed lookup only means no labels.
                     if unison_url != "off" {
                         match unison::find(&unison_url, &q.title, &q.artist, q.duration) {
@@ -291,7 +295,7 @@ fn run(cli: Cli) -> Result<()> {
                         .join("\n");
                     emit(json!({
                         "event": "done", "found": true, "instrumental": false, "lrclibId": id,
-                        "synced": lyrics.is_synced(), "language": language::guess(&all), "lines": lines,
+                        "lrclibDuration": duration, "synced": lyrics.is_synced(), "language": language::guess(&all), "lines": lines,
                         "singersFrom": lyrics.singers_from
                     }));
                 }

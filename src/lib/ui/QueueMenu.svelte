@@ -10,10 +10,11 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
-	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, FileMusic, ListPlus, MicVocal, RotateCw, Trash, UserPlus } from '#lib/ui/icons.ts';
+	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Cpu, FileMusic, ListPlus, MicVocal, RotateCw, ScrollText, Trash, UserPlus } from '#lib/ui/icons.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import { playlistSave } from '#lib/client/playlists.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
+	import { lyricsDetailsOpen } from '#lib/client/lyrics-details.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -75,6 +76,7 @@
 			<button role="menuitem" onclick={() => pick(() => post('/api/prep/swap'))}><Cpu size={18} aria-hidden="true" />{m.queue_swap()}</button>
 		{/if}
 		<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
+		<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(entry.song))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
 		<!-- Songs go in right away and singers are fixed later (Trevor 2026-12-04), so both are one tap here. -->
 		<button role="menuitem" onclick={() => pick(onsingers)}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
 		{#if entry.singer}

@@ -158,8 +158,9 @@ export type LaneStyle = (typeof LANE_STYLES)[number];
  */
 export interface MixSettings extends SongLevels {
 	/**
-	 * Master volume, 0 to 100: everything the speakers play, the song and the mics through the
-	 * speakers, together (Trevor picked "B: slider under the Mix title", 2026-12-05). Muted as "master".
+	 * Master volume, 0 to MAX_LEVEL (sound/levels.ts): everything the speakers play, the song and the
+	 * mics through the speakers, together (Trevor picked "B: slider under the Mix title", 2026-12-05).
+	 * Above 100 it lifts only the song (mic-fx.ts monitorPlan). Muted as "master".
 	 */
 	master: number;
 	mic1: number;
@@ -315,7 +316,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	reactTo: { ...DEFAULT_LOOK.reactTo }
 };
 
-export const DEFAULT_MIX: MixSettings = { vocals: 15, backing: 70, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85, mic1: 70, mic2: 0, master: 100, key: 0, tempo: 1, muted: [] };
+export const DEFAULT_MIX: MixSettings = { vocals: 20, backing: 80, drums: 100, bass: 100, guitar: 100, piano: 100, other: 100, mic1: 70, mic2: 0, master: 100, key: 0, tempo: 1, muted: [] };
 
 /** Reads saved levels, turning the older two faders (music, guide vocal) into the stems. */
 function upgradeMix(saved: unknown): MixSettings {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// An upright mixer fader, 0 to 100 (approved mixer mockup, 2026-12-04,
+	// An upright mixer fader, 0 to `max` (100 unless set; song parts and Master go to 150) (approved mixer mockup, 2026-12-04,
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). One track shows both parts: the soft
 	// pink fill up to the handle is the level that is set. When `meter` is given, a thin green bar beside
 	// the track is the sound playing now (Trevor picked "A: meter beside each fader", 2026-12-05). It
@@ -20,6 +20,7 @@
 	let {
 		label,
 		value,
+		max = 100,
 		meter = null,
 		height = '15rem',
 		dim = false,
@@ -32,7 +33,9 @@
 		/** Names the fader for screen readers. */
 		label: string;
 		value: number;
-		/** The sound playing now, 0 to 100, or null for no meter. */
+		/** The top of the fader. */
+		max?: number;
+		/** The sound playing now, 0 to `max` on the fader's own scale, or null for no meter. */
 		meter?: number | null;
 		height?: string;
 		/** Shown faded and grey, for a muted channel (Trevor picked "Faded strip", 2026-12-04). */
@@ -83,13 +86,13 @@
 	let range = $state<HTMLInputElement | null>(null);
 	let drag: { pointer: number; startY: number; startValue: number; value: number } | null = null;
 
-	/** Pixels the handle's middle travels from 0 to 100. */
+	/** Pixels the handle's middle travels from 0 to `max`. */
 	function travel(): number {
 		return Math.max(1, (box?.getBoundingClientRect().height ?? 0) - CAP);
 	}
 
 	function clamp(value: number): number {
-		return Math.max(0, Math.min(100, Math.round(value)));
+		return Math.max(0, Math.min(max, Math.round(value)));
 	}
 
 	function moveTo(next: number) {
@@ -119,12 +122,12 @@
 	function press(event: PointerEvent) {
 		if (event.button !== 0 || event.pointerType !== 'mouse' || !box || absent) return;
 		const rect = box.getBoundingClientRect();
-		begin(event, clamp(((rect.bottom - CAP / 2 - event.clientY) / travel()) * 100));
+		begin(event, clamp(((rect.bottom - CAP / 2 - event.clientY) / travel()) * max));
 	}
 
 	function move(event: PointerEvent) {
 		if (!drag || event.pointerId !== drag.pointer) return;
-		moveTo(clamp(drag.startValue + ((drag.startY - event.clientY) / travel()) * 100));
+		moveTo(clamp(drag.startValue + ((drag.startY - event.clientY) / travel()) * max));
 	}
 
 	function end(event: PointerEvent) {
@@ -136,18 +139,18 @@
 </script>
 
 <div class="strip">
-	<div class="fader" role="presentation" class:dim class:absent style:--h={height} style:--at={shown} bind:this={box} onpointerdown={press} onpointermove={move} onpointerup={end} onpointercancel={end}>
+	<div class="fader" role="presentation" class:dim class:absent style:--h={height} style:--at={(Math.max(0, Math.min(max, shown)) / max) * 100} bind:this={box} onpointerdown={press} onpointermove={move} onpointerup={end} onpointercancel={end}>
 		<div class="track" aria-hidden="true">
 			{#if !absent}<div class="set"></div>{/if}
 		</div>
 		{#if meter !== null && !absent}
-			<div class="lane" aria-hidden="true"><div class="meter" style:--meter={Math.max(0, Math.min(100, meter))}></div></div>
+			<div class="lane" aria-hidden="true"><div class="meter" style:--meter={(Math.max(0, Math.min(max, meter)) / max) * 100}></div></div>
 		{/if}
 		<input
 			bind:this={range}
 			type="range"
 			min="0"
-			max="100"
+			{max}
 			step="1"
 			value={shown}
 			disabled={absent}

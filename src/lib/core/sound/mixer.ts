@@ -7,6 +7,7 @@
  */
 import { clipGraphemes, foldForSearch } from '../languages/text.ts';
 import type { MixSettings } from '../room/queue.ts';
+import { isFaderLevel } from './levels.ts';
 import { COMPRESSION, ECHO_SPEEDS, PRESETS, SPACES, type MicFx, type Preset } from './mic-fx.ts';
 
 /**
@@ -57,13 +58,15 @@ export type SongPreset = (typeof SONG_PRESETS)[number];
 
 /**
  * The built-in song presets. Standard is the room's starting mix (DEFAULT_MIX); the others are our
- * own picks. Standard keeps backing vocals well up so the room still hears the harmonies while the
- * lead stays low for the singer (our own pick, 2026-12-04).
+ * own picks. Instruments sit at 100, as recorded (Trevor, 2026-12-06: "standardize at 100%"), so Full
+ * song is the original recording. Standard keeps backing vocals well up so the room still hears the
+ * harmonies while the lead stays low for the singer: the same balance against the instruments as
+ * before (15 and 70 against 85), rounded to fives (our own pick).
  */
 export const SONG_PRESET_LEVELS: Record<SongPreset, SongLevels> = {
-	standard: { vocals: 15, backing: 70, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 },
-	noVocals: { vocals: 0, backing: 0, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 },
-	fullSong: { vocals: 85, backing: 85, drums: 85, bass: 85, guitar: 85, piano: 85, other: 85 }
+	standard: { vocals: 20, backing: 80, drums: 100, bass: 100, guitar: 100, piano: 100, other: 100 },
+	noVocals: { vocals: 0, backing: 0, drums: 100, bass: 100, guitar: 100, piano: 100, other: 100 },
+	fullSong: { vocals: 100, backing: 100, drums: 100, bass: 100, guitar: 100, piano: 100, other: 100 }
 };
 
 export interface SavedSongPreset {
@@ -84,6 +87,7 @@ export function matchingSongPreset(levels: SongLevels): SongPreset | null {
 	return SONG_PRESETS.find((id) => sameSongLevels(SONG_PRESET_LEVELS[id], levels)) ?? null;
 }
 
+/** A mic's level, reverb or echo: 0 to 100 (mic faders stay at 100 at the top). */
 function isLevel(value: unknown): value is number {
 	return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
 }
@@ -97,7 +101,7 @@ function cleanName(value: unknown): string | null {
 function parseSongLevels(value: unknown): SongLevels | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
-	if (!STEMS.every((key) => isLevel(input[key]))) return null;
+	if (!STEMS.every((key) => isFaderLevel(input[key]))) return null;
 	return songLevels(input as unknown as SongLevels);
 }
 

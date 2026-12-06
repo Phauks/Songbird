@@ -9,6 +9,7 @@ import { KEY_RANGE, RATE_LIMITS } from '../playback/key-tempo.ts';
 import type { SongPrep } from '../prep/prep.ts';
 import { parseLookSettings } from '../stage/look.ts';
 import { parseMuted, STEMS } from '../sound/mixer.ts';
+import { isFaderLevel } from '../sound/levels.ts';
 import { parseSoundSettings, type SoundChange } from '../sound/sound.ts';
 import { parseLanguageSettings, type LanguageSettings } from '../languages/languages.ts';
 import type { Song } from '../songs/songs.ts';
@@ -283,10 +284,12 @@ function parseMix(value: unknown): Partial<MixSettings> | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: Partial<MixSettings> = {};
+	// Song parts and Master go to MAX_LEVEL; mic levels stay 0 to 100.
 	for (const key of [...STEMS, 'master', 'mic1', 'mic2'] as const)
 		if (key in input) {
 			const level = input[key];
-			if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100) return null;
+			const mic = key === 'mic1' || key === 'mic2';
+			if (!isFaderLevel(level) || (mic && level > 100)) return null;
 			out[key] = level;
 		}
 	if ('key' in input) {

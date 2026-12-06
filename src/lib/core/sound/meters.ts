@@ -37,7 +37,7 @@ export function envelopeAt(values: readonly number[], fps: number, t: number): n
 }
 
 /**
- * Each part's meter, 0 to 100, after its fader: a muted part reads 0, a part at half level reads
+ * Each part's meter, 0 to MAX_LEVEL (on the fader's own scale), after its fader: a muted part reads 0, a part at half level reads
  * half its sound. Parts without an envelope are left out, so they show no meter. Nothing reads
  * while the song is not playing.
  */

@@ -26,6 +26,7 @@ import { playedLength, songTimeAt, type PlayPlan } from '../playback/trim.ts';
 import type { RawEnvelopes } from '../stage/look.ts';
 import { STEMS, isMuted, type SongLevel } from './mixer.ts';
 import { MASTER } from './master.ts';
+import { FULL_LEVEL, levelGain } from './levels.ts';
 
 /** The layers from the bottom up. */
 export const WAVE_LAYERS = ['bass', 'drums', 'other', 'piano', 'guitar', 'backing', 'vocals', 'mics'] as const;
@@ -112,8 +113,8 @@ function layerOf(stem: string): WaveLayer {
 /** A stem's gain on the Soundstage before Master, as stem-player.ts setMix: its fader, 0 when muted, full without a fader. */
 function stemGain(mix: Pick<MixSettings, SongLevel | 'muted'>, stem: string): number {
 	if (isMuted(mix, stem)) return 0;
-	const set = (STEMS as readonly string[]).includes(stem) ? mix[stem as SongLevel] : 100;
-	return Math.max(0, Math.min(100, set ?? 100)) / 100;
+	const set = (STEMS as readonly string[]).includes(stem) ? mix[stem as SongLevel] : FULL_LEVEL;
+	return levelGain(set ?? FULL_LEVEL);
 }
 
 /** True while Master is muted: the wave then shows grey, at the level it would play. */
@@ -135,7 +136,7 @@ function valueAt(values: readonly number[], fps: number, song: number): number {
  * The wave's columns, one per envelope frame's length of real time between the window's edges
  * (column `i` at real second i / fps). `song` gives the song second playing at a real second, or
  * null where nothing plays (songAt). The height is the total sound in dB against the song with
- * every part at its loud level and every fader full; the layers share it by how much each adds.
+ * every part at its loud level and every fader at 100 (parts lifted past 100 can reach the top); the layers share it by how much each adds.
  * Master counts by its slider even while muted (see waveMuted). `mics` gives the mics' amplitude
  * (after their faders and Master) at a column, where known.
  */
@@ -149,7 +150,7 @@ export function waveColumns(
 	const { fps, stems } = envelopes;
 	const loud = envelopes.loud ?? {};
 	const names = Object.keys(stems);
-	const master = Math.max(0, Math.min(100, mix.master ?? 100)) / 100;
+	const master = levelGain(mix.master ?? FULL_LEVEL);
 	const reference = names.reduce((sum, name) => sum + 10 ** ((loud[name] ?? 0) / 20), 0) || 1;
 	const gains = Object.fromEntries(names.map((name) => [name, stemGain(mix, name) * master]));
 	const columns: WaveColumn[] = [];

@@ -21,6 +21,7 @@
 	import type { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import Fader from '#lib/ui/kit/Fader.svelte';
 	import FaderScale from '#lib/ui/kit/FaderScale.svelte';
+	import { MAX_LEVEL } from '#lib/core/sound/levels.ts';
 	import MuteLevel from '#lib/ui/kit/MuteLevel.svelte';
 	import SongPresets from '#lib/ui/SongPresets.svelte';
 	import { MASTER } from '#lib/core/sound/master.ts';
@@ -69,12 +70,13 @@
 				{#each shown as key, index (key)}
 					<span class="name" style:grid-column={index + 4}><span class="dot" style:background="var(--part-{key})" aria-hidden="true"></span><span class="long">{partName(key)}</span><span class="short">{partShortName(key)}</span></span>
 				{/each}
-				<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} /></div>
+				<div class="scale"><FaderScale top="0" height={FADER_HEIGHT} max={MAX_LEVEL} /></div>
 				<!-- Master turns the song and the mics up or down together (core/sound/master.ts); a line sets it apart from the parts. -->
 				<div class="fader" style:grid-column={2}>
 					<Fader
 						label={m.mix_master()}
 						value={live.mix.master}
+						max={MAX_LEVEL}
 						height={FADER_HEIGHT}
 						dim={isMuted(live.mix, MASTER)}
 						valueText={(value) => formatPercent(value / 100)}
@@ -91,6 +93,7 @@
 						<Fader
 							label={m.mix_level_of({ channel: partName(key) })}
 							value={live.mix[key]}
+							max={MAX_LEVEL}
 							height={FADER_HEIGHT}
 							dim={muted}
 							{absent}

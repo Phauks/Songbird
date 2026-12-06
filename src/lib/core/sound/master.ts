@@ -5,15 +5,24 @@
  * screen that plays the mics multiplies every mic by it (mic-fx.ts monitorPlan).
  */
 import type { MixSettings } from '../room/queue.ts';
+import { levelGain } from './levels.ts';
 
 /** The master volume's channel id, for muting it (MixSettings.master). */
 export const MASTER = 'master';
 
 /**
- * The master volume as a share, 0 to 1, that every part and every mic through the speakers is
- * multiplied by: its slider, or 0 while muted. A room saved before it existed plays at full.
+ * The master volume as a gain, 0 to 1.5, that every part is multiplied by: its slider (100 is 1),
+ * or 0 while muted. A room saved before it existed plays at 1.
  */
 export function masterShare(mix: Partial<Pick<MixSettings, 'master' | 'muted'>>): number {
 	if (mix.muted?.includes(MASTER)) return 0;
-	return Math.max(0, Math.min(100, mix.master ?? 100)) / 100;
+	return levelGain(mix.master ?? 100);
+}
+
+/**
+ * The master volume's gain for the mics through the speakers: as for the song, but never above 1,
+ * so lifting Master past 100 cannot push the mics into feedback (our own rule, 2026-12-06).
+ */
+export function micMasterShare(mix: Partial<Pick<MixSettings, 'master' | 'muted'>>): number {
+	return Math.min(1, masterShare(mix));
 }

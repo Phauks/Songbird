@@ -1,18 +1,19 @@
 <script lang="ts">
-	// The 0 to 100 scale behind a row of faders (approved mixer mockup, 2026-12-04): the numbers
-	// once at the start and a line across every fader at 100, 75, 50, 25 and 0. Put it in a
+	// The scale behind a row of faders (approved mixer mockup, 2026-12-04): the numbers once at the
+	// start and a line across every fader at 100, 75, 50, 25 and 0. Faders that go to 150 (song parts
+	// and Master) get lines at 150, 100, 50 and 0, with a solid line at 100, the standard level. Put it in a
 	// positioned box; `top` and `height` match where the faders' tracks sit. The lines meet the
 	// middle of each fader's handle (Fader.svelte, --cap 24px).
 	import { formatDecimal } from '#lib/client/language.svelte.ts';
 
-	let { top, height, surface = 'var(--surface)' }: { top: string; height: string; surface?: string } = $props();
+	let { top, height, surface = 'var(--surface)', max = 100 }: { top: string; height: string; surface?: string; max?: number } = $props();
 
-	const MARKS = [100, 75, 50, 25, 0];
+	const marks = $derived(max === 100 ? [100, 75, 50, 25, 0] : [max, 100, 50, 0]);
 </script>
 
 <div class="scale" aria-hidden="true" style:top style:height style:--surface={surface}>
-	{#each MARKS as mark (mark)}
-		<div class="line" class:end={mark === 0 || mark === 100} style:--mark={mark}>
+	{#each marks as mark (mark)}
+		<div class="line" class:end={mark === 0 || mark === 100 || mark === max} style:--mark={(mark / max) * 100}>
 			<span>{formatDecimal(mark, 0)}</span>
 		</div>
 	{/each}

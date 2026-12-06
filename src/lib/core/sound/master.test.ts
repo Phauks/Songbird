@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MASTER, masterShare } from './master.ts';
+import { MASTER, masterShare, micMasterShare } from './master.ts';
 import { muteChange } from './mixer.ts';
 import { DEFAULT_MIX } from '../room/queue.ts';
 import { parseClientMessage } from '../room/protocol.ts';
@@ -20,6 +20,14 @@ describe('master volume', () => {
 
 	it('is a mix level the host can send', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { master: 30 } }))).toEqual({ type: 'mix', mix: { master: 30 } });
-		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { master: 130 } }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { master: 130 } }))).toEqual({ type: 'mix', mix: { master: 130 } });
+		expect(parseClientMessage(JSON.stringify({ type: 'mix', mix: { master: 151 } }))).toBeNull();
+	});
+
+	it('goes past 100 for the song, but never lifts the mics past their own level', () => {
+		expect(masterShare({ master: 150, muted: [] })).toBe(1.5);
+		expect(micMasterShare({ master: 150, muted: [] })).toBe(1);
+		expect(micMasterShare({ master: 40, muted: [] })).toBe(0.4);
+		expect(micMasterShare({ master: 150, muted: [MASTER] })).toBe(0);
 	});
 });

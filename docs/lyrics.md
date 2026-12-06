@@ -325,8 +325,9 @@ the same length (within 2 s, `/api/get`'s own tolerance) and passes each line's 
 After timing, a line our aligner bunched takes LRCLIB's word starts, moved by the line's measured
 shift, when LRCLIB's own words in that line are not bunched and at least two of our unbunched
 words, and a third of them, sit within 0.3 s of LRCLIB's (their median difference fine-tunes the
-shift). `--no-word-sync` turns it off. The timing tag gains `/timing-4`, so songs prepared before
-are timed again.
+shift). It runs only with `--word-sync`: off by default until LRCLIB's real word timing is
+measured against ours on popular songs (the stand-in test below cannot show that). The timing tag
+gains `/timing-4` for the new lyrics pick, so songs prepared before are timed again.
 
 **Test.** JamendoLyrics songs have no word timing on LRCLIB, so stand-in Lyricsfiles were made
 from the hand marks (moved by the same -7.3 s as the stand-in LRC): "good" with 50 ms of random

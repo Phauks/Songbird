@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
 	barsLayout,
 	contourLines,
+	easeRange,
+	FIT,
+	LANE_VIEW,
+	LANE_VIEW_NARROW,
+	laneViewFor,
+	laneWords,
+	windowRange,
 	foldToward,
 	goldAhead,
 	laneRange,
@@ -173,5 +180,90 @@ describe('option E, the meter', () => {
 		expect(meterReading(59.3, 60, true, 50).word).toBe('touch-low');
 		expect(meterReading(48, 60, true, 50).word).toBe('in-tune');
 		expect(meterReading(48, 60, false, 50).position).toBe(-1);
+	});
+});
+
+describe('lane fitted to the notes near the playhead', () => {
+	const song: MelodyNote[] = [
+		{ start: 1, end: 2, midi: 60, long: false },
+		{ start: 2, end: 3, midi: 62, long: false },
+		{ start: 30, end: 31, midi: 76, long: false },
+		{ start: 31, end: 32, midi: 79, long: false }
+	];
+	const m = { notes: song, tuningCents: 0 };
+
+	it('fits the phrase on screen, not the whole song', () => {
+		const r = windowRange(m, 1.5);
+		expect(r.high - r.low).toBe(FIT.minSpan);
+		expect(r.low).toBeLessThan(60);
+		expect(r.high).toBeGreaterThan(62);
+		expect(r.high).toBeLessThan(76);
+		const later = windowRange(m, 30.5);
+		expect(later.low).toBeGreaterThan(62);
+		expect(later.high).toBeGreaterThan(79);
+	});
+
+	it('fits the next phrase during a break, and follows key change', () => {
+		const r = windowRange(m, 20);
+		expect(r.low).toBeGreaterThan(62);
+		const up = windowRange(m, 1.5, 3);
+		expect(up.low).toBeCloseTo(windowRange(m, 1.5).low + 3);
+	});
+
+	it('leaves a stray note in the wrong octave out of the fit', () => {
+		const stray = { notes: [...song.slice(0, 2), { start: 2.5, end: 2.6, midi: 74, long: false }].sort((a, b) => a.start - b.start), tuningCents: 0 };
+		expect(windowRange(stray, 1.5).high).toBeLessThan(74);
+	});
+
+	it('eases toward a new range, and jumps after a seek', () => {
+		const a = { low: 50, high: 62 };
+		const b = { low: 60, high: 72 };
+		const step = easeRange(a, b, 1 / 60);
+		expect(step.low).toBeGreaterThan(50);
+		expect(step.low).toBeLessThan(51);
+		expect(easeRange(a, b, 0)).toEqual(a);
+		expect(easeRange(a, b, -3)).toEqual(b);
+		expect(easeRange(a, b, 5)).toEqual(b);
+	});
+
+	it('shows fewer seconds on a narrow lane', () => {
+		expect(laneViewFor(390)).toEqual(LANE_VIEW_NARROW);
+		expect(laneViewFor(1800)).toEqual(LANE_VIEW);
+		expect(laneViewFor(0)).toEqual(LANE_VIEW);
+	});
+});
+
+describe('words under the bars', () => {
+	const lyrics = {
+		source: 'test',
+		lines: [
+			{
+				words: [
+					{ text: 'oh', start: 1, end: 1.2 },
+					{ text: 'my', start: 1.2, end: 1.4 },
+					{ text: 'darling', start: 1.4, end: 2.5 },
+					{ text: 'later', start: 40, end: 41 }
+				]
+			}
+		]
+	};
+
+	it('places words in the window at their time, with past, now and next', () => {
+		const words = laneWords(lyrics, 1.3, 0.001);
+		expect(words.map((w) => w.text)).toEqual(['oh', 'my', 'darling']);
+		expect(words.map((w) => w.state)).toEqual(['past', 'now', 'next']);
+		const from = 1.3 - LANE_VIEW.before;
+		expect(words[0].x).toBeCloseTo((1 - from) / (LANE_VIEW.before + LANE_VIEW.after));
+		expect(words.every((w) => w.row === 0)).toBe(true);
+	});
+
+	it('moves a word that would run into the one before to the second row', () => {
+		const words = laneWords(lyrics, 1.3, 0.05);
+		expect(words[1].row).toBe(1);
+		expect(words[2].x).toBeGreaterThanOrEqual(words[0].x + 3 * 0.05);
+	});
+
+	it('shows nothing without timed lyrics', () => {
+		expect(laneWords(null, 1, 0.01)).toEqual([]);
 	});
 });

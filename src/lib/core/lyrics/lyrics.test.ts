@@ -21,6 +21,20 @@ describe('parseTimedLyrics', () => {
 		expect(parsed).toEqual(timed);
 	});
 
+	it('keeps who sings each line and the credit for it, with https links only', () => {
+		const credit = { name: 'Unison', url: 'https://unison.betterlyrics.org/song/e__Pp4FxsjU', by: 'rppl3', byUrl: 'https://unison.betterlyrics.org/curator/46fa' };
+		const parsed = parseTimedLyrics({
+			...timed,
+			lines: [{ ...timed.lines[0], singers: ['John Travolta', 7, ' '] }, timed.lines[1]],
+			singersFrom: credit
+		});
+		expect(parsed.lines[0].singers).toEqual(['John Travolta']);
+		expect(parsed.lines[1].singers).toBeUndefined();
+		expect(parsed.singersFrom).toEqual(credit);
+		expect(parseTimedLyrics({ ...timed, singersFrom: { ...credit, url: 'javascript:alert(1)' } }).singersFrom).toBeUndefined();
+		expect(parseTimedLyrics({ ...timed, singersFrom: { ...credit, byUrl: 'http://x' } }).singersFrom?.byUrl).toBe('');
+	});
+
 	it('refuses a broken file', () => {
 		expect(() => parseTimedLyrics({ lines: [{ words: [{ text: 'x', start: 'soon', end: 1 }] }] })).toThrow(/not a timed word/);
 		expect(() => parseTimedLyrics(null)).toThrow();

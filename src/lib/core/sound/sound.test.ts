@@ -64,8 +64,7 @@ describe('songLevel', () => {
 		expect(songLevel(song(-10, -0.5), settings({ target: -20 })).gainDb).toBe(-10);
 	});
 
-	it('leaves songs alone when off, unmeasured or silent', () => {
-		expect(songLevel(song(-9, 0), settings({ evenVolume: false }))).toEqual({ gainDb: 0, gain: 1, limiter: false, reason: 'off' });
+	it('leaves songs alone when unmeasured or silent', () => {
 		expect(songLevel(null, settings()).reason).toBe('unmeasured');
 		expect(songLevel(song(null, null), settings()).reason).toBe('silent');
 	});
@@ -107,11 +106,10 @@ describe('parseLoudness', () => {
 
 describe('settings', () => {
 	it('parses a valid change and refuses bad values', () => {
-		expect(parseSoundSettings({ evenVolume: false })).toEqual({ evenVolume: false });
+		expect(parseSoundSettings({ evenVolume: false })).toBeNull();
 		expect(parseSoundSettings({ target: -14, quietSongs: 'limiter' })).toEqual({ target: -14, quietSongs: 'limiter' });
 		expect(parseSoundSettings({ target: -15 })).toBeNull();
 		expect(parseSoundSettings({ quietSongs: 'loud' })).toBeNull();
-		expect(parseSoundSettings({ evenVolume: 'yes' })).toBeNull();
 		expect(parseSoundSettings({})).toBeNull();
 	});
 
@@ -119,11 +117,11 @@ describe('settings', () => {
 		expect(upgradeSound(undefined)).toEqual(DEFAULT_SOUND);
 		expect(upgradeSound({ target: -20 })).toEqual({ ...DEFAULT_SOUND, target: -20 });
 		expect(upgradeSound({ target: 99 })).toEqual(DEFAULT_SOUND);
-		expect(upgradeSound({ evenVolume: false, target: 99 })).toEqual({ ...DEFAULT_SOUND, evenVolume: false });
+		expect(upgradeSound({ evenVolume: false, target: 99 })).toEqual(DEFAULT_SOUND);
 	});
 
-	it('defaults to on, standard and clip-safe', () => {
-		expect(DEFAULT_SOUND).toMatchObject({ evenVolume: true, target: -18, quietSongs: 'clip-safe' });
+	it('defaults to standard and clip-safe', () => {
+		expect(DEFAULT_SOUND).toMatchObject({ target: -18, quietSongs: 'clip-safe' });
 		expect(DEFAULT_SOUND.mics.on).toBe(false);
 		expect(dbToGain(0)).toBe(1);
 	});
@@ -136,17 +134,17 @@ describe('room', () => {
 		expect(emptyRoom('ABCD').sound).toEqual(DEFAULT_SOUND);
 		const { sound: _dropped, ...older } = emptyRoom('ABCD');
 		expect(upgradeRoom(older).sound).toEqual(DEFAULT_SOUND);
-		expect(upgradeRoom({ ...older, sound: { ...DEFAULT_SOUND, evenVolume: false } }).sound.evenVolume).toBe(false);
+		expect(upgradeRoom({ ...older, sound: { ...DEFAULT_SOUND, target: -20 } }).sound.target).toBe(-20);
 	});
 
 	it('lets only the host change sound settings', () => {
 		const room = emptyRoom('ABCD');
-		const message = parseClientMessage(JSON.stringify({ type: 'sound', sound: { evenVolume: false, target: -16 } }));
-		expect(message).toEqual({ type: 'sound', sound: { evenVolume: false, target: -16 } });
+		const message = parseClientMessage(JSON.stringify({ type: 'sound', sound: { quietSongs: 'limiter', target: -16 } }));
+		expect(message).toEqual({ type: 'sound', sound: { quietSongs: 'limiter', target: -16 } });
 		if (!message) throw new Error('expected a message');
 		expect(ALLOWED.guest).not.toContain('sound');
 		const changed = applyMessage(room, message, 'admin', context());
-		expect(changed.kind === 'state' && changed.state.sound).toEqual({ ...DEFAULT_SOUND, evenVolume: false, target: -16 });
+		expect(changed.kind === 'state' && changed.state.sound).toEqual({ ...DEFAULT_SOUND, quietSongs: 'limiter', target: -16 });
 		expect(parseClientMessage(JSON.stringify({ type: 'sound', sound: { target: 3 } }))).toBeNull();
 	});
 });

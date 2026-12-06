@@ -9,6 +9,8 @@ import {
 	rankedVideoIds,
 	youtubeIdFromUrl,
 	youtubeIdsFromMusicBrainz,
+	playerError,
+	playerTime,
 	youtubePlayerAddress
 } from './full-song.ts';
 import type { Song } from './songs.ts';
@@ -138,5 +140,22 @@ describe('the player address', () => {
 		expect(address.searchParams.get('origin')).toBe('https://songbird.example');
 		// Change recording's viewer waits for the host to press play.
 		expect(new URL(youtubePlayerAddress('5NV6Rdv1a3I', 'https://songbird.example', { autoplay: false })).searchParams.get('autoplay')).toBe('0');
+	});
+});
+
+describe('following the player', () => {
+	it('reads the time from the player\'s own messages only', () => {
+		expect(playerTime(JSON.stringify({ event: 'infoDelivery', info: { currentTime: 12.5 } }))).toBe(12.5);
+		expect(playerTime(JSON.stringify({ event: 'infoDelivery', info: { volume: 3 } }))).toBeNull();
+		expect(playerTime(JSON.stringify({ event: 'onReady' }))).toBeNull();
+		expect(playerTime('not json')).toBeNull();
+		expect(playerTime({ event: 'infoDelivery' })).toBeNull();
+	});
+
+	it('hears when the player cannot play the video', () => {
+		expect(playerError(JSON.stringify({ event: 'onError', info: 150, channel: 'widget' }))).toBe(150);
+		expect(playerError(JSON.stringify({ event: 'onReady', info: null }))).toBeNull();
+		expect(playerError(JSON.stringify({ event: 'infoDelivery', info: { currentTime: 3 } }))).toBeNull();
+		expect(playerError('not json')).toBeNull();
 	});
 });

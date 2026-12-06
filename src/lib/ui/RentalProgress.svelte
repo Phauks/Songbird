@@ -7,12 +7,15 @@
 	// to show the activity it is doing while working"), folded until something goes wrong. Every
 	// action sits in one row under it, Copy included (Trevor, 2026-12-05: "unify its buttons").
 	// The room keeps the events (src/lib/core/prep/rental-log.ts); the words are in
-	// src/lib/client/gpu-words.ts.
+	// src/lib/client/gpu-words.ts. Download saves every line the room keeps, as words and as data
+	// with each machine's hardware and each song's timings (Trevor, 2026-12-05: "I want to be able
+	// to export it for our analysis", "a snapshot of the hardware of the device").
 	import type { Snippet } from 'svelte';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Check from '@lucide/svelte/icons/check';
+	import Download from '@lucide/svelte/icons/download';
 	import Fold from '#lib/ui/kit/Fold.svelte';
-	import { badEvent, leading, startClock, START_STAGES, type RentalStatus } from '#lib/core/prep/rental-log.ts';
+	import { badEvent, leading, startClock, START_STAGES, type RentalEvent, type RentalStatus } from '#lib/core/prep/rental-log.ts';
 	import { formatDollars } from '#lib/client/language.svelte.ts';
 	import { rentalEventWords, stageWords, uptimeWords } from '#lib/client/gpu-words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -22,9 +25,12 @@
 		receivedAt,
 		mode,
 		onlyCountries,
+		hostKey,
 		actions
 	}: {
 		rental: RentalStatus;
+		/** For Download, which asks the room for every line it keeps. */
+		hostKey: string;
 		/** This device's clock when the status came, to keep the elapsed time ticking between updates. */
 		receivedAt: number;
 		/** `starting`: the summary and an open, live console; `working`: the machine is at work and
@@ -84,6 +90,33 @@
 		if (mode !== 'working') open = true;
 	});
 
+	/** Every line the room keeps, as words and as data; the lines on screen when the room does not answer. */
+	async function download() {
+		let events: RentalEvent[] = rental.events;
+		try {
+			const response = await fetch('/api/gpu/console', { headers: { 'x-songbird-key': hostKey } });
+			if (response.ok) events = ((await response.json()) as { events: RentalEvent[] }).events;
+		} catch {
+			// The lines on screen.
+		}
+		const file = {
+			kind: 'songbird-gpu-console',
+			exportedAt: new Date().toISOString(),
+			lines: events.map((event) => ({
+				time: new Date(event.at).toISOString(),
+				...('gpu' in event && event.gpu ? { gpu: event.gpu } : {}),
+				text: rentalEventWords(event, onlyCountries),
+				event
+			}))
+		};
+		const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+		link.download = `songbird-gpu-console-${stamp}.json`;
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+	}
+
 	let copied = $state(false);
 	async function copy() {
 		const text = lines.map((line) => `${line.time}  ${line.gpu ? `${line.gpu} · ` : ''}${line.text}`).join('\n');
@@ -138,6 +171,9 @@
 		{@render actions?.()}
 		<button class="btn" onclick={copy}>
 			{#if copied}<Check size={18} aria-hidden="true" />{m.gpu_console_copied()}{:else}<Copy size={18} aria-hidden="true" />{m.gpu_console_copy()}{/if}
+		</button>
+		<button class="btn" onclick={download}>
+			<Download size={18} aria-hidden="true" />{m.gpu_console_download()}
 		</button>
 	</div>
 </div>

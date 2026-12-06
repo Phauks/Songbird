@@ -2,7 +2,8 @@
 	// The Machines part of the Rented GPU card, from the "Rented GPU · new settings" mockup
 	// (https://claude.ai/artifact/U8pbFfp1eo1J7oamNNJDB6) after Trevor asked for it (2026-12-04: "i
 	// didn't see ability to choose what kind of gpu i could get, or the rate"): Budget, Fast or
-	// Custom; the price limit an hour; newer cards first; Server location by country; and the cards
+	// Custom; the price limit an hour; newer cards first; Server location by country; machines to
+	// start at once, 1 to 3 (Trevor, 2026-12-05); and the cards
 	// allowed, grouped by RTX series, with speed against an RTX 3060 and today's lowest price.
 	// Changing the price or the cards switches to Custom. Rules: src/lib/core/prep/rented-gpu.ts.
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
@@ -174,6 +175,18 @@
 			disabled={busy || !s.countries.length}
 			onclick={() => set({ onlyCountries: !s.onlyCountries })}
 		/>
+		<SettingRow title={m.gpu_race()} note={m.gpu_race_note()}>
+			<Stepper
+				label={m.gpu_race()}
+				value={m.gpu_race_value({ count: s.raceMachines })}
+				downLabel={m.gpu_less({ name: m.gpu_race() })}
+				upLabel={m.gpu_more({ name: m.gpu_race() })}
+				canDown={!busy && stepGpuLimit('raceMachines', s.raceMachines, -1) !== s.raceMachines}
+				canUp={!busy && stepGpuLimit('raceMachines', s.raceMachines, 1) !== s.raceMachines}
+				ondown={() => set({ raceMachines: stepGpuLimit('raceMachines', s.raceMachines, -1) })}
+				onup={() => set({ raceMachines: stepGpuLimit('raceMachines', s.raceMachines, 1) })}
+			/>
+		</SettingRow>
 		<Fold title={m.gpu_cards({ count: allowed.size })} remember="gpu-cards" open={false}>
 			<div class="cards">
 				{#each groups as group (group.series)}

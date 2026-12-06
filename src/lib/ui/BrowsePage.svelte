@@ -15,6 +15,9 @@
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import SongStats from '#lib/ui/SongStats.svelte';
+	import SongLyrics from '#lib/ui/SongLyrics.svelte';
+	import SimilarArtists from '#lib/ui/SimilarArtists.svelte';
+	import InfoNote from '#lib/ui/InfoNote.svelte';
 	import { Heart } from '#lib/ui/icons.ts';
 	import AddButton from '#lib/ui/AddButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -195,7 +198,8 @@
 			<div class="columns">
 				<section>
 					<div class="sectionhead">
-						<h2>{m.browse_top_songs()}</h2>
+						<!-- Deezer's own order, which it does not explain (Trevor, 2026-12-05: "can we show how we calculated that"). -->
+						<span class="headline"><h2>{m.browse_top_songs()}</h2><InfoNote label={m.browse_top_songs_about()} text={m.browse_top_songs_note()} /></span>
 						{#if top.length > TOP_SHOWN}
 							<button class="btn" onclick={() => browsing.open({ kind: 'artist', id: artist.id, all: 'songs' })}>{m.browse_show_all_songs()}</button>
 						{/if}
@@ -218,6 +222,7 @@
 					</section>
 				{/if}
 			</div>
+			<SimilarArtists {artist} />
 		{/if}
 	{:else if loaded.kind === 'album'}
 		{@const { album, songs, duration } = loaded.page}
@@ -264,7 +269,13 @@
 				<SongStats {song} />
 				<div class="actions">
 					<!-- + on every screen: it adds the song to the queue, for this person on a guest device (Trevor, 2026-12-04). -->
-					<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} wide />
+					<AddButton
+						{song}
+						queued={actions.queued(song)}
+						onadd={() => actions.add(song)}
+						onremove={actions.removable(song) ? () => actions.remove(song) : undefined}
+						wide
+					/>
 					<button
 						class="btn icon like"
 						class:on={liked}
@@ -279,34 +290,38 @@
 				</div>
 			</div>
 		</header>
-		<!-- The album's other songs beside more by the artist (Trevor, 2026-12-04: "if it is in an album, should show other songs in the album"). -->
-		<div class="columns" class:single={!albumSongs.length || !more.length}>
-			{#if album && albumSongs.length}
-				<section>
-					<div class="sectionhead">
-						<h2 dir="auto">{m.browse_on_album({ album: album.title })}</h2>
-						{#if albumSongs.length > TOP_SHOWN}
-							<!-- Opens the album, so it says so (Trevor, 2026-12-05: "instead of show 16, just say show Album"). -->
-							<button class="btn" onclick={() => browsing.open({ kind: 'album', id: album.id })}>{m.browse_show_album()}</button>
-						{/if}
-					</div>
-					<div class="rows">
-						{#each albumSongs.slice(0, TOP_SHOWN) as { number, song: other } (other.id)}
-							<SongRow song={other} {actions} line={other.artist === song.artist ? '' : other.artist} here="album" {number} />
-						{/each}
-					</div>
-				</section>
-			{/if}
-			{#if more.length}
-				<section>
-					<h2 dir="auto">{m.browse_more_by({ artist: artist?.name ?? song.artist })}</h2>
-					<div class="rows">
-						{#each more.slice(0, TOP_SHOWN) as other (other.id)}
-							<SongRow song={other} {actions} line={other.album ?? ''} here="artist" />
-						{/each}
-					</div>
-				</section>
-			{/if}
+		<!-- The album's other songs and more by the artist (Trevor, 2026-12-04: "if it is in an album, should show
+		     other songs in the album"), beside the lyrics (Trevor, 2026-12-05: "while on a song page, you should be able to see the lyrics"). -->
+		<div class="columns songcols">
+			<div class="lists">
+				{#if album && albumSongs.length}
+					<section>
+						<div class="sectionhead">
+							<h2 dir="auto">{m.browse_on_album({ album: album.title })}</h2>
+							{#if albumSongs.length > TOP_SHOWN}
+								<!-- Opens the album, so it says so (Trevor, 2026-12-05: "instead of show 16, just say show Album"). -->
+								<button class="btn" onclick={() => browsing.open({ kind: 'album', id: album.id })}>{m.browse_show_album()}</button>
+							{/if}
+						</div>
+						<div class="rows">
+							{#each albumSongs.slice(0, TOP_SHOWN) as { number, song: other } (other.id)}
+								<SongRow song={other} {actions} line={other.artist === song.artist ? '' : other.artist} here="album" {number} />
+							{/each}
+						</div>
+					</section>
+				{/if}
+				{#if more.length}
+					<section>
+						<h2 dir="auto">{m.browse_more_by({ artist: artist?.name ?? song.artist })}</h2>
+						<div class="rows">
+							{#each more.slice(0, TOP_SHOWN) as other (other.id)}
+								<SongRow song={other} {actions} line={other.album ?? ''} here="artist" />
+							{/each}
+						</div>
+					</section>
+				{/if}
+			</div>
+			<SongLyrics {song} />
 		</div>
 	{/if}
 </div>
@@ -459,9 +474,6 @@
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		gap: 1.5rem;
 	}
-	.columns.single {
-		grid-template-columns: minmax(0, 1fr);
-	}
 	.rows {
 		display: flex;
 		flex-direction: column;
@@ -484,6 +496,18 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		margin-bottom: 0.5rem;
+	}
+	.headline {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	/* The song page: its lists stacked beside the lyrics. */
+	.lists {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+		min-width: 0;
 	}
 	.sectionhead h2 {
 		margin: 0;
@@ -525,6 +549,10 @@
 	@media (max-width: 900px) {
 		.columns {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		/* Lyrics come before the lists when they stack (phone mockup). */
+		.songcols > :global(.lyrics) {
+			order: -1;
 		}
 	}
 	/* Guest devices and other narrow screens: everything stacks and centers, as in the phone mockup. */

@@ -2,7 +2,8 @@
 	// Save to playlist (approved Playlists mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-playlists): a song's "..." menu opens it.
 	// Liked songs comes first, then each playlist with a tick when the song is in it, then a name
-	// box and + to make a new playlist with the song in it.
+	// box and + to make a new playlist with the song in it. Each list shows its cover (Trevor,
+	// 2026-12-05: "when saving to a playlist, show the playlist cover art").
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { playlistSave } from '#lib/client/playlists.svelte.ts';
@@ -12,10 +13,15 @@
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
+	import PlaylistCover from '#lib/ui/PlaylistCover.svelte';
+	import LikedCover from '#lib/ui/LikedCover.svelte';
 	import { Plus } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, actions }: { room: RoomConnection | null; actions: SongActions } = $props();
+
+	/** Cover size in the list, in pixels: as tall as a row's two lines. */
+	const COVER = 40;
 
 	let name = $state('');
 	const song = $derived(playlistSave.song);
@@ -45,15 +51,28 @@
 			</span>
 		</div>
 		<div class="lists">
-			<Checkbox checked={actions.liked(song)} onchange={(on) => actions.like(song, on)}>{m.libpanel_favorites_title()}</Checkbox>
+			<Checkbox checked={actions.liked(song)} onchange={(on) => actions.like(song, on)}>
+				<span class="list">
+					<LikedCover size={COVER} />
+					<span class="text">
+						<strong>{m.libpanel_favorites_title()}</strong>
+						<span>{m.library_song_count({ count: room?.library?.favorites.length ?? 0 })}</span>
+					</span>
+				</span>
+			</Checkbox>
 			{#if playlists.length}<hr />{/if}
 			{#each playlists as playlist (playlist.id)}
 				<Checkbox
 					checked={playlist.songs.some((item) => songKey(item.song) === key)}
 					onchange={(on) => room?.send({ type: 'playlistSong', playlistId: playlist.id, song, on })}
-					note={m.library_song_count({ count: playlist.songs.length })}
 				>
-					<span dir="auto">{playlist.name}</span>
+					<span class="list">
+						<PlaylistCover {playlist} size={COVER} />
+						<span class="text">
+							<strong dir="auto">{playlist.name}</strong>
+							<span>{m.library_song_count({ count: playlist.songs.length })}</span>
+						</span>
+					</span>
 				</Checkbox>
 			{/each}
 		</div>
@@ -90,6 +109,13 @@
 	.text span {
 		color: var(--muted);
 		font-size: var(--text-small);
+	}
+	.list {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+		padding-block: 4px;
 	}
 	.lists {
 		display: flex;

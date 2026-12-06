@@ -1,17 +1,19 @@
 <script lang="ts">
 	// The notes lane on the stage, in every style from the approved mockups (2026-12-03): A bars,
 	// B one line at a time, C words on the melody, D the singer's real line plus breaks, E a small
-	// meter beside the lyrics. Positions come from src/lib/core/singing/lane.ts; this only draws them.
+	// meter beside the lyrics; and the music staff (approved 2026-12-05), drawn by StaffLane. Positions come from src/lib/core/singing/lane.ts; this only draws them.
 	import { m } from '#lib/paraglide/messages.js';
 	import { meterWords } from '#lib/client/words.ts';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
 	import {
 		barsLayout,
 		contourLines,
+		firstNoteAfter,
 		foldToward,
 		goldAhead,
-		LANE_VIEW,
-		laneRange,
+		easeRange,
+		laneViewFor,
+		laneWords,
 		meterReading,
 		nextBreak,
 		phraseAt,
@@ -21,14 +23,18 @@
 		pitchY,
 		playheadX,
 		traceLines,
+		windowRange,
 		wordPitches,
 		type LaneNote,
+		type PitchRange,
 		type Polyline
 	} from '#lib/core/singing/lane.ts';
 	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
 	import type { TimedLyrics } from '#lib/core/ports.ts';
 	import type { LaneStyle } from '#lib/core/room/queue.ts';
+	import { untrack } from 'svelte';
 	import { noteAt } from '#lib/core/singing/scoring.ts';
+	import StaffLane from './StaffLane.svelte';
 
 	interface Singer {
 		name: string;
@@ -44,7 +50,8 @@
 		keyShift = 0,
 		octaveFree = true,
 		tolerance = 50,
-		lyrics = null
+		lyrics = null,
+		downbeats = []
 	}: {
 		melody: Melody;
 		style: LaneStyle;
@@ -55,16 +62,42 @@
 		octaveFree?: boolean;
 		tolerance?: number;
 		lyrics?: TimedLyrics | null;
+		/** Bar starts in seconds, for the staff's bar lines. */
+		downbeats?: readonly number[];
 	} = $props();
 
-	const range = $derived(laneRange(melody, keyShift));
+	let width = $state(0);
+	let height = $state(0);
+	const view = $derived(laneViewFor(width));
+	/** The height range fitted to the notes near the playhead, eased so a new phrase slides in. */
+	const fit = $derived(windowRange(melody, t, keyShift, view));
+	let range = $state<PitchRange>(untrack(() => fit));
+	let lastT = untrack(() => t);
+	$effect(() => {
+		const goal = fit;
+		const now = t;
+		range = untrack(() => easeRange(range, goal, now - lastT));
+		lastT = now;
+	});
+	/** Pixels per semitone, for bars a little shorter than one step so neighbours never touch. */
+	const barHeight = $derived(Math.max(14, Math.min(30, ((height || 300) / (range.high - range.low)) * 0.8)));
+	/** One character's rough width as a share of the lane, for the word strip's rows. */
+	const charShare = $derived(width > 0 ? 13 / width : 0.012);
+	const strip = $derived(style === 'bars' ? laneWords(lyrics, t, charShare, view) : []);
+	/** The next note to start, drawn brighter so the eye knows where to go. */
+	const soon = $derived.by(() => {
+		const n = melody.notes;
+		if (noteAt(n, t) >= 0) return -1;
+		const i = firstNoteAfter(n, t);
+		return i < n.length && n[i].start - t < view.after ? i : -1;
+	});
 	/** Note colours come from the first singer being scored; the others show as their own lines. */
 	const lead = $derived(singers.find((s) => s.live) ?? singers[0]);
 	const shares = $derived(lead?.live?.shares ?? new Map<number, number>());
 	const leadColor = $derived(lead?.color ?? '#49b6ff');
 	const list = $derived(phrases(melody, lyrics));
 	const current = $derived(phraseAt(list, t));
-	const head = $derived(playheadX());
+	const head = $derived(playheadX(view));
 
 	/** Pitch rows: a faint line per semitone step of two, a stronger one each octave of C. */
 	const rows = $derived.by(() => {
@@ -105,7 +138,7 @@
 		return pitchY(octaveFree && target !== null ? foldToward(midi, target) : midi, range);
 	}
 
-	const bars = $derived(style === 'bars' ? barsLayout(melody, t, range, shares, keyShift) : []);
+	const bars = $derived(style === 'bars' ? barsLayout(melody, t, range, shares, keyShift, view) : []);
 	const phrase = $derived(
 		(style === 'phrase' || style === 'words') && current >= 0 ? phraseLayout(melody, list[current], t, range, shares, keyShift) : null
 	);
@@ -139,18 +172,26 @@
 		<span>{m.lane_lower()}</span>
 		<strong class:good={meter?.inTune}>{meter ? meterWords(meter.word) : (target === null ? m.lane_wait() : m.lane_sing_along())}</strong>
 	</section>
+{:else if style === 'staff'}
+	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} />
 {:else}
-	<section class="lane" aria-label={m.lane_label()}>
+	<section class="lane" class:words={strip.length > 0} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
 		{#if style === 'bars'}
+			<div class="field">
 			{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}
 			{#each bars as n (n.index)}
-				<div class="note" style="left:{n.x * 100}%;width:{n.w * 100}%;top:calc({n.y * 100}% - 9px);{look(n)}"></div>
+				<div
+					class="note"
+					class:soon={n.index === soon}
+					style="left:{n.x * 100}%;width:max({barHeight}px, calc({n.w * 100}% - 4px));height:{barHeight}px;top:calc({n.y * 100}% - {barHeight / 2}px);border-radius:{barHeight /
+						2}px;{look(n)}"
+				></div>
 			{/each}
 			<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
 				{#each singers as s}
 					{#if s.live}
 						<path
-							d={path(traceLines(s.live.trace, melody, t - LANE_VIEW.before, t + LANE_VIEW.after, range, octaveFree, keyShift), W, H)}
+							d={path(traceLines(s.live.trace, melody, t - view.before, t + view.after, range, octaveFree, keyShift), W, H)}
 							stroke={s.color}
 						/>
 					{/if}
@@ -161,10 +202,18 @@
 				{@const y = dotY(s)}
 				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
 			{/each}
+			</div>
+			{#if strip.length}
+				<div class="strip" aria-hidden="true">
+					{#each strip as w, i (i + w.text + w.x)}
+						<span class="lw {w.state}" class:second={w.row === 1} style:left="{w.x * 100}%" dir="auto">{w.text}</span>
+					{/each}
+				</div>
+			{/if}
 			<span class="tag high">{m.lane_higher()}</span>
 			<span class="tag low">{m.lane_lower()}</span>
 			{#if gold}<span class="chip">{m.lane_gold_ahead()}</span>{/if}
-			{#if octaveFree}<span class="tag hint" style:left="calc({head * 100}% + 20px)">{m.lane_octave_ok()}</span>{/if}
+			{#if octaveFree && !strip.length}<span class="tag hint" style:left="calc({head * 100}% + 20px)">{m.lane_octave_ok()}</span>{/if}
 		{:else if style === 'phrase' || style === 'words'}
 			{#if phrase}
 				{#each phrase.notes as n (n.index)}
@@ -198,11 +247,11 @@
 			{/if}
 		{:else if style === 'ribbon'}
 			<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
-				<path class="ribbon" d={path(contourLines(melody, t - LANE_VIEW.before, t + LANE_VIEW.after, range, keyShift), W, H)} />
+				<path class="ribbon" d={path(contourLines(melody, t - view.before, t + view.after, range, keyShift), W, H)} />
 				{#each singers as s}
 					{#if s.live}
 						<path
-							d={path(traceLines(s.live.trace, melody, t - LANE_VIEW.before, t + LANE_VIEW.after, range, octaveFree, keyShift), W, H)}
+							d={path(traceLines(s.live.trace, melody, t - view.before, t + view.after, range, octaveFree, keyShift), W, H)}
 							stroke={s.color}
 						/>
 					{/if}
@@ -233,7 +282,8 @@
 	.lane {
 		position: relative;
 		flex: none;
-		height: 300px;
+		/* Taller on a big screen, never so tall on a small one that the lyrics lose their room. */
+		height: clamp(200px, 34vh, 380px);
 		border-radius: 20px;
 		background: rgba(255, 255, 255, 0.035);
 		border: 1px solid var(--border);
@@ -249,10 +299,52 @@
 	.row.strong {
 		background: rgba(201, 188, 227, 0.16);
 	}
+	.field {
+		position: absolute;
+		inset: 0;
+	}
+	.lane.words .field {
+		bottom: var(--strip);
+	}
+	.lane.words {
+		--strip: clamp(48px, 7vh, 64px);
+	}
+	.lane.words .tag.low {
+		bottom: calc(var(--strip) + 8px);
+	}
 	.note {
 		position: absolute;
-		height: 18px;
-		border-radius: 9px;
+	}
+	/* The next note to sing, when nothing is being sung: a soft ring, no flashing. */
+	.note.soon {
+		box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+	}
+	.strip {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: var(--strip);
+		border-top: 1px solid var(--border);
+		overflow: hidden;
+	}
+	.lw {
+		position: absolute;
+		top: 12%;
+		white-space: nowrap;
+		font-size: clamp(16px, 1.4vw, 26px);
+		line-height: 1;
+		color: var(--muted);
+	}
+	.lw.second {
+		top: 54%;
+	}
+	.lw.now {
+		color: var(--text);
+		font-weight: 700;
+	}
+	.lw.past {
+		color: var(--faint);
 	}
 	svg {
 		position: absolute;

@@ -170,3 +170,41 @@ export function youtubePlayerAddress(video: string, origin: string, { autoplay =
 
 /** The message that pauses YouTube's player from the page (the IFrame API's postMessage form). */
 export const PAUSE_PLAYER_MESSAGE = JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] });
+
+/**
+ * Asks YouTube's player to send its state to the page, so the song page's lyrics can follow it
+ * (approved mockup, Trevor 2026-12-05). This is the message YouTube's own IFrame API script sends
+ * (https://developers.google.com/youtube/iframe_api_reference); the player then posts
+ * "infoDelivery" messages with `currentTime` a few times a second.
+ */
+export const LISTEN_PLAYER_MESSAGE = JSON.stringify({ event: 'listening', id: 'songbird', channel: 'widget' });
+
+/**
+ * The error code from one of the player's messages, or null for any other message. YouTube's
+ * player says `{"event":"onError","info":150}` when it can't play the video here, for instance
+ * when its owner does not allow it on other sites (codes 101 and 150), it is gone (100) or the
+ * page sent no referrer (153); https://developers.google.com/youtube/iframe_api_reference#onError.
+ * The player shows "Video unavailable" then, so the song page goes back to the art (Trevor,
+ * 2026-12-05: a Queen song showed "Video unavailable").
+ */
+export function playerError(data: unknown): number | null {
+	if (typeof data !== 'string' || data.length > 20_000) return null;
+	try {
+		const message = JSON.parse(data) as { event?: unknown; info?: unknown };
+		return message?.event === 'onError' && typeof message.info === 'number' ? message.info : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The player's time in seconds from one of its messages (a JSON string); null for any other message. */
+export function playerTime(data: unknown): number | null {
+	if (typeof data !== 'string' || data.length > 20_000) return null;
+	try {
+		const message = JSON.parse(data) as { event?: unknown; info?: { currentTime?: unknown } | null };
+		const time = message?.event === 'infoDelivery' ? message.info?.currentTime : undefined;
+		return typeof time === 'number' && Number.isFinite(time) && time >= 0 ? time : null;
+	} catch {
+		return null;
+	}
+}

@@ -100,6 +100,28 @@ jobs:
           DENO_VERSION=$(sed -n '/^\[tools.deno\]/,/^\[/s/^version = "\(.*\)"/\1/p' processor/engine.toml)
           curl -fsSL "https://raw.githubusercontent.com/denoland/deno/$DENO_VERSION/LICENSE.md" -o bundle/tools/deno/LICENSE.md
           grep -q "MIT License" bundle/tools/deno/LICENSE.md
+          # audio.cpp's server is never run on the machine (39 MB of the archive).
+          rm -f bundle/tools/audio.cpp/audiocpp_server
+          # audio.cpp's CUDA build, from two layers of its own image pinned by digest
+          # (processor/engine.toml [tools.audiocpp_cuda]): the program and its libraries only.
+          # audiocpp_gguf, which turns the karaoke checkpoint into a GGUF, is the release's own.
+          pin() { sed -n '/^\[tools.audiocpp_cuda\]/,/^\[/p' processor/engine.toml; }
+          CUDA_VERSION=$(pin | sed -n 's/^version = "\(.*\)"/\1/p')
+          IMAGE=$(pin | sed -n 's#^image = "ghcr.io/\(.*\)"#\1#p')
+          LAYERS=$(pin | grep -o 'sha256:[0-9a-f]\{64\}')
+          test -n "$CUDA_VERSION" && test -n "$IMAGE" && test "$(echo "$LAYERS" | wc -l)" = 2
+          TOKEN=$(curl -fsSL "https://ghcr.io/token?scope=repository:${IMAGE}:pull" | jq -r .token)
+          mkdir -p cuda bundle/tools/audio.cpp-cuda
+          for layer in $LAYERS; do
+            curl -fsSL -H "Authorization: Bearer $TOKEN" -o cuda/layer.tgz "https://ghcr.io/v2/${IMAGE}/blobs/${layer}"
+            echo "${layer#sha256:}  cuda/layer.tgz" | sha256sum -c -
+            tar xzf cuda/layer.tgz -C cuda
+          done
+          cp -P cuda/app/audiocpp_cli cuda/app/lib*.so* bundle/tools/audio.cpp-cuda/
+          cp bundle/tools/audio.cpp/LICENSE bundle/tools/audio.cpp-cuda/LICENSE
+          ln -s ../audio.cpp/audiocpp_gguf bundle/tools/audio.cpp-cuda/audiocpp_gguf
+          echo "$CUDA_VERSION" > bundle/tools/audio.cpp-cuda/VERSION
+          test -x bundle/tools/audio.cpp-cuda/audiocpp_cli && test -f bundle/tools/audio.cpp-cuda/libggml-cuda.so
           cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md bundle/
           tar czf "$ASSET" -C bundle .
           sha256sum "$ASSET" > "$ASSET.sha256"

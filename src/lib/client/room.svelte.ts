@@ -12,6 +12,7 @@ import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib
 import type { SongPrep } from '#lib/core/prep/prep.ts';
 import { PROTOCOL_VERSION } from '#lib/core/updates/version.ts';
 import { roomErrorWords } from '#lib/client/words.ts';
+import { TALK } from '#lib/core/sound/talk-over.ts';
 
 export interface FloatingReaction {
 	id: number;
@@ -76,6 +77,8 @@ export class RoomConnection {
 	phones = $state<PhoneInfo[]>([]);
 	/** Set when the host took this phone out of the room; it does not reconnect by itself. */
 	removed = $state<{ blocked: boolean } | null>(null);
+	/** Until when (the room clock, like `now`, in ms) someone talks into the Lower music for speech mic (talk-over.ts). */
+	talkUntil = $state(0);
 	/**
 	 * Set when this screen can't be in the room: the host key was refused, or there is no room
 	 * (closed for the night, or this browser lost its room cookie). It stops trying; the page
@@ -271,6 +274,9 @@ export class RoomConnection {
 			case 'removed':
 				this.removed = { blocked: message.blocked };
 				break;
+			case 'talk':
+				this.talkUntil = message.on ? this.serverNow() + TALK.staleMs : 0;
+				break;
 			case 'reaction': {
 				const id = ++this.#reactionId;
 				this.reactions = [
@@ -317,7 +323,7 @@ export async function leaveRoom(): Promise<void> {
 }
 
 /** Reloads to get the new build, but not in a loop if the server keeps refusing. */
-function reloadOnce(): void {
+export function reloadOnce(): void {
 	const key = 'songbird:reloaded';
 	try {
 		const last = Number(sessionStorage.getItem(key) ?? 0);

@@ -3,7 +3,10 @@
  * volume so the host's mixer (lead and backing vocals, drums, bass, guitar, piano, other) works
  * live (Trevor, 2026-12-03: full control of every stem).
  *
- *   transport (one buffer source per stem) -> stem gain -> songLevel -> [limiter] -> speakers
+ *   transport (one buffer source per stem) -> stem gain -> songLevel -> [speaker tone] -> [limiter] -> speakers
+ *
+ * songLevel also carries Lower music for speech (talk-over.ts). Speaker tone (two shelves) is in the
+ * chain only while it is not flat, so at 0 it changes nothing.
  *
  * Every stem is decoded whole and started on the same AudioContext clock time, so they stay
  * sample-locked (https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/start).
@@ -23,6 +26,7 @@ import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
 import type { MixSettings, Playback } from '#lib/core/room/queue.ts';
 import { STEMS } from '#lib/core/sound/mixer.ts';
 import { masterShare } from '#lib/core/sound/master.ts';
+import { FLAT_TONE, SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/talk-over.ts';
 import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import { transportKind, type KeyTempoSettings } from '#lib/core/playback/key-tempo.ts';
 import { SignalsmithTransport, type StretchFactory } from './signalsmith-transport.ts';
@@ -195,6 +199,31 @@ export function schedule(startedAt: number, serverNow: number, contextNow: numbe
 	return { contextTime: contextNow + lead, songSeconds: (lead - untilStart) * rate };
 }
 
+/** The most heard delay believed, in seconds; a larger report is a glitch (our own bound). */
+export const MAX_HEARD_DELAY = 0.5;
+
+/**
+ * Seconds from a sample's audio clock time to when it comes out of the speakers: the context's
+ * own processing (`baseLatency`) plus the device's (`outputLatency`, for example Bluetooth
+ * speakers; https://developer.mozilla.org/docs/Web/API/AudioContext/outputLatency and
+ * https://developer.mozilla.org/docs/Web/API/AudioContext/baseLatency). The audio is scheduled on
+ * the room's clock, so the lyrics and the notes lane are drawn this much later to match what is
+ * heard (https://web.dev/articles/audio-output-latency). A browser without the values gives 0.
+ */
+export function heardDelaySeconds(base: number | undefined, output: number | undefined): number {
+	const total = (Number.isFinite(base) ? base! : 0) + (Number.isFinite(output) ? output! : 0);
+	return Math.max(0, Math.min(MAX_HEARD_DELAY, total));
+}
+
+/**
+ * `outputLatency` is an instantaneous estimate that moves from moment to moment (MDN, above), so
+ * it is eased toward each new reading; a tenth a frame settles in about half a second at 60
+ * frames a second (our own choice, so the words do not jitter).
+ */
+export function easeHeardDelay(previous: number | null, reading: number, share = 0.1): number {
+	return previous === null ? reading : previous + (reading - previous) * share;
+}
+
 /** Settings that need a new transport when they change; the key alone does not. */
 function transportShape(settings: KeyTempoSettings | null): string {
 	if (!settings) return 'plain';
@@ -212,8 +241,15 @@ export class StemPlayer {
 	#loading: AbortController | null = null;
 	#mix: Partial<MixSettings> = {};
 	#limiter: DynamicsCompressorNode | null = null;
-	/** Who wants the limiter: even volume (setLimiter) and key and tempo (its `limiter` switch). */
+	/** Who wants the limiter: even volume (setLimiter) and key and tempo (always, once its settings arrive). */
 	#limiterFor = { level: false, keyTempo: false };
+	/** Even volume's gain and Lower music for speech's gain; songLevel plays both together. */
+	#level = 1;
+	#duck = 1;
+	#tone: SpeakerTone = FLAT_TONE;
+	#shelves: { bass: BiquadFilterNode; treble: BiquadFilterNode } | null = null;
+	/** The nodes after songLevel now, so a change knows what to undo. */
+	#chain: AudioNode[] = [];
 	#buffers: ReadonlyMap<string, AudioBuffer> | null = null;
 	#keyTempo: KeyTempoSettings | null = null;
 	#key = 0;
@@ -221,6 +257,7 @@ export class StemPlayer {
 	/** Counts transport builds, so a slow one that is no longer wanted is dropped. */
 	#build = 0;
 	#fallback: string | null = null;
+	#heard: number | null = null;
 
 	/**
 	 * `serverNow` gives the room server's clock in milliseconds (RoomConnection.serverNow).
@@ -241,8 +278,42 @@ export class StemPlayer {
 	 * about 50 ms so a change mid-song does not click.
 	 */
 	setSongLevel(gain: number): void {
-		const safe = Number.isFinite(gain) ? Math.max(0, Math.min(8, gain)) : 1;
-		this.songLevel.gain.setTargetAtTime(safe, this.context.currentTime, 0.05);
+		this.#level = Number.isFinite(gain) ? Math.max(0, Math.min(8, gain)) : 1;
+		this.songLevel.gain.setTargetAtTime(this.#level * this.#duck, this.context.currentTime, 0.05);
+	}
+
+	/**
+	 * Lower music for speech: the song's gain while someone talks (talk-over.ts duckGain, 1 = not
+	 * lowered). Goes down in about a tenth of a second and comes back up over about a second, so the
+	 * music does not jump back between words. Our own timings.
+	 */
+	setDuck(gain: number): void {
+		const safe = Number.isFinite(gain) ? Math.max(0, Math.min(1, gain)) : 1;
+		if (safe === this.#duck) return;
+		const down = safe < this.#duck;
+		this.#duck = safe;
+		this.songLevel.gain.setTargetAtTime(this.#level * safe, this.context.currentTime, down ? 0.03 : 0.3);
+	}
+
+	/** Speaker tone: Bass and Treble shelves after the song level (talk-over.ts); flat takes them out. */
+	setTone(tone: SpeakerTone): void {
+		const flat = (t: SpeakerTone) => t.bass === 0 && t.treble === 0;
+		const wasFlat = flat(this.#tone);
+		this.#tone = { bass: tone.bass, treble: tone.treble };
+		if (!flat(this.#tone)) {
+			if (!this.#shelves) {
+				const bass = this.context.createBiquadFilter();
+				bass.type = 'lowshelf';
+				bass.frequency.value = SPEAKER_TONE_HZ.bass;
+				const treble = this.context.createBiquadFilter();
+				treble.type = 'highshelf';
+				treble.frequency.value = SPEAKER_TONE_HZ.treble;
+				this.#shelves = { bass, treble };
+			}
+			this.#shelves.bass.gain.setTargetAtTime(this.#tone.bass, this.context.currentTime, 0.05);
+			this.#shelves.treble.gain.setTargetAtTime(this.#tone.treble, this.context.currentTime, 0.05);
+		}
+		if (wasFlat !== flat(this.#tone)) this.#wire();
 	}
 
 	/**
@@ -258,7 +329,6 @@ export class StemPlayer {
 	#applyLimiter(): void {
 		const on = this.#limiterFor.level || this.#limiterFor.keyTempo;
 		if (on === (this.#limiter !== null)) return;
-		this.songLevel.disconnect();
 		if (on) {
 			const limiter = this.context.createDynamicsCompressor();
 			limiter.threshold.value = -1;
@@ -266,14 +336,26 @@ export class StemPlayer {
 			limiter.ratio.value = 20;
 			limiter.attack.value = 0.001;
 			limiter.release.value = 0.1;
-			limiter.connect(this.context.destination);
-			this.songLevel.connect(limiter);
 			this.#limiter = limiter;
 		} else {
 			this.#limiter?.disconnect();
 			this.#limiter = null;
-			this.songLevel.connect(this.context.destination);
 		}
+		this.#wire();
+	}
+
+	/** Joins songLevel, the tone shelves (when not flat) and the limiter (when wanted) to the speakers. */
+	#wire(): void {
+		this.songLevel.disconnect();
+		for (const node of this.#chain) node.disconnect();
+		const tone = this.#shelves && (this.#tone.bass !== 0 || this.#tone.treble !== 0) ? [this.#shelves.bass, this.#shelves.treble] : [];
+		this.#chain = [...tone, ...(this.#limiter ? [this.#limiter] : [])];
+		let last: AudioNode = this.songLevel;
+		for (const node of this.#chain) {
+			last.connect(node);
+			last = node;
+		}
+		last.connect(this.context.destination);
 	}
 
 	/** The browser may keep sound off until someone clicks; true while it does. */
@@ -341,7 +423,8 @@ export class StemPlayer {
 		const rebuild = transportShape(settings) !== transportShape(this.#keyTempo);
 		this.#keyTempo = settings;
 		this.#key = key;
-		this.#limiterFor.keyTempo = settings.enabled && settings.limiter;
+		// Shifted audio peaked up to 4 dB higher in our tests, so the limiter is always in with key and tempo.
+		this.#limiterFor.keyTempo = true;
 		this.#applyLimiter();
 		if (rebuild && this.#buffers) void this.#rebuild();
 		else this.#transport?.setKey(key);
@@ -439,6 +522,16 @@ export class StemPlayer {
 		transport.start(want.contextTime, songSeconds, position.plan);
 	}
 
+	/**
+	 * Seconds between the room's clock and the speakers (heardDelaySeconds), eased. Read once a
+	 * frame by the stage, which draws the song this much later.
+	 */
+	heardDelay(): number {
+		const context = this.context as AudioContext & { outputLatency?: number; baseLatency?: number };
+		this.#heard = easeHeardDelay(this.#heard, heardDelaySeconds(context.baseLatency, context.outputLatency));
+		return this.#heard;
+	}
+
 	/** Seconds into the song as heard, for lyrics, the notes lane and scoring; null when silent. */
 	songTime(): number | null {
 		return this.#transport?.songTime() ?? null;
@@ -448,7 +541,8 @@ export class StemPlayer {
 	close(): void {
 		this.unload();
 		this.songLevel.disconnect();
-		this.#limiter?.disconnect();
+		for (const node of this.#chain) node.disconnect();
+		this.#chain = [];
 		this.#limiter = null;
 	}
 }

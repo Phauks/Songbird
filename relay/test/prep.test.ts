@@ -5,7 +5,7 @@
  */
 import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREP_SETTINGS } from '../../src/lib/core/prep/prep.ts';
+import type { SongPrep } from '../../src/lib/core/prep/prep.ts';
 import { jobIdFor, type JobSpec, type WorkerBoard, type WorkerJob } from '../../src/lib/core/prep/gpu-jobs.ts';
 import type { StemPackage } from '../../src/lib/core/prep/separation.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
@@ -17,7 +17,7 @@ import { SongFiles } from '../src/song-files.ts';
 import { handleRecording } from '../src/recordings.ts';
 import type { Recording } from '../../src/lib/core/prep/recording.ts';
 
-const song: Song = { id: 'deezer:1', title: 'Dancing Queen', artist: 'ABBA', duration: 231, colors: ['#000', '#fff'] };
+const song: Song = { id: 'deezer:1', title: 'Dancing Queen', artist: 'ABBA', duration: 231, colors: ['#000000', '#ffffff'] };
 const VIDEO = 'abcdefghijk';
 
 const pkg: StemPackage = {
@@ -124,6 +124,8 @@ class FakeMachines implements PrepMachines {
 	readonly lines: WorkActivity[] = [];
 	current: FakeWorker;
 	#next = 2;
+	/** How long the first machine takes to be ready. */
+	startMs = 0;
 	constructor(
 		readonly scripts: Script[],
 		readonly none = false
@@ -131,6 +133,8 @@ class FakeMachines implements PrepMachines {
 		this.current = new FakeWorker('m1', scripts[0]);
 	}
 	async worker(): Promise<WorkerRoute> {
+		if (this.startMs) await new Promise((resolve) => setTimeout(resolve, this.startMs));
+		this.startMs = 0;
 		if (this.none) return { place: 'none', why: 'no-key' };
 		return { place: 'rented', client: this.current, machine: this.current.name };
 	}
@@ -167,7 +171,6 @@ function options(storage: DurableObjectStorage, machines: PrepMachines, videoMod
 		storage,
 		files: new SongFiles(storage.sql),
 		machines,
-		settings: async () => DEFAULT_PREP_SETTINGS,
 		videoMode: () => videoMode,
 		onChange: () => undefined,
 		onFailed: (_song, code) => void failed.push(code),
@@ -183,6 +186,12 @@ describe("song prep in the night's room", () => {
 		const result = await inRoom(async (storage) => {
 			const machines = new FakeMachines([finishes]);
 			const { o, playable } = options(storage, machines, true);
+			// When the stems arrive the lyrics are still being timed, so the song is not ready to sing yet.
+			const readyWhenPlayable: boolean[] = [];
+			o.onPlayable = (id) => {
+				playable.push(id);
+				readyWhenPlayable.push(prep.isReadyToSing(id));
+			};
 			const prep = await RoomPrep.open(o);
 			prep.want([song]);
 			// Ready shows as soon as the worker is done; the song is finished once its video is kept too.
@@ -194,6 +203,7 @@ describe("song prep in the night's room", () => {
 			return {
 				status,
 				playable,
+				readyWhenPlayable,
 				submitted: machines.current.submitted,
 				removed: machines.current.removed,
 				done: machines.done,
@@ -201,7 +211,7 @@ describe("song prep in the night's room", () => {
 				vocals: new TextDecoder().decode(await stage(status.audio!.stems.vocals).arrayBuffer()),
 				video: new TextDecoder().decode(await stage(status.audio!.video!).arrayBuffer()),
 				lyrics: o.files.text(`stems/${pkg.input_sha256}/htdemucs/lyrics.json`),
-				readyAgain: again.isPlayable(song.id)
+				readyAgain: again.isReadyToSing(song.id)
 			};
 		});
 		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 128, video: 720 });
@@ -213,6 +223,7 @@ describe("song prep in the night's room", () => {
 		expect(result.video).toBe('MP4 video');
 		expect(result.lyrics).toBe('{"lines":[]}');
 		expect(result.playable).toEqual([song.id]);
+		expect(result.readyWhenPlayable).toEqual([false]);
 		expect(result.done).toEqual([10]);
 		expect(result.readyAgain).toBe(true);
 		// The console gets a line for each step the song moves to.
@@ -221,6 +232,35 @@ describe("song prep in the night's room", () => {
 		expect(steps).toContain(`${song.title} downloading`);
 		expect(steps.at(-1)).toBe(`${song.title} ready`);
 		expect(new Set(steps).size).toBe(steps.length);
+	});
+
+	it('tells the screens what the GPU reports: waiting for it to start, the pass, the files made, and when each step began', async () => {
+		const script: Script = (n) =>
+			n < 1
+				? { phase: 'separating', part: { at: 2, of: 2 } }
+				: n < 2
+					? { phase: 'finishing', playable: false, tasks: ['stem:vocals', 'stem:other', 'loudness', 'lyrics'], pending: ['stem:other', 'loudness', 'lyrics'] }
+					: { phase: 'done', playable: true, files: pick('package.json', 'vocals.opus', 'other.opus', 'loudness.json', 'lyrics.json'), seconds: 10 };
+		const seen = await inRoom(async (storage) => {
+			const machines = new FakeMachines([script]);
+			machines.startMs = 1700;
+			const { o } = options(storage, machines);
+			const statuses: SongPrep[] = [];
+			o.onChange = (songs) => void statuses.push(...songs.map((s) => structuredClone(s)));
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => machines.done.length > 0, 'the song to be finished', 6000);
+			return statuses.filter((s) => s.songId === song.id);
+		});
+		expect(seen.some((s) => s.step === 'waiting' && s.detail?.gpuStarting)).toBe(true);
+		expect(seen.find((s) => s.step === 'separating')).toMatchObject({ detail: { part: { at: 2, of: 2 } } });
+		expect(seen.find((s) => s.step === 'files')).toMatchObject({ detail: { files: { done: 1, of: 3 }, lyrics: 'working' } });
+		// Each step starts its own clock, and its detail does not carry into the next step.
+		const finding = seen.find((s) => s.step === 'finding')!;
+		expect(finding.detail).toBeUndefined();
+		expect(finding.stepSince).toBeTypeOf('number');
+		expect(seen.at(-1)).toMatchObject({ step: 'ready' });
+		expect(seen.at(-1)!.detail).toBeUndefined();
 	});
 
 	it('frees room storage from songs no longer wanted, never from queued ones', async () => {
@@ -286,6 +326,7 @@ describe("song prep in the night's room", () => {
 				song: async (id: string) => (id === song.id ? song : null),
 				worker: async () => machines.current,
 				save: async (_id: string, pick: Recording) => void saved.push(pick),
+				saved: async () => saved.at(-1) ?? null,
 				changed: async (s: Song) => void changed.push(s.id),
 				oembed: async (video: string) =>
 					video === PICK ? { status: 200, body: { title: 'Dancing Queen (Official Audio)', author_name: 'ABBA' } } : { status: 404, body: null }
@@ -296,7 +337,12 @@ describe("song prep in the night's room", () => {
 			// The song starts over at once: waiting, and not playable from the old files.
 			const waitingRightAway = steps.slice(before).find((step) => step !== 'ready playable');
 			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready again');
-			const list = await handleRecording(new Request(`https://relay.test/api/prep/recording?songId=${song.id}`), new URL(`https://relay.test/api/prep/recording?songId=${song.id}`), desk);
+			const list = await handleRecording(
+				new Request('https://relay.test/api/prep/recording/choices', { method: 'POST', body: JSON.stringify({ song }) }),
+				new URL('https://relay.test/api/prep/recording/choices'),
+				desk
+			);
+			const choices = (await list.json()) as { inUse: Recording; others: Recording[] };
 			return {
 				missing,
 				okay,
@@ -306,7 +352,8 @@ describe("song prep in the night's room", () => {
 				source: prep.status(song.id)?.source,
 				youtube: machines.current.submitted.map((spec) => spec.youtube),
 				removed: machines.current.removed,
-				others: ((await list.json()) as { others: Recording[] }).others.map((r) => r.ref),
+				inUse: choices.inUse.ref,
+				others: choices.others.map((r) => r.ref),
 				searches: machines.current.searches
 			};
 		});
@@ -319,6 +366,7 @@ describe("song prep in the night's room", () => {
 		expect(result.source).toMatchObject({ ref: PICK, picked: true, channel: 'ABBA' });
 		expect(result.source?.duration).toBeUndefined();
 		// The first upload is offered back, from the song's own search; nothing was searched again.
+		expect(result.inUse).toBe(PICK);
 		expect(result.others).toEqual([VIDEO]);
 		expect(result.searches).toBe(1);
 	});
@@ -336,5 +384,38 @@ describe("song prep in the night's room", () => {
 		expect(result.youtube).toBe(PICK);
 		expect(result.searches).toBe(0);
 		expect(result.source).toMatchObject({ ref: PICK, picked: true, duration: 230 });
+	});
+
+	it('keeps the pick for a song from its song page that the room has not prepared, and offers it as in use', async () => {
+		const PICK = 'zyxwvutsrqp';
+		const other: Song = { ...song, id: 'deezer:2', title: 'Waterloo' };
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const prep = await RoomPrep.open(options(storage, machines).o);
+			const saved = new Map<string, Recording>();
+			const desk = {
+				prep: async () => prep,
+				song: async () => null,
+				worker: async () => null,
+				save: async (id: string, pick: Recording) => void saved.set(id, pick),
+				saved: async (id: string) => saved.get(id) ?? null,
+				changed: async () => undefined,
+				oembed: async () => ({ status: 200, body: { title: 'ABBA - Waterloo', author_name: 'ABBA' } })
+			};
+			const post = (path: string, body: unknown) => handleRecording(new Request(`https://relay.test${path}`, { method: 'POST', body: JSON.stringify(body) }), new URL(`https://relay.test${path}`), desk);
+			const before = (await (await post('/api/prep/recording/choices', { song: other })).json()) as { inUse: Recording | null; others: Recording[] };
+			const ok = (await post('/api/prep/recording', { songId: other.id, video: PICK, song: other })).status;
+			const after = (await (await post('/api/prep/recording/choices', { song: other })).json()) as { inUse: Recording | null };
+			const mismatch = (await post('/api/prep/recording', { songId: 'deezer:9', video: PICK, song: other })).status;
+			return { before, ok, after, mismatch, status: prep.status(other.id), submitted: machines.current.submitted.length };
+		});
+		// No machine is running, so nothing was searched: the sheet offers the link box.
+		expect(result.before).toEqual({ inUse: null, others: [] });
+		expect(result.ok).toBe(200);
+		expect(result.after.inUse).toMatchObject({ ref: PICK, title: 'ABBA - Waterloo' });
+		expect(result.mismatch).toBe(400);
+		// Not prepared in this room: nothing is sent until the song is queued.
+		expect(result.status).toBeUndefined();
+		expect(result.submitted).toBe(0);
 	});
 });

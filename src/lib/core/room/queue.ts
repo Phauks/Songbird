@@ -140,7 +140,7 @@ export interface DisplaySettings extends LookSettings {
 export const PARTS_VIEWS = ['tags', 'sides'] as const;
 export type PartsView = (typeof PARTS_VIEWS)[number];
 
-export const LANE_STYLES = ['bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
+export const LANE_STYLES = ['staff', 'bars', 'phrase', 'words', 'ribbon', 'meter'] as const;
 export type LaneStyle = (typeof LANE_STYLES)[number];
 
 /**
@@ -148,9 +148,8 @@ export type LaneStyle = (typeof LANE_STYLES)[number];
  * separator makes has its own level, so a singer can leave some of the original voice in
  * (Trevor, 2026-12-03: "give full control of the audio to people"; 2026-12-04: guitar and piano
  * split out of the rest with HT-Demucs 6-stem, and the lead singer split from the backing vocals
- * with a karaoke model). `vocals` is the lead singer and `backing` the other voices; when the host
- * turns that split off (prep.ts PrepSettings.backing), `vocals` holds every voice and songs have
- * no backing stem.
+ * with a karaoke model). `vocals` is the lead singer and `backing` the other voices; a song
+ * prepared before that split has no backing stem, and its `vocals` holds every voice.
  * The song part levels themselves are SongLevels (STEMS in sound/mixer.ts).
  */
 export interface MixSettings extends SongLevels {
@@ -193,7 +192,7 @@ export interface RoomState {
 	hiddenFacts: string[];
 	/** Whether and how key and tempo can change (Admin, key-tempo.ts). */
 	keyTempo: KeyTempoSettings;
-	/** Even volume and, later, mic monitoring (src/lib/core/sound/sound.ts). Every step can be switched off. */
+	/** Even volume, Speaker tone and the mics (src/lib/core/sound/sound.ts). */
 	sound: SoundSettings;
 	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
 	trim: TrimSettings;
@@ -274,7 +273,7 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 	size: 'large',
 	highlight: 'wipe',
 	notesLane: true,
-	laneStyle: 'bars',
+	laneStyle: 'staff',
 	video: false,
 	partsView: 'tags',
 	upNext: true,
@@ -411,6 +410,32 @@ export function moveEntry(queue: readonly QueueEntry[], id: string, toIndex: num
 	const target = Math.max(0, Math.min(toIndex, next.length));
 	next.splice(target, 0, entry);
 	return next;
+}
+
+/** A guest device: the name it sings under and the random id it keeps. */
+export interface GuestId {
+	name?: string;
+	deviceId?: string;
+}
+
+/** A device owns an entry it queued; an entry from before device ids falls back to the name. */
+export function ownsEntry(entry: Pick<QueueEntry, 'singer' | 'deviceId'>, who: GuestId): boolean {
+	if (entry.deviceId) return entry.deviceId === who.deviceId;
+	return !!who.name && sameSinger(who.name, entry.singer);
+}
+
+/**
+ * The entry a tap on a song's check takes back out of the queue (Trevor, 2026-12-05: "allow
+ * clicking a checkmarked "added to queue" song to uncheckmark it"): the newest entry of that song,
+ * any on the host screen (`who` left out), on a guest device only one that device owns, as the
+ * room's own remove rule asks. Null when there is none.
+ */
+export function entryToTakeBack(queue: readonly QueueEntry[], isSong: (entry: QueueEntry) => boolean, who?: GuestId): QueueEntry | null {
+	for (let i = queue.length - 1; i >= 0; i--) {
+		const entry = queue[i];
+		if (isSong(entry) && (!who || ownsEntry(entry, who))) return entry;
+	}
+	return null;
 }
 
 /** Removes an entry and lowers the round of that singer's later entries, so they move up fairly. */

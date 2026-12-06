@@ -21,6 +21,7 @@ import {
 	type MicMonitorChange,
 	type MicMonitorSettings
 } from './mic-fx.ts';
+import { FLAT_TONE, parseSpeakerTone, type SpeakerTone } from './talk-over.ts';
 
 /** Loudness targets the admin offers, in LUFS: Quieter, Standard, Louder, Loudest. */
 export const LOUDNESS_TARGETS = [-20, -18, -16, -14] as const;
@@ -35,22 +36,23 @@ export const QUIET_SONG_MODES = ['clip-safe', 'limiter'] as const;
 export type QuietSongMode = (typeof QUIET_SONG_MODES)[number];
 
 export interface SoundSettings {
-	/** Even out song volume. Off plays every song at the level it was mastered at. */
-	evenVolume: boolean;
+	/** Even volume is always on (Trevor, 2026-12-05, "Remove 13, keep 5"); this is how loud. */
 	target: LoudnessTarget;
 	quietSongs: QuietSongMode;
 	/** Wired mics through the speakers, with effects (src/lib/core/sound/mic-fx.ts). */
 	mics: MicMonitorSettings;
+	/** Bass and Treble for the songs and the mics together (talk-over.ts); 0 changes nothing. */
+	speakerTone: SpeakerTone;
 }
 
 /** A change from the admin: any of the settings, and a partial change to the mics. */
-export type SoundChange = Partial<Omit<SoundSettings, 'mics'>> & { mics?: MicMonitorChange };
+export type SoundChange = Partial<Omit<SoundSettings, 'mics' | 'speakerTone'>> & { mics?: MicMonitorChange; speakerTone?: Partial<SpeakerTone> };
 
 export const DEFAULT_SOUND: SoundSettings = {
-	evenVolume: true,
 	target: -18,
 	quietSongs: 'clip-safe',
-	mics: DEFAULT_MIC_MONITOR
+	mics: DEFAULT_MIC_MONITOR,
+	speakerTone: FLAT_TONE
 };
 
 /** Highest true peak a song may reach after its gain, in dBTP. */
@@ -93,8 +95,6 @@ export function parseLoudness(raw: unknown): Loudness | null {
 }
 
 export type SongLevelReason =
-	/** Even volume is switched off. */
-	| 'off'
 	/** No loudness.json yet (an older package, or the measurement failed). */
 	| 'unmeasured'
 	/** The song measured as silence. */
@@ -124,7 +124,6 @@ const unity = (reason: SongLevelReason): SongLevel => ({ gainDb: 0, gain: 1, lim
 
 /** The gain a song plays at under these settings. */
 export function songLevel(loudness: Loudness | null, settings: SoundSettings): SongLevel {
-	if (!settings.evenVolume) return unity('off');
 	if (!loudness) return unity('unmeasured');
 	if (loudness.integratedLufs === null) return unity('silent');
 	let gainDb = settings.target - loudness.integratedLufs;
@@ -153,11 +152,12 @@ export function songLevel(loudness: Loudness | null, settings: SoundSettings): S
 
 /** Reads saved settings, filling in anything missing or out of range with the defaults. */
 export function upgradeSound(saved: unknown): SoundSettings {
-	const sound: SoundSettings = { ...DEFAULT_SOUND, mics: upgradeMicMonitor(undefined) };
+	const sound: SoundSettings = { ...DEFAULT_SOUND, mics: upgradeMicMonitor(undefined), speakerTone: { ...FLAT_TONE } };
 	if (typeof saved !== 'object' || saved === null) return sound;
 	// One key at a time, so one bad value does not throw away the others.
 	for (const [key, value] of Object.entries(saved)) {
 		if (key === 'mics') sound.mics = upgradeMicMonitor(value);
+		else if (key === 'speakerTone') sound.speakerTone = { ...FLAT_TONE, ...parseSpeakerTone(value) };
 		else {
 			const { mics: _ignored, ...plain } = parseSoundSettings({ [key]: value }) ?? {};
 			Object.assign(sound, plain);
@@ -174,10 +174,6 @@ export function parseSoundSettings(value: unknown): SoundChange | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const input = value as Record<string, unknown>;
 	const out: SoundChange = {};
-	if ('evenVolume' in input) {
-		if (typeof input.evenVolume !== 'boolean') return null;
-		out.evenVolume = input.evenVolume;
-	}
 	if ('target' in input) {
 		if (!LOUDNESS_TARGETS.includes(input.target as LoudnessTarget)) return null;
 		out.target = input.target as LoudnessTarget;
@@ -185,6 +181,11 @@ export function parseSoundSettings(value: unknown): SoundChange | null {
 	if ('quietSongs' in input) {
 		if (!QUIET_SONG_MODES.includes(input.quietSongs as QuietSongMode)) return null;
 		out.quietSongs = input.quietSongs as QuietSongMode;
+	}
+	if ('speakerTone' in input) {
+		const tone = parseSpeakerTone(input.speakerTone);
+		if (!tone) return null;
+		out.speakerTone = tone;
 	}
 	if ('mics' in input) {
 		const mics = parseMicMonitorChange(input.mics);
@@ -196,6 +197,11 @@ export function parseSoundSettings(value: unknown): SoundChange | null {
 
 /** Applies an admin change to the room's sound settings. */
 export function changeSound(sound: SoundSettings, change: SoundChange): SoundSettings {
-	const { mics, ...rest } = change;
-	return { ...sound, ...rest, mics: mics ? changeMicMonitor(sound.mics, mics) : sound.mics };
+	const { mics, speakerTone, ...rest } = change;
+	return {
+		...sound,
+		...rest,
+		mics: mics ? changeMicMonitor(sound.mics, mics) : sound.mics,
+		speakerTone: speakerTone ? { ...sound.speakerTone, ...speakerTone } : sound.speakerTone
+	};
 }

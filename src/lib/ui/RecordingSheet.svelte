@@ -1,8 +1,11 @@
 <script lang="ts">
 	// Change recording (approved mockups, Trevor 2026-12-05, "Build it, keep the pick per song" and
 	// "Build it as shown" for the video viewer: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-recording).
-	// The upload a song was prepared from and the other uploads the search found that passed the
-	// checks, in one list; tapping one, or pasting a YouTube link, shows it in YouTube's own player
+	// Opens from the "..." menu of a queue row, of the song on stage, and of any song in search and
+	// on song, artist and album pages (Trevor, 2026-12-05: "i don't see the option ... from a song
+	// page"). The upload a song was prepared from (or the host's saved pick) and the other uploads
+	// the search found that passed the checks, in one list, with grey rows while the song's search
+	// has not run yet; tapping one, or pasting a YouTube link, shows it in YouTube's own player
 	// in the sheet, so the host can watch it before choosing. One Use button under the player
 	// prepares the song again from the video it shows and closes the sheet; the queue row shows the
 	// progress as usual. The player follows YouTube's rules (src/lib/core/songs/full-song.ts): at
@@ -13,7 +16,7 @@
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
 	import { preview } from '#lib/client/preview.svelte.ts';
-	import { parseRecordingChoices, RECORDING_PATH, type Recording } from '#lib/core/prep/recording.ts';
+	import { parseRecordingChoices, RECORDING_CHOICES_PATH, RECORDING_PATH, recordingFromSource, type Recording } from '#lib/core/prep/recording.ts';
 	import { PAUSE_PLAYER_MESSAGE, youtubeIdFromUrl, youtubePlayerAddress } from '#lib/core/songs/full-song.ts';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { Check } from '#lib/ui/icons.ts';
@@ -24,13 +27,13 @@
 
 	const song = $derived(recordingChange.song);
 	const prep = $derived(song ? room?.prep[song.id] : undefined);
-	const inUse = $derived.by((): Recording | null => {
-		const source = prep?.source;
-		if (source?.sourceId !== 'youtube') return null;
-		return { ref: source.ref, title: source.title, channel: source.channel ?? '', duration: prep?.seconds ?? source.duration ?? null, kind: source.kind };
-	});
-
 	let others = $state<Recording[]>([]);
+	/** The room's answer for the upload in use: the host's saved pick for a song not prepared here. */
+	let saved = $state<Recording | null>(null);
+	let loaded = $state(false);
+	const inUse = $derived(recordingFromSource(prep?.source, prep?.seconds) ?? saved);
+	/** The song's search has not run yet: its uploads come once it has (Trevor, 2026-12-05). */
+	const finding = $derived(!!prep && !prep.source && (prep.step === 'waiting' || prep.step === 'finding'));
 	let link = $state('');
 	let missing = $state(false);
 	let sending = $state(false);
@@ -46,15 +49,37 @@
 
 	$effect(() => {
 		const id = song?.id;
-		others = [];
-		watching = null;
-		if (!id) return;
-		// One thing plays at a time: a song preview stops when the sheet opens.
-		untrack(() => preview.stop());
+		untrack(() => {
+			others = [];
+			saved = null;
+			loaded = false;
+			watching = null;
+			// One thing plays at a time: a song preview stops when the sheet opens.
+			if (id) preview.stop();
+		});
+	});
+
+	// Asked again when the song's search has run or its upload changed, so the list fills in.
+	$effect(() => {
+		const asking = song;
+		// Read so the answer is asked for again when they change.
+		void prep?.source?.ref;
+		void finding;
+		if (!asking) return;
 		const asked = new AbortController();
-		fetch(`${RECORDING_PATH}?songId=${encodeURIComponent(id)}`, { headers: { 'x-songbird-key': hostKey }, signal: asked.signal })
+		fetch(RECORDING_CHOICES_PATH, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
+			body: JSON.stringify({ song: asking }),
+			signal: asked.signal
+		})
 			.then((response) => (response.ok ? response.json() : null))
-			.then((value) => (others = parseRecordingChoices(value).others))
+			.then((value) => {
+				const choices = parseRecordingChoices(value);
+				others = choices.others;
+				saved = choices.inUse;
+				loaded = true;
+			})
 			.catch(() => undefined);
 		return () => asked.abort();
 	});
@@ -82,7 +107,7 @@
 			const response = await fetch(RECORDING_PATH, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json', 'x-songbird-key': hostKey },
-				body: JSON.stringify({ songId: song.id, video: shown })
+				body: JSON.stringify({ songId: song.id, video: shown, song })
 			});
 			if (response.status === 404) missing = true;
 			else close();
@@ -138,7 +163,10 @@
 				{#if missing}<p class="missing" role="alert">{m.recording_missing()}</p>{/if}
 			</div>
 			<div class="side">
-				<div class="list">
+				<div class="list" aria-busy={finding || !loaded}>
+					{#if !uploads.length && (finding || !loaded)}
+						{#each [0, 1, 2] as placeholder (placeholder)}<span class="row waiting" aria-hidden="true"></span>{/each}
+					{/if}
 					{#each uploads as upload (upload.ref)}
 						<button class="row" aria-pressed={upload.ref === shown} onclick={() => (watching = upload.ref)}>
 							<img class="thumb" src="https://i.ytimg.com/vi/{upload.ref}/mqdefault.jpg" alt="" loading="lazy" />
@@ -266,6 +294,11 @@
 	.row[aria-pressed='true'] {
 		border-color: var(--accent);
 		background: var(--accent-soft);
+	}
+	.row.waiting {
+		height: 60px;
+		background: var(--bg);
+		opacity: 0.6;
 	}
 	.thumb {
 		width: 80px;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../songs/songs.ts';
-import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
-import { DEFAULT_PREP_SETTINGS } from './prep.ts';
+import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
 
 const song: Song = { id: 'deezer:123', title: 'Dancing Queen', artist: 'ABBA', duration: 231.4, album: 'Arrival', colors: ['#000', '#fff'] };
 
@@ -41,8 +40,8 @@ describe('job ids', () => {
 });
 
 describe('what the worker is asked for', () => {
-	it('follows the Audio processing switches, with 128 kbps stems by default', () => {
-		const spec = jobSpecFor(song, 'vid12345678', 3, DEFAULT_PREP_SETTINGS);
+	it('asks for every step, with 128 kbps stems by default', () => {
+		const spec = jobSpecFor(song, 'vid12345678', 3);
 		expect(spec).toEqual({
 			id: jobIdFor(song.id),
 			youtube: 'vid12345678',
@@ -55,28 +54,21 @@ describe('what the worker is asked for', () => {
 		expect(DEFAULT_KBPS).toBe(128);
 	});
 
-	it('skips the lyrics lookup and romanizing when lyrics are off, and always measures loudness', () => {
-		const spec = jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, lyrics: false, separation: false }, { kbps: 96, beats: 'small' });
-		expect(spec.lyrics).toBeUndefined();
-		expect(spec.steps).toMatchObject({ lyrics: false, roman: false, separation: false, backing: false, loudness: true });
+	it('takes the bitrate and beat model from the options', () => {
+		const spec = jobSpecFor(song, 'v', 0, { kbps: 96, beats: 'small' });
 		expect(spec.kbps).toBe(96);
 		expect(spec.beats).toBe('small');
 	});
 
-	it('splits off the backing vocals only when the host asks and the song is separated', () => {
-		expect(jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, backing: false }).steps?.backing).toBe(false);
-		expect(jobSpecFor(song, 'v', 0, { ...DEFAULT_PREP_SETTINGS, separation: false, backing: true }).steps?.backing).toBe(false);
-	});
-
 	it('leaves out an album or length the catalogue did not give', () => {
-		const spec = jobSpecFor({ ...song, album: undefined, duration: 0 }, 'v', 0, DEFAULT_PREP_SETTINGS);
+		const spec = jobSpecFor({ ...song, album: undefined, duration: 0 }, 'v', 0);
 		expect(spec.lyrics).toEqual({ title: 'Dancing Queen', artist: 'ABBA' });
 	});
 
 	it('asks for the music video at 720p only in video mode', () => {
-		expect(jobSpecFor(song, 'v', 0, DEFAULT_PREP_SETTINGS, { video: true }).video).toBe(VIDEO_HEIGHT);
+		expect(jobSpecFor(song, 'v', 0, { video: true }).video).toBe(VIDEO_HEIGHT);
 		expect(VIDEO_HEIGHT).toBe(720);
-		expect(jobSpecFor(song, 'v', 0, DEFAULT_PREP_SETTINGS).video).toBeUndefined();
+		expect(jobSpecFor(song, 'v', 0).video).toBeUndefined();
 	});
 });
 
@@ -97,15 +89,36 @@ describe('files saved from the worker', () => {
 
 describe('the status card while the worker has a song', () => {
 	it('shows the download with its progress, then separating, then the remaining extras', () => {
-		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null });
+		expect(stepFromJob(job())).toEqual({ step: 'downloading', progress: null, secondsLeft: null, detail: { inLine: 1 }, lyricsPending: false });
 		expect(stepFromJob(job({ phase: 'downloading', progress: 0.4 })).progress).toBe(0.4);
-		expect(stepFromJob(job({ phase: 'downloaded' })).progress).toBe(1);
 		expect(stepFromJob(job({ phase: 'separating', progress: 0.3 })).step).toBe('separating');
-		expect(stepFromJob(job({ phase: 'finishing', playable: false })).step).toBe('separating');
-		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['lyrics', 'melody'] })).step).toBe('lyrics');
-		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['melody'] })).step).toBe('melody');
+		expect(stepFromJob(job({ phase: 'finishing', playable: false })).step).toBe('files');
 		expect(stepFromJob(job({ phase: 'done' })).step).toBe('ready');
 		expect(stepFromJob(job({ phase: 'failed' })).step).toBe('failed');
+	});
+
+	it('gives the live detail the bar moves on: place in line, separation pass, files made', () => {
+		const board = [job({ id: 'a', phase: 'queued' }), job({ id: 'b', phase: 'downloading' }), job({ id: 'c', phase: 'queued' }), job({ id: 'd', phase: 'downloaded' })];
+		expect(stepFromJob(board[2]!, board).detail).toEqual({ inLine: 2 });
+		// Downloaded and waiting for the GPU: in line for vocal removal.
+		expect(stepFromJob(board[3]!, board)).toMatchObject({ step: 'separating', detail: { inLine: 1 } });
+		expect(stepFromJob(job({ phase: 'separating', part: { at: 2, of: 2 } })).detail).toEqual({ part: { at: 2, of: 2 } });
+		const tasks = ['stem:vocals', 'stem:drums', 'loudness', 'lyrics', 'beats', 'melody', 'envelopes'];
+		const encoding = stepFromJob(job({ phase: 'finishing', playable: false, tasks, pending: ['stem:drums', 'loudness', 'lyrics', 'beats', 'melody', 'envelopes'] }));
+		expect(encoding).toMatchObject({ step: 'files', detail: { files: { done: 1, of: 6 }, lyrics: 'working' } });
+		const extras = stepFromJob(job({ phase: 'finishing', playable: true, tasks, pending: ['lyrics', 'melody'] }));
+		expect(extras).toMatchObject({ step: 'files', detail: { files: { done: 5, of: 6 }, lyrics: 'working' } });
+		const words = stepFromJob(job({ phase: 'finishing', playable: true, tasks, pending: ['lyrics'] }));
+		expect(words).toMatchObject({ step: 'lyrics', detail: { files: { done: 6, of: 6 }, lyrics: 'working' } });
+		const plain = stepFromJob(job({ phase: 'finishing', playable: false, tasks: ['original', 'loudness'], pending: ['loudness'] }));
+		expect(plain.detail).toEqual({ files: { done: 1, of: 2 }, lyrics: 'off', plain: true });
+	});
+
+	it('says when the lyrics are still coming', () => {
+		expect(lyricsPending(job({ phase: 'finishing', pending: ['lyrics', 'melody'] }))).toBe(true);
+		expect(lyricsPending(job({ phase: 'finishing', pending: ['melody'] }))).toBe(false);
+		expect(lyricsPending(job({ phase: 'done', pending: ['lyrics'] }))).toBe(false);
+		expect(stepFromJob(job({ phase: 'finishing', playable: true, pending: ['lyrics'] })).lyricsPending).toBe(true);
 	});
 
 	it('passes on only the warnings the screens can word', () => {

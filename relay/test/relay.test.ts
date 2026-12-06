@@ -301,14 +301,9 @@ describe('a night in the relay', () => {
 		machine.close();
 	});
 
-	it('keeps the Audio processing switches with the host, changed by the host only', async () => {
+	it('lets only the host retry a song', async () => {
 		const { key, cookie } = await startNight();
-		expect(await (await SELF.fetch(`${ORIGIN}/api/prep/settings`, { headers: { cookie } })).json()).toMatchObject({ separation: true, lyrics: true });
-		const asPhone = await SELF.fetch(`${ORIGIN}/api/prep/settings`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ lyrics: false }) });
-		expect(asPhone.status).toBe(403);
-		const changed = await SELF.fetch(`${ORIGIN}/api/prep/settings`, { method: 'POST', headers: { cookie, 'x-songbird-key': key }, body: JSON.stringify({ lyrics: false }) });
-		expect(await changed.json()).toMatchObject({ lyrics: false, separation: true });
-		expect(await (await SELF.fetch(`${ORIGIN}/api/prep/settings`, { headers: { cookie } })).json()).toMatchObject({ lyrics: false });
+		expect((await SELF.fetch(`${ORIGIN}/api/prep/retry`, { method: 'POST', headers: { cookie }, body: '{"songId":"x"}' })).status).toBe(403);
 		expect((await SELF.fetch(`${ORIGIN}/api/prep/retry`, { method: 'POST', headers: { cookie, 'x-songbird-key': key }, body: '{"songId":"x"}' })).status).toBe(409);
 	});
 
@@ -374,6 +369,16 @@ describe('a night in the relay', () => {
 		expect(socket.status).toBe(404);
 		// Free again: the same code can be claimed for a new night.
 		expect(await stub.claim('another-secret', code, ORIGIN, 'another-host')).toBe(true);
+	});
+
+	it('ends a room from before rooms named their host, at its next alarm', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, async (_room, state) => {
+			await state.storage.delete('host');
+		});
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await stub.isOpen()).toBe(false);
 	});
 
 	it('keeps the night going while a host screen is open', async () => {
@@ -581,7 +586,7 @@ describe('the relay pages', () => {
 		await open.text();
 	});
 
-	it('opens the installed app on the host screen for the browser that started the night, and on the guest page for others', async () => {
+	it('opens the host screen for the browser that started the night, from the installed app or a page visit, and the guest page for others', async () => {
 		const { cookie, hostCookie } = await startNight();
 		const host = await SELF.fetch(`${ORIGIN}/?app`, { redirect: 'manual', headers: { cookie: `${cookie}; ${hostCookie}` } });
 		expect(host.status).toBe(302);
@@ -596,6 +601,18 @@ describe('the relay pages', () => {
 		const none = await SELF.fetch(`${ORIGIN}/?app`, { redirect: 'manual' });
 		expect(none.headers.get('x-relay-page')).toBe('code');
 		await none.text();
+
+		// The host's browser opening the guest address, such as a reload after an error, goes back to the host screen.
+		const reload = await SELF.fetch(`${ORIGIN}/`, { redirect: 'manual', headers: { cookie: `${cookie}; ${hostCookie}`, 'sec-fetch-mode': 'navigate' } });
+		expect(reload.status).toBe(302);
+		expect(reload.headers.get('location')).toBe('/admin');
+		// The service worker keeping its copy of the page is not a visit.
+		const copy = await SELF.fetch(`${ORIGIN}/`, { redirect: 'manual', headers: { cookie: `${cookie}; ${hostCookie}`, 'sec-fetch-mode': 'cors' } });
+		expect(copy.status).toBe(200);
+		await copy.text();
+		const guestVisit = await SELF.fetch(`${ORIGIN}/`, { redirect: 'manual', headers: { cookie, 'sec-fetch-mode': 'navigate' } });
+		expect(guestVisit.status).toBe(200);
+		await guestVisit.text();
 	});
 
 	it('answers the version and song search itself', async () => {

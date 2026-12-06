@@ -14,6 +14,7 @@
 	let { room, live }: { room: RoomConnection | null; live: RoomState | null } = $props();
 
 	const LANE_STYLE_NAMES: [DisplaySettings['laneStyle'], () => string][] = [
+		['staff', m.admin_lane_staff],
 		['bars', m.admin_lane_bars],
 		['phrase', m.admin_lane_phrase],
 		['words', m.admin_lane_words],

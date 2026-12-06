@@ -5,7 +5,8 @@
  */
 import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
 import type { Song } from '../songs/songs.ts';
-import { PREP_WARNINGS, type PrepSettings, type PrepWarning, type SongPrep } from './prep.ts';
+import { PREP_WARNINGS, type PrepWarning, type SongPrep } from './prep.ts';
+import type { PrepDetail } from './prep-track.ts';
 
 /** One song for the worker (processor/src/jobs.rs JobSpec). */
 export interface JobSpec {
@@ -30,10 +31,14 @@ export interface WorkerJob {
 	priority: number;
 	phase: JobPhase;
 	progress: number | null;
+	/** While separating: the model pass running now (from 1) and how many there are. */
+	part?: { at: number; of: number } | null;
 	/** Stems (or the original) and loudness are there: the song can play. */
 	playable: boolean;
 	/** Served name to size in bytes. */
 	files: Record<string, number>;
+	/** Every finishing task by key (`stem:vocals`, `loudness`, `lyrics`, ...), settled or not. */
+	tasks?: string[];
 	pending: string[];
 	warnings: string[];
 	failed: Record<string, string>;
@@ -89,12 +94,14 @@ export function jobIdFor(songId: string): string {
 	return `s${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
 }
 
-/** What to ask the worker for one song, from the host's Audio processing switches. */
+/**
+ * What to ask the worker for one song: every step, always (Trevor, 2026-12-05, "Remove 13, keep 5":
+ * no step of song prep has a realistic reason to be switched off).
+ */
 export function jobSpecFor(
 	song: Song,
 	youtube: string,
 	priority: number,
-	settings: PrepSettings,
 	options: { kbps?: number; beats?: 'full' | 'small'; video?: boolean } = {}
 ): JobSpec {
 	const spec: JobSpec = {
@@ -102,24 +109,13 @@ export function jobSpecFor(
 		youtube,
 		priority,
 		kbps: options.kbps ?? DEFAULT_KBPS,
-		steps: {
-			separation: settings.separation,
-			backing: settings.separation && settings.backing,
-			loudness: true,
-			lyrics: settings.lyrics,
-			roman: settings.lyrics,
-			beats: settings.beats,
-			melody: settings.melody,
-			envelopes: settings.visuals
-		},
+		steps: { separation: true, backing: true, loudness: true, lyrics: true, roman: true, beats: true, melody: true, envelopes: true },
 		beats: options.beats ?? 'full'
 	};
 	if (options.video) spec.video = VIDEO_HEIGHT;
-	if (settings.lyrics) {
-		spec.lyrics = { title: song.title, artist: song.artist };
-		if (song.album) spec.lyrics.album = song.album;
-		if (song.duration > 0) spec.lyrics.seconds = Math.round(song.duration);
-	}
+	spec.lyrics = { title: song.title, artist: song.artist };
+	if (song.album) spec.lyrics.album = song.album;
+	if (song.duration > 0) spec.lyrics.seconds = Math.round(song.duration);
 	return spec;
 }
 
@@ -128,20 +124,60 @@ export function isServedFile(name: string): boolean {
 	return /^[A-Za-z0-9_-]{1,64}\.(opus|json|m4a|mp4)$/.test(name) && name !== 'package.served.json';
 }
 
-/** What a song's status card says while the worker has it. */
-export function stepFromJob(job: WorkerJob): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft'> {
+/** A job's place among those waiting in the same phase, from 1 (the board comes in the order the worker runs them). */
+function placeIn(job: WorkerJob, jobs: readonly WorkerJob[]): number {
+	const waiting = jobs.filter((other) => other.phase === job.phase);
+	return Math.max(1, waiting.findIndex((other) => other.id === job.id) + 1);
+}
+
+/** What the finishing tasks say: song files made of all, and word timing apart. */
+function finishing(job: WorkerJob): Pick<PrepDetail, 'files' | 'lyrics' | 'plain'> {
+	const tasks = job.tasks ?? [];
+	if (!tasks.length) return {};
+	const files = tasks.filter((task) => task !== 'lyrics');
+	const done = files.filter((task) => !job.pending.includes(task)).length;
+	return {
+		files: { done, of: files.length },
+		lyrics: !tasks.includes('lyrics') ? 'off' : job.pending.includes('lyrics') ? 'working' : 'done',
+		...(tasks.includes('original') ? { plain: true } : {})
+	};
+}
+
+/**
+ * What a song's status says while the worker has it, with the live detail its bar moves on
+ * (prep-track.ts): its place in line, the separation pass, the files made. `jobs` is the whole
+ * board, for the place in line.
+ */
+export function stepFromJob(job: WorkerJob, jobs: readonly WorkerJob[] = [job]): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'detail' | 'lyricsPending'> {
+	return { ...stepOnly(job, jobs), lyricsPending: lyricsPending(job) };
+}
+
+/**
+ * Whether the worker is still finding or timing the song's lyrics. A song waits for them before
+ * it plays (prep.ts readyToSing); a lyrics task that failed is no longer pending.
+ */
+export function lyricsPending(job: Pick<WorkerJob, 'phase' | 'pending'>): boolean {
+	return job.phase !== 'done' && job.phase !== 'failed' && job.pending.includes('lyrics');
+}
+
+function stepOnly(job: WorkerJob, jobs: readonly WorkerJob[]): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'detail'> {
 	switch (job.phase) {
 		case 'queued':
+			return { step: 'downloading', progress: null, secondsLeft: null, detail: { inLine: placeIn(job, jobs) } };
 		case 'downloading':
+			return { step: 'downloading', progress: job.progress, secondsLeft: null, detail: {} };
 		case 'downloaded':
-			return { step: 'downloading', progress: job.phase === 'downloaded' ? 1 : job.progress, secondsLeft: null };
+			return { step: 'separating', progress: null, secondsLeft: null, detail: { inLine: placeIn(job, jobs) } };
 		case 'separating':
-			return { step: 'separating', progress: null, secondsLeft: null };
-		case 'finishing':
-			if (!job.playable) return { step: 'separating', progress: null, secondsLeft: null };
-			return { step: job.pending.includes('lyrics') ? 'lyrics' : 'melody', progress: null, secondsLeft: null };
+			return { step: 'separating', progress: null, secondsLeft: null, detail: job.part ? { part: job.part } : {} };
+		case 'finishing': {
+			const detail = finishing(job);
+			const filesLeft = detail.files ? detail.files.done < detail.files.of : true;
+			const step = job.playable && !filesLeft && detail.lyrics === 'working' ? 'lyrics' : 'files';
+			return { step, progress: null, secondsLeft: null, detail };
+		}
 		case 'done':
-			return { step: 'ready', progress: null, secondsLeft: null };
+			return { step: 'ready', progress: null, secondsLeft: null, detail: undefined };
 		case 'failed':
 			return { step: 'failed', progress: null, secondsLeft: null };
 	}
@@ -161,7 +197,7 @@ export function jobProblem(job: Pick<WorkerJob, 'error'>): ProblemCode {
 
 /** Something that changes whenever a job moves, for spotting a stuck machine. */
 export function jobMotion(job: WorkerJob): string {
-	return `${job.phase}|${job.progress ?? ''}|${Object.keys(job.files).length}|${job.pending.length}`;
+	return `${job.phase}|${job.progress ?? ''}|${job.part?.at ?? ''}|${Object.keys(job.files).length}|${job.pending.length}`;
 }
 
 /** Whether a job is doing work (as opposed to waiting its turn, or finished). */

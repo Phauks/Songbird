@@ -4,7 +4,8 @@
 	// the alerts and the room (Trevor: "room code may benefit from being in top, with new search"),
 	// one button with the code and the guests that opens the room menu (RoomMenu.svelte). Settings is
 	// a place in the side menu, not a cog here (Trevor, 2026-12-05). The song on stage sits beside the
-	// search (NowPlayingMini.svelte, Trevor 2026-12-05). Below 900px wide the logo, alerts and room
+	// search (NowPlayingMini.svelte, Trevor 2026-12-05). The rented GPU's button sits before the room
+	// (GpuMenu.svelte, approved mockup 2026-12-05). Below 900px wide the logo, alerts and room
 	// share the logo bar's first row (BrandBar); the search and the song share the next.
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import HostSearch from '#lib/ui/HostSearch.svelte';
@@ -13,6 +14,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import RoomMenu from '#lib/ui/RoomMenu.svelte';
 	import AlertsMenu from '#lib/ui/AlertsMenu.svelte';
+	import GpuMenu from '#lib/ui/GpuMenu.svelte';
 	import type { HelpTopicId, Problem } from '#lib/core/errors/problems.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -35,6 +37,7 @@
 	<BrandBar tag="div" logo="narrow" compact>
 		<div class="search"><BrowseBack /><HostSearch {room} /><NowPlayingMini {room} live={room?.state ?? null} /></div>
 		<div class="alerts"><AlertsMenu {room} {hostKey} {onhelp} {onreport} /></div>
+		<div class="gpu"><GpuMenu {room} {hostKey} /></div>
 		<div class="room"><RoomMenu {room} /></div>
 	</BrandBar>
 </div>
@@ -62,11 +65,13 @@
 		min-width: 0;
 	}
 	.room,
+	.gpu,
 	.alerts {
 		flex: none;
 	}
 	/* AlertsMenu draws nothing while there is no alert; then its spot takes no room. */
-	.alerts:empty {
+	.alerts:empty,
+	.gpu:empty {
 		display: none;
 	}
 	/* With Help open beside it the bar is narrower than the window: the room button
@@ -79,6 +84,12 @@
 		.room :global(.short) {
 			display: inline;
 		}
+		.gpu :global(.wide) {
+			display: none;
+		}
+		.gpu :global(.narrow) {
+			display: inline-block;
+		}
 	}
 	/* Narrow screens: logo, alerts and room in the bar's first row, the search under them. */
 	@media (max-width: 899px) {
@@ -86,9 +97,15 @@
 			margin: -1rem -1rem 0;
 			padding-bottom: 0.75rem;
 		}
+		/* The search's results open across the whole row, not just the box beside the back button
+		   and the player, so song names have room (found 2026-12-05 at 412 px: "A d.."). */
 		.search {
 			order: 1;
 			flex-basis: 100%;
+			position: relative;
+		}
+		.search > :global(.topsearch) {
+			position: static;
 		}
 	}
 </style>

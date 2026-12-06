@@ -5,10 +5,11 @@
  * See docs/architecture.md for the map of ports and their adapters.
  */
 import type { About } from './songs/about.ts';
-import type { AlbumPage, ArtistPage, BrowseResults, SongPage } from './songs/browse.ts';
+import type { AlbumPage, ArtistPage, ArtistRef, BrowseResults, SongPage } from './songs/browse.ts';
 import type { Chart, ChartId, Listens } from './songs/charts.ts';
 import type { ListTile, SongList } from './songs/discover.ts';
 import type { Song } from './songs/songs.ts';
+import type { SongLyrics } from './songs/song-lyrics.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
 export interface CatalogProvider {
@@ -64,6 +65,20 @@ export interface SongLists {
  */
 export interface ListenStats {
 	find(song: Pick<Song, 'isrc' | 'title' | 'artist'>): Promise<Listens | null>;
+}
+
+/** A song's lyrics for its page (src/lib/core/songs/song-lyrics.ts). LRCLIB today (relay/src/song-lyrics.ts). Null when none are found. */
+export interface LyricsSource {
+	find(song: Pick<Song, 'title' | 'artist' | 'album' | 'duration'>): Promise<SongLyrics | null>;
+}
+
+/**
+ * Other artists from an artist's page (src/lib/core/songs/artist-links.ts): similar artists, and
+ * the artists of a genre. ListenBrainz and MusicBrainz, found in Deezer, today (relay/src/artist-links.ts).
+ */
+export interface ArtistLinks {
+	similar(id: string, name: string): Promise<ArtistRef[]>;
+	genre(name: string): Promise<ArtistRef[]>;
 }
 
 /**
@@ -246,6 +261,8 @@ export interface GpuOffer {
 	machineId?: string;
 	/** The provider's id for whoever runs the machine, who may have several. */
 	hostId?: string;
+	/** The listing's hardware in the provider's own field names and units, for the exported console. */
+	specs?: Record<string, string | number | boolean>;
 }
 
 /** Everything a provider needs to start the worker; built by relay/src/machines.ts. */
@@ -296,6 +313,11 @@ export interface TimedLine {
 	text?: string;
 	/** The section label this line follows in the source ("Chorus", "Verse 2: Theo"). */
 	section?: string;
+	/**
+	 * Who sings the line in the recording, by name, when the lyrics source marks it (Unison, through
+	 * lyrics/src/unison.rs). A line sung together lists every singer.
+	 */
+	singers?: string[];
 	words: TimedWord[];
 }
 
@@ -304,6 +326,20 @@ export interface TimedLyrics {
 	source: string;
 	/** Alignment model tag (engine, model and hash prefix). */
 	aligner?: string;
+	/** Who to thank for the lines' singers; Unison asks apps to show it, linked (lyrics/src/unison.rs). */
+	singersFrom?: SingersCredit;
+}
+
+/** A credit line for singer labels: "Singers from Unison · submitted by rppl3", both parts linked. */
+export interface SingersCredit {
+	/** The source's name, "Unison". */
+	name: string;
+	/** The song's page there. */
+	url: string;
+	/** Who submitted the labels, or empty. */
+	by: string;
+	/** Their page there, or empty. */
+	byUrl: string;
 }
 
 /** What a fact is about, so screens can label it ("THE STORY", "CHARTS"). */
@@ -421,6 +457,15 @@ export interface MicMonitor {
 	/** Starts, changes or stops monitoring to match the plan. */
 	apply(plan: import('./sound/mic-fx.ts').MonitorPlan): Promise<void>;
 	status(): Promise<import('./sound/mic-fx.ts').MonitorStatus>;
+	/** Each playing mic's sound now, for its meter; cheap enough to read many times a second. */
+	meters(): import('./sound/mic-fx.ts').MicMeter[];
+	/** Takes away every cut the feedback guard made, on every mic. */
+	clearCuts(): void;
+	/**
+	 * Each mic's level now in dB, after its fader and Master, read as often as a screen draws
+	 * (the mixer's output wave). An adapter that cannot read it quickly leaves it out.
+	 */
+	levels?(): number[];
 	/** Speaker and output device names the host can pick for the mics. */
 	outputs(): Promise<string[]>;
 	/** Measures mic to speaker delay in ms. */

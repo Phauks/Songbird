@@ -4,6 +4,7 @@
 // comes from charts.svelte.ts and opens as a list too.
 import type { ListKind, ListTile, SongList } from '#lib/core/songs/discover.ts';
 import { loadChart, chartName } from '#lib/client/charts.svelte.ts';
+import { squareFlagOf } from '#lib/client/flags.ts';
 import { colorsFor } from '#lib/core/songs/catalog.ts';
 
 async function getJson<T>(path: string): Promise<T | null> {
@@ -40,7 +41,11 @@ export async function loadList(kind: ListKind, id: string): Promise<SongList | n
 		const chart = await loadChart(id);
 		if (!chart) return null;
 		const duration = chart.songs.reduce((sum, song) => sum + song.duration, 0);
-		return { kind: 'chart', id, title: chartName(id), colors: colorsFor(`chart:${id}`), count: chart.songs.length, songs: chart.songs, duration };
+		const list: SongList = { kind: 'chart', id, title: chartName(id), colors: colorsFor(`chart:${id}`), count: chart.songs.length, songs: chart.songs, duration };
+		// A country's chart shows its flag as its picture (Trevor, 2026-12-05).
+		const flag = squareFlagOf(id);
+		if (flag) list.picture = flag;
+		return list;
 	}
 	return once<SongList>(`/api/browse/${kind}?id=${encodeURIComponent(id)}`, (found) => Array.isArray(found.songs));
 }

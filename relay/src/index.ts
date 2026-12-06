@@ -10,7 +10,8 @@
  *   GET  /join/<CODE>       a phone joins: sets the room cookie and goes to /
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
  *   GET  /api/version       which kind of Songbird this is
- *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list)
+ *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list), or the
+ *                           song for a pasted YouTube link (src/youtube-link.ts)
  *   GET  /api/preview       a redirect to a song's 30-second preview (src/previews.ts)
  *   GET  /api/art           a redirect to a saved song's album cover (src/previews.ts)
  *   GET  /api/browse[/…]    artists and albums for a search, and artist, album and song pages (src/browse.ts)
@@ -35,7 +36,9 @@ import {
 } from '../../src/lib/core/joining/relay.ts';
 import { APP_START } from '../../src/lib/brand/mark.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../../src/lib/core/updates/version.ts';
-import { catalog } from './catalog.ts';
+import { catalog, musicBrainz } from './catalog.ts';
+import { linkSearch, YouTubeLinkedVideos } from './youtube-link.ts';
+import { MAX_LINK_LENGTH, readYouTubeLink } from '../../src/lib/core/songs/youtube-link.ts';
 import { fontResponse } from './fonts.ts';
 import { homeScreenResponse } from './home-screen.ts';
 import { artResponse, previewResponse } from './previews.ts';
@@ -191,8 +194,14 @@ function gone(page: boolean): Response {
 	return new Response('This room has closed.', { status: 404, headers: { ...forget, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
+const linkedVideos = new YouTubeLinkedVideos(musicBrainz);
+
 async function search(url: URL): Promise<Response> {
-	const query = (url.searchParams.get('q') ?? '').slice(0, 100);
+	const typed = url.searchParams.get('q') ?? '';
+	// A pasted YouTube link answers that one song (Trevor, 2026-12-06).
+	const link = readYouTubeLink(typed.slice(0, MAX_LINK_LENGTH));
+	if (link) return linkSearch(link, linkedVideos, catalog);
+	const query = typed.slice(0, 100);
 	try {
 		return Response.json({ songs: await catalog.search(query) });
 	} catch {

@@ -11,6 +11,11 @@ export interface Song {
 	artist: string;
 	/** Length in seconds, used for "about N minutes until you" estimates. */
 	duration: number;
+	/**
+	 * The length is only a guess: a song added from a YouTube link no catalogue knows
+	 * (youtube-link.ts), until song prep has downloaded it.
+	 */
+	guessedLength?: boolean;
 	/** International Standard Recording Code, when the catalogue gives one (Spotify does). */
 	isrc?: string;
 	album?: string;

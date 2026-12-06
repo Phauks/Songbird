@@ -584,5 +584,6 @@ export function parseSong(value: unknown): Song | null {
 	};
 	if (typeof song.art === 'string' && song.art.length <= 500 && /^https:\/\//.test(song.art)) parsed.art = song.art;
 	if (typeof song.isrc === 'string' && /^[A-Z0-9]{12}$/i.test(song.isrc)) parsed.isrc = song.isrc;
+	if (song.guessedLength === true) parsed.guessedLength = true;
 	return parsed;
 }

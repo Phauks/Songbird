@@ -18,6 +18,7 @@
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import BrowseCards from './BrowseCards.svelte';
 	import SongRow from './SongRow.svelte';
+	import LinkProblem from './LinkProblem.svelte';
 
 	let { room }: { room: RoomConnection | null } = $props();
 
@@ -113,7 +114,8 @@
 	<!-- Nothing shows until something is typed: charts are in Discover (Trevor, 2026-12-05). -->
 	{#if showing && query.trim()}
 	<div class="panel" id={panelId} bind:this={panel}>
-	{#if typed}
+	<!-- A pasted YouTube link gives one song, so there is nothing to pick between (Trevor, 2026-12-06). -->
+	{#if typed && !search.pasted}
 		<div class="chips" role="group" aria-label={m.browse_show()}>
 			{#each SEARCH_SHOWS as item (item.show)}
 				<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
@@ -121,7 +123,9 @@
 		</div>
 	{/if}
 
-	{#if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length || mine.length)}
+	{#if search.pasted}
+		<!-- Only the link's song, below. -->
+	{:else if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length || mine.length)}
 		<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} {mine} onmine={openMine} row onopen={close} />
 	{:else if typed && show === 'artists'}
 		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
@@ -133,9 +137,11 @@
 		{:else}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
 	{/if}
 
-	{#if typed && (show === 'all' || show === 'songs')}
-		<span class="label panelhead">{m.host_search_songs()}</span>
-		{#if search.problem === 'failed'}
+	{#if typed && (show === 'all' || show === 'songs' || search.pasted)}
+		{#if !search.pasted}<span class="label panelhead">{m.host_search_songs()}</span>{/if}
+		{#if search.pasted && !search.searching && (search.link === 'missing' || search.link === 'not-video')}
+			<LinkProblem link={search.link} />
+		{:else if search.problem === 'failed'}
 			<div class="problem" role="status">
 				<span>{m.host_search_failed()}</span>
 				<button class="btn" onclick={() => search.retry()}>{m.common_try_again()}</button>

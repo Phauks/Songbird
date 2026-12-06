@@ -26,6 +26,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
+	import LinkProblem from '#lib/ui/LinkProblem.svelte';
 	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
 	import BrowseCards from '#lib/ui/BrowseCards.svelte';
 	import BrowseBack from '#lib/ui/BrowseBack.svelte';
@@ -464,7 +465,10 @@
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
 			{:else}
 			{@const typed = settledQuery.trim()}
-			{#if typed}
+			{#if typed && search.pasted}
+				<!-- A pasted YouTube link gives one song (Trevor, 2026-12-06). -->
+				<span bind:this={resultsStart}></span>
+			{:else if typed}
 				<div class="chips" role="group" aria-label={m.browse_show()} bind:this={resultsStart}>
 					{#each SEARCH_SHOWS as item (item.show)}
 						<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
@@ -481,7 +485,9 @@
 				</div>
 			{/if}
 
-			{#if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length)}
+			{#if search.pasted}
+				<!-- Only the link's song, below. -->
+			{:else if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length)}
 				<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} row />
 			{:else if typed && show === 'artists'}
 				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
@@ -493,7 +499,9 @@
 
 			{#if !typed}
 				<!-- Discover is above. -->
-			{:else if show === 'artists' || show === 'albums' || show === 'playlists'}
+			{:else if search.pasted && !search.searching && (search.link === 'missing' || search.link === 'not-video')}
+				<LinkProblem link={search.link} />
+			{:else if !search.pasted && (show === 'artists' || show === 'albums' || show === 'playlists')}
 				<!-- Artists, albums or playlists only. -->
 			{:else if search.problem}
 				<div class="problem" role="status">

@@ -11,7 +11,7 @@
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { artFor } from '#lib/core/songs/art.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
-	import { sameSinger, singersOf, songSecondsAt, stageDelayDue } from '#lib/core/room/queue.ts';
+	import { sameSinger, singersOf, songSecondsAt, STAGE_DELAY_EVERY_MS, stageDelayDue } from '#lib/core/room/queue.ts';
 	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
 	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -108,20 +108,27 @@
 		soundBlocked = player.blocked;
 		player.context.addEventListener('statechange', () => (soundBlocked = player?.blocked ?? false));
 		// The song clock for the lane moves every frame, not only on the quarter-second tick.
-		// The delay goes to the room too, so the host's output wave draws what these speakers play.
-		let delaySentAt = -Infinity;
 		const tick = () => {
 			serverNow = connection.serverNow();
 			heardDelay = player?.heardDelay() ?? 0;
-			const roomDelay = connection.state?.stageDelay;
-			if (roomDelay !== undefined && stageDelayDue(heardDelay, roomDelay, delaySentAt, performance.now())) {
-				delaySentAt = performance.now();
-				connection.send({ type: 'stageDelay', seconds: heardDelay });
-			}
 			frame = requestAnimationFrame(tick);
 		};
 		let frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
+		// The delay goes to the room too, so the host's output wave draws what these speakers play.
+		// On a timer, not the frame loop: a Soundstage in a background tab draws no frames but still
+		// plays (https://developer.mozilla.org/docs/Web/API/Window/requestAnimationFrame).
+		let delaySentAt = -Infinity;
+		const report = setInterval(() => {
+			const delay = player?.outputDelay() ?? 0;
+			const roomDelay = connection.state?.stageDelay;
+			if (roomDelay === undefined || !stageDelayDue(delay, roomDelay, delaySentAt, performance.now())) return;
+			delaySentAt = performance.now();
+			connection.send({ type: 'stageDelay', seconds: delay });
+		}, STAGE_DELAY_EVERY_MS / 2);
+		return () => {
+			cancelAnimationFrame(frame);
+			clearInterval(report);
+		};
 	});
 	onDestroy(() => {
 		room?.close();

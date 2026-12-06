@@ -274,11 +274,23 @@ fn formats(info: &Value) -> impl Iterator<Item = &Value> {
         .flatten()
 }
 
+/// Whether a format is one file fetched as it is (YouTube's DASH streams), not a playlist of
+/// pieces. Apple player clients such as `visionos` also list HLS (`m3u8_native`) copies of every
+/// video stream, at a higher listed bitrate. yt-dlp joins an HLS copy's pieces without ffmpeg, and
+/// the joined file is not an MP4 a browser plays: the Soundstage asked for Boulevard of Broken
+/// Dreams' video (format 232, HLS) and showed nothing (relay logs, 2026-12-06), where the DASH copy
+/// of the same height (136) is the plain MP4 file. Protocol names:
+/// https://github.com/yt-dlp/yt-dlp#format-selection (`proto`).
+fn is_plain_file(format: &Value) -> bool {
+    matches!(text(format, "protocol").as_deref(), Some("https" | "http"))
+}
+
 /// The audio-only stream to fetch: AAC in M4A, as symphonia has no Opus decoder
 /// (processor/README.md). Our own ranking: the plain stream before YouTube's "DRC"
 /// (dynamic range compressed) copy, the original language before dubs, then the highest bitrate.
 pub fn pick_audio(info: &Value) -> Option<&Value> {
     formats(info)
+        .filter(|f| is_plain_file(f))
         .filter(|f| codec(f, "vcodec") == "none" && codec(f, "acodec").starts_with("mp4a"))
         .filter(|f| matches!(text(f, "ext").as_deref(), Some("m4a" | "mp4")))
         .max_by(|a, b| {
@@ -292,10 +304,11 @@ pub fn pick_audio(info: &Value) -> Option<&Value> {
         })
 }
 
-/// The H.264 video-only stream for music-video mode: the tallest up to `max_height` lines, then
-/// the highest bitrate.
+/// The H.264 video-only stream for music-video mode: one plain MP4 file (never an HLS copy, see
+/// [`is_plain_file`]), the tallest up to `max_height` lines, then the highest bitrate.
 pub fn pick_video(info: &Value, max_height: u32) -> Option<&Value> {
     formats(info)
+        .filter(|f| is_plain_file(f))
         .filter(|f| codec(f, "vcodec").starts_with("avc1") && codec(f, "acodec") == "none")
         .filter(|f| {
             let height = number(f, "height");
@@ -580,16 +593,16 @@ mod tests {
 
     fn info() -> Value {
         json!({ "formats": [
-            { "format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0 },
-            { "format_id": "139", "ext": "m4a", "acodec": "mp4a.40.5", "vcodec": "none", "abr": 48.0 },
-            { "format_id": "140-drc", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 130.0 },
-            { "format_id": "140", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.0 },
-            { "format_id": "137", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640028", "height": 1080, "tbr": 4000.0 },
-            { "format_id": "136", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4d401f", "height": 720, "tbr": 2000.0 },
-            { "format_id": "299", "ext": "mp4", "acodec": "none", "vcodec": "avc1.64002a", "height": 1080, "fps": 60, "tbr": 6000.0 },
-            { "format_id": "264", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640032", "height": 1440, "tbr": 9000.0 },
-            { "format_id": "248", "ext": "webm", "acodec": "none", "vcodec": "vp9", "height": 1080, "tbr": 3000.0 },
-            { "format_id": "18", "ext": "mp4", "acodec": "mp4a.40.2", "vcodec": "avc1.42001E", "height": 360 }
+            { "protocol": "https", "format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0 },
+            { "protocol": "https", "format_id": "139", "ext": "m4a", "acodec": "mp4a.40.5", "vcodec": "none", "abr": 48.0 },
+            { "protocol": "https", "format_id": "140-drc", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 130.0 },
+            { "protocol": "https", "format_id": "140", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.0 },
+            { "protocol": "https", "format_id": "137", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640028", "height": 1080, "tbr": 4000.0 },
+            { "protocol": "https", "format_id": "136", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4d401f", "height": 720, "tbr": 2000.0 },
+            { "protocol": "https", "format_id": "299", "ext": "mp4", "acodec": "none", "vcodec": "avc1.64002a", "height": 1080, "fps": 60, "tbr": 6000.0 },
+            { "protocol": "https", "format_id": "264", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640032", "height": 1440, "tbr": 9000.0 },
+            { "protocol": "https", "format_id": "248", "ext": "webm", "acodec": "none", "vcodec": "vp9", "height": 1080, "tbr": 3000.0 },
+            { "protocol": "https", "format_id": "18", "ext": "mp4", "acodec": "mp4a.40.2", "vcodec": "avc1.42001E", "height": 360 }
         ]})
     }
 
@@ -602,8 +615,8 @@ mod tests {
     #[test]
     fn audio_prefers_the_original_language() {
         let i = json!({ "formats": [
-            { "format_id": "140-0", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.0, "language_preference": -1 },
-            { "format_id": "140-1", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 128.0, "language_preference": 10 }
+            { "protocol": "https", "format_id": "140-0", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.0, "language_preference": -1 },
+            { "protocol": "https", "format_id": "140-1", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 128.0, "language_preference": 10 }
         ]});
         assert_eq!(pick_audio(&i).unwrap()["format_id"], "140-1");
     }
@@ -611,7 +624,7 @@ mod tests {
     #[test]
     fn no_aac_means_no_audio() {
         let i = json!({ "formats": [
-            { "format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0 }
+            { "protocol": "https", "format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0 }
         ]});
         assert!(pick_audio(&i).is_none());
         assert_eq!(audio_codecs(&i), "opus");
@@ -622,6 +635,30 @@ mod tests {
         let i = info();
         assert_eq!(pick_video(&i, 1080).unwrap()["format_id"], "299");
         assert!(pick_video(&json!({}), 1080).is_none());
+    }
+
+    /// The formats the `visionos` client listed for Boulevard of Broken Dreams (Soa3gO7tL-c) on a
+    /// rented machine, 2026-12-06, cut to the ones that matter: each H.264 height comes twice, as
+    /// HLS at a higher listed bitrate and as a plain DASH file.
+    #[test]
+    fn video_and_audio_are_never_an_hls_playlist() {
+        let i = json!({ "formats": [
+            { "protocol": "m3u8_native", "format_id": "233", "ext": "mp4", "vcodec": "none" },
+            { "protocol": "https", "format_id": "140", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.5 },
+            { "protocol": "m3u8_native", "format_id": "231", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4D401E", "height": 480, "tbr": 1048.0 },
+            { "protocol": "https", "format_id": "135", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4D401E", "height": 480, "tbr": 461.4 },
+            { "protocol": "m3u8_native", "format_id": "232", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4D401F", "height": 720, "tbr": 1585.2 },
+            { "protocol": "https", "format_id": "136", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4D401F", "height": 720, "tbr": 773.8 },
+            { "protocol": "m3u8_native", "format_id": "270", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640028", "height": 1080, "tbr": 3551.6 },
+            { "protocol": "https", "format_id": "137", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640028", "height": 1080, "tbr": 2379.7 }
+        ]});
+        assert_eq!(pick_video(&i, 720).unwrap()["format_id"], "136");
+        assert_eq!(pick_video(&i, 1080).unwrap()["format_id"], "137");
+        assert_eq!(pick_audio(&i).unwrap()["format_id"], "140");
+        let hls_only = json!({ "formats": [
+            { "protocol": "m3u8_native", "format_id": "232", "ext": "mp4", "acodec": "none", "vcodec": "avc1.4D401F", "height": 720, "tbr": 1585.2 }
+        ]});
+        assert!(pick_video(&hls_only, 720).is_none());
     }
 
     #[test]

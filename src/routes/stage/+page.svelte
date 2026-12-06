@@ -26,7 +26,8 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import StageBetweenSongs from '#lib/ui/StageBetweenSongs.svelte';
 	import { betweenSongs } from '#lib/core/stage/between-songs.ts';
-	import StageNowSinging from '#lib/ui/StageNowSinging.svelte';
+	import StageSongBar from '#lib/ui/StageSongBar.svelte';
+	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
 	import StageGettingReady from '#lib/ui/StageGettingReady.svelte';
 	import StageChannel from '#lib/ui/StageChannel.svelte';
@@ -76,10 +77,15 @@
 	let canvasHeight = $state(900);
 
 	// The canvas keeps at least 1600 by 900 design pixels and grows on the longer side, so it
-	// fills a window of any shape with no dark bars at the edges.
+	// fills a window of any shape with no dark bars at the edges. A screen held upright gets at least
+	// 900 by 1600 instead, so words keep a readable size, and stacks Up next under the stage.
+	let upright = $state(false);
+	/** The logo bar's height on the screen: taller when the song wraps to a second row. */
+	let barHeight = $state(84);
 
 	function fit() {
-		scale = Math.min(innerWidth / 1600, innerHeight / 900);
+		upright = innerHeight > innerWidth;
+		scale = upright ? Math.min(innerWidth / 900, innerHeight / 1600) : Math.min(innerWidth / 1600, innerHeight / 900);
 		canvasWidth = innerWidth / scale;
 		canvasHeight = innerHeight / scale;
 	}
@@ -424,7 +430,9 @@
 			class="canvas"
 			style:width="{canvasWidth}px"
 			style:height="{canvasHeight}px"
+			class:upright
 			style:--stage-scale={scale}
+			style:--bar-real="{barHeight}px"
 			style:transform="translate(-50%, -50%) scale({scale})"
 			 style={laneVars}>
 			{#if display && lookNow}
@@ -463,17 +471,7 @@
 						{#if entry.battle && live?.party.on}
 							<StageBattle {entry} {singers} party={live.party} tally={live.tally} scored={scoringOn(live.scoring)} />
 						{:else}
-							<StageNowSinging
-								{entry}
-								compact={laneOn}
-								{held}
-								paused={live?.playback?.pausedAt != null}
-								{singers}
-								scores={!!live && scoringOn(live.scoring)}
-								mix={live?.mix}
-								team={singingTeam}
-								crowned={crowned}
-							/>
+							{#if live && scoringOn(live.scoring) && singers.some((s) => s.live)}<div class="scores"><LiveScore {singers} /></div>{/if}
 						{/if}
 
 						{#if held}
@@ -595,8 +593,19 @@
 		</div>
 		<!-- Outside the scaled canvas, so the logo has the same place and size as on the host and guest
 		     screens (BrandBar). -->
-		<div class="stagebar">
-			<BrandBar neon="flicker">
+		<div class="stagebar" bind:clientHeight={barHeight}>
+			<BrandBar neon="flicker" compact>
+				{#if entry && !between && countdown <= 0 && !(entry.battle && live?.party.on)}
+					<StageSongBar
+						{entry}
+						{held}
+						paused={live?.playback?.pausedAt != null}
+						{singers}
+						mix={live?.mix}
+						team={singingTeam}
+						{crowned}
+					/>
+				{/if}
 				<div class="meta">
 					{#if !room?.connected}<span>{m.stage_connecting()}</span>
 					{:else if parts?.phones !== false}<span>{m.stage_phones_connected({ count: room.listeners })}</span>{/if}
@@ -633,7 +642,7 @@
 		top: 50%;
 		width: 1600px;
 		height: 900px;
-		padding: calc(var(--bar-h) / var(--stage-scale, 1) + 8px) 40px 36px;
+		padding: calc(var(--bar-real, var(--bar-h)) / var(--stage-scale, 1) + 8px) 40px 36px;
 		background: var(--bg-stage);
 		display: flex;
 		flex-direction: column;
@@ -654,7 +663,8 @@
 	/* Phones and room code take the rest of the logo bar's row and fold onto two lines there when
 	   the screen is narrow, rather than dropping under the logo. */
 	.meta {
-		flex: 1 1 0;
+		flex: 0 1 auto;
+		margin-inline-start: auto;
 		min-width: 0;
 		display: flex;
 		flex-wrap: wrap;
@@ -664,6 +674,13 @@
 		font-size: 18px;
 		color: var(--muted);
 		text-align: end;
+	}
+	/* A narrow screen: phones and room code share the logo row, on two lines if they must, and the
+	   song takes the row under it (StageSongBar). */
+	@media (max-width: 640px) {
+		.meta {
+			flex: 1 1 0;
+		}
 	}
 	@media (max-width: 899px) {
 		.meta {
@@ -692,6 +709,19 @@
 	}
 	.grid.wide {
 		grid-template-columns: minmax(0, 1fr);
+	}
+	/* A screen held upright: Up next and the join code go under the stage, not beside it. */
+	.upright .grid {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+	.upright aside {
+		height: 300px;
+	}
+	.scores {
+		display: flex;
+		justify-content: flex-end;
+		gap: 12px;
 	}
 	main {
 		display: flex;

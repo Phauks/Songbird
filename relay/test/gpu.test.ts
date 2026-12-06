@@ -93,6 +93,24 @@ describe('the rented GPU account in the relay', () => {
 		expect(calls).toHaveLength(2);
 	});
 
+	it('reads the credit again each minute, and on a fresh look after 10 seconds', async () => {
+		const calls: string[] = [];
+		let now = 1_000;
+		const desk = new GpuAccountDesk(memory(), [fakeProvider(calls)], () => now);
+		await call(desk, 'POST', '/api/gpu/key', { key: 'good-key-123' });
+		now += 30_000;
+		await call(desk, 'GET', '/api/gpu');
+		expect(calls).toHaveLength(1);
+		await call(desk, 'GET', '/api/gpu?fresh=1');
+		expect(calls).toHaveLength(2);
+		now += 5_000;
+		await call(desk, 'GET', '/api/gpu?fresh=1');
+		expect(calls).toHaveLength(2);
+		now += 61_000;
+		await call(desk, 'GET', '/api/gpu');
+		expect(calls).toHaveLength(3);
+	});
+
 	it('gives the key to the night\'s room only, never to a page', async () => {
 		const desk = new GpuAccountDesk(memory(), [fakeProvider([])]);
 		expect((await desk.forRoom()).key).toBeNull();

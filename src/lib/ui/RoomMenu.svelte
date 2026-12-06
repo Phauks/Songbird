@@ -77,16 +77,15 @@
 		gap: 10px;
 		min-height: 52px;
 		padding: 0 14px 0 16px;
-		border: 1px solid var(--border-strong);
+		border: 0;
 		border-radius: var(--radius);
-		background: var(--surface-3);
+		background: var(--btn-fill);
 		color: var(--text);
 		font: inherit;
 		white-space: nowrap;
 		cursor: pointer;
 	}
 	.room[aria-expanded='true'] {
-		border-color: var(--accent);
 		background: var(--accent-soft);
 	}
 	.code {

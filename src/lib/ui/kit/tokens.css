@@ -95,6 +95,19 @@
 	--brand-size: 24px;
 	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
 
+	/* Buttons (classes.css .btn, Trevor 2026-12-05 "Soft fills": no borders on any button). A second
+	   action has a soft fill and a quiet one a fainter fill, each a little lighter under the pointer; an
+	   icon button has no box, only a round halo under the pointer or finger. The main action is
+	   --accent. */
+	--btn-fill: var(--surface-3);
+	--btn-fill-hover: var(--border);
+	--btn-quiet: color-mix(in srgb, var(--text) 6%, transparent);
+	--btn-quiet-hover: color-mix(in srgb, var(--text) 12%, transparent);
+	--btn-halo: color-mix(in srgb, var(--text) 10%, transparent);
+	--btn-halo-press: color-mix(in srgb, var(--text) 16%, transparent);
+	--btn-primary-hover: color-mix(in srgb, var(--accent) 85%, white);
+	--btn-icon: var(--text-soft);
+
 	/* Controls: the on/off switch and checkboxes (Switch.svelte, Checkbox.svelte). */
 	--switch-width: 56px;
 	--switch-knob: 24px;

@@ -11,7 +11,7 @@
 		"devTag": "worker-dev"
 	},
 	"engine": {
-		"$comment": "cuda: audio.cpp's CUDA build (processor/engine.toml [tools.audiocpp_cuda], in the bundle at tools/audio.cpp-cuda); vulkan: its Linux release (tools/audio.cpp). Vocal removal for a 4-minute song, measured 2026-12-05 on rented machines (karaoke model then HT-Demucs 6-stem, vast-study/speed): RTX 5060 Ti 42 s on Vulkan, 31 s on CUDA; RTX 5070 23.9 to 26.8 s and 17.6 to 18.9 s; RTX 4080 Super 20.6 s and 15.1 s, with the same stems to within 35 dB and the same word times.",
+		"$comment": "cuda: audio.cpp's CUDA build (processor/engine.toml [tools.audiocpp_cuda], in the bundle at tools/audio.cpp-cuda), the only engine in the bundle (Trevor, 2026-12-06: \"drop old vulkan engine\"; we rent only NVIDIA cards). Vocal removal for a 4-minute song, measured 2026-12-05 on rented machines (karaoke model then HT-Demucs 6-stem, vast-study/speed): RTX 5060 Ti 42 s on Vulkan, 31 s on CUDA; RTX 5070 23.9 to 26.8 s and 17.6 to 18.9 s; RTX 4080 Super 20.6 s and 15.1 s, with the same stems to within 35 dB and the same word times.",
 		"backend": "cuda"
 	},
 	"worker": {

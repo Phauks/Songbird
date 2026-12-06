@@ -1,6 +1,7 @@
 //! Helper programs the GPU worker fetches into its data folder (`songbird-processor tools
 //! install`, run when a rented machine starts): yt-dlp (song downloads), Deno (which yt-dlp needs
-//! for YouTube) and audio.cpp's `audiocpp_cli` (vocal removal and word timing). The pins live in
+//! for YouTube) and audio.cpp's release, kept for `audiocpp_gguf` (it turns a checkpoint into a
+//! GGUF; the engine itself is the CUDA build that CI adds to the bundle). The pins live in
 //! `engine.toml`, `[tools]`.
 //!
 //! Layout:
@@ -8,7 +9,8 @@
 //! ```text
 //! <dir>/yt-dlp/yt-dlp[.exe]
 //! <dir>/deno/deno[.exe]
-//! <dir>/audio.cpp/audiocpp_cli[.exe]   (with its libraries and model_specs/)
+//! <dir>/audio.cpp/audiocpp_gguf[.exe]  (with its libraries and model_specs/)
+//! <dir>/audio.cpp-cuda/audiocpp_cli    (the engine, packed by CI: worker-bundle.yml)
 //! <dir>/llama.cpp/llama-server[.exe]   (fetched only once a machine is ready: text_model.rs)
 //! <dir>/<name>/VERSION                 (what is installed there)
 //! ```

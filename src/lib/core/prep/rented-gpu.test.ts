@@ -41,7 +41,7 @@ import {
 	spentTonight,
 	START_TIMEOUT_MS,
 	workerArgs,
-	engineFolder,
+	WORKER_ENGINE,
 	cardSpeed,
 	fasterFirst,
 	workerReadiness,
@@ -183,10 +183,9 @@ describe("the machine's own failsafe", () => {
 		const args = workerArgs(on, '/tmp/songbird');
 		expect(args.join(' ')).toContain(`--max-seconds ${workerTimers(on).maxSeconds}`);
 		expect(args.join(' ')).toContain(`--backend ${WORKER_PROFILE.engine.backend}`);
-		// The CUDA build sits in its own folder of the bundle, beside the Vulkan release.
-		expect(args.join(' ')).toContain(`--engine /opt/songbird/tools/${engineFolder(WORKER_PROFILE.engine.backend)}/audiocpp_cli`);
-		expect(engineFolder('cuda')).toBe('audio.cpp-cuda');
-		expect(engineFolder('vulkan')).toBe('audio.cpp');
+		// The CUDA build is the bundle's only engine.
+		expect(args.join(' ')).toContain('--engine /opt/songbird/tools/audio.cpp-cuda/audiocpp_cli');
+		expect(WORKER_ENGINE).toBe('/opt/songbird/tools/audio.cpp-cuda/audiocpp_cli');
 		expect(args.join(' ')).toContain(`--songs-at-once ${WORKER_PROFILE.tiers.budget.songsAtOnce}`);
 		expect(workerArgs({ ...on, tier: 'fast' }, '/tmp/songbird').join(' ')).toContain(`--songs-at-once ${WORKER_PROFILE.tiers.fast.songsAtOnce}`);
 		// No text model by default (story facts use simple rules), so no --text-model.

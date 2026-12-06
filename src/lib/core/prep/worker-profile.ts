@@ -21,7 +21,7 @@ export interface WorkerProfile {
 		devTag: string;
 	};
 	engine: {
-		/** audio.cpp backend on the machine: `cuda` for its CUDA build, `vulkan` for the pinned release. */
+		/** audio.cpp backend on the machine: `cuda`, its CUDA build, the only engine in the bundle. */
 		backend: string;
 	};
 	worker: {
@@ -111,7 +111,7 @@ export function parseWorkerProfile(input: unknown): WorkerProfile {
 		'bundle.repo': text(bundle.repo, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
 		'bundle.asset': text(bundle.asset, /^[A-Za-z0-9_.-]+$/),
 		'bundle.devTag': text(bundle.devTag, /^[A-Za-z0-9_.-]+$/),
-		'engine.backend': text(engine.backend, /^(vulkan|cuda)$/),
+		'engine.backend': text(engine.backend, /^cuda$/),
 		'worker.downloadsAtOnce': num(worker.downloadsAtOnce, 1, 8),
 		'worker.youtubeCheck': text(worker.youtubeCheck, /^[A-Za-z0-9_-]{11}$/),
 		'worker.textModel': text(worker.textModel, /^([a-z0-9][a-z0-9.-]{0,39})?$/),

@@ -1,3 +1,4 @@
+import { recordingIdsFromUrl, watchAddress } from '../../src/lib/core/songs/youtube-link.ts';
 import { isMbid, listenCounts, musicBrainzQuery, rankRecordings, songFromMusicBrainz } from '../../src/lib/core/songs/catalog.ts';
 import type { CatalogProvider } from '../../src/lib/core/ports.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
@@ -51,6 +52,26 @@ export class MusicBrainzCatalog implements CatalogProvider {
 		if (!isMbid(mbid)) return undefined;
 		const data = await this.#get(`/recording/${mbid}?fmt=json&inc=artist-credits+isrcs+releases+release-groups`);
 		return songFromMusicBrainz(data) ?? undefined;
+	}
+
+	/**
+	 * The recording that lists this YouTube video as its own (a URL relationship), as a song with
+	 * its ISRC; empty when MusicBrainz links none, and throws when MusicBrainz did not answer. Two
+	 * requests in turn: the URL, then the recording.
+	 */
+	async recordingsForVideo(video: string): Promise<Song[]> {
+		const resource = encodeURIComponent(watchAddress(video));
+		let links: unknown;
+		try {
+			links = await this.#get(`/url?fmt=json&inc=recording-rels&resource=${resource}`);
+		} catch (error) {
+			// 404 is how MusicBrainz says it has no such link; anything else is a failure.
+			if (String(error).includes('answered 404')) return [];
+			throw error;
+		}
+		const first = recordingIdsFromUrl(links)[0];
+		const song = first ? await this.get(`musicbrainz:${first}`) : undefined;
+		return song ? [song] : [];
 	}
 
 	async #get(path: string): Promise<unknown> {

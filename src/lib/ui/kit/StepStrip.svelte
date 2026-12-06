@@ -69,7 +69,6 @@
 		box-sizing: border-box;
 		padding: 0.75rem 0.5rem;
 		border-radius: var(--radius-card);
-		border: 1px solid var(--border);
 		background: var(--surface-2);
 		display: flex;
 		flex-direction: column;
@@ -80,8 +79,8 @@
 		width: 3.5rem;
 		min-height: var(--tap);
 		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--surface);
+		border: 0;
+		background: var(--btn-fill);
 		color: var(--text);
 		display: flex;
 		align-items: center;
@@ -112,8 +111,8 @@
 		min-height: var(--tap);
 		padding: 0 0.75rem;
 		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--bg);
+		border: 0;
+		background: var(--btn-quiet);
 		color: var(--text);
 		font: inherit;
 		font-size: var(--text-note);

@@ -65,6 +65,11 @@ describe('what the worker is asked for', () => {
 		expect(spec.lyrics).toEqual({ title: 'Dancing Queen', artist: 'ABBA' });
 	});
 
+	it('leaves out a guessed length (a video no catalogue knows)', () => {
+		const spec = jobSpecFor({ ...song, guessedLength: true }, 'v', 0);
+		expect(spec.lyrics).toEqual({ title: 'Dancing Queen', artist: 'ABBA', album: 'Arrival' });
+	});
+
 	it('asks for the music video at 720p only in video mode', () => {
 		expect(jobSpecFor(song, 'v', 0, { video: true }).video).toBe(VIDEO_HEIGHT);
 		expect(VIDEO_HEIGHT).toBe(720);

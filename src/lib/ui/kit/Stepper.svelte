@@ -28,9 +28,9 @@
 </script>
 
 <div class="stepper" role="group" aria-label={label}>
-	<button class="btn icon" aria-label={downLabel} disabled={!canDown} onclick={ondown}><Minus size={18} aria-hidden="true" /></button>
+	<button class="btn icon filled" aria-label={downLabel} disabled={!canDown} onclick={ondown}><Minus size={18} aria-hidden="true" /></button>
 	<output aria-live="polite">{value}</output>
-	<button class="btn icon" aria-label={upLabel} disabled={!canUp} onclick={onup}><Plus size={18} aria-hidden="true" /></button>
+	<button class="btn icon filled" aria-label={upLabel} disabled={!canUp} onclick={onup}><Plus size={18} aria-hidden="true" /></button>
 </div>
 
 <style>

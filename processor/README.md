@@ -49,6 +49,10 @@ published GGUF, so `install --model karaoke` downloads its checkpoint and conver
 `audiocpp_gguf`, which must sit beside the `audiocpp_cli` given with `--engine`; the result is
 checked against the hash in engine.toml. The GPU worker installs it itself when it starts.
 
+With a `backing` stem, `melody.json` also carries `backing_notes`: the backing vocals' notes, tracked
+the same way as the lead's, for the second note track where two singers sing at once
+(`processor/src/melody.rs`).
+
 `beats` finds beats and bar starts with Beat This! (the pure-Rust [`beat-this`](https://crates.io/crates/beat-this)
 crate) on the sum of a package's stems and keeps them as `beats.json`, or prints them for one file.
 Its two model files (MIT) are downloaded hash-checked into the models folder the first time.

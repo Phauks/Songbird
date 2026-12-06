@@ -258,6 +258,15 @@ export function teamsOn(party: PartySettings): boolean {
 	return party.on && party.game === 'teams';
 }
 
+/**
+ * Whether the game in play has standings to show: a leaderboard, team scores or the crown. Guests
+ * see them as the Standings tab, the host as a card in Games (Trevor, 2026-12-05: "any page the
+ * guest has access to, the host should have access to").
+ */
+export function standingsShown(party: PartySettings): boolean {
+	return party.on && (party.leaderboard || teamsOn(party) || kingOn(party));
+}
+
 /** Whether the host has picked King of the stage as tonight's game. */
 export function kingOn(party: PartySettings): boolean {
 	return party.on && party.game === 'king';

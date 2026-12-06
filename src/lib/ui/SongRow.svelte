@@ -11,6 +11,9 @@
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import AddButton from '#lib/ui/AddButton.svelte';
 	import LikeButton from '#lib/ui/LikeButton.svelte';
+	import { Link } from '#lib/ui/icons.ts';
+	import { linkedVideo } from '#lib/core/songs/youtube-link.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		song,
@@ -32,7 +35,15 @@
 	} = $props();
 
 	const sub = $derived(line ?? song?.artist ?? '');
+	/** Added from a pasted YouTube link: prepared from exactly that video (youtube-link.ts). */
+	const linked = $derived(!!song && !!linkedVideo(song));
 </script>
+
+{#snippet second()}
+	{#if sub || linked}
+		<span class="sub"><span dir="auto">{sub}</span>{#if linked}{#if sub}<span aria-hidden="true">·</span>{/if}<span class="fromlink" title={m.song_from_link()}><Link size={14} color="var(--pink)" aria-hidden="true" /><span class="fromwords">{m.song_from_link()}</span></span>{/if}</span>
+	{/if}
+{/snippet}
 
 {#if !song || !actions}
 	<!-- Loading: the same row with still shapes (approved "Loading and Back" mockup, Trevor 2026-12-04). -->
@@ -56,18 +67,18 @@
 			}}
 		>
 			<strong dir="auto">{song.title}</strong>
-			{#if sub}<span dir="auto">{sub}</span>{/if}
+			{@render second()}
 		</button>
 	{:else}
 		<div class="text">
 			<strong dir="auto">{song.title}</strong>
-			{#if sub}<span dir="auto">{sub}</span>{/if}
+			{@render second()}
 		</div>
 	{/if}
 	<!-- The length sits before the buttons, in one width on every row, so the heart, + and "..." stay
 	     together and line up (Trevor, 2026-12-05: "the buttons don't look aligned"; "let's move the
 	     time not in between the buttons, we can keep all the buttons together"). -->
-	{#if actions.host}<span class="len">{song.duration ? formatDuration(song.duration) : ''}</span>{/if}
+	{#if actions.host}<span class="len">{song.duration && !song.guessedLength ? formatDuration(song.duration) : ''}</span>{/if}
 	<LikeButton title={song.title} liked={actions.liked(song)} onclick={() => actions.like(song, !actions.liked(song))} />
 	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
 	<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} onremove={actions.removable(song) ? () => actions.remove(song) : undefined} />
@@ -121,12 +132,26 @@
 		color: var(--pink);
 		text-decoration: underline;
 	}
-	.text span {
+	.sub {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		min-width: 0;
 		color: var(--muted);
 		font-size: var(--text-small);
+	}
+	.sub > span:first-child {
+		min-width: 0;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.fromlink {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		white-space: nowrap;
 	}
 	/* The loading shapes keep PreviewArt's 52px button and its 46px art. */
 	.artskel {
@@ -162,10 +187,19 @@
 		text-align: end;
 		white-space: nowrap;
 	}
-	/* A narrow row leaves the length out, so the song's name has room beside the heart. */
+	/* A narrow row leaves the length out, so the song's name has room beside the heart, and
+	   "Your link" becomes its icon alone (its words stay for screen readers). */
 	@media (max-width: 30rem) {
 		.len {
 			display: none;
+		}
+		.fromwords {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 		.songrow {
 			gap: 0.4rem;

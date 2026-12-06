@@ -100,7 +100,7 @@
 {#if alerts.length}
 	<div class="alertsmenu" bind:this={root}>
 		<button
-			class="bell"
+			class="btn icon bell"
 			class:on={count > 0}
 			aria-label={count ? `${m.alerts_title()}, ${m.alerts_button({ count })}` : m.alerts_title()}
 			aria-expanded={alertsPanel.open}
@@ -166,21 +166,12 @@
 	}
 	.bell {
 		position: relative;
-		display: grid;
-		place-items: center;
-		width: var(--tap);
-		height: var(--tap);
-		border-radius: var(--radius-pill);
-		border: 1px solid var(--border);
-		background: transparent;
-		color: var(--muted);
+		align-self: center;
 	}
 	.bell.on {
-		border-color: var(--bad-border);
 		color: var(--bad-text);
 	}
 	.bell[aria-expanded='true'] {
-		border-color: var(--accent);
 		background: var(--accent-soft);
 	}
 	.count {

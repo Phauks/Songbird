@@ -20,6 +20,17 @@ export interface CatalogProvider {
 }
 
 /**
+ * What a pasted YouTube link needs to become a song (src/lib/core/songs/youtube-link.ts).
+ * YouTube's oEmbed and MusicBrainz today (relay/src/youtube-link.ts), neither with a key.
+ */
+export interface LinkedVideos {
+	/** A video's title and channel; null when YouTube has no such video. Throws when YouTube could not be asked. */
+	details(video: string): Promise<{ title: string; channel: string } | null>;
+	/** Songs whose recordings list this video as theirs, best first; empty when none do. Throws when it could not ask. */
+	recordings(video: string): Promise<Song[]>;
+}
+
+/**
  * Browsing the catalogue by artist and album, and a song's own page (src/lib/core/songs/browse.ts).
  * Deezer today (relay/src/browse.ts). Each gives null for an id it does not know.
  */
@@ -318,6 +329,12 @@ export interface TimedLine {
 	 * lyrics/src/unison.rs). A line sung together lists every singer.
 	 */
 	singers?: string[];
+	/**
+	 * Sung while the line before it is still being sung, by another singer with other words (from
+	 * Unison's line times). The screens show both lines at once (approved mockup "Two singers at
+	 * once", 2026-12-06).
+	 */
+	together?: boolean;
 	words: TimedWord[];
 }
 

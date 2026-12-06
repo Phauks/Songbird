@@ -115,7 +115,8 @@ export function jobSpecFor(
 	if (options.video) spec.video = VIDEO_HEIGHT;
 	spec.lyrics = { title: song.title, artist: song.artist };
 	if (song.album) spec.lyrics.album = song.album;
-	if (song.duration > 0) spec.lyrics.seconds = Math.round(song.duration);
+	// A guessed length (a video no catalogue knows, youtube-link.ts) would only mislead LRCLIB.
+	if (song.duration > 0 && !song.guessedLength) spec.lyrics.seconds = Math.round(song.duration);
 	return spec;
 }
 

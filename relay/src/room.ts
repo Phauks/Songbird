@@ -36,6 +36,8 @@
  * The host's own pictures and loops for the Soundstage live in the host's object (src/pictures.ts);
  * the room passes those requests on after checking the host key.
  */
+import { linkedRecording } from './youtube-link.ts';
+import { linkedVideo } from '../../src/lib/core/songs/youtube-link.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
 import { newRoomCode, parseClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
@@ -458,7 +460,7 @@ export class Room extends DurableObject<Env> {
 					const source = (await this.prep()).status(songId)?.source;
 					if (source?.sourceId === 'youtube') return source.ref;
 					// The recording the host picked in an earlier room.
-					return (await (await this.host()).recording(songId))?.ref;
+					return (await (await this.host()).recording(songId))?.ref ?? linkedVideo({ id: songId }) ?? undefined;
 				}),
 				new MusicBrainzVideoFinder(),
 				// Like story facts, it uses the machine already running for songs and never rents one.
@@ -589,7 +591,8 @@ export class Room extends DurableObject<Env> {
 				storage: this.ctx.storage,
 				files: this.files(),
 				machines,
-				picked: async (song) => (await this.host()).recording(song.id),
+				// The host's pick from an earlier room, else the video of a song added from a link.
+				picked: async (song) => (await (await this.host()).recording(song.id).catch(() => null)) ?? (await linkedRecording(song)),
 				videoMode: () => this.room?.display.video ?? false,
 				onChange: (songs) => {
 					this.screens.broadcast({ type: 'prep', songs });
@@ -672,7 +675,9 @@ export class Room extends DurableObject<Env> {
 		// With finding the tune off (Pitch and scoring) no melody is read.
 		if (!entry || !room.scoring.tune) return this.scoring.setSong(null, null);
 		this.scoring.setSong(entry.id, this.songData.melody(entry.song));
-		this.scoring.setRanges(this.songData.ranges(entry, await this.songs.savedParts(entry.song.id)));
+		const saved = await this.songs.savedParts(entry.song.id);
+		this.scoring.setRanges(this.songData.ranges(entry, saved));
+		this.scoring.setMelodies(this.songData.melodies(entry, saved));
 	}
 
 	/** Sends the live scores a quarter second from now, once, while anyone is being scored. */

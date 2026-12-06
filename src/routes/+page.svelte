@@ -4,19 +4,20 @@
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
-	import { REACTIONS } from '#lib/core/room/protocol.ts';
-	import { MAX_NAME_LENGTH, normalizeName, sameSinger, secondsUntil, singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
+	import { MAX_NAME_LENGTH, normalizeName, sameSinger, singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
-	import { deviceId, formatWait, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
+	import { deviceId, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
-	import CheerIcon from '#lib/ui/CheerIcon.svelte';
-	import { CHEERS } from '#lib/ui/cheers.ts';
+	import GuestCheers from '#lib/ui/GuestCheers.svelte';
+	import GuestMenu from '#lib/ui/GuestMenu.svelte';
+	import GuestRoom from '#lib/ui/GuestRoom.svelte';
+	import GuestSongs from '#lib/ui/GuestSongs.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
 	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
-	import { Compass, FastForward, Heart, History, Search, TriangleAlert, X } from '#lib/ui/icons.ts';
+	import { Compass, FastForward, Heart, History, Search, TriangleAlert } from '#lib/ui/icons.ts';
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
@@ -25,6 +26,7 @@
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
+	import LinkProblem from '#lib/ui/LinkProblem.svelte';
 	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
 	import BrowseCards from '#lib/ui/BrowseCards.svelte';
 	import BrowseBack from '#lib/ui/BrowseBack.svelte';
@@ -53,7 +55,7 @@
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';
 	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
 	import { votingOpen } from '#lib/core/party/tally.ts';
-	import { battlesOn, judgeNeedsVotes, rouletteOn, teamsOn } from '#lib/core/party/settings.ts';
+	import { battlesOn, judgeNeedsVotes, rouletteOn, standingsShown, teamsOn } from '#lib/core/party/settings.ts';
 	import PhoneChallenge from '#lib/ui/PhoneChallenge.svelte';
 	import PhoneBattle from '#lib/ui/PhoneBattle.svelte';
 	import PhoneSpin from '#lib/ui/PhoneSpin.svelte';
@@ -208,13 +210,6 @@
 		if (!aboutOn) showAbout = false;
 	});
 
-	function waitText(index: number, id: string): string {
-		if (!live || !room) return '';
-		const seconds = secondsUntil(live, id, room.now) ?? 0;
-		const place = index === 0 ? m.phone_you_are_next() : m.phone_place_in_line({ place: index + 1 });
-		return m.phone_wait_line({ place, wait: formatWait(seconds) });
-	}
-
 	function flash(text: string) {
 		notice = text;
 		clearTimeout(noticeTimer);
@@ -229,7 +224,7 @@
 	// Song suggestions (approved For you mockups, 2026-12-03), while the host has a list on.
 	const suggestOn = $derived(!!room?.suggestOn && (room.suggestOn.fits || room.suggestOn.taste));
 	/** Party games (src/lib/core/party): the Standings tab, and the crowd vote after someone else sings. */
-	const standingsOn = $derived(!!live?.party.on && (live.party.leaderboard || teamsOn(live.party) || live.party.game === 'king'));
+	const standingsOn = $derived(!!live && standingsShown(live.party));
 	/** Server time, ticking once a second while phones can vote, so the vote card goes when voting closes. */
 	let voteNow = $state(Date.now());
 	$effect(() => {
@@ -256,6 +251,14 @@
 		room?.send({ type: 'favorite', song, on });
 	}
 
+	/** The room page itself, rather than joining, a closed room, the recap or About this song: the one
+	 * with the side menu and the Room column on wider screens (guest page mockup, Trevor 2026-12-05). */
+	const inRoom = $derived(!room?.removed && !closed && !!name && !(recap && library) && !(showAbout && singing && live));
+	function pickTab(next: Tab) {
+		tab = next;
+		browsing.close();
+	}
+
 	/** Song rows in search and on artist, album and song pages: +, and the heart in the "..." menu. */
 	const actions = guestActions(() => room, () => name, () => device);
 </script>
@@ -264,6 +267,10 @@
 	<title>Songbird</title>
 </svelte:head>
 
+<div class="guest" class:inroom={inRoom}>
+{#if inRoom}<GuestMenu {tab} standings={standingsOn} onpick={pickTab} />{/if}
+<div class="column">
+<div class="topbar">
 <BrandBar>
 	<span class="end">
 		{#if name && live}
@@ -275,6 +282,7 @@
 		<LanguagePicker />
 	</span>
 </BrandBar>
+</div>
 
 <div class="phone">
 	{#if room?.removed}
@@ -302,6 +310,7 @@
 	{:else if showAbout && singing && live}
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
 	{:else}
+		<div class="layout">
 		<main>
 			<!-- Pinned at the top so a song is always one tap away (approved top search mockup, Trevor 2026-12-04). -->
 			<div class="pinned" bind:this={pinned}>
@@ -324,6 +333,11 @@
 						placeholder={m.phone_search_placeholder()}
 					/>
 				</label>
+				{#if live}
+					<button class="roomchip" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}>
+						<span class="code">{shownRoomCode(live.join)}</span><span class="sep" aria-hidden="true"></span><strong dir="auto">{name}</strong>
+					</button>
+				{/if}
 				</div>
 				{#if !browsing.current}
 				<div class="tabs" role="group" aria-label={m.phone_find_song()}>
@@ -381,7 +395,7 @@
 			{/if}
 
 			{#if aboutOn && singing && !hiddenTitle(singing, songTime >= 0)}
-				<button class="playing" onclick={() => (showAbout = true)}>
+				<button class="playing narrow" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />
 					<span class="text">
 						<span class="eyebrow">{m.phone_now_playing()}</span>
@@ -433,38 +447,7 @@
 				<p class="status" role="status">{room?.everConnected ? m.phone_reconnecting() : m.phone_connecting()}</p>
 			{/if}
 
-			{#if live && phonesOn}
-				<section class="micbox" aria-label={m.phone_scoring_mic()}>
-					<MicIcon size={22} aria-hidden="true" />
-					<div class="text">
-						<strong>{hasMic ? m.phone_is_your_mic() : m.phone_sing_into()}</strong>
-						{#if micAllowed}
-							<span>{m.phone_mic_privacy()}</span>
-						{:else if live.join.url}
-							{@const remote = live.join.url}
-							<span
-								><ParaglideMessage message={m.phone_mic_open_address} inputs={{ address: remote.replace(/^https:\/\//, '') }}
-									>{#snippet link({ children })}<a href={remote}>{@render children?.()}</a>{/snippet}</ParaglideMessage
-								></span
-							>
-						{:else}
-							<span>{m.phone_mic_needs_remote()}</span>
-						{/if}
-					</div>
-					{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? m.common_open() : m.common_use()}</button>{/if}
-				</section>
-			{/if}
-
-			{#if live?.display.guestPhotos}
-				<section class="micbox" aria-label={m.phone_photos_label()}>
-					<ImagePlus size={22} aria-hidden="true" />
-					<div class="text">
-						<strong>{m.phone_photos_title()}</strong>
-						<span>{m.phone_photos_note()}</span>
-					</div>
-					<button class="btn primary" onclick={() => (photoOpen = true)}>{m.phone_photos_send()}</button>
-				</section>
-			{/if}
+			<div class="cards narrow">{@render roomCards('narrow')}</div>
 
 			{#if photoOpen && live?.display.guestPhotos}
 				<PhonePhoto {name} {device} onclose={() => (photoOpen = false)} />
@@ -476,36 +459,16 @@
 
 			{#if live && room}<PhoneOpenSongs {room} {live} />{/if}
 
-			{#if mine.length}
-				<section class="mine" aria-labelledby="mine-title">
-					<span id="mine-title" class="eyebrow">{m.phone_your_songs()}</span>
-					{#each mine as { entry, index } (entry.id)}
-						<div class="row">
-							<SongArt song={entry.song} />
-							<div class="text">
-								<strong dir="auto">{hiddenTitle(entry, false) ? m.roulette_mystery_song() : entry.song.title}</strong>
-								<span class:next={index === 0}>{waitText(index, entry.id)}</span>
-							</div>
-							<button
-								class="btn ghost icon"
-								aria-label={m.phone_remove_song({ title: entry.song.title })}
-								onclick={() => room?.send({ type: 'remove', entryId: entry.id })}
-							>
-								<X size={18} aria-hidden="true" />
-							</button>
-						</div>
-					{/each}
-				</section>
-			{/if}
-
-
 			{#if tab === 'standings' && live}
 				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
 			{:else if tab === 'favorites' || tab === 'sung'}
 				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
 			{:else}
 			{@const typed = settledQuery.trim()}
-			{#if typed}
+			{#if typed && search.pasted}
+				<!-- A pasted YouTube link gives one song (Trevor, 2026-12-06). -->
+				<span bind:this={resultsStart}></span>
+			{:else if typed}
 				<div class="chips" role="group" aria-label={m.browse_show()} bind:this={resultsStart}>
 					{#each SEARCH_SHOWS as item (item.show)}
 						<button class="chip" class:selected={show === item.show} aria-pressed={show === item.show} onclick={() => (show = item.show)}>{item.label()}</button>
@@ -522,7 +485,9 @@
 				</div>
 			{/if}
 
-			{#if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length)}
+			{#if search.pasted}
+				<!-- Only the link's song, below. -->
+			{:else if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length)}
 				<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} row />
 			{:else if typed && show === 'artists'}
 				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
@@ -534,7 +499,9 @@
 
 			{#if !typed}
 				<!-- Discover is above. -->
-			{:else if show === 'artists' || show === 'albums' || show === 'playlists'}
+			{:else if search.pasted && !search.searching && (search.link === 'missing' || search.link === 'not-video')}
+				<LinkProblem link={search.link} />
+			{:else if !search.pasted && (show === 'artists' || show === 'albums' || show === 'playlists')}
 				<!-- Artists, albums or playlists only. -->
 			{:else if search.problem}
 				<div class="problem" role="status">
@@ -554,22 +521,17 @@
 			{/if}
 			{/if}
 		</main>
+		{#if room && live}
+			<div class="roomcol">
+				<GuestRoom {room} {live} {name} {device} onabout={aboutOn ? () => (showAbout = true) : undefined}>{@render roomCards('wide')}</GuestRoom>
+			</div>
+		{/if}
+		</div>
 		<SavePlaylistSheet {room} {actions} />
 
-		<nav class="cheer" aria-label={m.phone_cheer_label()}>
+		<nav class="cheer narrow" aria-label={m.phone_cheer_label()}>
 			<span>{singing ? m.phone_cheer_for({ singer: singing.singer }) : m.phone_cheers_idle()}</span>
-			<div>
-				{#each REACTIONS as reaction (reaction)}
-					<button
-						aria-label={CHEERS[reaction].label()}
-						style:color={CHEERS[reaction].color}
-						disabled={!singing}
-						onclick={() => room?.send({ type: 'react', reaction, from: name })}
-					>
-						<CheerIcon {reaction} />
-					</button>
-				{/each}
-			</div>
+			<GuestCheers {room} {name} on={!!singing} />
 		</nav>
 	{/if}
 
@@ -577,6 +539,46 @@
 		<p class="toast" role="status">{room?.error ?? notice}</p>
 	{/if}
 </div>
+</div>
+</div>
+
+<!-- Your songs and the mic and photo cards: in the page on narrow screens, in the Room column on wider ones. -->
+{#snippet roomCards(where: 'narrow' | 'wide')}
+	{#if room && live && mine.length}<GuestSongs {room} {live} {mine} id="mine-{where}" />{/if}
+	{#if live && phonesOn}
+		<section class="micbox" aria-label={m.phone_scoring_mic()}>
+			<MicIcon size={22} aria-hidden="true" />
+			<div class="text">
+				<strong>{hasMic ? m.phone_is_your_mic() : m.phone_sing_into()}</strong>
+				{#if micAllowed}
+					<span>{m.phone_mic_privacy()}</span>
+				{:else if live.join.url}
+					{@const remote = live.join.url}
+					<span
+						><ParaglideMessage message={m.phone_mic_open_address} inputs={{ address: remote.replace(/^https:\/\//, '') }}
+							>{#snippet link({ children })}<a href={remote}>{@render children?.()}</a>{/snippet}</ParaglideMessage
+						></span
+					>
+				{:else}
+					<span>{m.phone_mic_needs_remote()}</span>
+				{/if}
+			</div>
+			{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? m.common_open() : m.common_use()}</button>{/if}
+		</section>
+	{/if}
+
+	{#if live?.display.guestPhotos}
+		<section class="micbox" aria-label={m.phone_photos_label()}>
+			<ImagePlus size={22} aria-hidden="true" />
+			<div class="text">
+				<strong>{m.phone_photos_title()}</strong>
+				<span>{m.phone_photos_note()}</span>
+			</div>
+			<button class="btn primary" onclick={() => (photoOpen = true)}>{m.phone_photos_send()}</button>
+		</section>
+	{/if}
+
+{/snippet}
 
 <style>
 	.yours {
@@ -684,12 +686,143 @@
 		font-size: 14px;
 		color: var(--pink);
 	}
+	/* One column up to 520px wide on narrow screens. From 600px the room page gets the Room column
+	   beside it, and from 900px (where the host screen's side menu shows) the side menu in place of
+	   the logo bar and the tabs (guest page mockup, Trevor 2026-12-05). */
+	.guest {
+		display: flex;
+	}
+	.column {
+		flex: 1;
+		min-width: 0;
+	}
 	.phone {
 		min-height: calc(100dvh - var(--bar-h));
 		max-width: 520px;
 		margin: 0 auto;
 		display: flex;
 		flex-direction: column;
+	}
+	.layout {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+	}
+	/* Its cards sit in the page's own column, with its gaps. */
+	.cards {
+		display: contents;
+	}
+	.roomcol,
+	.roomchip {
+		display: none;
+	}
+	@media (min-width: 600px) {
+		.inroom .phone {
+			max-width: none;
+		}
+		.layout {
+			flex-direction: row;
+			align-items: flex-start;
+			gap: 16px;
+			width: 100%;
+			max-width: 1320px;
+			box-sizing: border-box;
+			margin-inline: auto;
+			padding-inline: 16px;
+		}
+		.layout main {
+			min-width: 0;
+			padding-inline: 0;
+			align-self: stretch;
+		}
+		.layout .pinned {
+			margin-inline: 0;
+			padding-inline: 0;
+		}
+		/* The Room column stays in view while the songs scroll, and scrolls by itself when long. */
+		.roomcol {
+			display: block;
+			flex: none;
+			width: 300px;
+			position: sticky;
+			top: 0;
+			max-height: 100dvh;
+			box-sizing: border-box;
+			overflow-y: auto;
+			padding-block: 8px 16px;
+		}
+		.narrow,
+		.cheer.narrow,
+		.inroom .who {
+			display: none;
+		}
+		.roomchip {
+			flex: none;
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			min-height: 48px;
+			padding: 0 16px;
+			border-radius: 14px;
+			border: 1px solid var(--border);
+			background: var(--surface-2);
+			color: var(--text);
+			font: inherit;
+		}
+		.roomchip .code {
+			font-family: var(--font-display);
+			font-weight: 700;
+			letter-spacing: 0.12em;
+			white-space: nowrap;
+		}
+		.roomchip .sep {
+			width: 1px;
+			height: 22px;
+			background: var(--border);
+		}
+		.roomchip strong {
+			max-width: 12ch;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			text-decoration: underline dotted;
+		}
+	}
+	@media (min-width: 900px) {
+		.inroom .topbar,
+		.inroom .tabs {
+			display: none;
+		}
+		.inroom .phone {
+			min-height: 100dvh;
+		}
+		.layout {
+			padding-inline: 24px;
+		}
+		.layout .pinned {
+			padding-block: 16px;
+		}
+		.layout .search {
+			min-height: 52px;
+		}
+		.roomcol {
+			padding-block: 16px 24px;
+		}
+		/* Song results side by side once there is room for two rows the width of a phone's. */
+		.layout .songs {
+			display: grid;
+			grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+			gap: 6px 10px;
+		}
+	}
+	@media (min-width: 1200px) {
+		.layout {
+			gap: 24px;
+			padding-inline: 32px;
+		}
+		.roomcol {
+			width: 360px;
+		}
 	}
 	/* Takes the rest of the logo bar's row, so on a narrow screen the room line folds rather than
 	   dropping under the logo. */
@@ -722,8 +855,14 @@
 		flex-direction: column;
 		gap: 14px;
 	}
+	/* In the middle of the screen, whatever its size (guest page mockup, Trevor 2026-12-05). */
 	.join {
-		margin: 24px 18px;
+		width: calc(100% - 36px);
+		max-width: 420px;
+		box-sizing: border-box;
+		margin: auto;
+		position: relative;
+		top: calc(var(--bar-h) / -2);
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
@@ -740,20 +879,6 @@
 		margin: 0;
 		color: var(--gold);
 	}
-	.mine {
-		padding: 14px;
-		border-radius: 16px;
-		background: var(--hero);
-		border: 1px solid var(--border-strong);
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
 	.text {
 		flex: 1;
 		min-width: 0;
@@ -769,9 +894,6 @@
 	.text span {
 		font-size: 14px;
 		color: var(--muted);
-	}
-	.text span.next {
-		color: var(--gold);
 	}
 	.pinned {
 		position: sticky;
@@ -877,22 +999,6 @@
 	.cheer span {
 		font-size: 13px;
 		color: var(--muted);
-	}
-	.cheer div {
-		display: flex;
-		justify-content: space-between;
-	}
-	.cheer button {
-		width: 56px;
-		height: 52px;
-		border-radius: 14px;
-		border: 1px solid var(--border);
-		background: var(--surface);
-		display: grid;
-		place-items: center;
-	}
-	.cheer button:active:not(:disabled) {
-		transform: scale(0.94);
 	}
 	.toast {
 		position: fixed;

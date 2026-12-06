@@ -16,6 +16,8 @@ export interface HostLyricLine {
 	at: number;
 	/** Only the `now` line's words have progress; the rest are 0. */
 	words: { text: string; progress: number }[];
+	/** Sung over the line before it by another singer: shown in one row with it. */
+	together?: boolean;
 }
 
 export interface HostLyrics {
@@ -36,13 +38,20 @@ export function hostLyrics(lyrics: TimedLyrics | null, t: number): HostLyrics {
 	const end = (i: number) => lines[i].words[lines[i].words.length - 1].end;
 	let now = lines.findIndex((_, i) => end(i) > t);
 	if (now === -1) now = lines.length - 1;
-	const wait = lines[now].words[0].start - t;
+	// Lines sung together by two singers are all "now" until the last of them ends.
+	let from = now;
+	while (from > 0 && lines[from].together) from--;
+	let to = now;
+	while (lines[to + 1]?.together) to++;
+	const wait = lines[from].words[0].start - t;
+	const when = (i: number): HostLyricLine['when'] => (i < from ? 'past' : i <= to ? 'now' : 'later');
 	return {
 		lines: lines.map((line, i) => ({
 			index: i,
-			when: i < now ? 'past' : i === now ? 'now' : 'later',
+			when: when(i),
 			at: Math.max(0, line.words[0].start - LINE_LEAD),
-			words: line.words.map((word) => ({ text: word.text, progress: i === now ? wordProgress(word.start, word.end, t, false) : 0 }))
+			words: line.words.map((word) => ({ text: word.text, progress: when(i) === 'now' ? wordProgress(word.start, word.end, t, false) : 0 })),
+			...(line.together && i > 0 ? { together: true } : {})
 		})),
 		waitSeconds: wait > SHOWN_WAIT ? wait : null
 	};

@@ -48,7 +48,7 @@ export interface RecordingOptions {
 	log?: (message: string) => void;
 }
 
-async function youtubeOembed(video: string): Promise<{ status: number; body: unknown }> {
+export async function youtubeOembed(video: string): Promise<{ status: number; body: unknown }> {
 	const watch = `https://www.youtube.com/watch?v=${video}`;
 	const response = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, {
 		headers: { 'user-agent': USER_AGENT },

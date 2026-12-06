@@ -133,6 +133,12 @@ describe('withRecordingLength', () => {
 		expect(withRecordingLength(next, 'a', 243.27)).toBe(next);
 		expect(withRecordingLength(state, 'a', 0)).toBe(state);
 	});
+	it('replaces a guessed length, even one that happens to be right', () => {
+		const guessed = { ...entry('a'), song: { ...entry('a').song, duration: 240, guessedLength: true } };
+		const next = withRecordingLength(room(guessed, []), 'a', 240);
+		expect(next.nowPlaying?.song).toEqual({ ...entry('a').song, duration: 240 });
+		expect(next.nowPlaying?.song.guessedLength).toBeUndefined();
+	});
 	it('rounds up, so the room clock can reach the end of the recording', () => {
 		const next = withRecordingLength(room(entry('a'), []), 'a', 215.33);
 		expect(next.nowPlaying?.song.duration).toBe(215.4);

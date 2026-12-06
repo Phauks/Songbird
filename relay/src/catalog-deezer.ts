@@ -22,10 +22,12 @@ export class DeezerCatalog implements CatalogProvider {
 		return rankDeezerSearch(text, Array.isArray(data?.data) ? data.data : []);
 	}
 
+	/** A song by its Deezer id, or by ISRC as `isrc:<code>` (Deezer's `/track/isrc:<code>`, no sign-in). */
 	async get(id: string): Promise<Song | undefined> {
 		const match = /^deezer:(\d+)$/.exec(id);
-		if (!match) return undefined;
-		return songFromDeezer(await get(`/track/${match[1]}`)) ?? undefined;
+		const isrc = /^isrc:([A-Z0-9]{12})$/i.exec(id);
+		if (!match && !isrc) return undefined;
+		return songFromDeezer(await get(match ? `/track/${match[1]}` : `/track/isrc:${isrc![1].toUpperCase()}`)) ?? undefined;
 	}
 
 	/** The chart changes slowly, so it is kept for ten minutes. */

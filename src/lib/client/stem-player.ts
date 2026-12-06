@@ -23,7 +23,7 @@
  * evening plugs in.
  */
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
-import type { MixSettings, Playback } from '#lib/core/room/queue.ts';
+import { MAX_STAGE_DELAY, type MixSettings, type Playback } from '#lib/core/room/queue.ts';
 import { STEMS } from '#lib/core/sound/mixer.ts';
 import { masterShare } from '#lib/core/sound/master.ts';
 import { FLAT_TONE, SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/talk-over.ts';
@@ -211,8 +211,8 @@ export function schedule(startedAt: number, serverNow: number, contextNow: numbe
 	return { contextTime: contextNow + lead, songSeconds: (lead - untilStart) * rate };
 }
 
-/** The most heard delay believed, in seconds; a larger report is a glitch (our own bound). */
-export const MAX_HEARD_DELAY = 0.5;
+/** The most heard delay believed, in seconds; a larger report is a glitch (our own bound, kept by the room too). */
+export const MAX_HEARD_DELAY = MAX_STAGE_DELAY;
 
 /**
  * Seconds from a sample's audio clock time to when it comes out of the speakers: the context's

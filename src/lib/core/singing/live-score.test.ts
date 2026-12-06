@@ -114,6 +114,25 @@ describe('LiveScoring', () => {
 		const note = scoring.flush()!.scores[0].notes.find(([i]) => i === 2);
 		expect(note?.[1]).toBeGreaterThan(0.9);
 	});
+	it('scores a singer on their own track where two sing at once', () => {
+		const scoring = new LiveScoring();
+		const room = playing();
+		scoring.setSong('e1', melody);
+		for (const m of sung('mic1', 0, 3)) scoring.frames(room, m);
+		// Maya's own track: the second note a fourth lower. Her earlier frames are dropped.
+		const own: Melody = { ...melody, notes: [melody.notes[0], { start: 2, end: 2.5, midi: 57, long: false }, melody.notes[2]] };
+		scoring.setMelodies((singer) => (singer === 'Maya' ? own : undefined));
+		// Asked again with the same notes, nothing starts over.
+		scoring.setMelodies((singer) => (singer === 'Maya' ? { ...own, notes: own.notes.map((n) => ({ ...n })) } : undefined));
+		for (const m of sung('mic1', 0, 3)) scoring.frames(room, { ...m, cents: m.cents.map((c) => (c === 6200 ? 5700 : c)) });
+		const live = scoring.flush()!.scores[0];
+		expect(live.pitch).toBeGreaterThan(0.95);
+		// The second-track note has no share on the song's notes; the shared first note does.
+		expect(live.notes.map(([i]) => i)).toEqual([0]);
+		expect(scoring.finish(entry, 0, 3)!.singers[0].total).toBeGreaterThan(95);
+		expect(scoring.takePerformances()[0].melody.notes).toEqual(own.notes);
+	});
+
 	it('scores nothing when scoring is off, the mic has nobody, or another song plays', () => {
 		const scoring = new LiveScoring();
 		scoring.setSong('e1', melody);

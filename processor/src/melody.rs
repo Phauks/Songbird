@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::audio;
-use crate::package::Package;
+use crate::package::{BACKING_STEM, Package};
 use crate::pitch::{self, PitchConfig, PitchTrack};
 
 /// Names this tracker and its settings. Stored in each melody and as `ModelSet.pitch`, so a change
@@ -64,6 +64,11 @@ pub struct Melody {
     /// Pitch every hop as MIDI x 100 (6900 is A4), or 0 where nobody sings.
     pub contour: Vec<u16>,
     pub seconds_taken: f64,
+    /// The backing vocals' notes (the `backing` stem, when the lead singer was split off), so the
+    /// screens can draw a second singer's notes where two singers sing at once (thread "Always
+    /// show who sings each line", 2026-12-06). None when the package has no backing stem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backing_notes: Option<Vec<Note>>,
 }
 
 /// Weighted circular mean of each voiced frame's distance from the nearest semitone, in
@@ -312,12 +317,19 @@ pub fn melody_from_track(track: &PitchTrack, seconds_taken: f64) -> Melody {
             })
             .collect(),
         seconds_taken,
+        backing_notes: None,
     }
 }
 
 /// Track a vocal file and build its melody.
 pub fn melody_of_file(path: &Path) -> Result<Melody> {
     let started = Instant::now();
+    let track = track_file(path)?;
+    Ok(melody_from_track(&track, started.elapsed().as_secs_f64()))
+}
+
+/// The pitch track of a vocal file.
+fn track_file(path: &Path) -> Result<PitchTrack> {
     let pcm = if path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
@@ -326,35 +338,43 @@ pub fn melody_of_file(path: &Path) -> Result<Melody> {
     } else {
         audio::decode(path)?
     };
-    let track = pitch::track(&pcm, &PitchConfig::default());
-    Ok(melody_from_track(&track, started.elapsed().as_secs_f64()))
+    Ok(pitch::track(&pcm, &PitchConfig::default()))
 }
 
 /// Make (or read from the package) `melody.json` for a stem package folder. Uses its `vocals`
-/// stem. Cached by `PITCH_TAG`, like stems are cached by model tag.
+/// stem, and its `backing` stem for `backing_notes` when it has one. Cached by `PITCH_TAG`, like
+/// stems are cached by model tag.
 pub fn melody_for_package(
     dir: &Path,
     force: bool,
     mut progress: impl FnMut(&str, Value),
 ) -> Result<(Melody, PathBuf)> {
     let out = dir.join("melody.json");
-    if !force
-        && out.exists()
-        && let Ok(m) = serde_json::from_str::<Melody>(&fs::read_to_string(&out)?)
-        && m.pitch_tag == PITCH_TAG
-    {
-        progress("cached", json!({ "path": out }));
-        return Ok((m, out));
-    }
     let meta = dir.join("package.json");
     let pkg: Package = serde_json::from_str(
         &fs::read_to_string(&meta).with_context(|| format!("read {}", meta.display()))?,
     )?;
+    let backing = pkg.stems.get(BACKING_STEM);
+    if !force
+        && out.exists()
+        && let Ok(m) = serde_json::from_str::<Melody>(&fs::read_to_string(&out)?)
+        && m.pitch_tag == PITCH_TAG
+        && m.backing_notes.is_some() == backing.is_some()
+    {
+        progress("cached", json!({ "path": out }));
+        return Ok((m, out));
+    }
     let Some(file) = pkg.stems.get("vocals") else {
         bail!("package {} has no vocals stem", dir.display());
     };
     progress("pitch", json!({ "stem": file }));
-    let melody = melody_of_file(&dir.join(file))?;
+    let mut melody = melody_of_file(&dir.join(file))?;
+    if let Some(file) = backing {
+        progress("pitch", json!({ "stem": file }));
+        let track = track_file(&dir.join(file))?;
+        // In the lead's tuning, so both sets of notes sit on one scale.
+        melody.backing_notes = Some(notes_from_track(&track, melody.tuning_cents / 100.0));
+    }
     let tmp = dir.join("melody.json.tmp");
     fs::write(&tmp, serde_json::to_vec(&melody)?)?;
     fs::rename(&tmp, &out)?;
@@ -538,5 +558,61 @@ mod tests {
         assert!((m.notes[0].start - 0.0).abs() < 0.05);
         assert!((m.notes[1].start - 0.8).abs() < 0.05, "{:?}", m.notes);
         assert!((m.notes[2].end - 2.1).abs() < 0.05, "{:?}", m.notes);
+    }
+
+    /// A sung tone at `midi` for `secs` seconds, as a 44.1 kHz stereo WAV.
+    fn tone_wav(path: &Path, midi: f64, secs: f64) {
+        let rate = 44_100u32;
+        let ch: Vec<f32> = (0..(secs * f64::from(rate)) as usize)
+            .map(|i| {
+                let p =
+                    std::f64::consts::TAU * pitch::midi_to_hz(midi) * i as f64 / f64::from(rate);
+                (0.2 * p.sin() + 0.08 * (2.0 * p).sin()) as f32
+            })
+            .collect();
+        audio::write_wav(
+            path,
+            &crate::audio::Pcm {
+                rate,
+                channels: vec![ch.clone(), ch],
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_package_with_backing_vocals_gets_their_notes_too() {
+        let dir = tempfile::tempdir().unwrap();
+        tone_wav(&dir.path().join("vocals.wav"), 55.0, 1.0);
+        tone_wav(&dir.path().join("backing.wav"), 64.0, 1.0);
+        let stems = |names: &[&str]| -> serde_json::Value {
+            names
+                .iter()
+                .map(|n| (n.to_string(), json!(format!("{n}.wav"))))
+                .collect::<serde_json::Map<_, _>>()
+                .into()
+        };
+        let pkg = |names: &[&str]| {
+            json!({ "input_sha256": "x", "model": "m", "model_tag": "m", "input_rate": 44100, "input_frames": 44100,
+                "rate": 44100, "frames": 44100, "seconds": 1.0, "start_offset_seconds": 0.0, "stems": stems(names),
+                "length_fix_frames": {}, "backend": "cpu", "seconds_taken": 0.0 })
+        };
+        fs::write(
+            dir.path().join("package.json"),
+            pkg(&["vocals"]).to_string(),
+        )
+        .unwrap();
+        let (alone, _) = melody_for_package(dir.path(), false, |_, _| {}).unwrap();
+        assert_eq!(alone.backing_notes, None);
+        // Once the package has a backing stem, the cached file is made again with its notes.
+        fs::write(
+            dir.path().join("package.json"),
+            pkg(&["vocals", "backing"]).to_string(),
+        )
+        .unwrap();
+        let (m, _) = melody_for_package(dir.path(), false, |_, _| {}).unwrap();
+        assert_eq!(m.notes.iter().map(|n| n.midi).collect::<Vec<_>>(), [55]);
+        let back = m.backing_notes.unwrap();
+        assert_eq!(back.iter().map(|n| n.midi).collect::<Vec<_>>(), [64]);
     }
 }

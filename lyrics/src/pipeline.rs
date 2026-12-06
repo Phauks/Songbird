@@ -15,7 +15,7 @@ use serde::Serialize;
 
 use crate::align::{ALIGN_RATE, AlignedWord, Aligner, fill_gaps, map_to_display};
 use crate::anchor;
-use crate::text::{SourceLyrics, display_words, matching_key};
+use crate::text::{SourceLine, SourceLyrics, display_words, matching_key};
 use crate::voice;
 
 /// How line positions are estimated before word alignment.
@@ -57,6 +57,10 @@ pub struct Options {
     /// A line's own shift is used only when it differs from the song's by at least this many
     /// seconds, so a recording that agrees with the database keeps the song's steadier shift.
     pub local_min: f64,
+    /// Repair lines whose words our aligner bunched with the source's own word starts, when the
+    /// source has them and they pass the checks in [`repair_bunched`]. Off by default until it is
+    /// measured on real songs (docs/lyrics.md, "Fifth round").
+    pub word_sync: bool,
 }
 
 impl Default for Options {
@@ -70,6 +74,7 @@ impl Default for Options {
             line_pad: 0.25,
             local_lines: 3,
             local_min: 1.0,
+            word_sync: false,
         }
     }
 }
@@ -91,6 +96,9 @@ pub struct TimedLine {
     /// Who sings the line, by name, when the lyrics source marks it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub singers: Option<Vec<String>>,
+    /// Sung while the line before it is still being sung, by another singer with other words.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub together: bool,
     pub words: Vec<TimedWord>,
 }
 
@@ -108,6 +116,10 @@ pub struct Report {
     pub spans: usize,
     /// Words the aligner gave no time and that were filled in between their neighbours.
     pub filled_words: usize,
+    /// Lines that came with the source's own word starts (LRCLIB word sync).
+    pub word_timed_lines: usize,
+    /// Lines whose bunched words were replaced by the source's word starts.
+    pub repaired_lines: usize,
 }
 
 /// Time the lyrics. `heard` is a transcript of the same audio (see [`anchor::transcribe`]),
@@ -125,6 +137,7 @@ pub fn time_lyrics(
         .iter()
         .map(|l| display_words(&l.text))
         .collect();
+    let together: Vec<bool> = lyrics.lines.iter().map(|l| l.together).collect();
     let act = voice::activity(&voice::envelope_db(vocals, ALIGN_RATE));
     let mut report = Report {
         lines: words.len(),
@@ -173,12 +186,14 @@ pub fn time_lyrics(
         spread_by_activity(&act, &words)
     };
 
+    let mut placed = est.clone();
     let (mut lines, mut first) = align_pass(
         aligner,
         vocals,
         &act,
         duration,
         &words,
+        &together,
         &est,
         false,
         opts,
@@ -217,6 +232,7 @@ pub fn time_lyrics(
                     &act,
                     duration,
                     &words,
+                    &together,
                     &again,
                     false,
                     opts,
@@ -235,12 +251,14 @@ pub fn time_lyrics(
                 .map(|(f, e)| f.unwrap_or(*e))
                 .collect()
         };
+        placed = est2.clone();
         (lines, first) = align_pass(
             aligner,
             vocals,
             &act,
             duration,
             &words,
+            &together,
             &est2,
             opts.line_windows,
             opts,
@@ -248,10 +266,20 @@ pub fn time_lyrics(
         )?;
         let _ = first;
     }
+    report.word_timed_lines = lyrics.lines.iter().filter(|l| l.words.is_some()).count();
+    if use_times && opts.word_sync && report.word_timed_lines > 0 {
+        let shifts: Vec<f64> = placed
+            .iter()
+            .zip(&lyrics.lines)
+            .map(|(p, l)| p - l.start.unwrap_or(0.0))
+            .collect();
+        report.repaired_lines = repair_bunched(&mut lines, &lyrics.lines, &shifts);
+    }
     for (line, src) in lines.iter_mut().zip(&lyrics.lines) {
         line.text = src.text.clone();
         line.section = src.section.clone();
         line.singers = src.singers.clone();
+        line.together = src.together;
     }
     Ok((lines, std::mem::take(&mut report)))
 }
@@ -293,6 +321,87 @@ fn place_locally(
         .collect()
 }
 
+/// Word starts closer than this, three or more in a row, are "bunched": the aligner gave up on
+/// them. On JamendoLyrics (hand-marked word starts, exact line times) bunched words were within
+/// 0.3 s of the truth 56% of the time against 93% for the rest (docs/lyrics.md, "Fifth round").
+const BUNCH_GAP: f64 = 0.1;
+/// How far, in seconds, the source's words may sit from the aligner's unbunched words in the
+/// same line and still be trusted (our choice: the 0.3 s we score against).
+const AGREE: f64 = 0.3;
+
+/// Which of these word starts sit in a bunched run (three or more, each under [`BUNCH_GAP`]
+/// after the last).
+fn bunched(starts: &[f64]) -> Vec<bool> {
+    let mut out = vec![false; starts.len()];
+    for i in 0..starts.len().saturating_sub(2) {
+        if starts[i + 1] - starts[i] < BUNCH_GAP && starts[i + 2] - starts[i + 1] < BUNCH_GAP {
+            out[i..i + 3].iter_mut().for_each(|b| *b = true);
+        }
+    }
+    out
+}
+
+/// Replaces the words of each line our aligner bunched with the source's own word starts
+/// (LRCLIB word sync, lyricsfile.rs) moved by the line's measured shift. Our own rule, from the
+/// 2026-12-05 study (docs/lyrics.md, "Fifth round"): a source line is used only when its own
+/// words are not bunched, and when at least two of the aligner's unbunched words in it, and a
+/// third of them, sit within [`AGREE`] of the source's (their median difference fine-tunes the
+/// shift). With fewer than two unbunched words to compare, the line's first word must agree
+/// instead. Returns the lines
+/// repaired.
+fn repair_bunched(lines: &mut [TimedLine], source: &[SourceLine], shifts: &[f64]) -> usize {
+    let mut repaired = 0;
+    for ((line, src), shift) in lines.iter_mut().zip(source).zip(shifts) {
+        let Some(theirs) = &src.words else { continue };
+        if theirs.len() != line.words.len() || line.words.is_empty() {
+            continue;
+        }
+        let ours: Vec<f64> = line.words.iter().map(|w| w.start).collect();
+        let ours_bunched = bunched(&ours);
+        if !ours_bunched.contains(&true) || bunched(theirs).contains(&true) {
+            continue;
+        }
+        let moved: Vec<f64> = theirs.iter().map(|t| t + shift).collect();
+        // The aligner's unbunched words that land near the source's: at least two, and a third
+        // of them, so a line whose loose words also drifted can still be checked by the rest.
+        let diffs: Vec<f64> = ours
+            .iter()
+            .zip(&moved)
+            .zip(&ours_bunched)
+            .filter(|(_, b)| !**b)
+            .map(|((o, m), _)| o - m)
+            .collect();
+        let close: Vec<f64> = diffs.iter().copied().filter(|d| d.abs() <= AGREE).collect();
+        let fine = if diffs.len() >= 2 {
+            if close.len() < 2 || close.len() * 3 < diffs.len() {
+                continue;
+            }
+            median(close)
+        } else {
+            if (ours[0] - moved[0]).abs() > AGREE {
+                continue;
+            }
+            0.0
+        };
+        let n = line.words.len();
+        let last_end = line.words[n - 1].end;
+        for (w, m) in line.words.iter_mut().zip(&moved) {
+            w.start = round_ms(m + fine);
+        }
+        for i in 0..n {
+            line.words[i].end = if i + 1 < n {
+                line.words[i + 1].start
+            } else if last_end > line.words[i].start {
+                last_end
+            } else {
+                round_ms(line.words[i].start + 0.3)
+            };
+        }
+        repaired += 1;
+    }
+    repaired
+}
+
 /// A shift that moved less than this between two measurements has settled, in seconds (our choice).
 const SETTLED: f64 = 0.25;
 /// Extra span passes allowed to settle the shift (each is one aligner call per 30 s of song).
@@ -315,13 +424,14 @@ fn align_pass(
     act: &[bool],
     duration: f64,
     words: &[Vec<String>],
+    together: &[bool],
     est: &[f64],
     per_line: bool,
     opts: &Options,
     report: &mut Report,
 ) -> Result<(Vec<TimedLine>, Vec<Option<f64>>)> {
     let spans = if per_line {
-        line_spans(est, words, duration, opts.line_pad)
+        line_spans(est, words, together, duration, opts.line_pad)
     } else {
         cut_spans(act, duration, est, opts.max_span)
     };
@@ -351,6 +461,7 @@ fn align_pass(
             text: String::new(),
             section: None,
             singers: None,
+            together: false,
             words: Vec::new(),
         })
         .collect();
@@ -390,17 +501,23 @@ fn cut_spans(
 
 /// One window per line: from `pad` seconds before its estimated start to `pad` after the next
 /// line's estimated start (or, for the last line, about 0.2 s a character later). Windows may
-/// overlap; each call only aligns its own line, so a word cannot drift into another line.
+/// overlap; each call only aligns its own line, so a word cannot drift into another line. A line
+/// that others are sung over (`together`) runs to the start of the first line after them, so its
+/// words are not squeezed in before the line sung over it begins.
 fn line_spans(
     est: &[f64],
     words: &[Vec<String>],
+    together: &[bool],
     duration: f64,
     pad: f64,
 ) -> Vec<(f64, f64, Vec<usize>)> {
     (0..est.len())
         .map(|i| {
             let natural = est[i] + 1.0 + chars(&words[i]) as f64 * 0.2;
-            let end = est.get(i + 1).map_or(natural, |n| n.max(est[i] + 1.0));
+            let next = (i + 1..est.len())
+                .find(|&k| !together.get(k).copied().unwrap_or(false))
+                .unwrap_or(est.len());
+            let end = est.get(next).map_or(natural, |n| n.max(est[i] + 1.0));
             let mut from = (est[i] - pad).clamp(0.0, duration);
             let to = (end + pad).clamp(from, duration);
             // A line placed past the end still gets a window (the last few seconds), so no line
@@ -582,6 +699,87 @@ mod tests {
         );
     }
 
+    fn timed(starts: &[f64]) -> TimedLine {
+        TimedLine {
+            text: String::new(),
+            section: None,
+            singers: None,
+            together: false,
+            words: starts
+                .iter()
+                .enumerate()
+                .map(|(i, s)| TimedWord {
+                    text: format!("w{i}"),
+                    start: *s,
+                    end: starts.get(i + 1).copied().unwrap_or(s + 0.5),
+                })
+                .collect(),
+        }
+    }
+
+    fn source(words: &[f64]) -> SourceLine {
+        SourceLine {
+            text: String::new(),
+            start: Some(words[0]),
+            end: None,
+            section: None,
+            singers: None,
+            together: false,
+            words: Some(words.to_vec()),
+        }
+    }
+
+    #[test]
+    fn bunched_runs_need_three_words() {
+        assert_eq!(
+            bunched(&[1.0, 1.05, 2.0, 2.05, 2.1]),
+            vec![false, false, true, true, true]
+        );
+        assert_eq!(bunched(&[1.0, 1.05]), vec![false, false]);
+    }
+
+    #[test]
+    fn repairs_a_bunched_line_with_the_source_words() {
+        // Ours: two good words, then four bunched at the end. Theirs: on the album timeline,
+        // 10 s earlier than the recording, every word spread out.
+        let mut lines = vec![timed(&[20.0, 20.5, 23.0, 23.08, 23.16, 23.24])];
+        let src = vec![source(&[10.05, 10.55, 11.2, 11.8, 12.4, 13.0])];
+        assert_eq!(repair_bunched(&mut lines, &src, &[10.0]), 1);
+        let got: Vec<f64> = lines[0].words.iter().map(|w| w.start).collect();
+        // Fine-tuned by the median of the two good words (-0.05 s).
+        assert_eq!(got, vec![20.0, 20.5, 21.15, 21.75, 22.35, 22.95]);
+        assert_eq!(lines[0].words[2].end, 21.75);
+        assert_eq!(lines[0].words[5].end, 23.74);
+    }
+
+    #[test]
+    fn repairs_when_some_loose_words_drifted_too() {
+        // Ours: three good words, two drifted late, then three bunched (a sung line the aligner
+        // squeezed into its last second).
+        let mut lines = vec![timed(&[15.7, 16.3, 16.8, 20.9, 21.1, 21.8, 21.88, 21.96])];
+        let src = vec![source(&[16.1, 16.4, 16.6, 17.0, 17.2, 18.7, 20.0, 20.4])];
+        assert_eq!(repair_bunched(&mut lines, &src, &[0.0]), 1);
+        // Moved by the closer of the two agreeing words' differences (0.2 s, the upper median).
+        assert_eq!(lines[0].words[5].start, 18.9);
+    }
+
+    #[test]
+    fn keeps_our_words_when_the_source_disagrees_or_is_bunched() {
+        let ours = [20.0, 20.5, 23.0, 23.08, 23.16, 23.24];
+        // The source's line sits 1 s away from our good words.
+        let mut lines = vec![timed(&ours)];
+        let src = vec![source(&[11.0, 11.5, 12.0, 12.5, 13.0, 13.5])];
+        assert_eq!(repair_bunched(&mut lines, &src, &[10.0]), 0);
+        // The source bunches its own words.
+        let src = vec![source(&[10.0, 10.5, 11.0, 11.02, 11.04, 13.0])];
+        assert_eq!(repair_bunched(&mut lines, &src, &[10.0]), 0);
+        // Nothing bunched on our side: nothing to repair.
+        let mut lines = vec![timed(&[20.0, 20.5, 21.0, 21.5, 22.0, 22.5])];
+        let src = vec![source(&[10.0, 10.6, 11.0, 11.4, 12.0, 12.7])];
+        assert_eq!(repair_bunched(&mut lines, &src, &[10.0]), 0);
+        assert_eq!(lines[0].words[1].start, 20.5);
+    }
+
     #[test]
     fn short_song_is_one_span() {
         assert_eq!(plan_cuts(&[true; 100], 2.0, 280.0), vec![0.0, 2.0]);
@@ -615,9 +813,26 @@ mod tests {
 
     #[test]
     fn line_past_the_end_keeps_a_window() {
-        let spans = line_spans(&[10.0, 99.5], &[w(&["a"]), w(&["b"])], 100.0, 1.0);
+        let spans = line_spans(&[10.0, 99.5], &[w(&["a"]), w(&["b"])], &[], 100.0, 1.0);
         assert_eq!(spans.len(), 2);
         assert!(spans[1].1 - spans[1].0 >= 1.0);
+    }
+
+    #[test]
+    fn a_line_sung_over_keeps_its_window_to_the_line_after() {
+        let lines = [w(&["a"]), w(&["b"]), w(&["c"])];
+        let spans = line_spans(
+            &[10.0, 12.0, 20.0],
+            &lines,
+            &[false, true, false],
+            100.0,
+            1.0,
+        );
+        // Line 0 runs past line 1's start, to line 2's.
+        assert_eq!(spans[0].1, 21.0);
+        assert_eq!(spans[1].1, 21.0);
+        let alone = line_spans(&[10.0, 12.0, 20.0], &lines, &[], 100.0, 1.0);
+        assert_eq!(alone[0].1, 13.0);
     }
 
     #[test]

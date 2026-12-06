@@ -24,6 +24,7 @@
 import type { GpuAccount, GpuOffer, GpuRental } from '../../src/lib/core/ports.ts';
 import {
 	ACCOUNT_CHECK_MS,
+	ACCOUNT_FRESH_MS,
 	cardPriceSearches,
 	DEFAULT_RENTED_GPU_SETTINGS,
 	lowestByCard,
@@ -78,7 +79,8 @@ export class GpuAccountDesk {
 		const url = new URL(request.url);
 		switch (`${request.method} ${url.pathname}`) {
 			case 'GET /api/gpu':
-				return Response.json(await this.status(true));
+				// `?fresh=1`: the host opened the GPU details or came back to the screen, maybe after adding credit.
+				return Response.json(await this.status(url.searchParams.get('fresh') === '1' ? 'fresh' : true));
 			case 'POST /api/gpu/settings': {
 				const status = await this.update(await request.json().catch(() => null));
 				return status ? Response.json(status) : new Response('Bad settings', { status: 400 });
@@ -137,12 +139,16 @@ export class GpuAccountDesk {
 		await this.storage.put(HISTORY_KEY, history);
 	}
 
-	/** The status; with `recheck`, asks the provider again about an account last checked long ago. */
-	async status(recheck: boolean): Promise<RentedGpuStatus> {
+	/**
+	 * The status; with `recheck`, asks the provider again about an account last checked over a
+	 * minute ago, and with `fresh`, over 10 seconds ago.
+	 */
+	async status(recheck: boolean | 'fresh'): Promise<RentedGpuStatus> {
 		let stored = await this.load();
 		const provider = this.provider(stored);
 		const key = provider ? stored.keys[provider.id] : undefined;
-		if (recheck && provider && key && (!stored.account || this.now() - stored.account.checkedAt > ACCOUNT_CHECK_MS)) {
+		const oldAfter = recheck === 'fresh' ? ACCOUNT_FRESH_MS : ACCOUNT_CHECK_MS;
+		if (recheck && provider && key && (!stored.account || this.now() - stored.account.checkedAt > oldAfter)) {
 			stored = await this.checkAccount(stored, provider.create(key));
 		}
 		return {

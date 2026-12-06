@@ -68,7 +68,7 @@
 			<button class="badge failed" aria-label={m.queue_not_ready_label({ title })} onclick={() => alertsPanel.show(alert?.id ?? null)}>
 				<CircleAlert size={16} aria-hidden="true" />{m.prep_badge_failed()}
 			</button>
-			<button class="retry" aria-label={m.queue_retry_label({ title })} disabled={retrying} onclick={retry}><RotateCw size={18} aria-hidden="true" /></button>
+			<button class="btn icon retry" aria-label={m.queue_retry_label({ title })} disabled={retrying} onclick={retry}><RotateCw size={18} aria-hidden="true" /></button>
 			{#if stopped}<span class="note">{stoppedWords(stopped)}</span>{/if}
 		</div>
 		{#if retryError}<span class="why" role="alert">{retryError}</span>{/if}
@@ -142,14 +142,8 @@
 		color: var(--danger);
 	}
 	.retry {
-		display: grid;
-		place-items: center;
-		width: var(--tap);
-		height: var(--tap);
-		border-radius: var(--radius-pill);
-		border: 1px solid var(--accent);
-		background: var(--accent-soft);
-		color: var(--text);
+		flex: none;
+		color: var(--pink);
 	}
 	.why {
 		font-size: var(--text-small);

@@ -8,6 +8,7 @@ import { autoSpin, type SpinInput } from '../party/roulette.ts';
 import { entryTeam } from '../party/teams.ts';
 import { drawTwist } from '../party/twists.ts';
 import { teamsOn } from '../party/settings.ts';
+import { readOutputId } from '../screens/outputs.ts';
 import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from '../updates/version.ts';
@@ -19,6 +20,8 @@ export interface Peer {
 	name?: string;
 	/** A random id the phone keeps, so it can remove the songs it queued. */
 	deviceId?: string;
+	/** A Soundstage's or host screen's sound output id (screens/outputs.ts OUTPUT_ID), for its sound switch. */
+	output?: string;
 }
 
 /** What the room server knows about a song as it ends, for the party tally (party/tally.ts). */
@@ -173,7 +176,8 @@ export function admit(url: URL, hostKey: string | ((given: string) => boolean), 
 	const name = url.searchParams.get('name')?.slice(0, 48) || undefined;
 	const device = url.searchParams.get('device');
 	const deviceId = device && /^[A-Za-z0-9_-]{8,64}$/.test(device) ? device : undefined;
-	return { peer: { role, name, deviceId } };
+	const output = role === 'guest' ? null : readOutputId(url.searchParams.get('out'));
+	return { peer: { role, name, deviceId, ...(output ? { output } : {}) } };
 }
 
 /** True when `given` is the host key. Compares in time that does not depend on where they differ. */

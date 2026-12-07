@@ -6,12 +6,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { onDestroy, onMount } from 'svelte';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
-	import { formatDuration, hostKey, leaveRoom, rememberShowPage, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { formatDuration, hostKey, leaveRoom, outputId, rememberShowPage, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { artFor } from '#lib/core/songs/art.ts';
-	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
-	import { sameSinger, singersOf, songSecondsAt, STAGE_DELAY_EVERY_MS, stageDelayDue, stageHoldBack } from '#lib/core/room/queue.ts';
+	import { stageAudio } from '#lib/client/beeps.ts';
+	import { SongSound } from '#lib/client/song-sound.svelte.ts';
+	import { positionOf } from '#lib/client/stem-player.ts';
+	import { sameSinger, singersOf, songSecondsAt } from '#lib/core/room/queue.ts';
 	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
 	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -33,7 +35,6 @@
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import { stageParts } from '#lib/core/stage/stage-parts.ts';
-	import { duckGain } from '#lib/core/sound/talk-over.ts';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import StageSidePanel from '#lib/ui/StageSidePanel.svelte';
@@ -43,8 +44,6 @@
 	import { factAt, stripShowing, visibleFacts } from '#lib/core/songs/facts.ts';
 	import { songEndSeconds } from '#lib/core/prep/prep.ts';
 	import { shownRoomCode, singerNames } from '#lib/client/words.ts';
-	import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
-	import { songLevel } from '#lib/core/sound/sound.ts';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import StageBackground from '#lib/ui/StageBackground.svelte';
 	import StageVideo from '#lib/ui/StageVideo.svelte';
@@ -107,53 +106,23 @@
 			return;
 		}
 		stageKey = key;
-		room = new RoomConnection('stage', { hostKey: key });
+		room = new RoomConnection('stage', { hostKey: key, output: outputId('stage') });
 		room.connect();
-		// Delay checks: the stage plays the beeps the mics listen for.
 		const connection = room;
-		connection.onDelayCheck((check) => playBeeps(check.plan, () => connection.serverNow() - (player?.heldBack ?? 0) * 1000));
-		// Song audio shares the beeps' AudioContext, so the delay check measures the music's path.
-		player = new StemPlayer(() => connection.serverNow(), stageAudio());
-		soundBlocked = player.blocked;
-		player.context.addEventListener('statechange', () => (soundBlocked = player?.blocked ?? false));
 		// The song clock for the lane moves every frame, not only on the quarter-second tick.
 		const tick = () => {
 			serverNow = connection.serverNow();
-			heardDelay = player?.heardDelay() ?? 0;
+			heardDelay = sound.heardDelay();
 			frame = requestAnimationFrame(tick);
 		};
 		let frame = requestAnimationFrame(tick);
-		// The delay goes to the room too, so the host's output wave draws what these speakers play.
-		// On a timer, not the frame loop: a Soundstage in a background tab draws no frames but still
-		// plays (https://developer.mozilla.org/docs/Web/API/Window/requestAnimationFrame).
-		// With several Soundstages the room keeps the slowest one's delay, and this one holds its sound
-		// back by the difference, so all are heard together (queue.ts largestStageDelay).
-		let delaySentAt = -Infinity;
-		let delaySent: number | null = null;
-		let wasConnected = false;
-		const report = setInterval(() => {
-			if (connection.connected !== wasConnected) {
-				wasConnected = connection.connected;
-				delaySent = null;
-			}
-			const delay = player?.outputDelay() ?? 0;
-			const roomDelay = connection.state?.stageDelay;
-			if (roomDelay === undefined) return;
-			player?.holdBack(stageHoldBack(roomDelay, delay));
-			if (!connection.connected || !stageDelayDue(delay, delaySent, roomDelay, delaySentAt, performance.now())) return;
-			delaySentAt = performance.now();
-			delaySent = delay;
-			connection.send({ type: 'stageDelay', seconds: delay });
-		}, STAGE_DELAY_EVERY_MS / 2);
-		return () => {
-			cancelAnimationFrame(frame);
-			clearInterval(report);
-		};
+		return () => cancelAnimationFrame(frame);
 	});
-	onDestroy(() => {
-		room?.close();
-		player?.close();
-	});
+	onDestroy(() => room?.close());
+
+	// Song audio, while the host has the song on for this Soundstage (Screens card). It shares the
+	// beeps' AudioContext, so the delay check measures the music's path.
+	const sound = new SongSound(() => room, { context: stageAudio, ownContext: false });
 
 	/** The server's clock in ms, every animation frame. */
 	let serverNow = $state(Date.now());
@@ -170,10 +139,6 @@
 	const elapsed = $derived(room?.elapsed ?? 0);
 	/** Seconds the song plays for once intros, breaks and endings are trimmed (trim.ts). */
 	const playLength = $derived(room?.playLength ?? 0);
-	// Song audio: the stems of the song on stage, played in sync with the room's clock.
-	let player = $state<StemPlayer | null>(null);
-	let soundBlocked = $state(false);
-	let audioError = $state<string | null>(null);
 	const prep = $derived(entry ? room?.prep[entry.song.id] : undefined);
 	const held = $derived(!!live?.playback?.held);
 	const songEnd = $derived(entry ? (live?.playback?.plan ? playLength : songEndSeconds(entry, prep)) : 0);
@@ -194,38 +159,6 @@
 	const envelopes = $derived(envelopesLoad.value);
 	const roman = $derived(romanLoad.value ?? []);
 
-	$effect(() => {
-		const audio = prep?.playable ? prep.audio : undefined;
-		if (!player) return;
-		audioError = null;
-		if (!audio) return player.unload();
-		player.load(audio).catch((error) => (audioError = m.stage_song_failed_play({ error: error instanceof Error ? error.message : String(error) })));
-	});
-	$effect(() => {
-		// Runs on every clock tick too, so drift from the room's clock gets corrected.
-		void room?.now;
-		player?.follow(positionOf(live?.playback ?? null));
-	});
-	$effect(() => {
-		if (live) player?.setMix(live.mix);
-	});
-	$effect(() => {
-		// The key; the tempo comes with the playback (positionOf).
-		if (live) player?.setKey(live.mix.key);
-	});
-	// Even volume: one gain for the whole song from its measured loudness (sound.ts), under the faders.
-	$effect(() => {
-		if (!live || !player) return;
-		player.setSongLevel(songLevel(prep?.loudness ?? null).gain);
-	});
-	// Speaker tone and Lower music for speech (talk-over.ts): the host screen says when someone talks.
-	$effect(() => {
-		if (live) player?.setTone(live.sound.speakerTone);
-	});
-	$effect(() => {
-		if (!live || !room) return;
-		player?.setDuck(duckGain(live.sound.mics.duck, room.talkUntil, room.now));
-	});
 
 	/**
 	 * Original song time in seconds as it is heard, smooth for the lane (negative during the get
@@ -614,10 +547,10 @@
 
 			{#if !held}<StageGettingReady {live} prep={room?.prep} />{/if}
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
-			{#if soundBlocked && entry}
-				<button class="sound" onclick={() => player?.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
+			{#if sound.blocked && entry}
+				<button class="sound" onclick={() => sound.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
 			{/if}
-			{#if audioError}<p class="audio-error" role="alert">{audioError}</p>{/if}
+			{#if sound.error}<p class="audio-error" role="alert">{sound.error}</p>{/if}
 
 			{#each room?.reactions ?? [] as cheer (cheer.id)}
 				<div class="float" style:left="{cheer.left}%" style:color={CHEERS[cheer.reaction].color} aria-hidden="true">

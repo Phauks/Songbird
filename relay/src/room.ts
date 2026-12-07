@@ -75,8 +75,10 @@ import { RECORDING_CHOICES_PATH, RECORDING_PATH } from '../../src/lib/core/prep/
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { RoomLibrary, type LibraryShelf } from './room-library.ts';
 import { RoomProblems } from './room-problems.ts';
-import { RoomScreens } from './room-screens.ts';
+import { RoomScreens, type OutputStart } from './room-screens.ts';
 import { RoomScreenKeys, SCREENS_PATH } from './screens.ts';
+import { parseSoundChoices, playsSound, withSoundChoice } from '../../src/lib/core/screens/outputs.ts';
+import { screenNameFrom } from '../../src/lib/core/screens/screens.ts';
 import { RoomSongs, type PartsShelf } from './room-songs.ts';
 import { isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
 import { SongFiles, storedPathFor } from './song-files.ts';
@@ -159,6 +161,8 @@ export class Room extends DurableObject<Env> {
 		host: () => this.host(),
 		owner: async () => (await this.ctx.storage.get<string>('host')) ?? '',
 		online: (id) => this.ctx.getWebSockets(`scr:${id}`).some((socket) => socket.readyState === WebSocket.OPEN),
+		outputs: (remembered) => this.screens.outputs(remembered),
+		setSound: (id, on, screen) => this.setSound(id, on, screen),
 		disconnect: (id) => {
 			for (const socket of this.ctx.getWebSockets(`scr:${id}`)) {
 				try {
@@ -267,7 +271,8 @@ export class Room extends DurableObject<Env> {
 			socket.close(4001, 'blocked');
 			return new Response(null, { status: 101, webSocket: pair[0] });
 		}
-		this.screens.accept(socket, peer, screen && peer.role === 'stage' ? screen : undefined);
+		const byCode = screen && peer.role === 'stage' ? screen : undefined;
+		this.screens.accept(socket, peer, byCode, await this.outputStart(peer, byCode, request));
 		// A screen's Soundstage alone does not keep the night going: only a host screen does.
 		if (this.screens.byHost(socket)) await this.seen();
 		const room = await this.load();
@@ -308,7 +313,31 @@ export class Room extends DurableObject<Env> {
 			return;
 		}
 
-		await this.roomMessage(peer.role === 'stage' ? this.largestStageDelay(message, ws) : message, peer, ws);
+		await this.roomMessage(peer.role === 'guest' ? message : this.largestStageDelay(message, ws), peer, ws);
+	}
+
+	/**
+	 * Whether a new Soundstage or host screen plays the song (src/lib/core/screens/outputs.ts): a
+	 * screen added by its code as its host left it, any other by the host's choice in this room, else
+	 * the default for its kind. A phone is no output.
+	 */
+	private async outputStart(peer: Peer, byCode: string | undefined, request: Request): Promise<OutputStart | undefined> {
+		if (peer.role === 'guest') return undefined;
+		if (byCode) return { sound: await this.screenKeys.soundFor(byCode) };
+		const chosen = peer.output ? parseSoundChoices(await this.ctx.storage.get('soundChoices'))[peer.output] : undefined;
+		return { sound: playsSound(peer.role === 'admin' ? 'host' : 'stage', chosen), name: screenNameFrom(request.headers.get('user-agent') ?? '') };
+	}
+
+	/**
+	 * The host turned the song on or off on one output (POST /api/screens/sound). A screen added by
+	 * its code keeps its choice with the host (src/host.ts); any other keeps it for this room. The
+	 * others then line up again on the slowest output that still plays.
+	 */
+	private async setSound(id: string, on: boolean, screen: boolean): Promise<void> {
+		if (!screen) await this.ctx.storage.put('soundChoices', withSoundChoice(parseSoundChoices(await this.ctx.storage.get('soundChoices')), id, on));
+		this.screens.setSound(id, on);
+		const delay = this.screens.largestStageDelay();
+		if (delay !== (await this.load()).stageDelay) await this.roomMessage(JSON.stringify({ type: 'stageDelay', seconds: delay } satisfies ClientMessage), { role: 'stage' }, null);
 	}
 
 	/**
@@ -398,9 +427,9 @@ export class Room extends DurableObject<Env> {
 		// The room ended (closed by the host or over): nothing to tell, and the code stays free.
 		if (!(await this.isOpen())) return;
 		if (this.screens.byHost(ws)) await this.seen();
-		// A Soundstage left: the others may hold their sound back less now.
+		// A Soundstage or host screen left: the others may hold their sound back less now.
 		const before = await this.load();
-		const delay = peer.role === 'stage' ? this.screens.largestStageDelay(ws) : before.stageDelay;
+		const delay = peer.role === 'guest' ? before.stageDelay : this.screens.largestStageDelay(ws);
 		if (delay !== before.stageDelay) await this.roomMessage(JSON.stringify({ type: 'stageDelay', seconds: delay } satisfies ClientMessage), { role: 'stage' }, null);
 		this.screens.announce(await this.load(), ws);
 		if (peer.role === 'guest') this.screens.sendPhones(ws);

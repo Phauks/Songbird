@@ -14,9 +14,11 @@ export function stageAudio(): AudioContext {
 	return context;
 }
 
-/** Plays the beeps; `serverNow` is the server's clock in ms. Beeps already past are skipped. */
-export function playBeeps(plan: BeepPlan, serverNow: () => number): void {
-	const audio = stageAudio();
+/**
+ * Plays the beeps; `serverNow` is the server's clock in ms. Beeps already past are skipped. `audio`
+ * is the context the song plays in, so the beeps take the song's way to the speakers.
+ */
+export function playBeeps(plan: BeepPlan, serverNow: () => number, audio: AudioContext = stageAudio()): void {
 	const lag = (serverNow() / 1000) - audio.currentTime;
 	for (const at of plan.times) {
 		const when = at - lag;

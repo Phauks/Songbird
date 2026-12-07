@@ -9,7 +9,8 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
-	import { hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { hostKey, leaveRoom, outputId, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { SongSound } from '#lib/client/song-sound.svelte.ts';
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import MixerPlace from '#lib/ui/MixerPlace.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
@@ -94,9 +95,15 @@
 			void leaveRoom();
 			return;
 		}
-		room = new RoomConnection('admin', { hostKey: key });
+		output = outputId('admin');
+		room = new RoomConnection('admin', { hostKey: key, output });
 		room.connect();
 	});
+	/** This host screen's sound output id, for "This device" on the Screens card. */
+	let output = $state('');
+	// The song on this host screen too, once the host turns it on (Screens card), through the
+	// speaker its mics use, so the song and the mics come out together.
+	new SongSound(() => room, { context: () => new AudioContext({ latencyHint: 'playback' }), ownContext: true, speaker: () => room?.state?.sound.mics.output ?? null });
 	onDestroy(() => {
 		room?.close();
 	});
@@ -248,7 +255,7 @@
 				</div>
 
 				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
-					{#if live}<div class="slot" data-card="screens" tabindex="-1"><ScreensCard hostKey={key} prefill={screenCode} /></div>{/if}
+					{#if live}<div class="slot" data-card="screens" tabindex="-1"><ScreensCard hostKey={key} prefill={screenCode} {output} /></div>{/if}
 					<div class="slot" data-card="tvDisplay" tabindex="-1"><DisplayPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="stageLook" tabindex="-1"><StageLookPanel {room} {live} hostKey={key} /></div>{/if}
 					{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}

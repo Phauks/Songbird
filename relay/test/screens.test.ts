@@ -2,6 +2,7 @@ import { SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import type { ScreenInfo, ShowAnswer } from '../../src/lib/core/screens/screens.ts';
+import type { OutputInfo } from '../../src/lib/core/screens/outputs.ts';
 import { PROTOCOL_VERSION } from '../../src/lib/core/updates/version.ts';
 
 const ORIGIN = 'https://songbird.trevorgoldsmith.dev';
@@ -191,6 +192,110 @@ describe('screens added by their code', () => {
 		slow.ws.close();
 		await quick.until(0.05);
 		quick.ws.close();
+	});
+
+	it('plays the song only where the host turned it on, and lines up only those', async () => {
+		const host = await startRoom();
+		const open = async (role: string, out: string) => {
+			const query = new URLSearchParams({ v: String(PROTOCOL_VERSION), role, key: host.key, out });
+			const ws = (await SELF.fetch(`${ORIGIN}/api/socket?${query}`, { headers: { upgrade: 'websocket', cookie: host.cookie, 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36' } })).webSocket!;
+			const seen: ServerMessage[] = [];
+			const waiting: Array<{ test: (m: ServerMessage) => boolean; done: () => void }> = [];
+			ws.addEventListener('message', (event) => {
+				const message = JSON.parse(event.data as string) as ServerMessage;
+				seen.push(message);
+				for (const wait of waiting.filter((w) => w.test(message))) wait.done();
+			});
+			ws.accept();
+			const until = (test: (m: ServerMessage) => boolean) => (seen.some(test) ? Promise.resolve() : new Promise<void>((done) => waiting.push({ test, done })));
+			const forget = () => seen.splice(0);
+			return { ws, until, forget };
+		};
+		const sound = (on: boolean) => (m: ServerMessage) => m.type === 'output' && m.sound === on;
+		const delay = (seconds: number) => (m: ServerMessage) => m.type === 'state' && m.state.stageDelay === seconds;
+		const turn = async (id: string, on: boolean) => {
+			const response = await SELF.fetch(`${ORIGIN}/api/screens/sound`, {
+				method: 'POST',
+				headers: { cookie: host.cookie, 'x-songbird-key': host.key, 'content-type': 'application/json' },
+				body: JSON.stringify({ id, on })
+			});
+			expect(response.status).toBe(200);
+			return ((await response.json()) as { outputs: OutputInfo[] }).outputs;
+		};
+
+		const stage = await open('stage', 'stage-tab-0001');
+		const here = await open('admin', 'host-tab-00001');
+		// A Soundstage plays the song unless turned off; a host screen only once turned on.
+		await stage.until(sound(true));
+		await here.until(sound(false));
+		stage.ws.send(JSON.stringify({ type: 'stageDelay', seconds: 0.1 }));
+		await here.until(delay(0.1));
+		// A host screen that is off holds nobody back.
+		here.ws.send(JSON.stringify({ type: 'stageDelay', seconds: 0.3 }));
+		stage.ws.send(JSON.stringify({ type: 'ping', sent: 1 }));
+		await stage.until((m) => m.type === 'pong');
+		await stage.until(delay(0.1));
+
+		const outputs = await turn('host-tab-00001', true);
+		await here.until(sound(true));
+		await stage.until(delay(0.3));
+		expect(outputs).toEqual([
+			{ id: 'stage-tab-0001', kind: 'stage', name: 'Chrome · Windows', online: true, sound: true, delay: 0.1 },
+			{ id: 'host-tab-00001', kind: 'host', name: 'Chrome · Windows', online: true, sound: true, delay: 0.3 }
+		]);
+
+		// Turned off, a Soundstage is told and plays nothing; the room keeps the host screen's delay.
+		await turn('stage-tab-0001', false);
+		await stage.until(sound(false));
+
+		// The choice lasts for the room: the same tab coming back keeps it.
+		here.ws.close();
+		await stage.until(delay(0));
+		const back = await open('admin', 'host-tab-00001');
+		await back.until(sound(true));
+
+		const bad = await SELF.fetch(`${ORIGIN}/api/screens/sound`, {
+			method: 'POST',
+			headers: { cookie: host.cookie, 'x-songbird-key': host.key, 'content-type': 'application/json' },
+			body: JSON.stringify({ id: 'x', on: true })
+		});
+		expect(bad.status).toBe(400);
+		await bad.body?.cancel();
+		stage.ws.close();
+		back.ws.close();
+	});
+
+	it("keeps a screen's sound with the host for later rooms", async () => {
+		const screen = await newScreen();
+		const first = await startRoom();
+		const waiting = await ask(screen);
+		await (await addScreen(first, waiting.answer.kind === 'code' ? waiting.answer.code : '')).body?.cancel();
+		const [info] = await list(first);
+		expect(info.sound).toBeUndefined();
+		const off = await SELF.fetch(`${ORIGIN}/api/screens/sound`, {
+			method: 'POST',
+			headers: { cookie: first.cookie, 'x-songbird-key': first.key, 'content-type': 'application/json' },
+			body: JSON.stringify({ id: info.id, on: false })
+		});
+		const answer = (await off.json()) as { screens: ScreenInfo[]; outputs: OutputInfo[] };
+		expect(answer.screens[0].sound).toBe(false);
+		expect(answer.outputs).toEqual([{ id: info.id, kind: 'screen', name: 'Fire TV', online: false, sound: false }]);
+
+		const second = await startRoom(first.hostCookie);
+		const next = await ask(screen);
+		const key = next.answer.kind === 'room' ? next.answer.key : '';
+		const query = new URLSearchParams({ v: String(PROTOCOL_VERSION), role: 'stage', key });
+		const ws = (await SELF.fetch(`${ORIGIN}/api/socket?${query}`, { headers: { upgrade: 'websocket', cookie: next.roomCookie! } })).webSocket!;
+		const told = new Promise<ServerMessage>((resolve) =>
+			ws.addEventListener('message', (event) => {
+				const message = JSON.parse(event.data as string) as ServerMessage;
+				if (message.type === 'output') resolve(message);
+			})
+		);
+		ws.accept();
+		expect(await told).toEqual({ type: 'output', sound: false });
+		ws.close();
+		expect((await list(second))[0].sound).toBe(false);
 	});
 
 	it('needs a screen cookie to ask', async () => {

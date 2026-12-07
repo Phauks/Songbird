@@ -14,6 +14,7 @@ import { PROTOCOL_VERSION } from '#lib/core/updates/version.ts';
 import { roomErrorWords } from '#lib/client/words.ts';
 import { TALK } from '#lib/core/sound/talk-over.ts';
 import { fromShowPage, SHOW_PATH } from '#lib/core/screens/screens.ts';
+import { readOutputId } from '#lib/core/screens/outputs.ts';
 
 export interface FloatingReaction {
 	id: number;
@@ -42,6 +43,8 @@ export interface ConnectionOptions {
 	deviceId?: string;
 	/** The host key, for the stage and admin screens. */
 	hostKey?: string;
+	/** This tab's sound output id (`outputId`), for a Soundstage or host screen. */
+	output?: string;
 }
 
 /**
@@ -86,6 +89,8 @@ export class RoomConnection {
 	 * sends the person to the room-code page (`leaveRoom`).
 	 */
 	lost = $state<'host-key' | 'no-room' | null>(null);
+	/** Whether this Soundstage or host screen plays the song (screens/outputs.ts); null until the room says. */
+	sound = $state<boolean | null>(null);
 
 	#socket: WebSocket | null = null;
 	#retry = 0;
@@ -110,6 +115,7 @@ export class RoomConnection {
 		if (this.options.name) params.set('name', this.options.name);
 		if (this.options.deviceId) params.set('device', this.options.deviceId);
 		if (this.options.hostKey) params.set('key', this.options.hostKey);
+		if (this.options.output) params.set('out', this.options.output);
 		const socket = new WebSocket(`${protocol}//${location.host}/api/socket?${params}`);
 		this.#socket = socket;
 		socket.onopen = () => {
@@ -278,6 +284,9 @@ export class RoomConnection {
 			case 'talk':
 				this.talkUntil = message.on ? this.serverNow() + TALK.staleMs : 0;
 				break;
+			case 'output':
+				this.sound = message.sound;
+				break;
 			case 'reaction': {
 				const id = ++this.#reactionId;
 				this.reactions = [
@@ -369,6 +378,22 @@ export function savedName(): string {
 
 export function saveName(name: string): void {
 	write(() => localStorage, 'songbird:name', name);
+}
+
+/**
+ * This tab's sound output id (src/lib/core/screens/outputs.ts): random, kept for the tab, so a
+ * reload keeps the host's sound choice. Host screens and Soundstages keep separate ids, since a
+ * browser may copy a tab's storage into one it opens.
+ */
+export function outputId(role: 'admin' | 'stage'): string {
+	const key = `songbird:output:${role}`;
+	let id = read(() => sessionStorage, key);
+	if (!readOutputId(id)) {
+		const bytes = crypto.getRandomValues(new Uint8Array(12));
+		id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+		write(() => sessionStorage, key, id);
+	}
+	return id;
 }
 
 /** A random id for this phone, so it can remove the songs it queued. */

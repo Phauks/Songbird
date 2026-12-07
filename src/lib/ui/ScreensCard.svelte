@@ -4,18 +4,25 @@
 	// shows a code; the host types it here and the screen becomes a Soundstage. Each screen is kept
 	// for the host's later rooms until removed. Rules: src/lib/core/screens/screens.ts; the room's
 	// side: relay/src/screens.ts.
+	// Each device that can play the song has a speaker button, this host screen too ("This device"),
+	// and Soundstages opened from a host screen are listed with them (Trevor, 2026-12-07: "should be
+	// able to decide what devices will output audio"; rules in src/lib/core/screens/outputs.ts).
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
-	import { Monitor, X } from '#lib/ui/icons.ts';
+	import { Monitor, MonitorSmartphone, Volume2, VolumeX, X } from '#lib/ui/icons.ts';
+	import { delayMs, noSound, outputRows, type OutputInfo } from '#lib/core/screens/outputs.ts';
 	import { typing } from '#lib/client/keyboard.ts';
 	import { PAIR_CODE_LENGTH, readPairCode, SCREEN_NAME_MAX, SHOW_PATH, type ScreenInfo } from '#lib/core/screens/screens.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { hostKey, prefill = '' }: { hostKey: string; prefill?: string } = $props();
+	let { hostKey, prefill = '', output = '' }: { hostKey: string; prefill?: string; output?: string } = $props();
 
 	/** How often the list asks again, so a screen's dot follows it (our own choice). */
 	const REFRESH_MS = 5000;
 
 	let screens = $state<ScreenInfo[]>([]);
+	let outputs = $state<OutputInfo[]>([]);
+	const rows = $derived(outputRows(outputs, output));
+	const silent = $derived(noSound(rows));
 	let code = $state('');
 	let problem = $state<'code' | 'failed' | null>(null);
 	let adding = $state(false);
@@ -39,7 +46,9 @@
 
 	async function take(response: Response): Promise<void> {
 		if (!response.ok) throw new Error(String(response.status));
-		screens = ((await response.json()) as { screens: ScreenInfo[] }).screens;
+		const answer = (await response.json()) as { screens: ScreenInfo[]; outputs: OutputInfo[] };
+		screens = answer.screens;
+		outputs = answer.outputs;
 	}
 
 	async function refresh(): Promise<void> {
@@ -97,6 +106,22 @@
 		}
 	}
 
+	/** Turns the song on or off on one device; the button shows the change at once. */
+	async function setSound(row: OutputInfo): Promise<void> {
+		const on = !row.sound;
+		const listed = outputs.some((o) => o.id === row.id);
+		outputs = listed ? outputs.map((o) => (o.id === row.id ? { ...o, sound: on } : o)) : [...outputs, { ...row, sound: on }];
+		try {
+			await take(await call('/api/screens/sound', { method: 'POST', body: JSON.stringify({ id: row.id, on }) }));
+		} catch {
+			void refresh();
+		}
+	}
+
+	function nameOf(row: OutputInfo): string {
+		return row.kind === 'host' && row.id === output ? m.screens_this_device() : row.name;
+	}
+
 	async function remove(id: string): Promise<void> {
 		try {
 			await take(await call(`/api/screens/${id}`, { method: 'DELETE' }));
@@ -131,13 +156,19 @@
 				<p class="note" id="screen-code-note">{m.screens_note({ address })}</p>
 			{/if}
 		</form>
-		{#if screens.length}
+		<div class="side">
 			<ul class="list">
-				{#each screens as screen (screen.id)}
-					<li>
-						<span class="dot" class:on={screen.online} aria-hidden="true"></span>
+				{#each rows as row (row.id)}
+					{@const name = nameOf(row)}
+					{@const screen = screens.find((s) => s.id === row.id)}
+					<li class:away={!row.online}>
+						{#if row.kind === 'host'}
+							<MonitorSmartphone class="kind" size={22} aria-hidden="true" />
+						{:else}
+							<span class="dot" class:on={row.online} aria-hidden="true"></span>
+						{/if}
 						<div class="words">
-							{#if renaming === screen.id}
+							{#if screen && renaming === screen.id}
 								<input
 									class="name-box"
 									aria-label={m.screens_name_label()}
@@ -148,18 +179,37 @@
 										if (event.key === 'Escape') renaming = null;
 									}}
 								/>
+							{:else if screen}
+								<button class="name" type="button" dir="auto" aria-label={m.screens_rename({ name })} onclick={() => startRename(screen)}>{name}</button>
 							{:else}
-								<button class="name" type="button" dir="auto" aria-label={m.screens_rename({ name: screen.name })} onclick={() => startRename(screen)}>{screen.name}</button>
+								<span class="name plain" dir="auto">{name}</span>
 							{/if}
-							<span class="state">{screen.online ? m.screens_online() : m.screens_waiting()}</span>
+							<span class="state">
+								{row.kind === 'host' ? m.screens_host_screen() : row.online ? m.screens_online() : m.screens_waiting()}
+								{#if row.online && row.sound && row.delay !== undefined}
+									· <span class="delay" title={m.screens_delay_label({ ms: delayMs(row.delay) })}>{m.screens_delay({ ms: delayMs(row.delay) })}</span>
+								{/if}
+							</span>
 						</div>
-						<button class="btn icon" type="button" aria-label={m.screens_remove({ name: screen.name })} onclick={() => void remove(screen.id)}>
-							<X size={20} aria-hidden="true" />
+						<button class="btn icon sound" class:on={row.sound} type="button" aria-pressed={row.sound} aria-label={m.screens_sound({ name })} onclick={() => void setSound(row)}>
+							{#if row.sound}<Volume2 size={22} aria-hidden="true" />{:else}<VolumeX size={22} aria-hidden="true" />{/if}
 						</button>
+						{#if screen}
+							<button class="btn icon" type="button" aria-label={m.screens_remove({ name })} onclick={() => void remove(screen.id)}>
+								<X size={20} aria-hidden="true" />
+							</button>
+						{:else}
+							<span class="gap" aria-hidden="true"></span>
+						{/if}
 					</li>
 				{/each}
 			</ul>
-		{/if}
+			{#if silent}
+				<p class="warn" role="status"><VolumeX size={20} aria-hidden="true" />{m.screens_no_sound()}</p>
+			{:else if rows.length > 1}
+				<p class="note">{m.screens_lined_up()}</p>
+			{/if}
+		</div>
 	</div>
 </section>
 
@@ -223,8 +273,14 @@
 	.problem {
 		color: var(--bad-text);
 	}
-	.list {
+	.side {
 		flex: 999 1 18rem;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+	.list {
 		min-width: 0;
 		list-style: none;
 		margin: 0;
@@ -240,6 +296,13 @@
 		padding: 0.5rem 0.5rem 0.5rem 1rem;
 		border-radius: var(--radius);
 		background: var(--surface-2);
+	}
+	li.away {
+		opacity: 0.62;
+	}
+	li :global(.kind) {
+		flex: none;
+		color: var(--muted);
 	}
 	.dot {
 		flex: none;
@@ -279,6 +342,38 @@
 	}
 	.state {
 		color: var(--muted);
+		font-size: var(--text-note);
+	}
+	.plain {
+		min-height: 0;
+		cursor: default;
+	}
+	.delay {
+		white-space: nowrap;
+		font-family: var(--font-display);
+		font-variant-numeric: tabular-nums;
+	}
+	.sound {
+		color: var(--faint);
+	}
+	.sound.on {
+		background: var(--accent-soft);
+		color: var(--pink);
+	}
+	.gap {
+		flex: none;
+		width: var(--tap);
+	}
+	.warn {
+		margin: 0;
+		display: flex;
+		gap: 0.6rem;
+		align-items: center;
+		padding: 0.6rem 0.9rem;
+		border-radius: var(--radius);
+		background: var(--warn-bg);
+		border: 1px solid var(--warn-border);
+		color: var(--gold);
 		font-size: var(--text-note);
 	}
 </style>

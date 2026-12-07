@@ -2941,5 +2941,12 @@
   "screens_waiting": "Not connected",
   "screens_name_label": "Screen name",
   "screens_rename": "Rename {name}",
-  "screens_remove": "Remove {name}"
+  "screens_remove": "Remove {name}",
+  "screens_this_device": "This device",
+  "screens_host_screen": "Host screen",
+  "screens_sound": "Sound on {name}",
+  "screens_delay": "{ms} ms",
+  "screens_delay_label": "Sound {ms} ms after the room's clock",
+  "screens_lined_up": "Sound on each device is held back to play with the slowest one.",
+  "screens_no_sound": "The song plays on no device."
 }

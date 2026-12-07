@@ -11,6 +11,8 @@ import type { Peer } from '../../src/lib/core/room/hub.ts';
 import { phoneList, withBlocked } from '../../src/lib/core/room/phones.ts';
 import type { Role, ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import { largestStageDelay, type RoomState } from '../../src/lib/core/room/queue.ts';
+import type { OutputInfo } from '../../src/lib/core/screens/outputs.ts';
+import type { ScreenInfo } from '../../src/lib/core/screens/screens.ts';
 import type { Socket, SuggestWatch, SuggestWatchers } from './suggestions.ts';
 
 /** What a screen's socket keeps through hibernation: who it is, and the suggestions it looks at. */
@@ -21,8 +23,18 @@ export interface Attachment {
 	joinedAt?: number;
 	/** A Soundstage opened by a screen added by its code (src/screens.ts): that screen's id. */
 	screen?: string;
-	/** A Soundstage's own output delay in seconds, as it last sent it (RoomState.stageDelay). */
+	/** A Soundstage's or host screen's own output delay in seconds, as it last sent it (RoomState.stageDelay). */
 	delay?: number;
+	/** Whether this Soundstage or host screen plays the song (src/lib/core/screens/outputs.ts). */
+	sound?: boolean;
+	/** A Soundstage or host screen opened with the host key: a name from its browser, for the Screens card. */
+	name?: string;
+}
+
+/** What a sound output brings when its socket is taken in. */
+export interface OutputStart {
+	sound: boolean;
+	name?: string;
 }
 
 /** The parts of the Durable Object's state the screens need. */
@@ -39,9 +51,10 @@ export class RoomScreens {
 	 * Takes a screen's socket into the room. A Soundstage on a screen added by its code is tagged
 	 * `by-code` and `scr:<id>` as well.
 	 */
-	accept(socket: WebSocket, peer: Peer, screen?: string): void {
+	accept(socket: WebSocket, peer: Peer, screen?: string, output?: OutputStart): void {
 		this.ctx.acceptWebSocket(socket, screen ? ['screen', peer.role, 'by-code', `scr:${screen}`] : ['screen', peer.role]);
-		socket.serializeAttachment({ peer, joinedAt: Date.now(), ...(screen ? { screen } : {}) } satisfies Attachment);
+		socket.serializeAttachment({ peer, joinedAt: Date.now(), ...(screen ? { screen } : {}), ...(output ?? {}) } satisfies Attachment);
+		if (output) send(socket, JSON.stringify({ type: 'output', sound: output.sound } satisfies ServerMessage));
 	}
 
 	/**
@@ -64,13 +77,70 @@ export class RoomScreens {
 		return this.largestStageDelay();
 	}
 
-	/** The largest output delay of the open Soundstages; `except` is one closing now. */
+	/**
+	 * The largest output delay of the Soundstages and host screens that play the song now; `except`
+	 * is one closing now. One that is off plays nothing, so it holds nobody back.
+	 */
 	largestStageDelay(except?: WebSocket): number {
-		const delays = this.ctx
-			.getWebSockets('stage')
+		const delays = this.outputSockets()
 			.filter((socket) => socket !== except)
-			.map((socket) => (socket.deserializeAttachment() as Attachment | null)?.delay ?? 0);
+			.map((socket) => socket.deserializeAttachment() as Attachment | null)
+			.filter((attachment) => attachment?.sound)
+			.map((attachment) => attachment?.delay ?? 0);
 		return largestStageDelay(delays);
+	}
+
+	/**
+	 * Turns the song on or off on every socket of one output: a screen added by its code (its screen
+	 * id) or a Soundstage or host screen opened with the host key (its output id). Each is told.
+	 */
+	setSound(id: string, on: boolean): void {
+		const text = JSON.stringify({ type: 'output', sound: on } satisfies ServerMessage);
+		for (const socket of this.outputSockets()) {
+			const attachment = socket.deserializeAttachment() as Attachment | null;
+			if (!attachment || (attachment.screen ? attachment.screen !== id : attachment.peer.output !== id)) continue;
+			socket.serializeAttachment({ ...attachment, sound: on } satisfies Attachment);
+			send(socket, text);
+		}
+	}
+
+	/**
+	 * The sound outputs for the host's Screens card: the remembered screens added by their code, then
+	 * every Soundstage and host screen open now with the host key. A delay is listed only while the
+	 * output plays.
+	 */
+	outputs(remembered: readonly ScreenInfo[]): OutputInfo[] {
+		const open = this.outputSockets()
+			.filter((socket) => socket.readyState === WebSocket.OPEN)
+			.map((socket) => socket.deserializeAttachment() as Attachment | null)
+			.filter((attachment): attachment is Attachment => !!attachment);
+		const delayOf = (sockets: Attachment[]) => {
+			const playing = sockets.filter((a) => a.sound && a.delay !== undefined);
+			return playing.length ? { delay: Math.max(...playing.map((a) => a.delay ?? 0)) } : {};
+		};
+		const screens: OutputInfo[] = remembered.map((screen) => {
+			const sockets = open.filter((a) => a.screen === screen.id);
+			return { id: screen.id, kind: 'screen', name: screen.name, online: sockets.length > 0, sound: screen.sound !== false, ...delayOf(sockets) };
+		});
+		const byId = new Map<string, Attachment[]>();
+		for (const attachment of open) {
+			const id = attachment.peer.output;
+			if (attachment.screen || !id) continue;
+			byId.set(id, [...(byId.get(id) ?? []), attachment]);
+		}
+		const others: OutputInfo[] = [...byId].map(([id, sockets]) => ({
+			id,
+			kind: sockets[0].peer.role === 'admin' ? 'host' : 'stage',
+			name: sockets[0].name ?? '',
+			online: true,
+			sound: sockets.some((a) => a.sound),
+			...delayOf(sockets)
+		}));
+		return [...screens, ...others];
+	}
+
+	private outputSockets(): WebSocket[] {
+		return [...this.ctx.getWebSockets('stage'), ...this.ctx.getWebSockets('admin')];
 	}
 
 	/** Who a socket is, or undefined for a socket that is not a screen. */
@@ -162,7 +232,7 @@ export class RoomScreens {
 		delete: (ws) => {
 			const socket = ws as WebSocket;
 			const attachment = socket.deserializeAttachment() as Attachment | null;
-			if (attachment?.watch) socket.serializeAttachment({ peer: attachment.peer, joinedAt: attachment.joinedAt, screen: attachment.screen } satisfies Attachment);
+			if (attachment?.watch) socket.serializeAttachment({ ...attachment, watch: undefined } satisfies Attachment);
 		},
 		all: () =>
 			this.open('screen').flatMap((socket) => {

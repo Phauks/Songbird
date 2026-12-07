@@ -7,6 +7,12 @@
  *   POST   /api/screens             { code }: adds the screen showing that code
  *   POST   /api/screens/<id>        { name }: renames it
  *   DELETE /api/screens/<id>        removes it: it leaves the room and shows a code again
+ *   POST   /api/screens/sound       { id, on }: turns the song on or off on one sound output, a
+ *                                   screen by its id or a Soundstage or host screen by its output
+ *                                   id (src/lib/core/screens/outputs.ts)
+ *
+ * Every answer is { screens, outputs }: `outputs` lists the screens and every Soundstage and host
+ * screen open now, with whether each plays the song and its delay.
  *
  * The room makes a screen key for each screen it lets in and keeps only its hash (`screenKeys`),
  * as it does with the host key. That key opens the Soundstage socket and lets that screen read the
@@ -16,11 +22,12 @@
  */
 import { hashSecret, sameHash } from '../../src/lib/core/joining/relay.ts';
 import { parseScreenName, readPairCode, screenNameFrom, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
+import { parseSoundChange, type OutputInfo } from '../../src/lib/core/screens/outputs.ts';
 import type { Host } from './host.ts';
 import type { Env } from './index.ts';
 import { screenObject, takeScreenCode } from './screen.ts';
 
-export const SCREENS_PATH = /^\/api\/screens(?:\/([0-9a-f]{64}))?$/;
+export const SCREENS_PATH = /^\/api\/screens(?:\/([0-9a-f]{64}|sound))?$/;
 
 /** What the room gives this part. */
 export interface ScreensRoom {
@@ -35,6 +42,10 @@ export interface ScreensRoom {
 	online(id: string): boolean;
 	/** Closes that screen's Soundstage sockets. */
 	disconnect(id: string): void;
+	/** The sound outputs open now, with the remembered screens (RoomScreens.outputs). */
+	outputs(remembered: readonly ScreenInfo[]): OutputInfo[];
+	/** Turns the song on or off on one output opened with the host key, and lines the others up again. */
+	setSound(id: string, on: boolean, screen: boolean): Promise<void>;
 }
 
 export class RoomScreenKeys {
@@ -55,6 +66,15 @@ export class RoomScreenKeys {
 			await host.addScreen({ id: screen, name });
 			return this.list(host);
 		}
+		if (id === 'sound' && request.method === 'POST') {
+			const change = parseSoundChange(await request.json().catch(() => null));
+			if (!change) return Response.json({ error: 'sound' }, { status: 400 });
+			const screen = (await host.screens()).some((s) => s.id === change.id);
+			if (screen) await host.setScreenSound(change.id, change.on);
+			await this.room.setSound(change.id, change.on, screen);
+			return this.list(host);
+		}
+		if (id === 'sound') return new Response('Method not allowed', { status: 405 });
 		if (id && request.method === 'POST') {
 			const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
 			const name = parseScreenName(body?.name);
@@ -70,6 +90,11 @@ export class RoomScreenKeys {
 			return this.list(host);
 		}
 		return new Response('Method not allowed', { status: 405 });
+	}
+
+	/** Whether a screen the host added plays the song (ScreenInfo.sound; on unless turned off). */
+	async soundFor(id: string): Promise<boolean> {
+		return (await (await this.room.host()).screens()).find((s) => s.id === id)?.sound !== false;
 	}
 
 	/** The screen whose key this is, or null. */
@@ -97,8 +122,9 @@ export class RoomScreenKeys {
 	}
 
 	private async list(host: DurableObjectStub<Host>): Promise<Response> {
-		const screens: ScreenInfo[] = (await host.screens()).map((screen) => ({ ...screen, online: this.room.online(screen.id) }));
-		return Response.json({ screens });
+		const remembered = await host.screens();
+		const screens: ScreenInfo[] = remembered.map((screen) => ({ ...screen, online: this.room.online(screen.id) }));
+		return Response.json({ screens, outputs: this.room.outputs(remembered) });
 	}
 
 	private async keyFor(id: string): Promise<string> {

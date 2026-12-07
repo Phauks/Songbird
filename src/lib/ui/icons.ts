@@ -108,3 +108,4 @@ export { default as MonitorPlay } from '@lucide/svelte/icons/monitor-play';
 /** The rented GPU's details in the top bar (GpuMenu.svelte): Activity and Stop. */
 export { default as Terminal } from '@lucide/svelte/icons/terminal';
 export { default as CircleStop } from '@lucide/svelte/icons/circle-stop';
+export { default as MonitorSmartphone } from '@lucide/svelte/icons/monitor-smartphone';

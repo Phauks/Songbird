@@ -70,7 +70,10 @@ export type ClientMessage =
 	| { type: 'checkDelay'; micId: string }
 	/** Clock check: the server answers with its time (mic-sync.ts clockOffset). */
 	| { type: 'ping'; sent: number }
-	/** The Soundstage: seconds its speakers play after the room's clock (queue.ts RoomState.stageDelay). */
+	/**
+	 * A Soundstage, or a host screen that plays the song (screens/outputs.ts): seconds its speakers
+	 * play after the room's clock (queue.ts RoomState.stageDelay).
+	 */
 	| { type: 'stageDelay'; seconds: number }
 	| PitchFramesMessage
 	| DelayHeardMessage
@@ -147,7 +150,9 @@ export type ServerMessage =
 	| DelayCheckMessage
 	| { type: 'pong'; sent: number; server: number }
 	/** Passed on from the host screen: someone talks into the mic, so the Soundstage lowers the music (talk-over.ts). */
-	| { type: 'talk'; on: boolean };
+	| { type: 'talk'; on: boolean }
+	/** To one Soundstage or host screen: whether it plays the song (screens/outputs.ts), on joining and on each change. */
+	| { type: 'output'; sound: boolean };
 
 /** Which messages each role may send. Guests can queue, remove their own songs and cheer. */
 export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
@@ -197,7 +202,8 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'teamName',
 		'teamMove',
 		'teamShuffle',
-		'teamRelay'
+		'teamRelay',
+		'stageDelay'
 	],
 	// Skip from a phone is checked again in room.ts: only the singers on stage, and only when the host allows it.
 	guest: ['enqueue', 'claimSong', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam', 'askTwist', 'dropTwist']

@@ -28,8 +28,6 @@ export interface SongActions {
 	remove(song: Song): void;
 	liked(song: Song): boolean;
 	like(song: Song, on: boolean): void;
-	/** Host only: the room's copy of the song once song prep has started on it (lyrics details). */
-	prepared?(song: Song): Song | null;
 }
 
 export function sameSong(a: Song, b: Song): boolean {
@@ -62,12 +60,6 @@ export function hostActions(room: () => RoomConnection | null): SongActions {
 			if (!connection) return;
 			if (on) connection.send({ type: 'favorite', song, on: true });
 			else connection.send({ type: 'unfavorite', key: songKey(song) });
-		},
-		prepared(song) {
-			const connection = room();
-			if (!connection) return null;
-			if (connection.prep[song.id]) return song;
-			return connection.state?.queue.find((entry) => sameSong(entry.song, song) && connection.prep[entry.song.id])?.song ?? null;
 		}
 	};
 }

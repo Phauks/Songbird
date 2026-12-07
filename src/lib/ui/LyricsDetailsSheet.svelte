@@ -102,7 +102,7 @@
 </script>
 
 {#if song}
-	<Sheet title={m.lyrics_details_title()} place="side" onclose={() => lyricsDetailsOpen.close()}>
+	<Sheet title={m.lyrics_details_title()} onclose={() => lyricsDetailsOpen.close()}>
 		<p class="song" dir="auto">{m.lyrics_details_song_line({ title: song.title, artist: song.artist })}</p>
 		{#if !loaded}
 			<div class="rows" aria-busy="true">

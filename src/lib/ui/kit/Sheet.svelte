@@ -5,8 +5,7 @@
 	// - under 640px it slides up from the bottom edge, as a phone's sheets do;
 	// - from 640px it is a box in the middle of the screen with rounded corners all round, as
 	//   wide as `size` says: `narrow` for a short form or list, `wide` for more, `large` for two
-	//   columns such as a video beside a list. `place="side"` puts it at the right edge instead,
-	//   full height, for details read beside the page.
+	//   columns such as a video beside a list.
 	// The width matches kit/Menu.svelte, which turns into a bottom panel at the same point.
 	// Background dimming is `--scrim` in tokens.css.
 	import type { Snippet } from 'svelte';
@@ -17,14 +16,11 @@
 		title,
 		onclose,
 		size = 'narrow',
-		place = 'middle',
 		children
 	}: {
 		title: string;
 		onclose: () => void;
 		size?: 'narrow' | 'wide' | 'large';
-		/** On screens 640px and wider: in the middle, or at the right edge. */
-		place?: 'middle' | 'side';
 		children: Snippet;
 	} = $props();
 
@@ -38,7 +34,7 @@
 
 <dialog
 	bind:this={dialog}
-	class="sheet {size} {place}"
+	class="sheet {size}"
 	aria-labelledby={id}
 	oncancel={onclose}
 	onclick={(event) => event.target === dialog && onclose()}
@@ -87,14 +83,6 @@
 		.wide,
 		.large {
 			max-width: 680px;
-		}
-		.side {
-			margin: 0 0 0 auto;
-			height: 100dvh;
-			max-height: 100dvh;
-			max-width: 440px;
-			border-width: 0 0 0 1px;
-			border-radius: 0;
 		}
 	}
 	@media (min-width: 1000px) {

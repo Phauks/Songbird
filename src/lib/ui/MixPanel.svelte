@@ -17,7 +17,7 @@
 	import { STEMS, isMuted, muteChange } from '#lib/core/sound/mixer.ts';
 	import { partName, partShortName } from '#lib/ui/mix-names.ts';
 	import { Ban } from '#lib/ui/icons.ts';
-	import { missingParts, songParts } from '#lib/core/sound/meters.ts';
+	import { masterMeter, missingParts, songParts } from '#lib/core/sound/meters.ts';
 	import type { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import Fader from '#lib/ui/kit/Fader.svelte';
 	import FaderScale from '#lib/ui/kit/FaderScale.svelte';
@@ -79,6 +79,7 @@
 						max={MAX_LEVEL}
 						height={FADER_HEIGHT}
 						dim={isMuted(live.mix, MASTER)}
+						meter={masterMeter(meters.levels, live.mix)}
 						valueText={(value) => formatPercent(value / 100)}
 						oninput={(value) => setMix({ master: value })}
 					>

@@ -9,6 +9,8 @@
 import type { MixSettings } from '../room/queue.ts';
 import type { RawEnvelopes } from '../stage/look.ts';
 import { STEMS, isMuted, type SongLevel } from './mixer.ts';
+import { masterShare } from './master.ts';
+import { MAX_LEVEL } from './levels.ts';
 
 /**
  * The parts the song has, from its stem names (SongPrep.audio.stems), or null while that is not
@@ -56,4 +58,17 @@ export function meterLevels(
 		levels[part] = playing ? Math.round(envelopeAt(values, envelopes.fps, t) * heard) : 0;
 	}
 	return levels;
+}
+
+/**
+ * Master's meter, 0 to MAX_LEVEL like the parts' (Trevor, 2026-12-07: "master audio has no line next
+ * to it to show the volume like the others"): the loudest part's meter, after Master's own fader,
+ * so muted Master reads 0. Null when no part has a meter, so Master shows none either. The loudest
+ * part rather than a sum, as envelopes.json holds each part's loudness on a dB scale, which does not
+ * add up (our own reading of processor/src/envelope.rs).
+ */
+export function masterMeter(levels: Partial<Record<SongLevel, number>>, mix: Pick<MixSettings, 'master' | 'muted'>): number | null {
+	const values = Object.values(levels);
+	if (!values.length) return null;
+	return Math.min(MAX_LEVEL, Math.round(Math.max(...values) * masterShare(mix)));
 }

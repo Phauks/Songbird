@@ -10,7 +10,6 @@ import { leading, START_STAGES } from './rental-log.ts';
 import { preparing } from './prep-track.ts';
 import type { SongPrep } from './prep.ts';
 import type { RentedGpuStatus } from './rented-gpu.ts';
-import { WORKER_PROFILE } from './worker-profile.ts';
 
 export type GpuButtonState = 'sign-in' | 'off' | 'starting' | 'switching' | 'working' | 'ready' | 'problem';
 
@@ -57,10 +56,4 @@ export function gpuButton(
 	if (status.problem?.code === 'unreachable' && justFailed && now - stop!.at < SWITCH_WINDOW_MS) return make('switching');
 	if (status.problem) return make('problem');
 	return make('off');
-}
-
-/** How many times faster than an RTX 3060 a card separates a song (worker/profile.json); null when not measured. */
-export function speedVs3060(gpu: string | undefined): number | null {
-	if (!gpu) return null;
-	return WORKER_PROFILE.cards.find((card) => card.name === gpu)?.speedVs3060 ?? null;
 }

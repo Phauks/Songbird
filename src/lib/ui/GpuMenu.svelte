@@ -11,9 +11,9 @@
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { stageWords, uptimeWords } from '#lib/client/gpu-words.ts';
 	import { gpuCauseWords } from '#lib/client/alert-words.ts';
-	import { formatDecimal, formatDollars } from '#lib/client/language.svelte.ts';
+	import { formatDollars } from '#lib/client/language.svelte.ts';
 	import { prepLine } from '#lib/client/words.ts';
-	import { gpuButton, speedVs3060, type GpuButtonState } from '#lib/core/prep/gpu-button.ts';
+	import { gpuButton, type GpuButtonState } from '#lib/core/prep/gpu-button.ts';
 	import { leading } from '#lib/core/prep/rental-log.ts';
 	import { preparing } from '#lib/core/prep/prep-track.ts';
 	import PrepTrack from '#lib/ui/PrepTrack.svelte';
@@ -57,7 +57,6 @@
 	});
 	const lead = $derived(status?.rental ? leading(status.rental.machines) : null);
 	const machine = $derived(status?.machine);
-	const speed = $derived(speedVs3060(machine?.gpu ?? lead?.gpu));
 	const provider = $derived(status?.providers[0]);
 
 	const STATE_WORDS: Record<GpuButtonState, () => string> = {
@@ -176,7 +175,7 @@
 					<div class="name">
 						<b>{machine?.gpu ?? lead?.gpu ?? m.gpu_title()}</b>
 						{#if machine?.place ?? lead?.place}
-							<span>{[machine?.place ?? lead?.place, speed === null ? null : m.gpu_details_speed({ times: formatDecimal(speed, 1) })].filter(Boolean).join(' · ')}</span>
+							<span>{machine?.place ?? lead?.place}</span>
 						{/if}
 					</div>
 					<span class="pill {button.state}">{STATE_WORDS[button.state]()}</span>

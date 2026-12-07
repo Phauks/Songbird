@@ -2,8 +2,10 @@
 	// The output wave under the Master slider (approved "Output sound" mockup, Trevor 2026-12-05,
 	// page "Output sound" on https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): the sound the
 	// speakers play, 6 seconds played left of the now line in the middle and the next 6 faded to its
-	// right, with a mark under the wave for each second and Now under the line (Trevor picked "B:
-	// middle, second marks, Now", 2026-12-05, page "Output wave: scale and now"). The parts rise
+	// right, with a mark under the wave for each second (Trevor picked "B: middle, second marks,
+	// Now", 2026-12-05, page "Output wave: scale and now"). The word Now is gone and each second is a
+	// faint line through the wave too (Trevor, 2026-12-07: "remove Now from the bottom of the audio
+	// output, we need to better delineate the second lines in that area"). The parts rise
 	// from the bottom line, one-sided, as a mirror image adds nothing (Trevor, 2026-12-05). Each
 	// part is a layer in its own color (--part-* tokens), mics on top; Master muted draws it
 	// grey. It moves only sideways and smoothly, with fixed colors (no flashing rule, 2026-12-04);
@@ -16,19 +18,15 @@
 	import { songPlaying } from '#lib/core/updates/reload.ts';
 	import { WAVE_LAYERS, WAVE_PAST, heardSeconds, micAmplitude, secondMarks, songAt, waveColumns, waveMuted, waveWindow, type WaveColumn, type WaveLayer } from '#lib/core/sound/output-wave.ts';
 
-	import { m } from '#lib/paraglide/messages.js';
-
 	let { room, meters }: { room: RoomConnection | null; meters: PartMeters } = $props();
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let marksCanvas = $state<HTMLCanvasElement | null>(null);
-	let nowLabel = $state<HTMLElement | null>(null);
 
 	$effect(() => {
 		const element = canvas;
 		const marksElement = marksCanvas;
-		const label = nowLabel;
-		if (!element || !marksElement || !label) return;
+		if (!element || !marksElement) return;
 		const context = element.getContext('2d');
 		const marksContext = marksElement.getContext('2d');
 		if (!context || !marksContext) return;
@@ -38,6 +36,7 @@
 		const grey = color('--part-muted');
 		const line = color('--border-strong');
 		const now = color('--text');
+		const tick = color('--muted');
 		const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
 		// The mics' sound by wave column, as this screen measured it while the song played.
@@ -131,6 +130,15 @@
 				}
 			}
 
+			// A faint line through the wave at each second, over the parts, so the seconds read
+			// against every color.
+			const seconds = secondMarks(view);
+			context.save();
+			context.globalAlpha = 0.22;
+			context.fillStyle = now;
+			for (const second of seconds) context.fillRect(Math.round(x(second)), 0, 1, base);
+			context.restore();
+
 			context.fillStyle = line;
 			context.fillRect(0, base, width, 1);
 			if (song) {
@@ -138,14 +146,15 @@
 				context.fillRect(Math.round(nowX) - 1, 3, 2, height - 6);
 			}
 
-			// A mark for each second under the wave, a longer one at now with its word under it.
+			// A tick under the wave for each second, and the now line carried through.
 			marksContext.setTransform(ratio, 0, 0, ratio, 0, 0);
 			marksContext.clearRect(0, 0, width, marksHeight);
-			marksContext.fillStyle = line;
-			for (const second of secondMarks(view)) marksContext.fillRect(Math.round(x(second)) - 0.5, 0, 1, marksHeight * 0.6);
-			marksContext.fillStyle = now;
-			marksContext.fillRect(Math.round(nowX) - 1, 0, 2, marksHeight);
-			label.style.insetInlineStart = `${nowX}px`;
+			marksContext.fillStyle = tick;
+			for (const second of seconds) marksContext.fillRect(Math.round(x(second)), 0, 1, marksHeight);
+			if (song) {
+				marksContext.fillStyle = now;
+				marksContext.fillRect(Math.round(nowX) - 1, 0, 2, marksHeight);
+			}
 		};
 		frame = requestAnimationFrame(draw);
 		return () => cancelAnimationFrame(frame);
@@ -153,10 +162,7 @@
 </script>
 
 <div class="wave"><canvas bind:this={canvas} aria-hidden="true"></canvas></div>
-<div class="marks" aria-hidden="true">
-	<canvas bind:this={marksCanvas}></canvas>
-	<span class="now" bind:this={nowLabel}>{m.mix_output_now()}</span>
-</div>
+<div class="marks" aria-hidden="true"><canvas bind:this={marksCanvas}></canvas></div>
 
 <style>
 	/* As tall as the room beside it allows (Key and Tempo), never less than 6rem; the canvas fills it. */
@@ -174,26 +180,14 @@
 		width: 100%;
 		height: 100%;
 	}
-	/* The second marks and Now, under the wave. */
+	/* The second ticks, under the wave. */
 	.marks {
-		position: relative;
-		height: 1.6rem;
-		margin-bottom: 0.2rem;
+		margin-bottom: 0.5rem;
 	}
 	.marks canvas {
 		display: block;
 		width: 100%;
-		height: 0.6rem;
-	}
-	.now {
-		position: absolute;
-		top: 0.6rem;
-		inset-inline-start: 50%;
-		transform: translateX(-50%);
-		font-size: var(--text-small);
-		font-weight: 700;
-		line-height: 1;
-		white-space: nowrap;
+		height: 0.5rem;
 	}
 	@container (max-width: 26rem) {
 		.wave {

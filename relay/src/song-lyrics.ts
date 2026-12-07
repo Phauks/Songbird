@@ -4,9 +4,12 @@
  * User-Agent. Asked through the same polite client as the other open data (about.ts).
  *
  *   GET /api/browse/lyrics?title=…&artist=…&album=…&duration=…
+ *
+ * and, for the host's Lyrics details, the entry song prep would time (`lrclibFound`).
  */
-import type { LyricsSource } from '../../src/lib/core/ports.ts';
+import type { LyricsEntrySource, LyricsSource } from '../../src/lib/core/ports.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
+import { foundFromRecord, pickLrclib, type FoundLyrics } from '../../src/lib/core/lyrics/found.ts';
 import { bestLrclibHit, lyricsFromLrclib, type SongLyrics } from '../../src/lib/core/songs/song-lyrics.ts';
 import { openData } from './about.ts';
 import type { PoliteFetch } from './suggest-sources.ts';
@@ -44,3 +47,23 @@ export async function lyricsResponse(url: URL, source: LyricsSource = lyrics): P
 		return Response.json({ error: 'lyrics-down' }, { status: 502, headers: { 'cache-control': 'no-store' } });
 	}
 }
+
+/**
+ * The LRCLIB entry song prep would time, as Lyrics details show it before the words are timed
+ * (src/lib/core/lyrics/found.ts, the same rule as lyrics/src/lrclib.rs). Null when LRCLIB did not
+ * answer.
+ */
+export async function lrclibFound(song: Pick<Song, 'title' | 'artist' | 'album' | 'duration'>, web: PoliteFetch = openData): Promise<FoundLyrics | null> {
+	const params = new URLSearchParams({ track_name: song.title, artist_name: song.artist });
+	if (song.album) params.set('album_name', song.album);
+	if (song.duration > 0) params.set('duration', String(Math.round(song.duration)));
+	const exact = await web.json(`${LRCLIB}/get?${params}`);
+	const hit = foundFromRecord(exact, song.duration);
+	// An exact match with word starts, or an instrumental, needs no search (lrclib.rs `find`).
+	if (hit.found && (hit.instrumental || hit.wordTimes)) return hit;
+	const search = await web.json(`${LRCLIB}/search?${new URLSearchParams({ track_name: song.title, artist_name: song.artist })}`);
+	if (search === null && !hit.found) return null;
+	return foundFromRecord(pickLrclib(exact, search, song.duration > 0 ? song.duration : undefined), song.duration);
+}
+
+export const lyricsEntries: LyricsEntrySource = { entry: (song) => lrclibFound(song) };

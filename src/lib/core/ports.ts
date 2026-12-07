@@ -10,6 +10,7 @@ import type { Chart, ChartId, Listens } from './songs/charts.ts';
 import type { ListTile, SongList } from './songs/discover.ts';
 import type { Song } from './songs/songs.ts';
 import type { SongLyrics } from './songs/song-lyrics.ts';
+import type { FoundLyrics } from './lyrics/found.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
 export interface CatalogProvider {
@@ -40,6 +41,15 @@ export interface CatalogBrowser {
 	artist(id: string): Promise<ArtistPage | null>;
 	album(id: string): Promise<AlbumPage | null>;
 	song(id: string): Promise<SongPage | null>;
+}
+
+/**
+ * The lyrics entry song prep would time, for the host's Lyrics details before the words are timed
+ * (src/lib/core/lyrics/found.ts). LRCLIB today (relay/src/song-lyrics.ts `lrclibFound`). Null when
+ * the source did not answer.
+ */
+export interface LyricsEntrySource {
+	entry(song: Pick<Song, 'title' | 'artist' | 'album' | 'duration'>): Promise<FoundLyrics | null>;
 }
 
 /**

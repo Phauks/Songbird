@@ -73,6 +73,7 @@ import { RoomPrep, songFolders } from './prep.ts';
 import { handleRecording } from './recordings.ts';
 import { RECORDING_CHOICES_PATH, RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
+import { lyricsEntries } from './song-lyrics.ts';
 import { RoomLibrary, type LibraryShelf } from './room-library.ts';
 import { RoomProblems } from './room-problems.ts';
 import { RoomScreens, type OutputStart } from './room-screens.ts';
@@ -126,6 +127,7 @@ export class Room extends DurableObject<Env> {
 	/** Song data requests and the host's saved parts (src/room-songs.ts). */
 	private readonly songs = new RoomSongs({
 		data: this.songData,
+		lyrics: lyricsEntries,
 		host: async () => (await this.host()) as unknown as PartsShelf,
 		onPartsChanged: async (next) => {
 			await this.save(next);

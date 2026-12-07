@@ -32,14 +32,6 @@
 export const KEY_RANGE = 12;
 export const RATE_LIMITS = { min: 0.5, max: 1.5 } as const;
 
-/** Slower than this, stretching may sound less natural (Signalsmith's note above), so the host sees a hint. */
-export const ROUGH_BELOW_RATE = 0.75;
-
-/** Whether a tempo is slow enough that the host should hear a hint about the sound. */
-export function roughTempo(rate: number): boolean {
-	return rate < ROUGH_BELOW_RATE;
-}
-
 /** Stems that carry a key. Anything else the separator makes (an "instrumental", say) is treated the same. */
 export const DRUM_STEMS: readonly string[] = ['drums'];
 

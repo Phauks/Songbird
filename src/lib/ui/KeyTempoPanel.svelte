@@ -1,32 +1,22 @@
 <script lang="ts">
 	// Key and tempo of the song on stage, beside the player and the mixer in Mixer, one short row
 	// each (approved Mixer mockup, Trevor 2026-12-06). Key goes 12 steps each way and tempo from
-	// 0.5x to 1.5x (core/playback/key-tempo.ts); there are no key and tempo settings.
+	// 0.5x to 1.5x (core/playback/key-tempo.ts); there are no key and tempo settings. Only the values
+	// show, with no words under them and no note on slow tempos (Trevor, 2026-12-07: "remove Below
+	// 0.75x, the music can sound less natural. Original key and faster, original").
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
-	import { KEY_RANGE, RATE_LIMITS, ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
+	import { formatDecimal, formatSigned } from '#lib/client/language.svelte.ts';
+	import { KEY_RANGE, RATE_LIMITS, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import StepRow from '#lib/ui/kit/StepRow.svelte';
 	import Gauge from '@lucide/svelte/icons/gauge';
-	import Info from '@lucide/svelte/icons/info';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState | null } = $props();
 
 	function send(change: Partial<MixSettings>) {
 		room?.send({ type: 'mix', mix: change });
-	}
-
-	function keyDetail(key: number): string {
-		if (key === 0) return m.mix_key_original();
-		return key > 0 ? m.mix_key_up_steps({ count: key }) : m.mix_key_down_steps({ count: -key });
-	}
-
-	function tempoDetail(rate: number): string {
-		if (rate === 1) return m.mix_tempo_original();
-		const percent = formatPercent(Math.abs(rate - 1));
-		return rate > 1 ? m.mix_tempo_faster({ percent }) : m.mix_tempo_slower({ percent });
 	}
 </script>
 
@@ -37,7 +27,6 @@
 		<StepRow
 			name={m.admin_mix_key()}
 			value={formatSigned(live.mix.key)}
-			detail={keyDetail(live.mix.key)}
 			changed={live.mix.key !== 0}
 			upLabel={m.admin_key_up()}
 			downLabel={m.admin_key_down()}
@@ -51,7 +40,6 @@
 		<StepRow
 			name={m.admin_mix_tempo()}
 			value={m.admin_tempo_value({ rate: formatDecimal(live.mix.tempo, 2) })}
-			detail={tempoDetail(live.mix.tempo)}
 			changed={live.mix.tempo !== 1}
 			upLabel={m.admin_tempo_faster()}
 			downLabel={m.admin_tempo_slower()}
@@ -62,9 +50,6 @@
 			ondown={() => send({ tempo: stepRate(live.mix.tempo, -1) })}
 			onreset={() => send({ tempo: 1 })}
 		/>
-		{#if roughTempo(live.mix.tempo)}
-			<p class="hint"><Info size={18} aria-hidden="true" />{m.mix_tempo_rough({ rate: m.admin_tempo_value({ rate: formatDecimal(ROUGH_BELOW_RATE, 2) }) })}</p>
-		{/if}
 	</section>
 {/if}
 
@@ -74,13 +59,5 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
-	}
-	.hint {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-		margin: 0;
-		color: var(--muted);
-		font-size: var(--text-note);
 	}
 </style>

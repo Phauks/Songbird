@@ -8,8 +8,7 @@ import {
 	changeRate,
 	realSeconds,
 	playedSecondsAt,
-	stemRoute,
-	roughTempo
+	stemRoute
 } from './key-tempo.ts';
 
 describe('ranges', () => {
@@ -71,12 +70,6 @@ describe('the song clock', () => {
 		expect(playedSecondsAt(fast, 80_000)).toBeCloseTo(60);
 		expect(realSeconds(180, 0.5)).toBe(360);
 		expect(realSeconds(180, 1.5)).toBeCloseTo(120);
-	});
-	it('marks tempos slower than 0.75x as possibly rough', () => {
-		expect(roughTempo(0.5)).toBe(true);
-		expect(roughTempo(0.7)).toBe(true);
-		expect(roughTempo(0.75)).toBe(false);
-		expect(roughTempo(1.5)).toBe(false);
 	});
 	it('keeps a paused song at the same point when the tempo changes', () => {
 		const paused = { startedAt: 0, pausedAt: 10_000 };

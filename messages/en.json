@@ -2599,42 +2599,7 @@
   "mix_space_room": "Room",
   "mix_space_hall": "Hall",
   "mix_space_stadium": "Stadium",
-  "mix_key_up_steps": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} step up",
-        "countPlural=*": "{count} steps up"
-      }
-    }
-  ],
-  "mix_key_down_steps": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} step down",
-        "countPlural=*": "{count} steps down"
-      }
-    }
-  ],
-  "mix_key_original": "Original key",
-  "mix_tempo_original": "Original speed",
-  "mix_tempo_faster": "{percent} faster",
-  "mix_tempo_slower": "{percent} slower",
   "mix_preset_line": "{name} · {level}",
-  "mix_tempo_rough": "Below {rate}, the music can sound less natural.",
   "mix_preset_custom_name": "Custom",
   "mix_preset_not_saved": "Not saved",
   "gpu_cause_no_key": "No rental account is signed in yet. Sign in on the Rented GPU card in Setup.",

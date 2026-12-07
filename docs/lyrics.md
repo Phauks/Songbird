@@ -337,7 +337,7 @@ shift, when LRCLIB's own words in that line are not bunched and at least two of 
 words, and a third of them, sit within 0.3 s of LRCLIB's (their median difference fine-tunes the
 shift). It first shipped behind `--word-sync`, off until LRCLIB's real word timing was measured
 against ours on popular songs (the stand-in test below cannot show that); the listening test in
-the sixth round turned it on by default (`--no-word-sync` turns it off). The timing tag gains
+the sixth round turned it on by default (`--words songbird` turns it off; ninth round). The timing tag gains
 `/timing-4` for the new lyrics pick, so songs prepared before are timed again.
 
 **Test.** JamendoLyrics songs have no word timing on LRCLIB, so stand-in Lyricsfiles were made
@@ -447,6 +447,31 @@ the lead singer from the rest first, and that lead vocal is the `vocals` stem th
 (`processor/src/package.rs`, `LEAD_MODEL`). Word timing could start then, while the 6-part model
 runs on the rest. Not built yet: how much it saves depends on how the two share one GPU, which
 has not been measured.
+
+## Ninth round: a Word timing setting (2026-12-07)
+
+Trevor (2026-12-07): "Can we add a setting to allow user to choose what lyric aligner to use.
+They can choose songbird, lrclib, or other potentially useful settings". The listening test above
+supports more than one choice: on lines our aligner squeezed, LRCLIB was better on all 11 decided
+lines, but elsewhere the two were about even (15 lines ours, 12 LRCLIB), so neither source wins
+everywhere. Settings > Lyrics now offers four (mockup "Lyric timing source setting", approved by Trevor without its Recommended tag,
+https://claude.ai/artifact/PnoPjDUzsQTVzLdydN5tWn), sent to the rented GPU as the job's
+`word_timing` and to `songbird-lyrics align` as `--words` (`pipeline.rs` `WordSource`):
+
+| Choice | Word starts |
+| --- | --- |
+| Songbird and LRCLIB (default) | Our aligner; LRCLIB's on lines it squeezed that pass the fifth round's checks. |
+| Songbird | Our aligner alone. |
+| LRCLIB first | LRCLIB's on every line that has them, unless LRCLIB's own words in that line are squeezed (a badly made file); our aligner on the rest. Where two or more of our words sit within 0.3 s of LRCLIB's, their median difference fine-tunes the line's shift, as in the repair. |
+| LRCLIB only | No aligner. LRCLIB's line and word times moved by the shift found from where the vocal stem is singing (`voice::line_offset`, the first guess the aligner path starts from). A line without word starts shares the time from its start to the end of the singing before the next line, by word length. Lyrics without line times still go through the aligner. |
+
+Every choice moves LRCLIB's times onto our recording, so they still fit an upload that starts
+earlier or later than the album track. Only 53 to 58% of popular songs have LRCLIB word timing
+(fifth round), so with "LRCLIB only" about half the songs light up line by line. How "LRCLIB
+first" and "LRCLIB only" score against hand-marked words was not measured: JamendoLyrics and
+MUSDB18 songs have no LRCLIB word timing (fifth and seventh rounds). A choice applies to songs
+prepared after it changes; `report.words_from` in `lyrics.json` records it, and Lyrics details
+shows it.
 
 ## Options for later
 

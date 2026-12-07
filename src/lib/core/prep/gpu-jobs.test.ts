@@ -60,6 +60,12 @@ describe('what the worker is asked for', () => {
 		expect(spec.beats).toBe('small');
 	});
 
+	it('sends the word timing choice only when it is not the default', () => {
+		expect(jobSpecFor(song, 'v', 0, { wordTiming: 'lrclib-first' }).word_timing).toBe('lrclib-first');
+		expect('word_timing' in jobSpecFor(song, 'v', 0, { wordTiming: 'songbird-lrclib' })).toBe(false);
+		expect('word_timing' in jobSpecFor(song, 'v', 0)).toBe(false);
+	});
+
 	it('leaves out an album or length the catalogue did not give', () => {
 		const spec = jobSpecFor({ ...song, album: undefined, duration: 0 }, 'v', 0);
 		expect(spec.lyrics).toEqual({ title: 'Dancing Queen', artist: 'ABBA' });

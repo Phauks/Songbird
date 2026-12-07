@@ -47,13 +47,14 @@
 	import LyricsDetailsSheet from '#lib/ui/LyricsDetailsSheet.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
 	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
+	import LyricsSettings from '#lib/ui/LyricsSettings.svelte';
 	import BrowseView from '#lib/ui/BrowseView.svelte';
 	import Discover from '#lib/ui/Discover.svelte';
 	import RoomSuggestions from '#lib/ui/RoomSuggestions.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { Captions, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import HostStandings from '#lib/ui/HostStandings.svelte';
@@ -133,6 +134,7 @@
 			list.push({ card: 'trims', label: m.admin_trim_title(), note: m.settings_trims_note(), icon: Scissors, tone: 'var(--gold)', body: trimsSection });
 			list.push({ card: 'queueSettings', label: m.admin_queue_title(), note: m.settings_queue_note(), icon: ListMusic, tone: 'var(--blue)', body: queueSection });
 		}
+		if (key) list.push({ card: 'lyricsSettings', label: m.settings_lyrics(), note: m.settings_lyrics_note(), icon: Captions, tone: 'var(--pink)', body: lyricsSection });
 		if (live) list.push({ card: 'languages', rule: true, label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
@@ -344,6 +346,9 @@
 {/snippet}
 {#snippet queueSection()}
 	{#if live}<QueueSettings {room} {live} />{/if}
+{/snippet}
+{#snippet lyricsSection()}
+	<LyricsSettings hostKey={key} />
 {/snippet}
 {#snippet languagesSection()}
 	{#if live}<LanguagesPanel {room} {live} />{/if}

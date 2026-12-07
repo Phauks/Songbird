@@ -8,6 +8,7 @@
  */
 
 import type { FoundLyrics } from './found.ts';
+import { isWordTiming, type WordTiming } from './word-timing.ts';
 
 /** Our own estimate of the timing, from the checks below; not a measurement. */
 export type TimingEstimate = 'good' | 'fair' | 'rough';
@@ -30,6 +31,8 @@ export interface LyricsDetails {
 	/** Lines that came with LRCLIB's own word starts, and those that used them. */
 	wordTimedLines: number;
 	repairedLines: number;
+	/** The Word timing choice the song was timed with (word-timing.ts), when the report says. */
+	timedWith?: WordTiming;
 	words: number;
 	/** Share of words, 0 to 1, squeezed together: three or more starts under 0.1 s apart. */
 	squeezed: number;
@@ -112,6 +115,7 @@ export function lyricsDetails(lyrics: unknown, found: unknown): LyricsDetails | 
 	if (placement) out.placement = placement;
 	const shift = num(report.line_offset);
 	if (shift !== undefined) out.lineShift = shift;
+	if (isWordTiming(report.words_from)) out.timedWith = report.words_from;
 	if (version) out.timingVersion = Number(version[1]);
 	if (aligner) out.aligner = aligner;
 	out.estimate = timingEstimate(out);

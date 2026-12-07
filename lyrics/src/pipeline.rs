@@ -57,10 +57,33 @@ pub struct Options {
     /// A line's own shift is used only when it differs from the song's by at least this many
     /// seconds, so a recording that agrees with the database keeps the song's steadier shift.
     pub local_min: f64,
-    /// Repair lines whose words our aligner bunched with the source's own word starts, when the
-    /// source has them and they pass the checks in [`repair_bunched`]. On by default since a blind
-    /// listening test on popular songs (docs/lyrics.md, "Sixth round").
-    pub word_sync: bool,
+    /// Where word starts come from: our aligner, the source's own word starts (LRCLIB word sync),
+    /// or both (see [`WordSource`]).
+    pub words: WordSource,
+}
+
+/// Where each word's start comes from, the host's "Word timing" setting (Trevor, 2026-12-07:
+/// "allow user to choose what lyric aligner to use"). Every choice moves the source's times onto
+/// our recording by the measured shift, so they still fit an upload that starts earlier or later
+/// than the album track.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum WordSource {
+    /// Our aligner, with the source's own word starts on the lines it bunched when they pass the
+    /// checks in [`repair_bunched`]. The default since a blind listening test on popular songs
+    /// (docs/lyrics.md, "Sixth round": LRCLIB better on 11 of 11 decided bunched lines).
+    #[default]
+    SongbirdLrclib,
+    /// Our aligner alone.
+    Songbird,
+    /// The source's word starts on every line that has them and does not bunch its own words
+    /// (a badly made file), our aligner on the rest (see [`use_source_words`]). On lines ours did
+    /// not bunch, the listening test found the two about even (15 lines ours, 12 LRCLIB).
+    LrclibFirst,
+    /// No aligner: the source's line and word times, moved by the shift found from where the
+    /// stem is singing. A line without word starts is spread over its sung time (see
+    /// [`source_only`]). Lyrics without line times still go through the aligner.
+    LrclibOnly,
 }
 
 impl Default for Options {
@@ -74,7 +97,7 @@ impl Default for Options {
             line_pad: 0.25,
             local_lines: 3,
             local_min: 1.0,
-            word_sync: true,
+            words: WordSource::default(),
         }
     }
 }
@@ -118,8 +141,11 @@ pub struct Report {
     pub filled_words: usize,
     /// Lines that came with the source's own word starts (LRCLIB word sync).
     pub word_timed_lines: usize,
-    /// Lines whose bunched words were replaced by the source's word starts.
+    /// Lines that took the source's word starts: bunched lines repaired, or with
+    /// [`WordSource::LrclibFirst`] and [`WordSource::LrclibOnly`] every line that used them.
     pub repaired_lines: usize,
+    /// The word timing choice the song was timed with.
+    pub words_from: WordSource,
 }
 
 /// Time the lyrics. `heard` is a transcript of the same audio (see [`anchor::transcribe`]),
@@ -141,11 +167,22 @@ pub fn time_lyrics(
     let act = voice::activity(&voice::envelope_db(vocals, ALIGN_RATE));
     let mut report = Report {
         lines: words.len(),
+        words_from: opts.words,
         ..Report::default()
     };
 
     let use_times =
         lyrics.is_synced() && matches!(opts.placement, Placement::Auto | Placement::LineTimes);
+    if opts.words == WordSource::LrclibOnly && use_times {
+        report.word_timed_lines = lyrics.lines.iter().filter(|l| l.words.is_some()).count();
+        let mut lines = source_only(&act, duration, lyrics, &words, &mut report);
+        keep_source_text(&mut lines, lyrics);
+        return Ok((lines, report));
+    }
+    // Without line times there is nothing to move onto the recording, so the aligner times them.
+    if opts.words == WordSource::LrclibOnly {
+        report.words_from = WordSource::Songbird;
+    }
     let use_heard =
         heard.is_some() && matches!(opts.placement, Placement::Auto | Placement::Transcript);
     let anchors: Vec<Option<f64>> = match heard {
@@ -166,15 +203,7 @@ pub fn time_lyrics(
             median(diffs)
         } else {
             report.placement = Some("line-times".into());
-            let lines: Vec<(f64, Option<f64>, usize)> = lyrics
-                .lines
-                .iter()
-                .zip(&words)
-                .map(|(l, w)| (l.start.unwrap(), l.end, chars(w)))
-                .collect();
-            // A music video may start up to 90 s before the album track's first note (the
-            // matcher's bound in src/lib/core/songs/audio-match.ts) or skip up to 10 s of it.
-            voice::line_offset(&act, &lines, 15.0, 95.0).0
+            activity_shift(&act, lyrics, &words)
         };
         report.line_offset = Some(off);
         lrc.iter().map(|t| t + off).collect()
@@ -267,21 +296,148 @@ pub fn time_lyrics(
         let _ = first;
     }
     report.word_timed_lines = lyrics.lines.iter().filter(|l| l.words.is_some()).count();
-    if use_times && opts.word_sync && report.word_timed_lines > 0 {
+    if use_times && report.word_timed_lines > 0 {
         let shifts: Vec<f64> = placed
             .iter()
             .zip(&lyrics.lines)
             .map(|(p, l)| p - l.start.unwrap_or(0.0))
             .collect();
-        report.repaired_lines = repair_bunched(&mut lines, &lyrics.lines, &shifts);
+        report.repaired_lines = match opts.words {
+            WordSource::SongbirdLrclib => repair_bunched(&mut lines, &lyrics.lines, &shifts),
+            WordSource::LrclibFirst => use_source_words(&mut lines, &lyrics.lines, &shifts),
+            WordSource::Songbird | WordSource::LrclibOnly => 0,
+        };
     }
+    keep_source_text(&mut lines, lyrics);
+    Ok((lines, std::mem::take(&mut report)))
+}
+
+/// The shown lines take the source's own text, sections, singers and `together` marks.
+fn keep_source_text(lines: &mut [TimedLine], lyrics: &SourceLyrics) {
     for (line, src) in lines.iter_mut().zip(&lyrics.lines) {
         line.text = src.text.clone();
         line.section = src.section.clone();
         line.singers = src.singers.clone();
         line.together = src.together;
     }
-    Ok((lines, std::mem::take(&mut report)))
+}
+
+/// The shift from the source's line times to our recording, from where the stem is singing.
+fn activity_shift(act: &[bool], lyrics: &SourceLyrics, words: &[Vec<String>]) -> f64 {
+    let lines: Vec<(f64, Option<f64>, usize)> = lyrics
+        .lines
+        .iter()
+        .zip(words)
+        .map(|(l, w)| (l.start.unwrap_or(0.0), l.end, chars(w)))
+        .collect();
+    // A music video may start up to 90 s before the album track's first note (the matcher's
+    // bound in src/lib/core/songs/audio-match.ts) or skip up to 10 s of it.
+    voice::line_offset(act, &lines, 15.0, 95.0).0
+}
+
+/// [`WordSource::LrclibOnly`]: the source's own times with no aligner, moved by the shift found
+/// from the stem's singing. A line with the source's word starts takes them; any other line's
+/// words share the time from its start to the end of the singing before the next line, by
+/// their length. Our own rule: the singing's end keeps a line before a long instrumental break
+/// from stretching over it.
+fn source_only(
+    act: &[bool],
+    duration: f64,
+    lyrics: &SourceLyrics,
+    words: &[Vec<String>],
+    report: &mut Report,
+) -> Vec<TimedLine> {
+    let shift = activity_shift(act, lyrics, words);
+    report.placement = Some("line-times".into());
+    report.line_offset = Some(shift);
+    let starts: Vec<f64> = lyrics
+        .lines
+        .iter()
+        .map(|l| (l.start.unwrap_or(0.0) + shift).clamp(0.0, duration))
+        .collect();
+    let mut out = Vec::with_capacity(words.len());
+    for (i, (src, shown)) in lyrics.lines.iter().zip(words).enumerate() {
+        let start = starts[i];
+        let next = starts
+            .iter()
+            .skip(i + 1)
+            .copied()
+            .find(|t| *t > start)
+            .unwrap_or(duration);
+        let limit = src.end.map_or(next, |e| (e + shift).clamp(start, next));
+        let mut line = TimedLine {
+            text: String::new(),
+            section: None,
+            singers: None,
+            together: false,
+            words: Vec::new(),
+        };
+        if shown.is_empty() {
+            out.push(line);
+            continue;
+        }
+        let theirs = src
+            .words
+            .as_ref()
+            .filter(|w| w.len() == shown.len())
+            .map(|w| w.iter().map(|t| t + shift).collect::<Vec<f64>>());
+        let word_starts = match theirs {
+            Some(moved) => {
+                report.repaired_lines += 1;
+                moved
+            }
+            None => {
+                let end = sung_until(act, start, limit, shown);
+                spread_words(shown, start, end)
+            }
+        };
+        let end = sung_until(act, start, limit, shown).max(word_starts[word_starts.len() - 1]);
+        line.words = shown
+            .iter()
+            .zip(&word_starts)
+            .enumerate()
+            .map(|(k, (text, s))| TimedWord {
+                text: text.clone(),
+                start: round_ms(*s),
+                end: round_ms(word_starts.get(k + 1).copied().unwrap_or(end.max(s + 0.1))),
+            })
+            .collect();
+        out.push(line);
+    }
+    out
+}
+
+/// Where the singing of a line that starts at `start` stops before `limit`: the last sung frame
+/// in that stretch, but never sooner than a tenth of a second a character (our choice, so a
+/// quiet stem does not squeeze the line) and never past `limit`.
+fn sung_until(act: &[bool], start: f64, limit: f64, shown: &[String]) -> f64 {
+    let from = (start / voice::FRAME_SECONDS).max(0.0) as usize;
+    let to = ((limit / voice::FRAME_SECONDS).max(0.0) as usize).min(act.len());
+    let last = (from..to)
+        .rev()
+        .find(|&f| act[f])
+        .map(|f| (f + 1) as f64 * voice::FRAME_SECONDS);
+    let least = (start + chars(shown) as f64 * 0.1).min(limit);
+    last.unwrap_or(limit).max(least).min(limit.max(start))
+}
+
+/// Word starts from `start` to `end`, each word given time by its length.
+fn spread_words(shown: &[String], start: f64, end: f64) -> Vec<f64> {
+    let weights: Vec<f64> = shown
+        .iter()
+        .map(|w| w.chars().count() as f64 + 1.0)
+        .collect();
+    let total: f64 = weights.iter().sum::<f64>().max(1.0);
+    let span = (end - start).max(0.0);
+    let mut acc = 0.0;
+    weights
+        .iter()
+        .map(|w| {
+            let t = start + span * acc / total;
+            acc += w;
+            t
+        })
+        .collect()
 }
 
 /// Each line's start for the line-window pass, from the database's line times `lrc`, the song's
@@ -383,23 +539,59 @@ fn repair_bunched(lines: &mut [TimedLine], source: &[SourceLine], shifts: &[f64]
             }
             0.0
         };
-        let n = line.words.len();
-        let last_end = line.words[n - 1].end;
-        for (w, m) in line.words.iter_mut().zip(&moved) {
-            w.start = round_ms(m + fine);
-        }
-        for i in 0..n {
-            line.words[i].end = if i + 1 < n {
-                line.words[i + 1].start
-            } else if last_end > line.words[i].start {
-                last_end
-            } else {
-                round_ms(line.words[i].start + 0.3)
-            };
-        }
+        put_words(line, &moved, fine);
         repaired += 1;
     }
     repaired
+}
+
+/// [`WordSource::LrclibFirst`]: every line with the source's own word starts takes them, moved by
+/// the line's measured shift, unless the source bunched its own words (a badly made file, as one
+/// rap verse in the 2026-12-05 study). Where at least two of our words sit within [`AGREE`] of
+/// the source's, their median difference fine-tunes the shift, as in [`repair_bunched`]. Returns
+/// the lines that took the source's words.
+fn use_source_words(lines: &mut [TimedLine], source: &[SourceLine], shifts: &[f64]) -> usize {
+    let mut used = 0;
+    for ((line, src), shift) in lines.iter_mut().zip(source).zip(shifts) {
+        let Some(theirs) = &src.words else { continue };
+        if theirs.len() != line.words.len()
+            || line.words.is_empty()
+            || bunched(theirs).contains(&true)
+        {
+            continue;
+        }
+        let moved: Vec<f64> = theirs.iter().map(|t| t + shift).collect();
+        let close: Vec<f64> = line
+            .words
+            .iter()
+            .zip(&moved)
+            .map(|(w, m)| w.start - m)
+            .filter(|d| d.abs() <= AGREE)
+            .collect();
+        let fine = if close.len() >= 2 { median(close) } else { 0.0 };
+        put_words(line, &moved, fine);
+        used += 1;
+    }
+    used
+}
+
+/// Gives a line the word starts `moved` plus `fine`; each word ends where the next starts, and the
+/// last keeps its end when that is still after its new start.
+fn put_words(line: &mut TimedLine, moved: &[f64], fine: f64) {
+    let n = line.words.len();
+    let last_end = line.words[n - 1].end;
+    for (w, m) in line.words.iter_mut().zip(moved) {
+        w.start = round_ms(m + fine);
+    }
+    for i in 0..n {
+        line.words[i].end = if i + 1 < n {
+            line.words[i + 1].start
+        } else if last_end > line.words[i].start {
+            last_end
+        } else {
+            round_ms(line.words[i].start + 0.3)
+        };
+    }
 }
 
 /// A shift that moved less than this between two measurements has settled, in seconds (our choice).
@@ -778,6 +970,85 @@ mod tests {
         let src = vec![source(&[10.0, 10.6, 11.0, 11.4, 12.0, 12.7])];
         assert_eq!(repair_bunched(&mut lines, &src, &[10.0]), 0);
         assert_eq!(lines[0].words[1].start, 20.5);
+    }
+
+    #[test]
+    fn lrclib_first_takes_every_line_the_source_timed_well() {
+        // Ours not bunched at all, but the source has word starts: they win, fine-tuned by the
+        // two words within 0.3 s (-0.1 and 0.1 s; the upper median, 0.1 s).
+        let mut lines = vec![
+            timed(&[20.0, 20.5, 21.0, 21.5]),
+            timed(&[30.0, 30.5, 31.0, 31.5]),
+            timed(&[40.0, 40.5, 41.0]),
+        ];
+        let src = vec![
+            source(&[10.1, 10.4, 11.4, 11.9]),
+            // Bunched in the source: ours stays.
+            source(&[20.0, 20.02, 20.04, 22.0]),
+            SourceLine {
+                words: None,
+                ..source(&[30.0])
+            },
+        ];
+        assert_eq!(use_source_words(&mut lines, &src, &[10.0, 10.0, 10.0]), 1);
+        let got: Vec<f64> = lines[0].words.iter().map(|w| w.start).collect();
+        assert_eq!(got, vec![20.2, 20.5, 21.5, 22.0]);
+        assert_eq!(lines[1].words[1].start, 30.5);
+        assert_eq!(lines[2].words[2].start, 41.0);
+    }
+
+    #[test]
+    fn lrclib_only_moves_the_source_times_without_the_aligner() {
+        // 60 s of recording; singing from 12 s to 13.3 s and from 32 s to 33.1 s.
+        let frames = (60.0 / voice::FRAME_SECONDS) as usize;
+        let act: Vec<bool> = (0..frames)
+            .map(|i| {
+                let t = i as f64 * voice::FRAME_SECONDS;
+                (12.0..13.3).contains(&t) || (32.0..33.1).contains(&t)
+            })
+            .collect();
+        let lyrics = SourceLyrics {
+            lines: vec![
+                SourceLine {
+                    text: "one two three".into(),
+                    words: Some(vec![2.0, 3.0, 5.0]),
+                    ..source(&[2.0])
+                },
+                SourceLine {
+                    text: "four five".into(),
+                    words: None,
+                    ..source(&[22.0])
+                },
+            ],
+            singers_from: None,
+        };
+        let shown = vec![w(&["one", "two", "three"]), w(&["four", "five"])];
+        let mut report = Report::default();
+        let lines = source_only(&act, 60.0, &lyrics, &shown, &mut report);
+        let shift = report.line_offset.unwrap();
+        assert!((shift - 10.0).abs() < 0.3, "shift {shift}");
+        assert_eq!(report.repaired_lines, 1);
+        // Line one: the source's word starts, moved.
+        let first: Vec<f64> = lines[0].words.iter().map(|w| w.start - shift).collect();
+        assert!(
+            first
+                .iter()
+                .zip([2.0, 3.0, 5.0])
+                .all(|(a, b)| (a - b).abs() < 0.002)
+        );
+        // Line two: spread over its singing (32 s to 33.1 s), by length.
+        let two = &lines[1].words;
+        assert!((two[0].start - (22.0 + shift)).abs() < 0.002);
+        assert!(two[1].start > two[0].start && two[1].start < 33.1);
+        assert!(two[1].end <= 33.15, "end {}", two[1].end);
+    }
+
+    #[test]
+    fn spread_words_shares_time_by_length() {
+        assert_eq!(
+            spread_words(&w(&["a", "bbb"]), 10.0, 16.0),
+            vec![10.0, 12.0]
+        );
     }
 
     #[test]

@@ -33,6 +33,7 @@ describe('host places', () => {
 		expect(placeOf('computerMics')).toBe('settings');
 		expect(placeOf('trims')).toBe('settings');
 		expect(placeOf('rentedGpu')).toBe('settings');
+		expect(PLACE_CARDS.settings[4]).toBe('lyricsSettings');
 	});
 
 	it('reads a saved place and falls back to Queue', () => {

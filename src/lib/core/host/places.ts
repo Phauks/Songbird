@@ -33,6 +33,7 @@ export const CARDS = [
 	'suggestions',
 	'soundSettings',
 	'queueSettings',
+	'lyricsSettings',
 	'trims',
 	'computerMics',
 	'screens',
@@ -84,7 +85,8 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// the queue, so the mixer and queue keep only live controls (approved "One place for settings"
 	// mockup, Trevor 2026-12-05: "all advanced settings should be combined together", then "perfect";
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
-	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'languages', 'rentedGpu', 'suggestions', 'about'],
+	// Lyrics (Word timing) follows the queue (mockup "Lyric timing source setting", 2026-12-07).
+	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'lyricsSettings', 'languages', 'rentedGpu', 'suggestions', 'about'],
 	// Help is its own page of topics, reports and checks (HelpView.svelte), not cards.
 	help: []
 };

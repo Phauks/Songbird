@@ -26,6 +26,12 @@ describe('lyricsDetails', () => {
 		expect(d).toMatchObject({ lines: 2, wordTimedLines: 2, repairedLines: 1, words: 14, squeezed: 0, filled: 0, timingVersion: 5, estimate: 'good' });
 	});
 
+	it('reads the word timing choice the song was timed with', () => {
+		expect(lyricsDetails({ ...lyrics, report: { ...lyrics.report, words_from: 'lrclib-first' } }, found)!.timedWith).toBe('lrclib-first');
+		expect(lyricsDetails({ ...lyrics, report: { ...lyrics.report, words_from: 'other' } }, found)!.timedWith).toBeUndefined();
+		expect(lyricsDetails(lyrics, found)!.timedWith).toBeUndefined();
+	});
+
 	it('counts squeezed and filled words as shares', () => {
 		const d = lyricsDetails({ ...lyrics, lines: [line([1, 1.02, 1.04, 1.06, 3, 4, 5, 6, 7, 8])], report: { ...lyrics.report, filled_words: 1 } }, found)!;
 		expect(d.squeezed).toBeCloseTo(0.4);

@@ -14,7 +14,7 @@
  * the recording the host picked for a song (src/recordings.ts), and so do
  * each song's facts (src/facts.ts), and the host's own pictures and loops for the Soundstage
  * (src/pictures.ts). So are the screens the host added to show the Soundstage (src/screens.ts),
- * which each later room invites again.
+ * which each later room invites again. And the host's lyrics settings (src/lyrics-settings.ts).
  */
 import { DurableObject } from 'cloudflare:workers';
 import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
@@ -28,6 +28,7 @@ import type { HostGpu } from './machines.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.ts';
 import { parseRecording, type Recording } from '../../src/lib/core/prep/recording.ts';
+import { upgradeLyricsSettings, type LyricsSettings } from '../../src/lib/core/lyrics/word-timing.ts';
 import { parseScreens, withScreen, withScreenSound, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
 
 /** Most songs whose facts a host keeps, for the idle facts channel (our own choice, as the desktop app read). */
@@ -92,6 +93,15 @@ export class Host extends DurableObject<Env> {
 
 	async saveRecording(songId: string, pick: Recording): Promise<void> {
 		await this.ctx.storage.put(`recording:${songId}`, pick);
+	}
+
+	/** The host's lyrics settings, such as Word timing (src/lyrics-settings.ts). */
+	async lyricsSettings(): Promise<LyricsSettings> {
+		return upgradeLyricsSettings(await this.ctx.storage.get('lyrics:settings'));
+	}
+
+	async saveLyricsSettings(settings: LyricsSettings): Promise<void> {
+		await this.ctx.storage.put('lyrics:settings', settings);
 	}
 
 	/** A song's kept facts (src/facts.ts), from any of this host's rooms. */

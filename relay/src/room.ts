@@ -65,6 +65,7 @@ import { MachineVideoFinder, MusicBrainzVideoFinder, PrepVideoFinder, RoomFullSo
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';
 import { isPicturesPath } from './pictures.ts';
+import { handleLyricsSettings, LYRICS_SETTINGS_PATH } from './lyrics-settings.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
@@ -229,6 +230,10 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname === '/api/gpu' || url.pathname.startsWith('/api/gpu/')) return this.gpu(request, url, secretHash);
 		if (url.pathname.startsWith('/api/prep/')) return this.prepRequest(request, url, secretHash);
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
+		if (url.pathname === LYRICS_SETTINGS_PATH) {
+			if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+			return handleLyricsSettings(request, await this.host());
+		}
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
 		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash), () => this.isScreen(request, secretHash));
 		const screensPath = SCREENS_PATH.exec(url.pathname);
@@ -689,6 +694,7 @@ export class Room extends DurableObject<Env> {
 				// The host's pick from an earlier room, else the video of a song added from a link.
 				picked: async (song) => (await (await this.host()).recording(song.id).catch(() => null)) ?? (await linkedRecording(song)),
 				videoMode: () => this.room?.display.video ?? false,
+				wordTiming: async () => (await (await this.host()).lyricsSettings()).wordTiming,
 				onChange: (songs) => {
 					this.screens.broadcast({ type: 'prep', songs });
 					this.ctx.waitUntil(this.followPrep());

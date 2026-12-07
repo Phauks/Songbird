@@ -103,7 +103,9 @@ jobs:
           # Only the release's converter is kept (engine.toml skips its Vulkan engine and server).
           test -x bundle/tools/audio.cpp/audiocpp_gguf && test ! -e bundle/tools/audio.cpp/audiocpp_cli && test ! -e bundle/tools/audio.cpp/libggml-vulkan.so
           # audio.cpp's CUDA build, from two layers of its own image pinned by digest
-          # (processor/engine.toml [tools.audiocpp_cuda]): the program and its libraries only.
+          # (processor/engine.toml [tools.audiocpp_cuda]): the program, its server and their libraries.
+          # The server keeps the word-timing aligner loaded between calls (lyrics/src/align.rs); without
+          # it every call starts audiocpp_cli and loads the model again (docs/lyrics.md, "Eighth round").
           # audiocpp_gguf, which turns the karaoke checkpoint into a GGUF, is the release's own.
           pin() { sed -n '/^\[tools.audiocpp_cuda\]/,/^\[/p' processor/engine.toml; }
           CUDA_VERSION=$(pin | sed -n 's/^version = "\(.*\)"/\1/p')
@@ -117,11 +119,11 @@ jobs:
             echo "${layer#sha256:}  cuda/layer.tgz" | sha256sum -c -
             tar xzf cuda/layer.tgz -C cuda
           done
-          cp -P cuda/app/audiocpp_cli cuda/app/lib*.so* bundle/tools/audio.cpp-cuda/
+          cp -P cuda/app/audiocpp_cli cuda/app/audiocpp_server cuda/app/lib*.so* bundle/tools/audio.cpp-cuda/
           cp bundle/tools/audio.cpp/LICENSE bundle/tools/audio.cpp-cuda/LICENSE
           ln -s ../audio.cpp/audiocpp_gguf bundle/tools/audio.cpp-cuda/audiocpp_gguf
           echo "$CUDA_VERSION" > bundle/tools/audio.cpp-cuda/VERSION
-          test -x bundle/tools/audio.cpp-cuda/audiocpp_cli && test -f bundle/tools/audio.cpp-cuda/libggml-cuda.so
+          test -x bundle/tools/audio.cpp-cuda/audiocpp_cli && test -x bundle/tools/audio.cpp-cuda/audiocpp_server && test -f bundle/tools/audio.cpp-cuda/libggml-cuda.so
           cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md bundle/
           tar czf "$ASSET" -C bundle .
           sha256sum "$ASSET" > "$ASSET.sha256"

@@ -82,15 +82,15 @@
 	.settings {
 		display: grid;
 		grid-template-columns: 300px minmax(0, 1fr);
-		gap: 40px;
+		gap: 24px;
 		align-items: start;
 	}
 	.list {
 		/* Stays in view while a long section scrolls. The top is above where the list already sits
-		   (below the 85px top bar plus the page's padding), so it never moves while the page is at
+		   (below the top bar plus the page's padding), so it never moves while the page is at
 		   the top, however tall the open section is. */
 		position: sticky;
-		top: 96px;
+		top: calc(var(--bar-h) + var(--page-pad));
 		display: flex;
 		flex-direction: column;
 		gap: 6px;

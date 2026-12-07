@@ -366,14 +366,14 @@
 	.content {
 		flex: 1;
 		min-width: 0;
-		padding: 1.5rem 2rem;
+		padding: 0 var(--page-pad) var(--page-pad);
 	}
 	.wrap {
-		max-width: 1280px;
-		margin: 1.5rem auto 0;
+		max-width: 1600px;
+		margin: var(--page-pad) auto 0;
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
+		gap: var(--card-gap);
 	}
 	.locked {
 		max-width: 32rem;
@@ -400,16 +400,16 @@
 	.stack {
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
+		gap: var(--card-gap);
 	}
 	/* Cards flow down two columns on wide screens, one on narrow ones. */
 	.cards {
 		columns: 2 420px;
-		column-gap: 1.25rem;
+		column-gap: var(--card-gap);
 	}
 	.cards > .slot {
 		break-inside: avoid;
-		margin-bottom: 1.25rem;
+		margin-bottom: var(--card-gap);
 	}
 	.toast {
 		position: fixed;
@@ -426,10 +426,7 @@
 			flex-direction: column;
 		}
 		.content {
-			padding: 1rem 1rem 6rem;
-		}
-		.wrap {
-			margin-top: 1rem;
+			padding-bottom: 6rem;
 		}
 		.toast {
 			bottom: 5.5rem;

@@ -90,10 +90,17 @@
 	   logo, and the logo size. The host, Soundstage and guest screens all use these, so the logo sits
 	   in the same place at the same size on each (Trevor, 2026-12-04). Smaller on narrow screens,
 	   below. */
-	--bar-h: 84px;
+	--bar-h: 72px;
 	--bar-pad: 24px;
 	--brand-size: 24px;
-	/* Width of the Help panel on the right of the host screen (HelpView.svelte). */
+	/* Space around and between cards, kept small so the cards get the screen (Trevor, 2026-12-07:
+	   "we reserve a lot of space around the mixer and other screens, let's reduce this wasted
+	   space"). --page-pad is the space between the screen's edges or the top bar and the first
+	   card, --card-gap the space between two cards, --card-pad the space inside a card (.card in
+	   classes.css). Smaller again on narrow screens, below. */
+	--page-pad: 1rem;
+	--card-gap: 0.75rem;
+	--card-pad: 1rem;
 
 	/* Buttons (classes.css .btn, Trevor 2026-12-05 "Soft fills": no borders on any button). A second
 	   action has a soft fill and a quiet one a fainter fill, each a little lighter under the pointer; an
@@ -129,5 +136,8 @@
 		--bar-h: 64px;
 		--bar-pad: 16px;
 		--brand-size: 22px;
+		--page-pad: 0.625rem;
+		--card-gap: 0.625rem;
+		--card-pad: 0.875rem;
 	}
 }

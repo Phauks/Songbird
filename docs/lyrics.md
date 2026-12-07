@@ -413,6 +413,41 @@ close to JamendoLyrics (90 to 92%). Only one song failed: "For I Am The Moon" (2
 line times hurt two more songs ("Stitch Up" 26%, "Pony" 60%), which is the case the transcript
 check is meant to catch. So no change to the method from this round.
 
+## Eighth round: why word timing finished last (2026-12-07)
+
+Trevor (2026-12-07): "Can we run lyric timing any earlier? It is always the last part. do we
+need to run it on the extracted audio?"
+
+**The aligner was reloaded for every call again.** Since the move to audio.cpp's CUDA build
+(2026-12-05), the worker bundle took only `audiocpp_cli` from the CUDA image
+(`.github/workflows/worker-bundle.yml`), and the release's `audiocpp_server` was left out with
+the Vulkan engine (`processor/engine.toml` `skip`). `lyrics/src/align.rs` looks for the server
+next to the CLI and, when it is missing, starts one program per call, which loads the 1.1 GB
+model 40 to 90 times a song (third round above). The image's programs layer
+(`sha256:187df1ba…`, listed 2026-12-07) holds `audiocpp_server` beside `audiocpp_cli`, built from
+the same commit and needing the same libraries (`readelf -d`), and its alignment API is the same
+as v0.9.7's (`app/server/api.md` and `README.md` at 5cfb72a against v0.9.7). The bundle now
+takes it too (about 41 MB more, gzip).
+
+Measured earlier on one rented RTX 5060 Ti (host 884656, 2026-12-05, the same 3:33 song and
+369 words; logs in the project files, `vast-study/speed/run3` to `run5`; our own reading of
+them): with the CUDA program run from the full image folder, which has the server, word timing
+took 29.5 s and 30.4 s; with the published bundle's folder, which has no server, 107.1 s,
+107.5 s and 114.4 s. Vocal removal of that song took 32 to 36 s, so word timing was taking about
+three times as long as vocal removal. The earlier note that the 107 s was "host-dependent" was
+wrong: it was the same host.
+
+**Aligning on the full mix instead of the vocals.** Not adopted. In the first round, the full mix
+put 68% of words within 0.3 s on "Give Me the Same" against 85% on the vocal stem; on the sparse
+hip-hop song it made no difference (90% against 88%). Qwen describes the aligner as one for
+speech (huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B), so a loud band hurts it (our reading).
+
+**Starting on the lead vocal.** With backing vocals on (the default), the karaoke model splits
+the lead singer from the rest first, and that lead vocal is the `vocals` stem the aligner reads
+(`processor/src/package.rs`, `LEAD_MODEL`). Word timing could start then, while the 6-part model
+runs on the rest. Not built yet: how much it saves depends on how the two share one GPU, which
+has not been measured.
+
 ## Options for later
 
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).

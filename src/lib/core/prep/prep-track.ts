@@ -126,14 +126,3 @@ export function upNextMark(prep: SongPrep | undefined): 'ready' | 'preparing' | 
 	return 'preparing';
 }
 
-/**
- * How many of the songs the Soundstage lists up next are not ready yet, for its quiet corner note
- * (approved mockup, Trevor 2026-12-05). Zero hides the note; a song that failed is the host's to
- * sort out and is not counted.
- */
-export function songsGettingReady(songIds: readonly string[], preps: Readonly<Record<string, SongPrep>>): number {
-	return songIds.filter((id) => {
-		const mark = upNextMark(preps[id]);
-		return mark === 'preparing' || mark === 'waiting';
-	}).length;
-}

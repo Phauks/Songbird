@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { waiting, type SongPrep } from './prep.ts';
-import { preparing, prepTrack, songsGettingReady, stepSeconds, trackShare, upNextMark } from './prep-track.ts';
+import { preparing, prepTrack, stepSeconds, trackShare, upNextMark } from './prep-track.ts';
 
 const prep = (step: SongPrep['step'], extra: Partial<SongPrep> = {}): SongPrep => ({ ...waiting('a', 0), step, ...extra });
 const states = (p: SongPrep | undefined) => prepTrack(p).segments.map((s) => s.state);
@@ -76,7 +76,7 @@ describe('songs on their way', () => {
 });
 
 describe('up next on the Soundstage', () => {
-	it('marks each song and counts the ones still getting ready', () => {
+	it('marks each song in Up next', () => {
 		const preps: Record<string, SongPrep> = {
 			a: prep('ready', { playable: true }),
 			b: prep('separating'),
@@ -87,9 +87,6 @@ describe('up next on the Soundstage', () => {
 			g: prep('lyrics', { playable: true, lyricsPending: true })
 		};
 		expect(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => upNextMark(preps[id]))).toEqual(['ready', 'preparing', 'waiting', 'failed', 'ready', 'waiting', 'preparing']);
-		expect(songsGettingReady(['a', 'b', 'c', 'd', 'e'], preps)).toBe(2);
-		expect(songsGettingReady(['a', 'e'], preps)).toBe(0);
-		expect(songsGettingReady(['a', 'g'], preps)).toBe(1);
 	});
 
 	it('gives the share of the whole bar done', () => {

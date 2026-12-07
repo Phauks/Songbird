@@ -186,6 +186,7 @@ describe("song prep in the night's room", () => {
 		const result = await inRoom(async (storage) => {
 			const machines = new FakeMachines([finishes]);
 			const { o, playable } = options(storage, machines, true);
+			o.wordTiming = async () => 'lrclib-first';
 			// When the stems arrive the lyrics are still being timed, so the song is not ready to sing yet.
 			const readyWhenPlayable: boolean[] = [];
 			o.onPlayable = (id) => {
@@ -214,7 +215,7 @@ describe("song prep in the night's room", () => {
 				readyAgain: again.isReadyToSing(song.id)
 			};
 		});
-		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 128, video: 720 });
+		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 128, video: 720, word_timing: 'lrclib-first' });
 		expect(result.removed).toEqual([jobIdFor(song.id)]);
 		expect(result.status).toMatchObject({ step: 'ready', playable: true, warnings: ['no-beats'] });
 		expect(result.status.audio!.stems.vocals).toBe(`/api/stems/${pkg.input_sha256}/htdemucs/vocals.opus`);

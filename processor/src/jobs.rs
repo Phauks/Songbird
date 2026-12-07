@@ -123,6 +123,32 @@ pub struct JobSpec {
     /// mode. It comes after everything else and is never needed to play.
     #[serde(default)]
     pub video: Option<u32>,
+    /// Where word starts come from, the host's Word timing setting: `songbird`, `lrclib-first`
+    /// or `lrclib-only` (songbird-lyrics `align --words`). Absent: `songbird-lrclib`, the default.
+    #[serde(default)]
+    pub word_timing: Option<WordTiming>,
+}
+
+/// The host's Word timing choices (src/lib/core/lyrics/word-timing.ts).
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum WordTiming {
+    SongbirdLrclib,
+    Songbird,
+    LrclibFirst,
+    LrclibOnly,
+}
+
+impl WordTiming {
+    /// The value `songbird-lyrics align --words` takes.
+    pub fn arg(self) -> &'static str {
+        match self {
+            WordTiming::SongbirdLrclib => "songbird-lrclib",
+            WordTiming::Songbird => "songbird",
+            WordTiming::LrclibFirst => "lrclib-first",
+            WordTiming::LrclibOnly => "lrclib-only",
+        }
+    }
 }
 
 fn default_model() -> String {
@@ -1205,6 +1231,9 @@ impl Work for MachineWork {
                 if let Some(engine) = &self.engine {
                     args.extend(["--engine".into(), engine.display().to_string()]);
                 }
+                if let Some(timing) = spec.word_timing {
+                    args.extend(["--words".into(), timing.arg().to_string()]);
+                }
                 {
                     // Waits for the start-up download, and fetches the models again if it failed.
                     let mut installed = self.lyrics_models.lock().unwrap();
@@ -1432,6 +1461,7 @@ mod tests {
             }),
             beats: "full".into(),
             video: None,
+            word_timing: None,
         }
     }
 
@@ -1725,6 +1755,18 @@ mod tests {
         jobs.submit(spec("b", 0)).unwrap();
         wait_all_done(&jobs);
         assert!(!fake.log.lock().unwrap().iter().any(|l| l == "video b"));
+    }
+
+    #[test]
+    fn word_timing_is_read_and_unknown_choices_refused() {
+        let ok = br#"{"id":"song-1","youtube":"dQw4w9WgXcQ","word_timing":"lrclib-first"}"#;
+        let spec = parse_spec(ok).unwrap();
+        assert_eq!(spec.word_timing, Some(WordTiming::LrclibFirst));
+        assert_eq!(spec.word_timing.unwrap().arg(), "lrclib-first");
+        let plain = br#"{"id":"song-1","youtube":"dQw4w9WgXcQ"}"#;
+        assert_eq!(parse_spec(plain).unwrap().word_timing, None);
+        let bad = br#"{"id":"song-1","youtube":"dQw4w9WgXcQ","word_timing":"whisper"}"#;
+        assert!(parse_spec(bad).is_err());
     }
 
     #[test]

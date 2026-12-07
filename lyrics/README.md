@@ -39,7 +39,7 @@ songbird-lyrics align   --vocals vocals.wav --lyrics FILE --models-dir DIR --out
                         [--language en] [--placement auto|line-times|transcript|spread] \
                         [--transcribe auto|always|never] [--transcript FILE] [--no-refine] \
                         [--span-windows] [--max-span 30] [--line-pad 0.25] [--local-lines 3] \
-                        [--local-min 1.0] [--no-word-sync] [--backend best] \
+                        [--local-min 1.0] [--words songbird-lrclib] [--backend best] \
                         [--engine PATH]
 ```
 
@@ -63,8 +63,15 @@ re-place the lines from where they were actually found (re-measuring the shift u
 and following a part of the song that sits a second or more off the rest line by line) and
 align each line again in its own tight window. Last, a line whose words the aligner bunched
 (three or more starts under 0.1 s apart) takes LRCLIB's own word starts when the song has word
-timing and the line passes its checks (`docs/lyrics.md`, "Fifth round" and "Sixth round");
-`--no-word-sync` turns this off.
+timing and the line passes its checks (`docs/lyrics.md`, "Fifth round" and "Sixth round").
+
+`--words` picks where word starts come from, the host's Word timing setting (`docs/lyrics.md`,
+"Ninth round"): `songbird-lrclib` (the default, as above), `songbird` (the aligner alone),
+`lrclib-first` (LRCLIB's word starts on every line that has them and does not bunch its own
+words, the aligner on the rest) or `lrclib-only` (no aligner: LRCLIB's times moved by the shift
+found from the singing, and a line without word starts spread over its sung time; lyrics
+without line times still go through the aligner). `report.words_from` in `lyrics.json` records
+the choice used.
 
 `SONGBIRD_ALIGN_CACHE=DIR` keeps each aligner call's answer in DIR, so trying settings on a test
 set does not repeat identical calls. Only for test runs; the app never sets it.

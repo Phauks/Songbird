@@ -13,7 +13,7 @@ use songbird_lyrics::align::AlignedWord;
 use songbird_lyrics::align::{ALIGN_RATE, Aligner};
 use songbird_lyrics::anchor;
 use songbird_lyrics::model::AlignModel;
-use songbird_lyrics::pipeline::{Options, Placement, time_lyrics};
+use songbird_lyrics::pipeline::{Options, Placement, WordSource, time_lyrics};
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
 use songbird_lyrics::unison;
 use songbird_lyrics::{language, lrclib, voice};
@@ -114,10 +114,11 @@ enum Cmd {
         /// Use a line's own shift only when it differs from the song's by at least this many seconds.
         #[arg(long, default_value_t = 1.0)]
         local_min: f64,
-        /// Leave lines our aligner bunched as they are, instead of using the lyrics' own word
-        /// starts there (docs/lyrics.md, "Fifth round" and "Sixth round").
-        #[arg(long)]
-        no_word_sync: bool,
+        /// Where word starts come from: `songbird-lrclib` (our aligner, with the lyrics' own word
+        /// starts on lines it bunched), `songbird`, `lrclib-first` or `lrclib-only`
+        /// (pipeline.rs `WordSource`; docs/lyrics.md, "Fifth round" to "Ninth round").
+        #[arg(long, value_enum, default_value = "songbird-lrclib")]
+        words: WordSource,
         /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
         /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
         /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
@@ -334,7 +335,7 @@ fn run(cli: Cli) -> Result<()> {
             line_pad,
             local_lines,
             local_min,
-            no_word_sync,
+            words,
             transcribe,
             transcript,
             backend,
@@ -378,7 +379,7 @@ fn run(cli: Cli) -> Result<()> {
                 line_pad,
                 local_lines,
                 local_min,
-                word_sync: !no_word_sync,
+                words,
             };
             let started = std::time::Instant::now();
             let asr = AlignModel::builtin_asr()?;
@@ -428,7 +429,7 @@ fn run(cli: Cli) -> Result<()> {
             let _ = std::fs::remove_dir_all(&work);
             let doc = json!({
                 "lines": lines,
-                "source": "lrclib+songbird-align",
+                "source": if report.words_from == WordSource::LrclibOnly { "lrclib" } else { "lrclib+songbird-align" },
                 "aligner": model.tag()?,
                 "language": language,
                 "report": report,

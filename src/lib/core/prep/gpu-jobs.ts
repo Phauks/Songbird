@@ -7,6 +7,7 @@ import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
 import type { Song } from '../songs/songs.ts';
 import { PREP_WARNINGS, type PrepWarning, type SongPrep } from './prep.ts';
 import type { PrepDetail } from './prep-track.ts';
+import { DEFAULT_WORD_TIMING, type WordTiming } from '../lyrics/word-timing.ts';
 
 /** One song for the worker (processor/src/jobs.rs JobSpec). */
 export interface JobSpec {
@@ -20,6 +21,8 @@ export interface JobSpec {
 	beats?: 'full' | 'small';
 	/** Also fetch the music video, at most this many lines tall (video mode). */
 	video?: number;
+	/** The host's Word timing choice (word-timing.ts); absent for the default. */
+	word_timing?: WordTiming;
 }
 
 export type JobPhase = 'queued' | 'downloading' | 'downloaded' | 'separating' | 'finishing' | 'done' | 'failed';
@@ -102,7 +105,7 @@ export function jobSpecFor(
 	song: Song,
 	youtube: string,
 	priority: number,
-	options: { kbps?: number; beats?: 'full' | 'small'; video?: boolean } = {}
+	options: { kbps?: number; beats?: 'full' | 'small'; video?: boolean; wordTiming?: WordTiming } = {}
 ): JobSpec {
 	const spec: JobSpec = {
 		id: jobIdFor(song.id),
@@ -113,6 +116,9 @@ export function jobSpecFor(
 		beats: options.beats ?? 'full'
 	};
 	if (options.video) spec.video = VIDEO_HEIGHT;
+	// Only a choice other than the default is sent, so a worker from before the setting still
+	// takes the job (processor/src/jobs.rs refuses fields it does not know).
+	if (options.wordTiming && options.wordTiming !== DEFAULT_WORD_TIMING) spec.word_timing = options.wordTiming;
 	spec.lyrics = { title: song.title, artist: song.artist };
 	if (song.album) spec.lyrics.album = song.album;
 	// A guessed length (a video no catalogue knows, youtube-link.ts) would only mislead LRCLIB.

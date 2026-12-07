@@ -46,7 +46,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas: 'player' 'mix' 'side';
-		gap: 1.25rem;
+		gap: var(--card-gap);
 	}
 	.player {
 		grid-area: player;
@@ -58,7 +58,7 @@
 		grid-area: side;
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
+		gap: var(--card-gap);
 		min-width: 0;
 	}
 	.slot {
@@ -117,7 +117,7 @@
 		/* The faders take the height left on the screen once the top bar, the player, the names and
 		   the levels are counted, so all of Mixer fits one screen. */
 		.mix :global(.mix) {
-			--fader-h: clamp(6.75rem, 100dvh - 31rem, 24rem);
+			--fader-h: clamp(6.75rem, 100dvh - 28rem, 24rem);
 		}
 	}
 </style>

@@ -7,6 +7,7 @@ Everything that decides how Songbird looks starts in this folder.
 | A color everywhere (background, cards, text, pink accent, status colors) | `tokens.css` | Every screen reads these. Change `--accent` and every pink button, switch and checkbox follows. |
 | Card title and note text sizes | `tokens.css` (`--text-title`, `--text-note`) | |
 | Fonts | `tokens.css` (`--font-body`, `--font-display`) | A new font also needs its `@fontsource` import in `src/routes/+layout.svelte`. |
+| Space around and between cards: the screen's edge to the first card, between two cards, inside a card | `tokens.css` (`--page-pad`, `--card-gap`, `--card-pad`) | Kept small so the cards get the screen (Trevor, 2026-12-07). Smaller again under 900px. The Soundstage keeps a roomier `--card-pad` for cards read from across the room. |
 | Corner roundness, tap size | `tokens.css` (`--radius`, `--radius-card`, `--radius-pill`, `--tap`) | Keep `--tap` at 44px or more so fingers can hit it. |
 | Status colors (ready, needs a look, failed, info) | `tokens.css` (`--good*`, `--warn*`, `--danger`, `--bad*`, `--info*`) | One text, background and border color per status. |
 | The Songbird logo bar at the top of every screen (host, Soundstage, guest): its height, the space before the logo, and the logo size | `BrandBar.svelte`, sizes `--bar-h`, `--bar-pad` and `--brand-size` in `tokens.css` | Every screen puts its logo here, so it sits in the same place at the same size everywhere. Narrower than 900px the bar is shorter. The logo itself is `src/lib/brand/Logo.svelte`. |

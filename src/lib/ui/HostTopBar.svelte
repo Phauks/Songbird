@@ -49,7 +49,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		margin: -1.5rem -2rem 0;
+		margin: 0 calc(-1 * var(--page-pad));
 		background: var(--bg);
 		border-bottom: 1px solid var(--border);
 		container: topbar / inline-size;
@@ -105,7 +105,6 @@
 	/* Narrow screens: logo, alerts and room in the bar's first row, the search under them. */
 	@media (max-width: 899px) {
 		.topbar {
-			margin: -1rem -1rem 0;
 			padding-bottom: 0.75rem;
 		}
 		/* The search's results open across the whole row, not just the box beside the back button

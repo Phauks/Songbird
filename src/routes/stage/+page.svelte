@@ -599,6 +599,8 @@
 		scrollbar-gutter: auto;
 	}
 	.viewport {
+		/* Cards on the Soundstage are read from across the room: they keep their roomier inside. */
+		--card-pad: 1.25rem;
 		position: fixed;
 		inset: 0;
 		overflow: hidden;

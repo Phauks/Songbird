@@ -25,6 +25,14 @@ describe('who may join', () => {
 		expect(admit(url('role=stage&key=nope'), check)).toEqual({ reject: 'host-key' });
 	});
 
+	it('lets a screen key open the Soundstage and nothing else', () => {
+		const screen = (given: string) => given === 'screen-key-xyz';
+		expect(admit(url('role=stage&key=screen-key-xyz'), KEY, screen)).toEqual({ peer: { role: 'stage', name: undefined, deviceId: undefined } });
+		expect(admit(url('role=admin&key=screen-key-xyz'), KEY, screen)).toEqual({ reject: 'host-key' });
+		expect(admit(url('role=stage&key='), KEY, () => true)).toEqual({ reject: 'host-key' });
+		expect(admit(url('role=stage&key=screen-key-xyz'), KEY)).toEqual({ reject: 'host-key' });
+	});
+
 	it('never accepts an empty host key', () => {
 		expect(admit(url('role=admin&key='), '')).toEqual({ reject: 'host-key' });
 	});

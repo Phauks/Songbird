@@ -35,12 +35,16 @@
  *
  * The host's own pictures and loops for the Soundstage live in the host's object (src/pictures.ts);
  * the room passes those requests on after checking the host key.
+ *
+ * Screens that show the Soundstage by themselves (a TV's browser, a game console) are added by the
+ * code they show, at /api/screens (src/screens.ts). Each gets a screen key that opens only the
+ * Soundstage, and its Soundstage socket is tagged `scr:<screen id>` too.
  */
 import { linkedRecording } from './youtube-link.ts';
 import { linkedVideo } from '../../src/lib/core/songs/youtube-link.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
-import { newRoomCode, parseClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import { newRoomCode, parseClientMessage, type ClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import { emptyRoom, upgradeRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { hashSecret, relayJoinUrl, RELAY_ROOM_TTL_MS, roomExpired, sameHash } from '../../src/lib/core/joining/relay.ts';
 import { fairInputFor } from '../../src/lib/core/party/fair-input.ts';
@@ -72,6 +76,7 @@ import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { RoomLibrary, type LibraryShelf } from './room-library.ts';
 import { RoomProblems } from './room-problems.ts';
 import { RoomScreens } from './room-screens.ts';
+import { RoomScreenKeys, SCREENS_PATH } from './screens.ts';
 import { RoomSongs, type PartsShelf } from './room-songs.ts';
 import { isDemoSong } from '../../src/lib/core/stage/demo-stage.ts';
 import { SongFiles, storedPathFor } from './song-files.ts';
@@ -146,6 +151,27 @@ export class Room extends DurableObject<Env> {
 		waitUntil: (work) => this.ctx.waitUntil(work)
 	});
 
+	/** Screens added by their code, and their keys (src/screens.ts). */
+	private readonly screenKeys = new RoomScreenKeys({
+		env: this.env,
+		storage: this.ctx.storage,
+		code: async () => (await this.ctx.storage.get<string>('code')) ?? '',
+		host: () => this.host(),
+		owner: async () => (await this.ctx.storage.get<string>('host')) ?? '',
+		online: (id) => this.ctx.getWebSockets(`scr:${id}`).some((socket) => socket.readyState === WebSocket.OPEN),
+		disconnect: (id) => {
+			for (const socket of this.ctx.getWebSockets(`scr:${id}`)) {
+				try {
+					// As a wrong key does: the Soundstage goes back to showing a code (leaveRoom).
+					socket.send(JSON.stringify({ type: 'error', reason: 'host-key' } satisfies ServerMessage));
+					socket.close(4001, 'removed');
+				} catch {
+					// Already gone.
+				}
+			}
+		}
+	});
+
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
 		// Keep-alive pings are answered without waking the object.
@@ -168,6 +194,12 @@ export class Room extends DurableObject<Env> {
 		this.songs.forget();
 		this.forgetSongPrep();
 		await this.schedule();
+		// The host's screens come back by themselves; a failure here only leaves them showing a code.
+		try {
+			await this.screenKeys.inviteRemembered();
+		} catch (error) {
+			this.note('room', 'screens not invited', { error: String(error) });
+		}
 		return true;
 	}
 
@@ -192,7 +224,9 @@ export class Room extends DurableObject<Env> {
 		if (url.pathname.startsWith('/api/prep/')) return this.prepRequest(request, url, secretHash);
 		if (url.pathname === '/api/problems') return this.problemsRequest(request, secretHash);
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
-		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash));
+		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash), () => this.isScreen(request, secretHash));
+		const screensPath = SCREENS_PATH.exec(url.pathname);
+		if (screensPath) return this.screenKeys.handle(request, screensPath[1], () => this.isHost(request, secretHash));
 		if (isPicturesPath(url.pathname)) return this.pictures(request, secretHash);
 		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
 		if (url.pathname === '/api/full-song') return this.fullSongs().handle(request);
@@ -210,7 +244,12 @@ export class Room extends DurableObject<Env> {
 	private async openSocket(request: Request, url: URL, secretHash: string): Promise<Response> {
 		if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
 		const keyHash = await hashSecret(url.searchParams.get('key') ?? '');
-		const admission = admit(url, (given) => given.length > 0 && sameHash(keyHash, secretHash));
+		const screen = url.searchParams.get('role') === 'stage' ? await this.screenKeys.screenFor(url.searchParams.get('key') ?? '') : null;
+		const admission = admit(
+			url,
+			(given) => given.length > 0 && sameHash(keyHash, secretHash),
+			() => screen !== null
+		);
 		const pair = new WebSocketPair();
 		const socket = pair[1];
 		if ('reject' in admission) {
@@ -228,8 +267,9 @@ export class Room extends DurableObject<Env> {
 			socket.close(4001, 'blocked');
 			return new Response(null, { status: 101, webSocket: pair[0] });
 		}
-		this.screens.accept(socket, peer);
-		if (peer.role !== 'guest') await this.seen();
+		this.screens.accept(socket, peer, screen && peer.role === 'stage' ? screen : undefined);
+		// A screen's Soundstage alone does not keep the night going: only a host screen does.
+		if (this.screens.byHost(socket)) await this.seen();
 		const room = await this.load();
 		const library = await this.library.load();
 		socket.send(JSON.stringify((await this.problems.messageFor(peer.role)) satisfies ServerMessage));
@@ -268,7 +308,18 @@ export class Room extends DurableObject<Env> {
 			return;
 		}
 
-		await this.roomMessage(message, peer, ws);
+		await this.roomMessage(peer.role === 'stage' ? this.largestStageDelay(message, ws) : message, peer, ws);
+	}
+
+	/**
+	 * A Soundstage's delay becomes the largest of the open Soundstages' (RoomScreens.stageDelay), so
+	 * each one holds its sound back to play with the slowest (src/lib/core/room/queue.ts
+	 * largestStageDelay). Any other message is left as it is.
+	 */
+	private largestStageDelay(message: string, ws: WebSocket): string {
+		const parsed = parseClientMessage(message);
+		if (parsed?.type !== 'stageDelay') return message;
+		return JSON.stringify({ type: 'stageDelay', seconds: this.screens.stageDelay(ws, parsed.seconds) } satisfies ClientMessage);
 	}
 
 	/**
@@ -322,7 +373,7 @@ export class Room extends DurableObject<Env> {
 		if (removing?.type === 'removeGuest' && result.state) await this.screens.removePhone(removing.deviceId, removing.block);
 		for (const out of result.broadcast) this.screens.broadcast(out);
 		if (result.state) await this.followPrep();
-		if (ws && peer.role !== 'guest' && result.state) await this.seen();
+		if (ws && this.screens.byHost(ws) && result.state) await this.seen();
 		else if (result.state) await this.schedule();
 	}
 
@@ -346,7 +397,11 @@ export class Room extends DurableObject<Env> {
 		if (!peer) return;
 		// The room ended (closed by the host or over): nothing to tell, and the code stays free.
 		if (!(await this.isOpen())) return;
-		if (peer.role !== 'guest') await this.seen();
+		if (this.screens.byHost(ws)) await this.seen();
+		// A Soundstage left: the others may hold their sound back less now.
+		const before = await this.load();
+		const delay = peer.role === 'stage' ? this.screens.largestStageDelay(ws) : before.stageDelay;
+		if (delay !== before.stageDelay) await this.roomMessage(JSON.stringify({ type: 'stageDelay', seconds: delay } satisfies ClientMessage), { role: 'stage' }, null);
 		this.screens.announce(await this.load(), ws);
 		if (peer.role === 'guest') this.screens.sendPhones(ws);
 	}
@@ -356,9 +411,17 @@ export class Room extends DurableObject<Env> {
 		return !!given && sameHash(await hashSecret(given), secretHash);
 	}
 
+	/** The host, or a screen added by its code: what the Soundstage may read (pictures, photos). */
+	private async isScreen(request: Request, secretHash: string): Promise<boolean> {
+		if (await this.isHost(request, secretHash)) return true;
+		return (await this.screenKeys.screenFor(request.headers.get('x-songbird-key') ?? '')) !== null;
+	}
+
 	/** The host's own pictures and loops (src/pictures.ts). Host only: they are the host's files. */
 	private async pictures(request: Request, secretHash: string): Promise<Response> {
-		if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+		// A screen's Soundstage reads them; only the host changes them.
+		const reading = request.method === 'GET' || request.method === 'HEAD';
+		if (!(await (reading ? this.isScreen(request, secretHash) : this.isHost(request, secretHash)))) return Response.json({ error: 'host-only' }, { status: 403 });
 		return (await this.host()).fetch(request);
 	}
 

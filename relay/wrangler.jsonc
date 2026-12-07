@@ -14,15 +14,18 @@
 	// (https://developers.cloudflare.com/workers/static-assets/binding/).
 	"assets": { "directory": "../build", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "single-page-application" },
 	"durable_objects": {
-		// A room per night (src/room.ts) and a host's own data per host (src/host.ts).
+		// A room per night (src/room.ts), a host's own data per host (src/host.ts), and a screen that
+		// shows the Soundstage by itself, or a code it shows, per screen or code (src/screen.ts).
 		"bindings": [
 			{ "name": "ROOMS", "class_name": "Room" },
-			{ "name": "HOSTS", "class_name": "Host" }
+			{ "name": "HOSTS", "class_name": "Host" },
+			{ "name": "SCREENS", "class_name": "Screen" }
 		]
 	},
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["Room"] },
-		{ "tag": "v2", "new_sqlite_classes": ["Host"] }
+		{ "tag": "v2", "new_sqlite_classes": ["Host"] },
+		{ "tag": "v3", "new_sqlite_classes": ["Screen"] }
 	],
 	// Per Cloudflare location, approximate (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 	"ratelimits": [

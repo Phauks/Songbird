@@ -6,12 +6,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { onDestroy, onMount } from 'svelte';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
-	import { formatDuration, hostKey, leaveRoom, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { formatDuration, hostKey, leaveRoom, rememberShowPage, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { artFor } from '#lib/core/songs/art.ts';
 	import { playBeeps, stageAudio } from '#lib/client/beeps.ts';
-	import { sameSinger, singersOf, songSecondsAt, STAGE_DELAY_EVERY_MS, stageDelayDue } from '#lib/core/room/queue.ts';
+	import { sameSinger, singersOf, songSecondsAt, STAGE_DELAY_EVERY_MS, stageDelayDue, stageHoldBack } from '#lib/core/room/queue.ts';
 	import { STRICTNESS } from '#lib/core/singing/scoring.ts';
 	import { scoringOn } from '#lib/core/singing/live-score.ts';
 	import { SLOT_COLORS } from '#lib/ui/mics.ts';
@@ -99,6 +99,7 @@
 
 	onMount(() => {
 		fit();
+		rememberShowPage();
 		const key = hostKey();
 		if (!key) {
 			missingKey = true;
@@ -110,7 +111,7 @@
 		room.connect();
 		// Delay checks: the stage plays the beeps the mics listen for.
 		const connection = room;
-		connection.onDelayCheck((check) => playBeeps(check.plan, () => connection.serverNow()));
+		connection.onDelayCheck((check) => playBeeps(check.plan, () => connection.serverNow() - (player?.heldBack ?? 0) * 1000));
 		// Song audio shares the beeps' AudioContext, so the delay check measures the music's path.
 		player = new StemPlayer(() => connection.serverNow(), stageAudio());
 		soundBlocked = player.blocked;
@@ -125,12 +126,23 @@
 		// The delay goes to the room too, so the host's output wave draws what these speakers play.
 		// On a timer, not the frame loop: a Soundstage in a background tab draws no frames but still
 		// plays (https://developer.mozilla.org/docs/Web/API/Window/requestAnimationFrame).
+		// With several Soundstages the room keeps the slowest one's delay, and this one holds its sound
+		// back by the difference, so all are heard together (queue.ts largestStageDelay).
 		let delaySentAt = -Infinity;
+		let delaySent: number | null = null;
+		let wasConnected = false;
 		const report = setInterval(() => {
+			if (connection.connected !== wasConnected) {
+				wasConnected = connection.connected;
+				delaySent = null;
+			}
 			const delay = player?.outputDelay() ?? 0;
 			const roomDelay = connection.state?.stageDelay;
-			if (roomDelay === undefined || !stageDelayDue(delay, roomDelay, delaySentAt, performance.now())) return;
+			if (roomDelay === undefined) return;
+			player?.holdBack(stageHoldBack(roomDelay, delay));
+			if (!connection.connected || !stageDelayDue(delay, delaySent, roomDelay, delaySentAt, performance.now())) return;
 			delaySentAt = performance.now();
+			delaySent = delay;
 			connection.send({ type: 'stageDelay', seconds: delay });
 		}, STAGE_DELAY_EVERY_MS / 2);
 		return () => {

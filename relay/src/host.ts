@@ -13,7 +13,8 @@
  * duets and groups, by song id: parts belong to the song, so they stay from room to room. So does
  * the recording the host picked for a song (src/recordings.ts), and so do
  * each song's facts (src/facts.ts), and the host's own pictures and loops for the Soundstage
- * (src/pictures.ts).
+ * (src/pictures.ts). So are the screens the host added to show the Soundstage (src/screens.ts),
+ * which each later room invites again.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
@@ -27,6 +28,7 @@ import type { HostGpu } from './machines.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.ts';
 import { parseRecording, type Recording } from '../../src/lib/core/prep/recording.ts';
+import { parseScreens, withScreen, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
 
 /** Most songs whose facts a host keeps, for the idle facts channel (our own choice, as the desktop app read). */
 const FACT_SONGS_KEPT = 500;
@@ -105,5 +107,26 @@ export class Host extends DurableObject<Env> {
 	async factLibrary(): Promise<SongFacts[]> {
 		const stored = await this.ctx.storage.list({ prefix: 'facts:', limit: FACT_SONGS_KEPT });
 		return [...stored.values()].map(parseSongFacts).filter((saved): saved is SongFacts => !!saved?.facts.length);
+	}
+
+	/** The screens this host added, in the order they were added. */
+	async screens(): Promise<ScreenInfo[]> {
+		return parseScreens(await this.ctx.storage.get('screens'));
+	}
+
+	async addScreen(screen: ScreenInfo): Promise<void> {
+		await this.ctx.storage.put('screens', withScreen(await this.screens(), screen));
+	}
+
+	async renameScreen(id: string, name: string): Promise<void> {
+		const screens = await this.screens();
+		if (screens.some((s) => s.id === id)) await this.ctx.storage.put('screens', withScreen(screens, { id, name }));
+	}
+
+	async forgetScreen(id: string): Promise<void> {
+		await this.ctx.storage.put(
+			'screens',
+			(await this.screens()).filter((s) => s.id !== id)
+		);
 	}
 }

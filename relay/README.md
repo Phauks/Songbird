@@ -23,9 +23,15 @@ A room starts when a host taps "Start a new room" on the code page (`POST /host`
 | Song facts (MusicBrainz, Wikipedia, Wikidata) for songs in the room, collected ahead for the queue and kept in the host's object | `src/facts.ts` |
 | Full song on song pages: the YouTube video to play in YouTube's own player, found with no API key ([docs/full-song.md](../docs/full-song.md)) | `src/full-song.ts` |
 | Photos guests send for the Soundstage, kept in the room until the recap shows, a day passes or the room closes | `src/photos.ts` |
+| Screens that show the Soundstage by themselves (a TV's or game console's browser): `/show` gives the screen a cookie and a 4-digit code, `/api/screen` answers it a code or its room, and one Durable Object per screen and per waiting code keeps them | `src/screen.ts`, `src/index.ts` |
+| The host's Screens card (`/api/screens`, host only): add a screen by its code, rename or remove it; each screen gets a screen key that opens the Soundstage only, and comes back by itself in the host's next room | `src/screens.ts`, `src/host.ts` |
 | Codes, the cookie and the host key hash, shared with the rest of the app | `../src/lib/core/joining/relay.ts` |
 
 Favorites, song history, the recap, song suggestions, song facts and the host's pictures and loops for the Soundstage belong to the host, not the room. The first room a browser starts gives it a host id in a long-lived cookie (`songbird_host`), and a Durable Object named by a hash of that id keeps them from room to room (`src/host.ts`). A host who opens `/host` in the same browser starts the next room with the same data. Another browser starts with none.
+
+Any screen with a web browser can show the Soundstage without the host key (approved mockup, Trevor 2026-12-06: https://claude.ai/artifact/VLWfT6pyeUxzx12P2t55zp). It opens `/show`, which gives it a long-lived `songbird_screen` cookie and shows a 4-digit code for 10 minutes; the host types the code in Soundstage > Screens, or scans the screen's QR. The room then makes a screen key for that screen (it keeps only its hash, as with the host key), and the screen's next ask at `/api/screen` gets the key and the room's cookie and opens `/stage`. A screen key opens the Soundstage socket and reads the host's pictures and guest photos, nothing else. Its Soundstage does not keep the room open, so a screen left on does not keep a room going. The host's object remembers the screen, so the host's next room invites it again with a new key; a screen another host adds leaves the first host's list. Rules: `../src/lib/core/screens/screens.ts`.
+
+Several Soundstages at once: each Soundstage sends its own audio output delay, the room keeps the largest of the open ones as `stageDelay`, and each Soundstage holds its sound back by the difference, so all of them are heard together (`largestStageDelay` and `stageHoldBack` in `../src/lib/core/room/queue.ts`). How closely they line up depends on what each browser reports as its output latency and on the clock sync with the room.
 
 The host can take a phone out of the room: the room sends the host screens a list of the phones in the room (`phones`), and `removeGuest` closes that phone's sockets and can drop its songs. A blocked phone's device id is kept until the room closes, so it is turned away if it comes back (rules in `../src/lib/core/room/phones.ts`).
 
@@ -50,7 +56,7 @@ To try it in a browser: `bunx wrangler dev --port 8787` here, open `http://127.0
 Needs the Workers Paid plan (Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
 1. In the top folder of the repository (the one with `package.json` and `src/`), with main up to date: `bun install`, then `bun run build`. This puts the pages in `build/`.
-2. In the `relay` folder (`cd relay` from the top folder): `bun install`, then `bunx wrangler deploy`. The first time on a computer, `bunx wrangler login` first. On a computer whose Bun is older than the lockfile, `npm install` and `npx wrangler deploy` work too. This uploads the Worker, the pages, the `Room` and `Host` Durable Object classes and the custom domain from `wrangler.jsonc`.
+2. In the `relay` folder (`cd relay` from the top folder): `bun install`, then `bunx wrangler deploy`. The first time on a computer, `bunx wrangler login` first. On a computer whose Bun is older than the lockfile, `npm install` and `npx wrangler deploy` work too. This uploads the Worker, the pages, the `Room`, `Host` and `Screen` Durable Object classes (the `v3` migration adds `Screen`) and the custom domain from `wrangler.jsonc`.
 3. Optional but recommended: set a Durable Objects spending limit (https://developers.cloudflare.com/durable-objects/platform/spend-management/).
 
 No browser ever holds a Cloudflare account token; a host's browser only holds the key for its own room, until the room closes.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handleSocketText } from './hub.ts';
-import { emptyRoom, MAX_STAGE_DELAY, parseStageDelay, stageDelayDue, STAGE_DELAY_EVERY_MS, upgradeRoom } from './queue.ts';
+import { emptyRoom, largestStageDelay, MAX_STAGE_DELAY, parseStageDelay, stageDelayDue, STAGE_DELAY_EVERY_MS, stageHoldBack, upgradeRoom } from './queue.ts';
 
 const context = { now: 0, newId: () => 'x', listeners: 0 };
 const send = (role: 'stage' | 'admin' | 'guest', body: unknown, state = emptyRoom('ABCD')) =>
@@ -40,10 +40,26 @@ describe('Soundstage delay', () => {
 		expect(upgradeRoom({ code: 'ABCD', stageDelay: 'x' as never }).stageDelay).toBe(0);
 	});
 
-	it('is sent when it moved a step from the room value, at most every two seconds', () => {
-		expect(stageDelayDue(0.05, 0, -Infinity, 0)).toBe(true);
-		expect(stageDelayDue(0.01, 0, -Infinity, 0)).toBe(false);
-		expect(stageDelayDue(0.05, 0, 1000, 1000 + STAGE_DELAY_EVERY_MS - 1)).toBe(false);
-		expect(stageDelayDue(0.05, 0, 1000, 1000 + STAGE_DELAY_EVERY_MS)).toBe(true);
+	it('is sent first, then when it moved a step, at most every two seconds', () => {
+		expect(stageDelayDue(0.01, null, 0, -Infinity, 0)).toBe(true);
+		expect(stageDelayDue(0.05, 0, 0.05, -Infinity, 0)).toBe(true);
+		expect(stageDelayDue(0.06, 0.05, 0.05, -Infinity, 0)).toBe(false);
+		expect(stageDelayDue(0.05, null, 0, 1000, 1000 + STAGE_DELAY_EVERY_MS - 1)).toBe(false);
+		expect(stageDelayDue(0.05, null, 0, 1000, 1000 + STAGE_DELAY_EVERY_MS)).toBe(true);
+	});
+
+	it('is sent again when the room keeps less than this Soundstage, not when another Soundstage is slower', () => {
+		expect(stageDelayDue(0.1, 0.1, 0, -Infinity, 0)).toBe(true);
+		expect(stageDelayDue(0.1, 0.1, 0.3, -Infinity, 0)).toBe(false);
+	});
+
+	it('lines several Soundstages up on the slowest', () => {
+		expect(largestStageDelay([])).toBe(0);
+		expect(largestStageDelay([0.04, 0.25, 0.1])).toBe(0.25);
+		expect(largestStageDelay([9])).toBe(MAX_STAGE_DELAY);
+		expect(stageHoldBack(0.25, 0.04)).toBe(0.21);
+		expect(stageHoldBack(0.25, 0.25)).toBe(0);
+		// A Soundstage slower than the room knows yet holds nothing back.
+		expect(stageHoldBack(0.1, 0.3)).toBe(0);
 	});
 });

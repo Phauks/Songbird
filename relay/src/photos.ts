@@ -44,7 +44,8 @@ export class RoomPhotos {
 		private readonly now: () => number = Date.now
 	) {}
 
-	async handle(request: Request, url: URL, isHost: () => Promise<boolean>): Promise<Response> {
+	/** `isScreen` also lets in a screen added by its code (src/screens.ts), to read what the Soundstage shows. */
+	async handle(request: Request, url: URL, isHost: () => Promise<boolean>, isScreen: () => Promise<boolean> = isHost): Promise<Response> {
 		const path = url.pathname;
 		let photos = await this.expire();
 		if (path === '/api/photos' && request.method === 'POST') return this.upload(request, photos);
@@ -55,7 +56,8 @@ export class RoomPhotos {
 		const file = FILE.exec(path);
 		const one = ONE.exec(path);
 		if (path !== '/api/photos' && !file && !one) return Response.json({ error: 'not-found' }, { status: 404 });
-		if (!(await isHost())) return Response.json({ error: 'host-only' }, { status: 403 });
+		const reading = request.method === 'GET' && !one;
+		if (!(await (reading ? isScreen() : isHost()))) return Response.json({ error: 'host-only' }, { status: 403 });
 		if (file) {
 			const photo = photos.find((p) => p.id === file[1] && p.state !== 'declined');
 			const bytes = photo ? this.read(photo.id) : null;

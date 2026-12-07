@@ -14,6 +14,7 @@
 	import MixerPlace from '#lib/ui/MixerPlace.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
 	import MicsCard from '#lib/ui/MicsCard.svelte';
+	import ScreensCard from '#lib/ui/ScreensCard.svelte';
 	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
 	import SoundSettingsPanel from '#lib/ui/SoundSettingsPanel.svelte';
@@ -74,8 +75,19 @@
 	let reportingCrash = $state<Problem | null>(null);
 	const problems = $derived(room?.problems ?? []);
 
+	/** A code from a waiting screen's QR (`/admin?screen=NNNN`), filled in on the Screens card. */
+	let screenCode = $state('');
+
 	onMount(() => {
 		hostPlace.load();
+		const url = new URL(location.href);
+		const typed = url.searchParams.get('screen');
+		if (typed) {
+			screenCode = typed;
+			url.searchParams.delete('screen');
+			history.replaceState(null, '', url.pathname + url.search + url.hash);
+			hostPlace.go('tv');
+		}
 		key = hostKey();
 		if (!key) {
 			missingKey = true;
@@ -236,6 +248,7 @@
 				</div>
 
 				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
+					{#if live}<div class="slot" data-card="screens" tabindex="-1"><ScreensCard hostKey={key} prefill={screenCode} /></div>{/if}
 					<div class="slot" data-card="tvDisplay" tabindex="-1"><DisplayPanel {room} {live} /></div>
 					{#if live}<div class="slot" data-card="stageLook" tabindex="-1"><StageLookPanel {room} {live} hostKey={key} /></div>{/if}
 					{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}

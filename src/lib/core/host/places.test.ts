@@ -22,6 +22,7 @@ describe('host places', () => {
 		expect(placeOf('mics')).toBe('mics');
 		expect(placeOf('singerDevices')).toBe('mics');
 		expect(placeOf('guestPhotos')).toBe('tv');
+		expect(PLACE_CARDS.tv[0]).toBe('screens');
 		expect(placeOf('suggestions')).toBe('settings');
 		expect(placeOf('about')).toBe('settings');
 	});

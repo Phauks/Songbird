@@ -23,7 +23,7 @@
  * evening plugs in.
  */
 import type { PlayPlan, SongAudio, StemTransport } from '#lib/core/ports.ts';
-import { MAX_STAGE_DELAY, type MixSettings, type Playback } from '#lib/core/room/queue.ts';
+import { MAX_STAGE_DELAY, STAGE_DELAY_STEP, type MixSettings, type Playback } from '#lib/core/room/queue.ts';
 import { STEMS } from '#lib/core/sound/mixer.ts';
 import { masterShare } from '#lib/core/sound/master.ts';
 import { levelGain } from '#lib/core/sound/levels.ts';
@@ -267,6 +267,8 @@ export class StemPlayer {
 	#build = 0;
 	#fallback: string | null = null;
 	#heard: number | null = null;
+	/** Seconds this Soundstage holds its sound back to be heard with slower ones (queue.ts stageHoldBack). */
+	#holdBack = 0;
 
 	/**
 	 * `serverNow` gives the room server's clock in milliseconds (RoomConnection.serverNow).
@@ -482,7 +484,7 @@ export class StemPlayer {
 			this.#rate = position.rate;
 			transport.setRate(position.rate);
 		}
-		const serverNow = this.serverNow();
+		const serverNow = this.serverNow() - this.#holdBack * 1000;
 		// A new plan (a skip pressed) always restarts; otherwise only real drift does.
 		if (was.playing && samePlan(position.plan, was.plan)) {
 			const at = transport.songTime();
@@ -503,7 +505,25 @@ export class StemPlayer {
 	heardDelay(): number {
 		const context = this.context as AudioContext & { outputLatency?: number; baseLatency?: number };
 		this.#heard = easeHeardDelay(this.#heard, heardDelaySeconds(context.baseLatency, context.outputLatency));
-		return this.#heard;
+		return this.#heard + this.#holdBack;
+	}
+
+	/** Seconds the sound is held back now (`holdBack`), for the delay check's beeps. */
+	get heldBack(): number {
+		return this.#holdBack;
+	}
+
+	/**
+	 * Plays this many seconds after the room's clock as well, so several Soundstages are heard
+	 * together (queue.ts stageHoldBack). A change of less than STAGE_DELAY_STEP is let go; a
+	 * larger one moves the song at once, with the usual crossfade.
+	 */
+	holdBack(seconds: number): void {
+		if (Math.abs(seconds - this.#holdBack) < STAGE_DELAY_STEP) return;
+		this.#holdBack = seconds;
+		const position = this.#position;
+		this.#position = { playing: false };
+		this.follow(position);
 	}
 
 	/**

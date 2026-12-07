@@ -13,6 +13,7 @@ import type { SongPrep } from '#lib/core/prep/prep.ts';
 import { PROTOCOL_VERSION } from '#lib/core/updates/version.ts';
 import { roomErrorWords } from '#lib/client/words.ts';
 import { TALK } from '#lib/core/sound/talk-over.ts';
+import { fromShowPage, SHOW_PATH } from '#lib/core/screens/screens.ts';
 
 export interface FloatingReaction {
 	id: number;
@@ -318,8 +319,18 @@ export class RoomConnection {
  * person can join a room or start a new one (Trevor, 2026-12-04: "i deleted cookies and ended up
  * at /admin with no flow out").
  */
+const SHOWN_BY_CODE = 'songbird:screen';
+
+/**
+ * Call before `hostKey()`: a Soundstage the /show page opened (src/lib/core/screens/screens.ts)
+ * goes back there when its room ends, to show a code again.
+ */
+export function rememberShowPage(): void {
+	if (fromShowPage(location.hash)) write(() => sessionStorage, SHOWN_BY_CODE, '1');
+}
+
 export async function leaveRoom(): Promise<void> {
-	location.replace('/host');
+	location.replace(read(() => sessionStorage, SHOWN_BY_CODE) === '1' ? SHOW_PATH : '/host');
 }
 
 /** Reloads to get the new build, but not in a loop if the server keeps refusing. */

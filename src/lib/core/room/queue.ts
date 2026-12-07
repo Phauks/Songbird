@@ -235,12 +235,30 @@ export const STAGE_DELAY_STEP = 0.02;
 export const STAGE_DELAY_EVERY_MS = 2000;
 
 /**
- * Whether the Soundstage should send its delay: it differs from the room's by a step or more and
- * none was sent in the last STAGE_DELAY_EVERY_MS. Comparing with the room's value, not the last one
- * sent, repairs a message lost while the connection was down.
+ * Whether the Soundstage should send its delay, at most every STAGE_DELAY_EVERY_MS: it moved a step
+ * or more from what it last sent, or the room keeps less than it (a message lost while the
+ * connection was down, or the Soundstage that set the room's value has left). `lastSent` is null
+ * before the first send on a connection.
  */
-export function stageDelayDue(delay: number, room: number, lastSentAt: number, now: number): boolean {
-	return Math.abs(delay - room) >= STAGE_DELAY_STEP && now - lastSentAt >= STAGE_DELAY_EVERY_MS;
+export function stageDelayDue(delay: number, lastSent: number | null, room: number, lastSentAt: number, now: number): boolean {
+	if (now - lastSentAt < STAGE_DELAY_EVERY_MS) return false;
+	return lastSent === null || Math.abs(delay - lastSent) >= STAGE_DELAY_STEP || room <= delay - STAGE_DELAY_STEP;
+}
+
+/**
+ * Several Soundstages at once (screens added by their code, src/lib/core/screens/screens.ts): the
+ * room keeps the largest output delay of the Soundstages open now, and each Soundstage holds its
+ * sound back by the difference (`stageHoldBack`), so every screen is heard at the same moment. Our
+ * own reasoning: each Soundstage already plays to the room's clock, so only the time from the audio
+ * to the speakers differs between screens, and waiting for the slowest is the only way to line up.
+ */
+export function largestStageDelay(delays: readonly number[]): number {
+	return delays.reduce((largest, delay) => Math.max(largest, parseStageDelay(delay) ?? 0), 0);
+}
+
+/** Seconds one Soundstage holds its sound back to be heard with the slowest one (`largestStageDelay`). */
+export function stageHoldBack(room: number, own: number): number {
+	return Math.round(Math.max(0, room - own) * 1000) / 1000;
 }
 
 /** A Soundstage delay from a message or a saved room: 0 to MAX_STAGE_DELAY seconds, in hundredths; null if not a number. */

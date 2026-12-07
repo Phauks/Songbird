@@ -35,6 +35,7 @@ export const CARDS = [
 	'queueSettings',
 	'trims',
 	'computerMics',
+	'screens',
 	'tvDisplay',
 	'stageLook',
 	'reading',
@@ -69,7 +70,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// The mic cards and Singer devices, a place of their own (Trevor, 2026-12-06: "move microphone
 	// and singer devices to a separate left sidebar area").
 	mics: ['mics', 'singerDevices'],
-	tv: ['tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
+	// Screens first: the screens that show the Soundstage, added by their code (approved mockup,
+	// Trevor 2026-12-06, https://claude.ai/artifact/VLWfT6pyeUxzx12P2t55zp).
+	tv: ['screens', 'tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
 	// Standings first while a game has them, as guests have them (Trevor, 2026-12-05: "any page the
 	// guest has access to, the host should have access to").
 	games: ['standings', 'scoring', 'partyGames'],

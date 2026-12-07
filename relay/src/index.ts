@@ -9,6 +9,8 @@
  *                           its key in the address (`/admin#key=…`), which only that browser keeps
  *   GET  /join/<CODE>       a phone joins: sets the room cookie and goes to /
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
+ *   GET  /show              a screen waits here with a code to show the Soundstage (src/screen.ts)
+ *   GET  /api/screen        what that screen shows now: its code, or its room and key
  *   GET  /api/version       which kind of Songbird this is
  *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list), or the
  *                           song for a pasted YouTube link (src/youtube-link.ts)
@@ -44,15 +46,19 @@ import { homeScreenResponse } from './home-screen.ts';
 import { artResponse, previewResponse } from './previews.ts';
 import { browseResponse } from './browse.ts';
 import { codePage } from './page.ts';
+import { screenObject, type Screen } from './screen.ts';
+import { SHOW_PATH, screenCookie, screenIdFromCookie, screenNameFrom } from '../../src/lib/core/screens/screens.ts';
 import type { Host } from './host.ts';
 import type { Room } from './room.ts';
 
 export { Host } from './host.ts';
 export { Room } from './room.ts';
+export { Screen } from './screen.ts';
 
 export interface Env {
 	ROOMS: DurableObjectNamespace<Room>;
 	HOSTS: DurableObjectNamespace<Host>;
+	SCREENS: DurableObjectNamespace<Screen>;
 	ASSETS: Fetcher;
 	CREATE_LIMIT: RateLimit;
 	CODE_LIMIT: RateLimit;
@@ -93,6 +99,10 @@ export default {
 			return response.headers.get('x-relay') === 'gone' ? text('This room has closed.', 404) : response;
 		}
 		if (url.pathname.startsWith('/_relay/')) return text('Not found', 404);
+
+		// A screen that shows the Soundstage by itself waits on /show with a code (src/screen.ts).
+		if (url.pathname === SHOW_PATH && read) return showPage(request, env);
+		if (url.pathname === '/api/screen' && read) return screenAnswer(request, env);
 
 		if (url.pathname === '/api/version') {
 			return Response.json({ mode: 'web', app: APP_VERSION, protocol: PROTOCOL_VERSION, install: true } satisfies VersionInfo, { headers: { 'cache-control': 'no-store' } });
@@ -143,7 +153,10 @@ export default {
 			if (url.searchParams.has(APP_START) || request.headers.get('sec-fetch-mode') === 'navigate') {
 				const hostId = relayHostIdFromCookie(request.headers.get('cookie'));
 				if (hostId && (await room(env, code).startedBy(await hashSecret(hostId)))) {
-					return new Response(null, { status: 302, headers: { location: '/admin', 'cache-control': 'no-store' } });
+					// A waiting screen's QR (screenAddUrl) brings its code along to the host screen.
+					const screen = url.searchParams.get('screen');
+					const location = screen && /^\d{4}$/.test(screen) ? `/admin?screen=${screen}` : '/admin';
+					return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } });
 				}
 			}
 		}
@@ -175,6 +188,33 @@ async function startNight(env: Env, origin: string, knownHost: string | null): P
 		}
 	}
 	return text('No free code, try again', 503);
+}
+
+/** The waiting page, with a long-lived cookie that names this screen the first time. */
+async function showPage(request: Request, env: Env): Promise<Response> {
+	const page = await env.ASSETS.fetch(request);
+	if (screenIdFromCookie(request.headers.get('cookie'))) return page;
+	const response = new Response(page.body, page);
+	response.headers.append('set-cookie', screenCookie(randomSecret()));
+	response.headers.set('cache-control', 'no-store');
+	return response;
+}
+
+/**
+ * What a waiting screen shows: its code, or the key for the room it was added to, with that room's
+ * cookie so the Soundstage page finds the room.
+ */
+async function screenAnswer(request: Request, env: Env): Promise<Response> {
+	const secret = screenIdFromCookie(request.headers.get('cookie'));
+	if (!secret) return Response.json({ error: 'no-screen' }, { status: 400, headers: { 'cache-control': 'no-store' } });
+	const id = await hashSecret(secret);
+	const answer = await screenObject(env, id).answer(id, screenNameFrom(request.headers.get('user-agent') ?? ''));
+	const headers = new Headers({ 'cache-control': 'no-store' });
+	if (answer.kind === 'room' && answer.room) {
+		headers.append('set-cookie', relayCookie(answer.room));
+		return Response.json({ kind: 'room', key: answer.key }, { headers });
+	}
+	return Response.json(answer, { headers });
 }
 
 /** A phone opened /join/<CODE>: into the room if it is on, else back to the code page with a note. */

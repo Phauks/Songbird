@@ -10,7 +10,7 @@
 import type { Peer } from '../../src/lib/core/room/hub.ts';
 import { phoneList, withBlocked } from '../../src/lib/core/room/phones.ts';
 import type { Role, ServerMessage } from '../../src/lib/core/room/protocol.ts';
-import type { RoomState } from '../../src/lib/core/room/queue.ts';
+import { largestStageDelay, type RoomState } from '../../src/lib/core/room/queue.ts';
 import type { Socket, SuggestWatch, SuggestWatchers } from './suggestions.ts';
 
 /** What a screen's socket keeps through hibernation: who it is, and the suggestions it looks at. */
@@ -19,6 +19,10 @@ export interface Attachment {
 	watch?: SuggestWatch;
 	/** When this socket opened (server ms), for the host's phone list. */
 	joinedAt?: number;
+	/** A Soundstage opened by a screen added by its code (src/screens.ts): that screen's id. */
+	screen?: string;
+	/** A Soundstage's own output delay in seconds, as it last sent it (RoomState.stageDelay). */
+	delay?: number;
 }
 
 /** The parts of the Durable Object's state the screens need. */
@@ -31,10 +35,42 @@ export interface ScreenSockets {
 export class RoomScreens {
 	constructor(private readonly ctx: ScreenSockets) {}
 
-	/** Takes a screen's socket into the room. */
-	accept(socket: WebSocket, peer: Peer): void {
-		this.ctx.acceptWebSocket(socket, ['screen', peer.role]);
-		socket.serializeAttachment({ peer, joinedAt: Date.now() } satisfies Attachment);
+	/**
+	 * Takes a screen's socket into the room. A Soundstage on a screen added by its code is tagged
+	 * `by-code` and `scr:<id>` as well.
+	 */
+	accept(socket: WebSocket, peer: Peer, screen?: string): void {
+		this.ctx.acceptWebSocket(socket, screen ? ['screen', peer.role, 'by-code', `scr:${screen}`] : ['screen', peer.role]);
+		socket.serializeAttachment({ peer, joinedAt: Date.now(), ...(screen ? { screen } : {}) } satisfies Attachment);
+	}
+
+	/**
+	 * Whether a socket is the host's own (the host screen, or a Soundstage opened with the host
+	 * key), which keeps the night going. A screen added by its code does not: a TV left on would
+	 * otherwise keep the room open for ever.
+	 */
+	byHost(ws: WebSocket): boolean {
+		const attachment = ws.deserializeAttachment() as Attachment | null;
+		return !!attachment && attachment.peer.role !== 'guest' && !attachment.screen;
+	}
+
+	/**
+	 * Keeps a Soundstage's own output delay and gives the one the room keeps: the largest of the
+	 * open Soundstages' (largestStageDelay), so several screens are heard together.
+	 */
+	stageDelay(ws: WebSocket, seconds: number): number {
+		const attachment = ws.deserializeAttachment() as Attachment | null;
+		if (attachment) ws.serializeAttachment({ ...attachment, delay: seconds } satisfies Attachment);
+		return this.largestStageDelay();
+	}
+
+	/** The largest output delay of the open Soundstages; `except` is one closing now. */
+	largestStageDelay(except?: WebSocket): number {
+		const delays = this.ctx
+			.getWebSockets('stage')
+			.filter((socket) => socket !== except)
+			.map((socket) => (socket.deserializeAttachment() as Attachment | null)?.delay ?? 0);
+		return largestStageDelay(delays);
 	}
 
 	/** Who a socket is, or undefined for a socket that is not a screen. */
@@ -78,7 +114,7 @@ export class RoomScreens {
 
 	/** How many host screens (host page and Soundstage) are connected. */
 	hostScreens(): number {
-		return this.ctx.getWebSockets('admin').length + this.ctx.getWebSockets('stage').length;
+		return this.ctx.getWebSockets('admin').length + this.ctx.getWebSockets('stage').length - this.ctx.getWebSockets('by-code').length;
 	}
 
 	/** The phone list, to the host's screens only. `leaving` is a socket on its way out. */
@@ -126,7 +162,7 @@ export class RoomScreens {
 		delete: (ws) => {
 			const socket = ws as WebSocket;
 			const attachment = socket.deserializeAttachment() as Attachment | null;
-			if (attachment?.watch) socket.serializeAttachment({ peer: attachment.peer, joinedAt: attachment.joinedAt } satisfies Attachment);
+			if (attachment?.watch) socket.serializeAttachment({ peer: attachment.peer, joinedAt: attachment.joinedAt, screen: attachment.screen } satisfies Attachment);
 		},
 		all: () =>
 			this.open('screen').flatMap((socket) => {

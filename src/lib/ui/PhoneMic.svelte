@@ -165,95 +165,118 @@
 	});
 </script>
 
-<div class="sheet" role="dialog" aria-label={m.phonemic_dialog()}>
-	{#if room.error}<p class="alert" role="alert">{room.error}</p>{/if}
-	{#if error}
-		<section class="card">
-			<h1>{m.phonemic_off()}</h1>
-			<p class="muted">{error}</p>
-			<button class="btn primary" onclick={onclose}>{m.phonemic_back()}</button>
-		</section>
-	{:else if step === 'starting'}
-		<p class="muted" role="status">{m.phonemic_opening()}</p>
-	{:else if step === 'check' || step === 'taps'}
-		<div class="col">
-			<h1>{m.phonemic_check_title()}</h1>
-			{#if step === 'check'}
-				<p class="muted">{m.phonemic_check_intro()}</p>
-			{:else}
-				<p class="muted">{m.phonemic_taps_intro()}</p>
-			{/if}
-			<section class="beeps" aria-label={m.phonemic_beeps_heard()}>
-				{#each heard as on, i (i)}<div class="beep" class:on>{#if on}<Check size={26} strokeWidth={3} aria-hidden="true" />{/if}</div>{/each}
+<div class="cover">
+	<div class="sheet" role="dialog" aria-label={m.phonemic_dialog()}>
+		{#if room.error}<p class="alert" role="alert">{room.error}</p>{/if}
+		{#if error}
+			<section class="card">
+				<h1>{m.phonemic_off()}</h1>
+				<p class="muted">{error}</p>
+				<button class="btn primary" onclick={onclose}>{m.phonemic_back()}</button>
 			</section>
-			<p class="center"><strong>{m.phonemic_heard_count({ heard: heard.filter(Boolean).length })}</strong></p>
-			{#if mic?.delay != null}
-				<section class="card">
-					<span class="eyebrow">{m.phonemic_last_result()}</span>
-					<span
-						><ParaglideMessage message={m.phonemic_delay_result} inputs={{ ms: Math.round(mic.delay * 1000) }}
-							>{#snippet strong({ children })}<strong>{@render children?.()}</strong>{/snippet}</ParaglideMessage
-						></span
-					>
+		{:else if step === 'starting'}
+			<p class="muted" role="status">{m.phonemic_opening()}</p>
+		{:else if step === 'check' || step === 'taps'}
+			<div class="col">
+				<h1>{m.phonemic_check_title()}</h1>
+				{#if step === 'check'}
+					<p class="muted">{m.phonemic_check_intro()}</p>
+				{:else}
+					<p class="muted">{m.phonemic_taps_intro()}</p>
+				{/if}
+				<section class="beeps" aria-label={m.phonemic_beeps_heard()}>
+					{#each heard as on, i (i)}<div class="beep" class:on>{#if on}<Check size={26} strokeWidth={3} aria-hidden="true" />{/if}</div>{/each}
 				</section>
-			{/if}
-			<div class="grow"></div>
-			{#if step === 'check'}
-				<button class="btn primary big" disabled={checking} onclick={runCheck}>{checking ? m.phonemic_listening() : m.phonemic_play_beeps()}</button>
-				{#if mic?.delay != null}<button class="btn primary big" onclick={() => (step = 'singing')}>{m.phonemic_start_singing()}</button>{/if}
-				<button class="btn ghost" onclick={startTaps}>{m.phonemic_tap_instead()}</button>
-			{:else}
-				<button class="btn primary tapper" onclick={tap}>{m.phonemic_tap_each()}</button>
-			{/if}
-			<button class="btn ghost" onclick={turnOff}>{m.phonemic_stop()}</button>
-		</div>
-	{:else}
-		<div class="col">
-			<section class="singing">
-				<span class="eyebrow pink">{entry ? m.phonemic_you_are_singing() : m.phonemic_ready()}</span>
-				<strong class="title" dir="auto">{entry?.song.title ?? m.phonemic_waiting_song()}</strong>
-				<span class="muted mic"><Mic size={16} color="var(--good)" aria-hidden="true" />{m.phonemic_whose_mic({ name })}</span>
-			</section>
-
-			<section class="pitch" aria-label={m.phonemic_your_pitch()}>
-				<span class="now-tag">{m.phonemic_now()}</span>
-				{#each notes as n (n.index)}
-					<div class="note" class:hit={n.look === 'hit'} class:miss={n.look === 'miss' || n.look === 'past'} style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>
-				{/each}
-				<div class="playhead" style:left="{(view.before / (view.before + view.after)) * 100}%"></div>
-				{#if dotY !== null}<div class="dot" style:left="{(view.before / (view.before + view.after)) * 100}%" style:top="{dotY * 100}%"></div>{/if}
-				<div class="foot">
-					<span class:good={reading?.inTune}>{reading ? meterWords(reading.word) : (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
-					{#if myScore}<span class="muted">{m.phonemic_score({ score: formatDecimal(myScore.total, 1) })}</span>{/if}
-				</div>
-			</section>
-
-			<section class="level" aria-label={m.phonemic_level_label()}>
-				<span>{m.phonemic_level()}</span>
-				<div class="bars">{#each levels as l, i (i)}<div style:height="{Math.max(8, l * 100)}%" class:loud={l > 0.85}></div>{/each}</div>
-				<span>{levelWord}</span>
-			</section>
-
-			<p class="muted small">{m.phonemic_hold_tip()}</p>
-
-			<div class="row">
-				<button class="btn ghost" onclick={() => (step = 'check')}>{m.phonemic_check_again()}</button>
-				<button class="btn" onclick={turnOff}>{m.phonemic_stop()}</button>
+				<p class="center"><strong>{m.phonemic_heard_count({ heard: heard.filter(Boolean).length })}</strong></p>
+				{#if mic?.delay != null}
+					<section class="card">
+						<span class="eyebrow">{m.phonemic_last_result()}</span>
+						<span
+							><ParaglideMessage message={m.phonemic_delay_result} inputs={{ ms: Math.round(mic.delay * 1000) }}
+								>{#snippet strong({ children })}<strong>{@render children?.()}</strong>{/snippet}</ParaglideMessage
+							></span
+						>
+					</section>
+				{/if}
+				<div class="grow"></div>
+				{#if step === 'check'}
+					<button class="btn primary big" disabled={checking} onclick={runCheck}>{checking ? m.phonemic_listening() : m.phonemic_play_beeps()}</button>
+					{#if mic?.delay != null}<button class="btn primary big" onclick={() => (step = 'singing')}>{m.phonemic_start_singing()}</button>{/if}
+					<button class="btn ghost" onclick={startTaps}>{m.phonemic_tap_instead()}</button>
+				{:else}
+					<button class="btn primary tapper" onclick={tap}>{m.phonemic_tap_each()}</button>
+				{/if}
+				<button class="btn ghost" onclick={turnOff}>{m.phonemic_stop()}</button>
 			</div>
-		</div>
-	{/if}
+		{:else}
+			<div class="col">
+				<section class="singing">
+					<span class="eyebrow pink">{entry ? m.phonemic_you_are_singing() : m.phonemic_ready()}</span>
+					<strong class="title" dir="auto">{entry?.song.title ?? m.phonemic_waiting_song()}</strong>
+					<span class="muted mic"><Mic size={16} color="var(--good)" aria-hidden="true" />{m.phonemic_whose_mic({ name })}</span>
+				</section>
+
+				<section class="pitch" aria-label={m.phonemic_your_pitch()}>
+					<span class="now-tag">{m.phonemic_now()}</span>
+					{#each notes as n (n.index)}
+						<div class="note" class:hit={n.look === 'hit'} class:miss={n.look === 'miss' || n.look === 'past'} style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>
+					{/each}
+					<div class="playhead" style:left="{(view.before / (view.before + view.after)) * 100}%"></div>
+					{#if dotY !== null}<div class="dot" style:left="{(view.before / (view.before + view.after)) * 100}%" style:top="{dotY * 100}%"></div>{/if}
+					<div class="foot">
+						<span class:good={reading?.inTune}>{reading ? meterWords(reading.word) : (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
+						{#if myScore}<span class="muted">{m.phonemic_score({ score: formatDecimal(myScore.total, 1) })}</span>{/if}
+					</div>
+				</section>
+
+				<section class="level" aria-label={m.phonemic_level_label()}>
+					<span>{m.phonemic_level()}</span>
+					<div class="bars">{#each levels as l, i (i)}<div style:height="{Math.max(8, l * 100)}%" class:loud={l > 0.85}></div>{/each}</div>
+					<span>{levelWord}</span>
+				</section>
+
+				<p class="muted small">{m.phonemic_hold_tip()}</p>
+
+				<div class="row">
+					<button class="btn ghost" onclick={() => (step = 'check')}>{m.phonemic_check_again()}</button>
+					<button class="btn" onclick={turnOff}>{m.phonemic_stop()}</button>
+				</div>
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>
-	.sheet {
+	/* The whole screen under 640px; from 640px a box in the middle over the dimmed page (Trevor, 2026-12-07). */
+	.cover {
 		position: fixed;
 		inset: 0;
 		z-index: 20;
+		display: flex;
+		background: var(--bg);
+	}
+	.sheet {
+		flex: 1;
 		overflow-y: auto;
 		padding: 20px 18px 24px;
 		background: var(--bg);
 		display: flex;
 		flex-direction: column;
+	}
+	@media (min-width: 640px) {
+		.cover {
+			padding: 24px;
+			background: var(--scrim);
+		}
+		.sheet {
+			flex: 0 1 560px;
+			margin: auto;
+			max-height: 100%;
+			padding: 22px 24px 24px;
+			border: 1px solid var(--border-strong);
+			border-radius: 22px;
+			background: var(--surface);
+		}
 	}
 	.alert {
 		margin: 0 auto 12px;

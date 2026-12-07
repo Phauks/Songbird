@@ -38,6 +38,10 @@ export function hostLyrics(lyrics: TimedLyrics | null, t: number): HostLyrics {
 	const end = (i: number) => lines[i].words[lines[i].words.length - 1].end;
 	let now = lines.findIndex((_, i) => end(i) > t);
 	if (now === -1) now = lines.length - 1;
+	// A line that is done stays "now" until the next one starts (Trevor, 2026-12-07: "once a line of
+	// lyrics is done, we shouldn't move on until the next lyrics start"), unless the wait is a long
+	// one, shown as "Instrumental · N s" on the line to come.
+	if (now > 0 && end(now - 1) <= t && lines[now].words[0].start > t && lines[now].words[0].start - end(now - 1) <= SHOWN_WAIT) now--;
 	// Lines sung together by two singers are all "now" until the last of them ends.
 	let from = now;
 	while (from > 0 && lines[from].together) from--;

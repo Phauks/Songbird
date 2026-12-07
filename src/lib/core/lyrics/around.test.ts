@@ -20,6 +20,15 @@ describe('host lyrics', () => {
 		expect(all.waitSeconds).toBeNull();
 	});
 
+	it('keeps a line that is done as the one being sung until the next starts, unless a long wait follows', () => {
+		const held = hostLyrics(lyrics, 23);
+		expect(held.lines.slice(0, 2).map((l) => l.when)).toEqual(['now', 'later']);
+		expect(held.lines[0].words.map((w) => w.progress)).toEqual([1, 1]);
+		expect(held.waitSeconds).toBeNull();
+		expect(hostLyrics(lyrics, 41.5).lines.slice(2, 4).map((l) => l.when)).toEqual(['now', 'later']);
+		expect(hostLyrics(lyrics, 30).lines.slice(1, 3).map((l) => l.when)).toEqual(['past', 'now']);
+	});
+
 	it('goes to a second before a tapped line, never before the song starts', () => {
 		expect(hostLyrics(lyrics, 0).lines.map((l) => l.at)).toEqual([20, 24, 40, 42, 44].map((start) => start - LINE_LEAD));
 		const early: TimedLyrics = { source: 'test', lines: [line(0.4, ['hi'])] };

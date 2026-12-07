@@ -627,6 +627,11 @@ export function parseRoman(value: unknown): (RomanLine | null)[] {
  * as one: all of them are current until the last one ends (approved mockup "Two singers at once",
  * 2026-12-06). With `waiting` (a cue shows) no line is current: the lines from the one about to
  * be sung on are marked `next` and one fewer of them shows, as the cue takes the current place.
+ *
+ * A line that is done stays current until the next line starts (Trevor, 2026-12-07: "once a line
+ * of lyrics is done, we shouldn't move on until the next lyrics start"). With `hold` off, in an
+ * intro or a break that shows its timer, the line about to be sung is current as soon as the one
+ * before it ends, so it does not move back once the timer goes.
  */
 export function lyricWindow(
 	lyrics: TimedLyrics | null,
@@ -634,7 +639,8 @@ export function lyricWindow(
 	count: LyricLines,
 	stepWords = false,
 	roman: readonly (RomanLine | null)[] = [],
-	waiting = false
+	waiting = false,
+	hold = true
 ): ShownLine[] {
 	if (!lyrics?.lines.length) return [];
 	const lines = lyrics.lines;
@@ -642,6 +648,8 @@ export function lyricWindow(
 	// The first line not yet finished; past the last one, the last line stays up.
 	let current = lines.findIndex((_, i) => lineEnd(i) > t);
 	if (current === -1) current = lines.length - 1;
+	// Held: the last line that has started, so a line just sung stays current through a short gap.
+	if (hold && !waiting) current = Math.max(0, lines.findLastIndex((line) => (line.words[0]?.start ?? Infinity) <= t));
 	// The group of lines sung together that the current line belongs to.
 	let from = current;
 	while (from > 0 && lines[from].together) from--;

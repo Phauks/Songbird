@@ -281,8 +281,9 @@
 		const position = positionOf(live?.playback ?? null);
 		return { time: songTime, playing: position.playing, rate: position.playing ? position.rate : 1 };
 	});
-	// While a cue shows (cueWaiting, below), it takes the current line's place.
-	const shownLines = $derived.by(() => (display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman, cueWaiting) : []));
+	// While a cue shows (cueWaiting, below), it takes the current line's place. A line that is done
+	// stays current until the next one starts, except in a break with its timer (breakNow).
+	const shownLines = $derived.by(() => (display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman, cueWaiting, !breakNow) : []));
 	// Duets and groups (approved duet mockups, 2026-12-03): each line tagged with who sings it, in
 	// their colour, or (two singers) placed on their side. Parts come from the room server. Every
 	// song asks, so with one guest the recording's own singers name the lines (approved mockup

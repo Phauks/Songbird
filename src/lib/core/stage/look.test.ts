@@ -277,14 +277,14 @@ describe('lyric window', () => {
 		expect(shown[0].current).toBe(true);
 		expect(shown[0].words[0].progress).toBeCloseTo(0.5);
 		expect(shown[0].words[1].progress).toBe(0);
-		expect(lyricWindow(lyrics, 3.5, 3).map((l) => l.index)).toEqual([1, 2]);
+		expect(lyricWindow(lyrics, 4.5, 3).map((l) => l.index)).toEqual([1, 2]);
 		expect(lyricWindow(lyrics, 99, 1).map((l) => l.index)).toEqual([2]);
 		expect(lyricWindow(null, 1, 2)).toEqual([]);
 	});
 
 	it('keeps the line just sung with Previous, current and next', () => {
-		// In the gap after line 0, line 1 is current and line 0 stays above it.
-		const shown = lyricWindow(lyrics, 3.5, 'previous');
+		// Line 1 being sung: line 0 above it, line 2 below.
+		const shown = lyricWindow(lyrics, 4.5, 'previous');
 		expect(shown.map((l) => l.index)).toEqual([0, 1, 2]);
 		expect(shown.map((l) => l.current)).toEqual([false, true, false]);
 		// The first line has none before it; past the end the last line stays with the one before.
@@ -310,7 +310,37 @@ describe('lyric window', () => {
 			[3, false, false]
 		]);
 		expect(lyricWindow(duet, 1.5, 2).map((l) => l.index)).toEqual([0, 1]);
-		expect(lyricWindow(duet, 8.5, 'previous').map((l) => l.index)).toEqual([2, 3]);
+		// After both end, they stay current until the next line starts.
+		expect(lyricWindow(duet, 8.5, 2).map((l) => [l.index, l.current])).toEqual([
+			[1, true],
+			[2, true],
+			[3, false]
+		]);
+		expect(lyricWindow(duet, 9.5, 'previous').map((l) => l.index)).toEqual([2, 3]);
+	});
+
+	it('keeps a line that is done current until the next one starts', () => {
+		// In the gap after line 0, line 0 stays current and fully lit, line 1 waits below it.
+		const shown = lyricWindow(lyrics, 3.5, 'previous');
+		expect(shown.map((l) => [l.index, l.current])).toEqual([
+			[0, true],
+			[1, false]
+		]);
+		expect(shown[0].words.map((w) => w.progress)).toEqual([1, 1]);
+		expect(lyricWindow(lyrics, 3.5, 2).map((l) => l.index)).toEqual([0, 1]);
+		// Line 1 is current the moment its first word starts.
+		expect(lyricWindow(lyrics, 4, 'previous').map((l) => [l.index, l.current])).toEqual([
+			[0, false],
+			[1, true],
+			[2, false]
+		]);
+		// Before the first line, it is current; in a break with its timer (no hold), the line to come is.
+		expect(lyricWindow(lyrics, 0.5, 1).map((l) => [l.index, l.current])).toEqual([[0, true]]);
+		expect(lyricWindow(lyrics, 3.5, 'previous', false, [], false, false).map((l) => [l.index, l.current])).toEqual([
+			[0, false],
+			[1, true],
+			[2, false]
+		]);
 	});
 
 	it('steps whole words for reduced motion', () => {

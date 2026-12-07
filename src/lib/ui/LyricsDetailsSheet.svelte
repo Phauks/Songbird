@@ -82,10 +82,26 @@
 		return d.lineShift > 0 ? m.lyrics_details_lines_later({ seconds }) : m.lyrics_details_lines_earlier({ seconds });
 	}
 
+	/** The Word timing choice the song was timed with; songs timed before the setting say the aligner. */
+	function wordSource(d: LyricsDetails): string {
+		if (!d.timedWith) return m.lyrics_details_word_aligner();
+		return {
+			'songbird-lrclib': m.lyrics_timing_songbird_lrclib,
+			songbird: m.lyrics_timing_songbird,
+			'lrclib-first': m.lyrics_timing_lrclib_first,
+			'lrclib-only': m.lyrics_timing_lrclib_only
+		}[d.timedWith]();
+	}
+
 	function wordTimes(d: LyricsDetails): string {
 		if (!d.wordTimedLines) return m.lyrics_details_word_none();
+		if (d.timedWith === 'songbird') return m.lyrics_details_word_off();
+		const used = String(d.repairedLines);
+		const lines = String(d.lines);
+		if (d.timedWith === 'lrclib-first') return m.lyrics_details_word_first({ used, lines, rest: String(d.lines - d.repairedLines) });
+		if (d.timedWith === 'lrclib-only') return m.lyrics_details_word_only({ used, lines });
 		if (!d.repairedLines) return m.lyrics_details_word_unused();
-		return m.lyrics_details_word_used({ used: String(d.repairedLines), lines: String(d.lines) });
+		return m.lyrics_details_word_used({ used, lines });
 	}
 
 	const recording = $derived(prep?.source?.sourceId === 'youtube' ? prep.source : null);
@@ -128,7 +144,7 @@
 				[m.lyrics_details_estimate(), ESTIMATE[d.estimate]()],
 				[m.lyrics_details_words(), [d.wordsFrom === 'lrclib' ? m.lyrics_details_words_lrclib() : m.lyrics_details_words_sent(), entryLine(d.lrclibId, d.lrclibSeconds)].filter(Boolean).join(', ')],
 				[m.lyrics_details_line_times(), lineTimes(d)],
-				[m.lyrics_details_word_times(), `${m.lyrics_details_word_aligner()}, ${wordTimes(d)}`],
+				[m.lyrics_details_word_times(), `${wordSource(d)}, ${wordTimes(d)}`],
 				[m.lyrics_details_squeezed(), m.lyrics_details_percent({ percent: String(percent(d.squeezed)) })],
 				[m.lyrics_details_filled(), m.lyrics_details_percent({ percent: String(percent(d.filled)) })]
 			);
@@ -205,7 +221,7 @@
 				</div>
 				<div class="row">
 					<dt>{m.lyrics_details_word_times()}</dt>
-					<dd>{m.lyrics_details_word_aligner()}<small>{wordTimes(d)}</small></dd>
+					<dd>{wordSource(d)}<small>{wordTimes(d)}</small></dd>
 				</div>
 				<div class="row">
 					<dt>{m.lyrics_details_squeezed()}</dt>

@@ -109,3 +109,5 @@ export { default as MonitorPlay } from '@lucide/svelte/icons/monitor-play';
 export { default as Terminal } from '@lucide/svelte/icons/terminal';
 export { default as CircleStop } from '@lucide/svelte/icons/circle-stop';
 export { default as MonitorSmartphone } from '@lucide/svelte/icons/monitor-smartphone';
+/** Settings > Lyrics (LyricsSettings.svelte). */
+export { default as Captions } from '@lucide/svelte/icons/captions';

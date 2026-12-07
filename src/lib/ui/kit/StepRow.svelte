@@ -1,5 +1,5 @@
 <script lang="ts">
-	// StepStrip.svelte laid on its side: a name, the value with a word under it, then −, + and a
+	// StepStrip.svelte laid on its side: a name, the value, then −, + and a
 	// button back to the original, in one row. It keeps Key and Tempo short, so all of Mixer fits
 	// one laptop screen (approved Mixer mockup, Trevor 2026-12-06).
 	import Minus from '@lucide/svelte/icons/minus';
@@ -9,7 +9,6 @@
 	let {
 		name,
 		value,
-		detail,
 		changed,
 		downLabel,
 		upLabel,
@@ -24,8 +23,6 @@
 		name: string;
 		/** The value as shown, such as "+2" or "1.10x". */
 		value: string;
-		/** A few words under the value, such as "2 steps up". */
-		detail: string;
 		/** Away from the original: the value turns pink and the reset button works. */
 		changed: boolean;
 		downLabel: string;
@@ -41,10 +38,7 @@
 
 <div class="row" role="group" aria-label={name}>
 	<span class="name" aria-hidden="true">{name}</span>
-	<output class:changed aria-live="polite">
-		<span class="value">{value}</span>
-		<span class="detail">{detail}</span>
-	</output>
+	<output class:changed aria-live="polite"><span class="value">{value}</span></output>
 	<button class="btn icon filled" aria-label={downLabel} disabled={!canDown} onclick={ondown}><Minus size={20} aria-hidden="true" /></button>
 	<button class="btn icon filled" aria-label={upLabel} disabled={!canUp} onclick={onup}><Plus size={20} aria-hidden="true" /></button>
 	<button class="btn icon" aria-label={resetLabel} title={resetLabel} disabled={!changed} onclick={onreset}><RotateCcw size={18} aria-hidden="true" /></button>
@@ -84,10 +78,6 @@
 	}
 	.changed .value {
 		color: var(--pink);
-	}
-	.detail {
-		font-size: var(--text-small);
-		color: var(--muted);
 	}
 	.row :global(svg) {
 		color: var(--pink);

@@ -6,7 +6,7 @@
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import { MAX_WAITING_PER_PHONE, PHOTO_EDGE, type MyPhoto, type PhotoProblem } from '#lib/core/stage/photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ChevronLeft } from '#lib/ui/icons.ts';
+	import { ChevronLeft, X } from '#lib/ui/icons.ts';
 	import Camera from '@lucide/svelte/icons/camera';
 	import ImageIcon from '@lucide/svelte/icons/image';
 
@@ -110,57 +110,66 @@
 	}
 </script>
 
-<div class="sheet" role="dialog" aria-labelledby="photo-title">
-	<div class="top">
-		<button class="btn ghost icon" aria-label={m.photo_back()} onclick={onclose}><ChevronLeft size={22} aria-hidden="true" /></button>
-		<h1 id="photo-title">{m.photo_title()}</h1>
-	</div>
-	<p class="muted">{m.photo_intro()}</p>
+<div class="cover">
+	<div class="sheet" role="dialog" aria-labelledby="photo-title">
+		<div class="top">
+			<button class="btn ghost icon back" aria-label={m.photo_back()} onclick={onclose}><ChevronLeft size={22} aria-hidden="true" /></button>
+			<h1 id="photo-title">{m.photo_title()}</h1>
+			<button class="btn ghost icon shut" aria-label={m.common_close()} onclick={onclose}><X size={18} aria-hidden="true" /></button>
+		</div>
+		<p class="muted">{m.photo_intro()}</p>
 
-	<div class="preview" class:empty={!preview}>
-		{#if preview}
-			<img src={preview} alt={m.photo_preview_alt()} />
-		{:else}
-			<ImageIcon size={40} aria-hidden="true" />
-			<span>{m.photo_none_picked()}</span>
+		<div class="preview" class:empty={!preview}>
+			{#if preview}
+				<img src={preview} alt={m.photo_preview_alt()} />
+			{:else}
+				<ImageIcon size={40} aria-hidden="true" />
+				<span>{m.photo_none_picked()}</span>
+			{/if}
+		</div>
+
+		<div class="pick">
+			<button class="btn" onclick={() => camera?.click()}><Camera size={20} aria-hidden="true" /> {m.photo_take()}</button>
+			<button class="btn" onclick={() => library?.click()}><ImageIcon size={20} aria-hidden="true" /> {m.photo_choose()}</button>
+			<input bind:this={camera} type="file" accept="image/*" capture="environment" hidden onchange={picked} />
+			<input bind:this={library} type="file" accept="image/*" hidden onchange={picked} />
+		</div>
+
+		{#if name}
+			<Checkbox bind:checked={showName}><span dir="auto">{m.photo_show_name({ name })}</span></Checkbox>
 		{/if}
+
+		{#if problem}
+			<p class="alert" role="alert">
+				{PROBLEM_WORDS[problem]()}
+			</p>
+		{/if}
+
+		<button class="btn primary send" disabled={!photo || sending} onclick={send}>{sending ? m.photo_sending() : m.photo_send()}</button>
+
+		{#if sent.length}
+			<section class="sent" aria-labelledby="sent-title">
+				<strong id="sent-title">{m.photo_sent_title()}</strong>
+				{#each sent as item, i (item.id)}
+					<span class="row" class:shown={item.state === 'shown'}>{m.photo_sent_row({ number: sent.length - i, state: STATE_WORDS[item.state]() })}</span>
+				{/each}
+			</section>
+		{/if}
+		<p class="muted small">{m.photo_privacy()}</p>
 	</div>
-
-	<div class="pick">
-		<button class="btn" onclick={() => camera?.click()}><Camera size={20} aria-hidden="true" /> {m.photo_take()}</button>
-		<button class="btn" onclick={() => library?.click()}><ImageIcon size={20} aria-hidden="true" /> {m.photo_choose()}</button>
-		<input bind:this={camera} type="file" accept="image/*" capture="environment" hidden onchange={picked} />
-		<input bind:this={library} type="file" accept="image/*" hidden onchange={picked} />
-	</div>
-
-	{#if name}
-		<Checkbox bind:checked={showName}><span dir="auto">{m.photo_show_name({ name })}</span></Checkbox>
-	{/if}
-
-	{#if problem}
-		<p class="alert" role="alert">
-			{PROBLEM_WORDS[problem]()}
-		</p>
-	{/if}
-
-	<button class="btn primary send" disabled={!photo || sending} onclick={send}>{sending ? m.photo_sending() : m.photo_send()}</button>
-
-	{#if sent.length}
-		<section class="sent" aria-labelledby="sent-title">
-			<strong id="sent-title">{m.photo_sent_title()}</strong>
-			{#each sent as item, i (item.id)}
-				<span class="row" class:shown={item.state === 'shown'}>{m.photo_sent_row({ number: sent.length - i, state: STATE_WORDS[item.state]() })}</span>
-			{/each}
-		</section>
-	{/if}
-	<p class="muted small">{m.photo_privacy()}</p>
 </div>
 
 <style>
-	.sheet {
+	/* The whole screen under 640px; from 640px a box in the middle over the dimmed page (Trevor, 2026-12-07). */
+	.cover {
 		position: fixed;
 		inset: 0;
 		z-index: 20;
+		display: flex;
+		background: var(--bg);
+	}
+	.sheet {
+		flex: 1;
 		overflow-y: auto;
 		padding: 20px 18px 24px;
 		background: var(--bg);
@@ -168,10 +177,37 @@
 		flex-direction: column;
 		gap: 14px;
 	}
+	@media (min-width: 640px) {
+		.cover {
+			padding: 24px;
+			background: var(--scrim);
+		}
+		.sheet {
+			flex: 0 1 560px;
+			margin: auto;
+			max-height: 100%;
+			padding: 22px 24px 24px;
+			border: 1px solid var(--border-strong);
+			border-radius: 22px;
+			background: var(--surface);
+		}
+	}
 	.top {
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+	.top .shut {
+		display: none;
+		margin-inline-start: auto;
+	}
+	@media (min-width: 640px) {
+		.top .back {
+			display: none;
+		}
+		.top .shut {
+			display: inline-flex;
+		}
 	}
 	h1 {
 		margin: 0;

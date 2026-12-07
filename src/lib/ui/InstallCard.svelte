@@ -106,7 +106,7 @@
 	.backdrop {
 		position: fixed;
 		inset: 0;
-		background: rgb(8 4 14 / 0.6);
+		background: var(--scrim);
 		z-index: 40;
 	}
 	.sheet {
@@ -123,6 +123,18 @@
 		gap: 10px;
 		max-width: 560px;
 		margin-inline: auto;
+	}
+	/* From 640px, a box in the middle of the screen (Trevor, 2026-12-07). */
+	@media (min-width: 640px) {
+		.sheet {
+			inset: 0;
+			margin: auto;
+			width: min(460px, calc(100vw - 48px));
+			height: fit-content;
+			padding: 22px 24px 24px;
+			border: 1px solid var(--border);
+			border-radius: 22px;
+		}
 	}
 	.head {
 		display: flex;

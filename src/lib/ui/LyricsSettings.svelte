@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Settings > Lyrics (mockup "Lyric timing source setting", 2026-12-07,
+	// Settings > Lyrics (approved mockup "Lyric timing source setting", Trevor 2026-12-07: "Remove
+	// recommended. Beyond that, yes";
 	// https://claude.ai/artifact/PnoPjDUzsQTVzLdydN5tWn): where each word's start comes from when a
 	// song's lyrics are timed. The choices and their evidence are in
 	// src/lib/core/lyrics/word-timing.ts; the host's object keeps them (relay/src/lyrics-settings.ts).
@@ -43,7 +44,7 @@
 	}
 
 	const items = $derived([
-		{ value: 'songbird-lrclib' as const, label: m.lyrics_timing_songbird_lrclib(), detail: m.lyrics_timing_songbird_lrclib_note(), tag: m.lyrics_timing_recommended() },
+		{ value: 'songbird-lrclib' as const, label: m.lyrics_timing_songbird_lrclib(), detail: m.lyrics_timing_songbird_lrclib_note() },
 		{ value: 'songbird' as const, label: m.lyrics_timing_songbird(), detail: m.lyrics_timing_songbird_note() },
 		{ value: 'lrclib-first' as const, label: m.lyrics_timing_lrclib_first(), detail: m.lyrics_timing_lrclib_first_note() },
 		{ value: 'lrclib-only' as const, label: m.lyrics_timing_lrclib_only(), detail: m.lyrics_timing_lrclib_only_note() }

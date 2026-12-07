@@ -6,8 +6,7 @@
 	// - `segments`: one joined bar split into equal parts (mixer mockup, 2026-12-04).
 	// `title` puts a small heading above and names the group; otherwise pass `label`.
 	// Colors and sizes come from tokens.css and classes.css (.btn, .chip).
-	// An item's `tag` is a small pill after its label, such as Recommended.
-	type Item = { value: T; label: string; detail?: string; tag?: string };
+	type Item = { value: T; label: string; detail?: string };
 
 	let {
 		items,
@@ -47,7 +46,7 @@
 				{disabled}
 				onclick={() => onpick(item.value)}
 			>
-				{#if item.detail}<strong>{item.label}{#if item.tag}<span class="tag">{item.tag}</span>{/if}</strong><span class="detail">{item.detail}</span>{:else}{item.label}{#if item.tag}<span class="tag">{item.tag}</span>{/if}{/if}
+				{#if item.detail}<strong>{item.label}</strong><span class="detail">{item.detail}</span>{:else}{item.label}{/if}
 			</button>
 		{/each}
 	</div>
@@ -158,17 +157,6 @@
 	}
 	.selected .detail {
 		color: var(--pink);
-	}
-	.tag {
-		display: inline-block;
-		margin-inline-start: 0.5rem;
-		padding: 0.05rem 0.5rem;
-		border-radius: var(--radius-pill);
-		background: var(--accent);
-		color: var(--accent-ink);
-		font-size: 0.75rem;
-		font-weight: 700;
-		vertical-align: 0.1em;
 	}
 	.segment.detailed {
 		min-height: 52px;

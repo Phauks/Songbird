@@ -454,7 +454,7 @@ Trevor (2026-12-07): "Can we add a setting to allow user to choose what lyric al
 They can choose songbird, lrclib, or other potentially useful settings". The listening test above
 supports more than one choice: on lines our aligner squeezed, LRCLIB was better on all 11 decided
 lines, but elsewhere the two were about even (15 lines ours, 12 LRCLIB), so neither source wins
-everywhere. Settings > Lyrics now offers four (mockup "Lyric timing source setting",
+everywhere. Settings > Lyrics now offers four (mockup "Lyric timing source setting", approved by Trevor without its Recommended tag,
 https://claude.ai/artifact/PnoPjDUzsQTVzLdydN5tWn), sent to the rented GPU as the job's
 `word_timing` and to `songbird-lyrics align` as `--words` (`pipeline.rs` `WordSource`):
 

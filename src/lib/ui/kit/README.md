@@ -26,7 +26,7 @@ Everything that decides how Songbird looks starts in this folder.
 | Any other setting: name and note on the left, its control on the right (a pick list, segments, a stepper, a button) | `SettingRow.svelte` | The control goes under the words in a narrow space or with `wide`. `sub` indents, `dim` greys the name. A pick list gets the row's id to use as `aria-labelledby`. |
 | A group of setting rows in Settings, with a small heading, lines between rows and a footnote | `SettingGroup.svelte` | Every Settings section is made of these, so they all look the same. |
 | Checkboxes with words | `Checkbox.svelte` | |
-| Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, four looks: `buttons`, `chips`, `tiles`, `segments` (a joined bar, as in Echo speed). An item's `tag` adds a small pill after its label (Recommended, in Word timing). |
+| Pick-one buttons, chips and tiles (for example How loud, Count-in, Button pictures) | `Choices.svelte` | One part, four looks: `buttons`, `chips`, `tiles`, `segments` (a joined bar, as in Echo speed). |
 | A small label above a pick list, slider or text box | `Field.svelte` | Every pick list (`select`) shares one look, set in `classes.css`. |
 | A value with − and + on either side in one row (Wait before it starts) | `Stepper.svelte` | With a name and a reset button, use `StepRow.svelte`. |
 | A panel with a title and close button (Save to playlist, Lyrics details, presets) | `Sheet.svelte` | Under 640px it slides up from the bottom; from 640px it is a box in the middle: `size="narrow"` (default) for a short form, `size="wide"` for more, `size="large"` for two columns (Change recording). The dim layer behind it is `--scrim` in `tokens.css`. |

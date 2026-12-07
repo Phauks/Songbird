@@ -13,7 +13,9 @@ use songbird_lyrics::align::AlignedWord;
 use songbird_lyrics::align::{ALIGN_RATE, Aligner};
 use songbird_lyrics::anchor;
 use songbird_lyrics::model::AlignModel;
-use songbird_lyrics::pipeline::{Options, Placement, WordSource, time_lyrics};
+use songbird_lyrics::pipeline::{
+    Options, Placement, Timed, WordSource, time_every_choice, time_lyrics,
+};
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
 use songbird_lyrics::unison;
 use songbird_lyrics::{language, lrclib, voice};
@@ -119,6 +121,11 @@ enum Cmd {
         /// (pipeline.rs `WordSource`; docs/lyrics.md, "Fifth round" to "Ninth round").
         #[arg(long, value_enum, default_value = "songbird-lrclib")]
         words: WordSource,
+        /// Also write the song timed with every other `--words` choice beside `--out`, as
+        /// `<out name>-<choice>.json` (such as `lyrics-lrclib-first.json`). The aligner runs once
+        /// for all of them, so the host can change the choice for songs already prepared.
+        #[arg(long)]
+        every_choice: bool,
         /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
         /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
         /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
@@ -336,6 +343,7 @@ fn run(cli: Cli) -> Result<()> {
             local_lines,
             local_min,
             words,
+            every_choice,
             transcribe,
             transcript,
             backend,
@@ -422,26 +430,57 @@ fn run(cli: Cli) -> Result<()> {
                 _ => None,
             };
             emit(json!({ "event": "progress", "stage": "align", "language": language }));
-            let (lines, report) =
-                time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+            let timed = if every_choice {
+                time_every_choice(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?
+            } else {
+                let (lines, report) =
+                    time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+                vec![Timed {
+                    words,
+                    lines,
+                    report,
+                }]
+            };
             // Stops the kept-loaded aligner before its folder goes.
             drop(aligner);
             let _ = std::fs::remove_dir_all(&work);
-            let doc = json!({
-                "lines": lines,
-                "source": if report.words_from == WordSource::LrclibOnly { "lrclib" } else { "lrclib+songbird-align" },
-                "aligner": model.tag()?,
-                "language": language,
-                "report": report,
-                "singersFrom": src.singers_from,
-            });
-            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            let aligner_tag = model.tag()?;
+            let mut report = None;
+            for t in &timed {
+                let doc = json!({
+                    "lines": t.lines,
+                    "source": if t.report.words_from == WordSource::LrclibOnly { "lrclib" } else { "lrclib+songbird-align" },
+                    "aligner": aligner_tag,
+                    "language": language,
+                    "report": t.report,
+                    "singersFrom": src.singers_from,
+                });
+                let path = if t.words == words {
+                    report = Some(&t.report);
+                    out.clone()
+                } else {
+                    choice_path(&out, t.words)
+                };
+                std::fs::write(&path, serde_json::to_string_pretty(&doc)?)?;
+            }
+            let report = report.context("no timing for the --words choice")?;
             emit(
                 json!({ "event": "done", "out": out, "seconds": started.elapsed().as_secs_f64(), "report": report }),
             );
         }
     }
     Ok(())
+}
+
+/// Where `--every-choice` writes the song timed with `choice`: beside `out`, named
+/// `<out name>-<choice>.json`.
+fn choice_path(out: &std::path::Path, choice: WordSource) -> PathBuf {
+    let stem = out
+        .file_stem()
+        .map_or_else(|| "lyrics".into(), |s| s.to_string_lossy().into_owned());
+    let name = clap::ValueEnum::to_possible_value(&choice)
+        .map_or_else(String::new, |v| v.get_name().to_string());
+    out.with_file_name(format!("{stem}-{name}.json"))
 }
 
 fn downmix(pcm: &audio::Pcm) -> audio::Pcm {

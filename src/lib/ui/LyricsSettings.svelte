@@ -53,7 +53,7 @@
 
 <section class="card lyrics-settings" aria-labelledby="lyrics-settings-title">
 	<CardTitle id="lyrics-settings-title">{m.settings_lyrics()}</CardTitle>
-	<SettingGroup title={m.lyrics_timing_title()} note={m.lyrics_timing_foot()}>
+	<SettingGroup title={m.lyrics_timing_title()}>
 		<div class="choices">
 			<Choices look="tiles" align="start" min="16rem" label={m.lyrics_timing_title()} {items} value={wordTiming ?? DEFAULT_WORD_TIMING} disabled={wordTiming === null} onpick={pick} />
 		</div>

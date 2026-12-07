@@ -20,7 +20,13 @@
 			{ "name": "ROOMS", "class_name": "Room" },
 			{ "name": "HOSTS", "class_name": "Host" },
 			{ "name": "SCREENS", "class_name": "Screen" }
-		]
+		],
+		// A room that is busy (an open host screen, a rented machine) keeps the code from before a
+		// deploy until it rests, by default for up to 5 minutes, so a new request answered 404 just
+		// after a deploy (Trevor, 2026-12-07: Word timing "Couldn't save the change" right after the
+		// relay update). 30 seconds is our own pick: screens and machines reconnect by themselves
+		// when the room restarts (https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
+		"code_update_strategy": { "mode": "deferred", "max_delay": 30 }
 	},
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["Room"] },

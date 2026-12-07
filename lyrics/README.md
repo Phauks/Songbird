@@ -39,8 +39,8 @@ songbird-lyrics align   --vocals vocals.wav --lyrics FILE --models-dir DIR --out
                         [--language en] [--placement auto|line-times|transcript|spread] \
                         [--transcribe auto|always|never] [--transcript FILE] [--no-refine] \
                         [--span-windows] [--max-span 30] [--line-pad 0.25] [--local-lines 3] \
-                        [--local-min 1.0] [--words songbird-lrclib] [--backend best] \
-                        [--engine PATH]
+                        [--local-min 1.0] [--words songbird-lrclib] [--every-choice] \
+                        [--backend best] [--engine PATH]
 ```
 
 `--lyrics` takes an `.lrc` file, plain text (one line per line, `[Chorus]` labels kept as
@@ -71,7 +71,10 @@ timing and the line passes its checks (`docs/lyrics.md`, "Fifth round" and "Sixt
 words, the aligner on the rest) or `lrclib-only` (no aligner: LRCLIB's times moved by the shift
 found from the singing, and a line without word starts spread over its sung time; lyrics
 without line times still go through the aligner). `report.words_from` in `lyrics.json` records
-the choice used.
+the choice used. `--every-choice` also writes the other three beside `--out`, as
+`<out name>-<choice>.json` (such as `lyrics-lrclib-first.json`), from the same aligner run; the
+rented GPU worker always asks for them, so the host can change the choice for songs already
+prepared.
 
 `SONGBIRD_ALIGN_CACHE=DIR` keeps each aligner call's answer in DIR, so trying settings on a test
 set does not repeat identical calls. Only for test runs; the app never sets it.

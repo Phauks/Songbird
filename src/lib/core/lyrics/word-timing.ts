@@ -1,8 +1,10 @@
 /**
  * The host's Word timing setting (Trevor, 2026-12-07: "allow user to choose what lyric aligner to
- * use"): where each word's start comes from when song prep times the lyrics on the rented GPU
- * (lyrics/src/pipeline.rs `WordSource`, sent as the job's `word_timing`, gpu-jobs.ts). Every
- * choice moves LRCLIB's times onto the recording by the measured shift.
+ * use"): where each word's start comes from (lyrics/src/pipeline.rs `WordSource`). Every choice
+ * moves LRCLIB's times onto the recording by the measured shift. Song prep on the rented GPU times
+ * the lyrics with all four at once, from one run of the aligner, and the room serves the host's
+ * choice, so a change reaches songs already prepared (Trevor, 2026-12-07: "can't we just have them
+ * all generate at the same time, so they can be changed on demand?"; see `timingFile`).
  *
  * - `songbird-lrclib`: Songbird's aligner, with LRCLIB's word starts on the lines it squeezes. The
  *   default, because it measured best in the blind listening test on popular songs (docs/lyrics.md,
@@ -20,6 +22,14 @@ export const DEFAULT_WORD_TIMING: WordTiming = 'songbird-lrclib';
 
 export function isWordTiming(value: unknown): value is WordTiming {
 	return typeof value === 'string' && (WORD_TIMINGS as readonly string[]).includes(value);
+}
+
+/**
+ * The song file that holds the lyrics timed with `choice`, beside the song's stems: `lyrics.json`
+ * for the default, else `lyrics-<choice>.json` (`songbird-lyrics align --every-choice`).
+ */
+export function timingFile(choice: WordTiming): string {
+	return choice === DEFAULT_WORD_TIMING ? 'lyrics.json' : `lyrics-${choice}.json`;
 }
 
 /** The host's lyrics settings, kept with the host from room to room (relay/src/lyrics-settings.ts). */

@@ -50,11 +50,8 @@
 		<button role="menuitem" onclick={() => pick(() => playlistSave.open(song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 		{#if actions.host}
 			<button role="menuitem" onclick={() => pick(() => recordingChange.open(song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
-			<!-- Only songs this room has prepared have lyrics details. -->
-			{@const prepared = actions.prepared?.(song)}
-			{#if prepared}
-				<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(prepared))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
-			{/if}
+			<!-- Every song has lyrics details: what LRCLIB has, and the timing once its words are timed. -->
+			<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(song))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
 		{/if}
 		<SongPageItems {song} {pick} {here} {onopen} />
 	{/snippet}

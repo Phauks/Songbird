@@ -4,7 +4,9 @@
  *
  *   GET /api/songs/<song id>/melody      melody.json (notes lane, live scores); 404 while finding the tune is off
  *   GET /api/songs/<song id>/lyrics      lyrics.json (timed lyrics)
- *   GET /api/songs/<song id>/lyrics-details  host only: where the words and times came from (core/lyrics/details.ts)
+ *   GET /api/songs/<song id>/lyrics-details  host only: where the words and times came from (core/lyrics/details.ts,
+ *                                         core/lyrics/found.ts), for any song: one not in the room names
+ *                                         itself with ?title=…&artist=…&album=…&duration=… (room-songs.ts)
  *   GET /api/songs/<song id>/songmap     songmap.json, or sung lines joined with beats.json
  *   GET /api/songs/<song id>/envelopes   envelopes.json (each stem's loudness 30 times a second)
  *   GET /api/songs/<song id>/roman       roman.json (Latin letters for non-Latin lyrics)
@@ -16,6 +18,7 @@
  * object (src/song-files.ts), so the room rules can ask for a song map without waiting.
  */
 import { lyricsDetails, type LyricsDetails } from '../../src/lib/core/lyrics/details.ts';
+import { foundFromFetch, type FoundLyrics } from '../../src/lib/core/lyrics/found.ts';
 import { parseTimedLyrics } from '../../src/lib/core/lyrics/lyrics.ts';
 import type { TimedLyrics } from '../../src/lib/core/ports.ts';
 import { lineSingers, partLines, singerRanges, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
@@ -81,6 +84,11 @@ export class RoomSongData {
 		const found = this.#file(song.id, 'lyrics.found.json', (value) => value);
 		const foundSize = found === null ? 0 : JSON.stringify(found).length;
 		return this.#file(song.id, 'lyrics.json', (value) => lyricsDetails(value, found), `:details:${foundSize}`);
+	}
+
+	/** What LRCLIB had for the song, as song prep kept it (lyrics.found.json); null before its words are timed. */
+	found(song: Song): FoundLyrics | null {
+		return this.#file(song.id, 'lyrics.found.json', (value) => foundFromFetch(value, song.duration), `:found:${song.duration}`);
 	}
 
 	/** Every stem by its own name: the stage folds them into its four (parseEnvelopes), the mixer meters each part. */

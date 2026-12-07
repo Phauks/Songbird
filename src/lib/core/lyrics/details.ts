@@ -7,6 +7,8 @@
  * which songs to trust.
  */
 
+import type { FoundLyrics } from './found.ts';
+
 /** Our own estimate of the timing, from the checks below; not a measurement. */
 export type TimingEstimate = 'good' | 'fair' | 'rough';
 
@@ -124,4 +126,14 @@ export function lrclibEntryUrl(id: number): string {
 /** The aligner's model name from its tag ("audio.cpp@v0.9.7/qwen3-forced-aligner-0.6b@d37d7be5/timing-5"). */
 export function alignerModel(tag: string): string {
 	return tag.split('/')[1]?.split('@')[0] ?? tag;
+}
+
+/**
+ * The relay's answer for the Lyrics details sheet (relay/src/room-songs.ts): what LRCLIB has
+ * (found.ts; null when the host sent the words, or LRCLIB did not answer) and, once the words are
+ * timed, the timing details above.
+ */
+export interface LyricsDetailsAnswer {
+	found: FoundLyrics | null;
+	timed: LyricsDetails | null;
 }

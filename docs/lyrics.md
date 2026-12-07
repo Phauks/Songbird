@@ -480,7 +480,7 @@ So the aligner runs once, as before, and `align --every-choice` writes the defau
 `lyrics.json` and the other three beside it as `lyrics-songbird.json`, `lyrics-lrclib-first.json`
 and `lyrics-lrclib-only.json`, a few kilobytes each. The rented GPU always asks for every choice
 and the room serves the host's (`relay/src/song-data.ts`), so a change reaches every song
-prepared since, from the next song that starts. Timing method 6 (`model.rs`).
+prepared since, from the next song that starts. The setting has no note under it (Trevor, 2026-12-07: "just drop the note"). Timing method 6 (`model.rs`).
 
 ## Options for later
 

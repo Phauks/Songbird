@@ -66,7 +66,9 @@
 	const range = $derived(staffView(second.length ? [...notes, ...second.map((x) => x.note)] : notes, key, clef));
 	const strip = $derived(lyrics ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
 	const stripH = $derived(Math.min(52, Math.max(40, (height || 320) * 0.14)));
-	const fieldH = $derived(Math.max(120, (height || 320) - (strip.length ? stripH : 0)));
+	/** The row for words is always kept, even while no words show, so the staff never moves up or
+	 * down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). */
+	const fieldH = $derived(Math.max(120, (height || 320) - stripH));
 	/** One step: as big as the height allows, but at most a 36th of the width, so a narrow screen keeps room for notes. */
 	const stepPx = $derived(Math.min(fieldH / (range.high - range.low + 2), Math.max(6, (width || 1200) / 36)));
 	/** Space left over when the width sets the size, split above and below the staff. */
@@ -140,7 +142,6 @@
 
 <section
 	class="staff"
-	class:words={strip.length > 0}
 	aria-label={m.lane_label()}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
@@ -195,13 +196,11 @@
 			{#if clef === 'treble8'}<span class="eight" aria-hidden="true" style:font-size="{stepPx * 1.8}px" style:top="{y(-1)}px" style:left="{stepPx * 2.2}px">8</span>{/if}
 		</div>
 	</div>
-	{#if strip.length}
-		<div class="strip" aria-hidden="true">
-			{#each strip as w (w.key)}
-				<span class="lw {w.state}" style:left="{gutter + w.x * (width - gutter)}px" style:--scale={w.scale} dir="auto">{w.text}</span>
-			{/each}
-		</div>
-	{/if}
+	<div class="strip" aria-hidden="true">
+		{#each strip as w (w.key)}
+			<span class="lw {w.state}" style:left="{gutter + w.x * (width - gutter)}px" style:--scale={w.scale} dir="auto">{w.text}</span>
+		{/each}
+	</div>
 </section>
 
 <style>

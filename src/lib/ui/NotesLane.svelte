@@ -221,7 +221,7 @@
 {:else if style === 'staff'}
 	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} {voices} />
 {:else}
-	<section class="lane" class:words={strip.length > 0} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
+	<section class="lane" class:words={style === 'bars'} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
 		{#if style === 'bars'}
 			<div class="field">
 			{#if halves}<div class="divide"></div>{:else}{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}{/if}
@@ -264,13 +264,13 @@
 				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
 			{/each}
 			</div>
-			{#if strip.length}
-				<div class="strip" aria-hidden="true">
-					{#each strip as w (w.key)}
-						<span class="lw {w.state}" style:left="{w.x * 100}%" style:--scale={w.scale} dir="auto">{w.text}</span>
-					{/each}
-				</div>
-			{/if}
+			<!-- The row for words is always kept, even while no words show, so the notes never move up or
+			     down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). -->
+			<div class="strip" aria-hidden="true">
+				{#each strip as w (w.key)}
+					<span class="lw {w.state}" style:left="{w.x * 100}%" style:--scale={w.scale} dir="auto">{w.text}</span>
+				{/each}
+			</div>
 			<span class="tag high">{m.lane_higher()}</span>
 			<span class="tag low">{m.lane_lower()}</span>
 			{#if octaveFree && !strip.length}<span class="tag hint" style:left="calc({head * 100}% + 20px)">{m.lane_octave_ok()}</span>{/if}

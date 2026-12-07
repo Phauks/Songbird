@@ -410,21 +410,6 @@
   "stage_now_singing": "Now singing",
   "stage_prep_failed": "This song couldn't be prepared. The host can skip to the next one.",
   "stage_prep_hint": "The song starts on its own as soon as it's ready.",
-  "stage_getting_songs_ready": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "Getting {count} song ready",
-        "countPlural=*": "Getting {count} songs ready"
-      }
-    }
-  ],
   "stage_upcoming_notes": "Upcoming notes",
   "stage_notes_after_prep": "Notes appear here once the song has been prepared",
   "stage_singing_soon": "Singing starts soon",

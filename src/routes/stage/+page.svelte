@@ -31,7 +31,6 @@
 	import StageSongBar from '#lib/ui/StageSongBar.svelte';
 	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
-	import StageGettingReady from '#lib/ui/StageGettingReady.svelte';
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
 	import { stageParts } from '#lib/core/stage/stage-parts.ts';
@@ -545,7 +544,6 @@
 				{/if}
 			</div>
 
-			{#if !held}<StageGettingReady {live} prep={room?.prep} />{/if}
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
 			{#if sound.blocked && entry}
 				<button class="sound" onclick={() => sound.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>

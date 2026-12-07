@@ -165,7 +165,12 @@
 </div>
 
 <style>
+	/* The strip fills its column, so a --fader-width given in % (MixPanel: min(60px, 100%)) is of the
+	   column and not of the strip's content: otherwise a narrower value under it (20% against 100%)
+	   made the handle narrower (Trevor, 2026-12-07: "the size of the mixer handles changes if it is
+	   below 100%"). */
 	.strip {
+		width: 100%;
 		display: flex;
 		flex-direction: column;
 		align-items: center;

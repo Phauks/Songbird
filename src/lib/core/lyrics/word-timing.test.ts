@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LYRICS_SETTINGS, isWordTiming, parseLyricsSettings, upgradeLyricsSettings, WORD_TIMINGS } from './word-timing.ts';
+import { DEFAULT_LYRICS_SETTINGS, isWordTiming, parseLyricsSettings, timingFile, upgradeLyricsSettings, WORD_TIMINGS } from './word-timing.ts';
 
 describe('word timing setting', () => {
 	it('defaults to Songbird with LRCLIB repairs', () => {
 		expect(DEFAULT_LYRICS_SETTINGS.wordTiming).toBe('songbird-lrclib');
 		expect(WORD_TIMINGS).toEqual(['songbird-lrclib', 'songbird', 'lrclib-first', 'lrclib-only']);
+	});
+
+	it('names the song file each choice is kept in', () => {
+		expect(WORD_TIMINGS.map(timingFile)).toEqual(['lyrics.json', 'lyrics-songbird.json', 'lyrics-lrclib-first.json', 'lyrics-lrclib-only.json']);
 	});
 
 	it('knows only the four choices', () => {

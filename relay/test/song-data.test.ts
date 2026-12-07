@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RoomSongData } from '../src/song-data.ts';
 import { DEMO_SONGS, type Song } from '../../src/lib/core/songs/songs.ts';
+import type { WordTiming } from '../../src/lib/core/lyrics/word-timing.ts';
 
 const SONG: Song = {
 	id: 'deezer:1',
@@ -35,14 +36,15 @@ const BEATS = {
 	downbeats: Array.from({ length: 30 }, (_, i) => i * 2)
 };
 
-function data(files: Record<string, string>, folder: string | null = FOLDER) {
+function data(files: Record<string, string>, folder: string | null = FOLDER, wordTiming: WordTiming = 'songbird-lrclib') {
 	let reads = 0;
 	const songData = new RoomSongData({
 		folder: (songId) => (songId === SONG.id ? folder : null),
 		text: (path) => {
 			reads++;
 			return files[path] ?? null;
-		}
+		},
+		wordTiming: () => wordTiming
 	});
 	return { songData, reads: () => reads };
 }
@@ -54,6 +56,17 @@ describe("a song's files in the room", () => {
 		});
 		expect(songData.lyrics(SONG)?.lines.map((line) => line.text)).toEqual(['first line', 'second line']);
 		expect(songData.partLines(SONG)).toHaveLength(2);
+	});
+
+	it("serves the lyrics timed the host's way, and the default for a song without that file", () => {
+		const theirs = { ...LYRICS, lines: [{ ...LYRICS.lines[0], text: 'lrclib first line' }, LYRICS.lines[1]] };
+		const files = {
+			[`${FOLDER}lyrics.json`]: JSON.stringify(LYRICS),
+			[`${FOLDER}lyrics-lrclib-first.json`]: JSON.stringify(theirs)
+		};
+		expect(data(files, FOLDER, 'lrclib-first').songData.lyrics(SONG)?.lines[0].text).toBe('lrclib first line');
+		expect(data(files, FOLDER, 'songbird-lrclib').songData.lyrics(SONG)?.lines[0].text).toBe('first line');
+		expect(data(files, FOLDER, 'songbird').songData.lyrics(SONG)?.lines[0].text).toBe('first line');
 	});
 
 	it("gives the host the lyrics details from the timed lyrics and what was found, apart from the lyrics", () => {

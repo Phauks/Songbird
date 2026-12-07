@@ -455,8 +455,8 @@ They can choose songbird, lrclib, or other potentially useful settings". The lis
 supports more than one choice: on lines our aligner squeezed, LRCLIB was better on all 11 decided
 lines, but elsewhere the two were about even (15 lines ours, 12 LRCLIB), so neither source wins
 everywhere. Settings > Lyrics now offers four (mockup "Lyric timing source setting", approved by Trevor without its Recommended tag,
-https://claude.ai/artifact/PnoPjDUzsQTVzLdydN5tWn), sent to the rented GPU as the job's
-`word_timing` and to `songbird-lyrics align` as `--words` (`pipeline.rs` `WordSource`):
+https://claude.ai/artifact/PnoPjDUzsQTVzLdydN5tWn), `songbird-lyrics align --words` (`pipeline.rs`
+`WordSource`):
 
 | Choice | Word starts |
 | --- | --- |
@@ -469,9 +469,18 @@ Every choice moves LRCLIB's times onto our recording, so they still fit an uploa
 earlier or later than the album track. Only 53 to 58% of popular songs have LRCLIB word timing
 (fifth round), so with "LRCLIB only" about half the songs light up line by line. How "LRCLIB
 first" and "LRCLIB only" score against hand-marked words was not measured: JamendoLyrics and
-MUSDB18 songs have no LRCLIB word timing (fifth and seventh rounds). A choice applies to songs
-prepared after it changes; `report.words_from` in `lyrics.json` records it, and Lyrics details
-shows it.
+MUSDB18 songs have no LRCLIB word timing (fifth and seventh rounds). `report.words_from` records
+the choice used, and Lyrics details shows it.
+
+**All four at once.** Trevor (2026-12-07): "can't we just have them all generate at the same time,
+so they can be changed on demand?" They can, at almost no cost (our own reading of `pipeline.rs`):
+the three choices that use the aligner differ only in which word starts they keep after it has
+run (`repair_bunched`, `use_source_words` or neither), and "LRCLIB only" needs no aligner at all.
+So the aligner runs once, as before, and `align --every-choice` writes the default to
+`lyrics.json` and the other three beside it as `lyrics-songbird.json`, `lyrics-lrclib-first.json`
+and `lyrics-lrclib-only.json`, a few kilobytes each. The rented GPU always asks for every choice
+and the room serves the host's (`relay/src/song-data.ts`), so a change reaches every song
+prepared since, from the next song that starts. Timing method 6 (`model.rs`).
 
 ## Options for later
 

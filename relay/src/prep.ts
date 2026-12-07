@@ -51,7 +51,6 @@ import { DEFAULT_STORAGE_SETTINGS, songsToClear, type StoredSong } from '../../s
 import { WorkerError, type WorkerApi } from './machine-link.ts';
 import type { WorkerRoute } from './machines.ts';
 import type { SwapReason, WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
-import type { WordTiming } from '../../src/lib/core/lyrics/word-timing.ts';
 import { storedPathFor, type SongFiles } from './song-files.ts';
 
 /** What song prep needs from tonight's machines (src/machines.ts), so it never sees a provider. */
@@ -72,8 +71,6 @@ export interface PrepOptions {
 	videoMode: () => boolean;
 	/** Stem bitrate in kbps; default 128. */
 	kbps?: () => number | undefined;
-	/** The host's Word timing choice (src/lib/core/lyrics/word-timing.ts), read as each song is sent. */
-	wordTiming?: () => Promise<WordTiming>;
 	/** The recording the host picked for a song in an earlier room (src/host.ts), or null. */
 	picked?: (song: Song) => Promise<Recording | null>;
 	/** Called whenever any song's status changes. */
@@ -454,8 +451,7 @@ export class RoomPrep {
 				this.#update(song.id, { step: 'downloading', progress: 0, source: flight.source });
 			}
 			if (flight.machine === machine && flight.priority === priority) continue;
-			const wordTiming = await this.o.wordTiming?.().catch(() => undefined);
-			const spec = jobSpecFor(song, flight.candidate.ref, priority, { kbps: this.o.kbps?.(), video: flight.video, wordTiming });
+			const spec = jobSpecFor(song, flight.candidate.ref, priority, { kbps: this.o.kbps?.(), video: flight.video });
 			await client.submit(spec);
 			if (flight.machine !== machine) flight.movedAt = this.#now;
 			flight.machine = machine;

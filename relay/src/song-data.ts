@@ -3,7 +3,8 @@
  * (src/prep.ts saves them beside the stems as the rented GPU worker makes them):
  *
  *   GET /api/songs/<song id>/melody      melody.json (notes lane, live scores); 404 while finding the tune is off
- *   GET /api/songs/<song id>/lyrics      lyrics.json (timed lyrics)
+ *   GET /api/songs/<song id>/lyrics      the timed lyrics, as the host's Word timing choice timed them
+ *                                         (lyrics.json or lyrics-<choice>.json, core/lyrics/word-timing.ts)
  *   GET /api/songs/<song id>/lyrics-details  host only: where the words and times came from (core/lyrics/details.ts,
  *                                         core/lyrics/found.ts), for any song: one not in the room names
  *                                         itself with ?title=…&artist=…&album=…&duration=… (room-songs.ts)
@@ -20,6 +21,7 @@
 import { lyricsDetails, type LyricsDetails } from '../../src/lib/core/lyrics/details.ts';
 import { foundFromFetch, type FoundLyrics } from '../../src/lib/core/lyrics/found.ts';
 import { parseTimedLyrics } from '../../src/lib/core/lyrics/lyrics.ts';
+import { DEFAULT_WORD_TIMING, timingFile, type WordTiming } from '../../src/lib/core/lyrics/word-timing.ts';
 import type { TimedLyrics } from '../../src/lib/core/ports.ts';
 import { lineSingers, partLines, singerRanges, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { melodyDifficulty } from '../../src/lib/core/party/fair-score.ts';
@@ -39,6 +41,8 @@ export interface SongDataSource {
 	folder(songId: string): string | null;
 	/** A stored file as text, or null when it is not there. */
 	text(path: string): string | null;
+	/** The host's Word timing choice; the default when not given. */
+	wordTiming?(): WordTiming;
 }
 
 type Ranges = (singer: string) => [number, number][] | undefined;
@@ -75,15 +79,27 @@ export class RoomSongData {
 		return this.#file(song.id, 'melody.json', parseMelody) ?? (isDemoSong(song.id) ? demoMelody(song.id, song.duration) : null);
 	}
 
+	/**
+	 * The file with the song's lyrics timed the host's way. Song prep times every choice at once,
+	 * so a change reaches songs already prepared; a song without that file (prepared before the
+	 * choices were timed together) keeps the default.
+	 */
+	#lyricsFile(song: Song): string {
+		const name = timingFile(this.source.wordTiming?.() ?? DEFAULT_WORD_TIMING);
+		if (name === 'lyrics.json') return name;
+		const folder = this.source.folder(song.id);
+		return folder && this.source.text(`${folder}${name}`) !== null ? name : 'lyrics.json';
+	}
+
 	lyrics(song: Song): TimedLyrics | null {
-		return this.#file(song.id, 'lyrics.json', parseTimedLyrics) ?? (isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null);
+		return this.#file(song.id, this.#lyricsFile(song), parseTimedLyrics) ?? (isDemoSong(song.id) ? demoLyrics(song.id, song.duration) : null);
 	}
 
 	/** Where the song's words and times came from, for the host's Lyrics details; null before its lyrics are timed. */
 	lyricsDetails(song: Song): LyricsDetails | null {
 		const found = this.#file(song.id, 'lyrics.found.json', (value) => value);
 		const foundSize = found === null ? 0 : JSON.stringify(found).length;
-		return this.#file(song.id, 'lyrics.json', (value) => lyricsDetails(value, found), `:details:${foundSize}`);
+		return this.#file(song.id, this.#lyricsFile(song), (value) => lyricsDetails(value, found), `:details:${foundSize}`);
 	}
 
 	/** What LRCLIB had for the song, as song prep kept it (lyrics.found.json); null before its words are timed. */
@@ -114,7 +130,7 @@ export class RoomSongData {
 	songMap(song: Song): SongMap | null {
 		const written = this.#file(song.id, 'songmap.json', parseSongMap);
 		if (written) return written;
-		const fromLyrics = this.#file(song.id, 'lyrics.json', parseTimedLyrics);
+		const fromLyrics = this.#file(song.id, this.#lyricsFile(song), parseTimedLyrics);
 		const lyricLines = fromLyrics ? linesFromLyrics(fromLyrics.lines) : [];
 		if (lyricLines.length) return songMapOf(song.duration, lyricLines, this.#file(song.id, 'beats.json', parseBeats));
 		const melody = this.melody(song);

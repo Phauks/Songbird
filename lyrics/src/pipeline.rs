@@ -148,8 +148,27 @@ pub struct Report {
     pub words_from: WordSource,
 }
 
-/// Time the lyrics. `heard` is a transcript of the same audio (see [`anchor::transcribe`]),
-/// when one was made.
+/// One song timed with one [`WordSource`] choice.
+#[derive(Debug, Clone)]
+pub struct Timed {
+    /// The choice asked for. `report.words_from` says what was used, which differs only for
+    /// [`WordSource::LrclibOnly`] on lyrics without line times.
+    pub words: WordSource,
+    pub lines: Vec<TimedLine>,
+    pub report: Report,
+}
+
+/// Every [`WordSource`] choice is listed here, the default first.
+pub const WORD_SOURCES: [WordSource; 4] = [
+    WordSource::SongbirdLrclib,
+    WordSource::Songbird,
+    WordSource::LrclibFirst,
+    WordSource::LrclibOnly,
+];
+
+/// Time the lyrics with the choice in `opts.words`. `heard` is a transcript of the same audio
+/// (see [`anchor::transcribe`]), when one was made. [`WordSource::LrclibOnly`] with line times
+/// does not run the aligner.
 pub fn time_lyrics(
     aligner: &Aligner,
     vocals: &[f32],
@@ -157,159 +176,265 @@ pub fn time_lyrics(
     heard: Option<&[AlignedWord]>,
     opts: &Options,
 ) -> Result<(Vec<TimedLine>, Report)> {
-    let duration = vocals.len() as f64 / ALIGN_RATE as f64;
-    let words: Vec<Vec<String>> = lyrics
-        .lines
+    let start = Start::new(vocals, lyrics, opts);
+    if opts.words == WordSource::LrclibOnly && start.use_times {
+        let t = start.source_only(lyrics);
+        return Ok((t.lines, t.report));
+    }
+    let aligned = start.align(aligner, vocals, lyrics, heard, opts)?;
+    let t = aligned.finish(lyrics, opts.words);
+    Ok((t.lines, t.report))
+}
+
+/// Time the lyrics once with every [`WordSource`] choice, in [`WORD_SOURCES`] order, so the host
+/// can change the choice for songs already prepared (Trevor, 2026-12-07: "can't we just have them
+/// all generate at the same time, so they can be changed on demand?"). The aligner runs once:
+/// the choices differ only in which word starts they keep afterwards, and
+/// [`WordSource::LrclibOnly`] needs no aligner at all.
+pub fn time_every_choice(
+    aligner: &Aligner,
+    vocals: &[f32],
+    lyrics: &SourceLyrics,
+    heard: Option<&[AlignedWord]>,
+    opts: &Options,
+) -> Result<Vec<Timed>> {
+    let start = Start::new(vocals, lyrics, opts);
+    let aligned = start.align(aligner, vocals, lyrics, heard, opts)?;
+    Ok(WORD_SOURCES
         .iter()
-        .map(|l| display_words(&l.text))
-        .collect();
-    let together: Vec<bool> = lyrics.lines.iter().map(|l| l.together).collect();
-    let act = voice::activity(&voice::envelope_db(vocals, ALIGN_RATE));
-    let mut report = Report {
-        lines: words.len(),
-        words_from: opts.words,
-        ..Report::default()
-    };
-
-    let use_times =
-        lyrics.is_synced() && matches!(opts.placement, Placement::Auto | Placement::LineTimes);
-    if opts.words == WordSource::LrclibOnly && use_times {
-        report.word_timed_lines = lyrics.lines.iter().filter(|l| l.words.is_some()).count();
-        let mut lines = source_only(&act, duration, lyrics, &words, &mut report);
-        keep_source_text(&mut lines, lyrics);
-        return Ok((lines, report));
-    }
-    // Without line times there is nothing to move onto the recording, so the aligner times them.
-    if opts.words == WordSource::LrclibOnly {
-        report.words_from = WordSource::Songbird;
-    }
-    let use_heard =
-        heard.is_some() && matches!(opts.placement, Placement::Auto | Placement::Transcript);
-    let anchors: Vec<Option<f64>> = match heard {
-        Some(h) if use_heard => anchor::line_starts(&words, h),
-        _ => vec![None; words.len()],
-    };
-    report.anchored_lines = anchors.iter().filter(|a| a.is_some()).count();
-
-    let est: Vec<f64> = if use_times {
-        let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
-        let diffs: Vec<f64> = anchors
-            .iter()
-            .zip(&lrc)
-            .filter_map(|(a, l)| a.map(|a| a - l))
-            .collect();
-        let off = if diffs.len() >= 3 {
-            report.placement = Some("line-times+transcript".into());
-            median(diffs)
-        } else {
-            report.placement = Some("line-times".into());
-            activity_shift(&act, lyrics, &words)
-        };
-        report.line_offset = Some(off);
-        lrc.iter().map(|t| t + off).collect()
-    } else if report.anchored_lines > 0 {
-        report.placement = Some("transcript".into());
-        interpolate(&anchors, &words, &act, duration)
-    } else {
-        report.placement = Some("spread".into());
-        spread_by_activity(&act, &words)
-    };
-
-    let mut placed = est.clone();
-    let (mut lines, mut first) = align_pass(
-        aligner,
-        vocals,
-        &act,
-        duration,
-        &words,
-        &together,
-        &est,
-        false,
-        opts,
-        &mut report,
-    )?;
-
-    if opts.refine {
-        let mut found: Vec<Option<f64>> = first.clone();
-        let est2: Vec<f64> = if use_times {
-            let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
-            let measure = |found: &[Option<f64>], fallback: f64| {
-                let diffs: Vec<f64> = found
-                    .iter()
-                    .zip(&lrc)
-                    .filter_map(|(f, l)| f.map(|f| f - l))
-                    .collect();
-                if diffs.is_empty() {
-                    fallback
-                } else {
-                    median(diffs)
-                }
-            };
-            let mut prev = report.line_offset.unwrap_or(0.0);
-            let mut off = measure(&found, prev);
-            // When the first guess was off by a line or more (fast songs whose lines all look
-            // alike to the activity match), one pass only gets part of the way back. Measure
-            // again from where the words landed until the shift settles (our own rule: on the
-            // JamendoLyrics Spanish pop song with 0.6 s rough line times, the first guess was
-            // 8.7 s off and one pass left it 2.5 s off; docs/lyrics.md).
-            let mut rounds = 0;
-            while (off - prev).abs() > SETTLED && rounds < MAX_SHIFT_ROUNDS {
-                let again: Vec<f64> = lrc.iter().map(|t| t + off).collect();
-                (_, found) = align_pass(
-                    aligner,
-                    vocals,
-                    &act,
-                    duration,
-                    &words,
-                    &together,
-                    &again,
-                    false,
-                    opts,
-                    &mut report,
-                )?;
-                prev = off;
-                off = measure(&found, prev);
-                rounds += 1;
+        .map(|&choice| {
+            if choice == WordSource::LrclibOnly && aligned.start.use_times {
+                aligned.start.source_only(lyrics)
+            } else {
+                aligned.finish(lyrics, choice)
             }
-            report.line_offset = Some(off);
-            place_locally(&lrc, &found, off, opts.local_lines, opts.local_min)
-        } else {
-            found
+        })
+        .collect())
+}
+
+/// What every choice starts from: the shown words and where the stem is singing.
+struct Start {
+    duration: f64,
+    words: Vec<Vec<String>>,
+    together: Vec<bool>,
+    act: Vec<bool>,
+    use_times: bool,
+}
+
+/// The aligner's words for every line, before a choice keeps any source word starts.
+struct Aligned {
+    start: Start,
+    lines: Vec<TimedLine>,
+    report: Report,
+    /// Where each line was placed for the last pass.
+    placed: Vec<f64>,
+}
+
+impl Start {
+    fn new(vocals: &[f32], lyrics: &SourceLyrics, opts: &Options) -> Self {
+        Self {
+            duration: vocals.len() as f64 / ALIGN_RATE as f64,
+            words: lyrics
+                .lines
                 .iter()
-                .zip(&est)
-                .map(|(f, e)| f.unwrap_or(*e))
-                .collect()
+                .map(|l| display_words(&l.text))
+                .collect(),
+            together: lyrics.lines.iter().map(|l| l.together).collect(),
+            act: voice::activity(&voice::envelope_db(vocals, ALIGN_RATE)),
+            use_times: lyrics.is_synced()
+                && matches!(opts.placement, Placement::Auto | Placement::LineTimes),
+        }
+    }
+
+    /// [`WordSource::LrclibOnly`] with line times.
+    fn source_only(&self, lyrics: &SourceLyrics) -> Timed {
+        let mut report = Report {
+            lines: self.words.len(),
+            words_from: WordSource::LrclibOnly,
+            word_timed_lines: lyrics.lines.iter().filter(|l| l.words.is_some()).count(),
+            ..Report::default()
         };
-        placed = est2.clone();
-        (lines, first) = align_pass(
+        let mut lines = source_only(&self.act, self.duration, lyrics, &self.words, &mut report);
+        keep_source_text(&mut lines, lyrics);
+        Timed {
+            words: WordSource::LrclibOnly,
+            lines,
+            report,
+        }
+    }
+
+    fn align(
+        self,
+        aligner: &Aligner,
+        vocals: &[f32],
+        lyrics: &SourceLyrics,
+        heard: Option<&[AlignedWord]>,
+        opts: &Options,
+    ) -> Result<Aligned> {
+        let Start {
+            duration,
+            ref words,
+            ref together,
+            ref act,
+            use_times,
+        } = self;
+        let mut report = Report {
+            lines: words.len(),
+            ..Report::default()
+        };
+        let use_heard =
+            heard.is_some() && matches!(opts.placement, Placement::Auto | Placement::Transcript);
+        let anchors: Vec<Option<f64>> = match heard {
+            Some(h) if use_heard => anchor::line_starts(words, h),
+            _ => vec![None; words.len()],
+        };
+        report.anchored_lines = anchors.iter().filter(|a| a.is_some()).count();
+
+        let est: Vec<f64> = if use_times {
+            let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
+            let diffs: Vec<f64> = anchors
+                .iter()
+                .zip(&lrc)
+                .filter_map(|(a, l)| a.map(|a| a - l))
+                .collect();
+            let off = if diffs.len() >= 3 {
+                report.placement = Some("line-times+transcript".into());
+                median(diffs)
+            } else {
+                report.placement = Some("line-times".into());
+                activity_shift(act, lyrics, words)
+            };
+            report.line_offset = Some(off);
+            lrc.iter().map(|t| t + off).collect()
+        } else if report.anchored_lines > 0 {
+            report.placement = Some("transcript".into());
+            interpolate(&anchors, words, act, duration)
+        } else {
+            report.placement = Some("spread".into());
+            spread_by_activity(act, words)
+        };
+
+        let mut placed = est.clone();
+        let (mut lines, mut first) = align_pass(
             aligner,
             vocals,
-            &act,
+            act,
             duration,
-            &words,
-            &together,
-            &est2,
-            opts.line_windows,
+            words,
+            together,
+            &est,
+            false,
             opts,
             &mut report,
         )?;
-        let _ = first;
+
+        if opts.refine {
+            let mut found: Vec<Option<f64>> = first.clone();
+            let est2: Vec<f64> = if use_times {
+                let lrc: Vec<f64> = lyrics.lines.iter().map(|l| l.start.unwrap()).collect();
+                let measure = |found: &[Option<f64>], fallback: f64| {
+                    let diffs: Vec<f64> = found
+                        .iter()
+                        .zip(&lrc)
+                        .filter_map(|(f, l)| f.map(|f| f - l))
+                        .collect();
+                    if diffs.is_empty() {
+                        fallback
+                    } else {
+                        median(diffs)
+                    }
+                };
+                let mut prev = report.line_offset.unwrap_or(0.0);
+                let mut off = measure(&found, prev);
+                // When the first guess was off by a line or more (fast songs whose lines all look
+                // alike to the activity match), one pass only gets part of the way back. Measure
+                // again from where the words landed until the shift settles (our own rule: on the
+                // JamendoLyrics Spanish pop song with 0.6 s rough line times, the first guess was
+                // 8.7 s off and one pass left it 2.5 s off; docs/lyrics.md).
+                let mut rounds = 0;
+                while (off - prev).abs() > SETTLED && rounds < MAX_SHIFT_ROUNDS {
+                    let again: Vec<f64> = lrc.iter().map(|t| t + off).collect();
+                    (_, found) = align_pass(
+                        aligner,
+                        vocals,
+                        act,
+                        duration,
+                        words,
+                        together,
+                        &again,
+                        false,
+                        opts,
+                        &mut report,
+                    )?;
+                    prev = off;
+                    off = measure(&found, prev);
+                    rounds += 1;
+                }
+                report.line_offset = Some(off);
+                place_locally(&lrc, &found, off, opts.local_lines, opts.local_min)
+            } else {
+                found
+                    .iter()
+                    .zip(&est)
+                    .map(|(f, e)| f.unwrap_or(*e))
+                    .collect()
+            };
+            placed = est2.clone();
+            (lines, first) = align_pass(
+                aligner,
+                vocals,
+                act,
+                duration,
+                words,
+                together,
+                &est2,
+                opts.line_windows,
+                opts,
+                &mut report,
+            )?;
+            let _ = first;
+        }
+        report.word_timed_lines = lyrics.lines.iter().filter(|l| l.words.is_some()).count();
+        Ok(Aligned {
+            start: self,
+            lines,
+            report,
+            placed,
+        })
     }
-    report.word_timed_lines = lyrics.lines.iter().filter(|l| l.words.is_some()).count();
-    if use_times && report.word_timed_lines > 0 {
-        let shifts: Vec<f64> = placed
-            .iter()
-            .zip(&lyrics.lines)
-            .map(|(p, l)| p - l.start.unwrap_or(0.0))
-            .collect();
-        report.repaired_lines = match opts.words {
-            WordSource::SongbirdLrclib => repair_bunched(&mut lines, &lyrics.lines, &shifts),
-            WordSource::LrclibFirst => use_source_words(&mut lines, &lyrics.lines, &shifts),
-            WordSource::Songbird | WordSource::LrclibOnly => 0,
+}
+
+impl Aligned {
+    /// The aligner's words with the word starts `choice` takes from the source.
+    fn finish(&self, lyrics: &SourceLyrics, choice: WordSource) -> Timed {
+        let mut lines = self.lines.clone();
+        let mut report = self.report.clone();
+        // Without line times there is nothing to move onto the recording, so
+        // [`WordSource::LrclibOnly`] keeps the aligner's words.
+        report.words_from = match choice {
+            WordSource::LrclibOnly => WordSource::Songbird,
+            other => other,
         };
+        if self.start.use_times && report.word_timed_lines > 0 {
+            let shifts: Vec<f64> = self
+                .placed
+                .iter()
+                .zip(&lyrics.lines)
+                .map(|(p, l)| p - l.start.unwrap_or(0.0))
+                .collect();
+            report.repaired_lines = match choice {
+                WordSource::SongbirdLrclib => repair_bunched(&mut lines, &lyrics.lines, &shifts),
+                WordSource::LrclibFirst => use_source_words(&mut lines, &lyrics.lines, &shifts),
+                WordSource::Songbird | WordSource::LrclibOnly => 0,
+            };
+        }
+        keep_source_text(&mut lines, lyrics);
+        Timed {
+            words: choice,
+            lines,
+            report,
+        }
     }
-    keep_source_text(&mut lines, lyrics);
-    Ok((lines, std::mem::take(&mut report)))
 }
 
 /// The shown lines take the source's own text, sections, singers and `together` marks.
@@ -1041,6 +1166,71 @@ mod tests {
         assert!((two[0].start - (22.0 + shift)).abs() < 0.002);
         assert!(two[1].start > two[0].start && two[1].start < 33.1);
         assert!(two[1].end <= 33.15, "end {}", two[1].end);
+    }
+
+    #[test]
+    fn every_choice_comes_from_one_aligner_run() {
+        // The aligner bunched line one; line two it timed well, and the source has word
+        // starts for both, 10 s earlier than the recording.
+        let words = vec![w(&["a", "b", "c", "d", "e", "f"]), w(&["g", "h", "i", "j"])];
+        let lyrics = SourceLyrics {
+            lines: vec![
+                SourceLine {
+                    text: "a b c d e f".into(),
+                    ..source(&[10.05, 10.55, 11.2, 11.8, 12.4, 13.0])
+                },
+                SourceLine {
+                    text: "g h i j".into(),
+                    ..source(&[20.1, 20.4, 21.4, 21.9])
+                },
+            ],
+            singers_from: None,
+        };
+        let aligned = Aligned {
+            start: Start {
+                duration: 60.0,
+                together: vec![false; 2],
+                act: vec![false; (60.0 / voice::FRAME_SECONDS) as usize],
+                words,
+                use_times: true,
+            },
+            lines: vec![
+                timed(&[20.0, 20.5, 23.0, 23.08, 23.16, 23.24]),
+                timed(&[30.0, 30.5, 31.0, 31.5]),
+            ],
+            report: Report {
+                lines: 2,
+                word_timed_lines: 2,
+                ..Report::default()
+            },
+            placed: vec![20.05, 30.1],
+        };
+        let starts = |choice| {
+            let t = aligned.finish(&lyrics, choice);
+            assert_eq!(t.words, choice);
+            assert_eq!(t.lines[0].text, "a b c d e f");
+            let line = |i: usize| {
+                t.lines[i]
+                    .words
+                    .iter()
+                    .map(|w| w.start)
+                    .collect::<Vec<f64>>()
+            };
+            (line(0), line(1), t.report)
+        };
+        let (one, two, report) = starts(WordSource::Songbird);
+        assert_eq!((one[3], two[1], report.repaired_lines), (23.08, 30.5, 0));
+        // The default repairs only the bunched line.
+        let (one, two, report) = starts(WordSource::SongbirdLrclib);
+        assert_eq!((one[3], two[1], report.repaired_lines), (21.75, 30.5, 1));
+        // LRCLIB first takes the source's words on both.
+        let (_, two, report) = starts(WordSource::LrclibFirst);
+        assert_eq!((two[1], report.repaired_lines), (30.5, 2));
+        assert_eq!(two[2], 31.5);
+        // Without the aligner, LRCLIB only is made apart from it (source_only); asked of the
+        // aligner's words it keeps them, named as ours.
+        let (_, _, report) = starts(WordSource::LrclibOnly);
+        assert_eq!(report.words_from, WordSource::Songbird);
     }
 
     #[test]

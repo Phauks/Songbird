@@ -4,7 +4,7 @@
 	// romanization. Timing comes from the song's timed lyrics (lyricWindow in look.ts).
 	import { fitSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/stage/look.ts';
 	import type { DisplaySettings } from '#lib/core/room/queue.ts';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import type { LineTag } from './parts-format.ts';
@@ -61,12 +61,23 @@
 	const EVERYONE = '#f6f0ff';
 	const px = $derived(LYRIC_SIZES[size]);
 
-	/** How a word looks for its progress, under the chosen highlight, in the colour of whoever sings it. */
-	function wordStyle(progress: number, sung: string): string {
-		if (highlight === 'wipe' && !reduced && progress > 0 && progress < 1) {
+	/** Words wipe from left to right as they are sung (the default highlight). */
+	const wiping = $derived(highlight === 'wipe' && !reduced);
+
+	/**
+	 * How a word looks for its progress, under the chosen highlight, in the colour of whoever sings it.
+	 * A wiping word is always drawn the same way, a sung part and an unsung part, on every line:
+	 * only how far the wipe has got and the two colours change. Switching between plain colour and
+	 * the wipe made each word vanish and fade back in once it was sung (Trevor, 2026-12-07: "after
+	 * each word finishes glowing, it flashes"). The colours fade when a line becomes current or is
+	 * done (`.word.wipe` below).
+	 */
+	function wordStyle(progress: number, sung: string, current: boolean): string {
+		if (wiping) {
 			const at = (progress * 100).toFixed(1);
-			return `background: linear-gradient(90deg, ${sung} ${at}%, ${palette.unsung} ${at}%); -webkit-background-clip: text; background-clip: text; color: transparent;`;
+			return current ? `--lit: ${sung}; --dim: ${palette.unsung}; --at: ${at}%;` : `--lit: ${palette.next}; --dim: ${palette.next}; --at: ${at}%;`;
 		}
+		if (!current) return '';
 		const lit = highlight === 'ball' ? progress >= 1 : progress > 0;
 		return `color: ${lit ? sung : palette.unsung};`;
 	}
@@ -76,6 +87,8 @@
 	/** How long a line takes to move to its new place when the singer reaches the next line
 	 * (approved mockup G, "Lines glide up", 2026-12-06). Calm motion only: no flashing rule. */
 	const GLIDE_MS = 450;
+	/** Svelte's `cubicOut` as a CSS easing (easeOutCubic). */
+	const CUBIC_OUT = 'cubic-bezier(0.33, 1, 0.68, 1)';
 
 	/** Lines sung at the same time (approved mockup "Two singers at once", 2026-12-06) are shown as one group. */
 	const groups = $derived(
@@ -94,35 +107,115 @@
 		}
 		return out;
 	});
+	type Item = (typeof items)[number];
+	/**
+	 * The rows by key. The words' progress changes every frame, but the rows only change when a line
+	 * comes, goes or becomes current, so the list below is only laid out again then. Laid out every
+	 * frame, each glide was stopped on the next frame and lines jumped to their places.
+	 */
+	const order = $derived(items.map((item) => `${item.key}${item.group?.[0].current ? '*' : ''}`).join(' '));
+	const rows = $derived(order ? order.split(' ').map((row) => parseInt(row, 10)) : []);
+	/** The latest of each row, kept for a row that is leaving so it still shows while it fades. */
+	const kept = new Map<number, Item>();
+	function itemOf(key: number): Item {
+		const item = items.find((one) => one.key === key);
+		if (item) kept.set(key, item);
+		return item ?? kept.get(key) ?? { key, group: null };
+	}
+
 	/** A line's side in the two-sides view. */
 	function sideOf(line: ShownLine): LineTag['side'] {
 		const tag = tags?.get(line.index);
 		return sides && tag ? tag.side : 'middle';
 	}
 
+	let box = $state<HTMLDivElement>();
+	/** Each row's place before the latest change: on screen (`seen`) and in the box (`place`). */
+	const before = new WeakMap<Element, { seen: DOMRect; font: number; place: { top: number; left: number; width: string } }>();
+	/** The glide each row is on, if any. */
+	const gliding = new WeakMap<Element, Animation>();
+	/** A row's text size: its first line's, or the cue's. */
+	function fontOf(el: HTMLElement): number {
+		return parseFloat(getComputedStyle(el.querySelector('.sized') ?? el).fontSize) || 1;
+	}
+	/** Rows still in the column (a row that is leaving is taken out of it). */
+	function inColumn(): HTMLElement[] {
+		return [...(box?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && el.style.position !== 'absolute');
+	}
+
+	// Before the rows change: where each one is, read before Svelte updates the page.
+	$effect.pre(() => {
+		void rows;
+		for (const el of untrack(inColumn)) {
+			// Mid-glide, the row is seen scaled: its letters are that much bigger or smaller.
+			const style = getComputedStyle(el);
+			const seenScale = new DOMMatrix(style.transform).a || 1;
+			// The exact width (offsetWidth rounds), so the line wraps the same once it is taken out.
+			before.set(el, { seen: el.getBoundingClientRect(), font: fontOf(el) * seenScale, place: { top: el.offsetTop, left: el.offsetLeft, width: style.width } });
+		}
+	});
+
 	/**
-	 * Moves a line from where it was to its new place and size. Like Svelte's `flip`, but with one
-	 * scale for both directions, so a line that wraps differently as the current line is not
-	 * stretched on the way. With reduced motion, lines take their new place at once.
+	 * After the rows change: each row that stays glides from where it was seen to its new place and
+	 * size (approved mockup G, "Lines glide up", 2026-12-06). It is scaled by how its text size
+	 * changes, so the letters start the size they were seen at and grow or shrink to their new size,
+	 * even when the line wraps differently as the current line. With reduced motion, lines take their
+	 * new place at once. Done here rather than with Svelte's `animate`, which only knows the row's box
+	 * before and after (not its text size) and places a leaving row from where the new row pushed it.
 	 */
-	function glide(node: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
-		const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-		const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-		const scale = Math.sqrt((from.width * from.height) / Math.max(1, to.width * to.height)) || 1;
-		const base = getComputedStyle(node).transform;
-		const start = base === 'none' ? '' : base;
-		return {
-			duration: reduced ? 0 : GLIDE_MS,
-			easing: cubicOut,
-			css: (t: number, u: number) =>
-				`transform: ${start} translate(${u * dx}px, ${u * dy}px) scale(${t + u * scale});`
-		};
+	$effect(() => {
+		void rows;
+		if (reduced) return;
+		for (const el of untrack(inColumn)) {
+			const was = before.get(el);
+			if (!was) continue;
+			const from = was.seen;
+			gliding.get(el)?.cancel();
+			const to = el.getBoundingClientRect();
+			const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+			const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+			const scale = was.font / fontOf(el);
+			if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.005) continue;
+			gliding.set(
+				el,
+				el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: 'none' }], {
+					duration: GLIDE_MS,
+					easing: CUBIC_OUT
+				})
+			);
+		}
+	});
+
+	/**
+	 * A line leaving: it is taken out of the column at once, where it was, and fades as it rises a
+	 * little, away from the line gliding into its place, so the
+	 * lines that stay glide to their new places and nothing moves again when it is gone. Left in the
+	 * column it pushed the box open to four rows for a moment, then the rows jumped back when it went
+	 * (Trevor, 2026-12-07: "there is a moment when there is four lines, then the top disappears, and
+	 * the lines bounce down").
+	 */
+	function leave(node: HTMLElement) {
+		const place = before.get(node)?.place;
+		if (place) {
+			node.style.position = 'absolute';
+			node.style.top = `${place.top}px`;
+			node.style.left = `${place.left}px`;
+			node.style.width = place.width;
+			node.style.margin = '0';
+		}
+		return reduced ? fade(node, { duration: 300 }) : fly(node, { y: -24, duration: GLIDE_MS * 0.6, easing: cubicOut });
+	}
+	/** A line coming in, or coming back before it had gone: back in the column, rising into place. */
+	function arrive(node: HTMLElement) {
+		for (const key of ['position', 'top', 'left', 'width', 'margin'] as const) node.style[key] = '';
+		return fly(node, { y: reduced ? 0 : 24, duration: reduced ? 300 : GLIDE_MS, easing: cubicOut });
 	}
 </script>
 
 <div
 	class="lyrics {backdrop}"
 	class:sides
+	bind:this={box}
 	style:font-family={fontStack}
 	style:min-height={boxHeight ? `${boxHeight}px` : null}
 	aria-live="off">
@@ -161,8 +254,9 @@
 					{@const active = line.current && word.progress > 0 && word.progress < 1}
 					<span
 						class="word"
+						class:wipe={wiping}
 						class:under={highlight === 'underline' && line.current && word.progress > 0}
-						style={line.current ? wordStyle(word.progress, wordColor) : ''}
+						style={wordStyle(word.progress, wordColor, line.current)}
 						style:text-decoration-color={wordColor}
 						>{#if highlight === 'ball' && active}<span
 								class="ball"
@@ -188,20 +282,19 @@
 			</div>
 		</div>
 	{/snippet}
-	{#each items as item (item.key)}
+	{#each rows as key (key)}
 		<!-- One line, or lines sung at the same time by different singers (approved mockup "Two singers
 		     at once", 2026-12-06): one block with a bar, or one row on two sides. The group glides as one.
 		     Or the cue, one current row high, in the middle place. -->
-		{@const group = item.group}
+		{@const group = itemOf(key).group}
 		<div
 			class={group ? `group ${group.length > 1 ? 'middle' : sideOf(group[0])}` : 'cue-slot'}
 			class:pair={group && group.length > 1}
 			class:row={sides && group?.length === 2}
 			style:min-height={group ? null : `${Math.round(px * 1.12)}px`}
 			style:font-size={group ? null : `${Math.round(px * 0.5)}px`}
-			animate:glide
-			in:fly={{ y: reduced ? 0 : 24, duration: reduced ? 300 : GLIDE_MS, easing: cubicOut }}
-			out:fade={{ duration: reduced ? 300 : GLIDE_MS * 0.6 }}>
+			in:arrive
+			out:leave>
 			{#if group}
 				{#each group as line (line.index)}{@render one(line, group.length)}{/each}
 			{:else if cue}
@@ -222,6 +315,8 @@
 		padding: 24px 28px;
 		border-radius: 28px;
 		text-align: center;
+		/* Lines leaving are placed in the box while they fade (leave). */
+		position: relative;
 	}
 	.lyrics.sides {
 		align-self: stretch;
@@ -247,6 +342,27 @@
 	.text,
 	.word {
 		transition: color 0.45s ease-out;
+	}
+	/* A wiping word: the sung part in --lit up to --at, the rest in --dim. The two colours are
+	   registered below so they fade like `color` does; the wipe itself follows the song. */
+	.word.wipe {
+		background: linear-gradient(90deg, var(--lit) var(--at), var(--dim) var(--at));
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		transition:
+			--lit 0.45s ease-out,
+			--dim 0.45s ease-out;
+	}
+	@property --lit {
+		syntax: '<color>';
+		inherits: false;
+		initial-value: transparent;
+	}
+	@property --dim {
+		syntax: '<color>';
+		inherits: false;
+		initial-value: transparent;
 	}
 	.group {
 		display: flex;

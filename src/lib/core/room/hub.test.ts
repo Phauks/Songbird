@@ -33,6 +33,13 @@ describe('who may join', () => {
 		expect(admit(url('role=stage&key=screen-key-xyz'), KEY)).toEqual({ reject: 'host-key' });
 	});
 
+	it('keeps the sound output id of a Soundstage or host screen, never a phone', () => {
+		expect(admit(url(`role=stage&key=${KEY}&out=tab-12345678`), KEY)).toEqual({ peer: { role: 'stage', name: undefined, deviceId: undefined, output: 'tab-12345678' } });
+		expect(admit(url(`role=admin&key=${KEY}&out=tab-12345678`), KEY)).toMatchObject({ peer: { output: 'tab-12345678' } });
+		expect(admit(url(`role=admin&key=${KEY}&out=bad id`), KEY)).toEqual({ peer: { role: 'admin', name: undefined, deviceId: undefined } });
+		expect(admit(url('role=guest&out=tab-12345678'), KEY)).toEqual({ peer: { role: 'guest', name: undefined, deviceId: undefined } });
+	});
+
 	it('never accepts an empty host key', () => {
 		expect(admit(url('role=admin&key='), '')).toEqual({ reject: 'host-key' });
 	});

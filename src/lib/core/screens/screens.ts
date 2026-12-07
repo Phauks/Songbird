@@ -26,11 +26,16 @@ export const SCREEN_NAME_MAX = 40;
 export const SCREEN_COOKIE = 'songbird_screen';
 const SCREEN_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 
-/** A screen as the host sees it: its id (a hash, never its cookie), its name, whether it shows the Soundstage now. */
+/**
+ * A screen as the host sees it: its id (a hash, never its cookie), its name, whether it shows the
+ * Soundstage now, and whether it plays the song (outputs.ts; kept with the screen, so it lasts into
+ * the host's later rooms; missing means on).
+ */
 export interface ScreenInfo {
 	id: string;
 	name: string;
 	online?: boolean;
+	sound?: boolean;
 }
 
 /** What /api/screen answers a waiting screen: a code to show, or the key to join the room with. */
@@ -121,10 +126,17 @@ export function screenNameFrom(userAgent: string): string {
 	return [browser, system].filter(Boolean).join(' · ') || 'Browser';
 }
 
-/** The host's remembered screens with one added, or renamed if it is there already. */
+/** The host's remembered screens with one added, or renamed if it is there already (keeping its sound choice). */
 export function withScreen(screens: readonly ScreenInfo[], screen: ScreenInfo): ScreenInfo[] {
 	const kept = { id: screen.id, name: screen.name };
-	return screens.some((s) => s.id === screen.id) ? screens.map((s) => (s.id === screen.id ? kept : s)) : [...screens, kept];
+	return screens.some((s) => s.id === screen.id)
+		? screens.map((s) => (s.id === screen.id ? { ...kept, ...(s.sound === false ? { sound: false } : {}) } : s))
+		: [...screens, kept];
+}
+
+/** The remembered screens with one's sound turned on or off; only "off" is kept, since on is the default. */
+export function withScreenSound(screens: readonly ScreenInfo[], id: string, on: boolean): ScreenInfo[] {
+	return screens.map((s) => (s.id === id ? { id: s.id, name: s.name, ...(on ? {} : { sound: false }) } : s));
 }
 
 /** The remembered screens as stored, dropping anything that is not one. */
@@ -133,9 +145,10 @@ export function parseScreens(value: unknown): ScreenInfo[] {
 	const screens: ScreenInfo[] = [];
 	for (const item of value) {
 		if (!item || typeof item !== 'object') continue;
-		const { id, name } = item as Record<string, unknown>;
+		const { id, name, sound } = item as Record<string, unknown>;
 		const parsed = parseScreenName(name);
-		if (typeof id === 'string' && /^[0-9a-f]{64}$/.test(id) && parsed && !screens.some((s) => s.id === id)) screens.push({ id, name: parsed });
+		if (typeof id === 'string' && /^[0-9a-f]{64}$/.test(id) && parsed && !screens.some((s) => s.id === id))
+			screens.push({ id, name: parsed, ...(sound === false ? { sound: false } : {}) });
 	}
 	return screens;
 }

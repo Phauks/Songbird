@@ -28,7 +28,7 @@ import type { HostGpu } from './machines.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.ts';
 import { parseRecording, type Recording } from '../../src/lib/core/prep/recording.ts';
-import { parseScreens, withScreen, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
+import { parseScreens, withScreen, withScreenSound, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
 
 /** Most songs whose facts a host keeps, for the idle facts channel (our own choice, as the desktop app read). */
 const FACT_SONGS_KEPT = 500;
@@ -121,6 +121,11 @@ export class Host extends DurableObject<Env> {
 	async renameScreen(id: string, name: string): Promise<void> {
 		const screens = await this.screens();
 		if (screens.some((s) => s.id === id)) await this.ctx.storage.put('screens', withScreen(screens, { id, name }));
+	}
+
+	/** Whether a screen plays the song (src/lib/core/screens/outputs.ts), kept for the host's later rooms. */
+	async setScreenSound(id: string, on: boolean): Promise<void> {
+		await this.ctx.storage.put('screens', withScreenSound(await this.screens(), id, on));
 	}
 
 	async forgetScreen(id: string): Promise<void> {

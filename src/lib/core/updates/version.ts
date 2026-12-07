@@ -10,7 +10,7 @@ export const APP_VERSION = '0.1.0';
  * The room protocol version. A change that old screens cannot read raises it; a screen whose
  * version differs from its room's shows "Update available" and reloads to the new build.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** What /api/version answers. */
 export interface VersionInfo {

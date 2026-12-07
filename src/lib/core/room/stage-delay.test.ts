@@ -20,8 +20,8 @@ describe('Soundstage delay', () => {
 		expect(result.broadcast).toEqual([]);
 	});
 
-	it('comes only from the Soundstage', () => {
-		expect(send('admin', { type: 'stageDelay', seconds: 0.1 }).reply).toMatchObject({ type: 'error', reason: 'not-allowed' });
+	it('comes from a Soundstage or a host screen that plays the song, never a phone', () => {
+		expect(send('admin', { type: 'stageDelay', seconds: 0.1 }).state?.stageDelay).toBe(0.1);
 		expect(send('guest', { type: 'stageDelay', seconds: 0.1 }).reply).toMatchObject({ type: 'error', reason: 'not-allowed' });
 	});
 

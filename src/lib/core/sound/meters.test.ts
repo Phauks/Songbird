@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { envelopeAt, meterLevels, missingParts, songParts } from './meters.ts';
+import { envelopeAt, masterMeter, meterLevels, missingParts, songParts } from './meters.ts';
 import { DEFAULT_MIX } from '../room/queue.ts';
 import { parseEnvelopes, parseRawEnvelopes } from '../stage/look.ts';
 
@@ -34,6 +34,14 @@ describe('part meters', () => {
 	it('reads 0 while paused and nothing without envelopes', () => {
 		expect(meterLevels(envelopes, 0.1, DEFAULT_MIX, false).vocals).toBe(0);
 		expect(meterLevels(null, 0.1, DEFAULT_MIX, true)).toEqual({});
+	});
+
+	it('meters Master as the loudest part after its own fader', () => {
+		expect(masterMeter({ vocals: 80, drums: 40 }, { master: 100, muted: [] })).toBe(80);
+		expect(masterMeter({ vocals: 80, drums: 40 }, { master: 50, muted: [] })).toBe(40);
+		expect(masterMeter({ vocals: 120 }, { master: 150, muted: [] })).toBe(150);
+		expect(masterMeter({ vocals: 80 }, { master: 100, muted: ['master'] })).toBe(0);
+		expect(masterMeter({}, { master: 100, muted: [] })).toBeNull();
 	});
 
 	it('keeps every stem by name, while the visuals still get their four', () => {

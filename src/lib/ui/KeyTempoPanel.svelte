@@ -6,8 +6,6 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDecimal, formatPercent, formatSigned } from '#lib/client/language.svelte.ts';
 	import { KEY_RANGE, RATE_LIMITS, ROUGH_BELOW_RATE, roughTempo, stepKey, stepRate } from '#lib/core/playback/key-tempo.ts';
-	import { hostPlace } from '#lib/client/host-place.svelte.ts';
-	import { Settings } from '#lib/ui/icons.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import StepRow from '#lib/ui/kit/StepRow.svelte';
 	import Gauge from '@lucide/svelte/icons/gauge';
@@ -34,11 +32,8 @@
 
 {#if live}
 	<section class="card keytempo" aria-labelledby="key-tempo-title">
-		<div class="head">
-			<CardTitle id="key-tempo-title" icon={Gauge}>{m.mix_key_tempo()}</CardTitle>
-			<!-- The sound's settings are in Settings (approved "One place for settings" mockup, 2026-12-05). -->
-			<button class="btn icon" aria-label={m.mix_sound_settings()} title={m.mix_sound_settings()} onclick={() => hostPlace.reveal('soundSettings')}><Settings size={20} aria-hidden="true" /></button>
-		</div>
+		<!-- No settings button: the sound's settings are in Settings (Trevor, 2026-12-07: "remove settings cog from key and tempo"). -->
+		<CardTitle id="key-tempo-title" icon={Gauge}>{m.mix_key_tempo()}</CardTitle>
 		<StepRow
 			name={m.admin_mix_key()}
 			value={formatSigned(live.mix.key)}
@@ -79,12 +74,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
-	}
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
 	}
 	.hint {
 		display: flex;

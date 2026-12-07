@@ -115,11 +115,6 @@
 	/** Every country, by name in the screen's language; one picked before stays listed. */
 	const countries = $derived([...new Set([...COUNTRIES, ...s.countries])].sort((a, b) => countryName(a).localeCompare(countryName(b), language())));
 
-	function speedWords(speed: number | null): string {
-		if (speed === null) return m.gpu_card_speed_unknown();
-		return m.gpu_card_speed({ times: new Intl.NumberFormat(language(), { maximumFractionDigits: 1 }).format(speed) });
-	}
-
 	function priceWords(name: string): string {
 		if (!prices) return '';
 		const price = prices[name];
@@ -201,7 +196,6 @@
 								<Checkbox checked={allowed.has(card.name)} disabled={busy} onchange={(on) => toggleCards([card.name], on)} tone={allowed.has(card.name) ? undefined : 'muted'}>
 									{card.name}
 								</Checkbox>
-								<span class="speed">{speedWords(card.speedVs3060)}</span>
 								<span class="price">{priceWords(card.name)}</span>
 							</div>
 						{/each}
@@ -215,7 +209,6 @@
 
 <style>
 	.count,
-	.speed,
 	.price {
 		margin: 0;
 		color: var(--muted);
@@ -243,29 +236,16 @@
 		min-height: var(--tap);
 	}
 	.card-row {
-		grid-template-columns: minmax(0, 1fr) 7rem 9rem;
+		grid-template-columns: minmax(0, 1fr) 9rem;
 		padding-left: 1.25rem;
 	}
-	.speed,
 	.price {
 		text-align: end;
 		white-space: nowrap;
 	}
 	@media (max-width: 30rem) {
-		/* On narrow screens the speed and price go under the card's name. */
 		.card-row {
-			grid-template-columns: minmax(0, 1fr) auto;
 			padding-left: 0.5rem;
-		}
-		.price {
-			grid-column: 2;
-		}
-		.speed {
-			grid-column: 2;
-			grid-row: 1;
-		}
-		.price {
-			grid-row: 2;
 		}
 	}
 	.foot {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { waiting, type SongPrep } from './prep.ts';
-import { gpuButton, speedVs3060, SWITCH_WINDOW_MS } from './gpu-button.ts';
+import { gpuButton, SWITCH_WINDOW_MS } from './gpu-button.ts';
 import type { RentedGpuStatus } from './rented-gpu.ts';
 import type { RentalStatus } from './rental-log.ts';
 
@@ -54,13 +54,5 @@ describe("the top bar's GPU button", () => {
 		expect(gpuButton({ ...base, phase: 'ready', account: account(0.84) }, [], 0).lowCredit).toBe(0.84);
 		expect(gpuButton({ ...base, phase: 'ready', account: account(2.87) }, [], 0).lowCredit).toBeNull();
 		expect(gpuButton({ ...base, keySaved: true }, [], 0).lowCredit).toBeNull();
-	});
-});
-
-describe('card speed', () => {
-	it('reads the speed against a 3060 from the worker profile', () => {
-		expect(speedVs3060('RTX 3060')).toBe(1);
-		expect(speedVs3060('Not a card')).toBeNull();
-		expect(speedVs3060(undefined)).toBeNull();
 	});
 });

@@ -22,7 +22,6 @@ import {
 	loadSuggestSettings,
 	SUGGEST_ALLOWED,
 	suggestCount,
-	type PrepareView,
 	type SuggestAdminView,
 	type SuggestMessage,
 	type SuggestSettings,
@@ -62,8 +61,6 @@ const POPULAR_ANSWER_EVERY = 10;
  * list is not sent whole for every artist looked up (our own pick).
  */
 const LOOKUP_REFRESH_MS = 3000;
-/** Most songs kept on the admin's Prepare ahead list. */
-const PREPARE_LIST = 30;
 
 /**
  * Popular songs wanted for lists of `limit` songs: twice as many, since the first list may take
@@ -125,9 +122,6 @@ export interface SuggestionDeps {
 	isPrepared: (song: Song) => boolean;
 	/** A prepared song's melody.json, if it has one. Never starts making one. */
 	readMelody: (song: Song) => Promise<Melody | null>;
-	/** Called when the songs to prepare ahead change; the server combines them with favorites. */
-	prepareChanged: () => void;
-	prepareNow: (song: Song) => void;
 	/** For duets: the stretches each of two singers would sing, null without timed lyrics. */
 	duetRanges: (song: Song) => Promise<[[number, number][], [number, number][]] | null>;
 	/** Tells the phones which lists are on. */
@@ -158,8 +152,6 @@ export class Suggestions {
 	 */
 	#popular: { at: number; songs: Candidate[]; next: number | null } | null = null;
 	#pending = new Set<string>();
-	/** Songs suggested lately without a measured range, for Prepare ahead. Newest last. */
-	#unmeasured = new Map<string, PrepareView>();
 	#refreshTimer: ReturnType<typeof setTimeout> | undefined;
 	#lookupTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -185,15 +177,6 @@ export class Suggestions {
 		let book = this.#book;
 		for (const p of performances) book = learn(book, p.singer, p);
 		this.#setBook(book);
-	}
-
-	/** Songs to get ready ahead, when the host turned that on: suggested songs whose range is unknown. */
-	toPrepare(): Song[] {
-		if (!this.settings.prepareAhead) return [];
-		return [...this.#unmeasured.values()]
-			.reverse()
-			.map((p) => p.song)
-			.filter((song) => !this.deps.isPrepared(song));
 	}
 
 	close(ws: Socket): void {
@@ -231,16 +214,12 @@ export class Suggestions {
 				this.settings = { ...this.settings, ...message.settings };
 				this.#save('settings', this.settings);
 				if (before.remember !== this.settings.remember) this.#setBook(this.#book);
-				if (before.prepareAhead !== this.settings.prepareAhead) this.deps.prepareChanged();
 				this.deps.publish(this.flags());
 				this.#refreshSoon();
 				return;
 			}
 			case 'forgetVoice':
 				this.#setBook(forget(this.#book, message.name));
-				return;
-			case 'prepareSuggested':
-				this.deps.prepareNow(message.song);
 				return;
 			case 'suggestAdmin':
 				this.#watchers.set(ws, { ...this.#watchers.get(ws), admin: true });
@@ -263,11 +242,7 @@ export class Suggestions {
 	#adminView(): SuggestAdminView {
 		return {
 			settings: this.settings,
-			singers: voiceViews(this.#book),
-			prepare: [...this.#unmeasured.values()]
-				.reverse()
-				.filter((p) => !this.deps.isPrepared(p.song))
-				.slice(0, PREPARE_LIST)
+			singers: voiceViews(this.#book)
 		};
 	}
 
@@ -352,8 +327,6 @@ export class Suggestions {
 		}
 		if (!this.settings.fits) shelves.well = [];
 		if (!this.settings.taste) shelves.like = [];
-		// The host's room-wide lists are for nobody in particular, so they name no one on Prepare ahead.
-		if (name) this.#noteUnmeasured(shelves, name);
 
 		return {
 			mode: request.mode,
@@ -537,25 +510,6 @@ export class Suggestions {
 				this.#pending.delete(key);
 				this.#refreshAfterLookup();
 			});
-	}
-
-	#noteUnmeasured(shelves: Shelves, name: string): void {
-		const before = this.#unmeasured.size;
-		for (const s of [...shelves.well, ...shelves.like]) {
-			if (this.deps.isPrepared(s.song) || s.fit?.source === 'melody') continue;
-			const old = this.#unmeasured.get(s.key);
-			let why: PrepareView['why'];
-			if (s.reason.kind === 'popular') why = { kind: 'popular' };
-			else if (s.reason.kind === 'similar') why = { kind: 'similar', artist: s.reason.artist };
-			else {
-				const to = old?.why.kind === 'suggested' ? old.why.to : [];
-				why = { kind: 'suggested', to: to.some((who) => sameSinger(who, name)) ? to : [...to, name].slice(-4) };
-			}
-			this.#unmeasured.delete(s.key);
-			this.#unmeasured.set(s.key, { song: s.song, why });
-		}
-		while (this.#unmeasured.size > PREPARE_LIST * 2) this.#unmeasured.delete(this.#unmeasured.keys().next().value!);
-		if (this.settings.prepareAhead && this.#unmeasured.size !== before) this.deps.prepareChanged();
 	}
 }
 

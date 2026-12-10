@@ -30,7 +30,6 @@ export type PrepStep = (typeof PREP_STEPS)[number];
 
 /**
  * Why a ready song is missing something. Screens word these (src/lib/client/words.ts):
- * - original-vocals: vocal removal is off, so the recording plays as it is.
  * - no-melody: the notes lane could not be read.
  * - no-lyrics: no lyrics were found for the song.
  * - no-timed-lyrics: lyrics were found but could not be timed.
@@ -38,7 +37,7 @@ export type PrepStep = (typeof PREP_STEPS)[number];
  * - no-beats: skips and trims in the song will not land on bar lines.
  * - no-video: video mode is on but the music video could not be downloaded.
  */
-export const PREP_WARNINGS = ['original-vocals', 'no-melody', 'no-lyrics', 'no-timed-lyrics', 'no-visuals', 'no-beats', 'no-video'] as const;
+export const PREP_WARNINGS = ['no-melody', 'no-lyrics', 'no-timed-lyrics', 'no-visuals', 'no-beats', 'no-video'] as const;
 export type PrepWarning = (typeof PREP_WARNINGS)[number];
 
 /** What the screens know about one song's preparation. */
@@ -302,5 +301,3 @@ export function songEndSeconds(entry: QueueEntry, prep: SongPrep | undefined): n
 	return prep?.seconds && prep.seconds > 0 ? Math.min(prep.seconds, entry.song.duration) : entry.song.duration;
 }
 
-/** The stem name a song gets when it plays unseparated. Mixer faders leave it at full level. */
-export const ORIGINAL_STEM = 'original';

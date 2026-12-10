@@ -48,8 +48,6 @@ function setUp(popularity: PopularityProvider, queued: Song[] = []) {
 		},
 		isPrepared: () => false,
 		readMelody: async () => null,
-		prepareChanged: () => undefined,
-		prepareNow: () => undefined,
 		duetRanges: async () => null,
 		publish: () => undefined,
 		sources: { similar: [], popularity, voicePrior: { id: 'fake', voiceType: async () => null } }

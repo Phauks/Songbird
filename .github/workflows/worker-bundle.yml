@@ -68,6 +68,10 @@ jobs:
           else
             git fetch --quiet origin "${SHA}" && git checkout --quiet --detach "${SHA}"
           fi
+          # The clone kept the token in .git/config; take it out before the build runs. The job's
+          # token can write (it attaches the bundle to a release), and the build runs the build
+          # scripts of every crate, which need none of that.
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git log --oneline -1
 
       - name: Read the profile
@@ -76,9 +80,12 @@ jobs:
           echo "asset=$(jq -r .bundle.asset worker/profile.json)" >> "$GITHUB_OUTPUT"
           echo "dev=$(jq -r .bundle.devTag worker/profile.json)" >> "$GITHUB_OUTPUT"
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned to a commit, as in ci.yml.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Build the worker programs
         run: cargo build --release --locked -p songbird-processor -p songbird-lyrics

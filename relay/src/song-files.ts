@@ -5,7 +5,6 @@
  * (`deleteAll`, src/room.ts). The stage then plays them from the room:
  *
  *   /api/stems/<sha256>/<model>/<file>      stems, loudness, words, beats, melody and the rest
- *   /api/downloads/<video id>.m4a           the original, when vocal removal is off
  *   /api/downloads/<video id>.video.mp4     the music video, in video mode
  *
  * the same addresses the old desktop room server used, so the stage is unchanged.
@@ -59,10 +58,23 @@ export function byteRange(header: string | null, size: number): { first: number;
 	return last < first ? 'whole' : { first, last };
 }
 
+/** Counts every change to any room's stored files in this isolate; see `SongFiles.revision`. */
+let changes = 0;
+
 export class SongFiles {
 	constructor(private readonly sql: SqlStorage) {
+		// A new store may stand for emptied storage (a new room in the same object), so it counts as a change.
+		changes++;
 		sql.exec(`CREATE TABLE IF NOT EXISTS song_files (path TEXT PRIMARY KEY, size INTEGER NOT NULL, done INTEGER NOT NULL)`);
 		sql.exec(`CREATE TABLE IF NOT EXISTS song_file_parts (path TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (path, part))`);
+	}
+
+	/**
+	 * A number that changes whenever a file is kept or removed, so a reader that keeps parsed files
+	 * (song-data.ts) knows when to read again. It only ever goes up, also across stores.
+	 */
+	get revision(): number {
+		return changes;
 	}
 
 	/** Whether the whole file is here. */
@@ -110,6 +122,7 @@ export class SongFiles {
 			flush();
 			if (expected !== undefined && Number.isFinite(expected) && expected !== size) throw new Error(`${path} came short: ${size} of ${expected} bytes`);
 			this.sql.exec(`UPDATE song_files SET size = ?, done = 1 WHERE path = ?`, size, path);
+			changes++;
 			return size;
 		} catch (error) {
 			this.remove(path);
@@ -133,11 +146,13 @@ export class SongFiles {
 
 	/** Removes every file under a path prefix. */
 	removeUnder(prefix: string): void {
+		changes++;
 		this.sql.exec(`DELETE FROM song_file_parts WHERE substr(path, 1, ?) = ?`, prefix.length, prefix);
 		this.sql.exec(`DELETE FROM song_files WHERE substr(path, 1, ?) = ?`, prefix.length, prefix);
 	}
 
 	remove(path: string): void {
+		changes++;
 		this.sql.exec(`DELETE FROM song_file_parts WHERE path = ?`, path);
 		this.sql.exec(`DELETE FROM song_files WHERE path = ?`, path);
 	}

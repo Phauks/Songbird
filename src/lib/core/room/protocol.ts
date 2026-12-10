@@ -89,6 +89,8 @@ export type ClientMessage =
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }
 	| { type: 'endEarly'; mode: EndMode }
+	/** The host takes an early ending back: the song plays on as planned before it. */
+	| { type: 'keepPlaying' }
 	/** Party games settings from the host (party/settings.ts). */
 	| { type: 'party'; party: Partial<PartySettings> }
 	/** Clears tonight's standings. */
@@ -199,6 +201,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'setLength',
 		'skip',
 		'endEarly',
+		'keepPlaying',
 		'languages',
 		'party',
 		'partyReset',
@@ -476,6 +479,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const party = parsePartySettings(message.party);
 			return party ? { type: 'party', party } : null;
 		}
+		case 'keepPlaying':
+			return { type: 'keepPlaying' };
 		case 'partyReset':
 			return { type: 'partyReset' };
 		case 'vote': {

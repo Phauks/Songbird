@@ -67,6 +67,7 @@
 	import { twoVoices } from '#lib/core/singing/two-voices.ts';
 	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
+	import { playedMix } from '#lib/core/party/locks.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
@@ -568,7 +569,7 @@
 						{held}
 						paused={live?.playback?.pausedAt != null}
 						{singers}
-						mix={live?.mix}
+						mix={live ? playedMix(live) : undefined}
 						team={singingTeam}
 						{crowned}
 					/>

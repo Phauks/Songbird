@@ -10,6 +10,7 @@ import { awards } from './standings.ts';
 import { crownNews, crownOf } from './king.ts';
 import { spin } from './roulette.ts';
 import { FASTER_RATE, TWIST_BONUS } from './twist-mix.ts';
+import { playedMix } from './locks.ts';
 import { askTwist, drawTwist, dropTwist, lyricsHidden, possibleTwists, vanishSpan, withoutTwist, withTwist } from './twists.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
@@ -175,6 +176,8 @@ describe('king of the stage', () => {
 	it('takes the fairness locks, like other contests', () => {
 		const state = { ...emptyRoom('ABCD'), party: { ...ALL_ON, leaderboard: false, king: true } };
 		const out = applyMessage(state, { type: 'mix', mix: { tempo: 1.1, vocals: 50 } }, 'admin', ctx);
-		expect(out.kind === 'state' && out.state.mix).toMatchObject({ tempo: 1, vocals: 0 });
+		// The host's own mix is kept; the locks decide what plays (locks.ts).
+		expect(out.kind === 'state' && out.state.mix).toMatchObject({ tempo: 1.1, vocals: 50 });
+		expect(out.kind === 'state' && playedMix(out.state)).toMatchObject({ tempo: 1, vocals: 0 });
 	});
 });

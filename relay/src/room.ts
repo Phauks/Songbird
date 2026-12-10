@@ -55,7 +55,7 @@ import { parseSuggestMessage } from '../../src/lib/core/suggest/messages.ts';
 import { parseSong } from '../../src/lib/core/room/protocol.ts';
 import { finalScore, LiveScoring } from '../../src/lib/core/singing/live-score.ts';
 import { isGpuProblem } from '../../src/lib/core/prep/rented-gpu.ts';
-import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLength } from '../../src/lib/core/prep/prep.ts';
+import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLengths } from '../../src/lib/core/prep/prep.ts';
 import { withPlan } from '../../src/lib/core/room/room.ts';
 import { afterSong, songEndsAt } from '../../src/lib/core/room/song-end.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
@@ -713,18 +713,8 @@ export class Room extends DurableObject<Env> {
 				},
 				onFailed: (song, code, detail, cause) =>
 					this.ctx.waitUntil(this.problems.report(code, { songId: song.id, subject: song.title, detail, ...(isGpuProblem(cause) ? { cause } : {}) })),
-				onPlayable: (songId, seconds) =>
-					this.ctx.waitUntil(
-						(async () => {
-							await this.problems.clear({ songId });
-							const room = await this.load();
-							const next = withRecordingLength(room, songId, seconds);
-							if (next !== room) {
-								await this.save(next);
-								this.screens.announce(next);
-							}
-						})()
-					),
+				// The room takes the recording's length when it follows prep (followPrep), which onChange starts.
+				onPlayable: (songId) => this.ctx.waitUntil(this.problems.clear({ songId })),
 				log: (message, detail) => this.note('prep', message, detail)
 			});
 			this.prepNow = prep;
@@ -755,7 +745,9 @@ export class Room extends DurableObject<Env> {
 		prep.want(tonight);
 		const freed = prep.free(new Set(tonight.map((song) => song.id)), songFilesLimit(this.env));
 		if (freed.length) console.log('[prep] freed room storage', JSON.stringify(freed));
-		const next = this.planWhenMapped(applyPrepToPlayback(room, (songId) => isDemoSong(songId) || prep.isReadyToSing(songId), Date.now()));
+		// Each song takes its recording's real length, also one added again after it was prepared.
+		const timed = withRecordingLengths(room, (songId) => prep.status(songId)?.seconds);
+		const next = this.planWhenMapped(applyPrepToPlayback(timed, (songId) => isDemoSong(songId) || prep.isReadyToSing(songId), Date.now()));
 		if (next !== room) {
 			await this.save(next);
 			this.screens.announce(next);

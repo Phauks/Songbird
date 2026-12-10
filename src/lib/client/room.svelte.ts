@@ -1,6 +1,6 @@
 import type { PhoneInfo } from '#lib/core/room/phones.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { LibraryMessage, LibraryView } from '#lib/core/songs/library.ts';
+import { applyLibraryUpdate, type LibraryMessage, type LibraryView } from '#lib/core/songs/library.ts';
 import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/room/protocol.ts';
 import type { Problem } from '#lib/core/errors/problems.ts';
@@ -252,6 +252,9 @@ export class RoomConnection {
 				break;
 			case 'library':
 				this.library = message.library;
+				break;
+			case 'libraryUpdate':
+				if (this.library) this.library = applyLibraryUpdate(this.library, message.update);
 				break;
 			case 'suggestions':
 				this.suggestions = message.view;

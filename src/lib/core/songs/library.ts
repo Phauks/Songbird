@@ -101,7 +101,6 @@ export interface Library {
 export const NIGHT_GAP_MS = 6 * 60 * 60 * 1000;
 /** A song stopped sooner than this was a skip, not a performance, and is not recorded. */
 export const MIN_SUNG_SECONDS = 30;
-export const MAX_FAVORITES = 500;
 // Sessions and the songs sung in them have no cap: History keeps everything (Trevor, 2026-12-05:
 // "why only 50? why a limit?"). The relay saves the library in pieces (relay/src/host.ts), so one
 // storage value does not bound it.
@@ -158,9 +157,11 @@ export function isFavorite(library: Library, song: Pick<Song, 'id' | 'isrc'>): b
 }
 
 /**
- * Hearts or un-hearts a song for one person. Everyone shares one list; each favorite keeps who
- * added it and who else likes it. Un-hearting removes only that person; the song leaves the
- * list when nobody likes it any more.
+ * Hearts or un-hearts a song in the host's Liked songs. Only the host's screen sends this: a
+ * guest's likes are kept on the guest's own device (device-likes.ts; Trevor, 2026-12-05). Each
+ * favorite keeps who liked it; the song leaves the list when nobody does any more. The list has
+ * no limit (Trevor, 2026-12-05: "why a limit?"): only the host adds to it, and it once dropped
+ * the oldest like without a word when the 501st was made.
  */
 export function setFavorite(library: Library, song: Song, name: string, on: boolean, now: number): Library {
 	const who = normalizeName(name);
@@ -171,7 +172,7 @@ export function setFavorite(library: Library, song: Song, name: string, on: bool
 		if (existing?.by.some((other) => sameSinger(other, who))) return library;
 		const favorites = existing
 			? library.favorites.map((favorite) => (favorite.key === key ? { ...favorite, by: [...favorite.by, who] } : favorite))
-			: [{ key, by: [who], at: now }, ...library.favorites].slice(0, MAX_FAVORITES);
+			: [{ key, by: [who], at: now }, ...library.favorites];
 		return prune({ ...withSong(library, song), favorites });
 	}
 	if (!existing) return library;
@@ -327,6 +328,66 @@ export function favoritesOf(view: LibraryView, name: string): FavoriteView[] {
 	return view.favorites.filter((favorite) => favorite.by.some((other) => sameSinger(other, name)));
 }
 
+/**
+ * What one kind of screen gets of the library. The host's screen gets all of it. A guest device
+ * gets the playlists (guests save songs to them), History and the recap, never the host's Liked
+ * songs: a guest's own likes are on their device. The Soundstage gets the recap, the only part
+ * it shows.
+ */
+export function libraryViewFor(view: LibraryView, role: Role): LibraryView {
+	if (role === 'admin') return view;
+	if (role === 'guest') return { ...view, favorites: [] };
+	return { favorites: [], playlists: [], nights: [], recap: view.recap };
+}
+
+/**
+ * A change to the library as screens hear it: only the parts that differ, so a like or a saved
+ * song does not send History again, and a sung song sends its own session, not every session.
+ */
+export interface LibraryUpdate {
+	favorites?: FavoriteView[];
+	playlists?: PlaylistView[];
+	/** The id of every session in order, and the sessions that are new or changed. */
+	nights?: { order: string[]; changed: NightView[] };
+	recap?: Recap | null;
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What changed from one view to the next, or null when nothing did. */
+export function libraryUpdate(before: LibraryView, after: LibraryView): LibraryUpdate | null {
+	const update: LibraryUpdate = {};
+	if (!sameJson(before.favorites, after.favorites)) update.favorites = after.favorites;
+	if (!sameJson(before.playlists, after.playlists)) update.playlists = after.playlists;
+	const old = new Map(before.nights.map((night) => [night.id, night]));
+	const changed = after.nights.filter((night) => !sameJson(old.get(night.id), night));
+	const order = after.nights.map((night) => night.id);
+	if (changed.length || !sameJson(order, before.nights.map((night) => night.id))) update.nights = { order, changed };
+	if (!sameJson(before.recap, after.recap)) update.recap = after.recap;
+	return Object.keys(update).length ? update : null;
+}
+
+/** The view a screen has, with one update applied. A session the screen never got is left out. */
+export function applyLibraryUpdate(view: LibraryView, update: LibraryUpdate): LibraryView {
+	const next = { ...view };
+	if (update.favorites) next.favorites = update.favorites;
+	if (update.playlists) next.playlists = update.playlists;
+	if (update.nights) {
+		const nights = new Map([...view.nights, ...update.nights.changed].map((night) => [night.id, night]));
+		next.nights = update.nights.order.flatMap((id) => nights.get(id) ?? []);
+	}
+	if (update.recap !== undefined) next.recap = update.recap;
+	return next;
+}
+
+/** An update for one kind of screen (libraryViewFor), or null when none of it is for that screen. */
+export function libraryUpdateFor(update: LibraryUpdate, role: Role): LibraryUpdate | null {
+	if (role === 'admin') return update;
+	const { favorites: _favorites, ...rest } = update;
+	const mine: LibraryUpdate = role === 'guest' ? rest : update.recap !== undefined ? { recap: update.recap } : {};
+	return Object.keys(mine).length ? mine : null;
+}
+
 /** Every song sung on any night, newest first, optionally only those a person sang in. */
 export function sungBefore(view: LibraryView, name?: string): { night: NightView; entry: SungView }[] {
 	return view.nights.flatMap((night) =>
@@ -436,8 +497,9 @@ export type LibraryMessage =
 export const LIBRARY_ALLOWED: Record<Role, readonly LibraryMessage['type'][]> = {
 	stage: [],
 	admin: ['favorite', 'unfavorite', 'queueSung', 'recap', 'makePlaylist', 'renamePlaylist', 'describePlaylist', 'deletePlaylist', 'playlistSong', 'playlistCover', 'queueList'],
-	// Anyone in the room can make a playlist and save songs to it (Trevor, 2026-12-04).
-	guest: ['favorite', 'makePlaylist', 'playlistSong']
+	// Anyone in the room can make a playlist and save songs to it (Trevor, 2026-12-04). A guest's
+	// heart is not here: it saves on the guest's own device (device-likes.ts; Trevor, 2026-12-05).
+	guest: ['makePlaylist', 'playlistSong']
 };
 
 /** Parses a library message; anything else (including room messages) gives null. */

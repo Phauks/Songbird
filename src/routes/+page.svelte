@@ -21,6 +21,7 @@
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
+	import { deviceLikes } from '#lib/client/likes.svelte.ts';
 	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -95,6 +96,7 @@
 
 	onMount(() => {
 		device = deviceId();
+		deviceLikes.load();
 		name = savedName();
 		draftName = name;
 		if (name) join();
@@ -237,10 +239,6 @@
 
 	const library = $derived(room?.library ?? null);
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
-	function heart(song: Song, on: boolean) {
-		room?.send({ type: 'favorite', song, on });
-	}
-
 	/** The room page itself, rather than joining, a closed room, the recap or About this song: the one
 	 * with the side menu and the Room column on wider screens (guest page mockup, Trevor 2026-12-05). */
 	const inRoom = $derived(!room?.removed && !closed && !!name && !(recap && library) && !(showAbout && singing && live));
@@ -295,7 +293,7 @@
 		</form>
 	{:else if recap && library}
 		<main>
-			<RecapPhone {recap} {library} {name} onheart={heart} onclose={() => (closedRecap = recap.nightId)} />
+			<RecapPhone {recap} {name} liked={actions.liked} onheart={actions.like} onclose={() => (closedRecap = recap.nightId)} />
 		</main>
 	{:else if showAbout && singing && live}
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
@@ -452,7 +450,7 @@
 			{#if tab === 'standings' && live}
 				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
 			{:else if tab === 'favorites' || tab === 'sung'}
-				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
+				<PhoneLibrary {library} likes={deviceLikes.list} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={actions.like} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
 			{:else}
 			{@const typed = settledQuery.trim()}
 			{#if typed && search.pasted}

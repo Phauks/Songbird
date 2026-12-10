@@ -164,7 +164,7 @@ export class Room extends DurableObject<Env> {
 		storage: this.ctx.storage,
 		host: async () => (await this.host()) as unknown as LibraryShelf,
 		prepared: (song) => this.prepared(song),
-		broadcast: (message) => this.screens.broadcast(message),
+		sendByRole: (messageFor) => this.screens.sendByRole(messageFor),
 		// The recap means the session is over: guest photos are deleted (src/lib/core/stage/photos.ts).
 		onRecap: () => this.guestPhotos().clear(),
 		waitUntil: (work) => this.ctx.waitUntil(work)
@@ -311,7 +311,7 @@ export class Room extends DurableObject<Env> {
 		const room = await this.load();
 		const library = await this.library.load();
 		socket.send(JSON.stringify((await this.problems.messageFor(peer.role)) satisfies ServerMessage));
-		socket.send(JSON.stringify(this.library.message(library)));
+		socket.send(JSON.stringify(this.library.message(library, peer.role)));
 		socket.send(JSON.stringify({ type: 'prep', songs: (await this.prep()).all() } satisfies ServerMessage));
 		socket.send(JSON.stringify((await this.suggestions()).flags()));
 		// Everyone hears the new guest count; the new screen gets the room with it.

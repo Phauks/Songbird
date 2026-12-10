@@ -41,12 +41,19 @@ export interface Playlist {
 	description?: string;
 }
 
+/**
+ * Playlists are kept in the host's library, and anyone in the room can make one and save songs to
+ * it (Trevor, 2026-12-04). So these two have a limit where the host's own Liked songs and History
+ * have none (Trevor, 2026-12-05: "why a limit?"): a guest device must not be able to fill the
+ * host's library. The numbers are our own choice, well past any playlist a room would sing.
+ */
 export const MAX_PLAYLISTS = 100;
 export const MAX_PLAYLIST_SONGS = 500;
+/** A name fits on one line of a playlist's row at 320 px (our own choice). */
 export const MAX_PLAYLIST_NAME = 60;
 /**
- * The most letters a description keeps. The whole library is sent to every screen each time it
- * changes (relay/src/room-library.ts), so a description stays a few sentences, not a page.
+ * The most letters a description keeps: a few sentences under the name, not a page. Every screen
+ * is sent the playlists when one changes (relay/src/room-library.ts).
  */
 export const MAX_PLAYLIST_DESCRIPTION = 300;
 

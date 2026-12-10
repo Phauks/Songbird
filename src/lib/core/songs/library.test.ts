@@ -21,7 +21,11 @@ import {
 	songsThatLeftStage,
 	sungBefore,
 	upgradeLibrary,
-	type Library
+	type Library,
+	applyLibraryUpdate,
+	libraryUpdate,
+	libraryUpdateFor,
+	libraryViewFor
 } from './library.ts';
 import { emptyRoom, type QueueEntry, type RoomState } from '../room/queue.ts';
 import { applyMessage } from '../room/room.ts';
@@ -192,17 +196,72 @@ describe('library messages', () => {
 		expect(parseLibraryMessage('not json')).toBeNull();
 	});
 
-	it('lets guests heart songs but keeps host controls on the admin screen', () => {
+	it("keeps a guest's heart out of the host's library, and host controls on the host screen", () => {
 		const room = emptyRoom('ABCD');
-		const hearted = applyLibraryMessage(emptyLibrary(), room, { type: 'favorite', song: a, on: true }, { now: 1, newId, role: 'guest', sender: 'Maya' });
-		expect(hearted.kind === 'changed' && hearted.library?.favorites[0].by).toEqual(['Maya']);
+		// A guest's likes are on the guest's own device (device-likes.ts); the room refuses the message.
 		for (const message of [
+			{ type: 'favorite', song: a, on: true },
 			{ type: 'unfavorite', key: a.id },
 			{ type: 'queueSung', from: 0, to: 10 }
 		] as const)
-			expect(applyLibraryMessage(emptyLibrary(), room, message, { now: 1, newId, role: 'guest', sender: 'Maya' }).kind).toBe('error');
-		const nameless = applyLibraryMessage(emptyLibrary(), room, { type: 'favorite', song: a, on: true }, { now: 1, newId, role: 'guest' });
-		expect(nameless.kind).toBe('error');
+			expect(applyLibraryMessage(emptyLibrary(), room, message, { now: 1, newId, role: 'guest', sender: 'Maya' })).toEqual({ kind: 'error', reason: 'not-allowed' });
+		const hearted = applyLibraryMessage(emptyLibrary(), room, { type: 'favorite', song: a, on: true }, { now: 1, newId, role: 'admin' });
+		expect(hearted.kind === 'changed' && hearted.library?.favorites[0].by).toEqual(['Host']);
+	});
+
+	it('has no limit on the host\'s Liked songs', () => {
+		let library = emptyLibrary();
+		for (let i = 0; i < 520; i++) library = setFavorite(library, { ...a, id: `deezer:${i}`, title: `Song ${i}` }, 'Host', true, i);
+		expect(library.favorites).toHaveLength(520);
+		expect(library.favorites.at(-1)?.at).toBe(0);
+	});
+
+	it('gives each kind of screen its part of the library', () => {
+		let library = setFavorite(emptyLibrary(), a, 'Host', true, 1);
+		library = recordSung(library, entry(b, 'Ana'), 2_000);
+		library = { ...library, recap: library.nights[0].id };
+		const view = libraryView(library);
+		expect(libraryViewFor(view, 'admin')).toBe(view);
+		const guest = libraryViewFor(view, 'guest');
+		expect(guest.favorites).toEqual([]);
+		expect(guest.nights).toEqual(view.nights);
+		expect(guest.recap).toEqual(view.recap);
+		expect(libraryViewFor(view, 'stage')).toEqual({ favorites: [], playlists: [], nights: [], recap: view.recap });
+	});
+
+	it('tells screens only the parts that changed', () => {
+		let library = recordSung(emptyLibrary(), entry(a, 'Ana'), 1_000);
+		library = recordSung(library, entry(b, 'Ben'), 1_000 + NIGHT_GAP_MS + 1);
+		const before = libraryView(library);
+		expect(libraryUpdate(before, libraryView(library))).toBeNull();
+		// A like: Liked songs only, no History.
+		const liked = libraryView(setFavorite(library, c, 'Host', true, 5));
+		const likeUpdate = libraryUpdate(before, liked);
+		expect(Object.keys(likeUpdate ?? {})).toEqual(['favorites']);
+		expect(applyLibraryUpdate(before, likeUpdate!)).toEqual(liked);
+		// A guest device hears nothing of a like; the Soundstage only of the recap.
+		expect(libraryUpdateFor(likeUpdate!, 'guest')).toBeNull();
+		expect(libraryUpdateFor(likeUpdate!, 'stage')).toBeNull();
+		// A sung song: its own session, with the order of them all.
+		const sungLibrary = recordSung(library, entry(c, 'Cy'), 1_000 + NIGHT_GAP_MS + 60_000);
+		const sung = libraryView(sungLibrary);
+		const sungUpdate = libraryUpdate(before, sung)!;
+		expect(Object.keys(sungUpdate)).toEqual(['nights']);
+		expect(sungUpdate.nights?.changed.map((night) => night.sung.length)).toEqual([2]);
+		expect(sungUpdate.nights?.order).toEqual(sung.nights.map((night) => night.id));
+		expect(applyLibraryUpdate(before, sungUpdate)).toEqual(sung);
+		expect(libraryUpdateFor(sungUpdate, 'guest')).toEqual(sungUpdate);
+		// The recap showing and going away.
+		const recapOn = libraryView({ ...sungLibrary, recap: sungLibrary.nights[0].id });
+		const recapUpdate = libraryUpdate(sung, recapOn)!;
+		expect(Object.keys(recapUpdate)).toEqual(['recap']);
+		expect(libraryUpdateFor(recapUpdate, 'stage')).toEqual(recapUpdate);
+		const recapOff = libraryUpdate(recapOn, sung)!;
+		expect(recapOff).toEqual({ recap: null });
+		expect(applyLibraryUpdate(recapOn, recapOff)).toEqual(sung);
+		// A session that went away leaves the list.
+		const fewer = { ...sung, nights: sung.nights.slice(0, 1) };
+		expect(applyLibraryUpdate(sung, libraryUpdate(sung, fewer)!)).toEqual(fewer);
 	});
 
 	it('queues the songs sung in a stretch of time again in their original order, with their duet partners', () => {

@@ -94,7 +94,7 @@ describe('building a report', () => {
 		const report = buildReport(problem, context);
 		expect(report.template).toBe('bug_report.yml');
 		expect(report.fields.map(([id]) => id)).toEqual(['what-happened', 'version', 'problems', 'log']);
-		expect(report.fields[1][1]).toBe('0.1.0 (protocol 1) · web · Chrome 131 · Windows');
+		expect(report.fields[1][1]).toBe('0.1.0 (protocol 1), web, Chrome 131, Windows');
 		expect(report.fields[2][1]).toBe('- tool-crashed (19:41:02)');
 	});
 

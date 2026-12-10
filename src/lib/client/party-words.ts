@@ -70,7 +70,7 @@ export function battleStep(battle: Battle): string {
 	const parts: string[] = [];
 	if (battle.rounds === 3) parts.push(m.battle_round_of({ round: battle.round }));
 	if (battle.format === 'turns') parts.push(m.battle_turn_of({ name: battle.singers[battle.turn] }));
-	return parts.join(' · ');
+	return parts.join(', ');
 }
 
 const TEAM_DEFAULT_NAMES: Record<TeamColor, () => string> = {

@@ -119,7 +119,7 @@
 
 	let copied = $state(false);
 	async function copy() {
-		const text = lines.map((line) => `${line.time}  ${line.gpu ? `${line.gpu} · ` : ''}${line.text}`).join('\n');
+		const text = lines.map((line) => `${line.time}  ${line.gpu ? `${line.gpu}: ` : ''}${line.text}`).join('\n');
 		try {
 			await navigator.clipboard.writeText(text);
 			copied = true;

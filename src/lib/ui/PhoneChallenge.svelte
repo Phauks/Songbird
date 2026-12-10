@@ -49,7 +49,7 @@
 		<Swords size={28} aria-hidden="true" />
 		<span class="eyebrow">{m.battle_eyebrow()}</span>
 		<h2 id="invite-title" dir="auto">{m.battle_challenges_you({ name: forMe.from })}</h2>
-		{#if song}<p class="song" dir="auto"><b>{song.title}</b> · {song.artist}</p>{/if}
+		{#if song}<p class="song" dir="auto"><b>{song.title}</b> {song.artist}</p>{/if}
 		<p class="note">{m.battle_challenge_rules({ format: FORMAT_WORDS[rules.format].name(), judged: JUDGE_WORDS[rules.judge].judged() })} {FORMAT_WORDS[rules.format].note()}</p>
 		<div class="actions">
 			<button class="btn primary" onclick={() => answer(forMe.id, true)}><Check size={18} aria-hidden="true" />{m.battle_accept()}</button>

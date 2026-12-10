@@ -96,7 +96,7 @@ describe('diagnostics and reports in the room', () => {
 		const response = await SELF.fetch(`${ORIGIN}/api/report`, { method: 'POST', headers, body: JSON.stringify(input) });
 		const answer = (await response.json()) as ReportAnswer;
 		expect(answer.url).toMatch(/^https:\/\/github\.com\/Phauks\/Songbird\/issues\/new\?template=bug_report\.yml/);
-		expect(answer.text).toContain('web · Chrome 131 · Windows');
+		expect(answer.text).toContain('web, Chrome 131, Windows');
 		expect(answer.text).toContain('download-failed');
 		expect(answer.text).not.toContain(key);
 		expect(answer.text).not.toContain(code);

@@ -61,7 +61,7 @@
 	}
 
 	function levelsLine(levels: SongLevels): string {
-		return shown.map((key) => formatPercent(levels[key] / 100)).join(' · ');
+		return shown.map((key) => formatPercent(levels[key] / 100)).join(', ');
 	}
 </script>
 

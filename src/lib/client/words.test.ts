@@ -17,12 +17,12 @@ describe('timing words', () => {
 describe('prep line', () => {
 	it('writes one line from what the GPU reports, never a time left', () => {
 		expect(prepLine(prep('separating', { progress: 0.634, secondsLeft: 170 }))).toBe('Removing the vocals');
-		expect(prepLine(prep('downloading', { progress: 0.5 }))).toBe('Downloading · 50%');
-		expect(prepLine(prep('separating', { detail: { part: { at: 2, of: 2 } }, stepSince: 1000 }), 7_500)).toBe('Removing the vocals · part 2 of 2 · 6 s');
-		expect(prepLine(prep('separating', { detail: { part: { at: 1, of: 1 } }, stepSince: 0 }), 72_000)).toBe('Removing the vocals · 1:12');
-		expect(prepLine(prep('files', { detail: { files: { done: 4, of: 7 } }, stepSince: 0 }), 9000)).toBe('Making the song files · 4 of 7');
-		expect(prepLine(prep('downloading', { detail: { inLine: 2 } }))).toBe('In line · 2nd');
-		expect(prepLine(prep('downloading', { detail: { inLine: 3 } }))).toBe('In line · 3rd');
+		expect(prepLine(prep('downloading', { progress: 0.5 }))).toBe('Downloading, 50%');
+		expect(prepLine(prep('separating', { detail: { part: { at: 2, of: 2 } }, stepSince: 1000 }), 7_500)).toBe('Removing the vocals, part 2 of 2, 6 s');
+		expect(prepLine(prep('separating', { detail: { part: { at: 1, of: 1 } }, stepSince: 0 }), 72_000)).toBe('Removing the vocals, 1:12');
+		expect(prepLine(prep('files', { detail: { files: { done: 4, of: 7 } }, stepSince: 0 }), 9000)).toBe('Making the song files, 4 of 7');
+		expect(prepLine(prep('downloading', { detail: { inLine: 2 } }))).toBe('2nd in line');
+		expect(prepLine(prep('downloading', { detail: { inLine: 3 } }))).toBe('3rd in line');
 		expect(prepLine(prep('waiting', { detail: { gpuStarting: true } }))).toBe('Waiting for the GPU to start');
 		expect(stoppedWords('download')).toBe('Stopped at Download');
 		expect(prepLine(prep('ready', { progress: 1 }))).toBe('Ready');
@@ -31,7 +31,7 @@ describe('prep line', () => {
 		expect(prepLine(undefined)).toBe('Waiting');
 	});
 	it('words what a ready song is missing', () => {
-		expect(prepWarnings(['no-melody', 'no-timed-lyrics'])).toBe("No notes lane for this song · The lyrics couldn't be timed");
+		expect(prepWarnings(['no-melody', 'no-timed-lyrics'])).toBe("No notes lane for this song. The lyrics couldn't be timed");
 		expect(prepWarnings([])).toBe('');
 	});
 });

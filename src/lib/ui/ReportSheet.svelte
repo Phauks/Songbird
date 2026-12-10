@@ -128,7 +128,7 @@
 			<Checkbox bind:checked={include.system} note={context ? systemLine(context) : undefined}>{m.report_include_system()}</Checkbox>
 			<Checkbox
 				bind:checked={include.problems}
-				note={context ? (context.problems.length ? context.problems.map((problem) => problem.code).join(' · ') : m.report_no_problems()) : undefined}
+				note={context ? (context.problems.length ? context.problems.map((problem) => problem.code).join(', ') : m.report_no_problems()) : undefined}
 			>
 				{m.report_include_problems()}
 			</Checkbox>

@@ -66,7 +66,7 @@
 					<strong>{m.roulette_mystery_song()}</strong>
 				{:else}
 					<strong dir="auto">{entry.song.title}</strong>
-					<span dir="auto">{entry.song.artist}{from ? ` · ${from}` : ''}</span>
+					<span dir="auto">{entry.song.artist}{from ? `, ${from}` : ''}</span>
 				{/if}
 			</div>
 			<p class="when">

@@ -14,7 +14,7 @@ import { startClock } from '#lib/core/prep/rental-log.ts';
 import { wordsFor } from '#lib/client/problem-words.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
-import { RELAY_CODE_LENGTH, showRelayCode } from '#lib/core/joining/relay.ts';
+import { showRelayCode } from '#lib/core/joining/relay.ts';
 import { formatPercent, language } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -78,9 +78,9 @@ const WARNING_WORDS: Record<PrepWarning, () => string> = {
 	'no-video': m.prep_warning_no_video
 };
 
-/** "No notes lane for this song · The lyrics could not be timed" under a ready song. */
+/** "No notes lane for this song. The lyrics could not be timed" under a ready song. */
 export function prepWarnings(warnings: readonly PrepWarning[]): string {
-	return warnings.map((warning) => (WARNING_WORDS[warning] ?? STEP_WORDS.ready)()).join(' · ');
+	return warnings.map((warning) => (WARNING_WORDS[warning] ?? STEP_WORDS.ready)()).join('. ');
 }
 
 const TRACK_WORDS: Record<TrackStep, () => string> = {
@@ -121,7 +121,7 @@ export function prepLine(prep: SongPrep | undefined, now?: number): string {
 	else if (prep.step === 'files' && detail?.files) parts.push(m.prep_count({ done: detail.files.done, of: detail.files.of }));
 	const seconds = now === undefined || prep.step === 'downloading' || prep.step === 'files' ? null : stepSeconds(prep, now);
 	if (seconds !== null && seconds > 0) parts.push(elapsedWords(seconds));
-	return parts.join(' · ');
+	return parts.join(', ');
 }
 
 /** "Stopped at Download", under a song that could not be made ready. */
@@ -274,7 +274,7 @@ export function factText(fact: Fact): string {
 	}
 }
 
-/** The room's code as screens show it ("KXP TRM"), or middle dots in the same shape while the room is not open on the relay yet. */
+/** The room's code as screens show it ("KXP TRM"), or "…" while the room is not open on the relay yet. */
 export function shownRoomCode(join: { code: string | null }): string {
-	return showRelayCode(join.code ?? '·'.repeat(RELAY_CODE_LENGTH));
+	return join.code ? showRelayCode(join.code) : '…';
 }

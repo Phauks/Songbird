@@ -33,7 +33,7 @@
 	<section class="card twist" aria-labelledby="dare-title">
 		<span class="eyebrow"><Sparkles size={20} aria-hidden="true" />{m.twist_title()}</span>
 		<h2 id="dare-title">{m.twist_ask_title()}</h2>
-		<p class="small" dir="auto">{m.twist_ask_note()} · {next.song.title}</p>
+		<p class="small" dir="auto">{m.twist_ask_note()}: {next.song.title}</p>
 		<button class="btn primary" onclick={() => room.send({ type: 'askTwist' })}><Sparkles size={18} aria-hidden="true" />{m.twist_ask()}</button>
 	</section>
 {/if}

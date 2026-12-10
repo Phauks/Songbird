@@ -48,7 +48,7 @@
 
 {#snippet second()}
 	{#if sub || linked}
-		<span class="sub"><span dir="auto">{sub}</span>{#if linked}{#if sub}<span aria-hidden="true">·</span>{/if}<span class="fromlink" title={m.song_from_link()}><Link size={14} color="var(--pink)" aria-hidden="true" /><span class="fromwords">{m.song_from_link()}</span></span>{/if}</span>
+		<span class="sub"><span dir="auto">{sub}</span>{#if linked}<span class="fromlink" title={m.song_from_link()}><Link size={14} color="var(--pink)" aria-hidden="true" /><span class="fromwords">{m.song_from_link()}</span></span>{/if}</span>
 	{/if}
 {/snippet}
 

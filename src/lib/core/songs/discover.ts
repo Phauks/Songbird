@@ -47,7 +47,17 @@ export interface ListTile {
 	count?: number;
 	/** The Deezer account that made a playlist, such as "Laeti - Deezer Pop Editor". */
 	by?: string;
+	/** A playlist's own words about itself, when its maker wrote any. */
+	description?: string;
 	colors: readonly [string, string];
+}
+
+/** The most letters of a Deezer playlist's description a screen is sent. */
+export const LIST_DESCRIPTION_MAX = 500;
+
+/** A Deezer playlist's page on deezer.com, for the link to its source. */
+export function deezerPlaylistUrl(id: string): string | null {
+	return isListId(id) ? `https://www.deezer.com/playlist/${id}` : null;
 }
 
 /** An open list: its songs in order. */
@@ -95,6 +105,9 @@ export function playlistTileFromDeezer(value: unknown): ListTile | null {
 	// A playlist names its maker as `creator`; a search hit as `user`.
 	const by = record(playlist.creator)?.name ?? record(playlist.user)?.name;
 	if (typeof by === 'string' && by) tile.by = by.slice(0, 100);
+	// Deezer sends an empty string when the maker wrote nothing.
+	const description = typeof playlist.description === 'string' ? playlist.description.replace(/\s+/g, ' ').trim() : '';
+	if (description) tile.description = [...description].slice(0, LIST_DESCRIPTION_MAX).join('');
 	return tile;
 }
 

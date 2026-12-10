@@ -83,6 +83,20 @@ export function deezerSongNumber(id: string): string | null {
 	return SONG_ID.exec(id)?.[1] ?? null;
 }
 
+/**
+ * The page on deezer.com for an artist, album or song id from Deezer's catalogue, or null for
+ * anything else (Trevor, 2026-12-09: link out to source pages). Deezer's own addresses:
+ * https://www.deezer.com/artist/27, /album/302127, /track/3135556.
+ */
+export function deezerPageUrl(id: string): string | null {
+	const artist = deezerArtistNumber(id);
+	if (artist) return `https://www.deezer.com/artist/${artist}`;
+	const album = deezerAlbumNumber(id);
+	if (album) return `https://www.deezer.com/album/${album}`;
+	const song = deezerSongNumber(id);
+	return song ? `https://www.deezer.com/track/${song}` : null;
+}
+
 function record(value: unknown): Record<string, unknown> | null {
 	return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
 }

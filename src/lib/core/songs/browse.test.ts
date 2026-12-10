@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumFromDeezer, albumPage, artistFromDeezer, artistPage, browseResults, deezerAlbumNumber, deezerAlbumOfTrack, deezerArtistNumber, deezerSongNumber, songPage } from './browse.ts';
+import { albumFromDeezer, albumPage, artistFromDeezer, artistPage, browseResults, deezerAlbumNumber, deezerAlbumOfTrack, deezerArtistNumber, deezerPageUrl, deezerSongNumber, songPage } from './browse.ts';
 
 // Trimmed from Deezer's answers for ABBA on 2026-12-04.
 const abba = { id: 180, name: 'ABBA', picture_medium: 'https://cdn-images.dzcdn.net/images/artist/1cd9/250x250.jpg', nb_album: 37 };
@@ -12,6 +12,10 @@ describe('browsing by artist and album', () => {
 		expect(deezerAlbumNumber('deezer-album:100323')).toBe('100323');
 		expect(deezerSongNumber('deezer:884025')).toBe('884025');
 		expect(deezerArtistNumber('deezer:180')).toBeNull();
+		expect(deezerPageUrl('deezer-artist:180')).toBe('https://www.deezer.com/artist/180');
+		expect(deezerPageUrl('deezer-album:302127')).toBe('https://www.deezer.com/album/302127');
+		expect(deezerPageUrl('deezer:884025')).toBe('https://www.deezer.com/track/884025');
+		expect(deezerPageUrl('youtube:dQw4w9WgXcQ')).toBeNull();
 		expect(deezerAlbumNumber('deezer-album:../x')).toBeNull();
 	});
 

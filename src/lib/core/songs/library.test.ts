@@ -198,23 +198,36 @@ describe('library messages', () => {
 		expect(hearted.kind === 'changed' && hearted.library?.favorites[0].by).toEqual(['Maya']);
 		for (const message of [
 			{ type: 'unfavorite', key: a.id },
-			{ type: 'queueNight', nightId: 'x' }
+			{ type: 'queueSung', from: 0, to: 10 }
 		] as const)
 			expect(applyLibraryMessage(emptyLibrary(), room, message, { now: 1, newId, role: 'guest', sender: 'Maya' }).kind).toBe('error');
 		const nameless = applyLibraryMessage(emptyLibrary(), room, { type: 'favorite', song: a, on: true }, { now: 1, newId, role: 'guest' });
 		expect(nameless.kind).toBe('error');
 	});
 
-	it('queues a past night again in its original order, with its duet partners', () => {
+	it('queues the songs sung in a stretch of time again in their original order, with their duet partners', () => {
 		let library: Library = recordSung(emptyLibrary(), entry(a, 'Ana', { partners: ['Ben'] }), 1_000);
 		library = recordSung(library, entry(b, 'Cy'), 2_000);
-		const outcome = applyLibraryMessage(library, emptyRoom('ABCD'), { type: 'queueNight', nightId: library.nights[0].id }, { now: 5, newId, role: 'admin' });
+		library = recordSung(library, entry(c, 'Dee'), 9_000);
+		const outcome = applyLibraryMessage(library, emptyRoom('ABCD'), { type: 'queueSung', from: 1_000, to: 9_000 }, { now: 5, newId, role: 'admin' });
 		if (outcome.kind !== 'changed' || !outcome.room) throw new Error('expected a room change');
 		expect(outcome.room.queue.map((item) => [item.song.id, item.singer, item.partners ?? [], item.addedBy])).toEqual([
 			[a.id, 'Ana', ['Ben'], 'Host'],
 			[b.id, 'Cy', [], 'Host']
 		]);
 		expect(outcome.room.queue[0].song.art).toBeUndefined();
+		expect(applyLibraryMessage(library, emptyRoom('ABCD'), { type: 'queueSung', from: 20_000, to: 30_000 }, { now: 5, newId, role: 'admin' })).toEqual({
+			kind: 'error',
+			reason: 'night-gone'
+		});
+		expect(parseLibraryMessage(JSON.stringify({ type: 'queueSung', from: 5, to: 5 }))).toBeNull();
+	});
+
+	it('queues a song again that was sung with no singer', () => {
+		const library: Library = recordSung(emptyLibrary(), entry(a, ''), 1_000);
+		const outcome = applyLibraryMessage(library, emptyRoom('ABCD'), { type: 'queueSung', from: 0, to: 2_000 }, { now: 5, newId, role: 'admin' });
+		if (outcome.kind !== 'changed' || !outcome.room) throw new Error('expected a room change');
+		expect(outcome.room.queue.map((item) => [item.song.id, item.singer])).toEqual([[a.id, '']]);
 	});
 
 	it('records who queued a song on the queue entry', () => {

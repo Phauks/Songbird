@@ -37,15 +37,27 @@ export interface Playlist {
 	/** In the order they show, first saved first. */
 	songs: PlaylistSong[];
 	cover: PlaylistCover;
+	/** A few words about it, shown under its name; left out when there are none. */
+	description?: string;
 }
 
 export const MAX_PLAYLISTS = 100;
 export const MAX_PLAYLIST_SONGS = 500;
 export const MAX_PLAYLIST_NAME = 60;
+/**
+ * The most letters a description keeps. The whole library is sent to every screen each time it
+ * changes (relay/src/room-library.ts), so a description stays a few sentences, not a page.
+ */
+export const MAX_PLAYLIST_DESCRIPTION = 300;
 
 /** A playlist name with spaces tidied and cut to MAX_PLAYLIST_NAME; empty when nothing is left. */
 export function cleanPlaylistName(text: string): string {
 	return [...text.replace(/\s+/g, ' ').trim()].slice(0, MAX_PLAYLIST_NAME).join('').trim();
+}
+
+/** A description with spaces and line breaks tidied and cut to MAX_PLAYLIST_DESCRIPTION; empty when nothing is left. */
+export function cleanPlaylistDescription(text: string): string {
+	return [...text.replace(/\s+/g, ' ').trim()].slice(0, MAX_PLAYLIST_DESCRIPTION).join('').trim();
 }
 
 export type PlaylistChange = { ok: true; playlists: Playlist[] } | { ok: false; reason: 'playlist-name' | 'playlists-full' | 'playlist-gone' | 'playlist-full' };
@@ -70,6 +82,15 @@ export function renamePlaylist(playlists: readonly Playlist[], id: string, name:
 	const clean = cleanPlaylistName(name);
 	if (!clean) return { ok: false, reason: 'playlist-name' };
 	return change(playlists, id, (playlist) => ({ ...playlist, name: clean }));
+}
+
+/** Sets the words under a playlist's name; empty words take the description away. */
+export function describePlaylist(playlists: readonly Playlist[], id: string, text: string): PlaylistChange {
+	const clean = cleanPlaylistDescription(text);
+	return change(playlists, id, (playlist) => {
+		const { description: _old, ...rest } = playlist;
+		return clean ? { ...rest, description: clean } : rest;
+	});
 }
 
 export function deletePlaylist(playlists: readonly Playlist[], id: string): PlaylistChange {
@@ -149,7 +170,8 @@ export function upgradePlaylists(saved: unknown): Playlist[] {
 				by: typeof input.by === 'string' ? input.by : '',
 				at: typeof input.at === 'number' ? input.at : 0,
 				songs,
-				cover: parseCover(input.cover) ?? { kind: 'four' }
+				cover: parseCover(input.cover) ?? { kind: 'four' },
+				...(typeof input.description === 'string' && cleanPlaylistDescription(input.description) ? { description: cleanPlaylistDescription(input.description) } : {})
 			}
 		];
 	});

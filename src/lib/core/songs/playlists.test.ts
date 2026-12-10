@@ -3,7 +3,9 @@ import {
 	addToPlaylist,
 	cleanPlaylistName,
 	coverKeys,
+	cleanPlaylistDescription,
 	deletePlaylist,
+	describePlaylist,
 	makePlaylist,
 	parseCover,
 	pickOne,
@@ -12,6 +14,7 @@ import {
 	setPlaylistCover,
 	upgradePlaylists,
 	MAX_PLAYLISTS,
+	MAX_PLAYLIST_DESCRIPTION,
 	MAX_PLAYLIST_NAME,
 	type Playlist
 } from './playlists.ts';
@@ -65,6 +68,18 @@ describe('playlist rules', () => {
 		expect(own[0].songs.map((song) => song.key)).toEqual(['k1']);
 		const host = lists(removeFromPlaylist(list, 'p1', 'k1', { host: true, name: 'Host' }));
 		expect(host[0].songs.map((song) => song.key)).toEqual(['k2']);
+	});
+
+	it('describes a playlist, tidies the words and takes them away when empty', () => {
+		let list = lists(makePlaylist([], 'p1', 'Duets', 'Maya', 1));
+		expect(list[0].description).toBeUndefined();
+		list = lists(describePlaylist(list, 'p1', '  Songs for two,\n loud ones  '));
+		expect(list[0].description).toBe('Songs for two, loud ones');
+		expect(cleanPlaylistDescription('x'.repeat(MAX_PLAYLIST_DESCRIPTION + 50))).toHaveLength(MAX_PLAYLIST_DESCRIPTION);
+		expect(upgradePlaylists(list)[0].description).toBe('Songs for two, loud ones');
+		list = lists(describePlaylist(list, 'p1', '   '));
+		expect('description' in list[0]).toBe(false);
+		expect(describePlaylist(list, 'gone', 'Words')).toEqual({ ok: false, reason: 'playlist-gone' });
 	});
 
 	it('renames, deletes and keeps a song cover only while the song is there', () => {
@@ -132,6 +147,15 @@ describe('playlist messages', () => {
 		expect(apply(library, { type: 'renamePlaylist', playlistId: id, name: 'X' }, 'guest')).toEqual({ kind: 'error', reason: 'not-allowed' });
 		expect(apply(library, { type: 'deletePlaylist', playlistId: id }, 'guest')).toEqual({ kind: 'error', reason: 'not-allowed' });
 		expect(changed(apply(library, { type: 'renamePlaylist', playlistId: id, name: 'Best' })).playlists[0].name).toBe('Best');
+		expect(apply(library, { type: 'describePlaylist', playlistId: id, description: 'Words' }, 'guest')).toEqual({ kind: 'error', reason: 'not-allowed' });
+		const described = changed(apply(library, { type: 'describePlaylist', playlistId: id, description: 'Songs for two' }));
+		expect(libraryView(described).playlists[0].description).toBe('Songs for two');
+		expect(parseLibraryMessage(JSON.stringify({ type: 'describePlaylist', playlistId: id, description: 'Songs for two' }))).toEqual({
+			type: 'describePlaylist',
+			playlistId: id,
+			description: 'Songs for two'
+		});
+		expect(parseLibraryMessage(JSON.stringify({ type: 'describePlaylist', playlistId: id, description: 7 }))).toBeNull();
 		expect(changed(apply(library, { type: 'playlistCover', playlistId: id, cover: { kind: 'color', color: 'pink' } })).playlists[0].cover).toEqual({
 			kind: 'color',
 			color: 'pink'

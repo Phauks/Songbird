@@ -170,21 +170,6 @@
   "library_title": "Library",
   "library_queue_all": "Queue all",
   "library_queue_random": "Queue one at random",
-  "library_session_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} session",
-        "countPlural=*": "{count} sessions"
-      }
-    }
-  ],
   "library_liked_empty": "Tap the heart on a song to save it here.",
   "library_playlist_kind": "Playlist",
   "library_playlist_line": "Made by {name}, {songs}, about {minutes} min",
@@ -328,21 +313,32 @@
       }
     }
   ],
-  "libpanel_added_by": "{artist}, added by {name}",
-  "libpanel_added_liked": "{artist}, added by {name}, liked by {names}",
-  "libpanel_ready": "Ready",
-  "libpanel_failed": "Couldn't prepare",
-  "libpanel_preparing": "Preparing",
-  "libpanel_queue_label": "Add {title} to queue",
-  "libpanel_remove_label": "Remove {title} from liked songs for everyone",
-  "libpanel_no_favorites": "No liked songs yet. Guests tap the heart on a song to add it.",
   "libpanel_hide_recap": "Hide recap",
   "libpanel_end_night": "Show recap",
-  "libpanel_night_summary": "{songs}, {names}",
   "libpanel_queue_night": "Queue these songs again",
-  "libpanel_hide_songs": "Hide songs",
-  "libpanel_show_songs": "Show songs",
-  "libpanel_sung_line": "{title} by {artist}, {names}",
+  "history_song_line": "{artist}, {names}",
+  "history_empty": "Songs sung in a room show here.",
+  "history_order": "Order",
+  "history_recent": "Recent",
+  "history_most_sung": "Most sung",
+  "history_sung_by": "Show songs sung by",
+  "history_everyone": "Everyone",
+  "history_times": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{artist}, {count} time",
+        "countPlural=*": "{artist}, {count} times"
+      }
+    }
+  ],
+  "history_more": "More for History",
   "phonemic_blocked": "Songbird needs your mic to score you. Allow it in the browser and try again.",
   "phonemic_failed": "This device's mic couldn't be opened.",
   "phonemic_too_loud": "Too loud",
@@ -2472,8 +2468,6 @@
   "mix_part_missing": "{channel} is not in this song",
   "libpanel_favorites_title": "Liked songs",
   "libpanel_history_title": "History",
-  "libpanel_everyone": "Everyone",
-  "libpanel_filter_label": "Show songs added by",
   "host_search_clear": "Clear the search",
   "host_search_songs": "Songs",
   "host_top_label": "Room and song search",
@@ -2717,6 +2711,13 @@
   "playlist_save_title": "Save to playlist",
   "playlist_new_name": "New playlist name",
   "playlist_make": "Make a playlist",
+  "playlist_description": "Description",
+  "playlist_description_add": "Add a description",
+  "playlist_description_edit": "Edit description",
+  "playlist_picks_title": "Suggested for this playlist",
+  "playlist_picks_note": "From the artists in it, with {#deezer}Deezer{/deezer} and {#lb}ListenBrainz{/lb}",
+  "playlist_picks_refresh": "Show other songs",
+  "playlist_picks_save": "Save {title} to {name}",
   "playlist_done": "Done",
   "song_open_page": "Open song page",
   "song_open_artist": "Open artist",
@@ -2836,6 +2837,8 @@
   "discover_maker_credit": "Made by {name} on {#link}Deezer{/link}",
   "browse_playlist_yours": "Your playlist",
   "discover_editors_credit": "Made by the editors at {#link}Deezer{/link}",
+  "source_open_deezer": "Open on Deezer",
+  "source_open_youtube": "Open on YouTube",
   "discover_genres_title": "Genres",
   "discover_add_random": "Add one at random",
   "discover_failed": "This list can't be loaded right now.",

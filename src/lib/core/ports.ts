@@ -98,8 +98,19 @@ export interface LyricsSource {
  * the artists of a genre. ListenBrainz and MusicBrainz, found in Deezer, today (relay/src/artist-links.ts).
  */
 export interface ArtistLinks {
-	similar(id: string, name: string): Promise<ArtistRef[]>;
+	/** `limit` asks for fewer than a page's strip, which costs fewer lookups. */
+	similar(id: string, name: string, limit?: number): Promise<ArtistRef[]>;
 	genre(name: string): Promise<ArtistRef[]>;
+}
+
+/**
+ * Songs that go with each of a few artists, one list an artist, for a playlist's suggestions
+ * (src/lib/core/songs/playlist-picks.ts). Deezer's top songs of the artist and of the artists
+ * ListenBrainz calls similar, today (relay/src/playlist-picks.ts). An artist nothing is found for
+ * gives an empty list.
+ */
+export interface SongsLike {
+	like(artists: readonly string[]): Promise<Song[][]>;
 }
 
 /**

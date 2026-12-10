@@ -18,6 +18,7 @@ pub mod jobs;
 pub mod loudness;
 pub mod melody;
 pub mod mp4edit;
+pub mod opus_in;
 pub mod opus_out;
 pub mod package;
 pub mod pitch;

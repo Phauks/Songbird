@@ -204,12 +204,12 @@ enum Cmd {
         #[command(flatten)]
         tools: ToolArgs,
     },
-    /// Download one YouTube upload's audio stream as served (M4A), and its video with --video.
+    /// Download one YouTube upload's audio stream as served (Opus in WebM, else AAC in M4A), and its video with --video.
     Fetch {
         /// The YouTube video id.
         #[arg(long)]
         id: String,
-        /// Download folder; files are named <id>.m4a and <id>.video.mp4 and kept as a cache.
+        /// Download folder; files are named <id>.webm (or <id>.m4a) and <id>.video.mp4 and kept as a cache.
         #[arg(long)]
         out: PathBuf,
         #[arg(long)]

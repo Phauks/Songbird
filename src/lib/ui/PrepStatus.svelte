@@ -1,11 +1,18 @@
 <script lang="ts">
-	// A song's prep on the host screen, from the approved mockup (Trevor 2026-12-05, "looks good":
-	// https://claude.ai/artifact/HbVnSZWTA4DweBFKJiyGQD#artboard-Main): a five-part bar that moves on
-	// the rented GPU's own reports (PrepTrack.svelte) and one short line under it ("Removing the
-	// vocals · part 2 of 2 · 6 s", "In line · 2nd"). A ready song shows a check. When a song can't be
-	// prepared, its "Not ready" badge opens the song's alert in the top bar, beside one Try again
-	// (queue row mockup, Trevor 2026-12-04, https://claude.ai/artifact/8pHeVja4TPW6MakAHzjKMu); the
-	// reason and what to do live in the alert, not here.
+	// A song's prep on the host screen: the five-part bar that moves on the rented GPU's own reports
+	// (PrepTrack.svelte; approved mockup, Trevor 2026-12-05, "looks good":
+	// https://claude.ai/artifact/HbVnSZWTA4DweBFKJiyGQD#artboard-Main) and one line of words under it
+	// ("Removing the vocals, part 2 of 2, 6 s", "In line, 2nd", "Ready").
+	//
+	// It is the same height in every status (Trevor, 2026-12-10: "the not ready and retry cause
+	// reflow and the size to change. the queued songs should have the same height regardless of
+	// status"; queue rows mockup, https://claude.ai/artifact/4gPh5nEC6Bv8j9tkGQUrNp): always one bar
+	// and one line. A song that can't be prepared says so on that line, which opens the song's alert
+	// in the top bar (the reason and what to do live there; queue row mockup, Trevor 2026-12-04),
+	// with one Try again at the line's end. Both keep a full tap size that reaches past the line
+	// without adding to its height. A song that is ready drops the bar and keeps only "Ready"
+	// (Trevor, 2026-12-10: "once ready, you can get rid of the lines that show progress"), in the
+	// same height, so the row does not move as the bar leaves.
 	import Check from '@lucide/svelte/icons/check';
 	import CircleAlert from '@lucide/svelte/icons/circle-exclamation-point';
 	import { RotateCw } from '#lib/ui/icons.ts';
@@ -62,95 +69,91 @@
 </script>
 
 <div class="prep">
-	{#if badge === 'failed'}
-		<PrepTrack {prep} {title} />
-		<div class="row">
-			<button class="badge failed" aria-label={m.queue_not_ready_label({ title })} onclick={() => alertsPanel.show(alert?.id ?? null)}>
-				<CircleAlert size={16} aria-hidden="true" />{m.prep_badge_failed()}
+	{#if prep?.step !== 'ready'}<PrepTrack {prep} {title} />{/if}
+	<div class="line">
+		{#if badge === 'failed'}
+			<button class="why" aria-label={m.queue_not_ready_label({ title })} onclick={() => alertsPanel.show(alert?.id ?? null)}>
+				<CircleAlert size={15} aria-hidden="true" />
+				<span class="cut" role={retryError ? 'alert' : undefined}>{retryError ?? (stopped ? stoppedWords(stopped) : m.prep_badge_failed())}</span>
 			</button>
-			<button class="btn icon retry" aria-label={m.queue_retry_label({ title })} disabled={retrying} onclick={retry}><RotateCw size={18} aria-hidden="true" /></button>
-			{#if stopped}<span class="note">{stoppedWords(stopped)}</span>{/if}
-		</div>
-		{#if retryError}<span class="why" role="alert">{retryError}</span>{/if}
-	{:else if prep?.step === 'ready'}
-		<span class="ready"><Check size={16} aria-hidden="true" />{m.prep_badge_ready()}</span>
-		{#if prep.warnings?.length}<span class="note">{prepWarnings(prep.warnings)}</span>{/if}
-	{:else}
-		<PrepTrack {prep} {title} />
-		{#if badge === 'ready'}
+			<button class="btn icon retry" aria-label={m.queue_retry_label({ title })} disabled={retrying} onclick={retry}><RotateCw size={17} aria-hidden="true" /></button>
+		{:else if prep?.step === 'ready'}
+			<span class="good"><Check size={15} aria-hidden="true" />{m.prep_badge_ready()}</span>
+			{#if prep.warnings?.length}<span class="cut">{prepWarnings(prep.warnings)}</span>{/if}
+		{:else if badge === 'ready'}
 			<!-- It can play; the rest (lyrics, notes lane, video) is still on its way. -->
-			<span class="line can-play"><Check size={16} aria-hidden="true" />{m.prep_can_play()}, <span>{prepStepWords(prep!.step)}</span></span>
+			<span class="good"><Check size={15} aria-hidden="true" />{m.prep_can_play()}</span>
+			<span class="cut">{prepStepWords(prep!.step)}</span>
 		{:else}
-			<span class="line">{prepLine(prep, now)}</span>
+			<span class="cut">{prepLine(prep, now)}</span>
 		{/if}
-	{/if}
+	</div>
 </div>
 
 <style>
+	/* As tall with the bar (6px, PrepTrack.svelte) as without it. A line with no bar sits in the
+	   middle, or where the screen around it says (--prep-place: the queue's narrow rows put it at
+	   the bottom, beside the wait). */
 	.prep {
 		display: flex;
 		flex-direction: column;
-		gap: 0.4rem;
+		justify-content: var(--prep-place, center);
+		gap: 5px;
 		min-width: 0;
+		min-height: calc(6px + 5px + 1.25rem);
 	}
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.4rem 0.6rem;
-	}
+	/* One line of one height, whatever it says. */
 	.line {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		height: 1.25rem;
 		font-size: var(--text-small);
+		line-height: 1.25rem;
 		color: var(--muted);
 		white-space: nowrap;
+	}
+	.cut {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.can-play,
-	.ready {
+	.good {
+		flex: none;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-	}
-	.can-play {
-		color: var(--good-text);
-	}
-	.can-play span {
-		color: var(--muted);
-	}
-	.ready {
-		font-size: var(--text-small);
+		gap: 5px;
 		font-weight: 700;
 		color: var(--good);
 	}
-	.badge {
+	/* The two buttons of a song that is not ready are a full tap tall, pulled in so the line keeps its height. */
+	.why,
+	.retry {
+		height: var(--tap);
+		min-height: var(--tap);
+		margin-block: calc((1.25rem - var(--tap)) / 2);
+	}
+	.why {
+		flex: 0 1 auto;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-		min-height: var(--tap);
-		padding: 0.3rem 0.75rem;
+		gap: 5px;
+		min-width: 0;
+		padding: 0;
 		border: 0;
-		border-radius: var(--radius-pill);
-		font-family: inherit;
-		font-size: var(--text-small);
+		background: transparent;
+		font: inherit;
 		font-weight: 700;
-		white-space: nowrap;
+		color: var(--danger);
 		cursor: pointer;
 	}
-	.failed {
-		background: var(--bad-bg);
-		color: var(--danger);
+	.why :global(svg) {
+		flex: none;
 	}
 	.retry {
 		flex: none;
+		margin-inline: auto calc((17px - var(--tap)) / 2);
 		color: var(--pink);
-	}
-	.why {
-		font-size: var(--text-small);
-		color: var(--danger);
-	}
-	.note {
-		font-size: var(--text-note);
-		color: var(--muted);
 	}
 </style>

@@ -54,22 +54,31 @@ export class PoliteFetch {
 		return value;
 	}
 
+	/**
+	 * A service that answers 503 is asked once more, in a later turn: MusicBrainz answers 503 to
+	 * some requests whenever it is over its limit, even to a client that keeps to one a second
+	 * (https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting; seen on song years, 2026-12-10).
+	 */
 	async #fetch(url: string, headers: Record<string, string>): Promise<unknown> {
 		const host = new URL(url).host;
-		const now = Date.now();
-		const slot = Math.max(now, this.#next.get(host) ?? 0);
-		if (slot - now > MAX_WAIT_MS) return null;
-		this.#next.set(host, slot + GAP_MS);
-		if (slot > now) await new Promise((resolve) => setTimeout(resolve, slot - now));
-		try {
-			const response = await fetch(url, {
-				headers: { 'User-Agent': this.agent, Accept: 'application/json', ...headers },
-				signal: AbortSignal.timeout(8000)
-			});
-			return response.ok ? await response.json() : null;
-		} catch {
-			return null;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const now = Date.now();
+			const slot = Math.max(now, this.#next.get(host) ?? 0);
+			if (slot - now > MAX_WAIT_MS) return null;
+			this.#next.set(host, slot + GAP_MS);
+			if (slot > now) await new Promise((resolve) => setTimeout(resolve, slot - now));
+			try {
+				const response = await fetch(url, {
+					headers: { 'User-Agent': this.agent, Accept: 'application/json', ...headers },
+					signal: AbortSignal.timeout(8000)
+				});
+				if (response.status === 503 && attempt === 0) continue;
+				return response.ok ? await response.json() : null;
+			} catch {
+				return null;
+			}
 		}
+		return null;
 	}
 
 	/** An artist's MusicBrainz ID, by exact (folded) name. */

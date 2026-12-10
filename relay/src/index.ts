@@ -16,6 +16,7 @@
  *                           song for a pasted YouTube link (src/youtube-link.ts)
  *   GET  /api/preview       a redirect to a song's 30-second preview (src/previews.ts)
  *   GET  /api/art           a redirect to a saved song's album cover (src/previews.ts)
+ *   GET  /api/song-info     a song's album and first release year, for queue rows (src/song-info.ts)
  *   GET  /api/browse[/…]    artists and albums for a search, and artist, album and song pages (src/browse.ts)
  *   /_relay/machine/<CODE>  a rented GPU machine's socket to its room (its token is checked there)
  *   /api/*                  the room's own requests and its socket, passed to the room by cookie
@@ -46,6 +47,8 @@ import { MAX_LINK_LENGTH, readYouTubeLink } from '../../src/lib/core/songs/youtu
 import { fontResponse } from './fonts.ts';
 import { homeScreenResponse } from './home-screen.ts';
 import { artResponse, previewResponse } from './previews.ts';
+import { songInfoResponse } from './song-info.ts';
+import { SONG_INFO_PATH } from '../../src/lib/core/songs/song-info.ts';
 import { browseResponse } from './browse.ts';
 import { codePage } from './page.ts';
 import { withPageHeaders } from './page-headers.ts';
@@ -83,7 +86,7 @@ export interface Env {
  * share an address: 600 a minute is 30 devices each asking 20 times a minute, more than a room
  * typing searches and opening pages together asks (our own estimate).
  */
-const LOOKUP_PATHS = new Set(['/api/search', '/api/preview', '/api/art', '/api/browse']);
+const LOOKUP_PATHS = new Set(['/api/search', '/api/preview', '/api/art', SONG_INFO_PATH, '/api/browse']);
 
 /** Where a host starts a night. */
 const HOST_PATH = '/host';
@@ -134,6 +137,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
 		if (url.pathname === '/api/search') return search(url);
 		if (url.pathname === '/api/preview') return previewResponse(url);
 		if (url.pathname === '/api/art') return artResponse(url);
+		if (url.pathname === SONG_INFO_PATH) return songInfoResponse(url);
 		return browseResponse(url);
 	}
 

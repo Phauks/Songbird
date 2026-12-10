@@ -585,7 +585,7 @@
 		gap: 8px;
 		padding: 16px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #2b1d55, #1b1236);
+		background: var(--yours-card);
 		border: 1px solid var(--border-strong);
 	}
 	.yours .gap {

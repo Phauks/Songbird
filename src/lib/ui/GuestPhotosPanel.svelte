@@ -278,7 +278,7 @@
 		color: var(--danger);
 	}
 	.danger {
-		background: #b3261e;
-		color: #fff;
+		background: var(--danger-fill);
+		color: var(--white);
 	}
 </style>

@@ -15,7 +15,6 @@ export type HelpAction =
 	| 'retry-failed'
 	| 'export-diagnostics'
 	| 'test-mics'
-	| 'clear-old-songs'
 	/** Opens Report a crash (src/lib/core/errors/report.ts). */
 	| 'report-crash';
 
@@ -73,16 +72,18 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 			{},
 			{},
 			{ action: 'report-crash' }
-		]
+		],
+		sources: ['Our own code: the room runs in the relay, saves each change and screens connect again by themselves (relay/src/room.ts, src/lib/client/room.svelte.ts)']
 	},
 	'disk-space': {
 		id: 'disk-space',
 		steps: [
-			{ action: 'clear-old-songs' },
-			{ action: 'retry-failed' }
+			{ action: 'retry-failed' },
+			{ action: 'export-diagnostics' }
 		],
 		sources: [
-			'Our own arithmetic: the rented GPU sends seven Ogg Opus stems at 160 kbps (processor/src/opus_out.rs, src/lib/core/prep/gpu-jobs.ts STEM_KBPS), so 240 s x 20,000 bytes x 7 stems = about 34 MB'
+			'Our own arithmetic: the rented GPU sends seven Ogg Opus stems at 160 kbps (processor/src/opus_out.rs, src/lib/core/prep/gpu-jobs.ts STEM_KBPS), so 240 s x 20,000 bytes x 7 stems = about 34 MB',
+			'Our own code: past its limit the room removes the songs prepared longest ago that are not on stage or queued (relay/src/room.ts songFilesLimit)'
 		]
 	}
 };
@@ -102,7 +103,7 @@ export const HELP_ACTIONS: readonly HelpAction[] = ['retry-failed', 'export-diag
  * Why the relay refused a help or problem call. The host screen words it
  * (src/lib/client/problem-words.ts); the server's own `error` text is only for its log.
  */
-export const HELP_ERRORS = ['not-available', 'update-failed', 'problem-gone', 'unknown-action'] as const;
+export const HELP_ERRORS = ['not-available', 'problem-gone', 'unknown-action'] as const;
 export type HelpError = (typeof HELP_ERRORS)[number];
 
 export function isHelpError(value: unknown): value is HelpError {

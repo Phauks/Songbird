@@ -12,8 +12,7 @@ export function placeName(place: PlaceId): string {
 		mics: m.host_place_mics,
 		tv: m.host_place_tv,
 		games: m.host_place_games,
-		settings: m.host_place_settings,
-		help: m.admin_help
+		settings: m.host_place_settings
 	}[place]();
 }
 

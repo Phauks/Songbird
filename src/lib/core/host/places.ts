@@ -12,20 +12,16 @@ export const PLACES = ['queue', 'songs', 'discover', 'mixer', 'mics', 'tv', 'gam
  * The places in groups, with a thin line between groups in the side menu (Trevor, 2026-12-10: "can
  * we add slight lines or delineations in the left sidebar so that the sections make more sense when
  * closed?"). The grouping is our own: the songs (the queue and where songs come from), the show
- * (its sound and its screen), then what is set before singing.
+ * (its sound and its screen), then Games.
  */
-export const PLACE_GROUPS = [
-	['queue', 'songs', 'discover'],
-	['mixer', 'mics', 'tv'],
-	['games', 'settings']
-] as const satisfies readonly (readonly (typeof PLACES)[number][])[];
+export const PLACE_GROUPS = [['queue', 'songs', 'discover'], ['mixer', 'mics', 'tv'], ['games']] as const satisfies readonly (readonly (typeof PLACES)[number][])[];
 /**
- * Help sits at the foot of the side menu (in More on phones) but opens like any other place, in the
- * page (Trevor, 2026-12-05: "help shouldn't be a right side bar thing, it should open like any other
- * page").
+ * Places pinned to the foot of the side menu, under the groups (Trevor, 2026-12-10: "i think
+ * settings should get pinned to the bottom part of the left side bar, and help reimplemented into
+ * it"). Help is a section of Settings, not a place of its own.
  */
-export const ALL_PLACES = [...PLACES, 'help'] as const;
-export type PlaceId = (typeof ALL_PLACES)[number];
+export const FOOT_PLACES = ['settings'] as const satisfies readonly (typeof PLACES)[number][];
+export type PlaceId = (typeof PLACES)[number];
 
 /** Every card on the host screen, named by what it holds. */
 export const CARDS = [
@@ -67,6 +63,7 @@ export const CARDS = [
 	'rentedGpu',
 	'languages',
 	'sideMenu',
+	'help',
 	'about'
 ] as const;
 export type CardId = (typeof CARDS)[number];
@@ -119,9 +116,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// Pitch and scoring is set once and works without any game, so it left Games for here (Games
 	// layout mockup, 2026-12-10). Side menu (collapse to icons, open on hover) is about this screen
 	// on this device, so it follows Languages (collapsible side menu mockup, 2026-12-10).
-	settings: ['trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'sideMenu', 'rentedGpu', 'suggestions', 'about'],
-	// Help is its own page of topics, reports and checks (HelpView.svelte), not cards.
-	help: []
+	// Help (topics, reports and checks, HelpView.svelte) is a section here too, beside About (Trevor,
+	// 2026-12-10: "help reimplemented into it").
+	settings: ['trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'sideMenu', 'rentedGpu', 'suggestions', 'help', 'about']
 };
 
 /** The place a card lives in. */
@@ -131,7 +128,7 @@ export function placeOf(card: CardId): PlaceId {
 
 /** A place from saved text; anything unknown is Queue. */
 export function parsePlace(text: string | null | undefined): PlaceId {
-	return ALL_PLACES.find((place) => place === text) ?? 'queue';
+	return PLACES.find((place) => place === text) ?? 'queue';
 }
 
 /** Places on a phone's bottom bar; the rest sit behind More. */

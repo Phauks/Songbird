@@ -11,11 +11,11 @@
 	import RailRule from '#lib/ui/kit/RailRule.svelte';
 	import SideRail from '#lib/ui/kit/SideRail.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
-	import { BAR_PLACES, PLACE_GROUPS, PLACES, type PlaceId } from '#lib/core/host/places.ts';
+	import { BAR_PLACES, FOOT_PLACES, PLACE_GROUPS, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
 	import { sideMenu } from '#lib/client/side-menu.svelte.ts';
 	import { onMount } from 'svelte';
-	import { CircleHelp, Compass, Ellipsis, Gamepad, ListMusic, ListOrdered, Mic, Settings, SlidersVertical, Tv } from '#lib/ui/icons.ts';
+	import { Compass, Ellipsis, Gamepad, ListMusic, ListOrdered, Mic, Settings, SlidersVertical, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -40,8 +40,7 @@
 		mics: Mic,
 		tv: Tv,
 		games: Gamepad,
-		settings: Settings,
-		help: CircleHelp
+		settings: Settings
 	};
 
 	onMount(() => sideMenu.load());
@@ -82,8 +81,11 @@
 		{/each}
 	{/snippet}
 	{#snippet foot()}
+		<!-- Settings is pinned here, and Help is one of its sections (Trevor, 2026-12-10). -->
 		<RailRule />
-		{@render placeButton('help', () => onplace('help'))}
+		{#each FOOT_PLACES as item (item)}
+			{@render placeButton(item, () => onplace(item))}
+		{/each}
 		{@render stage()}
 	{/snippet}
 </SideRail>
@@ -108,7 +110,6 @@
 			{#each PLACES.filter((item) => !BAR_PLACES.includes(item)) as item (item)}
 				{@render placeButton(item, () => goFromSheet(item))}
 			{/each}
-			{@render placeButton('help', () => goFromSheet('help'))}
 			{@render stage()}
 		</div>
 	</Sheet>

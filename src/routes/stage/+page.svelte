@@ -667,7 +667,6 @@
 		color: var(--text);
 		font-family: var(--font-display);
 		font-weight: 700;
-		letter-spacing: 0.12em;
 	}
 	.grid {
 		flex: 1;

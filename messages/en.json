@@ -1611,7 +1611,7 @@
   "relay_page_title": "Join a Songbird room",
   "relay_tagline": "Sing Your Heart Out",
   "relay_join_title": "Join a room",
-  "relay_join_note": "Type the 6 letters shown on the Soundstage, or scan its QR code with your camera.",
+  "relay_join_note": "Type the room code shown on the Soundstage, or scan its QR code with your camera.",
   "relay_code_label": "Room code",
   "relay_join": "Join",
   "relay_wrong_code": "No room has that code. Check the letters on the Soundstage and try again.",

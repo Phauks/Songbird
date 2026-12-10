@@ -12,7 +12,9 @@ export interface StageParts {
 /**
  * Which parts of the TV show right now. The scan code follows the host's choice (always, only
  * while no song plays, or never), and tapping the room code on the host page shows it until
- * `shownUntil` (server ms) whatever the choice.
+ * `shownUntil` (server ms) whatever the choice. While the scan code shows, its ribbon already
+ * names the room, so the small room code in the top bar is hidden (Trevor, 2026-12-10: the
+ * Soundstage "restates the word twice").
  */
 export function stageParts(
 	display: Pick<DisplaySettings, 'upNext' | 'joinCode' | 'roomCode' | 'phones' | 'facts'>,
@@ -21,5 +23,5 @@ export function stageParts(
 	now: number
 ): StageParts {
 	const joinCode = now < shownUntil || display.joinCode === 'always' || (display.joinCode === 'between' && !singing);
-	return { upNext: display.upNext, joinCode, roomCode: display.roomCode, phones: display.phones, facts: display.facts };
+	return { upNext: display.upNext, joinCode, roomCode: display.roomCode && !joinCode, phones: display.phones, facts: display.facts };
 }

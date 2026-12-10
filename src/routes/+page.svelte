@@ -770,7 +770,6 @@
 		.roomchip .code {
 			font-family: var(--font-display);
 			font-weight: 700;
-			letter-spacing: 0.12em;
 			white-space: nowrap;
 		}
 		.roomchip .sep {

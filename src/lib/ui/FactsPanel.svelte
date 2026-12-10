@@ -58,7 +58,6 @@
 	<Checkbox checked={settings.betweenSongs} onchange={(checked) => set({ betweenSongs: checked })}>{m.facts_between_songs()}</Checkbox>
 	<Checkbox checked={settings.idleChannel} onchange={(checked) => set({ idleChannel: checked })}>{m.facts_idle_channel()}</Checkbox>
 	<Checkbox checked={settings.phone} onchange={(checked) => set({ phone: checked })}>{m.facts_on_phones()}</Checkbox>
-	<Checkbox tone="muted" disabled>{m.facts_lyric_notes()}</Checkbox>
 
 	<div class="part">
 		<span class="note">{m.facts_interval()}</span>

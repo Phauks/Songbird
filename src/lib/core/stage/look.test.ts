@@ -9,7 +9,13 @@ import {
 	LOOK_ROTATION,
 	lookForSong,
 	lyricWindow,
+	lyricLineScale,
+	lyricLineSize,
 	lyricsBoxHeight,
+	lyricSizeFor,
+	lyricTextWidth,
+	rowsAt,
+	NEAR_SCALE,
 	mergeLook,
 	palette,
 	parseEnvelopes,
@@ -369,7 +375,7 @@ describe('lyric window', () => {
 		const o = { px: 46, count: 'previous' as const, roman: false, sides: false, heads: false };
 		const one = lyricsBoxHeight(short.lines, o);
 		// Short lines: one current row and a small row above and below, with the gaps and padding.
-		expect(one).toBe(Math.ceil(48 + 46 * 1.12 + 2 * 28 * 1.12 + 2 * 16));
+		expect(one).toBe(Math.ceil(48 + 46 * 1.12 + 2 * 46 * NEAR_SCALE * 1.12 + 2 * 16));
 		// A line that wraps makes the whole song's box taller; romanization and fewer lines change it too.
 		expect(lyricsBoxHeight(long.lines, o)).toBeGreaterThan(one);
 		expect(lyricsBoxHeight(short.lines, { ...o, roman: true })).toBeGreaterThan(one);
@@ -415,9 +421,59 @@ describe('video and breaks', () => {
 });
 
 describe('fitting long lines', () => {
+	const words = (letters: number) => Array.from({ length: Math.ceil(letters / 5) }, () => 'word');
+
 	it('keeps short lines at the chosen size and shrinks long ones', () => {
-		expect(fitSize(96, 20)).toBe(96);
-		expect(fitSize(96, 60)).toBeLessThan(96);
-		expect(fitSize(96, 500)).toBe(28);
+		expect(fitSize(96, words(20))).toBe(96);
+		expect(fitSize(96, words(60))).toBeLessThan(96);
+		expect(fitSize(96, words(500))).toBe(28);
+	});
+
+	it('counts rows word by word, as a word that does not fit moves down whole', () => {
+		// At 58 px a row holds about 32 letters. Three 17-letter words are 53 letters with their
+		// spaces, under two rows' worth, but only one fits on a row: three rows.
+		const three = ['uncharacteristic', 'uncharacteristic', 'uncharacteristic'].map((word) => word + 's');
+		expect(rowsAt(three, 58)).toBe(3);
+		expect(rowsAt(['a', 'b', 'c'], 58)).toBe(1);
+		const size = fitSize(58, three);
+		expect(size).toBeLessThan(58);
+		expect(rowsAt(three, size)).toBe(2);
+		// Full-width characters are about twice as wide and break anywhere.
+		expect(rowsAt(['夜の港で名前を呼んで光が揺れる空に歌う君と'], 58)).toBe(2);
+	});
+
+	it('gives a line one size and one set of rows, current or not', () => {
+		// A long line is fitted once, to two rows; around the current line it is the same rows drawn smaller.
+		expect(lyricLineSize(58, words(20), 1, false)).toBe(58);
+		expect(lyricLineSize(58, words(90), 1, false)).toBe(fitSize(58, words(90), 1020, 2));
+		expect(lyricLineScale(true, 1)).toBe(1);
+		expect(lyricLineScale(false, 1)).toBe(NEAR_SCALE);
+		// Lines sung together are smaller when current, and the same size as other lines when not.
+		expect(lyricLineSize(50, words(10), 2, false)).toBe(40);
+		expect(lyricLineSize(50, words(10), 2, false) * lyricLineScale(false, 2)).toBeCloseTo(50 * NEAR_SCALE);
+	});
+
+	it('fits lines to the width the stage really has', () => {
+		// An upright stage is narrower: the same line is fitted smaller there, still to two rows.
+		const line = words(70);
+		const narrow = lyricTextWidth(820);
+		expect(lyricTextWidth(0)).toBe(1020);
+		expect(narrow).toBe(764);
+		const size = lyricLineSize(58, line, 1, false, narrow);
+		expect(size).toBeLessThan(lyricLineSize(58, line, 1, false));
+		expect(rowsAt(line, size, narrow)).toBe(2);
+		const o = { px: 58, count: 2 as const, roman: false, sides: false, heads: false };
+		const lines = [{ words: line.map((text, w) => ({ text, start: w, end: w + 0.5 })) }];
+		expect(lyricsBoxHeight(lines, { ...o, width: narrow })).toBeLessThan(lyricsBoxHeight(lines, o));
+	});
+
+	it('picks a smaller size for a song whose box would not fit the room', () => {
+		const long = Array.from({ length: 4 }, (_, i) => ({ words: Array.from({ length: 9 }, (_, w) => ({ text: 'words', start: i * 10 + w, end: i * 10 + w + 0.5 })) }));
+		const o = { px: 96, count: 'previous' as const, roman: false, sides: false, heads: false };
+		expect(lyricSizeFor(long, o, 2000)).toBe(96);
+		const fitted = lyricSizeFor(long, o, 390);
+		expect(fitted).toBeLessThan(96);
+		expect(lyricsBoxHeight(long, { ...o, px: fitted })).toBeLessThanOrEqual(390);
+		expect(lyricSizeFor(long, o, 0)).toBe(96);
 	});
 });

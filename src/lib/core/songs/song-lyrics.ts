@@ -2,12 +2,11 @@
  * A song's lyrics for its page, prepared or not (approved mockup, Trevor 2026-12-05: "while on a
  * song page, you should be able to see the lyrics";
  * https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-lyrics-artists). They come from LRCLIB
- * (https://lrclib.net/docs), free with no key, the same source song prep uses (docs/lyrics.md).
- * `GET /api/get` matches title, artist, album and length (within 2 seconds); when it finds none,
- * `GET /api/search` is asked and the closest length wins. Line times, when LRCLIB has them, let the
- * page follow Full song. Pure TypeScript.
+ * (https://lrclib.net/docs), free with no key, the same source song prep uses (docs/lyrics.md),
+ * and the same entry: the relay picks it by song prep's rule (lyrics/found.ts `pickLrclib`). Line
+ * times, when LRCLIB has them, let the page follow Full song. Pure TypeScript.
  */
-import { foldForSearch } from '../languages/text.ts';
+import type { LrclibSync } from '../lyrics/found.ts';
 
 export interface LyricLine {
 	/** Seconds from the start, when LRCLIB has line times. */
@@ -20,12 +19,12 @@ export interface SongLyrics {
 	lines: LyricLine[];
 	/** Every line with words has a time. */
 	timed: boolean;
+	/** What LRCLIB has for the song: times for each word, for each line, or words alone (found.ts `lrclibSync`). */
+	sync: Exclude<LrclibSync, 'instrumental' | 'none'>;
 }
 
 /** Longest lyrics kept, in lines (our own limit). */
 const MAX_LINES = 400;
-/** Search hits whose length is further off than this are not the song (our own choice). */
-const MAX_LENGTH_GAP = 10;
 
 function record(value: unknown): Record<string, unknown> | null {
 	return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
@@ -67,34 +66,13 @@ export function lyricsFromLrclib(value: unknown): SongLyrics | null {
 	if (!found || found.instrumental === true) return null;
 	if (typeof found.syncedLyrics === 'string' && found.syncedLyrics.trim()) {
 		const lines = tidy(parseLrc(found.syncedLyrics));
-		if (lines.some((line) => line.text)) return { lines, timed: true };
+		if (lines.some((line) => line.text)) return { lines, timed: true, sync: found.hasWordSync === true ? 'words' : 'lines' };
 	}
 	if (typeof found.plainLyrics === 'string' && found.plainLyrics.trim()) {
 		const lines = tidy(found.plainLyrics.split(/\r?\n/).map((text) => ({ text })));
-		if (lines.length) return { lines, timed: false };
+		if (lines.length) return { lines, timed: false, sync: 'plain' };
 	}
 	return null;
-}
-
-/**
- * The `/api/search` hit for a song: the same artist, and the closest length within ten seconds,
- * with lyrics; timed lyrics win a tie. Null when none fits.
- */
-export function bestLrclibHit(value: unknown, song: { artist: string; duration: number }): unknown {
-	if (!Array.isArray(value)) return null;
-	const artist = foldForSearch(song.artist);
-	let best: { hit: unknown; score: number } | null = null;
-	for (const item of value) {
-		const hit = record(item);
-		if (!hit || typeof hit.artistName !== 'string' || !lyricsFromLrclib(hit)) continue;
-		const name = foldForSearch(hit.artistName);
-		if (!name.includes(artist) && !artist.includes(name)) continue;
-		const gap = typeof hit.duration === 'number' && song.duration > 0 ? Math.abs(hit.duration - song.duration) : 0;
-		if (gap > MAX_LENGTH_GAP) continue;
-		const score = gap - (typeof hit.syncedLyrics === 'string' && hit.syncedLyrics ? 0.5 : 0);
-		if (!best || score < best.score) best = { hit, score };
-	}
-	return best?.hit ?? null;
 }
 
 /** The line being sung at `seconds`: the last line with words that has started; -1 before the first. */

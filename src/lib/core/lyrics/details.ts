@@ -7,7 +7,7 @@
  * which songs to trust.
  */
 
-import type { FoundLyrics } from './found.ts';
+import type { FoundLyrics, LrclibSync } from './found.ts';
 import { isWordTiming, type WordTiming } from './word-timing.ts';
 
 /** Our own estimate of the timing, from the checks below; not a measurement. */
@@ -120,6 +120,15 @@ export function lyricsDetails(lyrics: unknown, found: unknown): LyricsDetails | 
 	if (aligner) out.aligner = aligner;
 	out.estimate = timingEstimate(out);
 	return out;
+}
+
+/**
+ * What LRCLIB had for a timed song, in one word, as found.ts `lrclibSync` says it before timing.
+ * Null when the host sent the words.
+ */
+export function timedSync(d: Pick<LyricsDetails, 'wordsFrom' | 'lineTimes' | 'wordTimedLines'>): Exclude<LrclibSync, 'instrumental' | 'none'> | null {
+	if (d.wordsFrom !== 'lrclib') return null;
+	return d.wordTimedLines > 0 ? 'words' : d.lineTimes ? 'lines' : 'plain';
 }
 
 /** The LRCLIB entry's own address, for "Open". */

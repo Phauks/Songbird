@@ -31,9 +31,9 @@ describe('similar and genre artists', () => {
 describe('song page lyrics', () => {
 	it('passes the song on and gives null when there are none', async () => {
 		const asked: unknown[] = [];
-		const source: LyricsSource = { find: (song) => (asked.push(song), Promise.resolve(song.album ? { timed: false, lines: [{ text: 'La la' }] } : null)) };
+		const source: LyricsSource = { find: (song) => (asked.push(song), Promise.resolve(song.album ? { timed: false, sync: 'plain' as const, lines: [{ text: 'La la' }] } : null)) };
 		const found = await lyricsResponse(url('/api/browse/lyrics?title=Neon%20Harbor&artist=The%20Midnight%20Ferries&album=Night&duration=214'), source);
-		expect(await found.json()).toEqual({ lyrics: { timed: false, lines: [{ text: 'La la' }] } });
+		expect(await found.json()).toEqual({ lyrics: { timed: false, sync: 'plain', lines: [{ text: 'La la' }] } });
 		expect(asked[0]).toEqual({ title: 'Neon Harbor', artist: 'The Midnight Ferries', album: 'Night', duration: 214 });
 		expect(await (await lyricsResponse(url('/api/browse/lyrics?title=A&artist=B'), source)).json()).toEqual({ lyrics: null });
 		expect((await lyricsResponse(url('/api/browse/lyrics?title=A'), source)).status).toBe(400);

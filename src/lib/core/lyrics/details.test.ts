@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignerModel, lrclibEntryUrl, lyricsDetails, squeezedWords, timingEstimate } from './details.ts';
+import { alignerModel, lrclibEntryUrl, lyricsDetails, squeezedWords, timingEstimate, timedSync } from './details.ts';
 
 const line = (starts: number[]) => ({ text: starts.map((_, i) => `w${i}`).join(' '), words: starts.map((s, i) => ({ text: `w${i}`, start: s, end: s + 0.05 })) });
 
@@ -44,6 +44,13 @@ describe('lyricsDetails', () => {
 		expect(d).toMatchObject({ wordsFrom: 'sent', lineTimes: false, wordTimedLines: 0 });
 		expect(d.lrclibId).toBeUndefined();
 		expect(d.timingVersion).toBeUndefined();
+	});
+
+	it('says in one word what LRCLIB had for a timed song', () => {
+		expect(timedSync(lyricsDetails(lyrics, found)!)).toBe('words');
+		expect(timedSync(lyricsDetails({ ...lyrics, report: { ...lyrics.report, word_timed_lines: 0 } }, found)!)).toBe('lines');
+		expect(timedSync({ wordsFrom: 'lrclib', lineTimes: false, wordTimedLines: 0 })).toBe('plain');
+		expect(timedSync(lyricsDetails({ lines: lyrics.lines }, null)!)).toBeNull();
 	});
 
 	it('returns null without timed lines', () => {

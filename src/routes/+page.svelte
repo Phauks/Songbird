@@ -16,7 +16,7 @@
 	import GuestSongs from '#lib/ui/GuestSongs.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
-	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
+	import { breakAt, skipOffer } from '#lib/core/playback/trim.ts';
 	import { Compass, FastForward, Heart, History, Search, TriangleAlert } from '#lib/ui/icons.ts';
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
@@ -183,8 +183,7 @@
 	$effect(() => songMap.follow(onStage ? singing?.song.id : null));
 	const songTime = $derived(room?.songTime ?? 0);
 	const running = $derived(onStage && !!live?.playback && live.playback.pausedAt === null && songTime >= 0);
-	const myCount = $derived(running && songMap.map && live ? countInAt(songMap.map, live.trim, songTime) : null);
-	const myBreak = $derived(running && songMap.map && live ? breakAt(songMap.map, live.trim, songTime) : null);
+	const myBreak = $derived(running && songMap.map ? breakAt(songMap.map, songTime) : null);
 	const myOffer = $derived(
 		running && songMap.map && live?.trim.phoneSkips ? skipOffer(songMap.map, live.trim, songTime) : null
 	);
@@ -393,16 +392,11 @@
 				</button>
 			{/if}
 
-			{#if onStage && singing && (myBreak || myCount || myOffer)}
+			{#if onStage && singing && (myBreak || myOffer)}
 				<section class="yours" aria-label={m.phone_your_song()}>
 					<span class="eyebrow">{m.phone_you_are_singing()}</span>
 					<strong dir="auto">{singing.song.title}</strong>
-					{#if myCount}
-						<span class="gap">{m.phone_get_ready()}</span>
-						<div class="dots" aria-label={m.phone_count_in({ beats: myCount.count - myCount.lit + 1 })}>
-							{#each Array.from({ length: myCount.count }, (_, i) => i) as i (i)}<span class:lit={i < myCount.lit}></span>{/each}
-						</div>
-					{:else if myBreak}
+					{#if myBreak}
 						<span class="gap">{myBreak.kind === 'intro' ? m.phone_intro() : m.phone_instrumental()}</span>
 						<span class="until"
 							><ParaglideMessage message={m.phone_until_you_sing} inputs={{ seconds: Math.ceil(myBreak.remaining) }}
@@ -591,22 +585,6 @@
 	.yours .until strong {
 		font-size: 28px;
 		color: var(--text);
-	}
-	.yours .dots {
-		display: flex;
-		gap: 14px;
-	}
-	/* Dots only light, never pulse, so they suit Reduce motion. */
-	.yours .dots span {
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		border: 2px solid var(--blue);
-		opacity: 0.35;
-	}
-	.yours .dots span.lit {
-		opacity: 1;
-		background: var(--blue);
 	}
 	.yours .btn {
 		min-height: var(--tap);

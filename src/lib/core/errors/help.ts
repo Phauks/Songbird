@@ -82,7 +82,7 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 			{ action: 'retry-failed' }
 		],
 		sources: [
-			'Our own arithmetic: the rented GPU sends seven Ogg Opus stems at 128 kbps by default (processor/src/opus_out.rs, src/lib/core/prep/gpu-jobs.ts DEFAULT_KBPS), so 240 s x 16,000 bytes x 7 stems = about 27 MB'
+			'Our own arithmetic: the rented GPU sends seven Ogg Opus stems at 160 kbps (processor/src/opus_out.rs, src/lib/core/prep/gpu-jobs.ts STEM_KBPS), so 240 s x 20,000 bytes x 7 stems = about 34 MB'
 		]
 	}
 };

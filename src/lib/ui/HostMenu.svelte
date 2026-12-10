@@ -8,9 +8,10 @@
 	// 2026-12-10).
 	import type { Component, Snippet } from 'svelte';
 	import RailPlace from '#lib/ui/kit/RailPlace.svelte';
+	import RailRule from '#lib/ui/kit/RailRule.svelte';
 	import SideRail from '#lib/ui/kit/SideRail.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
-	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
+	import { BAR_PLACES, PLACE_GROUPS, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
 	import { sideMenu } from '#lib/client/side-menu.svelte.ts';
 	import { onMount } from 'svelte';
@@ -72,11 +73,16 @@
 	}}
 >
 	{#snippet places()}
-		{#each PLACES as item (item)}
-			{@render placeButton(item, () => onplace(item))}
+		<!-- A thin line between groups of places, and above the foot, so the groups read when the menu is collapsed to icons (Trevor, 2026-12-10). -->
+		{#each PLACE_GROUPS as group, index (group[0])}
+			{#if index > 0}<RailRule />{/if}
+			{#each group as item (item)}
+				{@render placeButton(item, () => onplace(item))}
+			{/each}
 		{/each}
 	{/snippet}
 	{#snippet foot()}
+		<RailRule />
 		{@render placeButton('help', () => onplace('help'))}
 		{@render stage()}
 	{/snippet}

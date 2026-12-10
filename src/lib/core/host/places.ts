@@ -9,6 +9,17 @@
 
 export const PLACES = ['queue', 'songs', 'discover', 'mixer', 'mics', 'tv', 'games', 'settings'] as const;
 /**
+ * The places in groups, with a thin line between groups in the side menu (Trevor, 2026-12-10: "can
+ * we add slight lines or delineations in the left sidebar so that the sections make more sense when
+ * closed?"). The grouping is our own: the songs (the queue and where songs come from), the show
+ * (its sound and its screen), then what is set before singing.
+ */
+export const PLACE_GROUPS = [
+	['queue', 'songs', 'discover'],
+	['mixer', 'mics', 'tv'],
+	['games', 'settings']
+] as const satisfies readonly (readonly (typeof PLACES)[number][])[];
+/**
  * Help sits at the foot of the side menu (in More on phones) but opens like any other place, in the
  * page (Trevor, 2026-12-05: "help shouldn't be a right side bar thing, it should open like any other
  * page").

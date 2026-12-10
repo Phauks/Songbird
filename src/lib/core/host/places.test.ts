@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_PLACES, BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACES, placeOf } from './places.ts';
+import { ALL_PLACES, BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACE_GROUPS, PLACES, placeOf } from './places.ts';
 
 describe('host places', () => {
 	it('puts every card in exactly one place', () => {
 		const placed = PLACES.flatMap((place) => PLACE_CARDS[place]);
 		expect([...placed].sort()).toEqual([...CARDS].sort());
 		expect(new Set(placed).size).toBe(placed.length);
+	});
+
+	it('groups every place once, in the menu\'s order', () => {
+		expect(PLACE_GROUPS.flat()).toEqual([...PLACES]);
+		expect(PLACE_GROUPS.every((group) => group.length > 0)).toBe(true);
 	});
 
 	it('finds the place of a card', () => {

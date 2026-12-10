@@ -41,6 +41,8 @@ export class RoomPhotos {
 		private readonly storage: DurableObjectStorage,
 		/** Whether guests may send photos now (the host's "Let guests send photos" switch). */
 		private readonly accepting: () => Promise<boolean>,
+		/** Device ids the host blocked from the room (room-screens.ts); their photos are refused too. */
+		private readonly blocked: () => Promise<readonly string[]> = async () => [],
 		private readonly now: () => number = Date.now
 	) {}
 
@@ -92,6 +94,8 @@ export class RoomPhotos {
 	private async upload(request: Request, photos: GuestPhoto[]): Promise<Response> {
 		const device = request.headers.get('x-songbird-device') ?? '';
 		if (!DEVICE.test(device)) return Response.json({ problem: 'failed' }, { status: 400 });
+		// The device id is the one the guest's socket joined with, so a block covers photos as it covers the socket.
+		if ((await this.blocked()).includes(device)) return Response.json({ problem: 'failed' }, { status: 403 });
 		if (Number(request.headers.get('content-length') ?? 0) > MAX_PHOTO_BYTES) return Response.json({ problem: 'too-big' }, { status: 413 });
 		const bytes = new Uint8Array(await request.arrayBuffer());
 		const now = this.now();

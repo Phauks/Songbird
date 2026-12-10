@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { artAddress, artFor, artFromDeezer } from './art.ts';
+import { parseSong } from '../room/protocol.ts';
+import { artAddress, artFor, artFromDeezer, isSongArtAddress } from './art.ts';
 
 describe('album art look-up', () => {
 	it('asks the relay for a Deezer song or one with an ISRC', () => {
@@ -20,5 +21,32 @@ describe('album art look-up', () => {
 		expect(artFromDeezer({ album: { cover_medium: 'http://cdn-images.dzcdn.net/x.jpg' } })).toBeNull();
 		expect(artFromDeezer({ error: { code: 800 } })).toBeNull();
 		expect(artFromDeezer(null)).toBeNull();
+	});
+});
+
+describe('the art a song may carry', () => {
+	it('takes the catalogues\' image servers', () => {
+		expect(isSongArtAddress('https://cdn-images.dzcdn.net/images/cover/b8b7/250x250.jpg')).toBe(true);
+		expect(isSongArtAddress('https://api.deezer.com/album/302127/image')).toBe(true);
+		expect(isSongArtAddress('https://coverartarchive.org/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front-250')).toBe(true);
+		expect(isSongArtAddress('https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg')).toBe(true);
+	});
+
+	it('refuses any other server, plain http and look-alike names', () => {
+		expect(isSongArtAddress('https://evil.example/picture.jpg')).toBe(false);
+		expect(isSongArtAddress('http://cdn-images.dzcdn.net/x.jpg')).toBe(false);
+		expect(isSongArtAddress('https://dzcdn.net.evil.example/x.jpg')).toBe(false);
+		expect(isSongArtAddress('https://evildzcdn.net/x.jpg')).toBe(false);
+		expect(isSongArtAddress('https://i.ytimg.com@evil.example/x.jpg')).toBe(false);
+		expect(isSongArtAddress('https://i.ytimg.com:8443/x.jpg')).toBe(false);
+		expect(isSongArtAddress(`https://i.ytimg.com/${'a'.repeat(500)}`)).toBe(false);
+		expect(isSongArtAddress(undefined)).toBe(false);
+	});
+
+	it('drops other art from a song a screen sends, and keeps the song', () => {
+		const song = { id: 'deezer:42', title: 'Song', artist: 'Singer', duration: 200, colors: ['#ff4f9a', '#5b2bff'] };
+		expect(parseSong({ ...song, art: 'https://evil.example/picture.jpg' })).toEqual(song);
+		const art = 'https://cdn-images.dzcdn.net/images/cover/b8b7/250x250.jpg';
+		expect(parseSong({ ...song, art })).toEqual({ ...song, art });
 	});
 });

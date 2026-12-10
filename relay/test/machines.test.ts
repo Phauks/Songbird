@@ -307,4 +307,68 @@ describe("the night's rented machines", () => {
 		expect(await t.machines.cleanUp()).toBe(1);
 		expect([...t.gpu.machines.keys()]).toEqual(['other']);
 	});
+
+	it('tries a failed delete again on later alarms until the machine is gone', async () => {
+		const t = setup();
+		const rental = t.gpu.provider.create('good-key');
+		const realStop = rental.stop;
+		let down = true;
+		rental.stop = async (id) => {
+			if (down) throw new Error('Vast.ai did not answer');
+			return realStop(id);
+		};
+		await t.machines.start();
+		t.workers.connected.add('i2');
+		t.workers.ready.set('i2', 'ready');
+		await t.machines.tick();
+		// The two that lost the race could not be deleted: the room still knows them.
+		expect((await t.machines.status()).phase).toBe('ready');
+		expect([...t.gpu.machines.keys()].sort()).toEqual(['i1', 'i2', 'i3']);
+		await t.machines.tick();
+		expect([...t.gpu.machines.keys()].sort()).toEqual(['i1', 'i2', 'i3']);
+		down = false;
+		await t.machines.tick();
+		expect([...t.gpu.machines.keys()]).toEqual(['i2']);
+		expect(t.gpu.stopped.sort()).toEqual(['i1', 'i3']);
+	});
+
+	it('keeps its alarm coming while a stopped machine is still to delete, and forgets one that is gone', async () => {
+		const t = setup();
+		const rental = t.gpu.provider.create('good-key');
+		rental.stop = async () => {
+			throw new Error('Vast.ai did not answer');
+		};
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'ready');
+		await t.machines.tick();
+		await t.machines.stop('host');
+		expect((await t.machines.status()).phase).toBe('none');
+		expect(await t.machines.active()).toBe(true);
+		// The provider says they are gone (the delete worked though its answer was lost).
+		t.gpu.machines.clear();
+		await t.machines.tick();
+		expect(await t.machines.active()).toBe(false);
+	});
+
+	it('stops trying once the machine has ended itself by its own idle timer', async () => {
+		const t = setup();
+		const rental = t.gpu.provider.create('good-key');
+		rental.stop = async () => {
+			throw new Error('Vast.ai did not answer');
+		};
+		rental.status = async () => {
+			throw new Error('Vast.ai did not answer');
+		};
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'ready');
+		await t.machines.tick();
+		await t.machines.stop('host');
+		await t.machines.tick();
+		expect(await t.machines.active()).toBe(true);
+		t.advance((DEFAULT_RENTED_GPU_SETTINGS.idleMinutes * 60 + 601) * 1000);
+		await t.machines.tick();
+		expect(await t.machines.active()).toBe(false);
+	});
 });

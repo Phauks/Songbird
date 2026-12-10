@@ -25,6 +25,11 @@ describe('Soundstage delay', () => {
 		expect(send('guest', { type: 'stageDelay', seconds: 0.1 }).reply).toMatchObject({ type: 'error', reason: 'not-allowed' });
 	});
 
+	it('is all a Soundstage may change: it cannot skip or stop a song', () => {
+		expect(send('stage', { type: 'next' }).reply).toMatchObject({ type: 'error', reason: 'not-allowed' });
+		expect(send('stage', { type: 'stop' }).reply).toMatchObject({ type: 'error', reason: 'not-allowed' });
+	});
+
 	it('stays between 0 and the most the Soundstage believes', () => {
 		expect(parseStageDelay(-1)).toBe(0);
 		expect(parseStageDelay(9)).toBe(MAX_STAGE_DELAY);

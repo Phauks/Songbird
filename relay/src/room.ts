@@ -71,6 +71,7 @@ import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
 import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
+import { runAlarmSteps } from './alarm-steps.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { handleRecording } from './recordings.ts';
 import { RECORDING_CHOICES_PATH, RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
@@ -557,7 +558,7 @@ export class Room extends DurableObject<Env> {
 
 	/** Photos guests send for the Soundstage (src/photos.ts). */
 	private guestPhotos(): RoomPhotos {
-		return new RoomPhotos(this.ctx.storage, async () => (await this.load()).display.guestPhotos);
+		return new RoomPhotos(this.ctx.storage, async () => (await this.load()).display.guestPhotos, () => this.screens.blocked());
 	}
 
 	/** The Full song player's videos for song pages, guests' and the host's (src/full-song.ts). */
@@ -851,15 +852,25 @@ export class Room extends DurableObject<Env> {
 		// Over first: ending needs nothing else to work.
 		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
 		if (!this.screens.hostScreens() && roomExpired(seenAt, now)) return this.end();
-		await this.endSongIfOver();
-		const room = await this.load();
-		// Tonight's machines: failsafes and machines still starting; and songs still to prepare.
-		const machines = await this.machines();
-		await machines.tick();
-		await this.followPrep();
-		await this.library.change(updateRecap(await this.library.load(), room, now));
-		if (this.screens.hostScreens()) return this.seen();
-		await this.schedule();
+		// Each step by itself (src/alarm-steps.ts): one that throws is noted, and the rest still run.
+		const clean = await runAlarmSteps(
+			[
+				['song end', () => this.endSongIfOver()],
+				// The room's machines: failsafes and machines still starting; and songs still to prepare.
+				['machines', async () => (await this.machines()).tick()],
+				['prep', () => this.followPrep()],
+				['recap', async () => this.library.change(updateRecap(await this.library.load(), await this.load(), now))],
+				['next alarm', () => (this.screens.hostScreens() ? this.seen() : this.schedule())]
+			],
+			(name, error) => this.note('room', `alarm step failed: ${name}`, { error: String(error) })
+		);
+		// After a failure the next alarm may be missing or far away (schedule only ticks every 30 s
+		// while it can see a machine or a song in prep), so try again soon.
+		if (!clean) {
+			const set = await this.ctx.storage.getAlarm();
+			const soon = Date.now() + MACHINE_TICK_MS;
+			if (set === null || set > soon) await this.ctx.storage.setAlarm(soon);
+		}
 	}
 
 	/**
@@ -930,11 +941,22 @@ export class Room extends DurableObject<Env> {
 		if (room && latest && !library?.recap && library?.recapped !== latest.id && !room.nowPlaying && room.queue.length === 0) {
 			at = Math.min(at, Math.max(Date.now(), latest.lastAt + AUTO_RECAP_MS));
 		}
-		// Every 30 s while a machine is up or starting, or songs are still being prepared.
-		const working = (this.machinesNow && (await this.machinesNow.active())) || this.prepNow?.busy;
+		// Every 30 s while a machine is up or starting, or songs are still being prepared. Both are
+		// read here, not only when this wake already read them: a room woken by a screen joining
+		// would otherwise replace the 30 s alarm with the room's end while a machine is still up.
+		// When they cannot be read, the alarm stays close.
+		let working = true;
+		let prep: RoomPrep | null = null;
+		try {
+			const machines = await this.machines();
+			prep = await this.prep();
+			working = (await machines.active()) || prep.busy;
+		} catch (error) {
+			this.note('room', 'machines and prep not read for the next alarm', { error: String(error) });
+		}
 		if (working) at = Math.min(at, Date.now() + MACHINE_TICK_MS);
 		// The end of the song on stage, so the next one starts by itself (endSongIfOver).
-		const songEnd = room?.nowPlaying ? songEndsAt(room, this.prepNow?.status(room.nowPlaying.song.id)) : null;
+		const songEnd = room?.nowPlaying ? songEndsAt(room, prep?.status(room.nowPlaying.song.id)) : null;
 		if (songEnd !== null) at = Math.min(at, Math.max(Date.now(), songEnd));
 		await this.ctx.storage.setAlarm(at);
 	}

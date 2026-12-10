@@ -16,6 +16,7 @@
  *                           song for a pasted YouTube link (src/youtube-link.ts)
  *   GET  /api/preview       a redirect to a song's 30-second preview (src/previews.ts)
  *   GET  /api/art           a redirect to a saved song's album cover (src/previews.ts)
+ *   GET  /api/song-info     a song's album and the year it first came out (src/song-info.ts)
  *   GET  /api/browse[/…]    artists and albums for a search, and artist, album and song pages (src/browse.ts)
  *   /_relay/machine/<CODE>  a rented GPU machine's socket to its room (its token is checked there)
  *   /api/*                  the room's own requests and its socket, passed to the room by cookie
@@ -44,6 +45,8 @@ import { MAX_LINK_LENGTH, readYouTubeLink } from '../../src/lib/core/songs/youtu
 import { fontResponse } from './fonts.ts';
 import { homeScreenResponse } from './home-screen.ts';
 import { artResponse, previewResponse } from './previews.ts';
+import { songInfoResponse } from './song-info.ts';
+import { SONG_INFO_PATH } from '../../src/lib/core/songs/song-info.ts';
 import { browseResponse } from './browse.ts';
 import { codePage } from './page.ts';
 import { screenObject, type Screen } from './screen.ts';
@@ -110,6 +113,7 @@ export default {
 		if (url.pathname === '/api/search' && read) return search(url);
 		if (url.pathname === '/api/preview' && read) return previewResponse(url);
 		if (url.pathname === '/api/art' && read) return artResponse(url);
+		if (url.pathname === SONG_INFO_PATH && read) return songInfoResponse(url);
 		if ((url.pathname === '/api/browse' || url.pathname.startsWith('/api/browse/')) && read) return browseResponse(url);
 
 		const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();

@@ -4,7 +4,8 @@
 	// browsing" mockup, https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
 	// Below the button on wide screens (above it when there is no room below); a panel at the
 	// bottom of the screen on narrow ones, with `head` (for example the song's art and name) or
-	// `title` at its top. Items are `<button role="menuitem">`, with `<hr />` between groups and
+	// `title` at its top. Items are `<button role="menuitem">` (or `menuitemcheckbox` for one that
+	// turns on and off), with `<hr />` between groups and
 	// class `danger` for one that removes something; `pick(run)` runs a choice and closes the menu.
 	// `kind="dialog"` is for a few settings (switches, steppers) rather than choices.
 	import type { Snippet } from 'svelte';
@@ -41,6 +42,10 @@
 	const menuId = $props.id();
 	/** Room the menu needs: about six rows (our own measure). */
 	const MENU_HEIGHT = 320;
+	/** The room it has on the side it opens to; a longer menu scrolls inside it rather than run off the screen. */
+	let space = $state<number | null>(null);
+	/** Kept clear between the menu and the edge of the screen. */
+	const EDGE = 12;
 
 	function toggle() {
 		if (!open && root) {
@@ -54,6 +59,7 @@
 				}
 			}
 			up = bottom - button.bottom < MENU_HEIGHT && button.top > MENU_HEIGHT;
+			space = Math.max(MENU_HEIGHT, (up ? button.top : bottom - button.bottom) - 6 - EDGE);
 		}
 		open = !open;
 	}
@@ -89,7 +95,7 @@
 
 	{#if open}
 		<div class="scrim" aria-hidden="true"></div>
-		<div class="menu" class:up id={menuId} role={kind} aria-label={label} style:--menu-width={width}>
+		<div class="menu" class:up id={menuId} role={kind} aria-label={label} style:--menu-width={width} style:--menu-room={space === null ? undefined : `${space}px`}>
 			<div class="head">
 				{#if head}{@render head()}{:else if title}<strong class="title">{title}</strong>{/if}
 				<button class="btn ghost icon close" aria-label={m.common_close()} onclick={() => (open = false)}><X size={18} aria-hidden="true" /></button>
@@ -117,6 +123,8 @@
 		inset-inline-end: 0;
 		z-index: 25;
 		width: var(--menu-width);
+		max-height: var(--menu-room, none);
+		overflow-y: auto;
 		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
@@ -139,7 +147,7 @@
 		font-family: var(--font-display);
 		font-size: 1.1rem;
 	}
-	.menu :global([role='menuitem']) {
+	.menu :global([role^='menuitem']) {
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -153,17 +161,21 @@
 		text-align: start;
 		cursor: pointer;
 	}
-	.menu :global([role='menuitem'] svg) {
+	.menu :global([role^='menuitem'] svg) {
 		flex: none;
 		color: var(--pink);
 	}
-	.menu :global([role='menuitem']:hover),
-	.menu :global([role='menuitem']:focus-visible) {
+	.menu :global([role^='menuitem']:hover),
+	.menu :global([role^='menuitem']:focus-visible) {
 		background: var(--accent-soft);
 	}
-	.menu :global([role='menuitem']:disabled) {
+	.menu :global([role^='menuitem']:disabled) {
 		opacity: 0.5;
 		cursor: default;
+	}
+	/* Pick-one chips inside a menu: the menu already has the fill a chip has elsewhere. */
+	.menu :global(button.chip:not(.selected)) {
+		background: var(--surface-2);
 	}
 	.menu :global(.danger),
 	.menu :global(.danger svg) {
@@ -207,8 +219,11 @@
 		.close {
 			margin-inline-start: auto;
 		}
-		.menu :global([role='menuitem']) {
+		.menu :global([role^='menuitem']) {
 			min-height: 48px;
+		}
+		.menu :global(button.chip:not(.selected)) {
+			background: var(--btn-fill);
 		}
 	}
 </style>

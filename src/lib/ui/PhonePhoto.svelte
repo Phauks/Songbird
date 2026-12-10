@@ -23,7 +23,7 @@
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	const STATE_WORDS = { waiting: m.photo_state_waiting, shown: m.photo_state_shown, declined: m.photo_state_declined };
-	/** What went wrong, from the room server's problem code. */
+	/** What went wrong, from the room's problem code. */
 	const PROBLEM_WORDS: Record<PhotoProblem | 'failed' | 'unreadable', () => string> = {
 		'photos-off': m.photo_problem_off,
 		'too-big': m.photo_problem_too_big,

@@ -13,7 +13,7 @@ import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
 import { PROTOCOL_VERSION } from '../updates/version.ts';
 
-/** Who is on a socket, kept by the room server. */
+/** Who is on a socket, kept by the room. */
 export interface Peer {
 	role: Role;
 	/** The guest's name, sent when they join. */
@@ -24,7 +24,7 @@ export interface Peer {
 	output?: string;
 }
 
-/** What the room server knows about a song as it ends, for the party tally (party/tally.ts). */
+/** What the room knows about a song as it ends, for the party tally (party/tally.ts). */
 export interface PartyFacts {
 	/** Cheers sent during the song. */
 	cheers: (entryId: string) => number;

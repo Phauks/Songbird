@@ -9,8 +9,7 @@
  *                    u32, then up to 1 MiB of the body), then {"id", "end": true};
  *                    or {"id", "error"} when the answer broke off.
  *
- * `MachineLink` is one machine's end: the worker's whole-song API (processor/src/remote.rs), with
- * the same calls the old desktop room server made over its locked link.
+ * `MachineLink` is one machine's end: the worker's whole-song API (processor/src/remote.rs).
  */
 import type { JobSpec, WorkerBoard } from '../../src/lib/core/prep/gpu-jobs.ts';
 import type { StoryAsk } from '../../src/lib/core/songs/fact-stories.ts';

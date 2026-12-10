@@ -107,7 +107,7 @@ export interface Playback {
 	rate?: number;
 	/**
 	 * The song's stems are not ready yet, so it waits at the start like a pause (prep.ts,
-	 * holdForPrep). The room server releases it once they are.
+	 * holdForPrep). The room releases it once they are.
 	 */
 	held?: boolean;
 }
@@ -190,7 +190,7 @@ export interface RoomState {
 	history: QueueEntry[];
 	display: DisplaySettings;
 	mix: MixSettings;
-	/** Addresses phones can open to join, set by the room server, not by messages. */
+	/** Addresses phones can open to join, set by the room, not by messages. */
 	join: JoinAddresses;
 	mics: Mic[];
 	/** How singing is scored (Admin, Scoring card). */
@@ -399,7 +399,7 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		...saved,
 		display: { ...fresh.display, ...saved.display, ...upgradeLook(saved.display) },
 		mix: upgradeMix(saved.mix),
-		// Only the last address is kept, so the room server can tell guests when it changed.
+		// Only the last address is kept, so the room can tell guests when it changed.
 		join: { ...fresh.join, url: typeof saved.join?.url === 'string' ? saved.join.url : null },
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
 		scoring: { ...fresh.scoring, ...saved.scoring },

@@ -50,7 +50,7 @@ Songs are downloaded and prepared on a rented GPU machine (Trevor, 2026-12-04: "
 | `lyrics/` | Lyrics and duet or group parts |
 | `stage/` | The stage look, my pictures, guest photos, the demo stage |
 | `joining/` | Guests joining through the relay and installing on a phone |
-| `host/` | The host screen's places (Room, Songs, Sound, Soundstage, Games, Settings) and which card sits in each |
+| `host/` | The host screen's places (Queue, Songs, Discover, Mixer, Mics, Soundstage, Games, Settings) and which card sits in each |
 | `errors/` | Problems, help, the log, crash recovery and reports (GitHub issue links) |
 | `languages/` | Languages and text helpers for every script |
 | `updates/` | The versions devices compare, and reloading a screen built for another version |
@@ -105,10 +105,10 @@ The room keeps its own copy of each queued song (`parseSong` in `protocol.ts`), 
 
 ## Getting songs ready
 
-Every song is prepared on a rented GPU machine (Trevor, 2026-12-04: "we have moved to total rental"); the room rents the machine and keeps the files, and the Soundstage plays the stems. The flow, the link and the safety limits are in [rented-gpu.md](rented-gpu.md). `relay/src/prep.ts` sends the room's songs to the worker in order (the song on stage first, then the queue, then suggestions the host asked to prepare ahead; rules in `src/lib/core/prep/prep.ts` and `gpu-jobs.ts`):
+Every song is prepared on a rented GPU machine (Trevor, 2026-12-04: "we have moved to total rental"); the room rents the machine and keeps the files, and the Soundstage plays the stems. The flow, the link and the safety limits are in [rented-gpu.md](rented-gpu.md). `relay/src/prep.ts` sends the room's songs to the worker in order (the song on stage first, then the queue; rules in `src/lib/core/prep/prep.ts` and `gpu-jobs.ts`):
 
 1. Find the recording: the worker searches YouTube, then `findOriginal` picks the upload (or says why none fits).
-2. Send the song as one job. The worker downloads it, separates the stems with audio.cpp (HT-Demucs), encodes them as Opus at 160 kbps (the highest the worker offers, with no setting; Trevor, 2026-12-10), measures loudness, then times the lyrics and finds beats, melody, visuals and romanization. Every step always runs, with no switch (Trevor, 2026-12-05: "Remove 13, keep 5").
+2. Send the song as one job. The worker downloads it, separates the stems with audio.cpp (a karaoke model for the lead singer, then HT-Demucs 6-stem), encodes them as Opus at 160 kbps (the highest the worker offers, with no setting; Trevor, 2026-12-10), measures loudness, then times the lyrics and finds beats, melody, visuals and romanization. Every step always runs, with no switch (Trevor, 2026-12-05: "Remove 13, keep 5").
 3. Save the stems, `package.json` and `loudness.json` in the room's storage as soon as they are ready (`relay/src/song-files.ts`). The song can play from here.
 4. Save the other files as they arrive. Failures there are warnings; the song still plays.
 
@@ -129,7 +129,7 @@ Even volume (Trevor, 2026-12-03): the worker measures the sum of the stems with 
 
 Mics through the speakers (Trevor, 2026-12-03, from the approved Sound controls mockups): the host can play the wired mics through the speakers with Input level (and Set level), Automatic mute, Bass and Treble, Softer S sounds, evening out (a compressor), reverb and echo, all per mic ("New sound controls", Trevor 2026-12-05). A rumble cut, the feedback guard (it cuts the ringing note, then turns the mic down if that is not enough) and a Safety limiter are always on, with no switch (Trevor, 2026-12-05: "Remove 13, keep 5"). Speaker tone (Bass and Treble for songs and mics together, 12 dB each way, Bass under 250 Hz and Treble over 4 kHz, in Settings under Sound; Trevor, 2026-12-10: "keep in settings") and Lower music for speech are in `src/lib/core/sound/talk-over.ts`: the host screen listens to the chosen mic and sends `{ type: 'talk' }`, and the Soundstage lowers the song. The room keeps the settings (`sound.mics`, rules in `src/lib/core/sound/mic-fx.ts`), and the admin page turns them into a plan (`monitorPlan`) for the `MicMonitor` port. The adapter is `WebAudioMicMonitor` (`src/lib/client/mic-monitor.ts`), which builds the chain from Web Audio nodes. Phone mics are never played: they only send pitch numbers. Mic monitoring opens the inputs separately from the scoring capture (`mic-input.ts`), so effects never reach scoring. Any host screen on a secure page (the relay's https page, or localhost) can play the mics (Trevor, 2026-12-05), but only one at a time: turning the mics on saves that screen's device id as `sound.mics.player`, and every other host screen leaves its own mics closed (`playsHere`), so a second laptop or phone showing the host screen never opens its mics into its own speakers.
 
-HT-Demucs is the only model shipped (Trevor, 2026-12-03). On rented GPUs a whole song took 4 to 15 s to separate (vast-study/REPORT.md in the project files).
+Two separation models are used: anvuew's BS-RoFormer karaoke model for the lead singer and HT-Demucs 6-stem for the rest (`processor/engine.toml`). On rented GPUs a whole song took 4 to 15 s to separate ([vast-host-study.md](vast-host-study.md), section 4, measured with HT-Demucs alone).
 
 Lyrics on the worker (`lyrics/README.md` has the commands, `docs/lyrics.md` the measurements):
 

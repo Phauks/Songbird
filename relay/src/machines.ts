@@ -1,11 +1,10 @@
 /**
  * The night's rented GPU machine, run by the room (plan step 4,
  * https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). Every song is prepared on one (Trevor,
- * 2026-12-04: "we have moved to total rental"). This is the old desktop room server's
- * renting code moved into the room's Durable Object; the rules are the shared ones in
- * src/lib/core/prep/rented-gpu.ts, and the providers are relay/src/gpu-providers.ts.
+ * 2026-12-04: "we have moved to total rental"). The room's Durable Object rents it;
+ * the rules are in src/lib/core/prep/rented-gpu.ts, and the providers are
+ * relay/src/gpu-providers.ts.
  *
- * What changed on the way:
  * - The machine connects out to the room (processor/src/tunnel.rs) with a one-off token made
  *   when it is rented; only the token's hash is kept. The room reaches the worker over that
  *   socket (src/machine-link.ts). Nothing listens on the machine.
@@ -15,7 +14,7 @@
  *   wakes after the object was moved or restarted carries on with the same machines.
  * - `tick` runs from the room's alarm, every 30 s while a machine is up or starting.
  *
- * Failsafes, as before: `tick` stops the machine at the host's hour, idle and money limits and
+ * Failsafes: `tick` stops the machine at the host's hour, idle and money limits and
  * gives up on a machine that does not start; the room stops it when the night ends; and the
  * machine deletes itself at its own limits (workerTimers, the start script in relay/src/vast.ts).
  */
@@ -552,7 +551,7 @@ export class RoomMachines {
 				c.checksLogged = [...(c.checksLogged ?? []), done.check];
 				this.#log(s, { at: this.#now, code: 'check', machine: c.id, gpu: c.offer.gpu, ...done });
 			}
-			// Ready means models, engine warm-up and a YouTube check done (vast-study/REPORT.md).
+			// Ready means models, engine warm-up and a YouTube check done (docs/vast-host-study.md).
 			const readiness = workerReadiness(health);
 			if (readiness === 'pending') continue;
 			if (readiness === 'failed') {

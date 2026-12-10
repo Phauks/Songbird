@@ -6,8 +6,7 @@
  * object (src/host.ts), so they last from night to night and a room can use the key even when
  * the host page is closed. The key is never sent back to a page, only whether one is kept.
  *
- * Same routes and answers as the old desktop room server had, so the Rented GPU card
- * works unchanged:
+ * The Rented GPU card's routes:
  *
  *   GET    /api/gpu            status: settings, whether a key is kept, the account, the machine
  *   POST   /api/gpu/settings   change settings (parseRentedGpuSettings)
@@ -254,7 +253,7 @@ export class GpuAccountDesk {
 		const key = provider ? stored.keys[provider.id] : undefined;
 		if (!provider || !key) return [];
 		const rental = provider.create(key);
-		// What the desktop app learned about fast machines stays there; the relay starts fresh.
+		// This list is the plain search: what the host's rentals learned (gpu-history.ts) is not applied.
 		const prefs = preferences(stored.settings, [], []);
 		const [general, ...preferred] = await Promise.allSettled(offerSearches(stored.settings, prefs).map((filter) => rental.offers(filter)));
 		if (general.status === 'rejected') throw general.reason;

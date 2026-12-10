@@ -164,7 +164,7 @@ export function offerFilter(settings: RentedGpuSettings): GpuOfferFilter {
 export interface MachinePreferences {
 	machines: readonly string[];
 	hosts: readonly string[];
-	/** Hosts this computer learned to skip for now, on top of the profile's list. */
+	/** Hosts the host's rentals taught to skip for now, on top of the profile's list. */
 	avoidHosts: readonly string[];
 }
 
@@ -244,8 +244,8 @@ export function lowestByCard(offers: readonly GpuOffer[]): Record<string, number
 }
 
 /**
- * The tier's preferred machines and hosts from the profile, then the machines this computer
- * learned are quick (src/lib/core/prep/gpu-history.ts), and the hosts it learned to skip.
+ * The tier's preferred machines and hosts from the profile, then the machines the host's
+ * rentals found quick (src/lib/core/prep/gpu-history.ts), and the hosts they found to skip.
  */
 export function preferences(settings: Pick<RentedGpuSettings, 'tier'>, learnedMachines: readonly string[] = [], learnedAvoid: readonly string[] = []): MachinePreferences {
 	const tier = gpuTier(settings);
@@ -258,7 +258,7 @@ export function preferences(settings: Pick<RentedGpuSettings, 'tier'>, learnedMa
 
 /**
  * The searches to run: everything that fits, and the preferred machines and hosts on their own,
- * which skip the data price cap (vast-study/REPORT.md: "preferred machines are exempt").
+ * which skip the data price cap (docs/vast-host-study.md: "preferred machines are exempt").
  */
 /**
  * Rows asked for when a start searches offers. Every row counts against the provider's daily
@@ -343,7 +343,7 @@ export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSetti
 
 /**
  * How many machines to race now: the profile's number, and one more once the start has gone on
- * past `raceExtraAfterSeconds` with none ready (vast-study/REPORT.md: over 60 s for 12% of starts
+ * past `raceExtraAfterSeconds` with none ready (docs/vast-host-study.md: over 60 s for 12% of starts
  * racing 3, against 6% racing 4), but never more than the host's `raceMachines` setting. Our own
  * choice: the setting is the most machines at once, so a host who picks 1 never pays for a second.
  */
@@ -429,7 +429,7 @@ export interface MachineClock {
 /** How long a machine may take to start before it is given up: the image download and model. */
 export const START_TIMEOUT_MS = 15 * 60 * 1000;
 
-/** This computer's failsafe: the reason to stop the machine now, or null to keep it. */
+/** The room's failsafe: the reason to stop the machine now, or null to keep it. */
 export function failsafe(
 	clock: MachineClock,
 	settings: RentedGpuSettings,
@@ -451,9 +451,9 @@ export function cannotStart(settings: RentedGpuSettings, spent: number, hasKey: 
 }
 
 /**
- * The machine's own limits, in seconds. Each comes a little after this computer's, so this
- * computer normally stops the machine first and the machine's own clocks only matter when this
- * computer is off, asleep or offline. The hard stop also covers a start that never finishes.
+ * The machine's own limits, in seconds. Each comes a little after the room's, so the room
+ * normally stops the machine first and the machine's own clocks only matter when the room
+ * cannot reach it. The hard stop also covers a start that never finishes.
  */
 export function workerTimers(settings: RentedGpuSettings): { maxSeconds: number; idleSeconds: number; hardStopSeconds: number } {
 	const maxSeconds = Math.round(settings.maxHours * 3600) + 300;
@@ -493,7 +493,7 @@ export type MachinePhase = 'none' | 'starting' | 'ready' | 'failed';
 
 /**
  * Where the next song goes: to the rented machine, wait for one to come up, or nowhere (turned
- * off, or no machine can be had). Songs are never prepared on this computer (Trevor, 2026-12-04:
+ * off, or no machine can be had). Songs are never prepared anywhere else (Trevor, 2026-12-04:
  * "we have moved to total rental").
  */
 export function separationPlace(phase: MachinePhase, startBlocked: boolean): 'rented' | 'wait' | 'none' {

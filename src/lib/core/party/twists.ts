@@ -81,7 +81,7 @@ export function twistsOn(state: Pick<RoomState, 'party'>): boolean {
 }
 
 /**
- * Before the next song (the room server calls it as Next is pressed): with twists coming up
+ * Before the next song (the room calls it as Next is pressed): with twists coming up
  * sometimes or every song, the song at the front of the queue may get one. Battle songs, songs
  * with a twist already and songs where no twist would work are left alone.
  */

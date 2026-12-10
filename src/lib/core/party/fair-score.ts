@@ -4,7 +4,7 @@
  *
  * Japanese karaoke chains compare singers on the same song; Songbird has no nationwide numbers,
  * so this is our own two-step design, with first-guess numbers to tune from real nights:
- * 1. Until a song has been scored FAIR_HISTORY times on this computer, a difficulty estimate from
+ * 1. Until a song has been scored FAIR_HISTORY times for this host, a difficulty estimate from
  *    its melody (range, notes per second, big jumps) moves the score by at most FAIR_GUESS points.
  * 2. After that, the score is compared with the song's own average from past nights: a 78 on a
  *    song people average 70 on counts for more than an 82 where they average 85.

@@ -7,8 +7,6 @@
  *   /api/stems/<sha256>/<model>/<file>      stems, loudness, words, beats, melody and the rest
  *   /api/downloads/<video id>.video.mp4     the music video, in video mode
  *
- * the same addresses the old desktop room server used, so the stage is unchanged.
- *
  * Each file is stored as rows of 1 MiB in the object's SQLite database, so a byte range (for
  * seeking in the video) reads only its rows. A SQLite row may be up to 8 MB and an object may
  * keep 10 GB on Workers Paid, 1 GB on Free

@@ -57,14 +57,14 @@ export interface MessageContext {
 	deviceId?: string;
 	/**
 	 * A prepared song's map (sung lines, beats, bars) for skips and trims (trim.ts), or null when
-	 * the room server has none yet. Without it, songs play whole and skips are refused.
+	 * the room has none yet. Without it, songs play whole and skips are refused.
 	 */
 	songMap?: (songId: string) => SongMap | null;
-	/** What a Roulette spin picks from (party/roulette.ts), from the room server; no spins without it. */
+	/** What a Roulette spin picks from (party/roulette.ts), from the room; no spins without it. */
 	roulette?: () => SpinInput;
-	/** Names of the phones in the room now, from the room server (Teams, Shuffle evenly). */
+	/** Names of the phones in the room now, given by the relay's room (Teams, Shuffle evenly). */
 	present?: () => string[];
-	/** A random number source, from the room server (Teams, Shuffle evenly). */
+	/** A random number source, from the room (Teams, Shuffle evenly). */
 	random?: () => number;
 }
 
@@ -315,10 +315,10 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			// Kept only when it changed, so a Soundstage repeating itself sends nothing to the screens.
 			return message.seconds === state.stageDelay ? { kind: 'broadcast-only' } : { kind: 'state', state: { ...state, stageDelay: message.seconds } };
 		case 'closeRoom':
-			// Closing every socket and deleting the room are the room server's part (relay/src/room.ts).
+			// Closing every socket and deleting the room are the room's part (relay/src/room.ts).
 			return { kind: 'broadcast-only' };
 		case 'removeGuest':
-			// Closing the phone's sockets and the block list are the room server's part (relay/src/room.ts).
+			// Closing the phone's sockets and the block list are the room's part (relay/src/room.ts).
 			return { kind: 'state', state: message.dropSongs ? dropPhoneSongs(state, message.deviceId) : state };
 		case 'factSettings':
 			return { kind: 'state', state: { ...state, facts: changeFactSettings(state.facts, message.facts) } };

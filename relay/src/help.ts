@@ -1,7 +1,6 @@
 /**
- * Help's diagnostics export and Report a problem, for one room (docs/errors.md). They moved here
- * from the desktop room server when Songbird moved to the browser (Trevor, 2026-12-04: "Yes,
- * browser only"). The Problems card's buttons (/api/problems) are in src/room.ts.
+ * Help's diagnostics export and Report a problem, for one room (docs/errors.md). The Problems
+ * card's buttons (/api/problems) are in src/room.ts.
  *
  *   GET  /api/diagnostics?names=1     the file the host can export
  *   GET  /api/report                  what a report can include: version and system, problems, log lines

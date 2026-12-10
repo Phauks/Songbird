@@ -108,7 +108,7 @@
 	/** How long a first connection may take before the phone says the room is closed (our own pick: a slow relay answers within a few seconds). */
 	const CLOSED_AFTER_MS = 4000;
 	let waited = $state(false);
-	/** Never reached the room since this page opened, for example from the home screen icon while the laptop is off (approved mockup 3). */
+	/** Never reached the room since this page opened, for example from the home screen icon after the room closed (approved mockup 3). */
 	const closed = $derived(!!name && !!room && !room.connected && !room.everConnected && waited);
 	// The home screen card (approved mockups 1 and 2), only on pages that came through the relay.
 	const offer = $derived(
@@ -138,7 +138,7 @@
 		join();
 	}
 
-	// Searches on the room server (Deezer, with sample songs as a fallback) once this device has
+	// Searches through the relay (Deezer, with sample songs as a fallback) once this device has
 	// joined. An empty box shows Discover, so there is nothing to search.
 	const search = new SongSearch(() => (name ? settledQuery : null), { onNewWords: scrollToResults });
 	const results = $derived(search.results);

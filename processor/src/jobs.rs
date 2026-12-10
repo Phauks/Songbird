@@ -1,4 +1,4 @@
-//! Whole songs on the rented GPU (thread "Move song prep to rented GPU"): the room server sends
+//! Whole songs on the rented GPU (thread "Move song prep to rented GPU"): the room sends
 //! a YouTube id and gets back everything a song needs, as files it can fetch the moment each one
 //! exists. Several songs move through at once (Trevor, 2026-12-04: "why not make it fully that
 //! multiple videos/audio can be processed at the same time?"):
@@ -40,7 +40,7 @@ use crate::{beats, engine, envelope, loudness, melody, opus_out, package, roman,
 pub const MAX_WAIT: Duration = Duration::from_secs(25);
 
 // ---------------------------------------------------------------------------------------------
-// What the room server asks for.
+// What the room asks for.
 
 /// Which steps run after the stems. All on unless the host turned one off (its Audio processing
 /// card, src/lib/core/prep/prep.ts PrepSettings).
@@ -75,7 +75,7 @@ impl Default for Steps {
     }
 }
 
-/// Where a song's words come from: looked up on LRCLIB here, or sent by the room server.
+/// Where a song's words come from: looked up on LRCLIB here, or sent by the room.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum LyricsSpec {
@@ -100,7 +100,7 @@ pub enum LyricsSpec {
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct JobSpec {
-    /// The room server's name for this job: letters, digits, `-` and `_`.
+    /// The room's name for this job: letters, digits, `-` and `_`.
     pub id: String,
     /// The YouTube video id to download.
     pub youtube: String,
@@ -116,7 +116,7 @@ pub struct JobSpec {
     pub steps: Steps,
     #[serde(default)]
     pub lyrics: Option<LyricsSpec>,
-    /// Beat This! model: "full" or "small" (the host's setting, box/beats.ts).
+    /// Beat This! model: "full" or "small" (src/lib/core/prep/gpu-jobs.ts sends "full").
     #[serde(default = "default_beats")]
     pub beats: String,
     /// Also fetch the upload's music video, at most this many lines tall, for the stage's video
@@ -152,7 +152,7 @@ pub fn valid_job_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// Read and check a job sent by the room server. The model is checked against the manifest by
+/// Read and check a job sent by the room. The model is checked against the manifest by
 /// the caller.
 pub fn parse_spec(body: &[u8]) -> Result<JobSpec> {
     let spec: JobSpec = serde_json::from_slice(body).context("job is not valid JSON")?;
@@ -199,7 +199,7 @@ pub struct Separated {
     /// Stem name to WAV file name in `dir`.
     pub stems: BTreeMap<String, String>,
     pub seconds: f64,
-    /// package.json as the room server gets it: stems point at the Opus files.
+    /// package.json as the room gets it: stems point at the Opus files.
     pub package: Value,
     /// Extra lines for the job's timings: each part of the separation in seconds, and how busy
     /// the GPU was (gpu_use.rs), for the host's console.
@@ -286,7 +286,7 @@ pub trait Work: Send + Sync + 'static {
         song: Option<&Separated>,
         lyrics: Option<&Value>,
     ) -> Result<Made>;
-    /// Remove a song's files once the room server has them or gave up on them.
+    /// Remove a song's files once the room has them or gave up on them.
     fn clean_up(&self, _download: Option<&Downloaded>, _song: Option<&Separated>) {}
 }
 
@@ -335,7 +335,7 @@ struct Job {
     tasks: Vec<Task>,
     /// Tasks not yet settled.
     pending: BTreeSet<Task>,
-    /// Tasks that failed, with why (the room server's log keeps it).
+    /// Tasks that failed, with why (the room's log keeps it).
     failed: BTreeMap<String, String>,
     warnings: BTreeSet<&'static str>,
     error: Option<String>,
@@ -920,7 +920,7 @@ impl MachineWork {
     /// same time but are not a start-up check, because no song times its words before its stems
     /// exist. On a rented RTX 4080 Super they were the last check by 16 s (2026-12-05: the
     /// aligner and speech recogniser, 2.3 GB from Hugging Face, took 23.6 s against 7.4 s for
-    /// every other check; vast-study/speed). Hugging Face is still checked at start, as the lead
+    /// every other check; docs/rented-gpu.md, "The word-timing models are not a start-up check"). Hugging Face is still checked at start, as the lead
     /// vocal model comes from there too.
     pub fn warm_up(&self, report: Report, later: Report) {
         let (bin, dir, lock) = (
@@ -1261,8 +1261,8 @@ impl Work for MachineWork {
 }
 
 /// The lines to time, as `songbird-lyrics align --lyrics` reads them, from `fetch`'s `done`
-/// line or the lines the room server sent. None when there are no words to time (not found,
-/// instrumental, or only empty lines), as the room server's old `lyricsTextFromFetch` decided.
+/// line or the lines the room sent. None when there are no words to time (not found,
+/// instrumental, or only empty lines).
 /// Who to credit for the lines' singers (`singersFrom`, from Unison) goes along with them.
 pub fn lyrics_source(found: &Value) -> Option<Value> {
     if found.get("found") != Some(&Value::Bool(true))

@@ -42,7 +42,7 @@ export const HELP: Record<HelpTopicId, HelpTopic> = {
 	'slow-prep': {
 		id: 'slow-prep',
 		steps: [{}, {}, {}],
-		sources: ['vast-study/REPORT.md in the project files: machine start, download and separation times on rented GPUs']
+		sources: ['docs/vast-host-study.md: machine start, download and separation times on rented GPUs']
 	},
 	'mic-not-heard': {
 		id: 'mic-not-heard',

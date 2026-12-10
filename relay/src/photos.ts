@@ -1,6 +1,5 @@
 /**
- * Guest photos in the room (rules in src/lib/core/stage/photos.ts), moved here from the desktop
- * room server when Songbird moved to the browser (Trevor, 2026-12-04: "Yes, browser only").
+ * Guest photos in the room (rules in src/lib/core/stage/photos.ts).
  *
  *   POST   /api/photos                   guest: the photo's bytes; headers x-songbird-device and,
  *                                        to show a name, x-songbird-name (URI-encoded)

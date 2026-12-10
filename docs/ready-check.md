@@ -1,6 +1,6 @@
 # Ready to host?
 
-A short check, opened from Help, of the device the host uses and the host's account before guests arrive. It replaces Device check, which measured a desktop computer's processor, memory and disk for song prep. All song prep now runs on a rented GPU (Trevor, 2026-12-04: "we have moved to total rental") and Songbird runs in the browser (Trevor, 2026-12-04: "Yes, browser only"), so the host's own hardware no longer decides whether a room works. The layout is the mockup Trevor approved on 2026-12-04 (https://claude.ai/artifact/Cnc3HW81NJ4zMgAhaxXDTp).
+A short check, opened from Help, of the device the host uses and the host's account before guests arrive. All song prep runs on a rented GPU (Trevor, 2026-12-04: "we have moved to total rental") and Songbird runs in the browser (Trevor, 2026-12-04: "Yes, browser only"), so the host's own hardware no longer decides whether a room works. The layout is the mockup Trevor approved on 2026-12-04 (https://claude.ai/artifact/Cnc3HW81NJ4zMgAhaxXDTp).
 
 ## The four parts
 

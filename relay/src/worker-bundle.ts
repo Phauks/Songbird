@@ -1,7 +1,7 @@
 /**
  * Finds the worker bundle (worker/profile.json `bundle`): Songbird's programs and pinned tools as
  * one gzipped tar, attached to each GitHub Release with a `.sha256` file by the Release workflow
- * (.github/workflows/worker-bundle.yml). The room server reads the SHA-256 when it rents and hands
+ * (.github/workflows/worker-bundle.yml). The room reads the SHA-256 when it rents and hands
  * it to the machine, which checks the archive before unpacking it.
  */
 

@@ -3,7 +3,7 @@ import { emptyHistory, GOOD_READY_SECONDS, hostsToAvoid, LEARNED_DAYS, parseGpuH
 
 const DAY = 86_400_000;
 
-describe('what this computer learns from its rentals', () => {
+describe('what a host learns from its rentals', () => {
 	it('tries machines that were ready quickly, quickest first, for a while', () => {
 		let h = emptyHistory();
 		h = recordReady(h, '10', 70, 0);

@@ -264,7 +264,7 @@ describe('hub mic messages', () => {
 		scoring.setSong('e1', melody);
 		const room = playing();
 		for (const m of sung('mic1', 0, 6)) scoring.frames(room, m);
-		const ended = handleSocketText(room, JSON.stringify({ type: 'next' }), { role: 'stage' }, ctx(scoring, 40_000));
+		const ended = handleSocketText(room, JSON.stringify({ type: 'next' }), { role: 'admin' }, ctx(scoring, 40_000));
 		expect(ended.state?.scores[0]).toMatchObject({ entryId: 'e1', at: 40_000 });
 		expect(ended.state?.nowPlaying).toBeNull();
 	});

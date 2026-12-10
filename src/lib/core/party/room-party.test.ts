@@ -46,7 +46,7 @@ describe('party games in the room', () => {
 
 	it('adds an ended song to the tally with its cheers, then lets other phones vote', () => {
 		const state = partyRoom();
-		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'stage' }, {
+		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, {
 			now: 5000,
 			newId: () => 'z',
 			listeners: 0,
@@ -63,14 +63,14 @@ describe('party games in the room', () => {
 
 	it('records nothing while every game and extra is off', () => {
 		const state = apply(partyRoom(), { type: 'party', party: { leaderboard: false, vote: false, awards: false } });
-		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'stage' }, { now: 5000, newId: () => 'z', listeners: 0 });
+		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now: 5000, newId: () => 'z', listeners: 0 });
 		expect(result.state!.tally).toEqual([]);
 	});
 
 	it('gives the leaderboard its seconds between songs, and the host can reset it', () => {
 		const state = partyRoom();
 		expect(leadBeforeNext(state)).toBe(READY_SECONDS * 1000);
-		const ended = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'stage' }, { now: 5000, newId: () => 'z', listeners: 0 }).state!;
+		const ended = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now: 5000, newId: () => 'z', listeners: 0 }).state!;
 		expect(leadBeforeNext({ ...ended, nowPlaying: state.nowPlaying })).toBe((READY_SECONDS + STANDINGS_SECONDS) * 1000);
 		expect(apply(ended, { type: 'partyReset' }).tally).toEqual([]);
 	});

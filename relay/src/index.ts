@@ -180,7 +180,9 @@ async function startNight(env: Env, origin: string, knownHost: string | null): P
 	for (let attempt = 0; attempt < 5; attempt++) {
 		const code = newRelayCode(randomBelow);
 		if (await room(env, code).claim(secret, code, origin, hostName)) {
-			// The key travels after `#`, so it never reaches a server or a log; the page keeps it (hostKey in room.svelte.ts).
+			// The key travels after `#`, so this page load never sends it to a server; the page keeps it (hostKey in room.svelte.ts).
+			// Later the page sends it to the relay itself: as the x-songbird-key header, and in the address of /api/socket,
+			// where Cloudflare's logs show it as REDACTED (https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/).
 			const headers = new Headers({ location: `/admin#key=${secret}`, 'cache-control': 'no-store' });
 			headers.append('set-cookie', relayCookie(code));
 			headers.append('set-cookie', relayHostCookie(hostId));

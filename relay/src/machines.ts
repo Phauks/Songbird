@@ -76,6 +76,12 @@ export interface MachinesStored {
 	startingSince: number;
 	/** Every machine of the night, for tonight's spending. */
 	runs: MachineRun[];
+	/**
+	 * Machines the room let go of whose delete did not go through (the provider did not answer,
+	 * or the host's key could not be read). Each alarm tries them again until they are gone, so a
+	 * machine nobody uses is not left running on its own timers alone.
+	 */
+	undeleted?: (Pick<MachineRecord, 'id' | 'provider'> & { since: number })[];
 	lastStop?: RentedGpuStatus['lastStop'];
 	problem?: RentedGpuStatus['problem'];
 	/** What happened while starting and since, for the host's console (src/lib/core/prep/rental-log.ts). */
@@ -217,7 +223,7 @@ export class RoomMachines {
 	/** Whether a machine is up or starting, so the room keeps its alarm coming. */
 	async active(): Promise<boolean> {
 		const s = await this.#load();
-		return !!s.machine || s.candidates.length > 0;
+		return !!s.machine || s.candidates.length > 0 || !!s.undeleted?.length;
 	}
 
 	/** The room's part of the Rented GPU card: what the machines are doing tonight. */
@@ -454,13 +460,53 @@ export class RoomMachines {
 		const run = s.runs[m.run];
 		this.#log(s, { at: this.#now, code: 'dropped', machine: m.id, gpu: m.offer.gpu, why: reason, cost: run ? runCost(run, this.#now) : 0 });
 		await this.#save();
+		if (await this.#delete(s, key, m)) this.o.log?.(`rented GPU: deleted a starting machine (${why})`, { id: m.id });
+	}
+
+	/**
+	 * Asks the provider to delete a machine. Never throws. When it cannot be asked (no key) or the
+	 * delete fails, the machine is kept in `undeleted` for the next alarm to try again. The caller saves.
+	 */
+	async #delete(s: MachinesStored, key: string | null, m: Pick<MachineRecord, 'id' | 'provider'>): Promise<boolean> {
 		const rental = key ? this.#rental(m, key) : null;
 		try {
-			await rental?.stop(m.id);
-			this.o.log?.(`rented GPU: deleted a starting machine (${why})`, { id: m.id });
+			if (rental) {
+				await rental.stop(m.id);
+				s.undeleted = s.undeleted?.filter((u) => u.id !== m.id);
+				return true;
+			}
+			this.o.log?.('rented GPU: no key to delete a machine with; trying again later', { id: m.id });
 		} catch (error) {
 			this.#fail(s, 'provider', error);
 		}
+		if (!s.undeleted?.some((u) => u.id === m.id)) s.undeleted = [...(s.undeleted ?? []), { id: m.id, provider: m.provider, since: this.#now }];
+		return false;
+	}
+
+	/**
+	 * Tries again to delete the machines whose delete failed. One the provider no longer has is
+	 * forgotten, and so is one whose own idle timer has ended it by now: the worker deletes its
+	 * machine after the host's idle limit plus five minutes with no song (`workerLimits` in
+	 * src/lib/core/prep/rented-gpu.ts), and a machine the room let go of gets no more songs.
+	 */
+	async #retryDeletes(s: MachinesStored, host: HostGpu): Promise<void> {
+		const ownTimerMs = (host.settings.idleMinutes * 60 + 600) * 1000;
+		for (const u of [...(s.undeleted ?? [])]) {
+			if (await this.#delete(s, host.key, u)) {
+				this.o.log?.('rented GPU: deleted a machine on a later try', { id: u.id });
+				continue;
+			}
+			let gone = this.#now - u.since > ownTimerMs;
+			// The first delete may have worked though its answer was lost: ask whether it is gone.
+			try {
+				const rental = host.key ? this.#rental(u, host.key) : null;
+				if (rental && (await rental.status(u.id)).state === 'stopped') gone = true;
+			} catch {
+				// Still unknown: try again on the next alarm.
+			}
+			if (gone) s.undeleted = s.undeleted?.filter((x) => x.id !== u.id);
+		}
+		await this.#save();
 	}
 
 	/** Follow the starting machines: keep the first whose worker is ready, delete the rest. */
@@ -554,12 +600,7 @@ export class RoomMachines {
 			const run = s.runs[m.run];
 			this.#log(s, { at: this.#now, code: 'stopped', machine: m.id, gpu: m.offer.gpu, reason, cost: run ? runCost(run, this.#now) : 0 });
 			s.lastStop = { reason, at: this.#now };
-			try {
-				await (key ? this.#rental(m, key) : null)?.stop(m.id);
-				this.o.log?.(`rented GPU: stopped (${reason})`, { id: m.id, songs: m.songs });
-			} catch (error) {
-				this.#fail(s, 'provider', error);
-			}
+			if (await this.#delete(s, key, m)) this.o.log?.(`rented GPU: stopped (${reason})`, { id: m.id, songs: m.songs });
 		}
 		await this.#save();
 	}
@@ -575,8 +616,9 @@ export class RoomMachines {
 	async #tick(): Promise<void> {
 		if (this.#starting) return; // Still renting the first offers.
 		const s = await this.#load();
-		if (!s.machine && !s.candidates.length) return;
+		if (!s.machine && !s.candidates.length && !s.undeleted?.length) return;
 		const host = await this.o.host();
+		if (s.undeleted?.length) await this.#retryDeletes(s, host);
 		if (s.candidates.length) {
 			const starting: MachineClock = { startedAt: s.startingSince, lastJobAt: s.startingSince, busy: false };
 			const reason = failsafe(starting, host.settings, this.#spent(s), this.#now);
@@ -681,6 +723,7 @@ export class RoomMachines {
 			for (const machine of await rental.list(this.o.label)) {
 				if (known.has(machine.id)) continue;
 				await rental.stop(machine.id);
+				s.undeleted = s.undeleted?.filter((u) => u.id !== machine.id);
 				stopped++;
 			}
 		} catch (error) {

@@ -14,7 +14,6 @@ import {
 	fairInsert,
 	leadBeforeNext,
 	SCORE_SECONDS,
-	MAX_HISTORY,
 	MAX_PARTNERS,
 	MAX_QUEUE,
 	carryMics,
@@ -164,7 +163,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 							...state,
 							nowPlaying: null,
 							playback: null,
-							history: [state.nowPlaying, ...state.history].slice(0, MAX_HISTORY)
+							history: [state.nowPlaying, ...state.history]
 						}
 					: state
 			};

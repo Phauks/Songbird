@@ -5,6 +5,7 @@
 	// singers, its length (trim.ts), how long until it starts, and a "..." menu (QueueMenu.svelte)
 	// to move, like or remove it. The header has Shuffle and a button to the queue's settings,
 	// which are a section of Settings (QueueSettings.svelte; approved "One place for settings" mockup, 2026-12-05).
+	// Songs already sung stay under Up next (SungList.svelte; approved "Sung songs and History" mockup, 2026-12-05).
 	import type { Problem } from '#lib/core/errors/problems.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import { secondsUntil, type QueueEntry, type RoomState } from '#lib/core/room/queue.ts';
@@ -25,6 +26,8 @@
 	import { battleNames, battleStep, FORMAT_WORDS, teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
 	import { entryTeam } from '#lib/core/party/teams.ts';
 	import Users from '@lucide/svelte/icons/users';
+	import SungList from '#lib/ui/SungList.svelte';
+	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -32,13 +35,16 @@
 		live,
 		hostKey,
 		problems,
-		knownSingers
+		knownSingers,
+		actions
 	}: {
 		room: RoomConnection | null;
 		live: RoomState | null;
 		hostKey: string;
 		problems: Problem[];
 		knownSingers: string[];
+		/** What the song rows of sung songs can do (SungList.svelte). */
+		actions: SongActions;
 	} = $props();
 
 	/** The entry whose singers are being changed, if any. */
@@ -94,6 +100,7 @@
 		{/if}
 	</div>
 	{#if live}
+		{#if live.history.length && live.queue.length}<h3 class="eyebrow upnext">{m.queue_up_next_count({ count: live.queue.length })}</h3>{/if}
 		<ol>
 			{#each live.queue as entry, index (entry.id)}
 				{@const team = teamFor(entry)}
@@ -169,6 +176,7 @@
 				<li class="empty">{m.admin_queue_none()}</li>
 			{/each}
 		</ol>
+		<SungList {live} {actions} />
 		{#if battleFor}
 			<BattleSheet {room} {live} entry={battleFor} known={knownSingers} onclose={() => (battling = null)} />
 		{/if}
@@ -176,6 +184,10 @@
 </section>
 
 <style>
+	.upnext {
+		margin: 0.25rem 0 0;
+		color: var(--muted);
+	}
 	/* A song with no singer yet (approved mockup 2026-12-04). */
 	.qtext span.open {
 		color: var(--gold);

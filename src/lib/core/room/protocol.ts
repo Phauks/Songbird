@@ -13,6 +13,7 @@ import { isFaderLevel } from '../sound/levels.ts';
 import { parseSoundSettings, type SoundChange } from '../sound/sound.ts';
 import { parseLanguageSettings, type LanguageSettings } from '../languages/languages.ts';
 import type { Song } from '../songs/songs.ts';
+import { isSongArtAddress } from '../songs/art.ts';
 import { isSongLength, parseTrimSettings, type EndMode, type SongLength, type TrimSettings } from '../playback/trim.ts';
 import { isPartId, MAX_PARTS } from '../lyrics/parts.ts';
 import { BATTLE_FORMATS, BATTLE_JUDGES, BATTLE_ROUNDS, parsePartySettings, type PartySettings } from '../party/settings.ts';
@@ -154,9 +155,13 @@ export type ServerMessage =
 	/** To one Soundstage or host screen: whether it plays the song (screens/outputs.ts), on joining and on each change. */
 	| { type: 'output'; sound: boolean };
 
-/** Which messages each role may send. Guests can queue, remove their own songs and cheer. */
+/**
+ * Which messages each role may send. Guests can queue, remove their own songs and cheer. The
+ * Soundstage only measures its delay: the room ends each song itself (room.ts endSongIfOver), so a
+ * screen added by a code cannot skip or stop a song.
+ */
 export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
-	stage: ['next', 'stop', 'ping', 'stageDelay'],
+	stage: ['ping', 'stageDelay'],
 	admin: [
 		'enqueue',
 		'remove',
@@ -589,7 +594,8 @@ export function parseSong(value: unknown): Song | null {
 		duration: song.duration,
 		colors: [colors[0], colors[1]]
 	};
-	if (typeof song.art === 'string' && song.art.length <= 500 && /^https:\/\//.test(song.art)) parsed.art = song.art;
+	// Art only from the catalogues' own image servers; without it a screen asks the relay (art.ts).
+	if (isSongArtAddress(song.art)) parsed.art = song.art;
 	if (typeof song.isrc === 'string' && /^[A-Z0-9]{12}$/i.test(song.isrc)) parsed.isrc = song.isrc;
 	if (song.guessedLength === true) parsed.guessedLength = true;
 	return parsed;

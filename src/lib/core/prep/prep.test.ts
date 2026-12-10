@@ -13,6 +13,7 @@ import {
 	songsToPrepare,
 	waiting,
 	withRecordingLength,
+	withRecordingLengths,
 	youtubeCandidates,
 	type SongPrep
 } from './prep.ts';
@@ -120,6 +121,27 @@ describe('slowSongOnStage', () => {
 		expect(slowSongOnStage(held, prep('a', 'failed'), later)).toBeNull();
 		expect(slowSongOnStage(room(entry('a'), []), prep('a', 'separating'), later)).toBeNull();
 		expect(slowSongOnStage(held, undefined, later)).toBeNull();
+	});
+});
+
+describe('withRecordingLengths', () => {
+	it('gives a song added again after it was prepared the length of its recording', () => {
+		// The catalogue says 200 s; the recording that was prepared earlier runs 259.4 s.
+		const status = prep('a', 'ready', { seconds: 259.4 });
+		const added = room(entry('x', 'a'), [entry('y', 'a'), entry('b')]);
+		expect(songEndSeconds(added.nowPlaying!, status)).toBe(200);
+		const next = withRecordingLengths(added, (songId) => (songId === 'a' ? status.seconds : undefined));
+		expect(next.nowPlaying?.song.duration).toBe(259.4);
+		expect(next.queue[0].song.duration).toBe(259.4);
+		expect(next.queue[1]).toBe(added.queue[1]);
+		expect(songEndSeconds(next.nowPlaying!, status)).toBe(259.4);
+	});
+	it('returns the same room when no length is known or nothing changes', () => {
+		const state = room(entry('a'), [entry('b')]);
+		expect(withRecordingLengths(state, () => undefined)).toBe(state);
+		const next = withRecordingLengths(state, () => 231);
+		expect(withRecordingLengths(next, () => 231)).toBe(next);
+		expect(withRecordingLengths(room(null, []), () => 231).queue).toEqual([]);
 	});
 });
 

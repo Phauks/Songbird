@@ -152,7 +152,7 @@ describe('teams in the room', () => {
 
 	it('records the team a finished song was sung for', () => {
 		const state = { ...room(), nowPlaying: entry('np', 'Ben'), playback: { startedAt: 0, pausedAt: null } };
-		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'stage' }, { now: 5000, newId: () => `h${++n}`, listeners: 0 });
+		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now: 5000, newId: () => `h${++n}`, listeners: 0 });
 		expect(result.state!.tally[0].team).toBe('gold');
 	});
 });

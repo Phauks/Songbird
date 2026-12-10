@@ -195,6 +195,23 @@ export function withRecordingLength(state: RoomState, songId: string, seconds: n
 	return changed ? { ...state, nowPlaying, queue } : state;
 }
 
+/**
+ * The room with the real length of every song whose recording song prep knows (`seconds` gives
+ * it, or nothing). A song added again after it was prepared comes with the catalogue's length, so
+ * the room does this each time it follows prep, not only when a song's files arrive. Without it
+ * such a song ended at the catalogue's length, before a longer recording was over (songEndSeconds).
+ * Returns the same object when nothing changes.
+ */
+export function withRecordingLengths(state: RoomState, seconds: (songId: string) => number | undefined): RoomState {
+	const entries = state.nowPlaying ? [state.nowPlaying, ...state.queue] : state.queue;
+	let next = state;
+	for (const songId of new Set(entries.map((entry) => entry.song.id))) {
+		const known = seconds(songId);
+		if (known !== undefined) next = withRecordingLength(next, songId, known);
+	}
+	return next;
+}
+
 /** One upload as the processor's `search` lists it (processor/src/youtube.rs, `Found`). */
 export interface YouTubeFound {
 	id: string;

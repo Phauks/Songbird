@@ -39,7 +39,7 @@ Last audited 2026-12-04 (worker bundle licence texts added the same day).
   neither the checkpoint nor the GGUF is ever passed on. processor/engine.toml records the licence.
 - **BS-RoFormer** is off. audio.cpp marks its checkpoint "Unclear" because "the source of the
   ep368 checkpoint is not documented"
-  ([model licence table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md)).
+  ([model licence table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md)).
   Keep it off until that changes.
 - **Unison singer labels** (lyrics/src/unison.rs). The rented GPU machine reads who sings each
   line from [Unison](https://unison.betterlyrics.org)'s free API; no lyrics text from it is kept.
@@ -73,8 +73,8 @@ in the pages the relay serves.
 
 | Program | Version | Licence | Source |
 | --- | --- | --- | --- |
-| audio.cpp release, its model converter only (`audiocpp_gguf` and its ggml CPU libraries, `tools/audio.cpp`) | v0.9.7 | Apache-2.0 | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/LICENSE), "Copyright 2026 ShugoAI LLC" |
-| audio.cpp CUDA build (`audiocpp_cli` and its ggml libraries, `tools/audio.cpp-cuda`) | 5cfb72a-cuda12, from two layers of audio.cpp's image `ghcr.io/0xshug0/audio.cpp:full-cuda12-20261201-5cfb72a`, pinned by digest | Apache-2.0; ggml inside is MIT | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/5cfb72a/LICENSE), "Copyright 2026 ShugoAI LLC"; [ggml LICENSE](https://github.com/ggml-org/ggml/blob/master/LICENSE), "Copyright (c) 2023-2026 The ggml authors". NVIDIA's CUDA libraries are not passed on: the rented image has them. |
+| audio.cpp release, its model converter only (`audiocpp_gguf` and its ggml CPU libraries, `tools/audio.cpp`) | v0.9.8 | Apache-2.0 | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/LICENSE), "Copyright 2026 ShugoAI LLC" |
+| audio.cpp CUDA build (`audiocpp_cli` and its ggml libraries, `tools/audio.cpp-cuda`) | 423d43f-cuda12 (v0.9.8), from two layers of audio.cpp's image `ghcr.io/0xshug0/audio.cpp:full-cuda12-20261208-423d43f`, pinned by digest | Apache-2.0; ggml inside is MIT | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/LICENSE), "Copyright 2026 ShugoAI LLC"; [ggml LICENSE](https://github.com/ggml-org/ggml/blob/master/LICENSE), "Copyright (c) 2023-2026 The ggml authors". NVIDIA's CUDA libraries are not passed on: the rented image has them. |
 | Deno | v2.9.8 | MIT | [LICENSE.md](https://github.com/denoland/deno/blob/v2.9.8/LICENSE.md), "Copyright 2018-2026 the Deno authors" |
 | yt-dlp (standalone builds) | nightly | GPL-3.0-or-later as built; source Unlicense | [README, Licensing](https://github.com/yt-dlp/yt-dlp#licensing) |
 | llama.cpp (`llama-server`, Ubuntu Vulkan build), for story facts with a text model, off by default (`worker.textModel` empty); fetched on the rented machine once it is ready, never in the bundle | b13002 | MIT | [LICENSE](https://github.com/ggml-org/llama.cpp/blob/b13002/LICENSE), "Copyright (c) 2023-2026 The ggml authors" |
@@ -97,15 +97,14 @@ says its licence names "follow audio.cpp's model license reference".
 
 | Model | Used for | Licence | Source |
 | --- | --- | --- | --- |
-| HT-Demucs 6-stem (`htdemucs-6stems-q8_0.gguf`, the default) and 4-stem (`htdemucs-q8_0.gguf`) | Vocal removal and the mixer's parts | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) ("Yes" for commercial use); [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE), "Copyright (c) Meta Platforms, Inc. and affiliates" |
+| HT-Demucs 6-stem (`htdemucs-6stems-q8_0.gguf`, the default) and 4-stem (`htdemucs-q8_0.gguf`) | Vocal removal and the mixer's parts | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) ("Yes" for commercial use); [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE), "Copyright (c) Meta Platforms, Inc. and affiliates" |
 | BS-RoFormer karaoke by anvuew (`karaoke_bs_roformer_anvuew.ckpt`, made into `karaoke-bs-roformer-anvuew-q8_0.gguf` on the machine) | Lead vocals, so the rest's vocals become backing vocals | GPL-3.0 | [model card](https://huggingface.co/anvuew/karaoke_bs_roformer); fetched and converted on the rented machine only, never passed on |
-| Qwen3-ForcedAligner 0.6B | Word timing | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B) |
-| Qwen3-ASR 0.6B | Finding where plain lyrics are sung | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md); [model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) (`license: apache-2.0`) |
+| Cohere Transcribe 2.0 Nano (`cohere-transcribe-2.0-nano-q8_0.gguf`) | Word timing, and finding where plain lyrics are sung | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) (row `cohere_asr2`); [model card](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (`license: apache-2.0`); [GGUF](https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/60fa79690f0d53f363793ed34559f61ce9c8a2c9/Cohere-Transcribe-2-GGUF) |
 | Beat This! (small and large, mel front end) | Beats and bars | MIT | "The code and the published model weights are released under the MIT license" ([CPJKU/beat_this](https://github.com/CPJKU/beat_this#license)); Rust port [danigb/beat-this-rs](https://github.com/danigb/beat-this-rs) is MIT |
 | Gemma 4 E4B, 4-bit GGUF by Unsloth (`gemma-4-E4B-it-Q4_K_M.gguf`) | Picking story facts from a song's Wikipedia article (docs/facts.md); off by default, fetched only when `worker.textModel` names it | Apache-2.0 | [Google model card](https://huggingface.co/google/gemma-4-E4B-it); [GGUF](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF) (`license: apache-2.0`) |
 | IPADIC for lindera 7.3.0 | Japanese readings | NAIST and ICOT notice (permissive, keep the "NO WARRANTY" section with it) | NOTICE.txt inside [lindera-ipadic-7.3.0.zip](https://github.com/lindera/lindera/releases/tag/v7.3.0), from mecab-ipadic-2.7.0-20070801 |
-| Mel-RoFormer (off) | Vocal removal | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) |
-| BS-RoFormer ep368 (off) | Vocal removal | Apache-2.0 per the GGUF repo, source unclear | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.7/docs/model_licenses.md) |
+| Mel-RoFormer (off) | Vocal removal | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) |
+| BS-RoFormer ep368 (off) | Vocal removal | Apache-2.0 per the GGUF repo, source unclear | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) |
 
 ## Looks, fonts and pictures in the app
 

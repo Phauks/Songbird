@@ -10,8 +10,8 @@ developed and tested.
 ## Setup
 
 1. Build it: `cargo build --release` (from this folder).
-2. Get audio.cpp **v0.9.7** for your machine from its
-   [releases page](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.7). Pick the CUDA,
+2. Get audio.cpp **v0.9.8** for your machine from its
+   [releases page](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.8). Pick the CUDA,
    Vulkan or Metal build if you have a GPU, otherwise CPU. Put `audiocpp_cli` on the PATH,
    set `SONGBIRD_AUDIOCPP` to it, or pass `--engine`. (The release archives are not hash-pinned
    yet: GitHub release downloads were blocked from the machine this was written on.)
@@ -66,7 +66,7 @@ Speed and accuracy are in [docs/beats.md](../docs/beats.md).
   input's length at 44.1 kHz, so they stay in sync with the untouched music video. M4A edit lists
   (AAC priming) are honoured, the resampler is zero-phase, and a stem more than 50 ms off the
   input length is refused rather than stored. Tests: `cargo test`.
-- **Pinned engine and model.** `engine.toml` pins audio.cpp v0.9.7 and the HT-Demucs GGUF by
+- **Pinned engine and model.** `engine.toml` pins audio.cpp v0.9.8 and the HT-Demucs GGUF by
   Hugging Face revision and sha256. Changing a pin there is how the worker gets a new model; each
   package's `model_tag` then differs.
 - **Cached.** The same file and model are separated once.
@@ -95,7 +95,7 @@ songbird-processor gpu-worker --work /tmp/songbird/work --models-dir /tmp/songbi
 ```
 
 - The worker connects out to the room over a WebSocket and listens on no port (`src/tunnel.rs`). The room sends its requests down it (`/health`, `/jobs`, a song's files, `/search`; `src/worker.rs`, `src/http.rs`).
-- Whole songs are prepared by `src/jobs.rs`. Packages are labelled with the machine's engine build (`audio.cpp@5cfb72a-cuda12/htdemucs@...`), and the model part must match the pinned model.
+- Whole songs are prepared by `src/jobs.rs`. Packages are labelled with the machine's engine build (`audio.cpp@423d43f-cuda12/htdemucs@...`), and the model part must match the pinned model.
 - The worker ends itself after `--max-seconds`, or `--idle-seconds` without a song.
 
 ## Not handled yet

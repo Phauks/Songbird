@@ -161,9 +161,11 @@ stems = ["vocals", "instrumental"]
 overlap = 2
 [models.karaoke.convert]
 quant = "q8_0"
-# The GGUF that v0.9.8's audiocpp_gguf makes (two runs on 2026-12-10 gave the same file; v0.9.7's
-# converter made c87e507c..., a different file from the same weights).
-sha256 = "db768f12dd9ea1e616a5561dac6f46dd6199c0096c49c33fc70fb5e200cca619"
+# The GGUF that v0.9.8's audiocpp_gguf makes from the config below (two runs on 2026-12-10 gave the
+# same file). The stem is named "vocals" in lower case: v0.9.8 writes the instrumental only when
+# the one stem has exactly that name (src/models/roformer/session.cpp), and with "Vocals", as the
+# checkpoint's own config spells it, a rented test got one file and no instrumental.
+sha256 = "6564bff9eac233d01858327aff65157c3bb79ed2afe6a029f84bae64da56a3ab"
 # config.json for audiocpp_gguf, byte for byte, since it is embedded in the GGUF and so in its hash.
 config = '''
 {
@@ -178,7 +180,7 @@ config = '''
   "depth": 12,
   "num_stems": 1,
   "instruments": [
-    "Vocals"
+    "vocals"
   ],
   "time_transformer_depth": 1,
   "freq_transformer_depth": 1,

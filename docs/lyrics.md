@@ -49,12 +49,16 @@ trial 2).
 
 | Option | Verdict |
 | --- | --- |
-| audio.cpp `qwen3_forced_aligner` (Qwen3-ForcedAligner 0.6B, Apache-2.0) | **Chosen.** Same prebuilt engine and version as separation (audio.cpp v0.9.7), word times JSON out, 11 languages (audio.cpp README model table; `docs/models/qwen3_forced_aligner.md`). |
-| audio.cpp `qwen3_asr` (Qwen3-ASR 0.6B, Apache-2.0) | Kept as an option to pin lines when there are no line times. |
+| audio.cpp `cohere_asr2` (Cohere Transcribe 2.0 Nano, Apache-2.0) | **Chosen since 2026-12-10** ("Tenth round"). Same prebuilt engine as separation (audio.cpp v0.9.8), word times JSON out, 14 languages, and the same model transcribes, so one 544 MB file does both jobs (audio.cpp `docs/models/cohere_asr2.md` and `docs/model_licenses.md` at v0.9.8). |
+| audio.cpp `qwen3_forced_aligner` (Qwen3-ForcedAligner 0.6B, Apache-2.0) | Chosen first, 2026-12-03 to 2026-12-10: word times JSON out, 11 languages (audio.cpp README model table; `docs/models/qwen3_forced_aligner.md`). Replaced by Cohere, which timed more words right on both test sets ("Tenth round"). The rounds below up to the ninth were measured with it. |
+| audio.cpp `qwen3_asr` (Qwen3-ASR 0.6B, Apache-2.0) | Pinned lines when there were no line times, until 2026-12-10. Cohere's own transcript does that now. |
+| Echora Kara 300M and 700M (hcxlabs) | Not chosen: the weights are CC BY-NC 4.0 and the code is AGPL-3.0 and Python (model cards, huggingface.co/hcxlabs; github.com/hcx-labs/echora-kara). Measured in the "Tenth round" as the mark to reach. |
 | audio.cpp `mms_forced_aligner`, `crisperwhisper` | Not chosen: non-commercial model licences (CC-BY-NC-4.0; nyra health research licence), per audio.cpp `docs/model_licenses.md`. MMS also covers only Dutch and English there. |
 | candle Whisper + our own WhisperX-style aligner | Not chosen: candle's Whisper has no word timestamps, so we would have to write the cross-attention DTW step ourselves (method: OpenAI Whisper `timing.py`; CrisperWhisper paper, arxiv.org/abs/2408.16589, on why its timings are fragile). More of our own code for an untested result. |
 
-Limits found while testing (our own measurements on audio.cpp v0.9.7):
+Limits found while testing the Qwen aligner (our own measurements on audio.cpp v0.9.7). They are
+why the method below places lines first, and the method stayed when the aligner changed, because
+it also helps Cohere ("Tenth round"):
 
 - One aligner call takes at most about 2 minutes of audio. 115 s worked; 120 s failed with
   "Qwen3 audio encoder token count exceeds max_source_positions" (the config default is 1500
@@ -76,11 +80,11 @@ Our own design, in `lyrics/src/pipeline.rs`:
      one where "lines being sung" best matches when the vocal stem is loud (`voice.rs`). Singing
      placed outside the recording counts against a shift, and among near-equal peaks the
      smallest shift wins, because songs repeat.
-   - *Transcript (no line times).* Qwen3-ASR transcribes the stem; matched words pin lines, in
-     the spirit of WhisperX (Bain et al., Interspeech 2023, arxiv.org/abs/2303.00747). Done
-     automatically when the lyrics have no line times and the recogniser is installed
-     (`install --asr`); `--transcribe always|never` overrides it.
-   - *Spread (no line times, no recogniser).* Lines share the singing time by their length.
+   - *Transcript (no line times).* The word-timing model transcribes the stem; matched words pin
+     lines, in the spirit of WhisperX (Bain et al., Interspeech 2023, arxiv.org/abs/2303.00747).
+     Done automatically when the lyrics have no line times; `--transcribe always|never`
+     overrides it.
+   - *Spread (no line times, `--transcribe never`).* Lines share the singing time by their length.
 2. **Cut** the song at quiet gaps into spans of at most 30 s and align each span's lines.
 3. **Refine.** Measure where each line actually started and recompute the shift, repeating the
    span pass until the shift moves less than 0.25 s (at most 3 more times); without line times,

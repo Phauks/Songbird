@@ -45,7 +45,7 @@ sha256 = "31b238ae41289fd72829fd0bf83c0813eef9e4ba99dcb407baf64161875eb91a"
 # It is the only engine in the bundle since 2026-12-06.
 #
 # Measured 2026-12-05 on rented machines, a 4-minute song, karaoke model (2 passes) then HT-Demucs
-# 6-stem, the engine's runs only (vast-study/speed in the project files): RTX 5060 Ti 42 s on the
+# 6-stem, the engine's runs only (raw logs kept outside this repository, vast-study/speed): RTX 5060 Ti 42 s on the
 # Vulkan release, 31 s on this build; RTX 5070 23.9 to 26.8 s and 17.6 to 18.9 s; RTX 4080 Super
 # 20.6 s and 15.1 s. The stems differ from the Vulkan build's by 35 to 42 dB below the lead vocal
 # and 49 dB below the drums, and word timing gave the same time for every word.

@@ -4,7 +4,7 @@
  * telemetry: the log is kept only in the room's own storage and is deleted with the room
  * (`deleteAll` in src/room.ts), so it lasts as long as the room's song files.
  *
- * Lines are the same JSON lines the desktop log wrote (`logLine` in
+ * Lines are JSON lines (`logLine` in
  * src/lib/core/errors/diagnostics.ts), with secrets redacted as they are written. Only the last
  * `ROOM_LOG_LINES` are kept (our own choice: the diagnostics file shows 500).
  */
@@ -23,7 +23,7 @@ export class RoomLog {
 		this.write(entry);
 	}
 
-	/** A problem, as the desktop log noted every one. */
+	/** A problem: every one is noted. */
 	problem(problem: Problem, area: string): void {
 		this.write(problemEntry(problem, area));
 	}

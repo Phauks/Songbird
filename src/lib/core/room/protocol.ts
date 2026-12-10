@@ -50,9 +50,9 @@ export type ClientMessage =
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	/** Host settings for key and tempo change (key-tempo.ts). */
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
-	/** The host takes a phone out of the room (phones.ts); the room server closes its sockets. */
+	/** The host takes a phone out of the room (phones.ts); the room closes its sockets. */
 	| { type: 'removeGuest'; deviceId: string; block: boolean; dropSongs: boolean }
-	/** The host closes the room now (Trevor, 2026-12-04); the room server ends it as when its time runs out. */
+	/** The host closes the room now (Trevor, 2026-12-04); the room ends it as when its time runs out. */
 	| { type: 'closeRoom' }
 	/** A phone takes a song the host added with no singer; the first phone to ask gets it. */
 	| { type: 'claimSong'; entryId: string }

@@ -7,7 +7,7 @@
  * - "You might like": taste only, from favorites, history, tonight's songs and outside
  *   similarity and popularity. Voice fit shows as a badge but does not order this list.
  *
- * The room server gathers the candidates (songs it knows, plus outside ones it could find in the
+ * The room gathers the candidates (songs it knows, plus outside ones it could find in the
  * catalogue) and this ranks them. The weights are our own first guesses. Pure TypeScript.
  */
 import { foldForSearch } from '../languages/text.ts';

@@ -3,7 +3,7 @@
  *
  * A phone's pitch frames carry the phone's own clock. Three steps bring them onto the song:
  *
- * 1. Clock offset: the phone pings the room server a few times and keeps the exchange with the
+ * 1. Clock offset: the phone pings the room a few times and keeps the exchange with the
  *    shortest round trip, as NTP does (RFC 5905, section 8: offset = ((t2 - t1) + (t3 - t4)) / 2).
  * 2. Song start: the room says at which server time the song's 0 s left the stage.
  * 3. Delay check: the stage plays a few beeps at known server times and the mic listens for them.

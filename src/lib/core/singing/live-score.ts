@@ -1,9 +1,9 @@
 /**
- * Scoring during a song, on the room server: one ScoreSession per singer on each mic, fed by the
+ * Scoring during a song, in the room: one ScoreSession per singer on each mic, fed by the
  * mics' pitchFrames, with a few short updates a second for the stage and the singers' phones,
  * and a saved result when the song ends. Also keeps the beeps planned for each delay check.
  *
- * The room server holds one LiveScoring and passes it to the hub (hub.ts). It knows nothing of
+ * The room holds one LiveScoring and passes it to the hub (hub.ts). It knows nothing of
  * sockets or files: the server hands it each song's melody (melody.json from the GPU worker). Pure TypeScript.
  */
 import type { Melody, MelodyNote } from './melody.ts';
@@ -158,7 +158,7 @@ const CHECK_TIMEOUT = 15_000;
 
 /**
  * What one singer sang in a finished song, for learning their voice (suggest/singer-profile.ts
- * `addPerformance`). Kept until the room server takes it.
+ * `addPerformance`). Kept until the room takes it.
  */
 export interface SungPerformance {
 	singer: string;

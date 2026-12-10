@@ -271,7 +271,7 @@ export class StemPlayer {
 	#holdBack = 0;
 
 	/**
-	 * `serverNow` gives the room server's clock in milliseconds (RoomConnection.serverNow).
+	 * `serverNow` gives the room's clock in milliseconds (RoomConnection.serverNow).
 	 * `stretcher` replaces the Signalsmith worklet loader, for tests.
 	 */
 	constructor(

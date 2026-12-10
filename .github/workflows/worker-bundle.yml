@@ -6,8 +6,8 @@
 # - The Release workflow calls this to attach it to the release it is making (Trevor, 2026-12-04:
 #   release assets rather than a container package).
 # - Each push to main refreshes the `worker-dev` prerelease (Trevor, 2026-12-04: "Yes, rolling
-#   worker-dev release"), which builds without a release of their own fall back to. It is a
-#   prerelease, so it is never the latest release the app updates from.
+#   worker-dev release"), which rented machines fetch when no versioned release exists
+#   for the relay's build (src/lib/core/prep/worker-profile.ts).
 name: GPU worker bundle
 
 on:

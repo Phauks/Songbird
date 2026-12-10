@@ -1,7 +1,7 @@
 /**
  * The words each screen shows for a problem code and for each help page, in the screen's
  * language (docs/languages.md). The codes, severities and help links live in
- * `#lib/core/errors/problems.ts` and `#lib/core/errors/help.ts`; the room server sends codes, never sentences.
+ * `#lib/core/errors/problems.ts` and `#lib/core/errors/help.ts`; the room sends codes, never sentences.
  *
  * Wording follows Nielsen Norman Group's error-message guidelines: say what happened in plain
  * words, never blame the person, and offer a constructive next step

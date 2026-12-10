@@ -37,7 +37,7 @@ A device is a remote for a room on the relay, so there is nothing to do offline 
 | The room has closed, or the device has no room yet | The relay's room-code page: type the room code from the Soundstage, or scan its QR code. |
 | The phone has no connection, or Cloudflare answers with an error page | The saved page: "Songbird isn't on right now" after 4 seconds without a connection, trying again at most 10 seconds apart. |
 
-Checked 2026-12-04 in Chromium with a Pixel 7 profile against a local relay (`wrangler dev`) and the desktop room server it then used: installable with no errors, service worker on.
+Checked 2026-12-04 in Chromium with a Pixel 7 profile against a local relay (`wrangler dev`): installable with no errors, service worker on.
 
 ## Testing
 

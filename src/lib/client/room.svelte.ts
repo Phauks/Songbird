@@ -57,7 +57,7 @@ export class RoomConnection {
 	connected = $state(false);
 	error = $state<string | null>(null);
 	reactions = $state<FloatingReaction[]>([]);
-	/** Favorites and past nights, kept by the room server between nights. */
+	/** Liked songs and history, kept in the host's object from room to room. */
 	library = $state<LibraryView | null>(null);
 	/** How each song is getting ready, by song id (src/lib/core/prep/prep.ts). */
 	prep = $state<Record<string, SongPrep>>({});

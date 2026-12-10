@@ -1,4 +1,4 @@
-# Song files on disk
+# Song files in the room's storage
 
 What each prepared song leaves in the room's storage, how big it is, and when it goes. The room keeps every song file in its Durable Object's SQLite storage (`relay/src/song-files.ts`); the rule for which songs go first is `songsToClear` in `src/lib/core/prep/storage.ts`, used by `RoomPrep.free` (`relay/src/prep.ts`).
 
@@ -13,10 +13,10 @@ Sizes for a 4-minute song. "Measured" means a file was made and its size read; "
 | Melody | `melody.json` beside the stems | 132 KB | Measured (`songbird-processor melody` on the 240 s package, 7 s). |
 | Stage visuals | `envelopes.json` | 114 KB | Measured (`songbird-processor envelopes`, 2 s). |
 | Even volume | `loudness.json` | under 1 KB | Measured (`songbird-processor loudness`, 2 s). |
-| Lyric timings, romanization | `lyrics.json`, `roman.json` | tens of KB | Worked out from the format, not measured (the aligner model was not installed). Alignment takes 1 to 5 minutes a song (docs/lyrics.md, "Speed"). |
+| Lyric timings, romanization | `lyrics.json`, `roman.json` | tens of KB | Worked out from the format, not measured. Word timing took 3 to 10 seconds a song on a rented GPU with the model kept loaded (docs/rented-gpu.md, measured 2026-12-04). |
 | Package, facts | `package.json` beside the stems; facts in the host's object | a few KB | Small JSON. Facts stay with the host. |
 
-So a song is about 16 MB without video and 75 to 135 MB with it; without video nearly all of it is the stems, with video nearly all of it is the video. A room of 30 songs is about 0.5 GB without videos (our own arithmetic from the table). The separation and lyric models live on the rented GPU, not in the room.
+So a song is about 34 MB without video and 64 to 109 MB with it; without video nearly all of it is the stems. A room of 30 songs is about 1 GB without videos (our own arithmetic from the table), which is past the 800 MB a room keeps unless set otherwise, so the songs prepared longest ago are cleared (below). The separation and lyric models live on the rented GPU, not in the room.
 
 ## When files go
 

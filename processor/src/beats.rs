@@ -9,7 +9,7 @@
 //! folder the first time, like the separation model.
 //!
 //! It runs on the sum of the package's stems (the song as recorded), mixed to mono. The result is
-//! stored as `beats.json` beside the stems; the room server joins it with the sung lines into
+//! stored as `beats.json` beside the stems; the room joins it with the sung lines into
 //! `songmap.json`.
 
 use std::fs;

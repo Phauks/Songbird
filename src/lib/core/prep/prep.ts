@@ -57,7 +57,7 @@ export interface SongPrep {
 	lyricsPending?: boolean;
 	/**
 	 * Why it failed (step 'failed'), as a code from the shared error model (problems.ts). The
-	 * room server also reports it as a Problem with the tool's own output as host-only detail.
+	 * room also reports it as a Problem with the tool's own output as host-only detail.
 	 */
 	problem?: ProblemCode;
 	/** What a playable song is missing. */
@@ -122,7 +122,7 @@ export function songsToPrepare(state: RoomState): Song[] {
  * playback is paused at the start and marked `held`, so the stage shows "Preparing this song"
  * instead of playing without words. A song
  * still in its get-ready countdown is left alone until the countdown ends, so the last song's
- * score card and the countdown play out as usual (the room server checks every second). Returns
+ * score card and the countdown play out as usual (the room checks every second). Returns
  * the same object when nothing changes.
  */
 export function holdForPrep(state: RoomState, playable: boolean, now: number): RoomState {
@@ -157,7 +157,7 @@ export function applyPrepToPlayback(state: RoomState, isPlayable: (songId: strin
 
 /**
  * A song held on stage this long is "taking a while". Our own threshold: the first song of a night
- * measured about a minute from asking for a machine to ready (vast-study/REPORT.md), and the rented
+ * measured about a minute from asking for a machine to ready (docs/vast-host-study.md), and the rented
  * GPU reports no time left while it separates, so the wait itself is the measure.
  */
 export const SLOW_PREP_SECONDS = 60;

@@ -66,7 +66,7 @@ export interface SungEntry {
 	score?: number;
 }
 
-/** What else the room server knows about a song when it leaves the stage. */
+/** What else the room knows about a song when it leaves the stage. */
 export interface SungExtras {
 	cheers?: number;
 	score?: number;
@@ -380,7 +380,7 @@ export function nightRecap(night: NightView): Recap {
 
 /**
  * Keeps the recap in step with the room: it goes away once a new song starts, and shows by
- * itself after AUTO_RECAP_MS with nothing playing or queued, once per night. The room server
+ * itself after AUTO_RECAP_MS with nothing playing or queued, once per night. The room
  * calls this after each change and once a minute.
  */
 export function updateRecap(library: Library, room: RoomState, now: number): Library {

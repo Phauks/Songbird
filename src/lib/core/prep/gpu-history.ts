@@ -1,5 +1,5 @@
 /**
- * What this computer learned from its own rentals, so the next night starts on a machine that was
+ * What a host's rentals taught, so the next room starts on a machine that was
  * quick and skips a host that failed (thread "Find what makes Vast hosts fast", 2026-12-04:
  * machines repeated their own start-up in all 7 re-rents, and no offer field predicted it; a host
  * YouTube refused stayed refused). The rules here are pure; relay/src/machines.ts stores them.

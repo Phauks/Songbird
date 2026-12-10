@@ -60,7 +60,7 @@ export interface Keepers {
 	favorites: ReadonlySet<string>;
 }
 
-/** Why the room server is asking. */
+/** Why the room is asking. */
 export type CleanupMoment =
 	| { kind: 'night-over' }
 	| { kind: 'sung'; songIds: readonly string[] }

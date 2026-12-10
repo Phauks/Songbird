@@ -6,7 +6,7 @@
 	//
 	// Signing in and out follows a second approved mockup (Trevor, 2026-12-04; project files
 	// songbird/screens/rented-gpu/vast-sign-in.png): each host signs in with their own account on
-	// the rental site, makes a key there and pastes it; the room server checks whose account it
+	// the rental site, makes a key there and pastes it; the room checks whose account it
 	// opens before keeping it in the keychain. The key never comes back to the screen.
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import Check from '@lucide/svelte/icons/check';

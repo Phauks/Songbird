@@ -46,9 +46,11 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { Captions, Cpu, Globe, ListMusic, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { Captions, Cpu, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
 	import Target from '@lucide/svelte/icons/target';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
+	import SideMenuSettings from '#lib/ui/SideMenuSettings.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
@@ -115,6 +117,8 @@
 			hostPlace.singersOpen = false;
 		}
 	});
+	/** The side menu shows from 900px wide (SideRail.svelte); below that its settings have nothing to change. */
+	const sideMenuShown = new MediaQuery('min-width: 900px', true);
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
 		const list: PlaceSection<CardId>[] = [];
@@ -127,6 +131,7 @@
 		if (key) list.push({ card: 'lyricsSettings', label: m.settings_lyrics(), note: m.settings_lyrics_note(), icon: Captions, tone: 'var(--pink)', body: lyricsSection });
 		if (live) list.push({ card: 'scoring', label: m.admin_scoring_title(), note: m.settings_scoring_note(), icon: Target, tone: 'var(--gold)', body: scoringSection });
 		if (live) list.push({ card: 'languages', rule: true, label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
+		if (sideMenuShown.current) list.push({ card: 'sideMenu', rule: !live, label: m.settings_side_menu(), note: m.settings_side_menu_note(), icon: PanelLeft, tone: 'var(--violet)', body: sideMenuSection });
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
 		list.push({ card: 'about', label: m.settings_about(), note: m.settings_about_note(), icon: Info, tone: 'var(--muted)', body: aboutSection });
@@ -327,6 +332,9 @@
 {/snippet}
 {#snippet suggestionsSection()}
 	<SuggestionsPanel {room} />
+{/snippet}
+{#snippet sideMenuSection()}
+	<SideMenuSettings />
 {/snippet}
 {#snippet aboutSection()}
 	<AboutPanel />

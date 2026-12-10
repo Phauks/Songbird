@@ -53,7 +53,7 @@ Songs are downloaded and prepared on a rented GPU machine (Trevor, 2026-12-04: "
 | `lyrics/` | Lyrics and duet or group parts |
 | `stage/` | The stage look, my pictures, guest photos, the demo stage |
 | `joining/` | Guests joining through the relay and installing on a phone |
-| `host/` | The host screen's places (Queue, Songs, Discover, Mixer, Mics and speakers, Soundstage, Games, Settings) and which card sits in each |
+| `host/` | The host screen's places (Queue, Songs, Discover, Mixer, Mics and speakers, Soundstage, Games, Settings) and which card sits in each; the side menu's look on a device (whole, icons, or open over the page) |
 | `errors/` | Problems, help, the log, crash recovery and reports (GitHub issue links) |
 | `languages/` | Languages and text helpers for every script |
 | `updates/` | The versions devices compare, and reloading a screen built for another version |

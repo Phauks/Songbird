@@ -3,13 +3,17 @@
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1). On wide screens it is a side menu with the
 	// six places; on phones it is a bottom bar with four places and More. The room code and song
 	// search sit in the top bar (HostTopBar.svelte, top search mockup, Trevor 2026-12-04). Places and
-	// their cards are in src/lib/core/host/places.ts.
+	// their cards are in src/lib/core/host/places.ts. The side menu collapses to its icons with the
+	// button at its foot, and the device remembers it (src/lib/client/side-menu.svelte.ts; Trevor,
+	// 2026-12-10).
 	import type { Component, Snippet } from 'svelte';
 	import RailPlace from '#lib/ui/kit/RailPlace.svelte';
 	import SideRail from '#lib/ui/kit/SideRail.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { BAR_PLACES, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
+	import { sideMenu } from '#lib/client/side-menu.svelte.ts';
+	import { onMount } from 'svelte';
 	import { CircleHelp, Compass, Ellipsis, Gamepad, ListMusic, ListOrdered, Mic, Settings, SlidersVertical, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -39,6 +43,8 @@
 		help: CircleHelp
 	};
 
+	onMount(() => sideMenu.load());
+
 	/** The phone's More panel. */
 	let moreOpen = $state(false);
 	const inMore = $derived(!BAR_PLACES.includes(place));
@@ -55,7 +61,16 @@
 	</RailPlace>
 {/snippet}
 
-<SideRail label={m.host_menu_label()}>
+<SideRail
+	label={m.host_menu_label()}
+	collapse={{
+		collapsed: sideMenu.choice.collapsed,
+		hover: sideMenu.choice.hover,
+		ontoggle: () => sideMenu.set({ collapsed: !sideMenu.choice.collapsed }),
+		collapseLabel: m.side_menu_collapse(),
+		expandLabel: m.side_menu_expand()
+	}}
+>
 	{#snippet places()}
 		{#each PLACES as item (item)}
 			{@render placeButton(item, () => onplace(item))}

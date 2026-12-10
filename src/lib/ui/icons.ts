@@ -3,6 +3,7 @@
  * (2026-12-03): an icon pack for symbols, never hand-drawn SVG; only the logo is custom.
  */
 export { default as ChevronUp } from '@lucide/svelte/icons/chevron-up';
+export { default as PanelLeft } from '@lucide/svelte/icons/panel-left';
 export { default as Search } from '@lucide/svelte/icons/search';
 export { default as X } from '@lucide/svelte/icons/x';
 export { default as CircleAlert } from '@lucide/svelte/icons/circle-exclamation-point';

@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
+	import { railState } from './SideRail.svelte';
 
 	let {
 		icon: Icon,
@@ -21,12 +22,16 @@
 		onclick: () => void;
 		children?: Snippet;
 	} = $props();
+
+	/** In a collapsed side menu only the icon shows; anything after the name sits on its corner. */
+	const rail = railState();
+	const icons = $derived(rail?.icons ?? false);
 </script>
 
-<button class="place" class:here aria-current={here ? 'page' : undefined} {onclick}>
+<button class="place" class:here class:icons data-name={label} aria-current={here ? 'page' : undefined} {onclick}>
 	<Icon size={22} fill={filled && here ? 'currentColor' : 'none'} aria-hidden="true" />
 	<span class="name">{label}</span>
-	{@render children?.()}
+	{#if children}<span class="extra">{@render children()}</span>{/if}
 </button>
 
 <style>
@@ -43,6 +48,13 @@
 		color: var(--muted);
 		font: inherit;
 		text-align: start;
+		/* The name is cut off, not wrapped, while a side menu collapses around it. */
+		position: relative;
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	.place :global(svg) {
+		flex: none;
 	}
 	.place:hover {
 		background: var(--surface-2);
@@ -56,5 +68,17 @@
 	}
 	.name {
 		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+	}
+	.extra {
+		display: flex;
+		flex: none;
+	}
+	.place.icons .extra {
+		position: absolute;
+		top: 2px;
+		inset-inline-end: 2px;
+		scale: 0.82;
 	}
 </style>

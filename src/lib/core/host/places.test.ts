@@ -29,6 +29,7 @@ describe('host places', () => {
 		expect(PLACE_CARDS.tv[0]).toBe('screens');
 		expect(placeOf('suggestions')).toBe('settings');
 		expect(placeOf('about')).toBe('settings');
+		expect(PLACE_CARDS.settings.indexOf('sideMenu')).toBe(PLACE_CARDS.settings.indexOf('languages') + 1);
 	});
 
 	it('keeps only live controls on Mixer and set-once settings in Settings', () => {

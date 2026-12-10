@@ -107,6 +107,20 @@
       }
     }
   ],
+  "wait_short": [
+    {
+      "declarations": [
+        "input minutes",
+        "local minutesPlural = minutes: plural"
+      ],
+      "selectors": [
+        "minutesPlural"
+      ],
+      "match": {
+        "minutesPlural=*": "{minutes} min"
+      }
+    }
+  ],
   "phone_header_room": "Room {code}, singing as",
   "phone_change_name": "Change your name, now {name}",
   "phone_join_eyebrow": "Join the room",
@@ -508,8 +522,6 @@
   "admin_guests_add": "Guests add songs from their own devices.",
   "admin_play_song": "Play: {title}",
   "admin_queue_title": "Queue",
-  "admin_change_singers": "Change singers for {title}",
-  "admin_singers": "Singers",
   "admin_length_of": "Length of {title}",
   "admin_queue_none": "No songs yet. Show the join code so guests can add some.",
   "admin_mix_title": "Mix",
@@ -1150,7 +1162,7 @@
   "prep_part": "part {at} of {of}",
   "prep_count": "{done} of {of}",
   "prep_elapsed_seconds": "{seconds} s",
-  "prep_stopped_at": "Stopped at {step}",
+  "prep_stopped_at": "Not ready. Stopped at {step}",
   "prep_can_play": "Can play",
   "prep_warning_no_melody": "No notes lane for this song",
   "prep_warning_no_lyrics": "No lyrics found for this song",
@@ -2066,7 +2078,6 @@
   "battle_vs": "{a} vs {b}",
   "battle_queue_line": "Battle: {singers}, {format}",
   "battle_make": "Battle",
-  "battle_make_for": "Make {title} a battle",
   "battle_sheet_title": "Battle",
   "battle_singers": "Singers",
   "battle_add_singer": "Add a singer",
@@ -2336,8 +2347,6 @@
   "teams_standings": "Team scores",
   "teams_relay_make": "Team relay",
   "teams_relay_line": "Team relay: {team}",
-  "teams_relay_make_for": "Make {title} a team relay",
-  "teams_relay_undo_for": "Make {title} a normal song",
   "teams_your_team": "{team} (your team)",
   "roomerr_twists_off": "Twists aren't on right now.",
   "roomerr_no_twists": "No twist fits this song.",
@@ -2616,8 +2625,14 @@
   "queue_not_ready_label": "{title} is not ready. Show the reason",
   "queue_retry_label": "Try {title} again",
   "queue_more_label": "More for {title}",
+  "queue_sub_album_year": "{#cut}{artist}, {album}{/cut}, {year}",
+  "queue_sub_album": "{artist}, {album}",
+  "queue_sub_year": "{#cut}{artist}{/cut}, {year}",
+  "queue_singers_label": "{singers}. Change singers for {title}",
+  "queue_pick_singer_label": "Pick a singer for {title}",
+  "queue_singer_twist": "{singers}, {twist}",
+  "queue_length": "Length",
   "queue_change_singers": "Change singers",
-  "queue_add_partner": "Add a duet partner",
   "queue_swap": "Prepare on another machine",
   "recording_change": "Change recording",
   "recording_title": "Recording",

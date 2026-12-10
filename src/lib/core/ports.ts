@@ -9,6 +9,7 @@ import type { AlbumPage, ArtistPage, ArtistRef, BrowseResults, SongPage } from '
 import type { Chart, ChartId, Listens } from './songs/charts.ts';
 import type { ListTile, SongList } from './songs/discover.ts';
 import type { Song } from './songs/songs.ts';
+import type { SongInfo } from './songs/song-info.ts';
 import type { SongLyrics } from './songs/song-lyrics.ts';
 import type { FoundLyrics } from './lyrics/found.ts';
 import type { YouTubeFound } from './prep/prep.ts';
@@ -121,6 +122,16 @@ export interface SongsLike {
 export interface SongPreviews {
 	/** A fresh link to play now, or null when the song has no preview. */
 	find(song: Pick<Song, 'id' | 'isrc'>): Promise<string | null>;
+}
+
+/**
+ * A song's album and the year the song first came out, for the host's queue
+ * (src/lib/core/songs/song-info.ts). The album from Deezer and the year from MusicBrainz today
+ * (relay/src/song-info.ts).
+ */
+export interface SongInfoProvider {
+	/** What is known; an empty answer when nothing is. */
+	info(song: Pick<Song, 'id' | 'isrc'>): Promise<SongInfo>;
 }
 
 /**

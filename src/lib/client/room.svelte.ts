@@ -434,3 +434,8 @@ export function formatDuration(seconds: number): string {
 export function formatWait(seconds: number): string {
 	return m.wait_minutes({ minutes: Math.max(1, Math.ceil(seconds / 60)) });
 }
+
+/** "2 min", the same wait in the fewest words (the host's queue rows). */
+export function formatWaitShort(seconds: number): string {
+	return m.wait_short({ minutes: Math.max(1, Math.ceil(seconds / 60)) });
+}

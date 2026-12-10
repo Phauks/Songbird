@@ -17,7 +17,7 @@
 import { PartyPopper, type IconNode } from 'lucide';
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
-import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER, showRelayCode } from '../../src/lib/core/joining/relay.ts';
+import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
 import scrollbars from '../../src/lib/ui/kit/scrollbars.css';
 import tokens from '../../src/lib/ui/kit/tokens.css';
 import { FONT_PATH } from './fonts.ts';
@@ -77,7 +77,8 @@ input[aria-invalid=true]{border-color:var(--bad-border)}
 .slot:nth-child(${HALF + 1}){grid-column-start:${HALF + 2}}
 .slot{position:relative;display:flex;align-items:center;justify-content:center;font:700 min(34px,9vw)/1 var(--font-body);color:var(--border-strong)}
 .slot.filled{color:var(--text)}
-.code:focus-within .slot.next::after{content:"";position:absolute;left:28%;right:28%;bottom:12px;height:3px;border-radius:2px;background:var(--accent)}
+.slot:not(.filled)::after{content:"";position:absolute;left:28%;right:28%;bottom:12px;height:3px;border-radius:2px;background:var(--border-strong)}
+.code:focus-within .slot.next::after{background:var(--accent)}
 .problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
 button{cursor:pointer;min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
@@ -101,7 +102,7 @@ const SCRIPT = `
 const box=document.getElementById('code');
 const slots=[...document.querySelectorAll('.slot')];
 const clean=(text)=>text.replace(/[^a-z]/gi,'').toUpperCase().slice(0,${RELAY_CODE_LENGTH});
-const show=()=>{const v=box.value;slots.forEach((slot,i)=>{slot.textContent=v[i]??'·';slot.classList.toggle('filled',i<v.length);slot.classList.toggle('next',i===v.length);});};
+const show=()=>{const v=box.value;slots.forEach((slot,i)=>{slot.textContent=v[i]??'';slot.classList.toggle('filled',i<v.length);slot.classList.toggle('next',i===v.length);});};
 const toEnd=()=>{const n=box.value.length;if(document.activeElement===box&&(box.selectionStart!==n||box.selectionEnd!==n))box.setSelectionRange(n,n);};
 box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;show();toEnd();});
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));show();toEnd();});
@@ -142,8 +143,8 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 <p>${escape(messages.relay_join_note)}</p>
 <label for="code">${escape(messages.relay_code_label)}</label>
 <div class="code">
-<input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH + 1}" pattern="[A-Za-z]{${HALF}} ?[A-Za-z]{${HALF}}" placeholder="${showRelayCode('·'.repeat(RELAY_CODE_LENGTH))}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
-<span class="slots" aria-hidden="true">${'<span class="slot">·</span>'.repeat(RELAY_CODE_LENGTH)}</span>
+<input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH + 1}" pattern="[A-Za-z]{${HALF}} ?[A-Za-z]{${HALF}}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
+<span class="slots" aria-hidden="true">${'<span class="slot"></span>'.repeat(RELAY_CODE_LENGTH)}</span>
 </div>
 ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}
 <button type="submit">${escape(note === 'wrong' ? messages.relay_try_again : messages.relay_join)}</button>

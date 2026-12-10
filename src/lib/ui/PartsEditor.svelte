@@ -139,8 +139,7 @@
 	<div class="head">
 		<CardTitle id="parts-{songId}" icon={Users}>{m.parts_editor_title()}</CardTitle>
 		<span class="note">
-			{#if work.source === 'saved'}{m.parts_source_saved()}{:else if work.source === 'none'}{m.parts_source_none()}{:else}{m.parts_source_rule()}{/if}
-			{#if toCheck}· {m.parts_to_check({ count: toCheck })}{/if}
+			{#if work.source === 'saved'}{m.parts_source_saved()}{:else if work.source === 'none'}{m.parts_source_none()}{:else}{m.parts_source_rule()}{/if}{#if toCheck}{', '}{m.parts_to_check({ count: toCheck })}{/if}
 		</span>
 	</div>
 

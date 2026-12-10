@@ -36,6 +36,13 @@ describe('host places', () => {
 		expect(PLACE_CARDS.settings[4]).toBe('lyricsSettings');
 	});
 
+	it('keeps Games to the switch, the game, standings and extras, with Pitch and scoring in Settings', () => {
+		// Games layout mockup, 2026-12-10: nothing but the Party games switch shows while it is off,
+		// and Pitch and scoring is set once, so it is a Settings section.
+		expect(PLACE_CARDS.games).toEqual(['partyGames', 'game', 'standings', 'extras']);
+		expect(placeOf('scoring')).toBe('settings');
+	});
+
 	it('reads a saved place and falls back to Queue', () => {
 		expect(parsePlace('mixer')).toBe('mixer');
 		expect(parsePlace('nope')).toBe('queue');

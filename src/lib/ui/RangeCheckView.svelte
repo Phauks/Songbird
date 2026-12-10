@@ -74,7 +74,7 @@
 		<span class="eyebrow">{step === 1 ? m.suggest_range_low_eyebrow() : m.suggest_range_high_eyebrow()}</span>
 		<h3>{step === 1 ? m.suggest_range_low_task() : m.suggest_range_high_task()}</h3>
 		<div class="note">
-			<span class="big">{held !== null ? noteName(held) : current !== null ? noteName(current) : '·'}</span>
+			<span class="big">{held !== null ? noteName(held) : current !== null ? noteName(current) : '…'}</span>
 			<span class="small">
 				{held !== null ? (step === 1 ? m.suggest_range_lowest_so_far() : m.suggest_range_highest_so_far()) : m.suggest_range_hearing()}
 			</span>

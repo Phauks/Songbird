@@ -108,7 +108,7 @@
 		</SettingRow>
 	{/if}
 	{#each phones as mic (mic.id)}
-		<SettingRow title={micTitle(mic)} note={mic.singer ? `${m.monitor_singer({ singer: mic.singer })} · ${m.monitor_phone_note()}` : m.monitor_phone_note()}>
+		<SettingRow title={micTitle(mic)} note={mic.singer ? `${mic.singer}. ${m.monitor_phone_note()}` : m.monitor_phone_note()}>
 			<Smartphone size={20} aria-hidden="true" />
 		</SettingRow>
 	{/each}

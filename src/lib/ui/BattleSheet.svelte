@@ -128,7 +128,7 @@
 			<SongArt song={entry.song} size={48} radius={10} />
 			<div>
 				<strong dir="auto">{entry.song.title}</strong>
-				<span dir="auto">{entry.song.artist} · {formatDuration(entry.song.duration)}</span>
+				<span dir="auto">{entry.song.artist}, {formatDuration(entry.song.duration)}</span>
 			</div>
 		</section>
 
@@ -154,7 +154,7 @@
 				{#each mics.plan as { name, mic } (name)}
 					<li>
 						{#if mic?.kind === 'phone'}<Smartphone size={20} aria-hidden="true" />{:else}<Mic size={20} aria-hidden="true" />{/if}
-						<span dir="auto">{mic ? micName(mic) : m.battle_mic_none()} · {name}</span>
+						<span dir="auto">{mic ? micName(mic) : m.battle_mic_none()}, {name}</span>
 						{#if mic && mic.delay !== null}
 							<span class="ok"><Check size={16} aria-hidden="true" />{m.battle_delay_checked()}</span>
 						{:else if mic}

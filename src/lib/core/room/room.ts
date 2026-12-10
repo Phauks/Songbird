@@ -36,7 +36,8 @@ import {
 import { dropPhoneSongs } from './phones.ts';
 import { shuffled } from './queue-moves.ts';
 import { allowedKey, allowedRate, changeRate } from '../playback/key-tempo.ts';
-import { battlesOn, kingOn, ranked, teamsOn } from '../party/settings.ts';
+import { battlesOn, teamsOn } from '../party/settings.ts';
+import { playedRate } from '../party/locks.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
 import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
@@ -77,8 +78,9 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 	if (outcome.kind !== 'state') return outcome;
 	const started = !!outcome.state.nowPlaying && (outcome.state.nowPlaying.id !== state.nowPlaying?.id || message.type === 'restart');
 	if (!started) return outcome;
-	// A battle starting takes the fairness locks, like ranked songs do.
-	const next = contest(outcome.state) ? withMix(outcome.state, outcome.state.mix, context.now) : outcome.state;
+	// A song starting takes the fairness locks if it is a contest (a battle, say), and plays at the
+	// host's own tempo again if it is not (party/locks.ts).
+	const next = withMix(outcome.state, outcome.state.mix, context.now);
 	return { kind: 'state', state: withPlan(next, context) };
 }
 
@@ -360,7 +362,7 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		}
 		case 'party': {
 			const next = withTeams(state, { ...state, party: { ...state.party, ...message.party } }, context);
-			// Turning ranking on applies the fairness locks to the mix right away.
+			// Turning ranking on or off applies or lifts the fairness locks right away.
 			return { kind: 'state', state: withMix(next, next.mix, context.now) };
 		}
 		case 'partyReset':
@@ -603,26 +605,15 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 }
 
 /**
- * Whether the song now is a contest, so the fairness locks apply: songs are ranked, teams or
- * King of the stage are playing, or a battle is on stage.
- */
-function contest(state: RoomState): boolean {
-	return ranked(state.party) || teamsOn(state.party) || kingOn(state.party) || (state.party.on && !!state.nowPlaying?.battle);
-}
-
-/**
- * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and a
- * tempo change applied to the song playing now, which carries on from the same point. While songs
- * are ranked or in a battle (Party games), the host's fairness locks keep the tempo at 1.00x and the guide
- * vocals at 0, so nobody is ranked on a slowed song or with the original singer in their mic.
+ * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and the
+ * tempo applied to the song playing now, which carries on from the same point. The mix stays the
+ * host's own; while the song is a contest, the fairness locks decide what plays (party/locks.ts:
+ * tempo 1.00x, lead vocals 0), and the host's levels are heard again when the contest ends.
  */
 function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
-	const locked = contest(state);
-	const tempo = locked && state.party.sameSpeed ? 1 : allowedRate(mix.tempo);
-	const vocals = locked && state.party.noGuide ? 0 : mix.vocals;
-	const next = { ...mix, vocals, key: allowedKey(mix.key), tempo };
-	const playback = state.playback ? changeRate(state.playback, next.tempo, now) : null;
-	return { ...state, mix: next, playback };
+	const next = { ...state, mix: { ...mix, key: allowedKey(mix.key), tempo: allowedRate(mix.tempo) } };
+	const playback = state.playback ? changeRate(state.playback, playedRate(next), now) : null;
+	return { ...next, playback };
 }
 
 /** A phone owns an entry it queued (queue.ts ownsEntry). */

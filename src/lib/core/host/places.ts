@@ -45,8 +45,12 @@ export const CARDS = [
 	'roulette',
 	'teams',
 	'king',
+	'leaderboard',
+	'crowdVote',
+	'twists',
+	'awards',
+	'fairness',
 	'standings',
-	'extras',
 	'scoring',
 	'rentedGpu',
 	'languages',
@@ -78,12 +82,14 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// Screens first: the screens that show the Soundstage, added by their code (approved mockup,
 	// Trevor 2026-12-06, https://claude.ai/artifact/VLWfT6pyeUxzx12P2t55zp).
 	tv: ['screens', 'tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
-	// A card and a switch for every game, with no switch for the whole of Games (Trevor,
-	// 2026-12-10: "why not just have the individual games toggled on or off?"), the standings while
-	// a contest is on, as guests have them (Trevor, 2026-12-05: "any page the guest has access to,
-	// the host should have access to"), and the extras (GamesPlace.svelte).
-	games: ['battle', 'roulette', 'teams', 'king', 'standings', 'extras'],
-	// One section at a time, picked from a list (SettingsPlace.svelte). The join link, QR and guests
+	// One section at a time, picked from a list, like Settings (Trevor, 2026-12-10: "it becomes
+	// like a setting nav, with picking on the left ... and details on the right"). Every game and
+	// extra is a section with its own switch in the list, and there is no switch for the whole of
+	// Games ("why not just have the individual games toggled on or off?"). Standings is here as
+	// guests have it (Trevor, 2026-12-05: "any page the guest has access to, the host should have
+	// access to"). GamesPlace.svelte.
+	games: ['battle', 'roulette', 'teams', 'king', 'leaderboard', 'crowdVote', 'twists', 'awards', 'fairness', 'standings'],
+	// One section at a time, picked from a list (SectionsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
 	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:
 	// "suggestions should move into settings"). Every setting the host sets once comes first: the

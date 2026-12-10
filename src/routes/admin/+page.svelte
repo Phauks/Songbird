@@ -46,7 +46,7 @@
 	import RecordingSheet from '#lib/ui/RecordingSheet.svelte';
 	import LyricsDetailsSheet from '#lib/ui/LyricsDetailsSheet.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
-	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
+	import SectionsPlace, { type PlaceSection } from '#lib/ui/SectionsPlace.svelte';
 	import LyricsSettings from '#lib/ui/LyricsSettings.svelte';
 	import BrowseView from '#lib/ui/BrowseView.svelte';
 	import Discover from '#lib/ui/Discover.svelte';
@@ -124,7 +124,7 @@
 	});
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
-		const list: SettingsSection[] = [];
+		const list: PlaceSection[] = [];
 		// What the host sets once for the sound, mics and queue comes first; the app's own settings
 		// follow under a line (approved "One place for settings" mockup, 2026-12-05).
 		if (live) {
@@ -270,7 +270,7 @@
 					{#if live}<GamesPlace {room} {live} />{/if}
 				</div>
 				<div class="view" hidden={place !== 'settings' || !!browsing.current}>
-					<SettingsPlace {sections} />
+					<SectionsPlace {sections} current={hostPlace.settingsSection} onopen={(card) => (hostPlace.settingsSection = card)} label={m.settings_sections()} back={m.settings_back()} />
 				</div>
 				{#if place === 'help' && !browsing.current}
 					<HelpView

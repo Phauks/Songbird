@@ -133,7 +133,8 @@
 		{/if}
 	</div>
 
-	{#if !view}
+	{#if !view || (!rows.length && !off && view.finding)}
+		<!-- No answer yet, or an empty one while the first songs are being looked up: rows to come, not "nothing here". -->
 		<ul class="rows" aria-hidden="true">
 			{#each { length: SHOWN } as _, index (index)}<li><SongRow /></li>{/each}
 		</ul>

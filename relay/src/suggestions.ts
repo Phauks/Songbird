@@ -331,7 +331,10 @@ export class Suggestions {
 		for (const { song } of librarySongs(library)) add(song);
 		if (room.nowPlaying) add(room.nowPlaying.song);
 		for (const entry of [...room.queue, ...room.history]) add(entry.song);
-		const candidates = await this.#withProfiles([...base, ...outside], request.mode === 'duet' ? room.partsRev : null);
+		// Outside songs first: the lists keep the first copy of a song, and only that copy says why it
+		// is suggested. A popular song someone has just queued would otherwise lose its reason and
+		// leave the room's list the moment it is added.
+		const candidates = await this.#withProfiles([...outside, ...base], request.mode === 'duet' ? room.partsRev : null);
 
 		// Key changes as far as the room can play them (key-tempo.ts).
 		const rules = { ...FIT_RULES, maxKeyShift: Math.min(this.settings.maxKeyShift, KEY_RANGE) };

@@ -23,7 +23,7 @@ function popular(total: number, page = 100) {
 	return { source, asked };
 }
 
-function setUp(popularity: PopularityProvider) {
+function setUp(popularity: PopularityProvider, queued: Song[] = []) {
 	const views: SuggestionsView[] = [];
 	const ws = {
 		send(text: string) {
@@ -35,7 +35,10 @@ function setUp(popularity: PopularityProvider) {
 		stored: { settings: { wikidata: false }, voices: undefined },
 		save: async () => undefined,
 		library: emptyLibrary,
-		room: () => emptyRoom('ABCD'),
+		room: () => ({
+			...emptyRoom('ABCD'),
+			queue: queued.map((entry, index) => ({ id: `e${index}`, song: entry, singer: '', round: 0, addedAt: 0, addedBy: 'Host' }))
+		}),
 		catalog: {
 			id: 'fake',
 			name: 'Fake',
@@ -85,6 +88,24 @@ describe('suggestions that load more', () => {
 			expect(last().shelves.like).toHaveLength(250);
 			expect(last()).toMatchObject({ count: 300, more: false, finding: false });
 			expect(asked).toEqual([0, 100, 200]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps a popular song on the room's list after someone adds it to the queue", async () => {
+		vi.useFakeTimers();
+		try {
+			const { source } = popular(20);
+			const queued: Song[] = [];
+			const { ask, last } = setUp(source, queued);
+			await ask(30);
+			await vi.runAllTimersAsync();
+			expect(last().shelves.like.map((s) => s.song.id)).toContain('deezer:3');
+			// The host taps + on it: the row stays, with its reason, so the + can show a check.
+			queued.push(song(3));
+			await ask(30);
+			expect(last().shelves.like.find((s) => s.song.id === 'deezer:3')?.reason).toEqual({ kind: 'popular' });
 		} finally {
 			vi.useRealTimers();
 		}

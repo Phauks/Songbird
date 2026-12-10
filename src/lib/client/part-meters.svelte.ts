@@ -10,7 +10,6 @@ import { songSecondsAt } from '#lib/core/room/queue.ts';
 import { songPlaying } from '#lib/core/updates/reload.ts';
 import { parseRawEnvelopes, type RawEnvelopes } from '#lib/core/stage/look.ts';
 import { isDemoSong } from '#lib/core/stage/demo-stage.ts';
-import { playedMix } from '#lib/core/party/locks.ts';
 
 export class PartMeters {
 	/** Each part's meter, 0 to 100; a part without one is left out. */
@@ -45,7 +44,7 @@ export class PartMeters {
 				const connection = room();
 				const state = connection?.state;
 				if (state && this.envelopes && document.visibilityState === 'visible') {
-					const next = meterLevels(this.envelopes, songSecondsAt(state, connection.serverNow() - state.stageDelay * 1000), playedMix(state), songPlaying(state));
+					const next = meterLevels(this.envelopes, songSecondsAt(state, connection.serverNow() - state.stageDelay * 1000), state.mix, songPlaying(state));
 					if (!same(next, this.levels)) this.levels = next;
 				}
 				frame = requestAnimationFrame(tick);

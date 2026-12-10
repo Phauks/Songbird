@@ -60,8 +60,6 @@ describe('the song clock', () => {
 		const back = changeRate(after, 1, 30_000);
 		expect(playedSecondsAt(back, 30_000)).toBeCloseTo(28);
 		expect(changeRate(after, 0.8, 99)).toBe(after);
-		// In the countdown the start stays where it is: the countdown is real seconds.
-		expect(changeRate({ startedAt: 8000, pausedAt: null }, 0.8, 1000)).toEqual({ startedAt: 8000, pausedAt: null, rate: 0.8 });
 	});
 	it('keeps lyrics, the song map and scoring in step at the widest range (0.5x and 1.5x)', () => {
 		// Lyrics, song parts and scoring all read song seconds from this clock, so they follow the rate.

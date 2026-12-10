@@ -88,14 +88,12 @@ export function playedSecondsAt(playback: RatedPlayback, now: number): number {
 
 /**
  * The playback after a tempo change at `now`: `startedAt` moves so the song carries on from the
- * same point at the new rate. Works while paused too (the pause point keeps its song time). A song
- * still in its countdown keeps its start: the countdown is real seconds, whatever the tempo.
+ * same point at the new rate. Works while paused too (the pause point keeps its song time).
  */
 export function changeRate<P extends RatedPlayback>(playback: P, rate: number, now: number): P {
 	const old = playback.rate ?? 1;
 	if (rate === old) return playback;
 	const at = playback.pausedAt ?? now;
-	if (at < playback.startedAt) return { ...playback, rate };
 	const song = ((at - playback.startedAt) / 1000) * old;
 	return { ...playback, startedAt: at - (song / rate) * 1000, rate };
 }

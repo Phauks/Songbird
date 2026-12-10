@@ -149,6 +149,8 @@ describe('a night in the relay', () => {
 		const songUrl = (what: string) => `${ORIGIN}/api/songs/${encodeURIComponent(song.id)}/${what}`;
 		// Only songs in the room are answered.
 		expect((await SELF.fetch(songUrl('lyrics'), { headers: { cookie: first.cookie } })).status).toBe(404);
+		// A damaged % escape is no song's id, and not an error in the room.
+		expect((await SELF.fetch(`${ORIGIN}/api/songs/%E0%A4%A/lyrics`, { headers: { cookie: first.cookie } })).status).toBe(404);
 		host.send({ type: 'enqueue', song, singer: 'Ana' });
 		await host.next('state');
 
@@ -300,6 +302,7 @@ describe('a night in the relay', () => {
 		const report = (body: string, secret = token) => SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { method: 'POST', headers: { authorization: `Bearer ${secret}` }, body });
 		expect((await report('step bundle 44 88')).status).toBe(200);
 		expect((await report('not a report')).status).toBe(400);
+		expect((await report(`step bundle ${'9'.repeat(5000)} 88`)).status).toBe(400);
 		expect((await report('step tools', 'not-the-machine-token-123')).status).toBe(403);
 		await runInDurableObject(stub, async (_room, state) => {
 			const stored = await state.storage.get<{ candidates: { step?: unknown }[] }>('machines');

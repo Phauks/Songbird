@@ -42,39 +42,6 @@ pub const MAX_WAIT: Duration = Duration::from_secs(25);
 // ---------------------------------------------------------------------------------------------
 // What the room asks for.
 
-/// Which steps run after the stems. All on unless the host turned one off (its Audio processing
-/// card, src/lib/core/prep/prep.ts PrepSettings).
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct Steps {
-    /// Vocal removal. Off: the recording is sent as it is, to be played as one track.
-    pub separation: bool,
-    /// Split the lead singer from the backing vocals (package::LEAD_MODEL first), so the song
-    /// also gets a `backing` stem. Off: one `vocals` stem holds every voice.
-    pub backing: bool,
-    pub loudness: bool,
-    pub lyrics: bool,
-    pub roman: bool,
-    pub beats: bool,
-    pub melody: bool,
-    pub envelopes: bool,
-}
-
-impl Default for Steps {
-    fn default() -> Self {
-        Steps {
-            separation: true,
-            backing: true,
-            loudness: true,
-            lyrics: true,
-            roman: true,
-            beats: true,
-            melody: true,
-            envelopes: true,
-        }
-    }
-}
-
 /// Where a song's words come from: looked up on LRCLIB here, or sent by the room.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(untagged, deny_unknown_fields)]
@@ -112,8 +79,6 @@ pub struct JobSpec {
     /// Opus bitrate per stem, in kbps (opus_out::BITRATES_KBPS).
     #[serde(default = "default_kbps")]
     pub kbps: u32,
-    #[serde(default)]
-    pub steps: Steps,
     #[serde(default)]
     pub lyrics: Option<LyricsSpec>,
     /// Beat This! model: "full" or "small" (src/lib/core/prep/gpu-jobs.ts sends "full").
@@ -217,8 +182,6 @@ pub enum Task {
     Beats,
     Melody,
     Envelopes,
-    /// Vocal removal off: the recording as downloaded.
-    Original,
     /// The music video of the same upload, for video mode.
     Video,
 }
@@ -233,16 +196,15 @@ impl Task {
             Task::Beats => "beats".into(),
             Task::Melody => "melody".into(),
             Task::Envelopes => "envelopes".into(),
-            Task::Original => "original".into(),
             Task::Video => "video".into(),
         }
     }
 
     /// The warning a room shows when this task fails (src/lib/core/prep/prep.ts PrepWarning).
-    /// Stems and the original have none: without them there is no song.
+    /// Stems have none: without them there is no song.
     pub fn warning(&self) -> Option<&'static str> {
         match self {
-            Task::Stem(_) | Task::Original => None,
+            Task::Stem(_) => None,
             Task::Loudness => Some("no-loudness"),
             Task::Lyrics => Some("no-timed-lyrics"),
             Task::Beats => Some("no-beats"),
@@ -254,7 +216,7 @@ impl Task {
 
     /// Whether a song can play before this task is settled (done or failed).
     pub fn needed_to_play(&self) -> bool {
-        matches!(self, Task::Stem(_) | Task::Loudness | Task::Original)
+        matches!(self, Task::Stem(_) | Task::Loudness)
     }
 }
 
@@ -489,16 +451,13 @@ impl<W: Work> Jobs<W> {
         let seq = board.next_seq;
         board.next_seq += 1;
         let lyrics = match &spec.lyrics {
-            _ if !spec.steps.lyrics || !spec.steps.separation => None,
             None => None,
             Some(LyricsSpec::Text { lines, language }) => Some(Ok(
                 json!({ "found": true, "instrumental": false, "lines": lines, "language": language }),
             )),
             Some(LyricsSpec::Lookup { .. }) => None,
         };
-        let look_up = spec.steps.lyrics
-            && spec.steps.separation
-            && matches!(spec.lyrics, Some(LyricsSpec::Lookup { .. }));
+        let look_up = matches!(spec.lyrics, Some(LyricsSpec::Lookup { .. }));
         let id = spec.id.clone();
         board.jobs.insert(
             id.clone(),
@@ -632,29 +591,14 @@ impl<W: Work> Jobs<W> {
             let seconds = started.elapsed().as_secs_f64();
             match result {
                 Ok(download) => {
-                    // Vocal removal off: no GPU, straight to finishing.
-                    let plain = !spec.steps.separation;
                     let kept = self.update(&spec.id, |job| {
                         job.timings.insert("download", seconds);
                         job.download = Some(download.clone());
                         job.progress = None;
-                        job.phase = if plain {
-                            Phase::Finishing
-                        } else {
-                            Phase::Downloaded
-                        };
+                        job.phase = Phase::Downloaded;
                     });
                     if !kept {
                         self.work.clean_up(Some(&download), None);
-                    } else if plain {
-                        let mut tasks = vec![Task::Original];
-                        if spec.steps.loudness {
-                            tasks.push(Task::Loudness);
-                        }
-                        if spec.video.is_some() {
-                            tasks.push(Task::Video);
-                        }
-                        self.clone().finish(spec, tasks);
                     }
                 }
                 Err(e) => {
@@ -688,18 +632,16 @@ impl<W: Work> Jobs<W> {
                 Ok(song) => {
                     let mut tasks: Vec<Task> =
                         song.stems.keys().map(|n| Task::Stem(n.clone())).collect();
-                    let steps = &spec.steps;
-                    for (on, task) in [
-                        (steps.loudness, Task::Loudness),
-                        (steps.lyrics, Task::Lyrics),
-                        (steps.beats, Task::Beats),
-                        (steps.melody, Task::Melody),
-                        (steps.envelopes, Task::Envelopes),
-                        (spec.video.is_some(), Task::Video),
-                    ] {
-                        if on {
-                            tasks.push(task);
-                        }
+                    // Every step always runs (Trevor, 2026-12-05: "Remove 13, keep 5").
+                    tasks.extend([
+                        Task::Loudness,
+                        Task::Lyrics,
+                        Task::Beats,
+                        Task::Melody,
+                        Task::Envelopes,
+                    ]);
+                    if spec.video.is_some() {
+                        tasks.push(Task::Video);
                     }
                     let package = song.dir.join("package.served.json");
                     let written = fs::write(&package, song.package.to_string());
@@ -843,7 +785,6 @@ impl<W: Work> Jobs<W> {
                     Task::Beats => "beats",
                     Task::Melody => "melody",
                     Task::Envelopes => "envelopes",
-                    Task::Original => "original",
                     Task::Video => "video",
                 };
                 // Stems run side by side: keep the longest.
@@ -1021,13 +962,14 @@ impl Work for MachineWork {
         part: &(dyn Fn(u32, u32) + Sync),
     ) -> Result<Separated> {
         let model = self.manifest.model(&spec.model)?;
-        let lead = spec.steps.backing.then(|| package::LEAD_MODEL.to_string());
-        if let Some(id) = &lead {
+        // Every song gets a backing stem: the lead singer is split off first.
+        let lead = package::LEAD_MODEL.to_string();
+        {
             // Waits for the start-up download, and fetches the model again if that failed.
             let _ready = self.lead_model.lock().unwrap();
             engine::install_model_with(
                 &self.models_dir,
-                self.manifest.model(id)?,
+                self.manifest.model(&lead)?,
                 self.engine.as_deref(),
                 |_, _| {},
             )?;
@@ -1042,7 +984,7 @@ impl Work for MachineWork {
             engine: self.engine.clone(),
             force: false,
             engine_version: self.engine_version.clone(),
-            lead,
+            lead: Some(lead),
         };
         let turn = self.gpu.song();
         // With a lead model the lead singer is split off first, then the rest: two passes.
@@ -1147,10 +1089,6 @@ impl Work for MachineWork {
                     one("loudness.json", path)
                 }
             },
-            Task::Original => {
-                let input = input.context("no download")?;
-                one("original.m4a", input.path.clone())
-            }
             Task::Video => {
                 let height = spec.video.context("no video asked for")?;
                 // The audio is already there, so only the video stream is downloaded.
@@ -1235,13 +1173,11 @@ impl Work for MachineWork {
                         files.push((name.to_string(), path));
                     }
                 }
-                if spec.steps.roman {
-                    // Latin letters for non-Latin words; small, and only a nicety if it fails.
-                    if let Ok((_, path)) =
-                        roman::roman_for_package(&song.dir, Some(&self.models_dir), false)
-                    {
-                        files.push(("roman.json".into(), path));
-                    }
+                // Latin letters for non-Latin words; small, and only a nicety if it fails.
+                if let Ok((_, path)) =
+                    roman::roman_for_package(&song.dir, Some(&self.models_dir), false)
+                {
+                    files.push(("roman.json".into(), path));
                 }
                 Ok(Made::Files(files))
             }
@@ -1439,7 +1375,6 @@ mod tests {
             priority,
             model: "htdemucs".into(),
             kbps: 128,
-            steps: Steps::default(),
             lyrics: Some(LyricsSpec::Lookup {
                 title: "t".into(),
                 artist: "a".into(),
@@ -1482,20 +1417,20 @@ mod tests {
         let s = parse_spec(ok).unwrap();
         assert_eq!(s.kbps, 160);
         assert_eq!(s.model, "htdemucs6");
-        assert!(s.steps.separation && s.steps.lyrics);
         for bad in [
             r#"{"id":"../x","youtube":"dQw4w9WgXcQ"}"#,
             r#"{"id":"a","youtube":"not-an-id"}"#,
             r#"{"id":"a","youtube":"dQw4w9WgXcQ","kbps":100}"#,
             r#"{"id":"a","youtube":"dQw4w9WgXcQ","beats":"huge"}"#,
             r#"{"id":"a","youtube":"dQw4w9WgXcQ","surprise":1}"#,
+            // No step can be switched off, so the old switches are refused like any unknown field.
+            r#"{"id":"a","youtube":"dQw4w9WgXcQ","steps":{"melody":false}}"#,
         ] {
             assert!(parse_spec(bad.as_bytes()).is_err(), "{bad}");
         }
-        let text = br#"{"id":"a","youtube":"dQw4w9WgXcQ","lyrics":{"lines":[{"text":"hi"}],"language":"en"},"steps":{"melody":false}}"#;
+        let text = br#"{"id":"a","youtube":"dQw4w9WgXcQ","lyrics":{"lines":[{"text":"hi"}],"language":"en"}}"#;
         let s = parse_spec(text).unwrap();
         assert!(matches!(s.lyrics, Some(LyricsSpec::Text { .. })));
-        assert!(!s.steps.melody && s.steps.beats);
         let lookup = br#"{"id":"a","youtube":"dQw4w9WgXcQ","lyrics":{"title":"T","artist":"A"}}"#;
         assert!(matches!(
             parse_spec(lookup).unwrap().lyrics,
@@ -1775,29 +1710,6 @@ mod tests {
                 .starts_with("Download failed: HTTP Error 403")
         );
         assert_eq!(job(&s, "good")["phase"], "done");
-    }
-
-    #[test]
-    fn without_vocal_removal_the_recording_is_sent_as_it_is() {
-        let fake = Arc::new(Fake::default());
-        let jobs = Jobs::start(
-            fake.clone(),
-            Limits {
-                songs_at_once: 1,
-                downloads_at_once: 1,
-            },
-        );
-        let mut s = spec("plain", 0);
-        s.steps.separation = false;
-        jobs.submit(s).unwrap();
-        let s = wait_all_done(&jobs);
-        let plain = job(&s, "plain");
-        assert_eq!(plain["phase"], "done");
-        assert_eq!(plain["playable"], true);
-        let files: Vec<&String> = plain["files"].as_object().unwrap().keys().collect();
-        assert_eq!(files, ["loudness.out", "original.out"]);
-        let log = fake.log.lock().unwrap().clone();
-        assert!(!log.iter().any(|l| l.starts_with("separate")), "{log:?}");
     }
 
     #[test]

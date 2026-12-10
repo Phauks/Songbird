@@ -14,7 +14,18 @@
 	import { PAIR_CODE_LENGTH, readPairCode, SCREEN_NAME_MAX, SHOW_PATH, type ScreenInfo } from '#lib/core/screens/screens.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { hostKey, prefill = '', output = '' }: { hostKey: string; prefill?: string; output?: string } = $props();
+	let {
+		hostKey,
+		prefill = '',
+		output = '',
+		only
+	}: {
+		hostKey: string;
+		prefill?: string;
+		output?: string;
+		/** `sound` lists the devices and their speaker buttons alone, for Speakers in Mics and speakers. */
+		only?: 'sound';
+	} = $props();
 
 	/** How often the list asks again, so a screen's dot follows it (our own choice). */
 	const REFRESH_MS = 5000;
@@ -134,28 +145,30 @@
 <section class="card screens" aria-labelledby="screens-title">
 	<CardTitle id="screens-title" icon={Monitor}>{m.screens_title()}</CardTitle>
 	<div class="body">
-		<form class="add" onsubmit={add}>
-			<label for="screen-code">{m.screens_code_label()}</label>
-			<div class="row">
-				<input
-					id="screen-code"
-					class="code"
-					bind:this={codeBox}
-					bind:value={code}
-					inputmode="numeric"
-					autocomplete="off"
-					maxlength={PAIR_CODE_LENGTH + 1}
-					aria-invalid={problem === 'code'}
-					aria-describedby={problem ? 'screen-code-problem' : 'screen-code-note'}
-				/>
-				<button class="btn primary" type="submit" disabled={adding || !code.trim()}>{m.screens_add()}</button>
-			</div>
-			{#if problem}
-				<p class="problem" id="screen-code-problem" role="alert">{problem === 'code' ? m.screens_wrong_code() : m.screens_failed()}</p>
-			{:else if screens.length === 0}
-				<p class="note" id="screen-code-note">{m.screens_note({ address })}</p>
-			{/if}
-		</form>
+		{#if !only}
+			<form class="add" onsubmit={add}>
+				<label for="screen-code">{m.screens_code_label()}</label>
+				<div class="row">
+					<input
+						id="screen-code"
+						class="code"
+						bind:this={codeBox}
+						bind:value={code}
+						inputmode="numeric"
+						autocomplete="off"
+						maxlength={PAIR_CODE_LENGTH + 1}
+						aria-invalid={problem === 'code'}
+						aria-describedby={problem ? 'screen-code-problem' : 'screen-code-note'}
+					/>
+					<button class="btn primary" type="submit" disabled={adding || !code.trim()}>{m.screens_add()}</button>
+				</div>
+				{#if problem}
+					<p class="problem" id="screen-code-problem" role="alert">{problem === 'code' ? m.screens_wrong_code() : m.screens_failed()}</p>
+				{:else if screens.length === 0}
+					<p class="note" id="screen-code-note">{m.screens_note({ address })}</p>
+				{/if}
+			</form>
+		{/if}
 		<div class="side">
 			<ul class="list">
 				{#each rows as row (row.id)}
@@ -179,7 +192,7 @@
 										if (event.key === 'Escape') renaming = null;
 									}}
 								/>
-							{:else if screen}
+							{:else if screen && !only}
 								<button class="name" type="button" dir="auto" aria-label={m.screens_rename({ name })} onclick={() => startRename(screen)}>{name}</button>
 							{:else}
 								<span class="name plain" dir="auto">{name}</span>
@@ -192,7 +205,7 @@
 						<button class="btn icon sound" class:on={row.sound} type="button" aria-pressed={row.sound} aria-label={m.screens_sound({ name })} onclick={() => void setSound(row)}>
 							{#if row.sound}<Volume2 size={22} aria-hidden="true" />{:else}<VolumeX size={22} aria-hidden="true" />{/if}
 						</button>
-						{#if screen}
+						{#if screen && !only}
 							<button class="btn icon" type="button" aria-label={m.screens_remove({ name })} onclick={() => void remove(screen.id)}>
 								<X size={20} aria-hidden="true" />
 							</button>

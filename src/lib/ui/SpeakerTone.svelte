@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Speaker tone in Settings > Sound (approved "New sound controls" mockup, Trevor 2026-12-05,
+	// Speaker tone in Mics and speakers, under Speakers (approved "New sound controls" mockup, Trevor 2026-12-05,
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro#page-soundcontrols): Bass and Treble for the
 	// songs and the mics together, for small speakers that lack bass or a room that booms. Both at 0
 	// change nothing (talk-over.ts).

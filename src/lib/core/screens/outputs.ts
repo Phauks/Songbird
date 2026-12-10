@@ -2,7 +2,7 @@
  * Which devices play the song (Trevor, 2026-12-07: "should be able to decide what devices will
  * output audio (for example, host device, and associated screens)"; mockup
  * /mnt/project-files/sound-outputs/). Each Soundstage and each host screen is a sound output. The
- * host turns each one on or off on the Screens card. A Soundstage plays the song unless turned off,
+ * host turns each one on or off on the Screens card, or under Song sound in Mics and speakers. A Soundstage plays the song unless turned off,
  * as before; a host screen plays it only when turned on, through the speaker its mics use.
  *
  * Every output that plays reports its own speaker delay, and the room lines them all up on the

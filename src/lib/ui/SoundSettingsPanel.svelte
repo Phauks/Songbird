@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Settings, Sound section (approved "One place for settings" mockup, Trevor 2026-12-05: "all
-	// advanced settings should be combined together", https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro):
+	// Speaker tone, a section of Mics and speakers (MicsPlace.svelte). It was the Sound section of
+	// Settings (approved "One place for settings" mockup, 2026-12-05) until Trevor approved the Mics
+	// and speakers mockup on 2026-12-10 (https://claude.ai/artifact/6ThoZcrBrbknJQw8VuScLK).
 	// Speaker tone only: Even volume and Key and tempo have no settings (Trevor, 2026-12-06, "Remove all
 	// six"). The mixer keeps the faders and the Key and Tempo strips, the things the host changes during a song.
 	import type { RoomState } from '#lib/core/room/queue.ts';
@@ -14,6 +15,6 @@
 </script>
 
 <section class="card sound-settings" aria-labelledby="sound-settings-title">
-	<CardTitle id="sound-settings-title" icon={SlidersHorizontal}>{m.settings_sound()}</CardTitle>
+	<CardTitle id="sound-settings-title" icon={SlidersHorizontal}>{m.sound_speaker_tone()}</CardTitle>
 	<SpeakerTone {room} {live} />
 </section>

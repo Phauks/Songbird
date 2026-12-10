@@ -1,8 +1,9 @@
 <script lang="ts">
-	// Settings, Mics section (approved "One place for settings" mockup, Trevor 2026-12-05: "all
-	// advanced settings should be combined together", https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro):
-	// Mic setup for this device, then each wired mic's sound settings, one mic at a time. The mixer
-	// keeps the mic faders, presets and Play through speakers.
+	// Mic setup, a section of Mics and speakers (MicsPlace.svelte; it was the Mics section of Settings
+	// from the approved "One place for settings" mockup, 2026-12-05, until Trevor, 2026-12-10: "mics
+	// should use same as well. combine with a speakers setting area perhaps?"): Mic setup for this
+	// device, then each wired mic's sound settings, one mic at a time. The Mics section keeps the mic
+	// faders, presets and Play through speakers.
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -23,7 +24,7 @@
 </script>
 
 <section class="card mic-settings" aria-labelledby="mic-settings-title">
-	<CardTitle id="mic-settings-title" icon={MicIcon}>{m.settings_mics()}</CardTitle>
+	<CardTitle id="mic-settings-title" icon={MicIcon}>{m.mix_mic_setup()}</CardTitle>
 
 	{#if sharedSpeakers.current}
 		<MicSetup {room} {live} speakers={sharedSpeakers.current} />

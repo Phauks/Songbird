@@ -540,15 +540,8 @@
 				<strong>{hasMic ? m.phone_is_your_mic() : m.phone_sing_into()}</strong>
 				{#if micAllowed}
 					<span>{m.phone_mic_privacy()}</span>
-				{:else if live.join.url}
-					{@const remote = live.join.url}
-					<span
-						><ParaglideMessage message={m.phone_mic_open_address} inputs={{ address: remote.replace(/^https:\/\//, '') }}
-							>{#snippet link({ children })}<a href={remote}>{@render children?.()}</a>{/snippet}</ParaglideMessage
-						></span
-					>
 				{:else}
-					<span>{m.phone_mic_needs_remote()}</span>
+					<span>{m.phone_mic_unsupported()}</span>
 				{/if}
 			</div>
 			{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? m.common_open() : m.common_use()}</button>{/if}

@@ -54,9 +54,7 @@
 		const [a, b] = columns.map((c) => c.total ?? 0);
 		return a + b > 0 ? a / (a + b) : 0.5;
 	});
-	const fair = $derived(
-		[party.sameSpeed ? m.battle_fair_speed() : '', party.noGuide ? m.battle_fair_guide() : ''].filter(Boolean).join(', ')
-	);
+	const fair = $derived(party.noGuide ? m.battle_fair_guide() : '');
 </script>
 
 <section class="battle" aria-label={m.battle_eyebrow()}>

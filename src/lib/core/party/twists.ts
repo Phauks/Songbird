@@ -5,7 +5,7 @@
  * audiences vote on challenges for the singer (Wikipedia, cited in the design). The host picks
  * which can come up and how often; the singer can use a pass to drop one before the song starts.
  * A twist only comes up when it would do something: the host's key and tempo limits and the
- * fairness locks leave some out. Pure TypeScript; randomness comes in from the caller.
+ * fairness lock leave some out. Pure TypeScript; randomness comes in from the caller.
  */
 import { normalizeName, sameSinger, songSecondsAt, type QueueEntry, type RoomState } from '../room/queue.ts';
 import { allowedKey, allowedRate, changeRate } from '../playback/key-tempo.ts';
@@ -30,7 +30,7 @@ export function vanishSpan(lines: readonly SungLine[]): { from: number; to: numb
 	return first ? { from: lines[first.first].from, to: lines[first.last].to } : null;
 }
 
-/** Whether a twist would hold the fairness locks' tempo or vocals the other way. */
+/** Whether songs are in a contest, where the fairness lock may already hold the lead vocals. */
 function locked(state: RoomState): boolean {
 	return contests(state.party);
 }
@@ -38,7 +38,6 @@ function locked(state: RoomState): boolean {
 /** The twists the host allows that would change something for this song. */
 export function possibleTwists(state: RoomState, entry: QueueEntry, map: SongMap | null): TwistKind[] {
 	const party = state.party;
-	const sameSpeed = locked(state) && party.sameSpeed;
 	const works = (kind: TwistKind): boolean => {
 		switch (kind) {
 			case 'keyUp': {
@@ -46,9 +45,9 @@ export function possibleTwists(state: RoomState, entry: QueueEntry, map: SongMap
 				return allowedKey(key) === key;
 			}
 			case 'faster':
-				return !sameSpeed && allowedRate(FASTER_RATE) === FASTER_RATE;
+				return allowedRate(FASTER_RATE) === FASTER_RATE;
 			case 'ballad':
-				return !sameSpeed && allowedRate(BALLAD_RATE) === BALLAD_RATE;
+				return allowedRate(BALLAD_RATE) === BALLAD_RATE;
 			case 'noGuide':
 				return !(locked(state) && party.noGuide) && state.mix.vocals > 0 && !state.mix.muted.includes('vocals');
 			case 'vanish':

@@ -52,8 +52,8 @@ describe('twists', () => {
 	it('only come up when they would change the song', () => {
 		expect(possibleTwists(room(), entry('a', 'Ana'), MAP)).toEqual([...TWISTS]);
 		expect(possibleTwists(room(), entry('a', 'Ana'), null)).not.toContain('vanish');
-		// The fairness locks keep the speed the same and the guide vocals out.
-		expect(possibleTwists(room({ leaderboard: true }), entry('a', 'Ana'), MAP)).toEqual(['keyUp', 'vanish', 'notesOnly']);
+		// The fairness lock already keeps the guide vocals out. The speed twists stay: Games holds no tempo.
+		expect(possibleTwists(room({ leaderboard: true }), entry('a', 'Ana'), MAP)).toEqual(TWISTS.filter((kind) => kind !== 'noGuide'));
 		// The key limit (12 semitones) leaves Key up out when the song is already at the top.
 		expect(possibleTwists(room(), entry('a', 'Ana', { key: 11 }), MAP)).not.toContain('keyUp');
 		expect(possibleTwists(room({ twistKinds: ['ballad'] }), entry('a', 'Ana'), MAP)).toEqual(['ballad']);
@@ -173,11 +173,11 @@ describe('king of the stage', () => {
 		expect(crownNews([song('2', 'Ben', 70), ...one], party)).toBeNull();
 	});
 
-	it('takes the fairness locks, like other contests', () => {
+	it('takes the fairness lock, like other contests', () => {
 		const state = { ...emptyRoom('ABCD'), party: { ...ALL_ON, leaderboard: false, king: true } };
 		const out = applyMessage(state, { type: 'mix', mix: { tempo: 1.1, vocals: 50 } }, 'admin', ctx);
-		// The host's own mix is kept; the locks decide what plays (locks.ts).
+		// The host's own mix is kept; the lock decides what plays of the lead vocals (locks.ts).
 		expect(out.kind === 'state' && out.state.mix).toMatchObject({ tempo: 1.1, vocals: 50 });
-		expect(out.kind === 'state' && playedMix(out.state)).toMatchObject({ tempo: 1, vocals: 0 });
+		expect(out.kind === 'state' && playedMix(out.state)).toMatchObject({ tempo: 1.1, vocals: 0 });
 	});
 });

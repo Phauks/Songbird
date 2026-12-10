@@ -211,15 +211,15 @@ describe('battles in the room', () => {
 		expect(out).toEqual({ kind: 'error', reason: 'challenges-off' });
 	});
 
-	it('locks tempo and guide vocals when a battle starts, even without the leaderboard', () => {
+	it('holds the guide vocals when a battle starts, even without the leaderboard, and leaves the tempo to the host', () => {
 		let state = apply(battleRoom(), { type: 'party', party: { leaderboard: false } });
 		state = apply(state, { type: 'mix', mix: { tempo: 0.9, vocals: 30 } });
 		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 		state = apply(state, { type: 'battle', entryId: state.queue[0].id, battle: { singers: ['Ana', 'Ben'], format: 'side', judge: 'score', rounds: 1 } });
 		state = apply(state, { type: 'next' });
-		// The battle plays locked; the host's own mix is kept for the songs after it (locks.ts).
-		expect(playedMix(state)).toMatchObject({ tempo: 1, vocals: 0 });
-		expect(state.playback?.rate ?? 1).toBe(1);
+		// The battle plays with no guide vocals; the host's own level is kept for the songs after it (locks.ts).
+		expect(playedMix(state)).toMatchObject({ tempo: 0.9, vocals: 0 });
+		expect(state.playback?.rate).toBe(0.9);
 		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 	});
 

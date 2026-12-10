@@ -19,7 +19,6 @@
 	import { mixSender } from '#lib/client/mix-sender.ts';
 	import { mixLocks } from '#lib/core/party/locks.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
-	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import Lock from '@lucide/svelte/icons/lock';
 	import { Gamepad } from '#lib/ui/icons.ts';
@@ -65,20 +64,11 @@
 		if (live) send(muteChange(live.mix, channel));
 	}
 
-	/** What Games holds while songs are scored: the Lead at 0, the tempo at 1.00x. */
-	const locks = $derived(live ? mixLocks(live) : { vocals: false, tempo: false });
+	/** What Games holds while songs are scored: the Lead at 0. Tempo and key are never held. */
+	const locks = $derived(live ? mixLocks(live) : { vocals: false });
 	const heldLevel = $derived(formatPercent(0));
-	const heldTempo = $derived(m.admin_tempo_value({ rate: formatDecimal(1, 2) }));
 	const lead = $derived(partName('vocals'));
-	const lockNote = $derived(
-		locks.vocals && locks.tempo
-			? m.mix_lock_both_note({ part: lead, level: heldLevel, tempo: heldTempo })
-			: locks.vocals
-				? m.mix_lock_lead_note({ part: lead, level: heldLevel })
-				: locks.tempo
-					? m.mix_lock_tempo_note({ tempo: heldTempo })
-					: ''
-	);
+	const lockNote = $derived(locks.vocals ? m.mix_lock_lead_note({ part: lead, level: heldLevel }) : '');
 </script>
 
 <section class="card mix" aria-label={m.admin_mix_title()}>

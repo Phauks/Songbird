@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The settings of one extra in Games (Games layout mockup, 2026-12-10): Leaderboard, Crowd vote
-	// or Twists, or the fairness locks that hold while a contest is on. Each is a section of Games
+	// or Twists, or the fairness lock that holds while a contest is on. Each is a section of Games
 	// with its switch in the list (GamesPlace.svelte), so only its settings are here. The extras
 	// work with any game, or with none.
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
@@ -116,7 +116,6 @@
 		</SettingGroup>
 	{:else}
 		<SettingGroup note={m.party_fairness_when()}>
-			<SwitchRow title={m.party_same_speed()} note={m.party_same_speed_note()} checked={party.sameSpeed} onclick={() => set({ sameSpeed: !party.sameSpeed })} />
 			<SwitchRow title={m.party_no_guide()} note={m.party_no_guide_note()} checked={party.noGuide} onclick={() => set({ noGuide: !party.noGuide })} />
 		</SettingGroup>
 	{/if}

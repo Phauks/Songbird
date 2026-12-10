@@ -116,8 +116,7 @@ export interface PartySettings {
 	/** Crowd vote: style, and whether the stage shows the result while voting is open. Every phone in the room may vote. */
 	voteStyle: VoteStyle;
 	voteLive: boolean;
-	/** Fairness in ranked songs: tempo stays at 1.00x, and the vocals fader at 0 so mics only hear the singer. */
-	sameSpeed: boolean;
+	/** Fairness in ranked songs: the lead vocals play at 0, so mics only hear the singer. Tempo and key stay the host's (Trevor, 2026-12-10: "games should not lock tempo and key"). */
 	noGuide: boolean;
 	/** Battle: whether phones can challenge each other, and the rules a new battle starts with. */
 	challenges: boolean;
@@ -161,7 +160,6 @@ export const DEFAULT_PARTY: PartySettings = {
 	between: true,
 	voteStyle: 'stars',
 	voteLive: false,
-	sameSpeed: true,
 	noGuide: true,
 	challenges: true,
 	battleFormat: 'side',
@@ -186,7 +184,7 @@ export const DEFAULT_PARTY: PartySettings = {
 	twistBonus: false
 };
 
-const SWITCHES = [...PARTY_GAMES, 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery', 'teamRelay', 'twists', 'twistBonus'] as const;
+const SWITCHES = [...PARTY_GAMES, 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery', 'teamRelay', 'twists', 'twistBonus'] as const;
 const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
 	rankBy: RANK_BY,
 	score: SCORE_KINDS,
@@ -248,7 +246,7 @@ export function partyOn(party: PartySettings): boolean {
 }
 
 /**
- * Whether songs are ranked, so the fairness locks apply: the leaderboard is on. Crowd votes alone
+ * Whether songs are ranked, so the fairness lock applies: the leaderboard is on. Crowd votes alone
  * judge the performance, not the pitch, so they lock nothing.
  */
 export function ranked(party: PartySettings): boolean {

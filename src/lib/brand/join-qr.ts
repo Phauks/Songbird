@@ -183,7 +183,7 @@ function textSvg(t: JoinQrText): string {
  * The whole picture (approved "pink ribbon" mockup, option D1, 2026-12-04): a light card with the
  * Songbird name in the logo's script at the top, the QR code with the mark in the middle, and the
  * room code on a pink to gold ribbon along the bottom. `code` is the room code as screens show
- * it, "KXP TRM" from `shownRoomCode` (letters are never translated); leave it empty for no ribbon.
+ * it, "GARDEN" from `shownRoomCode` (letters are never translated); leave it empty for no ribbon.
  */
 export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOIN_QR_COLORS): JoinQrPicture {
 	const layout = joinQrLayout(text);
@@ -214,7 +214,7 @@ export function joinQrSvg(text: string, code: string, colors: JoinQrColors = JOI
 			family: "'Space Grotesk', system-ui, sans-serif",
 			weight: 700,
 			fill: colors.code,
-			spacing: 0.08,
+			spacing: 0.02,
 			runs: [{ text: code, opacity: 1 }]
 		});
 	}

@@ -274,7 +274,7 @@ export function factText(fact: Fact): string {
 	}
 }
 
-/** The room's code as screens show it ("KXP TRM"), or "…" while the room is not open on the relay yet. */
+/** The room's code as screens show it ("GARDEN"), or "…" while the room is not open on the relay yet. */
 export function shownRoomCode(join: { code: string | null }): string {
 	return join.code ? showRelayCode(join.code) : '…';
 }

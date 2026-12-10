@@ -30,6 +30,8 @@ import {
 	hashSecret,
 	isRelayCode,
 	newRelayCode,
+	newRoomWord,
+	RELAY_WORD_TRIES,
 	readRelayCode,
 	relayCodeFromCookie,
 	relayCookie,
@@ -191,16 +193,16 @@ function room(env: Env, code: string): DurableObjectStub<Room> {
 }
 
 /**
- * Makes tonight's code (trying a few in case one is taken) and sends the host to its page. A
- * browser starting its first night gets a host id, which keeps its favorites and history for
+ * Makes the room's code and sends the host to its page: a free word when one of a few tries finds
+ * one, otherwise random letters. A browser starting its first night gets a host id, which keeps its favorites and history for
  * the nights after (src/host.ts).
  */
 async function startNight(env: Env, origin: string, knownHost: string | null): Promise<Response> {
 	const secret = randomSecret();
 	const hostId = knownHost ?? randomSecret();
 	const hostName = await hashSecret(hostId);
-	for (let attempt = 0; attempt < 5; attempt++) {
-		const code = newRelayCode(randomBelow);
+	for (let attempt = 0; attempt < RELAY_WORD_TRIES + 5; attempt++) {
+		const code = attempt < RELAY_WORD_TRIES ? newRoomWord(randomBelow) : newRelayCode(randomBelow);
 		if (await room(env, code).claim(secret, code, origin, hostName)) {
 			// The key travels after `#`, so this page load never sends it to a server; the page keeps it (hostKey in room.svelte.ts).
 			// Later the page sends it to the relay itself: as the x-songbird-key header, and in the address of /api/socket,
@@ -278,12 +280,12 @@ function text(body: string, status: number): Response {
 }
 
 function randomBelow(below: number): number {
-	// Rejection sampling keeps every letter equally likely.
-	const limit = Math.floor(256 / below) * below;
-	const byte = new Uint8Array(1);
-	do crypto.getRandomValues(byte);
-	while (byte[0] >= limit);
-	return byte[0] % below;
+	// Rejection sampling keeps every letter and word equally likely.
+	const limit = Math.floor(2 ** 32 / below) * below;
+	const value = new Uint32Array(1);
+	do crypto.getRandomValues(value);
+	while (value[0] >= limit);
+	return value[0] % below;
 }
 
 function randomSecret(): string {

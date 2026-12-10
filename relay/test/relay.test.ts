@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { hashSecret, RELAY_ROOM_TTL_MS } from '../../src/lib/core/joining/relay.ts';
+import { ROOM_WORDS } from '../../src/lib/core/joining/room-words.ts';
 import type { MachineLink } from '../src/machine-link.ts';
 import { emptyLibrary, type Library } from '../../src/lib/core/songs/library.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
@@ -74,7 +75,9 @@ describe('a night in the relay', () => {
 	it('gives each host their own code and a key for the host page', async () => {
 		const a = await startNight();
 		const b = await startNight();
-		expect(a.code).toMatch(/^[A-HJKMNP-Z]{6}$/);
+		// A free word from the room word list comes first (Trevor, 2026-12-10).
+		expect(ROOM_WORDS).toContain(a.code);
+		expect(ROOM_WORDS).toContain(b.code);
 		expect(a.code).not.toBe(b.code);
 		expect(a.key).not.toBe(b.key);
 		// Only a hash of the key is kept.
@@ -577,10 +580,13 @@ describe('the relay pages', () => {
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toContain('text/html');
 		const page = await response.text();
-		expect(page).toContain('Type the 6 letters shown on the Soundstage');
-		expect(page).toContain('maxlength="7"');
+		expect(page).toContain('Type the room code shown on the Soundstage');
+		// One plain box: the code reads as a word, with no slots, gap or wide letter spacing (Trevor, 2026-12-10).
+		expect(page).toContain('maxlength="6"');
+		expect(page).toContain('pattern="[A-Za-z]{6}"');
 		expect(page).not.toContain('·');
-		expect(page).toContain('<span class="slots" aria-hidden="true">');
+		expect(page).not.toContain('class="slots"');
+		expect(page).not.toContain('letter-spacing:.42em');
 		expect(page).toContain("font-family:'Pacifico'");
 		expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest">');
 		expect(page).toContain('<form class="host" method="post" action="/host">');

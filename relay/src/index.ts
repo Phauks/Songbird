@@ -269,7 +269,7 @@ async function search(url: URL): Promise<Response> {
 	try {
 		return Response.json({ songs: await catalog.search(query) });
 	} catch {
-		return Response.json({ songs: [], error: 'Song search is not available right now.', code: 'search-down' }, { status: 502 });
+		return Response.json({ songs: [], code: 'search-down' }, { status: 502 });
 	}
 }
 

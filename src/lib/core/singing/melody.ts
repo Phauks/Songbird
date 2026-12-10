@@ -82,10 +82,6 @@ export function hzToMidi(hz: number): number {
 	return 69 + 12 * Math.log2(hz / 440);
 }
 
-export function midiToHz(midi: number): number {
-	return 440 * 2 ** ((midi - 69) / 12);
-}
-
 /** A note's pitch in plain MIDI (A = 440 Hz), with the song's tuning and any key change applied. */
 export function notePitch(melody: Pick<Melody, 'tuningCents'>, note: MelodyNote, keyShift = 0): number {
 	return note.midi + melody.tuningCents / 100 + keyShift;

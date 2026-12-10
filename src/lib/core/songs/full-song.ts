@@ -39,9 +39,6 @@ export const VIDEOS_TRIED_PER_FINDER = 3;
 /** How long a song with no video waits before the room looks again, since a machine may start (our own choice). */
 export const NO_VIDEO_RETRY_MS = 10 * 60_000;
 
-/** The smallest player YouTube allows, in px (Required Minimum Functionality, above). */
-export const PLAYER_MIN_PX = 200;
-
 /** The video id in a YouTube address (watch, music, short or embed links), or null. */
 export function youtubeIdFromUrl(address: string): string | null {
 	let url: URL;

@@ -1480,7 +1480,7 @@ mod tests {
     fn a_job_is_checked_before_it_is_queued() {
         let ok = br#"{"id":"song-1","youtube":"dQw4w9WgXcQ"}"#;
         let s = parse_spec(ok).unwrap();
-        assert_eq!(s.kbps, 128);
+        assert_eq!(s.kbps, 160);
         assert_eq!(s.model, "htdemucs6");
         assert!(s.steps.separation && s.steps.lyrics);
         for bad in [

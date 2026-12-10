@@ -3,7 +3,11 @@
 	// thin for the intro, breaks and outro, with those named under it (timeline.ts). It is a real
 	// range input on top of the drawn bar, so keys, touch and screen readers work; the song moves
 	// when the thumb is let go. `inline` puts the times at the bar's two ends instead of under it,
-	// which keeps the Mixer's player short (Trevor, 2026-12-06: "recover space").
+	// which keeps the Mixer's player short (Trevor, 2026-12-06: "recover space"). `endAt` is where
+	// the host has ended the song early: a flag stands there, the rest of the bar is faded and the
+	// time left counts to it (approved Mixer mockup, Trevor 2026-12-10,
+	// https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4).
+	import Flag from '@lucide/svelte/icons/flag';
 	import type { TimelinePart } from '#lib/core/playback/timeline.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -13,7 +17,8 @@
 		duration,
 		position,
 		onseek,
-		inline = false
+		inline = false,
+		endAt = null
 	}: {
 		parts: TimelinePart[];
 		/** Song seconds from start to end. */
@@ -23,12 +28,16 @@
 		onseek: (seconds: number) => void;
 		/** The times beside the bar, not under it. */
 		inline?: boolean;
+		/** Song seconds where an early ending is set, or null. */
+		endAt?: number | null;
 	} = $props();
 
 	/** While the thumb is held, where it is; the bar shows that instead of the song. */
 	let dragging = $state<number | null>(null);
 	const at = $derived(Math.max(0, Math.min(duration, dragging ?? position)));
 	const percent = (seconds: number) => (duration > 0 ? (seconds / duration) * 100 : 0);
+	/** The early ending, when it is inside the song. */
+	const ending = $derived(endAt !== null && endAt > 0 && endAt < duration ? endAt : null);
 	const GAP_WORDS = { intro: m.player_intro, break: m.player_break, outro: m.player_outro };
 	/** Gap names are shown only where there is room for the word. */
 	const labels = $derived(parts.filter((part) => part.kind !== 'sung' && percent(part.to - part.from) >= 6));
@@ -48,6 +57,10 @@
 				<span class="part {part.kind === 'sung' ? 'sung' : 'gap'}" style:flex-grow={part.to - part.from} style:--played="{played * 100}%"></span>
 			{/each}
 		</div>
+		{#if ending !== null}
+			<span class="after" aria-hidden="true" style:inset-inline-start="{percent(ending)}%"></span>
+			<span class="flag" aria-hidden="true" style:inset-inline-start="{percent(ending)}%"><Flag size={16} strokeWidth={2.2} /></span>
+		{/if}
 		<input
 			type="range"
 			min="0"
@@ -70,7 +83,7 @@
 	{/if}
 	<div class="times">
 		<span>{formatDuration(at)}</span>
-		<span>{m.player_left({ time: formatDuration(Math.max(0, duration - at)) })}</span>
+		<span>{m.player_left({ time: formatDuration(Math.max(0, (ending ?? duration) - at)) })}</span>
 	</div>
 </div>
 
@@ -131,6 +144,24 @@
 		height: 4px;
 		--part-played: var(--timeline-gap-played);
 		--part-rest: var(--border);
+	}
+	/* After an early ending the bar is faded; the flag stands on a thin post at the ending. */
+	.after {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		background: color-mix(in srgb, var(--surface) 70%, transparent);
+		pointer-events: none;
+	}
+	.flag {
+		position: absolute;
+		top: 0;
+		bottom: 50%;
+		display: flex;
+		align-items: flex-start;
+		border-inline-start: 2px solid var(--gold);
+		color: var(--gold);
+		pointer-events: none;
 	}
 	input {
 		position: absolute;

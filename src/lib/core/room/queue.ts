@@ -12,7 +12,7 @@ import type { SongTally } from '../party/tally.ts';
 import type { Song } from '../songs/songs.ts';
 import { DEFAULT_SOUND, upgradeSound, type SoundSettings } from '../sound/sound.ts';
 import { parseMuted, STEMS, type SongLevels } from '../sound/mixer.ts';
-import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type TrimSettings } from '../playback/trim.ts';
+import { DEFAULT_TRIM, playedLength, songTimeAt, type PlayPlan, type SongLength, type Span, type TrimSettings } from '../playback/trim.ts';
 
 /** One request in the queue: a song and who will sing it. */
 export interface QueueEntry {
@@ -95,6 +95,11 @@ export interface Playback {
 	plan?: PlayPlan;
 	/** The last skip or early ending, so the stage can say what happened. `at` is server ms. */
 	lastSkip?: { kind: 'intro' | 'break' | 'end'; saved: number; at: number };
+	/**
+	 * Set while the host has ended the song early (room.ts, endEarly): the pieces of the plan that
+	 * the ending cut and the fade the plan had, so Keep playing can put them back (trim.ts keepPlaying).
+	 */
+	endsEarly?: { tail: Span[]; fadeOut?: number };
 	/**
 	 * Song seconds per real second (key-tempo.ts): 0.9 plays 10% slower. Absent means 1. A tempo
 	 * change moves `startedAt` so the song carries on from the same point (changeRate).
@@ -337,17 +342,14 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 
 export const DEFAULT_MIX: MixSettings = { vocals: 20, backing: 80, drums: 100, bass: 100, guitar: 100, piano: 100, other: 100, mic1: 70, mic2: 0, master: 100, key: 0, tempo: 1, muted: [] };
 
-/** Reads saved levels, turning the older two faders (music, guide vocal) into the stems. */
+/** Reads saved levels: a level that is missing or not a number takes its default. */
 function upgradeMix(saved: unknown): MixSettings {
 	const mix: MixSettings = { ...DEFAULT_MIX, muted: [] };
 	if (typeof saved !== 'object' || saved === null) return mix;
-	const old = saved as Record<string, unknown>;
+	const kept = saved as Record<string, unknown>;
 	const level = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
-	const music = level(old.music);
-	if (music !== undefined) mix.drums = mix.bass = mix.guitar = mix.piano = mix.other = music;
-	mix.vocals = level(old.guide) ?? mix.vocals;
-	for (const key of [...STEMS, 'master', 'mic1', 'mic2', 'key', 'tempo'] as const) mix[key] = level(old[key]) ?? mix[key];
-	mix.muted = parseMuted(old.muted) ?? [];
+	for (const key of [...STEMS, 'master', 'mic1', 'mic2', 'key', 'tempo'] as const) mix[key] = level(kept[key]) ?? mix[key];
+	mix.muted = parseMuted(kept.muted) ?? [];
 	return mix;
 }
 

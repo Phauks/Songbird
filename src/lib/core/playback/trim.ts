@@ -412,6 +412,27 @@ export function endEarly(song: SongMap, plan: PlayPlan, now: number, mode: EndMo
 	return endAt(plan, end + fade, fade);
 }
 
+/** The pieces of `plan` that ending it at song time `end` cuts short or drops, for `keepPlaying`. */
+export function cutByEnd(plan: PlayPlan, end: number): Span[] {
+	return plan.segments.filter((s) => s.to > end).map((s) => ({ ...s }));
+}
+
+/**
+ * Takes an early ending back: the pieces it cut (`tail`, from cutByEnd) play again, with the fade
+ * the plan had before (or none). What plays up to the early end is the same in both plans, so the
+ * song carries on from where it is.
+ */
+export function keepPlaying(plan: PlayPlan, tail: readonly Span[], fadeOut?: number): PlayPlan {
+	const { fadeOut: _ended, ...rest } = plan;
+	const kept = plan.segments;
+	const last = kept[kept.length - 1];
+	const more = last ? tail.filter((s) => s.to > last.to + EPSILON) : [...tail];
+	let segments = kept;
+	if (last && more.length && more[0].from <= last.to + EPSILON) segments = [...kept.slice(0, -1), { from: last.from, to: more[0].to }, ...more.slice(1)];
+	else if (more.length) segments = [...kept, ...more];
+	return fadeOut === undefined ? { ...rest, segments } : { ...rest, segments, fadeOut };
+}
+
 /** Song time when the plan finishes. */
 export function planEnd(plan: PlayPlan): number {
 	return plan.segments.length ? plan.segments[plan.segments.length - 1].to : 0;

@@ -10,7 +10,7 @@ This file describes what is built. Open questions in the design doc were not ans
 - **Crowd vote.** For 15 s after a song (`VOTE_SECONDS`), phones can give 1 to 5 stars or a thumbs up. A singer can't vote on their own song, one vote per phone (kept by a hash of the device id, never the id itself). Every phone in the room may vote: all of them join through the Songbird relay, so the earlier "only phones on the home Wi-Fi" choice was removed (2026-12-04).
 - **Awards.** Steadiest voice, On the beat, Best vibrato, Crowd favorite and Bravest (most songs sung with a twist; on a tie, whoever got there first), from the scoring extras, the votes and the twists.
 - **Twists.** See below.
-- **Fairness while ranked.** With the leaderboard on (or Teams or King of the stage playing), "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds the vocals fader at 0 (`withMix` in `src/lib/core/room/room.ts`). Key changes stay allowed, since they help a voice without making the song easier to score.
+- **Fairness while ranked.** With the leaderboard on (or Teams or King of the stage playing), "Same speed for everyone" holds tempo at 1.00x and "No guide vocals" holds Lead vocals at 0 (`mixLocks` in `src/lib/core/party/locks.ts`). The host's own level and tempo stay in the room's mix: the locks change only what plays (`playedMix`, `playedRate`), so both come back once Games stops holding them. In the Mixer a held Lead fader shows a gold lock with the level that plays, Tempo shows the same lock, and a Games tag under the faders opens Games (Trevor, 2026-12-10, approved mockup https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4). Key changes stay allowed, since they help a voice without making the song easier to score.
 
 ## Battle
 

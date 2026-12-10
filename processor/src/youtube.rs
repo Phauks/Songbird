@@ -6,9 +6,10 @@
 //!
 //! - `search` asks YouTube for a few queries and returns the flat results (id, title, channel,
 //!   length) without opening each video.
-//! - `fetch` downloads the audio stream exactly as YouTube serves it (M4A, AAC), never re-encoded
-//!   or remuxed, so the processor sees the same edit list and priming a browser would; with
-//!   `video` it also downloads the H.264 video stream (at most 1080p) as its own file.
+//! - `fetch` downloads the audio stream exactly as YouTube serves it (Opus in WebM, or AAC in M4A
+//!   when an upload has no Opus), never re-encoded or remuxed, so the processor sees the same
+//!   pre-skip, padding and edit list a browser would; with `video` it also downloads the H.264
+//!   video stream (at most 1080p) as its own file.
 //!
 //! yt-dlp runs as a child process and we read its JSON and progress lines ourselves. We used to
 //! go through the `yt-dlp` crate, which does the same, but it is GPL-3.0-only and would have made
@@ -156,8 +157,9 @@ pub fn info_args(url: &str, fast: bool) -> Vec<String> {
     args
 }
 
-/// A video's details: from the fast client when it gives AAC audio, else from yt-dlp's default
-/// clients. Some machines get "Sign in to confirm you're not a bot" from the fast client only.
+/// A video's details: from the fast client when it gives audio Songbird decodes, else from
+/// yt-dlp's default clients. Some machines get "Sign in to confirm you're not a bot" from the fast
+/// client only.
 fn read_info(tools: &Tools, url: &str) -> Result<Value> {
     match run_json(tools, &info_args(url, true)) {
         Ok(info) if pick_audio(&info).is_some() => Ok(info),
@@ -174,7 +176,7 @@ pub fn can_fetch(tools: &Tools, id: &str) -> Result<()> {
     }
     let info = read_info(tools, &format!("https://www.youtube.com/watch?v={id}"))?;
     if pick_audio(&info).is_none() {
-        bail!("YouTube offers no AAC audio for {id}");
+        bail!("YouTube offers no Opus or AAC audio for {id}");
     }
     Ok(())
 }
@@ -285,23 +287,67 @@ fn is_plain_file(format: &Value) -> bool {
     matches!(text(format, "protocol").as_deref(), Some("https" | "http"))
 }
 
-/// The audio-only stream to fetch: AAC in M4A, as symphonia has no Opus decoder
-/// (processor/README.md). Our own ranking: the plain stream before YouTube's "DRC"
-/// (dynamic range compressed) copy, the original language before dubs, then the highest bitrate.
+/// The audio streams Songbird decodes: YouTube's Opus in WebM (`opus_in`) and AAC in M4A
+/// (symphonia, `audio::decode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioKind {
+    Opus,
+    Aac,
+}
+
+impl AudioKind {
+    /// The download's file extension: the container YouTube serves the stream in.
+    pub fn ext(self) -> &'static str {
+        match self {
+            AudioKind::Opus => "webm",
+            AudioKind::Aac => "m4a",
+        }
+    }
+}
+
+/// Which kind of audio a format is, or None when Songbird cannot decode it.
+pub fn audio_kind(format: &Value) -> Option<AudioKind> {
+    let ext = text(format, "ext");
+    match (codec(format, "acodec"), ext.as_deref()) {
+        ("opus", Some("webm")) => Some(AudioKind::Opus),
+        (aac, Some("m4a" | "mp4")) if aac.starts_with("mp4a") => Some(AudioKind::Aac),
+        _ => None,
+    }
+}
+
+/// How much more an Opus stream's bitrate counts than an AAC stream's when the two are ranked.
+/// Our own margin, from our own measurements (16 uploads on a rented machine, 2026-12-10,
+/// docs/rented-gpu.md): YouTube's two best streams are about the same size, Opus (format 251)
+/// at 127.5 to 150.5 kbps and AAC (format 140) at 129.5 kbps, and the Opus one keeps sound up to
+/// 20 kHz where the AAC one stops near 15.7 kHz. So Opus wins unless an AAC stream is more than
+/// a quarter larger, which keeps a low Opus stream (formats 249 and 250, 47 to 74 kbps) from
+/// beating the 129.5 kbps AAC one on an upload with no format 251.
+const OPUS_WEIGHT: f64 = 1.25;
+
+/// The audio-only stream to fetch. Our own ranking: the plain stream before YouTube's "DRC"
+/// (dynamic range compressed) copy, the original language before dubs, then the highest bitrate
+/// with Opus counted for more ([`OPUS_WEIGHT`]), then Opus.
 pub fn pick_audio(info: &Value) -> Option<&Value> {
     formats(info)
-        .filter(|f| is_plain_file(f))
-        .filter(|f| codec(f, "vcodec") == "none" && codec(f, "acodec").starts_with("mp4a"))
-        .filter(|f| matches!(text(f, "ext").as_deref(), Some("m4a" | "mp4")))
-        .max_by(|a, b| {
-            let key = |f: &Value| {
+        .filter(|f| is_plain_file(f) && codec(f, "vcodec") == "none")
+        .filter_map(|f| audio_kind(f).map(|kind| (f, kind)))
+        .max_by(|(a, a_kind), (b, b_kind)| {
+            let key = |f: &Value, kind: AudioKind| {
                 let drc = text(f, "format_id").is_some_and(|id| id.contains("drc"));
-                (!drc, number(f, "language_preference"), number(f, "abr"))
+                let opus = kind == AudioKind::Opus;
+                let weight = if opus { OPUS_WEIGHT } else { 1.0 };
+                (
+                    !drc,
+                    number(f, "language_preference"),
+                    number(f, "abr") * weight,
+                    opus,
+                )
             };
-            key(a)
-                .partial_cmp(&key(b))
+            key(a, *a_kind)
+                .partial_cmp(&key(b, *b_kind))
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
+        .map(|(format, _)| format)
 }
 
 /// The H.264 video-only stream for music-video mode: one plain MP4 file (never an HLS copy, see
@@ -322,7 +368,7 @@ pub fn pick_video(info: &Value, max_height: u32) -> Option<&Value> {
         })
 }
 
-/// The audio codecs YouTube offers, for the error when none is AAC.
+/// The audio codecs YouTube offers, for the error when Songbird reads none of them.
 fn audio_codecs(info: &Value) -> String {
     let set: BTreeSet<&str> = formats(info)
         .filter(|f| codec(f, "vcodec") == "none")
@@ -430,11 +476,12 @@ pub fn fetch(
 
     let audio = pick_audio(&info).ok_or_else(|| {
         anyhow!(
-            "YouTube offers no AAC audio for {id} (only {}), which Songbird cannot decode yet",
+            "YouTube offers no Opus or AAC audio for {id} (only {}), which Songbird cannot decode",
             audio_codecs(&info)
         )
     })?;
-    let codec = text(audio, "acodec").unwrap_or_else(|| "m4a".into());
+    let kind = audio_kind(audio).context("the picked audio stream is not one Songbird reads")?;
+    let codec = text(audio, "acodec").unwrap_or_else(|| kind.ext().into());
     let bitrate_kbps = audio.get("abr").and_then(Value::as_f64);
     let audio_id = text(audio, "format_id").ok_or_else(|| anyhow!("audio stream has no id"))?;
     let video_id = if let Some(height) = video {
@@ -450,7 +497,7 @@ pub fn fetch(
     std::fs::write(&info_json, serde_json::to_vec(&info)?)
         .with_context(|| format!("write {}", info_json.display()))?;
     let result = (|| {
-        let audio_path = out_dir.join(format!("{id}.m4a"));
+        let audio_path = out_dir.join(format!("{id}.{}", kind.ext()));
         if !audio_path.exists() {
             download(tools, &info_json, &audio_id, &audio_path, &|f| {
                 progress("audio", f)
@@ -607,9 +654,30 @@ mod tests {
     }
 
     #[test]
-    fn audio_is_the_best_plain_aac_stream() {
+    fn audio_is_the_opus_stream() {
         let i = info();
-        assert_eq!(pick_audio(&i).unwrap()["format_id"], "140");
+        let audio = pick_audio(&i).unwrap();
+        assert_eq!(audio["format_id"], "251");
+        assert_eq!(audio_kind(audio), Some(AudioKind::Opus));
+        assert_eq!(AudioKind::Opus.ext(), "webm");
+        assert_eq!(AudioKind::Aac.ext(), "m4a");
+    }
+
+    /// The audio formats every one of 16 uploads listed on a rented machine, 2026-12-10, with
+    /// the lowest bitrates seen for the Opus ones (docs/rented-gpu.md).
+    #[test]
+    fn opus_wins_at_about_the_same_bitrate_and_loses_when_far_smaller() {
+        let low = |id: &str, abr: f64| json!({ "protocol": "https", "format_id": id, "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": abr });
+        let aac = json!({ "protocol": "https", "format_id": "140", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 129.5 });
+        let he_aac = json!({ "protocol": "https", "format_id": "139", "ext": "m4a", "acodec": "mp4a.40.5", "vcodec": "none", "abr": 48.8 });
+        let all = json!({ "formats": [he_aac, low("249", 46.6), low("250", 61.9), aac, low("251", 127.5)] });
+        assert_eq!(pick_audio(&all).unwrap()["format_id"], "251");
+        // An upload with no format 251: the 129.5 kbps AAC stream beats Opus at half its size.
+        let no_251 = json!({ "formats": [he_aac, low("249", 55.8), low("250", 73.8), aac] });
+        assert_eq!(pick_audio(&no_251).unwrap()["format_id"], "140");
+        // The plain stream before its "DRC" copy, whatever the copy's listed bitrate.
+        let drc = json!({ "formats": [low("251-drc", 140.0), aac, low("251", 127.5)] });
+        assert_eq!(pick_audio(&drc).unwrap()["format_id"], "251");
     }
 
     #[test]
@@ -622,12 +690,13 @@ mod tests {
     }
 
     #[test]
-    fn no_aac_means_no_audio() {
+    fn audio_songbird_cannot_decode_is_no_audio() {
         let i = json!({ "formats": [
-            { "protocol": "https", "format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0 }
+            { "protocol": "https", "format_id": "380", "ext": "m4a", "acodec": "ac-3", "vcodec": "none", "abr": 384.0 },
+            { "protocol": "https", "format_id": "171", "ext": "webm", "acodec": "vorbis", "vcodec": "none", "abr": 128.0 }
         ]});
         assert!(pick_audio(&i).is_none());
-        assert_eq!(audio_codecs(&i), "opus");
+        assert_eq!(audio_codecs(&i), "ac-3, vorbis");
     }
 
     #[test]

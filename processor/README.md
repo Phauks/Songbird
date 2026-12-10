@@ -35,7 +35,9 @@ songbird-processor fetch    --id VIDEO_ID --out DIR [--video] [--ytdlp PATH] [--
 `search` lists YouTube uploads for a song (flat results: id, title, channel, length), from the
 queries "artist title" and "artist - Topic title" (plus "official music video" with `--video`).
 The room decides which one is the original (`src/lib/core/songs/audio-match.ts`). `fetch`
-downloads the audio stream exactly as served (M4A, AAC) to `<out>/<id>.m4a`, and with `--video`
+downloads the audio stream exactly as served: YouTube's Opus stream to `<out>/<id>.webm`, or its AAC
+stream to `<out>/<id>.m4a` when an upload has no Opus (`pick_audio` in src/youtube.rs has the
+ranking and the measurements behind it). With `--video` it also downloads
 the H.264 video (up to 1080p) to `<out>/<id>.video.mp4`; files already there are reused.
 Both run the standalone [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) program
 themselves (src/youtube.rs), with [Deno](https://deno.com), which yt-dlp needs for YouTube
@@ -98,6 +100,6 @@ songbird-processor gpu-worker --work /tmp/songbird/work --models-dir /tmp/songbi
 
 ## Not handled yet
 
-- Opus files (symphonia 0.6 has no Opus decoder): ask yt-dlp for M4A (`-f bestaudio[ext=m4a]`).
+- Surround Opus (channel mapping families other than 0): `src/opus_in.rs` reads mono and stereo.
 - `separate` by hand writes float WAV, about 85 MB per stem for a 4-minute song; the worker
   encodes Opus (`src/opus_out.rs`).

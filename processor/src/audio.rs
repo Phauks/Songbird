@@ -11,6 +11,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
 use symphonia::core::codecs::audio::AudioDecoderOptions;
+use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, TrackType};
@@ -34,8 +35,8 @@ impl Pcm {
     }
 }
 
-/// Decode any file symphonia can read (MP3, AAC/M4A, FLAC, WAV, Ogg Vorbis, ALAC).
-/// Opus is not supported by symphonia 0.6, so YouTube downloads should ask for M4A.
+/// Decode any file symphonia can read (MP3, AAC/M4A, FLAC, WAV, Ogg Vorbis, ALAC), and Opus in
+/// WebM or Ogg, which symphonia 0.6 reads but cannot decode: `opus_in` decodes its packets.
 pub fn decode(path: &Path) -> Result<Pcm> {
     let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -61,9 +62,12 @@ pub fn decode(path: &Path) -> Result<Pcm> {
         .and_then(|p| p.audio())
         .ok_or_else(|| anyhow!("track has no audio codec parameters"))?
         .clone();
+    if params.codec == CODEC_ID_OPUS {
+        return crate::opus_in::decode(format.as_mut(), track_id, &params, path);
+    }
     let mut decoder = symphonia::default::get_codecs()
         .make_audio_decoder(&params, &AudioDecoderOptions::default())
-        .context("no decoder for this codec (Opus is not supported; use M4A, MP3 or FLAC)")?;
+        .context("no decoder for this codec (use Opus, M4A, MP3 or FLAC)")?;
 
     let mut rate = 0u32;
     let mut channels: Vec<Vec<f32>> = Vec::new();

@@ -8,7 +8,7 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 
 - **Sentence case everywhere.** Capitalize the first word only, plus proper nouns: Songbird, YouTube, GitHub, Steam Deck, Wi-Fi. Microsoft: "Use sentence-style capitalization in most titles and headings" and for "UI label (such as the name of a button or checkbox)" ([capitalization](https://learn.microsoft.com/en-us/style-guide/capitalization)). Feature names are not proper nouns, so it's "rented GPU", not "Rented GPU", in the middle of a sentence. When a sentence names a card or button, write the name as it appears on screen: "Open Rented GPU".
 - **No end punctuation on titles, labels, buttons, choices, switches or box hints.** Full sentences in notes, problems and help take a period. Microsoft: "Don't end text for buttons, radio buttons, labels, or checkboxes with a period" ([writing style](https://learn.microsoft.com/en-us/windows/apps/design/style/writing-style)) and "Don't use a period or a colon at the end of titles, headings, subheadings, and UI titles" ([top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice)). No colon after a label.
-- **No em dash and no pipe** (Trevor, CLAUDE.md). Use a middle dot ` · ` to put two short facts side by side, or write two sentences.
+- **No em dash, no pipe and no middle dot** (Trevor, CLAUDE.md; the middle dot went on 2026-12-10, after his ask to audit every one). Which mark takes its place is our own choice: a comma between two short facts ("Queen, about 4 min"), "by" between a title and its artist, a colon between a label and its value ("Step 1: low"), brackets for a count after a heading ("Guests (3)"), and two sentences for two thoughts. Where two parts already look different (a bold title beside a quiet name, an icon before a word), a space is enough. `src/lib/core/languages/messages.test.ts` fails if one of the three marks is in `messages/en.json`.
 - **Straight apostrophe** `'`, not the curly one, so every string is typed the same way (our choice). The ellipsis `…` is for something in progress: "Connecting…".
 - **US spelling:** color, favorite (our choice; most of the app already used it).
 
@@ -64,7 +64,7 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 | Use | Not |
 | --- | --- |
 | device (this device, your device, guest devices) | phone, computer, laptop, tablet, client |
-| Soundstage (the stage screen) · on stage (what is showing there) | TV, stage screen, big screen |
+| Soundstage (the stage screen); on stage (what is showing there) | TV, stage screen, big screen |
 | host screen | admin, admin page |
 | rented GPU | cloud, remote GPU, graphics card |
 | song downloader | yt-dlp (except in problem details for the host) |
@@ -77,7 +77,7 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 | sign in, sign out | log in, log out |
 | liked songs (Trevor, 2026-12-04) | favorites |
 | history (songs sung in earlier sessions) | past nights, sung before |
-| room (what guests join with a code) · session (a stretch of singing, in history and the recap) | night, tonight, evening, party (in sentences) |
+| room (what guests join with a code); session (a stretch of singing, in history and the recap) | night, tonight, evening, party (in sentences) |
 
 ## Writing for translation
 

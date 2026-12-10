@@ -123,7 +123,7 @@ export function screenNameFrom(userAgent: string): string {
 							: /Linux/.test(userAgent)
 								? 'Linux'
 								: '';
-	return [browser, system].filter(Boolean).join(' · ') || 'Browser';
+	return [browser, system].filter(Boolean).join(' on ') || 'Browser';
 }
 
 /** The host's remembered screens with one added, or renamed if it is there already (keeping its sound choice). */

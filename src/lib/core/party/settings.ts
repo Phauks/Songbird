@@ -1,5 +1,5 @@
 /**
- * Party games: the host's settings (Admin, Party games card). Design and mockups approved by
+ * Party games: the host's settings (Games on the host screen). Design and mockups approved by
  * Trevor, 2026-12-04 ("look cool. get it in"): https://claude.ai/artifact/QMFh8kiaw7pUCrcsHzzXNc
  * and https://claude.ai/artifact/EgPJ6xaAokKaoezH5esTYK.
  *

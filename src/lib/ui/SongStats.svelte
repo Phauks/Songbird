@@ -86,7 +86,6 @@
 					></span
 				>
 			{/if}
-			{#if listens && place}<span aria-hidden="true">·</span>{/if}
 			{#if place}<span>{m.song_stats_chart_credit()}</span>{/if}
 		</p>
 	</div>
@@ -143,7 +142,7 @@
 	.credit {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem;
+		gap: 0.35rem 1rem;
 		margin: 0;
 		color: var(--muted);
 		font-size: var(--text-small);

@@ -168,10 +168,10 @@ export function compactLogLine(line: string): string {
 	}
 }
 
-/** "0.1.0 (protocol 1) · web · Chrome 131 · Windows". */
+/** "0.1.0 (protocol 1), web, Chrome 131, Windows". */
 export function systemLine(context: ReportContext): string {
 	const { app, system } = context;
-	return `${app.version} (protocol ${app.protocol}) · ${app.mode} · ${system.browser} · ${system.os}`;
+	return `${app.version} (protocol ${app.protocol}), ${app.mode}, ${system.browser}, ${system.os}`;
 }
 
 function problemLines(context: ReportContext): string {

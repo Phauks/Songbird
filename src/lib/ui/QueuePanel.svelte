@@ -60,14 +60,14 @@
 		if (entry.battle) {
 			const step = battleStep(entry.battle);
 			const line = m.battle_queue_line({ singers: battleNames(entry.battle.singers), format: FORMAT_WORDS[entry.battle.format].name() });
-			return step ? `${line} · ${step}` : line;
+			return step ? `${line}, ${step}` : line;
 		}
-		if (entry.roulette) return `${m.roulette_eyebrow()} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
-		if (entry.twist) return `${m.twist_queue_line({ twist: TWIST_WORDS[entry.twist.kind].name() })} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
+		if (entry.roulette) return `${m.roulette_eyebrow()}: ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
+		if (entry.twist) return `${m.twist_queue_line({ twist: TWIST_WORDS[entry.twist.kind].name() })}, ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
 		const team = teamFor(entry);
 		if (team) {
 			const label = entry.team ? m.teams_relay_line({ team: teamName(team) }) : teamName(team);
-			return `${label} · ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
+			return `${label}: ${m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}`;
 		}
 		return entry.round > 0
 			? m.admin_song_line_round({ artist: entry.song.artist, singers: singerNames(entry), number: entry.round + 1 })

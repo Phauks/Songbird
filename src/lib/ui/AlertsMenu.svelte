@@ -131,7 +131,7 @@
 								<strong dir="auto">{words.title}</strong>
 							</div>
 							<p>{words.fix}</p>
-							<p class="when">{songs ? `${songs} · ${timeOfDay(alert.at)}` : timeOfDay(alert.at)}</p>
+							<p class="when">{songs ? `${songs}, ${timeOfDay(alert.at)}` : timeOfDay(alert.at)}</p>
 							<div class="buttons">
 								{#if opensRentedGpu(alert)}
 									<button class="btn primary" onclick={openRentedGpu}>{m.alerts_open_gpu()}</button>

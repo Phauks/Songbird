@@ -112,7 +112,7 @@
 				<span class="initial" aria-hidden="true">{row.name ? row.name.slice(0, 1).toUpperCase() : '?'}</span>
 				<span class="text">
 					<strong dir="auto" class:unnamed={!row.name}>{nameOf(row)}</strong>
-					<span>{detailOf(row)} · <span class="faint">{m.phones_joined({ time: timeOfDay(row.joinedAt) })}</span></span>
+					<span>{detailOf(row)}, <span class="faint">{m.phones_joined({ time: timeOfDay(row.joinedAt) })}</span></span>
 				</span>
 				<button class="btn ghost icon remove" aria-label={m.phones_remove_label({ name: nameOf(row) })} onclick={() => ask(row)}>
 					<UserX size={18} aria-hidden="true" />

@@ -44,7 +44,6 @@ export function wordsFor(problem: Problem, audience: Audience): { title: string;
 
 const HELP_ERROR_WORDS: Record<HelpError, () => string> = {
 	'not-available': m.helperr_not_available,
-	'update-failed': m.helperr_update_failed,
 	'problem-gone': m.helperr_problem_gone,
 	'unknown-action': m.common_did_not_work
 };

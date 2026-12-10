@@ -8,7 +8,7 @@ describe('alert words', () => {
 		const [alert] = alertsFrom([{ id: 'a', code: 'separator-missing', at: 1, songId: 's1', cause: 'no-key' }]);
 		expect(alertWords(alert)).toEqual({
 			title: "Songbird can't rent a GPU machine",
-			fix: 'No rental account is signed in yet. Sign in on the Rented GPU card in Setup.'
+			fix: 'No rental account is signed in yet. Sign in on the Rented GPU card in Settings.'
 		});
 		expect(opensRentedGpu(alert)).toBe(true);
 	});
@@ -19,7 +19,7 @@ describe('alert words', () => {
 			expect(alertWords(alert)?.fix.length, cause).toBeGreaterThan(20);
 		}
 		const [plain] = alertsFrom([{ id: 'a', code: 'separator-missing', at: 1 }]);
-		expect(alertWords(plain)?.fix).toContain('Check the Rented GPU card in Setup');
+		expect(alertWords(plain)?.fix).toContain('Check the Rented GPU card in Settings');
 	});
 
 	it('words other alerts as their problem, never the admin page', () => {

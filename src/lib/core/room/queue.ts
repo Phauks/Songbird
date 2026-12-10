@@ -353,6 +353,11 @@ function upgradeMix(saved: unknown): MixSettings {
 	return mix;
 }
 
+/**
+ * Most songs waiting at once. Any guest device can add songs, and every change sends the whole
+ * room to every screen, so the queue needs an end that no room reaches by singing: 100 songs are
+ * more than six hours at four minutes a song (our own choice and arithmetic).
+ */
 export const MAX_QUEUE = 100;
 export const MAX_NAME_LENGTH = 24;
 

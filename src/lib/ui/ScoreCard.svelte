@@ -16,14 +16,14 @@
 	const decimals = $derived(String(Math.round((top.total - whole) * 1000)).padStart(3, '0'));
 	const pct = formatPercent;
 	const parts = $derived([
-		{ name: m.score_pitch(), value: pct(top.pitch), bar: top.pitch, color: '#49b6ff', note: m.score_pitch_note({ inTune: top.notesInTune, total: top.noteCount }) },
-		{ name: m.score_timing(), value: pct(top.timing), bar: top.timing, color: '#7c5cff', note: timingWords(top.onset) },
-		{ name: m.score_steady(), value: pct(top.steadiness), bar: top.steadiness, color: '#3ad1c6', note: m.score_steady_note() },
+		{ name: m.score_pitch(), value: pct(top.pitch), bar: top.pitch, color: 'var(--blue)', note: m.score_pitch_note({ inTune: top.notesInTune, total: top.noteCount }) },
+		{ name: m.score_timing(), value: pct(top.timing), bar: top.timing, color: 'var(--violet)', note: timingWords(top.onset) },
+		{ name: m.score_steady(), value: pct(top.steadiness), bar: top.steadiness, color: 'var(--teal)', note: m.score_steady_note() },
 		{
 			name: m.score_bonus(),
 			value: `+${formatDecimal(top.bonus, 1)}`,
 			bar: Math.min(1, top.bonus / 3),
-			color: '#ffd166',
+			color: 'var(--gold)',
 			note: m.score_bonus_note({ seconds: top.vibratoSeconds, held: top.longNotesHeld, total: top.longNotes })
 		}
 	]);
@@ -62,7 +62,7 @@
 				<div class="head"><strong>{m.scorecard_lines_title()}</strong><span class="muted">{m.scorecard_lines_note()}</span></div>
 				<div class="bars">
 					{#each top.lines as share, i (i)}
-						<div style:height="{Math.max(4, share * 100)}%" style:background={share >= 0.9 ? '#ffd166' : share >= 0.75 ? '#49b6ff' : '#5a4a80'}></div>
+						<div style:height="{Math.max(4, share * 100)}%" style:background={share >= 0.9 ? 'var(--gold)' : share >= 0.75 ? 'var(--blue)' : 'var(--score-line-low)'}></div>
 					{/each}
 				</div>
 				<div class="ends muted"><span>{m.scorecard_start()}</span><span>{m.scorecard_end()}</span></div>

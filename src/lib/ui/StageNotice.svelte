@@ -44,12 +44,12 @@
 		align-items: center;
 		justify-content: center;
 		gap: 18px;
-		background: radial-gradient(circle at 30% 20%, #2a1748, #0d0818 70%);
+		background: radial-gradient(circle at 30% 20%, var(--stage-notice-glow), var(--stage-notice-deep) 70%);
 		font-family: var(--font-display);
 		text-align: center;
 	}
 	.notice.next {
-		background: linear-gradient(135deg, #5a1b4a, #241047 60%, #0d0818);
+		background: linear-gradient(135deg, var(--stage-notice-next), var(--stage-notice-next-mid) 60%, var(--stage-notice-deep));
 		gap: 14px;
 	}
 	strong {
@@ -63,12 +63,12 @@
 		font-size: 22px;
 		font-weight: 700;
 		letter-spacing: 4px;
-		color: #ff9ac4;
+		color: var(--stage-notice-eyebrow);
 	}
 	.pill {
 		margin-top: 16px;
 		font-size: 26px;
-		border: 1px solid #5b4580;
+		border: 1px solid var(--stage-notice-pill);
 		border-radius: var(--radius-pill);
 		padding: 10px 26px;
 	}

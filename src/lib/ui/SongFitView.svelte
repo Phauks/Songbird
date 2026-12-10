@@ -263,19 +263,19 @@
 		border-radius: 9px;
 	}
 	.reach.you {
-		background: #4b2a5c;
+		background: var(--fit-you-reach);
 	}
 	.core.you {
 		background: var(--accent);
 	}
 	.reach.song {
-		background: #5a5470;
+		background: var(--fit-song-reach);
 	}
 	.core.song {
-		background: #a49cc0;
+		background: var(--fit-song);
 	}
 	.reach.moved {
-		background: #7a6320;
+		background: var(--fit-moved-reach);
 	}
 	.core.moved {
 		background: var(--gold);

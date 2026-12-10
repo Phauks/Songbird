@@ -107,7 +107,7 @@
 		padding: 18px;
 		border-radius: 18px;
 		border: 1px solid var(--border-strong);
-		background: linear-gradient(160deg, #3a1a55, var(--surface));
+		background: linear-gradient(160deg, var(--recap-glow), var(--surface));
 		display: flex;
 		flex-direction: column;
 		gap: 10px;

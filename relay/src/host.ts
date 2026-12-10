@@ -31,7 +31,10 @@ import { parseRecording, type Recording } from '../../src/lib/core/prep/recordin
 import { upgradeLyricsSettings, type LyricsSettings } from '../../src/lib/core/lyrics/word-timing.ts';
 import { parseScreens, withScreen, withScreenSound, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
 
-/** Most songs whose facts a host keeps, for the idle facts channel (our own choice, as the desktop app read). */
+/**
+ * Most songs whose facts are read at once for the idle facts channel. Every song's facts stay
+ * kept; this only bounds one read, which loads them all into the object's memory (our own choice).
+ */
 const FACT_SONGS_KEPT = 500;
 
 export class Host extends DurableObject<Env> {

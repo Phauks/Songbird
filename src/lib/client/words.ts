@@ -69,7 +69,6 @@ export function prepFailure(prep: SongPrep): string {
 }
 
 const WARNING_WORDS: Record<PrepWarning, () => string> = {
-	'original-vocals': m.prep_warning_original_vocals,
 	'no-melody': m.prep_warning_no_melody,
 	'no-lyrics': m.prep_warning_no_lyrics,
 	'no-timed-lyrics': m.prep_warning_no_timed_lyrics,
@@ -274,7 +273,7 @@ export function factText(fact: Fact): string {
 	}
 }
 
-/** The room's code as screens show it ("KXP TRM"), or "…" while the room is not open on the relay yet. */
+/** The room's code as screens show it ("GARDEN"), or "…" while the room is not open on the relay yet. */
 export function shownRoomCode(join: { code: string | null }): string {
 	return join.code ? showRelayCode(join.code) : '…';
 }

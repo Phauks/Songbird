@@ -44,7 +44,7 @@ import { linkedRecording } from './youtube-link.ts';
 import { linkedVideo } from '../../src/lib/core/songs/youtube-link.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
-import { newRoomCode, parseClientMessage, type ClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
+import { parseClientMessage, type ClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import type { SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { emptyRoom, singersOf, upgradeRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { hashSecret, relayJoinUrl, RELAY_ROOM_TTL_MS, roomExpired, sameHash } from '../../src/lib/core/joining/relay.ts';
@@ -53,7 +53,6 @@ import { rouletteSongs } from '../../src/lib/core/party/roulette-pool.ts';
 import { applyLibraryMessage, AUTO_RECAP_MS, emptyLibrary, parseLibraryMessage, recordChange, updateRecap } from '../../src/lib/core/songs/library.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { parseSuggestMessage } from '../../src/lib/core/suggest/messages.ts';
-import { parseSong } from '../../src/lib/core/room/protocol.ts';
 import { finalScore, LiveScoring } from '../../src/lib/core/singing/live-score.ts';
 import { isGpuProblem } from '../../src/lib/core/prep/rented-gpu.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLengths } from '../../src/lib/core/prep/prep.ts';
@@ -208,7 +207,7 @@ export class Room extends DurableObject<Env> {
 		const taken = await this.ctx.storage.get<number>('hostSeenAt');
 		if (taken !== undefined && !roomExpired(taken, Date.now())) return false;
 		await this.ctx.storage.deleteAll();
-		const room: RoomState = { ...emptyRoom(newRoomCode()), join: { url: relayJoinUrl(origin, code), code, installable: true } };
+		const room: RoomState = { ...emptyRoom(code), join: { url: relayJoinUrl(origin, code), code, installable: true } };
 		await this.ctx.storage.put({ secretHash: await hashSecret(secret), hostSeenAt: Date.now(), room, host, origin, code });
 		this.room = room;
 		this.library.forget();
@@ -329,7 +328,7 @@ export class Room extends DurableObject<Env> {
 		if (!peer) return ws.close(1011, 'unknown screen');
 		const room = await this.load();
 		const library = await this.library.load();
-		const suggestRequest = parseSuggestMessage(message, parseSong);
+		const suggestRequest = parseSuggestMessage(message);
 		if (suggestRequest) return (await this.suggestions()).handle(ws, suggestRequest, peer);
 		const now = Date.now();
 
@@ -846,8 +845,6 @@ export class Room extends DurableObject<Env> {
 					await this.prep();
 					return this.songData.melody(song);
 				},
-				prepareChanged: () => {},
-				prepareNow: () => {},
 				duetRanges: async (song) => {
 					await this.prep();
 					return this.songData.duetRanges(song, await this.songs.savedParts(song.id));

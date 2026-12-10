@@ -2,8 +2,8 @@
 	import type { Component, Snippet } from 'svelte';
 	import type { CardId } from '#lib/core/host/places.ts';
 
-	/** One section of Settings: its card, its name and line in the list, and its color. */
-	export type SettingsSection = {
+	/** One section of a place: its card, its name and line in the list, and its color. */
+	export type PlaceSection = {
 		card: CardId;
 		label: string;
 		note: string;
@@ -12,57 +12,83 @@
 		tone: string;
 		/** A line above this section in the list, between groups of sections. */
 		rule?: boolean;
+		/** A small heading above this section in the list, naming the group it starts. */
+		heading?: string;
+		/** An on/off switch for the section itself, shown in the list (Games: each game and extra). */
+		toggle?: { checked: boolean; onclick: () => void };
 		body: Snippet;
 	};
 </script>
 
 <script lang="ts">
-	// The Settings place (approved Settings mockup, Trevor 2026-12-05: "B is better long term, but it
-	// needs to look better", https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-settingsab): a
-	// list of sections on the left and the open one on the right. On narrow screens the list shows
-	// first and a section opens over it, with Back. No search (Trevor, 2026-12-05).
-	import { hostPlace } from '#lib/client/host-place.svelte.ts';
+	// A place made of sections: a list of them on the left and the open one on the right (approved
+	// Settings mockup, Trevor 2026-12-05: "B is better long term, but it needs to look better",
+	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-settingsab). On narrow screens the list
+	// shows first and a section opens over it, with Back. No search (Trevor, 2026-12-05). Settings
+	// uses it, and so does Games, where each game and extra also has its switch in the list (Trevor,
+	// 2026-12-10: "it becomes like a setting nav, with picking on the left ... and details on the right").
+	import Switch from '#lib/ui/kit/Switch.svelte';
 	import { ChevronLeft, ChevronRight } from '#lib/ui/icons.ts';
-	import { m } from '#lib/paraglide/messages.js';
+	let {
+		sections,
+		current,
+		onopen,
+		label,
+		back,
+		wide = false
+	}: {
+		sections: PlaceSection[];
+		/** The open section's card; none shows the list on narrow screens and the first section on wide ones. */
+		current: CardId | null;
+		onopen: (card: CardId | null) => void;
+		/** Names the list for screen readers. */
+		label: string;
+		/** Names the Back button that returns to the list on narrow screens. */
+		back: string;
+		/** A wider list, for rows that also hold a switch. */
+		wide?: boolean;
+	} = $props();
 
-	let { sections }: { sections: SettingsSection[] } = $props();
-
-	const picked = $derived(sections.find((section) => section.card === hostPlace.settingsSection) ?? null);
+	const picked = $derived(sections.find((section) => section.card === current) ?? null);
 	/** Wide screens always show a section: the one picked, or the first. */
 	const shown = $derived(picked ?? sections[0] ?? null);
 
 	let heading = $state<HTMLElement | null>(null);
 
 	async function open(card: CardId) {
-		hostPlace.settingsSection = card;
+		onopen(card);
 		// On narrow screens the list goes away, so move focus to the section's name.
 		heading?.focus({ preventScroll: true });
 	}
 </script>
 
-{#snippet tile(section: SettingsSection, size: number)}
+{#snippet tile(section: PlaceSection, size: number)}
 	{@const Icon = section.icon}
 	<span class="tile" style:--tone={section.tone} style:--tile={`${size}px`}><Icon size={Math.round(size / 2)} aria-hidden="true" /></span>
 {/snippet}
 
-<div class="settings" class:picked={!!picked}>
-	<nav class="list" aria-label={m.settings_sections()}>
+<div class="settings" class:picked={!!picked} class:wide>
+	<nav class="list" aria-label={label}>
 		{#each sections as section (section.card)}
-			<button class="item" class:rule={section.rule} aria-current={shown?.card === section.card ? 'true' : undefined} onclick={() => open(section.card)}>
+			{#if section.heading}<span class="group" class:first={section === sections[0]}>{section.heading}</span>{/if}
+			<!-- The whole row opens the section: its button is stretched under the row, and the switch sits above it. -->
+			<div class="item" class:rule={section.rule} class:current={shown?.card === section.card}>
+				<button class="open" aria-current={shown?.card === section.card ? 'true' : undefined} aria-label={section.label} onclick={() => open(section.card)}></button>
 				{@render tile(section, 40)}
 				<span class="words">
 					<strong>{section.label}</strong>
 					<span class="note">{section.note}</span>
 				</span>
+				{#if section.toggle}<span class="toggle"><Switch checked={section.toggle.checked} label={section.label} onclick={section.toggle.onclick} /></span>{/if}
 				<span class="go" aria-hidden="true"><ChevronRight size={18} /></span>
-			</button>
+			</div>
 		{/each}
 	</nav>
 
 	{#if shown}
 		<section class="pane" aria-labelledby="settings-section-title">
 			<header>
-				<button class="btn ghost icon back" aria-label={m.settings_back()} onclick={() => (hostPlace.settingsSection = null)}>
+				<button class="btn ghost icon back" aria-label={back} onclick={() => onopen(null)}>
 					<ChevronLeft size={22} aria-hidden="true" />
 				</button>
 				{@render tile(shown, 52)}
@@ -70,6 +96,8 @@
 					<h2 id="settings-section-title" tabindex="-1" bind:this={heading}>{shown.label}</h2>
 					<span class="note">{shown.note}</span>
 				</span>
+				<!-- Narrow screens hide the list while a section is open, so its switch is here too. -->
+				{#if shown.toggle}<span class="pane-toggle"><Switch checked={shown.toggle.checked} label={shown.label} onclick={shown.toggle.onclick} /></span>{/if}
 			</header>
 			{#key shown.card}
 				<div class="slot body" data-card={shown.card} tabindex="-1">{@render shown.body()}</div>
@@ -98,18 +126,40 @@
 		border-inline-end: 1px solid var(--surface-3);
 		min-height: 60vh;
 	}
+	.wide {
+		grid-template-columns: 380px minmax(0, 1fr);
+	}
 	.item {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		min-height: 60px;
 		padding: 8px 12px;
-		border: 0;
 		border-radius: var(--radius);
-		background: transparent;
 		color: var(--text-soft);
-		font: inherit;
-		text-align: start;
+	}
+	.open {
+		position: absolute;
+		inset: 0;
+		border: 0;
+		border-radius: inherit;
+		background: transparent;
+	}
+	.toggle {
+		position: relative;
+		display: flex;
+	}
+	.group {
+		margin: 14px 12px 2px;
+		font-size: 0.78rem;
+		font-weight: 700;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--pink);
+	}
+	.group.first {
+		margin-top: 2px;
 	}
 	.item.rule {
 		margin-top: 9px;
@@ -125,7 +175,7 @@
 	.item:hover {
 		background: var(--surface);
 	}
-	.item[aria-current='true'] {
+	.item.current {
 		background: var(--surface-3);
 		color: var(--text);
 		box-shadow: inset 0 0 0 1px var(--border-strong);
@@ -180,7 +230,8 @@
 		font-size: 0.95rem;
 		color: var(--muted);
 	}
-	.back {
+	.back,
+	.pane-toggle {
 		display: none;
 	}
 	/* The section's own card keeps its box but not its title: the header above names it. Its parts
@@ -232,6 +283,14 @@
 		.item + .item {
 			border-top: 1px solid var(--surface-3);
 		}
+		.group {
+			margin: 0;
+			padding: 14px 14px 6px;
+			border-top: 8px solid var(--surface-3);
+		}
+		.group.first {
+			border-top: 0;
+		}
 		.item.rule {
 			margin-top: 0;
 			border-top-width: 8px;
@@ -239,7 +298,7 @@
 		.item.rule::before {
 			display: none;
 		}
-		.item[aria-current='true'] {
+		.item.current {
 			background: transparent;
 			box-shadow: none;
 			color: var(--text-soft);
@@ -266,6 +325,9 @@
 		.back {
 			display: inline-flex;
 			margin-inline-start: -8px;
+		}
+		.pane-toggle {
+			display: flex;
 		}
 	}
 </style>

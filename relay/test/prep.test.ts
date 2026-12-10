@@ -216,7 +216,7 @@ describe("song prep in the night's room", () => {
 				readyAgain: again.isReadyToSing(song.id)
 			};
 		});
-		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 128, video: 720 });
+		expect(result.submitted[0]).toMatchObject({ id: jobIdFor(song.id), youtube: VIDEO, priority: 0, kbps: 160, video: 720 });
 		expect(result.removed).toEqual([jobIdFor(song.id)]);
 		expect(result.status).toMatchObject({ step: 'ready', playable: true, warnings: ['no-beats'] });
 		expect(result.status.audio!.stems.vocals).toBe(`/api/stems/${pkg.input_sha256}/htdemucs/vocals.opus`);

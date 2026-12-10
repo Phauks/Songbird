@@ -9,10 +9,18 @@
  * think assigning a permanent id is a good idea, just create on demand?").
  */
 
-/** Relay codes use the room-code letters, with no easily confused ones (no I, L, O). */
+import { ROOM_WORDS } from './room-words.ts';
+
+/**
+ * A room's code is a six-letter word from ROOM_WORDS when one is free (Trevor, 2026-12-10). When
+ * none is, it is six random letters from RELAY_CODE_LETTERS, which leaves out I, L and O so nothing
+ * looks like a number. A word may use them: a whole word does not read as numbers (our own call).
+ */
 export const RELAY_CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-/** Six letters: 23^6, about 148 million codes, each alive for one night (our own choice). */
+/** Six letters: 23^6, about 148 million random codes, each alive while its room is (our own choice). */
 export const RELAY_CODE_LENGTH = 6;
+/** How many words a new room tries before it takes random letters (our own choice). */
+export const RELAY_WORD_TRIES = 8;
 /** A room its host has not reached for this long is deleted and its code is free again. */
 export const RELAY_ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 /** The cookie that tells the relay which room a phone is in. */
@@ -31,12 +39,19 @@ export function relayJoinUrl(relay: string, code: string): string {
 export const RELAY_PAGE_HEADER = 'x-relay-page';
 
 const CODE = new RegExp(`^[${RELAY_CODE_LETTERS}]{${RELAY_CODE_LENGTH}}$`);
+const WORDS = new Set(ROOM_WORDS);
 
+/** A room word or six random-code letters. */
 export function isRelayCode(value: string): boolean {
-	return CODE.test(value);
+	return WORDS.has(value) || CODE.test(value);
 }
 
-/** A new code. `random` gives a whole number below its argument, from a secure source in use. */
+/** A word for a new room. `random` gives a whole number below its argument, from a secure source in use. */
+export function newRoomWord(random: (below: number) => number): string {
+	return ROOM_WORDS[random(ROOM_WORDS.length)];
+}
+
+/** Six random letters for a new room, when no word is free. */
 export function newRelayCode(random: (below: number) => number): string {
 	let code = '';
 	for (let i = 0; i < RELAY_CODE_LENGTH; i++) code += RELAY_CODE_LETTERS[random(RELAY_CODE_LETTERS.length)];
@@ -44,13 +59,11 @@ export function newRelayCode(random: (below: number) => number): string {
 }
 
 /**
- * A code as every screen, share text and QR picture shows it: two halves with a space between,
- * "KXP TRM", so it is easier to read and remember. One format everywhere (Trevor 2026-12-05:
- * "if it has a gap, everywhere needs it"); links keep the plain six letters. A code of any other
- * length stays whole.
+ * A code as every screen, share text and QR picture shows it: whole, as one word, "GARDEN" or
+ * "KXPTRM", with no gap (Trevor, 2026-12-10: "so they don't have weird spacing between them").
  */
 export function showRelayCode(code: string): string {
-	return code.length === RELAY_CODE_LENGTH ? `${code.slice(0, RELAY_CODE_LENGTH / 2)} ${code.slice(RELAY_CODE_LENGTH / 2)}` : code;
+	return code;
 }
 
 /** Reads a code typed or scanned by a guest: spaces and case do not matter. */

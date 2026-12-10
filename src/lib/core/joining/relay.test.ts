@@ -3,6 +3,7 @@ import {
 	hashSecret,
 	isRelayCode,
 	newRelayCode,
+	newRoomWord,
 	readRelayCode,
 	showRelayCode,
 	relayJoinUrl,
@@ -14,9 +15,10 @@ import {
 	roomExpired,
 	sameHash
 } from './relay.ts';
+import { ROOM_WORDS } from './room-words.ts';
 
 describe('relay codes', () => {
-	it('are six letters with no I, L or O', () => {
+	it('are six random letters with no I, L or O when no word is free', () => {
 		let n = 0;
 		const code = newRelayCode((below) => n++ % below);
 		expect(code).toBe('ABCDEF');
@@ -30,12 +32,28 @@ describe('relay codes', () => {
 		expect(readRelayCode(' kxp trm ')).toBe('KXPTRM');
 		expect(readRelayCode('KXP-TRM')).toBe('KXPTRM');
 		expect(readRelayCode('KXPTR0')).toBeNull();
+		expect(readRelayCode(' garden ')).toBe('GARDEN');
+		expect(readRelayCode('PIL LOW')).toBe('PILLOW');
 	});
 
-	it('are shown in two halves with a space, and read back the same', () => {
-		expect(showRelayCode('KXPTRM')).toBe('KXP TRM');
+	it('are shown whole, with no gap, and read back the same', () => {
+		expect(showRelayCode('KXPTRM')).toBe('KXPTRM');
+		expect(showRelayCode('GARDEN')).toBe('GARDEN');
 		expect(readRelayCode(showRelayCode('KXPTRM'))).toBe('KXPTRM');
-		expect(showRelayCode('AB')).toBe('AB');
+	});
+
+	it('are words when one is free, and a word may use I, L and O', () => {
+		expect(newRoomWord(() => 0)).toBe(ROOM_WORDS[0]);
+		expect(newRoomWord((below) => below - 1)).toBe(ROOM_WORDS[ROOM_WORDS.length - 1]);
+		expect(isRelayCode('PILLOW')).toBe(true);
+		// Random codes still leave I, L and O out, so a word-like string that is not a room word is no code.
+		expect(isRelayCode('PILLOX')).toBe(false);
+	});
+
+	it('take their words from a clean list of six-letter words', () => {
+		expect(ROOM_WORDS.length).toBeGreaterThan(1000);
+		expect(new Set(ROOM_WORDS).size).toBe(ROOM_WORDS.length);
+		for (const word of ROOM_WORDS) expect(word).toMatch(/^[A-Z]{6}$/);
 	});
 
 	it('travel in a cookie that lasts the night, and can be cleared', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRoom, upgradeRoom, type RoomState } from './queue.ts';
-import { newRoomCode, isRoomCode, parseClientMessage, type ClientMessage } from './protocol.ts';
+import { parseClientMessage, type ClientMessage } from './protocol.ts';
 import { applyMessage } from './room.ts';
 import { playedSecondsAt } from '../playback/key-tempo.ts';
 import { DEFAULT_SCORING_SETTINGS } from '../singing/live-score.ts';
@@ -141,11 +141,6 @@ describe('protocol', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { togetherLane: 'each' } }))).toEqual({ type: 'display', display: { togetherLane: 'each' } });
 		expect(parseClientMessage(JSON.stringify({ type: 'display', display: { togetherLane: 'stacked' } }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'next' }))).toEqual({ type: 'next' });
-	});
-
-	it('makes valid room codes', () => {
-		for (let i = 0; i < 50; i++) expect(isRoomCode(newRoomCode())).toBe(true);
-		expect(isRoomCode('ABCI')).toBe(false);
 	});
 });
 

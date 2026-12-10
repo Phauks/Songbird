@@ -90,7 +90,6 @@
 	}
 	.code {
 		font-weight: 700;
-		letter-spacing: 0.12em;
 	}
 	.sep {
 		width: 1px;

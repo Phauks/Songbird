@@ -1,8 +1,8 @@
 <script lang="ts">
-	// Teams on the Party games card (approved party modes mockup, board "Host · Teams sheet",
-	// 2026-12-04): how many teams, the team score, how people join, each team with its people
-	// (rename, move), team relay songs, where points come from, Shuffle evenly and End teams. The
-	// mockup drew these as a sheet; they sit in the card like the other games' settings.
+	// Teams on the Game card (approved party modes mockup, board "Host: Teams sheet", 2026-12-04;
+	// Games layout mockup, 2026-12-10): each team with its people (rename, move) and Shuffle
+	// evenly first, since they are used while singing, then how many teams, how people
+	// join, the team score, where points come from and team relay songs.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { normalizeName, sameSinger, singersOf, type RoomState } from '#lib/core/room/queue.ts';
 	import { TEAM_COUNTS, TEAM_JOINS, TEAM_POINTS, TEAM_SCORES, type PartySettings, type TeamJoin, type TeamPoints, type TeamScore } from '#lib/core/party/settings.ts';
@@ -11,11 +11,12 @@
 	import { typing } from '#lib/client/keyboard.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
+	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
+	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import { Check } from '#lib/ui/icons.ts';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import Shuffle from '@lucide/svelte/icons/shuffle';
-	import CircleStop from '@lucide/svelte/icons/circle-stop';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
@@ -58,12 +59,6 @@
 </script>
 
 <div class="teams">
-	<div class="pair">
-		<Choices look="chips" title={m.teams_count()} value={party.teamCount} items={TEAM_COUNTS.map((value) => ({ value, label: String(value) }))} onpick={(teamCount) => set({ teamCount })} />
-		<Choices look="chips" title={m.teams_score()} value={party.teamScore} items={TEAM_SCORES.map((value) => ({ value, label: SCORES[value]() }))} onpick={(teamScore) => set({ teamScore })} />
-	</div>
-	<Choices look="chips" title={m.teams_join()} value={party.teamJoin} items={TEAM_JOINS.map((value) => ({ value, label: JOINS[value]() }))} onpick={(teamJoin) => set({ teamJoin })} />
-
 	<div class="grid">
 		{#each live.teams as team (team.id)}
 			{@const row = rows.find((r) => r.team.id === team.id)}
@@ -108,12 +103,24 @@
 		{/if}
 	{/if}
 
-	<SwitchRow divided title={m.teams_relay()} note={m.teams_relay_note()} checked={party.teamRelay} onclick={() => set({ teamRelay: !party.teamRelay })} />
-	<Choices look="chips" title={m.teams_points()} value={party.teamPoints} items={TEAM_POINTS.map((value) => ({ value, label: POINTS[value]() }))} onpick={(teamPoints) => set({ teamPoints })} />
 	<div class="actions">
 		<button class="btn" onclick={() => room?.send({ type: 'teamShuffle' })}><Shuffle size={18} aria-hidden="true" />{m.teams_shuffle()}</button>
-		<button class="btn ghost" onclick={() => set({ game: 'none' })}><CircleStop size={18} aria-hidden="true" />{m.teams_end()}</button>
 	</div>
+	<SettingGroup>
+		<SettingRow title={m.teams_count()}>
+			<Choices look="chips" label={m.teams_count()} value={party.teamCount} items={TEAM_COUNTS.map((value) => ({ value, label: String(value) }))} onpick={(teamCount) => set({ teamCount })} />
+		</SettingRow>
+		<SettingRow title={m.teams_join()}>
+			<Choices look="chips" label={m.teams_join()} value={party.teamJoin} items={TEAM_JOINS.map((value) => ({ value, label: JOINS[value]() }))} onpick={(teamJoin) => set({ teamJoin })} />
+		</SettingRow>
+		<SettingRow title={m.teams_score()}>
+			<Choices look="chips" label={m.teams_score()} value={party.teamScore} items={TEAM_SCORES.map((value) => ({ value, label: SCORES[value]() }))} onpick={(teamScore) => set({ teamScore })} />
+		</SettingRow>
+		<SettingRow title={m.teams_points()}>
+			<Choices look="chips" label={m.teams_points()} value={party.teamPoints} items={TEAM_POINTS.map((value) => ({ value, label: POINTS[value]() }))} onpick={(teamPoints) => set({ teamPoints })} />
+		</SettingRow>
+		<SwitchRow title={m.teams_relay()} note={m.teams_relay_note()} checked={party.teamRelay} onclick={() => set({ teamRelay: !party.teamRelay })} />
+	</SettingGroup>
 </div>
 
 <style>
@@ -122,7 +129,6 @@
 		flex-direction: column;
 		gap: 0.75rem;
 	}
-	.pair,
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

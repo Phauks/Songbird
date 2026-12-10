@@ -1,9 +1,9 @@
 /**
  * Which song files stay, and when they go.
  *
- * A prepared song is mostly its seven stems: Ogg Opus from the rented GPU at the stem bitrate,
- * 128 kbps by default (gpu-jobs.ts DEFAULT_KBPS, processor/src/opus_out.rs), so 16,000 bytes a
- * second each and about 27 MB a song for 4 minutes (docs/storage.md). Trevor (2026-12-03): songs
+ * A prepared song is mostly its seven stems: Ogg Opus from the rented GPU at 160 kbps
+ * (gpu-jobs.ts STEM_KBPS, processor/src/opus_out.rs), so 20,000 bytes a second each and about
+ * 34 MB a song for 4 minutes (docs/storage.md). Trevor (2026-12-03): songs
  * go at the end of the night by default.
  *
  * The room (relay/src/prep.ts) asks these rules what to clear; clearing removes a song's big
@@ -28,7 +28,7 @@ export interface StorageSettings {
 	limitGB: number | null;
 	/** Keep a cleared song's small files (a few hundred KB), so singing it again skips that work. */
 	keepTimings: boolean;
-	/** Delete the downloaded recording once its stems exist. Never when vocal removal is off. */
+	/** Delete the downloaded recording once its stems exist. */
 	dropDownload: boolean;
 }
 

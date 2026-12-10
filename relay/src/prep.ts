@@ -26,7 +26,6 @@ import { parseLoudness, type Loudness } from '../../src/lib/core/sound/sound.ts'
 import {
 	noMatchProblem,
 	noMatchReason,
-	ORIGINAL_STEM,
 	readyToSing,
 	waiting,
 	youtubeCandidates,
@@ -70,8 +69,6 @@ export interface PrepOptions {
 	machines: PrepMachines;
 	/** True when the stage shows music videos (the room's display settings). */
 	videoMode: () => boolean;
-	/** Stem bitrate in kbps; default 128. */
-	kbps?: () => number | undefined;
 	/** The recording the host picked for a song in an earlier room (src/host.ts), or null. */
 	picked?: (song: Song) => Promise<Recording | null>;
 	/**
@@ -170,9 +167,6 @@ class UploadSource implements AudioSource {
 	async find(song: Song): Promise<AudioCandidate[]> {
 		this.found = youtubeCandidates(await this.uploads.search(song.title, song.artist, this.video), song);
 		return this.found;
-	}
-	fetch(): never {
-		throw new Error('the worker downloads songs itself');
 	}
 }
 
@@ -466,7 +460,7 @@ export class RoomPrep {
 				this.#update(song.id, { step: 'downloading', progress: 0, source: flight.source });
 			}
 			if (flight.machine === machine && flight.priority === priority) continue;
-			const spec = jobSpecFor(song, flight.candidate.ref, priority, { kbps: this.o.kbps?.(), video: flight.video });
+			const spec = jobSpecFor(song, flight.candidate.ref, priority, { video: flight.video });
 			await client.submit(spec);
 			if (flight.machine !== machine) flight.movedAt = this.#now;
 			flight.machine = machine;
@@ -532,29 +526,9 @@ export class RoomPrep {
 		await this.o.files.save(path, answer.body, Number(answer.headers['content-length']));
 	}
 
-	/** Keep the stems (or the original) and loudness; the song can play from here. */
+	/** Keep the stems and loudness; the song can play from here. */
 	async #makePlayable(client: WorkerApi, flight: Flight, job: WorkerJob): Promise<void> {
 		const id = flight.song.id;
-		const seconds = job.seconds ?? flight.candidate?.duration ?? flight.song.duration;
-		if (job.files['original.m4a'] !== undefined) {
-			// Vocal removal is off: the stage plays the recording as it is, one track.
-			if (!YOUTUBE_ID.test(job.youtube)) return this.#drop(client, flight, 'unknown', `The worker named a bad video id: ${JSON.stringify(job.youtube)}`);
-			const path = `downloads/${job.youtube}.m4a`;
-			await this.#keep(client, job, 'original.m4a', path);
-			flight.saved.push('original.m4a');
-			const loudness = job.files['loudness.json'] !== undefined ? await this.#loudness(client, job, `${path}.loudness.json`) : undefined;
-			if (!this.#current(flight)) return;
-			this.#update(id, {
-				loudness,
-				playable: true,
-				lyricsPending: lyricsPending(job),
-				audio: { stems: { [ORIGINAL_STEM]: `/api/${path}` } },
-				seconds,
-				warnings: ['original-vocals']
-			});
-			this.o.onPlayable?.(id, seconds);
-			return;
-		}
 		let pkg: StemPackage;
 		try {
 			pkg = await this.#package(client, job);
@@ -609,7 +583,7 @@ export class RoomPrep {
 	/** Keep the words, beats, melody and visuals as they are ready. */
 	async #saveExtras(client: WorkerApi, flight: Flight, job: WorkerJob): Promise<void> {
 		for (const name of Object.keys(job.files)) {
-			if (flight.saved.includes(name) || !isServedFile(name) || name === 'package.json' || name === 'original.m4a' || name === 'video.mp4') continue;
+			if (flight.saved.includes(name) || !isServedFile(name) || name === 'package.json' || name === 'video.mp4') continue;
 			await this.#keep(client, job, name, `${flight.dir}/${name}`);
 			flight.saved.push(name);
 			this.#changed();
@@ -634,7 +608,6 @@ export class RoomPrep {
 		await client.remove(job.id).catch((error) => this.o.log?.('the worker kept a finished song', { error: String(error) }));
 		const warnings = jobWarnings(job);
 		if (flight.videoSave === 'failed' && !warnings.includes('no-video')) warnings.push('no-video');
-		if (this.#statuses.get(id)?.warnings?.includes('original-vocals')) warnings.unshift('original-vocals');
 		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, lyricsPending: false, warnings: warnings.length ? warnings : undefined }, { timings: job.timings, seconds: job.seconds });
 		for (const [task, why] of Object.entries(job.failed)) this.o.log?.(`${task} failed on the worker`, { song: id, why });
 		await this.o.machines.songDone(job.seconds ?? flight.song.duration);

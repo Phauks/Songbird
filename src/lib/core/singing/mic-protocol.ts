@@ -52,8 +52,6 @@ export interface DelayHeardMessage {
 	micLatency?: number;
 }
 
-export type MicMessage = PitchFramesMessage | DelayCheckMessage | DelayHeardMessage;
-
 const isId = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 

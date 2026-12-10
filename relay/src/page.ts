@@ -6,9 +6,9 @@
  * to /?join=<code>, and the Worker sends the phone on to /join/<CODE>. A host starts a night
  * from the button under it (POST /host), option B of the mockups Trevor picked on 2026-12-04
  * (/mnt/project-files/songbird/screens/start-room/options.png), without the note under it. A few
- * lines of script keep the box to letters, in capitals, and show the code as six slots in two
- * halves of three, with the gap every screen shows (`showRelayCode`): letter n
- * takes the place of dot n.
+ * lines of script keep the box to letters, in capitals. The code reads as one word, with no
+ * slots, gap or wide letter spacing (Trevor, 2026-12-10; mockup
+ * https://claude.ai/artifact/Q6UcmYbHkgBiLWUykKh4JU).
  *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
  * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
@@ -44,8 +44,6 @@ const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www
  * Colours, sizes and fonts come from the app's own src/lib/ui/kit/tokens.css, and scrollbars from
  * kit/scrollbars.css, bundled in as text, so a change there changes this page too. The logo's neon look is Logo.svelte's "glow".
  */
-/** The slots show the code's gap after this many letters, like every other screen (`showRelayCode`). */
-const HALF = RELAY_CODE_LENGTH / 2;
 const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,transparent)`;
 const STYLE = `${tokens}
 ${scrollbars}
@@ -65,20 +63,10 @@ main{width:100%;max-width:440px;padding:max(40px,env(safe-area-inset-top)) 20px 
 h1{margin:0;font-size:26px;font-weight:700}
 p{margin:0;color:var(--muted)}
 label{font-weight:700;margin-top:4px}
-input{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 34px/1 var(--font-body);letter-spacing:.42em;text-align:left;text-transform:uppercase;padding:0 20px;caret-color:var(--accent)}
-input::placeholder{color:var(--border-strong);letter-spacing:.42em}
+input{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 34px/1 var(--font-body);letter-spacing:.02em;text-align:center;text-transform:uppercase;padding:0 20px;caret-color:var(--accent)}
+input::placeholder{color:var(--border-strong);font-weight:400;font-size:24px;text-transform:none}
 input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
 input[aria-invalid=true]{border-color:var(--bad-border)}
-.code{position:relative}
-.slots{display:none}
-.slotted input,.slotted input::placeholder{color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent}
-.slotted input::selection{background:transparent}
-.slotted .slots{display:grid;grid-template-columns:repeat(${HALF},1fr) .5fr repeat(${HALF},1fr);position:absolute;inset:2px 10px;pointer-events:none}
-.slot:nth-child(${HALF + 1}){grid-column-start:${HALF + 2}}
-.slot{position:relative;display:flex;align-items:center;justify-content:center;font:700 min(34px,9vw)/1 var(--font-body);color:var(--border-strong)}
-.slot.filled{color:var(--text)}
-.slot:not(.filled)::after{content:"";position:absolute;left:28%;right:28%;bottom:12px;height:3px;border-radius:2px;background:var(--border-strong)}
-.code:focus-within .slot.next::after{background:var(--accent)}
 .problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
 button{cursor:pointer;min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
@@ -92,27 +80,12 @@ button:active{transform:translateY(1px)}
 @media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;
 
-/**
- * Keeps the box to letters, in capitals, at most six, also when a code like "kxp trm" is pasted.
- * It also hides the box's own text and shows six slots over it, each one a dot until its letter is
- * typed; the cursor is kept at the end, so letters fill the slots from left to right and Backspace
- * takes the last one away. The form works without it: the box then shows its own text and dots.
- */
+/** Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted. The form works without it. */
 const SCRIPT = `
 const box=document.getElementById('code');
-const slots=[...document.querySelectorAll('.slot')];
 const clean=(text)=>text.replace(/[^a-z]/gi,'').toUpperCase().slice(0,${RELAY_CODE_LENGTH});
-const show=()=>{const v=box.value;slots.forEach((slot,i)=>{slot.textContent=v[i]??'';slot.classList.toggle('filled',i<v.length);slot.classList.toggle('next',i===v.length);});};
-const toEnd=()=>{const n=box.value.length;if(document.activeElement===box&&(box.selectionStart!==n||box.selectionEnd!==n))box.setSelectionRange(n,n);};
-box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;show();toEnd();});
-box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));show();toEnd();});
-for(const name of ['click','keyup','select'])box.addEventListener(name,toEnd);
-box.addEventListener('keydown',(event)=>{if(/^(Arrow|Home$|End$|Page)/.test(event.key))event.preventDefault();});
-box.addEventListener('focus',()=>setTimeout(toEnd));
-document.addEventListener('selectionchange',toEnd);
-addEventListener('pageshow',()=>{box.value=clean(box.value);show();});
-box.parentElement.classList.add('slotted');
-show();
+box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;});
+box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
 `;
 
 export function codePage(note: PageNote, status: number, headers: Record<string, string> = {}): Response {
@@ -142,10 +115,7 @@ export function codePage(note: PageNote, status: number, headers: Record<string,
 <h1>${escape(messages.relay_join_title)}</h1>
 <p>${escape(messages.relay_join_note)}</p>
 <label for="code">${escape(messages.relay_code_label)}</label>
-<div class="code">
-<input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH + 1}" pattern="[A-Za-z]{${HALF}} ?[A-Za-z]{${HALF}}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
-<span class="slots" aria-hidden="true">${'<span class="slot"></span>'.repeat(RELAY_CODE_LENGTH)}</span>
-</div>
+<input id="code" name="join" required minlength="${RELAY_CODE_LENGTH}" maxlength="${RELAY_CODE_LENGTH}" pattern="[A-Za-z]{${RELAY_CODE_LENGTH}}" placeholder="${escape(messages.relay_code_label)}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"${problem ? ' aria-invalid="true" aria-describedby="why"' : ''} autofocus>
 ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : ''}
 <button type="submit">${escape(note === 'wrong' ? messages.relay_try_again : messages.relay_join)}</button>
 </form>

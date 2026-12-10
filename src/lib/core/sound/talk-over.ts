@@ -98,10 +98,20 @@ export function duckGain(settings: DuckSettings, talkUntil: number, now: number)
 // ----------------------------------------------------------------------------------------------
 // Speaker tone
 
-/** Speaker tone goes this far each way, in dB; 0 changes nothing. */
-export const SPEAKER_TONE_DB = 6;
-/** Where it acts: a low shelf and a high shelf (our own picks for full songs on small speakers). */
-export const SPEAKER_TONE_HZ = { bass: 100, treble: 8000 } as const;
+/**
+ * Speaker tone goes this far each way, in dB; 0 changes nothing. 12 since 2026-12-10 (Trevor picked
+ * "Settings, stronger"): at 6 the change was hard to hear. The song's limiter (stem-player.ts) and
+ * the mics' Safety limiter come after the shelves, so a full boost cannot clip.
+ */
+export const SPEAKER_TONE_DB = 12;
+/**
+ * Where it acts: a low shelf lifts or cuts what is under `bass`, a high shelf what is over `treble`
+ * (https://developer.mozilla.org/en-US/docs/Web/API/BiquadFilterNode/type). 250 Hz and 4 kHz since
+ * 2026-12-10, from 100 Hz and 8 kHz. Our own reasoning, not a measured figure: small speakers play
+ * little under about 100 Hz, so a shelf there changed what they could not play, and most of what
+ * is heard as brightness lies under 8 kHz.
+ */
+export const SPEAKER_TONE_HZ = { bass: 250, treble: 4000 } as const;
 
 export interface SpeakerTone {
 	bass: number;

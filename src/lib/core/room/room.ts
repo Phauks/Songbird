@@ -5,7 +5,7 @@ import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from '../singing/live-score.ts';
 import { changeSound } from '../sound/sound.ts';
 import { changeFactSettings, setHidden } from '../songs/facts.ts';
-import { endEarly, fullPlan, gapAt, planEnd, planPlayback, plainMap, playedLength, seekIn, skip, type SongMap } from '../playback/trim.ts';
+import { cutByEnd, endEarly, fullPlan, gapAt, keepPlaying, planEnd, planPlayback, plainMap, playedLength, seekIn, skip, type SongMap } from '../playback/trim.ts';
 import { playedSecondsAt } from '../playback/key-tempo.ts';
 import { mergeLook } from '../stage/look.ts';
 import {
@@ -88,7 +88,7 @@ export function withPlan(state: RoomState, context: Pick<MessageContext, 'songMa
 	const entry = state.nowPlaying;
 	if (!entry || !state.playback) return state;
 	const map = context.songMap?.(entry.song.id) ?? null;
-	const { plan: _plan, lastSkip: _skip, ...playback } = state.playback;
+	const { plan: _plan, lastSkip: _skip, endsEarly: _early, ...playback } = state.playback;
 	if (!map) return { ...state, playback };
 	return { ...state, playback: { ...playback, plan: planPlayback(map, state.trim, entry.length ?? state.trim.length) } };
 }
@@ -357,7 +357,16 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (planEnd(ended) >= planEnd(plan) || ended.segments.length === 0)
 				return { kind: 'error', reason: 'already-ending' };
 			const saved = playedLength(plan) - playedLength(ended);
-			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, lastSkip: { kind: 'end', saved, at: context.now } } } };
+			// What the first early ending cut is kept, so the host can take any ending back (keepPlaying).
+			const endsEarly = playback.endsEarly ?? { tail: cutByEnd(plan, planEnd(ended)), ...(plan.fadeOut !== undefined ? { fadeOut: plan.fadeOut } : {}) };
+			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, endsEarly, lastSkip: { kind: 'end', saved, at: context.now } } } };
+		}
+		case 'keepPlaying': {
+			const playback = state.playback;
+			if (!state.nowPlaying || !playback) return { kind: 'error', reason: 'nothing-playing' };
+			if (!playback.plan || !playback.endsEarly) return { kind: 'state', state };
+			const { endsEarly, lastSkip: _skip, ...rest } = playback;
+			return { kind: 'state', state: { ...state, playback: { ...rest, plan: keepPlaying(playback.plan, endsEarly.tail, endsEarly.fadeOut) } } };
 		}
 		case 'party': {
 			const next = withTeams(state, { ...state, party: { ...state.party, ...message.party } }, context);
@@ -555,8 +564,10 @@ function seekRule(state: RoomState, message: Extract<ClientMessage, { type: 'see
 	const from = Math.max(0, songSecondsAt(state, context.now));
 	const wanted = message.to ?? from + (message.by ?? 0);
 	const t = Math.max(0, Math.min(duration - 1, wanted));
-	const { plan, lastSkip: _skip, ...rest } = playback;
+	const { plan, lastSkip: _skip, endsEarly, ...kept } = playback;
 	const sought = plan ? seekIn(plan, t, duration) : { plan: undefined, played: t };
+	// A point past an early ending plays the song on (seekIn), so the ending is no longer set.
+	const rest = endsEarly && plan && sought.plan && planEnd(sought.plan) === planEnd(plan) ? { ...kept, endsEarly } : kept;
 	const at = playback.pausedAt ?? context.now;
 	const startedAt = at - (sought.played * 1000) / (playback.rate ?? 1);
 	return { kind: 'state', state: { ...state, playback: { ...rest, ...(sought.plan ? { plan: sought.plan } : {}), startedAt } } };

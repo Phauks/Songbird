@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Mic } from '../room/queue.ts';
-import { DEFAULT_DUCK, DUCK_DB, QUIET_TALK, TALK, duckGain, duckMic, parseDuck, parseSpeakerTone, talkStep, type TalkState } from './talk-over.ts';
+import { DEFAULT_DUCK, DUCK_DB, QUIET_TALK, SPEAKER_TONE_HZ, TALK, duckGain, duckMic, parseDuck, parseSpeakerTone, talkStep, type TalkState } from './talk-over.ts';
 import { talkMic } from './talk-mic.ts';
 import { DEFAULT_SOUND, changeSound, parseSoundSettings, upgradeSound } from './sound.ts';
 import { monitorPlan } from './mic-fx.ts';
@@ -88,7 +88,11 @@ describe('speaker tone', () => {
 	it('is flat by default and checks its settings', () => {
 		expect(DEFAULT_SOUND.speakerTone).toEqual({ bass: 0, treble: 0 });
 		expect(parseSpeakerTone({ bass: 2.4 })).toEqual({ bass: 2 });
-		expect(parseSpeakerTone({ treble: 7 })).toBeNull();
+		// 12 dB each way (Trevor, 2026-12-10: "Settings, stronger").
+		expect(parseSpeakerTone({ treble: 12 })).toEqual({ treble: 12 });
+		expect(parseSpeakerTone({ bass: -12 })).toEqual({ bass: -12 });
+		expect(parseSpeakerTone({ treble: 13 })).toBeNull();
+		expect(SPEAKER_TONE_HZ).toEqual({ bass: 250, treble: 4000 });
 		expect(parseSoundSettings({ speakerTone: { bass: 'loud' } })).toBeNull();
 	});
 

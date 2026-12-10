@@ -38,15 +38,23 @@ const BEATS = {
 
 function data(files: Record<string, string>, folder: string | null = FOLDER, wordTiming: WordTiming = 'songbird-lrclib') {
 	let reads = 0;
+	let revision = 0;
 	const songData = new RoomSongData({
 		folder: (songId) => (songId === SONG.id ? folder : null),
+		has: (path) => path in files,
 		text: (path) => {
 			reads++;
 			return files[path] ?? null;
 		},
+		revision: () => revision,
 		wordTiming: () => wordTiming
 	});
-	return { songData, reads: () => reads };
+	/** Keeps a file again, as song prep does when a song is prepared again. */
+	const keep = (path: string, text: string) => {
+		files[path] = text;
+		revision++;
+	};
+	return { songData, reads: () => reads, keep };
 }
 
 describe("a song's files in the room", () => {
@@ -118,6 +126,17 @@ describe("a song's files in the room", () => {
 		});
 		const first = songData.lyrics(SONG);
 		expect(songData.lyrics(SONG)).toBe(first);
+		expect(reads()).toBe(1);
+	});
+
+	it('reads a file again once it is kept again, also at the same length', () => {
+		const { songData, reads, keep } = data({
+			[`${FOLDER}lyrics.json`]: JSON.stringify(LYRICS)
+		});
+		expect(songData.lyrics(SONG)?.lines[0].text).toBe('first line');
+		// A changed recording: new words of the same length.
+		keep(`${FOLDER}lyrics.json`, JSON.stringify(LYRICS).replace('first line', 'other line'));
+		expect(songData.lyrics(SONG)?.lines[0].text).toBe('other line');
 		expect(reads()).toBe(2);
 	});
 

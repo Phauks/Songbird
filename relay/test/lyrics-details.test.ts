@@ -16,7 +16,7 @@ const LOOKED_UP: FoundLyrics = { found: true, instrumental: false, lrclibId: 9, 
 function songs(files: Record<string, string>, inRoom: boolean) {
 	const asked: string[] = [];
 	const room = { ...emptyRoom('ABCD'), queue: inRoom ? [{ id: 'q1', song: SONG, singer: 'Ana', round: 0 }] : [] } as unknown as RoomState;
-	const data = new RoomSongData({ folder: () => (inRoom ? FOLDER : null), text: (path) => files[path] ?? null });
+	const data = new RoomSongData({ folder: () => (inRoom ? FOLDER : null), has: (path) => path in files, text: (path) => files[path] ?? null, revision: () => 0 });
 	const routes = new RoomSongs({
 		data,
 		lyrics: { entry: (song) => (asked.push(song.title), Promise.resolve(LOOKED_UP)) },

@@ -40,7 +40,7 @@ describe('betweenSongs', () => {
 		const live = room({ party, tally: [tally('last', 1000)] });
 		expect(betweenSongs(live, entry('next'), READY_SECONDS + STANDINGS_SECONDS + 1, 2000)?.card).toBe('score');
 		expect(betweenSongs(live, entry('next'), READY_SECONDS + 1, 2000)).toEqual({ card: 'standings' });
-		expect(betweenSongs({ ...live, party: { ...party, game: 'teams' } }, entry('next'), READY_SECONDS + 1, 2000)).toEqual({ card: 'teams' });
+		expect(betweenSongs({ ...live, party: { ...party, teams: true } }, entry('next'), READY_SECONDS + 1, 2000)).toEqual({ card: 'teams' });
 		// After the last song, the score gives way to the leaderboard sooner.
 		expect(betweenSongs(live, null, 0, 1000 + AFTER_LAST_SONG_MS.scoreBeforeStandings)).toEqual({ card: 'standings' });
 	});

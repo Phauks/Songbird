@@ -10,7 +10,7 @@
 import { normalizeName, sameSinger, songSecondsAt, type QueueEntry, type RoomState } from '../room/queue.ts';
 import { allowedKey, allowedRate, changeRate } from '../playback/key-tempo.ts';
 import { repeatsOf, type SongMap, type SungLine } from '../playback/trim.ts';
-import { battlesOn, ranked, type TwistKind } from './settings.ts';
+import { contests, type TwistKind } from './settings.ts';
 import { passesLeft, usePass } from './passes.ts';
 import { BALLAD_RATE, FASTER_RATE, TWIST_KEY, twistRate } from './twist-mix.ts';
 
@@ -32,7 +32,7 @@ export function vanishSpan(lines: readonly SungLine[]): { from: number; to: numb
 
 /** Whether a twist would hold the fairness locks' tempo or vocals the other way. */
 function locked(state: RoomState): boolean {
-	return ranked(state.party) || (state.party.on && (state.party.game === 'teams' || state.party.game === 'king'));
+	return contests(state.party);
 }
 
 /** The twists the host allows that would change something for this song. */
@@ -75,9 +75,9 @@ export function withoutTwist(entry: QueueEntry): QueueEntry {
 	return twist.keyFrom === null || twist.keyFrom === undefined ? rest : { ...rest, key: twist.keyFrom };
 }
 
-/** Whether twists can come up tonight: Party games and the Twists extra on, and not during battles. */
+/** Whether twists can come up: the Twists extra is on. A battle song never gets one (drawTwist, myNextSong). */
 export function twistsOn(state: Pick<RoomState, 'party'>): boolean {
-	return state.party.on && state.party.twists && !battlesOn(state.party);
+	return state.party.twists;
 }
 
 /**

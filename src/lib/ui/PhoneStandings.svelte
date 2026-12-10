@@ -21,7 +21,7 @@
 	const teamRows = $derived(teams.length ? teamStandings(tally, teams, party) : []);
 	const myTeam = $derived(name ? teamOf(teams, name) : null);
 	/** King of the stage: who holds the crown. */
-	const crown = $derived(party.on && party.game === 'king' ? crownOf(tally, party) : null);
+	const crown = $derived(party.king ? crownOf(tally, party) : null);
 	const mineCrown = $derived(!!crown && !!name && sameSinger(crown.name, name));
 
 	let view = $state<'people' | 'awards'>('people');
@@ -42,7 +42,7 @@
 </script>
 
 <section class="standings" aria-label={m.phone_tab_standings()}>
-	{#if party.on && party.game === 'king'}
+	{#if party.king}
 		<div class="row crown" class:mine={mineCrown}>
 			<span class="who"><Crown size={20} aria-hidden="true" /><b dir="auto">{mineCrown ? m.king_you() : crownWords(crown, null)}</b></span>
 			{#if crown}<span class="small" dir="auto">{crownSong(crown)}</span>{/if}

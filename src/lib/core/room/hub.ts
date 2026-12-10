@@ -7,7 +7,7 @@ import { followUp } from '../party/battle.ts';
 import { autoSpin, type SpinInput } from '../party/roulette.ts';
 import { entryTeam } from '../party/teams.ts';
 import { drawTwist } from '../party/twists.ts';
-import { teamsOn } from '../party/settings.ts';
+import { partyOn, teamsOn } from '../party/settings.ts';
 import { readOutputId } from '../screens/outputs.ts';
 import type { SongMap } from '../playback/trim.ts';
 import { applyMessage, withScore } from './room.ts';
@@ -74,8 +74,8 @@ export function handleSocketText(
 		const ended = state.nowPlaying;
 		const score = context.scoring ? context.scoring.finish(ended, context.now, songSecondsAt(state, context.now)) : null;
 		state = withScore(state, score);
-		// With Party games on, the song joins the night's tally for the leaderboard, votes and awards.
-		if (state.party.on) {
+		// With any game or extra on, the song joins the room's tally for the leaderboard, votes and awards.
+		if (partyOn(state.party)) {
 			const team = teamsOn(state.party) ? entryTeam(state.teams, ended) : null;
 			const extras = { cheers: context.party?.cheers(ended.id) ?? 0, fair: context.party?.fair(ended) ?? null, team };
 			state = { ...state, tally: recordSong(state.tally, state.party, ended, score, extras, context.now) };

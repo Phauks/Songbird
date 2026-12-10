@@ -3,7 +3,7 @@ import { handleSocketText } from '../room/hub.ts';
 import { emptyRoom, leadBeforeNext, READY_SECONDS, upgradeRoom, type RoomState } from '../room/queue.ts';
 import { applyMessage } from '../room/room.ts';
 import { DEMO_SONGS } from '../songs/songs.ts';
-import { STANDINGS_SECONDS } from './settings.ts';
+import { partyOn, STANDINGS_SECONDS } from './settings.ts';
 import { mixLocks, playedMix } from './locks.ts';
 
 let n = 0;
@@ -15,28 +15,28 @@ const apply = (state: RoomState, message: Parameters<typeof applyMessage>[1], ro
 };
 
 function partyRoom(): RoomState {
-	let state = apply(emptyRoom('ABCD'), { type: 'party', party: { on: true } });
+	let state = apply(emptyRoom('ABCD'), { type: 'party', party: { leaderboard: true, vote: true, awards: true } });
 	state = apply(state, { type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ana' });
 	state = apply(state, { type: 'enqueue', song: DEMO_SONGS[1], singer: 'Ben' });
 	return apply(state, { type: 'next' });
 }
 
 describe('party games in the room', () => {
-	it('keeps old rooms working: Party games is off and the tally empty', () => {
+	it('keeps old rooms working: every game and extra is off and the tally empty', () => {
 		const old = upgradeRoom({ code: 'ABCD' });
-		expect(old.party.on).toBe(false);
+		expect(partyOn(old.party)).toBe(false);
 		expect(old.tally).toEqual([]);
 	});
 
 	it('only the host changes party settings, and only phones vote', () => {
-		expect(applyMessage(emptyRoom('ABCD'), { type: 'party', party: { on: true } }, 'guest', ctx()).kind).toBe('error');
+		expect(applyMessage(emptyRoom('ABCD'), { type: 'party', party: { leaderboard: true, vote: true, awards: true } }, 'guest', ctx()).kind).toBe('error');
 		expect(applyMessage(emptyRoom('ABCD'), { type: 'vote', entryId: 'x', value: 5 }, 'admin', ctx()).kind).toBe('error');
 	});
 
 	it('plays at 1.00x with the guide vocals at 0 while songs are ranked, and keeps the mix the host set', () => {
 		let state = apply(emptyRoom('ABCD'), { type: 'mix', mix: { tempo: 0.9, vocals: 30 } });
 		expect(state.mix.tempo).toBe(0.9);
-		state = apply(state, { type: 'party', party: { on: true } });
+		state = apply(state, { type: 'party', party: { leaderboard: true, vote: true, awards: true } });
 		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 		expect(mixLocks(state)).toEqual({ vocals: true, tempo: true });
 		expect(playedMix(state)).toMatchObject({ tempo: 1, vocals: 0, drums: state.mix.drums });
@@ -48,8 +48,8 @@ describe('party games in the room', () => {
 		state = apply(state, { type: 'party', party: { noGuide: false } });
 		expect(mixLocks(state)).toEqual({ vocals: false, tempo: true });
 		expect(playedMix(state)).toMatchObject({ tempo: 1, vocals: 40 });
-		// Games off: the host's own mix plays again.
-		state = apply(state, { type: 'party', party: { on: false } });
+		// The leaderboard off: no song is ranked, so the host's own mix plays again.
+		state = apply(state, { type: 'party', party: { leaderboard: false } });
 		expect(playedMix(state)).toBe(state.mix);
 		expect(state.mix).toMatchObject({ tempo: 0.8, vocals: 40 });
 	});
@@ -64,11 +64,11 @@ describe('party games in the room', () => {
 		// 20 real seconds at 0.8x is 16 seconds into the song; the song stays there as the rate changes.
 		const now = state.playback!.startedAt + 20_000;
 		const before = at(state, now);
-		const locked = applyMessage(state, { type: 'party', party: { on: true } }, 'admin', ctx({ now }));
+		const locked = applyMessage(state, { type: 'party', party: { leaderboard: true } }, 'admin', ctx({ now }));
 		if (locked.kind !== 'state') throw new Error('expected a state');
 		expect(locked.state.playback?.rate ?? 1).toBe(1);
 		expect(at(locked.state, now)).toBeCloseTo(before, 6);
-		const freed = applyMessage(locked.state, { type: 'party', party: { on: false } }, 'admin', ctx({ now: now + 5000 }));
+		const freed = applyMessage(locked.state, { type: 'party', party: { leaderboard: false } }, 'admin', ctx({ now: now + 5000 }));
 		if (freed.kind !== 'state') throw new Error('expected a state');
 		expect(freed.state.playback?.rate).toBe(0.8);
 		expect(at(freed.state, now + 5000)).toBeCloseTo(before + 5, 6);
@@ -91,8 +91,8 @@ describe('party games in the room', () => {
 		expect(own).toEqual({ kind: 'error', reason: 'own-song' });
 	});
 
-	it('records nothing while Party games is off', () => {
-		const state = apply(partyRoom(), { type: 'party', party: { on: false } });
+	it('records nothing while every game and extra is off', () => {
+		const state = apply(partyRoom(), { type: 'party', party: { leaderboard: false, vote: false, awards: false } });
 		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now: 5000, newId: () => 'z', listeners: 0 });
 		expect(result.state!.tally).toEqual([]);
 	});

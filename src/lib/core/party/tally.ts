@@ -1,5 +1,5 @@
 /**
- * The night's party record: one SongTally per song sung while Party games is on, with each
+ * The night's party record: one SongTally per song sung while any game or extra is on, with each
  * singer's plain and song-fair score, the cheers it got and the phones' votes. The leaderboard
  * and awards are worked out from it (standings.ts). It lives in the room, so phones and the
  * stage see it, and it clears when the host resets standings. Pure TypeScript.
@@ -10,7 +10,7 @@ import type { Battle } from './battle.ts';
 import type { TeamColor } from './teams.ts';
 import { TWIST_BONUS } from './twist-mix.ts';
 import { fairScore, type FairInput } from './fair-score.ts';
-import { judgeNeedsVotes, type PartySettings, type TwistKind, type VoteStyle } from './settings.ts';
+import { judgeNeedsVotes, partyOn, type PartySettings, type TwistKind, type VoteStyle } from './settings.ts';
 
 /** Songs kept: plenty for one night. */
 export const MAX_TALLY = 100;
@@ -67,7 +67,7 @@ export interface SongExtras {
 
 /**
  * Adds the song that just ended to the tally, newest first. `score` is its SongScore when it was
- * scored. Does nothing while Party games is off.
+ * scored. Does nothing while every game and extra is off.
  */
 export function recordSong(
 	tally: readonly SongTally[],
@@ -77,7 +77,7 @@ export function recordSong(
 	extras: SongExtras,
 	now: number
 ): SongTally[] {
-	if (!party.on || tally.some((song) => song.entryId === entry.id)) return [...tally];
+	if (!partyOn(party) || tally.some((song) => song.entryId === entry.id)) return [...tally];
 	const scored = score && score.entryId === entry.id ? score : null;
 	// A twisted song earns a bonus on the song-fair score when the host turns it on; the plain score stays as sung.
 	const bonus = entry.twist && party.twistBonus ? TWIST_BONUS : 0;
@@ -146,7 +146,7 @@ export function castVote(
 	now: number
 ): SongTally[] | VoteRefusal {
 	const song = tally.find((s) => s.entryId === vote.entryId);
-	if (!party.on || !(party.vote || judgeNeedsVotes(song?.battle))) return 'votes-off';
+	if (!(party.vote || judgeNeedsVotes(song?.battle))) return 'votes-off';
 	if (!song || now >= song.voteUntil) return 'voting-closed';
 	if (!voter.deviceId) return 'no-device-id';
 	if (voter.name && (song.battle?.singers ?? song.singers.map((s) => s.name)).some((name) => sameSinger(name, voter.name!)))

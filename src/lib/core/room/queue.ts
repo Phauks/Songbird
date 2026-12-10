@@ -214,7 +214,7 @@ export interface RoomState {
 	partsRev: number;
 	/** Party games: the host's settings (party/settings.ts), off by default. */
 	party: PartySettings;
-	/** Songs sung tonight with Party games on, newest first, for the leaderboard, votes and awards (party/tally.ts). */
+	/** Songs sung with any game or extra on, newest first, for the leaderboard, votes and awards (party/tally.ts). */
 	tally: SongTally[];
 	/** Battle challenges between phones waiting for an answer (party/battle.ts). */
 	challenges: Challenge[];

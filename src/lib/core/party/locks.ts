@@ -11,7 +11,7 @@
  */
 import type { MixSettings, RoomState } from '../room/queue.ts';
 import { allowedRate } from '../playback/key-tempo.ts';
-import { kingOn, ranked, teamsOn } from './settings.ts';
+import { contests, partyOn } from './settings.ts';
 
 type Contested = Pick<RoomState, 'party' | 'nowPlaying'>;
 
@@ -20,7 +20,7 @@ type Contested = Pick<RoomState, 'party' | 'nowPlaying'>;
  * King of the stage are playing, or a battle is on stage.
  */
 export function contest(state: Contested): boolean {
-	return ranked(state.party) || teamsOn(state.party) || kingOn(state.party) || (state.party.on && !!state.nowPlaying?.battle);
+	return contests(state.party) || (partyOn(state.party) && !!state.nowPlaying?.battle);
 }
 
 /** Which of the mixer's controls Games holds now. */

@@ -13,6 +13,9 @@ import { FASTER_RATE, TWIST_BONUS } from './twist-mix.ts';
 import { playedMix } from './locks.ts';
 import { askTwist, drawTwist, dropTwist, lyricsHidden, possibleTwists, vanishSpan, withoutTwist, withTwist } from './twists.ts';
 
+/** The extras that used to start on: leaderboard, crowd vote and awards. */
+const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
+
 const ctx = { now: 1000, newId: () => 'x' };
 const entry = (id: string, singer: string, extra: Partial<QueueEntry> = {}): QueueEntry => ({ id, song: DEMO_SONGS[0], singer, round: 0, addedAt: 0, ...extra });
 const line = (from: number, text: string) => ({ from, to: from + 5, text });
@@ -25,7 +28,7 @@ const MAP: SongMap = {
 };
 
 function room(party: Partial<RoomState['party']> = {}): RoomState {
-	return { ...emptyRoom('ABCD'), party: { ...DEFAULT_PARTY, on: true, leaderboard: false, twists: true, ...party } };
+	return { ...emptyRoom('ABCD'), party: { ...ALL_ON, leaderboard: false, twists: true, ...party } };
 }
 
 describe('twists', () => {
@@ -81,6 +84,10 @@ describe('twists', () => {
 		expect(drawTwist({ ...state, party: { ...state.party, twists: false } }, MAP, () => 0, 9).queue[0].twist).toBeUndefined();
 		const battle = { ...state, queue: [entry('a', 'Ana', { battle: { id: 'b', singers: ['Ana', 'Ben'], format: 'side', judge: 'score', rounds: 1, round: 0, turn: 0 } })] };
 		expect(drawTwist(battle, MAP, () => 0, 9).queue[0].twist).toBeUndefined();
+		// Games run together (Trevor, 2026-12-10): with Battle on too, a song that is not a battle still gets its twist.
+		const withBattle = { ...state, party: { ...state.party, battle: true } };
+		expect(drawTwist(withBattle, MAP, () => 0, 9).queue[0].twist).toMatchObject({ kind: 'keyUp', at: 9 });
+		expect(drawTwist({ ...battle, party: withBattle.party }, MAP, () => 0, 9).queue[0].twist).toBeUndefined();
 		const choice = { ...room({ twistOften: 'choice' }), queue: [entry('a', 'Ana')] };
 		expect(drawTwist(choice, MAP, () => 0, 9).queue[0].twist).toBeUndefined();
 		const asked = askTwist(choice, 'ana', MAP, () => 0.99, 9) as RoomState;
@@ -113,7 +120,7 @@ describe('twists', () => {
 	});
 
 	it('can be what the Roulette spins', () => {
-		const state = { ...room({ game: 'roulette', spinWhat: 'twist', twistKinds: ['keyUp', 'notesOnly'] }), queue: [entry('a', 'Ana')] };
+		const state = { ...room({ roulette: true, spinWhat: 'twist', twistKinds: ['keyUp', 'notesOnly'] }), queue: [entry('a', 'Ana')] };
 		const spun = spin(state, { songs: [], present: [], random: () => 0.99 }, ctx) as RoomState;
 		expect(spun.queue[0]).toMatchObject({ twist: { kind: 'notesOnly' }, roulette: { what: 'twist', landed: 'notesOnly', wheel: ['notesOnly', 'keyUp'] } });
 		expect(spin({ ...state, queue: [] }, { songs: [], present: [], random: () => 0 }, ctx)).toBe('nothing-queued');
@@ -122,13 +129,13 @@ describe('twists', () => {
 	it('are recorded with the song, add the bonus when on, and make someone Bravest', () => {
 		const sung = withTwist(entry('a', 'Ana'), 'vanish', 0);
 		const score = { entryId: 'a', at: 0, singers: [{ singer: 'Ana', total: 80, pitch: 0.8, steadiness: 0, timing: 0, vibratoSeconds: 0 }] } as never;
-		const plain = recordSong([], { ...DEFAULT_PARTY, on: true }, sung, score, { cheers: 0 }, 0);
+		const plain = recordSong([], { ...ALL_ON }, sung, score, { cheers: 0 }, 0);
 		expect(plain[0]).toMatchObject({ twist: 'vanish', singers: [{ score: 80, fair: 80 }] });
-		const bonus = recordSong([], { ...DEFAULT_PARTY, on: true, twistBonus: true }, sung, score, { cheers: 0 }, 0);
+		const bonus = recordSong([], { ...ALL_ON, twistBonus: true }, sung, score, { cheers: 0 }, 0);
 		expect(bonus[0].singers[0].fair).toBe(80 + TWIST_BONUS);
-		const ben = recordSong(plain, { ...DEFAULT_PARTY, on: true }, withTwist(entry('b', 'Ben'), 'keyUp', 0), null, { cheers: 0 }, 1);
+		const ben = recordSong(plain, { ...ALL_ON }, withTwist(entry('b', 'Ben'), 'keyUp', 0), null, { cheers: 0 }, 1);
 		expect(awards(ben).find((a) => a.kind === 'bravest')?.name).toBe('Ana');
-		const benAgain = recordSong(ben, { ...DEFAULT_PARTY, on: true }, withTwist(entry('c', 'Ben'), 'keyUp', 0), null, { cheers: 0 }, 2);
+		const benAgain = recordSong(ben, { ...ALL_ON }, withTwist(entry('c', 'Ben'), 'keyUp', 0), null, { cheers: 0 }, 2);
 		expect(awards(benAgain).find((a) => a.kind === 'bravest')?.name).toBe('Ben');
 	});
 });
@@ -167,7 +174,7 @@ describe('king of the stage', () => {
 	});
 
 	it('takes the fairness locks, like other contests', () => {
-		const state = { ...emptyRoom('ABCD'), party: { ...DEFAULT_PARTY, on: true, leaderboard: false, game: 'king' as const } };
+		const state = { ...emptyRoom('ABCD'), party: { ...ALL_ON, leaderboard: false, king: true } };
 		const out = applyMessage(state, { type: 'mix', mix: { tempo: 1.1, vocals: 50 } }, 'admin', ctx);
 		// The host's own mix is kept; the locks decide what plays (locks.ts).
 		expect(out.kind === 'state' && out.state.mix).toMatchObject({ tempo: 1.1, vocals: 50 });

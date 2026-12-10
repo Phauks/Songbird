@@ -64,6 +64,16 @@ const OTHER_VERSIONS = [
 ];
 
 /**
+ * Version words that work both ways: when the song's own title has one, the catalogue track is
+ * that version, so an upload without the word is the original or another take. Seen 2026-12-09
+ * with music videos on: "Déjà Vu (Goldenloop Remix)", 168 seconds in the catalogue, was matched to
+ * the original's upload of 227 seconds (inside the looser length bound for videos), so the remix's
+ * lyrics ran out at 1:38 of a longer song. Words like "edit" and "version" stay one-way: a music
+ * video of a "Radio Edit" track rarely says so in its title (our own judgement).
+ */
+const OWN_VERSIONS = ['live', 'remix', 'cover', 'karaoke', 'instrumental', 'acoustic', 'sped up', 'slowed', 'nightcore', 'demo', 'mashup', 'medley', 'parody'];
+
+/**
  * Points for an upload on the artist's own channel (or its Topic channel), over a re-upload by
  * someone else of the same length. Our own choice: enough to beat a lyric channel's copy, less
  * than the gap between official audio and a music video.
@@ -132,6 +142,9 @@ export function scoreCandidate(song: Song, candidate: AudioCandidate, mode: Matc
 	for (const phrase of OTHER_VERSIONS)
 		if (hasPhrase(candidate.title, phrase) && !hasPhrase(song.title, phrase))
 			return { candidate, reason: `Looks like a different version ("${phrase}").` };
+	for (const phrase of OWN_VERSIONS)
+		if (hasPhrase(song.title, phrase) && !hasPhrase(candidate.title, phrase))
+			return { candidate, reason: `Looks like a different version (not "${phrase}").` };
 
 	const reasons: string[] = [];
 	let score = 0;

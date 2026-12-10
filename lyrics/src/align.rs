@@ -2,15 +2,17 @@
 //! words sung in it, and read back when each word starts and ends.
 //!
 //! A song takes 40 to 90 aligner calls (spans, then one per line). Each `audiocpp_cli` run starts
-//! a fresh program and loads the 1.1 GB model again, which was most of the time on a GPU (our
+//! a fresh program and loads the model again, which was most of the time on a GPU (our
 //! measurement, docs/lyrics.md "Third round"). So the first call starts audio.cpp's own
 //! `audiocpp_server` next to the CLI, which keeps the model loaded, and every call after that is
-//! one request to it (`POST /v1/audio/alignments`, audio.cpp app/server/api.md at v0.9.7). If the
+//! one request to it (`POST /v1/audio/alignments`, audio.cpp app/server/api.md). If the
 //! server is missing or will not start, calls go to `audiocpp_cli` as before.
 //!
-//! Model: Qwen3-ForcedAligner-0.6B (Apache-2.0), run by audio.cpp's `qwen3_forced_aligner` family
-//! (audio.cpp docs/models/qwen3_forced_aligner.md at v0.9.7). It aligns one audio and transcript
-//! pair per call, up to about 5 minutes (Qwen model card, huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B).
+//! Model: the one pinned in `aligner.toml`, Cohere Transcribe 2.0 Nano (Apache-2.0), run by
+//! audio.cpp's `cohere_asr2` family from v0.9.8 (audio.cpp docs/models/cohere_asr2.md). Its word
+//! times come from a CTC head and a boundary head with 10 ms steps (the same doc). It can align a
+//! whole song's words in one call, but one call has nothing to pull it back when it loses its
+//! place, so we still give it one span or one line at a time (docs/lyrics.md, "Tenth round").
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -25,8 +27,9 @@ use songbird_processor::engine::run_cli;
 
 use crate::text::{aligner_text, matching_key};
 
-/// Sample rate we hand the aligner. Qwen3 audio models read 16 kHz; giving it that rate avoids a
-/// second resample inside audio.cpp.
+/// Sample rate we hand the aligner: 16 kHz mono, the rate every measurement in docs/lyrics.md
+/// used. audio.cpp resamples other rates itself (docs/models/cohere_asr2.md, "Output sample
+/// positions use the input audio's sample rate, including resampled inputs").
 pub const ALIGN_RATE: u32 = 16_000;
 
 /// One entry of audio.cpp's `--words-out` JSON (sample positions in the input file's rate).
@@ -48,6 +51,8 @@ pub struct AlignedWord {
 pub struct Aligner {
     pub cli: PathBuf,
     pub model: PathBuf,
+    /// audio.cpp's `--family` for the model (`aligner.toml`).
+    pub family: String,
     pub backend: String,
     /// Folder for the temporary WAV and JSON of each call.
     pub work_dir: PathBuf,
@@ -62,13 +67,20 @@ enum Slot {
 }
 
 impl Aligner {
-    pub fn new(cli: PathBuf, model: PathBuf, backend: String, work_dir: PathBuf) -> Self {
+    pub fn new(
+        cli: PathBuf,
+        model: PathBuf,
+        family: String,
+        backend: String,
+        work_dir: PathBuf,
+    ) -> Self {
         // Test runs only: SONGBIRD_ALIGN_SERVER=off keeps the old one-program-per-call way, to
         // compare the two. The app never sets it.
         let off = std::env::var("SONGBIRD_ALIGN_SERVER").is_ok_and(|v| v == "off");
         Aligner {
             cli,
             model,
+            family,
             backend,
             work_dir,
             server: RefCell::new(if off { Slot::Off } else { Slot::Untried }),
@@ -81,7 +93,13 @@ impl Aligner {
     fn ask_server(&self, wav: &[u8], text: &str, language: &str) -> Option<String> {
         let mut slot = self.server.borrow_mut();
         if matches!(*slot, Slot::Untried) {
-            *slot = match Server::start(&self.cli, &self.model, &self.backend, &self.work_dir) {
+            *slot = match Server::start(
+                &self.cli,
+                &self.model,
+                &self.family,
+                &self.backend,
+                &self.work_dir,
+            ) {
                 Ok(s) => Slot::Running(s),
                 Err(e) => {
                     eprintln!("aligner server not used, one program per call instead: {e:#}");
@@ -165,7 +183,7 @@ impl Aligner {
                     "--task".into(),
                     "align".into(),
                     "--family".into(),
-                    "qwen3_forced_aligner".into(),
+                    self.family.clone(),
                     "--model".into(),
                     self.model.display().to_string(),
                     "--backend".into(),
@@ -218,7 +236,13 @@ struct ServerAnswer {
 }
 
 impl Server {
-    fn start(cli: &Path, model: &Path, backend: &str, work_dir: &Path) -> Result<Server> {
+    fn start(
+        cli: &Path,
+        model: &Path,
+        family: &str,
+        backend: &str,
+        work_dir: &Path,
+    ) -> Result<Server> {
         let exe = server_path(cli);
         if !exe.is_file() {
             bail!("{} not found", exe.display());
@@ -244,12 +268,7 @@ impl Server {
                     .to_string(),
             )
             .args(["--task", "align", "--mode", "offline"])
-            .args([
-                "--family",
-                "qwen3_forced_aligner",
-                "--model-id",
-                SERVER_MODEL_ID,
-            ])
+            .args(["--family", family, "--model-id", SERVER_MODEL_ID])
             .arg("--model")
             .arg(model)
             .stdin(Stdio::null())
@@ -606,10 +625,11 @@ mod tests {
         let a = Aligner::new(
             dir.path().join("audiocpp_cli"),
             dir.path().join("m.gguf"),
+            "cohere_asr2".into(),
             "cpu".into(),
             dir.path().to_path_buf(),
         );
-        assert!(a.ask_server(b"RIFF", "hi", "English").is_none());
+        assert!(a.ask_server(b"RIFF", "hi", "en").is_none());
         assert!(matches!(*a.server.borrow(), Slot::Off));
     }
 

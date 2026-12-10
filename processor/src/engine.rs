@@ -490,7 +490,7 @@ mod tests {
         );
         assert_eq!(
             m.model_tag("htdemucs").unwrap(),
-            "audio.cpp@v0.9.7/htdemucs@b0f532ac"
+            "audio.cpp@v0.9.8/htdemucs@b0f532ac"
         );
     }
 

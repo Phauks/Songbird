@@ -136,7 +136,7 @@ export function lrclibEntryUrl(id: number): string {
 	return `https://lrclib.net/api/get/${id}`;
 }
 
-/** The aligner's model name from its tag ("audio.cpp@v0.9.7/qwen3-forced-aligner-0.6b@d37d7be5/timing-5"). */
+/** The aligner's model name from its tag ("audio.cpp@v0.9.8/cohere-transcribe-2.0-nano@c2df7d21/timing-6"). */
 export function alignerModel(tag: string): string {
 	return tag.split('/')[1]?.split('@')[0] ?? tag;
 }

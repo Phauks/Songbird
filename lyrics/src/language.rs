@@ -1,67 +1,91 @@
 //! Guess the language of lyrics so the aligner gets the right one.
 //!
-//! Qwen3-ForcedAligner handles 11 languages: Chinese, Cantonese, English, German, Spanish, French,
-//! Italian, Portuguese, Russian, Korean and Japanese (audio.cpp README model table and the Qwen3-ASR
-//! README, github.com/QwenLM/Qwen3-ASR). The guess below is our own heuristic: the writing system
-//! first, then counts of very common short words for the Latin-script languages. The catalogue or
-//! the host can always override it.
+//! Cohere Transcribe 2.0 handles 14 languages: Arabic, Chinese, Dutch, English, French, German,
+//! Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese (audio.cpp
+//! docs/models/cohere_asr2.md at v0.9.8, "Languages"), and takes them as codes such as `en`
+//! (the same doc, "Request options"). Russian and Cantonese, which the earlier Qwen model took,
+//! are not among them. The guess below is our own heuristic: the writing system first, then
+//! counts of very common short words for the Latin-script languages. The catalogue or the host
+//! can always override it.
 
-/// Languages the aligner takes, as the labels audio.cpp's `--language` accepts.
+/// Languages the aligner takes, as the codes audio.cpp's `--language` accepts.
 pub const SUPPORTED: &[&str] = &[
-    "Chinese",
-    "Cantonese",
-    "English",
-    "German",
-    "Spanish",
-    "French",
-    "Italian",
-    "Portuguese",
-    "Russian",
-    "Korean",
-    "Japanese",
+    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
+];
+
+/// English names for the codes above, for `--language spanish`.
+const NAMES: &[(&str, &str)] = &[
+    ("arabic", "ar"),
+    ("german", "de"),
+    ("greek", "el"),
+    ("english", "en"),
+    ("spanish", "es"),
+    ("french", "fr"),
+    ("italian", "it"),
+    ("japanese", "ja"),
+    ("korean", "ko"),
+    ("dutch", "nl"),
+    ("polish", "pl"),
+    ("portuguese", "pt"),
+    ("vietnamese", "vi"),
+    ("chinese", "zh"),
 ];
 
 const STOPWORDS: &[(&str, &[&str])] = &[
     (
-        "English",
+        "en",
         &[
             "the", "and", "you", "i", "to", "me", "my", "it", "is", "in", "of", "a", "that", "we",
             "your", "don't", "i'm", "on", "be",
         ],
     ),
     (
-        "Spanish",
+        "es",
         &[
             "el", "la", "que", "de", "y", "yo", "tu", "te", "mi", "es", "en", "no", "me", "por",
             "los", "las", "un", "una", "con", "para",
         ],
     ),
     (
-        "French",
+        "fr",
         &[
             "le", "la", "les", "et", "je", "tu", "de", "un", "une", "est", "pas", "que", "qui",
             "dans", "mon", "ma", "moi", "toi", "nous", "vous",
         ],
     ),
     (
-        "German",
+        "de",
         &[
             "der", "die", "das", "und", "ich", "du", "nicht", "ist", "ein", "eine", "mich", "dich",
             "mein", "wir", "sie", "es", "zu", "mit", "auf", "was",
         ],
     ),
     (
-        "Italian",
+        "it",
         &[
             "il", "la", "che", "di", "e", "io", "tu", "non", "un", "una", "mi", "ti", "per",
             "sono", "come", "con", "del", "della", "ma", "se",
         ],
     ),
     (
-        "Portuguese",
+        "pt",
         &[
             "o", "a", "que", "de", "e", "eu", "você", "não", "um", "uma", "meu", "minha", "com",
             "para", "se", "do", "da", "em", "os", "as",
+        ],
+    ),
+    (
+        "nl",
+        &[
+            "het", "een", "en", "ik", "je", "niet", "is", "dat", "van", "mijn", "jij", "we",
+            "zijn", "op", "voor", "maar", "met", "wat", "ook", "naar",
+        ],
+    ),
+    (
+        "pl",
+        &[
+            "nie", "się", "to", "jest", "na", "że", "ja", "ty", "jak", "mnie", "mi", "co", "tak",
+            "już", "tylko", "dla", "czy", "bo", "być", "moje",
         ],
     ),
 ];
@@ -72,6 +96,9 @@ pub fn guess(text: &str) -> Option<&'static str> {
     let mut kana = 0usize;
     let mut hangul = 0usize;
     let mut cyrillic = 0usize;
+    let mut arabic = 0usize;
+    let mut greek = 0usize;
+    let mut vietnamese = 0usize;
     let mut letters = 0usize;
     for c in text.chars().filter(|c| c.is_alphabetic()) {
         letters += 1;
@@ -80,6 +107,13 @@ pub fn guess(text: &str) -> Option<&'static str> {
             0xAC00..=0xD7AF | 0x1100..=0x11FF => hangul += 1,
             0x4E00..=0x9FFF | 0x3400..=0x4DBF => han += 1,
             0x0400..=0x04FF => cyrillic += 1,
+            0x0600..=0x06FF | 0x0750..=0x077F => arabic += 1,
+            0x0370..=0x03FF | 0x1F00..=0x1FFF => greek += 1,
+            // Letters Vietnamese has and the other Latin-script languages here do not: the
+            // Unicode block of its toned vowels, and the horned and barred letters.
+            0x1EA0..=0x1EF9 | 0x01A0 | 0x01A1 | 0x01AF | 0x01B0 | 0x0110 | 0x0111 => {
+                vietnamese += 1
+            }
             _ => {}
         }
     }
@@ -88,16 +122,26 @@ pub fn guess(text: &str) -> Option<&'static str> {
     }
     let share = |n: usize| n as f64 / letters as f64;
     if share(kana) > 0.05 {
-        return Some("Japanese");
+        return Some("ja");
     }
     if share(hangul) > 0.2 {
-        return Some("Korean");
+        return Some("ko");
     }
     if share(han) > 0.2 {
-        return Some("Chinese");
+        return Some("zh");
     }
+    if share(arabic) > 0.2 {
+        return Some("ar");
+    }
+    if share(greek) > 0.2 {
+        return Some("el");
+    }
+    // Russian and the other Cyrillic-script languages are not ones the aligner takes.
     if share(cyrillic) > 0.2 {
-        return Some("Russian");
+        return None;
+    }
+    if share(vietnamese) > 0.05 {
+        return Some("vi");
     }
     let words: Vec<String> = text
         .split_whitespace()
@@ -116,25 +160,17 @@ pub fn guess(text: &str) -> Option<&'static str> {
     best.map(|b| b.0)
 }
 
-/// Turn a code or name ("en", "es-MX", "spanish") into the aligner's label, if supported.
+/// Turn a code or name ("en", "es-MX", "spanish") into the aligner's code, if supported.
 pub fn normalize(lang: &str) -> Option<&'static str> {
     let l = lang.trim().to_lowercase();
     let code = l.split(['-', '_']).next().unwrap_or("");
-    let by_code = match code {
-        "zh" | "cmn" => Some("Chinese"),
-        "yue" => Some("Cantonese"),
-        "en" => Some("English"),
-        "de" => Some("German"),
-        "es" => Some("Spanish"),
-        "fr" => Some("French"),
-        "it" => Some("Italian"),
-        "pt" => Some("Portuguese"),
-        "ru" => Some("Russian"),
-        "ko" => Some("Korean"),
-        "ja" => Some("Japanese"),
-        _ => None,
-    };
-    by_code.or_else(|| SUPPORTED.iter().copied().find(|s| s.to_lowercase() == l))
+    // Mandarin's own code; Cantonese (`yue`) is left out on purpose.
+    let code = if code == "cmn" { "zh" } else { code };
+    SUPPORTED
+        .iter()
+        .copied()
+        .find(|s| *s == code)
+        .or_else(|| NAMES.iter().find(|(name, _)| *name == l).map(|(_, c)| *c))
 }
 
 #[cfg(test)]
@@ -145,26 +181,45 @@ mod tests {
     fn guesses() {
         assert_eq!(
             guess("I took all the blame while you cursed my last name"),
-            Some("English")
+            Some("en")
         );
         assert_eq!(
             guess("que bueno que swipeaste a la derecha mamá"),
-            Some("Spanish")
+            Some("es")
         );
-        assert_eq!(
-            guess("Ich kann dich nicht vergessen und du"),
-            Some("German")
-        );
-        assert_eq!(guess("きみの名は"), Some("Japanese"));
-        assert_eq!(guess("사랑해요"), Some("Korean"));
-        assert_eq!(guess("我爱你"), Some("Chinese"));
+        assert_eq!(guess("Ich kann dich nicht vergessen und du"), Some("de"));
+        assert_eq!(guess("Ik hou van jou en je weet dat het niet"), Some("nl"));
+        assert_eq!(guess("Nie wiem jak to jest że ty już nie"), Some("pl"));
+        assert_eq!(guess("Em ơi đừng khóc nữa, anh vẫn ở đây"), Some("vi"));
+        assert_eq!(guess("きみの名は"), Some("ja"));
+        assert_eq!(guess("사랑해요"), Some("ko"));
+        assert_eq!(guess("我爱你"), Some("zh"));
+        assert_eq!(guess("حبيبي يا نور العين"), Some("ar"));
+        assert_eq!(guess("Σ' αγαπώ πολύ"), Some("el"));
         assert_eq!(guess("123"), None);
     }
 
     #[test]
+    fn russian_is_not_guessed_as_something_else() {
+        assert_eq!(guess("Я тебя люблю, а ты меня нет"), None);
+    }
+
+    #[test]
     fn normalizes() {
-        assert_eq!(normalize("es-MX"), Some("Spanish"));
-        assert_eq!(normalize("english"), Some("English"));
-        assert_eq!(normalize("nl"), None);
+        assert_eq!(normalize("es-MX"), Some("es"));
+        assert_eq!(normalize("english"), Some("en"));
+        assert_eq!(normalize("EN"), Some("en"));
+        assert_eq!(normalize("cmn"), Some("zh"));
+        assert_eq!(normalize("nl"), Some("nl"));
+        assert_eq!(normalize("ru"), None);
+        assert_eq!(normalize("yue"), None);
+    }
+
+    #[test]
+    fn every_name_is_a_supported_code() {
+        for (_, code) in NAMES {
+            assert!(SUPPORTED.contains(code), "{code}");
+        }
+        assert_eq!(NAMES.len(), SUPPORTED.len());
     }
 }

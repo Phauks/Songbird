@@ -96,7 +96,7 @@ enum Cmd {
         engine: Option<PathBuf>,
         #[arg(long, default_value = "cuda")]
         backend: String,
-        /// The engine build, recorded in each package (for example 5cfb72a-cuda12).
+        /// The engine build, recorded in each package (for example 423d43f-cuda12).
         #[arg(long)]
         engine_version: Option<String>,
         /// Stop after this many seconds in total.

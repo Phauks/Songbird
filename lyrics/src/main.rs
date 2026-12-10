@@ -42,17 +42,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Say which alignment model is pinned and whether it (and the speech recogniser) are installed.
+    /// Say which word-timing model is pinned and whether it is installed.
     Models {
         #[arg(long)]
         models_dir: PathBuf,
     },
-    /// Download the pinned alignment model (hash-checked); with --asr also the speech recogniser.
+    /// Download the pinned word-timing model (hash-checked). The one file aligns words and
+    /// transcribes singing.
     Install {
         #[arg(long)]
         models_dir: PathBuf,
-        #[arg(long)]
-        asr: bool,
     },
     /// Look the song up on LRCLIB and print its lines (with line times when it has them).
     Fetch {
@@ -126,10 +125,9 @@ enum Cmd {
         /// for all of them, so the host can change the choice for songs already prepared.
         #[arg(long)]
         every_choice: bool,
-        /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
-        /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
-        /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
-        /// song's length).
+        /// Transcribe the stem with the model to find where lines are sung: `auto` when the
+        /// lyrics have no line times, `always`, or `never`. Slow on a CPU (about the song's
+        /// length).
         #[arg(long, value_enum, default_value = "auto")]
         transcribe: Transcribe,
         /// Keep the transcript in this JSON file and reuse it when it exists.
@@ -224,33 +222,24 @@ fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Cmd::Models { models_dir } => {
             let m = AlignModel::builtin()?;
-            let asr = AlignModel::builtin_asr()?;
             emit(json!({
                 "event": "done",
                 "model": m.id,
                 "tag": m.tag()?,
                 "installed": m.installed(&models_dir)?.is_some(),
-                "asrInstalled": asr.installed(&models_dir)?.is_some(),
             }));
         }
-        Cmd::Install { models_dir, asr } => {
-            let mut models = vec![AlignModel::builtin()?];
-            if asr {
-                models.push(AlignModel::builtin_asr()?);
-            }
-            for m in models {
-                let mut last = 0u64;
-                let path = m.install(&models_dir, |done, total| {
-                    if done - last >= 50 << 20 {
-                        last = done;
-                        emit(json!({ "event": "progress", "stage": "download", "model": m.id, "bytes": done, "total": total }));
-                    }
-                })?;
-                emit(
-                    json!({ "event": "progress", "stage": "installed", "model": m.id, "path": path }),
-                );
-            }
-            emit(json!({ "event": "done", "tag": AlignModel::builtin()?.tag()? }));
+        Cmd::Install { models_dir } => {
+            let m = AlignModel::builtin()?;
+            let mut last = 0u64;
+            let path = m.install(&models_dir, |done, total| {
+                if done - last >= 50 << 20 {
+                    last = done;
+                    emit(json!({ "event": "progress", "stage": "download", "model": m.id, "bytes": done, "total": total }));
+                }
+            })?;
+            emit(json!({ "event": "progress", "stage": "installed", "model": m.id, "path": path }));
+            emit(json!({ "event": "done", "tag": m.tag()? }));
         }
         Cmd::Fetch {
             title,
@@ -377,7 +366,8 @@ fn run(cli: Cli) -> Result<()> {
             let mono = downmix(&pcm);
             let mono = audio::resample(&mono, ALIGN_RATE);
             let work = tempdir_near(&out)?;
-            let aligner = Aligner::new(cli, model_path, backend, work.clone());
+            let aligner =
+                Aligner::new(cli, model_path, model.family.clone(), backend, work.clone());
             let opts = Options {
                 language: language.into(),
                 max_span,
@@ -390,33 +380,23 @@ fn run(cli: Cli) -> Result<()> {
                 words,
             };
             let started = std::time::Instant::now();
-            let asr = AlignModel::builtin_asr()?;
-            let asr_installed = asr.installed(&models_dir)?;
             // Without line times, a transcript is what places lines: on the JamendoLyrics rock
             // song it moved words within 0.3 s from 19% to 55% (docs/lyrics.md).
             let wanted = match transcribe {
                 Transcribe::Always => true,
                 Transcribe::Never => false,
                 Transcribe::Auto => {
-                    !src.is_synced()
-                        && asr_installed.is_some()
-                        && matches!(placement, Placement::Auto | Placement::Transcript)
+                    !src.is_synced() && matches!(placement, Placement::Auto | Placement::Transcript)
                 }
             };
             let heard = match (&transcript, wanted) {
                 (Some(p), _) if p.exists() => Some(read_transcript(p)?),
                 (_, true) => {
-                    let asr_path = asr_installed.ok_or_else(|| {
-                        anyhow!(
-                            "speech recogniser not installed; run `songbird-lyrics install --asr --models-dir {}`",
-                            models_dir.display()
-                        )
-                    })?;
                     emit(json!({ "event": "progress", "stage": "transcribe" }));
                     let h = anchor::transcribe(
                         &aligner.cli,
-                        &asr_path,
                         &aligner.model,
+                        &aligner.family,
                         &aligner.backend,
                         &work,
                         &mono.channels[0],

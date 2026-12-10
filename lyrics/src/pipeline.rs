@@ -35,10 +35,11 @@ pub enum Placement {
 
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// Aligner language label (see [`crate::language`]).
+    /// Aligner language code (see [`crate::language`]).
     pub language: String,
-    /// Longest stretch of audio given to the aligner in one call, in seconds. audio.cpp's Qwen3
-    /// audio encoder refuses more than about 120 s (1500 positions; measured in docs/lyrics.md).
+    /// Longest stretch of audio given to the aligner in one call, in seconds. Short spans keep a
+    /// mistake inside its own span (docs/lyrics.md, "Tenth round"); the earlier Qwen3 aligner also
+    /// refused more than about 120 s.
     pub max_span: f64,
     pub placement: Placement,
     /// Run the second, refining pass.
@@ -89,7 +90,7 @@ pub enum WordSource {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            language: "English".into(),
+            language: "en".into(),
             max_span: 30.0,
             placement: Placement::Auto,
             refine: true,

@@ -1,12 +1,12 @@
 # Party games
 
-Party games are optional extras the host turns on with the **Party games** switch in Games on the host screen (Trevor, 2026-12-03, parked; design approved 2026-12-04: "look cool. get it in"). The design doc is https://claude.ai/artifact/QMFh8kiaw7pUCrcsHzzXNc and the approved mockups are https://claude.ai/artifact/EgPJ6xaAokKaoezH5esTYK. Everything is off until the host turns the card on, and every part has its own switch, following Trevor's wish for several options as settings rather than one locked choice.
+Party games are optional extras the host turns on from the **Party games** card in admin (Trevor, 2026-12-03, parked; design approved 2026-12-04: "look cool. get it in"). The design doc is https://claude.ai/artifact/QMFh8kiaw7pUCrcsHzzXNc and the approved mockups are https://claude.ai/artifact/EgPJ6xaAokKaoezH5esTYK. Everything is off until the host turns the card on, and every part has its own switch, following Trevor's wish for several options as settings rather than one locked choice.
 
 This file describes what is built. Open questions in the design doc were not answered, so the doc's recommended defaults apply: song-fair ranking, everyone votes, and Leaderboard, Crowd vote and Awards all on once the card is on.
 
 ## What is built
 
-- **Leaderboard.** Standings for the night, on the stage between songs (6 s, `STANDINGS_SECONDS`) on a Standings tab on guest devices, and as the Standings card in Games on the host screen while a game has standings (`standingsShown`; Trevor, 2026-12-05: "any page the guest has access to, the host should have access to"). Ranked by best song, average of the top 3, total, cheers or crowd votes. The score can be song-fair, plain, or placings (3, 2, 1 points per rotation round). Ties go to more cheers, then whoever sang first. "Kind mode" hides the places below the top 3.
+- **Leaderboard.** Standings for the night, on the stage between songs (6 s, `STANDINGS_SECONDS`) on a Standings tab on guest devices, and as the first card in Games on the host screen while a game has standings (`standingsShown`; Trevor, 2026-12-05: "any page the guest has access to, the host should have access to"). Ranked by best song, average of the top 3, total, cheers or crowd votes. The score can be song-fair, plain, or placings (3, 2, 1 points per rotation round). Ties go to more cheers, then whoever sang first. "Kind mode" hides the places below the top 3.
 - **Crowd vote.** For 15 s after a song (`VOTE_SECONDS`), phones can give 1 to 5 stars or a thumbs up. A singer can't vote on their own song, one vote per phone (kept by a hash of the device id, never the id itself). Every phone in the room may vote: all of them join through the Songbird relay, so the earlier "only phones on the home Wi-Fi" choice was removed (2026-12-04).
 - **Awards.** Steadiest voice, On the beat, Best vibrato, Crowd favorite and Bravest (most songs sung with a twist; on a tie, whoever got there first), from the scoring extras, the votes and the twists.
 - **Twists.** See below.
@@ -14,7 +14,7 @@ This file describes what is built. Open questions in the design doc were not ans
 
 ## Battle
 
-Pick **Battle** as the game in Games. Two to four singers sing the same song, the fairest contest since song, key, speed and mix are the same for everyone (design doc, Fairness). Rules are in `src/lib/core/party/battle.ts`.
+Pick **Battle** as the game on the Party games card. Two to four singers sing the same song, the fairest contest since song, key, speed and mix are the same for everyone (design doc, Fairness). Rules are in `src/lib/core/party/battle.ts`.
 
 - **Starting one.** The host taps Battle on a queued song and sets it up in the Battle sheet, or a phone challenges someone from its next queued song ("Challenge someone"); the other phone gets Accept or Not this time, and an unanswered challenge lapses after 5 minutes. The battle keeps the song's place in the queue. The host can turn challenges from phones off.
 - **Formats.** Side by side: everyone sings the whole song at once, each on their own mic, so scoring ignores song parts. Take turns: the song back to back, one singer each, the shorter version unless the host picked a length. Trade lines: the lines are split with the usual parts rules (`src/lib/core/lyrics/parts.ts`).
@@ -45,7 +45,7 @@ Pick **Teams** as the game. Two to four teams, each with a color (blue, gold, pi
 - **Team score.** The average of the team's songs (default), their total, or the average of its best 3. Points come from scores (default; song-fair unless the leaderboard is set to plain), crowd votes, or cheers. A song counts for the team it was sung for (`SongTally.team`), so moving someone later leaves their earlier songs with their old team: our own choice.
 - **Team relay.** With the switch on, the host can make a queued song a team relay: the whole team sings it, up to four singers, the queued singer first, with the lines split by the usual parts rules (`src/lib/core/lyrics/parts.ts`).
 - **Fairness.** Teams playing take the same tempo and guide vocal locks as ranked songs, even with the leaderboard off.
-- **Screens.** Stage: the team scoreboard between songs (even with the leaderboard off), which team is up, and the team's color on the Now singing label. Phones: Pick your team, the team you are on, and team scores on the Standings tab. Host screen: the team settings sit in the Teams card in Games rather than the mockup's separate sheet, like the other games' settings. End teams sets the game back to None.
+- **Screens.** Stage: the team scoreboard between songs (even with the leaderboard off), which team is up, and the team's color on the Now singing label. Phones: Pick your team, the team you are on, and team scores on the Standings tab. Admin: the team settings sit in the Party games card rather than the mockup's separate sheet, like the other games' settings. End teams sets the game back to None.
 
 ## Twists
 
@@ -76,7 +76,7 @@ Our own design, not taken from a source; the numbers are first guesses to tune a
 
 - Rules: `src/lib/core/party/` (`settings.ts`, `tally.ts`, `standings.ts`, `fair-score.ts`, `fair-input.ts`, `battle.ts`, `roulette.ts`, `roulette-pool.ts`, `teams.ts`, `twists.ts`, `twist-mix.ts`, `passes.ts`, `king.ts`), each with Vitest tests, plus `room-party.test.ts` for the room messages.
 - Room state: `RoomState.party` (settings), `RoomState.tally` (the night's scored songs, at most 100) and `RoomState.challenges` (open battle challenges) , `RoomState.roulette` (volunteers, passes used) and `RoomState.teams` (tonight's teams); a battle, spin, team relay or twist rides on its queue entry (`QueueEntry.battle`, `QueueEntry.roulette`, `QueueEntry.team`, `QueueEntry.twist`). The hub records a song into the tally when it ends with party games on. Messages: `party`, `partyReset`, `battle`, `spin`, `teamName`, `teamMove`, `teamShuffle` and `teamRelay` (host), `vote`, `challenge`, `answerChallenge`, `pass`, `volunteer`, `joinTeam`, `askTwist` and `dropTwist` (guests).
-- Screens: `GamesPlace` (the Party games switch and the game picker; with the switch off it is the only card), `GameCard` (the picked game's settings, with `RouletteOptions` and `TeamsOptions`), `GameExtras` (Leaderboard, Crowd vote, Twists, Awards and the fairness locks), `HostStandings` (with Reset standings) and `BattleSheet` (host screen; Games layout mockup, 2026-12-10, https://claude.ai/artifact/5pWdZKBJby2w1C5cccczZB). Pitch and scoring (`ScoringPanel`) is a section of Settings, since it is set once and works without any game. `StageStandings`, `StageTeams`, `StageTwist`, `StageBattle`, `StageBattleWin` and `StageWheel` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge`, `PhoneBattle`, `PhoneSpin`, `PhoneTeamPick` and `PhoneTwist` (phones).
+- Screens: `PartyGamesPanel`, `HostStandings`, `RouletteOptions`, `TeamsOptions` and `BattleSheet` (admin), `StageStandings`, `StageTeams`, `StageTwist`, `StageBattle`, `StageBattleWin` and `StageWheel` (stage), `PhoneVote`, `PhoneStandings`, `PhoneChallenge`, `PhoneBattle`, `PhoneSpin`, `PhoneTeamPick` and `PhoneTwist` (phones).
 
 ## Still to build
 

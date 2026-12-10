@@ -1,8 +1,7 @@
 <script lang="ts">
-	// Roulette on the Game card (approved party modes mockup, board "Host: Roulette", 2026-12-04;
-	// Games layout mockup, 2026-12-10): Spin now first, since it is the one thing pressed while
-	// singing, then what spins, where songs and singers come from, passes, when it spins and
-	// mystery songs.
+	// Roulette's settings on the Party games card (approved party modes mockup, board "Host ·
+	// Roulette", 2026-12-04): what spins, where songs and singers come from, passes, when it spins,
+	// mystery songs, and Spin now.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { songKey } from '#lib/core/songs/songs.ts';
@@ -10,16 +9,13 @@
 	import { SPIN_PASSES, SPIN_SINGERS, SPIN_WHAT, SPIN_WHEN, type PartySettings, type SpinSingers, type SpinWhat, type SpinWhen } from '#lib/core/party/settings.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
-	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
-	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
+	import { Info } from '#lib/ui/icons.ts';
 	import Dices from '@lucide/svelte/icons/dices';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 	const party = $derived(live.party);
-	/** Whether a spin picks a song, so the song settings apply. */
-	const songSpin = $derived(party.spinWhat === 'both' || party.spinWhat === 'song');
 
 	function set(change: Partial<PartySettings>) {
 		room?.send({ type: 'party', party: change });
@@ -57,41 +53,34 @@
 </script>
 
 <div class="roulette">
+	<Choices look="chips" title={m.roulette_what()} value={party.spinWhat} items={SPIN_WHAT.map((value) => ({ value, label: WHAT[value][0]() }))} onpick={(spinWhat) => set({ spinWhat })} />
+	<p class="small">{WHAT[party.spinWhat][1]()}</p>
+
+	{#if party.spinWhat === 'both' || party.spinWhat === 'song'}
+		<span class="label">{m.roulette_songs_from()}</span>
+		<div class="sources">
+			<Checkbox checked={party.spinFavorites} note={m.roulette_ready_count({ count: ready.favorites })} onchange={(spinFavorites) => set({ spinFavorites })}>
+				{m.roulette_from_favorites()}
+			</Checkbox>
+			<Checkbox checked={party.spinSung} note={m.roulette_ready_count({ count: ready.sung })} onchange={(spinSung) => set({ spinSung })}>
+				{m.roulette_from_sung()}
+			</Checkbox>
+		</div>
+		<p class="info"><Info size={18} aria-hidden="true" />{m.roulette_ready_note({ count: ready.total })}</p>
+		<SwitchRow title={m.roulette_not_ready()} note={m.roulette_not_ready_note()} checked={party.spinNotReady} onclick={() => set({ spinNotReady: !party.spinNotReady })} />
+	{/if}
+
+	{#if party.spinWhat !== 'singer' && party.spinWhat !== 'twist'}
+		<Choices look="chips" title={m.roulette_singers()} value={party.spinSingers} items={SPIN_SINGERS.map((value) => ({ value, label: SINGERS[value]() }))} onpick={(spinSingers) => set({ spinSingers })} />
+	{/if}
+	{#if party.spinWhat === 'both' || party.spinWhat === 'song'}
+		<Choices look="chips" title={m.roulette_passes()} value={party.passes} items={SPIN_PASSES.map((value) => ({ value, label: String(value) }))} onpick={(passes) => set({ passes })} />
+	{/if}
+	<Choices look="chips" title={m.roulette_when()} value={party.spinWhen} items={SPIN_WHEN.map((value) => ({ value, label: WHEN[value]() }))} onpick={(spinWhen) => set({ spinWhen })} />
+	{#if party.spinWhat === 'both' || party.spinWhat === 'song'}
+		<SwitchRow title={m.roulette_mystery()} note={m.roulette_mystery_note()} checked={party.mystery} onclick={() => set({ mystery: !party.mystery })} />
+	{/if}
 	<button class="btn primary spin" onclick={spinNow}><Dices size={20} aria-hidden="true" />{m.roulette_spin_now()}</button>
-	<SettingGroup>
-		<SettingRow wide title={m.roulette_what()} note={WHAT[party.spinWhat][1]()}>
-			<Choices look="chips" label={m.roulette_what()} value={party.spinWhat} items={SPIN_WHAT.map((value) => ({ value, label: WHAT[value][0]() }))} onpick={(spinWhat) => set({ spinWhat })} />
-		</SettingRow>
-		{#if songSpin}
-			<SettingRow wide title={m.roulette_songs_from()} note={m.roulette_ready_note({ count: ready.total })}>
-				<div class="sources">
-					<Checkbox checked={party.spinFavorites} note={m.roulette_ready_count({ count: ready.favorites })} onchange={(spinFavorites) => set({ spinFavorites })}>
-						{m.roulette_from_favorites()}
-					</Checkbox>
-					<Checkbox checked={party.spinSung} note={m.roulette_ready_count({ count: ready.sung })} onchange={(spinSung) => set({ spinSung })}>
-						{m.roulette_from_sung()}
-					</Checkbox>
-				</div>
-			</SettingRow>
-			<SwitchRow title={m.roulette_not_ready()} note={m.roulette_not_ready_note()} checked={party.spinNotReady} onclick={() => set({ spinNotReady: !party.spinNotReady })} />
-		{/if}
-		{#if party.spinWhat !== 'singer' && party.spinWhat !== 'twist'}
-			<SettingRow title={m.roulette_singers()}>
-				<Choices look="chips" label={m.roulette_singers()} value={party.spinSingers} items={SPIN_SINGERS.map((value) => ({ value, label: SINGERS[value]() }))} onpick={(spinSingers) => set({ spinSingers })} />
-			</SettingRow>
-		{/if}
-		{#if songSpin}
-			<SettingRow title={m.roulette_passes()}>
-				<Choices look="chips" label={m.roulette_passes()} value={party.passes} items={SPIN_PASSES.map((value) => ({ value, label: String(value) }))} onpick={(passes) => set({ passes })} />
-			</SettingRow>
-		{/if}
-		<SettingRow title={m.roulette_when()}>
-			<Choices look="chips" label={m.roulette_when()} value={party.spinWhen} items={SPIN_WHEN.map((value) => ({ value, label: WHEN[value]() }))} onpick={(spinWhen) => set({ spinWhen })} />
-		</SettingRow>
-		{#if songSpin}
-			<SwitchRow title={m.roulette_mystery()} note={m.roulette_mystery_note()} checked={party.mystery} onclick={() => set({ mystery: !party.mystery })} />
-		{/if}
-	</SettingGroup>
 </div>
 
 <style>
@@ -100,10 +89,34 @@
 		flex-direction: column;
 		gap: 0.75rem;
 	}
+	.small {
+		margin: 0;
+		color: var(--muted);
+		font-size: var(--text-small);
+	}
+	.label {
+		font-size: var(--text-small);
+		font-weight: 700;
+		color: var(--muted);
+	}
 	.sources {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem 1.5rem;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.info {
+		display: flex;
+		gap: 0.5rem;
+		margin: 0;
+		padding: 0.6rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--info-bg);
+		border: 1px solid var(--info-border);
+		font-size: var(--text-small);
+	}
+	.info :global(svg) {
+		flex: none;
+		color: var(--info);
 	}
 	.spin {
 		align-self: flex-start;

@@ -355,7 +355,7 @@
 		background: rgba(15, 10, 28, 0.55);
 	}
 	.solid {
-		background: #000;
+		background: var(--black);
 	}
 	.line {
 		display: flex;

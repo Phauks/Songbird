@@ -16,7 +16,8 @@
 	import GameExtras from '#lib/ui/GameExtras.svelte';
 	import HostStandings from '#lib/ui/HostStandings.svelte';
 	import RouletteOptions from '#lib/ui/RouletteOptions.svelte';
-	import SectionsPlace, { type PlaceSection } from '#lib/ui/SectionsPlace.svelte';
+	import SectionsPlace, { type PlaceSection } from '#lib/ui/kit/SectionsPlace.svelte';
+	import type { CardId } from '#lib/core/host/places.ts';
 	import TeamsOptions from '#lib/ui/TeamsOptions.svelte';
 	import { Trophy } from '#lib/ui/icons.ts';
 	import Award from '@lucide/svelte/icons/award';
@@ -38,7 +39,7 @@
 		return { checked: party[key], onclick: () => room?.send({ type: 'party', party: { [key]: !party[key] } as Partial<PartySettings> }) };
 	}
 
-	const sections = $derived<PlaceSection[]>([
+	const sections = $derived<PlaceSection<CardId>[]>([
 		{ card: 'battle', heading: m.host_place_games(), label: m.party_game_battle(), note: m.party_game_battle_note(), icon: Swords, tone: 'var(--pink)', toggle: toggle('battle'), body: battle },
 		{ card: 'roulette', label: m.party_game_roulette(), note: m.party_game_roulette_note(), icon: Dices, tone: 'var(--violet)', toggle: toggle('roulette'), body: roulette },
 		{ card: 'teams', label: m.party_game_teams(), note: m.party_game_teams_note(), icon: Users, tone: 'var(--blue)', toggle: toggle('teams'), body: teams },

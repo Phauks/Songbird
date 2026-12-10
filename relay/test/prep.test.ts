@@ -16,6 +16,8 @@ import type { WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 import { SongFiles } from '../src/song-files.ts';
 import { handleRecording } from '../src/recordings.ts';
 import type { Recording } from '../../src/lib/core/prep/recording.ts';
+import type { UploadSearch } from '../../src/lib/core/ports.ts';
+import type { YouTubeFound } from '../../src/lib/core/prep/prep.ts';
 
 const song: Song = { id: 'deezer:1', title: 'Dancing Queen', artist: 'ABBA', duration: 231, colors: ['#000000', '#ffffff'] };
 const VIDEO = 'abcdefghijk';
@@ -393,6 +395,92 @@ describe("song prep in the night's room", () => {
 		expect(result.searches).toBe(1);
 	});
 
+	it("finds the recording with the relay's own search, and asks the machine only when that finds nothing fitting or fails", async () => {
+		const RELAY = 'relayAAAAAA';
+		const relay = (answer: () => Promise<YouTubeFound[]>): UploadSearch & { asked: number } => {
+			const search = { id: 'youtube-search', asked: 0, search: () => (search.asked++, answer()) };
+			return search;
+		};
+		const run = (search: UploadSearch) =>
+			inRoom(async (storage) => {
+				const machines = new FakeMachines([finishes]);
+				const prep = await RoomPrep.open({ ...options(storage, machines).o, search });
+				prep.want([song]);
+				await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready');
+				return { youtube: machines.current.submitted[0].youtube, machineSearches: machines.current.searches, others: prep.keptRecordings(song.id).map((r) => r.ref) };
+			});
+		const fits = relay(async () => [{ id: RELAY, title: song.title, channel: `${song.artist} - Topic`, duration: 231 }]);
+		expect(await run(fits)).toEqual({ youtube: RELAY, machineSearches: 0, others: [] });
+		expect(fits.asked).toBe(1);
+		// A cover of the wrong length is no match: the machine's search is asked too, and the sheet
+		// can offer what either found.
+		const wrong = relay(async () => [{ id: RELAY, title: `${song.title} (Live)`, channel: 'Somebody', duration: 600 }]);
+		expect(await run(wrong)).toMatchObject({ youtube: VIDEO, machineSearches: 1 });
+		const refused = relay(() => Promise.reject(new Error('YouTube search from the relay answered 403')));
+		expect(await run(refused)).toMatchObject({ youtube: VIDEO, machineSearches: 1 });
+	});
+
+	it("offers other recordings from the relay's search when no machine is running", async () => {
+		const other: Song = { ...song, id: 'deezer:2', title: 'Waterloo' };
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			let fails = false;
+			const search = {
+				id: 'youtube-search',
+				asked: 0,
+				search: async (title: string, artist: string) => {
+					search.asked++;
+					if (fails) throw new Error('YouTube search from the relay answered 403');
+					return [
+						{ id: 'topicAAAAAA', title, channel: `${artist} - Topic`, duration: 231 },
+						{ id: 'videoBBBBBB', title: `${artist} - ${title} (Official Music Video)`, channel: artist, duration: 233 }
+					];
+				}
+			};
+			const prep = await RoomPrep.open({ ...options(storage, machines).o, search });
+			const saved = new Map<string, Recording>();
+			const logged: string[] = [];
+			const desk = {
+				prep: async () => prep,
+				song: async () => null,
+				worker: async () => null,
+				save: async (id: string, pick: Recording) => void saved.set(id, pick),
+				saved: async (id: string) => saved.get(id) ?? null,
+				changed: async () => undefined,
+				linked: { id: 'test', find: async () => ['ueLKoC0wFJo'] },
+				oembed: async () => ({ status: 200, body: { title: 'ABBA - Waterloo (Official Music Video)', author_name: 'ABBA' } }),
+				log: (message: string) => void logged.push(message)
+			};
+			const post = (path: string, body: unknown) => handleRecording(new Request(`https://relay.test${path}`, { method: 'POST', body: JSON.stringify(body) }), new URL(`https://relay.test${path}`), desk);
+			type Choices = { others: Recording[]; searched: boolean };
+			const first = (await (await post('/api/prep/recording/choices', { song: other })).json()) as Choices;
+			const again = (await (await post('/api/prep/recording/choices', { song: other })).json()) as Choices;
+			const askedForList = search.asked;
+			// Picking one of the list, or a pasted link, searches nothing.
+			const ok = (await post('/api/prep/recording', { songId: other.id, video: 'videoBBBBBB', song: other })).status;
+			const pasted = (await post('/api/prep/recording', { songId: other.id, video: 'zyxwvutsrqp', song: other })).status;
+			const askedAfterPicks = search.asked;
+			// A song the relay cannot search for: MusicBrainz's links stand in.
+			fails = true;
+			const third: Song = { ...song, id: 'deezer:3', title: 'Fernando' };
+			const failed = (await (await post('/api/prep/recording/choices', { song: third })).json()) as Choices;
+			return { first, again, askedForList, ok, pasted, askedAfterPicks, failed, logged, submitted: machines.current.submitted.length, machineSearches: machines.current.searches };
+		});
+		expect(result.first.searched).toBe(true);
+		expect(result.first.others.map((r) => r.ref)).toEqual(['topicAAAAAA', 'videoBBBBBB']);
+		expect(result.again).toEqual(result.first);
+		expect(result.askedForList).toBe(1);
+		expect(result.ok).toBe(200);
+		expect(result.pasted).toBe(200);
+		expect(result.askedAfterPicks).toBe(1);
+		expect(result.failed.searched).toBe(false);
+		expect(result.failed.others.map((r) => r.ref)).toEqual(['ueLKoC0wFJo']);
+		expect(result.logged.some((line) => line.includes('answered 403'))).toBe(true);
+		// Nothing was rented or sent for any of it.
+		expect(result.submitted).toBe(0);
+		expect(result.machineSearches).toBe(0);
+	});
+
 	it('uses the pick the host made in an earlier room, with no search', async () => {
 		const PICK = 'zyxwvutsrqp';
 		const result = await inRoom(async (storage) => {
@@ -436,8 +524,9 @@ describe("song prep in the night's room", () => {
 			const mismatch = (await post('/api/prep/recording', { songId: 'deezer:9', video: PICK, song: other })).status;
 			return { before, ok, after, mismatch, status: prep.status(other.id), submitted: machines.current.submitted.length };
 		});
-		// No machine is running, so YouTube was not searched: the sheet offers what MusicBrainz links
-		// to the song, says search needs the rented GPU, and offers the link box.
+		// No machine is running and this room has no search of its own, so YouTube was not searched:
+		// the sheet offers what MusicBrainz links to the song, says search is not available, and
+		// offers the link box.
 		expect(result.before.inUse).toBeNull();
 		expect(result.before.searched).toBe(false);
 		expect(result.before.others).toEqual([{ ref: 'ueLKoC0wFJo', title: 'ABBA - Waterloo (Official Music Video)', channel: 'ABBA', duration: null, kind: 'music-video' }]);

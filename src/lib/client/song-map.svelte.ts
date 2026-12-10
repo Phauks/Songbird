@@ -1,5 +1,5 @@
 /**
- * The song map of the song on stage (trim.ts): sung lines, beats and bars from the room server,
+ * The song map of the song on stage (trim.ts): sung lines, beats and bars from the room,
  * for the break display and the skip buttons.
  */
 import { parseSongMap, type SongMap } from '#lib/core/playback/trim.ts';

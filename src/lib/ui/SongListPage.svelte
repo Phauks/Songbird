@@ -5,7 +5,7 @@
 	// opens here from Show all instead of growing in place (Trevor, 2026-12-05: "either allow
 	// incremental expansion, or open elsewhere").
 	import type { ListKind, SongList } from '#lib/core/songs/discover.ts';
-	import { byDeezerEditors, randomSong } from '#lib/core/songs/discover.ts';
+	import { byDeezerEditors, deezerPlaylistUrl, randomSong } from '#lib/core/songs/discover.ts';
 	import { loadList } from '#lib/client/discover.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
@@ -34,6 +34,9 @@
 	});
 
 	const eyebrow = $derived(kind === 'playlist' ? m.browse_kind_playlist() : kind === 'genre' ? m.browse_kind_genre() : m.browse_kind_chart());
+
+	/** A playlist's own page on Deezer (Trevor, 2026-12-09: link out to source pages); Deezer's front page for a chart or genre. */
+	const source = $derived((kind === 'playlist' ? deezerPlaylistUrl(id) : null) ?? 'https://www.deezer.com/');
 
 	function addRandom(songs: SongList['songs']) {
 		const song = randomSong(songs, (s) => actions.queued(s), Math.random);
@@ -75,11 +78,11 @@
 					{#if kind === 'playlist' && list.by && !byDeezerEditors(list)}
 						<!-- A listener's playlist found in search names its maker. -->
 						<ParaglideMessage message={m.discover_maker_credit} inputs={{ name: list.by }}
-							>{#snippet link({ children })}<a href="https://www.deezer.com/" target="_blank" rel="noopener noreferrer">{@render children?.()}</a>{/snippet}</ParaglideMessage
+							>{#snippet link({ children })}<a href={source} target="_blank" rel="noopener noreferrer">{@render children?.()}</a>{/snippet}</ParaglideMessage
 						>
 					{:else if kind === 'playlist'}
 						<ParaglideMessage message={m.discover_editors_credit} inputs={{}}
-							>{#snippet link({ children })}<a href="https://www.deezer.com/" target="_blank" rel="noopener noreferrer">{@render children?.()}</a>{/snippet}</ParaglideMessage
+							>{#snippet link({ children })}<a href={source} target="_blank" rel="noopener noreferrer">{@render children?.()}</a>{/snippet}</ParaglideMessage
 						>
 					{:else}
 						<ParaglideMessage message={m.chart_credit} inputs={{}}
@@ -87,6 +90,7 @@
 						>
 					{/if}
 				</p>
+				{#if list.description}<p class="about" dir="auto">{list.description}</p>{/if}
 				{#if list.songs.length}
 					<div class="actions">
 						<button class="btn primary" onclick={() => list && addRandom(list.songs)}>{m.discover_add_random()}</button>
@@ -184,6 +188,12 @@
 	}
 	.line a {
 		color: var(--pink);
+	}
+	.about {
+		margin: 0.25rem 0 0;
+		max-width: 60ch;
+		color: var(--muted);
+		overflow-wrap: anywhere;
 	}
 	.actions {
 		display: flex;

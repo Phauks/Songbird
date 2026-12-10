@@ -1,6 +1,6 @@
 import type { PhoneInfo } from '#lib/core/room/phones.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { LibraryMessage, LibraryView } from '#lib/core/songs/library.ts';
+import { applyLibraryUpdate, type LibraryMessage, type LibraryView } from '#lib/core/songs/library.ts';
 import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
 import type { ClientMessage, Reaction, Role, ServerMessage } from '#lib/core/room/protocol.ts';
 import type { Problem } from '#lib/core/errors/problems.ts';
@@ -57,7 +57,7 @@ export class RoomConnection {
 	connected = $state(false);
 	error = $state<string | null>(null);
 	reactions = $state<FloatingReaction[]>([]);
-	/** Favorites and past nights, kept by the room server between nights. */
+	/** Liked songs and history, kept in the host's object from room to room. */
 	library = $state<LibraryView | null>(null);
 	/** How each song is getting ready, by song id (src/lib/core/prep/prep.ts). */
 	prep = $state<Record<string, SongPrep>>({});
@@ -253,6 +253,9 @@ export class RoomConnection {
 			case 'library':
 				this.library = message.library;
 				break;
+			case 'libraryUpdate':
+				if (this.library) this.library = applyLibraryUpdate(this.library, message.update);
+				break;
 			case 'suggestions':
 				this.suggestions = message.view;
 				break;
@@ -430,4 +433,9 @@ export function formatDuration(seconds: number): string {
 /** "about 2 min", rounding up so nobody is caught out. */
 export function formatWait(seconds: number): string {
 	return m.wait_minutes({ minutes: Math.max(1, Math.ceil(seconds / 60)) });
+}
+
+/** "2 min", the same wait in the fewest words (the host's queue rows). */
+export function formatWaitShort(seconds: number): string {
+	return m.wait_short({ minutes: Math.max(1, Math.ceil(seconds / 60)) });
 }

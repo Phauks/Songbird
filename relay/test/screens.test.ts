@@ -308,9 +308,12 @@ describe('screens added by their code', () => {
 				body: JSON.stringify({ code })
 			});
 		const statuses: number[] = [];
-		for (let i = 0; i < 7; i++) statuses.push((await tryCode(`00${10 + i}`)).status);
+		// The limiter under test counts in clock minutes. A run that crosses into a new minute gets a
+		// fresh count, so the refusal comes by try 11 whenever the run starts: at most 5 land in the
+		// first minute and 5 in the second.
+		for (let i = 0; i < 11; i++) statuses.push((await tryCode(`00${10 + i}`)).status);
 		expect(statuses.slice(0, 5)).toEqual([404, 404, 404, 404, 404]);
-		expect(statuses[6]).toBe(429);
+		expect(statuses).toContain(429);
 	});
 
 	it('writes a waiting screen to storage only when something changed', async () => {

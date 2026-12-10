@@ -70,6 +70,34 @@
 	--info-bg: #12304a;
 	--info-border: #2d4470;
 
+	/* Colors that single screens typed themselves, moved here with their values unchanged (app
+	   review, 2026-12-10), so each can be changed in this file. */
+	--black: #000;
+	--white: #fff;
+	--teal: #3ad1c6;
+	/* A button that removes something for good: its fill (text is --white). */
+	--danger-fill: #b3261e;
+	/* The Soundstage's full-screen notices (StageNotice.svelte): the glow and the dark it fades
+	   to, the "next singer" card's two colors, the small heading and the pill's border. */
+	--stage-notice-glow: #2a1748;
+	--stage-notice-deep: #0d0818;
+	--stage-notice-next: #5a1b4a;
+	--stage-notice-next-mid: #241047;
+	--stage-notice-eyebrow: #ff9ac4;
+	--stage-notice-pill: #5b4580;
+	/* The range picture on a song's fit (SongFitView.svelte): the reach of your voice, the song's
+	   whole range and its main range, and the song's reach after a key change. */
+	--fit-you-reach: #4b2a5c;
+	--fit-song-reach: #5a5470;
+	--fit-song: #a49cc0;
+	--fit-moved-reach: #7a6320;
+	/* The score card (ScoreCard.svelte): a line sung under three quarters right. */
+	--score-line-low: #5a4a80;
+	/* The install card's border, the recap card's glow and the guest page's "your songs" card. */
+	--install-border: #5b2f63;
+	--recap-glow: #3a1a55;
+	--yours-card: linear-gradient(135deg, #2b1d55, #1b1236);
+
 	/* Fonts and text sizes. */
 	--font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
 	--font-display: 'Space Grotesk', system-ui, sans-serif;

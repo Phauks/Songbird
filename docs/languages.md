@@ -19,7 +19,7 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 2. Put values in with parameters (`"Up next: {name}"`), never by joining pieces of sentences: word order differs between languages. Counts use plural variants (see `score_streak_notes`).
 3. Write messages in sentence case, worded by [writing.md](writing.md). Capitals for labels come from CSS `text-transform: uppercase`, not from the text or `toUpperCase()`.
 4. Never change a message's case or cut it up in code (`.toLowerCase()`, `.split()`): that breaks in other languages. Add another message instead.
-5. The room server and `src/lib/core` send codes and numbers, not finished sentences; the screen turns them into words. `Problem` codes already work this way (`problems.ts`).
+5. The room and `src/lib/core` send codes and numbers, not finished sentences; the screen turns them into words. `Problem` codes already work this way (`problems.ts`).
 6. Song titles, artists, lyrics and singers' names are never translated. Show them with `dir="auto"` so Arabic or Hebrew text sits right.
 7. Numbers, dates and times go through `Intl` with the screen's language (`formatPercent`, `formatDecimal`, or `new Intl.DateTimeFormat(language())`).
 8. New CSS uses start and end (`margin-inline-start`, `padding-inline-end`, `inset-inline-start`, `text-align: start`) instead of left and right, so right-to-left languages mirror correctly ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values)).
@@ -35,7 +35,7 @@ English is the only language so far. Adding one means adding `messages/<code>.js
 
 ## Codes, not sentences
 
-Every screen and panel takes its text from `messages/en.json`. Core and the room server send codes, and the screens word them:
+Every screen and panel takes its text from `messages/en.json`. Core and the room send codes, and the screens word them:
 
 - Room rule refusals send a `reason` from `src/lib/core/room/room-errors.ts`; `roomErrorWords` in `src/lib/client/words.ts` words them.
 - Problems send a code from `src/lib/core/errors/problems.ts`; `src/lib/client/problem-words.ts` words them. Song prep failures are problems too, and a ready song's warnings are `PrepWarning` codes (`src/lib/core/prep/prep.ts`).

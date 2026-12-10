@@ -50,9 +50,9 @@ export type ClientMessage =
 	| { type: 'mix'; mix: Partial<MixSettings> }
 	/** Host settings for key and tempo change (key-tempo.ts). */
 	| { type: 'setSingers'; entryId: string; singer: string; partners: string[] }
-	/** The host takes a phone out of the room (phones.ts); the room server closes its sockets. */
+	/** The host takes a phone out of the room (phones.ts); the room closes its sockets. */
 	| { type: 'removeGuest'; deviceId: string; block: boolean; dropSongs: boolean }
-	/** The host closes the room now (Trevor, 2026-12-04); the room server ends it as when its time runs out. */
+	/** The host closes the room now (Trevor, 2026-12-04); the room ends it as when its time runs out. */
 	| { type: 'closeRoom' }
 	/** A phone takes a song the host added with no singer; the first phone to ask gets it. */
 	| { type: 'claimSong'; entryId: string }
@@ -89,6 +89,8 @@ export type ClientMessage =
 	| { type: 'setLength'; entryId: string; length: SongLength }
 	| { type: 'skip' }
 	| { type: 'endEarly'; mode: EndMode }
+	/** The host takes an early ending back: the song plays on as planned before it. */
+	| { type: 'keepPlaying' }
 	/** Party games settings from the host (party/settings.ts). */
 	| { type: 'party'; party: Partial<PartySettings> }
 	/** Clears tonight's standings. */
@@ -133,8 +135,10 @@ export type ServerMessage =
 	| { type: 'error'; reason: RoomErrorReason; heard?: number }
 	/** The room's current problems for this screen: all for admin, only their own for the stage and phones. */
 	| { type: 'problems'; problems: Problem[] }
-	/** Favorites and past nights (library.ts), sent on joining and after each change. */
+	/** What this kind of screen gets of the library (library.ts, libraryViewFor), sent on joining. */
 	| { type: 'library'; library: import('../songs/library.ts').LibraryView }
+	/** The parts of the library that changed (library.ts, LibraryUpdate), after each change. */
+	| { type: 'libraryUpdate'; update: import('../songs/library.ts').LibraryUpdate }
 	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
 	| { type: 'prep'; songs: SongPrep[] }
 	/** Song suggestions for one phone (suggest/messages.ts). */
@@ -199,6 +203,7 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 		'setLength',
 		'skip',
 		'endEarly',
+		'keepPlaying',
 		'languages',
 		'party',
 		'partyReset',
@@ -476,6 +481,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			const party = parsePartySettings(message.party);
 			return party ? { type: 'party', party } : null;
 		}
+		case 'keepPlaying':
+			return { type: 'keepPlaying' };
 		case 'partyReset':
 			return { type: 'partyReset' };
 		case 'vote': {

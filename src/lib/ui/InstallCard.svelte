@@ -60,7 +60,7 @@
 		padding: 14px 16px;
 		border-radius: 16px;
 		background: linear-gradient(160deg, var(--accent-soft), var(--surface-2));
-		border: 1px solid #5b2f63;
+		border: 1px solid var(--install-border);
 		display: flex;
 		flex-direction: column;
 		gap: 12px;

@@ -14,6 +14,27 @@ export function nightLabel(night: { startedAt: number; lastAt?: number }, now: n
 	return new Date(night.startedAt).toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
+/** The local calendar day a time falls on, as a key ("2026-12-10") for grouping History by day. */
+export function dayKey(at: number): string {
+	const date = new Date(at);
+	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** "Friday, November 28" in the screen's language, with the year when it is not this year. */
+export function dayLabel(at: number, now: number): string {
+	const date = new Date(at);
+	const sameYear = date.getFullYear() === new Date(now).getFullYear();
+	return date.toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+/** The start of the local day a time falls on, and of the day after, for queueing a day of History again. */
+export function dayRange(at: number): { from: number; to: number } {
+	const date = new Date(at);
+	const from = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+	const to = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+	return { from: from.getTime(), to: to.getTime() };
+}
+
 /** "Wed, Dec 3". */
 export function shortDate(at: number): string {
 	return new Date(at).toLocaleDateString(language(), { weekday: 'short', day: 'numeric', month: 'short' });

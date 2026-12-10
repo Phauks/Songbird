@@ -24,7 +24,7 @@ describe('prep line', () => {
 		expect(prepLine(prep('downloading', { detail: { inLine: 2 } }))).toBe('2nd in line');
 		expect(prepLine(prep('downloading', { detail: { inLine: 3 } }))).toBe('3rd in line');
 		expect(prepLine(prep('waiting', { detail: { gpuStarting: true } }))).toBe('Waiting for the GPU to start');
-		expect(stoppedWords('download')).toBe('Stopped at Download');
+		expect(stoppedWords('download')).toBe('Not ready. Stopped at Download');
 		expect(prepLine(prep('ready', { progress: 1 }))).toBe('Ready');
 		expect(prepLine(prep('failed', { problem: 'no-recording' }))).toBe('No original recording found for this song');
 		expect(prepLine(prep('failed'))).toBe('Not ready');

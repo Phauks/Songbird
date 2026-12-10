@@ -3,7 +3,10 @@ import {
 	DEFAULT_TRIM,
 	crossfadeFor,
 	cut,
+	cutByEnd,
+	endAt,
 	endEarly,
+	keepPlaying,
 	fullPlan,
 	gapAt,
 	gapsOf,
@@ -168,6 +171,25 @@ describe('live presses', () => {
 	it('Fade out now fades out at once', () => {
 		expect(planEnd(endEarly(song, fullPlan(song), 32, 'now'))).toBeCloseTo(34.25);
 		expect(planEnd(endEarly(song, fullPlan(song), 90, 'after-line'))).toBeCloseTo(92.25);
+	});
+
+	it('Keep playing puts back every piece an early ending cut, and the fade it had', () => {
+		// Two pieces with a cut between them, and a faded ending.
+		const plan = { segments: [{ from: 0, to: 40 }, { from: 58, to: 96 }], fade: 0.5, fadeOut: 3 };
+		const early = endAt(plan, 30, 2);
+		expect(early.segments).toEqual([{ from: 0, to: 30 }]);
+		const tail = cutByEnd(plan, 30);
+		expect(tail).toEqual(plan.segments);
+		expect(keepPlaying(early, tail, plan.fadeOut)).toEqual(plan);
+		// An ending inside the last piece, on a plan with no fade.
+		const whole = fullPlan(song);
+		const late = endAt(whole, 70);
+		expect(keepPlaying(late, cutByEnd(whole, 70))).toEqual(whole);
+		// An ending at the joint of two pieces: the later piece comes back as its own piece.
+		const joint = endAt(plan, 40, 2);
+		expect(keepPlaying(joint, cutByEnd(plan, 40), 3)).toEqual(plan);
+		// Nothing was cut: only the fade goes.
+		expect(keepPlaying(early, [])).toEqual({ segments: [{ from: 0, to: 30 }], fade: 0.5 });
 	});
 });
 

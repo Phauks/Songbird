@@ -127,6 +127,49 @@ describe('End early', () => {
 
 	it('is for the host only', () => {
 		expect(applyMessage(playing(), { type: 'endEarly', mode: 'now' }, 'guest', ctx(32_000, 'Ana')).kind).toBe('error');
+		expect(applyMessage(playing(), { type: 'keepPlaying' }, 'guest', ctx(32_000, 'Ana')).kind).toBe('error');
+	});
+});
+
+describe('Keep playing', () => {
+	const auto = { ...DEFAULT_TRIM, intro: 'auto' as const, breaks: 'auto' as const, outroFade: true };
+
+	it('takes an early ending back: the plan and the place in the song are as before', () => {
+		const before = playing(auto);
+		const ending = state(applyMessage(before, { type: 'endEarly', mode: 'after-line' }, 'admin', ctx(10_000)));
+		expect(ending.playback?.endsEarly).toBeDefined();
+		expect(playSeconds(ending)).toBeLessThan(playSeconds(before));
+		const kept = state(applyMessage(ending, { type: 'keepPlaying' }, 'admin', ctx(12_000)));
+		expect(kept.playback?.plan).toEqual(before.playback?.plan);
+		expect(kept.playback?.endsEarly).toBeUndefined();
+		expect(kept.playback?.lastSkip).toBeUndefined();
+		expect(songSecondsAt(kept, 12_000)).toBeCloseTo(songSecondsAt(before, 12_000));
+	});
+
+	it('takes back a fade that has begun, and the first ending when the host ended twice', () => {
+		const before = playing();
+		const line = state(applyMessage(before, { type: 'endEarly', mode: 'after-line' }, 'admin', ctx(32_000)));
+		const fading = state(applyMessage(line, { type: 'endEarly', mode: 'now' }, 'admin', ctx(33_000)));
+		expect(playSeconds(fading)).toBeLessThan(playSeconds(line));
+		const kept = state(applyMessage(fading, { type: 'keepPlaying' }, 'admin', ctx(34_000)));
+		expect(kept.playback?.plan).toEqual(before.playback?.plan);
+		expect(playSeconds(kept)).toBe(playSeconds(before));
+	});
+
+	it('changes nothing when no early ending is set, and needs a song on stage', () => {
+		const room = playing();
+		expect(state(applyMessage(room, { type: 'keepPlaying' }, 'admin', ctx(5000)))).toBe(room);
+		expect(applyMessage(emptyRoom('ABCD'), { type: 'keepPlaying' }, 'admin', ctx(0)).kind).toBe('error');
+	});
+
+	it('is no longer set after a seek past the ending or a restart', () => {
+		const ending = state(applyMessage(playing(), { type: 'endEarly', mode: 'after-line' }, 'admin', ctx(32_000)));
+		const inside = state(applyMessage(ending, { type: 'seek', to: 20 }, 'admin', ctx(33_000)));
+		expect(inside.playback?.endsEarly).toBeDefined();
+		const past = state(applyMessage(ending, { type: 'seek', to: 80 }, 'admin', ctx(33_000)));
+		expect(past.playback?.endsEarly).toBeUndefined();
+		const again = state(applyMessage(ending, { type: 'restart' }, 'admin', ctx(33_000)));
+		expect(again.playback?.endsEarly).toBeUndefined();
 	});
 });
 
@@ -176,6 +219,7 @@ describe('messages and files', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'skip' }))).toEqual({ type: 'skip' });
 		expect(parseClientMessage(JSON.stringify({ type: 'endEarly', mode: 'now' }))).toEqual({ type: 'endEarly', mode: 'now' });
 		expect(parseClientMessage(JSON.stringify({ type: 'endEarly', mode: 'later' }))).toBeNull();
+		expect(parseClientMessage(JSON.stringify({ type: 'keepPlaying' }))).toEqual({ type: 'keepPlaying' });
 		expect(parseClientMessage(JSON.stringify({ type: 'setLength', entryId: 'a', length: 150 }))).toEqual({ type: 'setLength', entryId: 'a', length: 150 });
 		expect(parseClientMessage(JSON.stringify({ type: 'setLength', entryId: 'a', length: 99 }))).toBeNull();
 		expect(parseClientMessage(JSON.stringify({ type: 'trim', trim: { breaks: 'auto' } }))).toEqual({ type: 'trim', trim: { breaks: 'auto' } });

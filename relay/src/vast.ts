@@ -337,7 +337,7 @@ export function startScript(launch: WorkerLaunch): string {
 		`gone() { ${destroy}; }`,
 		`(sleep ${Math.round(launch.hardStopSeconds)}; gone) >/dev/null 2>&1 &`,
 		// GitHub caps each download connection, so the bundle comes in 8 byte ranges at once: 87.5 MB
-		// took 46 s instead of 125 s, and 1.0 s instead of 11.2 s (vast-study/REPORT.md). On a
+		// took 46 s instead of 125 s, and 1.0 s instead of 11.2 s (docs/vast-host-study.md). On a
 		// flaky line ranges were slower, so any failure or a range past 90 s falls back to one stream.
 		// The size comes from a one-byte range (Content-Range), since the release's storage refuses HEAD.
 		'get() { n=$(curl -fsSL -r 0-0 -D - -o /dev/null "$1" | tr -d \'\\r\' | awk -F/ \'tolower($0)~/^content-range:/{l=$2} END{print l+0}\'); echo $n > "$2.size"; if [ "$n" -gt 8000000 ]; then p=$(((n+7)/8)); w=; for i in 0 1 2 3 4 5 6 7; do curl -fsSL --max-time 90 -r $((i*p))-$((i*p+p-1)) -o "$2.$i" "$1" & w="$w $!"; done; k=1; for x in $w; do wait $x || k=0; done; if [ $k = 1 ] && cat "$2".0 "$2".1 "$2".2 "$2".3 "$2".4 "$2".5 "$2".6 "$2".7 > "$2"; then rm -f "$2".?; return 0; fi; rm -f "$2".?; fi; curl -fsSL -o "$2" "$1"; }',
@@ -352,7 +352,7 @@ export function startScript(launch: WorkerLaunch): string {
 			"\nsys cpu $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)\nsys cores $(nproc)\nsys ram $(awk '/MemTotal/{print $2}' /proc/meminfo)" +
 			"\nsys driver $(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)\nsys cuda $(nvidia-smi 2>/dev/null | grep -o 'CUDA Version: [0-9.]*' | cut -d' ' -f3)" +
 			"\nsys disk $(df -Pk /tmp | awk 'NR==2{print $4}')\nsys kernel $(uname -r)\nsys os $(. /etc/os-release 2>/dev/null; echo $PRETTY_NAME)\"",
-		// Songbird's programs, checked against the SHA-256 the room server read when it rented.
+		// Songbird's programs, checked against the SHA-256 the room read when it rented.
 		`say "step bundle"; get ${quoted(launch.bundle.url)} $D/bundle.tgz & g=$!; ` +
 			'while kill -0 $g 2>/dev/null; do sleep 2; say "step bundle $(du -cb $D/bundle.tgz* 2>/dev/null | tail -1 | cut -f1) $(cat $D/bundle.tgz.size 2>/dev/null)"; done; ' +
 			`wait $g && echo ${quoted(`${launch.bundle.sha256}  ${dir}/bundle.tgz`)} | sha256sum -c - >/dev/null && tar xzf $D/bundle.tgz -C ${WORKER_HOME}` +

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { SongVideoFinder, VideoEmbedCheck } from '../../src/lib/core/ports.ts';
 import { NO_VIDEO_RETRY_MS } from '../../src/lib/core/songs/full-song.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
-import { MachineVideoFinder, PrepVideoFinder, RoomFullSongs } from '../src/full-song.ts';
+import { PrepVideoFinder, RoomFullSongs, SearchVideoFinder } from '../src/full-song.ts';
+import { MachineSearch } from '../src/youtube-search.ts';
 import type { WorkerApi } from '../src/machine-link.ts';
 
 const [song] = DEMO_SONGS;
@@ -71,8 +72,11 @@ describe('finders', () => {
 		expect(await new PrepVideoFinder(async () => '../files').find(song)).toEqual([]);
 	});
 
-	it('searches only on a machine that is already running, and ranks what it finds', async () => {
-		expect(await new MachineVideoFinder(async () => null).find(song)).toEqual([]);
+	it('searches YouTube for the music video and ranks what it finds; a machine only when one is already running', async () => {
+		await expect(new SearchVideoFinder(new MachineSearch(async () => null)).find(song)).rejects.toThrow('no rented machine');
+		// A finder that cannot search is skipped, so the song has no video and nothing breaks.
+		const none = new RoomFullSongs({ storage: memory(), finders: [new SearchVideoFinder(new MachineSearch(async () => null))], embed: allOk });
+		expect(await none.video(song)).toBeNull();
 		const searched: unknown[] = [];
 		const worker = {
 			search: async (title: string, artist: string, video?: boolean) => {
@@ -86,7 +90,7 @@ describe('finders', () => {
 				};
 			}
 		} as unknown as WorkerApi;
-		expect(await new MachineVideoFinder(async () => worker).find(song)).toEqual(['videoBBBBBB', 'topicAAAAAA']);
+		expect(await new SearchVideoFinder(new MachineSearch(async () => worker)).find(song)).toEqual(['videoBBBBBB', 'topicAAAAAA']);
 		expect(searched).toEqual([{ title: song.title, artist: song.artist, video: true }]);
 	});
 });

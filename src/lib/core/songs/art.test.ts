@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong } from '../room/protocol.ts';
-import { artAddress, artFor, artFromDeezer, isSongArtAddress } from './art.ts';
+import { artAddress, artFor, artFromDeezer, artFromLookup, artLookup, isSongArtAddress, wantsArtAddress } from './art.ts';
 
 describe('album art look-up', () => {
 	it('asks the relay for a Deezer song or one with an ISRC', () => {
 		expect(artAddress({ id: 'deezer:42' })).toBe('/api/art?id=deezer%3A42');
 		expect(artAddress({ id: 'mb:x', isrc: 'GBAYE0601498' })).toBe('/api/art?id=mb%3Ax&isrc=GBAYE0601498');
 		expect(artAddress({ id: 'demo-01' })).toBeNull();
+	});
+
+	it('asks for the address itself and reads the answer', () => {
+		expect(artLookup({ id: 'deezer:42' })).toBe('/api/art?id=deezer%3A42&as=address');
+		expect(artLookup({ id: 'demo-01' })).toBeNull();
+		expect(wantsArtAddress(new URL('https://songbird.example' + artLookup({ id: 'deezer:42' })).searchParams)).toBe(true);
+		expect(wantsArtAddress(new URL('https://songbird.example' + artAddress({ id: 'deezer:42' })).searchParams)).toBe(false);
+		const cover = 'https://cdn-images.dzcdn.net/images/cover/b8b7/250x250.jpg';
+		expect(artFromLookup({ art: cover })).toBe(cover);
+		expect(artFromLookup({ art: 'https://evil.example/x.jpg' })).toBeNull();
+		expect(artFromLookup({})).toBeNull();
+		expect(artFromLookup(null)).toBeNull();
 	});
 
 	it('keeps a song its own art', () => {

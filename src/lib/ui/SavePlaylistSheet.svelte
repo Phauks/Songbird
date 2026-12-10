@@ -56,7 +56,7 @@
 					<LikedCover size={COVER} />
 					<span class="text">
 						<strong>{m.libpanel_favorites_title()}</strong>
-						<span>{m.library_song_count({ count: room?.library?.favorites.length ?? 0 })}</span>
+						<span>{m.library_song_count({ count: actions.likedCount() })}</span>
 					</span>
 				</span>
 			</Checkbox>

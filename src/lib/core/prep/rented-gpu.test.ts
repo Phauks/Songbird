@@ -137,7 +137,7 @@ describe('spending', () => {
 	});
 });
 
-describe("this computer's failsafe", () => {
+describe("the room's failsafe", () => {
 	const t0 = 10 * HOUR;
 	const ready = { startedAt: t0, readyAt: t0 + 3 * MIN, lastJobAt: t0 + 3 * MIN, busy: false };
 
@@ -172,7 +172,7 @@ describe("this computer's failsafe", () => {
 });
 
 describe("the machine's own failsafe", () => {
-	it("ends after this computer's limits, so this computer normally stops it first", () => {
+	it("ends after the room's limits, so the room normally stops it first", () => {
 		const t = workerTimers(on);
 		expect(t.maxSeconds).toBeGreaterThan(on.maxHours * 3600);
 		expect(t.idleSeconds).toBeGreaterThan(on.idleMinutes * 60);
@@ -464,7 +464,7 @@ describe('preferred machines', () => {
 		expect(widerSearch({ countries: [], onlyCountries: false }, general, 0)).toBeNull();
 	});
 
-	it("starts from the tier's seed lists, then quick machines this computer learned", () => {
+	it("starts from the tier's seed lists, then quick machines the host's rentals found", () => {
 		const p = preferences(fast, ['77', WORKER_PROFILE.tiers.fast.preferredMachines[0]], ['900']);
 		expect(p.machines).toEqual([...WORKER_PROFILE.tiers.fast.preferredMachines, '77']);
 		expect(p.hosts).toEqual(WORKER_PROFILE.tiers.fast.preferredHosts);

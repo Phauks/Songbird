@@ -1,10 +1,9 @@
 <script lang="ts" module>
 	import type { Component, Snippet } from 'svelte';
-	import type { CardId } from '#lib/core/host/places.ts';
 
 	/** One section of a place: its card, its name and line in the list, and its color. */
-	export type PlaceSection = {
-		card: CardId;
+	export type PlaceSection<Id extends string = string> = {
+		card: Id;
 		label: string;
 		note: string;
 		icon: Component<{ size?: number; 'aria-hidden'?: 'true' }>;
@@ -20,13 +19,21 @@
 	};
 </script>
 
-<script lang="ts">
+<script lang="ts" generics="Id extends string">
 	// A place made of sections: a list of them on the left and the open one on the right (approved
 	// Settings mockup, Trevor 2026-12-05: "B is better long term, but it needs to look better",
 	// https://claude.ai/artifact/XdNuMoNr1PUkq5nsUgxGM1#page-settingsab). On narrow screens the list
 	// shows first and a section opens over it, with Back. No search (Trevor, 2026-12-05). Settings
 	// uses it, and so does Games, where each game and extra also has its switch in the list (Trevor,
 	// 2026-12-10: "it becomes like a setting nav, with picking on the left ... and details on the right").
+	//
+	// The list and the open section scroll separately, and a section always opens from its top
+	// (Trevor, 2026-12-10: "the left part with the button for what to view should be separately
+	// scrollable from the right side. so that details always are at top"). On wide screens the place
+	// fills the screen under the top bar: the list scrolls in its column, the section under its name.
+	// On narrow screens only one of the two shows, so the page itself scrolls: it goes to the top as
+	// a section opens and returns to where the list was on Back.
+	import { tick } from 'svelte';
 	import Switch from '#lib/ui/kit/Switch.svelte';
 	import { ChevronLeft, ChevronRight } from '#lib/ui/icons.ts';
 	let {
@@ -37,10 +44,10 @@
 		back,
 		wide = false
 	}: {
-		sections: PlaceSection[];
+		sections: PlaceSection<Id>[];
 		/** The open section's card; none shows the list on narrow screens and the first section on wide ones. */
-		current: CardId | null;
-		onopen: (card: CardId | null) => void;
+		current: Id | null;
+		onopen: (card: Id | null) => void;
 		/** Names the list for screen readers. */
 		label: string;
 		/** Names the Back button that returns to the list on narrow screens. */
@@ -53,13 +60,47 @@
 	/** Wide screens always show a section: the one picked, or the first. */
 	const shown = $derived(picked ?? sections[0] ?? null);
 
+	const titleId = $props.id();
 	let heading = $state<HTMLElement | null>(null);
+	let list = $state<HTMLElement | null>(null);
+	/** Where the page was scrolled to when a section opened over the list (narrow screens). */
+	let listAt = 0;
 
-	async function open(card: CardId) {
+	/** Narrow screens show the list or the section, never both. */
+	function oneAtATime(): boolean {
+		return !!list && getComputedStyle(list).display === 'none';
+	}
+
+	async function open(card: Id) {
+		const before = window.scrollY;
 		onopen(card);
-		// On narrow screens the list goes away, so move focus to the section's name.
+		await tick();
+		if (oneAtATime()) {
+			// The list went away: show the section from its top, and remember the list's place for Back.
+			listAt = before;
+			window.scrollTo({ top: 0 });
+		}
 		heading?.focus({ preventScroll: true });
 	}
+
+	async function close() {
+		const narrow = oneAtATime();
+		onopen(null);
+		await tick();
+		if (narrow) window.scrollTo({ top: listAt });
+	}
+
+	// The open section's row stays in view in the list, also when another part opened the section
+	// (Help, an alert). Nothing moves when the row is already in view.
+	$effect(() => {
+		const card = shown?.card;
+		if (!card || !list) return;
+		const row = list.querySelector<HTMLElement>('.item.current');
+		if (!row) return;
+		const top = row.offsetTop - list.offsetTop;
+		if (top < list.scrollTop) list.scrollTop = top;
+		else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight;
+	});
 </script>
 
 {#snippet tile(section: PlaceSection, size: number)}
@@ -67,8 +108,8 @@
 	<span class="tile" style:--tone={section.tone} style:--tile={`${size}px`}><Icon size={Math.round(size / 2)} aria-hidden="true" /></span>
 {/snippet}
 
-<div class="settings" class:picked={!!picked} class:wide>
-	<nav class="list" aria-label={label}>
+<div class="sections" class:picked={!!picked} class:wide>
+	<nav class="list" aria-label={label} bind:this={list}>
 		{#each sections as section (section.card)}
 			{#if section.heading}<span class="group" class:first={section === sections[0]}>{section.heading}</span>{/if}
 			<!-- The whole row opens the section: its button is stretched under the row, and the switch sits above it. -->
@@ -86,51 +127,59 @@
 	</nav>
 
 	{#if shown}
-		<section class="pane" aria-labelledby="settings-section-title">
+		<section class="pane" aria-labelledby={titleId}>
 			<header>
-				<button class="btn ghost icon back" aria-label={back} onclick={() => onopen(null)}>
+				<button class="btn ghost icon back" aria-label={back} onclick={close}>
 					<ChevronLeft size={22} aria-hidden="true" />
 				</button>
 				{@render tile(shown, 52)}
 				<span class="words">
-					<h2 id="settings-section-title" tabindex="-1" bind:this={heading}>{shown.label}</h2>
+					<h2 id={titleId} tabindex="-1" bind:this={heading}>{shown.label}</h2>
 					<span class="note">{shown.note}</span>
 				</span>
 				<!-- Narrow screens hide the list while a section is open, so its switch is here too. -->
 				{#if shown.toggle}<span class="pane-toggle"><Switch checked={shown.toggle.checked} label={shown.label} onclick={shown.toggle.onclick} /></span>{/if}
 			</header>
+			<!-- A new box for each section, so it always starts at its top. -->
 			{#key shown.card}
-				<div class="slot body" data-card={shown.card} tabindex="-1">{@render shown.body()}</div>
+				<div class="scroll">
+					<div class="slot body" data-card={shown.card} tabindex="-1">{@render shown.body()}</div>
+				</div>
 			{/key}
 		</section>
 	{/if}
 </div>
 
 <style>
-	.settings {
+	.sections {
+		/* Fills the screen under the top bar (the bar, its line, and the page's padding above and
+		   below), so the page does not scroll and the two columns do. Sticky keeps it in place if
+		   something above it makes the page a little taller. */
+		--place-top: calc(var(--bar-h) + 1px + var(--page-pad));
+		position: sticky;
+		top: var(--place-top);
+		height: calc(100dvh - var(--place-top) - var(--page-pad));
+		min-height: 320px;
 		display: grid;
 		grid-template-columns: 300px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
 		gap: 24px;
-		align-items: start;
 	}
 	.list {
-		/* Stays in view while a long section scrolls. The top is above where the list already sits
-		   (below the top bar plus the page's padding), so it never moves while the page is at
-		   the top, however tall the open section is. */
-		position: sticky;
-		top: calc(var(--bar-h) + var(--page-pad));
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
 		padding-inline-end: 16px;
 		border-inline-end: 1px solid var(--surface-3);
-		min-height: 60vh;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 	.wide {
 		grid-template-columns: 380px minmax(0, 1fr);
 	}
 	.item {
 		position: relative;
+		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -151,6 +200,7 @@
 		display: flex;
 	}
 	.group {
+		flex: none;
 		margin: 14px 12px 2px;
 		font-size: 0.78rem;
 		font-weight: 700;
@@ -212,8 +262,21 @@
 		display: flex;
 		flex-direction: column;
 		gap: 22px;
-		max-width: 760px;
 		min-width: 0;
+		min-height: 0;
+	}
+	/* The section scrolls under its name. The bar keeps its room, so a short and a tall section
+	   are the same width (Trevor, 2026-12-05: "moving between setting submenus causes reflow"). */
+	.scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-gutter: stable;
+	}
+	.body {
+		max-width: 760px;
+		outline: none;
 	}
 	header {
 		display: flex;
@@ -261,13 +324,19 @@
 		color: var(--pink);
 	}
 	@media (max-width: 899px) {
-		.settings {
+		.sections {
+			position: static;
+			height: auto;
+			min-height: 0;
 			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: auto;
 			gap: 0;
 		}
+		.scroll {
+			overflow: visible;
+			scrollbar-gutter: auto;
+		}
 		.list {
-			position: static;
-			min-height: 0;
 			padding: 0;
 			gap: 0;
 			border: 1px solid var(--border);
@@ -306,8 +375,8 @@
 		.go {
 			display: grid;
 		}
-		.settings:not(.picked) .pane,
-		.settings.picked .list {
+		.sections:not(.picked) .pane,
+		.sections.picked .list {
 			display: none;
 		}
 		header {

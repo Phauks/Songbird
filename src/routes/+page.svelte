@@ -21,6 +21,7 @@
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
+	import { deviceLikes } from '#lib/client/likes.svelte.ts';
 	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -92,11 +93,10 @@
 		if (gap < 0) window.scrollBy({ top: gap - 8 });
 	}
 	const searchDown = $derived(wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest'));
-	let notice = $state<string | null>(null);
-	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	onMount(() => {
 		device = deviceId();
+		deviceLikes.load();
 		name = savedName();
 		draftName = name;
 		if (name) join();
@@ -108,7 +108,7 @@
 	/** How long a first connection may take before the phone says the room is closed (our own pick: a slow relay answers within a few seconds). */
 	const CLOSED_AFTER_MS = 4000;
 	let waited = $state(false);
-	/** Never reached the room since this page opened, for example from the home screen icon while the laptop is off (approved mockup 3). */
+	/** Never reached the room since this page opened, for example from the home screen icon after the room closed (approved mockup 3). */
 	const closed = $derived(!!name && !!room && !room.connected && !room.everConnected && waited);
 	// The home screen card (approved mockups 1 and 2), only on pages that came through the relay.
 	const offer = $derived(
@@ -138,7 +138,7 @@
 		join();
 	}
 
-	// Searches on the room server (Deezer, with sample songs as a fallback) once this device has
+	// Searches through the relay (Deezer, with sample songs as a fallback) once this device has
 	// joined. An empty box shows Discover, so there is nothing to search.
 	const search = new SongSearch(() => (name ? settledQuery : null), { onNewWords: scrollToResults });
 	const results = $derived(search.results);
@@ -208,12 +208,6 @@
 		if (!aboutOn) showAbout = false;
 	});
 
-	function flash(text: string) {
-		notice = text;
-		clearTimeout(noticeTimer);
-		noticeTimer = setTimeout(() => (notice = null), 3000);
-	}
-
 	function sing(song: Song) {
 		room?.send({ type: 'enqueue', song, singer: name });
 	}
@@ -244,10 +238,6 @@
 
 	const library = $derived(room?.library ?? null);
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
-	function heart(song: Song, on: boolean) {
-		room?.send({ type: 'favorite', song, on });
-	}
-
 	/** The room page itself, rather than joining, a closed room, the recap or About this song: the one
 	 * with the side menu and the Room column on wider screens (guest page mockup, Trevor 2026-12-05). */
 	const inRoom = $derived(!room?.removed && !closed && !!name && !(recap && library) && !(showAbout && singing && live));
@@ -302,7 +292,7 @@
 		</form>
 	{:else if recap && library}
 		<main>
-			<RecapPhone {recap} {library} {name} onheart={heart} onclose={() => (closedRecap = recap.nightId)} />
+			<RecapPhone {recap} {name} liked={actions.liked} onheart={actions.like} onclose={() => (closedRecap = recap.nightId)} />
 		</main>
 	{:else if showAbout && singing && live}
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
@@ -359,7 +349,7 @@
 			<!-- An artist, album or song page opens under the search bar, which keeps Back beside the box (approved loading and Back mockup, Trevor 2026-12-04). -->
 			{#if browsing.current}
 				<BrowseView target={browsing.current} {actions}>
-					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} onadded={flash} />{/if}{/snippet}
+					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />{/if}{/snippet}
 				</BrowseView>
 			{:else}
 
@@ -454,7 +444,7 @@
 			{#if tab === 'standings' && live}
 				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
 			{:else if tab === 'favorites' || tab === 'sung'}
-				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
+				<PhoneLibrary {library} likes={deviceLikes.list} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={actions.like} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
 			{:else}
 			{@const typed = settledQuery.trim()}
 			{#if typed && search.pasted}
@@ -527,8 +517,8 @@
 		</nav>
 	{/if}
 
-	{#if notice || room?.error}
-		<p class="toast" role="status">{room?.error ?? notice}</p>
+	{#if room?.error}
+		<p class="toast" role="status">{room.error}</p>
 	{/if}
 </div>
 </div>
@@ -579,7 +569,7 @@
 		gap: 8px;
 		padding: 16px;
 		border-radius: 16px;
-		background: linear-gradient(135deg, #2b1d55, #1b1236);
+		background: var(--yours-card);
 		border: 1px solid var(--border-strong);
 	}
 	.yours .gap {

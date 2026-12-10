@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Admin's "Parts for this song", from the approved duet mockup (2026-12-03): quick rules, the
 	// song's parts, and each lyric line's tag. Tap a tag to change who sings the line; in split mode
-	// tap a word to give the rest of the line to another part. Saved per song on the room server.
+	// tap a word to give the rest of the line to another part. Saved per song in the room.
 	import { formatDuration } from '#lib/client/room.svelte.ts';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';

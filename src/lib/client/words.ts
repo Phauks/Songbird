@@ -123,7 +123,7 @@ export function prepLine(prep: SongPrep | undefined, now?: number): string {
 	return parts.join(', ');
 }
 
-/** "Stopped at Download", under a song that could not be made ready. */
+/** "Not ready. Stopped at Download", under a song that could not be made ready. */
 export function stoppedWords(step: TrackStep): string {
 	return m.prep_stopped_at({ step: trackStepWords(step) });
 }

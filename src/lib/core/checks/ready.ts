@@ -1,8 +1,8 @@
 /**
  * "Ready to host?" (mockup approved by Trevor, 2026-12-04,
  * https://claude.ai/artifact/Cnc3HW81NJ4zMgAhaxXDTp): a short check of the device the host uses
- * and the host's account, before guests arrive. It replaces Device check, which measured a
- * desktop computer's hardware for song prep that now runs only on a rented GPU. Four parts:
+ * and the host's account, before guests arrive. Song prep runs only on a rented GPU, so the
+ * host's own hardware is not measured. Four parts:
  *
  *   sound       a test tune from this device; the host says whether they heard it
  *   mic         a microphone on this device moves a level bar; the host says whether it moved

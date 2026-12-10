@@ -1,5 +1,5 @@
 /**
- * Songs prepared whole on the rented GPU worker (processor/src/jobs.rs): what the room server
+ * Songs prepared whole on the rented GPU worker (processor/src/jobs.rs): what the room
  * sends for each song, and how it reads the worker's answers. Pure rules; the room's
  * relay/src/prep.ts does the talking and relay/src/machine-link.ts the link.
  */
@@ -77,7 +77,7 @@ export const BACKGROUND_PRIORITY = 1000;
  * A song on the machine that stops moving for this long (no new progress, phase or file while
  * downloading, separating or finishing) means the machine is stuck, and it is swapped. Our own
  * choice: a whole song measured 4 to 15 s to separate and 1.4 to 10 s to download
- * (vast-study/REPORT.md), so 4 minutes is far past any healthy song.
+ * (docs/vast-host-study.md), so 4 minutes is far past any healthy song.
  */
 export const STALL_MS = 4 * 60_000;
 
@@ -99,8 +99,8 @@ export function jobIdFor(songId: string): string {
 
 /**
  * What to ask the worker for one song: every step, always (Trevor, 2026-12-05, "Remove 13, keep 5":
- * no step of song prep has a realistic reason to be switched off). No steps are named: the worker
- * runs them all unless told otherwise (processor/src/jobs.rs Steps).
+ * no step of song prep has a realistic reason to be switched off). The worker has no switches
+ * either (processor/src/jobs.rs).
  */
 export function jobSpecFor(
 	song: Song,

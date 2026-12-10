@@ -54,8 +54,6 @@
 				return m.help_export_diagnostics();
 			case 'test-mics':
 				return m.help_open_mics();
-			case 'clear-old-songs':
-				return m.help_clear_old_songs();
 			case 'report-crash':
 				return m.report_crash();
 		}
@@ -76,8 +74,6 @@
 				break;
 			case 'test-mics':
 				ontestmics();
-				break;
-			case 'clear-old-songs':
 				break;
 			case 'report-crash':
 				reporting = 'crash';

@@ -5,7 +5,7 @@ import { ALLOWED } from './protocol.ts';
 import { MAX_SCORES, type SongScore } from '../singing/live-score.ts';
 import { changeSound } from '../sound/sound.ts';
 import { changeFactSettings, setHidden } from '../songs/facts.ts';
-import { endEarly, fullPlan, gapAt, planEnd, planPlayback, plainMap, playedLength, seekIn, skip, type SongMap } from '../playback/trim.ts';
+import { cutByEnd, endEarly, fullPlan, gapAt, keepPlaying, planEnd, planPlayback, plainMap, playedLength, seekIn, skip, type SongMap } from '../playback/trim.ts';
 import { playedSecondsAt } from '../playback/key-tempo.ts';
 import { mergeLook } from '../stage/look.ts';
 import {
@@ -35,7 +35,8 @@ import {
 import { dropPhoneSongs } from './phones.ts';
 import { shuffled } from './queue-moves.ts';
 import { allowedKey, allowedRate, changeRate } from '../playback/key-tempo.ts';
-import { battlesOn, contests, partyOn, teamsOn } from '../party/settings.ts';
+import { battlesOn, teamsOn } from '../party/settings.ts';
+import { playedRate } from '../party/locks.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
 import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
@@ -56,14 +57,14 @@ export interface MessageContext {
 	deviceId?: string;
 	/**
 	 * A prepared song's map (sung lines, beats, bars) for skips and trims (trim.ts), or null when
-	 * the room server has none yet. Without it, songs play whole and skips are refused.
+	 * the room has none yet. Without it, songs play whole and skips are refused.
 	 */
 	songMap?: (songId: string) => SongMap | null;
-	/** What a Roulette spin picks from (party/roulette.ts), from the room server; no spins without it. */
+	/** What a Roulette spin picks from (party/roulette.ts), from the room; no spins without it. */
 	roulette?: () => SpinInput;
-	/** Names of the phones in the room now, from the room server (Teams, Shuffle evenly). */
+	/** Names of the phones in the room now, given by the relay's room (Teams, Shuffle evenly). */
 	present?: () => string[];
-	/** A random number source, from the room server (Teams, Shuffle evenly). */
+	/** A random number source, from the room (Teams, Shuffle evenly). */
 	random?: () => number;
 }
 
@@ -76,8 +77,9 @@ export function applyMessage(state: RoomState, message: ClientMessage, role: Rol
 	if (outcome.kind !== 'state') return outcome;
 	const started = !!outcome.state.nowPlaying && (outcome.state.nowPlaying.id !== state.nowPlaying?.id || message.type === 'restart');
 	if (!started) return outcome;
-	// A battle starting takes the fairness locks, like ranked songs do.
-	const next = contest(outcome.state) ? withMix(outcome.state, outcome.state.mix, context.now) : outcome.state;
+	// A song starting takes the fairness locks if it is a contest (a battle, say), and plays at the
+	// host's own tempo again if it is not (party/locks.ts).
+	const next = withMix(outcome.state, outcome.state.mix, context.now);
 	return { kind: 'state', state: withPlan(next, context) };
 }
 
@@ -86,7 +88,7 @@ export function withPlan(state: RoomState, context: Pick<MessageContext, 'songMa
 	const entry = state.nowPlaying;
 	if (!entry || !state.playback) return state;
 	const map = context.songMap?.(entry.song.id) ?? null;
-	const { plan: _plan, lastSkip: _skip, ...playback } = state.playback;
+	const { plan: _plan, lastSkip: _skip, endsEarly: _early, ...playback } = state.playback;
 	if (!map) return { ...state, playback };
 	return { ...state, playback: { ...playback, plan: planPlayback(map, state.trim, entry.length ?? state.trim.length) } };
 }
@@ -313,10 +315,10 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			// Kept only when it changed, so a Soundstage repeating itself sends nothing to the screens.
 			return message.seconds === state.stageDelay ? { kind: 'broadcast-only' } : { kind: 'state', state: { ...state, stageDelay: message.seconds } };
 		case 'closeRoom':
-			// Closing every socket and deleting the room are the room server's part (relay/src/room.ts).
+			// Closing every socket and deleting the room are the room's part (relay/src/room.ts).
 			return { kind: 'broadcast-only' };
 		case 'removeGuest':
-			// Closing the phone's sockets and the block list are the room server's part (relay/src/room.ts).
+			// Closing the phone's sockets and the block list are the room's part (relay/src/room.ts).
 			return { kind: 'state', state: message.dropSongs ? dropPhoneSongs(state, message.deviceId) : state };
 		case 'factSettings':
 			return { kind: 'state', state: { ...state, facts: changeFactSettings(state.facts, message.facts) } };
@@ -355,11 +357,20 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			if (planEnd(ended) >= planEnd(plan) || ended.segments.length === 0)
 				return { kind: 'error', reason: 'already-ending' };
 			const saved = playedLength(plan) - playedLength(ended);
-			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, lastSkip: { kind: 'end', saved, at: context.now } } } };
+			// What the first early ending cut is kept, so the host can take any ending back (keepPlaying).
+			const endsEarly = playback.endsEarly ?? { tail: cutByEnd(plan, planEnd(ended)), ...(plan.fadeOut !== undefined ? { fadeOut: plan.fadeOut } : {}) };
+			return { kind: 'state', state: { ...state, playback: { ...playback, plan: ended, endsEarly, lastSkip: { kind: 'end', saved, at: context.now } } } };
+		}
+		case 'keepPlaying': {
+			const playback = state.playback;
+			if (!state.nowPlaying || !playback) return { kind: 'error', reason: 'nothing-playing' };
+			if (!playback.plan || !playback.endsEarly) return { kind: 'state', state };
+			const { endsEarly, lastSkip: _skip, ...rest } = playback;
+			return { kind: 'state', state: { ...state, playback: { ...rest, plan: keepPlaying(playback.plan, endsEarly.tail, endsEarly.fadeOut) } } };
 		}
 		case 'party': {
 			const next = withTeams(state, { ...state, party: { ...state.party, ...message.party } }, context);
-			// Turning ranking on applies the fairness locks to the mix right away.
+			// Turning ranking on or off applies or lifts the fairness locks right away.
 			return { kind: 'state', state: withMix(next, next.mix, context.now) };
 		}
 		case 'partyReset':
@@ -553,8 +564,10 @@ function seekRule(state: RoomState, message: Extract<ClientMessage, { type: 'see
 	const from = Math.max(0, songSecondsAt(state, context.now));
 	const wanted = message.to ?? from + (message.by ?? 0);
 	const t = Math.max(0, Math.min(duration - 1, wanted));
-	const { plan, lastSkip: _skip, ...rest } = playback;
+	const { plan, lastSkip: _skip, endsEarly, ...kept } = playback;
 	const sought = plan ? seekIn(plan, t, duration) : { plan: undefined, played: t };
+	// A point past an early ending plays the song on (seekIn), so the ending is no longer set.
+	const rest = endsEarly && plan && sought.plan && planEnd(sought.plan) === planEnd(plan) ? { ...kept, endsEarly } : kept;
 	const at = playback.pausedAt ?? context.now;
 	const startedAt = at - (sought.played * 1000) / (playback.rate ?? 1);
 	return { kind: 'state', state: { ...state, playback: { ...rest, ...(sought.plan ? { plan: sought.plan } : {}), startedAt } } };
@@ -602,26 +615,15 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 }
 
 /**
- * Whether the song now is a contest, so the fairness locks apply: songs are ranked, teams or
- * King of the stage are playing, or a battle is on stage.
- */
-function contest(state: RoomState): boolean {
-	return contests(state.party) || (partyOn(state.party) && !!state.nowPlaying?.battle);
-}
-
-/**
- * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and a
- * tempo change applied to the song playing now, which carries on from the same point. While songs
- * are ranked or in a battle (Party games), the host's fairness locks keep the tempo at 1.00x and the guide
- * vocals at 0, so nobody is ranked on a slowed song or with the original singer in their mic.
+ * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and the
+ * tempo applied to the song playing now, which carries on from the same point. The mix stays the
+ * host's own; while the song is a contest, the fairness locks decide what plays (party/locks.ts:
+ * tempo 1.00x, lead vocals 0), and the host's levels are heard again when the contest ends.
  */
 function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
-	const locked = contest(state);
-	const tempo = locked && state.party.sameSpeed ? 1 : allowedRate(mix.tempo);
-	const vocals = locked && state.party.noGuide ? 0 : mix.vocals;
-	const next = { ...mix, vocals, key: allowedKey(mix.key), tempo };
-	const playback = state.playback ? changeRate(state.playback, next.tempo, now) : null;
-	return { ...state, mix: next, playback };
+	const next = { ...state, mix: { ...mix, key: allowedKey(mix.key), tempo: allowedRate(mix.tempo) } };
+	const playback = state.playback ? changeRate(state.playback, playedRate(next), now) : null;
+	return { ...next, playback };
 }
 
 /** A phone owns an entry it queued (queue.ts ownsEntry). */

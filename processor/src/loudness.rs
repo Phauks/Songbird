@@ -1,6 +1,5 @@
 //! How loud a song is, measured once while it is prepared, so the stage can play every song at
-//! about the same level (Trevor, 2026-12-03: "volume normalization sounds useful", and every audio
-//! processing step can be switched off).
+//! about the same level (Trevor, 2026-12-03: "volume normalization sounds useful"). It always runs.
 //!
 //! The measurement is ITU-R BS.1770 / EBU R128 integrated loudness, loudness range and true peak,
 //! from the `ebur128` crate (a Rust port of libebur128, https://docs.rs/crate/ebur128). It runs on

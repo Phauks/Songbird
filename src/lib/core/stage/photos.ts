@@ -35,12 +35,19 @@ export type PhotoType = 'image/jpeg' | 'image/png' | 'image/webp';
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 /** Longest side, in pixels, a phone shrinks a photo to before sending. */
 export const PHOTO_EDGE = 1600;
-/** Photos one phone can have waiting for the host at once. */
+/**
+ * Photos one guest device can have waiting for the host at once, and the time between two from
+ * it, so one device cannot fill the list the host looks through (our own choice).
+ */
 export const MAX_WAITING_PER_PHONE = 3;
-/** Photos kept in all for one night. */
-export const MAX_PHOTOS = 200;
-/** Time between two photos from one phone. */
 export const PHOTO_GAP_MS = 10_000;
+/**
+ * Photos a room keeps in all. They share the room's storage with its song files (a room holds
+ * 1 GB on the Workers Free plan, https://developers.cloudflare.com/durable-objects/platform/limits/):
+ * 200 photos as guest devices send them, shrunk to PHOTO_EDGE, are well under 100 MB (our own
+ * estimate at about 0.4 MB a photo).
+ */
+export const MAX_PHOTOS = 200;
 /** Photos are deleted this long after they were sent, if the night never ends. */
 export const PHOTO_LIFETIME_MS = 24 * 60 * 60 * 1000;
 

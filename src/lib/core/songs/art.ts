@@ -19,6 +19,28 @@ export function artAddress(song: Pick<Song, 'id' | 'isrc'>): string | null {
 	return `${ART_PATH}?${query}`;
 }
 
+/**
+ * The same look-up answered as JSON, `{ "art": address }`, for a screen that has to know the
+ * picture before it shows it: a playlist's cover picks four different ones (playlists.ts,
+ * differentCovers). An image the browser is sent to does not tell the page where it came from.
+ */
+export function artLookup(song: Pick<Song, 'id' | 'isrc'>): string | null {
+	const address = artAddress(song);
+	return address && `${address}&as=address`;
+}
+
+/** Whether a request to `/api/art` asks for the address as JSON. */
+export function wantsArtAddress(search: URLSearchParams): boolean {
+	return search.get('as') === 'address';
+}
+
+/** The picture in the relay's JSON answer, only from the image servers a song's art may use. */
+export function artFromLookup(value: unknown): string | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const art = (value as Record<string, unknown>).art;
+	return isSongArtAddress(art) ? art : null;
+}
+
 /** The art a song shows: its own, or the relay's look-up. */
 export function artFor(song: Pick<Song, 'id' | 'isrc' | 'art'>): string | null {
 	return song.art ?? artAddress(song);

@@ -41,7 +41,7 @@ The overall figures match what others report for this model on all of GTZAN: 89.
 | One 30 s clip (process start and model load included) | 2.6 s | 1.5 s |
 | Peak memory, 4-minute song | about 590 MB | about 520 MB |
 
-Separating the same song takes about 7.5 minutes on this machine (`processor/README.md`), so beats add about 3% to song prep. With `RAYON_NUM_THREADS=1` it took 11.7 s, so it seems to use about one core (our reading). A laptop with fewer cores should take about as long. The memory is mostly the model at work, not the song, so a 1 GB Box would be tight (our estimate).
+Separating the same song takes about 7.5 minutes on this machine (`processor/README.md`), so beats add about 3% to song prep. With `RAYON_NUM_THREADS=1` it took 11.7 s, so it seems to use about one core (our reading). A laptop with fewer cores should take about as long. The memory is mostly the model at work, not the song.
 
 ## What the numbers mean for trims
 

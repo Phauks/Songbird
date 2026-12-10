@@ -1,6 +1,6 @@
 /**
  * Roulette (party game): a spin decides who sings, what, or both (party modes design, approved by
- * Trevor 2026-12-04). Songs come only from ones ready on this computer unless the host allows
+ * Trevor 2026-12-04). Songs come only from ones ready in the room unless the host allows
  * others, since getting a new song ready takes minutes (docs/architecture.md, "Separation
  * today"). Each person gets a few passes to spin their song again, as UltraStar Deluxe's jokers
  * and SingStar Party's Shuffle Token did (design doc). A spin goes to the front of the queue, so
@@ -24,11 +24,11 @@ export interface PoolSong {
 	from: PoolSource;
 	/** Whose favorite it is, or who sang it before. */
 	by: string[];
-	/** Ready to play on this computer now. */
+	/** Ready to play in the room now. */
 	ready: boolean;
 }
 
-/** What the room server gives a spin: the song pool, who is here, and a random number source. */
+/** What the room gives a spin: the song pool, who is here, and a random number source. */
 export interface SpinInput {
 	songs: PoolSong[];
 	/** Names of the phones in the room now. */

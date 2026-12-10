@@ -1,12 +1,17 @@
 <script lang="ts">
 	// Phone For you tab, from the approved suggestion mockups (Trevor, 2026-12-03): "You'd sing
 	// these well" (voice fit) and "You might like" (taste) kept separate, plus Duet and The room.
+	// No note after adding, hiding or a range check (Trevor, 2026-12-05: "we don't need this inline
+	// confirmation"): the + turns into a check while the song is in the queue (AddButton), a hidden
+	// song leaves the list, and a finished range check shows as the lists it fills.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { SuggestedSong } from '#lib/core/suggest/rank.ts';
 	import type { SuggestMode } from '#lib/core/suggest/messages.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Song } from '#lib/core/songs/songs.ts';
 	import { Plus } from '#lib/ui/icons.ts';
+	import AddButton from '#lib/ui/AddButton.svelte';
 	import Users from '@lucide/svelte/icons/users';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongFitView from '#lib/ui/SongFitView.svelte';
@@ -17,12 +22,16 @@
 		room,
 		name,
 		micAllowed,
-		onadded
+		queued,
+		onremove
 	}: {
 		room: RoomConnection;
 		name: string;
 		micAllowed: boolean;
-		onadded: (text: string) => void;
+		/** In the queue for this person: its + shows a check (AddButton). */
+		queued: (song: Song) => boolean;
+		/** Takes a song this device added back out of the queue; undefined when it added none. */
+		onremove?: (song: Song) => (() => void) | undefined;
 	} = $props();
 
 	let mode = $state<SuggestMode>('me');
@@ -58,12 +67,10 @@
 			partners: duet && partner ? [partner] : undefined,
 			key: key || undefined
 		});
-		onadded(m.suggest_added({ title: s.song.title }));
 	}
 
 	function notForMe(s: SuggestedSong) {
 		room.send({ type: 'notForMe', key: s.key });
-		onadded(m.suggest_hidden({ title: s.song.title }));
 		open = null;
 	}
 
@@ -86,7 +93,6 @@
 		ondone={(lowest, highest) => {
 			room.send({ type: 'rangeCheck', lowest, highest });
 			checking = false;
-			onadded(m.suggest_range_saved());
 		}}
 	/>
 {:else if open && view}
@@ -209,13 +215,17 @@
 				{/if}
 			</span>
 		</button>
-		<button
-			class="btn icon add"
-			onclick={() => add(s)}
-			aria-label={duet ? m.suggest_add_duet_label({ title: s.song.title }) : m.suggest_add_label({ title: s.song.title })}
-		>
-			{#if duet}<Users size={18} aria-hidden="true" />{:else}<Plus size={20} aria-hidden="true" />{/if}
-		</button>
+		{#if queued(s.song)}
+			<AddButton song={s.song} queued onadd={() => add(s)} onremove={onremove?.(s.song)} />
+		{:else}
+			<button
+				class="btn icon add"
+				onclick={() => add(s)}
+				aria-label={duet ? m.suggest_add_duet_label({ title: s.song.title }) : m.suggest_add_label({ title: s.song.title })}
+			>
+				{#if duet}<Users size={18} aria-hidden="true" />{:else}<Plus size={20} aria-hidden="true" />{/if}
+			</button>
+		{/if}
 	</div>
 {/snippet}
 

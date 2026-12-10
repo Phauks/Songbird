@@ -14,7 +14,7 @@
 export type InstallOffer = 'none' | 'prompt' | 'steps';
 
 export interface InstallSituation {
-	/** The room server said this page may install (`/api/version` `install`). */
+	/** The room said this page may install (`/api/version` `install`). */
 	installable: boolean;
 	/** Already opened from the home screen. */
 	standalone: boolean;

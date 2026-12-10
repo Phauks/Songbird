@@ -33,10 +33,13 @@ describe('page headers', () => {
 describe('open lookups', () => {
 	it('answer an address only so many times a minute', async () => {
 		const ask = () => SELF.fetch(`${ORIGIN}/api/art`, { headers: { 'cf-connecting-ip': '10.0.9.1' } });
-		const statuses = new Set<number>();
-		for (let i = 0; i < 600; i++) statuses.add((await ask()).status);
-		expect(statuses.has(429)).toBe(false);
-		expect((await ask()).status).toBe(429);
+		// The limiter under test counts in clock minutes, so a run that crosses into a new minute
+		// starts a fresh count part of the way through. Whenever the run starts, the first 600
+		// requests are answered and the refusal comes by request 1,201: at most 600 land in the
+		// first minute and 600 in the second.
+		let refusedAt = 0;
+		for (let i = 1; i <= 1201 && !refusedAt; i++) if ((await ask()).status === 429) refusedAt = i;
+		expect(refusedAt).toBeGreaterThan(600);
 		// Another address is not held back.
 		expect((await SELF.fetch(`${ORIGIN}/api/art`, { headers: { 'cf-connecting-ip': '10.0.9.2' } })).status).not.toBe(429);
 	});

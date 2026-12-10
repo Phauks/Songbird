@@ -1,6 +1,6 @@
 <script lang="ts">
 	// End-of-night recap on a phone, from the approved mockup (Trevor, 2026-12-03).
-	import { recapFor, type LibraryView, type Recap } from '#lib/core/songs/library.ts';
+	import { recapFor, type Recap } from '#lib/core/songs/library.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { Heart } from '#lib/ui/icons.ts';
@@ -9,21 +9,20 @@
 
 	let {
 		recap,
-		library,
 		name,
+		liked,
 		onheart,
 		onclose
 	}: {
 		recap: Recap;
-		library: LibraryView;
 		name: string;
+		/** Whether this person likes the song: a guest's likes are on their own device. */
+		liked: (song: Song) => boolean;
 		onheart: (song: Song, on: boolean) => void;
 		onclose: () => void;
 	} = $props();
 
 	const mine = $derived(recapFor(recap, name));
-	const liked = (song: Song) =>
-		library.favorites.some((favorite) => favorite.song.id === song.id && favorite.by.some((other) => sameSinger(other, name)));
 	const youSang = $derived(mine.songs > 0);
 
 	function line(entry: Recap['sung'][number]): string {
@@ -107,7 +106,7 @@
 		padding: 18px;
 		border-radius: 18px;
 		border: 1px solid var(--border-strong);
-		background: linear-gradient(160deg, #3a1a55, var(--surface));
+		background: linear-gradient(160deg, var(--recap-glow), var(--surface));
 		display: flex;
 		flex-direction: column;
 		gap: 10px;

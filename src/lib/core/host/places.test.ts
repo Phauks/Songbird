@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_PLACES, BAR_PLACES, CARDS, parsePlace, PLACE_CARDS, PLACE_GROUPS, PLACES, placeOf } from './places.ts';
+import { BAR_PLACES, CARDS, FOOT_PLACES, parsePlace, PLACE_CARDS, PLACE_GROUPS, PLACES, placeOf } from './places.ts';
 
 describe('host places', () => {
 	it('puts every card in exactly one place', () => {
@@ -9,7 +9,9 @@ describe('host places', () => {
 	});
 
 	it('groups every place once, in the menu\'s order', () => {
-		expect(PLACE_GROUPS.flat()).toEqual([...PLACES]);
+		// Settings is pinned to the foot of the menu, under the groups (Trevor, 2026-12-10).
+		expect([...PLACE_GROUPS.flat(), ...FOOT_PLACES]).toEqual([...PLACES]);
+		expect(FOOT_PLACES).toEqual(['settings']);
 		expect(PLACE_GROUPS.every((group) => group.length > 0)).toBe(true);
 	});
 
@@ -66,13 +68,14 @@ describe('host places', () => {
 		expect(PLACES.indexOf('mics')).toBe(PLACES.indexOf('mixer') + 1);
 		expect(PLACES.indexOf('discover')).toBe(PLACES.indexOf('songs') + 1);
 		expect(BAR_PLACES).toContain('discover');
-		expect(BAR_PLACES.every((place) => ALL_PLACES.includes(place))).toBe(true);
+		expect(BAR_PLACES.every((place) => PLACES.includes(place))).toBe(true);
 	});
 
-	it('opens Help like any other place, outside the main list of the menu', () => {
-		expect(ALL_PLACES).toContain('help');
+	it('keeps Help as a section of Settings, not a place', () => {
+		// Trevor, 2026-12-10: "settings should get pinned to the bottom ... and help reimplemented into it".
 		expect((PLACES as readonly string[]).includes('help')).toBe(false);
-		expect(PLACE_CARDS.help).toEqual([]);
-		expect(parsePlace('help')).toBe('help');
+		expect(placeOf('help')).toBe('settings');
+		expect(PLACE_CARDS.settings.slice(-2)).toEqual(['help', 'about']);
+		expect(parsePlace('help')).toBe('queue');
 	});
 });

@@ -2437,6 +2437,7 @@
   "settings_gpu_note": "The machine that prepares songs",
   "settings_suggestions_note": "Songs suggested to guests",
   "settings_about": "About",
+  "settings_help_note": "Steps for problems, reports and checks",
   "trim_group_cuts": "Cuts",
   "trim_group_edges": "Count-in and fades",
   "settings_about_note": "Version and build",

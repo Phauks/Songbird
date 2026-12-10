@@ -1,8 +1,8 @@
 <script lang="ts">
 	// The host screen's Help from the approved mockup (2026-12-03): topics, the open topic's steps
-	// (with buttons for steps Songbird can do), reports and diagnostics. It
-	// opens as a panel on the right so the host screen stays in view (Trevor, 2026-12-04: "help
-	// should open in right side, not totally take over the screen"), and closes with Close or Escape.
+	// (with buttons for steps Songbird can do), reports and diagnostics. It is a section of Settings
+	// (Trevor, 2026-12-10: "settings should get pinned to the bottom part of the left side bar, and
+	// help reimplemented into it"), so it lays itself out by the width it is given.
 	import { onMount } from 'svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import { HELP, HELP_ACTIONS, type HelpAction } from '#lib/core/errors/help.ts';
@@ -254,6 +254,14 @@
 	.message.error {
 		color: var(--danger);
 	}
+	/* Medium (beside the Settings list on a laptop): reports and checks side by side under the topic. */
+	@container help (min-width: 640px) and (max-width: 899px) {
+		.side {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+			align-items: start;
+		}
+	}
 	/* Wide: topics down the left, the open topic in the middle, reports and checks on the right. */
 	@container help (min-width: 900px) {
 		.grid {
@@ -264,8 +272,9 @@
 		.topics {
 			flex-direction: column;
 			flex-wrap: nowrap;
+			/* Stays in view while the section scrolls under its name (kit/SectionsPlace.svelte). */
 			position: sticky;
-			top: 96px;
+			top: 0;
 		}
 		.topic {
 			border-color: transparent;

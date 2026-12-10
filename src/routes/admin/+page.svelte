@@ -46,7 +46,7 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { Captions, Cpu, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { Captions, CircleHelp, Cpu, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
 	import Target from '@lucide/svelte/icons/target';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import SideMenuSettings from '#lib/ui/SideMenuSettings.svelte';
@@ -63,8 +63,7 @@
 	const place = $derived(hostPlace.current);
 	/** What song rows on artist, album and song pages do here: + adds with no singer yet. */
 	const browseActions = hostActions(() => room);
-	/** The Help page (approved mockup, 2026-12-03), open on a topic; null when closed. */
-	/** The Help topic open in the Help place. */
+	/** The Help topic open in Settings, Help (Help page mockup, 2026-12-03). */
 	let helpTopic = $state<HelpTopicId>('youtube');
 	/** The problem "Report this crash" was pressed on, while its report panel is open. */
 	let reportingCrash = $state<Problem | null>(null);
@@ -134,7 +133,9 @@
 		if (sideMenuShown.current) list.push({ card: 'sideMenu', rule: !live, label: m.settings_side_menu(), note: m.settings_side_menu_note(), icon: PanelLeft, tone: 'var(--violet)', body: sideMenuSection });
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
-		list.push({ card: 'about', label: m.settings_about(), note: m.settings_about_note(), icon: Info, tone: 'var(--muted)', body: aboutSection });
+		// Help is a section of Settings (Trevor, 2026-12-10: "help reimplemented into it"), under a line with About.
+		if (key) list.push({ card: 'help', rule: true, fill: true, label: m.admin_help(), note: m.settings_help_note(), icon: CircleHelp, tone: 'var(--blue)', body: helpSection });
+		list.push({ card: 'about', rule: !key, label: m.settings_about(), note: m.settings_about_note(), icon: Info, tone: 'var(--muted)', body: aboutSection });
 		return list;
 	});
 
@@ -195,7 +196,7 @@
 				hostKey={key}
 				onhelp={(topic) => {
 					helpTopic = topic;
-					hostPlace.go('help');
+					void hostPlace.reveal('help');
 				}}
 				onreport={(problem) => (reportingCrash = problem)}
 			/>
@@ -250,15 +251,6 @@
 				<div class="view" hidden={place !== 'settings' || !!browsing.current}>
 					<SectionsPlace {sections} current={hostPlace.settingsSection} onopen={(card) => (hostPlace.settingsSection = card)} label={m.settings_sections()} back={m.settings_back()} />
 				</div>
-				{#if place === 'help' && !browsing.current}
-					<HelpView
-						hostKey={key}
-						bind:topic={helpTopic}
-						failedSongs={problems.filter((item) => item.songId && describeProblem(item.code).retry !== 'none').length}
-						ontestmics={() => hostPlace.reveal('computerMics')}
-						onopengpu={() => hostPlace.reveal('rentedGpu')}
-					/>
-				{/if}
 			</div>
 		</main>
 		{#if room?.error}<p class="toast" role="status">{room.error}</p>{/if}
@@ -335,6 +327,15 @@
 {/snippet}
 {#snippet sideMenuSection()}
 	<SideMenuSettings />
+{/snippet}
+{#snippet helpSection()}
+	<HelpView
+		hostKey={key}
+		bind:topic={helpTopic}
+		failedSongs={problems.filter((item) => item.songId && describeProblem(item.code).retry !== 'none').length}
+		ontestmics={() => hostPlace.reveal('computerMics')}
+		onopengpu={() => hostPlace.reveal('rentedGpu')}
+	/>
 {/snippet}
 {#snippet aboutSection()}
 	<AboutPanel />

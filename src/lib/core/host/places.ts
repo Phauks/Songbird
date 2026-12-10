@@ -49,7 +49,6 @@ export const CARDS = [
 	'crowdVote',
 	'twists',
 	'awards',
-	'fairness',
 	'standings',
 	'scoring',
 	'rentedGpu',
@@ -88,7 +87,7 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// Games ("why not just have the individual games toggled on or off?"). Standings is here as
 	// guests have it (Trevor, 2026-12-05: "any page the guest has access to, the host should have
 	// access to"). GamesPlace.svelte.
-	games: ['battle', 'roulette', 'teams', 'king', 'leaderboard', 'crowdVote', 'twists', 'awards', 'fairness', 'standings'],
+	games: ['battle', 'roulette', 'teams', 'king', 'leaderboard', 'crowdVote', 'twists', 'awards', 'standings'],
 	// One section at a time, picked from a list (SectionsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
 	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:

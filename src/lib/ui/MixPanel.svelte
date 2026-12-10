@@ -9,19 +9,10 @@
 	// their own place (MicsCard.svelte).
 	// Only the faders change levels; the number under a fader mutes it. Trevor wants full control
 	// of every stem, the vocals included.
-	// While Games holds the Lead at 0 (core/party/locks.ts), its fader is locked: faded, with an
-	// outline handle at the host's own level, a gold lock in place of the level that says so and
-	// opens Games, and one line under the faders (approved Mixer mockup, Trevor 2026-12-10,
-	// https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4). Before, the fader sprang back to 0.
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatList, formatPercent } from '#lib/client/language.svelte.ts';
 	import { mixSender } from '#lib/client/mix-sender.ts';
-	import { mixLocks } from '#lib/core/party/locks.ts';
-	import { hostPlace } from '#lib/client/host-place.svelte.ts';
-	import Menu from '#lib/ui/kit/Menu.svelte';
-	import Lock from '@lucide/svelte/icons/lock';
-	import { Gamepad } from '#lib/ui/icons.ts';
 	import { STEMS, isMuted, muteChange } from '#lib/core/sound/mixer.ts';
 	import { partName, partShortName } from '#lib/ui/mix-names.ts';
 	import { Ban } from '#lib/ui/icons.ts';
@@ -63,12 +54,6 @@
 	function toggleMute(channel: string) {
 		if (live) send(muteChange(live.mix, channel));
 	}
-
-	/** What Games holds while songs are scored: the Lead at 0. Tempo and key are never held. */
-	const locks = $derived(live ? mixLocks(live) : { vocals: false });
-	const heldLevel = $derived(formatPercent(0));
-	const lead = $derived(partName('vocals'));
-	const lockNote = $derived(locks.vocals ? m.mix_lock_lead_note({ part: lead, level: heldLevel }) : '');
 </script>
 
 <section class="card mix" aria-label={m.admin_mix_title()}>
@@ -100,16 +85,14 @@
 				{#each shown as key, index (key)}
 					{@const muted = isMuted(live.mix, key)}
 					{@const absent = missing.includes(key)}
-					{@const locked = key === 'vocals' && locks.vocals && !absent}
 					<div class="fader" style:grid-column={index + 4}>
 						<Fader
 							label={m.mix_level_of({ channel: partName(key) })}
 							value={live.mix[key]}
 							max={MAX_LEVEL}
 							height={FADER_HEIGHT}
-							dim={muted && !locked}
+							dim={muted}
 							{absent}
-							{locked}
 							meter={meters.levels[key] ?? null}
 							valueText={(value) => formatPercent(value / 100)}
 							oninput={(value) => setMix({ [key]: value })}
@@ -117,20 +100,6 @@
 							{#snippet readout(level)}
 								{#if absent}
 									<span class="gone" role="img" aria-label={m.mix_part_missing({ channel: partName(key) })}><Ban size={18} aria-hidden="true" /></span>
-								{:else if locked}
-									<!-- The level that plays, with a lock: it opens the note and the way to Games. -->
-									<div class="held">
-										<Menu label={m.mix_lock_lead_label({ part: lead, level: heldLevel })} kind="dialog" title={m.mix_lock_title()} tone="warn" align="start" width="260px">
-											{#snippet trigger()}<Lock size={15} strokeWidth={2.4} aria-hidden="true" /><span class="held-level">{heldLevel}</span>{/snippet}
-											{#snippet children(pick)}
-												<div class="lock-note">
-													<strong><Lock size={15} strokeWidth={2.4} aria-hidden="true" />{m.mix_lock_title()}</strong>
-													<p>{m.mix_lock_lead_text({ part: lead, level: heldLevel, own: formatPercent(level / 100) })}</p>
-													<button class="btn" onclick={() => pick(() => hostPlace.go('games'))}><Gamepad size={18} aria-hidden="true" />{m.mix_lock_open_games()}</button>
-												</div>
-											{/snippet}
-										</Menu>
-									</div>
 								{:else}
 									<MuteLevel channel={partName(key)} {level} {muted} onclick={() => toggleMute(key)} />
 								{/if}
@@ -139,12 +108,6 @@
 					</div>
 				{/each}
 			</div>
-			{#if lockNote}
-				<p class="hint games">
-					<button class="games-tag" onclick={() => hostPlace.go('games')}><Gamepad size={14} aria-hidden="true" />{m.host_place_games()}</button>
-					<span>{lockNote}</span>
-				</p>
-			{/if}
 			{#if missing.length}
 				<p class="hint"><Ban size={18} aria-hidden="true" />{m.mix_not_in_song({ parts: formatList(missing.map((key) => partName(key))) })}</p>
 			{/if}
@@ -310,93 +273,5 @@
 		margin: 0;
 		color: var(--muted);
 		font-size: var(--text-note);
-	}
-	/* In place of the level, under a fader that Games holds: a gold lock with the level that plays. */
-	.held {
-		width: min(100%, 5.25rem);
-		display: flex;
-		justify-content: center;
-	}
-	.held :global(.more.pill) {
-		width: 100%;
-		padding: 0 0.25rem;
-		font-family: var(--font-display);
-		font-size: 1.1rem;
-		font-variant-numeric: tabular-nums;
-	}
-	/* A slim fader has room for the lock alone. */
-	@container (max-width: 30rem) {
-		.held-level {
-			display: none;
-		}
-	}
-	.lock-note {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.5rem;
-		padding: 0.5rem 0.6rem;
-		font-family: var(--font-body);
-		font-size: 1rem;
-		font-weight: 400;
-	}
-	.lock-note strong {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.lock-note strong :global(svg) {
-		color: var(--gold);
-	}
-	/* A bottom panel names itself at its top. */
-	@media (max-width: 640px) {
-		.lock-note strong {
-			display: none;
-		}
-	}
-	.lock-note p {
-		margin: 0;
-		color: var(--muted);
-		font-size: var(--text-note);
-		line-height: 1.4;
-	}
-	.lock-note .btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	/* The line under the faders. Its Games tag opens Games: a small gold tag to look at, a full tap target to touch. */
-	.hint.games {
-		isolation: isolate;
-	}
-	.games-tag {
-		flex: none;
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		min-height: var(--tap);
-		margin-block: -0.5rem;
-		padding: 0 0.6rem;
-		border: 0;
-		background: transparent;
-		color: var(--gold);
-		font: inherit;
-		font-size: var(--text-small);
-		font-weight: 700;
-		cursor: pointer;
-	}
-	.games-tag::before {
-		content: '';
-		position: absolute;
-		inset: 0.6rem 0;
-		border-radius: var(--radius-pill);
-		background: var(--warn-bg);
-		z-index: -1;
-	}
-	.games-tag:focus-visible {
-		outline: 3px solid var(--pink);
-		outline-offset: -6px;
-		border-radius: var(--radius-pill);
 	}
 </style>

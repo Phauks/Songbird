@@ -1,11 +1,10 @@
 <script lang="ts">
 	// A battle on the TV while it is sung (approved party modes mockup, board "Stage · Battle",
 	// 2026-12-04): each singer with their colour, live score, share in tune and streak, a tug bar
-	// between two singers showing who leads, and what keeps it fair. Take turns shows the scores of
+	// between two singers showing who leads. Take turns shows the scores of
 	// turns already sung next to the live one.
 	import type { QueueEntry } from '#lib/core/room/queue.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
-	import type { PartySettings } from '#lib/core/party/settings.ts';
 	import { battleSongs } from '#lib/core/party/battle.ts';
 	import type { SongTally } from '#lib/core/party/tally.ts';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
@@ -18,14 +17,12 @@
 	let {
 		entry,
 		singers,
-		party,
 		tally,
 		scored
 	}: {
 		entry: QueueEntry;
 		/** Who sings now, with colour and live score (the stage's singers). */
 		singers: { name: string; color: string; live?: SingerLive }[];
-		party: PartySettings;
 		tally: SongTally[];
 		/** Scoring is on, so scores show. */
 		scored: boolean;
@@ -54,7 +51,6 @@
 		const [a, b] = columns.map((c) => c.total ?? 0);
 		return a + b > 0 ? a / (a + b) : 0.5;
 	});
-	const fair = $derived(party.noGuide ? m.battle_fair_guide() : '');
 </script>
 
 <section class="battle" aria-label={m.battle_eyebrow()}>
@@ -81,7 +77,6 @@
 			<div style:width="{(1 - tug) * 100}%" style:background={columns[1].color}></div>
 		</div>
 	{/if}
-	{#if fair}<p class="fair">{fair}</p>{/if}
 </section>
 
 <style>
@@ -168,11 +163,5 @@
 	}
 	.tug div {
 		transition: width 0.4s ease;
-	}
-	.fair {
-		margin: 0;
-		text-align: center;
-		font-size: 18px;
-		color: var(--muted);
 	}
 </style>

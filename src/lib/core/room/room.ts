@@ -365,7 +365,6 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, playback: { ...rest, plan: keepPlaying(playback.plan, endsEarly.tail, endsEarly.fadeOut) } } };
 		}
 		case 'party': {
-			// The fairness lock follows the settings by itself: it is read where the mix plays (party/locks.ts).
 			return { kind: 'state', state: withTeams(state, { ...state, party: { ...state.party, ...message.party } }, context) };
 		}
 		case 'partyReset':
@@ -611,9 +610,8 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
 
 /**
  * The room with a new mix: key and tempo kept within what the host allows (key-tempo.ts), and the
- * tempo applied to the song playing now, which carries on from the same point. The mix stays the
- * host's own; while the song is a contest, the fairness lock decides what plays of the lead vocals
- * (party/locks.ts), and the host's level is heard again when the contest ends.
+ * tempo applied to the song playing now, which carries on from the same point. Games holds nothing
+ * here: the mix is the host's own in every song (Trevor, 2026-12-10: "remove all locks").
  */
 function withMix(state: RoomState, mix: MixSettings, now: number): RoomState {
 	const next = { ...mix, key: allowedKey(mix.key), tempo: allowedRate(mix.tempo) };

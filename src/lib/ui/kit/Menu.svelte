@@ -9,7 +9,7 @@
 	// class `danger` for one that removes something; `pick(run)` runs a choice and closes the menu.
 	// `kind="dialog"` is for a few settings (switches, steppers) or a short note rather than choices.
 	// `trigger` gives the button its own face (an icon and a word) in place of "...": it is then a
-	// pill, as the player's End button and the mixer's Games lock are (approved Mixer mockup,
+	// pill, as the player's End button is (approved Mixer mockup,
 	// Trevor 2026-12-10, https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4).
 	import type { Snippet } from 'svelte';
 	import { Ellipsis, X } from '#lib/ui/icons.ts';
@@ -23,8 +23,6 @@
 		head,
 		width = '280px',
 		look = 'ghost',
-		tone = 'plain',
-		align = 'end',
 		trigger,
 		children
 	}: {
@@ -39,10 +37,6 @@
 		width?: string;
 		/** `ghost` is a bare button; `boxed` has the bordered button look of song rows. */
 		look?: 'ghost' | 'boxed';
-		/** `warn` is the gold look of something held or about to end. Only with `trigger`. */
-		tone?: 'plain' | 'warn';
-		/** The side of the button the menu lines up with on wide screens: `start` for a button near the start edge. */
-		align?: 'start' | 'end';
 		/** The button's own face, in place of the "..." icon. */
 		trigger?: Snippet;
 		children: Snippet<[pick: (run: () => void) => void]>;
@@ -96,7 +90,6 @@
 		class="btn more"
 		class:icon={!trigger}
 		class:pill={!!trigger}
-		class:warn={!!trigger && tone === 'warn'}
 		class:ghost={look === 'ghost' && !trigger}
 		class:on={open}
 		aria-label={label}
@@ -113,7 +106,6 @@
 		<div
 			class="menu"
 			class:up
-			class:start={align === 'start'}
 			id={menuId}
 			role={kind}
 			aria-label={label}
@@ -152,11 +144,6 @@
 	.more.pill :global(svg) {
 		flex: none;
 	}
-	.more.warn,
-	.more.warn.on {
-		background: var(--warn-bg);
-		color: var(--gold);
-	}
 	.scrim {
 		display: none;
 	}
@@ -181,9 +168,6 @@
 	.menu.up {
 		top: auto;
 		bottom: calc(100% + 6px);
-	}
-	.menu.start {
-		inset-inline: 0 auto;
 	}
 	.head {
 		display: none;

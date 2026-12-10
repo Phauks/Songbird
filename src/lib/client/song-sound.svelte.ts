@@ -12,7 +12,6 @@ import type { RoomConnection } from '#lib/client/room.svelte.ts';
 import { STAGE_DELAY_EVERY_MS, stageDelayDue, stageHoldBack } from '#lib/core/room/queue.ts';
 import { songLevel } from '#lib/core/sound/sound.ts';
 import { duckGain } from '#lib/core/sound/talk-over.ts';
-import { playedMix } from '#lib/core/party/locks.ts';
 
 export interface SongSoundOptions {
 	/** The audio context the song plays in; a Soundstage shares its own with the beeps (beeps.ts stageAudio). */
@@ -81,8 +80,7 @@ export class SongSound {
 		$effect(() => {
 			const live = this.room()?.state;
 			if (!live || !this.player) return;
-			// What Games holds (lead vocals, tempo) is applied here; the room keeps the host's own mix.
-			this.player.setMix(playedMix(live));
+			this.player.setMix(live.mix);
 			// The key; the tempo comes with the playback (positionOf).
 			this.player.setKey(live.mix.key);
 			this.player.setTone(live.sound.speakerTone);

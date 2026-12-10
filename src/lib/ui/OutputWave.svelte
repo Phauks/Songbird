@@ -16,7 +16,6 @@
 	import type { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import { sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
 	import { songPlaying } from '#lib/core/updates/reload.ts';
-	import { playedMix } from '#lib/core/party/locks.ts';
 	import { WAVE_LAYERS, WAVE_PAST, heardSeconds, micAmplitude, secondMarks, songAt, waveColumns, waveMuted, waveWindow, type WaveColumn, type WaveLayer } from '#lib/core/sound/output-wave.ts';
 
 	let { room, meters }: { room: RoomConnection | null; meters: PartMeters } = $props();
@@ -83,8 +82,7 @@
 				for (const key of heard.keys()) if (key < at - (WAVE_PAST + 1) * fps) heard.delete(key);
 			}
 			const view = waveWindow(t, motion.matches);
-			// The wave shows what plays: the host's mix with what Games holds (party/locks.ts).
-			const mix = state ? playedMix(state) : null;
+			const mix = state?.mix ?? null;
 			const columns: WaveColumn[] =
 				state && mix && playback && envelopes ? waveColumns(envelopes, view, mix, (real) => songAt(playback, real), (at) => heard.get(at)) : [];
 			const muted = mix ? waveMuted(mix) : false;

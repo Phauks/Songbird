@@ -4,7 +4,6 @@ import { emptyRoom, leadBeforeNext, READY_SECONDS, upgradeRoom, type RoomState }
 import { applyMessage } from '../room/room.ts';
 import { DEMO_SONGS } from '../songs/songs.ts';
 import { parsePartySettings, partyOn, STANDINGS_SECONDS } from './settings.ts';
-import { mixLocks, playedMix } from './locks.ts';
 
 let n = 0;
 const ctx = (extra: Record<string, unknown> = {}) => ({ now: 1000, newId: () => `id${++n}`, ...extra });
@@ -33,45 +32,31 @@ describe('party games in the room', () => {
 		expect(applyMessage(emptyRoom('ABCD'), { type: 'vote', entryId: 'x', value: 5 }, 'admin', ctx()).kind).toBe('error');
 	});
 
-	it('plays the guide vocals at 0 while songs are ranked, and keeps the mix the host set', () => {
-		let state = apply(emptyRoom('ABCD'), { type: 'mix', mix: { vocals: 30 } });
-		state = apply(state, { type: 'party', party: { leaderboard: true, vote: true, awards: true } });
-		expect(state.mix.vocals).toBe(30);
-		expect(mixLocks(state)).toEqual({ vocals: true });
-		expect(playedMix(state)).toMatchObject({ vocals: 0, drums: state.mix.drums });
-		// A change while locked is kept for later, and still not heard.
-		state = apply(state, { type: 'mix', mix: { vocals: 40 } });
-		expect(state.mix.vocals).toBe(40);
-		expect(playedMix(state).vocals).toBe(0);
-		// The lock has its own switch.
-		state = apply(state, { type: 'party', party: { noGuide: false } });
-		expect(mixLocks(state)).toEqual({ vocals: false });
-		expect(playedMix(state)).toBe(state.mix);
-		// The leaderboard off: no song is ranked, so the host's own mix plays.
-		state = apply(state, { type: 'party', party: { noGuide: true, leaderboard: false } });
-		expect(playedMix(state)).toBe(state.mix);
-	});
-
-	it('never holds the tempo or the key: a contest plays at the tempo and key the host set', () => {
-		let state = apply(emptyRoom('ABCD'), { type: 'mix', mix: { tempo: 0.8, key: 2 } });
+	it('holds nothing in the mixer: a contest plays the mix, tempo and key the host set', () => {
+		// Trevor, 2026-12-10: "games should not lock tempo and key", then "remove all locks".
+		let state = apply(emptyRoom('ABCD'), { type: 'mix', mix: { tempo: 0.8, key: 2, vocals: 30 } });
 		state = apply(state, { type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ana' });
 		state = apply(state, { type: 'next' });
 		expect(state.playback?.rate).toBe(0.8);
-		// Ranking starts during the song: the song keeps its rate and its place.
+		// Every contest starts during the song: the mix and the playback stay as they are.
 		const now = state.playback!.startedAt + 20_000;
 		const ranked = applyMessage(state, { type: 'party', party: { leaderboard: true, teams: true, king: true } }, 'admin', ctx({ now }));
 		if (ranked.kind !== 'state') throw new Error('expected a state');
 		expect(ranked.state.playback).toEqual(state.playback);
-		expect(playedMix(ranked.state)).toMatchObject({ tempo: 0.8, key: 2, vocals: 0 });
-		// The host changes both during the contest, and both are heard.
-		state = apply(ranked.state, { type: 'mix', mix: { tempo: 1.1, key: -1 } });
+		expect(ranked.state.mix).toEqual(state.mix);
+		// The host changes all three during the contest, and the room takes them.
+		state = apply(ranked.state, { type: 'mix', mix: { tempo: 1.1, key: -1, vocals: 60 } });
 		expect(state.playback?.rate).toBe(1.1);
-		expect(playedMix(state)).toMatchObject({ tempo: 1.1, key: -1 });
+		expect(state.mix).toMatchObject({ tempo: 1.1, key: -1, vocals: 60 });
 	});
 
-	it('has no switch for the tempo any more', () => {
+	it('has no fairness switches any more', () => {
 		expect(parsePartySettings({ sameSpeed: true })).toBeNull();
-		expect(upgradeRoom({ code: 'ABCD', party: { sameSpeed: true, noGuide: false } as never }).party).not.toHaveProperty('sameSpeed');
+		expect(parsePartySettings({ noGuide: true })).toBeNull();
+		const party = upgradeRoom({ code: 'ABCD', party: { sameSpeed: true, noGuide: true, leaderboard: true } as never }).party;
+		expect(party).not.toHaveProperty('sameSpeed');
+		expect(party).not.toHaveProperty('noGuide');
+		expect(party.leaderboard).toBe(true);
 	});
 
 	it('adds an ended song to the tally with its cheers, then lets other phones vote', () => {

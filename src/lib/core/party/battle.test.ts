@@ -20,7 +20,6 @@ import {
 } from './battle.ts';
 import { recordSong, VOTE_SECONDS, type SongTally } from './tally.ts';
 import { DEFAULT_PARTY } from './settings.ts';
-import { playedMix } from './locks.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
 const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
@@ -211,14 +210,12 @@ describe('battles in the room', () => {
 		expect(out).toEqual({ kind: 'error', reason: 'challenges-off' });
 	});
 
-	it('holds the guide vocals when a battle starts, even without the leaderboard, and leaves the tempo to the host', () => {
+	it('plays a battle with the mix and tempo the host set', () => {
 		let state = apply(battleRoom(), { type: 'party', party: { leaderboard: false } });
 		state = apply(state, { type: 'mix', mix: { tempo: 0.9, vocals: 30 } });
 		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 		state = apply(state, { type: 'battle', entryId: state.queue[0].id, battle: { singers: ['Ana', 'Ben'], format: 'side', judge: 'score', rounds: 1 } });
 		state = apply(state, { type: 'next' });
-		// The battle plays with no guide vocals; the host's own level is kept for the songs after it (locks.ts).
-		expect(playedMix(state)).toMatchObject({ tempo: 0.9, vocals: 0 });
 		expect(state.playback?.rate).toBe(0.9);
 		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 	});

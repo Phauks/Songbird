@@ -23,7 +23,6 @@
 	import Crown from '@lucide/svelte/icons/crown';
 	import Dices from '@lucide/svelte/icons/dices';
 	import Medal from '@lucide/svelte/icons/medal';
-	import Scale from '@lucide/svelte/icons/scale';
 	import Star from '@lucide/svelte/icons/star';
 	import Swords from '@lucide/svelte/icons/swords';
 	import Users from '@lucide/svelte/icons/users';
@@ -47,8 +46,7 @@
 		{ card: 'crowdVote', label: m.party_vote(), note: m.party_vote_note({ seconds: VOTE_SECONDS }), icon: Star, tone: 'var(--pink)', toggle: toggle('vote'), body: vote },
 		{ card: 'twists', label: m.party_twists(), note: m.party_twists_note(), icon: WandSparkles, tone: 'var(--violet)', toggle: toggle('twists'), body: twists },
 		{ card: 'awards', label: m.party_awards(), note: m.party_awards_note(), icon: Award, tone: 'var(--blue)', toggle: toggle('awards'), body: awards },
-		{ card: 'fairness', rule: true, label: m.party_fairness(), note: m.party_fairness_note(), icon: Scale, tone: 'var(--muted)', body: fairness },
-		{ card: 'standings', label: m.phone_tab_standings(), note: m.party_standings_note(), icon: Trophy, tone: 'var(--gold)', body: standings }
+		{ card: 'standings', rule: true, label: m.phone_tab_standings(), note: m.party_standings_note(), icon: Trophy, tone: 'var(--gold)', body: standings }
 	]);
 </script>
 
@@ -77,9 +75,6 @@
 {/snippet}
 {#snippet awards()}
 	<section class="card"><p class="none">{m.party_no_settings()}</p></section>
-{/snippet}
-{#snippet fairness()}
-	<GameExtras {room} {live} part="fairness" />
 {/snippet}
 {#snippet standings()}
 	<HostStandings {room} {live} />

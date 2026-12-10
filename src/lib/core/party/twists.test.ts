@@ -10,7 +10,6 @@ import { awards } from './standings.ts';
 import { crownNews, crownOf } from './king.ts';
 import { spin } from './roulette.ts';
 import { FASTER_RATE, TWIST_BONUS } from './twist-mix.ts';
-import { playedMix } from './locks.ts';
 import { askTwist, drawTwist, dropTwist, lyricsHidden, possibleTwists, vanishSpan, withoutTwist, withTwist } from './twists.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
@@ -52,8 +51,10 @@ describe('twists', () => {
 	it('only come up when they would change the song', () => {
 		expect(possibleTwists(room(), entry('a', 'Ana'), MAP)).toEqual([...TWISTS]);
 		expect(possibleTwists(room(), entry('a', 'Ana'), null)).not.toContain('vanish');
-		// The fairness lock already keeps the guide vocals out. The speed twists stay: Games holds no tempo.
-		expect(possibleTwists(room({ leaderboard: true }), entry('a', 'Ana'), MAP)).toEqual(TWISTS.filter((kind) => kind !== 'noGuide'));
+		// A contest leaves none out: Games holds nothing in the mixer.
+		expect(possibleTwists(room({ leaderboard: true }), entry('a', 'Ana'), MAP)).toEqual([...TWISTS]);
+		// No guide vocals needs lead vocals to take away.
+		expect(possibleTwists({ ...room(), mix: { ...room().mix, vocals: 0 } }, entry('a', 'Ana'), MAP)).not.toContain('noGuide');
 		// The key limit (12 semitones) leaves Key up out when the song is already at the top.
 		expect(possibleTwists(room(), entry('a', 'Ana', { key: 11 }), MAP)).not.toContain('keyUp');
 		expect(possibleTwists(room({ twistKinds: ['ballad'] }), entry('a', 'Ana'), MAP)).toEqual(['ballad']);
@@ -173,11 +174,9 @@ describe('king of the stage', () => {
 		expect(crownNews([song('2', 'Ben', 70), ...one], party)).toBeNull();
 	});
 
-	it('takes the fairness lock, like other contests', () => {
+	it('holds nothing in the mixer, like other contests', () => {
 		const state = { ...emptyRoom('ABCD'), party: { ...ALL_ON, leaderboard: false, king: true } };
 		const out = applyMessage(state, { type: 'mix', mix: { tempo: 1.1, vocals: 50 } }, 'admin', ctx);
-		// The host's own mix is kept; the lock decides what plays of the lead vocals (locks.ts).
 		expect(out.kind === 'state' && out.state.mix).toMatchObject({ tempo: 1.1, vocals: 50 });
-		expect(out.kind === 'state' && playedMix(out.state)).toMatchObject({ tempo: 1.1, vocals: 0 });
 	});
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The settings of one extra in Games (Games layout mockup, 2026-12-10): Leaderboard, Crowd vote
-	// or Twists, or the fairness lock that holds while a contest is on. Each is a section of Games
+	// or Twists. Each is a section of Games
 	// with its switch in the list (GamesPlace.svelte), so only its settings are here. The extras
 	// work with any game, or with none.
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
@@ -18,7 +18,7 @@
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { room, live, part }: { room: RoomConnection | null; live: RoomState; part: 'leaderboard' | 'vote' | 'twists' | 'fairness' } = $props();
+	let { room, live, part }: { room: RoomConnection | null; live: RoomState; part: 'leaderboard' | 'vote' | 'twists' } = $props();
 	const party = $derived(live.party);
 	const scored = $derived(scoringOn(live.scoring));
 
@@ -100,7 +100,7 @@
 			</SettingRow>
 			<SwitchRow title={m.party_vote_live()} note={m.party_vote_live_note()} checked={party.voteLive} onclick={() => set({ voteLive: !party.voteLive })} />
 		</SettingGroup>
-	{:else if part === 'twists'}
+	{:else}
 		<SettingGroup>
 			<SettingRow wide title={m.twists_which()} note={m.twists_limits_note()}>
 				<div class="kinds">
@@ -113,10 +113,6 @@
 				<Choices look="chips" label={m.twists_often()} value={party.twistOften} items={OFTEN.map(([value, label]) => ({ value, label: label() }))} onpick={(twistOften) => set({ twistOften })} />
 			</SettingRow>
 			<SwitchRow title={m.twists_bonus()} note={m.twists_bonus_note({ points: TWIST_BONUS })} checked={party.twistBonus} onclick={() => set({ twistBonus: !party.twistBonus })} />
-		</SettingGroup>
-	{:else}
-		<SettingGroup note={m.party_fairness_when()}>
-			<SwitchRow title={m.party_no_guide()} note={m.party_no_guide_note()} checked={party.noGuide} onclick={() => set({ noGuide: !party.noGuide })} />
 		</SettingGroup>
 	{/if}
 </section>

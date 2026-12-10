@@ -4,13 +4,13 @@
  * vanish for one chorus, no guide vocals, notes lane only, slow ballad (0.85x). Twitch Sings had
  * audiences vote on challenges for the singer (Wikipedia, cited in the design). The host picks
  * which can come up and how often; the singer can use a pass to drop one before the song starts.
- * A twist only comes up when it would do something: the host's key and tempo limits and the
- * fairness lock leave some out. Pure TypeScript; randomness comes in from the caller.
+ * A twist only comes up when it would do something: the host's key and tempo limits leave some
+ * out. Games holds nothing in the mixer (Trevor, 2026-12-10: "remove all locks"). Pure TypeScript; randomness comes in from the caller.
  */
 import { normalizeName, sameSinger, songSecondsAt, type QueueEntry, type RoomState } from '../room/queue.ts';
 import { allowedKey, allowedRate, changeRate } from '../playback/key-tempo.ts';
 import { repeatsOf, type SongMap, type SungLine } from '../playback/trim.ts';
-import { contests, type TwistKind } from './settings.ts';
+import type { TwistKind } from './settings.ts';
 import { passesLeft, usePass } from './passes.ts';
 import { BALLAD_RATE, FASTER_RATE, TWIST_KEY, twistRate } from './twist-mix.ts';
 
@@ -30,11 +30,6 @@ export function vanishSpan(lines: readonly SungLine[]): { from: number; to: numb
 	return first ? { from: lines[first.first].from, to: lines[first.last].to } : null;
 }
 
-/** Whether songs are in a contest, where the fairness lock may already hold the lead vocals. */
-function locked(state: RoomState): boolean {
-	return contests(state.party);
-}
-
 /** The twists the host allows that would change something for this song. */
 export function possibleTwists(state: RoomState, entry: QueueEntry, map: SongMap | null): TwistKind[] {
 	const party = state.party;
@@ -49,7 +44,7 @@ export function possibleTwists(state: RoomState, entry: QueueEntry, map: SongMap
 			case 'ballad':
 				return allowedRate(BALLAD_RATE) === BALLAD_RATE;
 			case 'noGuide':
-				return !(locked(state) && party.noGuide) && state.mix.vocals > 0 && !state.mix.muted.includes('vocals');
+				return state.mix.vocals > 0 && !state.mix.muted.includes('vocals');
 			case 'vanish':
 				return !!map && !!vanishSpan(map.lines);
 			case 'notesOnly':

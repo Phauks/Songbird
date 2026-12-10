@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { battlesOn, contests, DEFAULT_PARTY, judgeNeedsVotes, parsePartySettings, partyOn, ranked, standingsBetweenSongs, standingsShown, upgradeParty } from './settings.ts';
+import { battlesOn, contests, DEFAULT_PARTY, judgeNeedsVotes, parsePartySettings, partyOn, standingsBetweenSongs, standingsShown, upgradeParty } from './settings.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
 const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
@@ -7,7 +7,6 @@ const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true }
 describe('party settings', () => {
 	it('starts with every game and extra off, so nothing changes until the host turns one on', () => {
 		expect(partyOn(DEFAULT_PARTY)).toBe(false);
-		expect(ranked(DEFAULT_PARTY)).toBe(false);
 		for (const one of ['battle', 'roulette', 'teams', 'king', 'leaderboard', 'vote', 'awards', 'twists'] as const) {
 			expect(partyOn({ ...DEFAULT_PARTY, [one]: true })).toBe(true);
 		}
@@ -59,9 +58,9 @@ describe('party settings', () => {
 		expect(judgeNeedsVotes(undefined)).toBe(false);
 	});
 
-	it('ranks songs only with the leaderboard on, and runs games together', () => {
-		expect(ranked({ ...ALL_ON })).toBe(true);
-		expect(ranked({ ...ALL_ON, leaderboard: false })).toBe(false);
+	it('counts the leaderboard, Teams and King of the stage as contests, and runs games together', () => {
+		expect(contests({ ...ALL_ON })).toBe(true);
+		expect(contests({ ...ALL_ON, leaderboard: false })).toBe(false);
 		const both = { ...DEFAULT_PARTY, teams: true, king: true, battle: true };
 		expect(contests(both)).toBe(true);
 		expect(battlesOn(both)).toBe(true);

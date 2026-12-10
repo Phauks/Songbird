@@ -11,6 +11,7 @@ import type { ListTile, SongList } from './songs/discover.ts';
 import type { Song } from './songs/songs.ts';
 import type { SongLyrics } from './songs/song-lyrics.ts';
 import type { FoundLyrics } from './lyrics/found.ts';
+import type { YouTubeFound } from './prep/prep.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
 export interface CatalogProvider {
@@ -132,6 +133,20 @@ export interface SongVideoFinder {
 	readonly id: string;
 	/** YouTube video ids, best first; an empty list when it knows none. */
 	find(song: Song): Promise<string[]>;
+}
+
+/**
+ * Searches YouTube for a song's uploads, before anything is downloaded (Trevor, 2026-12-10:
+ * search and Change recording should not need a rented machine). Two adapters, tried in this
+ * order (`searchInOrder` in src/lib/core/prep/youtube-search.ts): `YouTubeSearch`
+ * (relay/src/youtube-search.ts), the relay asking YouTube's own search with no key, and
+ * `MachineSearch` there, the running machine's yt-dlp search. Throws when it cannot search;
+ * an empty list means YouTube found nothing.
+ */
+export interface UploadSearch {
+	/** A short name for logs. */
+	readonly id: string;
+	search(title: string, artist: string, video: boolean): Promise<YouTubeFound[]>;
 }
 
 /** Asks YouTube whether a video can play in its player on another site (relay/src/full-song.ts: oEmbed). */

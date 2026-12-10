@@ -89,13 +89,14 @@ export async function handleRecording(request: Request, url: URL, o: RecordingOp
 		const status = prep.status(song.id);
 		const inUse = recordingFromSource(status?.source, status?.seconds) ?? (await o.saved(song.id).catch(() => null));
 		const worker = await o.worker().catch(() => null);
-		const searched = !!worker || prep.searched(song.id);
 		let others = await prep.otherRecordings(song, worker).catch((error) => {
 			o.log?.(`No other uploads for "${song.title}": ${String(error).slice(0, 200)}`);
 			return [];
 		});
-		// YouTube search runs on the rented GPU (no YouTube key, Trevor 2026-12-05); with none
-		// running, MusicBrainz's links for the song stand in.
+		// The relay searches YouTube itself, then the running machine does (no YouTube key, Trevor
+		// 2026-12-05; src/youtube-search.ts). When neither answered, MusicBrainz's links for the
+		// song stand in.
+		const searched = prep.searched(song.id);
 		if (!searched && o.linked) others = await linkedRecordings(song, o.linked, o.oembed ?? youtubeOembed);
 		return Response.json({ inUse, others: others.filter((upload) => upload.ref !== inUse?.ref), searched } satisfies RecordingChoices, { headers });
 	}
@@ -107,7 +108,7 @@ export async function handleRecording(request: Request, url: URL, o: RecordingOp
 	const status = prep.status(song.id);
 	const current = status?.source?.ref ?? (await o.saved(song.id).catch(() => null))?.ref;
 	if (current === ask.video) return Response.json({ ok: true }, { headers });
-	let pick = (await prep.otherRecordings(song, null)).find((recording) => recording.ref === ask.video);
+	let pick = prep.keptRecordings(song.id).find((recording) => recording.ref === ask.video);
 	if (!pick) {
 		const answer = await (o.oembed ?? youtubeOembed)(ask.video).catch(() => ({ status: 0, body: null }));
 		if (answer.status === 404 || answer.status === 400) return Response.json({ error: 'missing' }, { status: 404, headers });

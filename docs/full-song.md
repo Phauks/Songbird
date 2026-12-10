@@ -15,11 +15,13 @@ Trevor, 2026-12-05: "I would prefer A if no ads and no api". `POST /api/full-son
 
 1. **Song prep's match.** A song already prepared in this room uses the upload prep picked.
 2. **MusicBrainz.** Its YouTube links for the recordings with the song's ISRC (`/ws/2/isrc/<ISRC>?inc=url-rels`, open data, no key). On 2026-12-05, 2 of 6 popular songs we tried had one (our own check).
-3. **The rented machine's YouTube search**, only while a machine is already running for songs; it never rents one. Results are ranked by song prep's own rules in video mode, so the music video comes before the still-picture Topic upload.
+3. **A YouTube search**: the relay's own (`YouTubeSearch`, `relay/src/youtube-search.ts`), then the rented machine's while one is already running for songs; it never rents one. Results are ranked by song prep's own rules in video mode, so the music video comes before the still-picture Topic upload.
 
 Each video is checked with YouTube's oEmbed (`https://www.youtube.com/oembed?url=…`, no key): 200 means it can play on another site, 401 that it is private or its owner turned embedding off ([oEmbed spec](https://oembed.com), section 2.3.4; [restrict embedding](https://support.google.com/youtube/answer/6301625)), 404 that it does not exist. The room keeps each answer in its own storage: a video for the room's life, no video for 10 minutes (a machine may start meanwhile; our own choice).
 
-Ruled out on 2026-12-05: song.link's keyless API now answers 401 `PUBLIC_API_ACCESS_DEPRECATED` (our own check); Wikidata lists only about 4,400 songs with a YouTube video ID (our own query); the YouTube Data API needs a key; reading YouTube's search pages from the relay is against YouTube's terms (https://www.youtube.com/static?template=terms).
+Ruled out on 2026-12-05: song.link's keyless API now answers 401 `PUBLIC_API_ACCESS_DEPRECATED` (our own check); Wikidata lists only about 4,400 songs with a YouTube video ID (our own query); the YouTube Data API needs a key.
+
+Changed on 2026-12-10: reading YouTube's search from the relay was ruled out here on 2026-12-05 as against YouTube's terms, which forbid access "using any automated means (such as robots, botnets or scrapers)" without permission (https://www.youtube.com/static?template=terms). Trevor asked for it on 2026-12-10 ("interested in youtube's own search, how does yt-dlp do it?"). Shown this note, he confirmed the choice the same day (decision card, "Keep YouTube's own search"). It is the same kind of access the rented machine's yt-dlp makes (Trevor's call, 2026-12-03); what is new is that the requests come from the relay.
 
 ## YouTube's rules
 

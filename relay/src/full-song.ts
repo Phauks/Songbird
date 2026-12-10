@@ -5,13 +5,13 @@
  *
  * Guests and the host both ask (Trevor, 2026-12-05: "guests and hosts"). The room finds the video
  * with no YouTube API key: song prep's match, then MusicBrainz's links for the song's ISRC, then
- * the running machine's YouTube search, which never rents a machine. Each video is checked with
+ * a YouTube search (the relay's own, then the running machine's; src/youtube-search.ts), which
+ * never rents a machine. Each video is checked with
  * YouTube's oEmbed, which needs no key, so a video its owner keeps off other sites is skipped. The
  * answer is kept in the room's storage, so the next visit is instant. The video itself plays in
  * YouTube's own player on the device; nothing passes through the room or the machine.
  */
-import type { SongVideoFinder, VideoEmbedCheck } from '../../src/lib/core/ports.ts';
-import type { YouTubeFound } from '../../src/lib/core/prep/prep.ts';
+import type { SongVideoFinder, UploadSearch, VideoEmbedCheck } from '../../src/lib/core/ports.ts';
 import { parseSong } from '../../src/lib/core/room/protocol.ts';
 import {
 	embedFromStatus,
@@ -25,7 +25,6 @@ import {
 } from '../../src/lib/core/songs/full-song.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { APP_VERSION } from '../../src/lib/core/updates/version.ts';
-import type { WorkerApi } from './machine-link.ts';
 
 /** MusicBrainz and YouTube are asked with the app's name and a contact, as MusicBrainz asks (https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting). */
 const USER_AGENT = `Songbird/${APP_VERSION} ( https://github.com/Phauks/Songbird )`;
@@ -56,15 +55,12 @@ export class MusicBrainzVideoFinder implements SongVideoFinder {
 	}
 }
 
-/** The running machine's YouTube search, ranked by song prep's rules; nothing when no machine is on. */
-export class MachineVideoFinder implements SongVideoFinder {
-	readonly id = 'machine';
-	constructor(private readonly worker: () => Promise<WorkerApi | null>) {}
+/** A YouTube search for the song's music video, ranked by song prep's rules. */
+export class SearchVideoFinder implements SongVideoFinder {
+	readonly id = 'search';
+	constructor(private readonly uploads: UploadSearch) {}
 	async find(song: Song): Promise<string[]> {
-		const worker = await this.worker();
-		if (!worker) return [];
-		const { found } = await worker.search(song.title, song.artist, true);
-		return rankedVideoIds(song, found as YouTubeFound[]);
+		return rankedVideoIds(song, await this.uploads.search(song.title, song.artist, true));
 	}
 }
 

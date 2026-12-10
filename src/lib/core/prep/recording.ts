@@ -46,9 +46,10 @@ export interface RecordingChoices {
 	inUse: Recording | null;
 	others: Recording[];
 	/**
-	 * False when YouTube could not be searched: the search runs on the rented GPU, and none is
-	 * running (no key set, or none rented yet). `others` then holds only the uploads MusicBrainz
-	 * links to the song's ISRC, and the sheet says that search needs the rented GPU.
+	 * False when YouTube could not be searched: the relay's own search failed (YouTube refused it
+	 * or changed its reply) and no rented GPU is running to search instead. `others` then holds
+	 * only the uploads MusicBrainz links to the song's ISRC, and the sheet says that search is not
+	 * available right now.
 	 */
 	searched: boolean;
 }

@@ -30,6 +30,25 @@ describe("tonight's song files", () => {
 		expect(storedPathFor('/api/downloads/x.exe')).toBeNull();
 	});
 
+	it('changes its revision whenever a file is kept or removed, and with a new store', async () => {
+		await withFiles(async (files) => {
+			const path = `stems/${SHA}/htdemucs/lyrics.json`;
+			const start = files.revision;
+			await files.save(path, new Response('{}').body!);
+			const kept = files.revision;
+			expect(kept).toBeGreaterThan(start);
+			expect(files.text(path)).toBe('{}');
+			expect(files.revision).toBe(kept);
+			files.remove(path);
+			const removed = files.revision;
+			expect(removed).toBeGreaterThan(kept);
+			files.removeUnder(`stems/${SHA}/`);
+			expect(files.revision).toBeGreaterThan(removed);
+		});
+		const before = await withFiles(async (files) => files.revision);
+		expect(await withFiles(async (files) => files.revision)).toBeGreaterThan(before);
+	});
+
 	it('reads byte ranges as RFC 9110 does', () => {
 		expect(byteRange(null, 100)).toBe('whole');
 		expect(byteRange('bytes=10-', 100)).toEqual({ first: 10, last: 99 });

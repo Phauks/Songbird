@@ -11,7 +11,6 @@ import type { Role } from '../room/protocol.ts';
 import { RANGE_RULES } from './range-check.ts';
 import type { Shelves } from './rank.ts';
 import type { Remember, SingerVoiceView } from './voices.ts';
-import type { Song } from '../songs/songs.ts';
 
 export const KEY_SHIFTS = [0, 2, 4, 6] as const;
 export type KeyShiftLimit = (typeof KEY_SHIFTS)[number];
@@ -32,8 +31,6 @@ export interface SuggestSettings {
 	/** Outside sources (docs/suggestions.md). Only song and artist names are sent. */
 	listenbrainz: boolean;
 	wikidata: boolean;
-	/** Get suggested songs ready while the computer is idle, so their range becomes known. */
-	prepareAhead: boolean;
 }
 
 export const DEFAULT_SUGGEST_SETTINGS: SuggestSettings = {
@@ -43,11 +40,10 @@ export const DEFAULT_SUGGEST_SETTINGS: SuggestSettings = {
 	maxKeyShift: 4,
 	remember: 'always',
 	listenbrainz: true,
-	wikidata: true,
-	prepareAhead: false
+	wikidata: true
 };
 
-const SWITCHES = ['fits', 'taste', 'rangeCheck', 'listenbrainz', 'wikidata', 'prepareAhead'] as const;
+const SWITCHES = ['fits', 'taste', 'rangeCheck', 'listenbrainz', 'wikidata'] as const;
 
 /** A partial change from the admin page; null when anything in it is wrong. */
 export function parseSuggestSettings(value: unknown): Partial<SuggestSettings> | null {
@@ -109,21 +105,19 @@ export type SuggestMessage =
 	| { type: 'notForMe'; key: string }
 	| { type: 'suggestSettings'; settings: Partial<SuggestSettings> }
 	| { type: 'forgetVoice'; name: string }
-	/** Get one suggested song ready now. */
-	| { type: 'prepareSuggested'; song: Song }
 	/** The admin page asks for its Suggestions view. */
 	| { type: 'suggestAdmin' };
 
 export const SUGGEST_ALLOWED: Record<Role, readonly SuggestMessage['type'][]> = {
 	stage: [],
-	admin: ['suggest', 'suggestSettings', 'forgetVoice', 'prepareSuggested', 'suggestAdmin'],
+	admin: ['suggest', 'suggestSettings', 'forgetVoice', 'suggestAdmin'],
 	guest: ['suggest', 'rangeCheck', 'notForMe']
 };
 
 const MODES: readonly SuggestMode[] = ['me', 'duet', 'room'];
 
 /** Parses a suggestion message; anything else (including room messages) gives null. */
-export function parseSuggestMessage(text: string, parseSong: (value: unknown) => Song | null): SuggestMessage | null {
+export function parseSuggestMessage(text: string): SuggestMessage | null {
 	let data: unknown;
 	try {
 		data = JSON.parse(text);
@@ -154,10 +148,6 @@ export function parseSuggestMessage(text: string, parseSong: (value: unknown) =>
 		}
 		case 'forgetVoice':
 			return isText(m.name, MAX_NAME_LENGTH * 2) ? { type: 'forgetVoice', name: m.name as string } : null;
-		case 'prepareSuggested': {
-			const song = parseSong(m.song);
-			return song ? { type: 'prepareSuggested', song } : null;
-		}
 		case 'suggestAdmin':
 			return { type: 'suggestAdmin' };
 		default:
@@ -191,15 +181,7 @@ export interface SuggestionsView {
 	finding: boolean;
 }
 
-/** A song on the admin page's Prepare ahead list. */
-export interface PrepareView {
-	song: Song;
-	/** Who it was suggested to, or why. */
-	why: { kind: 'suggested'; to: string[] } | { kind: 'popular' } | { kind: 'similar'; artist: string };
-}
-
 export interface SuggestAdminView {
 	settings: SuggestSettings;
 	singers: SingerVoiceView[];
-	prepare: PrepareView[];
 }

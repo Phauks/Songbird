@@ -41,9 +41,17 @@ export const CARDS = [
 	'stageLook',
 	'reading',
 	'facts',
+	'battle',
+	'roulette',
+	'teams',
+	'king',
+	'leaderboard',
+	'crowdVote',
+	'twists',
+	'awards',
+	'fairness',
 	'standings',
 	'scoring',
-	'partyGames',
 	'rentedGpu',
 	'languages',
 	'about'
@@ -74,10 +82,14 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// Screens first: the screens that show the Soundstage, added by their code (approved mockup,
 	// Trevor 2026-12-06, https://claude.ai/artifact/VLWfT6pyeUxzx12P2t55zp).
 	tv: ['screens', 'tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
-	// Standings first while a game has them, as guests have them (Trevor, 2026-12-05: "any page the
-	// guest has access to, the host should have access to").
-	games: ['standings', 'scoring', 'partyGames'],
-	// One section at a time, picked from a list (SettingsPlace.svelte). The join link, QR and guests
+	// One section at a time, picked from a list, like Settings (Trevor, 2026-12-10: "it becomes
+	// like a setting nav, with picking on the left ... and details on the right"). Every game and
+	// extra is a section with its own switch in the list, and there is no switch for the whole of
+	// Games ("why not just have the individual games toggled on or off?"). Standings is here as
+	// guests have it (Trevor, 2026-12-05: "any page the guest has access to, the host should have
+	// access to"). GamesPlace.svelte.
+	games: ['battle', 'roulette', 'teams', 'king', 'leaderboard', 'crowdVote', 'twists', 'awards', 'fairness', 'standings'],
+	// One section at a time, picked from a list (SectionsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
 	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:
 	// "suggestions should move into settings"). Every setting the host sets once comes first: the
@@ -86,7 +98,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// mockup, Trevor 2026-12-05: "all advanced settings should be combined together", then "perfect";
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
 	// Lyrics (Word timing) follows the queue (mockup "Lyric timing source setting", 2026-12-07).
-	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'lyricsSettings', 'languages', 'rentedGpu', 'suggestions', 'about'],
+	// Pitch and scoring is set once and works without any game, so it left Games for here (Games
+	// layout mockup, 2026-12-10).
+	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'rentedGpu', 'suggestions', 'about'],
 	// Help is its own page of topics, reports and checks (HelpView.svelte), not cards.
 	help: []
 };

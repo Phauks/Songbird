@@ -16,7 +16,7 @@
  *                           song for a pasted YouTube link (src/youtube-link.ts)
  *   GET  /api/preview       a redirect to a song's 30-second preview (src/previews.ts)
  *   GET  /api/art           a redirect to a saved song's album cover (src/previews.ts)
- *   GET  /api/song-info     a song's album and the year it first came out (src/song-info.ts)
+ *   GET  /api/song-info     a song's album and first release year, for queue rows (src/song-info.ts)
  *   GET  /api/browse[/…]    artists and albums for a search, and artist, album and song pages (src/browse.ts)
  *   /_relay/machine/<CODE>  a rented GPU machine's socket to its room (its token is checked there)
  *   /api/*                  the room's own requests and its socket, passed to the room by cookie
@@ -31,6 +31,8 @@ import {
 	hashSecret,
 	isRelayCode,
 	newRelayCode,
+	newRoomWord,
+	RELAY_WORD_TRIES,
 	readRelayCode,
 	relayCodeFromCookie,
 	relayCookie,
@@ -49,6 +51,7 @@ import { songInfoResponse } from './song-info.ts';
 import { SONG_INFO_PATH } from '../../src/lib/core/songs/song-info.ts';
 import { browseResponse } from './browse.ts';
 import { codePage } from './page.ts';
+import { withPageHeaders } from './page-headers.ts';
 import { screenObject, type Screen } from './screen.ts';
 import { SHOW_PATH, screenCookie, screenIdFromCookie, screenNameFrom } from '../../src/lib/core/screens/screens.ts';
 import type { Host } from './host.ts';
@@ -65,12 +68,25 @@ export interface Env {
 	ASSETS: Fetcher;
 	CREATE_LIMIT: RateLimit;
 	CODE_LIMIT: RateLimit;
+	LOOKUP_LIMIT: RateLimit;
+	PAIR_LIMIT: RateLimit;
 	/** Development only: another worker bundle (an https address) or image for rented machines. */
 	GPU_BUNDLE_URL?: string;
 	GPU_IMAGE?: string;
 	/** Most megabytes of song files one room keeps (src/room.ts songFilesLimit); 800 unless set. */
 	ROOM_SONG_FILES_MB?: string;
 }
+
+/**
+ * Lookups the relay answers from the catalogues (Deezer, MusicBrainz, ListenBrainz) for any
+ * screen, with no room needed. Each address may ask 600 times a minute (LOOKUP_LIMIT in
+ * wrangler.jsonc), so a script elsewhere cannot use the relay as an open door to those services,
+ * which limit each caller themselves (MusicBrainz: one request a second,
+ * https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting). Guest devices on one Wi-Fi network
+ * share an address: 600 a minute is 30 devices each asking 20 times a minute, more than a room
+ * typing searches and opening pages together asks (our own estimate).
+ */
+const LOOKUP_PATHS = new Set(['/api/search', '/api/preview', '/api/art', SONG_INFO_PATH, '/api/browse']);
 
 /** Where a host starts a night. */
 const HOST_PATH = '/host';
@@ -79,110 +95,118 @@ const HOST_PAGES = new Set(['/admin', '/stage']);
 
 export default {
 	async fetch(request, env): Promise<Response> {
-		const url = new URL(request.url);
-		const visitor = request.headers.get('cf-connecting-ip') ?? 'unknown';
-		const read = request.method === 'GET' || request.method === 'HEAD';
-
-		if (url.pathname === HOST_PATH) {
-			// A plain visit shows the code page with its "Start a new room" button, also to a browser
-			// that is still in a room, so a host can always start another night here.
-			if (request.method !== 'POST') return codePage(null, 200);
-			if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
-			return startNight(env, url.origin, relayHostIdFromCookie(request.headers.get('cookie')));
-		}
-
-		const font = request.method === 'GET' ? fontResponse(url.pathname) : null;
-		if (font) return font;
-		const homeScreen = read ? homeScreenResponse(url.pathname) : null;
-		if (homeScreen) return homeScreen;
-		// A rented machine connects out to its room here (src/machines.ts, processor/src/tunnel.rs).
-		const machineRoom = /^\/_relay\/machine\/([A-Z]{6})$/.exec(url.pathname)?.[1];
-		if (machineRoom && isRelayCode(machineRoom)) {
-			const response = await room(env, machineRoom).fetch(new Request(new URL('/_relay/machine', url), request));
-			return response.headers.get('x-relay') === 'gone' ? text('This room has closed.', 404) : response;
-		}
-		if (url.pathname.startsWith('/_relay/')) return text('Not found', 404);
-
-		// A screen that shows the Soundstage by itself waits on /show with a code (src/screen.ts).
-		if (url.pathname === SHOW_PATH && read) return showPage(request, env);
-		if (url.pathname === '/api/screen' && read) return screenAnswer(request, env);
-
-		if (url.pathname === '/api/version') {
-			return Response.json({ mode: 'web', app: APP_VERSION, protocol: PROTOCOL_VERSION, install: true } satisfies VersionInfo, { headers: { 'cache-control': 'no-store' } });
-		}
-		if (url.pathname === '/api/search' && read) return search(url);
-		if (url.pathname === '/api/preview' && read) return previewResponse(url);
-		if (url.pathname === '/api/art' && read) return artResponse(url);
-		if (url.pathname === SONG_INFO_PATH && read) return songInfoResponse(url);
-		if ((url.pathname === '/api/browse' || url.pathname.startsWith('/api/browse/')) && read) return browseResponse(url);
-
-		const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
-		if (typed && isRelayCode(typed)) return join(typed, visitor, env);
-		if (url.pathname === '/' && url.searchParams.has('join')) {
-			const code = readRelayCode(url.searchParams.get('join') ?? '');
-			return code ? join(code, visitor, env) : codePage('wrong', 400);
-		}
-
-		const code = relayCodeFromCookie(request.headers.get('cookie'));
-		const page = request.method === 'GET' && url.pathname === '/';
-		if (page && url.searchParams.get('code') === 'wrong') return codePage('wrong', 404);
-
-		if (url.pathname.startsWith('/api/')) {
-			if (!code) return text('Open the address shown on the Soundstage, or scan its QR code, to join a Songbird room.', 404);
-			const response = await room(env, code).fetch(request);
-			if (response.headers.get('x-relay') === 'gone') return gone(false);
-			return response;
-		}
-
-		// The host screen and the Soundstage need tonight's room: without one, the room-code page,
-		// where the person can join a room or start a new one, never a page that can't connect.
-		if (request.method === 'GET' && HOST_PAGES.has(url.pathname.replace(/\/$/, ''))) {
-			const open = code ? await room(env, code).isOpen() : false;
-			if (!open) {
-				const headers: Record<string, string> = { location: '/', 'cache-control': 'no-store' };
-				if (code) headers['set-cookie'] = relayCookie(null);
-				return new Response(null, { status: 302, headers });
-			}
-		}
-
-		if (page) {
-			if (!code) return codePage(null, 200);
-			if (!(await room(env, code).isOpen())) return gone(true);
-			// The browser that started tonight's room goes to the host screen, which keeps its key in
-			// this browser: when the installed app opens (at /?app, webManifest in
-			// src/lib/brand/mark.ts) and whenever the host's browser itself opens this address, such as
-			// a reload after an error (Trevor, 2026-12-05: "i got a 500 error and then reloaded, and
-			// when i enter a name i get a phone screen"). Only page visits: the service worker's copy
-			// of this page (a plain fetch) stays the page itself.
-			if (url.searchParams.has(APP_START) || request.headers.get('sec-fetch-mode') === 'navigate') {
-				const hostId = relayHostIdFromCookie(request.headers.get('cookie'));
-				if (hostId && (await room(env, code).startedBy(await hashSecret(hostId)))) {
-					// A waiting screen's QR (screenAddUrl) brings its code along to the host screen.
-					const screen = url.searchParams.get('screen');
-					const location = screen && /^\d{4}$/.test(screen) ? `/admin?screen=${screen}` : '/admin';
-					return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } });
-				}
-			}
-		}
-		return env.ASSETS.fetch(request);
+		return withPageHeaders(await answer(request, env));
 	}
 } satisfies ExportedHandler<Env>;
+
+async function answer(request: Request, env: Env): Promise<Response> {
+	const url = new URL(request.url);
+	const visitor = request.headers.get('cf-connecting-ip') ?? 'unknown';
+	const read = request.method === 'GET' || request.method === 'HEAD';
+
+	if (url.pathname === HOST_PATH) {
+		// A plain visit shows the code page with its "Start a new room" button, also to a browser
+		// that is still in a room, so a host can always start another night here.
+		if (request.method !== 'POST') return codePage(null, 200);
+		if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
+		return startNight(env, url.origin, relayHostIdFromCookie(request.headers.get('cookie')));
+	}
+
+	const font = request.method === 'GET' ? fontResponse(url.pathname) : null;
+	if (font) return font;
+	const homeScreen = read ? homeScreenResponse(url.pathname) : null;
+	if (homeScreen) return homeScreen;
+	// A rented machine connects out to its room here (src/machines.ts, processor/src/tunnel.rs).
+	const machineRoom = /^\/_relay\/machine\/([A-Z]{6})$/.exec(url.pathname)?.[1];
+	if (machineRoom && isRelayCode(machineRoom)) {
+		const response = await room(env, machineRoom).fetch(new Request(new URL('/_relay/machine', url), request));
+		return response.headers.get('x-relay') === 'gone' ? text('This room has closed.', 404) : response;
+	}
+	if (url.pathname.startsWith('/_relay/')) return text('Not found', 404);
+
+	// A screen that shows the Soundstage by itself waits on /show with a code (src/screen.ts).
+	if (url.pathname === SHOW_PATH && read) return showPage(request, env);
+	if (url.pathname === '/api/screen' && read) return screenAnswer(request, env);
+
+	if (url.pathname === '/api/version') {
+		return Response.json({ mode: 'web', app: APP_VERSION, protocol: PROTOCOL_VERSION, install: true } satisfies VersionInfo, { headers: { 'cache-control': 'no-store' } });
+	}
+	const lookup = LOOKUP_PATHS.has(url.pathname) || url.pathname.startsWith('/api/browse/');
+	if (lookup && read) {
+		if (!(await env.LOOKUP_LIMIT.limit({ key: visitor })).success) return text('Too many requests. Try again in a minute.', 429);
+		if (url.pathname === '/api/search') return search(url);
+		if (url.pathname === '/api/preview') return previewResponse(url);
+		if (url.pathname === '/api/art') return artResponse(url);
+		if (url.pathname === SONG_INFO_PATH) return songInfoResponse(url);
+		return browseResponse(url);
+	}
+
+	const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
+	if (typed && isRelayCode(typed)) return join(typed, visitor, env);
+	if (url.pathname === '/' && url.searchParams.has('join')) {
+		const code = readRelayCode(url.searchParams.get('join') ?? '');
+		return code ? join(code, visitor, env) : codePage('wrong', 400);
+	}
+
+	const code = relayCodeFromCookie(request.headers.get('cookie'));
+	const page = request.method === 'GET' && url.pathname === '/';
+	if (page && url.searchParams.get('code') === 'wrong') return codePage('wrong', 404);
+
+	if (url.pathname.startsWith('/api/')) {
+		if (!code) return text('Open the address shown on the Soundstage, or scan its QR code, to join a Songbird room.', 404);
+		const response = await room(env, code).fetch(request);
+		if (response.headers.get('x-relay') === 'gone') return gone(false);
+		return response;
+	}
+
+	// The host screen and the Soundstage need tonight's room: without one, the room-code page,
+	// where the person can join a room or start a new one, never a page that can't connect.
+	if (request.method === 'GET' && HOST_PAGES.has(url.pathname.replace(/\/$/, ''))) {
+		const open = code ? await room(env, code).isOpen() : false;
+		if (!open) {
+			const headers: Record<string, string> = { location: '/', 'cache-control': 'no-store' };
+			if (code) headers['set-cookie'] = relayCookie(null);
+			return new Response(null, { status: 302, headers });
+		}
+	}
+
+	if (page) {
+		if (!code) return codePage(null, 200);
+		if (!(await room(env, code).isOpen())) return gone(true);
+		// The browser that started tonight's room goes to the host screen, which keeps its key in
+		// this browser: when the installed app opens (at /?app, webManifest in
+		// src/lib/brand/mark.ts) and whenever the host's browser itself opens this address, such as
+		// a reload after an error (Trevor, 2026-12-05: "i got a 500 error and then reloaded, and
+		// when i enter a name i get a phone screen"). Only page visits: the service worker's copy
+		// of this page (a plain fetch) stays the page itself.
+		if (url.searchParams.has(APP_START) || request.headers.get('sec-fetch-mode') === 'navigate') {
+			const hostId = relayHostIdFromCookie(request.headers.get('cookie'));
+			if (hostId && (await room(env, code).startedBy(await hashSecret(hostId)))) {
+				// A waiting screen's QR (screenAddUrl) brings its code along to the host screen.
+				const screen = url.searchParams.get('screen');
+				const location = screen && /^\d{4}$/.test(screen) ? `/admin?screen=${screen}` : '/admin';
+				return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } });
+			}
+		}
+	}
+	return env.ASSETS.fetch(request);
+}
 
 function room(env: Env, code: string): DurableObjectStub<Room> {
 	return env.ROOMS.get(env.ROOMS.idFromName(code));
 }
 
 /**
- * Makes tonight's code (trying a few in case one is taken) and sends the host to its page. A
- * browser starting its first night gets a host id, which keeps its favorites and history for
+ * Makes the room's code and sends the host to its page: a free word when one of a few tries finds
+ * one, otherwise random letters. A browser starting its first night gets a host id, which keeps its favorites and history for
  * the nights after (src/host.ts).
  */
 async function startNight(env: Env, origin: string, knownHost: string | null): Promise<Response> {
 	const secret = randomSecret();
 	const hostId = knownHost ?? randomSecret();
 	const hostName = await hashSecret(hostId);
-	for (let attempt = 0; attempt < 5; attempt++) {
-		const code = newRelayCode(randomBelow);
+	for (let attempt = 0; attempt < RELAY_WORD_TRIES + 5; attempt++) {
+		const code = attempt < RELAY_WORD_TRIES ? newRoomWord(randomBelow) : newRelayCode(randomBelow);
 		if (await room(env, code).claim(secret, code, origin, hostName)) {
 			// The key travels after `#`, so this page load never sends it to a server; the page keeps it (hostKey in room.svelte.ts).
 			// Later the page sends it to the relay itself: as the x-songbird-key header, and in the address of /api/socket,
@@ -251,7 +275,7 @@ async function search(url: URL): Promise<Response> {
 	try {
 		return Response.json({ songs: await catalog.search(query) });
 	} catch {
-		return Response.json({ songs: [], error: 'Song search is not available right now.', code: 'search-down' }, { status: 502 });
+		return Response.json({ songs: [], code: 'search-down' }, { status: 502 });
 	}
 }
 
@@ -260,12 +284,12 @@ function text(body: string, status: number): Response {
 }
 
 function randomBelow(below: number): number {
-	// Rejection sampling keeps every letter equally likely.
-	const limit = Math.floor(256 / below) * below;
-	const byte = new Uint8Array(1);
-	do crypto.getRandomValues(byte);
-	while (byte[0] >= limit);
-	return byte[0] % below;
+	// Rejection sampling keeps every letter and word equally likely.
+	const limit = Math.floor(2 ** 32 / below) * below;
+	const value = new Uint32Array(1);
+	do crypto.getRandomValues(value);
+	while (value[0] >= limit);
+	return value[0] % below;
 }
 
 function randomSecret(): string {

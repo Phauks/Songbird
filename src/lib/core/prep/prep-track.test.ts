@@ -31,8 +31,8 @@ describe("a song's bar", () => {
 		expect(states(prep('lyrics', { detail: { files: { done: 6, of: 6 }, lyrics: 'working' } }))).toEqual(['done', 'done', 'done', 'done', 'live']);
 	});
 
-	it('skips the parts whose switch is off', () => {
-		expect(states(prep('files', { detail: { files: { done: 1, of: 2 }, lyrics: 'off', plain: true } }))).toEqual(['done', 'done', 'off', 'live', 'off']);
+	it('skips word timing when the machine was not asked for it', () => {
+		expect(states(prep('files', { detail: { files: { done: 1, of: 2 }, lyrics: 'off' } }))).toEqual(['done', 'done', 'done', 'live', 'off']);
 		expect(states(prep('ready', { detail: { lyrics: 'off' } }))).toEqual(['done', 'done', 'done', 'done', 'off']);
 	});
 

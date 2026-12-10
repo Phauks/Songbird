@@ -9,7 +9,9 @@ const shown = (joinCode: 'always' | 'between' | 'hidden', singing: boolean, show
 
 describe('stage parts', () => {
 	it('shows every part by default, with the scan code only between songs', () => {
-		expect(stageParts(DEFAULT_DISPLAY, false, 0, 0)).toEqual({ upNext: true, joinCode: true, roomCode: true, phones: true, facts: true });
+		expect(stageParts(DEFAULT_DISPLAY, false, 0, 0)).toEqual({ upNext: true, joinCode: true, roomCode: false, phones: true, facts: true });
+		// While a song plays the scan code hides, so the room code in the top bar shows instead.
+		expect(stageParts(DEFAULT_DISPLAY, true, 0, 0)).toMatchObject({ joinCode: false, roomCode: true });
 		expect(stageParts(DEFAULT_DISPLAY, true, 0, 0).joinCode).toBe(false);
 	});
 

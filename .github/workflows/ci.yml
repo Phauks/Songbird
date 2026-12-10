@@ -30,9 +30,14 @@ jobs:
           git clone --quiet "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
           git fetch --quiet origin "${GITHUB_REF}"
           git checkout --quiet --detach FETCH_HEAD
+          # The clone kept the token in .git/config; take it out before any build or test runs.
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git log --oneline -1
 
-      - uses: oven-sh/setup-bun@v2
+      # Each action is pinned to a commit, so a moved tag cannot change what runs here
+      # (https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions);
+      # Dependabot moves the pins (.github/dependabot.yml).
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
 
@@ -62,14 +67,15 @@ jobs:
       - name: npm licences
         run: bun run licenses
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       # Licence allow-list for every Rust crate, deny.toml (docs/licenses.md).
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
         with:
           tool: cargo-deny
 

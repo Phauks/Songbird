@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseSong } from '../room/protocol.ts';
 import { DEFAULT_SUGGEST_SETTINGS, loadSuggestSettings, parseSuggestMessage, parseSuggestSettings, SUGGEST_ALLOWED, SUGGEST_COUNTS } from './messages.ts';
 
-const parse = (value: unknown) => parseSuggestMessage(JSON.stringify(value), parseSong);
+const parse = (value: unknown) => parseSuggestMessage(JSON.stringify(value));
 
 describe('suggestion messages', () => {
 	it('reads requests for each kind of list', () => {
@@ -40,7 +39,7 @@ describe('suggestion messages', () => {
 
 	it('leaves room messages alone', () => {
 		expect(parse({ type: 'enqueue' })).toBeNull();
-		expect(parseSuggestMessage('not json', parseSong)).toBeNull();
+		expect(parseSuggestMessage('not json')).toBeNull();
 	});
 
 	it('lets guests ask only for their own lists', () => {

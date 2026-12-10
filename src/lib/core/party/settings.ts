@@ -3,13 +3,14 @@
  * Trevor, 2026-12-04 ("look cool. get it in"): https://claude.ai/artifact/QMFh8kiaw7pUCrcsHzzXNc
  * and https://claude.ai/artifact/EgPJ6xaAokKaoezH5esTYK.
  *
- * Everything is off until the host turns Party games on; with it off every screen behaves as
- * before (Trevor, 2026-12-03: every feature can be switched off). Inside, each extra has its own
- * switch, and every way of ranking is a setting rather than one locked-in choice. Pure TypeScript.
+ * Every game and every extra has its own switch, and they can run together; there is no switch
+ * for the whole of Games (Trevor, 2026-12-10: "why not just have the individual games toggled on
+ * or off?"). All are off in a new room, and with all off every screen behaves as it does without
+ * games. Every way of ranking is a setting rather than one locked-in choice. Pure TypeScript.
  */
 
-/** The game the room plays; one at a time. More games join this list as they are built. */
-export const PARTY_GAMES = ['none', 'battle', 'roulette', 'teams', 'king'] as const;
+/** The games, each on its own switch. More games join this list as they are built. */
+export const PARTY_GAMES = ['battle', 'roulette', 'teams', 'king'] as const;
 export type PartyGame = (typeof PARTY_GAMES)[number];
 
 /**
@@ -97,9 +98,11 @@ export type VoteStyle = (typeof VOTE_STYLES)[number];
 
 
 export interface PartySettings {
-	/** The Party games switch. Off: nothing on any screen changes. */
-	on: boolean;
-	game: PartyGame;
+	/** Games, each on its own switch. */
+	battle: boolean;
+	roulette: boolean;
+	teams: boolean;
+	king: boolean;
 	/** Extras, each on its own switch. */
 	leaderboard: boolean;
 	vote: boolean;
@@ -144,11 +147,13 @@ export interface PartySettings {
 }
 
 export const DEFAULT_PARTY: PartySettings = {
-	on: false,
-	game: 'none',
-	leaderboard: true,
-	vote: true,
-	awards: true,
+	battle: false,
+	roulette: false,
+	teams: false,
+	king: false,
+	leaderboard: false,
+	vote: false,
+	awards: false,
 	rankBy: 'best',
 	score: 'fair',
 	show: 5,
@@ -181,9 +186,8 @@ export const DEFAULT_PARTY: PartySettings = {
 	twistBonus: false
 };
 
-const SWITCHES = ['on', 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery', 'teamRelay', 'twists', 'twistBonus'] as const;
+const SWITCHES = [...PARTY_GAMES, 'leaderboard', 'vote', 'awards', 'kind', 'between', 'voteLive', 'sameSpeed', 'noGuide', 'challenges', 'spinFavorites', 'spinSung', 'spinNotReady', 'mystery', 'teamRelay', 'twists', 'twistBonus'] as const;
 const PICKS: { [K in keyof PartySettings]?: readonly unknown[] } = {
-	game: PARTY_GAMES,
 	rankBy: RANK_BY,
 	score: SCORE_KINDS,
 	show: SHOW_COUNTS,
@@ -236,26 +240,42 @@ export function upgradeParty(saved: unknown): PartySettings {
 }
 
 /**
- * Whether songs are ranked tonight, so the fairness locks apply: Party games on with the
- * leaderboard on. Crowd votes alone judge the performance, not the pitch, so they lock nothing.
+ * Whether any game or extra is on. Songs join the room's tally only then, so a room with all of
+ * them off keeps no standings, votes or awards.
+ */
+export function partyOn(party: PartySettings): boolean {
+	return party.battle || party.roulette || party.teams || party.king || party.leaderboard || party.vote || party.awards || party.twists;
+}
+
+/**
+ * Whether songs are ranked, so the fairness locks apply: the leaderboard is on. Crowd votes alone
+ * judge the performance, not the pitch, so they lock nothing.
  */
 export function ranked(party: PartySettings): boolean {
-	return party.on && party.leaderboard;
+	return party.leaderboard;
 }
 
-/** Whether the host has picked Roulette as tonight's game. */
+/** Whether Roulette is on. */
 export function rouletteOn(party: PartySettings): boolean {
-	return party.on && party.game === 'roulette';
+	return party.roulette;
 }
 
-/** Whether the host has picked Battle as tonight's game, so battles can be set up and challenged. */
+/** Whether Battle is on, so battles can be set up and challenged. */
 export function battlesOn(party: PartySettings): boolean {
-	return party.on && party.game === 'battle';
+	return party.battle;
 }
 
-/** Whether the host has picked Teams as tonight's game. */
+/** Whether Teams is on. */
 export function teamsOn(party: PartySettings): boolean {
-	return party.on && party.game === 'teams';
+	return party.teams;
+}
+
+/**
+ * Whether songs are in a contest, so the fairness settings apply: the leaderboard, Teams or King
+ * of the stage is on.
+ */
+export function contests(party: PartySettings): boolean {
+	return party.leaderboard || party.teams || party.king;
 }
 
 /**
@@ -264,12 +284,12 @@ export function teamsOn(party: PartySettings): boolean {
  * guest has access to, the host should have access to").
  */
 export function standingsShown(party: PartySettings): boolean {
-	return party.on && (party.leaderboard || teamsOn(party) || kingOn(party));
+	return contests(party);
 }
 
-/** Whether the host has picked King of the stage as tonight's game. */
+/** Whether King of the stage is on. */
 export function kingOn(party: PartySettings): boolean {
-	return party.on && party.game === 'king';
+	return party.king;
 }
 
 /** Seconds the stage shows the leaderboard between songs (party modes mockup). */
@@ -281,5 +301,5 @@ export const STANDINGS_SECONDS = 6;
  * given how many songs the night's tally has.
  */
 export function standingsBetweenSongs(party: PartySettings, talliedSongs: number): boolean {
-	return party.on && (party.leaderboard || party.game === 'teams' || party.game === 'king') && party.between && talliedSongs > 0;
+	return contests(party) && party.between && talliedSongs > 0;
 }

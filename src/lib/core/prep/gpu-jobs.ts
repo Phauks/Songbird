@@ -15,7 +15,6 @@ export interface JobSpec {
 	priority?: number;
 	model?: string;
 	kbps?: number;
-	steps?: Partial<Record<'separation' | 'backing' | 'loudness' | 'lyrics' | 'roman' | 'beats' | 'melody' | 'envelopes', boolean>>;
 	lyrics?: { title: string; artist: string; album?: string; seconds?: number } | { lines: unknown[]; language?: string };
 	beats?: 'full' | 'small';
 	/** Also fetch the music video, at most this many lines tall (video mode). */
@@ -33,7 +32,7 @@ export interface WorkerJob {
 	progress: number | null;
 	/** While separating: the model pass running now (from 1) and how many there are. */
 	part?: { at: number; of: number } | null;
-	/** Stems (or the original) and loudness are there: the song can play. */
+	/** Stems and loudness are there: the song can play. */
 	playable: boolean;
 	/** Served name to size in bytes. */
 	files: Record<string, number>;
@@ -55,8 +54,12 @@ export interface WorkerBoard {
 	jobs: WorkerJob[];
 }
 
-/** Stem bitrate when the host has not picked one (Trevor, 2026-12-04: "aim for 128kb"). */
-export const DEFAULT_KBPS = 128;
+/**
+ * Stem bitrate, in kbps: the highest the worker offers (processor/src/opus_out.rs BITRATES_KBPS),
+ * for every song, with no setting (Trevor, 2026-12-10: "decided for highest bit rate"; 2026-12-05:
+ * "just do the best one and don't make it an option").
+ */
+export const STEM_KBPS = 160;
 
 /**
  * Tallest music video fetched for video mode (Trevor, 2026-12-04: video comes from the rented GPU,
@@ -96,21 +99,21 @@ export function jobIdFor(songId: string): string {
 
 /**
  * What to ask the worker for one song: every step, always (Trevor, 2026-12-05, "Remove 13, keep 5":
- * no step of song prep has a realistic reason to be switched off).
+ * no step of song prep has a realistic reason to be switched off). No steps are named: the worker
+ * runs them all unless told otherwise (processor/src/jobs.rs Steps).
  */
 export function jobSpecFor(
 	song: Song,
 	youtube: string,
 	priority: number,
-	options: { kbps?: number; beats?: 'full' | 'small'; video?: boolean } = {}
+	options: { video?: boolean } = {}
 ): JobSpec {
 	const spec: JobSpec = {
 		id: jobIdFor(song.id),
 		youtube,
 		priority,
-		kbps: options.kbps ?? DEFAULT_KBPS,
-		steps: { separation: true, backing: true, loudness: true, lyrics: true, roman: true, beats: true, melody: true, envelopes: true },
-		beats: options.beats ?? 'full'
+		kbps: STEM_KBPS,
+		beats: 'full'
 	};
 	if (options.video) spec.video = VIDEO_HEIGHT;
 	spec.lyrics = { title: song.title, artist: song.artist };
@@ -122,7 +125,7 @@ export function jobSpecFor(
 
 /** Only plain names are saved from the worker, so no answer can write outside a song's folder. */
 export function isServedFile(name: string): boolean {
-	return /^[A-Za-z0-9_-]{1,64}\.(opus|json|m4a|mp4)$/.test(name) && name !== 'package.served.json';
+	return /^[A-Za-z0-9_-]{1,64}\.(opus|json|mp4)$/.test(name) && name !== 'package.served.json';
 }
 
 /** A job's place among those waiting in the same phase, from 1 (the board comes in the order the worker runs them). */
@@ -132,15 +135,14 @@ function placeIn(job: WorkerJob, jobs: readonly WorkerJob[]): number {
 }
 
 /** What the finishing tasks say: song files made of all, and word timing apart. */
-function finishing(job: WorkerJob): Pick<PrepDetail, 'files' | 'lyrics' | 'plain'> {
+function finishing(job: WorkerJob): Pick<PrepDetail, 'files' | 'lyrics'> {
 	const tasks = job.tasks ?? [];
 	if (!tasks.length) return {};
 	const files = tasks.filter((task) => task !== 'lyrics');
 	const done = files.filter((task) => !job.pending.includes(task)).length;
 	return {
 		files: { done, of: files.length },
-		lyrics: !tasks.includes('lyrics') ? 'off' : job.pending.includes('lyrics') ? 'working' : 'done',
-		...(tasks.includes('original') ? { plain: true } : {})
+		lyrics: !tasks.includes('lyrics') ? 'off' : job.pending.includes('lyrics') ? 'working' : 'done'
 	};
 }
 

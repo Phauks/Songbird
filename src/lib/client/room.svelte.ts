@@ -167,7 +167,7 @@ export class RoomConnection {
 
 	send(message: ClientMessage | LibraryMessage | SuggestMessage): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
-		else this.#showError('Not connected yet. Trying again.');
+		else this.#showError(m.phone_reconnecting());
 	}
 
 	close(): void {

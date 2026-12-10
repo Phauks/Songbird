@@ -169,36 +169,15 @@ export interface AudioCandidate {
 	isrc?: string;
 }
 
-/** The original recording, fetched and cached on the hub; it never leaves the home network. */
-export interface RawAudio {
-	/** Path on the hub (or Box) where the file is cached. */
-	path: string;
-	codec: string;
-	bitrateKbps?: number;
-	/**
-	 * The video track of the same upload, kept as its own file and never processed. Only set
-	 * when the fetch asked for video. Separation must keep the audio's exact length and start so
-	 * this file stays in sync with the stems.
-	 */
-	videoPath?: string;
-}
-
-export interface FetchOptions {
-	/** Also download the video track (capped at 1080p to keep the cache small). */
-	video?: boolean;
-}
-
 /**
- * Where the original recording comes from (Trevor, 2026-12-03): YouTube official uploads, or
- * later a watched local folder of owned files. `find` is cheap (search only); `fetch` downloads.
- * Today the rented GPU worker searches YouTube and downloads the song itself (Trevor, 2026-12-04:
- * "we have moved to total rental"), so the room server only uses `find`, through `WorkerSearch` in
- * relay/src/prep.ts.
+ * Where the original recording is found (Trevor, 2026-12-03): YouTube official uploads. `find`
+ * only searches. The rented GPU worker downloads the song itself (Trevor, 2026-12-04: "we have
+ * moved to total rental"), so there is no download here; the room searches through
+ * `WorkerSearch` in relay/src/prep.ts.
  */
 export interface AudioSource {
 	readonly id: string;
 	find(song: Song): Promise<AudioCandidate[]>;
-	fetch(candidate: AudioCandidate, options?: FetchOptions): Promise<RawAudio>;
 }
 
 /**

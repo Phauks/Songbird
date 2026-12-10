@@ -37,6 +37,7 @@ export class Screen extends DurableObject<Env> {
 	 */
 	async answer(self: string, name: string, now = Date.now()): Promise<ShowAnswer & { room?: string }> {
 		const state = await this.read();
+		const before = JSON.stringify(state);
 		if (state.room && state.key) {
 			const stub = this.env.ROOMS.get(this.env.ROOMS.idFromName(state.room));
 			if (await stub.isOpen()) return { kind: 'room', key: state.key, room: state.room };
@@ -55,7 +56,8 @@ export class Screen extends DurableObject<Env> {
 				}
 			}
 		}
-		await this.ctx.storage.put('screen', state);
+		// The page asks every 2 s (SHOW_POLL_MS); storage is written only when something changed.
+		if (JSON.stringify(state) !== before) await this.ctx.storage.put('screen', state);
 		if (!state.code || !state.codeUntil) throw new Error('No free code');
 		return { kind: 'code', code: state.code, expiresAt: state.codeUntil };
 	}

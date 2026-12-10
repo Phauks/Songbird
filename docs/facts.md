@@ -38,7 +38,7 @@ The rules run when facts are collected and again when saved facts are read, so f
 
 Wikidata properties read: P577 release date, P86 composer, P676 lyricist, P162 producer, P166 award received, P1411 nominated for, P483 recorded at, P2291 charted in with P1352 ranking and P585 date. Songs are found by P4404 (MusicBrainz recording) or P1243 (ISRC), as well as the work's Wikidata link. Property meanings are from the Wikidata property pages (for example [P2291](https://www.wikidata.org/wiki/Property:P2291)).
 
-Genius (lyric notes) and TheAudioDB are later phases and need keys. Last.fm is not used: its API now needs a paid key (Trevor, 2026-12-05).
+Genius and TheAudioDB are later phases and need keys. Genius notes beside each lyric line are not planned: the setting for them, which did nothing yet, was removed (Trevor, 2026-12-09: remove it if it can't be done well). Our own view: a note is a paragraph, too long to read while singing, and text beside the lines would compete with them. Last.fm is not used: its API now needs a paid key (Trevor, 2026-12-05).
 
 ## Story facts
 

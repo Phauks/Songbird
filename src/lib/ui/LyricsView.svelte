@@ -2,7 +2,7 @@
 	// The lyric lines on the stage, drawn with the host's reading settings (approved "Lyrics and
 	// reading" mockup, 2026-12-03): size, lines, highlight, colours, backdrop, motion and
 	// romanization. Timing comes from the song's timed lyrics (lyricWindow in look.ts).
-	import { fitSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/stage/look.ts';
+	import { lyricLineScale, lyricLineSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/stage/look.ts';
 	import type { DisplaySettings } from '#lib/core/room/queue.ts';
 	import { untrack, type Snippet } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -24,7 +24,9 @@
 		heads = [],
 		cue,
 		waiting = false,
-		boxHeight = 0
+		boxHeight = 0,
+		songPx,
+		wide
 	}: {
 		lines: ShownLine[];
 		size: DisplaySettings['size'];
@@ -42,13 +44,17 @@
 		sides?: boolean;
 		/** With sides: the two singers, named over their side. */
 		heads?: readonly { name: string; color: string }[];
-		/** The count-in or the break timer (LyricsCue.svelte), drawn in the current line's place
+		/** The break line (LyricsCue.svelte), drawn in the current line's place
 		 * while `waiting` (approved mockup "I · Cue in the middle", 2026-12-06). */
 		cue?: Snippet;
 		/** A cue shows: no line is current, and the lines marked `next` wait below it. */
 		waiting?: boolean;
 		/** The box's height for the whole song, in stage pixels (lyricsBoxHeight in look.ts). */
 		boxHeight?: number;
+		/** The text size for this song, in stage pixels, when the chosen one does not fit the room (lyricSizeFor in look.ts). */
+		songPx?: number;
+		/** The width the words have, in stage pixels (lyricTextWidth in look.ts); a wide stage's when not given. */
+		wide?: number;
 	} = $props();
 
 	const sung = $derived(palette.sung ?? singerColor);
@@ -59,7 +65,7 @@
 		return own ?? palette.sung ?? EVERYONE;
 	}
 	const EVERYONE = '#f6f0ff';
-	const px = $derived(LYRIC_SIZES[size]);
+	const px = $derived(songPx ?? LYRIC_SIZES[size]);
 
 	/** Words wipe from left to right as they are sung (the default highlight). */
 	const wiping = $derived(highlight === 'wipe' && !reduced);
@@ -131,12 +137,29 @@
 
 	let box = $state<HTMLDivElement>();
 	/** Each row's place before the latest change: on screen (`seen`) and in the box (`place`). */
-	const before = new WeakMap<Element, { seen: DOMRect; font: number; place: { top: number; left: number; width: string } }>();
+	const before = new WeakMap<Element, { seen: DOMRect; scale: number; place: { top: number; left: number; width: string } }>();
 	/** The glide each row is on, if any. */
 	const gliding = new WeakMap<Element, Animation>();
-	/** A row's text size: its first line's, or the cue's. */
-	function fontOf(el: HTMLElement): number {
-		return parseFloat(getComputedStyle(el.querySelector('.sized') ?? el).fontSize) || 1;
+	/**
+	 * How much smaller than its layout a row is drawn (lyricLineScale): 1 for the current row and the
+	 * cue. Every line is laid out once, at its size as the current line, and the rows around the
+	 * current one are that same layout drawn smaller, so a line's words stay on the same rows when
+	 * it becomes current (Trevor, 2026-12-09: "no reflow between active and inactive").
+	 */
+	function scaleOf(row: HTMLElement): number {
+		return Number(row.dataset.scale) || 1;
+	}
+	/** A row takes the room its lines are drawn in: their layout height times the row's scale. */
+	function fit(row: HTMLElement) {
+		const scale = scaleOf(row);
+		const lines = row.firstElementChild;
+		row.style.height = scale < 1 && lines instanceof HTMLElement ? `${lines.offsetHeight * scale}px` : '';
+	}
+	/** Fits a row again when its lines change height by themselves (a font arriving). */
+	function fitted(lines: HTMLElement) {
+		const watch = new ResizeObserver(() => lines.parentElement && fit(lines.parentElement));
+		watch.observe(lines);
+		return () => watch.disconnect();
 	}
 	/** Rows still in the column (a row that is leaving is taken out of it). */
 	function inColumn(): HTMLElement[] {
@@ -151,22 +174,24 @@
 			const style = getComputedStyle(el);
 			const seenScale = new DOMMatrix(style.transform).a || 1;
 			// The exact width (offsetWidth rounds), so the line wraps the same once it is taken out.
-			before.set(el, { seen: el.getBoundingClientRect(), font: fontOf(el) * seenScale, place: { top: el.offsetTop, left: el.offsetLeft, width: style.width } });
+			before.set(el, { seen: el.getBoundingClientRect(), scale: scaleOf(el) * seenScale, place: { top: el.offsetTop, left: el.offsetLeft, width: style.width } });
 		}
 	});
 
 	/**
-	 * After the rows change: each row that stays glides from where it was seen to its new place and
-	 * size (approved mockup G, "Lines glide up", 2026-12-06). It is scaled by how its text size
-	 * changes, so the letters start the size they were seen at and grow or shrink to their new size,
-	 * even when the line wraps differently as the current line. With reduced motion, lines take their
-	 * new place at once. Done here rather than with Svelte's `animate`, which only knows the row's box
-	 * before and after (not its text size) and places a leaving row from where the new row pushed it.
+	 * After the rows change: each row takes the room of its new size, then each row that stays glides
+	 * from where it was seen to its new place and size (approved mockup G, "Lines glide up",
+	 * 2026-12-06). It is scaled by how its drawn size changes, so the letters start the size they
+	 * were seen at and grow or shrink to their new size. With reduced motion, lines take their new
+	 * place at once. Done here rather than with Svelte's `animate`, which only knows the row's box
+	 * before and after (not its drawn size) and places a leaving row from where the new row pushed it.
 	 */
 	$effect(() => {
 		void rows;
+		const staying = untrack(inColumn);
+		for (const el of staying) fit(el);
 		if (reduced) return;
-		for (const el of untrack(inColumn)) {
+		for (const el of staying) {
 			const was = before.get(el);
 			if (!was) continue;
 			const from = was.seen;
@@ -174,7 +199,7 @@
 			const to = el.getBoundingClientRect();
 			const dx = from.left + from.width / 2 - (to.left + to.width / 2);
 			const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-			const scale = was.font / fontOf(el);
+			const scale = was.scale / scaleOf(el);
 			if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.005) continue;
 			gliding.set(
 				el,
@@ -230,7 +255,6 @@
 	{#snippet one(line: ShownLine, pair: number)}
 		{@const romanOnly = romanization === 'instead'}
 		{@const hasRoman = romanization !== 'off' && (line.roman !== undefined || line.words.some((w) => w.roman !== undefined))}
-		{@const letters = line.words.reduce((n, w) => n + w.text.length + 1, 0)}
 		{@const tag = tags?.get(line.index)}
 		{@const side = sides && tag ? tag.side : 'middle'}
 		{@const edge = tag && !tag.everyone ? tag.color : 'transparent'}
@@ -239,9 +263,7 @@
 			class:current={line.current}
 			style:--edge={edge}
 		>
-			<div
-				class="sized"
-				style:font-size="{fitSize(line.current ? Math.round(px * (pair > 1 ? 0.8 : 1)) : Math.round(px * 0.6), letters, sides && pair > 1 ? 560 : 1020, line.current && pair < 2 ? 2 : 1)}px">
+			<div class="sized" style:font-size="{lyricLineSize(px, line.words.map((word) => word.text), pair, sides, wide)}px">
 			<p class="text" dir="auto" style:color={line.current ? palette.unsung : palette.next}>
 				{#if tag && !sides}<span class="tag" class:everyone={tag.everyone} style:background={tag.everyone ? null : tag.color}
 						>{#if tag.everyone}{#each tag.dots as dot, d (d)}<span class="dot" style:background={dot}></span>{/each}{/if}<span
@@ -285,18 +307,26 @@
 	{#each rows as key (key)}
 		<!-- One line, or lines sung at the same time by different singers (approved mockup "Two singers
 		     at once", 2026-12-06): one block with a bar, or one row on two sides. The group glides as one.
-		     Or the cue, one current row high, in the middle place. -->
+		     Or the cue, one current row high, in the middle place. A row is its lines' layout drawn at
+		     the row's scale (scaleOf), in the room that takes (fit). -->
 		{@const group = itemOf(key).group}
+		{@const scale = group ? lyricLineScale(group[0].current, group.length) : 1}
 		<div
-			class={group ? `group ${group.length > 1 ? 'middle' : sideOf(group[0])}` : 'cue-slot'}
-			class:pair={group && group.length > 1}
-			class:row={sides && group?.length === 2}
+			class={group ? `row ${group.length > 1 ? 'stretch' : sideOf(group[0])}` : 'row cue-slot'}
+			data-scale={scale}
 			style:min-height={group ? null : `${Math.round(px * 1.12)}px`}
 			style:font-size={group ? null : `${Math.round(px * 0.5)}px`}
 			in:arrive
 			out:leave>
 			{#if group}
-				{#each group as line (line.index)}{@render one(line, group.length)}{/each}
+				<div
+					class="group {group.length > 1 ? 'middle' : sideOf(group[0])}"
+					class:pair={group.length > 1}
+					class:across={sides && group.length === 2}
+					style:transform={scale < 1 ? `scale(${scale})` : null}
+					{@attach fitted}>
+					{#each group as line (line.index)}{@render one(line, group.length)}{/each}
+				</div>
 			{:else if cue}
 				{@render cue()}
 			{/if}
@@ -364,34 +394,63 @@
 		inherits: false;
 		initial-value: transparent;
 	}
-	.group {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 12px;
+	/* A row: the room its lines take at the row's scale (fit). */
+	.row {
 		max-width: 100%;
+	}
+	.row.start,
+	.row.end {
+		max-width: 62%;
+	}
+	/* A row on a side glides from that side's edge, as its lines are drawn from it. */
+	.row.start {
+		align-self: flex-start;
+		transform-origin: left center;
+	}
+	.row.end {
+		align-self: flex-end;
+		transform-origin: right center;
+	}
+	:global([dir='rtl']) .row.start {
+		transform-origin: right center;
+	}
+	:global([dir='rtl']) .row.end {
+		transform-origin: left center;
+	}
+	.row.stretch {
+		align-self: stretch;
 	}
 	.cue-slot {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 	}
-	.group.start,
-	.group.end {
-		max-width: 62%;
+	/* The row's lines, laid out at their size as the current line and drawn at the row's scale from
+	   the edge they sit on, so they stay on their side and in the middle. */
+	.group {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+		transform-origin: top center;
 	}
 	.group.start {
-		align-self: flex-start;
+		transform-origin: top left;
 	}
 	.group.end {
-		align-self: flex-end;
+		transform-origin: top right;
+	}
+	:global([dir='rtl']) .group.start {
+		transform-origin: top right;
+	}
+	:global([dir='rtl']) .group.end {
+		transform-origin: top left;
 	}
 	.pair {
-		align-self: stretch;
 		padding-inline-start: 14px;
 		border-inline-start: 4px solid color-mix(in srgb, var(--text) 35%, transparent);
 	}
-	.pair.row {
+	.pair.across {
 		flex-direction: row;
 		justify-content: space-between;
 		align-items: flex-start;
@@ -399,7 +458,7 @@
 		padding-inline-start: 0;
 		border-inline-start: none;
 	}
-	.pair.row .line {
+	.pair.across .line {
 		max-width: 48%;
 	}
 	.line.start,
@@ -455,7 +514,8 @@
 		height: 0.6em;
 		border-radius: 50%;
 	}
-	.line.current .text {
+	/* One weight for every line: a bolder current line is wider, and its words would move rows. */
+	.text {
 		font-weight: 700;
 	}
 	.text,

@@ -11,8 +11,8 @@
 	import { lyricsDetailsOpen } from '#lib/client/lyrics-details.svelte.ts';
 	import { sameSong } from '#lib/client/song-actions.ts';
 	import { prepFailure } from '#lib/client/words.ts';
-	import { alignerModel, lrclibEntryUrl, type LyricsDetails, type LyricsDetailsAnswer } from '#lib/core/lyrics/details.ts';
-	import { FAR_LENGTH, type FoundLyrics } from '#lib/core/lyrics/found.ts';
+	import { alignerModel, lrclibEntryUrl, timedSync, type LyricsDetails, type LyricsDetailsAnswer } from '#lib/core/lyrics/details.ts';
+	import { FAR_LENGTH, lrclibSync, type FoundLyrics, type LrclibSync } from '#lib/core/lyrics/found.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import PrepTrack from '#lib/ui/PrepTrack.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
@@ -62,6 +62,14 @@
 	});
 
 	const percent = (share: number) => Math.round(share * 100);
+	/** What LRCLIB has for the song, in one word, and what that means (Trevor, 2026-12-09: "show synced, word synced or other status"). */
+	const SYNC = {
+		words: [m.lyrics_sync_words, m.lyrics_sync_words_note],
+		lines: [m.lyrics_sync_lines, m.lyrics_sync_lines_note],
+		plain: [m.lyrics_sync_plain, m.lyrics_sync_plain_note]
+	} as const;
+	type Sync = keyof typeof SYNC;
+	const shownSync = (sync: LrclibSync | null): Sync | null => (sync === 'words' || sync === 'lines' || sync === 'plain' ? sync : null);
 	const ESTIMATE = { good: m.lyrics_details_good, fair: m.lyrics_details_fair, rough: m.lyrics_details_rough };
 
 	/** The entry line under "LRCLIB": its number and how its length compares with the catalogue's. */
@@ -143,6 +151,7 @@
 			rows.push(
 				[m.lyrics_details_estimate(), ESTIMATE[d.estimate]()],
 				[m.lyrics_details_words(), [d.wordsFrom === 'lrclib' ? m.lyrics_details_words_lrclib() : m.lyrics_details_words_sent(), entryLine(d.lrclibId, d.lrclibSeconds)].filter(Boolean).join(', ')],
+				...(shownSync(timedSync(d)) ? [[m.lyrics_sync_title(), SYNC[shownSync(timedSync(d))!][0]()] as [string, string]] : []),
 				[m.lyrics_details_line_times(), lineTimes(d)],
 				[m.lyrics_details_word_times(), `${wordSource(d)}, ${wordTimes(d)}`],
 				[m.lyrics_details_squeezed(), m.lyrics_details_percent({ percent: String(percent(d.squeezed)) })],
@@ -153,8 +162,7 @@
 				[m.lyrics_details_timing(), timing.words],
 				[m.lyrics_details_expected(), f.expected === 'fair' ? ESTIMATE.fair() : ESTIMATE.good()],
 				[m.lyrics_details_words(), [m.lyrics_details_words_lrclib(), entryLine(f.lrclibId, f.lrclibSeconds)].filter(Boolean).join(', ')],
-				[m.lyrics_details_line_times(), f.lineTimes ? m.lyrics_details_lines_from_lrclib() : m.lyrics_details_lines_none()],
-				[m.lyrics_details_lrclib_words(), f.wordTimes ? m.lyrics_details_lrclib_words_yes() : m.lyrics_details_lrclib_words_no()],
+				...(shownSync(lrclibSync(f)) ? [[m.lyrics_sync_title(), SYNC[shownSync(lrclibSync(f))!][0]()] as [string, string]] : []),
 				[m.lyrics_details_lines(), m.lyrics_details_lines_count({ lines: String(f.lines), words: String(f.words) })]
 			);
 		} else {
@@ -192,6 +200,15 @@
 	{#if entryLine(id, seconds)}<small>{entryLine(id, seconds)}</small>{/if}
 {/snippet}
 
+{#snippet syncRow(sync: Sync | null)}
+	{#if sync}
+		<div class="row">
+			<dt>{m.lyrics_sync_title()}</dt>
+			<dd>{SYNC[sync][0]()}<small>{SYNC[sync][1]()}</small></dd>
+		</div>
+	{/if}
+{/snippet}
+
 {#if song}
 	<Sheet title={m.lyrics_details_title()} onclose={() => lyricsDetailsOpen.close()}>
 		<p class="song" dir="auto">{m.lyrics_details_song_line({ title: song.title, artist: song.artist })}</p>
@@ -215,6 +232,7 @@
 						{#if d.wordsFrom === 'lrclib'}{@render entry(d.lrclibId, d.lrclibSeconds)}{:else}{m.lyrics_details_words_sent()}{/if}
 					</dd>
 				</div>
+				{@render syncRow(shownSync(timedSync(d)))}
 				<div class="row">
 					<dt>{m.lyrics_details_line_times()}</dt>
 					<dd>{lineTimes(d)}{#if d.placement === 'line-times+transcript'}<small>{m.lyrics_details_lines_some_heard()}</small>{/if}</dd>
@@ -259,16 +277,7 @@
 					<dt>{m.lyrics_details_words()}</dt>
 					<dd>{@render entry(f.lrclibId, f.lrclibSeconds)}</dd>
 				</div>
-				<div class="row">
-					<dt>{m.lyrics_details_line_times()}</dt>
-					<dd>{f.lineTimes ? m.lyrics_details_lines_from_lrclib() : m.lyrics_details_lines_none()}</dd>
-				</div>
-				<div class="row">
-					<dt>{m.lyrics_details_lrclib_words()}</dt>
-					<dd>
-						{#if f.wordTimes}{m.lyrics_details_lrclib_words_yes()}<small>{m.lyrics_details_lrclib_words_note()}</small>{:else}{m.lyrics_details_lrclib_words_no()}{/if}
-					</dd>
-				</div>
+				{@render syncRow(shownSync(lrclibSync(f)))}
 				<div class="row">
 					<dt>{m.lyrics_details_lines()}</dt>
 					<dd>{m.lyrics_details_lines_count({ lines: String(f.lines), words: String(f.words) })}</dd>

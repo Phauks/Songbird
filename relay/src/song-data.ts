@@ -25,7 +25,7 @@ import { DEFAULT_WORD_TIMING, timingFile, type WordTiming } from '../../src/lib/
 import type { TimedLyrics } from '../../src/lib/core/ports.ts';
 import { lineSingers, partLines, singerRanges, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
 import { melodyDifficulty } from '../../src/lib/core/party/fair-score.ts';
-import { linesFromLyrics, linesFromNotes, parseBeats, parseSongMap, plainMap, songMapOf, type SongMap } from '../../src/lib/core/playback/trim.ts';
+import { heldLines, linesFromLyrics, linesFromNotes, parseBeats, parseSongMap, plainMap, songMapOf, type SongMap } from '../../src/lib/core/playback/trim.ts';
 import { sameSinger, singersOf, type QueueEntry, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { demoMelody } from '../../src/lib/core/singing/demo-melody.ts';
 import { parseMelody, type Melody } from '../../src/lib/core/singing/melody.ts';
@@ -124,16 +124,21 @@ export class RoomSongData {
 
 	/**
 	 * A song's map: songmap.json if one was written by hand, else its sung lines (from the timed
-	 * lyrics, else the melody) joined with its beats and bar starts. Without beats, skips use plain
-	 * fades. `song.duration` is the recording's own length once its stems are here.
+	 * lyrics, else the melody) joined with its beats and bar starts. Lines from the lyrics run on
+	 * while the vocals do (trim.ts heldLines), so a held last word is not part of a break. Without
+	 * beats, skips use plain fades. `song.duration` is the recording's own length once its stems are
+	 * here.
 	 */
 	songMap(song: Song): SongMap | null {
 		const written = this.#file(song.id, 'songmap.json', parseSongMap);
 		if (written) return written;
 		const fromLyrics = this.#file(song.id, this.#lyricsFile(song), parseTimedLyrics);
 		const lyricLines = fromLyrics ? linesFromLyrics(fromLyrics.lines) : [];
-		if (lyricLines.length) return songMapOf(song.duration, lyricLines, this.#file(song.id, 'beats.json', parseBeats));
 		const melody = this.melody(song);
+		if (lyricLines.length) {
+			const sung = melody ? heldLines(lyricLines, [...melody.notes, ...(melody.backing ?? [])]) : lyricLines;
+			return songMapOf(song.duration, sung, this.#file(song.id, 'beats.json', parseBeats));
+		}
 		if (melody) {
 			const lines = linesFromNotes(melody.notes);
 			return this.source.folder(song.id) ? songMapOf(song.duration, lines, this.#file(song.id, 'beats.json', parseBeats)) : plainMap(song.duration, lines);

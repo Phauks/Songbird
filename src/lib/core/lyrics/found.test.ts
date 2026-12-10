@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectedTiming, foundFromFetch, foundFromRecord, pickLrclib } from './found.ts';
+import { expectedTiming, foundFromFetch, foundFromRecord, lrclibSync, pickLrclib } from './found.ts';
 
 const synced = '[00:01.00] Is this the real life\n[00:04.50] Is this just fantasy\n\n[00:08.00]';
 const entry = (id: number, duration: number, extra: Record<string, unknown> = {}) => ({
@@ -35,6 +35,16 @@ describe('foundFromRecord', () => {
 	it('knows an instrumental and no entry', () => {
 		expect(foundFromRecord({ id: 3, duration: 100, instrumental: true }, 100)).toMatchObject({ found: true, instrumental: true, expected: 'none' });
 		expect(foundFromRecord(null, 100)).toMatchObject({ found: false, expected: 'none' });
+	});
+});
+
+describe('lrclibSync', () => {
+	it('says in one word what LRCLIB has', () => {
+		expect(lrclibSync(foundFromRecord(entry(1, 100, { hasWordSync: true }), 100))).toBe('words');
+		expect(lrclibSync(foundFromRecord(entry(1, 100), 100))).toBe('lines');
+		expect(lrclibSync(foundFromRecord(entry(1, 100, { syncedLyrics: null }), 100))).toBe('plain');
+		expect(lrclibSync(foundFromRecord({ id: 3, duration: 100, instrumental: true }, 100))).toBe('instrumental');
+		expect(lrclibSync(foundFromRecord(null, 100))).toBe('none');
 	});
 });
 

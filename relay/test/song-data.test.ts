@@ -103,6 +103,15 @@ describe("a song's files in the room", () => {
 		expect(plain.downbeats).toHaveLength(0);
 	});
 
+	it('a line runs on while its last word is held, so the gap after it is not a break', () => {
+		const melody = { version: 1, pitch_tag: 'test', hop_seconds: 0.01, tuning_cents: 0, contour: [], notes: [{ start: 11.2, end: 14.5, midi: 60, long: true }] };
+		const { songData } = data({
+			[`${FOLDER}lyrics.json`]: JSON.stringify(LYRICS),
+			[`${FOLDER}melody.json`]: JSON.stringify(melody)
+		});
+		expect(songData.songMap(SONG)!.lines[0]).toMatchObject({ from: 10, to: 14.5 });
+	});
+
 	it('takes a song map written by hand over one worked out', () => {
 		const written = { duration: 60, lines: [{ from: 5, to: 8 }] };
 		const map = data({

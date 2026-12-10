@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Intros, breaks and length (approved trim mockups, 2026-12-03): long intros and breaks, song
-	// length, count-in, crossfade, lead-in, fade out, and the other cuts. Every cut can be off. A
+	// length, crossfade, lead-in, fade out, and the other cuts. Every cut can be off. A
 	// section of Settings (approved "One place for settings" mockup, 2026-12-05).
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
@@ -25,11 +25,6 @@
 	function setTrim(trim: Partial<TrimSettings>) {
 		room?.send({ type: 'trim', trim });
 	}
-	const COUNT_IN = [
-		['off', m.admin_count_in_off],
-		['dots', m.admin_count_in_dots],
-		['numbers', m.admin_count_in_numbers]
-	] as const;
 	const CROSSFADE = [
 		['beat', m.admin_crossfade_beat],
 		[1, () => m.admin_seconds({ seconds: 1 })],
@@ -60,9 +55,6 @@
 			<SwitchRow title={m.admin_phone_skips()} checked={trim.phoneSkips} onclick={() => setTrim({ phoneSkips: !trim.phoneSkips })} />
 		</SettingGroup>
 		<SettingGroup title={m.trim_group_edges()} note={m.admin_trim_note()}>
-			<SettingRow title={m.admin_count_in()}>
-				<Choices look="segments" label={m.admin_count_in_label()} value={trim.countIn} items={COUNT_IN.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => setTrim({ countIn: value })} />
-			</SettingRow>
 			<SettingRow title={m.admin_crossfade()}>
 				<Choices look="segments" label={m.admin_crossfade()} value={trim.crossfade} items={CROSSFADE.map(([value, label]) => ({ value, label: label() }))} onpick={(value) => setTrim({ crossfade: value })} />
 			</SettingRow>

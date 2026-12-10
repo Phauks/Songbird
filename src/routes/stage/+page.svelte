@@ -56,6 +56,8 @@
 		videoLayout,
 		lyricWindow,
 		lyricsBoxHeight,
+		lyricSizeFor,
+		lyricTextWidth,
 		LYRIC_SIZES,
 		palette,
 		reducedMotion
@@ -65,7 +67,7 @@
 	import { castFor, partsFor, soloSlot } from '#lib/core/lyrics/parts.ts';
 	import { lineTags, recordingHeads, recordingTags } from '#lib/ui/parts-format.ts';
 	import { twoVoices } from '#lib/core/singing/two-voices.ts';
-	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
+	import { breakAt, heldLines, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -323,18 +325,26 @@
 		return twoVoices(melody, lyrics.lines, colorOf);
 	});
 	const sides = $derived(heads.length === 2 && (!!duet || !!recording) && display?.partsView === 'sides');
-	/** One lyrics box height for the whole song (Trevor, 2026-12-06), from the song and the reading settings. */
-	const boxHeight = $derived(
+	/** The height the lyrics have on the stage, in stage pixels. */
+	let lyricsRoom = $state(0);
+	/** The width the lyrics have on the stage, in stage pixels: an upright screen has less than a wide one. */
+	let lyricsWide = $state(0);
+	const boxOptions = $derived(
 		display && lyrics
-			? lyricsBoxHeight(lyrics.lines, {
+			? {
 					px: LYRIC_SIZES[display.size],
 					count: display.lines,
 					roman: display.romanization !== 'off' && roman.some(Boolean),
 					sides,
-					heads: sides && heads.length === 2
-				})
-			: 0
+					heads: sides && heads.length === 2,
+					width: lyricTextWidth(lyricsWide)
+				}
+			: null
 	);
+	/** The song's text size: the chosen one, or the largest under it whose lines fit the room (look.ts lyricSizeFor). */
+	const lyricPx = $derived(boxOptions && lyrics ? lyricSizeFor(lyrics.lines, boxOptions, lyricsRoom) : 0);
+	/** One lyrics box height for the whole song (Trevor, 2026-12-06), from the song and the reading settings. */
+	const boxHeight = $derived(boxOptions && lyrics ? lyricsBoxHeight(lyrics.lines, { ...boxOptions, px: lyricPx }) : 0);
 	/** Unison's credit for the singer labels, shown once the last line is sung (its terms ask for it at the end of the lyrics). */
 	const creditNow = $derived.by(() => {
 		const credit = lyrics?.singersFrom;
@@ -343,31 +353,28 @@
 	});
 	/** During a long instrumental gap the look comes forward. */
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
-	// Breaks, count-ins and skip notices (trim mockups approved 2026-12-03, src/lib/core/playback/trim.ts).
+	// Breaks and skip notices (trim mockups approved 2026-12-03, src/lib/core/playback/trim.ts).
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(entry?.song.id));
-	/** The server's song map, or sung lines from the timed lyrics until one exists. */
+	/** The server's song map, or sung lines from the timed lyrics until one exists, run on while the vocals do. */
 	const mapNow = $derived(
-		songMap.map ?? (entry && lyrics?.lines.length ? plainMap(entry.song.duration, linesFromLyrics(lyrics.lines)) : null)
+		songMap.map ??
+			(entry && lyrics?.lines.length
+				? plainMap(entry.song.duration, heldLines(linesFromLyrics(lyrics.lines), melody ? [...melody.notes, ...(melody.backing ?? [])] : []))
+				: null)
 	);
 	/** A twist (Party games) hides the lyrics: one chorus for Lyrics vanish, the whole song for Notes lane only. */
 	const twistHidesLyrics = $derived(
 		!!live?.party.on && !!entry?.twist && lyricsHidden(entry, songTime, entry.twist.kind === 'vanish' && mapNow ? vanishSpan(mapNow.lines) : null)
 	);
 	const singing = $derived(!!entry && songTime >= 0 && live?.playback?.pausedAt == null);
-	const countStyle = $derived(live?.trim.countIn ?? 'off');
-	const countNow = $derived(
-		singing && mapNow && live ? countInAt(mapNow, live.trim, songTime, countStyle === 'numbers' ? 3 : 4) : null
-	);
-	const breakNow = $derived(singing && mapNow && live && !countNow ? breakAt(mapNow, live.trim, songTime) : null);
+	const breakNow = $derived(singing && mapNow ? breakAt(mapNow, songTime) : null);
 	/**
-	 * A cue shows, in the current line's place (approved mockup "I · Cue in the middle", 2026-12-06):
-	 * the count-in, or the break timer. Without a count-in the timer goes 2 s before the line, so the
-	 * line comes up in time to read; with one, the timer stays until the beats start.
+	 * The break line shows, in the current line's place (approved mockup "I · Cue in the middle",
+	 * 2026-12-06). It goes 2 s before the line (trim.ts BREAK_LEAD), so the line comes up in time
+	 * to read, and nothing takes its place (Trevor, 2026-12-09: keep only the line, no dots).
 	 */
-	const cueWaiting = $derived(!!countNow || (!!breakNow && (breakNow.remaining >= 2 || countStyle !== 'off')));
-	/** The colour of the singer whose part comes next. */
-	const countColor = $derived(singers[0]?.color ?? '#49b6ff');
+	const cueWaiting = $derived(!!breakNow?.shows);
 	const lastSkip = $derived(live?.playback?.lastSkip ?? null);
 	const skipNotice = $derived(
 		lastSkip && serverNow - lastSkip.at < SKIP_NOTICE_SECONDS * 1000
@@ -463,19 +470,13 @@
 							</section>
 						{/if}
 
-						<!-- The count-in and the break timer take the current line's place inside the lyrics
-						     (mockups D and E approved 2026-12-05, "I · Cue in the middle" 2026-12-06). -->
+						<!-- The break line takes the current line's place inside the lyrics
+						     (mockup E approved 2026-12-05, "I · Cue in the middle" 2026-12-06). -->
 						{#snippet lyricsCue()}
-							<LyricsCue
-								count={countNow}
-								pause={cueWaiting ? breakNow : null}
-								numbers={countStyle === 'numbers'}
-								color={countColor}
-								{reduced}
-							/>
+							<LyricsCue pause={cueWaiting ? breakNow : null} {reduced} />
 						{/snippet}
 						<div class="words">
-							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()}>
+							<section class="lyrics {display?.position ?? 'middle'}" aria-label={m.stage_lyrics()} bind:clientHeight={lyricsRoom} bind:clientWidth={lyricsWide}>
 								{#if twistHidesLyrics && entry?.twist}
 									<p class="waiting">{TWIST_WORDS[entry.twist.kind].head()}</p>
 								{:else if (shownLines.length || (cueWaiting && lyrics?.lines.length)) && display && colorsNow}
@@ -495,6 +496,8 @@
 										cue={singing ? lyricsCue : undefined}
 										waiting={cueWaiting}
 										boxHeight={boxHeight}
+										songPx={lyricPx || undefined}
+										wide={boxOptions?.width}
 									/>
 								{:else}
 									{#if singing}{@render lyricsCue()}{/if}

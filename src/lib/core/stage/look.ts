@@ -589,7 +589,7 @@ export interface ShownLine {
 	roman?: string;
 	/** Sung over the line before it by another singer: drawn beside it, both lit at once. */
 	together?: boolean;
-	/** While a cue shows (break timer or count-in), the line about to be sung and those after it:
+	/** While the break line shows, the line about to be sung and those after it:
 	 * they wait small below the cue, which takes the middle place. */
 	next?: boolean;
 }
@@ -690,13 +690,90 @@ export function wordProgress(start: number, end: number, t: number, step: boolea
 /** Text sizes for the lyric line being sung, in stage pixels (the stage is 1600 by 900). */
 export const LYRIC_SIZES = { medium: 46, large: 58, huge: 76, giant: 96 } as const;
 
+/** A letter's width as a share of the font size: our own estimate for the three stage fonts, in bold. */
+const LETTER = 0.55;
+/** A full-width character (Chinese, Japanese, Korean) is about as wide as the font size. */
+const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
+/** The smallest size a long line is shrunk to. */
+const SMALLEST = 28;
+
+/** A piece of a line that stays on one row: its width in letters, and whether a space comes before it. */
+interface Piece {
+	width: number;
+	space: boolean;
+}
+
+/** A line's words as pieces. A word breaks only at its ends; full-width characters break anywhere. */
+function pieces(words: readonly string[]): Piece[] {
+	const out: Piece[] = [];
+	for (const word of words) {
+		let space = out.length > 0;
+		let run = 0;
+		for (const char of word) {
+			if (WIDE.test(char)) {
+				if (run) out.push({ width: run, space });
+				out.push({ width: 1 / LETTER, space: run ? false : space });
+				space = false;
+				run = 0;
+			} else run++;
+		}
+		if (run) out.push({ width: run, space });
+	}
+	return out;
+}
+
+/** The rows a line takes at `size` in a box `width` stage pixels wide, filling each row word by word as a browser does. */
+export function rowsAt(words: readonly string[], size: number, width = 1020): number {
+	const perRow = width / (size * LETTER);
+	let rows = 1;
+	let used = 0;
+	for (const piece of pieces(words)) {
+		const need = used + (used && piece.space ? 1 : 0) + piece.width;
+		if (used && need > perRow) {
+			rows++;
+			used = piece.width;
+		} else used = need;
+	}
+	return rows;
+}
+
 /**
- * Shrinks a long line so it fits in `rows` rows of a box `width` stage pixels wide. Letters
- * average about 0.55 of the font size across (our own estimate for the three stage fonts).
+ * Shrinks a long line so it fits in `rows` rows of a box `width` stage pixels wide, never under
+ * 28 px. It counts the rows word by word (rowsAt): going by the letters alone, a line near the
+ * limit took one row more than planned, as a word that does not fit moves to the next row whole.
  */
-export function fitSize(px: number, letters: number, width = 1020, rows = 2): number {
-	const perRow = width / (px * 0.55);
-	return letters <= perRow * rows ? px : Math.max(28, Math.floor((width * rows) / (letters * 0.55)));
+export function fitSize(px: number, words: readonly string[], width = 1020, rows = 2): number {
+	let size = px;
+	while (size > SMALLEST && rowsAt(words, size, width) > rows) size--;
+	return size;
+}
+
+/** How big a line sung together with another is drawn, as a share of a line sung alone. */
+const TOGETHER_SCALE = 0.8;
+/** How big the lines before and after the current one are drawn, as a share of the current line. */
+export const NEAR_SCALE = 0.6;
+/** The width the lines have on a wide stage, in stage pixels; an upright stage is narrower (lyricTextWidth). */
+export const LYRIC_WIDTH = 1020;
+/** The width left for the words in a lyrics place `place` stage pixels wide: the box's side padding comes off (LyricsView.svelte `.lyrics`). */
+export const lyricTextWidth = (place: number) => (place > 0 ? Math.max(240, place - 56) : LYRIC_WIDTH);
+/** The box a line is fitted to, in stage pixels: narrower for one of two lines side by side. */
+const lineWidth = (together: number, sides: boolean, width: number) => (sides && together > 1 ? width * 0.55 : width);
+
+/**
+ * A line's text size in stage pixels, for a line sung with `together - 1` others. It is the same
+ * whether the line is the current one or not: the lines around the current one are the same
+ * layout drawn smaller (lyricLineScale), so a line's words stay on the same rows before, while
+ * and after it is sung (Trevor, 2026-12-09: the current line growing made long lines wrap; "no
+ * reflow between active and inactive"). Before, a waiting line was fitted to one row at 0.6 of
+ * the size and fitted again to two rows when it became current.
+ */
+export function lyricLineSize(px: number, words: readonly string[], together: number, sides: boolean, width = LYRIC_WIDTH): number {
+	return fitSize(Math.round(px * (together > 1 ? TOGETHER_SCALE : 1)), words, lineWidth(together, sides, width), together > 1 ? 1 : 2);
+}
+
+/** How much smaller a row is drawn than its layout: 1 for the current row, `NEAR_SCALE` of a lone current line for the others. */
+export function lyricLineScale(current: boolean, together: number): number {
+	return current ? 1 : together > 1 ? NEAR_SCALE / TOGETHER_SCALE : NEAR_SCALE;
 }
 
 /** Line height of the lyrics on the stage (LyricsView.svelte `.sized`). */
@@ -706,13 +783,15 @@ const LYRIC_LINE_HEIGHT = 1.12;
  * The height, in stage pixels, of the lyrics box for a whole song, so it never grows or shrinks to
  * fit a line (Trevor, 2026-12-06: "it should be a fixed (well, not changing during song) height").
  * The tallest window the song can show: the current line (up to two rows, smaller when sung
- * together), the lines around it at 0.6 of its size on one row, or the cue in the current line's
- * place. Sizes follow LyricsView.svelte; widths and letter sizes are our own estimates (fitSize).
+ * together), the lines around it as the same rows at 0.6 of the size, or the cue in the current
+ * line's place. Sizes follow LyricsView.svelte; `width` is the measured width for the words, and
+ * letter sizes are our own estimates (fitSize).
  */
 export function lyricsBoxHeight(
 	lines: TimedLyrics['lines'],
-	o: { px: number; count: LyricLines; roman: boolean; sides: boolean; heads: boolean }
+	o: { px: number; count: LyricLines; roman: boolean; sides: boolean; heads: boolean; width?: number }
 ): number {
+	const width = o.width ?? LYRIC_WIDTH;
 	const GAP = 16;
 	const INNER = 12;
 	const PAD = 48;
@@ -722,21 +801,15 @@ export function lyricsBoxHeight(
 		else groups.push([i]);
 	});
 	if (!groups.length) return 0;
-	const letters = (i: number) => lines[i].words.reduce((n, w) => n + w.text.length + 1, 0);
-	const lineHeight = (i: number, px: number, rows: number, width: number) => {
-		const size = fitSize(px, letters(i), width, rows);
+	const lineHeight = (i: number, k: number) => {
+		const words = lines[i].words.map((word) => word.text);
+		const size = lyricLineSize(o.px, words, k, o.sides, width);
 		// fitSize stops shrinking at 28 px, so a very long line can still take more rows.
-		const used = Math.max(1, Math.ceil((letters(i) * size * 0.55) / width));
-		return used * size * LYRIC_LINE_HEIGHT + (o.roman ? 4 + size * 0.5 * LYRIC_LINE_HEIGHT : 0);
+		return rowsAt(words, size, lineWidth(k, o.sides, width)) * size * LYRIC_LINE_HEIGHT + (o.roman ? 4 + size * 0.5 * LYRIC_LINE_HEIGHT : 0);
 	};
-	const groupHeight = (g: number, current: boolean) => {
-		const group = groups[g];
-		if (!group) return null;
-		const k = group.length;
-		const px = Math.round(o.px * (current ? (k > 1 ? 0.8 : 1) : 0.6));
-		const width = o.sides && k > 1 ? 560 : 1020;
-		return group.reduce((h, i) => h + lineHeight(i, px, current && k < 2 ? 2 : 1, width), 0) + INNER * (k - 1);
-	};
+	/** Each group's height as the current row; around the current row it is drawn smaller. */
+	const laidOut = groups.map((group) => group.reduce((h, i) => h + lineHeight(i, group.length), 0) + INNER * (group.length - 1));
+	const groupHeight = (g: number, current: boolean) => (groups[g] ? laidOut[g] * lyricLineScale(current, groups[g].length) : null);
 	/** The cue sits in a place one current row high (LyricsView.svelte `.cue-slot`). */
 	const cue = o.px * LYRIC_LINE_HEIGHT;
 	const stack = (rows: (number | null)[]) => {
@@ -755,6 +828,19 @@ export function lyricsBoxHeight(
 		tallest = Math.max(tallest, singing, waiting);
 	}
 	return Math.ceil(PAD + (o.heads ? 22 * LYRIC_LINE_HEIGHT + GAP : 0) + tallest);
+}
+
+/**
+ * The text size for a song, in stage pixels: the chosen size, or the largest one under it whose
+ * box (lyricsBoxHeight) fits in `room` stage pixels of height. A song whose long lines stack up
+ * (each line around the current one keeps its rows) would otherwise run out of its box with the
+ * notes lane on. One size for the whole song, so nothing changes size while it plays.
+ */
+export function lyricSizeFor(lines: TimedLyrics['lines'], o: Parameters<typeof lyricsBoxHeight>[1], room: number): number {
+	let px = o.px;
+	if (!(room > 0)) return px;
+	while (px > SMALLEST && lyricsBoxHeight(lines, { ...o, px }) > room) px -= 2;
+	return px;
 }
 
 /**

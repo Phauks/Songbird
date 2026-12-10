@@ -7,8 +7,7 @@
  * long songs" proposal, 2026-12-03).
  *
  * The rules here are our own design. Cuts land on bar lines and keep a lead-in of 2 bars before
- * singing, so a count-in has music under it. Karaoke tools such as Youka show 3 to 4 lead-in
- * beats after a gap longer than a set minimum (https://docs.youka.io/studio/overlays).
+ * singing, so the singer hears the music before coming in.
  */
 
 /** A stretch of song time in seconds. */
@@ -37,7 +36,6 @@ export interface SongMap {
 }
 
 export type TrimChoice = 'off' | 'button' | 'auto';
-export type CountInStyle = 'off' | 'dots' | 'numbers';
 
 /**
  * The room's choices. Every step that changes the audio can be configured or turned off
@@ -49,13 +47,10 @@ export interface TrimSettings {
 	breaks: TrimChoice;
 	/** Fade out a long ending a couple of bars after the last line. */
 	outroFade: boolean;
-	countIn: CountInStyle;
 	/** Singers' phones may press Skip intro and Skip break, not only the host. */
 	phoneSkips: boolean;
 	/** An intro, break or ending at least this long (seconds) can be skipped. */
 	longGap: number;
-	/** A gap between lines at least this long (seconds) gets the break display and a count-in. */
-	countInGap: number;
 	/** Joints: one beat ('beat'), a set number of seconds, or a hard cut ('off'). */
 	crossfade: 'beat' | 'off' | number;
 	/** Land cuts on bar lines when the song has them; off uses plain times. */
@@ -78,10 +73,8 @@ export const DEFAULT_TRIM: TrimSettings = {
 	intro: 'button',
 	breaks: 'button',
 	outroFade: true,
-	countIn: 'dots',
 	phoneSkips: true,
 	longGap: 15,
-	countInGap: 4,
 	crossfade: 'beat',
 	snapToBars: true,
 	leadInBars: 2,
@@ -418,17 +411,6 @@ export function planEnd(plan: PlayPlan): number {
 }
 
 /**
- * Count-in times before a line starting at `lineFrom`: the last `count` beats before it, or
- * evenly spread over the last 2 seconds when the song has no beats.
- */
-export function countInBeats(map: Pick<SongMap, 'beats'>, lineFrom: number, count = 4): number[] {
-	const before = map.beats.filter((b) => b < lineFrom - 0.05);
-	if (before.length >= count) return before.slice(-count);
-	const step = 2 / count;
-	return Array.from({ length: count }, (_, i) => lineFrom - 2 + i * step);
-}
-
-/**
  * Lines from lyric timings: each line runs from its first word's start to its last word's end,
  * and keeps its words (the line's text, else its timed words) for finding repeats.
  */
@@ -668,14 +650,9 @@ export function parseTrimSettings(input: unknown): Partial<TrimSettings> | null 
 	if ('intro' in v) { if (!choice(v.intro)) return null; out.intro = v.intro; }
 	if ('breaks' in v) { if (!choice(v.breaks)) return null; out.breaks = v.breaks; }
 	if ('outroFade' in v) { if (typeof v.outroFade !== 'boolean') return null; out.outroFade = v.outroFade; }
-	if ('countIn' in v) {
-		if (v.countIn !== 'off' && v.countIn !== 'dots' && v.countIn !== 'numbers') return null;
-		out.countIn = v.countIn;
-	}
 	if ('phoneSkips' in v) { if (typeof v.phoneSkips !== 'boolean') return null; out.phoneSkips = v.phoneSkips; }
 	if ('snapToBars' in v) { if (typeof v.snapToBars !== 'boolean') return null; out.snapToBars = v.snapToBars; }
 	if ('longGap' in v) { if (!between(v.longGap, 5, 120)) return null; out.longGap = v.longGap as number; }
-	if ('countInGap' in v) { if (!between(v.countInGap, 1, 30)) return null; out.countInGap = v.countInGap as number; }
 	if ('leadInBars' in v) {
 		if (!between(v.leadInBars, 0, 8) || !Number.isInteger(v.leadInBars)) return null;
 		out.leadInBars = v.leadInBars as number;
@@ -709,31 +686,54 @@ export function skipOffer(song: SongMap, settings: TrimSettings, t: number): { k
 }
 
 /**
- * What the stage shows in a gap of `countInGap` seconds or more before a line: the kind of gap,
- * seconds until singing, how far through the gap it is (0 to 1), and the line that comes next.
+ * A gap between sung lines at least this long (seconds) is a break: the screens show the break
+ * line with the time left. Shorter gaps are a singer's own pauses between phrases, where the line
+ * just sung stays up. It was 4 s, and a slow song then showed "Instrumental" between the lines of
+ * a verse (Trevor, 2026-12-09, on "Deathloop: Déjà Vu": its lines end 4 to 6 s before the next
+ * starts). 8 s is our own choice: two bars of four beats at 60 beats a minute.
+ */
+export const BREAK_GAP = 8;
+
+/**
+ * Seconds before a line that the break line goes, so the line comes up in time to read. Our own
+ * choice.
+ */
+export const BREAK_LEAD = 2;
+
+/**
+ * What the screens show in a gap of `BREAK_GAP` seconds or more before a line: the kind of gap,
+ * seconds until singing, the line that comes next, and whether the break line shows. It shows
+ * until `BREAK_LEAD` seconds before the line, and `progress` (0 to 1) is how far through that
+ * stretch it is, so its bar is full when it goes. Nothing replaces it for the last seconds
+ * (Trevor, 2026-12-09: the line turning into four dots "is weird", keep only the line).
  * The stage visuals read this too, to lift their dimming during breaks.
  */
-export function breakAt(
-	map: SongMap,
-	settings: Pick<TrimSettings, 'countInGap'>,
-	t: number
-): { kind: 'intro' | 'break'; remaining: number; progress: number; next: number } | null {
-	const gap = gapAt(map, t, settings.countInGap);
+export function breakAt(map: SongMap, t: number): { kind: 'intro' | 'break'; remaining: number; progress: number; next: number; shows: boolean } | null {
+	const gap = gapAt(map, t, BREAK_GAP);
 	if (!gap || gap.kind === 'outro' || gap.next === null) return null;
-	return { kind: gap.kind, remaining: gap.to - t, progress: (t - gap.from) / (gap.to - gap.from), next: gap.next };
+	const remaining = gap.to - t;
+	return { kind: gap.kind, remaining, progress: Math.min(1, (t - gap.from) / (gap.to - BREAK_LEAD - gap.from)), next: gap.next, shows: remaining >= BREAK_LEAD };
 }
 
 /**
- * The count-in at song time `t`: how many of its beats have passed (1 to `count`), or null
- * outside a count-in. Lines after a gap of `countInGap` seconds or more (and the first line) get one.
+ * Sung lines with each line's end moved to where the singing after it stops, from the notes found
+ * in the vocals (singing/melody.ts). Word timing ends a word when its sound is placed, so a held
+ * last word, or an echo of it, runs on after the line's end, and the gap after the line looked
+ * longer than it is: a break showed while someone still sang. A note carries the line on when it
+ * starts within `join` seconds of where the singing has got to and lasts `shortest` seconds or
+ * more (shorter ones are more often another instrument heard in the vocals); a line never runs
+ * past the start of the next. The numbers are our own choices, like `linesFromNotes`'s.
  */
-export function countInAt(map: SongMap, settings: Pick<TrimSettings, 'countIn' | 'countInGap'>, t: number, count = 4): { lit: number; count: number; line: number } | null {
-	if (settings.countIn === 'off') return null;
-	const line = map.lines.findIndex((l) => l.from > t);
-	if (line === -1) return null;
-	const gapBefore = map.lines[line].from - (line > 0 ? map.lines[line - 1].to : 0);
-	if (gapBefore < settings.countInGap) return null;
-	const beats = countInBeats(map, map.lines[line].from, count);
-	if (t < beats[0]) return null;
-	return { lit: beats.filter((b) => b <= t).length, count, line };
+export function heldLines<T extends Span>(lines: readonly T[], notes: readonly { start: number; end: number }[], join = 0.8, shortest = 0.25): T[] {
+	const sung = notes.filter((note) => note.end - note.start >= shortest).sort((a, b) => a.start - b.start);
+	if (!sung.length) return [...lines];
+	return lines.map((line, i) => {
+		const limit = lines[i + 1]?.from ?? Infinity;
+		let to = line.to;
+		for (const note of sung) {
+			if (note.start > to + join || note.start >= limit) break;
+			if (note.end > to) to = Math.min(note.end, limit);
+		}
+		return to > line.to ? { ...line, to } : line;
+	});
 }

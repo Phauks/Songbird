@@ -197,7 +197,7 @@ export interface RoomState {
 	hiddenFacts: string[];
 	/** Even volume, Speaker tone and the mics (src/lib/core/sound/sound.ts). */
 	sound: SoundSettings;
-	/** Skipping intros and breaks, faded endings, count-ins (trim.ts). */
+	/** Skipping intros and breaks, faded endings (trim.ts). */
 	trim: TrimSettings;
 	/** The TV's language and the host screen's (languages.ts). */
 	languages: LanguageSettings;

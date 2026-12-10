@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	DEFAULT_TRIM,
-	countInBeats,
 	crossfadeFor,
 	cut,
 	endEarly,
@@ -20,7 +19,8 @@ import {
 	songTimeAt,
 	skipOffer,
 	breakAt,
-	countInAt,
+	heldLines,
+	BREAK_GAP,
 	parseBeats,
 	songMapOf,
 	lineKey,
@@ -171,15 +171,7 @@ describe('live presses', () => {
 	});
 });
 
-describe('count-in and lyrics', () => {
-	it('counts in on the last 4 beats', () => {
-		expect(countInBeats(song, 24)).toEqual([22, 22.5, 23, 23.5]);
-	});
-
-	it('spreads the count over 2 seconds without beats', () => {
-		expect(countInBeats(noBeats, 24, 4)).toEqual([22, 22.5, 23, 23.5]);
-	});
-
+describe('lines from lyrics', () => {
 	it('turns lyric timings into lines', () => {
 		const lines = linesFromLyrics([
 			{ words: [{ start: 5, end: 5.5 }, { start: 5.6, end: 6 }] },
@@ -231,17 +223,50 @@ describe('what the screens show', () => {
 	});
 
 	it('shows the break with time left and the next line', () => {
-		expect(breakAt(song, DEFAULT_TRIM, 48.5)).toEqual({ kind: 'break', remaining: 11.5, progress: 0.5, next: 2 });
-		expect(breakAt(song, DEFAULT_TRIM, 30.5)).toBeNull();
-		expect(breakAt(song, DEFAULT_TRIM, 80)).toBeNull();
+		// The break runs from 37 to 60; its line goes 2 s before the singing, with its bar full.
+		expect(breakAt(song, 47.5)).toEqual({ kind: 'break', remaining: 12.5, progress: 0.5, next: 2, shows: true });
+		expect(breakAt(song, 58)).toMatchObject({ remaining: 2, progress: 1, shows: true });
+		expect(breakAt(song, 59)).toMatchObject({ remaining: 1, progress: 1, shows: false });
+		expect(breakAt(song, 30.5)).toBeNull();
+		expect(breakAt(song, 80)).toBeNull();
 	});
 
-	it('lights the count-in one beat at a time before a line after a gap', () => {
-		expect(countInAt(song, DEFAULT_TRIM, 21.9)).toBeNull();
-		expect(countInAt(song, DEFAULT_TRIM, 22)).toEqual({ lit: 1, count: 4, line: 0 });
-		expect(countInAt(song, DEFAULT_TRIM, 23.6)).toEqual({ lit: 4, count: 4, line: 0 });
-		expect(countInAt(song, DEFAULT_TRIM, 30.5)).toBeNull();
-		expect(countInAt(song, { ...DEFAULT_TRIM, countIn: 'off' }, 22)).toBeNull();
+	it('a pause between phrases is not a break', () => {
+		// "Deathloop: Déjà Vu": lines end 4 to 6 s before the next starts, all through the verses.
+		const slow: SongMap = { duration: 100, beats: [], downbeats: [], lines: [{ from: 10, to: 13 }, { from: 19, to: 22 }, { from: 22 + BREAK_GAP, to: 40 }] };
+		expect(breakAt(slow, 15)).toBeNull();
+		expect(breakAt(slow, 24)).toMatchObject({ kind: 'break', next: 2 });
+		expect(breakAt(slow, 5)).toMatchObject({ kind: 'intro', next: 0 });
+	});
+});
+
+describe('lines run on while the singing does', () => {
+	const lines = [
+		{ from: 10, to: 12, text: 'This is deathloop' },
+		{ from: 22, to: 24 }
+	];
+
+	it('a held last word carries the line to where the singing stops', () => {
+		// The last word is placed until 12, but the note is held until 15.5 and echoed until 17.
+		const notes = [{ start: 11.5, end: 15.5 }, { start: 16, end: 17 }];
+		expect(heldLines(lines, notes)).toEqual([{ from: 10, to: 17, text: 'This is deathloop' }, { from: 22, to: 24 }]);
+	});
+
+	it('singing that starts later, and short blips, leave the line as it is', () => {
+		expect(heldLines(lines, [{ start: 14, end: 16 }])).toEqual(lines);
+		expect(heldLines(lines, [{ start: 12.1, end: 12.3 }])).toEqual(lines);
+		expect(heldLines(lines, [])).toEqual(lines);
+	});
+
+	it('a line never runs into the next one', () => {
+		expect(heldLines(lines, [{ start: 11, end: 23 }])[0].to).toBe(22);
+		expect(heldLines(lines, [{ start: 12.5, end: 13 }, { start: 22.5, end: 30 }])[0].to).toBe(13);
+	});
+
+	it('turns a gap that looked like a break into singing', () => {
+		const map = (sung: SongMap['lines']): SongMap => ({ duration: 100, beats: [], downbeats: [], lines: sung });
+		expect(breakAt(map(lines), 13)).toMatchObject({ kind: 'break' });
+		expect(breakAt(map(heldLines(lines, [{ start: 11.5, end: 15.5 }])), 13)).toBeNull();
 	});
 });
 

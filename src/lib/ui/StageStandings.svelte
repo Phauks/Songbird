@@ -29,8 +29,8 @@
 	const voting = $derived(!!last && party.vote && !party.voteLive && votingOpen(last, now));
 	const AWARD_ICONS: Record<AwardKind, typeof Award> = { steadiest: Award, 'on-beat': Timer, vibrato: AudioWaveform, crowd: Heart, bravest: Sparkles };
 	/** King of the stage: who holds the crown, and what the last song did to it. */
-	const crown = $derived(party.game === 'king' ? crownOf(tally, party) : null);
-	const news = $derived(party.game === 'king' ? crownNews(tally, party) : null);
+	const crown = $derived(party.king ? crownOf(tally, party) : null);
+	const news = $derived(party.king ? crownNews(tally, party) : null);
 </script>
 
 <div class="standings">
@@ -51,7 +51,7 @@
 		</ol>
 	</div>
 	<aside>
-		{#if party.game === 'king'}
+		{#if party.king}
 			<div class="card king">
 				<p class="eyebrow">{m.king_title()}</p>
 				<p class="award"><Crown size={28} aria-hidden="true" /><b dir="auto">{crownWords(crown, news)}</b></p>

@@ -54,7 +54,7 @@
 	import PhoneVote from '#lib/ui/PhoneVote.svelte';
 	import PhoneStandings from '#lib/ui/PhoneStandings.svelte';
 	import { votingOpen } from '#lib/core/party/tally.ts';
-	import { battlesOn, judgeNeedsVotes, rouletteOn, standingsShown, teamsOn } from '#lib/core/party/settings.ts';
+	import { battlesOn, judgeNeedsVotes, partyOn, rouletteOn, standingsShown, teamsOn } from '#lib/core/party/settings.ts';
 	import PhoneChallenge from '#lib/ui/PhoneChallenge.svelte';
 	import PhoneBattle from '#lib/ui/PhoneBattle.svelte';
 	import PhoneSpin from '#lib/ui/PhoneSpin.svelte';
@@ -234,7 +234,7 @@
 	});
 	const voteSong = $derived.by(() => {
 		const song = live?.tally[0];
-		if (!live || !song || !live.party.on || !(live.party.vote || judgeNeedsVotes(song.battle)) || !name || !room) return null;
+		if (!live || !song || !(live.party.vote || judgeNeedsVotes(song.battle)) || !name || !room) return null;
 		const inIt = (song.battle?.singers ?? song.singers.map((s) => s.name)).some((singer) => sameSinger(singer, name));
 		if (!votingOpen(song, Math.max(voteNow, room.now)) || inIt) return null;
 		return song;
@@ -372,7 +372,7 @@
 				<PhoneVote {room} song={voteSong} {device} voteLive={live.party.voteLive} />
 			{/if}
 
-			{#if onStage && singing?.battle && room && live?.party.on}
+			{#if onStage && singing?.battle && room && live && partyOn(live.party)}
 				<PhoneBattle {room} {live} entry={singing} {name} />
 			{/if}
 
@@ -380,7 +380,7 @@
 				<PhoneSpin {room} {live} {name} spun={spunForMe} />
 			{/if}
 
-			{#if room && live && name && live.party.on && live.party.twists}
+			{#if room && live && name && live.party.twists}
 				<PhoneTwist {room} {live} {name} now={room.now} />
 			{/if}
 

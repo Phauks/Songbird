@@ -24,7 +24,7 @@
 	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
 	import OpenSoundstage from '#lib/ui/OpenSoundstage.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
-	import PartyGamesPanel from '#lib/ui/PartyGamesPanel.svelte';
+	import GamesPlace from '#lib/ui/GamesPlace.svelte';
 	import FactsPanel from '#lib/ui/FactsPanel.svelte';
 	import RentedGpuPanel from '#lib/ui/RentedGpuPanel.svelte';
 	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
@@ -46,7 +46,7 @@
 	import RecordingSheet from '#lib/ui/RecordingSheet.svelte';
 	import LyricsDetailsSheet from '#lib/ui/LyricsDetailsSheet.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
-	import SettingsPlace, { type SettingsSection } from '#lib/ui/SettingsPlace.svelte';
+	import SectionsPlace, { type PlaceSection } from '#lib/ui/SectionsPlace.svelte';
 	import LyricsSettings from '#lib/ui/LyricsSettings.svelte';
 	import BrowseView from '#lib/ui/BrowseView.svelte';
 	import Discover from '#lib/ui/Discover.svelte';
@@ -55,10 +55,9 @@
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
 	import { Captions, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
+	import Target from '@lucide/svelte/icons/target';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
-	import HostStandings from '#lib/ui/HostStandings.svelte';
-	import { standingsShown } from '#lib/core/party/settings.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
 
@@ -125,7 +124,7 @@
 	});
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
-		const list: SettingsSection[] = [];
+		const list: PlaceSection[] = [];
 		// What the host sets once for the sound, mics and queue comes first; the app's own settings
 		// follow under a line (approved "One place for settings" mockup, 2026-12-05).
 		if (live) {
@@ -135,6 +134,7 @@
 			list.push({ card: 'queueSettings', label: m.admin_queue_title(), note: m.settings_queue_note(), icon: ListMusic, tone: 'var(--blue)', body: queueSection });
 		}
 		if (key) list.push({ card: 'lyricsSettings', label: m.settings_lyrics(), note: m.settings_lyrics_note(), icon: Captions, tone: 'var(--pink)', body: lyricsSection });
+		if (live) list.push({ card: 'scoring', label: m.admin_scoring_title(), note: m.settings_scoring_note(), icon: Target, tone: 'var(--gold)', body: scoringSection });
 		if (live) list.push({ card: 'languages', rule: true, label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
 		if (key) list.push({ card: 'rentedGpu', label: m.gpu_title(), note: m.settings_gpu_note(), icon: Cpu, tone: 'var(--pink)', body: gpuSection });
 		list.push({ card: 'suggestions', label: m.admin_tab_suggestions(), note: m.settings_suggestions_note(), icon: Sparkles, tone: 'var(--gold)', body: suggestionsSection });
@@ -265,13 +265,12 @@
 					{#if live}<div class="slot" data-card="facts" tabindex="-1"><FactsPanel {room} {live} hostKey={key} /></div>{/if}
 				</div>
 
-				<div class="view cards" hidden={place !== 'games' || !!browsing.current}>
-					{#if live && standingsShown(live.party)}<div class="slot" data-card="standings" tabindex="-1"><HostStandings {live} /></div>{/if}
-					<div class="slot" data-card="scoring" tabindex="-1"><ScoringPanel {room} {live} /></div>
-					{#if live}<div class="slot" data-card="partyGames" tabindex="-1"><PartyGamesPanel {room} {live} /></div>{/if}
+				<!-- Games: the Party games switch, then the game, standings and extras while it is on (Games layout mockup, 2026-12-10). -->
+				<div class="view" hidden={place !== 'games' || !!browsing.current}>
+					{#if live}<GamesPlace {room} {live} />{/if}
 				</div>
 				<div class="view" hidden={place !== 'settings' || !!browsing.current}>
-					<SettingsPlace {sections} />
+					<SectionsPlace {sections} current={hostPlace.settingsSection} onopen={(card) => (hostPlace.settingsSection = card)} label={m.settings_sections()} back={m.settings_back()} />
 				</div>
 				{#if place === 'help' && !browsing.current}
 					<HelpView
@@ -349,6 +348,9 @@
 {/snippet}
 {#snippet lyricsSection()}
 	<LyricsSettings hostKey={key} />
+{/snippet}
+{#snippet scoringSection()}
+	{#if live}<ScoringPanel {room} {live} />{/if}
 {/snippet}
 {#snippet languagesSection()}
 	{#if live}<LanguagesPanel {room} {live} />{/if}

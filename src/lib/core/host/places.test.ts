@@ -36,6 +36,14 @@ describe('host places', () => {
 		expect(PLACE_CARDS.settings[4]).toBe('lyricsSettings');
 	});
 
+	it('keeps Games to a section per game and extra, fairness and standings, with Pitch and scoring in Settings', () => {
+		// Games layout mockup, 2026-12-10: every game and extra is a section with its own switch, and
+		// Pitch and scoring is set once, so it is a Settings section.
+		expect(PLACE_CARDS.games).toEqual(['battle', 'roulette', 'teams', 'king', 'leaderboard', 'crowdVote', 'twists', 'awards', 'fairness', 'standings']);
+		expect(placeOf('twists')).toBe('games');
+		expect(placeOf('scoring')).toBe('settings');
+	});
+
 	it('reads a saved place and falls back to Queue', () => {
 		expect(parsePlace('mixer')).toBe('mixer');
 		expect(parsePlace('nope')).toBe('queue');

@@ -6,7 +6,9 @@
  * - MusicBrainz artist search, for an artist's MBID (https://musicbrainz.org/doc/MusicBrainz_API/Search).
  * - ListenBrainz similar artists (https://labs.api.listenbrainz.org/similar-artists), an artist's
  *   top recordings (https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html) and
- *   sitewide top recordings (https://listenbrainz.readthedocs.io/en/latest/users/api/statistics.html).
+ *   sitewide top recordings (https://listenbrainz.readthedocs.io/en/latest/users/api/statistics.html),
+ *   read 100 at a time with `offset`; the list answered nothing from offset 1,000 on (our own
+ *   check, 2026-12-10).
  *   No token needed for these; LB Radio now needs one, so it is not used.
  * - Wikidata voice type, P412, found by MusicBrainz artist ID, P434
  *   (https://www.wikidata.org/wiki/Property:P412, https://query.wikidata.org/).
@@ -80,6 +82,12 @@ export function listenBrainzSitewide(data: unknown, limit: number, perArtist = 2
 		if (out.length >= limit) break;
 	}
 	return out;
+}
+
+/** How many recordings a ListenBrainz sitewide answer holds, before any are left out; null when it is no answer. */
+export function listenBrainzSitewideCount(data: unknown): number | null {
+	const recordings = (data as { payload?: { recordings?: unknown } } | null)?.payload?.recordings;
+	return Array.isArray(recordings) ? recordings.length : null;
 }
 
 /** Wikidata's English labels for voice types, mapped to ours. Labels Wikidata uses (checked 2026-12-03). */

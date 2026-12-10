@@ -24,7 +24,6 @@
 	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
-	import { preview } from '#lib/client/preview.svelte.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import LinkProblem from '#lib/ui/LinkProblem.svelte';
 	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
@@ -217,7 +216,6 @@
 	}
 
 	function sing(song: Song) {
-		preview.stop();
 		room?.send({ type: 'enqueue', song, singer: name });
 	}
 

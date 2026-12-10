@@ -9,7 +9,8 @@
 // don't need this inline confirmation, If liked, show it as liked"). A tap on the check takes the
 // song back out (Trevor, 2026-12-05: "allow clicking a checkmarked "added to queue" song to
 // uncheckmark it"): the host any entry of it, a guest only one their device added (the room's own
-// rule for remove, core/room/queue.ts ownsEntry).
+// rule for remove, core/room/queue.ts ownsEntry). Adding never stops a preview that is playing
+// (Trevor, 2026-12-09: adding a song to the queue must not stop its preview).
 import { entryToTakeBack, sameSinger, type QueueEntry } from '#lib/core/room/queue.ts';
 import { songKey } from '#lib/core/songs/library.ts';
 import type { Song } from '#lib/core/songs/songs.ts';
@@ -42,7 +43,7 @@ export function hostActions(room: () => RoomConnection | null): SongActions {
 		add(song, front = false) {
 			const connection = room();
 			if (!connection) return;
-			preview.stop();
+			preview.added(song.id);
 			connection.send({ type: 'enqueue', song, singer: '', ...(front ? { front: true } : {}) });
 		},
 		queued,
@@ -73,7 +74,7 @@ export function guestActions(room: () => RoomConnection | null, name: () => stri
 		add(song) {
 			const connection = room();
 			if (!connection) return;
-			preview.stop();
+			preview.added(song.id);
 			connection.send({ type: 'enqueue', song, singer: name() });
 		},
 		queued(song) {

@@ -178,7 +178,7 @@
 		}
 		if (recording) rows.push([m.lyrics_details_recording(), m.lyrics_details_youtube({ channel: recording.channel ?? recording.title, ref: recording.ref })]);
 		if (d) rows.push([m.lyrics_details_timed_with(), timedWith(d)]);
-		return [song ? `${song.title} · ${song.artist} (${song.id})` : '', ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n');
+		return [song ? `${m.lyrics_details_song_line({ title: song.title, artist: song.artist })} (${song.id})` : '', ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n');
 	}
 
 	async function copy() {

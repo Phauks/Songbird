@@ -61,4 +61,15 @@ describe('guest photos in the room', () => {
 		expect((await SELF.fetch(`${ORIGIN}/api/photos`, { method: 'DELETE', headers: host })).status).toBe(200);
 		expect(await (await SELF.fetch(`${ORIGIN}/api/photos`, { headers: host })).json()).toEqual([]);
 	});
+
+	it('refuses a photo from a device the host blocked', async () => {
+		const { code, cookie } = await startRoom();
+		await photosOn(code, true);
+		await runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(code)), (_room, state) => state.storage.put('blocked', ['device-ben-1']));
+		const send = (device: string) => SELF.fetch(`${ORIGIN}/api/photos`, { method: 'POST', headers: { cookie, 'x-songbird-device': device }, body: JPEG });
+		const refused = await send('device-ben-1');
+		expect(refused.status).toBe(403);
+		expect(await refused.json()).toEqual({ problem: 'failed' });
+		expect((await send('device-ana-1')).status).toBe(200);
+	});
 });

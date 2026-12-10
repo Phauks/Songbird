@@ -44,7 +44,7 @@ export function battleRules(rules: BattleRules): BattleRules {
 	return { ...rules, judge: rules.judge === 'cheers' && rules.format !== 'turns' ? 'score' : rules.judge };
 }
 
-/** The rules a new battle starts with: the host's defaults on the Party games card. */
+/** The rules a new battle starts with: the host's defaults on the Battle card in Games. */
 export function defaultRules(party: PartySettings): BattleRules {
 	return battleRules({ format: party.battleFormat, judge: party.battleJudge, rounds: party.battleRounds });
 }

@@ -1,4 +1,5 @@
-import { SELF } from 'cloudflare:test';
+import { env, runInDurableObject, SELF } from 'cloudflare:test';
+import type { Screen } from '../src/screen.ts';
 import { describe, expect, it } from 'vitest';
 import type { ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import type { ScreenInfo, ShowAnswer } from '../../src/lib/core/screens/screens.ts';
@@ -240,8 +241,8 @@ describe('screens added by their code', () => {
 		await here.until(sound(true));
 		await stage.until(delay(0.3));
 		expect(outputs).toEqual([
-			{ id: 'stage-tab-0001', kind: 'stage', name: 'Chrome · Windows', online: true, sound: true, delay: 0.1 },
-			{ id: 'host-tab-00001', kind: 'host', name: 'Chrome · Windows', online: true, sound: true, delay: 0.3 }
+			{ id: 'stage-tab-0001', kind: 'stage', name: 'Chrome on Windows', online: true, sound: true, delay: 0.1 },
+			{ id: 'host-tab-00001', kind: 'host', name: 'Chrome on Windows', online: true, sound: true, delay: 0.3 }
 		]);
 
 		// Turned off, a Soundstage is told and plays nothing; the room keeps the host screen's delay.
@@ -296,6 +297,40 @@ describe('screens added by their code', () => {
 		expect(await told).toEqual({ type: 'output', sound: false });
 		ws.close();
 		expect((await list(second))[0].sound).toBe(false);
+	});
+
+	it('counts wrong codes, so nobody can try every code for the screens waiting elsewhere', async () => {
+		const host = await startRoom();
+		const tryCode = (code: string) =>
+			SELF.fetch(`${ORIGIN}/api/screens`, {
+				method: 'POST',
+				headers: { cookie: host.cookie, 'x-songbird-key': host.key, 'content-type': 'application/json', 'cf-connecting-ip': '10.0.6.250' },
+				body: JSON.stringify({ code })
+			});
+		const statuses: number[] = [];
+		for (let i = 0; i < 7; i++) statuses.push((await tryCode(`00${10 + i}`)).status);
+		expect(statuses.slice(0, 5)).toEqual([404, 404, 404, 404, 404]);
+		expect(statuses[6]).toBe(429);
+	});
+
+	it('writes a waiting screen to storage only when something changed', async () => {
+		const stub = env.SCREENS.get(env.SCREENS.idFromName('screen:writes-test'));
+		const writes = await runInDurableObject(stub, async (screen: Screen, state) => {
+			let count = 0;
+			const put = state.storage.put.bind(state.storage);
+			(state.storage as unknown as { put: unknown }).put = (...args: unknown[]) => {
+				count++;
+				return (put as (...a: unknown[]) => Promise<void>)(...args);
+			};
+			const first = await screen.answer('writes-test', 'Den', 1_000_000);
+			const afterFirst = count;
+			// The page asks again, two seconds later and again: the same code, and nothing written.
+			expect(await screen.answer('writes-test', 'Den', 1_002_000)).toEqual(first);
+			expect(await screen.answer('writes-test', 'Den', 1_004_000)).toEqual(first);
+			return { afterFirst, total: count };
+		});
+		expect(writes.afterFirst).toBe(1);
+		expect(writes.total).toBe(1);
 	});
 
 	it('needs a screen cookie to ask', async () => {

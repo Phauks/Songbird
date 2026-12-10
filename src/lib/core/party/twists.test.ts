@@ -103,7 +103,7 @@ describe('twists', () => {
 
 	it('come through the room: Next draws one, phones ask and drop', () => {
 		const state = { ...room({ twistOften: 'every', twistKinds: ['notesOnly'] }), queue: [entry('a', 'Ana')] };
-		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'stage' }, { now: 1000, newId: () => 'n', listeners: 0 });
+		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now: 1000, newId: () => 'n', listeners: 0 });
 		expect(result.state!.nowPlaying?.twist?.kind).toBe('notesOnly');
 		const choice = { ...room({ twistOften: 'choice' }), queue: [entry('a', 'Ana')] };
 		expect(applyMessage(choice, { type: 'askTwist' }, 'guest', { ...ctx, sender: 'Ana', random: () => 0 }).kind).toBe('state');

@@ -149,6 +149,8 @@ describe('a night in the relay', () => {
 		const songUrl = (what: string) => `${ORIGIN}/api/songs/${encodeURIComponent(song.id)}/${what}`;
 		// Only songs in the room are answered.
 		expect((await SELF.fetch(songUrl('lyrics'), { headers: { cookie: first.cookie } })).status).toBe(404);
+		// A damaged % escape is no song's id, and not an error in the room.
+		expect((await SELF.fetch(`${ORIGIN}/api/songs/%E0%A4%A/lyrics`, { headers: { cookie: first.cookie } })).status).toBe(404);
 		host.send({ type: 'enqueue', song, singer: 'Ana' });
 		await host.next('state');
 
@@ -250,11 +252,36 @@ describe('a night in the relay', () => {
 		expect(await host.json()).toMatchObject({ keySaved: false, phase: 'none', providers: [{ id: 'vast', name: 'Vast.ai' }] });
 	});
 
+	it('keeps its alarm close while a machine is up, also when a screen wakes a room that slept', async () => {
+		const { code, key, cookie } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, async (room, state) => {
+			const offer = { id: '1', gpu: 'RTX 3060', place: 'Texas, US', hostId: 'h1', downloadDollarsPerGb: 0, uploadDollarsPerGb: 0 };
+			await state.storage.put('machines', {
+				phase: 'ready',
+				machine: { id: 'i9', provider: 'vast', offer, clock: { startedAt: Date.now(), lastJobAt: Date.now(), busy: false }, run: 0, tokenHash: 'none', songs: 0 },
+				candidates: [],
+				offers: [],
+				bundle: null,
+				startingSince: null,
+				runs: [{ startedAt: Date.now(), dollarsPerHour: 0.1 }]
+			});
+			// As after a sleep: the room remembers nothing of its machines or song prep, and its alarm is far away.
+			(room as unknown as { forgetSongPrep(): void }).forgetSongPrep();
+			await state.storage.setAlarm(Date.now() + 6 * 3_600_000);
+		});
+		const host = await connect(cookie, { role: 'admin', key });
+		await host.next('state');
+		const alarm = await runInDurableObject(stub, (_room, state) => state.storage.getAlarm());
+		expect(alarm! - Date.now()).toBeLessThanOrEqual(30_000);
+		host.socket.close();
+	});
+
 	it('lets only one of tonight\'s machines connect, and talks to its worker over that socket', async () => {
 		const { code } = await startNight();
 		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
 		const token = 'machine-token-0123456789abcdef';
-		await runInDurableObject(stub, async (_room, state) => {
+		await runInDurableObject(stub, async (room, state) => {
 			const offer = { id: '1', gpu: 'RTX 3060', place: 'Texas, US', hostId: 'h1', downloadDollarsPerGb: 0, uploadDollarsPerGb: 0 };
 			await state.storage.put('machines', {
 				phase: 'starting',
@@ -265,6 +292,8 @@ describe('a night in the relay', () => {
 				startingSince: Date.now(),
 				runs: [{ startedAt: Date.now(), dollarsPerHour: 0.1 }]
 			});
+			// The room read its machines when it set its first alarm; it reads the ones written here on its next step.
+			(room as unknown as { forgetSongPrep(): void }).forgetSongPrep();
 		});
 		const refused = await SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { headers: { upgrade: 'websocket', authorization: 'Bearer not-the-machine-token-123' } });
 		expect(refused.status).toBe(403);
@@ -273,6 +302,7 @@ describe('a night in the relay', () => {
 		const report = (body: string, secret = token) => SELF.fetch(`${ORIGIN}/_relay/machine/${code}`, { method: 'POST', headers: { authorization: `Bearer ${secret}` }, body });
 		expect((await report('step bundle 44 88')).status).toBe(200);
 		expect((await report('not a report')).status).toBe(400);
+		expect((await report(`step bundle ${'9'.repeat(5000)} 88`)).status).toBe(400);
 		expect((await report('step tools', 'not-the-machine-token-123')).status).toBe(403);
 		await runInDurableObject(stub, async (_room, state) => {
 			const stored = await state.storage.get<{ candidates: { step?: unknown }[] }>('machines');
@@ -549,7 +579,7 @@ describe('the relay pages', () => {
 		const page = await response.text();
 		expect(page).toContain('Type the 6 letters shown on the Soundstage');
 		expect(page).toContain('maxlength="7"');
-		expect(page).toContain('placeholder="··· ···"');
+		expect(page).not.toContain('·');
 		expect(page).toContain('<span class="slots" aria-hidden="true">');
 		expect(page).toContain("font-family:'Pacifico'");
 		expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest">');

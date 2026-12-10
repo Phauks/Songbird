@@ -36,7 +36,11 @@
 	// Per Cloudflare location, approximate (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 	"ratelimits": [
 		{ "name": "CREATE_LIMIT", "namespace_id": "4801", "simple": { "limit": 5, "period": 60 } },
-		{ "name": "CODE_LIMIT", "namespace_id": "4802", "simple": { "limit": 20, "period": 60 } }
+		{ "name": "CODE_LIMIT", "namespace_id": "4802", "simple": { "limit": 20, "period": 60 } },
+		// Song search, previews, art and browse pages, per address (src/index.ts lookupAllowed).
+		{ "name": "LOOKUP_LIMIT", "namespace_id": "4803", "simple": { "limit": 600, "period": 60 } },
+		// Wrong codes for a waiting screen, per address (src/screens.ts).
+		{ "name": "PAIR_LIMIT", "namespace_id": "4804", "simple": { "limit": 5, "period": 60 } }
 	],
 	// The page's fonts and the home screen icons are bundled as bytes, and the app's design tokens
 	// as text (src/fonts.ts, src/home-screen.ts, src/page.ts).

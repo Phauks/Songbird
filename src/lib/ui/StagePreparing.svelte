@@ -18,7 +18,7 @@
 	const detail = $derived.by(() => {
 		const line = prepLine(prep, now);
 		const name = prep ? prepStepWords(prep.step) : '';
-		return line.startsWith(`${name} · `) ? line.slice(name.length + 3) : line === name ? '' : line;
+		return line.startsWith(`${name}, `) ? line.slice(name.length + 2) : line === name ? '' : line;
 	});
 </script>
 

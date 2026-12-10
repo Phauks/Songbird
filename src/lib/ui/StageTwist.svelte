@@ -18,7 +18,7 @@
 </script>
 
 <div class="twist">
-	<p class="eyebrow" dir="auto">{entry.singer} · {title}</p>
+	<p class="eyebrow" dir="auto">{entry.singer}, {title}</p>
 	<div class="card hero">
 		<Sparkles size={56} aria-hidden="true" />
 		<h1>{m.twist_title()}</h1>
@@ -31,7 +31,7 @@
 		{/each}
 	</ul>
 	<p class="note" dir="auto">
-		{m.twist_count_in({ seconds: Math.ceil(seconds) })}{#if passes > 0}{' · '}{m.twist_can_pass({ name: entry.singer })}{/if}
+		{m.twist_count_in({ seconds: Math.ceil(seconds) })}{#if passes > 0}{'. '}{m.twist_can_pass({ name: entry.singer })}{/if}
 	</p>
 </div>
 

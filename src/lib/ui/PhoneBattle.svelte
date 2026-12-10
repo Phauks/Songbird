@@ -34,7 +34,7 @@
 			{#each rows as row (row.singer)}
 				<li class:me={row.me}>
 					<span class="who" dir="auto">{row.me ? m.battle_you() : row.singer}</span>
-					<b>{row.score ? formatDecimal(row.score.total, 1) : '·'}</b>
+					<b>{row.score ? formatDecimal(row.score.total, 1) : '…'}</b>
 					{#if row.score}<span class="tune">{m.battle_in_tune({ percent: formatPercent(row.score.pitch) })}</span>{/if}
 				</li>
 			{/each}

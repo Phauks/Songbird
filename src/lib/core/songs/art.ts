@@ -43,3 +43,29 @@ export function artFromDeezer(value: unknown): string | null {
 	if (url.protocol !== 'https:' || !(url.hostname === 'dzcdn.net' || url.hostname.endsWith('.dzcdn.net'))) return null;
 	return url.href;
 }
+
+/**
+ * The image servers a song's art may come from: Deezer's (`*.dzcdn.net`, and its API's own image
+ * redirect), the Cover Art Archive (MusicBrainz songs, catalog.ts) and YouTube's thumbnails (a
+ * pasted link, youtube-link.ts).
+ */
+const ART_HOSTS = ['dzcdn.net', 'api.deezer.com', 'coverartarchive.org', 'i.ytimg.com'];
+
+/**
+ * Whether a song may carry this art address. A song reaches the room in a message from a screen,
+ * guests' included, and its art is then shown on every screen. So only the image servers the
+ * catalogues use are taken: a guest cannot put a picture of their own choosing on the
+ * Soundstage (guest photos need the host's approval, stage/photos.ts) or make every screen call
+ * a server of theirs.
+ */
+export function isSongArtAddress(value: unknown): value is string {
+	if (typeof value !== 'string' || value.length > 500) return false;
+	let url: URL;
+	try {
+		url = new URL(value);
+	} catch {
+		return false;
+	}
+	if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+	return ART_HOSTS.some((host) => url.hostname === host || (host === 'dzcdn.net' && url.hostname.endsWith('.dzcdn.net')));
+}

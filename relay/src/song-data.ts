@@ -39,8 +39,12 @@ export const SONG_DATA_PATH = /^\/api\/songs\/([A-Za-z0-9:._%-]{1,200})\/(melody
 export interface SongDataSource {
 	/** The stored folder (`stems/<package>/`, with the slash) of a prepared song's files, or null. */
 	folder(songId: string): string | null;
+	/** Whether a stored file is here, without reading it. */
+	has(path: string): boolean;
 	/** A stored file as text, or null when it is not there. */
 	text(path: string): string | null;
+	/** A number that changes whenever any stored file is kept or removed (SongFiles.revision). */
+	revision(): number;
 	/** The host's Word timing choice; the default when not given. */
 	wordTiming?(): WordTiming;
 }
@@ -48,10 +52,25 @@ export interface SongDataSource {
 type Ranges = (singer: string) => [number, number][] | undefined;
 
 export class RoomSongData {
-	/** Parsed files by path and size, so a file kept again (a song prepared again) is read again. */
+	/**
+	 * Parsed files by path, for one revision of the stored files. A room message reads the song
+	 * on stage's files (room.ts followSong), so a file is read and parsed once, then again only
+	 * after a file is kept or removed: a song prepared again, or its recording changed.
+	 */
 	readonly #parsed = new Map<string, unknown>();
+	#revision = -1;
 
 	constructor(private readonly source: SongDataSource) {}
+
+	/** Empties what was parsed when the stored files changed since the last read. */
+	#fresh(): Map<string, unknown> {
+		const revision = this.source.revision();
+		if (revision !== this.#revision) {
+			this.#parsed.clear();
+			this.#revision = revision;
+		}
+		return this.#parsed;
+	}
 
 	/**
 	 * One of a prepared song's JSON files, parsed with `parse`; null when missing or damaged. `as`
@@ -60,18 +79,19 @@ export class RoomSongData {
 	#file<T>(songId: string, name: string, parse: (value: unknown) => T | null, as = ''): T | null {
 		const folder = this.source.folder(songId);
 		if (!folder) return null;
+		const parsed = this.#fresh();
+		const key = `${folder}${name}${as}`;
+		if (parsed.has(key)) return parsed.get(key) as T | null;
 		const text = this.source.text(`${folder}${name}`);
-		if (text === null) return null;
-		const key = `${folder}${name}:${text.length}${as}`;
-		if (this.#parsed.has(key)) return this.#parsed.get(key) as T | null;
-		let value: T | null;
-		try {
-			value = parse(JSON.parse(text));
-		} catch (error) {
-			console.log(`[songs] damaged ${name} for ${songId}`, error instanceof Error ? error.message : String(error));
-			value = null;
+		let value: T | null = null;
+		if (text !== null) {
+			try {
+				value = parse(JSON.parse(text));
+			} catch (error) {
+				console.log(`[songs] damaged ${name} for ${songId}`, error instanceof Error ? error.message : String(error));
+			}
 		}
-		this.#parsed.set(key, value);
+		parsed.set(key, value);
 		return value;
 	}
 
@@ -88,7 +108,7 @@ export class RoomSongData {
 		const name = timingFile(this.source.wordTiming?.() ?? DEFAULT_WORD_TIMING);
 		if (name === 'lyrics.json') return name;
 		const folder = this.source.folder(song.id);
-		return folder && this.source.text(`${folder}${name}`) !== null ? name : 'lyrics.json';
+		return folder && this.source.has(`${folder}${name}`) ? name : 'lyrics.json';
 	}
 
 	lyrics(song: Song): TimedLyrics | null {
@@ -98,8 +118,7 @@ export class RoomSongData {
 	/** Where the song's words and times came from, for the host's Lyrics details; null before its lyrics are timed. */
 	lyricsDetails(song: Song): LyricsDetails | null {
 		const found = this.#file(song.id, 'lyrics.found.json', (value) => value);
-		const foundSize = found === null ? 0 : JSON.stringify(found).length;
-		return this.#file(song.id, this.#lyricsFile(song), (value) => lyricsDetails(value, found), `:details:${foundSize}`);
+		return this.#file(song.id, this.#lyricsFile(song), (value) => lyricsDetails(value, found), ':details');
 	}
 
 	/** What LRCLIB had for the song, as song prep kept it (lyrics.found.json); null before its words are timed. */

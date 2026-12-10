@@ -185,9 +185,7 @@
 								<span class="name plain" dir="auto">{name}</span>
 							{/if}
 							<span class="state">
-								{row.kind === 'host' ? m.screens_host_screen() : row.online ? m.screens_online() : m.screens_waiting()}
-								{#if row.online && row.sound && row.delay !== undefined}
-									· <span class="delay" title={m.screens_delay_label({ ms: delayMs(row.delay) })}>{m.screens_delay({ ms: delayMs(row.delay) })}</span>
+								{row.kind === 'host' ? m.screens_host_screen() : row.online ? m.screens_online() : m.screens_waiting()}{#if row.online && row.sound && row.delay !== undefined}{', '}<span class="delay" title={m.screens_delay_label({ ms: delayMs(row.delay) })}>{m.screens_delay({ ms: delayMs(row.delay) })}</span>
 								{/if}
 							</span>
 						</div>

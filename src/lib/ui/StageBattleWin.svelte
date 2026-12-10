@@ -37,7 +37,7 @@
 	<div class="head">
 		{#if outcome.winner}<Crown size={44} aria-hidden="true" />{:else}<Swords size={40} aria-hidden="true" />{/if}
 		<h1 dir="auto">{heading}</h1>
-		<p dir="auto">{title} · {JUDGE_WORDS[battle.judge].judged()}</p>
+		<p dir="auto">{title}, {JUDGE_WORDS[battle.judge].judged()}</p>
 	</div>
 	<div class="cards">
 		{#each cards as card (card.name)}

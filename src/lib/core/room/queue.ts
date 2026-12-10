@@ -351,7 +351,6 @@ function upgradeMix(saved: unknown): MixSettings {
 }
 
 export const MAX_QUEUE = 100;
-export const MAX_HISTORY = 50;
 export const MAX_NAME_LENGTH = 24;
 
 export function emptyRoom(code: string): RoomState {
@@ -526,7 +525,8 @@ export function leadBeforeNext(state: RoomState): number {
  * its singer's turns tonight.
  */
 export function advance(state: RoomState, now = 0, lead = 0): RoomState {
-	const history = sungTonight(state).slice(0, MAX_HISTORY);
+	// Every song sung in the room stays, with no cap (Trevor, 2026-12-05: "why a limit?").
+	const history = sungTonight(state);
 	const [queued, ...queue] = state.queue;
 	if (!queued) return { ...state, nowPlaying: null, playback: null, history };
 	// A song added at a key sets the room's key; the song after it goes back to as written.

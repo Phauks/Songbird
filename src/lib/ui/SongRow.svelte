@@ -3,6 +3,7 @@
 	// mockup, Trevor 2026-12-04: https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse).
 	// Tap the art to hear a preview, the title to open the song's page. + adds the song at once (a
 	// check while it is in the queue), the heart likes and unlikes it (LikeButton.svelte), and "..." holds the rest, on the host screen and guest devices alike.
+	import type { Snippet } from 'svelte';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { browsing, hasSongPage, type BrowseKind } from '#lib/client/browse.svelte.ts';
@@ -21,6 +22,8 @@
 		line,
 		here,
 		number,
+		lead,
+		meta,
 		onopen
 	}: {
 		/** Left out while the list loads: the row draws its own shape at its real size. */
@@ -29,8 +32,12 @@
 		/** The second line; the artist when left out. Empty for none. */
 		line?: string;
 		here?: BrowseKind;
-		/** Track number on an album page. */
+		/** Track number on an album page, or a rank in Most sung. */
 		number?: number;
+		/** Before the art: the check on a song sung in the room (SungList.svelte). */
+		lead?: Snippet;
+		/** Before the heart: a sung song's score. */
+		meta?: Snippet;
 		onopen?: () => void;
 	} = $props();
 
@@ -57,6 +64,7 @@
 {:else}
 <div class="songrow">
 	{#if number !== undefined}<span class="number">{number}</span>{/if}
+	{@render lead?.()}
 	<PreviewArt {song} />
 	{#if hasSongPage(song)}
 		<button
@@ -75,6 +83,8 @@
 			{@render second()}
 		</div>
 	{/if}
+	<!-- A sung song's score sits before the length (SungList.svelte, HistoryList.svelte). -->
+	{@render meta?.()}
 	<!-- The length sits before the buttons, in one width on every row, so the heart, + and "..." stay
 	     together and line up (Trevor, 2026-12-05: "the buttons don't look aligned"; "let's move the
 	     time not in between the buttons, we can keep all the buttons together"). -->

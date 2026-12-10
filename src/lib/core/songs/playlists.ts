@@ -133,14 +133,68 @@ export function playlistKeys(playlists: readonly Playlist[]): string[] {
 	return playlists.flatMap((playlist) => playlist.songs.map((song) => song.key));
 }
 
-/** The songs whose art makes the cover: up to four, one, or none for a color. */
-export function coverKeys(playlist: Pick<Playlist, 'songs' | 'cover'>, random: () => number = Math.random): string[] {
+/** What a cover knows of one song when it picks its pictures. */
+export interface CoverSong {
+	key: string;
+	/** Left out when the caller does not know it. */
+	artist?: string;
+	/** The song's picture: its address, null when it has none, undefined while nobody has looked. */
+	art?: string | null;
+}
+
+/**
+ * The most songs whose pictures one cover looks up while it searches for four different ones. Each
+ * look-up is a call from the relay to Deezer, which has a query quota (Deezer's FAQ for
+ * developers, https://support.deezer.com/hc/en-gb/articles/360011538897), and the Songs place
+ * shows every playlist's cover at once. Twelve is our own choice: three tries for each square.
+ */
+export const COVER_ART_CHECKS = 12;
+
+/**
+ * The songs for a cover of several pictures, so that no picture shows twice while the playlist has
+ * enough different ones (Trevor, 2026-12-10: "for playlist, when possible, do not repeat album
+ * art in the picture"). Taken in the playlist's order: first each song whose picture is known to
+ * differ from those taken, or is not known yet and is by another artist (songs by one artist
+ * often share an album; our own reasoning). Then songs by an artist already taken whose picture
+ * is not known. A known repeat comes last, only when nothing else is left.
+ */
+export function differentCovers(songs: readonly CoverSong[], count = 4): string[] {
+	const arts = new Set<string>();
+	const artists = new Set<string>();
+	const taken: number[] = [];
+	const unsure: number[] = [];
+	const repeats: number[] = [];
+	for (const [index, song] of songs.entries()) {
+		if (taken.length === count) break;
+		const artist = (song.artist ?? '').trim().toLowerCase();
+		if (typeof song.art === 'string' && arts.has(song.art)) {
+			repeats.push(index);
+		} else if (song.art === undefined && artists.has(artist)) {
+			unsure.push(index);
+		} else {
+			if (typeof song.art === 'string') arts.add(song.art);
+			artists.add(artist);
+			taken.push(index);
+		}
+	}
+	return [...taken, ...unsure, ...repeats]
+		.slice(0, count)
+		.sort((a, b) => a - b)
+		.map((index) => songs[index].key);
+}
+
+/**
+ * The songs whose art makes the cover: up to four, one, or none for a color. Four are four
+ * different pictures when the songs say enough to tell (differentCovers); songs that say nothing
+ * give the first four.
+ */
+export function coverKeys(playlist: { songs: readonly CoverSong[]; cover: PlaylistCover }, random: () => number = Math.random): string[] {
 	const keys = playlist.songs.map((song) => song.key);
 	switch (playlist.cover.kind) {
 		case 'four':
-			return keys.slice(0, 4);
+			return differentCovers(playlist.songs);
 		case 'song':
-			return keys.includes(playlist.cover.key) ? [playlist.cover.key] : keys.slice(0, 4);
+			return keys.includes(playlist.cover.key) ? [playlist.cover.key] : differentCovers(playlist.songs);
 		case 'random':
 			return keys.length ? [keys[Math.floor(random() * keys.length) % keys.length]] : [];
 		case 'color':

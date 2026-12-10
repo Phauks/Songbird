@@ -15,7 +15,7 @@
  *   GET  /api/search        song search (Deezer, then MusicBrainz, then the sample list), or the
  *                           song for a pasted YouTube link (src/youtube-link.ts)
  *   GET  /api/preview       a redirect to a song's 30-second preview (src/previews.ts)
- *   GET  /api/art           a redirect to a saved song's album cover (src/previews.ts)
+ *   GET  /api/art           a redirect to a saved song's album cover, or its address (src/previews.ts)
  *   GET  /api/browse[/…]    artists and albums for a search, and artist, album and song pages (src/browse.ts)
  *   /_relay/machine/<CODE>  a rented GPU machine's socket to its room (its token is checked there)
  *   /api/*                  the room's own requests and its socket, passed to the room by cookie

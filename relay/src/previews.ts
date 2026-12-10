@@ -6,7 +6,7 @@
  */
 import type { SongPreviews } from '../../src/lib/core/ports.ts';
 import { deezerTrackPath, previewFromDeezer, previewRequest } from '../../src/lib/core/songs/preview.ts';
-import { artFromDeezer } from '../../src/lib/core/songs/art.ts';
+import { artFromDeezer, wantsArtAddress } from '../../src/lib/core/songs/art.ts';
 import { playableTrack } from './playable.ts';
 
 export class DeezerPreviews implements SongPreviews {
@@ -38,17 +38,20 @@ export async function previewResponse(url: URL, source: SongPreviews = previews)
 /**
  * GET /api/art?id=…&isrc=…: a redirect to the song's album cover on Deezer, for songs the
  * library kept without art (src/lib/core/songs/art.ts). Covers don't change, so the browser keeps
- * the answer for a week and asks again only after that.
+ * the answer for a week and asks again only after that. With `as=address` the answer is the
+ * cover's address as JSON, for a playlist cover that picks four different pictures (art.ts).
  */
-export async function artResponse(url: URL): Promise<Response> {
+export async function artResponse(url: URL, track: (path: string) => Promise<unknown> = playableTrack): Promise<Response> {
 	const missing = { 'cache-control': 'no-store' };
 	const song = previewRequest(url.searchParams);
 	const path = song && deezerTrackPath(song);
 	if (!path) return new Response('This song has no art.', { status: 404, headers: missing });
 	try {
-		const cover = artFromDeezer(await playableTrack(path));
+		const cover = artFromDeezer(await track(path));
 		if (!cover) return new Response('This song has no art.', { status: 404, headers: missing });
-		return new Response(null, { status: 302, headers: { 'cache-control': 'public, max-age=604800', location: cover } });
+		const keep = { 'cache-control': 'public, max-age=604800' };
+		if (wantsArtAddress(url.searchParams)) return Response.json({ art: cover }, { headers: keep });
+		return new Response(null, { status: 302, headers: { ...keep, location: cover } });
 	} catch {
 		return new Response('Album art is not available right now.', { status: 502, headers: missing });
 	}

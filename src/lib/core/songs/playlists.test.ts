@@ -5,6 +5,7 @@ import {
 	coverKeys,
 	cleanPlaylistDescription,
 	deletePlaylist,
+	differentCovers,
 	describePlaylist,
 	makePlaylist,
 	parseCover,
@@ -105,6 +106,53 @@ describe('playlist rules', () => {
 		expect(coverKeys({ songs, cover: { kind: 'random' } }, () => 0.99)).toEqual(['k5']);
 		expect(coverKeys({ songs, cover: { kind: 'color', color: 'blue' } })).toEqual([]);
 		expect(pickOne([], () => 0.5)).toBeUndefined();
+	});
+
+	it('picks four different pictures for a cover while the playlist has them', () => {
+		const X = 'https://cdn-images.dzcdn.net/images/cover/x/250x250.jpg';
+		const Y = 'https://cdn-images.dzcdn.net/images/cover/y/250x250.jpg';
+		const Z = 'https://cdn-images.dzcdn.net/images/cover/z/250x250.jpg';
+		// Known pictures: a repeat is passed over for a later song with another picture.
+		const known = [
+			{ key: 'k1', artist: 'ABBA', art: X },
+			{ key: 'k2', artist: 'ABBA', art: X },
+			{ key: 'k3', artist: 'Queen', art: Y },
+			{ key: 'k4', artist: 'ABBA', art: X },
+			{ key: 'k5', artist: 'ABBA', art: Z },
+			{ key: 'k6', artist: 'Toto', art: null }
+		];
+		expect(differentCovers(known)).toEqual(['k1', 'k3', 'k5', 'k6']);
+		// Too few different pictures: the squares still fill, with the earliest repeats.
+		expect(differentCovers(known.slice(0, 5))).toEqual(['k1', 'k2', 'k3', 'k5']);
+		expect(differentCovers(known.slice(0, 3))).toEqual(['k1', 'k2', 'k3']);
+		// Pictures nobody has looked up: another artist goes before the same artist again.
+		const unknown = ['ABBA', 'abba ', 'Queen', 'ABBA', 'Toto', 'Cher'].map((artist, index) => ({ key: `k${index + 1}`, artist }));
+		expect(differentCovers(unknown)).toEqual(['k1', 'k3', 'k5', 'k6']);
+		expect(differentCovers(unknown.slice(0, 5))).toEqual(['k1', 'k2', 'k3', 'k5']);
+		// A known repeat gives its square to a song not looked up yet, even by the same artist.
+		const mixed = [
+			{ key: 'k1', artist: 'ABBA', art: X },
+			{ key: 'k2', artist: 'ABBA', art: X },
+			{ key: 'k3', artist: 'ABBA', art: Y },
+			{ key: 'k4', artist: 'ABBA', art: X },
+			{ key: 'k5', artist: 'ABBA' },
+			{ key: 'k6', artist: 'ABBA' }
+		];
+		expect(differentCovers(mixed)).toEqual(['k1', 'k3', 'k5', 'k6']);
+		// Two artists on one soundtrack: the picture decides, not the names.
+		expect(
+			differentCovers(
+				[
+					{ key: 'k1', artist: 'A', art: X },
+					{ key: 'k2', artist: 'B', art: X },
+					{ key: 'k3', artist: 'C', art: Y }
+				],
+				2
+			)
+		).toEqual(['k1', 'k3']);
+		expect(differentCovers([])).toEqual([]);
+		expect(coverKeys({ songs: known, cover: { kind: 'four' } })).toEqual(['k1', 'k3', 'k5', 'k6']);
+		expect(coverKeys({ songs: known, cover: { kind: 'song', key: 'gone' } })).toEqual(['k1', 'k3', 'k5', 'k6']);
 	});
 
 	it('reads covers and saved playlists loosely', () => {

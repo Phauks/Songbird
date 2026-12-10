@@ -5,7 +5,7 @@
 	// queued songs should have the same height regardless of status"; mockup
 	// https://claude.ai/artifact/4gPh5nEC6Bv8j9tkGQUrNp): the song's art and title, its artist, album
 	// and first release year (song-info.ts), who sings it (a tap changes that; one gold "Pick a
-	// singer" when nobody does), its prep as a bar and one line of one height (PrepStatus.svelte),
+	// singer" when nobody does; the only place singers are changed), its prep as a bar and one line of one height (PrepStatus.svelte),
 	// the wait until it starts, and a "..." menu (QueueMenu.svelte) with everything else: length,
 	// like, Battle, Team relay, moves and remove. The header has Shuffle and a button to the queue's
 	// settings, which are a section of Settings (QueueSettings.svelte; approved "One place for
@@ -176,7 +176,6 @@
 							prep={room?.prep[entry.song.id]}
 							{hostKey}
 							line={songLine(entry)}
-							onsingers={() => (editing = entry.id)}
 							onbattle={battles ? () => (battling = entry.id) : undefined}
 							relay={relays && team ? !!entry.team : undefined}
 						/>
@@ -286,11 +285,12 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	/* Who sings: the names with a small sign in front, and a full tap size with no box around it. */
+	/* Who sings: the names with a small sign in front, and a full tap size with no box around it.
+	   The whole singer area takes the tap, not only the names. */
 	.who {
 		grid-area: who;
-		justify-self: start;
-		display: inline-flex;
+		justify-self: stretch;
+		display: flex;
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
@@ -387,6 +387,7 @@
 		}
 		.status {
 			margin-block-start: 0.5rem;
+			--prep-place: flex-end;
 		}
 		.wait {
 			align-self: end;

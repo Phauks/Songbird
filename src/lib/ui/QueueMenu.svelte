@@ -5,7 +5,8 @@
 	// panel at the bottom of the screen on narrow ones (kit/Menu.svelte). Moves come from queue-moves.ts.
 	// Since the simpler queue row (Trevor 2026-12-10, "Lets go for B";
 	// https://claude.ai/artifact/4gPh5nEC6Bv8j9tkGQUrNp#artboard-Menu) the song's length, its like,
-	// Battle and Team relay live here instead of in the row.
+	// Battle and Team relay live here instead of in the row. Singers are changed by a tap on them in
+	// the row, not here (Trevor 2026-12-10: "allow clicking the singer area to change singers, not in ...").
 	import type { QueueEntry } from '#lib/core/room/queue.ts';
 	import { queueMoves, type QueueMove } from '#lib/core/room/queue-moves.ts';
 	import { prepBadge, type SongPrep } from '#lib/core/prep/prep.ts';
@@ -13,7 +14,7 @@
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import SongPageItems from '#lib/ui/SongPageItems.svelte';
-	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Cpu, FileMusic, Heart, HeartOff, ListPlus, MicVocal, RotateCw, Scissors, ScrollText, Trash, UserPlus, Users } from '#lib/ui/icons.ts';
+	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Cpu, FileMusic, Heart, HeartOff, ListPlus, RotateCw, Scissors, ScrollText, Trash, Users } from '#lib/ui/icons.ts';
 	import Swords from '@lucide/svelte/icons/swords';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import type { SongLength } from '#lib/core/playback/trim.ts';
@@ -33,7 +34,6 @@
 		prep,
 		hostKey,
 		line,
-		onsingers,
 		onbattle,
 		relay
 	}: {
@@ -49,8 +49,6 @@
 		hostKey: string;
 		/** The row's second line (artist and singers), shown at the top of the menu. */
 		line: string;
-		/** Opens the row's singer picker. */
-		onsingers: () => void;
 		/** Opens the Battle sheet for this song; missing while battles are off. */
 		onbattle?: () => void;
 		/** Is this song a team relay; missing when it can't be one. */
@@ -96,11 +94,6 @@
 		{/if}
 		<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
 		<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(entry.song))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
-		<!-- Songs go in right away and singers are fixed later (Trevor 2026-12-04), so both are one tap here. -->
-		<button role="menuitem" onclick={() => pick(onsingers)}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
-		{#if entry.singer}
-			<button role="menuitem" onclick={() => pick(onsingers)}><UserPlus size={18} aria-hidden="true" />{m.queue_add_partner()}</button>
-		{/if}
 		{#if onbattle}
 			<button role="menuitem" onclick={() => pick(onbattle)}><Swords size={18} aria-hidden="true" />{m.battle_make()}</button>
 		{/if}

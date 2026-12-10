@@ -10,7 +10,9 @@
 	// and one line. A song that can't be prepared says so on that line, which opens the song's alert
 	// in the top bar (the reason and what to do live there; queue row mockup, Trevor 2026-12-04),
 	// with one Try again at the line's end. Both keep a full tap size that reaches past the line
-	// without adding to its height.
+	// without adding to its height. A song that is ready drops the bar and keeps only "Ready"
+	// (Trevor, 2026-12-10: "once ready, you can get rid of the lines that show progress"), in the
+	// same height, so the row does not move as the bar leaves.
 	import Check from '@lucide/svelte/icons/check';
 	import CircleAlert from '@lucide/svelte/icons/circle-exclamation-point';
 	import { RotateCw } from '#lib/ui/icons.ts';
@@ -67,7 +69,7 @@
 </script>
 
 <div class="prep">
-	<PrepTrack {prep} {title} />
+	{#if prep?.step !== 'ready'}<PrepTrack {prep} {title} />{/if}
 	<div class="line">
 		{#if badge === 'failed'}
 			<button class="why" aria-label={m.queue_not_ready_label({ title })} onclick={() => alertsPanel.show(alert?.id ?? null)}>
@@ -89,11 +91,16 @@
 </div>
 
 <style>
+	/* As tall with the bar (6px, PrepTrack.svelte) as without it. A line with no bar sits in the
+	   middle, or where the screen around it says (--prep-place: the queue's narrow rows put it at
+	   the bottom, beside the wait). */
 	.prep {
 		display: flex;
 		flex-direction: column;
+		justify-content: var(--prep-place, center);
 		gap: 5px;
 		min-width: 0;
+		min-height: calc(6px + 5px + 1.25rem);
 	}
 	/* One line of one height, whatever it says. */
 	.line {

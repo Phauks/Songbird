@@ -2928,5 +2928,25 @@
   "screens_delay": "{ms} ms",
   "screens_delay_label": "Sound {ms} ms after the room's clock",
   "screens_lined_up": "Sound on each device is held back to play with the slowest one.",
-  "screens_no_sound": "The song plays on no device."
+  "screens_no_sound": "The song plays on no device.",
+  "queue_up_next_count": "Up next ({count})",
+  "queue_sung_count": "Sung ({count})",
+  "queue_sung": "Sung",
+  "queue_sung_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Show {count} more",
+        "countPlural=*": "Show {count} more"
+      }
+    }
+  ],
+  "common_show_less": "Show less",
+  "score_badge_label": "Score {score}"
 }

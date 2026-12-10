@@ -218,7 +218,7 @@
 				<!-- Queue: only the queue (Trevor, 2026-12-06: "the room just becomes the queue"); the song on stage is in the top bar and its player in Mixer. -->
 				<div class="view stack" hidden={place !== 'queue' || !!browsing.current}>
 					<div class="slot" data-card="queue" tabindex="-1">
-						<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} />
+						<QueuePanel {room} {live} hostKey={key} {problems} {knownSingers} actions={browseActions} />
 					</div>
 				</div>
 

@@ -20,7 +20,7 @@
 	import NotesLane from '#lib/ui/NotesLane.svelte';
 	import { lyricsHidden, vanishSpan } from '#lib/core/party/twists.ts';
 	import StageBattle from '#lib/ui/StageBattle.svelte';
-	import { kingOn, teamsOn } from '#lib/core/party/settings.ts';
+	import { kingOn, partyOn, teamsOn } from '#lib/core/party/settings.ts';
 	import { crownOf } from '#lib/core/party/king.ts';
 	import { entryTeam } from '#lib/core/party/teams.ts';
 	import { teamName, TWIST_WORDS } from '#lib/client/party-words.ts';
@@ -196,7 +196,7 @@
 			: []
 	);
 	// The Notes lane only twist shows the lane even when the host has it off.
-	const laneOn = $derived((!!live?.display.notesLane || (!!live?.party.on && entry?.twist?.kind === 'notesOnly')) && !!melody);
+	const laneOn = $derived((!!live?.display.notesLane || (!!live && partyOn(live.party) && entry?.twist?.kind === 'notesOnly')) && !!melody);
 
 	// Song facts (approved mockups 2026-12-03 and 2026-12-05): they take turns with Up next in the
 	// side panel while someone sings and while the next singer gets ready, so they stay out of the
@@ -365,7 +365,7 @@
 	);
 	/** A twist (Party games) hides the lyrics: one chorus for Lyrics vanish, the whole song for Notes lane only. */
 	const twistHidesLyrics = $derived(
-		!!live?.party.on && !!entry?.twist && lyricsHidden(entry, songTime, entry.twist.kind === 'vanish' && mapNow ? vanishSpan(mapNow.lines) : null)
+		!!live && partyOn(live.party) && !!entry?.twist && lyricsHidden(entry, songTime, entry.twist.kind === 'vanish' && mapNow ? vanishSpan(mapNow.lines) : null)
 	);
 	const singing = $derived(!!entry && songTime >= 0 && live?.playback?.pausedAt == null);
 	const breakNow = $derived(singing && mapNow ? breakAt(mapNow, songTime) : null);
@@ -441,7 +441,7 @@
 							{reduced}
 						/>
 					{:else if entry}
-						{#if entry.battle && live?.party.on}
+						{#if entry.battle && live && partyOn(live.party)}
 							<StageBattle {entry} {singers} party={live.party} tally={live.tally} scored={scoringOn(live.scoring)} />
 						{:else}
 							{#if live && scoringOn(live.scoring) && singers.some((s) => s.live)}<div class="scores"><LiveScore {singers} /></div>{/if}
@@ -565,7 +565,7 @@
 		     screens (BrandBar). -->
 		<div class="stagebar" bind:clientHeight={barHeight}>
 			<BrandBar neon="flicker" compact>
-				{#if entry && !between && countdown <= 0 && !(entry.battle && live?.party.on)}
+				{#if entry && !between && countdown <= 0 && !(entry.battle && live && partyOn(live.party))}
 					<StageSongBar
 						{entry}
 						{held}
@@ -670,7 +670,6 @@
 		color: var(--text);
 		font-family: var(--font-display);
 		font-weight: 700;
-		letter-spacing: 0.12em;
 	}
 	.grid {
 		flex: 1;

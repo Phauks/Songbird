@@ -115,6 +115,7 @@ says its licence names "follow audio.cpp's model license reference".
 | Atkinson Hyperlegible, Lexend, Noto Music (the treble clef on the notes lane's staff), Pacifico, Space Grotesk (`@fontsource/*`; Atkinson Hyperlegible and Pacifico are also served by the relay's room-code page, `relay/src/fonts.ts`) | OFL-1.1 | their package.json |
 | Country flags for the charts (`flag-icons`, only the countries with a chart) | MIT | its package.json |
 | uqr (QR codes) | MIT | its package.json |
+| Room code words (`src/lib/core/joining/room-words.ts`), picked by hand from the 12dicts "3esl" list by Alan Beale (12dicts 6.0.2) | Public domain; the author asks for acknowledgment, given here | http://wordlist.aspell.net/12dicts-readme/ |
 | signalsmith-stretch (key and tempo) | MIT | its package.json |
 
 ## npm packages the app ships

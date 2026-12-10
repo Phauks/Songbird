@@ -49,7 +49,7 @@ export async function linkSearch(read: NonNullable<LinkRead>, videos: LinkedVide
 		try {
 			song = await songFromLink(read.video, videos, catalog, { partial: () => (partial = true) });
 		} catch {
-			return Response.json({ songs: [], error: 'Song search is not available right now.', code: 'search-down' }, { status: 502 });
+			return Response.json({ songs: [], code: 'search-down' }, { status: 502 });
 		}
 		// An answer found while MusicBrainz was busy is not kept, so the next paste asks again.
 		cache.delete(read.video);

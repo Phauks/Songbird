@@ -5,7 +5,6 @@
  * (`deleteAll`, src/room.ts). The stage then plays them from the room:
  *
  *   /api/stems/<sha256>/<model>/<file>      stems, loudness, words, beats, melody and the rest
- *   /api/downloads/<video id>.m4a           the original, when vocal removal is off
  *   /api/downloads/<video id>.video.mp4     the music video, in video mode
  *
  * the same addresses the old desktop room server used, so the stage is unchanged.

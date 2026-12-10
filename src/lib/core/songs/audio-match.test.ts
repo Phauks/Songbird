@@ -137,8 +137,7 @@ describe('asking sources in order', () => {
 		find: async () => {
 			if (found instanceof Error) throw found;
 			return found;
-		},
-		fetch: async () => ({ path: '/tmp/x', codec: 'opus' })
+		}
 	});
 
 	it('uses the local folder first when it has the song', async () => {

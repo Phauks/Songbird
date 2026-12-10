@@ -7,6 +7,7 @@
 	import type { QueueEntry, RoomState } from '#lib/core/room/queue.ts';
 	import type { BetweenSongs } from '#lib/core/stage/between-songs.ts';
 	import { passesLeft } from '#lib/core/party/roulette.ts';
+	import { partyOn } from '#lib/core/party/settings.ts';
 	import { votingOpen } from '#lib/core/party/tally.ts';
 	import { crowdWords } from '#lib/client/party-words.ts';
 	import { singerNames } from '#lib/client/words.ts';
@@ -40,7 +41,7 @@
 	/** The crowd's verdict on the score card, while or after phones vote (Party games, Crowd vote). */
 	const crowd = $derived.by(() => {
 		const last = live.tally[0];
-		if (card?.card !== 'score' || !last || last.entryId !== card.score.entryId || !live.party.on || !live.party.vote) return null;
+		if (card?.card !== 'score' || !last || last.entryId !== card.score.entryId || !live.party.vote) return null;
 		if (!live.party.voteLive && votingOpen(last, now)) return m.party_voting_now();
 		return crowdWords(last);
 	});
@@ -55,11 +56,11 @@
 {:else if card}
 	<StageStandings party={live.party} tally={live.tally} {now} {nextUp} />
 {:else if entry && countdown > 0}
-	{#if entry.roulette && live.party.on}
+	{#if entry.roulette && partyOn(live.party)}
 		{#key `${entry.id}:${entry.roulette.at}`}
 			<StageWheel {entry} seconds={countdown} passes={passesLeft(live, entry.singer)} {reduced} />
 		{/key}
-	{:else if entry.twist && live.party.on}
+	{:else if entry.twist && partyOn(live.party)}
 		<StageTwist {entry} kinds={live.party.twistKinds} seconds={countdown} passes={passesLeft(live, entry.singer)} />
 	{:else}
 		<GetReady {entry} mics={live.mics} seconds={countdown} />

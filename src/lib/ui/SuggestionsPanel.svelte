@@ -1,17 +1,17 @@
 <script lang="ts">
 	// Admin's "Suggestions" card, from the approved Admin Suggestions mockup (Trevor, 2026-12-03):
 	// which lists phones get, the largest key change, how long voices are kept, outside sources,
-	// songs to prepare ahead and each singer's voice with Forget.
+	// and each singer's voice with Forget. The Prepare ahead group was removed (Trevor, 2026-12-10:
+	// "13 remove"): its switch and buttons did nothing since song prep moved to the rented GPU.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
-	import { KEY_SHIFTS, type PrepareView, type SuggestSettings } from '#lib/core/suggest/messages.ts';
+	import { KEY_SHIFTS, type SuggestSettings } from '#lib/core/suggest/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { voiceLine } from '#lib/ui/suggest-format.ts';
-	import { joinNames } from '#lib/ui/library-format.ts';
 
 	let { room }: { room: RoomConnection | null } = $props();
 
@@ -24,17 +24,6 @@
 
 	function set(change: Partial<SuggestSettings>) {
 		room?.send({ type: 'suggestSettings', settings: change });
-	}
-
-	function why(p: PrepareView): string {
-		switch (p.why.kind) {
-			case 'suggested':
-				return m.admin_suggest_why_to({ names: joinNames(p.why.to) });
-			case 'popular':
-				return m.admin_suggest_why_popular();
-			case 'similar':
-				return m.admin_suggest_why_similar({ artist: p.why.artist });
-		}
 	}
 
 	const SOURCES = [
@@ -78,20 +67,6 @@
 		<SettingGroup title={m.admin_suggest_sources()} note={m.admin_suggest_privacy()}>
 			{#each SOURCES as source (source.id)}
 				<SwitchRow title={source.name()} note={source.detail()} checked={settings[source.id]} onclick={() => set({ [source.id]: !settings[source.id] })} />
-			{/each}
-		</SettingGroup>
-
-		<SettingGroup title={m.admin_suggest_prepare()} note={view.prepare.length ? undefined : m.admin_suggest_prepare_empty()}>
-			<SwitchRow
-				title={m.admin_suggest_prepare_idle()}
-				note={m.admin_suggest_prepare_note()}
-				checked={settings.prepareAhead}
-				onclick={() => set({ prepareAhead: !settings.prepareAhead })}
-			/>
-			{#each view.prepare as p (p.song.id)}
-				<SettingRow title={p.song.title} note={why(p)}>
-					<button class="btn ghost" onclick={() => room?.send({ type: 'prepareSuggested', song: p.song })} aria-label={m.admin_suggest_prepare_now_label({ title: p.song.title })}>{m.admin_suggest_prepare_now()}</button>
-				</SettingRow>
 			{/each}
 		</SettingGroup>
 

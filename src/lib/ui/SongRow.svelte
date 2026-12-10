@@ -12,7 +12,7 @@
 	import SongMenu from '#lib/ui/SongMenu.svelte';
 	import AddButton from '#lib/ui/AddButton.svelte';
 	import LikeButton from '#lib/ui/LikeButton.svelte';
-	import { Link } from '#lib/ui/icons.ts';
+	import { Link, ListPlus } from '#lib/ui/icons.ts';
 	import { linkedVideo } from '#lib/core/songs/youtube-link.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -22,6 +22,7 @@
 		line,
 		here,
 		number,
+		save,
 		lead,
 		meta,
 		onopen
@@ -34,6 +35,11 @@
 		here?: BrowseKind;
 		/** Track number on an album page, or a rank in Most sung. */
 		number?: number;
+		/**
+		 * A suggestion for a playlist: the row shows a button that saves the song to that playlist
+		 * where the heart is on other rows, so the row keeps three buttons on a narrow screen.
+		 */
+		save?: { label: string; onsave: () => void };
 		/** Before the art: the check on a song sung in the room (SungList.svelte). */
 		lead?: Snippet;
 		/** Before the heart: a sung song's score. */
@@ -89,7 +95,11 @@
 	     together and line up (Trevor, 2026-12-05: "the buttons don't look aligned"; "let's move the
 	     time not in between the buttons, we can keep all the buttons together"). -->
 	{#if actions.host}<span class="len">{song.duration && !song.guessedLength ? formatDuration(song.duration) : ''}</span>{/if}
-	<LikeButton title={song.title} liked={actions.liked(song)} onclick={() => actions.like(song, !actions.liked(song))} />
+	{#if save}
+		<button class="btn icon save" aria-label={save.label} title={save.label} onclick={save.onsave}><ListPlus size={20} aria-hidden="true" /></button>
+	{:else}
+		<LikeButton title={song.title} liked={actions.liked(song)} onclick={() => actions.like(song, !actions.liked(song))} />
+	{/if}
 	<!-- + adds at once on every screen; on a guest device it adds the song for that person (Trevor, 2026-12-04: "Instead of Sing, just +"). -->
 	<AddButton {song} queued={actions.queued(song)} onadd={() => actions.add(song)} onremove={actions.removable(song) ? () => actions.remove(song) : undefined} />
 	<SongMenu {song} {actions} {here} {onopen} />
@@ -97,6 +107,9 @@
 {/if}
 
 <style>
+	.save {
+		color: var(--pink);
+	}
 	.songrow {
 		display: flex;
 		align-items: center;

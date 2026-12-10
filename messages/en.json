@@ -169,33 +169,12 @@
   "cheer_tambourine": "Tambourine",
   "cheer_party": "Party",
   "library_tonight": "This session",
-  "library_you": "you",
-  "library_added_by_you": "Added by you",
-  "library_added_by": "Added by {name}",
-  "library_likes_too": "{name} likes it too",
-  "library_like_too": "{names} like it too",
-  "library_added_and_liked": "{added}, {liked}",
   "library_you_sang": "You sang it",
   "library_you_and_others_sang": "You and {names} sang it",
   "library_they_sang": "{names} sang it",
   "library_title": "Library",
   "library_queue_all": "Queue all",
   "library_queue_random": "Queue one at random",
-  "library_session_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} session",
-        "countPlural=*": "{count} sessions"
-      }
-    }
-  ],
   "library_liked_empty": "Tap the heart on a song to save it here.",
   "library_playlist_kind": "Playlist",
   "library_playlist_line": "Made by {name}, {songs}, about {minutes} min",
@@ -255,10 +234,8 @@
   "library_everyone": "Everyone",
   "library_mine": "Mine",
   "library_loading": "Loading…",
-  "library_ready_suffix": ", ready",
   "library_remove_favorite": "Remove {title} from your liked songs",
   "library_add_favorite": "Add {title} to your liked songs",
-  "library_mine_empty_favorites": "Tap the heart on any song to keep it here.",
   "library_no_favorites": "No liked songs yet. Tap the heart on any song to add it.",
   "library_who_and_time": "{who}, {time}",
   "library_sing_again_label": "Sing {title} again",
@@ -339,21 +316,32 @@
       }
     }
   ],
-  "libpanel_added_by": "{artist}, added by {name}",
-  "libpanel_added_liked": "{artist}, added by {name}, liked by {names}",
-  "libpanel_ready": "Ready",
-  "libpanel_failed": "Couldn't prepare",
-  "libpanel_preparing": "Preparing",
-  "libpanel_queue_label": "Add {title} to queue",
-  "libpanel_remove_label": "Remove {title} from liked songs for everyone",
-  "libpanel_no_favorites": "No liked songs yet. Guests tap the heart on a song to add it.",
   "libpanel_hide_recap": "Hide recap",
   "libpanel_end_night": "Show recap",
-  "libpanel_night_summary": "{songs}, {names}",
   "libpanel_queue_night": "Queue these songs again",
-  "libpanel_hide_songs": "Hide songs",
-  "libpanel_show_songs": "Show songs",
-  "libpanel_sung_line": "{title} by {artist}, {names}",
+  "history_song_line": "{artist}, {names}",
+  "history_empty": "Songs sung in a room show here.",
+  "history_order": "Order",
+  "history_recent": "Recent",
+  "history_most_sung": "Most sung",
+  "history_sung_by": "Show songs sung by",
+  "history_everyone": "Everyone",
+  "history_times": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{artist}, {count} time",
+        "countPlural=*": "{artist}, {count} times"
+      }
+    }
+  ],
+  "history_more": "More for History",
   "phonemic_blocked": "Songbird needs your mic to score you. Allow it in the browser and try again.",
   "phonemic_failed": "This device's mic couldn't be opened.",
   "phonemic_too_loud": "Too loud",
@@ -1319,7 +1307,6 @@
   "suggest_add_label": "Add {title} to the queue",
   "suggest_add_duet_label": "Add {title} as a duet",
   "suggest_open_label": "Your fit for {title}",
-  "suggest_added": "Added {title}",
   "suggest_fits": "Fits you",
   "suggest_fits_key": [
     {
@@ -1434,7 +1421,6 @@
   "suggest_range_high_done": "That's my highest, done",
   "suggest_range_skip": "Skip",
   "suggest_range_mic_failed": "Couldn't open the mic. Check that this page may use it.",
-  "suggest_range_saved": "Range saved. Your suggestions are updating.",
   "suggest_fit_title": "Fit for your voice",
   "suggest_back": "Back to For you",
   "suggest_ranges": "Ranges",
@@ -1505,7 +1491,6 @@
   "suggest_add": "Add to queue",
   "suggest_add_as_written": "Add as written",
   "suggest_not_for_me": "Not for me",
-  "suggest_hidden": "{title} won't be suggested to you again",
   "admin_tab_suggestions": "Suggestions",
   "admin_suggest_phones": "Suggestions on guest devices",
   "admin_suggest_fits": "You'd sing these well (from scored singing)",
@@ -2468,8 +2453,6 @@
   "mix_part_missing": "{channel} is not in this song",
   "libpanel_favorites_title": "Liked songs",
   "libpanel_history_title": "History",
-  "libpanel_everyone": "Everyone",
-  "libpanel_filter_label": "Show songs added by",
   "host_search_clear": "Clear the search",
   "host_search_songs": "Songs",
   "host_top_label": "Room and song search",
@@ -2660,7 +2643,7 @@
   "recording_link": "YouTube link",
   "recording_use": "Use",
   "recording_missing": "No video at this link",
-  "recording_no_search": "YouTube search needs the rented GPU. You can paste a YouTube link.",
+  "recording_no_search": "YouTube search is not available right now. You can paste a YouTube link.",
   "recording_player_title": "YouTube player: {title}",
   "queue_move_top": "Move to the top",
   "queue_move_up": "Move up one",
@@ -2729,6 +2712,13 @@
   "playlist_save_title": "Save to playlist",
   "playlist_new_name": "New playlist name",
   "playlist_make": "Make a playlist",
+  "playlist_description": "Description",
+  "playlist_description_add": "Add a description",
+  "playlist_description_edit": "Edit description",
+  "playlist_picks_title": "Suggested for this playlist",
+  "playlist_picks_note": "From the artists in it, with {#deezer}Deezer{/deezer} and {#lb}ListenBrainz{/lb}",
+  "playlist_picks_refresh": "Show other songs",
+  "playlist_picks_save": "Save {title} to {name}",
   "playlist_done": "Done",
   "song_open_page": "Open song page",
   "song_open_artist": "Open artist",
@@ -2843,6 +2833,8 @@
   "discover_maker_credit": "Made by {name} on {#link}Deezer{/link}",
   "browse_playlist_yours": "Your playlist",
   "discover_editors_credit": "Made by the editors at {#link}Deezer{/link}",
+  "source_open_deezer": "Open on Deezer",
+  "source_open_youtube": "Open on YouTube",
   "discover_genres_title": "Genres",
   "discover_add_random": "Add one at random",
   "discover_failed": "This list can't be loaded right now.",

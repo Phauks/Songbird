@@ -61,7 +61,7 @@ import { afterSong, songEndsAt } from '../../src/lib/core/room/song-end.ts';
 import { songSecondsAt } from '../../src/lib/core/room/queue.ts';
 import { gpuProviders } from './gpu-providers.ts';
 import { MachineFactPicker, RoomFacts, type FactShelf } from './facts.ts';
-import { MachineVideoFinder, MusicBrainzVideoFinder, PrepVideoFinder, RoomFullSongs, YouTubeEmbedCheck } from './full-song.ts';
+import { MusicBrainzVideoFinder, PrepVideoFinder, RoomFullSongs, SearchVideoFinder, YouTubeEmbedCheck } from './full-song.ts';
 import { handleHelp, isHelpPath } from './help.ts';
 import { isPhotosPath, RoomPhotos } from './photos.ts';
 import { isPicturesPath } from './pictures.ts';
@@ -75,6 +75,8 @@ import { runAlarmSteps } from './alarm-steps.ts';
 import { textUpTo } from './body.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { handleRecording } from './recordings.ts';
+import { loggedSearch, MachineSearch, YouTubeSearch } from './youtube-search.ts';
+import { searchInOrder } from '../../src/lib/core/prep/youtube-search.ts';
 import { RECORDING_CHOICES_PATH, RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
 import { RoomSongData, SONG_DATA_PATH, songInRoom } from './song-data.ts';
 import { lyricsEntries } from './song-lyrics.ts';
@@ -162,7 +164,7 @@ export class Room extends DurableObject<Env> {
 		storage: this.ctx.storage,
 		host: async () => (await this.host()) as unknown as LibraryShelf,
 		prepared: (song) => this.prepared(song),
-		broadcast: (message) => this.screens.broadcast(message),
+		sendByRole: (messageFor) => this.screens.sendByRole(messageFor),
 		// The recap means the session is over: guest photos are deleted (src/lib/core/stage/photos.ts).
 		onRecap: () => this.guestPhotos().clear(),
 		waitUntil: (work) => this.ctx.waitUntil(work)
@@ -309,7 +311,7 @@ export class Room extends DurableObject<Env> {
 		const room = await this.load();
 		const library = await this.library.load();
 		socket.send(JSON.stringify((await this.problems.messageFor(peer.role)) satisfies ServerMessage));
-		socket.send(JSON.stringify(this.library.message(library)));
+		socket.send(JSON.stringify(this.library.message(library, peer.role)));
 		socket.send(JSON.stringify({ type: 'prep', songs: (await this.prep()).all() } satisfies ServerMessage));
 		socket.send(JSON.stringify((await this.suggestions()).flags()));
 		// Everyone hears the new guest count; the new screen gets the room with it.
@@ -575,6 +577,12 @@ export class Room extends DurableObject<Env> {
 		return new RoomPhotos(this.ctx.storage, async () => (await this.load()).display.guestPhotos, () => this.screens.blocked());
 	}
 
+	/**
+	 * The relay's own YouTube search (src/youtube-search.ts), one for the room so a refusal pauses
+	 * it for prep, Change recording and Full song alike. Each failure goes to the room's log.
+	 */
+	private readonly youtube = loggedSearch(new YouTubeSearch(), (message, detail) => this.note('youtube-search', message, detail));
+
 	/** The Full song player's videos for song pages, guests' and the host's (src/full-song.ts). */
 	private fullSongs(): RoomFullSongs {
 		this.fullSongsNow ??= new RoomFullSongs({
@@ -587,8 +595,9 @@ export class Room extends DurableObject<Env> {
 					return (await (await this.host()).recording(songId))?.ref ?? linkedVideo({ id: songId }) ?? undefined;
 				}),
 				new MusicBrainzVideoFinder(),
-				// Like story facts, it uses the machine already running for songs and never rents one.
-				new MachineVideoFinder(async () => (await this.machines()).current())
+				// The relay's own search, then the machine already running for songs; like story facts,
+				// it never rents one.
+				new SearchVideoFinder(searchInOrder([this.youtube, new MachineSearch(async () => (await this.machines()).current())]))
 			],
 			embed: new YouTubeEmbedCheck(),
 			log: (message) => this.note('full-song', message)
@@ -720,6 +729,7 @@ export class Room extends DurableObject<Env> {
 				// The host's pick from an earlier room, else the video of a song added from a link.
 				picked: async (song) => (await (await this.host()).recording(song.id).catch(() => null)) ?? (await linkedRecording(song)),
 				videoMode: () => this.room?.display.video ?? false,
+				search: this.youtube,
 				onChange: (songs) => {
 					this.screens.broadcast({ type: 'prep', songs });
 					this.ctx.waitUntil(this.followPrep());

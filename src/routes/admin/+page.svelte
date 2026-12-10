@@ -40,7 +40,6 @@
 	import ReportSheet from '#lib/ui/ReportSheet.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { describe as describeProblem, needsHost, type HelpTopicId, type Problem } from '#lib/core/errors/problems.ts';
-	import LibraryPanel from '#lib/ui/LibraryPanel.svelte';
 	import LibraryPlace from '#lib/ui/LibraryPlace.svelte';
 	import SavePlaylistSheet from '#lib/ui/SavePlaylistSheet.svelte';
 	import RecordingSheet from '#lib/ui/RecordingSheet.svelte';
@@ -225,18 +224,7 @@
 
 				<!-- Songs is the library: Liked songs, History and playlists (approved Library mockup, 2026-12-04). -->
 				<div class="view" hidden={place !== 'songs' || !!browsing.current}>
-					<LibraryPlace {room} actions={browseActions}>
-						{#snippet history()}
-							<LibraryPanel
-								show="history"
-								library={room?.library ?? null}
-								prep={room?.prep ?? {}}
-								now={room?.now ?? Date.now()}
-								send={(message) => room?.send(message)}
-								onqueue={(song, singer) => room?.send({ type: 'enqueue', song, singer })}
-							/>
-						{/snippet}
-					</LibraryPlace>
+					<LibraryPlace {room} actions={browseActions} />
 				</div>
 
 				<!-- Discover: suggestions, charts, editor playlists and genres (approved Discover mockup, Trevor 2026-12-05). -->

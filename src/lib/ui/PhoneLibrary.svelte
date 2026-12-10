@@ -1,6 +1,9 @@
 <script lang="ts">
-	// Phone Favorites and Sung before tabs, from the approved mockups (Trevor, 2026-12-03).
-	import { favoritesOf, sungBefore, type LibraryView } from '#lib/core/songs/library.ts';
+	// A guest's Liked songs and Sung before tabs, from the approved mockups (Trevor, 2026-12-03).
+	// Liked songs are this device's own (Trevor, 2026-12-05: a guest's heart saves on their own
+	// device, never the host's), so that tab has no Everyone or Mine choice and no "added by" line.
+	import { sungBefore, type LibraryView } from '#lib/core/songs/library.ts';
+	import { likedSongs, type DeviceLike } from '#lib/core/songs/device-likes.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { Heart, Repeat } from '#lib/ui/icons.ts';
@@ -11,6 +14,7 @@
 
 	let {
 		library,
+		likes,
 		tab,
 		name,
 		now,
@@ -20,6 +24,8 @@
 		onremove
 	}: {
 		library: LibraryView | null;
+		/** The songs this device likes, newest first. */
+		likes: readonly DeviceLike[];
 		tab: 'favorites' | 'sung';
 		name: string;
 		now: number;
@@ -33,7 +39,7 @@
 
 	let onlyMine = $state(false);
 
-	const favorites = $derived(library ? (onlyMine ? favoritesOf(library, name) : library.favorites) : []);
+	const favorites = $derived(likedSongs(likes));
 	const sung = $derived(library ? sungBefore(library, onlyMine ? name : undefined) : []);
 	/** Sung songs grouped by night, newest night first. */
 	const nights = $derived.by(() => {
@@ -46,64 +52,39 @@
 		return groups;
 	});
 
-	function addedBy(by: string[]): string {
-		const [first, ...others] = by;
-		const added = sameSinger(first, name) ? m.library_added_by_you() : m.library_added_by({ name: first });
-		if (!others.length) return added;
-		const also = others.map((other) => (sameSinger(other, name) ? m.library_you() : other));
-		const liked =
-			also.length === 1 && !sameSinger(others[0], name) ? m.library_likes_too({ name: also[0] }) : m.library_like_too({ names: joinNames(also) });
-		return m.library_added_and_liked({ added, liked });
-	}
-
 	function whoSang(singers: string[]): string {
 		const others = singers.filter((singer) => !sameSinger(singer, name));
 		if (others.length === singers.length) return m.library_they_sang({ names: joinNames(singers) });
 		return others.length ? m.library_you_and_others_sang({ names: joinNames(others) }) : m.library_you_sang();
 	}
-
-	const likedByMe = (by: string[]) => by.some((other) => sameSinger(other, name));
 </script>
 
-<div class="chips" role="group" aria-label={m.library_whose()}>
-	<button class="chip" class:selected={!onlyMine} aria-pressed={!onlyMine} onclick={() => (onlyMine = false)}>{m.library_everyone()}</button>
-	<button class="chip" class:selected={onlyMine} aria-pressed={onlyMine} onclick={() => (onlyMine = true)}>{m.library_mine()}</button>
-	{#if tab === 'favorites' && library}
-		<span class="count">{m.library_song_count({ count: favorites.length })}</span>
-	{/if}
-</div>
-
-{#if !library}
-	<p class="empty" role="status">{m.library_loading()}</p>
-{:else if tab === 'favorites'}
+{#if tab === 'favorites'}
+	<div class="chips"><span class="count">{m.library_song_count({ count: favorites.length })}</span></div>
 	<ul class="songs">
-		{#each favorites as favorite (favorite.song.id)}
-			{@const mine = likedByMe(favorite.by)}
+		{#each favorites as song (song.id)}
 			<li>
-				<SongArt song={favorite.song} size={52} radius={8} />
+				<SongArt {song} size={52} radius={8} />
 				<div class="text">
-					<strong dir="auto">{favorite.song.title}</strong>
-					<span dir="auto">{favorite.song.artist}</span>
-					<small>{addedBy(favorite.by)}{#if favorite.ready}<em>{m.library_ready_suffix()}</em>{/if}</small>
+					<strong dir="auto">{song.title}</strong>
+					<span dir="auto">{song.artist}</span>
 				</div>
-				<button
-					class="heart"
-					class:on={mine}
-					aria-pressed={mine}
-					aria-label={mine ? m.library_remove_favorite({ title: favorite.song.title }) : m.library_add_favorite({ title: favorite.song.title })}
-					onclick={() => onheart(favorite.song, !mine)}
-				>
-					<Heart size={22} fill={mine ? 'currentColor' : 'none'} aria-hidden="true" />
+				<button class="heart on" aria-pressed="true" aria-label={m.library_remove_favorite({ title: song.title })} onclick={() => onheart(song, false)}>
+					<Heart size={22} fill="currentColor" aria-hidden="true" />
 				</button>
-				<AddButton song={favorite.song} queued={queued(favorite.song)} onadd={() => onsing(favorite.song)} onremove={onremove?.(favorite.song)} />
+				<AddButton {song} queued={queued(song)} onadd={() => onsing(song)} onremove={onremove?.(song)} />
 			</li>
 		{:else}
-			<li class="empty">
-				{onlyMine ? m.library_mine_empty_favorites() : m.library_no_favorites()}
-			</li>
+			<li class="empty">{m.library_no_favorites()}</li>
 		{/each}
 	</ul>
+{:else if !library}
+	<p class="empty" role="status">{m.library_loading()}</p>
 {:else}
+	<div class="chips" role="group" aria-label={m.library_whose()}>
+		<button class="chip" class:selected={!onlyMine} aria-pressed={!onlyMine} onclick={() => (onlyMine = false)}>{m.library_everyone()}</button>
+		<button class="chip" class:selected={onlyMine} aria-pressed={onlyMine} onclick={() => (onlyMine = true)}>{m.library_mine()}</button>
+	</div>
 	{#each nights as night (night.id)}
 		<section class="night" aria-label={night.label}>
 			<span class="eyebrow">{night.label}</span>
@@ -181,10 +162,6 @@
 	.text small {
 		font-size: 12px;
 		color: var(--muted);
-	}
-	.text em {
-		font-style: normal;
-		color: var(--good);
 	}
 	.heart {
 		flex: none;

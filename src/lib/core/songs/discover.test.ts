@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SINGING_PLAYLISTS, byDeezerEditors, playlistsFromSearch, genreListFromDeezer, genresFromDeezer, isListId, playlistFromDeezer, playlistTileFromDeezer, randomSong } from './discover.ts';
+import { LIST_DESCRIPTION_MAX, SINGING_PLAYLISTS, byDeezerEditors, deezerPlaylistUrl, playlistsFromSearch, genreListFromDeezer, genresFromDeezer, isListId, playlistFromDeezer, playlistTileFromDeezer, randomSong } from './discover.ts';
 import type { Song } from './songs.ts';
 
 const track = (id: number, title: string, artist: string) => ({ id, title, duration: 200, artist: { name: artist }, album: { title: 'X' } });
@@ -35,6 +35,20 @@ describe('discover', () => {
 		expect(byDeezerEditors({})).toBe(false);
 		expect(playlistTileFromDeezer({ id: 1 })).toBeNull();
 		expect(playlistTileFromDeezer({ ...playlist, picture_medium: 'http://insecure' })?.picture).toBeUndefined();
+	});
+
+	it("keeps a playlist's own description, tidied and cut, and leaves an empty one out", () => {
+		expect(playlistTileFromDeezer({ ...playlist, description: ' All you need are some good friends\n and hits to sing along. ' })?.description).toBe(
+			'All you need are some good friends and hits to sing along.'
+		);
+		expect(playlistTileFromDeezer({ ...playlist, description: '' })?.description).toBeUndefined();
+		expect(playlistTileFromDeezer({ ...playlist, description: 7 })?.description).toBeUndefined();
+		expect(playlistTileFromDeezer({ ...playlist, description: 'x'.repeat(LIST_DESCRIPTION_MAX + 9) })?.description).toHaveLength(LIST_DESCRIPTION_MAX);
+	});
+
+	it("names a playlist's page on Deezer", () => {
+		expect(deezerPlaylistUrl('8847611602')).toBe('https://www.deezer.com/playlist/8847611602');
+		expect(deezerPlaylistUrl('world')).toBeNull();
 	});
 
 	it('reads an open playlist: its songs in order, odd entries and copies left out', () => {

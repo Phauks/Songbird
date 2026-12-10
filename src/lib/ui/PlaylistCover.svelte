@@ -1,9 +1,16 @@
 <script lang="ts">
-	// A playlist's cover (approved cover mockup, Trevor 2026-12-04): the first four songs' art, one
-	// song's art, a random song's, or a theme color. Too few songs for four shows the first one.
-	import { coverKeys, type PlaylistColor } from '#lib/core/songs/playlists.ts';
+	// A playlist's cover (approved cover mockup, Trevor 2026-12-04): four songs' art, one song's
+	// art, a random song's, or a theme color. Too few songs for four shows the first one.
+	//
+	// The four are four different pictures while the playlist has them (Trevor, 2026-12-10: "for
+	// playlist, when possible, do not repeat album art in the picture"). Saved songs carry no art,
+	// so the cover asks the relay for the pictures of the songs it means to show, picks again when
+	// two turn out the same, and shows the squares once the pick stands still, so no picture
+	// changes its square. The search ends after COVER_ART_CHECKS look-ups (playlists.ts).
+	import { COVER_ART_CHECKS, coverKeys, type PlaylistColor } from '#lib/core/songs/playlists.ts';
 	import type { PlaylistView } from '#lib/core/songs/library.ts';
 	import { songKey } from '#lib/core/songs/library.ts';
+	import { coverArt, coverArtAsked, coverArtAsking, findCoverArt } from '#lib/client/cover-art.svelte.ts';
 	import SongArt from '#lib/ui/SongArt.svelte';
 	import { ListMusic } from '#lib/ui/icons.ts';
 
@@ -17,14 +24,42 @@
 		green: 'var(--good-text)'
 	};
 
-	const keys = $derived(coverKeys({ songs: playlist.songs.map((item) => ({ key: songKey(item.song), by: item.by, at: item.at })), cover: playlist.cover }));
+	const keys = $derived(
+		coverKeys({
+			songs: playlist.songs.map(({ song }) => ({ key: songKey(song), artist: song.artist, art: coverArt(song) })),
+			cover: playlist.cover
+		})
+	);
 	const songs = $derived(keys.map((key) => playlist.songs.find((item) => songKey(item.song) === key)!.song));
+	const four = $derived(songs.length >= 4);
+	/** The picked songs whose pictures nobody has looked up yet. */
+	const unknown = $derived(four ? songs.filter((song) => coverArt(song) === undefined) : []);
+	const spent = $derived(playlist.songs.filter(({ song }) => coverArtAsked(song)).length);
+	/** The pick stands still: every picture is known, or the search has ended and no answer is on its way. */
+	const settled = $derived(!unknown.length || (spent >= COVER_ART_CHECKS && !unknown.some(coverArtAsking)));
+
+	$effect(() => {
+		let left = COVER_ART_CHECKS - spent;
+		for (const song of unknown) {
+			if (coverArtAsked(song)) continue;
+			if (left-- <= 0) break;
+			findCoverArt(song);
+		}
+	});
+
+	/** The song with the picture the cover found, so the square does not look it up again. */
+	function pictured(song: (typeof songs)[number]) {
+		const art = coverArt(song);
+		return art ? { ...song, art } : song;
+	}
 	const tone = $derived(playlist.cover.kind === 'color' ? COLORS[playlist.cover.color] : 'var(--pink)');
 </script>
 
 <span class="cover" style:--size={`${size}px`} style:--tone={tone} aria-hidden="true">
-	{#if songs.length >= 4}
-		{#each songs.slice(0, 4) as song (song.id)}<SongArt {song} size={size / 2} radius={0} />{/each}
+	{#if four}
+		{#if settled}
+			{#each songs.slice(0, 4) as song (song.id)}<SongArt song={pictured(song)} size={size / 2} radius={0} />{/each}
+		{/if}
 	{:else if songs.length}
 		<SongArt song={songs[0]} {size} radius={0} />
 	{:else}

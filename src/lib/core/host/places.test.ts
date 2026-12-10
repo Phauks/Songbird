@@ -21,19 +21,24 @@ describe('host places', () => {
 		expect(placeOf('keyTempo')).toBe('mixer');
 		expect(placeOf('mics')).toBe('mics');
 		expect(placeOf('singerDevices')).toBe('mics');
+		// Mics and speakers is one place of sections (Trevor, 2026-12-10): Mic setup and Speaker tone
+		// came from Settings, and the devices that play the song are listed here.
+		expect(PLACE_CARDS.mics).toEqual(['mics', 'computerMics', 'singerDevices', 'speakers', 'soundSettings']);
+		expect(PLACE_CARDS.tv).toEqual(['screens', 'tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts']);
 		expect(placeOf('guestPhotos')).toBe('tv');
 		expect(PLACE_CARDS.tv[0]).toBe('screens');
 		expect(placeOf('suggestions')).toBe('settings');
 		expect(placeOf('about')).toBe('settings');
 	});
 
-	it('keeps only live controls on Mixer and every set-once setting in Settings', () => {
+	it('keeps only live controls on Mixer and set-once settings in Settings', () => {
 		expect(PLACE_CARDS.mixer).toEqual(['nowPlaying', 'whoSings', 'parts', 'mix', 'keyTempo']);
-		expect(PLACE_CARDS.settings.slice(0, 4)).toEqual(['soundSettings', 'computerMics', 'trims', 'queueSettings']);
-		expect(placeOf('computerMics')).toBe('settings');
+		expect(PLACE_CARDS.settings.slice(0, 2)).toEqual(['trims', 'queueSettings']);
+		expect(placeOf('computerMics')).toBe('mics');
+		expect(placeOf('soundSettings')).toBe('mics');
 		expect(placeOf('trims')).toBe('settings');
 		expect(placeOf('rentedGpu')).toBe('settings');
-		expect(PLACE_CARDS.settings[4]).toBe('lyricsSettings');
+		expect(PLACE_CARDS.settings[2]).toBe('lyricsSettings');
 	});
 
 	it('keeps Games to a section per game and extra, fairness and standings, with Pitch and scoring in Settings', () => {

@@ -36,6 +36,7 @@ export const CARDS = [
 	'lyricsSettings',
 	'trims',
 	'computerMics',
+	'speakers',
 	'screens',
 	'tvDisplay',
 	'stageLook',
@@ -76,11 +77,16 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// approved mockup in /mnt/project-files/songbird/screens/queue-mixer/v2/). Singers and the duet
 	// parts open over the page from the player. Its settings live in Settings.
 	mixer: ['nowPlaying', 'whoSings', 'parts', 'mix', 'keyTempo'],
-	// The mic cards and Singer devices, a place of their own (Trevor, 2026-12-06: "move microphone
-	// and singer devices to a separate left sidebar area").
-	mics: ['mics', 'singerDevices'],
-	// Screens first: the screens that show the Soundstage, added by their code (approved mockup,
-	// Trevor 2026-12-06, https://claude.ai/artifact/VLWfT6pyeUxzx12P2t55zp).
+	// Mics and speakers, one section at a time like Settings (Trevor, 2026-12-10: "mics should use
+	// same as well. combine with a speakers setting area perhaps?"): the mic cards, Mic setup and
+	// Singer devices, then the devices that play the song and Speaker tone. Mic setup and Speaker
+	// tone came from Settings. Mics has been a place of its own since 2026-12-06 ("move microphone
+	// and singer devices to a separate left sidebar area"). MicsPlace.svelte.
+	mics: ['mics', 'computerMics', 'singerDevices', 'speakers', 'soundSettings'],
+	// One section at a time, like Settings (Trevor, 2026-12-10: "revise soundstage to use similar
+	// format as settings and games"). Screens first: the screens that show the Soundstage, added by
+	// their code (approved mockup, Trevor 2026-12-06, https://claude.ai/artifact/VLWfT6pyeUxzx12P2t55zp).
+	// SoundstagePlace.svelte.
 	tv: ['screens', 'tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
 	// One section at a time, picked from a list, like Settings (Trevor, 2026-12-10: "it becomes
 	// like a setting nav, with picking on the left ... and details on the right"). Every game and
@@ -92,15 +98,15 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// One section at a time, picked from a list (kit/SectionsPlace.svelte). The join link, QR and guests
 	// are the room menu in the top bar, not a section. Audio processing changes how songs are
 	// prepared, so it sits beside the rented GPU; suggestions moved here too (Trevor, 2026-12-05:
-	// "suggestions should move into settings"). Every setting the host sets once comes first: the
-	// sound (even volume, key and tempo), the mics (Mic setup and each mic), intros and breaks, and
-	// the queue, so the mixer and queue keep only live controls (approved "One place for settings"
-	// mockup, Trevor 2026-12-05: "all advanced settings should be combined together", then "perfect";
-	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
+	// "suggestions should move into settings"). Every setting the host sets once comes first: intros
+	// and breaks, and the queue, so the mixer and queue keep only live controls (approved "One place
+	// for settings" mockup, Trevor 2026-12-05: "all advanced settings should be combined together",
+	// then "perfect"; https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro). Mic setup and Speaker tone
+	// were here until they joined Mics and speakers (2026-12-10).
 	// Lyrics (Word timing) follows the queue (mockup "Lyric timing source setting", 2026-12-07).
 	// Pitch and scoring is set once and works without any game, so it left Games for here (Games
 	// layout mockup, 2026-12-10).
-	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'rentedGpu', 'suggestions', 'about'],
+	settings: ['trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'rentedGpu', 'suggestions', 'about'],
 	// Help is its own page of topics, reports and checks (HelpView.svelte), not cards.
 	help: []
 };

@@ -14,22 +14,14 @@
 	import { livePitch, SLOT_COLORS } from '#lib/ui/mics.ts';
 	import MixerPlace from '#lib/ui/MixerPlace.svelte';
 	import QueuePanel from '#lib/ui/QueuePanel.svelte';
-	import MicsCard from '#lib/ui/MicsCard.svelte';
-	import ScreensCard from '#lib/ui/ScreensCard.svelte';
-	import MicsPanel from '#lib/ui/MicsPanel.svelte';
 	import TrimPanel from '#lib/ui/TrimPanel.svelte';
-	import SoundSettingsPanel from '#lib/ui/SoundSettingsPanel.svelte';
-	import MicSettingsPanel from '#lib/ui/MicSettingsPanel.svelte';
 	import QueueSettings from '#lib/ui/QueueSettings.svelte';
-	import DisplayPanel from '#lib/ui/DisplayPanel.svelte';
 	import OpenSoundstage from '#lib/ui/OpenSoundstage.svelte';
 	import ScoringPanel from '#lib/ui/ScoringPanel.svelte';
 	import GamesPlace from '#lib/ui/GamesPlace.svelte';
-	import FactsPanel from '#lib/ui/FactsPanel.svelte';
+	import MicsPlace from '#lib/ui/MicsPlace.svelte';
+	import SoundstagePlace from '#lib/ui/SoundstagePlace.svelte';
 	import RentedGpuPanel from '#lib/ui/RentedGpuPanel.svelte';
-	import StageLookPanel from '#lib/ui/StageLookPanel.svelte';
-	import GuestPhotosPanel from '#lib/ui/GuestPhotosPanel.svelte';
-	import ReadingPanel from '#lib/ui/ReadingPanel.svelte';
 	import LanguagesPanel from '#lib/ui/LanguagesPanel.svelte';
 	import WhoSings from '#lib/ui/WhoSings.svelte';
 	import PartsEditor from '#lib/ui/PartsEditor.svelte';
@@ -54,7 +46,7 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { Captions, Cpu, Globe, ListMusic, Mic, Scissors, SlidersHorizontal, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { Captions, Cpu, Globe, ListMusic, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
 	import Target from '@lucide/svelte/icons/target';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
@@ -88,6 +80,7 @@
 			url.searchParams.delete('screen');
 			history.replaceState(null, '', url.pathname + url.search + url.hash);
 			hostPlace.go('tv');
+			hostPlace.tvSection = 'screens';
 		}
 		key = hostKey();
 		if (!key) {
@@ -128,8 +121,6 @@
 		// What the host sets once for the sound, mics and queue comes first; the app's own settings
 		// follow under a line (approved "One place for settings" mockup, 2026-12-05).
 		if (live) {
-			list.push({ card: 'soundSettings', label: m.settings_sound(), note: m.settings_sound_note(), icon: SlidersHorizontal, tone: 'var(--rose)', body: soundSection });
-			list.push({ card: 'computerMics', label: m.settings_mics(), note: m.settings_mics_note(), icon: Mic, tone: 'var(--violet)', body: micsSection });
 			list.push({ card: 'trims', label: m.admin_trim_title(), note: m.settings_trims_note(), icon: Scissors, tone: 'var(--gold)', body: trimsSection });
 			list.push({ card: 'queueSettings', label: m.admin_queue_title(), note: m.settings_queue_note(), icon: ListMusic, tone: 'var(--blue)', body: queueSection });
 		}
@@ -239,19 +230,12 @@
 					<MixerPlace {room} {live} hostKey={key} />
 				</div>
 
-				<!-- Mics: a card for each mic, then Singer devices (Trevor, 2026-12-06). -->
-				<div class="view stack" hidden={place !== 'mics' || !!browsing.current}>
-					<div class="slot" data-card="mics" tabindex="-1"><MicsCard {room} {live} /></div>
-					<div class="slot" data-card="singerDevices" tabindex="-1"><MicsPanel {room} {live} /></div>
+				<!-- Mics and speakers, and Soundstage: a list of sections beside the open one, like Settings and Games (Trevor, 2026-12-10). -->
+				<div class="view" hidden={place !== 'mics' || !!browsing.current}>
+					{#if live}<MicsPlace {room} {live} hostKey={key} {output} />{/if}
 				</div>
-
-				<div class="view cards" hidden={place !== 'tv' || !!browsing.current}>
-					{#if live}<div class="slot" data-card="screens" tabindex="-1"><ScreensCard hostKey={key} prefill={screenCode} {output} /></div>{/if}
-					<div class="slot" data-card="tvDisplay" tabindex="-1"><DisplayPanel {room} {live} /></div>
-					{#if live}<div class="slot" data-card="stageLook" tabindex="-1"><StageLookPanel {room} {live} hostKey={key} /></div>{/if}
-					{#if live}<div class="slot" data-card="guestPhotos" tabindex="-1"><GuestPhotosPanel {room} {live} hostKey={key} /></div>{/if}
-					{#if live}<div class="slot" data-card="reading" tabindex="-1"><ReadingPanel {room} {live} /></div>{/if}
-					{#if live}<div class="slot" data-card="facts" tabindex="-1"><FactsPanel {room} {live} hostKey={key} /></div>{/if}
+				<div class="view" hidden={place !== 'tv' || !!browsing.current}>
+					{#if live}<SoundstagePlace {room} {live} hostKey={key} {screenCode} {output} />{/if}
 				</div>
 
 				<!-- Games: a list of games and extras, each with its switch, beside the open one's settings (Games layout mockup, 2026-12-10). -->
@@ -323,12 +307,6 @@
 	</div>
 {/if}
 
-{#snippet soundSection()}
-	{#if live}<SoundSettingsPanel {room} {live} />{/if}
-{/snippet}
-{#snippet micsSection()}
-	{#if live}<MicSettingsPanel {room} {live} />{/if}
-{/snippet}
 {#snippet trimsSection()}
 	<TrimPanel {room} {live} />
 {/snippet}
@@ -392,20 +370,11 @@
 	.slot:empty {
 		display: none;
 	}
-	/* Queue and Mics: one full-width column. */
+	/* Queue: one full-width column. */
 	.stack {
 		display: flex;
 		flex-direction: column;
 		gap: var(--card-gap);
-	}
-	/* Cards flow down two columns on wide screens, one on narrow ones. */
-	.cards {
-		columns: 2 420px;
-		column-gap: var(--card-gap);
-	}
-	.cards > .slot {
-		break-inside: avoid;
-		margin-bottom: var(--card-gap);
 	}
 	.toast {
 		position: fixed;

@@ -225,7 +225,7 @@ describe('battles in the room', () => {
 			finish: (e: QueueEntry, at: number): SongScore => ({ entryId: e.id, title: 't', artist: 'a', at, singers: [singer(e.singer, e.singer === 'Ana' ? 90 : 70)] })
 		} as unknown as LiveScoring;
 		const hub = (s: RoomState, now: number) =>
-			handleSocketText(s, JSON.stringify({ type: 'next' }), { role: 'stage' }, { now, newId: () => `n${++n}`, listeners: 0, scoring, party: { cheers: () => 0, fair: () => null } }).state!;
+			handleSocketText(s, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now, newId: () => `n${++n}`, listeners: 0, scoring, party: { cheers: () => 0, fair: () => null } }).state!;
 		state = hub(state, 5000);
 		expect(state.nowPlaying).toMatchObject({ singer: 'Ben', battle: { turn: 1 } });
 		expect(state.queue[0].singer).toBe('Cy');
@@ -241,7 +241,7 @@ describe('battles in the room', () => {
 		let state = apply(battleRoom(), { type: 'party', party: { battleJudge: 'vote', vote: false } });
 		state = apply(state, { type: 'battle', entryId: state.queue[0].id, battle: { singers: ['Ana', 'Ben'], format: 'side', judge: 'vote', rounds: 1 } });
 		state = apply(state, { type: 'next' });
-		state = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'stage' }, { now: 5000, newId: () => 'q', listeners: 0 }).state!;
+		state = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now: 5000, newId: () => 'q', listeners: 0 }).state!;
 		const entryId = state.tally[0].entryId;
 		const voter = { sender: 'Dee', deviceId: 'phone-dee-1', now: 6000 };
 		expect(applyMessage(state, { type: 'vote', entryId, value: 4 }, 'guest', ctx(voter))).toEqual({ kind: 'error', reason: 'pick-a-singer' });

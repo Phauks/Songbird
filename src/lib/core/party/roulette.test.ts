@@ -130,7 +130,7 @@ describe('roulette in the room', () => {
 
 	it('spins before the next song when set to every song', () => {
 		const state = { ...room({ spinWhen: 'every' }), queue: [entry('q1', 'Cy')] };
-		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'stage' }, { now: 1000, newId: () => `h${++n}`, listeners: 0, roulette: () => input() });
+		const result = handleSocketText(state, JSON.stringify({ type: 'next' }), { role: 'admin' }, { now: 1000, newId: () => `h${++n}`, listeners: 0, roulette: () => input() });
 		expect(result.state!.nowPlaying?.roulette).toBeDefined();
 		expect(result.state!.queue.map((e) => e.id)).toEqual(['q1']);
 	});

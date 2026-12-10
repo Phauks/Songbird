@@ -4,7 +4,9 @@
 	// pink fill up to the handle is the level that is set. When `meter` is given, a thin green bar beside
 	// the track is the sound playing now (Trevor picked "A: meter beside each fader", 2026-12-05). It
 	// moves smoothly and never flashes. An `absent` fader is a part the song does not have: an empty
-	// dashed track with no handle.
+	// dashed track with no handle. A `locked` fader is held by something else (a Games lock): it is
+	// faded, its handle is an outline at the level that will come back, and it cannot be moved
+	// (approved Mixer mockup, Trevor 2026-12-10, https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4).
 	//
 	// A plain range input turned upright lies along the track, so keyboard and screen readers work the way a slider does. Pointers don't use
 	// it: on a touch screen only the handle drags (it doesn't scroll the page), and a swipe that
@@ -25,6 +27,7 @@
 		height = '15rem',
 		dim = false,
 		absent = false,
+		locked = false,
 		valueText,
 		oninput,
 		onchange,
@@ -42,6 +45,8 @@
 		dim?: boolean;
 		/** The song has no such part: an empty dashed track that cannot be moved. */
 		absent?: boolean;
+		/** Held by something else: faded, with an outline handle at `value`, and it cannot be moved. */
+		locked?: boolean;
 		/** The value as people read it, for screen readers. */
 		valueText?: (value: number) => string;
 		oninput?: (value: number) => void;
@@ -113,14 +118,14 @@
 
 	/** The handle drags with any pointer. */
 	function grab(event: PointerEvent) {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || locked) return;
 		event.stopPropagation();
 		begin(event, shown);
 	}
 
 	/** A mouse click on the track moves the handle there; a finger or pen on the track does nothing, so the page can scroll. */
 	function press(event: PointerEvent) {
-		if (event.button !== 0 || event.pointerType !== 'mouse' || !box || absent) return;
+		if (event.button !== 0 || event.pointerType !== 'mouse' || !box || absent || locked) return;
 		const rect = box.getBoundingClientRect();
 		begin(event, clamp(((rect.bottom - CAP / 2 - event.clientY) / travel()) * max));
 	}
@@ -139,7 +144,7 @@
 </script>
 
 <div class="strip">
-	<div class="fader" role="presentation" class:dim class:absent style:--h={height} style:--at={(Math.max(0, Math.min(max, shown)) / max) * 100} bind:this={box} onpointerdown={press} onpointermove={move} onpointerup={end} onpointercancel={end}>
+	<div class="fader" role="presentation" class:dim class:absent class:locked style:--h={height} style:--at={(Math.max(0, Math.min(max, shown)) / max) * 100} bind:this={box} onpointerdown={press} onpointermove={move} onpointerup={end} onpointercancel={end}>
 		<div class="track" aria-hidden="true">
 			{#if !absent}<div class="set"></div>{/if}
 		</div>
@@ -153,7 +158,7 @@
 			{max}
 			step="1"
 			value={shown}
-			disabled={absent}
+			disabled={absent || locked}
 			aria-label={label}
 			aria-valuetext={valueText?.(shown)}
 			oninput={input}
@@ -192,6 +197,19 @@
 		border-color: var(--faint);
 	}
 	.fader.dim .cap span {
+		background: var(--faint);
+	}
+	/* Held: the track and its fill fade, and the handle is an outline where the level will return. */
+	.fader.locked .track,
+	.fader.locked .lane {
+		opacity: 0.4;
+	}
+	.fader.locked .cap {
+		background: transparent;
+		border-color: var(--faint);
+		cursor: default;
+	}
+	.fader.locked .cap span {
 		background: var(--faint);
 	}
 	.track {

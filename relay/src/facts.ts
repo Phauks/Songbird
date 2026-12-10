@@ -1,6 +1,5 @@
 /**
- * Song facts for a room (docs/facts.md), moved here from the desktop room server when Songbird
- * moved to the browser (Trevor, 2026-12-04: "Yes, browser only"):
+ * Song facts for a room (docs/facts.md):
  *
  *   GET  /api/facts?song=<id>          facts for a song the room holds (on stage, queued or sung)
  *   POST /api/facts/refresh?song=<id>  host only: ask the sources again

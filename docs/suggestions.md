@@ -5,7 +5,7 @@ Songbird suggests songs in two separate ways (Trevor, 2026-12-03: they "could be
 - **You'd sing this well:** voice fit, worked out locally from Songbird's own data.
 - **You might like this:** taste, from favorites, history, what the room sang tonight, and outside similarity and popularity data (Trevor, 2026-12-03: "we will likely need outside sources for similarity and popularity").
 
-The research and reasoning are in the proposal doc: https://claude.ai/artifact/NZHcojcnEoLv9WAaAh1jSe . This file describes what is built: the core in `src/lib/core/suggest/`, the room server part in `relay/src/suggestions.ts` and `relay/src/suggest-sources.ts`, and the screens from the mockups Trevor approved on 2026-12-03 (https://claude.ai/artifact/D3zCYpz8CUBsxkfd3ic4qG).
+The research and reasoning are in the proposal doc: https://claude.ai/artifact/NZHcojcnEoLv9WAaAh1jSe . This file describes what is built: the core in `src/lib/core/suggest/`, the room's part in `relay/src/suggestions.ts` and `relay/src/suggest-sources.ts`, and the screens from the mockups Trevor approved on 2026-12-03 (https://claude.ai/artifact/D3zCYpz8CUBsxkfd3ic4qG).
 
 ## Voice fit
 
@@ -19,7 +19,7 @@ Songs nobody has processed get a labelled guess: `profileFromArtist` averages pr
 
 ## Learning voices
 
-When a scored song ends, `LiveScoring.finish` keeps each singer's frames (`takePerformances`), and the room server adds them to that singer's voice (`voices.ts`, saved in `DATA_DIR/voices.json`). Singers are kept by name, folded like search text, so "Ana" and "ana " are one person. The optional range check on the phone (`range-check.ts`: a note counts once held steady for two seconds) seeds a voice before the first song; real singing is added on top. The host picks "This session only" (voices not heard for the library's session gap, six hours, are dropped) or "Between sessions", and can forget any singer. "Not for me" hides a song from that singer.
+When a scored song ends, `LiveScoring.finish` keeps each singer's frames (`takePerformances`), and the room adds them to that singer's voice (`voices.ts`, saved in the host's object, `relay/src/host.ts`). Singers are kept by name, folded like search text, so "Ana" and "ana " are one person. The optional range check on the phone (`range-check.ts`: a note counts once held steady for two seconds) seeds a voice before the first song; real singing is added on top. The host picks "This session only" (voices not heard for the library's session gap, six hours, are dropped) or "Between sessions", and can forget any singer. "Not for me" hides a song from that singer.
 
 Song ranges are read from each prepared song's `melody.json` (`songProfile`), never made just for suggestions. They are kept in memory, since they are quick to work out again.
 

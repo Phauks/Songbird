@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { followNewBuilds } from '#lib/client/new-builds.svelte.ts';
 	import { songPlaying } from '#lib/core/updates/reload.ts';
-	// TV stage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
+	// The Soundstage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
 	// canvas, scaled to fit whatever screen the window is on and widened or heightened to fill it.
 	import { m } from '#lib/paraglide/messages.js';
 	import { onDestroy, onMount } from 'svelte';
@@ -67,6 +67,7 @@
 	import { twoVoices } from '#lib/core/singing/two-voices.ts';
 	import { breakAt, countInAt, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { PictureSource } from '#lib/client/pictures.svelte.ts';
+	import { playedMix } from '#lib/core/party/locks.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
@@ -129,7 +130,7 @@
 	let heardDelay = $state(0);
 
 	const live = $derived(room?.state ?? null);
-	// The TV shows the language the host set for it, not one picked on this computer's host screen.
+	// The Soundstage shows the language the host set for it, not one picked on this device's host screen.
 	$effect(() => {
 		if (live) showRoomLanguage(stageLanguage(live.languages));
 	});
@@ -273,7 +274,7 @@
 	const reduced = $derived(display ? reducedMotion(display.motion, systemReduced) : systemReduced);
 	const colorsNow = $derived(display ? palette(display) : null);
 	const lookNow = $derived(display ? lookForSong(display, live?.history.length ?? 0) : null);
-	// Video mode: the song's music video, saved by the room server from the rented GPU (prep.ts).
+	// Video mode: the song's music video, saved by the room from the rented GPU (prep.ts).
 	const videoSrc = $derived(entry && prep?.playable ? prep.audio?.video : undefined);
 	const videoWhere = $derived(display ? videoLayout(display, !!videoSrc) : 'none');
 	const showAside = $derived(!parts || !!side || parts.joinCode || (!!videoSrc && videoWhere === 'corner'));
@@ -285,7 +286,7 @@
 	// stays current until the next one starts, except in a break with its timer (breakNow).
 	const shownLines = $derived.by(() => (display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman, cueWaiting, !breakNow) : []));
 	// Duets and groups (approved duet mockups, 2026-12-03): each line tagged with who sings it, in
-	// their colour, or (two singers) placed on their side. Parts come from the room server. Every
+	// their colour, or (two singers) placed on their side. Parts come from the room. Every
 	// song asks, so with one guest the recording's own singers name the lines (approved mockup
 	// "Singers on every line", 2026-12-05; Trevor: "We should always denote who sings what").
 	const songParts = new SongPartsFetch();
@@ -568,7 +569,7 @@
 						{held}
 						paused={live?.playback?.pausedAt != null}
 						{singers}
-						mix={live?.mix}
+						mix={live ? playedMix(live) : undefined}
 						team={singingTeam}
 						{crowned}
 					/>

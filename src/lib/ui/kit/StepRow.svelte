@@ -1,7 +1,10 @@
 <script lang="ts">
 	// StepStrip.svelte laid on its side: a name, the value, then −, + and a
 	// button back to the original, in one row. It keeps Key and Tempo short, so all of Mixer fits
-	// one laptop screen (approved Mixer mockup, Trevor 2026-12-06).
+	// one laptop screen (approved Mixer mockup, Trevor 2026-12-06). `locked` is a value held by
+	// something else (a Games lock): it is gold with a lock, and its buttons do nothing (approved
+	// Mixer mockup, Trevor 2026-12-10, https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4).
+	import Lock from '@lucide/svelte/icons/lock';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -15,6 +18,7 @@
 		resetLabel,
 		canDown,
 		canUp,
+		locked = '',
 		ondown,
 		onup,
 		onreset
@@ -30,6 +34,8 @@
 		resetLabel: string;
 		canDown: boolean;
 		canUp: boolean;
+		/** Held by something else: the words that say so, such as "Tempo is held at 1.00x by Games". Empty when free. */
+		locked?: string;
 		ondown: () => void;
 		onup: () => void;
 		onreset: () => void;
@@ -38,10 +44,13 @@
 
 <div class="row" role="group" aria-label={name}>
 	<span class="name" aria-hidden="true">{name}</span>
-	<output class:changed aria-live="polite"><span class="value">{value}</span></output>
-	<button class="btn icon filled" aria-label={downLabel} disabled={!canDown} onclick={ondown}><Minus size={20} aria-hidden="true" /></button>
-	<button class="btn icon filled" aria-label={upLabel} disabled={!canUp} onclick={onup}><Plus size={20} aria-hidden="true" /></button>
-	<button class="btn icon" aria-label={resetLabel} title={resetLabel} disabled={!changed} onclick={onreset}><RotateCcw size={18} aria-hidden="true" /></button>
+	<output class:changed={changed && !locked} class:locked={!!locked} aria-live="polite" title={locked || undefined}>
+		{#if locked}<Lock size={16} strokeWidth={2.4} aria-hidden="true" /><span class="visually-hidden">{locked}</span>{/if}
+		<span class="value" aria-hidden={locked ? 'true' : undefined}>{value}</span>
+	</output>
+	<button class="btn icon filled" aria-label={downLabel} disabled={!canDown || !!locked} onclick={ondown}><Minus size={20} aria-hidden="true" /></button>
+	<button class="btn icon filled" aria-label={upLabel} disabled={!canUp || !!locked} onclick={onup}><Plus size={20} aria-hidden="true" /></button>
+	<button class="btn icon" aria-label={resetLabel} title={resetLabel} disabled={!changed || !!locked} onclick={onreset}><RotateCcw size={18} aria-hidden="true" /></button>
 </div>
 
 <style>
@@ -78,6 +87,15 @@
 	}
 	.changed .value {
 		color: var(--pink);
+	}
+	output.locked {
+		flex-direction: row;
+		justify-content: center;
+		gap: 0.35rem;
+		color: var(--gold);
+	}
+	output.locked :global(svg) {
+		color: var(--gold);
 	}
 	.row :global(svg) {
 		color: var(--pink);

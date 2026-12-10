@@ -9,8 +9,8 @@ tried, and what was measured. Written 2026-12-03 for the "Sync lyrics word by wo
 - Words have to follow **our** recording. In video mode the audio comes from the music video's
   upload, which can start earlier or later than the album track (docs/architecture.md, "Video
   mode"). So line times from a lyrics database are only hints.
-- Everything runs on the host computer (Trevor, 2026-12-03). Only the song's title, artist,
-  album and length go to the lyrics database.
+- Word timing runs on the rented GPU worker (Trevor, 2026-12-04: "we have moved to total
+  rental"). Only the song's title, artist, album and length go to the lyrics database.
 - Rust, TypeScript or Svelte only. Prebuilt engines are fine (CLAUDE.md).
 
 ## Where the words come from
@@ -430,7 +430,7 @@ as v0.9.7's (`app/server/api.md` and `README.md` at 5cfb72a against v0.9.7). The
 takes it too (about 41 MB more, gzip).
 
 Measured earlier on one rented RTX 5060 Ti (host 884656, 2026-12-05, the same 3:33 song and
-369 words; logs in the project files, `vast-study/speed/run3` to `run5`; our own reading of
+369 words; raw logs kept outside this repository, `vast-study/speed/run3` to `run5`; our own reading of
 them): with the CUDA program run from the full image folder, which has the server, word timing
 took 29.5 s and 30.4 s; with the published bundle's folder, which has no server, 107.1 s,
 107.5 s and 114.4 s. Vocal removal of that song took 32 to 36 s, so word timing was taking about

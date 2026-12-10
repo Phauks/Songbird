@@ -112,7 +112,7 @@ pub fn separate(
     let dir = package_dir(&req.cache, &input_sha256, &key);
     let meta_path = dir.join("package.json");
     // The small files made from the stems (melody.json, lyrics.json, loudness.json, ...), kept
-    // when the room server cleared only the stems to save disk (box/storage.ts). They carry over
+    // when only the stems were cleared. They carry over
     // to the new package only when it is the same recording and the same model, so they still fit.
     let mut keep_beside = false;
     if meta_path.exists() {
@@ -238,7 +238,7 @@ pub fn separate(
 /// Runs one separation and finds its stems.
 ///
 /// audio.cpp sometimes crashes (signal 11) after writing every stem correctly, on 3 of 13 rented
-/// machines at random (vast-study/round2, 2026-12-04). So the stems decide: a run that failed but
+/// machines at random (docs/vast-host-study.md, section 4, 2026-12-04). So the stems decide: a run that failed but
 /// left every stem is checked like any other, and the length check refuses stems cut short.
 fn run_and_collect(
     cli: &Path,

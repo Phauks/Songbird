@@ -1,6 +1,6 @@
 /**
  * Suggestion settings and the socket messages for suggestions, kept apart from the room's own
- * messages like the library's (library.ts). The room server parses these first.
+ * messages like the library's (library.ts). The room parses these first.
  *
  * Settings follow the approved Admin Suggestions mockup (2026-12-03): each list can be turned off,
  * the range check is optional, the largest key change is the host's choice, voices last tonight

@@ -1,7 +1,7 @@
 /**
  * Gets tonight's queued songs ready to sing on the rented GPU worker, from the night's room
- * (plan step 4, https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). This is the desktop room
- * server's song prep moved into the room's Durable Object:
+ * (plan step 4, https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). The steps, in the room's
+ * Durable Object:
  *
  *   find the recording (the relay's YouTube search, then the worker's; chosen by audio-match.ts)
  *   -> send the song to the worker's /jobs (download, stems, Opus, loudness, words, beats, melody)

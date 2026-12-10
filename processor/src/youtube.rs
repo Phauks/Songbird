@@ -143,7 +143,7 @@ fn run_json(tools: &Tools, args: &[String]) -> Result<Value> {
 /// The player client asked first. Its answers need no JavaScript challenge (so no Deno run)
 /// and came with no pre-roll ad, so yt-dlp skips its wait for the ad's skip time: downloads took
 /// 1.4 to 3.9 s instead of 7.3 to 10.8 s with yt-dlp's default clients on 12 of 13 rented
-/// machines (thread "Find what makes Vast hosts fast", 2026-12-04, vast-study/round2).
+/// machines (thread "Find what makes Vast hosts fast", 2026-12-04, docs/vast-host-study.md, section 1).
 pub const FAST_CLIENT: &str = "youtube:player_client=visionos";
 
 /// Arguments to read one video's details, with the fast client or with yt-dlp's own choice.
@@ -167,7 +167,7 @@ fn read_info(tools: &Tools, url: &str) -> Result<Value> {
 
 /// Whether this machine can download from YouTube: reads one video's details and checks it
 /// offers audio Songbird can decode. Some machines' addresses are refused outright ("Sign in to
-/// confirm you're not a bot" for every song on one host, vast-study/REPORT.md).
+/// confirm you're not a bot" for every song on one host, docs/vast-host-study.md).
 pub fn can_fetch(tools: &Tools, id: &str) -> Result<()> {
     if !is_video_id(id) {
         bail!("{id:?} is not a YouTube video id");

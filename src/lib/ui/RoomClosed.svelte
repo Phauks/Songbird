@@ -1,7 +1,7 @@
 <script lang="ts">
 	// "Songbird isn't on right now", from approved mockup 3 (2026-12-03): what a guest sees when
-	// the room cannot be reached, for example after opening the home screen icon while the host's
-	// laptop is off. The room connection keeps trying on its own, at most 10 seconds apart.
+	// the room cannot be reached, for example after opening the home screen icon when the room has
+	// closed. The room connection keeps trying on its own, at most 10 seconds apart.
 	import { m } from '#lib/paraglide/messages.js';
 	import Logo from '#lib/brand/Logo.svelte';
 	import { RotateCw } from '#lib/ui/icons.ts';

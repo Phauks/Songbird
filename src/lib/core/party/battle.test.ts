@@ -20,6 +20,7 @@ import {
 } from './battle.ts';
 import { recordSong, VOTE_SECONDS, type SongTally } from './tally.ts';
 import { DEFAULT_PARTY } from './settings.ts';
+import { playedMix } from './locks.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
 const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
@@ -216,7 +217,10 @@ describe('battles in the room', () => {
 		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 		state = apply(state, { type: 'battle', entryId: state.queue[0].id, battle: { singers: ['Ana', 'Ben'], format: 'side', judge: 'score', rounds: 1 } });
 		state = apply(state, { type: 'next' });
-		expect(state.mix).toMatchObject({ tempo: 1, vocals: 0 });
+		// The battle plays locked; the host's own mix is kept for the songs after it (locks.ts).
+		expect(playedMix(state)).toMatchObject({ tempo: 1, vocals: 0 });
+		expect(state.playback?.rate ?? 1).toBe(1);
+		expect(state.mix).toMatchObject({ tempo: 0.9, vocals: 30 });
 	});
 
 	it('puts the next turn at the front of the queue when a turn ends, and waits for the winner card after the last', () => {

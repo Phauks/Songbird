@@ -87,7 +87,7 @@ describe('phone rows for the host', () => {
 });
 
 describe('close room', () => {
-	it('lets only the host close the room, and leaves the room to the room server to end', () => {
+	it('lets only the host close the room, and leaves ending the room to the relay', () => {
 		expect(parseClientMessage(JSON.stringify({ type: 'closeRoom' }))).toEqual({ type: 'closeRoom' });
 		expect(applyMessage(emptyRoom('ABCD'), { type: 'closeRoom' }, 'admin', context()).kind).toBe('broadcast-only');
 		expect(applyMessage(emptyRoom('ABCD'), { type: 'closeRoom' }, 'guest', context('Ben', 'phone-ben-1')).kind).toBe('error');

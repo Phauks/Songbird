@@ -12,7 +12,7 @@ export interface PhoneInfo {
 	joinedAt: number;
 }
 
-/** What the room server knows about each open guest socket. */
+/** What the room knows about each open guest socket. */
 export interface GuestSocket {
 	deviceId?: string;
 	name?: string;

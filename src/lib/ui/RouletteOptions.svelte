@@ -39,7 +39,7 @@
 	};
 	const WHEN: Record<SpinWhen, () => string> = { tap: m.roulette_when_tap, every: m.roulette_when_every, third: m.roulette_when_third };
 
-	/** Songs ready on this computer from each source, as the library and prep report them. */
+	/** Songs ready in the room from each source, as the library and prep report them. */
 	const ready = $derived.by(() => {
 		const library = room?.library;
 		const isReady = (id: string) => readyToSing(room?.prep[id]) || !!library?.favorites.some((f) => f.song.id === id && f.ready);

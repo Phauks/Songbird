@@ -7,8 +7,13 @@
 	// one laptop screen (approved Mixer mockup, Trevor 2026-12-06); the lyrics are beside it
 	// (NowLyrics.svelte). During the countdown before a song it is the Up next card, with Wait and
 	// Start now. With nothing on stage, Start next song.
+	// Since the approved Mixer mockup of 2026-12-10 (https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4):
+	// the song's art shows at every width, the singers are a chip that opens Singers, the first
+	// button restarts the song, and End is a button at the end of the timeline (EndControl.svelte).
+	// The "..." menu keeps what such a menu usually holds (Trevor, 2026-12-10: "save to playlist
+	// should not be outside the ..."), and there is no End now: the next button ends the song.
 	import type { RoomState } from '#lib/core/room/queue.ts';
-	import { skipOffer } from '#lib/core/playback/trim.ts';
+	import { planEnd, skipOffer } from '#lib/core/playback/trim.ts';
 	import { timelineParts } from '#lib/core/playback/timeline.ts';
 	import { songEndSeconds } from '#lib/core/prep/prep.ts';
 	import { singerNames } from '#lib/client/words.ts';
@@ -17,7 +22,8 @@
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { recordingChange } from '#lib/client/recording.svelte.ts';
 	import { lyricsDetailsOpen } from '#lib/client/lyrics-details.svelte.ts';
-	import { FastForward, FileMusic, ListPlus, MicVocal, Pause, Play, RotateCcw, RotateCw, ScrollText, SkipBack, SkipForward, Square, VolumeX } from '#lib/ui/icons.ts';
+	import { FastForward, FileMusic, ListPlus, MicVocal, Pause, Play, RotateCcw, RotateCw, ScrollText, SkipBack, SkipForward } from '#lib/ui/icons.ts';
+	import EndControl from '#lib/ui/EndControl.svelte';
 	import Menu from '#lib/ui/kit/Menu.svelte';
 	import PrepStatus from '#lib/ui/PrepStatus.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -40,6 +46,8 @@
 	const countdown = $derived(entry && time < 0 ? -time / (live?.playback?.rate ?? 1) : 0);
 	const prep = $derived(entry ? room?.prep[entry.song.id] : undefined);
 	const duration = $derived(entry ? songEndSeconds(entry, prep) : 0);
+	/** Song seconds where the host's early ending is set (room.ts endEarly), or null. */
+	const endsAt = $derived(live?.playback?.endsEarly && live.playback.plan ? planEnd(live.playback.plan) : null);
 
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(entry?.song.id));
@@ -69,13 +77,19 @@
 	</section>
 {:else if entry}
 	<section class="card player" aria-label={m.player_now_singing()}>
+		<!-- The singers, as a chip that opens Singers: beside the artist where there is room, on the End button's row on a narrow screen. -->
+		{#snippet who(place: 'beside' | 'row')}
+			<button class="who {place}" title={entry.singer ? m.queue_change_singers() : m.queue_pick_singer()} onclick={() => void hostPlace.reveal('whoSings')}>
+				<span class="chip-face"><MicVocal size={14} aria-hidden="true" /><span class="names" dir="auto">{entry.singer ? singerNames(entry) : m.queue_pick_singer()}</span></span>
+			</button>
+		{/snippet}
 		<div class="controls">
 			<div class="song">
-				<SongArt song={entry.song} size={64} radius={12} />
+				<SongArt song={entry.song} size={56} radius={12} />
 				<div class="text">
 					<span class="eyebrow">{paused ? m.player_paused() : m.player_now_singing()}</span>
 					<strong dir="auto">{entry.song.title}</strong>
-					<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
+					<span class="sub"><span class="artist" dir="auto">{entry.song.artist}</span>{@render who('beside')}</span>
 					<!-- Only while the rest of the song is still on its way, or a part of it went wrong: a song
 					     that is fully ready says nothing, so the player stays short. -->
 					{#if prep && prep.step !== 'waiting' && (prep.step !== 'ready' || prep.warnings?.length)}
@@ -85,23 +99,21 @@
 				<LikeButton title={entry.song.title} liked={actions.liked(entry.song)} onclick={() => actions.like(entry.song, !actions.liked(entry.song))} />
 				<Menu label={m.player_more()}>
 					{#snippet children(pick)}
-						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'restart' }))}><RotateCcw size={18} aria-hidden="true" />{m.player_restart()}</button>
-						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'after-line' }))}><Square size={18} aria-hidden="true" />{m.admin_end_after_line()}</button>
-						<button role="menuitem" onclick={() => pick(() => room?.send({ type: 'endEarly', mode: 'now' }))}><VolumeX size={18} aria-hidden="true" />{m.admin_fade_now()}</button>
-						<button role="menuitem" onclick={() => pick(() => void hostPlace.reveal('whoSings'))}><MicVocal size={18} aria-hidden="true" />{entry.singer ? m.queue_change_singers() : m.queue_pick_singer()}</button>
 						<button role="menuitem" onclick={() => pick(() => playlistSave.open(entry.song))}><ListPlus size={18} aria-hidden="true" />{m.song_save_playlist()}</button>
 						<button role="menuitem" onclick={() => pick(() => recordingChange.open(entry.song))}><FileMusic size={18} aria-hidden="true" />{m.recording_change()}</button>
 						<button role="menuitem" onclick={() => pick(() => lyricsDetailsOpen.open(entry.song))}><ScrollText size={18} aria-hidden="true" />{m.lyrics_details_open()}</button>
-						<SongPageItems song={entry.song} {pick} />
 						<hr />
-						<button role="menuitem" class="danger" onclick={() => pick(() => room?.send({ type: 'stop' }))}><Square size={18} aria-hidden="true" />{m.player_end_now()}</button>
+						<SongPageItems song={entry.song} {pick} />
 					{/snippet}
 				</Menu>
 			</div>
-			<div class="timeline"><SongTimeline {parts} {duration} position={time} onseek={(to) => room?.send({ type: 'seek', to })} inline /></div>
+			<div class="line">
+				<div class="timeline"><SongTimeline {parts} {duration} position={time} endAt={endsAt} onseek={(to) => room?.send({ type: 'seek', to })} inline /></div>
+				<div class="ender">{@render who('row')}<EndControl {room} {endsAt} /></div>
+			</div>
 			<div class="transport">
-				<!-- Back to the start of the song (Trevor, 2026-12-06: "add back to beginning of song button"). -->
-				<button class="btn ghost round" aria-label={m.player_to_start()} title={m.player_to_start()} onclick={() => room?.send({ type: 'seek', to: 0 })}>
+				<!-- The song from its start again (Trevor, 2026-12-06: "add back to beginning of song button"); since the 2026-12-10 mockup it is the only restart, so it starts the song over as Restart in the menu did. -->
+				<button class="btn ghost round" aria-label={m.player_restart()} title={m.player_restart()} onclick={() => room?.send({ type: 'restart' })}>
 					<SkipBack size={26} aria-hidden="true" />
 				</button>
 				<button class="btn ghost round" aria-label={m.player_back()} onclick={() => room?.send({ type: 'seek', by: -SEEK_STEP })}>
@@ -202,14 +214,92 @@
 		min-width: 0;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'song' 'timeline' 'transport' 'skip';
+		grid-template-areas: 'song' 'line' 'transport' 'skip';
 		gap: 0.75rem;
+	}
+	/* The timeline with the End button: on a narrow screen the singers and End share a row over the timeline. */
+	.line {
+		grid-area: line;
+		min-width: 0;
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 0.5rem;
+	}
+	.ender {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		min-width: 0;
+	}
+	.sub {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+	}
+	.artist {
+		min-width: 0;
+	}
+	/* A chip to look at, a full tap target to touch. */
+	.who {
+		flex: none;
+		max-width: 100%;
+		min-height: var(--tap);
+		margin-block: -0.6rem;
+		display: inline-flex;
+		align-items: center;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.chip-face {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		max-width: 100%;
+		min-height: 1.7rem;
+		padding: 0 0.65rem 0 0.5rem;
+		border-radius: var(--radius-pill);
+		background: var(--btn-fill);
+		font-size: var(--text-small);
+		font-weight: 700;
+	}
+	.chip-face :global(svg) {
+		flex: none;
+		color: var(--pink);
+	}
+	.names {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.who:hover .chip-face {
+		background: var(--btn-fill-hover);
+	}
+	.who:focus-visible {
+		outline: none;
+	}
+	.who:focus-visible .chip-face {
+		outline: 3px solid var(--pink);
+		outline-offset: 2px;
+	}
+	.who.beside {
+		display: none;
+	}
+	.who.row {
+		margin-block: 0;
+		min-width: 0;
+		flex: 0 1 auto;
 	}
 	.song {
 		grid-area: song;
 	}
 	.timeline {
-		grid-area: timeline;
+		flex: 1 1 auto;
 		min-width: 0;
 	}
 	.transport {
@@ -263,8 +353,26 @@
 	@container (min-width: 34rem) {
 		.controls {
 			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-areas: 'song transport' 'timeline timeline' 'skip skip';
+			grid-template-areas: 'song transport' 'line line' 'skip skip';
 			gap: 0.6rem 1.25rem;
+		}
+		.line {
+			flex-direction: row;
+			align-items: center;
+			gap: 0.75rem;
+		}
+		.who.beside {
+			display: inline-flex;
+			flex: 0 1 auto;
+			min-width: 3rem;
+		}
+		.who.row {
+			display: none;
+		}
+		/* The artist gives room first, so a short singer name stays whole. */
+		.artist {
+			flex: 0 1000 auto;
+			min-width: 3.5rem;
 		}
 		.transport {
 			gap: 0.6rem;
@@ -281,16 +389,10 @@
 	/* Beside the buttons, the song keeps to one line each, so the player stays short. */
 	@container (min-width: 34rem) {
 		.text strong,
-		.text .sub {
+		.artist {
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
-		}
-	}
-	/* Beside the buttons on a small laptop, the title gets the art's room. */
-	@container (min-width: 34rem) and (max-width: 44rem) {
-		.song > :global(:first-child) {
-			display: none;
 		}
 	}
 </style>

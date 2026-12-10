@@ -19,7 +19,7 @@
 	let starting = $state(false);
 	let error = $state<string | null>(null);
 	let inputs = $state<MediaDeviceInfo[]>([]);
-	/** The audio input chosen for each mic, remembered on this computer. */
+	/** The audio input chosen for each mic, remembered on this device. */
 	let chosen = $state<Record<string, string>>({});
 	let levels = $state<Record<string, number[]>>({});
 	let checking = $state<string | null>(null);

@@ -17,7 +17,7 @@ interface BeforeInstallPromptEvent extends Event {
 const DISMISSED_KEY = 'songbird:install-dismissed';
 
 class InstallState {
-	/** The room server says this page came through the relay. */
+	/** The room says this page came through the relay. */
 	installable = $state(false);
 	/** Chrome's install prompt, held until the guest presses the card's button. */
 	prompt = $state<BeforeInstallPromptEvent | null>(null);

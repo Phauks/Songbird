@@ -567,7 +567,7 @@ export interface PopularityProvider {
 /**
  * A lead singer's voice type, to guess the range of a song nobody has prepared yet
  * (`profileFromVoiceType`). Adapter: Wikidata voice type, P412 (relay/src/suggest-sources.ts). Same-artist
- * songs already prepared are tried first, in the room server, with no lookup.
+ * songs already prepared are tried first, in the room, with no lookup.
  */
 export interface VoicePriorProvider {
 	readonly id: string;

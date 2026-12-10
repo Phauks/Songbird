@@ -94,8 +94,8 @@ struct WorkerState {
 }
 
 /// Where the start-up checks stand: "pending" while any runs, then "failed" if any failed, else
-/// "ready". A room server keeps the first machine that is ready, and drops one that failed
-/// (vast-study/REPORT.md: choose the winner on "worker ready", not on "running").
+/// "ready". A room keeps the first machine that is ready, and drops one that failed
+/// (docs/vast-host-study.md: choose the winner on "worker ready", not on "running").
 pub fn readiness<'a>(checks: impl IntoIterator<Item = &'a String>) -> &'static str {
     let mut failed = false;
     for value in checks {
@@ -485,7 +485,7 @@ fn answer<S: Read + Write>(
 
 /// Separate one second of silence, so the first song does not pay the GPU's start-up: on a fresh
 /// machine the first engine run spent 4 to 14 s warming up Vulkan, and later runs about 0.5 to
-/// 1 s (vast-study/round2, 2026-12-04). Returns how long it took.
+/// 1 s (docs/vast-host-study.md, section 4, 2026-12-04). Returns how long it took.
 fn warm_up_engine(manifest: &Manifest, opts: &WorkerOptions) -> Result<f64> {
     let started = Instant::now();
     let dir = opts.work.join("warm-up");

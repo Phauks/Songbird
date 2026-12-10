@@ -257,7 +257,7 @@
 	.slides {
 		position: absolute;
 		inset: 0;
-		background: #000;
+		background: var(--black);
 	}
 	.slides img,
 	.slides video {
@@ -269,7 +269,7 @@
 	}
 	.slides.contain img {
 		object-fit: contain;
-		background: #000;
+		background: var(--black);
 	}
 	.from {
 		position: absolute;

@@ -106,7 +106,7 @@ export interface ReportLink {
 	detailsCut: boolean;
 }
 
-/** Things `scrub` must hide that only the room server or the screen knows. */
+/** Things `scrub` must hide that only the room or the screen knows. */
 export interface ScrubList {
 	/** Secret values: keys, tokens, join addresses, the room code. */
 	secrets?: readonly string[];

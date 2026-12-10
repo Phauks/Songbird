@@ -1305,7 +1305,6 @@
   "suggest_add_label": "Add {title} to the queue",
   "suggest_add_duet_label": "Add {title} as a duet",
   "suggest_open_label": "Your fit for {title}",
-  "suggest_added": "Added {title}",
   "suggest_fits": "Fits you",
   "suggest_fits_key": [
     {
@@ -1420,7 +1419,6 @@
   "suggest_range_high_done": "That's my highest, done",
   "suggest_range_skip": "Skip",
   "suggest_range_mic_failed": "Couldn't open the mic. Check that this page may use it.",
-  "suggest_range_saved": "Range saved. Your suggestions are updating.",
   "suggest_fit_title": "Fit for your voice",
   "suggest_back": "Back to For you",
   "suggest_ranges": "Ranges",
@@ -1491,7 +1489,6 @@
   "suggest_add": "Add to queue",
   "suggest_add_as_written": "Add as written",
   "suggest_not_for_me": "Not for me",
-  "suggest_hidden": "{title} won't be suggested to you again",
   "admin_tab_suggestions": "Suggestions",
   "admin_suggest_phones": "Suggestions on guest devices",
   "admin_suggest_fits": "You'd sing these well (from scored singing)",

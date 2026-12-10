@@ -92,8 +92,6 @@
 		if (gap < 0) window.scrollBy({ top: gap - 8 });
 	}
 	const searchDown = $derived(wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest'));
-	let notice = $state<string | null>(null);
-	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	onMount(() => {
 		device = deviceId();
@@ -208,12 +206,6 @@
 	$effect(() => {
 		if (!aboutOn) showAbout = false;
 	});
-
-	function flash(text: string) {
-		notice = text;
-		clearTimeout(noticeTimer);
-		noticeTimer = setTimeout(() => (notice = null), 3000);
-	}
 
 	function sing(song: Song) {
 		room?.send({ type: 'enqueue', song, singer: name });
@@ -360,7 +352,7 @@
 			<!-- An artist, album or song page opens under the search bar, which keeps Back beside the box (approved loading and Back mockup, Trevor 2026-12-04). -->
 			{#if browsing.current}
 				<BrowseView target={browsing.current} {actions}>
-					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} onadded={flash} />{/if}{/snippet}
+					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />{/if}{/snippet}
 				</BrowseView>
 			{:else}
 
@@ -533,8 +525,8 @@
 		</nav>
 	{/if}
 
-	{#if notice || room?.error}
-		<p class="toast" role="status">{room?.error ?? notice}</p>
+	{#if room?.error}
+		<p class="toast" role="status">{room.error}</p>
 	{/if}
 </div>
 </div>

@@ -49,6 +49,20 @@ describe('picking the original recording', () => {
 		expect('score' in scoreCandidate(live, candidate({ title: 'Neon Harbor (Live)' }))).toBe(true);
 	});
 
+	it('rejects the original when the song is a remix, live or another version of it', () => {
+		const remix = { ...song, title: 'Neon Harbor (Goldenloop Remix)', duration: 168, isrc: undefined };
+		// A music video may run up to 90 seconds longer than its track, so length alone lets the original in.
+		const original = candidate({ kind: 'music-video', title: 'The Midnight Ferries - Neon Harbor (Official Video)', artist: 'The Midnight Ferries', duration: 227 });
+		const result = scoreCandidate(remix, original, 'video');
+		expect('reason' in result && result.reason).toMatch(/different version \(not "remix"\)/);
+		expect('score' in scoreCandidate(remix, candidate({ title: 'Neon Harbor (Goldenloop Remix)', duration: 168 }), 'video')).toBe(true);
+		const live = { ...song, title: 'Neon Harbor (Live)', isrc: undefined };
+		expect('reason' in scoreCandidate(live, candidate({ title: 'Neon Harbor' }))).toBe(true);
+		// A title that only holds the word is not a version: the upload holds it too.
+		const named = { ...song, title: 'Live Forever', isrc: undefined };
+		expect('score' in scoreCandidate(named, candidate({ title: 'Live Forever' }))).toBe(true);
+	});
+
 	it("prefers the artist's own channel over a lyric channel's copy of the same length", () => {
 		const { match } = pickCandidate(song, [
 			candidate({ ref: 'lyrics', kind: 'other', title: 'The Midnight Ferries - Neon Harbor (Lyrics)', artist: '7clouds' }),

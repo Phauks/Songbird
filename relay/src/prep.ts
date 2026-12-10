@@ -654,6 +654,13 @@ export class RoomPrep {
 	#fail(song: Song, problem: ProblemCode, detail: string, cause?: string): void {
 		this.o.log?.('prep failed', { song: song.id, problem, detail });
 		this.#titles.set(song.id, song.title);
+		// A song that is ready to sing stays ready: its stems and words are in the room, and only a
+		// later step (the music video, the visuals) was lost. Marked failed, the room would stop it
+		// on stage and hold it at the start (prep.ts holdForPrep), in the middle of someone's song.
+		if (readyToSing(this.#statuses.get(song.id))) {
+			this.#update(song.id, { step: 'ready', progress: null, secondsLeft: null });
+			return;
+		}
 		this.#update(song.id, { step: 'failed', progress: null, secondsLeft: null, playable: false, lyricsPending: false, problem });
 		this.o.onFailed?.(song, problem, detail, cause);
 	}

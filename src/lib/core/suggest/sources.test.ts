@@ -3,6 +3,7 @@ import {
 	artistMbid,
 	listenBrainzSimilar,
 	listenBrainzSitewide,
+	listenBrainzSitewideCount,
 	listenBrainzTop,
 	voiceTypeQuery,
 	wikidataVoiceType
@@ -47,6 +48,10 @@ describe('outside sources', () => {
 		const one = { payload: { recordings: ['A', 'B', 'C'].map((t) => ({ track_name: t, artist_name: 'Band' })) } };
 		expect(listenBrainzSitewide(one, 5, 2).map((s) => s.title)).toEqual(['A', 'B']);
 		expect(listenBrainzSitewide(null, 5)).toEqual([]);
+		// The count is of the answer itself, so a page thinned to two songs an artist is not taken for the last one.
+		expect(listenBrainzSitewideCount(one)).toBe((one.payload.recordings as unknown[]).length);
+		expect(listenBrainzSitewideCount({ payload: { recordings: [] } })).toBe(0);
+		expect(listenBrainzSitewideCount(null)).toBeNull();
 	});
 
 	it('maps Wikidata voice types to ours, taking the middle of several', () => {

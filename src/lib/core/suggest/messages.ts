@@ -82,14 +82,28 @@ export function loadSuggestSettings(value: unknown): SuggestSettings {
 
 export type SuggestMode = 'me' | 'duet' | 'room';
 
+/**
+ * Songs per list. `base` is what a phone's For you shows. A longer list is asked for `step` more
+ * at a time, as its end comes into view (Trevor, 2026-12-09: room suggestions stopped at 15 and
+ * should load more at the bottom). `most` is the longest list one ask may name: the room sends the
+ * whole list each time it changes, and the popular songs it draws on end at 1,000 (ListenBrainz
+ * sitewide statistics answered nothing past offset 1,000, our own check on 2026-12-10).
+ */
+export const SUGGEST_COUNTS = { base: 8, step: 30, most: 500 } as const;
+
+/** The count a screen asked for, as the room will use it. */
+export function suggestCount(asked: unknown): number {
+	return typeof asked === 'number' && Number.isInteger(asked) && asked > 0 ? Math.min(asked, SUGGEST_COUNTS.most) : SUGGEST_COUNTS.base;
+}
+
 export type SuggestMessage =
 	/**
 	 * A phone asks for its lists. A duet names the partner. The host screen's Discover asks too
 	 * (approved Discover mockup, Trevor 2026-12-05): `room` for everyone, or `me` for the singer
-	 * it names, since the host has no name of its own. `more` asks for longer lists (Discover's
-	 * Show more; Trevor, 2026-12-05: "it only showed 8").
+	 * it names, since the host has no name of its own. `count` asks for that many songs per list
+	 * instead of a phone's `SUGGEST_COUNTS.base` (Trevor, 2026-12-05: "it only showed 8").
 	 */
-	| { type: 'suggest'; mode: SuggestMode; partner?: string; singer?: string; more?: true }
+	| { type: 'suggest'; mode: SuggestMode; partner?: string; singer?: string; count?: number }
 	/** The range check's lowest and highest held notes (MIDI). */
 	| { type: 'rangeCheck'; lowest: number; highest: number }
 	| { type: 'notForMe'; key: string }
@@ -123,10 +137,10 @@ export function parseSuggestMessage(text: string, parseSong: (value: unknown) =>
 	switch (m.type) {
 		case 'suggest': {
 			if (!MODES.includes(m.mode as SuggestMode)) return null;
-			const more = m.more === true ? ({ more: true } as const) : {};
-			if (m.mode === 'duet') return isText(m.partner, MAX_NAME_LENGTH * 2) ? { type: 'suggest', mode: 'duet', partner: m.partner as string, ...more } : null;
-			if (m.mode === 'me' && isText(m.singer, MAX_NAME_LENGTH * 2)) return { type: 'suggest', mode: 'me', singer: m.singer as string, ...more };
-			return { type: 'suggest', mode: m.mode as SuggestMode, ...more };
+			const count = m.count === undefined ? {} : { count: suggestCount(m.count) };
+			if (m.mode === 'duet') return isText(m.partner, MAX_NAME_LENGTH * 2) ? { type: 'suggest', mode: 'duet', partner: m.partner as string, ...count } : null;
+			if (m.mode === 'me' && isText(m.singer, MAX_NAME_LENGTH * 2)) return { type: 'suggest', mode: 'me', singer: m.singer as string, ...count };
+			return { type: 'suggest', mode: m.mode as SuggestMode, ...count };
 		}
 		case 'rangeCheck':
 			return isNote(m.lowest) && isNote(m.highest) && (m.lowest as number) <= (m.highest as number)
@@ -169,6 +183,12 @@ export interface SuggestionsView {
 	taste: boolean;
 	rangeCheck: boolean;
 	shelves: Shelves;
+	/** Songs per list this answer was made for (`SUGGEST_COUNTS`). */
+	count: number;
+	/** A list was cut at `count`: asking for a larger count gives more songs. */
+	more: boolean;
+	/** Songs for a list are still being looked up outside, so it may grow without another ask. */
+	finding: boolean;
 }
 
 /** A song on the admin page's Prepare ahead list. */

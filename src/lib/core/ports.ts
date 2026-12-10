@@ -546,10 +546,17 @@ export interface SimilarityProvider {
 	topSongs(artist: string, limit: number): Promise<SongRef[]>;
 }
 
-/** What is popular now. Adapter: ListenBrainz sitewide statistics. */
+/**
+ * What is popular now, a page at a time so a list can grow as far as it is read. Adapter:
+ * ListenBrainz sitewide statistics.
+ */
 export interface PopularityProvider {
 	readonly id: string;
-	topSongs(limit: number): Promise<SongRef[]>;
+	/**
+	 * Popular songs from place `offset` of the source's list, most played first, and the place the
+	 * next page starts at (null when the list has ended). Throws when the source did not answer.
+	 */
+	topSongs(offset: number): Promise<{ songs: SongRef[]; next: number | null }>;
 }
 
 /**

@@ -21,6 +21,7 @@ import { KEY_RANGE } from '../../src/lib/core/playback/key-tempo.ts';
 import {
 	loadSuggestSettings,
 	SUGGEST_ALLOWED,
+	suggestCount,
 	type PrepareView,
 	type SuggestAdminView,
 	type SuggestMessage,
@@ -46,18 +47,31 @@ import {
 } from '../../src/lib/core/suggest/voices.ts';
 import { ListenBrainzPopularity, ListenBrainzSimilarity, PoliteFetch, WikidataVoiceType } from './suggest-sources.ts';
 
-/** Songs per list on a phone. */
-const LIMIT = 8;
-/** Songs per list when a screen asks for more (Discover's Show more; our own pick). */
-const MORE_LIMIT = 30;
 /** Artists of a person's taste looked up outside, similar artists each, and songs each. */
 const TASTE_ARTISTS = 3;
 const SIMILAR_ARTISTS = 4;
 const SONGS_EACH = 2;
-/** Popular songs looked up once a day: enough to fill a longer list (our own pick). */
-const POPULAR_SONGS = 30;
+/** Popular songs are read again after a day: charts move slowly (our own pick). */
+const POPULAR_FRESH_MS = 24 * 60 * 60_000;
+/** After the popular source fails, it is asked again this much later (PoliteFetch keeps a failure that long). */
+const POPULAR_RETRY_MS = 10 * 60_000;
+/** Popular songs found in the catalogue between answers to the screens that are waiting for them. */
+const POPULAR_ANSWER_EVERY = 10;
+/**
+ * Lists are sent again at most this often while outside lookups come in one a second, so a long
+ * list is not sent whole for every artist looked up (our own pick).
+ */
+const LOOKUP_REFRESH_MS = 3000;
 /** Most songs kept on the admin's Prepare ahead list. */
 const PREPARE_LIST = 30;
+
+/**
+ * Popular songs wanted for lists of `limit` songs: twice as many, since the first list may take
+ * up to `limit` of them before the second is filled.
+ */
+function popularFor(limit: number): number {
+	return limit * 2;
+}
 
 export type Socket = { send(text: string): unknown };
 interface Peer {
@@ -118,6 +132,8 @@ export interface SuggestionDeps {
 	duetRanges: (song: Song) => Promise<[[number, number][], [number, number][]] | null>;
 	/** Tells the phones which lists are on. */
 	publish: (message: ServerMessage) => void;
+	/** The outside sources, behind their ports. Defaults to ListenBrainz and Wikidata (suggest-sources.ts). */
+	sources?: { similar: SimilarityProvider[]; popularity: PopularityProvider; voicePrior: VoicePriorProvider };
 }
 
 export class Suggestions {
@@ -136,20 +152,25 @@ export class Suggestions {
 	#resolved = new Map<string, Song | null>();
 	/** Similar-artist candidates per folded taste artist. */
 	#similarSongs = new Map<string, Candidate[]>();
-	#popular: { at: number; songs: Candidate[] } | null = null;
+	/**
+	 * Popular songs found in the catalogue so far, and where the source's list goes on (null: it has
+	 * ended). It is read a page at a time, only as far as the longest list asked for needs.
+	 */
+	#popular: { at: number; songs: Candidate[]; next: number | null } | null = null;
 	#pending = new Set<string>();
 	/** Songs suggested lately without a measured range, for Prepare ahead. Newest last. */
 	#unmeasured = new Map<string, PrepareView>();
 	#refreshTimer: ReturnType<typeof setTimeout> | undefined;
+	#lookupTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(private readonly deps: SuggestionDeps) {
 		this.settings = loadSuggestSettings(deps.stored.settings);
 		this.#book = parseBook(deps.stored.voices);
 		this.#watchers = deps.watchers ?? memoryWatchers();
 		const web = new PoliteFetch(deps.contact);
-		this.#similar = [new ListenBrainzSimilarity(web)];
-		this.#popularity = new ListenBrainzPopularity(web);
-		this.#voicePrior = new WikidataVoiceType(web);
+		this.#similar = deps.sources?.similar ?? [new ListenBrainzSimilarity(web)];
+		this.#popularity = deps.sources?.popularity ?? new ListenBrainzPopularity(web);
+		this.#voicePrior = deps.sources?.voicePrior ?? new WikidataVoiceType(web);
 	}
 
 	/** Which lists phones show, sent when a phone connects and when the host changes them. */
@@ -253,12 +274,22 @@ export class Suggestions {
 	/** Answers every phone looking at its lists again, and the admin page, a moment from now. */
 	#refreshSoon(): void {
 		clearTimeout(this.#refreshTimer);
-		this.#refreshTimer = setTimeout(() => {
-			for (const [ws, watch] of this.#watchers.all()) {
-				if (watch.list) void this.#answer(ws, watch.list.name, watch.list.request);
-				if (watch.admin) ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
-			}
-		}, 500);
+		this.#refreshTimer = setTimeout(() => this.#refresh(), 500);
+	}
+
+	/** The same after an outside lookup came in: these come one a second, so they are answered together. */
+	#refreshAfterLookup(): void {
+		this.#lookupTimer ??= setTimeout(() => this.#refresh(), LOOKUP_REFRESH_MS);
+	}
+
+	#refresh(): void {
+		clearTimeout(this.#refreshTimer);
+		clearTimeout(this.#lookupTimer);
+		this.#lookupTimer = undefined;
+		for (const [ws, watch] of this.#watchers.all()) {
+			if (watch.list) void this.#answer(ws, watch.list.name, watch.list.request);
+			if (watch.admin) ws.send(JSON.stringify({ type: 'suggestAdmin', view: this.#adminView() } satisfies ServerMessage));
+		}
 	}
 
 	async #answer(ws: Socket, name: string, request: Extract<SuggestMessage, { type: 'suggest' }>): Promise<void> {
@@ -280,6 +311,7 @@ export class Suggestions {
 		const taste = tasteOf(library, people);
 		const tonight = tonightCounts(library, now);
 		const partners = this.#tonightsSingers(library, room, book, now).filter((other) => !sameSinger(other, name));
+		const limit = suggestCount(request.count);
 
 		// Outside songs: similar to the artists they like (or tonight's), and what is popular.
 		const outside: Candidate[] = [];
@@ -291,7 +323,7 @@ export class Suggestions {
 					if (artist && !seeds.includes(artist)) seeds.push(artist);
 				}
 			for (const artist of seeds.slice(0, TASTE_ARTISTS)) outside.push(...this.#similarFor(artist));
-			outside.push(...this.#popularSongs());
+			outside.push(...this.#popularSongs(popularFor(limit)));
 		}
 
 		const base: Candidate[] = [];
@@ -299,13 +331,15 @@ export class Suggestions {
 		for (const { song } of librarySongs(library)) add(song);
 		if (room.nowPlaying) add(room.nowPlaying.song);
 		for (const entry of [...room.queue, ...room.history]) add(entry.song);
-		const candidates = await this.#withProfiles([...base, ...outside], request.mode === 'duet' ? room.partsRev : null);
+		// Outside songs first: the lists keep the first copy of a song, and only that copy says why it
+		// is suggested. A popular song someone has just queued would otherwise lose its reason and
+		// leave the room's list the moment it is added.
+		const candidates = await this.#withProfiles([...outside, ...base], request.mode === 'duet' ? room.partsRev : null);
 
 		// Key changes as far as the room can play them (key-tempo.ts).
 		const rules = { ...FIT_RULES, maxKeyShift: Math.min(this.settings.maxKeyShift, KEY_RANGE) };
 		const mine = entryOf(book, name);
 		const theirs = partner ? entryOf(book, partner) : null;
-		const limit = request.more ? MORE_LIMIT : LIMIT;
 		let shelves: Shelves;
 		if (request.mode === 'room') {
 			const voices = [name, ...partners].map((who) => entryOf(book, who)?.voice).filter((v) => !!v);
@@ -332,7 +366,11 @@ export class Suggestions {
 			fits: this.settings.fits,
 			taste: this.settings.taste,
 			rangeCheck: this.settings.rangeCheck,
-			shelves
+			shelves,
+			count: limit,
+			more: shelves.well.length >= limit || shelves.like.length >= limit,
+			// Only the popular songs can still add to a list that is not full.
+			finding: this.settings.taste && shelves.like.length < limit && this.#popularWanted(popularFor(limit))
 		};
 	}
 
@@ -428,19 +466,45 @@ export class Suggestions {
 		return [];
 	}
 
-	#popularSongs(): Candidate[] {
+	/** True while more popular songs can be read for a list of `wanted` songs. */
+	#popularWanted(wanted: number): boolean {
+		if (!this.settings.listenbrainz) return false;
+		return !this.#popular || (this.#popular.songs.length < wanted && this.#popular.next !== null);
+	}
+
+	/**
+	 * The popular songs found so far. When a list of `wanted` songs needs more of them and the
+	 * source has more, the next page is read in the background and the screens are answered again
+	 * as its songs are found.
+	 */
+	#popularSongs(wanted: number): Candidate[] {
 		if (!this.settings.listenbrainz) return [];
-		// Charts move slowly; look again after a day.
-		if (this.#popular && Date.now() - this.#popular.at < 24 * 60 * 60_000) return this.#popular.songs;
-		this.#background('popular', async () => {
-			const out: Candidate[] = [];
-			for (const ref of await this.#popularity.topSongs(POPULAR_SONGS)) {
-				const song = await this.#resolve(ref);
-				if (song) out.push({ song, key: songKey(song), profile: null, outside: { kind: 'popular', listeners: ref.listeners ?? 0 } });
-			}
-			this.#popular = { at: Date.now(), songs: out };
-		});
-		return [];
+		if (this.#popular && Date.now() - this.#popular.at >= POPULAR_FRESH_MS && !this.#pending.has('popular')) this.#popular = null;
+		if (this.#popularWanted(wanted))
+			this.#background('popular', async () => {
+				const popular = (this.#popular ??= { at: Date.now(), songs: [], next: 0 });
+				if (popular.next === null) return;
+				let page: Awaited<ReturnType<PopularityProvider['topSongs']>>;
+				try {
+					page = await this.#popularity.topSongs(popular.next);
+				} catch (error) {
+					// No answer: what was found stays, and the source is asked again later, not at once.
+					popular.next = null;
+					popular.at = Date.now() - POPULAR_FRESH_MS + POPULAR_RETRY_MS;
+					throw error;
+				}
+				const have = new Set(popular.songs.map((c) => c.key));
+				let found = 0;
+				for (const ref of page.songs) {
+					const song = await this.#resolve(ref);
+					if (!song || have.has(songKey(song))) continue;
+					have.add(songKey(song));
+					popular.songs.push({ song, key: songKey(song), profile: null, outside: { kind: 'popular', listeners: ref.listeners ?? 0 } });
+					if (++found % POPULAR_ANSWER_EVERY === 0) this.#refreshAfterLookup();
+				}
+				popular.next = page.next;
+			});
+		return this.#popular?.songs ?? [];
 	}
 
 	/** Finds an outside song in the catalogue, so it can be queued and prepared like any other. */
@@ -471,7 +535,7 @@ export class Suggestions {
 			.catch((error) => console.error(`Suggestion lookup failed: ${error instanceof Error ? error.message : error}`))
 			.finally(() => {
 				this.#pending.delete(key);
-				this.#refreshSoon();
+				this.#refreshAfterLookup();
 			});
 	}
 

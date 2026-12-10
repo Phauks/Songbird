@@ -3,13 +3,20 @@
 	// Trevor 2026-12-05: "discover can be where recommendations pickup";
 	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-discover). Everyone, or one singer at a
 	// time; each row says why it is there. Six show; Show more opens the whole list on a page of its
-	// own (`full`), with Back. The switches for suggestions stay in Settings (SuggestionsPanel).
+	// own (`full`), with Back. That page asks for more songs as its end comes into view (Trevor,
+	// 2026-12-09: suggestions stopped at 15 and should load more at the bottom), and keeps the rows
+	// already shown in place while it grows. The switches for suggestions stay in Settings
+	// (SuggestionsPanel).
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import type { SuggestedSong } from '#lib/core/suggest/rank.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
+	import { SUGGEST_COUNTS } from '#lib/core/suggest/messages.ts';
+	import { steadyOrder } from '#lib/core/suggest/order.ts';
+	import { untrack } from 'svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
+	import { preview } from '#lib/client/preview.svelte.ts';
 	import { suggestFor } from '#lib/client/discover.svelte.ts';
 	import { roomLineOf } from '#lib/ui/suggest-format.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
@@ -23,12 +30,12 @@
 	const SHOWN = 6;
 	const titleId = $props.id();
 
-	// Asks again whenever the pick changes, and when the connection comes back.
+	// Asks again whenever the pick or the count changes, and when the connection comes back.
 	$effect(() => {
 		if (!room?.connected) return;
-		const name = suggestFor.name;
+		const { name, count } = suggestFor;
 		// Longer lists than a phone's, so Show more has more to show (Trevor, 2026-12-05: "it only showed 8").
-		room.send(name ? { type: 'suggest', mode: 'me', singer: name, more: true } : { type: 'suggest', mode: 'room', more: true });
+		room.send(name ? { type: 'suggest', mode: 'me', singer: name, count } : { type: 'suggest', mode: 'room', count });
 	});
 
 	/** The answer for the pick on screen; an older one for someone else is not shown. */
@@ -53,7 +60,40 @@
 
 	const off = $derived(!!view && !view.fits && !view.taste);
 	const rows = $derived(view ? [...view.shelves.well, ...view.shelves.like] : []);
-	const shown = $derived(full ? rows : rows.slice(0, SHOWN));
+
+	// The whole list keeps the rows it shows in place as it grows (steadyOrder); the short list is
+	// the room's first six as ranked.
+	let order = $state<string[]>([]);
+	$effect(() => {
+		const before = untrack(() => order);
+		const next = steadyOrder(before, rows).map((row) => row.key);
+		if (next.length !== before.length || next.some((key, index) => key !== before[index])) order = next;
+	});
+	const shown = $derived(full ? steadyOrder(order, rows) : rows.slice(0, SHOWN));
+
+	// Loading more: while the end of the whole list is near the screen and the room has more, ask
+	// for a longer list. `view.count` says which ask an answer is for, so each answer is waited for.
+	let end = $state<HTMLElement | null>(null);
+	let nearEnd = $state(false);
+	$effect(() => {
+		if (!end) return void (nearEnd = false);
+		const watcher = new IntersectionObserver((entries) => (nearEnd = entries.some((entry) => entry.isIntersecting)), { rootMargin: '600px 0px' });
+		watcher.observe(end);
+		return () => watcher.disconnect();
+	});
+	$effect(() => {
+		if (!full || !nearEnd || !view?.more || view.count !== suggestFor.count) return;
+		suggestFor.count = Math.min(suggestFor.count + SUGGEST_COUNTS.step, SUGGEST_COUNTS.most);
+	});
+	// Leaving the whole list goes back to the short ask.
+	$effect(() => {
+		if (!full) return;
+		return () => {
+			suggestFor.count = SUGGEST_COUNTS.step;
+		};
+	});
+	/** More rows are on their way: a longer list was asked for, or songs are still being looked up. */
+	const growing = $derived(full && !!view && rows.length > 0 && ((view.more && view.count < SUGGEST_COUNTS.most) || view.finding));
 
 	/** + for a picked singer adds the song for them, in the key that suits them; for everyone, like search. */
 	function rowActions(s: SuggestedSong): SongActions {
@@ -63,6 +103,7 @@
 			...actions,
 			add(song: Song) {
 				const key = s.fit?.keyShift ?? 0;
+				preview.added(song.id);
 				room?.send({ type: 'enqueue', song, singer: name, ...(key ? { key } : {}) });
 			}
 		};
@@ -70,6 +111,8 @@
 
 	function pick(name: string) {
 		suggestFor.name = name;
+		suggestFor.count = SUGGEST_COUNTS.step;
+		order = [];
 	}
 </script>
 
@@ -90,7 +133,8 @@
 		{/if}
 	</div>
 
-	{#if !view}
+	{#if !view || (!rows.length && !off && view.finding)}
+		<!-- No answer yet, or an empty one while the first songs are being looked up: rows to come, not "nothing here". -->
 		<ul class="rows" aria-hidden="true">
 			{#each { length: SHOWN } as _, index (index)}<li><SongRow /></li>{/each}
 		</ul>
@@ -103,7 +147,13 @@
 			{#each shown as s (s.key)}
 				<li><SongRow song={s.song} actions={rowActions(s)} line={roomLineOf(s, suggestFor.name)} /></li>
 			{/each}
+			{#if growing}
+				<!-- Rows still to come, in the shape of the real ones; coming near them asks for more. -->
+				<li bind:this={end} aria-hidden="true"><SongRow /></li>
+				<li aria-hidden="true"><SongRow /></li>
+			{/if}
 		</ul>
+		{#if growing}<p class="visually-hidden" role="status">{m.browse_loading()}</p>{/if}
 	{/if}
 	<span class="note"
 		><ParaglideMessage message={m.discover_suggested_note} inputs={{}}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One wired mic in the Mix card (approved mixer mockup, 2026-12-04): its own presets (picking
 	// one changes only this mic) and its Level, Reverb and Echo faders. Its other sound settings are
-	// in Settings, under Mics (MicTone.svelte; approved "One place for settings" mockup, 2026-12-05).
+	// in Mics and speakers, under Mic setup (MicTone.svelte; approved "One place for settings" mockup, 2026-12-05).
 	// A saved preset keeps this mic's level and every effect setting. While the mics play here, a green
 	// meter beside Level shows the sound now and a clip light lights for 3 seconds when it goes too loud;
 	// selecting the light opens this mic's settings (approved "New sound controls" mockup, 2026-12-05,

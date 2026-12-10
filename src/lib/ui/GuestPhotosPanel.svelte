@@ -93,10 +93,8 @@
 </script>
 
 <section class="card photos" aria-labelledby="photos-title">
-	<div class="head">
-		<CardTitle id="photos-title" icon={ImageIcon}>{m.photos_title()}</CardTitle>
-		<Checkbox tone="strong" checked={d.guestPhotos} onchange={(checked) => set({ guestPhotos: checked })}>{m.photos_allow()}</Checkbox>
-	</div>
+	<!-- Its switch is in the Soundstage list (SoundstagePlace.svelte), as each game's is in Games. -->
+	<CardTitle id="photos-title" icon={ImageIcon}>{m.photos_title()}</CardTitle>
 	<span class="note">
 		{m.photos_gate()}
 		{#if d.look !== 'photos'}
@@ -173,13 +171,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
-	}
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.6rem;
 	}
 	h3 {
 		margin: 0;

@@ -15,6 +15,8 @@
 		heading?: string;
 		/** An on/off switch for the section itself, shown in the list (Games: each game and extra). */
 		toggle?: { checked: boolean; onclick: () => void };
+		/** The section uses the whole width beside the list, for parts laid out in columns (the mic cards). */
+		fill?: boolean;
 		body: Snippet;
 	};
 </script>
@@ -143,7 +145,7 @@
 			<!-- A new box for each section, so it always starts at its top. -->
 			{#key shown.card}
 				<div class="scroll">
-					<div class="slot body" data-card={shown.card} tabindex="-1">{@render shown.body()}</div>
+					<div class="slot body" class:fill={shown.fill} data-card={shown.card} tabindex="-1">{@render shown.body()}</div>
 				</div>
 			{/key}
 		</section>
@@ -277,6 +279,9 @@
 	.body {
 		max-width: 760px;
 		outline: none;
+	}
+	.body.fill {
+		max-width: none;
 	}
 	header {
 		display: flex;

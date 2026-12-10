@@ -14,6 +14,7 @@ import {
 	artistMbid,
 	listenBrainzSimilar,
 	listenBrainzSitewide,
+	listenBrainzSitewideCount,
 	listenBrainzTop,
 	voiceTypeQuery,
 	wikidataVoiceType
@@ -102,13 +103,18 @@ export class ListenBrainzSimilarity implements SimilarityProvider {
 	}
 }
 
+/** Recordings asked for at once from the sitewide list (ListenBrainz allows at least 500, our own check 2026-12-10). */
+const POPULAR_PAGE = 100;
+
 export class ListenBrainzPopularity implements PopularityProvider {
 	readonly id = 'listenbrainz';
 	constructor(private readonly web: PoliteFetch) {}
 
-	async topSongs(limit: number): Promise<SongRef[]> {
-		const data = await this.web.json(`https://api.listenbrainz.org/1/stats/sitewide/recordings?range=month&count=100`);
-		return listenBrainzSitewide(data, limit);
+	async topSongs(offset: number): Promise<{ songs: SongRef[]; next: number | null }> {
+		const data = await this.web.json(`https://api.listenbrainz.org/1/stats/sitewide/recordings?range=month&count=${POPULAR_PAGE}&offset=${offset}`);
+		const held = listenBrainzSitewideCount(data);
+		if (held === null) throw new Error('ListenBrainz did not answer');
+		return { songs: listenBrainzSitewide(data, POPULAR_PAGE), next: held < POPULAR_PAGE ? null : offset + POPULAR_PAGE };
 	}
 }
 

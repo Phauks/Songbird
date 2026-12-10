@@ -6,6 +6,7 @@ import type { ListKind, ListTile, SongList } from '#lib/core/songs/discover.ts';
 import { loadChart, chartName } from '#lib/client/charts.svelte.ts';
 import { squareFlagOf } from '#lib/client/flags.ts';
 import { colorsFor } from '#lib/core/songs/catalog.ts';
+import { SUGGEST_COUNTS } from '#lib/core/suggest/messages.ts';
 
 async function getJson<T>(path: string): Promise<T | null> {
 	try {
@@ -50,5 +51,9 @@ export async function loadList(kind: ListKind, id: string): Promise<SongList | n
 	return once<SongList>(`/api/browse/${kind}?id=${encodeURIComponent(id)}`, (found) => Array.isArray(found.songs));
 }
 
-/** Whose suggestions Discover shows on the host screen: a singer's name, or '' for everyone. */
-export const suggestFor = $state({ name: '' });
+/**
+ * Whose suggestions Discover shows on the host screen (a singer's name, or '' for everyone) and how
+ * many songs per list it asks for. One ask for the screen: Discover's short list and its Show more
+ * page are both on the page and share the room's one answer.
+ */
+export const suggestFor = $state({ name: '', count: SUGGEST_COUNTS.step as number });

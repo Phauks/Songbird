@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong } from '../room/protocol.ts';
-import { DEFAULT_SUGGEST_SETTINGS, loadSuggestSettings, parseSuggestMessage, parseSuggestSettings, SUGGEST_ALLOWED } from './messages.ts';
+import { DEFAULT_SUGGEST_SETTINGS, loadSuggestSettings, parseSuggestMessage, parseSuggestSettings, SUGGEST_ALLOWED, SUGGEST_COUNTS } from './messages.ts';
 
 const parse = (value: unknown) => parseSuggestMessage(JSON.stringify(value), parseSong);
 
@@ -14,8 +14,11 @@ describe('suggestion messages', () => {
 		expect(parse({ type: 'suggest', mode: 'me', singer: 'Ana' })).toEqual({ type: 'suggest', mode: 'me', singer: 'Ana' });
 		expect(parse({ type: 'suggest', mode: 'room', singer: 'Ana' })).toEqual({ type: 'suggest', mode: 'room' });
 		expect(parse({ type: 'suggest', mode: 'me', singer: '  ' })).toEqual({ type: 'suggest', mode: 'me' });
-		expect(parse({ type: 'suggest', mode: 'room', more: true })).toEqual({ type: 'suggest', mode: 'room', more: true });
-		expect(parse({ type: 'suggest', mode: 'room', more: 'yes' })).toEqual({ type: 'suggest', mode: 'room' });
+		expect(parse({ type: 'suggest', mode: 'room', count: 60 })).toEqual({ type: 'suggest', mode: 'room', count: 60 });
+		// A count that is no whole number above zero means a phone's own count; a huge one is cut.
+		expect(parse({ type: 'suggest', mode: 'room', count: 'yes' })).toEqual({ type: 'suggest', mode: 'room', count: SUGGEST_COUNTS.base });
+		expect(parse({ type: 'suggest', mode: 'room', count: 1e9 })).toEqual({ type: 'suggest', mode: 'room', count: SUGGEST_COUNTS.most });
+		expect(parse({ type: 'suggest', mode: 'room' })).toEqual({ type: 'suggest', mode: 'room' });
 	});
 
 	it('only takes sensible range check notes', () => {

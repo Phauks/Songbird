@@ -15,10 +15,13 @@
 	const on = $derived(preview.playing === song.id);
 	const progress = $derived(on ? previewProgress(preview.time, preview.length) : 0);
 
-	// A row that goes away while its preview plays stops it.
+	// A row that goes away while its preview plays stops it. Only the id is followed: a list that
+	// is sent again (suggestions after any change in the room) hands each row a new copy of the
+	// same song, which must not stop the preview.
+	const id = $derived(song.id);
 	$effect(() => {
-		const id = song.id;
-		return () => preview.stopIf(id);
+		const playing = id;
+		return () => preview.stopIf(playing);
 	});
 </script>
 

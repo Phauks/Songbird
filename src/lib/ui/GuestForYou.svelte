@@ -8,6 +8,7 @@
 	import type { SuggestedSong } from '#lib/core/suggest/rank.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { browsing } from '#lib/client/browse.svelte.ts';
+	import { preview } from '#lib/client/preview.svelte.ts';
 	import { roomLineOf, YOU } from '#lib/ui/suggest-format.ts';
 	import SongRow from '#lib/ui/SongRow.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,6 +31,7 @@
 			...actions,
 			add(song: Song) {
 				const key = s.fit?.keyShift ?? 0;
+				preview.added(song.id);
 				room.send({ type: 'enqueue', song, singer: name, ...(key ? { key } : {}) });
 			}
 		};

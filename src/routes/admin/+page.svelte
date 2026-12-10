@@ -46,7 +46,8 @@
 	import RecordingSheet from '#lib/ui/RecordingSheet.svelte';
 	import LyricsDetailsSheet from '#lib/ui/LyricsDetailsSheet.svelte';
 	import HostTopBar from '#lib/ui/HostTopBar.svelte';
-	import SectionsPlace, { type PlaceSection } from '#lib/ui/SectionsPlace.svelte';
+	import SectionsPlace, { type PlaceSection } from '#lib/ui/kit/SectionsPlace.svelte';
+	import type { CardId } from '#lib/core/host/places.ts';
 	import LyricsSettings from '#lib/ui/LyricsSettings.svelte';
 	import BrowseView from '#lib/ui/BrowseView.svelte';
 	import Discover from '#lib/ui/Discover.svelte';
@@ -124,7 +125,7 @@
 	});
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
-		const list: PlaceSection[] = [];
+		const list: PlaceSection<CardId>[] = [];
 		// What the host sets once for the sound, mics and queue comes first; the app's own settings
 		// follow under a line (approved "One place for settings" mockup, 2026-12-05).
 		if (live) {
@@ -265,7 +266,7 @@
 					{#if live}<div class="slot" data-card="facts" tabindex="-1"><FactsPanel {room} {live} hostKey={key} /></div>{/if}
 				</div>
 
-				<!-- Games: the Party games switch, then the game, standings and extras while it is on (Games layout mockup, 2026-12-10). -->
+				<!-- Games: a list of games and extras, each with its switch, beside the open one's settings (Games layout mockup, 2026-12-10). -->
 				<div class="view" hidden={place !== 'games' || !!browsing.current}>
 					{#if live}<GamesPlace {room} {live} />{/if}
 				</div>

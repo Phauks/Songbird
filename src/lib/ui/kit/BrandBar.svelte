@@ -17,6 +17,7 @@
 		neon = 'off',
 		logo = 'always',
 		compact = false,
+		bird = false,
 		tag = 'header',
 		children
 	}: {
@@ -26,6 +27,8 @@
 		logo?: 'always' | 'narrow';
 		/** On the narrowest screens (420px and less), the bird without its name, to leave room. */
 		compact?: boolean;
+		/** Only the bird, at every width: a collapsed side menu has no room for the name. */
+		bird?: boolean;
 		/** header, or div when the bar is inside another landmark. */
 		tag?: 'header' | 'div';
 		children?: Snippet;
@@ -34,7 +37,7 @@
 
 <svelte:element this={tag} class="brandbar">
 	<span class="brand" class:narrow={logo === 'narrow'} class:compact>
-		<span class="full"><Logo {neon} /></span>
+		<span class="full"><Logo {neon} name={!bird} /></span>
 		{#if compact}<span class="bird"><Logo {neon} name={false} /></span>{/if}
 	</span>
 	{@render children?.()}

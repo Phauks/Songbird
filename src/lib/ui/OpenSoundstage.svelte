@@ -23,8 +23,8 @@
 	$effect(freeName);
 </script>
 
-<a class="row" href={stageUrl} target={TARGET} title={m.stage_open()} onclick={freeName}>
-	<ExternalLink size={22} aria-hidden="true" />{m.stage_open()}
+<a class="row" href={stageUrl} target={TARGET} onclick={freeName}>
+	<ExternalLink size={22} aria-hidden="true" /><span class="name">{m.stage_open()}</span>
 </a>
 
 <style>
@@ -39,6 +39,12 @@
 		border-radius: var(--radius);
 		color: var(--muted);
 		text-decoration: none;
+		/* The words are cut off, not wrapped, while the side menu collapses around the link. */
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	.row :global(svg) {
+		flex: none;
 	}
 	.row:hover {
 		background: var(--surface-2);

@@ -54,6 +54,7 @@ export const CARDS = [
 	'scoring',
 	'rentedGpu',
 	'languages',
+	'sideMenu',
 	'about'
 ] as const;
 export type CardId = (typeof CARDS)[number];
@@ -99,8 +100,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro).
 	// Lyrics (Word timing) follows the queue (mockup "Lyric timing source setting", 2026-12-07).
 	// Pitch and scoring is set once and works without any game, so it left Games for here (Games
-	// layout mockup, 2026-12-10).
-	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'rentedGpu', 'suggestions', 'about'],
+	// layout mockup, 2026-12-10). Side menu (collapse to icons, open on hover) is about this screen
+	// on this device, so it follows Languages (collapsible side menu mockup, 2026-12-10).
+	settings: ['soundSettings', 'computerMics', 'trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'sideMenu', 'rentedGpu', 'suggestions', 'about'],
 	// Help is its own page of topics, reports and checks (HelpView.svelte), not cards.
 	help: []
 };

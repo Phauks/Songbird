@@ -76,7 +76,9 @@
 		roughFilled: String(percent(ESTIMATE_LIMITS.roughFilled))
 	});
 
-	/** The entry line under "LRCLIB": its number and how its length compares with the catalogue's. */
+	/** The LRCLIB entry's number and how its length compares with the catalogue's, for the copied details only: on
+	 * the screen the open in new tab button leads to the entry (Trevor, 2026-12-10: "you don't need to state the
+	 * entry and length, since we have the open in new tab area"). */
 	function entryLine(id: number | undefined, seconds: number | undefined): string {
 		if (id === undefined) return '';
 		if (seconds === undefined || !song) return m.lyrics_details_entry({ id: String(id) });
@@ -134,12 +136,14 @@
 	/** The note beside "Word timing": what it is, and how to start it for a song not in the queue. */
 	const timingNote = $derived([m.lyrics_details_timing_note(), ...(inRoom ? [] : [m.lyrics_details_timing_add()])].join('\n'));
 
-	/** The note beside "Expected timing": why this song is not Good, when it is not, then how the estimate is made. */
+	/** The note beside "Expected timing": why this song is not Good, when it is not, then the share of words each level
+	 * stands for (our own reading of docs/lyrics.md: with line times 92% and 87% of words landed within 0.3 s on the
+	 * test songs, with plain words 61 to 86%). Kept to the percents (Trevor, 2026-12-10: "just show percents. dont be verbose"). */
 	function expectedNote(f: FoundLyrics): string {
-		const rule = m.lyrics_details_expected_note({ seconds: String(FAR_LENGTH) });
-		if (!f.lineTimes) return `${m.lyrics_details_expected_plain()}\n${rule}`;
-		if (f.lrclibSeconds !== undefined && song && Math.abs(f.lrclibSeconds - song.duration) > FAR_LENGTH) return `${m.lyrics_details_expected_far()}\n${rule}`;
-		return rule;
+		const levels = m.lyrics_details_expected_note();
+		if (!f.lineTimes) return `${m.lyrics_details_expected_plain()}\n${levels}`;
+		if (f.lrclibSeconds !== undefined && song && Math.abs(f.lrclibSeconds - song.duration) > FAR_LENGTH) return `${m.lyrics_details_expected_far({ seconds: String(FAR_LENGTH) })}\n${levels}`;
+		return levels;
 	}
 
 	/** Why there is nothing to time, when LRCLIB has no words for the song. */
@@ -158,8 +162,10 @@
 		if (d) {
 			rows.push(
 				[m.lyrics_details_estimate(), ESTIMATE[d.estimate]()],
-				[m.lyrics_details_words(), [d.wordsFrom === 'lrclib' ? m.lyrics_details_words_lrclib() : m.lyrics_details_words_sent(), entryLine(d.lrclibId, d.lrclibSeconds)].filter(Boolean).join(', ')],
+				[m.lyrics_details_source(), [d.wordsFrom === 'lrclib' ? m.lyrics_details_words_lrclib() : m.lyrics_details_words_sent(), entryLine(d.lrclibId, d.lrclibSeconds)].filter(Boolean).join(', ')],
 				...(shownSync(timedSync(d)) ? [[m.lyrics_sync_title(), SYNC[shownSync(timedSync(d))!]()] as [string, string]] : []),
+				[m.lyrics_details_lines(), String(d.lines)],
+				[m.lyrics_details_words(), String(d.words)],
 				[m.lyrics_details_line_times(), lineTimes(d)],
 				[m.lyrics_details_word_times(), `${wordSource(d)}, ${wordTimes(d)}`],
 				[m.lyrics_details_squeezed(), m.lyrics_details_percent({ percent: String(percent(d.squeezed)) })],
@@ -169,12 +175,13 @@
 			rows.push(
 				[m.lyrics_details_timing(), timing],
 				[m.lyrics_details_expected(), f.expected === 'fair' ? ESTIMATE.fair() : ESTIMATE.good()],
-				[m.lyrics_details_words(), [m.lyrics_details_words_lrclib(), entryLine(f.lrclibId, f.lrclibSeconds)].filter(Boolean).join(', ')],
+				[m.lyrics_details_source(), [m.lyrics_details_words_lrclib(), entryLine(f.lrclibId, f.lrclibSeconds)].filter(Boolean).join(', ')],
 				...(shownSync(lrclibSync(f)) ? [[m.lyrics_sync_title(), SYNC[shownSync(lrclibSync(f))!]()] as [string, string]] : []),
-				[m.lyrics_details_lines(), `${m.lyrics_details_lines_count({ lines: String(f.lines) })}, ${m.lyrics_details_words_count({ words: String(f.words) })}`]
+				[m.lyrics_details_lines(), String(f.lines)],
+				[m.lyrics_details_words(), String(f.words)]
 			);
 		} else {
-			rows.push([m.lyrics_details_words(), nothing(f) ?? '']);
+			rows.push([m.lyrics_details_source(), nothing(f) ?? '']);
 		}
 		if (recording) rows.push([m.lyrics_details_recording(), m.lyrics_details_youtube({ channel: recording.channel ?? recording.title, ref: recording.ref })]);
 		if (d) rows.push([m.lyrics_details_timed_with(), timedWith(d)]);
@@ -211,7 +218,7 @@
 	</dt>
 {/snippet}
 
-{#snippet entry(id: number | undefined, seconds: number | undefined)}
+{#snippet entry(id: number | undefined)}
 	<span class="source">
 		{m.lyrics_details_words_lrclib()}
 		{#if id !== undefined}
@@ -220,7 +227,18 @@
 			</a>
 		{/if}
 	</span>
-	{#if entryLine(id, seconds)}<small>{entryLine(id, seconds)}</small>{/if}
+{/snippet}
+
+<!-- The lines and the words each have a row of their own (Trevor, 2026-12-10: "have a new section for words"). -->
+{#snippet counts(lines: number, words: number)}
+	<div class="row">
+		{@render name(m.lyrics_details_lines())}
+		<dd>{lines}</dd>
+	</div>
+	<div class="row">
+		{@render name(m.lyrics_details_words())}
+		<dd>{words}</dd>
+	</div>
 {/snippet}
 
 {#snippet syncRow(sync: Sync | null)}
@@ -249,12 +267,13 @@
 					</dd>
 				</div>
 				<div class="row">
-					{@render name(m.lyrics_details_words())}
+					{@render name(m.lyrics_details_source())}
 					<dd>
-						{#if d.wordsFrom === 'lrclib'}{@render entry(d.lrclibId, d.lrclibSeconds)}{:else}{m.lyrics_details_words_sent()}{/if}
+						{#if d.wordsFrom === 'lrclib'}{@render entry(d.lrclibId)}{:else}{m.lyrics_details_words_sent()}{/if}
 					</dd>
 				</div>
 				{@render syncRow(shownSync(timedSync(d)))}
+				{@render counts(d.lines, d.words)}
 				<div class="row">
 					{@render name(m.lyrics_details_line_times(), m.lyrics_details_line_times_note())}
 					<dd>{lineTimes(d)}{#if d.placement === 'line-times+transcript'}<small>{m.lyrics_details_lines_some_heard()}</small>{/if}</dd>
@@ -294,17 +313,11 @@
 					</dd>
 				</div>
 				<div class="row">
-					{@render name(m.lyrics_details_words())}
-					<dd>{@render entry(f.lrclibId, f.lrclibSeconds)}</dd>
+					{@render name(m.lyrics_details_source())}
+					<dd>{@render entry(f.lrclibId)}</dd>
 				</div>
 				{@render syncRow(shownSync(lrclibSync(f)))}
-				<div class="row">
-					{@render name(m.lyrics_details_lines())}
-					<dd>
-						<span class="count">{m.lyrics_details_lines_count({ lines: String(f.lines) })}</span>
-						<span class="count">{m.lyrics_details_words_count({ words: String(f.words) })}</span>
-					</dd>
-				</div>
+				{@render counts(f.lines, f.words)}
 				{@render recordingRow()}
 			</dl>
 		{:else}
@@ -379,9 +392,6 @@
 		margin-block: -12px;
 		margin-inline-start: -6px;
 		color: var(--muted);
-	}
-	.count {
-		display: block;
 	}
 	.track {
 		display: block;

@@ -36,7 +36,7 @@ import {
 import { dropPhoneSongs } from './phones.ts';
 import { shuffled } from './queue-moves.ts';
 import { allowedKey, allowedRate, changeRate } from '../playback/key-tempo.ts';
-import { battlesOn, kingOn, ranked, teamsOn } from '../party/settings.ts';
+import { battlesOn, contests, partyOn, teamsOn } from '../party/settings.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
 import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
@@ -607,7 +607,7 @@ export function withScore(state: RoomState, score: SongScore | null): RoomState 
  * King of the stage are playing, or a battle is on stage.
  */
 function contest(state: RoomState): boolean {
-	return ranked(state.party) || teamsOn(state.party) || kingOn(state.party) || (state.party.on && !!state.nowPlaying?.battle);
+	return contests(state.party) || (partyOn(state.party) && !!state.nowPlaying?.battle);
 }
 
 /**

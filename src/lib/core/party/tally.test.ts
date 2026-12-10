@@ -5,7 +5,10 @@ import { DEMO_SONGS } from '../songs/songs.ts';
 import { DEFAULT_PARTY } from './settings.ts';
 import { castVote, crowdResult, recordSong, voterKey, VOTE_SECONDS, votingOpen, type SongTally } from './tally.ts';
 
-const on = { ...DEFAULT_PARTY, on: true };
+/** The extras that used to start on: leaderboard, crowd vote and awards. */
+const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
+
+const on = { ...ALL_ON };
 const entry: QueueEntry = { id: 'e1', song: DEMO_SONGS[0], singer: 'Ana', partners: ['Ben'], round: 0, addedAt: 0 };
 const singer = (name: string, total: number) => ({
 	singer: name,
@@ -26,7 +29,7 @@ const singer = (name: string, total: number) => ({
 const score: SongScore = { entryId: 'e1', title: 't', artist: 'a', at: 0, singers: [singer('Ana', 80), singer('Ben', 70)] };
 
 describe('party tally', () => {
-	it('records nothing while Party games is off', () => {
+	it('records nothing while every game and extra is off', () => {
 		expect(recordSong([], DEFAULT_PARTY, entry, score, { cheers: 3 }, 1000)).toEqual([]);
 	});
 

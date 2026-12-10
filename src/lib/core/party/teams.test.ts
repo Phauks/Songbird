@@ -7,6 +7,9 @@ import { DEFAULT_PARTY, standingsBetweenSongs } from './settings.ts';
 import type { SongTally } from './tally.ts';
 import { entryTeam, fitTeams, joinTeam, plainRelay, relayEntry, shuffleTeams, smallestTeam, teamStandings, teamTurns, type Team } from './teams.ts';
 
+/** The extras that used to start on: leaderboard, crowd vote and awards. */
+const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
+
 let n = 0;
 const ctx = { now: 1000, newId: () => `id${++n}` };
 const entry = (id: string, singer: string, round = 0): QueueEntry => ({ id, song: DEMO_SONGS[0], singer, round, addedAt: 0 });
@@ -16,7 +19,7 @@ const two = (blue: string[], gold: string[]): Team[] => [
 ];
 
 function room(party: Partial<RoomState['party']> = {}, teams: Team[] = two(['Ana', 'Chris'], ['Ben', 'Eli'])): RoomState {
-	return { ...emptyRoom('ABCD'), party: { ...DEFAULT_PARTY, on: true, game: 'teams', ...party }, teams };
+	return { ...emptyRoom('ABCD'), party: { ...ALL_ON, teams: true, ...party }, teams };
 }
 
 function song(team: Team['id'] | undefined, score: number | null, extra: Partial<SongTally> = {}): SongTally {
@@ -96,17 +99,17 @@ describe('teams', () => {
 	});
 
 	it('show the team scoreboard between songs, even with the leaderboard off', () => {
-		expect(standingsBetweenSongs({ ...DEFAULT_PARTY, on: true, game: 'teams', leaderboard: false }, 1)).toBe(true);
-		expect(standingsBetweenSongs({ ...DEFAULT_PARTY, on: true, leaderboard: false }, 1)).toBe(false);
+		expect(standingsBetweenSongs({ ...ALL_ON, teams: true, leaderboard: false }, 1)).toBe(true);
+		expect(standingsBetweenSongs({ ...ALL_ON, leaderboard: false }, 1)).toBe(false);
 	});
 });
 
 describe('teams in the room', () => {
 	it('start when the host picks Teams, and Shuffle evenly deals out everyone here', () => {
-		const state = { ...room({ game: 'none' }, []), history: [entry('h', 'Dee')] };
-		const picked = applyMessage(state, { type: 'party', party: { game: 'teams' } }, 'admin', ctx);
+		const state = { ...room({ teams: false }, []), history: [entry('h', 'Dee')] };
+		const picked = applyMessage(state, { type: 'party', party: { teams: true } }, 'admin', ctx);
 		expect(picked.kind === 'state' && picked.state.teams.map((t) => t.members)).toEqual([[], []]);
-		const shuffled = applyMessage(state, { type: 'party', party: { game: 'teams', teamJoin: 'shuffle' } }, 'admin', { ...ctx, present: () => ['Ana', 'Ben', 'Cy'], random: () => 0 });
+		const shuffled = applyMessage(state, { type: 'party', party: { teams: true, teamJoin: 'shuffle' } }, 'admin', { ...ctx, present: () => ['Ana', 'Ben', 'Cy'], random: () => 0 });
 		expect(shuffled.kind === 'state' && shuffled.state.teams.flatMap((t) => t.members).sort()).toEqual(['Ana', 'Ben', 'Cy', 'Dee']);
 	});
 
@@ -115,7 +118,7 @@ describe('teams in the room', () => {
 		const joined = applyMessage(state, { type: 'joinTeam', team: 'gold' }, 'guest', { ...ctx, sender: 'Fay' });
 		expect(joined.kind === 'state' && joined.state.teams[1].members).toEqual(['Fay']);
 		expect(applyMessage(room({ teamJoin: 'host' }), { type: 'joinTeam', team: 'gold' }, 'guest', { ...ctx, sender: 'Fay' })).toEqual({ kind: 'error', reason: 'host-picks-teams' });
-		expect(applyMessage(room({ game: 'none' }), { type: 'joinTeam' }, 'guest', { ...ctx, sender: 'Fay' })).toEqual({ kind: 'error', reason: 'teams-off' });
+		expect(applyMessage(room({ teams: false }), { type: 'joinTeam' }, 'guest', { ...ctx, sender: 'Fay' })).toEqual({ kind: 'error', reason: 'teams-off' });
 		// With Shuffle evenly, a phone with no team can only ask to be put somewhere.
 		const shuffle = room({ teamJoin: 'shuffle' }, two(['Ana', 'Chris'], ['Ben']));
 		const asked = applyMessage(shuffle, { type: 'joinTeam' }, 'guest', { ...ctx, sender: 'Fay' });

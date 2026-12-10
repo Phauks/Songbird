@@ -21,6 +21,9 @@ import {
 import { recordSong, VOTE_SECONDS, type SongTally } from './tally.ts';
 import { DEFAULT_PARTY } from './settings.ts';
 
+/** The extras that used to start on: leaderboard, crowd vote and awards. */
+const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
+
 let n = 0;
 const ctx = (extra: Record<string, unknown> = {}) => ({ now: 1000, newId: () => `id${++n}`, ...extra });
 const apply = (state: RoomState, message: Parameters<typeof applyMessage>[1], role: 'admin' | 'guest' = 'admin', extra = {}) => {
@@ -46,7 +49,7 @@ const singer = (name: string, total: number, pitch = 0.8): SingerScore => ({
 	noteCount: 0,
 	lines: []
 });
-const party = { ...DEFAULT_PARTY, on: true, game: 'battle' as const };
+const party = { ...ALL_ON, battle: true };
 
 /** Records a battle song with these scores (by singer name) into the tally. */
 function sing(tally: SongTally[], battle: Battle, scores: Record<string, number>, id: string, now = 0, cheers = 0): SongTally[] {
@@ -148,14 +151,14 @@ describe('battle rules', () => {
 });
 
 function battleRoom(): RoomState {
-	let state = apply(emptyRoom('ABCD'), { type: 'party', party: { on: true, game: 'battle' } });
+	let state = apply(emptyRoom('ABCD'), { type: 'party', party: { leaderboard: true, vote: true, awards: true, battle: true } });
 	state = apply(state, { type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ana' }, 'guest', { sender: 'Ana', deviceId: 'phone-ana-1' });
 	return apply(state, { type: 'enqueue', song: DEMO_SONGS[1], singer: 'Cy' }, 'guest', { sender: 'Cy', deviceId: 'phone-cy-1' });
 }
 
 describe('battles in the room', () => {
 	it('needs Battle picked as the game', () => {
-		let state = apply(emptyRoom('ABCD'), { type: 'party', party: { on: true } });
+		let state = apply(emptyRoom('ABCD'), { type: 'party', party: { leaderboard: true, vote: true, awards: true } });
 		state = apply(state, { type: 'enqueue', song: DEMO_SONGS[0], singer: 'Ana' });
 		const out = applyMessage(state, { type: 'battle', entryId: state.queue[0].id, battle: { singers: ['Ana', 'Ben'], format: 'side', judge: 'score', rounds: 1 } }, 'admin', ctx());
 		expect(out).toEqual({ kind: 'error', reason: 'battles-off' });

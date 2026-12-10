@@ -8,6 +8,9 @@ import { DEFAULT_PARTY } from './settings.ts';
 import { rouletteSongs } from './roulette-pool.ts';
 import { autoSpin, hiddenTitle, passable, passesLeft, passSpin, spin, spinPool, volunteer, type PoolSong, type SpinInput } from './roulette.ts';
 
+/** The extras that used to start on: leaderboard, crowd vote and awards. */
+const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
+
 let n = 0;
 const ctx = { now: 1000, newId: () => `id${++n}` };
 const pool = (count = 3): PoolSong[] => DEMO_SONGS.slice(0, count).map((song) => ({ song, from: 'favorites', by: ['Ana'], ready: true }));
@@ -17,7 +20,7 @@ const entry = (id: string, singer: string, song = DEMO_SONGS[4]): QueueEntry => 
 
 function room(party: Partial<RoomState['party']> = {}): RoomState {
 	const state = emptyRoom('ABCD');
-	return { ...state, party: { ...DEFAULT_PARTY, on: true, game: 'roulette', ...party } };
+	return { ...state, party: { ...ALL_ON, roulette: true, ...party } };
 }
 
 describe('roulette song pool', () => {
@@ -37,7 +40,7 @@ describe('roulette song pool', () => {
 
 describe('roulette spins', () => {
 	it('needs Roulette picked as the game', () => {
-		expect(spin(room({ game: 'none' }), input(), ctx)).toBe('roulette-off');
+		expect(spin(room({ roulette: false }), input(), ctx)).toBe('roulette-off');
 	});
 
 	it('spins a singer and a song to the front of the queue, with the winner on the wheel', () => {

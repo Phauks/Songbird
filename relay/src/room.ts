@@ -45,7 +45,8 @@ import { linkedVideo } from '../../src/lib/core/songs/youtube-link.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
 import { newRoomCode, parseClientMessage, type ClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
-import { emptyRoom, upgradeRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
+import type { SongParts } from '../../src/lib/core/lyrics/parts.ts';
+import { emptyRoom, singersOf, upgradeRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { hashSecret, relayJoinUrl, RELAY_ROOM_TTL_MS, roomExpired, sameHash } from '../../src/lib/core/joining/relay.ts';
 import { fairInputFor } from '../../src/lib/core/party/fair-input.ts';
 import { rouletteSongs } from '../../src/lib/core/party/roulette-pool.ts';
@@ -72,6 +73,7 @@ import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
 import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { runAlarmSteps } from './alarm-steps.ts';
+import { textUpTo } from './body.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { handleRecording } from './recordings.ts';
 import { RECORDING_CHOICES_PATH, RECORDING_PATH } from '../../src/lib/core/prep/recording.ts';
@@ -121,13 +123,19 @@ export class Room extends DurableObject<Env> {
 	private filesNow: SongFiles | null = null;
 	/** The host's Word timing choice, read from the host's object with song prep and kept as it changes. */
 	private wordTiming: WordTiming = DEFAULT_WORD_TIMING;
+	/** The stored folder of a prepared song's stems and data files, or null before it is prepared. */
+	private readonly stemFolder = (songId: string): string | null => {
+		const status = this.prepNow?.status(songId);
+		return (status && songFolders(status).find((folder) => folder.startsWith('stems/'))) ?? null;
+	};
+	/** What followSong last pointed live scoring at, so a message that changes none of it costs nothing. */
+	private followed: { key: string; saved: SongParts | null } | null = null;
 	/** Song files as the screens and rules read them (src/song-data.ts). */
 	private readonly songData = new RoomSongData({
-		folder: (songId) => {
-			const status = this.prepNow?.status(songId);
-			return (status && songFolders(status).find((folder) => folder.startsWith('stems/'))) ?? null;
-		},
+		folder: (songId) => this.stemFolder(songId),
+		has: (path) => this.files().has(path),
 		text: (path) => this.files().text(path),
+		revision: () => this.files().revision,
 		wordTiming: () => this.wordTiming
 	});
 	/** Song data requests and the host's saved parts (src/room-songs.ts). */
@@ -257,7 +265,14 @@ export class Room extends DurableObject<Env> {
 		if (songPath) {
 			const room = await this.load();
 			await this.prep();
-			return this.songs.handle(request, room, decodeURIComponent(songPath[1]), songPath[2], () => this.isHost(request, secretHash));
+			// An id with a damaged % escape is no song's id.
+			let songId: string;
+			try {
+				songId = decodeURIComponent(songPath[1]);
+			} catch {
+				return Response.json({ error: 'not-found' }, { status: 404 });
+			}
+			return this.songs.handle(request, room, songId, songPath[2], () => this.isHost(request, secretHash));
 		}
 		return Response.json({ error: 'not-found' }, { status: 404 });
 	}
@@ -634,8 +649,7 @@ export class Room extends DurableObject<Env> {
 		if (!machine || !hash) return new Response('Not one of tonight\'s machines', { status: 403 });
 		// The start script's hello and steps, before the worker connects (src/lib/core/prep/machine-report.ts).
 		if (report) {
-			const text = Number(request.headers.get('content-length') ?? 0) > MAX_REPORT_BYTES ? '' : await request.text();
-			const known = await machines.report(hash, text);
+			const known = await machines.report(hash, (await textUpTo(request, MAX_REPORT_BYTES)) ?? '');
 			if (known) await this.schedule();
 			return new Response(known ? 'ok' : 'Not a report', { status: known ? 200 : 400 });
 		}
@@ -726,6 +740,7 @@ export class Room extends DurableObject<Env> {
 	/** Forgets what this wake knew of song prep (a new room starts). */
 	private forgetSongPrep(): void {
 		this.links.clear();
+		this.followed = null;
 		this.machinesNow = null;
 		this.preparing = null;
 		this.prepNow = null;
@@ -778,11 +793,20 @@ export class Room extends DurableObject<Env> {
 	private async followSong(room: RoomState): Promise<void> {
 		const entry = room.nowPlaying;
 		// With finding the tune off (Pitch and scoring) no melody is read.
-		if (!entry || !room.scoring.tune) return this.scoring.setSong(null, null);
-		this.scoring.setSong(entry.id, this.songData.melody(entry.song));
+		if (!entry || !room.scoring.tune) {
+			this.followed = null;
+			return this.scoring.setSong(null, null);
+		}
 		const saved = await this.songs.savedParts(entry.song.id);
+		// Every room message comes through here, a mic's pitch many times a second. Nothing is
+		// worked out again while the entry, its singers and parts, the stored files and the
+		// host's Word timing choice are all as they were.
+		const key = JSON.stringify([entry.id, entry.song.id, entry.song.duration, singersOf(entry), entry.cast ?? null, entry.battle?.format ?? null, this.files().revision, this.wordTiming, this.stemFolder(entry.song.id)]);
+		if (this.followed?.key === key && this.followed.saved === saved) return;
+		this.scoring.setSong(entry.id, this.songData.melody(entry.song));
 		this.scoring.setRanges(this.songData.ranges(entry, saved));
 		this.scoring.setMelodies(this.songData.melodies(entry, saved));
+		this.followed = { key, saved };
 	}
 
 	/** Sends the live scores a quarter second from now, once, while anyone is being scored. */

@@ -60,7 +60,15 @@ export class RoomScreenKeys {
 			const code = readPairCode(body?.code);
 			if (!code) return Response.json({ error: 'code' }, { status: 400 });
 			const screen = await takeScreenCode(this.room.env, code);
-			if (!screen) return Response.json({ error: 'code' }, { status: 404 });
+			if (!screen) {
+				// A code is four digits and good for ten minutes, so wrong tries are counted per
+				// address (PAIR_LIMIT, 5 a minute): at most 50 of the 10,000 codes can be tried
+				// while one code is good, and no host can take over the screens waiting elsewhere by
+				// trying every code (our own arithmetic). A typing mistake or two stays under it.
+				const visitor = request.headers.get('cf-connecting-ip') ?? 'unknown';
+				if (!(await this.room.env.PAIR_LIMIT.limit({ key: visitor })).success) return Response.json({ error: 'busy' }, { status: 429 });
+				return Response.json({ error: 'code' }, { status: 404 });
+			}
 			const key = await this.keyFor(screen);
 			const name = (await screenObject(this.room.env, screen).pair(await this.room.owner(), await this.room.code(), key)) || screenNameFrom('');
 			await host.addScreen({ id: screen, name });

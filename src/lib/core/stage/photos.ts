@@ -43,7 +43,8 @@ export const MAX_WAITING_PER_PHONE = 3;
 export const PHOTO_GAP_MS = 10_000;
 /**
  * Photos a room keeps in all. They share the room's storage with its song files (a room holds
- * 1 GB on the Workers Free plan, https://developers.cloudflare.com/durable-objects/platform/limits/):
+ * 10 GB on Workers Paid, which the relay runs on, and song files may use 8 GB of it,
+ * relay/wrangler.jsonc; https://developers.cloudflare.com/durable-objects/platform/limits/):
  * 200 photos as guest devices send them, shrunk to PHOTO_EDGE, are well under 100 MB (our own
  * estimate at about 0.4 MB a photo).
  */

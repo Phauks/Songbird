@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../songs/songs.ts';
-import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, stepFromJob, DEFAULT_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
+import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, stepFromJob, STEM_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
 
 const song: Song = { id: 'deezer:123', title: 'Dancing Queen', artist: 'ABBA', duration: 231.4, album: 'Arrival', colors: ['#000', '#fff'] };
 
@@ -40,24 +40,17 @@ describe('job ids', () => {
 });
 
 describe('what the worker is asked for', () => {
-	it('asks for every step, with 128 kbps stems by default', () => {
+	it('asks for 160 kbps stems and names no steps, so the worker runs them all', () => {
 		const spec = jobSpecFor(song, 'vid12345678', 3);
 		expect(spec).toEqual({
 			id: jobIdFor(song.id),
 			youtube: 'vid12345678',
 			priority: 3,
-			kbps: DEFAULT_KBPS,
-			steps: { separation: true, backing: true, loudness: true, lyrics: true, roman: true, beats: true, melody: true, envelopes: true },
+			kbps: 160,
 			beats: 'full',
 			lyrics: { title: 'Dancing Queen', artist: 'ABBA', album: 'Arrival', seconds: 231 }
 		});
-		expect(DEFAULT_KBPS).toBe(128);
-	});
-
-	it('takes the bitrate and beat model from the options', () => {
-		const spec = jobSpecFor(song, 'v', 0, { kbps: 96, beats: 'small' });
-		expect(spec.kbps).toBe(96);
-		expect(spec.beats).toBe('small');
+		expect(STEM_KBPS).toBe(160);
 	});
 
 	it('leaves out an album or length the catalogue did not give', () => {
@@ -81,7 +74,7 @@ describe('files saved from the worker', () => {
 	it('keeps only plain names of the kinds a song uses', () => {
 		expect(isServedFile('vocals.opus')).toBe(true);
 		expect(isServedFile('package.json')).toBe(true);
-		expect(isServedFile('original.m4a')).toBe(true);
+		expect(isServedFile('original.m4a')).toBe(false);
 		expect(isServedFile('video.mp4')).toBe(true);
 		expect(isServedFile('../evil.json')).toBe(false);
 		expect(isServedFile('a/b.json')).toBe(false);
@@ -115,8 +108,8 @@ describe('the status card while the worker has a song', () => {
 		expect(extras).toMatchObject({ step: 'files', detail: { files: { done: 5, of: 6 }, lyrics: 'working' } });
 		const words = stepFromJob(job({ phase: 'finishing', playable: true, tasks, pending: ['lyrics'] }));
 		expect(words).toMatchObject({ step: 'lyrics', detail: { files: { done: 6, of: 6 }, lyrics: 'working' } });
-		const plain = stepFromJob(job({ phase: 'finishing', playable: false, tasks: ['original', 'loudness'], pending: ['loudness'] }));
-		expect(plain.detail).toEqual({ files: { done: 1, of: 2 }, lyrics: 'off', plain: true });
+		const noWords = stepFromJob(job({ phase: 'finishing', playable: false, tasks: ['stem:drums', 'loudness'], pending: ['loudness'] }));
+		expect(noWords.detail).toEqual({ files: { done: 1, of: 2 }, lyrics: 'off' });
 	});
 
 	it('says when the lyrics are still coming', () => {

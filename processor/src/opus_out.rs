@@ -1,6 +1,6 @@
 //! Stems as Ogg Opus files, so a rented GPU sends a song over a slow line in seconds instead of
 //! minutes (thread "Move song prep to rented GPU"). Four 4-minute stems are about 60 MB as the
-//! 32-bit WAV files `package::separate` writes, and about 15 MB at 128 kbps each.
+//! 32-bit WAV files `package::separate` writes, and about 19 MB at 160 kbps each.
 //!
 //! The encoder is opus-rs, a pure-Rust port of libopus that is tested bit for bit against it
 //! (BSD-3-Clause, https://github.com/restsend/opus-rs), so nothing here builds C. The file layout
@@ -21,10 +21,11 @@ use serde::Serialize;
 
 use crate::audio::{self, Pcm};
 
-/// Bitrates a host can choose per stem, in kbps (Trevor, 2026-12-04: "allow users to decide the
-/// bitrate ... or at least aim for 128kb").
+/// Bitrates a job may ask for per stem, in kbps. The room always asks for the highest, with no
+/// setting (Trevor, 2026-12-10: "decided for highest bit rate"; src/lib/core/prep/gpu-jobs.ts
+/// STEM_KBPS). The others stay because a room deployed before that still asks for 128.
 pub const BITRATES_KBPS: [u32; 4] = [64, 96, 128, 160];
-pub const DEFAULT_KBPS: u32 = 128;
+pub const DEFAULT_KBPS: u32 = 160;
 
 /// Opus always codes at 48 kHz (RFC 6716 section 2).
 pub const OPUS_RATE: u32 = 48_000;

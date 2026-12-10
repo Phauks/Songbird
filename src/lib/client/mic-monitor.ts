@@ -29,6 +29,7 @@ import {
 import type { DynamicsKind, DynamicsMessage } from '#lib/core/sound/dynamics.ts';
 import { SPEAKER_TONE_HZ, type SpeakerTone } from '#lib/core/sound/talk-over.ts';
 import type { MicMonitor } from '#lib/core/ports.ts';
+import { m } from '#lib/paraglide/messages.js';
 import dynamicsUrl from './mic-dynamics.worklet.ts?worker&url';
 
 const IDLE: MonitorStatus = { running: false, error: null, output: null, latencyMs: null, underruns: 0, mics: [] };
@@ -192,7 +193,7 @@ export class WebAudioMicMonitor implements MicMonitor {
 
 	async testDelay(): Promise<number> {
 		const status = await this.status();
-		if (status.latencyMs === null) throw new Error('Turn mics on first.');
+		if (status.latencyMs === null) throw new Error(m.monitor_test_needs_mics());
 		return status.latencyMs;
 	}
 

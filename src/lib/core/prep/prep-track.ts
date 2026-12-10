@@ -20,8 +20,6 @@ export interface PrepDetail {
 	files?: { done: number; of: number };
 	/** Word timing: still running, done, or not asked for. Absent before the machine says. */
 	lyrics?: 'working' | 'done' | 'off';
-	/** Vocal removal is off: the recording plays as it is, so that step is skipped. */
-	plain?: boolean;
 }
 
 export const TRACK_STEPS = ['find', 'download', 'separate', 'files', 'lyrics'] as const;
@@ -72,7 +70,7 @@ function measured(step: TrackStep, prep: SongPrep): number {
 /** The five parts of a song's bar and the step to name under it. */
 export function prepTrack(prep: SongPrep | undefined): PrepTrack {
 	const detail = prep?.detail;
-	const skipped = (step: TrackStep) => (step === 'separate' && detail?.plain) || (step === 'lyrics' && detail?.lyrics === 'off');
+	const skipped = (step: TrackStep) => step === 'lyrics' && detail?.lyrics === 'off';
 	const make = (state: (step: TrackStep, index: number) => SegmentState, fill: (step: TrackStep) => number = () => 0): TrackSegment[] =>
 		TRACK_STEPS.map((step, index) => {
 			const s = skipped(step) ? 'off' : state(step, index);

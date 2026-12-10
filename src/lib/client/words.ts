@@ -69,7 +69,6 @@ export function prepFailure(prep: SongPrep): string {
 }
 
 const WARNING_WORDS: Record<PrepWarning, () => string> = {
-	'original-vocals': m.prep_warning_original_vocals,
 	'no-melody': m.prep_warning_no_melody,
 	'no-lyrics': m.prep_warning_no_lyrics,
 	'no-timed-lyrics': m.prep_warning_no_timed_lyrics,

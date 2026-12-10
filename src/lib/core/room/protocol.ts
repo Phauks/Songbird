@@ -214,21 +214,6 @@ export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
 	guest: ['enqueue', 'claimSong', 'remove', 'react', 'micOn', 'micOff', 'checkDelay', 'ping', 'pitchFrames', 'delayHeard', 'skip', 'setPart', 'vote', 'challenge', 'answerChallenge', 'pass', 'volunteer', 'joinTeam', 'askTwist', 'dropTwist']
 };
 
-/** Room codes: four letters with no easily confused ones (no I, O, L). */
-const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-
-export function isRoomCode(code: string): boolean {
-	return new RegExp(`^[${CODE_LETTERS}]{4}$`).test(code);
-}
-
-export function newRoomCode(random: () => number = Math.random): string {
-	return Array.from({ length: 4 }, () => CODE_LETTERS[Math.floor(random() * CODE_LETTERS.length)]).join('');
-}
-
-export function isRole(value: string | null): value is Role {
-	return value === 'stage' || value === 'admin' || value === 'guest';
-}
-
 const FONTS: DisplaySettings['font'][] = ['Space Grotesk', 'Atkinson Hyperlegible', 'Lexend'];
 const SIZES: DisplaySettings['size'][] = ['medium', 'large', 'huge', 'giant'];
 const HIGHLIGHTS: DisplaySettings['highlight'][] = ['wipe', 'word', 'ball', 'underline'];

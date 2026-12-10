@@ -176,6 +176,7 @@ export interface MixSettings extends SongLevels {
 }
 
 export interface RoomState {
+	/** The room's code, as in `join.code` (relay/src/room.ts claim). */
 	code: string;
 	nowPlaying: QueueEntry | null;
 	playback: Playback | null;

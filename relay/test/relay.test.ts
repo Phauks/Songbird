@@ -475,16 +475,36 @@ describe('a night in the relay', () => {
 });
 
 describe("a host's own data", () => {
-	it('keeps favorites from night to night in the same browser, and only there', async () => {
+	it("keeps the host's liked songs from night to night in the same browser, tells screens only what changed, and keeps them from guest devices", async () => {
 		const first = await startNight();
 		expect(first.hostCookie).toMatch(/^songbird_host=[A-Za-z0-9_-]{43}$/);
+		const firstHost = await connect(first.cookie, { role: 'admin', key: first.key });
+		expect((await firstHost.next('library')).library.favorites).toEqual([]);
 		const phone = await connect(await joinCookie(first.code), { role: 'guest', name: 'Ana', device: 'phone-ana-1' });
-		const empty = await phone.next('library');
-		expect(empty.library.favorites).toEqual([]);
+		await phone.next('library');
+		// A guest's heart is kept on the guest's own device (device-likes.ts): the room refuses it.
 		phone.send({ type: 'favorite', song: DEMO_SONGS[1], on: true });
-		const saved = await phone.next('library');
-		expect(saved.library.favorites.map((favorite) => [favorite.song.id, favorite.by])).toEqual([[DEMO_SONGS[1].id, ['Ana']]]);
-		phone.socket.close();
+		expect(await phone.next('error')).toEqual({ type: 'error', reason: 'not-allowed' });
+		// The host's like reaches the host screen as the one part that changed.
+		firstHost.send({ type: 'favorite', song: DEMO_SONGS[1], on: true });
+		const liked = await firstHost.next('libraryUpdate');
+		expect(Object.keys(liked.update)).toEqual(['favorites']);
+		expect(liked.update.favorites?.map((favorite) => [favorite.song.id, favorite.by])).toEqual([[DEMO_SONGS[1].id, ['Host']]]);
+		// A playlist anyone makes reaches both. It is the first change the guest device hears of:
+		// the like was not sent to it.
+		phone.send({ type: 'makePlaylist', name: 'Duets', song: DEMO_SONGS[2] });
+		const made = await phone.next('libraryUpdate');
+		expect(Object.keys(made.update)).toEqual(['playlists']);
+		expect((await firstHost.next('libraryUpdate')).update.playlists?.map((playlist) => playlist.name)).toEqual(['Duets']);
+		// A guest device that joins now gets its part whole, with no Liked songs.
+		const late = await connect(await joinCookie(first.code), { role: 'guest', name: 'Ben', device: 'phone-ben-1' });
+		const part = (await late.next('library')).library;
+		expect(part.favorites).toEqual([]);
+		expect(part.playlists.map((playlist) => playlist.name)).toEqual(['Duets']);
+		// The Soundstage gets only the recap.
+		const stage = await connect(first.cookie, { role: 'stage', key: first.key });
+		expect((await stage.next('library')).library).toEqual({ favorites: [], playlists: [], nights: [], recap: null });
+		for (const screen of [phone, late, stage, firstHost]) screen.socket.close();
 
 		// The next night in the same browser keeps the same host id and sees the favorite.
 		const second = await startNight(first.hostCookie);

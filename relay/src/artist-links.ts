@@ -19,7 +19,7 @@ const SIMILAR_ALGORITHM = 'session_based_days_7500_session_300_contribution_5_th
 /** Tagged artists asked about, before ordering by listens (MusicBrainz's largest page). */
 const TAGGED_ASKED = 100;
 
-async function deezerArtist(name: string): Promise<ArtistRef | null> {
+export async function deezerArtist(name: string): Promise<ArtistRef | null> {
 	try {
 		const response = await fetch(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`, { signal: AbortSignal.timeout(6000) });
 		return response.ok ? deezerArtistNamed(await response.json(), name) : null;
@@ -31,14 +31,15 @@ async function deezerArtist(name: string): Promise<ArtistRef | null> {
 export class OpenArtistLinks implements ArtistLinks {
 	constructor(private readonly web: PoliteFetch = openData) {}
 
-	async similar(id: string, name: string): Promise<ArtistRef[]> {
+	async similar(id: string, name: string, limit = SIMILAR_SHOWN): Promise<ArtistRef[]> {
 		const mbid = await artistMbid(this.web, id, name);
 		if (!mbid) return [];
 		const data = await this.web.json(`https://labs.api.listenbrainz.org/similar-artists/json?artist_mbids=${mbid}&algorithm=${SIMILAR_ALGORITHM}`);
 		// A failed answer is not "none": the page asks again next time instead of keeping an empty row.
 		if (data === null) throw new Error('ListenBrainz did not answer');
-		const names = listenBrainzSimilar(data, SIMILAR_SHOWN + 4).map((artist) => artist.name);
-		return artistStrip(await Promise.all(names.map(deezerArtist)), id).slice(0, SIMILAR_SHOWN);
+		// A few more than shown are asked about, since some names are not in Deezer.
+		const names = listenBrainzSimilar(data, limit + 4).map((artist) => artist.name);
+		return artistStrip(await Promise.all(names.map(deezerArtist)), id).slice(0, limit);
 	}
 
 	async genre(name: string): Promise<ArtistRef[]> {

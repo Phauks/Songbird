@@ -70,7 +70,7 @@ export { default as SlidersHorizontal } from '@lucide/svelte/icons/sliders-horiz
 export { default as SlidersVertical } from '@lucide/svelte/icons/sliders-vertical';
 export { default as Tv } from '@lucide/svelte/icons/tv';
 export { default as Settings } from '@lucide/svelte/icons/settings';
-/** Settings sections (SectionsPlace.svelte). */
+/** Settings sections (kit/SectionsPlace.svelte). */
 export { default as ChevronRight } from '@lucide/svelte/icons/chevron-right';
 export { default as AudioWaveform } from '@lucide/svelte/icons/audio-waveform';
 export { default as Sparkles } from '@lucide/svelte/icons/sparkles';

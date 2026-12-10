@@ -135,8 +135,10 @@ export type ServerMessage =
 	| { type: 'error'; reason: RoomErrorReason; heard?: number }
 	/** The room's current problems for this screen: all for admin, only their own for the stage and phones. */
 	| { type: 'problems'; problems: Problem[] }
-	/** Favorites and past nights (library.ts), sent on joining and after each change. */
+	/** What this kind of screen gets of the library (library.ts, libraryViewFor), sent on joining. */
 	| { type: 'library'; library: import('../songs/library.ts').LibraryView }
+	/** The parts of the library that changed (library.ts, LibraryUpdate), after each change. */
+	| { type: 'libraryUpdate'; update: import('../songs/library.ts').LibraryUpdate }
 	/** How tonight's songs are getting ready (prep.ts), sent on connect and on every change. */
 	| { type: 'prep'; songs: SongPrep[] }
 	/** Song suggestions for one phone (suggest/messages.ts). */

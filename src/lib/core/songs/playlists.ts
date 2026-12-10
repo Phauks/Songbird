@@ -37,15 +37,34 @@ export interface Playlist {
 	/** In the order they show, first saved first. */
 	songs: PlaylistSong[];
 	cover: PlaylistCover;
+	/** A few words about it, shown under its name; left out when there are none. */
+	description?: string;
 }
 
+/**
+ * Playlists are kept in the host's library, and anyone in the room can make one and save songs to
+ * it (Trevor, 2026-12-04). So these two have a limit where the host's own Liked songs and History
+ * have none (Trevor, 2026-12-05: "why a limit?"): a guest device must not be able to fill the
+ * host's library. The numbers are our own choice, well past any playlist a room would sing.
+ */
 export const MAX_PLAYLISTS = 100;
 export const MAX_PLAYLIST_SONGS = 500;
+/** A name fits on one line of a playlist's row at 320 px (our own choice). */
 export const MAX_PLAYLIST_NAME = 60;
+/**
+ * The most letters a description keeps: a few sentences under the name, not a page. Every screen
+ * is sent the playlists when one changes (relay/src/room-library.ts).
+ */
+export const MAX_PLAYLIST_DESCRIPTION = 300;
 
 /** A playlist name with spaces tidied and cut to MAX_PLAYLIST_NAME; empty when nothing is left. */
 export function cleanPlaylistName(text: string): string {
 	return [...text.replace(/\s+/g, ' ').trim()].slice(0, MAX_PLAYLIST_NAME).join('').trim();
+}
+
+/** A description with spaces and line breaks tidied and cut to MAX_PLAYLIST_DESCRIPTION; empty when nothing is left. */
+export function cleanPlaylistDescription(text: string): string {
+	return [...text.replace(/\s+/g, ' ').trim()].slice(0, MAX_PLAYLIST_DESCRIPTION).join('').trim();
 }
 
 export type PlaylistChange = { ok: true; playlists: Playlist[] } | { ok: false; reason: 'playlist-name' | 'playlists-full' | 'playlist-gone' | 'playlist-full' };
@@ -70,6 +89,15 @@ export function renamePlaylist(playlists: readonly Playlist[], id: string, name:
 	const clean = cleanPlaylistName(name);
 	if (!clean) return { ok: false, reason: 'playlist-name' };
 	return change(playlists, id, (playlist) => ({ ...playlist, name: clean }));
+}
+
+/** Sets the words under a playlist's name; empty words take the description away. */
+export function describePlaylist(playlists: readonly Playlist[], id: string, text: string): PlaylistChange {
+	const clean = cleanPlaylistDescription(text);
+	return change(playlists, id, (playlist) => {
+		const { description: _old, ...rest } = playlist;
+		return clean ? { ...rest, description: clean } : rest;
+	});
 }
 
 export function deletePlaylist(playlists: readonly Playlist[], id: string): PlaylistChange {
@@ -112,14 +140,68 @@ export function playlistKeys(playlists: readonly Playlist[]): string[] {
 	return playlists.flatMap((playlist) => playlist.songs.map((song) => song.key));
 }
 
-/** The songs whose art makes the cover: up to four, one, or none for a color. */
-export function coverKeys(playlist: Pick<Playlist, 'songs' | 'cover'>, random: () => number = Math.random): string[] {
+/** What a cover knows of one song when it picks its pictures. */
+export interface CoverSong {
+	key: string;
+	/** Left out when the caller does not know it. */
+	artist?: string;
+	/** The song's picture: its address, null when it has none, undefined while nobody has looked. */
+	art?: string | null;
+}
+
+/**
+ * The most songs whose pictures one cover looks up while it searches for four different ones. Each
+ * look-up is a call from the relay to Deezer, which has a query quota (Deezer's FAQ for
+ * developers, https://support.deezer.com/hc/en-gb/articles/360011538897), and the Songs place
+ * shows every playlist's cover at once. Twelve is our own choice: three tries for each square.
+ */
+export const COVER_ART_CHECKS = 12;
+
+/**
+ * The songs for a cover of several pictures, so that no picture shows twice while the playlist has
+ * enough different ones (Trevor, 2026-12-10: "for playlist, when possible, do not repeat album
+ * art in the picture"). Taken in the playlist's order: first each song whose picture is known to
+ * differ from those taken, or is not known yet and is by another artist (songs by one artist
+ * often share an album; our own reasoning). Then songs by an artist already taken whose picture
+ * is not known. A known repeat comes last, only when nothing else is left.
+ */
+export function differentCovers(songs: readonly CoverSong[], count = 4): string[] {
+	const arts = new Set<string>();
+	const artists = new Set<string>();
+	const taken: number[] = [];
+	const unsure: number[] = [];
+	const repeats: number[] = [];
+	for (const [index, song] of songs.entries()) {
+		if (taken.length === count) break;
+		const artist = (song.artist ?? '').trim().toLowerCase();
+		if (typeof song.art === 'string' && arts.has(song.art)) {
+			repeats.push(index);
+		} else if (song.art === undefined && artists.has(artist)) {
+			unsure.push(index);
+		} else {
+			if (typeof song.art === 'string') arts.add(song.art);
+			artists.add(artist);
+			taken.push(index);
+		}
+	}
+	return [...taken, ...unsure, ...repeats]
+		.slice(0, count)
+		.sort((a, b) => a - b)
+		.map((index) => songs[index].key);
+}
+
+/**
+ * The songs whose art makes the cover: up to four, one, or none for a color. Four are four
+ * different pictures when the songs say enough to tell (differentCovers); songs that say nothing
+ * give the first four.
+ */
+export function coverKeys(playlist: { songs: readonly CoverSong[]; cover: PlaylistCover }, random: () => number = Math.random): string[] {
 	const keys = playlist.songs.map((song) => song.key);
 	switch (playlist.cover.kind) {
 		case 'four':
-			return keys.slice(0, 4);
+			return differentCovers(playlist.songs);
 		case 'song':
-			return keys.includes(playlist.cover.key) ? [playlist.cover.key] : keys.slice(0, 4);
+			return keys.includes(playlist.cover.key) ? [playlist.cover.key] : differentCovers(playlist.songs);
 		case 'random':
 			return keys.length ? [keys[Math.floor(random() * keys.length) % keys.length]] : [];
 		case 'color':
@@ -149,7 +231,8 @@ export function upgradePlaylists(saved: unknown): Playlist[] {
 				by: typeof input.by === 'string' ? input.by : '',
 				at: typeof input.at === 'number' ? input.at : 0,
 				songs,
-				cover: parseCover(input.cover) ?? { kind: 'four' }
+				cover: parseCover(input.cover) ?? { kind: 'four' },
+				...(typeof input.description === 'string' && cleanPlaylistDescription(input.description) ? { description: cleanPlaylistDescription(input.description) } : {})
 			}
 		];
 	});

@@ -3,7 +3,7 @@
  * (plan step 4, https://claude.ai/artifact/2ERg9XPKdT5xdcpAhNU27r). The steps, in the room's
  * Durable Object:
  *
- *   find the recording (the worker's YouTube search, chosen by audio-match.ts)
+ *   find the recording (the relay's YouTube search, then the worker's; chosen by audio-match.ts)
  *   -> send the song to the worker's /jobs (download, stems, Opus, loudness, words, beats, melody)
  *   -> keep each file in the room as it is ready (src/song-files.ts): stems and loudness first, so
  *      the song can play, then the rest -> tell the worker to forget the song.
@@ -18,7 +18,9 @@
  */
 import { findOriginal } from '../../src/lib/core/songs/audio-match.ts';
 import { MAX_OTHER_UPLOADS, otherRecordings, pickedCandidate, type Recording } from '../../src/lib/core/prep/recording.ts';
-import type { AudioCandidate, AudioSource } from '../../src/lib/core/ports.ts';
+import type { AudioCandidate, AudioSource, UploadSearch } from '../../src/lib/core/ports.ts';
+import { searchInOrder } from '../../src/lib/core/prep/youtube-search.ts';
+import { MachineSearch } from './youtube-search.ts';
 import type { ProblemCode } from '../../src/lib/core/errors/problems.ts';
 import { parseLoudness, type Loudness } from '../../src/lib/core/sound/sound.ts';
 import {
@@ -27,8 +29,7 @@ import {
 	readyToSing,
 	waiting,
 	youtubeCandidates,
-	type SongPrep as PrepStatus,
-	type YouTubeFound
+	type SongPrep as PrepStatus
 } from '../../src/lib/core/prep/prep.ts';
 import {
 	BACKGROUND_PRIORITY,
@@ -70,6 +71,11 @@ export interface PrepOptions {
 	videoMode: () => boolean;
 	/** The recording the host picked for a song in an earlier room (src/host.ts), or null. */
 	picked?: (song: Song) => Promise<Recording | null>;
+	/**
+	 * The relay's own YouTube search (src/youtube-search.ts), asked before the machine's. A song
+	 * it finds no fitting upload for, or cannot search for, is searched on the machine as before.
+	 */
+	search?: UploadSearch;
 	/** Called whenever any song's status changes. */
 	onChange: (songs: PrepStatus[]) => void;
 	/**
@@ -147,18 +153,19 @@ export function songFolders(status: PrepStatus): string[] {
 	return [...folders];
 }
 
-/** A worker search as an AudioSource, so the matching rules stay in audio-match.ts. */
-class WorkerSearch implements AudioSource {
-	readonly id = 'youtube';
+/** An upload search as an AudioSource, so the matching rules stay in audio-match.ts. */
+class UploadSource implements AudioSource {
+	readonly id: string;
 	/** What the last search found, for the Change recording sheet. */
 	found: AudioCandidate[] = [];
 	constructor(
-		private readonly client: WorkerApi,
+		private readonly uploads: UploadSearch,
 		private readonly video: boolean
-	) {}
+	) {
+		this.id = uploads.id;
+	}
 	async find(song: Song): Promise<AudioCandidate[]> {
-		const { found } = await this.client.search(song.title, song.artist, this.video);
-		this.found = youtubeCandidates(found as YouTubeFound[], song);
+		this.found = youtubeCandidates(await this.uploads.search(song.title, song.artist, this.video), song);
 		return this.found;
 	}
 }
@@ -270,19 +277,25 @@ export class RoomPrep {
 
 	/**
 	 * Uploads to offer instead of the one in use, best first. The song's own search when it had
-	 * one, else a search on the machine already running (none is rented for this).
+	 * one, else a new search: the relay's own, then the machine already running (none is rented
+	 * for this). Throws when a search was needed and none answered.
 	 */
 	async otherRecordings(song: Song, worker: WorkerApi | null): Promise<Recording[]> {
-		let found = this.#others.get(song.id);
-		if (!found && worker) {
+		const searches = [...(this.o.search ? [this.o.search] : []), ...(worker ? [new MachineSearch(async () => worker)] : [])];
+		if (!this.#others.has(song.id) && searches.length) {
 			const videoMode = this.o.videoMode();
 			const mode = videoMode ? 'video' : 'audio';
-			found = otherRecordings(song, await new WorkerSearch(worker, videoMode).find(song), mode, undefined, MAX_OTHER_UPLOADS + 1);
-			this.#others.set(song.id, found);
+			const found = await new UploadSource(searchInOrder(searches), videoMode).find(song);
+			this.#others.set(song.id, otherRecordings(song, found, mode, undefined, MAX_OTHER_UPLOADS + 1));
 			this.#changed();
 		}
-		const inUse = this.#statuses.get(song.id)?.source?.ref;
-		return (found ?? []).filter((recording) => recording.ref !== inUse).slice(0, MAX_OTHER_UPLOADS);
+		return this.keptRecordings(song.id);
+	}
+
+	/** The other uploads the room already has for a song, best first; it never searches. */
+	keptRecordings(songId: string): Recording[] {
+		const inUse = this.#statuses.get(songId)?.source?.ref;
+		return (this.#others.get(songId) ?? []).filter((recording) => recording.ref !== inUse).slice(0, MAX_OTHER_UPLOADS);
 	}
 
 	/** Whether the room has this song's search results (its own search, or one made for the sheet). */
@@ -412,9 +425,11 @@ export class RoomPrep {
 				let candidate: AudioCandidate;
 				if (pick) candidate = pickedCandidate(song, pick);
 				else {
-					const search = new WorkerSearch(client, videoMode);
-					const found = await findOriginal(song, [search], mode);
-					this.#others.set(song.id, otherRecordings(song, search.found, mode, undefined, MAX_OTHER_UPLOADS + 1));
+					// The relay's search first; the machine's when that finds no fitting upload or fails.
+					const searches = [...(this.o.search ? [this.o.search] : []), new MachineSearch(async () => client)].map((search) => new UploadSource(search, videoMode));
+					const found = await findOriginal(song, searches, mode);
+					const all = searches.flatMap((search) => search.found);
+					this.#others.set(song.id, otherRecordings(song, all, mode, undefined, MAX_OTHER_UPLOADS + 1));
 					if (!found.source) {
 						this.#flights.delete(jobId);
 						this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));

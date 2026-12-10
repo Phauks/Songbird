@@ -16,11 +16,12 @@
 	import GuestSongs from '#lib/ui/GuestSongs.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
 	import { SongMapFetch } from '#lib/client/song-map.svelte.ts';
-	import { breakAt, countInAt, skipOffer } from '#lib/core/playback/trim.ts';
+	import { breakAt, skipOffer } from '#lib/core/playback/trim.ts';
 	import { Compass, FastForward, Heart, History, Search, TriangleAlert } from '#lib/ui/icons.ts';
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import PhoneLibrary from '#lib/ui/PhoneLibrary.svelte';
 	import PhoneForYou from '#lib/ui/PhoneForYou.svelte';
+	import { deviceLikes } from '#lib/client/likes.svelte.ts';
 	import PhoneOpenSongs from '#lib/ui/PhoneOpenSongs.svelte';
 	import RecapPhone from '#lib/ui/RecapPhone.svelte';
 	import SongArt from '#lib/ui/SongArt.svelte';
@@ -92,11 +93,10 @@
 		if (gap < 0) window.scrollBy({ top: gap - 8 });
 	}
 	const searchDown = $derived(wordsFor({ id: 'search', code: 'search-down', at: 0 }, 'guest'));
-	let notice = $state<string | null>(null);
-	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	onMount(() => {
 		device = deviceId();
+		deviceLikes.load();
 		name = savedName();
 		draftName = name;
 		if (name) join();
@@ -183,8 +183,7 @@
 	$effect(() => songMap.follow(onStage ? singing?.song.id : null));
 	const songTime = $derived(room?.songTime ?? 0);
 	const running = $derived(onStage && !!live?.playback && live.playback.pausedAt === null && songTime >= 0);
-	const myCount = $derived(running && songMap.map && live ? countInAt(songMap.map, live.trim, songTime) : null);
-	const myBreak = $derived(running && songMap.map && live ? breakAt(songMap.map, live.trim, songTime) : null);
+	const myBreak = $derived(running && songMap.map ? breakAt(songMap.map, songTime) : null);
 	const myOffer = $derived(
 		running && songMap.map && live?.trim.phoneSkips ? skipOffer(songMap.map, live.trim, songTime) : null
 	);
@@ -208,12 +207,6 @@
 	$effect(() => {
 		if (!aboutOn) showAbout = false;
 	});
-
-	function flash(text: string) {
-		notice = text;
-		clearTimeout(noticeTimer);
-		noticeTimer = setTimeout(() => (notice = null), 3000);
-	}
 
 	function sing(song: Song) {
 		room?.send({ type: 'enqueue', song, singer: name });
@@ -245,10 +238,6 @@
 
 	const library = $derived(room?.library ?? null);
 	const recap = $derived(library?.recap && library.recap.nightId !== closedRecap ? library.recap : null);
-	function heart(song: Song, on: boolean) {
-		room?.send({ type: 'favorite', song, on });
-	}
-
 	/** The room page itself, rather than joining, a closed room, the recap or About this song: the one
 	 * with the side menu and the Room column on wider screens (guest page mockup, Trevor 2026-12-05). */
 	const inRoom = $derived(!room?.removed && !closed && !!name && !(recap && library) && !(showAbout && singing && live));
@@ -303,7 +292,7 @@
 		</form>
 	{:else if recap && library}
 		<main>
-			<RecapPhone {recap} {library} {name} onheart={heart} onclose={() => (closedRecap = recap.nightId)} />
+			<RecapPhone {recap} {name} liked={actions.liked} onheart={actions.like} onclose={() => (closedRecap = recap.nightId)} />
 		</main>
 	{:else if showAbout && singing && live}
 		<AboutSong entry={singing} facts={songFacts} hidden={live.hiddenFacts} onclose={() => (showAbout = false)} />
@@ -360,7 +349,7 @@
 			<!-- An artist, album or song page opens under the search bar, which keeps Back beside the box (approved loading and Back mockup, Trevor 2026-12-04). -->
 			{#if browsing.current}
 				<BrowseView target={browsing.current} {actions}>
-					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} onadded={flash} />{/if}{/snippet}
+					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />{/if}{/snippet}
 				</BrowseView>
 			{:else}
 
@@ -403,16 +392,11 @@
 				</button>
 			{/if}
 
-			{#if onStage && singing && (myBreak || myCount || myOffer)}
+			{#if onStage && singing && (myBreak || myOffer)}
 				<section class="yours" aria-label={m.phone_your_song()}>
 					<span class="eyebrow">{m.phone_you_are_singing()}</span>
 					<strong dir="auto">{singing.song.title}</strong>
-					{#if myCount}
-						<span class="gap">{m.phone_get_ready()}</span>
-						<div class="dots" aria-label={m.phone_count_in({ beats: myCount.count - myCount.lit + 1 })}>
-							{#each Array.from({ length: myCount.count }, (_, i) => i) as i (i)}<span class:lit={i < myCount.lit}></span>{/each}
-						</div>
-					{:else if myBreak}
+					{#if myBreak}
 						<span class="gap">{myBreak.kind === 'intro' ? m.phone_intro() : m.phone_instrumental()}</span>
 						<span class="until"
 							><ParaglideMessage message={m.phone_until_you_sing} inputs={{ seconds: Math.ceil(myBreak.remaining) }}
@@ -460,7 +444,7 @@
 			{#if tab === 'standings' && live}
 				<PhoneStandings party={live.party} tally={live.tally} {name} teams={teamsOn(live.party) ? live.teams : []} />
 			{:else if tab === 'favorites' || tab === 'sung'}
-				<PhoneLibrary {library} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={heart} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
+				<PhoneLibrary {library} likes={deviceLikes.list} {tab} {name} now={room?.now ?? Date.now()} onsing={sing} onheart={actions.like} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />
 			{:else}
 			{@const typed = settledQuery.trim()}
 			{#if typed && search.pasted}
@@ -533,8 +517,8 @@
 		</nav>
 	{/if}
 
-	{#if notice || room?.error}
-		<p class="toast" role="status">{room?.error ?? notice}</p>
+	{#if room?.error}
+		<p class="toast" role="status">{room.error}</p>
 	{/if}
 </div>
 </div>
@@ -550,15 +534,8 @@
 				<strong>{hasMic ? m.phone_is_your_mic() : m.phone_sing_into()}</strong>
 				{#if micAllowed}
 					<span>{m.phone_mic_privacy()}</span>
-				{:else if live.join.url}
-					{@const remote = live.join.url}
-					<span
-						><ParaglideMessage message={m.phone_mic_open_address} inputs={{ address: remote.replace(/^https:\/\//, '') }}
-							>{#snippet link({ children })}<a href={remote}>{@render children?.()}</a>{/snippet}</ParaglideMessage
-						></span
-					>
 				{:else}
-					<span>{m.phone_mic_needs_remote()}</span>
+					<span>{m.phone_mic_unsupported()}</span>
 				{/if}
 			</div>
 			{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? m.common_open() : m.common_use()}</button>{/if}
@@ -601,22 +578,6 @@
 	.yours .until strong {
 		font-size: 28px;
 		color: var(--text);
-	}
-	.yours .dots {
-		display: flex;
-		gap: 14px;
-	}
-	/* Dots only light, never pulse, so they suit Reduce motion. */
-	.yours .dots span {
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		border: 2px solid var(--blue);
-		opacity: 0.35;
-	}
-	.yours .dots span.lit {
-		opacity: 1;
-		background: var(--blue);
 	}
 	.yours .btn {
 		min-height: var(--tap);

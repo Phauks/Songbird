@@ -16,6 +16,7 @@ import { songKey } from '#lib/core/songs/library.ts';
 import type { Song } from '#lib/core/songs/songs.ts';
 import type { RoomConnection } from '#lib/client/room.svelte.ts';
 import { preview } from '#lib/client/preview.svelte.ts';
+import { deviceLikes } from '#lib/client/likes.svelte.ts';
 
 export interface SongActions {
 	/** The host screen: + adds, and the menu can add to the front of the queue. */
@@ -29,6 +30,8 @@ export interface SongActions {
 	remove(song: Song): void;
 	liked(song: Song): boolean;
 	like(song: Song, on: boolean): void;
+	/** How many songs this person has liked: the host's library, or a guest's own device. */
+	likedCount(): number;
 }
 
 export function sameSong(a: Song, b: Song): boolean {
@@ -61,11 +64,18 @@ export function hostActions(room: () => RoomConnection | null): SongActions {
 			if (!connection) return;
 			if (on) connection.send({ type: 'favorite', song, on: true });
 			else connection.send({ type: 'unfavorite', key: songKey(song) });
+		},
+		likedCount() {
+			return room()?.library?.favorites.length ?? 0;
 		}
 	};
 }
 
-/** A guest's rows: + adds the song for this person; checks and hearts are their own. */
+/**
+ * A guest's rows: + adds the song for this person; checks and hearts are their own. A guest's
+ * likes are kept on their own device and the room never hears of them (likes.svelte.ts; Trevor,
+ * 2026-12-05: a guest's heart saves on their own device, never the host's).
+ */
 export function guestActions(room: () => RoomConnection | null, name: () => string, device: () => string): SongActions {
 	const own = (song: Song) =>
 		entryToTakeBack(room()?.state?.queue ?? [], (entry) => sameSong(entry.song, song), { name: name(), deviceId: device() });
@@ -88,10 +98,13 @@ export function guestActions(room: () => RoomConnection | null, name: () => stri
 			if (entry) room()?.send({ type: 'remove', entryId: entry.id });
 		},
 		liked(song) {
-			return !!room()?.library?.favorites.some((favorite) => sameSong(favorite.song, song) && favorite.by.some((other) => sameSinger(other, name())));
+			return deviceLikes.liked(song);
 		},
 		like(song, on) {
-			room()?.send({ type: 'favorite', song, on });
+			deviceLikes.like(song, on);
+		},
+		likedCount() {
+			return deviceLikes.list.length;
 		}
 	};
 }

@@ -99,8 +99,8 @@ export function jobIdFor(songId: string): string {
 
 /**
  * What to ask the worker for one song: every step, always (Trevor, 2026-12-05, "Remove 13, keep 5":
- * no step of song prep has a realistic reason to be switched off). No steps are named: the worker
- * runs them all unless told otherwise (processor/src/jobs.rs Steps).
+ * no step of song prep has a realistic reason to be switched off). The worker has no switches
+ * either (processor/src/jobs.rs).
  */
 export function jobSpecFor(
 	song: Song,

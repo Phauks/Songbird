@@ -23,6 +23,8 @@ import {
 	playlistKeys,
 	removeFromPlaylist,
 	renamePlaylist,
+	describePlaylist,
+	MAX_PLAYLIST_DESCRIPTION,
 	setPlaylistCover,
 	upgradePlaylists,
 	MAX_PLAYLIST_NAME,
@@ -99,13 +101,11 @@ export interface Library {
 export const NIGHT_GAP_MS = 6 * 60 * 60 * 1000;
 /** A song stopped sooner than this was a skip, not a performance, and is not recorded. */
 export const MIN_SUNG_SECONDS = 30;
-export const MAX_FAVORITES = 500;
-export const MAX_NIGHTS = 200;
-export const MAX_SUNG_PER_NIGHT = 200;
+// Sessions and the songs sung in them have no cap: History keeps everything (Trevor, 2026-12-05:
+// "why only 50? why a limit?"). The relay saves the library in pieces (relay/src/host.ts), so one
+// storage value does not bound it.
 /** The recap shows by itself after this long with nothing playing or queued. */
 export const AUTO_RECAP_MS = 60 * 60 * 1000;
-/** How many past nights the screens are sent; older ones stay in the file. */
-export const NIGHTS_SHOWN = 30;
 
 export function emptyLibrary(): Library {
 	return { v: 1, songs: {}, favorites: [], nights: [], recap: null, recapped: null, playlists: [] };
@@ -157,9 +157,11 @@ export function isFavorite(library: Library, song: Pick<Song, 'id' | 'isrc'>): b
 }
 
 /**
- * Hearts or un-hearts a song for one person. Everyone shares one list; each favorite keeps who
- * added it and who else likes it. Un-hearting removes only that person; the song leaves the
- * list when nobody likes it any more.
+ * Hearts or un-hearts a song in the host's Liked songs. Only the host's screen sends this: a
+ * guest's likes are kept on the guest's own device (device-likes.ts; Trevor, 2026-12-05). Each
+ * favorite keeps who liked it; the song leaves the list when nobody does any more. The list has
+ * no limit (Trevor, 2026-12-05: "why a limit?"): only the host adds to it, and it once dropped
+ * the oldest like without a word when the 501st was made.
  */
 export function setFavorite(library: Library, song: Song, name: string, on: boolean, now: number): Library {
 	const who = normalizeName(name);
@@ -170,7 +172,7 @@ export function setFavorite(library: Library, song: Song, name: string, on: bool
 		if (existing?.by.some((other) => sameSinger(other, who))) return library;
 		const favorites = existing
 			? library.favorites.map((favorite) => (favorite.key === key ? { ...favorite, by: [...favorite.by, who] } : favorite))
-			: [{ key, by: [who], at: now }, ...library.favorites].slice(0, MAX_FAVORITES);
+			: [{ key, by: [who], at: now }, ...library.favorites];
 		return prune({ ...withSong(library, song), favorites });
 	}
 	if (!existing) return library;
@@ -195,8 +197,8 @@ export function recordSung(library: Library, entry: QueueEntry, now: number, ext
 	const [latest, ...older] = library.nights;
 	const nights =
 		latest && now - latest.lastAt < NIGHT_GAP_MS
-			? [{ ...latest, lastAt: now, sung: [sung, ...latest.sung].slice(0, MAX_SUNG_PER_NIGHT) }, ...older]
-			: [{ id: `night-${now}`, startedAt: now, lastAt: now, sung: [sung] }, ...library.nights].slice(0, MAX_NIGHTS);
+			? [{ ...latest, lastAt: now, sung: [sung, ...latest.sung] }, ...older]
+			: [{ id: `night-${now}`, startedAt: now, lastAt: now, sung: [sung] }, ...library.nights];
 	return prune({ ...withSong(library, entry.song), nights });
 }
 
@@ -265,6 +267,8 @@ export interface PlaylistView {
 	by: string;
 	at: number;
 	cover: PlaylistCover;
+	/** A few words about it, when it has any. */
+	description?: string;
 	songs: PlaylistSongView[];
 }
 
@@ -292,12 +296,13 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 			by: playlist.by,
 			at: playlist.at,
 			cover: playlist.cover,
+			...(playlist.description ? { description: playlist.description } : {}),
 			songs: playlist.songs.flatMap((entry) => {
 				const found = song(entry.key);
 				return found ? [{ song: found, by: entry.by, at: entry.at, ready: isPrepared(found) }] : [];
 			})
 		})),
-		nights: library.nights.slice(0, NIGHTS_SHOWN).map((night) => ({
+		nights: library.nights.map((night) => ({
 			id: night.id,
 			startedAt: night.startedAt,
 			lastAt: night.lastAt,
@@ -321,6 +326,66 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 /** Favorites one person added or liked. */
 export function favoritesOf(view: LibraryView, name: string): FavoriteView[] {
 	return view.favorites.filter((favorite) => favorite.by.some((other) => sameSinger(other, name)));
+}
+
+/**
+ * What one kind of screen gets of the library. The host's screen gets all of it. A guest device
+ * gets the playlists (guests save songs to them), History and the recap, never the host's Liked
+ * songs: a guest's own likes are on their device. The Soundstage gets the recap, the only part
+ * it shows.
+ */
+export function libraryViewFor(view: LibraryView, role: Role): LibraryView {
+	if (role === 'admin') return view;
+	if (role === 'guest') return { ...view, favorites: [] };
+	return { favorites: [], playlists: [], nights: [], recap: view.recap };
+}
+
+/**
+ * A change to the library as screens hear it: only the parts that differ, so a like or a saved
+ * song does not send History again, and a sung song sends its own session, not every session.
+ */
+export interface LibraryUpdate {
+	favorites?: FavoriteView[];
+	playlists?: PlaylistView[];
+	/** The id of every session in order, and the sessions that are new or changed. */
+	nights?: { order: string[]; changed: NightView[] };
+	recap?: Recap | null;
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What changed from one view to the next, or null when nothing did. */
+export function libraryUpdate(before: LibraryView, after: LibraryView): LibraryUpdate | null {
+	const update: LibraryUpdate = {};
+	if (!sameJson(before.favorites, after.favorites)) update.favorites = after.favorites;
+	if (!sameJson(before.playlists, after.playlists)) update.playlists = after.playlists;
+	const old = new Map(before.nights.map((night) => [night.id, night]));
+	const changed = after.nights.filter((night) => !sameJson(old.get(night.id), night));
+	const order = after.nights.map((night) => night.id);
+	if (changed.length || !sameJson(order, before.nights.map((night) => night.id))) update.nights = { order, changed };
+	if (!sameJson(before.recap, after.recap)) update.recap = after.recap;
+	return Object.keys(update).length ? update : null;
+}
+
+/** The view a screen has, with one update applied. A session the screen never got is left out. */
+export function applyLibraryUpdate(view: LibraryView, update: LibraryUpdate): LibraryView {
+	const next = { ...view };
+	if (update.favorites) next.favorites = update.favorites;
+	if (update.playlists) next.playlists = update.playlists;
+	if (update.nights) {
+		const nights = new Map([...view.nights, ...update.nights.changed].map((night) => [night.id, night]));
+		next.nights = update.nights.order.flatMap((id) => nights.get(id) ?? []);
+	}
+	if (update.recap !== undefined) next.recap = update.recap;
+	return next;
+}
+
+/** An update for one kind of screen (libraryViewFor), or null when none of it is for that screen. */
+export function libraryUpdateFor(update: LibraryUpdate, role: Role): LibraryUpdate | null {
+	if (role === 'admin') return update;
+	const { favorites: _favorites, ...rest } = update;
+	const mine: LibraryUpdate = role === 'guest' ? rest : update.recap !== undefined ? { recap: update.recap } : {};
+	return Object.keys(mine).length ? mine : null;
 }
 
 /** Every song sung on any night, newest first, optionally only those a person sang in. */
@@ -414,12 +479,15 @@ export function recapFor(recap: Recap, name: string): { songs: number; cheers: n
 export type LibraryMessage =
 	| { type: 'favorite'; song: Song; on: boolean }
 	| { type: 'unfavorite'; key: string }
-	| { type: 'queueNight'; nightId: string }
+	/** Queue again every song sung from one time up to another (a day of History), oldest first. */
+	| { type: 'queueSung'; from: number; to: number }
 	/** Show the latest night's recap on the TV and phones (on), or put it away (off). */
 	| { type: 'recap'; on: boolean }
 	/** A new playlist, with a first song when made from a song's Save to playlist. */
 	| { type: 'makePlaylist'; name: string; song?: Song }
 	| { type: 'renamePlaylist'; playlistId: string; name: string }
+	/** The words under a playlist's name; empty takes them away. */
+	| { type: 'describePlaylist'; playlistId: string; description: string }
 	| { type: 'deletePlaylist'; playlistId: string }
 	| { type: 'playlistSong'; playlistId: string; song: Song; on: boolean }
 	| { type: 'playlistCover'; playlistId: string; cover: PlaylistCover }
@@ -428,9 +496,10 @@ export type LibraryMessage =
 
 export const LIBRARY_ALLOWED: Record<Role, readonly LibraryMessage['type'][]> = {
 	stage: [],
-	admin: ['favorite', 'unfavorite', 'queueNight', 'recap', 'makePlaylist', 'renamePlaylist', 'deletePlaylist', 'playlistSong', 'playlistCover', 'queueList'],
-	// Anyone in the room can make a playlist and save songs to it (Trevor, 2026-12-04).
-	guest: ['favorite', 'makePlaylist', 'playlistSong']
+	admin: ['favorite', 'unfavorite', 'queueSung', 'recap', 'makePlaylist', 'renamePlaylist', 'describePlaylist', 'deletePlaylist', 'playlistSong', 'playlistCover', 'queueList'],
+	// Anyone in the room can make a playlist and save songs to it (Trevor, 2026-12-04). A guest's
+	// heart is not here: it saves on the guest's own device (device-likes.ts; Trevor, 2026-12-05).
+	guest: ['makePlaylist', 'playlistSong']
 };
 
 /** Parses a library message; anything else (including room messages) gives null. */
@@ -453,8 +522,10 @@ export function parseLibraryMessage(text: string): LibraryMessage | null {
 		}
 		case 'unfavorite':
 			return isId(message.key, 160) ? { type: 'unfavorite', key: message.key as string } : null;
-		case 'queueNight':
-			return isId(message.nightId, 64) ? { type: 'queueNight', nightId: message.nightId as string } : null;
+		case 'queueSung':
+			return typeof message.from === 'number' && typeof message.to === 'number' && Number.isFinite(message.from) && Number.isFinite(message.to) && message.from < message.to
+				? { type: 'queueSung', from: message.from, to: message.to }
+				: null;
 		case 'recap':
 			return typeof message.on === 'boolean' ? { type: message.type, on: message.on } : null;
 		case 'makePlaylist': {
@@ -465,6 +536,11 @@ export function parseLibraryMessage(text: string): LibraryMessage | null {
 		}
 		case 'renamePlaylist':
 			return isId(message.playlistId, 64) && isName(message.name) ? { type: 'renamePlaylist', playlistId: message.playlistId as string, name: message.name as string } : null;
+		case 'describePlaylist':
+			// Cut to MAX_PLAYLIST_DESCRIPTION later; this only stops absurd input.
+			return isId(message.playlistId, 64) && typeof message.description === 'string' && message.description.length <= MAX_PLAYLIST_DESCRIPTION * 4
+				? { type: 'describePlaylist', playlistId: message.playlistId as string, description: message.description }
+				: null;
 		case 'deletePlaylist':
 			return isId(message.playlistId, 64) ? { type: 'deletePlaylist', playlistId: message.playlistId as string } : null;
 		case 'playlistSong': {
@@ -531,6 +607,8 @@ export function applyLibraryMessage(
 		}
 		case 'renamePlaylist':
 			return playlistOutcome(library, renamePlaylist(library.playlists, message.playlistId, message.name));
+		case 'describePlaylist':
+			return playlistOutcome(library, describePlaylist(library.playlists, message.playlistId, message.description));
 		case 'deletePlaylist':
 			return playlistOutcome(library, deletePlaylist(library.playlists, message.playlistId));
 		case 'playlistSong': {
@@ -566,18 +644,20 @@ export function applyLibraryMessage(
 			if (next === room) return { kind: 'error', reason: 'queue-full' };
 			return { kind: 'changed', room: next };
 		}
-		case 'queueNight': {
-			const night = library.nights.find((item) => item.id === message.nightId);
-			if (!night) return { kind: 'error', reason: 'night-gone' };
+		case 'queueSung': {
+			const sung = library.nights
+				.flatMap((night) => night.sung)
+				.filter((entry) => entry.at >= message.from && entry.at < message.to && library.songs[entry.key])
+				// Oldest first, so the songs play back in their original order.
+				.sort((x, y) => x.at - y.at);
+			if (!sung.length) return { kind: 'error', reason: 'night-gone' };
 			let next = room;
 			let lastId = '';
 			const newId = () => (lastId = context.newId());
-			// Oldest first, so the night plays back in its original order.
-			for (const entry of [...night.sung].reverse()) {
-				const saved = library.songs[entry.key];
-				if (!saved) continue;
-				const [singer, ...partners] = entry.singers;
-				const outcome = applyMessage(next, { type: 'enqueue', song: songOf(saved), singer }, 'admin', {
+			for (const entry of sung) {
+				// A song the host added with no singer was sung with none.
+				const [singer = '', ...partners] = entry.singers;
+				const outcome = applyMessage(next, { type: 'enqueue', song: songOf(library.songs[entry.key]), singer }, 'admin', {
 					now: context.now,
 					newId,
 					sender: 'Host'

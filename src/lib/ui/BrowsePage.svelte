@@ -3,7 +3,8 @@
 	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse). On the host screen it fills
 	// the main area under the top bar; on guest devices it fills the screen. Back goes to the page
 	// before, or back to where browsing started.
-	import type { AlbumPage, AlbumRef, ArtistPage, SongPage } from '#lib/core/songs/browse.ts';
+	import { deezerPageUrl, type AlbumPage, type AlbumRef, type ArtistPage, type SongPage } from '#lib/core/songs/browse.ts';
+	import { linkedVideo, watchAddress } from '#lib/core/songs/youtube-link.ts';
 	import { browsing, loadPage, type PageTarget } from '#lib/client/browse.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
@@ -18,7 +19,7 @@
 	import SongLyrics from '#lib/ui/SongLyrics.svelte';
 	import SimilarArtists from '#lib/ui/SimilarArtists.svelte';
 	import InfoNote from '#lib/ui/InfoNote.svelte';
-	import { Heart } from '#lib/ui/icons.ts';
+	import { ExternalLink, Heart } from '#lib/ui/icons.ts';
 	import AddButton from '#lib/ui/AddButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -56,17 +57,30 @@
 	function year(value: number | undefined): string {
 		return value ? String(value) : '';
 	}
+
+	/**
+	 * The page this artist, album or song comes from, as the last part of the line under its name
+	 * (Trevor, 2026-12-09: link out to source pages): Deezer's page, or the YouTube video for a
+	 * song added from a link.
+	 */
+	function sourcePart(id: string): { text: string; href: string } | null {
+		const deezer = deezerPageUrl(id);
+		if (deezer) return { text: m.source_open_deezer(), href: deezer };
+		const video = linkedVideo({ id });
+		return video ? { text: m.source_open_youtube(), href: watchAddress(video) } : null;
+	}
 </script>
 
 <svelte:window bind:innerWidth={width} />
 
 <!-- The line under a title: one left-aligned line that wraps like text, with a dot only between
      parts that are there (Trevor, 2026-12-04: no dot "when nothing is there", not centered). -->
-{#snippet metaLine(parts: ({ text: string; open?: () => void } | null)[])}
+{#snippet metaLine(parts: ({ text: string; open?: () => void; href?: string } | null)[])}
 	<p class="line">
 		{#each parts.filter((part) => part !== null) as part, index (index)}
 			{#if index}{', '}{/if}
-			{#if part.open}<button class="link" onclick={part.open} dir="auto">{part.text}</button>{:else}<span dir="auto">{part.text}</span>{/if}
+			{#if part.href}<a class="link out" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}<ExternalLink size={12} aria-hidden="true" /></a
+				>{:else if part.open}<button class="link" onclick={part.open} dir="auto">{part.text}</button>{:else}<span dir="auto">{part.text}</span>{/if}
 		{/each}
 	</p>
 {/snippet}
@@ -190,7 +204,7 @@
 				<div class="titles">
 					<span class="eyebrow">{m.browse_kind_artist()}</span>
 					<h1 dir="auto">{artist.name}</h1>
-					{#if albumCount}<span class="line">{m.browse_album_count({ count: albumCount })}</span>{/if}
+					{@render metaLine([albumCount ? { text: m.browse_album_count({ count: albumCount }) } : null, sourcePart(artist.id)])}
 				</div>
 				<BrowseAbout id={artist.id} name={artist.name} inHero />
 			</header>
@@ -237,7 +251,8 @@
 					album.artist && songs[0] ? { text: album.artist, open: () => void browsing.openFrom(songs[0], 'artist') } : null,
 					album.year ? { text: year(album.year) } : null,
 					{ text: m.browse_song_count({ count: songs.length }) },
-					duration ? { text: formatDuration(duration) } : null
+					duration ? { text: formatDuration(duration) } : null,
+					sourcePart(album.id)
 				])}
 			</div>
 			<BrowseAbout id={album.id} name={album.title} artist={album.artist} inHero />
@@ -264,7 +279,8 @@
 					artist ? { text: artist.name, open: () => browsing.open({ kind: 'artist', id: artist.id }) } : { text: song.artist },
 					album ? { text: album.title, open: () => browsing.open({ kind: 'album', id: album.id }) } : null,
 					album?.year ? { text: year(album.year) } : null,
-					song.duration ? { text: formatDuration(song.duration) } : null
+					song.duration ? { text: formatDuration(song.duration) } : null,
+					sourcePart(song.id)
 				])}
 				<SongStats {song} />
 				<div class="actions">
@@ -460,6 +476,17 @@
 	.link:hover,
 	.link:focus-visible {
 		text-decoration: underline;
+	}
+	/* A link to the page this came from: quieter than the links that stay in Songbird. */
+	.link.out {
+		color: var(--muted);
+		font-weight: 400;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.link.out :global(svg) {
+		margin-inline-start: 0.25rem;
+		vertical-align: baseline;
 	}
 	.actions {
 		display: flex;

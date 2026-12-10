@@ -1,3 +1,4 @@
+import { BREAK_GAP, BREAK_LEAD } from '../playback/trim.ts';
 import type { TimedLyrics } from '../ports.ts';
 import { wordProgress } from '../stage/look.ts';
 
@@ -22,12 +23,9 @@ export interface HostLyricLine {
 
 export interface HostLyrics {
 	lines: HostLyricLine[];
-	/** Seconds until the `now` line starts, when that is a long wait (an intro or a break). */
+	/** Seconds until the `now` line starts, during an intro or a break (trim.ts BREAK_GAP), until shortly before the line. */
 	waitSeconds: number | null;
 }
-
-/** A wait before the next line longer than this shows as "Instrumental · N s". Our own choice. */
-export const SHOWN_WAIT = 5;
 
 /** Seconds before a line's first word that tapping the line goes to, so the singer can come in. Our own choice. */
 export const LINE_LEAD = 1;
@@ -39,9 +37,10 @@ export function hostLyrics(lyrics: TimedLyrics | null, t: number): HostLyrics {
 	let now = lines.findIndex((_, i) => end(i) > t);
 	if (now === -1) now = lines.length - 1;
 	// A line that is done stays "now" until the next one starts (Trevor, 2026-12-07: "once a line of
-	// lyrics is done, we shouldn't move on until the next lyrics start"), unless the wait is a long
-	// one, shown as "Instrumental · N s" on the line to come.
-	if (now > 0 && end(now - 1) <= t && lines[now].words[0].start > t && lines[now].words[0].start - end(now - 1) <= SHOWN_WAIT) now--;
+	// lyrics is done, we shouldn't move on until the next lyrics start"), unless the gap is a break
+	// (trim.ts BREAK_GAP, the same as on the Soundstage), shown as "Instrumental · N s" on the line to come.
+	const gapBefore = (i: number) => lines[i].words[0].start - (i > 0 ? end(i - 1) : 0);
+	if (now > 0 && end(now - 1) <= t && lines[now].words[0].start > t && gapBefore(now) < BREAK_GAP) now--;
 	// Lines sung together by two singers are all "now" until the last of them ends.
 	let from = now;
 	while (from > 0 && lines[from].together) from--;
@@ -57,6 +56,6 @@ export function hostLyrics(lyrics: TimedLyrics | null, t: number): HostLyrics {
 			words: line.words.map((word) => ({ text: word.text, progress: when(i) === 'now' ? wordProgress(word.start, word.end, t, false) : 0 })),
 			...(line.together && i > 0 ? { together: true } : {})
 		})),
-		waitSeconds: wait > SHOWN_WAIT ? wait : null
+		waitSeconds: wait > BREAK_LEAD && gapBefore(from) >= BREAK_GAP ? wait : null
 	};
 }

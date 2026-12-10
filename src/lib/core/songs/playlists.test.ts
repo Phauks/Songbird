@@ -3,7 +3,10 @@ import {
 	addToPlaylist,
 	cleanPlaylistName,
 	coverKeys,
+	cleanPlaylistDescription,
 	deletePlaylist,
+	differentCovers,
+	describePlaylist,
 	makePlaylist,
 	parseCover,
 	pickOne,
@@ -12,6 +15,7 @@ import {
 	setPlaylistCover,
 	upgradePlaylists,
 	MAX_PLAYLISTS,
+	MAX_PLAYLIST_DESCRIPTION,
 	MAX_PLAYLIST_NAME,
 	type Playlist
 } from './playlists.ts';
@@ -67,6 +71,18 @@ describe('playlist rules', () => {
 		expect(host[0].songs.map((song) => song.key)).toEqual(['k2']);
 	});
 
+	it('describes a playlist, tidies the words and takes them away when empty', () => {
+		let list = lists(makePlaylist([], 'p1', 'Duets', 'Maya', 1));
+		expect(list[0].description).toBeUndefined();
+		list = lists(describePlaylist(list, 'p1', '  Songs for two,\n loud ones  '));
+		expect(list[0].description).toBe('Songs for two, loud ones');
+		expect(cleanPlaylistDescription('x'.repeat(MAX_PLAYLIST_DESCRIPTION + 50))).toHaveLength(MAX_PLAYLIST_DESCRIPTION);
+		expect(upgradePlaylists(list)[0].description).toBe('Songs for two, loud ones');
+		list = lists(describePlaylist(list, 'p1', '   '));
+		expect('description' in list[0]).toBe(false);
+		expect(describePlaylist(list, 'gone', 'Words')).toEqual({ ok: false, reason: 'playlist-gone' });
+	});
+
 	it('renames, deletes and keeps a song cover only while the song is there', () => {
 		let list = lists(makePlaylist([], 'p1', 'Duets', 'Maya', 1));
 		list = lists(addToPlaylist(list, 'p1', 'k1', 'Maya', 2));
@@ -90,6 +106,53 @@ describe('playlist rules', () => {
 		expect(coverKeys({ songs, cover: { kind: 'random' } }, () => 0.99)).toEqual(['k5']);
 		expect(coverKeys({ songs, cover: { kind: 'color', color: 'blue' } })).toEqual([]);
 		expect(pickOne([], () => 0.5)).toBeUndefined();
+	});
+
+	it('picks four different pictures for a cover while the playlist has them', () => {
+		const X = 'https://cdn-images.dzcdn.net/images/cover/x/250x250.jpg';
+		const Y = 'https://cdn-images.dzcdn.net/images/cover/y/250x250.jpg';
+		const Z = 'https://cdn-images.dzcdn.net/images/cover/z/250x250.jpg';
+		// Known pictures: a repeat is passed over for a later song with another picture.
+		const known = [
+			{ key: 'k1', artist: 'ABBA', art: X },
+			{ key: 'k2', artist: 'ABBA', art: X },
+			{ key: 'k3', artist: 'Queen', art: Y },
+			{ key: 'k4', artist: 'ABBA', art: X },
+			{ key: 'k5', artist: 'ABBA', art: Z },
+			{ key: 'k6', artist: 'Toto', art: null }
+		];
+		expect(differentCovers(known)).toEqual(['k1', 'k3', 'k5', 'k6']);
+		// Too few different pictures: the squares still fill, with the earliest repeats.
+		expect(differentCovers(known.slice(0, 5))).toEqual(['k1', 'k2', 'k3', 'k5']);
+		expect(differentCovers(known.slice(0, 3))).toEqual(['k1', 'k2', 'k3']);
+		// Pictures nobody has looked up: another artist goes before the same artist again.
+		const unknown = ['ABBA', 'abba ', 'Queen', 'ABBA', 'Toto', 'Cher'].map((artist, index) => ({ key: `k${index + 1}`, artist }));
+		expect(differentCovers(unknown)).toEqual(['k1', 'k3', 'k5', 'k6']);
+		expect(differentCovers(unknown.slice(0, 5))).toEqual(['k1', 'k2', 'k3', 'k5']);
+		// A known repeat gives its square to a song not looked up yet, even by the same artist.
+		const mixed = [
+			{ key: 'k1', artist: 'ABBA', art: X },
+			{ key: 'k2', artist: 'ABBA', art: X },
+			{ key: 'k3', artist: 'ABBA', art: Y },
+			{ key: 'k4', artist: 'ABBA', art: X },
+			{ key: 'k5', artist: 'ABBA' },
+			{ key: 'k6', artist: 'ABBA' }
+		];
+		expect(differentCovers(mixed)).toEqual(['k1', 'k3', 'k5', 'k6']);
+		// Two artists on one soundtrack: the picture decides, not the names.
+		expect(
+			differentCovers(
+				[
+					{ key: 'k1', artist: 'A', art: X },
+					{ key: 'k2', artist: 'B', art: X },
+					{ key: 'k3', artist: 'C', art: Y }
+				],
+				2
+			)
+		).toEqual(['k1', 'k3']);
+		expect(differentCovers([])).toEqual([]);
+		expect(coverKeys({ songs: known, cover: { kind: 'four' } })).toEqual(['k1', 'k3', 'k5', 'k6']);
+		expect(coverKeys({ songs: known, cover: { kind: 'song', key: 'gone' } })).toEqual(['k1', 'k3', 'k5', 'k6']);
 	});
 
 	it('reads covers and saved playlists loosely', () => {
@@ -132,6 +195,15 @@ describe('playlist messages', () => {
 		expect(apply(library, { type: 'renamePlaylist', playlistId: id, name: 'X' }, 'guest')).toEqual({ kind: 'error', reason: 'not-allowed' });
 		expect(apply(library, { type: 'deletePlaylist', playlistId: id }, 'guest')).toEqual({ kind: 'error', reason: 'not-allowed' });
 		expect(changed(apply(library, { type: 'renamePlaylist', playlistId: id, name: 'Best' })).playlists[0].name).toBe('Best');
+		expect(apply(library, { type: 'describePlaylist', playlistId: id, description: 'Words' }, 'guest')).toEqual({ kind: 'error', reason: 'not-allowed' });
+		const described = changed(apply(library, { type: 'describePlaylist', playlistId: id, description: 'Songs for two' }));
+		expect(libraryView(described).playlists[0].description).toBe('Songs for two');
+		expect(parseLibraryMessage(JSON.stringify({ type: 'describePlaylist', playlistId: id, description: 'Songs for two' }))).toEqual({
+			type: 'describePlaylist',
+			playlistId: id,
+			description: 'Songs for two'
+		});
+		expect(parseLibraryMessage(JSON.stringify({ type: 'describePlaylist', playlistId: id, description: 7 }))).toBeNull();
 		expect(changed(apply(library, { type: 'playlistCover', playlistId: id, cover: { kind: 'color', color: 'pink' } })).playlists[0].cover).toEqual({
 			kind: 'color',
 			color: 'pink'

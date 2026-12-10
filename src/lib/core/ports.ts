@@ -12,6 +12,7 @@ import type { Song } from './songs/songs.ts';
 import type { SongInfo } from './songs/song-info.ts';
 import type { SongLyrics } from './songs/song-lyrics.ts';
 import type { FoundLyrics } from './lyrics/found.ts';
+import type { YouTubeFound } from './prep/prep.ts';
 
 /** Where songs are found: Spotify, a local library, the demo list. */
 export interface CatalogProvider {
@@ -99,8 +100,19 @@ export interface LyricsSource {
  * the artists of a genre. ListenBrainz and MusicBrainz, found in Deezer, today (relay/src/artist-links.ts).
  */
 export interface ArtistLinks {
-	similar(id: string, name: string): Promise<ArtistRef[]>;
+	/** `limit` asks for fewer than a page's strip, which costs fewer lookups. */
+	similar(id: string, name: string, limit?: number): Promise<ArtistRef[]>;
 	genre(name: string): Promise<ArtistRef[]>;
+}
+
+/**
+ * Songs that go with each of a few artists, one list an artist, for a playlist's suggestions
+ * (src/lib/core/songs/playlist-picks.ts). Deezer's top songs of the artist and of the artists
+ * ListenBrainz calls similar, today (relay/src/playlist-picks.ts). An artist nothing is found for
+ * gives an empty list.
+ */
+export interface SongsLike {
+	like(artists: readonly string[]): Promise<Song[][]>;
 }
 
 /**
@@ -132,6 +144,20 @@ export interface SongVideoFinder {
 	readonly id: string;
 	/** YouTube video ids, best first; an empty list when it knows none. */
 	find(song: Song): Promise<string[]>;
+}
+
+/**
+ * Searches YouTube for a song's uploads, before anything is downloaded (Trevor, 2026-12-10:
+ * search and Change recording should not need a rented machine). Two adapters, tried in this
+ * order (`searchInOrder` in src/lib/core/prep/youtube-search.ts): `YouTubeSearch`
+ * (relay/src/youtube-search.ts), the relay asking YouTube's own search with no key, and
+ * `MachineSearch` there, the running machine's yt-dlp search. Throws when it cannot search;
+ * an empty list means YouTube found nothing.
+ */
+export interface UploadSearch {
+	/** A short name for logs. */
+	readonly id: string;
+	search(title: string, artist: string, video: boolean): Promise<YouTubeFound[]>;
 }
 
 /** Asks YouTube whether a video can play in its player on another site (relay/src/full-song.ts: oEmbed). */

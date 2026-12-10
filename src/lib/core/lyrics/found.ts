@@ -71,6 +71,19 @@ function count(texts: readonly string[]): { lines: number; words: number } {
 	return { lines, words };
 }
 
+/**
+ * What LRCLIB has for a song, in one word (Trevor, 2026-12-09: "show synced, word synced or other
+ * status"): times for each word, times for each line, words alone, an entry that says the song
+ * has no words, or no entry.
+ */
+export type LrclibSync = 'words' | 'lines' | 'plain' | 'instrumental' | 'none';
+
+export function lrclibSync(f: Pick<FoundLyrics, 'found' | 'instrumental' | 'lineTimes' | 'wordTimes'>): LrclibSync {
+	if (!f.found) return 'none';
+	if (f.instrumental) return 'instrumental';
+	return f.wordTimes ? 'words' : f.lineTimes ? 'lines' : 'plain';
+}
+
 const NOTHING: FoundLyrics = { found: false, instrumental: false, lineTimes: false, wordTimes: false, lines: 0, words: 0, expected: 'none' };
 
 function finish(f: Omit<FoundLyrics, 'expected'>, catalogueSeconds: number): FoundLyrics {

@@ -83,7 +83,7 @@ export class MicInput implements PitchInput {
 		this.#options = options;
 	}
 
-	/** True when this page may use a mic at all (https, or the app's own localhost windows). */
+	/** True when this page may use a mic at all: a secure page in a browser that offers microphones. */
 	static available(): boolean {
 		return typeof window !== 'undefined' && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
 	}

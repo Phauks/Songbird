@@ -33,6 +33,9 @@
 		};
 	});
 
+	/** What LRCLIB has for the song, beside the title (Trevor, 2026-12-09: "show synced, word synced or other status"). */
+	const SYNC = { words: m.lyrics_sync_words, lines: m.lyrics_sync_lines, plain: m.lyrics_sync_plain };
+
 	const following = $derived(!!lyrics?.timed && fullSongs.open === song.id && fullSongs.time !== null);
 	const now = $derived(following && lyrics ? lineAt(lyrics, fullSongs.time ?? 0) : -1);
 
@@ -55,7 +58,10 @@
 	</section>
 {:else if lyrics}
 	<section class="lyrics" aria-labelledby={titleId}>
-		<h2 id={titleId}>{m.browse_lyrics()}</h2>
+		<div class="head">
+			<h2 id={titleId}>{m.browse_lyrics()}</h2>
+			<span class="sync">{SYNC[lyrics.sync]()}</span>
+		</div>
 		<div class="box" class:open bind:this={box} dir="auto">
 			{#each lyrics.lines as line, index (index)}
 				{#if line.text}
@@ -87,6 +93,17 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-size: 1.25rem;
+	}
+	.head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.sync {
+		color: var(--muted);
+		font-size: var(--text-small);
 	}
 	.box {
 		position: relative;

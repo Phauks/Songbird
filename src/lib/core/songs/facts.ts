@@ -36,8 +36,6 @@ export interface FactSettings {
 	idleChannel: boolean;
 	/** "About this song" on phones. */
 	phone: boolean;
-	/** Genius notes beside lyric lines (needs Genius and lyric timing, so off for now). */
-	lyricNotes: boolean;
 	/** Seconds between facts on the facts channel. */
 	interval: FactInterval;
 	sources: Record<FactSource, boolean>;
@@ -48,7 +46,6 @@ export const DEFAULT_FACT_SETTINGS: FactSettings = {
 	betweenSongs: true,
 	idleChannel: true,
 	phone: true,
-	lyricNotes: false,
 	interval: 90,
 	sources: { musicbrainz: true, wikidata: true, wikipedia: true, stories: true }
 };
@@ -95,7 +92,7 @@ export function parseFactSettings(value: unknown): Partial<FactSettings> | null 
 		if (input.strip !== 'off' && input.strip !== 'intro' && input.strip !== 'always') return null;
 		out.strip = input.strip;
 	}
-	for (const key of ['betweenSongs', 'idleChannel', 'phone', 'lyricNotes'] as const)
+	for (const key of ['betweenSongs', 'idleChannel', 'phone'] as const)
 		if (key in input) {
 			if (typeof input[key] !== 'boolean') return null;
 			out[key] = input[key] as boolean;

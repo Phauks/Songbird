@@ -107,7 +107,8 @@
 
 <div class="library">
 	{#if !page}
-		<ul class="home" aria-label={m.library_title()}>
+		<!-- The playlists and Make a playlist make the longest row; Liked songs and History make the shortest. -->
+		<ul class="home" aria-label={m.library_title()} style:--most={Math.max(2, playlists.length + 1)}>
 			<li>
 				<button class="tile" onclick={() => open({ kind: 'liked' })}>
 					<span class="fixed liked"><Heart size={26} fill="currentColor" aria-hidden="true" /></span>
@@ -292,19 +293,25 @@
 {/if}
 
 <style>
+	/* The library takes the page's whole width: its tiles make as many columns as fit, and a list's
+	   rows run as wide as an album's (Trevor, 2026-12-10: the tiles stopped at 960px with the page
+	   empty beside them). */
 	.library {
 		display: flex;
 		flex-direction: column;
 		gap: 18px;
-		max-width: 960px;
 	}
 	.home {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-		gap: 12px;
+		/* As many columns as fit, but no more than the longest row has tiles (--most), so a library
+		   with few playlists still reaches both edges of the page and the line between its two groups
+		   is as wide as its tiles. */
+		--gap: 12px;
+		grid-template-columns: repeat(auto-fill, minmax(max(260px, (100% - (var(--most, 2) - 1) * var(--gap)) / var(--most, 2)), 1fr));
+		gap: var(--gap);
 	}
 	.divider {
 		grid-column: 1 / -1;

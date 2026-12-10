@@ -2,16 +2,17 @@
  * Scrollbars in the app's colors, for every screen: the host, guest phones, the stage and the
  * relay's own page (relay/src/page.ts). Colors and size come from tokens.css (--scrollbar-*).
  *
- * scrollbar-color and scrollbar-width are the standard properties: Chrome and Edge 121, Firefox 64
- * and Safari 26.2 (https://web-platform-dx.github.io/web-features-explorer/features/scrollbar-color/).
- * Older Safari only knows the ::-webkit-scrollbar parts, so they are used only where the standard
- * property is missing; Chrome ignores them once scrollbar-color is set
- * (https://developer.chrome.com/docs/css-ui/scrollbar-styling).
+ * Chrome, Edge and Safari draw the bar from the ::-webkit-scrollbar parts: only a track and a
+ * rounded handle, with no arrow buttons at its ends. The standard properties (scrollbar-color and
+ * scrollbar-width) are left to browsers without those parts, which means Firefox. Chrome and Edge
+ * ignore the ::-webkit-scrollbar parts once a standard property is set
+ * (https://developer.chrome.com/docs/css-ui/scrollbar-styling), and then the system draws the bar:
+ * on Windows that is a thin bar with an arrow at each end, which sat oddly beside a card (Trevor,
+ * 2026-12-10: "issue with scrollbar on right side as well"; the arrows are our own reading of his
+ * picture, not something a Linux test machine shows).
  */
 
-/* scrollbar-color is inherited, so one value on the page reaches every scrolling box. */
 :root {
-	scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 	/* Keep room for the page's scrollbar even when a page is short, so moving between a short and a
 	   tall page (such as two Settings sections) does not shift everything sideways where scrollbars
 	   take space, as on Windows (Trevor, 2026-12-05: "moving between setting submenus causes reflow";
@@ -19,12 +20,20 @@
 	scrollbar-gutter: stable;
 }
 
-/* scrollbar-width is not inherited. A box that hides its bar (scrollbar-width: none) still wins. */
-* {
-	scrollbar-width: thin;
+/* Firefox. scrollbar-color is inherited, so one value on the page reaches every scrolling box;
+   scrollbar-width is not. */
+@supports not selector(::-webkit-scrollbar) {
+	:root {
+		scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+	}
+
+	* {
+		scrollbar-width: thin;
+	}
 }
 
-@supports not (scrollbar-color: auto) {
+/* Chrome, Edge and Safari. A box that hides its bar (scrollbar-width: none) still wins there. */
+@supports selector(::-webkit-scrollbar) {
 	::-webkit-scrollbar {
 		width: var(--scrollbar-size);
 		height: var(--scrollbar-size);

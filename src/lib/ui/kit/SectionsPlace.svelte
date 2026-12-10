@@ -129,7 +129,7 @@
 	</nav>
 
 	{#if shown}
-		<section class="pane" aria-labelledby={titleId}>
+		<section class="pane" class:fill={shown.fill} aria-labelledby={titleId}>
 			<header>
 				<button class="btn ghost icon back" aria-label={back} onclick={close}>
 					<ChevronLeft size={22} aria-hidden="true" />
@@ -163,7 +163,10 @@
 		height: calc(100dvh - var(--place-top) - var(--page-pad));
 		min-height: 320px;
 		display: grid;
-		grid-template-columns: 300px minmax(0, 1fr);
+		/* The list gives some of its width to the details where the place is narrow, such as a small
+		   laptop with the side menu whole: the details keep about 640px until the list is at its
+		   narrowest. */
+		grid-template-columns: clamp(230px, 100% - 664px, 300px) minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr);
 		gap: 24px;
 	}
@@ -177,7 +180,7 @@
 		overscroll-behavior: contain;
 	}
 	.wide {
-		grid-template-columns: 380px minmax(0, 1fr);
+		grid-template-columns: clamp(290px, 100% - 604px, 380px) minmax(0, 1fr);
 	}
 	.item {
 		position: relative;
@@ -266,6 +269,14 @@
 		gap: 22px;
 		min-width: 0;
 		min-height: 0;
+		/* A section of setting rows stops at a width that keeps each name near its control, and its
+		   scrolling box stops there with it, so the scrollbar sits beside the card and not at the far
+		   edge of the screen (Trevor, 2026-12-10: "issue with scrollbar on right side as well"). */
+		max-width: var(--pane-max);
+		--pane-max: 960px;
+	}
+	.pane.fill {
+		--pane-max: none;
 	}
 	/* The section scrolls under its name. The bar keeps its room, so a short and a tall section
 	   are the same width (Trevor, 2026-12-05: "moving between setting submenus causes reflow"). */
@@ -275,13 +286,11 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		scrollbar-gutter: stable;
+		/* A little air between the card and the scrollbar. */
+		padding-inline-end: 6px;
 	}
 	.body {
-		max-width: 760px;
 		outline: none;
-	}
-	.body.fill {
-		max-width: none;
 	}
 	header {
 		display: flex;
@@ -337,9 +346,13 @@
 			grid-template-rows: auto;
 			gap: 0;
 		}
+		.pane {
+			--pane-max: none;
+		}
 		.scroll {
 			overflow: visible;
 			scrollbar-gutter: auto;
+			padding-inline-end: 0;
 		}
 		.list {
 			padding: 0;

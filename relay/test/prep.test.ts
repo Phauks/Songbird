@@ -296,6 +296,26 @@ describe("song prep in the night's room", () => {
 		expect(result.failed).toEqual(['separator-missing']);
 	});
 
+	it('keeps a song that is ready to sing ready when a later step fails on the worker', async () => {
+		// Stems and words are kept; then the worker gives up on what is left (the music video, say).
+		const failsLate: Script = (n) =>
+			n < 1
+				? { phase: 'finishing', playable: true, files: pick('package.json', 'vocals.opus', 'other.opus', 'lyrics.json'), seconds: 10 }
+				: { phase: 'failed', playable: true, files: pick('package.json', 'vocals.opus', 'other.opus', 'lyrics.json'), error: 'the video could not be made' };
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([failsLate]);
+			const { o, failed } = options(storage, machines);
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => machines.current.removed.length > 0, 'the worker to give up on the song');
+			return { status: prep.status(song.id)!, ready: prep.isReadyToSing(song.id), failed, busy: prep.busy };
+		});
+		expect(result.status).toMatchObject({ step: 'ready', playable: true });
+		expect(result.status.problem).toBeUndefined();
+		expect(result.ready).toBe(true);
+		expect(result.failed).toEqual([]);
+	});
+
 	it('sends the song to a fresh machine when YouTube refused the first', async () => {
 		const refused: Script = () => ({ phase: 'failed', error: 'Download failed: HTTP Error 429: Too Many Requests' });
 		const replaced = await inRoom(async (storage) => {

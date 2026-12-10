@@ -79,7 +79,7 @@
 		<PrepTrack {prep} {title} />
 		{#if badge === 'ready'}
 			<!-- It can play; the rest (lyrics, notes lane, video) is still on its way. -->
-			<span class="line can-play"><Check size={16} aria-hidden="true" />{m.prep_can_play()} · <span>{prepStepWords(prep!.step)}</span></span>
+			<span class="line can-play"><Check size={16} aria-hidden="true" />{m.prep_can_play()}, <span>{prepStepWords(prep!.step)}</span></span>
 		{:else}
 			<span class="line">{prepLine(prep, now)}</span>
 		{/if}

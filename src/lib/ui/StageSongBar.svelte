@@ -55,7 +55,6 @@
 		<span class="sub">
 			<span class="artist" dir="auto">{entry.song.artist}</span>
 			{#if singers.length}
-				<span class="sep" aria-hidden="true">·</span>
 				<!-- Names joined the way the screen's language joins lists, each with its singer's dot. -->
 				{#each listRows(singers.map((s) => s.name)) as row, i (i)}
 					{#if row.before}<span class="and">{row.before}</span>{/if}<span class="dot" style:background={singers[i]?.color}></span><span
@@ -103,12 +102,12 @@
 		font-size: 17px;
 	}
 	.artist {
+		margin-inline-end: 8px;
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		min-width: 0;
 	}
-	.sep,
 	.and {
 		color: var(--muted);
 	}

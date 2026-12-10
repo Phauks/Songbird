@@ -76,11 +76,11 @@ export const YOU = Symbol('you');
 export function roomLineOf(s: SuggestedSong, singer: string | typeof YOU): string {
 	const artist = s.song.artist;
 	const reason = s.reason;
-	if (reason.kind === 'room') return `${artist} · ${m.suggest_room_fits({ fits: reason.fits, of: reason.of })}`;
+	if (reason.kind === 'room') return `${artist}, ${m.suggest_room_fits({ fits: reason.fits, of: reason.of })}`;
 	if (reason.kind === 'fit') {
 		if (singer === YOU) {
 			const badge = badgeOf(s, false);
-			return badge ? `${artist} · ${badge.text}` : artist;
+			return badge ? `${artist}, ${badge.text}` : artist;
 		}
 		return singer ? m.discover_why_fits({ artist, name: singer }) : artist;
 	}
@@ -92,5 +92,5 @@ export function roomLineOf(s: SuggestedSong, singer: string | typeof YOU): strin
 		return m.discover_why_favorite({ artist, name: singer });
 	}
 	// "More from…", "Fans of… play this", "Popular this month": the artist first.
-	return `${artist} · ${whyOf(reason, artist)}`;
+	return `${artist}, ${whyOf(reason, artist)}`;
 }

@@ -65,7 +65,7 @@
 {#snippet metaLine(parts: ({ text: string; open?: () => void } | null)[])}
 	<p class="line">
 		{#each parts.filter((part) => part !== null) as part, index (index)}
-			{#if index}<span class="sep" aria-hidden="true"> · </span>{/if}
+			{#if index}{', '}{/if}
 			{#if part.open}<button class="link" onclick={part.open} dir="auto">{part.text}</button>{:else}<span dir="auto">{part.text}</span>{/if}
 		{/each}
 	</p>

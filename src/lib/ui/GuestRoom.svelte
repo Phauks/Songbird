@@ -53,7 +53,7 @@
 				<SongArt song={singing.song} size={56} />
 				<div class="text">
 					<strong dir="auto">{hiddenTitle(singing, started) ? m.roulette_mystery_song() : singing.song.title}</strong>
-					<span dir="auto">{joinNames(singersOf(singing))} · {singing.song.artist}</span>
+					<span dir="auto">{joinNames(singersOf(singing))}, {singing.song.artist}</span>
 				</div>
 				{#if onabout && !hiddenTitle(singing, started)}
 					<button class="btn icon" aria-label={m.phone_about_song()} onclick={onabout}><Info size={20} aria-hidden="true" /></button>

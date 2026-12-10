@@ -74,7 +74,7 @@
 			{#each list as entry, index (`${entry.at}-${index}`)}
 				<li>
 					<span class="n">{index + 1}</span>
-					<span class="what" dir="auto"><strong>{entry.song.title}</strong> <span>· {joinNames(entry.singers)}</span></span>
+					<span class="what" dir="auto"><strong>{entry.song.title}</strong> <span>{joinNames(entry.singers)}</span></span>
 					{#if typeof entry.score === 'number'}<span class="score">{formatScore(entry.score)}</span>{/if}
 				</li>
 			{/each}

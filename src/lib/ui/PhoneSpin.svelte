@@ -33,7 +33,7 @@
 			{#if hiddenTitle(spun, false)}
 				<b>{m.roulette_mystery_song()}</b>
 			{:else}
-				<b dir="auto">{spun.song.title}</b><span dir="auto">{spun.song.artist}{from ? ` · ${from}` : ''}</span>
+				<b dir="auto">{spun.song.title}</b><span dir="auto">{spun.song.artist}{from ? `, ${from}` : ''}</span>
 			{/if}
 		</p>
 		<button class="btn primary" onclick={() => (dismissed = `${spun.id}:${roulette.at}`)}><MicVocal size={20} aria-hidden="true" />{m.roulette_sing_it()}</button>

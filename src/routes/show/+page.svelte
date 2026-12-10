@@ -5,7 +5,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.show_page_title()} · Songbird</title>
+	<title>{m.show_tab_title()}</title>
 </svelte:head>
 
 <ShowCode />

@@ -71,7 +71,7 @@
 				<span class="eyebrow">{eyebrow}</span>
 				<h1 dir="auto">{list.title}</h1>
 				<p class="line">
-					<span>{m.browse_song_count({ count: list.songs.length })}</span><span aria-hidden="true">{' · '}</span>
+					<span class="count">{m.browse_song_count({ count: list.songs.length })}</span>
 					{#if kind === 'playlist' && list.by && !byDeezerEditors(list)}
 						<!-- A listener's playlist found in search names its maker. -->
 						<ParaglideMessage message={m.discover_maker_credit} inputs={{ name: list.by }}
@@ -176,6 +176,11 @@
 		margin: 0;
 		color: var(--muted);
 		line-height: 1.5;
+	}
+	.count {
+		margin-inline-end: 0.75rem;
+		color: var(--text-soft);
+		font-weight: 700;
 	}
 	.line a {
 		color: var(--pink);

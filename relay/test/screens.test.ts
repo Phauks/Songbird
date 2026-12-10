@@ -240,8 +240,8 @@ describe('screens added by their code', () => {
 		await here.until(sound(true));
 		await stage.until(delay(0.3));
 		expect(outputs).toEqual([
-			{ id: 'stage-tab-0001', kind: 'stage', name: 'Chrome · Windows', online: true, sound: true, delay: 0.1 },
-			{ id: 'host-tab-00001', kind: 'host', name: 'Chrome · Windows', online: true, sound: true, delay: 0.3 }
+			{ id: 'stage-tab-0001', kind: 'stage', name: 'Chrome on Windows', online: true, sound: true, delay: 0.1 },
+			{ id: 'host-tab-00001', kind: 'host', name: 'Chrome on Windows', online: true, sound: true, delay: 0.3 }
 		]);
 
 		// Turned off, a Soundstage is told and plays nothing; the room keeps the host screen's delay.

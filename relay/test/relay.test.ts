@@ -549,7 +549,7 @@ describe('the relay pages', () => {
 		const page = await response.text();
 		expect(page).toContain('Type the 6 letters shown on the Soundstage');
 		expect(page).toContain('maxlength="7"');
-		expect(page).toContain('placeholder="··· ···"');
+		expect(page).not.toContain('·');
 		expect(page).toContain('<span class="slots" aria-hidden="true">');
 		expect(page).toContain("font-family:'Pacifico'");
 		expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest">');

@@ -60,15 +60,15 @@ describe('which devices play the song', () => {
 
 	it('lists this host screen first, then host screens that play, screens added by code, and other Soundstages', () => {
 		const outputs: OutputInfo[] = [
-			{ id: 'stage-1234567', kind: 'stage', name: 'Chrome · Windows', online: true, sound: true },
-			{ id: 'host-other-12', kind: 'host', name: 'Chrome · Android', online: true, sound: false },
-			{ id: 'host-loud-123', kind: 'host', name: 'Safari · iPad', online: true, sound: true },
+			{ id: 'stage-1234567', kind: 'stage', name: 'Chrome on Windows', online: true, sound: true },
+			{ id: 'host-other-12', kind: 'host', name: 'Chrome on Android', online: true, sound: false },
+			{ id: 'host-loud-123', kind: 'host', name: 'Safari on iPad', online: true, sound: true },
 			{ id: SCREEN, kind: 'screen', name: 'Living room', online: false, sound: true }
 		];
 		const rows = outputRows(outputs, 'host-here-123');
 		expect(rows.map((row) => row.id)).toEqual(['host-here-123', 'host-loud-123', SCREEN, 'stage-1234567']);
 		expect(rows[0]).toMatchObject({ kind: 'host', sound: false, online: true });
-		const here = { id: 'host-here-123', kind: 'host' as const, name: 'Edge · Windows', online: true, sound: true, delay: 0.02 };
+		const here = { id: 'host-here-123', kind: 'host' as const, name: 'Edge on Windows', online: true, sound: true, delay: 0.02 };
 		expect(outputRows([...outputs, here], 'host-here-123')[0]).toEqual(here);
 	});
 

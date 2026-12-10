@@ -118,7 +118,6 @@
 				>
 			{/if}
 			{#if about.musicbrainzUrl}
-				{#if about.summary && about.sourceUrl}<span aria-hidden="true">·</span>{/if}
 				<a href={about.musicbrainzUrl} target="_blank" rel="noopener noreferrer">{m.browse_about_musicbrainz()}<ExternalLink size={12} aria-hidden="true" /></a>
 			{/if}
 		</p>
@@ -214,7 +213,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.35rem;
+		gap: 0.35rem 1rem;
 		margin: 0;
 		color: var(--muted);
 		font-size: var(--text-small);

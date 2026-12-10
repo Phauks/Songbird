@@ -55,14 +55,14 @@
 		return a + b > 0 ? a / (a + b) : 0.5;
 	});
 	const fair = $derived(
-		[party.sameSpeed ? m.battle_fair_speed() : '', party.noGuide ? m.battle_fair_guide() : ''].filter(Boolean).join(' · ')
+		[party.sameSpeed ? m.battle_fair_speed() : '', party.noGuide ? m.battle_fair_guide() : ''].filter(Boolean).join(', ')
 	);
 </script>
 
 <section class="battle" aria-label={m.battle_eyebrow()}>
 	<p class="eyebrow">
 		<Swords size={28} aria-hidden="true" />
-		<span dir="auto">{m.battle_eyebrow()} · {entry.song.title} · {entry.song.artist}</span>
+		<span dir="auto">{m.battle_phone_title({ title: m.stage_title_artist({ title: entry.song.title, artist: entry.song.artist }) })}</span>
 		{#if step}<span class="step">{step}</span>{/if}
 	</p>
 	<div class="columns" class:many={columns.length > 2}>
@@ -70,7 +70,7 @@
 			<div class="column" class:resting={!column.singing}>
 				<span class="name"><span class="dot" style:background={column.color}></span><span dir="auto">{column.name}</span></span>
 				{#if scored}
-					<span class="big">{column.total === null ? '·' : column.total.toFixed(1)}</span>
+					<span class="big">{column.total === null ? '…' : column.total.toFixed(1)}</span>
 					{#if column.pitch !== null}<span class="detail">{m.battle_in_tune({ percent: formatPercent(column.pitch) })}</span>{/if}
 					{#if column.streak}<span class="streak"><Flame size={20} aria-hidden="true" />{m.score_streak_notes({ count: column.streak })}</span>{/if}
 				{/if}

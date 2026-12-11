@@ -1,9 +1,10 @@
 //! The processor cores this machine gives the worker, shared out among the steps after
 //! separation (src/jobs.rs).
 //!
-//! A song can play once its stems are encoded and its loudness is measured, so that work starts
-//! the moment the stems exist, whatever else is running. Everything else (beats, melody, the
-//! visuals' envelopes) takes a core only when one is free. So on a machine with many cores every
+//! A song can play once its stems are encoded and its loudness is measured, and it is not started
+//! before its words are timed, so that work starts the moment the stems exist, whatever else is
+//! running. Everything else (beats, melody, the visuals' envelopes) takes a core only when one
+//! is free. So on a machine with many cores every
 //! step runs at once, and on a machine with few the song is still playable as soon as it can be.
 //!
 //! Why a count and not thread priorities: a rented machine gives the worker a share of its
@@ -46,7 +47,7 @@ impl Cores {
         self.limit
     }
 
-    /// For work a song cannot play without: it starts now, even when every core is busy.
+    /// For work a song cannot start without: it runs now, even when every core is busy.
     pub fn now(&self) -> Core<'_> {
         *self.busy.lock().unwrap() += 1;
         Core(self)

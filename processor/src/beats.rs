@@ -21,7 +21,7 @@ use std::thread;
 use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
-use beat_this::{BeatAnalysis, BeatThis, Model, RtenRuntime, Runtime, Tensor};
+use beat_this::{BeatAnalysis, BeatThis, Model, Tensor};
 use rten_tensor::Layout;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -214,9 +214,10 @@ type Answer = HashMap<String, Tensor>;
 /// Stands in for one of Beat This!'s two models, so the song's 30-second pieces can run through
 /// the beat model at the same time (see [`analyze_pieces_at_once`]).
 enum Stand {
-    /// The real model, keeping each answer in order.
+    /// The real model on one thread, keeping each answer in order.
     Real(
-        Box<<RtenRuntime as Runtime>::Model>,
+        Box<OneModel>,
+        Arc<rten::ThreadPool>,
         Arc<Mutex<Vec<Answer>>>,
     ),
     /// Keeps each piece it is asked about, with the input's name, and answers silence of the
@@ -229,8 +230,9 @@ enum Stand {
 impl Model for Stand {
     fn run(&mut self, inputs: &[(&str, &Tensor)]) -> Result<Answer> {
         match self {
-            Stand::Real(model, kept) => {
-                let answer = model.run(inputs)?;
+            Stand::Real(model, alone, kept) => {
+                let (name, input) = inputs.first().context("a model run with no input")?;
+                let answer = model.run(name, input, alone)?;
                 kept.lock().unwrap().push(answer.clone());
                 Ok(answer)
             }
@@ -257,16 +259,17 @@ impl Model for Stand {
     }
 }
 
-/// The beat model on rten itself rather than through the crate, so every piece can run on a
-/// thread of its own: the crate's model takes turns (`&mut self`) and spreads each run over one
-/// shared pool of threads. Inputs and outputs are named as the crate names them
-/// (beat-this 1.1.0, src/runtime/rten.rs).
-struct BeatModel {
+/// One of Beat This!'s models on rten itself rather than through the crate, so a run stays on
+/// the thread that asked for it: the crate's model takes turns (`&mut self`) and spreads each run
+/// over one shared pool with a thread for every physical core of the machine, more than a rented
+/// machine lends us. Inputs and outputs are named as the crate names them (beat-this 1.1.0,
+/// src/runtime/rten.rs).
+struct OneModel {
     model: rten::Model,
     outputs: Vec<(rten::NodeId, String)>,
 }
 
-impl BeatModel {
+impl OneModel {
     fn load(path: &Path) -> Result<Self> {
         let model =
             rten::Model::load_file(path).map_err(|e| anyhow!("load {}: {e}", path.display()))?;
@@ -283,25 +286,25 @@ impl BeatModel {
         Ok(Self { model, outputs })
     }
 
-    /// One piece through the model, on the calling thread only.
+    /// One input through the model, on the calling thread only.
     fn run(&self, input: &str, piece: &Tensor, alone: &Arc<rten::ThreadPool>) -> Result<Answer> {
         let id = self
             .model
             .find_node(input)
-            .with_context(|| format!("the beat model has no input {input:?}"))?;
+            .with_context(|| format!("the model has no input {input:?}"))?;
         let view = rten::ValueView::from_shape(piece.shape.as_slice(), piece.data.as_slice())
-            .map_err(|e| anyhow!("beat model input: {e}"))?;
+            .map_err(|e| anyhow!("model input: {e}"))?;
         let ids: Vec<rten::NodeId> = self.outputs.iter().map(|(id, _)| *id).collect();
         let options = rten::RunOptions::default().with_thread_pool(Some(alone.clone()));
         let values = self
             .model
             .run(vec![(id, view.into())], &ids, Some(options))
-            .map_err(|e| anyhow!("run the beat model: {e}"))?;
+            .map_err(|e| anyhow!("run the model: {e}"))?;
         let mut answer = HashMap::new();
         for ((_, name), value) in self.outputs.iter().zip(values) {
             let tensor = value
                 .into_tensor::<f32>()
-                .with_context(|| format!("beat model output {name} is not f32"))?;
+                .with_context(|| format!("model output {name} is not f32"))?;
             let shape = tensor.shape().to_vec();
             answer.insert(
                 name.clone(),
@@ -338,9 +341,10 @@ fn analyze_pieces_at_once(
     let asked = Arc::new(Mutex::new(Vec::new()));
     let pieces = {
         let _core = cores.when_free();
-        let mel_model = RtenRuntime.load_model(mel).context("load Beat This!")?;
+        let mel_model = OneModel::load(mel).context("load Beat This!")?;
+        let alone = Arc::new(rten::ThreadPool::with_num_threads(1));
         BeatThis::from_models(
-            Stand::Real(Box::new(mel_model), mel_said.clone()),
+            Stand::Real(Box::new(mel_model), alone, mel_said.clone()),
             Stand::Ask(asked.clone()),
         )
         .analyze_audio(&samples, rate)
@@ -348,7 +352,7 @@ fn analyze_pieces_at_once(
         std::mem::take(&mut *asked.lock().unwrap())
     };
 
-    let model = BeatModel::load(beat).context("load Beat This!")?;
+    let model = OneModel::load(beat).context("load Beat This!")?;
     let next = AtomicUsize::new(0);
     let answers: Vec<Mutex<Option<Result<Answer>>>> =
         pieces.iter().map(|_| Mutex::new(None)).collect();

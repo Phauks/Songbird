@@ -14,8 +14,8 @@
 //!   soon as its stems exist, so the next song separates while this one finishes.
 //! - Finishing starts every step at once: each stem's Opus encode (libopus-style coding is CPU
 //!   only), the loudness, word timing (on the GPU), beats, melody and the visuals' envelopes.
-//!   The encodes and the loudness, which a song needs to play, run whatever else is running; the
-//!   others take a core when one is free (cores.rs). So a machine with many cores does it all
+//!   The encodes, the loudness and the word timing, which a song needs before it starts, run
+//!   whatever else is running; the others take a core when one is free (cores.rs). So a machine with many cores does it all
 //!   together and a machine with few still makes the song playable first. Measured on two
 //!   rented machines, 2026-12-11: docs/rented-gpu.md, "The steps after separation". The lyrics
 //!   are looked up on LRCLIB while the song downloads.
@@ -695,8 +695,8 @@ impl<W: Work> Jobs<W> {
                 tasks.into_iter().partition(|t| *t != Task::Video);
             thread::scope(|s| {
                 // Every step at once. The work shares the machine's cores by its own rule
-                // (cores.rs): what makes the song playable never waits, the rest takes the
-                // cores that are free.
+                // (cores.rs): what a song needs before it starts never waits, the rest takes
+                // the cores that are free.
                 let running: Vec<_> = first
                     .iter()
                     .map(|task| {
@@ -834,7 +834,7 @@ pub struct MachineWork {
     /// Turns on the GPU with the text model that picks song facts (text_model.rs).
     pub gpu: Arc<crate::text_model::GpuTurns>,
     /// The machine's processor cores, shared by every song's steps after separation: what a
-    /// song needs to play starts at once, the rest when a core is free (cores.rs).
+    /// song needs before it starts runs at once, the rest when a core is free (cores.rs).
     pub cores: Arc<Cores>,
 }
 
@@ -1168,7 +1168,13 @@ impl Work for MachineWork {
                         *installed = true;
                     }
                 }
-                run_tool(&self.lyrics_bin, &args)?;
+                {
+                    // A song does not start before its words are timed, so this never waits
+                    // either. The tool is a program of its own; one core is our own estimate of
+                    // what it uses beside the GPU.
+                    let _core = self.cores.now();
+                    run_tool(&self.lyrics_bin, &args)?;
+                }
                 let mut files = vec![
                     ("lyrics.json".to_string(), out),
                     ("lyrics.found.json".to_string(), found_path),

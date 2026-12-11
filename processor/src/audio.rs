@@ -158,16 +158,6 @@ fn bessel_i0(x: f64) -> f64 {
 /// in the input lands at time `t` in the output. Basis: standard polyphase resampling; see
 /// J. O. Smith, "Digital Audio Resampling Home Page", ccrma.stanford.edu/~jos/resample/.
 pub fn resample(pcm: &Pcm, to: u32) -> Pcm {
-    // Up to 8 threads in all, shared among the channels.
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-    resample_in_runs(pcm, to, cores.min(8) / pcm.channels.len().max(1))
-}
-
-/// [`resample`] with each channel cut into `runs` runs that are worked out at the same time.
-/// Each output sample depends only on the input, so the samples are the same for any number of
-/// runs. A 4-minute stereo stem from 44.1 to 48 kHz took RESAMPLE_BEFORE s in one run and
-/// RESAMPLE_AFTER s in four (measured 2026-12-11, docs/rented-gpu.md, "The steps after separation").
-fn resample_in_runs(pcm: &Pcm, to: u32, runs: usize) -> Pcm {
     if pcm.rate == to {
         return pcm.clone();
     }
@@ -212,33 +202,32 @@ fn resample_in_runs(pcm: &Pcm, to: u32, runs: usize) -> Pcm {
 
     let in_len = pcm.frames() as i64;
     let out_len = converted_len(pcm.frames(), pcm.rate, to);
-    let sample = |input: &[f32], i: usize| {
-        let pos = i as u64 * down;
-        let base = (pos / up) as i64;
-        let taps = &table[(pos % up) as usize];
-        let mut acc = 0.0f32;
-        for (j, h) in taps.iter().enumerate() {
-            let n = base + (-reach + 1 + j as i64);
-            if (0..in_len).contains(&n) {
-                acc += input[n as usize] * h;
-            }
-        }
-        acc
-    };
-    let run_len = out_len.div_ceil(runs.max(1)).max(1);
-    let mut channels: Vec<Vec<f32>> = pcm.channels.iter().map(|_| vec![0.0; out_len]).collect();
-    std::thread::scope(|s| {
-        for (input, output) in pcm.channels.iter().zip(&mut channels) {
-            for (run, out) in output.chunks_mut(run_len).enumerate() {
-                let sample = &sample;
-                s.spawn(move || {
-                    for (k, value) in out.iter_mut().enumerate() {
-                        *value = sample(input, run * run_len + k);
+    // One thread, on purpose. Cutting a stem into runs on threads of their own made a lone
+    // encode quicker (3.75 to 2.2 s) but seven encodes at once slower (3.8 to 5.1 s, using 39 s
+    // of processor time, not 17): a rented machine lends a share of its processor, and threads
+    // beyond that share only use it up sooner (measured 2026-12-11, docs/rented-gpu.md, "The
+    // steps after separation").
+    let channels = pcm
+        .channels
+        .iter()
+        .map(|input| {
+            (0..out_len)
+                .map(|i| {
+                    let pos = i as u64 * down;
+                    let base = (pos / up) as i64;
+                    let taps = &table[(pos % up) as usize];
+                    let mut acc = 0.0f32;
+                    for (j, h) in taps.iter().enumerate() {
+                        let n = base + (-reach + 1 + j as i64);
+                        if (0..in_len).contains(&n) {
+                            acc += input[n as usize] * h;
+                        }
                     }
-                });
-            }
-        }
-    });
+                    acc
+                })
+                .collect()
+        })
+        .collect();
     Pcm { rate: to, channels }
 }
 
@@ -337,29 +326,6 @@ mod tests {
         Pcm {
             rate,
             channels: vec![ch.clone(), ch],
-        }
-    }
-
-    #[test]
-    fn resampling_in_runs_gives_the_same_samples() {
-        let frames = 30_011;
-        let pcm = Pcm {
-            rate: 44_100,
-            channels: vec![
-                (0..frames).map(|i| (i as f32 * 0.031).sin()).collect(),
-                (0..frames)
-                    .map(|i| ((i * 7919) % 1000) as f32 / 500.0 - 1.0)
-                    .collect(),
-            ],
-        };
-        for to in [48_000, 16_000] {
-            let one = resample_in_runs(&pcm, to, 1);
-            for runs in [0, 2, 3, 7] {
-                let many = resample_in_runs(&pcm, to, runs);
-                assert_eq!(many.rate, to);
-                assert_eq!(many.channels, one.channels, "{runs} runs to {to} Hz");
-            }
-            assert_eq!(resample(&pcm, to).channels, one.channels);
         }
     }
 

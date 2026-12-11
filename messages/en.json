@@ -1520,6 +1520,22 @@
   "account_saved_key_yes": "Saved",
   "account_saved_key_no": "Not saved",
   "account_devices": "Signed-in devices",
+  "account_devices_sub": "Sign out a device you no longer use",
+  "account_devices_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} device",
+        "countPlural=*": "{count} devices"
+      }
+    }
+  ],
   "account_this_device": "This device",
   "account_signed_in_on": "Signed in {date}",
   "account_last_used": "Last used {date}",

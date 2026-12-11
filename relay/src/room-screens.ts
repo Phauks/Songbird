@@ -10,7 +10,7 @@
 import type { Peer } from '../../src/lib/core/room/hub.ts';
 import { phoneList, withBlocked } from '../../src/lib/core/room/phones.ts';
 import type { Role, ServerMessage } from '../../src/lib/core/room/protocol.ts';
-import { largestStageDelay, type RoomState } from '../../src/lib/core/room/queue.ts';
+import { largestStageDelay, sameSinger, type RoomState } from '../../src/lib/core/room/queue.ts';
 import type { OutputInfo } from '../../src/lib/core/screens/outputs.ts';
 import type { ScreenInfo } from '../../src/lib/core/screens/screens.ts';
 import type { Socket, SuggestWatch, SuggestWatchers } from './suggestions.ts';
@@ -27,6 +27,8 @@ export interface Attachment {
 	delay?: number;
 	/** Whether this Soundstage or host screen plays the song (src/lib/core/screens/outputs.ts). */
 	sound?: boolean;
+	/** A guest device signed in to an account (src/sign-in.ts): that account's host object name. */
+	account?: string;
 	/** A Soundstage or host screen opened with the host key: a name from its browser, for the Screens card. */
 	name?: string;
 }
@@ -51,9 +53,9 @@ export class RoomScreens {
 	 * Takes a screen's socket into the room. A Soundstage on a screen added by its code is tagged
 	 * `by-code` and `scr:<id>` as well.
 	 */
-	accept(socket: WebSocket, peer: Peer, screen?: string, output?: OutputStart): void {
+	accept(socket: WebSocket, peer: Peer, screen?: string, output?: OutputStart, account?: string): void {
 		this.ctx.acceptWebSocket(socket, screen ? ['screen', peer.role, 'by-code', `scr:${screen}`] : ['screen', peer.role]);
-		socket.serializeAttachment({ peer, joinedAt: Date.now(), ...(screen ? { screen } : {}), ...(output ?? {}) } satisfies Attachment);
+		socket.serializeAttachment({ peer, joinedAt: Date.now(), ...(screen ? { screen } : {}), ...(output ?? {}), ...(account ? { account } : {}) } satisfies Attachment);
 		if (output) send(socket, JSON.stringify({ type: 'output', sound: output.sound } satisfies ServerMessage));
 	}
 
@@ -180,6 +182,19 @@ export class RoomScreens {
 			.map((socket) => this.peer(socket)?.name)
 			.filter((name): name is string => !!name);
 		return [...new Set(names)];
+	}
+
+	/**
+	 * The accounts of the signed-in guest devices in the room now whose guest name is one of
+	 * `singers`, each once. A name two devices share counts for both.
+	 */
+	accountsOf(singers: readonly string[]): string[] {
+		const accounts = this.ctx.getWebSockets('guest').flatMap((socket) => {
+			const attachment = socket.deserializeAttachment() as Attachment | null;
+			const name = attachment?.peer.name;
+			return attachment?.account && name && singers.some((singer) => sameSinger(singer, name)) ? [attachment.account] : [];
+		});
+		return [...new Set(accounts)];
 	}
 
 	/** How many host screens (host page and Soundstage) are connected. */

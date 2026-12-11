@@ -1,20 +1,30 @@
 <script lang="ts">
 	// Settings > Account (approved accounts mockup, Trevor 2026-12-11: "Looks good!",
 	// https://claude.ai/artifact/8BcGeQmH2R9U92epbQXPHZ): the account's name and email, what it keeps,
-	// the devices signed in to it with Sign out for each, then Sign out and Delete account. Signed out,
+	// then Sign out and Delete account. The signed-in devices are a section of their own
+	// (AccountDevices.svelte); in a guest's sheet, `ondevices` adds a row that opens them. Signed out,
 	// it offers the relay's sign-in page, which comes back to `back` after.
 	import { account } from '#lib/client/account.svelte.ts';
 	import { typing } from '#lib/client/keyboard.ts';
-	import { language } from '#lib/client/language.svelte.ts';
 	import { accountName, MAX_ACCOUNT_NAME } from '#lib/core/accounts/accounts.ts';
-	import { CircleUserRound, LogOut, MonitorSmartphone, Trash } from '#lib/ui/icons.ts';
+	import { ChevronRight, CircleUserRound, LogOut, MonitorSmartphone, Trash } from '#lib/ui/icons.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import SettingRow from '#lib/ui/kit/SettingRow.svelte';
 	import Sheet from '#lib/ui/kit/Sheet.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { back }: { back: '/' | '/admin' | '/stage' } = $props();
+	let {
+		back,
+		titled = true,
+		ondevices
+	}: {
+		back: '/' | '/admin' | '/stage';
+		/** In a sheet that already shows the title. */
+		titled?: boolean;
+		/** Opens the signed-in devices, where they are not a section of their own (a guest's sheet). */
+		ondevices?: () => void;
+	} = $props();
 
 	$effect(() => void account.load());
 
@@ -26,9 +36,6 @@
 		if (view) name = view.name;
 	});
 
-	function day(at: number): string {
-		return new Date(at).toLocaleDateString(language(), { month: 'short', day: 'numeric', year: 'numeric' });
-	}
 
 	async function rename() {
 		const clean = accountName(name);
@@ -46,8 +53,8 @@
 	}
 </script>
 
-<section class="card" aria-labelledby="account-title">
-	<CardTitle id="account-title" icon={CircleUserRound}>{m.account_title()}</CardTitle>
+<section class="card" aria-labelledby={titled ? 'account-title' : undefined} aria-label={titled ? undefined : m.account_title()}>
+	{#if titled}<CardTitle id="account-title" icon={CircleUserRound}>{m.account_title()}</CardTitle>{/if}
 	{#if view}
 		<p class="sub">{m.account_sub()}</p>
 		<SettingGroup>
@@ -55,7 +62,7 @@
 				{#snippet children(id)}
 					<input
 						type="text"
-						class="name"
+						class="textbox name"
 						aria-labelledby={id}
 						bind:value={name}
 						onblur={rename}
@@ -77,31 +84,14 @@
 			</SettingRow>
 		</SettingGroup>
 
-		<SettingGroup title={m.account_devices()}>
-			{#each view.devices as device (device.id)}
-				<div class="device">
-					<MonitorSmartphone size={22} aria-hidden="true" />
-					<span class="words">
-						<strong>{device.device}</strong>
-						<span class="note">
-							{#if device.current}{m.account_this_device()}. {/if}{m.account_signed_in_on({ date: day(device.at) })}{#if !device.current}. {m.account_last_used({ date: day(device.lastAt) })}{/if}
-						</span>
-					</span>
-					{#if !device.current}
-						<button
-							type="button"
-							class="btn icon"
-							aria-label={m.account_sign_out_device({ device: device.device })}
-							title={m.account_sign_out_device({ device: device.device })}
-							disabled={busy}
-							onclick={() => run(() => account.signOutDevice(device.id))}
-						>
-							<LogOut size={20} aria-hidden="true" />
-						</button>
-					{/if}
-				</div>
-			{/each}
-		</SettingGroup>
+
+		{#if ondevices}
+			<button type="button" class="open" onclick={ondevices}>
+				<MonitorSmartphone size={22} aria-hidden="true" />
+				<span class="words"><strong>{m.account_devices()}</strong><span class="note">{m.account_devices_count({ count: view.devices.length })}</span></span>
+				<ChevronRight size={20} aria-hidden="true" />
+			</button>
+		{/if}
 
 		<div class="actions">
 			<button type="button" class="btn ghost" disabled={busy} onclick={() => run(() => account.signOut())}>
@@ -161,21 +151,27 @@
 	.name {
 		width: min(100%, 18rem);
 	}
-	.device {
+	.open {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
+		width: 100%;
 		min-height: var(--tap);
+		margin-top: 1.25rem;
+		padding: 0.6rem 0.75rem;
+		border: none;
+		border-radius: var(--radius);
+		background: var(--btn-fill);
 		color: var(--muted);
+		text-align: start;
 	}
-	.device .words {
+	.open .words {
 		display: flex;
 		flex: 1;
-		min-width: 0;
 		flex-direction: column;
 		gap: 0.15rem;
 	}
-	.device strong {
+	.open strong {
 		color: var(--text);
 		font-weight: 600;
 	}

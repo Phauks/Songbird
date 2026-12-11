@@ -25,7 +25,8 @@ import {
 	applyLibraryUpdate,
 	libraryUpdate,
 	libraryUpdateFor,
-	libraryViewFor
+	libraryViewFor,
+	ownSung
 } from './library.ts';
 import { emptyRoom, type QueueEntry, type RoomState } from '../room/queue.ts';
 import { applyMessage } from '../room/room.ts';
@@ -115,6 +116,21 @@ describe('history', () => {
 		const view = libraryView(library);
 		expect(sungBefore(view, 'ben').map(({ entry }) => entry.song.id)).toEqual([a.id]);
 		expect(sungBefore(view).length).toBe(3);
+	});
+
+	it("keeps a signed-in guest's songs from other rooms, and finds a person's own songs", () => {
+		// The guest Ana sang c in another host's room: it is kept in her account as `away`.
+		let library = recordSung(emptyLibrary(), entry(a, 'Trevor'), 1_000);
+		library = recordSung(library, entry(b, 'Cy'), 2_000);
+		library = recordSung(library, entry(c, 'Ana B.'), 3_000, { away: true });
+		expect(library.nights[0].sung[0]).toEqual({ key: c.id, singers: ['Ana B.'], at: 3_000, away: true });
+		const nights = libraryView(library).nights;
+		expect(ownSung(nights, 'trevor').flatMap((night) => night.sung.map((sung) => [sung.song.id, sung.away ?? false]))).toEqual([
+			[c.id, true],
+			[a.id, false]
+		]);
+		expect(ownSung(nights, 'Nobody').flatMap((night) => night.sung.map((sung) => sung.song.id))).toEqual([c.id]);
+		expect(ownSung(libraryView(recordSung(emptyLibrary(), entry(b, 'Cy'), 1)).nights, 'Ana')).toEqual([]);
 	});
 
 	it('records a song when it leaves the stage, but not a quick skip', () => {

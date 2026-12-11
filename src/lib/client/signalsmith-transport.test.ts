@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayPlan } from '#lib/core/ports.ts';
-import { AHEAD, keptStems, LIVE_CONFIG, SignalsmithTransport } from './signalsmith-transport.ts';
-import { SETTLE, type FeedClock } from './stretch-feed.ts';
-import { RESTART_FADE } from './voices.ts';
+import { AHEAD, keptStems, LIVE_CONFIG, SignalsmithTransport, stretcherSpecs } from './signalsmith-transport.ts';
+import { RESTART_FADE } from '#lib/core/playback/voices.ts';
 
 const STEMS = ['vocals', 'drums', 'bass', 'other'];
 
@@ -15,111 +14,93 @@ describe('keptStems', () => {
 
 type Change = Record<string, unknown>;
 
-/** Records what the stretchers and the plain drums are told to do. */
-function rig(now = 10) {
-	const changes: Change[][] = [];
+/** Records what the engine's stretchers and the plain stems are told to do. */
+function rig(now = 10, stretchFailure: string | null = null) {
+	/** Every change sent to each stretcher (shared, then keeper), in order. */
+	const changes: Change[][] = [[], []];
+	/** Each schedule call, per stretcher. */
+	const calls: Change[][][] = [[], []];
 	const direct: string[] = [];
 	const fades: string[] = [];
-	const node = () => ({ connect() {}, disconnect() {} });
-	const context = {
-		currentTime: now,
-		createChannelSplitter: node,
-		createChannelMerger: node,
-		createGain: () => ({
-			...node(),
-			gain: {
-				cancelScheduledValues() {},
-				setValueAtTime(v: number, t: number) {
-					fades.push(`${v}@${t}`);
+	const context = { currentTime: now, sampleRate: 48000 };
+	const ramp = () => ({
+		cancelScheduledValues() {},
+		setValueAtTime(v: number, t: number) {
+			fades.push(`${v}@${t}`);
+		},
+		linearRampToValueAtTime(v: number, t: number) {
+			fades.push(`ramp ${v}@${t}`);
+		}
+	});
+	const engine = {
+		context,
+		stems: STEMS,
+		length: 200 * 48000,
+		stretchFailure,
+		follower: null as unknown,
+		stretcher: (name: string) => {
+			const i = name === 'shared' ? 0 : 1;
+			return {
+				schedule(list: Change[]) {
+					changes[i].push(...list);
+					calls[i].push(list);
 				},
-				linearRampToValueAtTime(v: number, t: number) {
-					fades.push(`ramp ${v}@${t}`);
-				}
-			}
-		})
+				fade: ramp(),
+				gate: ramp()
+			};
+		}
 	};
-	const made: { channels: number; inputs: number | undefined; configured: unknown[]; buffers: number }[] = [];
-	const factory = async (_context: unknown, options: AudioWorkletNodeOptions) => {
-		const info = { channels: options.outputChannelCount![0], inputs: options.numberOfInputs, configured: [] as unknown[], buffers: 0 };
-		const log: Change[] = [];
-		made.push(info);
-		changes.push(log);
-		return {
-			...node(),
-			async configure(c: unknown) {
-				info.configured.push(c);
-			},
-			async addBuffers(channels: unknown[]) {
-				info.buffers = channels.length;
-				return 0;
-			},
-			async dropBuffers() {},
-			async schedule(change: Change) {
-				log.push(change);
-			}
-		};
-	};
-	const makeDirect = (kept: ReadonlyMap<string, unknown>) => ({
+	const makeDirect = (kept: string[]) => ({
 		start(when: number, from: number, plan?: PlayPlan) {
-			direct.push(`start ${[...kept.keys()]} at ${when} from ${from}${plan ? ' with plan' : ''}`);
+			direct.push(`start ${kept} at ${when} from ${from}${plan ? ' with plan' : ''}`);
 		},
 		stop(when?: number) {
-			direct.push(when === undefined ? `stop ${[...kept.keys()]}` : `stop ${[...kept.keys()]} at ${when}`);
+			direct.push(when === undefined ? `stop ${kept}` : `stop ${kept} at ${when}`);
 		},
 		setKey: () => false,
 		setRate: () => false,
 		songTime: () => null
 	});
-	const channel = new Float32Array(4);
-	const buffers = new Map(
-		STEMS.map((stem) => [stem, { duration: 200, numberOfChannels: 2, getChannelData: () => channel }] as const)
-	);
-	const outputs = new Map(STEMS.map((stem) => [stem, node()]));
-	// Timers on the audio clock: `tick(t)` moves the clock to t and runs what is due.
-	let timers: { at: number; run: () => void }[] = [];
-	const clock: FeedClock = {
-		now: () => context.currentTime,
-		after(seconds, run) {
-			const timer = { at: context.currentTime + seconds, run };
-			timers.push(timer);
-			return () => (timers = timers.filter((t) => t !== timer));
-		}
-	};
-	const tick = (t: number) => {
-		context.currentTime = t;
-		for (let due = timers.find((x) => x.at <= t); due; due = timers.find((x) => x.at <= t)) {
-			timers = timers.filter((x) => x !== due);
-			due.run();
-		}
-	};
-	const create = () => SignalsmithTransport.create(context as never, buffers as never, outputs as never, makeDirect, factory as never, clock);
-	return { context, create, changes, direct, fades, made, tick };
+	const create = async () => SignalsmithTransport.create(engine as never, makeDirect);
+	return { context, create, changes, calls, direct, fades, engine };
 }
 
-/** A change as sent: no `outputTime`, which would drop the change playing now (stretch-feed.ts). */
+/** A change as sent. */
 const sent = (change: Change) => change;
 
-describe('SignalsmithTransport', () => {
-	it('loads one stretcher for every stem and one for the drums alone', async () => {
-		const r = rig();
-		await r.create();
-		expect(r.made.map((m) => [m.channels, m.buffers])).toEqual([
-			[8, 8],
-			[2, 2]
+describe('stretcherSpecs', () => {
+	it('gives the engine one stretcher for every stem and one for the drums alone, with the work spread over time', () => {
+		expect(stretcherSpecs(STEMS)).toEqual([
+			{ name: 'shared', stems: STEMS, gated: ['drums'], config: LIVE_CONFIG },
+			{ name: 'keeper', stems: ['drums'], gated: [], config: LIVE_CONFIG }
 		]);
-	});
-
-	it('spreads the stretcher work over time with the default sound', async () => {
-		const r = rig();
-		await r.create();
-		expect(r.made[0].configured).toEqual([LIVE_CONFIG]);
+		expect(stretcherSpecs(['vocals', 'other'])).toHaveLength(1);
 		expect(LIVE_CONFIG).toEqual({ blockMs: 120, intervalMs: 30, splitComputation: true });
 	});
+});
 
-	it('gives each stretcher an input, since signalsmith-stretch 1.3.2 stops with an error without one', async () => {
+describe('SignalsmithTransport', () => {
+	it('will not start without the stretchers, so the song plays as it is', async () => {
+		const r = rig(10, 'no WebAssembly');
+		await expect(r.create()).rejects.toThrow('no WebAssembly');
+	});
+
+	it('tells the engine what to keep decoded while it stretches, and where it is', async () => {
 		const r = rig();
-		await r.create();
-		expect(r.made.every((m) => m.inputs === 1)).toBe(true);
+		const t = await r.create();
+		const follower = r.engine.follower as { ranges(): [number, number][]; songTime(): number | null };
+		t.start(10, 30);
+		// At the song's own key and tempo the plain stems ask for what they need.
+		expect(follower.ranges()).toEqual([]);
+		expect(follower.songTime()).toBeNull();
+		t.setRate(1.5);
+		r.context.currentTime = 11;
+		expect(follower.songTime()).toBeCloseTo(30 + AHEAD + (11 - 10 - AHEAD) * 1.5);
+		const [[from, to]] = follower.ranges();
+		expect(from / 48000).toBeCloseTo(follower.songTime()! - 4);
+		expect(to / 48000).toBeCloseTo(follower.songTime()! + 20);
+		t.dispose();
+		expect(r.engine.follower).toBeNull();
 	});
 
 	it('shifts the key and plays the drums as they are at 1.00x, all from the same moment', async () => {
@@ -198,23 +179,14 @@ describe('SignalsmithTransport', () => {
 		t.setKey(2);
 		t.start(10.2, 10, plan);
 		// First piece from 10 s at 10.2; the second piece starts 0.2 s before the first ends at 20.2.
-		// Each later change goes once the one before it plays, or the worklet would drop it.
+		// The engine keeps the whole list, so it goes at once.
 		const sentNow = () => r.changes[0].map((c) => [c.output, c.input, c.active]);
-		expect(sentNow()).toEqual([[10.2, 10, true]]);
-		r.tick(10.2 + SETTLE / 2);
-		expect(sentNow()).toHaveLength(1);
-		r.tick(10.2 + SETTLE);
-		expect(sentNow()).toEqual([
-			[10.2, 10, true],
-			[20.1, 40.1, true]
-		]);
-		r.tick(20.1 + SETTLE);
+		expect(r.calls[0]).toHaveLength(1);
 		expect(sentNow()).toEqual([
 			[10.2, 10, true],
 			[20.1, 40.1, true],
 			[40, undefined, false]
 		]);
-		expect(r.changes[0].every((c) => !('outputTime' in c))).toBe(true);
 		expect(r.fades).toContain('1@38');
 		expect(r.fades).toContain('ramp 0@40');
 		expect(r.direct.at(-1)).toBe('start drums at 10.2 from 10 with plan');
@@ -265,11 +237,10 @@ describe('SignalsmithTransport', () => {
 		t.setKey(2);
 		t.start(10.2, 10, plan);
 		t.setKey(3);
-		r.tick(30);
-		// The first start's jump and stop never go: the second start (the same song point, new key)
-		// replaced them with its own.
-		expect(r.changes[0].map((c) => [c.semitones, c.input])).toEqual([
-			[2, 10],
+		// The second start (the same song point, new key) sends its own whole list, which replaces
+		// what was waiting (stretch-timeline.ts set).
+		expect(r.calls[0]).toHaveLength(2);
+		expect(r.calls[0][1].map((c) => [c.semitones, c.input])).toEqual([
 			[3, 10],
 			[3, 40.1],
 			[undefined, undefined]

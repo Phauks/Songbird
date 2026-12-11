@@ -101,8 +101,9 @@
 	/** This host screen's sound output id, for "This device" on the Screens card. */
 	let output = $state('');
 	// The song on this host screen too, once the host turns it on (Screens card), through the
-	// speaker its mics use, so the song and the mics come out together.
-	new SongSound(() => room, { context: () => new AudioContext({ latencyHint: 'playback' }), ownContext: true, speaker: () => room?.state?.sound.mics.output ?? null });
+	// speaker its mics use, so the song and the mics come out together. At 48 kHz, the rate Opus decodes
+	// at, so the song engine streams the stems (stem-player.ts).
+	new SongSound(() => room, { context: () => new AudioContext({ latencyHint: 'playback', sampleRate: 48000 }), ownContext: true, speaker: () => room?.state?.sound.mics.output ?? null });
 	onDestroy(() => {
 		room?.close();
 	});

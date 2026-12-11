@@ -1,0 +1,18 @@
+diff --git a/SignalsmithStretch.mjs b/SignalsmithStretch.mjs
+index 7d5cae72e77a84143ed91ba12fc91b806dc4d9d1..19c8a2c981798d873dcb1386837cf992aebd8d92 100644
+--- a/SignalsmithStretch.mjs
++++ b/SignalsmithStretch.mjs
+@@ -363,6 +363,8 @@ function registerWorkletProcessor(Module, audioNodeKey) {
+ 	@param {Object} options - channel configuration (as per [options]{@link https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletNode/AudioWorkletNode#options})
+ 	@returns {Promise<StretchNode>}
+ */
++// Songbird patch: keep the WASM module factory, so one AudioWorklet of our own can run the stretcher.
++const SignalsmithModule = SignalsmithStretch;
+ SignalsmithStretch = ((Module, audioNodeKey) => {
+ 	if (typeof AudioWorkletProcessor === "function" && typeof registerProcessor === "function") {
+ 		// AudioWorklet side
+@@ -455,3 +457,4 @@ if (typeof exports === 'object' && typeof module === 'object') {
+ 	define([], () => SignalsmithStretch);
+ }
+ let _export=SignalsmithStretch;export default _export;
++export { SignalsmithModule };

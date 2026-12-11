@@ -9,7 +9,9 @@ let context: AudioContext | null = null;
 
 /** The stage's audio context, made on first use; browsers may need a tap before it plays. */
 export function stageAudio(): AudioContext {
-	context ??= new AudioContext({ latencyHint: 'interactive' });
+	// 48 kHz, the rate Opus decodes at, like the song engine's own context (stem-player.ts), so the
+	// stems need no resampling when this context plays songs.
+	context ??= new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
 	if (context.state === 'suspended') void context.resume();
 	return context;
 }

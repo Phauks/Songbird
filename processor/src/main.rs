@@ -4,6 +4,7 @@
 //! Every command prints one JSON object per line on stdout: `{"event":"progress",...}` lines,
 //! then a final `{"event":"done",...}` or `{"event":"error",...}`.
 
+use songbird_processor::cores::Cores;
 use songbird_processor::{
     beats, engine, envelope, loudness, melody, package, roman, tools, worker, youtube,
 };
@@ -475,7 +476,8 @@ fn run(cli: Cli) -> Result<()> {
             force,
         } => match (package, input) {
             (Some(dir), _) => {
-                let (m, path) = melody::melody_for_package(&dir, force, |stage, extra| {
+                let cores = Cores::of_this_machine();
+                let (m, path) = melody::melody_for_package(&dir, force, &cores, |stage, extra| {
                     let mut v = json!({ "event": "progress", "stage": stage });
                     if let (Some(obj), serde_json::Value::Object(more)) = (v.as_object_mut(), extra)
                     {
@@ -556,6 +558,7 @@ fn run(cli: Cli) -> Result<()> {
             force,
         } => {
             let size = beats::Size::parse(&size)?;
+            let cores = Cores::of_this_machine();
             match (package, input) {
                 (Some(dir), _) => {
                     let (b, path) = beats::beats_for_package(
@@ -563,6 +566,7 @@ fn run(cli: Cli) -> Result<()> {
                         &models_dir,
                         size,
                         force,
+                        &cores,
                         |stage, extra| {
                             let mut v = json!({ "event": "progress", "stage": stage });
                             if let (Some(obj), serde_json::Value::Object(more)) =
@@ -579,7 +583,7 @@ fn run(cli: Cli) -> Result<()> {
                     }));
                 }
                 (None, Some(file)) => {
-                    let b = beats::beats_of_file(&file, &models_dir, size, true)?;
+                    let b = beats::beats_of_file(&file, &models_dir, size, true, &cores)?;
                     emit(json!({ "event": "done", "beats": b }));
                 }
                 (None, None) => anyhow::bail!("give --package DIR or --input FILE"),

@@ -10,6 +10,7 @@
 
 pub mod audio;
 pub mod beats;
+pub mod cores;
 pub mod engine;
 pub mod envelope;
 pub mod gpu_use;

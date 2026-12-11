@@ -18,6 +18,11 @@ path = "src/main.rs"
 anyhow = "1"
 # Beat This! beat and downbeat tracking, pure Rust on rten (MIT, https://crates.io/crates/beat-this).
 beat-this = { version = "1.1.0", default-features = false }
+# The runtime beat-this runs its models on (and its tensors), used directly to run the beat model on a song's
+# 30-second pieces at the same time (src/beats.rs). Keep on the version beat-this uses
+# (MIT OR Apache-2.0, https://github.com/robertknight/rten).
+rten = "0.24"
+rten-tensor = "0.24"
 clap = { version = "4", features = ["derive"] }
 ebur128 = "0.1.11"
 hex = "0.4"

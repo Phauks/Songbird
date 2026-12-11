@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
@@ -191,9 +192,10 @@ pub fn separate(
     }
     let tmp_dir = work.join("package");
     fs::create_dir_all(&tmp_dir)?;
-    let mut stems = BTreeMap::new();
-    let mut fixes = BTreeMap::new();
-    for (name, path) in &found {
+    // Each stem is checked and stored on a thread of its own: one after the other, seven stems
+    // took STORE_BEFORE s of a song's separation, and at once STORE_AFTER s (measured 2026-12-11 on a rented
+    // machine, docs/rented-gpu.md, "The steps after separation").
+    let store = |name: &String, path: &PathBuf| -> Result<(String, i64)> {
         let mut pcm = audio::read_wav(path)?;
         if pcm.rate != rate {
             bail!("stem {name} came back at {} Hz, expected {rate}", pcm.rate);
@@ -206,6 +208,22 @@ pub fn separate(
         }
         let file = format!("{name}.wav");
         audio::write_wav(&tmp_dir.join(&file), &pcm)?;
+        Ok((file, diff))
+    };
+    let stored: Vec<Result<(String, i64)>> = thread::scope(|s| {
+        let running: Vec<_> = found
+            .iter()
+            .map(|(name, path)| s.spawn(|| store(name, path)))
+            .collect();
+        running
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|_| bail!("storing a stem stopped")))
+            .collect()
+    });
+    let mut stems = BTreeMap::new();
+    let mut fixes = BTreeMap::new();
+    for (name, result) in found.keys().zip(stored) {
+        let (file, diff) = result?;
         stems.insert(name.clone(), file);
         fixes.insert(name.clone(), diff);
     }

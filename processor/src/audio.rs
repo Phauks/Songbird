@@ -7,6 +7,7 @@
 //! new rate, rounded to the nearest frame.
 
 use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -157,6 +158,16 @@ fn bessel_i0(x: f64) -> f64 {
 /// in the input lands at time `t` in the output. Basis: standard polyphase resampling; see
 /// J. O. Smith, "Digital Audio Resampling Home Page", ccrma.stanford.edu/~jos/resample/.
 pub fn resample(pcm: &Pcm, to: u32) -> Pcm {
+    // Up to 8 threads in all, shared among the channels.
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    resample_in_runs(pcm, to, cores.min(8) / pcm.channels.len().max(1))
+}
+
+/// [`resample`] with each channel cut into `runs` runs that are worked out at the same time.
+/// Each output sample depends only on the input, so the samples are the same for any number of
+/// runs. A 4-minute stereo stem from 44.1 to 48 kHz took RESAMPLE_BEFORE s in one run and
+/// RESAMPLE_AFTER s in four (measured 2026-12-11, docs/rented-gpu.md, "The steps after separation").
+fn resample_in_runs(pcm: &Pcm, to: u32, runs: usize) -> Pcm {
     if pcm.rate == to {
         return pcm.clone();
     }
@@ -201,27 +212,33 @@ pub fn resample(pcm: &Pcm, to: u32) -> Pcm {
 
     let in_len = pcm.frames() as i64;
     let out_len = converted_len(pcm.frames(), pcm.rate, to);
-    let channels = pcm
-        .channels
-        .iter()
-        .map(|input| {
-            (0..out_len)
-                .map(|i| {
-                    let pos = i as u64 * down;
-                    let base = (pos / up) as i64;
-                    let taps = &table[(pos % up) as usize];
-                    let mut acc = 0.0f32;
-                    for (j, h) in taps.iter().enumerate() {
-                        let n = base + (-reach + 1 + j as i64);
-                        if (0..in_len).contains(&n) {
-                            acc += input[n as usize] * h;
-                        }
+    let sample = |input: &[f32], i: usize| {
+        let pos = i as u64 * down;
+        let base = (pos / up) as i64;
+        let taps = &table[(pos % up) as usize];
+        let mut acc = 0.0f32;
+        for (j, h) in taps.iter().enumerate() {
+            let n = base + (-reach + 1 + j as i64);
+            if (0..in_len).contains(&n) {
+                acc += input[n as usize] * h;
+            }
+        }
+        acc
+    };
+    let run_len = out_len.div_ceil(runs.max(1)).max(1);
+    let mut channels: Vec<Vec<f32>> = pcm.channels.iter().map(|_| vec![0.0; out_len]).collect();
+    std::thread::scope(|s| {
+        for (input, output) in pcm.channels.iter().zip(&mut channels) {
+            for (run, out) in output.chunks_mut(run_len).enumerate() {
+                let sample = &sample;
+                s.spawn(move || {
+                    for (k, value) in out.iter_mut().enumerate() {
+                        *value = sample(input, run * run_len + k);
                     }
-                    acc
-                })
-                .collect()
-        })
-        .collect();
+                });
+            }
+        }
+    });
     Pcm { rate: to, channels }
 }
 
@@ -249,6 +266,36 @@ pub fn read_wav(path: &Path) -> Result<Pcm> {
     let mut r = hound::WavReader::open(path).with_context(|| format!("open {}", path.display()))?;
     let spec = r.spec();
     let n_ch = spec.channels as usize;
+    // 32-bit float, which every stem is: the sample bytes are read in blocks and turned straight
+    // into channels. One sample at a time through hound took 0.27 s for a 4-minute stereo stem
+    // against 0.05 s this way, and every step after separation reads the stems again
+    // (measured 2026-12-11, docs/rented-gpu.md, "The steps after separation").
+    if spec.sample_format == hound::SampleFormat::Float && spec.bits_per_sample == 32 && n_ch > 0 {
+        let frames = r.duration() as usize;
+        // hound stops at the first sample of the data chunk.
+        let mut file = r.into_inner();
+        let mut channels = vec![vec![0f32; frames]; n_ch];
+        const BLOCK: usize = 16_384;
+        let mut bytes = vec![0u8; BLOCK * n_ch * 4];
+        let mut at = 0;
+        while at < frames {
+            let take = (frames - at).min(BLOCK);
+            let block = &mut bytes[..take * n_ch * 4];
+            file.read_exact(block)
+                .with_context(|| format!("read {}", path.display()))?;
+            for (c, channel) in channels.iter_mut().enumerate() {
+                let samples = block.chunks_exact(4).skip(c).step_by(n_ch);
+                for (out, s) in channel[at..at + take].iter_mut().zip(samples) {
+                    *out = f32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+                }
+            }
+            at += take;
+        }
+        return Ok(Pcm {
+            rate: spec.sample_rate,
+            channels,
+        });
+    }
     let samples: Vec<f32> = match spec.sample_format {
         hound::SampleFormat::Float => r.samples::<f32>().collect::<Result<_, _>>()?,
         hound::SampleFormat::Int => {
@@ -291,6 +338,80 @@ mod tests {
             rate,
             channels: vec![ch.clone(), ch],
         }
+    }
+
+    #[test]
+    fn resampling_in_runs_gives_the_same_samples() {
+        let frames = 30_011;
+        let pcm = Pcm {
+            rate: 44_100,
+            channels: vec![
+                (0..frames).map(|i| (i as f32 * 0.031).sin()).collect(),
+                (0..frames)
+                    .map(|i| ((i * 7919) % 1000) as f32 / 500.0 - 1.0)
+                    .collect(),
+            ],
+        };
+        for to in [48_000, 16_000] {
+            let one = resample_in_runs(&pcm, to, 1);
+            for runs in [0, 2, 3, 7] {
+                let many = resample_in_runs(&pcm, to, runs);
+                assert_eq!(many.rate, to);
+                assert_eq!(many.channels, one.channels, "{runs} runs to {to} Hz");
+            }
+            assert_eq!(resample(&pcm, to).channels, one.channels);
+        }
+    }
+
+    #[test]
+    fn a_float_wav_reads_back_sample_for_sample() {
+        let dir = tempfile::tempdir().unwrap();
+        // Longer than one read block, with a different signal in each channel.
+        let frames = 40_000;
+        let pcm = Pcm {
+            rate: 44_100,
+            channels: vec![
+                (0..frames).map(|i| (i as f32 * 0.01).sin()).collect(),
+                (0..frames).map(|i| 1.5 - i as f32 * 1e-4).collect(),
+                (0..frames).map(|i| -(i as f32)).collect(),
+            ],
+        };
+        let path = dir.path().join("three.wav");
+        write_wav(&path, &pcm).unwrap();
+        let back = read_wav(&path).unwrap();
+        assert_eq!(back.rate, pcm.rate);
+        assert_eq!(back.channels, pcm.channels);
+        // The same file through hound one sample at a time, as it was read before.
+        let slow: Vec<f32> = hound::WavReader::open(&path)
+            .unwrap()
+            .samples::<f32>()
+            .map(Result::unwrap)
+            .collect();
+        for (i, frame) in slow.chunks_exact(3).enumerate() {
+            for (c, s) in frame.iter().enumerate() {
+                assert_eq!(back.channels[c][i], *s);
+            }
+        }
+    }
+
+    #[test]
+    fn a_16_bit_wav_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("int.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 22_050,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).unwrap();
+        for s in [0i16, 16_384, -32_768, 32_767] {
+            w.write_sample(s).unwrap();
+        }
+        w.finalize().unwrap();
+        let back = read_wav(&path).unwrap();
+        assert_eq!(back.channels[0], vec![0.0, -1.0]);
+        assert_eq!(back.channels[1], vec![0.5, 32_767.0 / 32_768.0]);
     }
 
     fn peak(ch: &[f32]) -> usize {

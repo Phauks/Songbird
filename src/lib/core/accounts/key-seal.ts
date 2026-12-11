@@ -27,9 +27,16 @@ export function isSealed(text: string): boolean {
 	return text.startsWith(PREFIX);
 }
 
-/** A seal from the Worker secret, or null when the secret is not set. */
+/**
+ * The shortest secret the seal takes: 32 characters, which is 128 bits as hexadecimal. HKDF does
+ * not make a short secret stronger, and a short one could be guessed by trying them all
+ * (RFC 5869, section 4; our own threshold).
+ */
+export const MIN_SECRET_LENGTH = 32;
+
+/** A seal from the Worker secret, or null when the secret is not set or too short to use. */
 export async function keySeal(secret: string | undefined): Promise<KeySeal | null> {
-	if (!secret) return null;
+	if (!secret || secret.trim().length < MIN_SECRET_LENGTH) return null;
 	const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'HKDF', false, ['deriveKey']);
 	const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: INFO }, base, { name: 'AES-GCM', length: 256 }, false, [
 		'encrypt',

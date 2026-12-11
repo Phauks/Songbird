@@ -12,12 +12,14 @@ function memory(): GpuStorage & { data: Map<string, unknown> } {
 	};
 }
 
+const SECRET = 'fedcba9876543210fedcba9876543210';
+
 type Stored = { keys: Record<string, string>; settings: { provider: string } };
 
 describe('the rented GPU key in storage', () => {
 	it('is sealed when kept and opened when read', async () => {
 		const raw = memory();
-		const storage = sealedGpuStorage(raw, await keySeal('secret'));
+		const storage = sealedGpuStorage(raw, await keySeal(SECRET));
 		await storage.put('gpu', { keys: { vast: 'vast-key-123' }, settings: { provider: 'vast' } });
 		const kept = raw.data.get('gpu') as Stored;
 		expect(kept.keys.vast).toMatch(/^sealed:v1:/);
@@ -29,7 +31,7 @@ describe('the rented GPU key in storage', () => {
 	it('seals a key kept in the clear the first time it is read', async () => {
 		const raw = memory();
 		raw.data.set('gpu', { keys: { vast: 'old-key' }, settings: { provider: 'vast' } });
-		const storage = sealedGpuStorage(raw, await keySeal('secret'));
+		const storage = sealedGpuStorage(raw, await keySeal(SECRET));
 		expect((await storage.get<Stored>('gpu'))!.keys.vast).toBe('old-key');
 		expect((raw.data.get('gpu') as Stored).keys.vast).toMatch(/^sealed:v1:/);
 	});
@@ -38,14 +40,14 @@ describe('the rented GPU key in storage', () => {
 		const raw = memory();
 		await sealedGpuStorage(raw, null).put('gpu', { keys: { vast: 'plain' } });
 		expect((raw.data.get('gpu') as Stored).keys.vast).toBe('plain');
-		await sealedGpuStorage(raw, await keySeal('first')).put('gpu', { keys: { vast: 'plain' } });
-		expect((await sealedGpuStorage(raw, await keySeal('second')).get<Stored>('gpu'))!.keys).toEqual({});
+		await sealedGpuStorage(raw, await keySeal(SECRET)).put('gpu', { keys: { vast: 'plain' } });
+		expect((await sealedGpuStorage(raw, await keySeal(`${SECRET}2`)).get<Stored>('gpu'))!.keys).toEqual({});
 		expect((await sealedGpuStorage(raw, null).get<Stored>('gpu'))!.keys).toEqual({});
 	});
 
 	it('leaves everything else the host keeps alone', async () => {
 		const raw = memory();
-		const storage = sealedGpuStorage(raw, await keySeal('secret'));
+		const storage = sealedGpuStorage(raw, await keySeal(SECRET));
 		await storage.put('gpuHistory', { keys: { not: 'a key' } });
 		expect(raw.data.get('gpuHistory')).toEqual({ keys: { not: 'a key' } });
 	});

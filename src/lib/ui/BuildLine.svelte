@@ -24,15 +24,16 @@
 </dl>
 
 <style>
+	/* 16px under the line on every screen; the link's space for a tap (15px above and below, so at
+	   least var(--tap) with the line's height) takes no room and stays inside the page. */
 	.build {
 		margin: 0;
-		padding: 0 18px max(28px, env(safe-area-inset-bottom));
+		padding: 0 18px max(16px, env(safe-area-inset-bottom));
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		align-items: center;
-		gap: 0 18px;
-		min-height: var(--tap);
+		align-items: baseline;
+		gap: 0 16px;
 		color: var(--faint);
 		font-size: var(--text-small);
 	}
@@ -49,9 +50,9 @@
 		color: var(--muted);
 	}
 	a {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--tap);
+		display: inline-block;
+		padding: 15px 8px;
+		margin: -15px -8px;
 		color: inherit;
 	}
 	code {

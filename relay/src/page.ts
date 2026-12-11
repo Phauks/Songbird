@@ -14,6 +14,8 @@
  * as in Settings > About (Trevor, 2026-12-11: "Build info should appear on the first page, the join
  * page"; src/build-info.ts). The time is written in UTC and the script puts it in the device's
  * own time zone.
+ * The page fits the screen with no scrolling, with the build at its foot (Trevor, 2026-12-11; see
+ * FULL_HEIGHT below).
  *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
  * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
@@ -51,45 +53,73 @@ const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www
  * kit/scrollbars.css, bundled in as text, so a change there changes this page too. The logo's neon look is Logo.svelte's "glow".
  */
 const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,transparent)`;
+
+/**
+ * The whole page fits the screen with no scrolling, the build at its foot (Trevor, 2026-12-11: "I
+ * have to scroll to see the build code on mobile ... Should just be at bottom without scroll").
+ * Every size is written in rem, and the root font size follows the height of the screen: at
+ * FULL_HEIGHT and taller the page has its designed sizes, and on a shorter screen everything gets
+ * smaller together, down to MIN_SCALE. Shorter than that, the page scrolls. `s(28)` is the
+ * designed 28px.
+ */
+const s = (px: number) => `${px / 16}rem`;
+/**
+ * The page's height at its designed sizes with the build on two rows, and the same with a note
+ * under the code box: measured in Chromium at widths from 340px to 440px (our own measurement,
+ * 2026-12-11). A change to the page's sizes or words needs these measured again.
+ */
+const FULL_HEIGHT = 778;
+const FULL_HEIGHT_NOTED = 892;
+/** Borders, the smallest build text and whole-pixel rounding do not get smaller with the rest: room for them. */
+const UNSCALED = 8;
+/** Smallest the page gets: 14px for the note, and buttons stay at least `--tap` tall. */
+const MIN_SCALE = 0.78;
+/** Space under the build, the same on every screen. */
+const FOOT = 16;
+/**
+ * Space around the commit link that takes a tap but no room: with the line's height, at least
+ * `--tap` (44px). Less than FOOT, so it never reaches past the end of the page.
+ */
+const LINK_REACH = 15;
 const STYLE = `${tokens}
 ${scrollbars}
 @font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:swap;src:url(${FONT_PATH}atkinson-400.woff2) format('woff2')}
 @font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:swap;src:url(${FONT_PATH}atkinson-700.woff2) format('woff2')}
 @font-face{font-family:'Pacifico';font-weight:400;font-display:swap;src:url(${FONT_PATH}pacifico-400.woff2) format('woff2')}
 *{box-sizing:border-box}
-html{background:var(--bg)}
-body{margin:0;min-height:100dvh;color:var(--text);font:18px/1.45 var(--font-body);background:radial-gradient(120% 60% at 50% -10%,var(--accent-soft) 0%,transparent 70%),var(--bg);display:flex;justify-content:center}
-main{width:100%;max-width:440px;padding:max(40px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:28px}
-.brand{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
-.logo{display:inline-flex;align-items:center;gap:.3em;font-size:44px;line-height:1}
+html{--full:${FULL_HEIGHT};background:var(--bg);font-size:clamp(${MIN_SCALE * 16}px,calc((100dvh - ${UNSCALED}px) * 16 / var(--full)),16px)}
+html.noted{--full:${FULL_HEIGHT_NOTED}}
+body{margin:0;min-height:100dvh;color:var(--text);font:${s(18)}/1.45 var(--font-body);background:radial-gradient(120% 60% at 50% -10%,var(--accent-soft) 0%,transparent 70%),var(--bg);display:flex;justify-content:center}
+main{width:100%;max-width:${s(440)};padding:max(${s(40)},env(safe-area-inset-top)) ${s(20)} max(${FOOT}px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:${s(28)}}
+.brand{display:flex;flex-direction:column;align-items:center;gap:${s(10)};text-align:center}
+.logo{display:inline-flex;align-items:center;gap:.3em;font-size:${s(44)};line-height:1}
 .mark{width:1.9em;height:1.9em;flex:none;filter:drop-shadow(0 0 .12em ${glow(50)})}
 .name{font-family:'Pacifico','Brush Script MT',cursive;line-height:1.15;padding-bottom:.1em;color:var(--pink-soft);text-shadow:0 0 .1em var(--accent),0 0 .3em var(--accent),0 0 .6em ${glow(60)}}
-.caption{font-weight:700;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--info);text-shadow:0 0 .5em color-mix(in srgb,var(--blue) 70%,transparent)}
-.card{background:linear-gradient(180deg,var(--surface-2),var(--surface));border:1px solid var(--border);border-radius:var(--radius-card);padding:24px 20px;display:flex;flex-direction:column;gap:14px;box-shadow:0 18px 50px var(--scrim)}
-h1{margin:0;font-size:26px;font-weight:700}
+.caption{font-weight:700;font-size:${s(13)};letter-spacing:.18em;text-transform:uppercase;color:var(--info);text-shadow:0 0 .5em color-mix(in srgb,var(--blue) 70%,transparent)}
+.card{background:linear-gradient(180deg,var(--surface-2),var(--surface));border:1px solid var(--border);border-radius:var(--radius-card);padding:${s(24)} ${s(20)};display:flex;flex-direction:column;gap:${s(14)};box-shadow:0 18px 50px var(--scrim)}
+h1{margin:0;font-size:${s(26)};font-weight:700}
 p{margin:0;color:var(--muted)}
-label{font-weight:700;margin-top:4px}
-input{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 34px/1 var(--font-body);letter-spacing:.02em;text-align:center;text-transform:uppercase;padding:0 20px;caret-color:var(--accent)}
-input::placeholder{color:var(--border-strong);font-weight:400;font-size:24px;text-transform:none}
+label{font-weight:700;margin-top:${s(4)}}
+input{width:100%;min-height:max(var(--tap),${s(68)});border-radius:${s(16)};border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 ${s(34)}/1 var(--font-body);letter-spacing:.02em;text-align:center;text-transform:uppercase;padding:0 ${s(20)};caret-color:var(--accent)}
+input::placeholder{color:var(--border-strong);font-weight:400;font-size:${s(24)};text-transform:none}
 input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
 input[aria-invalid=true]{border-color:var(--bad-border)}
-.problem{padding:10px 14px;border-radius:12px;background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
-button{cursor:pointer;min-height:56px;border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 20px var(--font-body);margin-top:4px;box-shadow:0 8px 24px ${glow(35)}}
+.problem{padding:${s(10)} ${s(14)};border-radius:${s(12)};background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
+button{cursor:pointer;min-height:max(var(--tap),${s(56)});border:0;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:700 ${s(20)} var(--font-body);margin-top:${s(4)};box-shadow:0 8px 24px ${glow(35)}}
 button:active{transform:translateY(1px)}
-.or{display:flex;align-items:center;gap:14px;margin:0;color:var(--muted);font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.or{display:flex;align-items:center;gap:${s(14)};margin:0;color:var(--muted);font-size:${s(15)};font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .or::before,.or::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--border-strong),transparent)}
 .host{display:flex;flex-direction:column}
-.host button{min-height:56px;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:8px 20px;background:var(--btn-fill);border:0;color:var(--text);font-size:19px;box-shadow:none}
+.host button{display:flex;align-items:center;justify-content:center;gap:${s(10)};margin:0;padding:${s(8)} ${s(20)};background:var(--btn-fill);border:0;color:var(--text);font-size:${s(19)};box-shadow:none}
 .host button:focus-visible{outline:none;box-shadow:0 0 0 4px ${glow(25)}}
 @media(hover:hover){.host button:hover{background:var(--btn-fill-hover)}}
-.host button svg{width:24px;height:24px;flex:none;color:var(--pink)}
-.build{margin:auto 0 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 18px;min-height:var(--tap);color:var(--faint);font-size:var(--text-small)}
-.build div{display:flex;align-items:baseline;gap:6px}
+.host button svg{width:${s(24)};height:${s(24)};flex:none;color:var(--pink)}
+.build{margin:auto 0 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 ${s(16)};color:var(--faint);font-size:max(11.5px,var(--text-small))}
+.build div{display:flex;align-items:baseline;gap:${s(6)}}
 .build dt,.build dd{margin:0}
 .build dd{color:var(--muted)}
-.build a{display:inline-flex;align-items:center;min-height:var(--tap);color:inherit}
+.build a{display:inline-block;padding:${LINK_REACH}px 8px;margin:-${LINK_REACH}px -8px;color:inherit}
 .build code{font-family:var(--font-mono)}
-@media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;
 
 /** Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted. The form works without it. */
@@ -119,7 +149,7 @@ function buildLines(build: BuildInfo): string {
 export function codePage(note: PageNote, status: number, build: BuildInfo, headers: Record<string, string> = {}): Response {
 	const problem = note ? NOTES[note] : null;
 	const html = `<!doctype html>
-<html lang="${LANG}">
+<html lang="${LANG}"${note ? ' class="noted"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

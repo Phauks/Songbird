@@ -42,6 +42,8 @@
 		border-radius: var(--radius);
 		border: 1px solid var(--border);
 		color: var(--text);
+		/* The select's own words are wider than the globe; unclipped, they made the page wider than a small screen. */
+		overflow: hidden;
 	}
 	/* In a side menu: a row like the places above it (RailPlace.svelte). */
 	.picker.row {

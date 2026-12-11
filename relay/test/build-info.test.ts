@@ -23,6 +23,16 @@ describe('the build on the room-code page', () => {
 		expect(html).not.toContain(messages.about_commit);
 	});
 
+	it('sizes the page to the screen height, with more to fit when a note shows', async () => {
+		const build = { version: '0.1.0', builtAt: '', commit: '' };
+		const plain = await codePage(null, 200, build).text();
+		const noted = await codePage('closed', 404, build).text();
+		expect(plain).toContain('<html lang="en">');
+		expect(noted).toContain('<html lang="en" class="noted">');
+		expect(plain).toMatch(/html\{--full:\d+;[^}]*font-size:clamp\([\d.]+px,calc\(\(100dvh - \d+px\) \* 16 \/ var\(--full\)\),16px\)\}/);
+		expect(plain).toMatch(/html\.noted\{--full:\d+\}/);
+	});
+
 	it('is on the page the relay serves', async () => {
 		const html = await (await SELF.fetch(`${ORIGIN}/host`)).text();
 		expect(html).toContain(`<dt>${messages.about_version}</dt><dd>${APP_VERSION}</dd>`);

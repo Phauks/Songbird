@@ -21,11 +21,13 @@
  * above follows them. Guests can have one too, for their Liked songs.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
+import { libraryView, ownSung, recordSung, upgradeLibrary, type Library, type NightView, type SungExtras } from '../../src/lib/core/songs/library.ts';
+import type { QueueEntry } from '../../src/lib/core/room/queue.ts';
 import type { Env } from './index.ts';
 import type { SuggestStored } from './suggestions.ts';
 import { readJson, writeJson } from './stored-json.ts';
 import { GpuAccountDesk } from './gpu.ts';
+import { sealedGpuStorage, sealFor } from './gpu-key-seal.ts';
 import { HostPictures, isPicturesPath } from './pictures.ts';
 import type { GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
 import type { HostGpu } from './machines.ts';
@@ -48,20 +50,37 @@ export class Host extends DurableObject<Env> {
 	/** Only the room calls this, for /api/gpu and /api/pictures requests it has checked are from the host. */
 	async fetch(request: Request): Promise<Response> {
 		if (isPicturesPath(new URL(request.url).pathname)) return new HostPictures(this.ctx.storage).handle(request);
-		return new GpuAccountDesk(this.ctx.storage).handle(request);
+		return (await this.gpu()).handle(request);
 	}
 
 	/** The key and settings, for the night's room to rent with. Never sent on to a page. */
-	gpuForRoom(): Promise<HostGpu> {
-		return new GpuAccountDesk(this.ctx.storage).forRoom();
+	async gpuForRoom(): Promise<HostGpu> {
+		return (await this.gpu()).forRoom();
 	}
 
-	gpuHistory(): Promise<GpuHistory> {
-		return new GpuAccountDesk(this.ctx.storage).history();
+	async gpuHistory(): Promise<GpuHistory> {
+		return (await this.gpu()).history();
 	}
 
-	saveGpuHistory(history: GpuHistory): Promise<void> {
-		return new GpuAccountDesk(this.ctx.storage).saveHistory(history);
+	async saveGpuHistory(history: GpuHistory): Promise<void> {
+		return (await this.gpu()).saveHistory(history);
+	}
+
+	/** The rented GPU desk, with the API key sealed in storage (src/gpu-key-seal.ts). */
+	private async gpu(): Promise<GpuAccountDesk> {
+		return new GpuAccountDesk(sealedGpuStorage(this.ctx.storage, await sealFor(this.env.GPU_KEY_SECRET)));
+	}
+
+	/** A song this account sang as a guest in another host's room (Room.songsSungAway), into its own History. */
+	async recordSungAway(entry: QueueEntry, at: number, extras: SungExtras): Promise<void> {
+		const library = upgradeLibrary(await readJson(this.ctx.storage, 'library'));
+		await writeJson(this.ctx.storage, 'library', recordSung(library, entry, at, { ...extras, away: true }));
+	}
+
+	/** This account's own sung songs, for a guest's Sung list (ownSung). */
+	async ownSung(): Promise<NightView[]> {
+		const info = await this.accountInfo();
+		return info ? ownSung(libraryView(upgradeLibrary(await readJson(this.ctx.storage, 'library'))).nights, info.name) : [];
 	}
 
 	async library(): Promise<Library> {

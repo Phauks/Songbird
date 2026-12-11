@@ -1,4 +1,5 @@
 import type { AccountAnswer, AccountView } from '#lib/core/accounts/accounts.ts';
+import type { NightView } from '#lib/core/songs/library.ts';
 
 /**
  * Who is signed in on this device (relay/src/sign-in.ts; approved accounts mockup, Trevor
@@ -10,6 +11,9 @@ class Account {
 	answer = $state<AccountAnswer | null>(null);
 	#loading: Promise<AccountAnswer | null> | null = null;
 	#listeners = new Set<(view: AccountView | null) => void>();
+
+	/** The account's own sung songs from every room (ownSung), once asked for; null until then. */
+	sung = $state<NightView[] | null>(null);
 
 	get view(): AccountView | null {
 		return this.answer?.signedIn ? this.answer : null;
@@ -26,6 +30,16 @@ class Account {
 		this.#listeners.add(listener);
 		void this.load().then(() => listener(this.view));
 		return () => this.#listeners.delete(listener);
+	}
+
+	/** Reads the account's own sung songs again, for a guest's Sung list. */
+	async loadSung(): Promise<void> {
+		try {
+			const response = await fetch('/api/account/sung');
+			if (response.ok) this.sung = ((await response.json()) as { nights: NightView[] }).nights;
+		} catch {
+			// The relay cannot be reached: keep what is shown.
+		}
 	}
 
 	/** The sign-in page, coming back to this page after. */

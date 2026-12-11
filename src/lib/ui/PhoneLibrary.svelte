@@ -3,6 +3,7 @@
 	// Liked songs are this device's own (Trevor, 2026-12-05: a guest's heart saves on their own
 	// device, never the host's), so that tab has no Everyone or Mine choice and no "added by" line.
 	import { sungBefore, type LibraryView } from '#lib/core/songs/library.ts';
+	import { account } from '#lib/client/account.svelte.ts';
 	import { likedSongs, type DeviceLike } from '#lib/core/songs/device-likes.ts';
 	import { sameSinger } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
@@ -40,7 +41,12 @@
 	let onlyMine = $state(false);
 
 	const favorites = $derived(likedSongs(likes));
-	const sung = $derived(library ? sungBefore(library, onlyMine ? name : undefined) : []);
+	// Signed in, Mine is the account's own songs from every room it sang in (Trevor, 2026-12-11).
+	const own = $derived(onlyMine && account.view ? account.sung : null);
+	$effect(() => {
+		if (onlyMine && account.view) void account.loadSung();
+	});
+	const sung = $derived(own ? own.flatMap((night) => night.sung.map((entry) => ({ night, entry }))) : library ? sungBefore(library, onlyMine ? name : undefined) : []);
 	/** Sung songs grouped by night, newest night first. */
 	const nights = $derived.by(() => {
 		const groups: { id: string; label: string; tonight: boolean; items: typeof sung }[] = [];

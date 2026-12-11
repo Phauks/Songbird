@@ -1,9 +1,12 @@
-import { env, SELF } from 'cloudflare:test';
+import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { hashSecret } from '../../src/lib/core/joining/relay.ts';
 import { emptyLibrary, saveSong, type Library } from '../../src/lib/core/songs/library.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
 import { emailKey } from '../src/sign-in.ts';
+import { PROTOCOL_VERSION } from '../../src/lib/core/updates/version.ts';
+import type { QueueEntry } from '../../src/lib/core/room/queue.ts';
+import type { NightView } from '../../src/lib/core/songs/library.ts';
 
 const ORIGIN = 'https://songbird.trevorgoldsmith.dev';
 let visitors = 0;
@@ -171,5 +174,26 @@ describe('signing in with an email', () => {
 		const read = await SELF.fetch(`${ORIGIN}/api/account/likes`, { headers: headers(guest) });
 		expect(((await read.json()) as { likes: unknown[] }).likes).toEqual([like]);
 		expect((await SELF.fetch(`${ORIGIN}/api/account/likes`, { headers: headers() })).status).toBe(401);
+	});
+
+	it("keeps a signed-in guest's sung songs in their own account", async () => {
+		const night = await startNight();
+		const code = night.roomCookie.split('=')[1];
+		await sent('singer@example.com', '515151');
+		const guest = `songbird_session=${cookiesOf(await typeCode('singer@example.com', '515151')).songbird_session}`;
+		const query = new URLSearchParams({ v: String(PROTOCOL_VERSION), role: 'guest', name: 'Ana', device: 'phone-ana-acct' });
+		const socket = (await SELF.fetch(`${ORIGIN}/api/socket?${query}`, { headers: { upgrade: 'websocket', cookie: `${night.roomCookie}; ${guest}` } })).webSocket!;
+		socket.accept();
+		await new Promise((resolve) => socket.addEventListener('message', resolve, { once: true }));
+
+		const sang = (song: (typeof DEMO_SONGS)[number], singer: string): QueueEntry => ({ id: `e-${song.id}`, song, singer, round: 0, addedAt: 0 });
+		await runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(code)), async (room) => {
+			const away = (room as unknown as { songsSungAway: (entries: QueueEntry[], now: number, extras: () => object) => Promise<void> }).songsSungAway;
+			await away.call(room, [sang(DEMO_SONGS[1], 'ana'), sang(DEMO_SONGS[2], 'Cy')], 5_000, () => ({ score: 80 }));
+		});
+		const own = (await (await SELF.fetch(`${ORIGIN}/api/account/sung`, { headers: headers(guest) })).json()) as { nights: NightView[] };
+		expect(own.nights.flatMap((n) => n.sung.map((entry) => [entry.song.id, entry.singers, entry.away, entry.score]))).toEqual([[DEMO_SONGS[1].id, ['ana'], true, 80]]);
+		expect((await SELF.fetch(`${ORIGIN}/api/account/sung`, { headers: headers() })).status).toBe(401);
+		socket.close();
 	});
 });

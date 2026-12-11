@@ -76,6 +76,8 @@ export interface Env {
 	/** The address sign-in emails come from, on a domain onboarded to Email Sending. */
 	EMAIL_FROM: string;
 	SIGN_IN_LIMIT: RateLimit;
+	/** Seals rented GPU API keys in storage (src/gpu-key-seal.ts). A Worker secret Trevor sets in the dashboard; unset, keys stay as Cloudflare stores them. */
+	GPU_KEY_SECRET?: string;
 	CREATE_LIMIT: RateLimit;
 	CODE_LIMIT: RateLimit;
 	LOOKUP_LIMIT: RateLimit;

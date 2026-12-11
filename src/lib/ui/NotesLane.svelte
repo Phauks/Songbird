@@ -11,6 +11,7 @@
 		firstNoteAfter,
 		foldToward,
 		easeRange,
+		laneHasWords,
 		laneViewFor,
 		laneWords,
 		meterReading,
@@ -120,7 +121,9 @@
 	const barHeight = $derived(Math.max(halves ? 10 : 14, Math.min(30, ((height || 300) / (range.high - range.low)) * (halves ? 0.4 : 0.8))));
 	/** One character's rough width as a share of the lane, for placing the word strip's words. */
 	const charShare = $derived(width > 0 ? 13 / width : 0.012);
-	const strip = $derived(style === 'bars' ? laneWords(lyrics, t, charShare, view) : []);
+	/** A narrow lane has no row for words: the lyrics below it show them (Trevor approved, 2026-12-11). */
+	const wordsRow = $derived(style === 'bars' && laneHasWords(width));
+	const strip = $derived(wordsRow ? laneWords(lyrics, t, charShare, view) : []);
 	/** The next note to start, drawn brighter so the eye knows where to go. */
 	const soon = $derived.by(() => {
 		const n = melody.notes;
@@ -221,7 +224,7 @@
 {:else if style === 'staff'}
 	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} {voices} />
 {:else}
-	<section class="lane" class:words={style === 'bars'} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
+	<section class="lane" class:words={wordsRow} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
 		{#if style === 'bars'}
 			<div class="field">
 			{#if halves}<div class="divide"></div>{:else}{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}{/if}
@@ -264,13 +267,22 @@
 				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
 			{/each}
 			</div>
-			<!-- The row for words is always kept, even while no words show, so the notes never move up or
-			     down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). -->
-			<div class="strip" aria-hidden="true">
-				{#each strip as w (w.key)}
-					<span class="lw {w.state}" style:left="{w.x * 100}%" style:--scale={w.scale} dir="auto">{w.text}</span>
-				{/each}
-			</div>
+			<!-- Where there is a row for words, it is always kept, even while no words show, so the notes never
+			     move up or down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). -->
+			{#if wordsRow}
+				<div class="strip" aria-hidden="true">
+					{#each strip as w (w.key)}
+						<span
+							class="lw {w.state}"
+							class:cut={w.room !== null}
+							style:left="{w.x * 100}%"
+							style:max-width={w.room !== null ? `${w.room * 100}%` : undefined}
+							style:--scale={w.scale}
+							dir="auto">{w.text}</span
+						>
+					{/each}
+				</div>
+			{/if}
 			<span class="tag high">{m.lane_higher()}</span>
 			<span class="tag low">{m.lane_lower()}</span>
 			{#if octaveFree && !strip.length}<span class="tag hint" style:left="calc({head * 100}% + 20px)">{m.lane_octave_ok()}</span>{/if}
@@ -413,6 +425,11 @@
 	}
 	.lw.past {
 		color: var(--faint);
+	}
+	/* A word with no room left before the next one fades out where that word starts. */
+	.lw.cut {
+		overflow: hidden;
+		mask-image: linear-gradient(90deg, black 70%, transparent);
 	}
 	svg {
 		position: absolute;

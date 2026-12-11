@@ -7,7 +7,7 @@
 //! new rate, rounded to the nearest frame.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{BufWriter, Read, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -233,20 +233,50 @@ pub fn resample(pcm: &Pcm, to: u32) -> Pcm {
 
 /// Write 32-bit float WAV, so nothing clips.
 pub fn write_wav(path: &Path, pcm: &Pcm) -> Result<()> {
-    let spec = hound::WavSpec {
-        channels: pcm.channels.len() as u16,
-        sample_rate: pcm.rate,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
-    };
-    let mut w = hound::WavWriter::create(path, spec)
-        .with_context(|| format!("create {}", path.display()))?;
-    for i in 0..pcm.frames() {
-        for ch in &pcm.channels {
-            w.write_sample(ch[i])?;
+    // 32-bit float, written in blocks: one sample at a time through hound took about 0.5 s per
+    // 4-minute stereo stem, which made the kept-loaded engine (engine_lib.rs) slower than
+    // audiocpp_cli writing its own files (our measurement, 2026-12-11, docs/rented-gpu.md).
+    let n_ch = pcm.channels.len();
+    let frames = pcm.frames();
+    let data_len = frames * n_ch * 4;
+    let data_len = u32::try_from(data_len)
+        .ok()
+        .filter(|n| *n <= u32::MAX - 64)
+        .ok_or_else(|| anyhow!("{} is too long for a WAV file", path.display()))?;
+    let file = File::create(path).with_context(|| format!("create {}", path.display()))?;
+    let mut w = BufWriter::with_capacity(1 << 20, file);
+    let mut head = Vec::with_capacity(46);
+    head.extend_from_slice(b"RIFF");
+    head.extend_from_slice(&(4 + 8 + 18 + 8 + data_len).to_le_bytes());
+    head.extend_from_slice(b"WAVEfmt ");
+    head.extend_from_slice(&18u32.to_le_bytes());
+    head.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+    head.extend_from_slice(&(n_ch as u16).to_le_bytes());
+    head.extend_from_slice(&pcm.rate.to_le_bytes());
+    head.extend_from_slice(&(pcm.rate * n_ch as u32 * 4).to_le_bytes());
+    head.extend_from_slice(&(n_ch as u16 * 4).to_le_bytes());
+    head.extend_from_slice(&32u16.to_le_bytes());
+    head.extend_from_slice(&0u16.to_le_bytes());
+    head.extend_from_slice(b"data");
+    head.extend_from_slice(&data_len.to_le_bytes());
+    w.write_all(&head)?;
+    const BLOCK: usize = 16_384;
+    let mut bytes = Vec::with_capacity(BLOCK * n_ch * 4);
+    let mut at = 0;
+    while at < frames {
+        let take = (frames - at).min(BLOCK);
+        bytes.clear();
+        for i in at..at + take {
+            for ch in &pcm.channels {
+                bytes.extend_from_slice(&ch[i].to_le_bytes());
+            }
         }
+        w.write_all(&bytes)
+            .with_context(|| format!("write {}", path.display()))?;
+        at += take;
     }
-    w.finalize()?;
+    w.flush()
+        .with_context(|| format!("write {}", path.display()))?;
     Ok(())
 }
 
@@ -457,5 +487,24 @@ mod tests {
         assert_eq!(read_wav(&path).unwrap(), pcm);
         // symphonia reads it too, with the same frames.
         assert_eq!(decode(&path).unwrap().frames(), 3);
+    }
+
+    #[test]
+    fn a_long_wav_is_written_whole_in_blocks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.wav");
+        let frames = 40_000; // more than two of the writer's blocks
+        let pcm = Pcm {
+            rate: 48_000,
+            channels: (0..3)
+                .map(|c| (0..frames).map(|i| (i * 3 + c) as f32 / 1e5).collect())
+                .collect(),
+        };
+        write_wav(&path, &pcm).unwrap();
+        let r = hound::WavReader::open(&path).unwrap();
+        assert_eq!(r.spec().channels, 3);
+        assert_eq!(r.spec().sample_rate, 48_000);
+        assert_eq!(r.duration() as usize, frames);
+        assert_eq!(read_wav(&path).unwrap(), pcm);
     }
 }

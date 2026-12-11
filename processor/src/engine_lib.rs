@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::{Arc, Condvar, Mutex};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::audio::{self, Pcm};
 use crate::engine::ModelInfo;
@@ -454,13 +454,26 @@ impl Warm {
         pool.free.lock().unwrap().0.push(session);
         pool.returned.notify_one();
         std::fs::create_dir_all(out_dir)?;
-        for (name, part) in parts? {
-            if name.is_empty() || name.contains(['/', '\\']) {
-                bail!("audio.cpp named a part {name:?}");
-            }
-            audio::write_wav(&out_dir.join(format!("{name}.wav")), &part)?;
+        let parts = parts?;
+        if let Some((name, _)) = parts
+            .iter()
+            .find(|(name, _)| name.is_empty() || name.contains(['/', '\\']))
+        {
+            bail!("audio.cpp named a part {name:?}");
         }
-        Ok(())
+        // One thread per part: the files are written at once, not one after another.
+        std::thread::scope(|scope| {
+            let writes: Vec<_> = parts
+                .iter()
+                .map(|(name, part)| {
+                    let path = out_dir.join(format!("{name}.wav"));
+                    scope.spawn(move || audio::write_wav(&path, part))
+                })
+                .collect();
+            writes
+                .into_iter()
+                .try_for_each(|w| w.join().map_err(|_| anyhow!("writing a part failed"))?)
+        })
     }
 }
 

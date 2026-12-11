@@ -157,6 +157,11 @@ url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e02
 sha256 = "eaaa4319db0d486f228beb277849055f02fac20c51338b411d9f2aca97618c1c"
 license = "None stated"
 stems = ["vocals", "drums", "bass", "other", "guitar", "piano"]
+# One overlap window instead of the model's own two (its GGUF config) halves the time: 3.7 to
+# 3.9 s against 6.6 to 7.0 s for a 4-minute song on an RTX 5090 (our measurement, 2026-12-11).
+# Trevor heard no difference on a listening test of three songs (2026-12-11: "the one window
+# sounds the same to me, more or less").
+overlap = 1
 
 # Lead vocals (Trevor, 2026-12-04, picked "GPL model, best quality"): anvuew's BS-RoFormer karaoke
 # model splits the lead singer from everything else; HT-Demucs 6-stem then splits that rest, and

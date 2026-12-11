@@ -21,7 +21,7 @@
  * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
  * The logo is drawn from src/lib/brand/mark.ts, the same source as the app's.
  */
-import { PartyPopper, type IconNode } from 'lucide';
+import { CircleUserRound, PartyPopper, type IconNode } from 'lucide';
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
 import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
@@ -42,7 +42,7 @@ const NOTES: Record<Exclude<PageNote, null>, string> = {
 
 const MARK = `<svg class="mark" viewBox="${MARK_VIEWBOX}" aria-hidden="true">${markShapesSvg()}</svg>`;
 /** A Lucide icon (the app's icon pack, @lucide/svelte) drawn as plain SVG, since this page has no Svelte. */
-function icon(node: IconNode, className: string): string {
+export function icon(node: IconNode, className: string): string {
 	const parts = node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([key, value]) => `${key}="${value}"`).join(' ')}/>`).join('');
 	return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${parts}</svg>`;
 }
@@ -120,6 +120,21 @@ button:active{transform:translateY(1px)}
 .build dd{color:var(--muted)}
 .build a{display:inline-block;padding:${LINK_REACH}px 8px;margin:-${LINK_REACH}px -8px;color:inherit}
 .build code{font-family:var(--font-mono)}
+.plain{font:400 ${s(20)}/1 var(--font-body);text-transform:none;text-align:left;letter-spacing:0}
+.digits{letter-spacing:.2em}
+.ghost{display:flex;align-items:center;justify-content:center;gap:${s(10)};background:var(--btn-fill);color:var(--text);font-size:${s(18)};box-shadow:none;text-decoration:none;border-radius:var(--radius-pill);min-height:max(var(--tap),${s(52)});font-weight:700}
+@media(hover:hover){.ghost:hover{background:var(--btn-fill-hover)}}
+.ghost svg{width:${s(22)};height:${s(22)};color:var(--pink)}
+.row{display:flex;gap:${s(10)}}
+.row>*{flex:1;margin:0}
+.small{font-size:${s(15)}}
+.row button{width:100%}
+.who-line svg{width:1.1em;height:1.1em;vertical-align:-.15em;color:var(--pink)}
+.who-line{color:var(--text);font-weight:700;overflow-wrap:anywhere}
+.account{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:var(--tap);display:flex;align-items:center;gap:8px;padding:0 16px 0 10px;border-radius:var(--radius-pill);background:var(--btn-fill);color:var(--text);font-weight:700;font-size:16px;text-decoration:none}
+@media(hover:hover){.account:hover{background:var(--btn-fill-hover)}}
+.account .who{width:22px;height:22px;color:var(--pink)}
+.account .initial{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accent);color:var(--accent-ink);font-size:15px}
 `;
 
 /** Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted. The form works without it. */
@@ -146,15 +161,18 @@ function buildLines(build: BuildInfo): string {
 	return `<dl class="build">${rows.join('')}</dl>`;
 }
 
-export function codePage(note: PageNote, status: number, build: BuildInfo, headers: Record<string, string> = {}): Response {
-	const problem = note ? NOTES[note] : null;
-	const html = `<!doctype html>
-<html lang="${LANG}"${note ? ' class="noted"' : ''}>
+/**
+ * The relay's own page around `main`: the head, fonts, tokens and style every relay page shares
+ * (this room-code page and the sign-in pages, src/sign-in-page.ts).
+ */
+export function relayDocument(title: string, main: string, options: { noted?: boolean; script?: string } = {}): string {
+	return `<!doctype html>
+<html lang="${LANG}"${options.noted ? ' class="noted"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="${BRAND.colors.ink}">
-<title>${escape(messages.relay_page_title)}</title>
+<title>${escape(title)}</title>
 <link rel="icon" href="${FAVICON}">
 <link rel="manifest" href="${MANIFEST_PATH}">
 <link rel="apple-touch-icon" href="${APPLE_TOUCH_ICON_PATH}">
@@ -165,10 +183,37 @@ export function codePage(note: PageNote, status: number, build: BuildInfo, heade
 </head>
 <body>
 <main>
-<div class="brand" role="img" aria-label="${escape(`${BRAND.name}: ${BRAND.caption}`)}">
+${main}
+</main>
+${options.script ? `<script>${options.script}</script>` : ''}
+</body>
+</html>`;
+}
+
+/** The logo and caption at the top of every relay page. */
+export const BRAND_BLOCK = `<div class="brand" role="img" aria-label="${escape(`${BRAND.name}: ${BRAND.caption}`)}">
 <span class="logo" aria-hidden="true">${MARK}<span class="name">${escape(BRAND.name)}</span></span>
 <span class="caption" aria-hidden="true">${escape(messages.relay_tagline)}</span>
-</div>
+</div>`;
+
+/**
+ * The account button in the page's top corner (Trevor approved the mockup 2026-12-11,
+ * https://claude.ai/artifact/8BcGeQmH2R9U92epbQXPHZ): Sign in, or the signed-in person's name.
+ * Both open the sign-in page, which shows Sign out once signed in. It sits over the corner, so the
+ * page's measured height (FULL_HEIGHT) does not change.
+ */
+function accountCorner(name: string | null): string {
+	const label = name ?? messages.account_sign_in;
+	return `<a class="account" href="/signin">${name ? `<span class="initial" aria-hidden="true">${escape([...name][0]?.toUpperCase() ?? '')}</span>` : icon(CircleUserRound, 'who')}<span>${escape(label)}</span></a>`;
+}
+
+/** `account` is the signed-in person's name, or null when this device is not signed in. */
+export function codePage(note: PageNote, status: number, build: BuildInfo, headers: Record<string, string> = {}, account: string | null = null): Response {
+	const problem = note ? NOTES[note] : null;
+	const html = relayDocument(
+		messages.relay_page_title,
+		`${accountCorner(account)}
+${BRAND_BLOCK}
 <form class="card" method="get" action="/">
 <h1>${escape(messages.relay_join_title)}</h1>
 <p>${escape(messages.relay_join_note)}</p>
@@ -181,15 +226,13 @@ ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : 
 <form class="host" method="post" action="/host">
 <button type="submit">${icon(PartyPopper, 'party')}${escape(messages.relay_start_room)}</button>
 </form>
-${buildLines(build)}
-</main>
-<script>${SCRIPT}</script>
-</body>
-</html>`;
+${buildLines(build)}`,
+		{ noted: !!note, script: SCRIPT }
+	);
 	// Marked as the relay's own page, so a home screen icon shows it rather than the saved room page (src/service-worker/index.ts).
 	return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', [RELAY_PAGE_HEADER]: note ?? 'code', ...headers } });
 }
 
-function escape(text: string): string {
+export function escape(text: string): string {
 	return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }

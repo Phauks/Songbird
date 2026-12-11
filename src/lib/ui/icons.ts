@@ -112,3 +112,6 @@ export { default as CircleStop } from '@lucide/svelte/icons/circle-stop';
 export { default as MonitorSmartphone } from '@lucide/svelte/icons/monitor-smartphone';
 /** Settings > Lyrics (LyricsSettings.svelte). */
 export { default as Captions } from '@lucide/svelte/icons/captions';
+/** The account: Settings > Account and the side menu's account place. */
+export { default as CircleUserRound } from '@lucide/svelte/icons/circle-user-round';
+export { default as LogOut } from '@lucide/svelte/icons/log-out';

@@ -60,7 +60,7 @@
 	const provider = $derived(status?.providers[0]);
 
 	const STATE_WORDS: Record<GpuButtonState, () => string> = {
-		'sign-in': m.gpu_button_sign_in,
+		'sign-in': m.gpu_button_connect,
 		off: m.gpu_state_off,
 		starting: m.gpu_state_starting,
 		switching: m.gpu_state_switching,
@@ -78,7 +78,7 @@
 		if (!button) return { wide: '', narrow: '' };
 		switch (button.state) {
 			case 'sign-in':
-				return { wide: m.gpu_button_sign_in(), narrow: '' };
+				return { wide: m.gpu_button_connect(), narrow: '' };
 			case 'off':
 				return { wide: m.gpu_button_off(), narrow: '' };
 			case 'starting':

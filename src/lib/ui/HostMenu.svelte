@@ -15,14 +15,16 @@
 	import { placeName } from '#lib/ui/host-settings.ts';
 	import { sideMenu } from '#lib/client/side-menu.svelte.ts';
 	import { onMount } from 'svelte';
-	import { Compass, Ellipsis, Gamepad, ListMusic, ListOrdered, Mic, Settings, SlidersVertical, Tv } from '#lib/ui/icons.ts';
+	import { account } from '#lib/client/account.svelte.ts';
+	import { CircleUserRound, Compass, Ellipsis, Gamepad, ListMusic, ListOrdered, Mic, Settings, SlidersVertical, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		place,
 		onplace,
 		alerts,
-		stage
+		stage,
+		onaccount
 	}: {
 		place: PlaceId;
 		onplace: (place: PlaceId) => void;
@@ -30,6 +32,8 @@
 		alerts: number;
 		/** The button that opens the stage. */
 		stage: Snippet;
+		/** Opens Settings > Account. */
+		onaccount: () => void;
 	} = $props();
 
 	const ICONS: Record<PlaceId, Component<{ size?: number; 'aria-hidden'?: 'true' }>> = {
@@ -43,7 +47,10 @@
 		settings: Settings
 	};
 
-	onMount(() => sideMenu.load());
+	onMount(() => {
+		sideMenu.load();
+		void account.load();
+	});
 
 	/** The phone's More panel. */
 	let moreOpen = $state(false);
@@ -59,6 +66,13 @@
 	<RailPlace icon={ICONS[item]} label={placeName(item)} here={item === place} {onclick}>
 		{#if item === 'queue' && alerts > 0}<span class="alert">{alerts}</span>{/if}
 	</RailPlace>
+{/snippet}
+
+<!-- The account, under Settings (approved accounts mockup, Trevor 2026-12-11): its name when signed in, Sign in when not. -->
+{#snippet accountButton(onclick: () => void)}
+	{#if account.answer}
+		<RailPlace icon={CircleUserRound} label={account.view?.name ?? m.account_sign_in()} here={false} {onclick} />
+	{/if}
 {/snippet}
 
 <SideRail
@@ -86,6 +100,7 @@
 		{#each FOOT_PLACES as item (item)}
 			{@render placeButton(item, () => onplace(item))}
 		{/each}
+		{@render accountButton(onaccount)}
 		{@render stage()}
 	{/snippet}
 </SideRail>
@@ -110,6 +125,10 @@
 			{#each PLACES.filter((item) => !BAR_PLACES.includes(item)) as item (item)}
 				{@render placeButton(item, () => goFromSheet(item))}
 			{/each}
+			{@render accountButton(() => {
+				moreOpen = false;
+				onaccount();
+			})}
 			{@render stage()}
 		</div>
 	</Sheet>

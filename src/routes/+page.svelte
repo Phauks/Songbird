@@ -12,6 +12,7 @@
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import GuestCheers from '#lib/ui/GuestCheers.svelte';
 	import GuestMenu from '#lib/ui/GuestMenu.svelte';
+	import GuestAccount from '#lib/ui/GuestAccount.svelte';
 	import GuestRoom from '#lib/ui/GuestRoom.svelte';
 	import GuestSongs from '#lib/ui/GuestSongs.svelte';
 	import { wordsFor } from '#lib/client/problem-words.ts';
@@ -267,6 +268,7 @@
 				<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
 			</span>
 		{/if}
+		<GuestAccount />
 		<LanguagePicker />
 	</span>
 </BrandBar>

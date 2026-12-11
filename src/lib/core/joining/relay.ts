@@ -103,9 +103,9 @@ export function relayHostIdFromCookie(header: string | null): string | null {
 	return id && HOST_ID.test(id) ? id : null;
 }
 
-/** The Set-Cookie value that keeps a host id in this browser. */
-export function relayHostCookie(id: string): string {
-	return `${RELAY_HOST_COOKIE}=${id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${HOST_COOKIE_SECONDS}`;
+/** The Set-Cookie value that keeps a host id in this browser, or forgets it (null) once the browser signs in to an account. */
+export function relayHostCookie(id: string | null): string {
+	return `${RELAY_HOST_COOKIE}=${id ?? ''}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${id ? HOST_COOKIE_SECONDS : 0}`;
 }
 
 /** The Set-Cookie value that puts a phone in a room for the night, or takes it out (null). */

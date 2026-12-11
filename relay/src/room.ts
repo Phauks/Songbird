@@ -235,6 +235,26 @@ export class Room extends DurableObject<Env> {
 		return secretHash !== undefined && owner !== undefined && owner === host;
 	}
 
+	/**
+	 * The host signed in to an account from the device that started this room (src/sign-in.ts): the
+	 * room keeps its library and settings in the account's object from now on. Nothing changes when
+	 * another host object started the room.
+	 */
+	async changeHost(from: string, to: string): Promise<void> {
+		if ((await this.ctx.storage.get<string>('host')) !== from) return;
+		await this.ctx.storage.put('host', to);
+		this.suggesting = null;
+		await this.library.reload();
+	}
+
+	/**
+	 * The host's Liked songs changed outside this room: the account liked a song from a guest
+	 * device (src/sign-in.ts). The room reads the library again, so its next save keeps that like.
+	 */
+	async hostLibraryChanged(host: string): Promise<void> {
+		if ((await this.ctx.storage.get<string>('host')) === host) await this.library.reload();
+	}
+
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
 		const secretHash = await this.ctx.storage.get<string>('secretHash');

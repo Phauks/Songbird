@@ -46,9 +46,11 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { Captions, CircleHelp, Cpu, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { Captions, CircleHelp, CircleUserRound, Cpu, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
 	import Target from '@lucide/svelte/icons/target';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
+	import AccountPanel from '#lib/ui/AccountPanel.svelte';
+	import { account } from '#lib/client/account.svelte.ts';
 	import SideMenuSettings from '#lib/ui/SideMenuSettings.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import HostMenu from '#lib/ui/HostMenu.svelte';
@@ -123,11 +125,13 @@
 		const list: PlaceSection<CardId>[] = [];
 		// What the host sets once for the sound, mics and queue comes first; the app's own settings
 		// follow under a line (approved "One place for settings" mockup, 2026-12-05).
+		// Account first, above a line (approved accounts mockup, Trevor 2026-12-11).
+		list.push({ card: 'account', label: m.account_title(), note: account.view?.email ?? m.account_sign_in(), icon: CircleUserRound, tone: 'var(--pink)', body: accountSection });
 		if (live) {
-			list.push({ card: 'trims', label: m.admin_trim_title(), note: m.settings_trims_note(), icon: Scissors, tone: 'var(--gold)', body: trimsSection });
+			list.push({ card: 'trims', rule: true, label: m.admin_trim_title(), note: m.settings_trims_note(), icon: Scissors, tone: 'var(--gold)', body: trimsSection });
 			list.push({ card: 'queueSettings', label: m.admin_queue_title(), note: m.settings_queue_note(), icon: ListMusic, tone: 'var(--blue)', body: queueSection });
 		}
-		if (key) list.push({ card: 'lyricsSettings', label: m.settings_lyrics(), note: m.settings_lyrics_note(), icon: Captions, tone: 'var(--pink)', body: lyricsSection });
+		if (key) list.push({ card: 'lyricsSettings', rule: !live, label: m.settings_lyrics(), note: m.settings_lyrics_note(), icon: Captions, tone: 'var(--pink)', body: lyricsSection });
 		if (live) list.push({ card: 'scoring', label: m.admin_scoring_title(), note: m.settings_scoring_note(), icon: Target, tone: 'var(--gold)', body: scoringSection });
 		if (live) list.push({ card: 'languages', rule: true, label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
 		if (sideMenuShown.current) list.push({ card: 'sideMenu', rule: !live, label: m.settings_side_menu(), note: m.settings_side_menu_note(), icon: PanelLeft, tone: 'var(--violet)', body: sideMenuSection });
@@ -184,6 +188,7 @@
 			{place}
 			onplace={(next) => hostPlace.go(next)}
 			alerts={needsHost(problems).length}
+			onaccount={() => hostPlace.reveal('account')}
 		>
 			{#snippet stage()}
 				<OpenSoundstage stageUrl="/stage#key={key}" />
@@ -336,6 +341,9 @@
 		ontestmics={() => hostPlace.reveal('computerMics')}
 		onopengpu={() => hostPlace.reveal('rentedGpu')}
 	/>
+{/snippet}
+{#snippet accountSection()}
+	<AccountPanel back="/admin" />
 {/snippet}
 {#snippet aboutSection()}
 	<AboutPanel />

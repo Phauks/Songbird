@@ -89,6 +89,12 @@ export class RoomLibrary {
 		await this.o.storage.put('cheers', cheers);
 	}
 
+	/** Reads the library again from the host's object and sends every screen its part (the host signed in to an account). */
+	async reload(): Promise<void> {
+		this.forget();
+		this.#tell(await this.load());
+	}
+
 	/** Forgets what this wake read (a new room starts, or the room ends). */
 	forget(): void {
 		this.#library = null;

@@ -19,7 +19,9 @@
 		"bindings": [
 			{ "name": "ROOMS", "class_name": "Room" },
 			{ "name": "HOSTS", "class_name": "Host" },
-			{ "name": "SCREENS", "class_name": "Screen" }
+			{ "name": "SCREENS", "class_name": "Screen" },
+			// One per email address: which account it opens and the sign-in codes waiting for it (src/sign-in.ts).
+			{ "name": "SIGN_INS", "class_name": "SignIn" }
 		],
 		// A room that is busy (an open host screen, a rented machine) keeps the code from before a
 		// deploy until it rests, by default for up to 5 minutes, so a new request answered 404 just
@@ -31,7 +33,8 @@
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["Room"] },
 		{ "tag": "v2", "new_sqlite_classes": ["Host"] },
-		{ "tag": "v3", "new_sqlite_classes": ["Screen"] }
+		{ "tag": "v3", "new_sqlite_classes": ["Screen"] },
+		{ "tag": "v4", "new_sqlite_classes": ["SignIn"] }
 	],
 	// Per Cloudflare location, approximate (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 	"ratelimits": [
@@ -40,7 +43,10 @@
 		// Song search, previews, art and browse pages, per address (src/index.ts lookupAllowed).
 		{ "name": "LOOKUP_LIMIT", "namespace_id": "4803", "simple": { "limit": 600, "period": 60 } },
 		// Wrong codes for a waiting screen, per address (src/screens.ts).
-		{ "name": "PAIR_LIMIT", "namespace_id": "4804", "simple": { "limit": 5, "period": 60 } }
+		{ "name": "PAIR_LIMIT", "namespace_id": "4804", "simple": { "limit": 5, "period": 60 } },
+		// Sign-in emails, codes and links, per address (src/sign-in.ts). Each email address also gets at
+		// most 5 emails an hour and 5 wrong codes per email (src/lib/core/accounts/accounts.ts).
+		{ "name": "SIGN_IN_LIMIT", "namespace_id": "4805", "simple": { "limit": 10, "period": 60 } }
 	],
 	// The page's fonts and the home screen icons are bundled as bytes, and the app's design tokens
 	// as text (src/fonts.ts, src/home-screen.ts, src/page.ts).
@@ -52,6 +58,11 @@
 	// The relay runs on Workers Paid, where a room holds up to 10 GB; keep song files under 8 GB and
 	// leave the rest for everything else the room keeps (src/room.ts songFilesLimit,
 	// https://developers.cloudflare.com/durable-objects/platform/limits/).
-	"vars": { "ROOM_SONG_FILES_MB": "8000" },
+	"vars": { "ROOM_SONG_FILES_MB": "8000", "EMAIL_FROM": "songbird@trevorgoldsmith.dev" },
+	// Sign-in emails, sent with Cloudflare Email Sending from trevorgoldsmith.dev, which Trevor
+	// onboarded on 2026-12-11 (https://developers.cloudflare.com/email-service/api/send-emails/workers-api/).
+	// Workers Paid includes 3,000 emails a month, then $0.35 per 1,000
+	// (https://developers.cloudflare.com/email-service/platform/pricing/).
+	"send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["songbird@trevorgoldsmith.dev"] }],
 	"observability": { "enabled": true }
 }

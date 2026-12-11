@@ -2,10 +2,11 @@
 	// The guest page's side menu on wide screens (900px and up), in place of the tabs under the
 	// search box (guest page mockup, Trevor 2026-12-05: "guest page should look better reflective
 	// of device it is on"; https://claude.ai/artifact/KjP2LEM2YGUWZ7FzkzVCNK). The same places as
-	// the tabs, and the language at its foot, on the host's own side menu parts.
+	// the tabs, and the account and the language at its foot, on the host's own side menu parts.
 	import SideRail from '#lib/ui/kit/SideRail.svelte';
 	import RailPlace from '#lib/ui/kit/RailPlace.svelte';
 	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
+	import GuestAccount from '#lib/ui/GuestAccount.svelte';
 	import { Compass, Heart, History, Trophy } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -23,6 +24,7 @@
 		{/if}
 	{/snippet}
 	{#snippet foot()}
+		<GuestAccount rail />
 		<LanguagePicker row />
 	{/snippet}
 </SideRail>

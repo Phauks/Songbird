@@ -15,6 +15,10 @@
  * each song's facts (src/facts.ts), and the host's own pictures and loops for the Soundstage
  * (src/pictures.ts). So are the screens the host added to show the Soundstage (src/screens.ts),
  * which each later room invites again. And the host's lyrics settings (src/lyrics-settings.ts).
+ *
+ * A host object is also an account (src/sign-in.ts, src/account-data.ts; Trevor, 2026-12-11): once
+ * someone signs in, every device signed in to the account reaches this same object, so all of the
+ * above follows them. Guests can have one too, for their Liked songs.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { upgradeLibrary, type Library } from '../../src/lib/core/songs/library.ts';
@@ -30,6 +34,9 @@ import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.t
 import { parseRecording, type Recording } from '../../src/lib/core/prep/recording.ts';
 import { upgradeLyricsSettings, type LyricsSettings } from '../../src/lib/core/lyrics/word-timing.ts';
 import { parseScreens, withScreen, withScreenSound, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
+import { AccountData, type DeviceData } from './account-data.ts';
+import type { AccountInfo, AccountView } from '../../src/lib/core/accounts/accounts.ts';
+import type { DeviceLike } from '../../src/lib/core/songs/device-likes.ts';
 
 /**
  * Most songs whose facts are read at once for the idle facts channel. Every song's facts stay
@@ -146,5 +153,56 @@ export class Host extends DurableObject<Env> {
 			'screens',
 			(await this.screens()).filter((s) => s.id !== id)
 		);
+	}
+
+	// The account (src/account-data.ts).
+
+	accountInfo(): Promise<AccountInfo | null> {
+		return new AccountData(this.ctx.storage).info();
+	}
+
+	startAccount(email: string, name: string): Promise<void> {
+		return new AccountData(this.ctx.storage).start(email, name);
+	}
+
+	renameAccount(name: string): Promise<void> {
+		return new AccountData(this.ctx.storage).rename(name);
+	}
+
+	addSession(id: string, device: string): Promise<void> {
+		return new AccountData(this.ctx.storage).addSession(id, device);
+	}
+
+	hasSession(id: string): Promise<boolean> {
+		return new AccountData(this.ctx.storage).hasSession(id);
+	}
+
+	endSession(id: string): Promise<void> {
+		return new AccountData(this.ctx.storage).endSession(id);
+	}
+
+	accountView(session: string): Promise<AccountView | null> {
+		return new AccountData(this.ctx.storage).view(session);
+	}
+
+	exportData(): Promise<DeviceData> {
+		return new AccountData(this.ctx.storage).export();
+	}
+
+	bringIn(device: DeviceData): Promise<void> {
+		return new AccountData(this.ctx.storage).bringIn(device);
+	}
+
+	likes(): Promise<DeviceLike[]> {
+		return new AccountData(this.ctx.storage).likes();
+	}
+
+	like(changes: { like: DeviceLike; on: boolean }[]): Promise<DeviceLike[]> {
+		return new AccountData(this.ctx.storage).like(changes);
+	}
+
+	/** Deletes the account and everything this object keeps. */
+	deleteAll(): Promise<void> {
+		return new AccountData(this.ctx.storage).deleteAll();
 	}
 }

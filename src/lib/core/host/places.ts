@@ -60,6 +60,7 @@ export const CARDS = [
 	'fairness',
 	'standings',
 	'scoring',
+	'account',
 	'rentedGpu',
 	'languages',
 	'sideMenu',
@@ -117,8 +118,9 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// layout mockup, 2026-12-10). Side menu (collapse to icons, open on hover) is about this screen
 	// on this device, so it follows Languages (collapsible side menu mockup, 2026-12-10).
 	// Help (topics, reports and checks, HelpView.svelte) is a section here too, beside About (Trevor,
-	// 2026-12-10: "help reimplemented into it").
-	settings: ['trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'sideMenu', 'rentedGpu', 'suggestions', 'help', 'about']
+	// 2026-12-10: "help reimplemented into it"). Account is first, above a line (approved accounts
+	// mockup, Trevor 2026-12-11: https://claude.ai/artifact/8BcGeQmH2R9U92epbQXPHZ).
+	settings: ['account', 'trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'sideMenu', 'rentedGpu', 'suggestions', 'help', 'about']
 };
 
 /** The place a card lives in. */

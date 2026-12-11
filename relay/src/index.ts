@@ -9,6 +9,8 @@
  *                           its key in the address (`/admin#key=…`), which only that browser keeps
  *   GET  /join/<CODE>       a phone joins: sets the room cookie and goes to /
  *   GET  /?join=<code>      the same, typed on the room-code page (src/page.ts)
+ *   /signin, /signout, /api/account[/…]
+ *                           sign in with an email, and the signed-in account (src/sign-in.ts)
  *   GET  /show              a screen waits here with a code to show the Soundstage (src/screen.ts)
  *   GET  /api/screen        what that screen shows now: its code, or its room and key
  *   GET  /api/version       which kind of Songbird this is
@@ -36,8 +38,7 @@ import {
 	readRelayCode,
 	relayCodeFromCookie,
 	relayCookie,
-	relayHostCookie,
-	relayHostIdFromCookie
+	relayHostCookie
 } from '../../src/lib/core/joining/relay.ts';
 import { APP_START } from '../../src/lib/brand/mark.ts';
 import { APP_VERSION, PROTOCOL_VERSION, type VersionInfo } from '../../src/lib/core/updates/version.ts';
@@ -57,16 +58,24 @@ import { screenObject, type Screen } from './screen.ts';
 import { SHOW_PATH, screenCookie, screenIdFromCookie, screenNameFrom } from '../../src/lib/core/screens/screens.ts';
 import type { Host } from './host.ts';
 import type { Room } from './room.ts';
+import { accountAnswer, hostNameFor, signedInName, type KnownHost, type SignIn } from './sign-in.ts';
 
 export { Host } from './host.ts';
 export { Room } from './room.ts';
 export { Screen } from './screen.ts';
+export { SignIn } from './sign-in.ts';
 
 export interface Env {
 	ROOMS: DurableObjectNamespace<Room>;
 	HOSTS: DurableObjectNamespace<Host>;
 	SCREENS: DurableObjectNamespace<Screen>;
+	SIGN_INS: DurableObjectNamespace<SignIn>;
 	ASSETS: Fetcher;
+	/** Sends the sign-in emails (Cloudflare Email Sending, https://developers.cloudflare.com/email-service/). */
+	EMAIL: SendEmail;
+	/** The address sign-in emails come from, on a domain onboarded to Email Sending. */
+	EMAIL_FROM: string;
+	SIGN_IN_LIMIT: RateLimit;
 	CREATE_LIMIT: RateLimit;
 	CODE_LIMIT: RateLimit;
 	LOOKUP_LIMIT: RateLimit;
@@ -108,10 +117,13 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	if (url.pathname === HOST_PATH) {
 		// A plain visit shows the code page with its "Start a new room" button, also to a browser
 		// that is still in a room, so a host can always start another night here.
-		if (request.method !== 'POST') return codePageFor(env, null, 200);
-		if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePageFor(env, 'busy', 429);
-		return startNight(env, url.origin, relayHostIdFromCookie(request.headers.get('cookie')));
+		if (request.method !== 'POST') return codePageFor(request, env, null, 200);
+		if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePageFor(request, env, 'busy', 429);
+		return startNight(env, url.origin, await hostNameFor(request, env));
 	}
+
+	const account = await accountAnswer(request, env, url, visitor);
+	if (account) return account;
 
 	const font = request.method === 'GET' ? fontResponse(url.pathname) : null;
 	if (font) return font;
@@ -143,20 +155,20 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	}
 
 	const typed = /^\/join\/([A-Za-z]{6})\/?$/.exec(url.pathname)?.[1]?.toUpperCase();
-	if (typed && isRelayCode(typed)) return join(typed, visitor, env);
+	if (typed && isRelayCode(typed)) return join(typed, visitor, env, request);
 	if (url.pathname === '/' && url.searchParams.has('join')) {
 		const code = readRelayCode(url.searchParams.get('join') ?? '');
-		return code ? join(code, visitor, env) : codePageFor(env, 'wrong', 400);
+		return code ? join(code, visitor, env, request) : codePageFor(request, env, 'wrong', 400);
 	}
 
 	const code = relayCodeFromCookie(request.headers.get('cookie'));
 	const page = request.method === 'GET' && url.pathname === '/';
-	if (page && url.searchParams.get('code') === 'wrong') return codePageFor(env, 'wrong', 404);
+	if (page && url.searchParams.get('code') === 'wrong') return codePageFor(request, env, 'wrong', 404);
 
 	if (url.pathname.startsWith('/api/')) {
 		if (!code) return text('Open the address shown on the Soundstage, or scan its QR code, to join a Songbird room.', 404);
 		const response = await room(env, code).fetch(request);
-		if (response.headers.get('x-relay') === 'gone') return gone(env, false);
+		if (response.headers.get('x-relay') === 'gone') return gone(request, env, false);
 		return response;
 	}
 
@@ -172,8 +184,8 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	}
 
 	if (page) {
-		if (!code) return codePageFor(env, null, 200);
-		if (!(await room(env, code).isOpen())) return gone(env, true);
+		if (!code) return codePageFor(request, env, null, 200);
+		if (!(await room(env, code).isOpen())) return gone(request, env, true);
 		// The browser that started tonight's room goes to the host screen, which keeps its key in
 		// this browser: when the installed app opens (at /?app, webManifest in
 		// src/lib/brand/mark.ts) and whenever the host's browser itself opens this address, such as
@@ -181,8 +193,8 @@ async function answer(request: Request, env: Env): Promise<Response> {
 		// when i enter a name i get a phone screen"). Only page visits: the service worker's copy
 		// of this page (a plain fetch) stays the page itself.
 		if (url.searchParams.has(APP_START) || request.headers.get('sec-fetch-mode') === 'navigate') {
-			const hostId = relayHostIdFromCookie(request.headers.get('cookie'));
-			if (hostId && (await room(env, code).startedBy(await hashSecret(hostId)))) {
+			const host = await hostNameFor(request, env);
+			if (host && (await room(env, code).startedBy(host.name))) {
 				// A waiting screen's QR (screenAddUrl) brings its code along to the host screen.
 				const screen = url.searchParams.get('screen');
 				const location = screen && /^\d{4}$/.test(screen) ? `/admin?screen=${screen}` : '/admin';
@@ -193,9 +205,10 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	return env.ASSETS.fetch(request);
 }
 
-/** The room-code page, with the build this relay runs under its buttons. */
-async function codePageFor(env: Env, note: PageNote, status: number, headers?: Record<string, string>): Promise<Response> {
-	return codePage(note, status, await runningBuild(env.ASSETS), headers);
+/** The room-code page, with the build this relay runs under its buttons and the signed-in person in its corner. */
+async function codePageFor(request: Request, env: Env, note: PageNote, status: number, headers?: Record<string, string>): Promise<Response> {
+	const [build, name] = await Promise.all([runningBuild(env.ASSETS), signedInName(request, env)]);
+	return codePage(note, status, build, headers, name);
 }
 
 function room(env: Env, code: string): DurableObjectStub<Room> {
@@ -204,13 +217,15 @@ function room(env: Env, code: string): DurableObjectStub<Room> {
 
 /**
  * Makes the room's code and sends the host to its page: a free word when one of a few tries finds
- * one, otherwise random letters. A browser starting its first night gets a host id, which keeps its favorites and history for
- * the nights after (src/host.ts).
+ * one, otherwise random letters. The room keeps its library and settings in the signed-in
+ * account's object (src/sign-in.ts); a browser that is not signed in and starts its first night
+ * gets a host id, which keeps its favorites and history for the nights after (src/host.ts).
  */
-async function startNight(env: Env, origin: string, knownHost: string | null): Promise<Response> {
+async function startNight(env: Env, origin: string, known: KnownHost | null): Promise<Response> {
 	const secret = randomSecret();
-	const hostId = knownHost ?? randomSecret();
-	const hostName = await hashSecret(hostId);
+	// A browser that is not signed in gets its host cookie again, so its 400 days start over.
+	const hostId = known ? (known.signedIn ? null : known.id) : randomSecret();
+	const hostName = known?.name ?? (await hashSecret(hostId!));
 	for (let attempt = 0; attempt < RELAY_WORD_TRIES + 5; attempt++) {
 		const code = attempt < RELAY_WORD_TRIES ? newRoomWord(randomBelow) : newRelayCode(randomBelow);
 		if (await room(env, code).claim(secret, code, origin, hostName)) {
@@ -219,7 +234,7 @@ async function startNight(env: Env, origin: string, knownHost: string | null): P
 			// where Cloudflare's logs show it as REDACTED (https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/).
 			const headers = new Headers({ location: `/admin#key=${secret}`, 'cache-control': 'no-store' });
 			headers.append('set-cookie', relayCookie(code));
-			headers.append('set-cookie', relayHostCookie(hostId));
+			if (hostId) headers.append('set-cookie', relayHostCookie(hostId));
 			return new Response(null, { status: 303, headers });
 		}
 	}
@@ -254,19 +269,19 @@ async function screenAnswer(request: Request, env: Env): Promise<Response> {
 }
 
 /** A phone opened /join/<CODE>: into the room if it is on, else back to the code page with a note. */
-async function join(code: string, visitor: string, env: Env): Promise<Response> {
+async function join(code: string, visitor: string, env: Env, request: Request): Promise<Response> {
 	if (!(await room(env, code).isOpen())) {
 		// Counted only for codes that miss, so guessing is slow and a busy party is not.
-		if (!(await env.CODE_LIMIT.limit({ key: visitor })).success) return codePageFor(env, 'busy', 429);
+		if (!(await env.CODE_LIMIT.limit({ key: visitor })).success) return codePageFor(request, env, 'busy', 429);
 		return new Response(null, { status: 302, headers: { location: '/?code=wrong', 'cache-control': 'no-store' } });
 	}
 	return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': relayCookie(code), 'cache-control': 'no-store' } });
 }
 
 /** The room's night is over: forget it on this device. */
-function gone(env: Env, page: boolean): Response | Promise<Response> {
+function gone(request: Request, env: Env, page: boolean): Response | Promise<Response> {
 	const forget = { 'set-cookie': relayCookie(null) };
-	if (page) return codePageFor(env, 'closed', 404, forget);
+	if (page) return codePageFor(request, env, 'closed', 404, forget);
 	return new Response('This room has closed.', { status: 404, headers: { ...forget, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 }
 

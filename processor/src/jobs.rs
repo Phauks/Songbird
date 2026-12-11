@@ -968,8 +968,8 @@ impl MachineWork {
                 let path =
                     tools::install_audiocpp_lib(&tools_dir, &manifest.tools, &mut |_, _, _| {})?;
                 let lib = crate::engine_lib::Library::open(&path)?;
-                let threads = thread::available_parallelism().map_or(4, |n| n.get());
-                let warm = crate::engine_lib::Warm::new(lib, songs_at_once, threads);
+                let warm =
+                    crate::engine_lib::Warm::new(lib, songs_at_once, crate::engine_lib::THREADS);
                 // Waits for the karaoke model, which the worker converts at start.
                 drop(lead.lock().unwrap());
                 fs::create_dir_all(&work)?;

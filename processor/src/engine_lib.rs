@@ -369,6 +369,13 @@ pub struct Warm {
     threads: usize,
 }
 
+/// Processor threads per session: the same as `audiocpp_cli`, which the worker runs without
+/// `--threads` and so with its default of 4 (audio.cpp v0.9.8 app/cli/main.cpp,
+/// `parse_int_arg(argc, argv, "--threads", 4)`). With every core of a rented machine's share
+/// instead, HT-Demucs took 17 to 19 s a song against 12 to 14 s (our measurement, RTX 5090 with
+/// 24 cores of an EPYC 9B14, 2026-12-11).
+pub const THREADS: usize = 4;
+
 impl Warm {
     pub fn new(lib: Library, most: usize, threads: usize) -> Warm {
         Warm {

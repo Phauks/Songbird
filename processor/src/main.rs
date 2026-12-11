@@ -385,10 +385,11 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let warm = match library {
                 Some(path) => {
-                    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
                     let lib = songbird_processor::engine_lib::Library::open(&path)?;
                     Some(Arc::new(songbird_processor::engine_lib::Warm::new(
-                        lib, 1, threads,
+                        lib,
+                        1,
+                        songbird_processor::engine_lib::THREADS,
                     )))
                 }
                 None => None,

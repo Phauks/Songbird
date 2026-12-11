@@ -56,11 +56,18 @@ const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,t
 
 /**
  * The whole page fits the screen with no scrolling, the build at its foot (Trevor, 2026-12-11: "I
- * have to scroll to see the build code on mobile ... Should just be at bottom without scroll").
- * Every size is written in rem, and the root font size follows the height of the screen: at
- * FULL_HEIGHT and taller the page has its designed sizes, and on a shorter screen everything gets
- * smaller together, down to MIN_SCALE. Shorter than that, the page scrolls. `s(28)` is the
- * designed 28px.
+ * have to scroll to see the build code on mobile ... Should just be at bottom without scroll",
+ * and later that day "I'm still scrolling to see build info when loading app on my phone").
+ * Three things keep it so:
+ *
+ * 1. Every size is written in rem, and the root font size follows the height of the screen: at
+ *    FULL_HEIGHT and taller the page has its designed sizes, and on a shorter screen everything
+ *    gets smaller together, down to MIN_SCALE. `s(28)` is the designed 28px.
+ * 2. The script then measures the page as this device really draws it and makes it smaller
+ *    until it fits (FIT below). The device's text size, zoom and screen edges all change the
+ *    height, and the styles cannot know them.
+ * 3. The build stays at the bottom edge of the screen (`position:sticky`) on a screen too short
+ *    for even the smallest page, where the rest scrolls under it.
  */
 const s = (px: number) => `${px / 16}rem`;
 /**
@@ -68,13 +75,18 @@ const s = (px: number) => `${px / 16}rem`;
  * under the code box: measured in Chromium at widths from 340px to 440px (our own measurement,
  * 2026-12-11). A change to the page's sizes or words needs these measured again.
  */
-const FULL_HEIGHT = 778;
-const FULL_HEIGHT_NOTED = 892;
+const FULL_HEIGHT = 786;
+const FULL_HEIGHT_NOTED = 900;
 /** Borders, the smallest build text and whole-pixel rounding do not get smaller with the rest: room for them. */
 const UNSCALED = 8;
-/** Smallest the page gets: 14px for the note, and buttons stay at least `--tap` tall. */
-const MIN_SCALE = 0.78;
-/** Space under the build, the same on every screen. */
+/**
+ * Smallest the page gets: 12px for the note, and buttons stay at least `--tap` tall. A screen
+ * this short is most often a phone set to larger text, which makes every page pixel larger, so
+ * 12px there is drawn as large as 16px or more on a phone at its usual setting (our own reasoning).
+ */
+const MIN_SCALE = 0.68;
+/** Space above and under the build. The space under is the same on every screen. */
+const BUILD_TOP = 8;
 const FOOT = 16;
 /**
  * Space around the commit link that takes a tap but no room: with the line's height, at least
@@ -90,7 +102,7 @@ ${scrollbars}
 html{--full:${FULL_HEIGHT};background:var(--bg);font-size:clamp(${MIN_SCALE * 16}px,calc((100dvh - ${UNSCALED}px) * 16 / var(--full)),16px)}
 html.noted{--full:${FULL_HEIGHT_NOTED}}
 body{margin:0;min-height:100dvh;color:var(--text);font:${s(18)}/1.45 var(--font-body);background:radial-gradient(120% 60% at 50% -10%,var(--accent-soft) 0%,transparent 70%),var(--bg);display:flex;justify-content:center}
-main{width:100%;max-width:${s(440)};padding:max(${s(40)},env(safe-area-inset-top)) ${s(20)} max(${FOOT}px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:${s(28)}}
+main{width:100%;max-width:${s(440)};padding:max(${s(40)},env(safe-area-inset-top)) ${s(20)} 0;display:flex;flex-direction:column;gap:${s(28)}}
 .brand{display:flex;flex-direction:column;align-items:center;gap:${s(10)};text-align:center}
 .logo{display:inline-flex;align-items:center;gap:.3em;font-size:${s(44)};line-height:1}
 .mark{width:1.9em;height:1.9em;flex:none;filter:drop-shadow(0 0 .12em ${glow(50)})}
@@ -114,12 +126,34 @@ button:active{transform:translateY(1px)}
 .host button:focus-visible{outline:none;box-shadow:0 0 0 4px ${glow(25)}}
 @media(hover:hover){.host button:hover{background:var(--btn-fill-hover)}}
 .host button svg{width:${s(24)};height:${s(24)};flex:none;color:var(--pink)}
-.build{margin:auto 0 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 ${s(16)};color:var(--faint);font-size:max(11.5px,var(--text-small))}
+.build{position:sticky;bottom:0;margin:auto -${s(20)} 0;padding:${BUILD_TOP}px ${s(20)} max(${FOOT}px,env(safe-area-inset-bottom));background:var(--bg);display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 ${s(16)};color:var(--faint);font-size:max(11.5px,var(--text-small))}
 .build div{display:flex;align-items:baseline;gap:${s(6)}}
 .build dt,.build dd{margin:0}
 .build dd{color:var(--muted)}
 .build a{display:inline-block;padding:${LINK_REACH}px 8px;margin:-${LINK_REACH}px -8px;color:inherit}
 .build code{font-family:var(--font-mono)}
+`;
+
+/**
+ * Makes the page smaller until it fits the screen, as this device draws it. It starts from the
+ * size the styles chose, and each round takes the size down by as much as the page is too tall;
+ * the parts that do not get smaller (UNSCALED, the least heights for a tap) need another round.
+ * It runs when the page opens, when its fonts arrive and when the screen changes size.
+ */
+const FIT = `
+const root=document.documentElement;
+const fit=()=>{
+root.style.fontSize='';
+for(let round=0;round<6&&root.scrollHeight>root.clientHeight;round++){
+const size=parseFloat(getComputedStyle(root).fontSize);
+const next=Math.max(${MIN_SCALE * 16},Math.floor(size*root.clientHeight/root.scrollHeight*20)/20);
+if(next>=size)break;
+root.style.fontSize=next+'px';
+}
+};
+fit();
+document.fonts.ready.then(fit);
+addEventListener('resize',fit);
 `;
 
 /** Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted. The form works without it. */
@@ -130,6 +164,7 @@ box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
 const built=document.querySelector('.build time');
 if(built)built.textContent=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
+${FIT}
 `;
 
 /** The page's language, until other languages are picked from Accept-Language. */

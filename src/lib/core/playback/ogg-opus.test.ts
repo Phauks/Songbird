@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { firstPacketFor, isOggOpus, packetSamples, PRE_ROLL, readOggOpus } from './ogg-opus.ts';
+import { firstPacketFor, isOggOpus, packetData, packetLength, packetSamples, PRE_ROLL, readOggOpus } from './ogg-opus.ts';
 
-/** One Ogg page holding these packets whole (RFC 3533), with this granule position. */
-function page(packets: Uint8Array[], granule: number): Uint8Array {
+/**
+ * One Ogg page holding these packets whole (RFC 3533), with this granule position. With `open`,
+ * the last packet carries on into the next page: its lacing ends on 255 with no value after it.
+ */
+function page(packets: Uint8Array[], granule: number, open = false): Uint8Array {
 	const lacing: number[] = [];
 	for (const p of packets) {
 		let left = p.length;
@@ -12,6 +15,7 @@ function page(packets: Uint8Array[], granule: number): Uint8Array {
 		}
 		lacing.push(left);
 	}
+	if (open && lacing.at(-1) === 0) lacing.pop();
 	const body = packets.reduce((sum, p) => sum + p.length, 0);
 	const out = new Uint8Array(27 + lacing.length + body);
 	out.set([0x4f, 0x67, 0x67, 0x53]);
@@ -41,7 +45,10 @@ const frame20 = (size = 10) => new Uint8Array(size).fill(1).map((v, i) => (i ===
 
 function file(packets: Uint8Array[], preSkip = 312) {
 	const audio = packets.length * 960;
-	const parts = [page([head(preSkip)], 0), page([tags], 0), page(packets.slice(0, 2), 2 * 960), page(packets.slice(2), audio)];
+	return join([page([head(preSkip)], 0), page([tags], 0), page(packets.slice(0, 2), 2 * 960), page(packets.slice(2), audio)]);
+}
+
+function join(parts: Uint8Array[]): Uint8Array {
 	const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
 	let at = 0;
 	for (const p of parts) {
@@ -67,14 +74,29 @@ describe('readOggOpus', () => {
 		const ogg = readOggOpus(file(packets, 312));
 		expect(ogg.channels).toBe(2);
 		expect(ogg.preSkip).toBe(312);
-		expect(ogg.packets.map((p) => [p.start, p.samples, p.data.length])).toEqual([
+		const table = Array.from({ length: ogg.count }, (_, i) => [ogg.starts[i], packetLength(ogg, i), packetData(ogg, i).length]);
+		expect(table).toEqual([
 			[-312, 960, 10],
 			[648, 960, 300],
 			[1608, 960, 10],
 			[2568, 960, 10]
 		]);
+		// Views into the file, not copies.
+		expect(packetData(ogg, 1).buffer).toBe(ogg.bytes.buffer);
+		expect(ogg.joined.size).toBe(0);
 		// The last granule (4 x 960) less pre-skip.
 		expect(ogg.length).toBe(4 * 960 - 312);
+	});
+
+	it('joins a packet that carries on into the next page', () => {
+		const long = frame20(300);
+		// The first page ends inside the packet: a lacing value of 255 with no smaller one after it.
+		const first = page([long.subarray(0, 255)], -1, true);
+		const rest = page([long.subarray(255)], 960);
+		const ogg = readOggOpus(join([page([head(0)], 0), page([tags], 0), first, rest, page([frame20()], 1920)]));
+		expect(ogg.count).toBe(2);
+		expect([...packetData(ogg, 0)]).toEqual([...long]);
+		expect(ogg.starts[1]).toBe(960);
 	});
 
 	it('knows an Ogg Opus file from anything else', () => {
@@ -86,10 +108,10 @@ describe('readOggOpus', () => {
 
 describe('firstPacketFor', () => {
 	it('starts decoding at least 80 ms before the wanted sample', () => {
-		const packets = Array.from({ length: 100 }, (_, i) => ({ data: new Uint8Array(1), start: i * 960 - 312, samples: 960 }));
-		const first = firstPacketFor(packets, 20_000);
-		expect(packets[first].start).toBeLessThanOrEqual(20_000 - PRE_ROLL);
-		expect(packets[first + 1].start).toBeGreaterThan(20_000 - PRE_ROLL);
-		expect(firstPacketFor(packets, 0)).toBe(0);
+		const table = { count: 100, starts: Int32Array.from({ length: 101 }, (_, i) => i * 960 - 312) };
+		const first = firstPacketFor(table, 20_000);
+		expect(table.starts[first]).toBeLessThanOrEqual(20_000 - PRE_ROLL);
+		expect(table.starts[first + 1]).toBeGreaterThan(20_000 - PRE_ROLL);
+		expect(firstPacketFor(table, 0)).toBe(0);
 	});
 });

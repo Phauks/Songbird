@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlayPlan } from '#lib/core/ports.ts';
 import { AHEAD, keptStems, LIVE_CONFIG, SignalsmithTransport, stretcherSpecs } from './signalsmith-transport.ts';
 import { RESTART_FADE } from '#lib/core/playback/voices.ts';
+import { AHEAD_SECONDS, BEHIND_SECONDS } from './song-engine.ts';
 
 const STEMS = ['vocals', 'drums', 'bass', 'other'];
 
@@ -37,6 +38,7 @@ function rig(now = 10, stretchFailure: string | null = null) {
 		stems: STEMS,
 		length: 200 * 48000,
 		stretchFailure,
+		onStretchFailure: null as unknown,
 		follower: null as unknown,
 		stretcher: (name: string) => {
 			const i = name === 'shared' ? 0 : 1;
@@ -80,9 +82,24 @@ describe('stretcherSpecs', () => {
 });
 
 describe('SignalsmithTransport', () => {
-	it('will not start without the stretchers, so the song plays as it is', async () => {
+	it('plays the song as it is when the stretchers would not load', async () => {
 		const r = rig(10, 'no WebAssembly');
-		await expect(r.create()).rejects.toThrow('no WebAssembly');
+		const t = await r.create();
+		t.setKey(2);
+		t.start(10, 30);
+		expect(t.failure).toBe('no WebAssembly');
+		expect(r.direct.at(-1)).toBe('start vocals,drums,bass,other at 10 from 30');
+	});
+
+	it('goes back to the song as it is if the stretchers fail once they are asked to play', async () => {
+		const r = rig();
+		const t = await r.create();
+		t.setKey(2);
+		t.start(10, 30);
+		r.context.currentTime = 11;
+		r.engine.stretchFailure = 'no WebAssembly' as never;
+		(r.engine.onStretchFailure as unknown as () => void)();
+		expect(r.direct.at(-1)).toMatch(/^start vocals,drums,bass,other at 11 from 31/);
 	});
 
 	it('tells the engine what to keep decoded while it stretches, and where it is', async () => {
@@ -97,8 +114,8 @@ describe('SignalsmithTransport', () => {
 		r.context.currentTime = 11;
 		expect(follower.songTime()).toBeCloseTo(30 + AHEAD + (11 - 10 - AHEAD) * 1.5);
 		const [[from, to]] = follower.ranges();
-		expect(from / 48000).toBeCloseTo(follower.songTime()! - 4);
-		expect(to / 48000).toBeCloseTo(follower.songTime()! + 20);
+		expect(from / 48000).toBeCloseTo(follower.songTime()! - BEHIND_SECONDS);
+		expect(to / 48000).toBeCloseTo(follower.songTime()! + AHEAD_SECONDS);
 		t.dispose();
 		expect(r.engine.follower).toBeNull();
 	});

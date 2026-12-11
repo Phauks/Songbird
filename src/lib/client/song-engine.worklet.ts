@@ -67,11 +67,15 @@ interface Group {
 	stems: Set<string> | null;
 }
 
+/** A stretcher's timed changes and gains, kept from the start even before its WASM is loaded. */
+interface StretchLines {
+	timeline: StretchTimeline;
+	fade: GainLine;
+	gate: GainLine;
+}
+
 /** The engine's sound work for one stretcher. */
 class Stretcher {
-	readonly timeline = new StretchTimeline();
-	readonly fade = new GainLine(1);
-	readonly gate = new GainLine(1);
 	readonly #channels: number;
 	readonly #length: number;
 	readonly #inLatency: number;
@@ -91,7 +95,8 @@ class Stretcher {
 	constructor(
 		private readonly wasm: StretchWasm,
 		readonly spec: StretcherSpec,
-		stems: readonly string[]
+		stems: readonly string[],
+		private readonly lines: StretchLines
 	) {
 		this.#channels = spec.stems.length * 2;
 		const block = Math.round((spec.config.blockMs / 1000) * sampleRate);
@@ -127,9 +132,9 @@ class Stretcher {
 	/** Adds this block of its sound into the stems' outputs. */
 	process(window: StemWindow, frames: number, outputs: Float32Array[][]): void {
 		const heard = currentTime + this.#outLatency;
-		const segment = this.timeline.at(heard);
-		this.fade.forget(currentTime);
-		this.gate.forget(currentTime);
+		const segment = this.lines.timeline.at(heard);
+		this.lines.fade.forget(currentTime);
+		this.lines.gate.forget(currentTime);
 		const wasm = this.wasm;
 		this.#views();
 		if (!segment.active) {
@@ -143,7 +148,7 @@ class Stretcher {
 		} else {
 			this.#quiet = 0;
 			wasm._setTransposeSemitones(segment.semitones, 8000 / sampleRate);
-			const end = Math.round((this.timeline.inputAt(heard) + this.#inLatency) * sampleRate);
+			const end = Math.round((this.lines.timeline.inputAt(heard) + this.#inLatency) * sampleRate);
 			const start = end - this.#length;
 			for (let i = 0; i < this.spec.stems.length; i++) window.copy(this.spec.stems[i], start, this.#length, this.#ins[2 * i], this.#ins[2 * i + 1]);
 			// Seeking every block, so the input needs no rate-dependent size (the package's own way).
@@ -154,10 +159,10 @@ class Stretcher {
 		let gatedNeeded = false;
 		for (let k = 0; k < frames; k++) {
 			const t = currentTime + k / sampleRate;
-			this.#fades[k] = this.fade.valueAt(t);
+			this.#fades[k] = this.lines.fade.valueAt(t);
 		}
 		for (const g of this.#gated) gatedNeeded ||= g;
-		if (gatedNeeded) for (let k = 0; k < frames; k++) this.#gates[k] = this.#fades[k] * this.gate.valueAt(currentTime + k / sampleRate);
+		if (gatedNeeded) for (let k = 0; k < frames; k++) this.#gates[k] = this.#fades[k] * this.lines.gate.valueAt(currentTime + k / sampleRate);
 		for (let i = 0; i < this.#slots.length; i++) {
 			const out = outputs[this.#slots[i]];
 			if (!out?.[0]) continue;
@@ -178,7 +183,10 @@ class SongEngineProcessor extends AudioWorkletProcessor {
 	readonly #window = new StemWindow();
 	readonly #stems: string[];
 	readonly #groups = new Map<string, Group>();
+	readonly #specs: StretcherSpec[];
+	readonly #lines = new Map<string, StretchLines>();
 	readonly #stretchers = new Map<string, Stretcher>();
+	#loading = false;
 	/** Reused every block, so the audio thread makes no garbage. */
 	readonly #map = new Map<string, [Float32Array, Float32Array]>();
 	readonly #some = new Map<string, [Float32Array, Float32Array]>();
@@ -188,14 +196,22 @@ class SongEngineProcessor extends AudioWorkletProcessor {
 		super(options);
 		const { stems, stretchers } = options.processorOptions as SongEngineOptions;
 		this.#stems = stems;
+		this.#specs = stretchers;
+		for (const spec of stretchers) this.#lines.set(spec.name, { timeline: new StretchTimeline(), fade: new GainLine(1), gate: new GainLine(1) });
 		this.port.onmessage = (event: MessageEvent<SongEngineMessage>) => this.#take(event.data);
-		void this.#load(stretchers);
 	}
 
-	/** Starts one WASM stretcher per spec; the engine plays as it is until they are ready, or if they fail. */
-	async #load(specs: readonly StretcherSpec[]): Promise<void> {
+	/**
+	 * Starts one WASM stretcher per spec the first time one is asked to play: at the song's own key
+	 * and tempo none is needed, and each holds a few MB. Loading took 5 to 12 ms in our own test,
+	 * well inside the AHEAD a change is sent with (signalsmith-transport.ts). Until then, or if it
+	 * fails, the engine plays the song as it is.
+	 */
+	async #load(): Promise<void> {
+		if (this.#loading) return;
+		this.#loading = true;
 		try {
-			for (const spec of specs) this.#stretchers.set(spec.name, new Stretcher(await SignalsmithModule(), spec, this.#stems));
+			for (const spec of this.#specs) this.#stretchers.set(spec.name, new Stretcher(await SignalsmithModule(), spec, this.#stems, this.#lines.get(spec.name)!));
 			this.port.postMessage({ type: 'ready' } satisfies SongEngineReply);
 		} catch (error) {
 			this.#stretchers.clear();
@@ -223,11 +239,12 @@ class SongEngineProcessor extends AudioWorkletProcessor {
 				break;
 			}
 			case 'schedule':
-				this.#stretchers.get(message.stretcher)?.timeline.set(message.changes, currentTime);
+				this.#lines.get(message.stretcher)?.timeline.set(message.changes, currentTime);
+				if (message.changes.some((c) => c.active)) void this.#load();
 				break;
 			case 'gain': {
-				const stretcher = this.#stretchers.get(message.stretcher);
-				if (stretcher) applyGainCall(message.line === 'fade' ? stretcher.fade : stretcher.gate, message.call);
+				const lines = this.#lines.get(message.stretcher);
+				if (lines) applyGainCall(message.line === 'fade' ? lines.fade : lines.gate, message.call);
 				break;
 			}
 		}

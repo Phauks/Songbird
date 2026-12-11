@@ -11,7 +11,7 @@
  * Every stem plays from one AudioWorklet, the song engine (song-engine.ts), on the AudioContext
  * clock, so they stay sample-locked. The engine holds only the part of the song about to play,
  * decoded a few seconds at a time (stem-decoder.ts), and runs the key and tempo stretchers on that
- * same part: a 4:24 song took about 390 MB in Chromium instead of 1.74 GB decoded whole twice (our
+ * same part: a 4:24 song took about 260 MB in Chromium instead of 1.74 GB decoded whole twice (our
  * own test, thread "Fix slow, choppy playback on phone", 2026-12-11).
  *
  * Skipped intros and breaks (trim.ts PlayPlan): each kept piece gets its own voice, started on the
@@ -299,12 +299,14 @@ export class StemPlayer {
 
 	/** Which transport is playing: 'live' (key and tempo through the stretchers) or 'plain'. */
 	get engine(): string {
-		return this.#transport instanceof SignalsmithTransport ? 'live' : 'plain';
+		const transport = this.#transport;
+		return transport instanceof SignalsmithTransport && !transport.failure ? 'live' : 'plain';
 	}
 
 	/** Why key and tempo are off (the stretchers would not load), or null. */
 	get fallback(): string | null {
-		return this.#fallback;
+		const transport = this.#transport;
+		return this.#fallback ?? (transport instanceof SignalsmithTransport ? transport.failure : null);
 	}
 
 	/** Whether the last song loaded is decoded a piece at a time, or was decoded whole first. */

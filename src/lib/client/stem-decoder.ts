@@ -6,8 +6,8 @@
  * 4.1 s for decodeAudioData (our own test, thread "Fix slow, choppy playback on phone",
  * 2026-12-11). A browser without it decodes the song whole first (`WholeSource`).
  */
-import { firstPacketFor, OPUS_RATE, readOggOpus, type OggOpus } from '#lib/core/playback/ogg-opus.ts';
-import type { Chunk } from '#lib/core/playback/stem-window.ts';
+import { firstPacketFor, OPUS_RATE, packetData, packetLength, readOggOpus, type OggOpus } from '#lib/core/playback/ogg-opus.ts';
+import { toChunk, type Chunk } from '#lib/core/playback/stem-window.ts';
 
 /** Seconds in one decoded chunk: our own choice, small enough to start a song quickly. */
 export const CHUNK_SECONDS = 2;
@@ -52,32 +52,35 @@ export class StemDecoder {
 
 	async #decode(index: number): Promise<Chunk> {
 		if (this.#closed) throw new Error('closed');
-		const { head, channels, packets, length } = this.ogg;
+		const ogg = this.ogg;
+		const { head, channels, length, starts } = ogg;
 		const from = index * CHUNK_SAMPLES;
 		const to = Math.min(length, from + CHUNK_SAMPLES);
 		const size = Math.max(0, to - from);
 		const left = new Float32Array(size);
 		const right = channels > 1 ? new Float32Array(size) : left;
-		const first = firstPacketFor(packets, from);
+		const first = firstPacketFor(ogg, from);
 		let last = first;
-		while (last < packets.length && packets[last].start < to) last++;
+		while (last < ogg.count && starts[last] < to) last++;
 		let k = first;
-		const plane = new Float32Array(packets.reduce((max, p) => Math.max(max, p.samples), 0) || 5760);
+		let most = 0;
+		for (let i = first; i < last; i++) most = Math.max(most, packetLength(ogg, i));
+		const plane = new Float32Array(most || 5760);
 		let failed: unknown = null;
 		const decoder = new AudioDecoder({
 			output: (data) => {
 				try {
-					const packet = packets[k++];
+					const packetStart = starts[k++];
 					const frames = data.numberOfFrames;
 					// The overlap of this packet's samples with the chunk.
-					const start = Math.max(from, packet.start);
-					const end = Math.min(to, packet.start + frames);
+					const start = Math.max(from, packetStart);
+					const end = Math.min(to, packetStart + frames);
 					if (end > start) {
 						for (let c = 0; c < Math.min(2, channels); c++) {
 							const into = c === 0 ? left : right;
 							const buf = plane.length >= frames ? plane.subarray(0, frames) : new Float32Array(frames);
 							data.copyTo(buf, { planeIndex: c, format: 'f32-planar' });
-							into.set(buf.subarray(start - packet.start, end - packet.start), start - from);
+							into.set(buf.subarray(start - packetStart, end - packetStart), start - from);
 						}
 					}
 				} catch (error) {
@@ -90,13 +93,12 @@ export class StemDecoder {
 		});
 		decoder.configure({ codec: 'opus', sampleRate: OPUS_RATE, numberOfChannels: channels, description: head });
 		for (let i = first; i < last; i++) {
-			const p = packets[i];
-			decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((p.start * 1e6) / OPUS_RATE), data: p.data }));
+			decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((starts[i] * 1e6) / OPUS_RATE), data: packetData(ogg, i) }));
 		}
 		await decoder.flush();
 		decoder.close();
 		if (failed) throw failed instanceof Error ? failed : new Error(String(failed));
-		return { start: from, left, right };
+		return toChunk(from, left, right);
 	}
 }
 
@@ -163,9 +165,9 @@ export class WholeSource implements ChunkSource {
 		const out = new Map<string, Chunk>();
 		for (const [stem, buffer] of this.buffers) {
 			const to = Math.min(buffer.length, from + CHUNK_SAMPLES);
-			const left = buffer.getChannelData(0).slice(from, to);
-			const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1).slice(from, to) : left;
-			out.set(stem, { start: from, left, right });
+			const left = buffer.getChannelData(0).subarray(from, to);
+			const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1).subarray(from, to) : left;
+			out.set(stem, toChunk(from, left, right));
 		}
 		return out;
 	}

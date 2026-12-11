@@ -28,7 +28,8 @@ describe('wantedRanges', () => {
 	});
 
 	it('moves through the song faster at a faster tempo', () => {
-		expect(wantedRanges([voice(10, 30)], 12, null, LONG, S, 1.5)).toEqual([[29 * S, 53 * S]]);
+		// Two seconds in at 1.5x is 33 s into the song.
+		expect(wantedRanges([voice(10, 30)], 12, null, LONG, S, 1.5)).toEqual([[(33 - BEHIND_SECONDS) * S, (33 + AHEAD_SECONDS) * S]]);
 	});
 
 	it('stays inside the song', () => {

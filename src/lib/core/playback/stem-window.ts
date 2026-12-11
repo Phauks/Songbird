@@ -10,11 +10,33 @@
  */
 import { gainAt, type Voice } from './voices.ts';
 
-/** A few seconds of one stem, from song sample `start` (at the context's rate). */
+/**
+ * A few seconds of one stem, from song sample `start` (at the context's rate), held as 16-bit
+ * samples: half the memory of 32-bit floats. A sample is `SAMPLE_SCALE` times the decoded value,
+ * so a decoded value up to 2.0 fits (Opus can decode a little past 1.0) and the quietest step is
+ * about 90 dB below full scale (about 6 dB a bit, 15 bits), well under what a 160 kbps stem
+ * carries. A mono stem's `right` is its `left`. Our own choice, thread "Fix slow, choppy playback
+ * on phone", 2026-12-11.
+ */
 export interface Chunk {
 	start: number;
-	left: Float32Array;
-	right: Float32Array;
+	left: Int16Array;
+	right: Int16Array;
+}
+
+/** Decoded value 1.0 as a held sample. */
+export const SAMPLE_SCALE = 16384;
+const UNSCALE = 1 / SAMPLE_SCALE;
+
+/** A chunk from decoded samples (the same array twice for a mono stem). Pure, for tests. */
+export function toChunk(start: number, left: Float32Array, right: Float32Array): Chunk {
+	const pack = (from: Float32Array) => {
+		const out = new Int16Array(from.length);
+		for (let i = 0; i < from.length; i++) out[i] = Math.max(-32768, Math.min(32767, Math.round(from[i] * SAMPLE_SCALE)));
+		return out;
+	};
+	const l = pack(left);
+	return { start, left: l, right: right === left ? l : pack(right) };
 }
 
 /**
@@ -133,8 +155,10 @@ export class StemWindow {
 			if (end <= start || chunk.start >= start + count) continue;
 			const from = Math.max(start, chunk.start);
 			const to = Math.min(start + count, end);
-			left.set(chunk.left.subarray(from - chunk.start, to - chunk.start), from - start);
-			right.set(chunk.right.subarray(from - chunk.start, to - chunk.start), from - start);
+			for (let s = from; s < to; s++) {
+				left[s - start] = chunk.left[s - chunk.start] * UNSCALE;
+				right[s - start] = chunk.right[s - chunk.start] * UNSCALE;
+			}
 		}
 	}
 
@@ -155,7 +179,7 @@ export class StemWindow {
 			const at = sample - chunk.start;
 			const run = Math.min(count - i, chunk.left.length - at);
 			for (let k = 0; k < run; k++) {
-				const g = gain[i + k];
+				const g = gain[i + k] * UNSCALE;
 				left[i + k] += chunk.left[at + k] * g;
 				right[i + k] += chunk.right[at + k] * g;
 			}

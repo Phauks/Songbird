@@ -77,6 +77,7 @@ export interface StretchEngine {
 	readonly stems: string[];
 	readonly length: number;
 	readonly stretchFailure: string | null;
+	onStretchFailure: (() => void) | null;
 	follower: EngineFollower | null;
 	stretcher(name: string): StretcherHandle;
 }
@@ -112,10 +113,22 @@ export class SignalsmithTransport implements StemTransport {
 		private readonly keeper: Stretcher | null
 	) {
 		engine.follower = { ranges: () => this.#wanted(), songTime: () => (this.#neutral ? null : this.songTime()) };
+		// The stretchers load the first time one plays; if they cannot, play on as the song is.
+		engine.onStretchFailure = () => {
+			if (!this.#playing) return;
+			const when = this.#now;
+			this.start(when, this.#songAt(when), this.#plan);
+		};
 	}
 
+	/** Played as it is: at the song's own key and tempo, or when the stretchers would not load. */
 	get #neutral(): boolean {
-		return this.#key === 0 && this.#rate === 1;
+		return (this.#key === 0 && this.#rate === 1) || this.engine.stretchFailure !== null;
+	}
+
+	/** Why key and tempo are off (the stretchers would not load), or null. */
+	get failure(): string | null {
+		return this.engine.stretchFailure;
 	}
 
 	/** Context time now. */
@@ -124,12 +137,10 @@ export class SignalsmithTransport implements StemTransport {
 	}
 
 	/**
-	 * Takes the engine's stretchers. Throws when they did not load; the player then plays the song
-	 * as it is. `makeDirect` plays stems as they are: the ones kept in key, and all of them at the
+	 * Takes the engine's stretchers (they load in the engine when one is first asked to play). `makeDirect` plays stems as they are: the ones kept in key, and all of them at the
 	 * song's own key and tempo.
 	 */
 	static create(engine: StretchEngine, makeDirect: (stems: string[]) => DirectTransport): SignalsmithTransport {
-		if (engine.stretchFailure) throw new Error(engine.stretchFailure);
 		const stems = engine.stems;
 		const kept = keptStems(stems);
 		const shared = { ...engine.stretcher('shared'), shifts: true };
@@ -315,6 +326,7 @@ export class SignalsmithTransport implements StemTransport {
 	dispose(): void {
 		this.stop();
 		this.engine.follower = null;
+		this.engine.onStretchFailure = null;
 		this.direct?.dispose?.();
 		this.whole.dispose?.();
 	}

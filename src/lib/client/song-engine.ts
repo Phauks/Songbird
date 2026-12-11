@@ -2,7 +2,8 @@
  * The song engine's main-thread side: feeds the engine's AudioWorklet (song-engine.worklet.ts) the
  * song a few seconds at a time and tells it what to play. Every stem, played as it is or through
  * the key and tempo stretchers, comes from that one worklet, which holds the decoded part of the
- * song once: about 24 s around where the song is, instead of the whole song decoded twice (thread
+ * song once: about 12 s around where the song is, as 16-bit samples, instead of the whole song
+ * decoded twice (thread
  * "Fix slow, choppy playback on phone", 2026-12-11; Trevor picked "Stream and one engine at once").
  *
  * `SongEngine` owns the chunk source (stem-decoder.ts), the worklet and the decoded window. Each
@@ -22,13 +23,16 @@ import { CHUNK_SAMPLES, type ChunkSource } from './stem-decoder.ts';
 import type { SongEngineMessage, SongEngineReply, StretcherSpec } from './song-engine.worklet.ts';
 import engineUrl from './song-engine.worklet.ts?worker&url';
 
-/** Seconds decoded ahead of what plays, and kept behind it (so a pause and play needs nothing new). Our own choices. */
-export const AHEAD_SECONDS = 20;
-export const BEHIND_SECONDS = 4;
+/**
+ * Seconds decoded ahead of what plays, and kept behind it (so a pause and play needs nothing new).
+ * Our own choices: 10 s of all seven stems decoded in 0.22 s in Chromium, so 10 s ahead leaves a
+ * wide margin, and 20 s held twice the memory (thread "Fix slow, choppy playback on phone",
+ * 2026-12-11).
+ */
+export const AHEAD_SECONDS = 10;
+export const BEHIND_SECONDS = 2;
 /** How often the window is topped up, in ms. */
 const FEED_EVERY_MS = 250;
-/** How long the stretchers may take to load before the engine plays without them, in ms. */
-const READY_WAIT_MS = 10_000;
 
 /**
  * Song sample ranges [from, to) wanted decoded now for voices at audio time `now`: what they play
@@ -121,17 +125,25 @@ export class SongEngine {
 	private constructor(
 		readonly context: BaseAudioContext,
 		private readonly node: AudioWorkletNode,
-		private readonly source: ChunkSource,
-		/** Why the stretchers did not load (key and tempo are then off), or null. */
-		readonly stretchFailure: string | null
+		private readonly source: ChunkSource
 	) {
 		this.#timer = setInterval(() => void this.feed(), FEED_EVERY_MS);
+		node.port.onmessage = (event: MessageEvent<SongEngineReply>) => {
+			if (event.data.type !== 'failed') return;
+			this.stretchFailure = event.data.message;
+			this.onStretchFailure?.();
+		};
 	}
 
+	/** Why the stretchers did not load (key and tempo are then off), or null. They load when first asked to play. */
+	stretchFailure: string | null = null;
+	/** Hears the stretchers fail to load. */
+	onStretchFailure: (() => void) | null = null;
+
 	/**
-	 * Loads the worklet with its stretchers, joins one output per stem to `outputs`, and decodes the
-	 * song's first seconds. Throws where there is no AudioWorklet; if only the stretchers fail, the
-	 * engine plays the song as it is (`stretchFailure`).
+	 * Loads the worklet, joins one output per stem to `outputs`, and decodes the song's first
+	 * seconds. Throws where there is no AudioWorklet. The stretchers load in the worklet the first
+	 * time one is asked to play; if they fail, the engine plays the song as it is (`stretchFailure`).
 	 */
 	static async create(
 		context: BaseAudioContext,
@@ -148,15 +160,7 @@ export class SongEngine {
 			processorOptions: { stems, stretchers }
 		});
 		stems.forEach((stem, i) => node.connect(outputs.get(stem)!, i));
-		const reply = await new Promise<SongEngineReply>((resolve) => {
-			const timer = setTimeout(() => resolve({ type: 'failed', message: 'the key and tempo engine took too long to load' }), READY_WAIT_MS);
-			node.port.onmessage = (event: MessageEvent<SongEngineReply>) => {
-				clearTimeout(timer);
-				resolve(event.data);
-			};
-		});
-		node.port.onmessage = null;
-		const engine = new SongEngine(context, node, source, reply.type === 'failed' ? reply.message : null);
+		const engine = new SongEngine(context, node, source);
 		node.onprocessorerror = () => console.error('The song engine stopped with an error');
 		await engine.load(0);
 		return engine;
@@ -254,8 +258,9 @@ export class SongEngine {
 		const decoded = await this.source.decode(k);
 		if (this.#disposed) return;
 		for (const [stem, chunk] of decoded) {
-			const right = chunk.right === chunk.left ? chunk.left.slice() : chunk.right;
-			this.post({ type: 'chunk', stem, chunk: { ...chunk, right } }, [chunk.left.buffer, right.buffer]);
+			// A mono stem's two sides are one array, sent once (the copy keeps them one).
+			const buffers = chunk.right === chunk.left ? [chunk.left.buffer] : [chunk.left.buffer, chunk.right.buffer];
+			this.post({ type: 'chunk', stem, chunk }, buffers);
 		}
 		this.#held.add(k);
 	}

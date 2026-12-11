@@ -16,10 +16,10 @@
 //!   whole song, and the processor has little else to do then.
 //! - Finishing starts every other step at once: each stem's Opus encode (libopus-style coding is
 //!   CPU only), the loudness, word timing (on the GPU), melody and the visuals' envelopes.
-//!   The encodes, the loudness and the word timing, which a song needs before it starts, run
-//!   whatever else is running; the others take a core when one is free (cores.rs). So a machine with many cores does it all
-//!   together and a machine with few still makes the song playable first. Measured on two
-//!   rented machines, 2026-12-11: docs/rented-gpu.md, "The steps after separation". The lyrics
+//!   No more steps run than the machine lends cores (cores.rs): the encodes, the loudness and
+//!   the word timing, which a song needs before it starts, are first in line, and the others
+//!   take the cores left over. Measured on rented machines, 2026-12-11: docs/rented-gpu.md,
+//!   "The steps after separation". The lyrics
 //!   are looked up on LRCLIB while the song downloads.
 //!
 //! The heavy work is behind [`Work`], so the scheduling rules are tested with a fake.
@@ -701,8 +701,8 @@ impl<W: Work> Jobs<W> {
                 tasks.into_iter().partition(|t| *t != Task::Video);
             thread::scope(|s| {
                 // Every step at once. The work shares the machine's cores by its own rule
-                // (cores.rs): what a song needs before it starts never waits, the rest takes
-                // the cores that are free.
+                // (cores.rs): what a song needs before it starts is first in line, the rest
+                // takes the cores left over.
                 let running: Vec<_> = first
                     .iter()
                     .map(|task| {
@@ -851,7 +851,7 @@ pub struct MachineWork {
     /// Turns on the GPU with the text model that picks song facts (text_model.rs).
     pub gpu: Arc<crate::text_model::GpuTurns>,
     /// The machine's processor cores, shared by every song's steps after separation: what a
-    /// song needs before it starts runs at once, the rest when a core is free (cores.rs).
+    /// song needs before it starts is first in line, the rest takes what is left (cores.rs).
     pub cores: Arc<Cores>,
 }
 
@@ -1004,6 +1004,8 @@ impl Work for MachineWork {
             lead: Some(lead),
         };
         let turn = self.gpu.song();
+        // Room on the processor for the engine while it runs, so the GPU is not kept waiting.
+        let _engine = self.cores.for_engine();
         // With a lead model the lead singer is split off first, then the rest: two passes.
         let passes = 1 + u32::from(req.lead.is_some());
         let started = Instant::now();
@@ -1084,7 +1086,7 @@ impl Work for MachineWork {
         let one = |name: &str, path: PathBuf| Ok(Made::Files(vec![(name.to_string(), path)]));
         match task {
             Task::Stem(name) => {
-                let _core = self.cores.now();
+                let _core = self.cores.first();
                 let song = song.context("no stems")?;
                 let wav = song
                     .stems
@@ -1096,7 +1098,7 @@ impl Work for MachineWork {
             }
             Task::Loudness => match song {
                 Some(song) => {
-                    let _core = self.cores.now();
+                    let _core = self.cores.first();
                     let (_, path) = loudness::loudness_for_package(&song.dir, false, |_, _| {})?;
                     one("loudness.json", path)
                 }
@@ -1197,10 +1199,10 @@ impl Work for MachineWork {
                     }
                 }
                 {
-                    // A song does not start before its words are timed, so this never waits
-                    // either. The tool is a program of its own; one core is our own estimate of
-                    // what it uses beside the GPU.
-                    let _core = self.cores.now();
+                    // A song does not start before its words are timed, so this is first in
+                    // line too. The tool is a program of its own; one core is our own estimate
+                    // of what it uses beside the GPU.
+                    let _core = self.cores.first();
                     run_tool(&self.lyrics_bin, &args)?;
                 }
                 let mut files = vec![

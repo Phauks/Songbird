@@ -31,6 +31,9 @@ describe('the build on the room-code page', () => {
 		expect(noted).toContain('<html lang="en" class="noted">');
 		expect(plain).toMatch(/html\{--full:\d+;[^}]*font-size:clamp\([\d.]+px,calc\(\(100dvh - \d+px\) \* 16 \/ var\(--full\)\),16px\)\}/);
 		expect(plain).toMatch(/html\.noted\{--full:\d+\}/);
+		// The build stays at the bottom edge of the screen, and the page measures itself to fit.
+		expect(plain).toMatch(/\.build\{position:sticky;bottom:0;/);
+		expect(plain).toContain("addEventListener('resize',fit)");
 	});
 
 	it('is on the page the relay serves', async () => {

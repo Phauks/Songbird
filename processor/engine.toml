@@ -5,9 +5,11 @@
 # prebuilt `audiocpp_cli`; we never build or patch its C++ (Trevor, 2026-12-03).
 [engine]
 name = "audio.cpp"
-version = "v0.9.7"
-# Tag commit, from `git ls-remote --tags https://github.com/0xShug0/audio.cpp` on 2026-12-03.
-commit = "b913f2e4cfc731eb97712af5545d80f3dbd68cad"
+# v0.9.8 (2026-12-08) is the first version that runs Cohere Transcribe 2.0 with word times, which
+# word timing uses (lyrics/aligner.toml; audio.cpp README, v0.9.8 notes).
+version = "v0.9.8"
+# Tag commit, from `git ls-remote --tags https://github.com/0xShug0/audio.cpp` on 2026-12-10.
+commit = "423d43fc58b0ba993bbf23348b1bf2176c6f9c26"
 # Rate every audio.cpp separation model expects (docs/audio_tools.md in audio.cpp).
 sample_rate = 44100
 
@@ -15,27 +17,29 @@ sample_rate = 44100
 # Deno and audio.cpp go into the worker bundle (.github/workflows/worker-bundle.yml) and yt-dlp is
 # fetched when the machine starts (docs/rented-gpu.md). The machine is x86-64 Linux, so only that
 # target is pinned; song prep runs nowhere else (Trevor, 2026-12-04: "we have moved to total
-# rental"). sha256 values were computed from the downloaded files on 2026-12-04; Deno's match the
+# rental"). sha256 values were computed from the downloaded files on 2026-12-04 (audio.cpp's on
+# 2026-12-10); Deno's match the
 # .sha256sum files on its release.
 
 # audio.cpp's release for the engine version above
-# (https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.7), kept only for `audiocpp_gguf`, which
+# (https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.8), kept only for `audiocpp_gguf`, which
 # turns the karaoke checkpoint into a GGUF on the machine: the CUDA build below runs every model,
 # and its image has no converter. Its Vulkan engine, Vulkan library and server are left out
 # (Trevor, 2026-12-06: "drop old vulkan engine"); the converter loads the CPU libraries beside it.
 [tools.audiocpp]
-version = "v0.9.7"
+version = "v0.9.8"
 license = "Apache-2.0"
 program = "audiocpp_gguf"
 skip = ["tools/", "audiocpp_cli", "audiocpp_server", "libggml-vulkan.so"]
 [tools.audiocpp.files.x86_64-unknown-linux-gnu]
-url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.7/audio-v0.9.7-bin-ubuntu-x64-vulkan-portable.tar.gz"
-sha256 = "31b238ae41289fd72829fd0bf83c0813eef9e4ba99dcb407baf64161875eb91a"
+url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/audio-v0.9.8-bin-ubuntu-x64-vulkan-portable.tar.gz"
+sha256 = "0c37d0bb525408def9835421974c522d40f0e89c3f19f664e030391b8680d735"
 
 # audio.cpp's CUDA build, which the rented GPU worker runs (worker/profile.json `engine.backend`).
 # audio.cpp publishes no CUDA program on its releases, only container images, so the worker bundle
-# takes the program and its libraries from two layers of its own image `full-cuda12-20261201-5cfb72a`
-# (ghcr.io/0xshug0/audio.cpp, built from commit 5cfb72a), pinned by digest: a layer's digest is the
+# takes the program and its libraries from two layers of its own image `full-cuda12-20261208-423d43f`
+# (ghcr.io/0xshug0/audio.cpp, also tagged `0.9.8-full-cuda12`, built from the v0.9.8 commit 423d43f;
+# manifest read 2026-12-10), pinned by digest: a layer's digest is the
 # SHA-256 of its file, so CI checks each one (.github/workflows/worker-bundle.yml). Apache-2.0 like
 # the release; ggml inside is MIT. Its NVIDIA libraries (cudart, cuBLAS, cuFFT, NCCL) are not
 # copied: the rented image (vastai/base-image:cuda-12.8.1) has them. `version` is the build's name
@@ -44,20 +48,20 @@ sha256 = "31b238ae41289fd72829fd0bf83c0813eef9e4ba99dcb407baf64161875eb91a"
 # the server, lyrics/src/align.rs; docs/lyrics.md "Eighth round").
 # It is the only engine in the bundle since 2026-12-06.
 #
-# Measured 2026-12-05 on rented machines, a 4-minute song, karaoke model (2 passes) then HT-Demucs
-# 6-stem, the engine's runs only (raw logs kept outside this repository, vast-study/speed): RTX 5060 Ti 42 s on the
-# Vulkan release, 31 s on this build; RTX 5070 23.9 to 26.8 s and 17.6 to 18.9 s; RTX 4080 Super
-# 20.6 s and 15.1 s. The stems differ from the Vulkan build's by 35 to 42 dB below the lead vocal
-# and 49 dB below the drums, and word timing gave the same time for every word.
+# Measured 2026-12-05 on rented machines with the earlier CUDA build (5cfb72a), a 4-minute song,
+# karaoke model (2 passes) then HT-Demucs 6-stem, the engine's runs only (raw logs kept outside
+# this repository, vast-study/speed): RTX 5060 Ti 42 s on the Vulkan release, 31 s on CUDA; RTX 5070
+# 23.9 to 26.8 s and 17.6 to 18.9 s; RTX 4080 Super 20.6 s and 15.1 s. The stems differed from the
+# Vulkan build's by 35 to 42 dB below the lead vocal and 49 dB below the drums.
 [tools.audiocpp_cuda]
-version = "5cfb72a-cuda12"
+version = "423d43f-cuda12"
 license = "Apache-2.0"
 program = "audiocpp_cli"
 image = "ghcr.io/0xshug0/audio.cpp"
 # The libraries layer (libggml-cuda.so and the CPU fallbacks), then the programs layer.
 layers = [
-  "sha256:545c3a84cd0648400e542226b4c2208650814a5cd06c42838657a02c9e4432bf",
-  "sha256:187df1ba9e9d93081678049cdfa731c6dea361fa5a44858a23011d29072419c4",
+  "sha256:10c25f17adef0a583fd5a4898acede5565da0c4a81a554f4d418ddb9af922377",
+  "sha256:fd4c285074e1a2dd02ece2087d19ba801db2eb6a01d4850f4b204eb81c4cbfd3",
 ]
 
 # Deno, the JavaScript runtime yt-dlp needs for YouTube (https://github.com/yt-dlp/yt-dlp/wiki/EJS,
@@ -157,7 +161,11 @@ stems = ["vocals", "instrumental"]
 overlap = 2
 [models.karaoke.convert]
 quant = "q8_0"
-sha256 = "c87e507c106f15a0888a9ebaa47f6046494586175398f8332edbf4aaa5cea763"
+# The GGUF that v0.9.8's audiocpp_gguf makes from the config below (two runs on 2026-12-10 gave the
+# same file). The stem is named "vocals" in lower case: v0.9.8 writes the instrumental only when
+# the one stem has exactly that name (src/models/roformer/session.cpp), and with "Vocals", as the
+# checkpoint's own config spells it, a rented test got one file and no instrumental.
+sha256 = "6564bff9eac233d01858327aff65157c3bb79ed2afe6a029f84bae64da56a3ab"
 # config.json for audiocpp_gguf, byte for byte, since it is embedded in the GGUF and so in its hash.
 config = '''
 {
@@ -172,7 +180,7 @@ config = '''
   "depth": 12,
   "num_stems": 1,
   "instruments": [
-    "Vocals"
+    "vocals"
   ],
   "time_transformer_depth": 1,
   "freq_transformer_depth": 1,

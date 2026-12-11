@@ -14,7 +14,8 @@ use songbird_lyrics::align::{ALIGN_RATE, Aligner};
 use songbird_lyrics::anchor;
 use songbird_lyrics::model::AlignModel;
 use songbird_lyrics::pipeline::{
-    Options, Placement, Timed, WordSource, time_every_choice, time_lyrics,
+    Options, Placement, Timed, WORD_SOURCES, WordSource, time_every_choice, time_lyrics,
+    time_without_aligner,
 };
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
 use songbird_lyrics::unison;
@@ -42,17 +43,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Say which alignment model is pinned and whether it (and the speech recogniser) are installed.
+    /// Say which word-timing model is pinned and whether it is installed.
     Models {
         #[arg(long)]
         models_dir: PathBuf,
     },
-    /// Download the pinned alignment model (hash-checked); with --asr also the speech recogniser.
+    /// Download the pinned word-timing model (hash-checked). The one file aligns words and
+    /// transcribes singing.
     Install {
         #[arg(long)]
         models_dir: PathBuf,
-        #[arg(long)]
-        asr: bool,
     },
     /// Look the song up on LRCLIB and print its lines (with line times when it has them).
     Fetch {
@@ -126,10 +126,9 @@ enum Cmd {
         /// for all of them, so the host can change the choice for songs already prepared.
         #[arg(long)]
         every_choice: bool,
-        /// Transcribe the stem with the speech recogniser to find where lines are sung: `auto`
-        /// when the lyrics have no line times and the recogniser is installed (`install --asr`),
-        /// `always` (an error if it is not installed), or `never`. Slow on a CPU (about the
-        /// song's length).
+        /// Transcribe the stem with the model to find where lines are sung: `auto` when the
+        /// lyrics have no line times, `always`, or `never`. Slow on a CPU (about the song's
+        /// length).
         #[arg(long, value_enum, default_value = "auto")]
         transcribe: Transcribe,
         /// Keep the transcript in this JSON file and reuse it when it exists.
@@ -224,33 +223,24 @@ fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Cmd::Models { models_dir } => {
             let m = AlignModel::builtin()?;
-            let asr = AlignModel::builtin_asr()?;
             emit(json!({
                 "event": "done",
                 "model": m.id,
                 "tag": m.tag()?,
                 "installed": m.installed(&models_dir)?.is_some(),
-                "asrInstalled": asr.installed(&models_dir)?.is_some(),
             }));
         }
-        Cmd::Install { models_dir, asr } => {
-            let mut models = vec![AlignModel::builtin()?];
-            if asr {
-                models.push(AlignModel::builtin_asr()?);
-            }
-            for m in models {
-                let mut last = 0u64;
-                let path = m.install(&models_dir, |done, total| {
-                    if done - last >= 50 << 20 {
-                        last = done;
-                        emit(json!({ "event": "progress", "stage": "download", "model": m.id, "bytes": done, "total": total }));
-                    }
-                })?;
-                emit(
-                    json!({ "event": "progress", "stage": "installed", "model": m.id, "path": path }),
-                );
-            }
-            emit(json!({ "event": "done", "tag": AlignModel::builtin()?.tag()? }));
+        Cmd::Install { models_dir } => {
+            let m = AlignModel::builtin()?;
+            let mut last = 0u64;
+            let path = m.install(&models_dir, |done, total| {
+                if done - last >= 50 << 20 {
+                    last = done;
+                    emit(json!({ "event": "progress", "stage": "download", "model": m.id, "bytes": done, "total": total }));
+                }
+            })?;
+            emit(json!({ "event": "progress", "stage": "installed", "model": m.id, "path": path }));
+            emit(json!({ "event": "done", "tag": m.tag()? }));
         }
         Cmd::Fetch {
             title,
@@ -365,21 +355,21 @@ fn run(cli: Cli) -> Result<()> {
                 .map(|l| l.text.as_str())
                 .collect::<Vec<_>>()
                 .join("\n");
-            let language = match lang {
-                Some(l) => language::normalize(&l)
-                    .ok_or_else(|| anyhow!("language {l} is not one the aligner supports"))?,
-                None => language::guess(&all).ok_or_else(|| {
-                    anyhow!("could not tell the lyrics' language; pass --language")
-                })?,
+            // None: a language the aligner does not take, or one we could not tell. Lyrics with
+            // line times are then timed from those alone, below.
+            let language = match &lang {
+                Some(l) => language::normalize(l),
+                None => language::guess(&all),
             };
             emit(json!({ "event": "progress", "stage": "decode" }));
             let pcm = audio::decode(&vocals)?;
             let mono = downmix(&pcm);
             let mono = audio::resample(&mono, ALIGN_RATE);
             let work = tempdir_near(&out)?;
-            let aligner = Aligner::new(cli, model_path, backend, work.clone());
+            let aligner =
+                Aligner::new(cli, model_path, model.family.clone(), backend, work.clone());
             let opts = Options {
-                language: language.into(),
+                language: language.unwrap_or_default().into(),
                 max_span,
                 placement,
                 refine: !no_refine,
@@ -390,56 +380,75 @@ fn run(cli: Cli) -> Result<()> {
                 words,
             };
             let started = std::time::Instant::now();
-            let asr = AlignModel::builtin_asr()?;
-            let asr_installed = asr.installed(&models_dir)?;
-            // Without line times, a transcript is what places lines: on the JamendoLyrics rock
-            // song it moved words within 0.3 s from 19% to 55% (docs/lyrics.md).
-            let wanted = match transcribe {
-                Transcribe::Always => true,
-                Transcribe::Never => false,
-                Transcribe::Auto => {
-                    !src.is_synced()
-                        && asr_installed.is_some()
-                        && matches!(placement, Placement::Auto | Placement::Transcript)
-                }
-            };
-            let heard = match (&transcript, wanted) {
-                (Some(p), _) if p.exists() => Some(read_transcript(p)?),
-                (_, true) => {
-                    let asr_path = asr_installed.ok_or_else(|| {
-                        anyhow!(
-                            "speech recogniser not installed; run `songbird-lyrics install --asr --models-dir {}`",
-                            models_dir.display()
-                        )
-                    })?;
-                    emit(json!({ "event": "progress", "stage": "transcribe" }));
-                    let h = anchor::transcribe(
-                        &aligner.cli,
-                        &asr_path,
-                        &aligner.model,
-                        &aligner.backend,
-                        &work,
-                        &mono.channels[0],
-                        language,
-                    )?;
-                    if let Some(p) = &transcript {
-                        write_transcript(p, &h)?;
+            let timed = if let Some(language) = language {
+                // Without line times, a transcript is what places lines: on the JamendoLyrics rock
+                // song it moved words within 0.3 s from 19% to 55% (docs/lyrics.md).
+                let wanted = match transcribe {
+                    Transcribe::Always => true,
+                    Transcribe::Never => false,
+                    Transcribe::Auto => {
+                        !src.is_synced()
+                            && matches!(placement, Placement::Auto | Placement::Transcript)
                     }
-                    Some(h)
+                };
+                let heard = match (&transcript, wanted) {
+                    (Some(p), _) if p.exists() => Some(read_transcript(p)?),
+                    (_, true) => {
+                        emit(json!({ "event": "progress", "stage": "transcribe" }));
+                        let h = anchor::transcribe(
+                            &aligner.cli,
+                            &aligner.model,
+                            &aligner.family,
+                            &aligner.backend,
+                            &work,
+                            &mono.channels[0],
+                            language,
+                        )?;
+                        if let Some(p) = &transcript {
+                            write_transcript(p, &h)?;
+                        }
+                        Some(h)
+                    }
+                    _ => None,
+                };
+                emit(json!({ "event": "progress", "stage": "align", "language": language }));
+                if every_choice {
+                    time_every_choice(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?
+                } else {
+                    let (lines, report) =
+                        time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+                    vec![Timed {
+                        words,
+                        lines,
+                        report,
+                    }]
                 }
-                _ => None,
-            };
-            emit(json!({ "event": "progress", "stage": "align", "language": language }));
-            let timed = if every_choice {
-                time_every_choice(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?
             } else {
-                let (lines, report) =
-                    time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
-                vec![Timed {
-                    words,
-                    lines,
-                    report,
-                }]
+                // The aligner cannot time these words, so every choice is the source's own line
+                // times on our recording. The host's Word timing setting finds a file for each.
+                emit(json!({ "event": "progress", "stage": "line-times-only" }));
+                let t = time_without_aligner(&mono.channels[0], &src, &opts).ok_or_else(|| {
+                    match &lang {
+                        Some(l) => anyhow!(
+                            "language {l} is not one the aligner supports, and the lyrics have no line times"
+                        ),
+                        None => anyhow!(
+                            "could not tell the lyrics' language, and the lyrics have no line times; pass --language"
+                        ),
+                    }
+                })?;
+                let choices = if every_choice {
+                    WORD_SOURCES.to_vec()
+                } else {
+                    vec![words]
+                };
+                choices
+                    .into_iter()
+                    .map(|choice| Timed {
+                        words: choice,
+                        ..t.clone()
+                    })
+                    .collect()
             };
             // Stops the kept-loaded aligner before its folder goes.
             drop(aligner);

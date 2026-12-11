@@ -33,7 +33,7 @@ pub struct WorkerOptions {
     pub engine: Option<PathBuf>,
     pub backend: String,
     /// Recorded in each package instead of engine.toml's version, because the GPU machine's
-    /// audio.cpp build is not the pinned release (for example "5cfb72a-cuda12").
+    /// audio.cpp build is not the pinned release (for example "423d43f-cuda12").
     pub engine_version: Option<String>,
     /// Exit after this long in total, busy or not.
     pub max_seconds: u64,
@@ -570,8 +570,8 @@ mod tests {
     #[test]
     fn a_worker_tag_names_its_engine_build() {
         let m = Manifest::parse(engine::BUILTIN_MANIFEST).unwrap();
-        let tag = worker_model_tag(&m, "htdemucs", Some("5cfb72a-cuda12")).unwrap();
-        assert!(tag.starts_with("audio.cpp@5cfb72a-cuda12/htdemucs@"));
+        let tag = worker_model_tag(&m, "htdemucs", Some("423d43f-cuda12")).unwrap();
+        assert!(tag.starts_with("audio.cpp@423d43f-cuda12/htdemucs@"));
         assert_eq!(
             worker_model_tag(&m, "htdemucs", None).unwrap(),
             m.model_tag("htdemucs").unwrap()

@@ -841,13 +841,13 @@ pub struct MachineWork {
 /// Hears how a start-up download or check ended, by name.
 pub type Report = Arc<dyn Fn(&'static str, Result<(), String>) + Send + Sync>;
 
-/// The word-timing models: the aligner, and the speech recogniser for lyrics with no line times.
+/// The word-timing model: one file that aligns words and, for lyrics with no line times,
+/// transcribes the singing (lyrics/aligner.toml).
 fn install_lyrics_models(bin: &Path, models_dir: &Path) -> Result<(), String> {
     let args = [
         "install".into(),
         "--models-dir".into(),
         models_dir.display().to_string(),
-        "--asr".into(),
     ];
     run_tool(bin, &args)
         .map(|_| ())

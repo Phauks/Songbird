@@ -1,28 +1,27 @@
-# Pinned word-alignment model. Like processor/engine.toml, changing a pin here is how a machine
-# gets a new model, and the model tag recorded with each song's timings changes with it.
+# Pinned word-timing model. Like processor/engine.toml, changing a pin here is how a machine gets
+# a new model, and the model tag recorded with each song's timings changes with it.
 #
-# Runs on audio.cpp's prebuilt `audiocpp_cli` (the same engine and version pinned in
-# processor/engine.toml), family `qwen3_forced_aligner`.
+# Cohere Transcribe 2.0 Nano (450M parameters, Apache-2.0;
+# https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). One file does both jobs: it
+# times given words in given audio (`--task align`), and it writes down what it hears with a
+# time for each word (`--task asr`), which places lines when the lyrics have no line times.
+# audio.cpp runs it as family `cohere_asr2` from v0.9.8
+# (https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/models/cohere_asr2.md), so the worker
+# needs the CUDA build pinned in processor/engine.toml `[tools.audiocpp_cuda]`.
+#
+# It replaced Qwen3-ForcedAligner 0.6B and Qwen3-ASR 0.6B on 2026-12-10 (Trevor: "begin the
+# process of getting cohere nano inside of our program"): same pipeline, same inputs, 43 MUSDB18
+# songs, 89.6% of words within 0.3 s with Qwen and 96.4% with this model (docs/lyrics.md, "Tenth
+# round").
 [model]
-id = "qwen3-forced-aligner-0.6b"
-label = "Qwen3-ForcedAligner 0.6B"
-family = "qwen3_forced_aligner"
-file = "qwen3-forced-aligner-0.6b-q8_0.gguf"
-# audio.cpp's GGUF repository, same revision as the separation model. sha256 is the Hugging Face
-# LFS id, re-checked after download.
-url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/Qwen3-ForcedAligner-0.6B-GGUF/qwen3-forced-aligner-0.6b-q8_0.gguf"
-sha256 = "d37d7be5f34ee71a495fe7f391267f1cab88e91b7b7b257df07061eecdea936e"
-# Upstream: huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B (audio.cpp docs/model_licenses.md).
-license = "Apache-2.0"
-
-# Optional speech recogniser used to find where lines are sung when the lyrics have no line
-# times (or to check them). Same engine, family `qwen3_asr`.
-[asr]
-id = "qwen3-asr-0.6b"
-label = "Qwen3-ASR 0.6B"
-family = "qwen3_asr"
-file = "qwen3-asr-0.6b-q8_0.gguf"
-url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/Qwen3-ASR-0.6B-GGUF/qwen3-asr-0.6b-q8_0.gguf"
-sha256 = "5c53bbb9a6b2ade85c16c290c560658ca18b78a23c323378528f1f945683fcbe"
-# Upstream: huggingface.co/Qwen/Qwen3-ASR-0.6B (audio.cpp docs/model_licenses.md).
+id = "cohere-transcribe-2.0-nano"
+label = "Cohere Transcribe 2.0 Nano"
+family = "cohere_asr2"
+file = "cohere-transcribe-2.0-nano-q8_0.gguf"
+# audio.cpp's GGUF repository, pinned to one revision. sha256 is the Hugging Face LFS id,
+# re-checked after download (2026-12-10).
+url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/60fa79690f0d53f363793ed34559f61ce9c8a2c9/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf"
+sha256 = "c2df7d2113cb12d230e04153ffc3610284f69d5eeb7b7f9735492ce5ef039fbe"
+# Upstream: huggingface.co/CohereLabs/cohere-transcribe-2.0-nano (audio.cpp docs/model_licenses.md
+# at v0.9.8, row `cohere_asr2`).
 license = "Apache-2.0"

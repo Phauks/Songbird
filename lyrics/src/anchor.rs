@@ -1,7 +1,7 @@
 //! Finding where lines are sung from a transcript of the vocal stem.
 //!
-//! A speech recogniser (Qwen3-ASR, run by audio.cpp) writes down what it hears, with a time for
-//! each recognised word. Singing is hard to transcribe, so many words are wrong or missing, but
+//! A speech recogniser (Cohere Transcribe 2.0 Nano, run by audio.cpp, the same file that aligns)
+//! writes down what it hears, with a time for each recognised word. Singing is hard to transcribe, so many words are wrong or missing, but
 //! the ones it gets right are reliable landmarks. We line the transcript up with the real lyrics
 //! in order, like a text diff, and every confident match pins a lyric word to a moment in our
 //! recording. This is the same idea WhisperX uses to place a transcript before forced alignment
@@ -18,11 +18,14 @@ use songbird_processor::engine::run_cli;
 use crate::align::{ALIGN_RATE, AlignedWord, read_words};
 use crate::text::matching_key;
 
-/// Transcribe mono 16 kHz audio with Qwen3-ASR and time each recognised word with the aligner.
+/// Transcribe mono 16 kHz audio with the pinned model and get a time for each recognised word.
+/// The same Cohere Transcribe file that aligns also transcribes (`--task asr`), and
+/// `--words-out` asks for its word times (audio.cpp docs/models/cohere_asr2.md at v0.9.8). Long
+/// audio is cut at quiet moments into chunks of up to 35 s by audio.cpp itself (the same doc).
 pub fn transcribe(
     cli: &Path,
-    asr_model: &Path,
-    aligner_model: &Path,
+    model: &Path,
+    family: &str,
     backend: &str,
     work_dir: &Path,
     audio: &[f32],
@@ -44,9 +47,9 @@ pub fn transcribe(
         "--task",
         "asr",
         "--family",
-        "qwen3_asr",
+        family,
         "--model",
-        &asr_model.display().to_string(),
+        &model.display().to_string(),
         "--backend",
         backend,
         "--audio",
@@ -59,13 +62,6 @@ pub fn transcribe(
         &txt.display().to_string(),
         "--words-out",
         &json.display().to_string(),
-        // With word times, audio.cpp's default chunking looks for a Silero VAD model that the
-        // release archives do not ship (v0.9.7: "Silero VAD model path does not exist"), so ask
-        // for fixed chunks (audio.cpp docs/models/qwen3_asr.md, "--audio-chunk-mode").
-        "--audio-chunk-mode",
-        "fixed",
-        "--session-option",
-        &format!("qwen3_asr.forced_aligner_path={}", aligner_model.display()),
     ]
     .iter()
     .map(|s| s.to_string())

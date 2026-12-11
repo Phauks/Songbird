@@ -9,13 +9,13 @@ use songbird_processor::engine::{self, ModelInfo};
 #[derive(Debug, Deserialize)]
 struct File {
     model: AlignModel,
-    asr: AlignModel,
 }
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct AlignModel {
     pub id: String,
     pub label: String,
+    /// audio.cpp's name for the kind of model (`--family`), given to every call.
     pub family: String,
     pub file: String,
     pub url: String,
@@ -33,18 +33,13 @@ pub const BUILTIN: &str = include_str!("../aligner.toml");
 /// checks (docs/lyrics.md, "Fifth round"). 5 (2026-12-06): that repair is on by default after a
 /// blind listening test (docs/lyrics.md, "Sixth round"). 6 (2026-12-07): every Word timing choice
 /// is kept, so the host can change it for songs already prepared (docs/lyrics.md, "Ninth round").
+/// The model changed on 2026-12-10 without a new number: its id is in the tag too.
 pub const TIMING_METHOD: u32 = 6;
 
 impl AlignModel {
     pub fn builtin() -> Result<Self> {
         let f: File = toml::from_str(BUILTIN).context("parse aligner.toml")?;
         Ok(f.model)
-    }
-
-    /// The pinned speech recogniser used for transcript anchors.
-    pub fn builtin_asr() -> Result<Self> {
-        let f: File = toml::from_str(BUILTIN).context("parse aligner.toml")?;
-        Ok(f.asr)
     }
 
     /// Recorded as `ModelSet.alignment` (src/lib/core/updates/version.ts): engine, model and hash prefix,
@@ -97,6 +92,7 @@ mod tests {
     fn builtin_parses_and_tags() {
         let m = AlignModel::builtin().unwrap();
         assert_eq!(m.sha256.len(), 64);
+        assert_eq!(m.family, "cohere_asr2");
         assert!(m.tag().unwrap().starts_with("audio.cpp@"));
     }
 }

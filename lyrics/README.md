@@ -6,26 +6,26 @@ including a music video's intro. It runs on the rented GPU machine with the rest
 (docs/rented-gpu.md). The lyrics lookup sends the song's title, artist, album and length to
 LRCLIB, and the audio never leaves that machine.
 
-The timing runs on [audio.cpp](https://github.com/0xShug0/audio.cpp) v0.9.7, the same prebuilt
-`audiocpp_cli` the processor uses, with these models:
+The timing runs on [audio.cpp](https://github.com/0xShug0/audio.cpp) v0.9.8, the same prebuilt
+`audiocpp_cli` the processor uses, with one model:
 
 | Model | Job | Licence | Pinned in |
 | --- | --- | --- | --- |
-| [Qwen3-ForcedAligner 0.6B](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B), q8 GGUF, 1.1 GB | Times given words in given audio | Apache-2.0 | `aligner.toml` `[model]` |
-| [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), q8 GGUF, 1.2 GB (recommended) | Transcribes the stem to place lines when the lyrics have no line times | Apache-2.0 | `aligner.toml` `[asr]` |
+| [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), q8 GGUF, 544 MB | Times given words in given audio. It also transcribes the stem to place lines when the lyrics have no line times | Apache-2.0 | `aligner.toml` `[model]` |
 
-Licences are from audio.cpp's `docs/model_licenses.md`. Both GGUFs come from
-huggingface.co/audio-cpp/audio.cpp-gguf at the same revision as the separation model, and are
-hash-checked.
+The licence is from audio.cpp's `docs/model_licenses.md` (row `cohere_asr2`) and the model card
+(`license: apache-2.0`). The GGUF comes from huggingface.co/audio-cpp/audio.cpp-gguf at a pinned
+revision and is hash-checked. It times 14 languages: Arabic, Chinese, Dutch, English, French,
+German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese (audio.cpp
+`docs/models/cohere_asr2.md`). Lyrics in another language, such as Russian, keep their line
+times and get no word timing: each line's words share its sung time (`src/language.rs`,
+`time_without_aligner` in `src/pipeline.rs`). Without line times they cannot be timed.
 
 ## Setup
 
 1. Build it from the repo root: `cargo build --release -p songbird-lyrics`.
-2. Have `audiocpp_cli` v0.9.7 ready, as in `processor/README.md`.
-3. Download the aligner and the recogniser:
-   `target/release/songbird-lyrics install --models-dir models --asr`.
-   Without `--asr`, songs whose lyrics have no line times are timed much less well (62% of words
-   within 0.3 s against 86% on the test songs; docs/lyrics.md, "Second round").
+2. Have `audiocpp_cli` v0.9.8 ready, as in `processor/README.md`.
+3. Download the model: `target/release/songbird-lyrics install --models-dir models`.
 
 ## Commands
 
@@ -33,7 +33,7 @@ Each prints JSON lines: `progress` events, then one `done` or `error`.
 
 ```sh
 songbird-lyrics models  --models-dir DIR
-songbird-lyrics install --models-dir DIR [--asr]
+songbird-lyrics install --models-dir DIR
 songbird-lyrics fetch   --title T --artist A [--album B] [--duration SECONDS]
 songbird-lyrics align   --vocals vocals.wav --lyrics FILE --models-dir DIR --out lyrics.json \
                         [--language en] [--placement auto|line-times|transcript|spread] \

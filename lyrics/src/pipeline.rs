@@ -35,10 +35,11 @@ pub enum Placement {
 
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// Aligner language label (see [`crate::language`]).
+    /// Aligner language code (see [`crate::language`]).
     pub language: String,
-    /// Longest stretch of audio given to the aligner in one call, in seconds. audio.cpp's Qwen3
-    /// audio encoder refuses more than about 120 s (1500 positions; measured in docs/lyrics.md).
+    /// Longest stretch of audio given to the aligner in one call, in seconds. Short spans keep a
+    /// mistake inside its own span (docs/lyrics.md, "Tenth round"); the earlier Qwen3 aligner also
+    /// refused more than about 120 s.
     pub max_span: f64,
     pub placement: Placement,
     /// Run the second, refining pass.
@@ -89,7 +90,7 @@ pub enum WordSource {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            language: "English".into(),
+            language: "en".into(),
             max_span: 30.0,
             placement: Placement::Auto,
             refine: true,
@@ -210,6 +211,18 @@ pub fn time_every_choice(
             }
         })
         .collect())
+}
+
+/// Lyrics in a language the aligner does not take (see [`crate::language`]): the source's line
+/// times moved onto the recording, as [`WordSource::LrclibOnly`] does, with no aligner. None when
+/// the lyrics have no line times, since nothing then says where a line is sung.
+pub fn time_without_aligner(
+    vocals: &[f32],
+    lyrics: &SourceLyrics,
+    opts: &Options,
+) -> Option<Timed> {
+    let start = Start::new(vocals, lyrics, opts);
+    start.use_times.then(|| start.source_only(lyrics))
 }
 
 /// What every choice starts from: the shown words and where the stem is singing.
@@ -1231,6 +1244,30 @@ mod tests {
         // aligner's words it keeps them, named as ours.
         let (_, _, report) = starts(WordSource::LrclibOnly);
         assert_eq!(report.words_from, WordSource::Songbird);
+    }
+
+    #[test]
+    fn lyrics_the_aligner_cannot_time_keep_their_line_times() {
+        // Two seconds of singing from 10 s and from 20 s, at the aligner's rate.
+        let rate = ALIGN_RATE as usize;
+        let mut vocals = vec![0.0f32; 30 * rate];
+        for from in [10, 20] {
+            for (i, x) in vocals[from * rate..(from + 2) * rate]
+                .iter_mut()
+                .enumerate()
+            {
+                *x = if i % 80 < 40 { 0.3 } else { -0.3 };
+            }
+        }
+        let synced = crate::text::parse_lrc("[00:10.00]раз два\n[00:20.00]три");
+        let t = time_without_aligner(&vocals, &synced, &Options::default()).unwrap();
+        assert_eq!(t.report.words_from, WordSource::LrclibOnly);
+        assert_eq!(t.lines.len(), 2);
+        assert_eq!(t.lines[0].words.len(), 2);
+        assert!(t.lines[0].words[0].start < t.lines[1].words[0].start);
+        // Without line times nothing says where a line is sung.
+        let plain = crate::text::parse_plain("раз два\nтри");
+        assert!(time_without_aligner(&vocals, &plain, &Options::default()).is_none());
     }
 
     #[test]

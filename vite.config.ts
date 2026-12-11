@@ -8,7 +8,7 @@ import { PARAGLIDE } from './scripts/paraglide-options.ts';
 import { LINT } from './scripts/lint-options.ts';
 import { execSync } from 'node:child_process';
 import { APP_VERSION } from './src/lib/core/updates/version.ts';
-import type { BuildInfo } from './src/lib/core/updates/build.ts';
+import { BUILD_INFO_PATH, type BuildInfo } from './src/lib/core/updates/build.ts';
 
 /** The commit this checkout is on, or empty outside a git checkout. */
 function gitCommit(): string {
@@ -19,7 +19,8 @@ function gitCommit(): string {
 	}
 }
 
-// Stamped into the pages for Settings > About (src/lib/client/build-info.ts).
+// Stamped into the pages for Settings > About (src/lib/client/build-info.ts), and saved among the
+// built pages for the relay's room-code page (relay/src/build-info.ts).
 const BUILD: BuildInfo = { version: APP_VERSION, builtAt: new Date().toISOString(), commit: gitCommit() };
 
 export default defineConfig({
@@ -27,6 +28,13 @@ export default defineConfig({
 	// lazyPlugins keeps `vp lint` from loading SvelteKit and Paraglide, which only builds and tests need
 	// (https://viteplus.dev/guide/migrate).
 	plugins: lazyPlugins(() => [
+		{
+			name: 'songbird-build-info',
+			apply: 'build',
+			generateBundle() {
+				this.emitFile({ type: 'asset', fileName: BUILD_INFO_PATH.slice(1), source: JSON.stringify(BUILD) });
+			}
+		},
 		// Screen text lives in messages/{locale}.json and compiles to typed m.name() functions
 		// in src/lib/paraglide (docs/languages.md).
 		paraglideVitePlugin(PARAGLIDE),

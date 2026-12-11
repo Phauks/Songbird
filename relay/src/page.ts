@@ -10,6 +10,11 @@
  * slots, gap or wide letter spacing (Trevor, 2026-12-10; mockup
  * https://claude.ai/artifact/Q6UcmYbHkgBiLWUykKh4JU).
  *
+ * Under the button, small and quiet, the build this relay runs: version, build time and git commit,
+ * as in Settings > About (Trevor, 2026-12-11: "Build info should appear on the first page, the join
+ * page"; src/build-info.ts). The time is written in UTC and the script puts it in the device's
+ * own time zone.
+ *
  * Its words come from messages/en.json like every other screen (docs/languages.md). English only
  * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
  * The logo is drawn from src/lib/brand/mark.ts, the same source as the app's.
@@ -18,6 +23,7 @@ import { PartyPopper, type IconNode } from 'lucide';
 import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
 import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
+import { builtDate, builtTextUtc, commitLink, shortCommit, type BuildInfo } from '../../src/lib/core/updates/build.ts';
 import scrollbars from '../../src/lib/ui/kit/scrollbars.css';
 import tokens from '../../src/lib/ui/kit/tokens.css';
 import { FONT_PATH } from './fonts.ts';
@@ -77,6 +83,12 @@ button:active{transform:translateY(1px)}
 .host button:focus-visible{outline:none;box-shadow:0 0 0 4px ${glow(25)}}
 @media(hover:hover){.host button:hover{background:var(--btn-fill-hover)}}
 .host button svg{width:24px;height:24px;flex:none;color:var(--pink)}
+.build{margin:auto 0 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 18px;min-height:var(--tap);color:var(--faint);font-size:var(--text-small)}
+.build div{display:flex;align-items:baseline;gap:6px}
+.build dt,.build dd{margin:0}
+.build dd{color:var(--muted)}
+.build a{display:inline-flex;align-items:center;min-height:var(--tap);color:inherit}
+.build code{font-family:var(--font-mono)}
 @media (max-height:640px){main{gap:18px;padding-top:24px}.logo{font-size:36px}}
 `;
 
@@ -86,12 +98,28 @@ const box=document.getElementById('code');
 const clean=(text)=>text.replace(/[^a-z]/gi,'').toUpperCase().slice(0,${RELAY_CODE_LENGTH});
 box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;});
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
+const built=document.querySelector('.build time');
+if(built)built.textContent=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
 `;
 
-export function codePage(note: PageNote, status: number, headers: Record<string, string> = {}): Response {
+/** The page's language, until other languages are picked from Accept-Language. */
+const LANG = 'en';
+
+/** The build as a short list of labels and values, with the words of Settings > About. */
+function buildLines(build: BuildInfo): string {
+	const rows = [`<div><dt>${escape(messages.about_version)}</dt><dd>${escape(build.version)}</dd></div>`];
+	const built = builtDate(build);
+	if (built) rows.push(`<div><dt>${escape(messages.about_built)}</dt><dd><time datetime="${escape(built.toISOString())}">${escape(builtTextUtc(built, LANG))}</time></dd></div>`);
+	const commit = shortCommit(build.commit);
+	const link = commitLink(build.commit);
+	if (commit && link) rows.push(`<div><dt>${escape(messages.about_commit)}</dt><dd><a href="${escape(link)}" target="_blank" rel="noreferrer"><code>${escape(commit)}</code></a></dd></div>`);
+	return `<dl class="build">${rows.join('')}</dl>`;
+}
+
+export function codePage(note: PageNote, status: number, build: BuildInfo, headers: Record<string, string> = {}): Response {
 	const problem = note ? NOTES[note] : null;
 	const html = `<!doctype html>
-<html lang="en">
+<html lang="${LANG}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -123,6 +151,7 @@ ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : 
 <form class="host" method="post" action="/host">
 <button type="submit">${icon(PartyPopper, 'party')}${escape(messages.relay_start_room)}</button>
 </form>
+${buildLines(build)}
 </main>
 <script>${SCRIPT}</script>
 </body>

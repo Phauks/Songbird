@@ -50,7 +50,8 @@ import { artResponse, previewResponse } from './previews.ts';
 import { songInfoResponse } from './song-info.ts';
 import { SONG_INFO_PATH } from '../../src/lib/core/songs/song-info.ts';
 import { browseResponse } from './browse.ts';
-import { codePage } from './page.ts';
+import { runningBuild } from './build-info.ts';
+import { codePage, type PageNote } from './page.ts';
 import { withPageHeaders } from './page-headers.ts';
 import { screenObject, type Screen } from './screen.ts';
 import { SHOW_PATH, screenCookie, screenIdFromCookie, screenNameFrom } from '../../src/lib/core/screens/screens.ts';
@@ -107,8 +108,8 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	if (url.pathname === HOST_PATH) {
 		// A plain visit shows the code page with its "Start a new room" button, also to a browser
 		// that is still in a room, so a host can always start another night here.
-		if (request.method !== 'POST') return codePage(null, 200);
-		if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
+		if (request.method !== 'POST') return codePageFor(env, null, 200);
+		if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePageFor(env, 'busy', 429);
 		return startNight(env, url.origin, relayHostIdFromCookie(request.headers.get('cookie')));
 	}
 
@@ -145,17 +146,17 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	if (typed && isRelayCode(typed)) return join(typed, visitor, env);
 	if (url.pathname === '/' && url.searchParams.has('join')) {
 		const code = readRelayCode(url.searchParams.get('join') ?? '');
-		return code ? join(code, visitor, env) : codePage('wrong', 400);
+		return code ? join(code, visitor, env) : codePageFor(env, 'wrong', 400);
 	}
 
 	const code = relayCodeFromCookie(request.headers.get('cookie'));
 	const page = request.method === 'GET' && url.pathname === '/';
-	if (page && url.searchParams.get('code') === 'wrong') return codePage('wrong', 404);
+	if (page && url.searchParams.get('code') === 'wrong') return codePageFor(env, 'wrong', 404);
 
 	if (url.pathname.startsWith('/api/')) {
 		if (!code) return text('Open the address shown on the Soundstage, or scan its QR code, to join a Songbird room.', 404);
 		const response = await room(env, code).fetch(request);
-		if (response.headers.get('x-relay') === 'gone') return gone(false);
+		if (response.headers.get('x-relay') === 'gone') return gone(env, false);
 		return response;
 	}
 
@@ -171,8 +172,8 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	}
 
 	if (page) {
-		if (!code) return codePage(null, 200);
-		if (!(await room(env, code).isOpen())) return gone(true);
+		if (!code) return codePageFor(env, null, 200);
+		if (!(await room(env, code).isOpen())) return gone(env, true);
 		// The browser that started tonight's room goes to the host screen, which keeps its key in
 		// this browser: when the installed app opens (at /?app, webManifest in
 		// src/lib/brand/mark.ts) and whenever the host's browser itself opens this address, such as
@@ -190,6 +191,11 @@ async function answer(request: Request, env: Env): Promise<Response> {
 		}
 	}
 	return env.ASSETS.fetch(request);
+}
+
+/** The room-code page, with the build this relay runs under its buttons. */
+async function codePageFor(env: Env, note: PageNote, status: number, headers?: Record<string, string>): Promise<Response> {
+	return codePage(note, status, await runningBuild(env.ASSETS), headers);
 }
 
 function room(env: Env, code: string): DurableObjectStub<Room> {
@@ -251,16 +257,16 @@ async function screenAnswer(request: Request, env: Env): Promise<Response> {
 async function join(code: string, visitor: string, env: Env): Promise<Response> {
 	if (!(await room(env, code).isOpen())) {
 		// Counted only for codes that miss, so guessing is slow and a busy party is not.
-		if (!(await env.CODE_LIMIT.limit({ key: visitor })).success) return codePage('busy', 429);
+		if (!(await env.CODE_LIMIT.limit({ key: visitor })).success) return codePageFor(env, 'busy', 429);
 		return new Response(null, { status: 302, headers: { location: '/?code=wrong', 'cache-control': 'no-store' } });
 	}
 	return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': relayCookie(code), 'cache-control': 'no-store' } });
 }
 
 /** The room's night is over: forget it on this device. */
-function gone(page: boolean): Response {
+function gone(env: Env, page: boolean): Response | Promise<Response> {
 	const forget = { 'set-cookie': relayCookie(null) };
-	if (page) return codePage('closed', 404, forget);
+	if (page) return codePageFor(env, 'closed', 404, forget);
 	return new Response('This room has closed.', { status: 404, headers: { ...forget, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 }
 

@@ -49,6 +49,7 @@
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import { install } from '#lib/client/install.svelte.ts';
 	import { installOffer } from '#lib/core/joining/install.ts';
+	import BuildLine from '#lib/ui/BuildLine.svelte';
 	import InstallCard from '#lib/ui/InstallCard.svelte';
 	import RoomClosed from '#lib/ui/RoomClosed.svelte';
 	import PhoneRemoved from '#lib/ui/PhoneRemoved.svelte';
@@ -290,6 +291,7 @@
 			/>
 			<button class="btn primary" type="submit" disabled={!normalizeName(draftName)}>{m.phone_join()}</button>
 		</form>
+		<BuildLine />
 	{:else if recap && library}
 		<main>
 			<RecapPhone {recap} {name} liked={actions.liked} onheart={actions.like} onclose={() => (closedRecap = recap.nightId)} />

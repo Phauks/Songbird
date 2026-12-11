@@ -64,6 +64,8 @@
 	import { hiddenTitle } from '#lib/core/party/roulette.ts';
 	import { Trophy } from '#lib/ui/icons.ts';
 	import { shownRoomCode } from '#lib/client/words.ts';
+	import { backGoesUp } from '#lib/client/back-steps.svelte.ts';
+	import { guestLevels } from '#lib/core/navigation/back.ts';
 
 	/** Discover, Liked songs, History and Standings (approved favorites mockup, 2026-12-03; Discover first,
 	 * with For you at its top: approved Discover mockup, 2026-12-05). The search box is pinned at the top
@@ -244,6 +246,21 @@
 		tab = next;
 		browsing.close();
 	}
+
+	// Back goes up a level: the mic panel or About this song, a page, then the tab, to Discover (src/lib/core/navigation/back.ts).
+	const backLevels = $derived(
+		guestLevels({ away: tab !== 'search', pages: browsing.stack.length, about: showAbout && aboutOn, mic: micOpen && phonesOn })
+	);
+	backGoesUp({
+		depth: () => backLevels.length,
+		up: () => {
+			const last = backLevels.at(-1);
+			if (last === 'mic') micOpen = false;
+			else if (last === 'about') showAbout = false;
+			else if (last === 'page') browsing.back();
+			else if (last === 'tab') pickTab('search');
+		}
+	});
 
 	/** Song rows in search and on artist, album and song pages: +, and the heart in the "..." menu. */
 	const actions = guestActions(() => room, () => name, () => device);

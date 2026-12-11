@@ -58,6 +58,7 @@
 	import HostMenu from '#lib/ui/HostMenu.svelte';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
+	import { backGoesUp } from '#lib/client/back-steps.svelte.ts';
 
 	let room = $state<RoomConnection | null>(null);
 	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
@@ -122,6 +123,8 @@
 	});
 	/** The side menu shows from 900px wide (SideRail.svelte); below that its settings have nothing to change. */
 	const sideMenuShown = new MediaQuery('min-width: 900px', true);
+	// Back goes up a level: a page, a section, then the place, to Queue (src/lib/core/navigation/back.ts).
+	backGoesUp({ depth: () => hostPlace.levels(!sideMenuShown.current).length, up: () => hostPlace.up(!sideMenuShown.current) });
 	/** The Settings sections, in the order of PLACE_CARDS.settings, each once it can work. */
 	const sections = $derived.by(() => {
 		const list: PlaceSection<CardId>[] = [];

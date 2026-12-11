@@ -24,7 +24,9 @@ import {
 	accountName,
 	CODE_DIGITS,
 	canSend,
+	firstSignInStep,
 	nameFromEmail,
+	nextSignInStep,
 	normalizeEmail,
 	readCode,
 	safeBack,
@@ -42,7 +44,7 @@ import { hashSecret, relayCodeFromCookie, relayHostCookie, relayHostIdFromCookie
 import { readDeviceLikes, type DeviceLike } from '../../src/lib/core/songs/device-likes.ts';
 import { screenNameFrom } from '../../src/lib/core/screens/screens.ts';
 import type { Env } from './index.ts';
-import { codePage, emailPage, signedInPage, type SignInProblem } from './sign-in-page.ts';
+import { codePage, emailPage, returnPage, signedInPage, type SignInProblem } from './sign-in-page.ts';
 
 const STATE_KEY = 'state';
 
@@ -140,32 +142,38 @@ export async function accountAnswer(request: Request, env: Env, url: URL, visito
 	switch (route) {
 		case 'GET /signin': {
 			const back = safeBack(url.searchParams.get('back'));
+			// "Change email" carries the count on; a first visit counts from the page it came from.
+			const steps = url.searchParams.has('steps')
+				? nextSignInStep(url.searchParams.get('steps'))
+				: firstSignInStep(request.headers.get('referer'), back, url.origin);
 			const who = await signedIn(request, env);
 			const info = who ? await hostObject(env, who.account).accountInfo() : null;
-			return info ? signedInPage(info.name, info.email, back) : emailPage(back);
+			return info ? signedInPage(info.name, info.email, back, steps) : emailPage(back, { steps });
 		}
 		case 'POST /signin': {
 			const fields = await form(request);
 			const back = safeBack(fields.back);
+			const steps = nextSignInStep(fields.steps);
 			const email = normalizeEmail(fields.email);
-			if (!email) return emailPage(back, { problem: 'email', email: fields.email ?? '', status: 400 });
-			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return emailPage(back, { problem: 'busy', email, status: 429 });
+			if (!email) return emailPage(back, { problem: 'email', email: fields.email ?? '', status: 400, steps });
+			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return emailPage(back, { problem: 'busy', email, status: 429, steps });
 			const sent = await sendSignIn(env, email, url.origin);
-			if (sent !== 'sent') return emailPage(back, { problem: sent, email, status: sent === 'too-many-emails' ? 429 : 502 });
-			return codePage(email, back);
+			if (sent !== 'sent') return emailPage(back, { problem: sent, email, status: sent === 'too-many-emails' ? 429 : 502, steps });
+			return codePage(email, back, null, 200, steps);
 		}
 		case 'POST /signin/code': {
 			const fields = await form(request);
 			const back = safeBack(fields.back);
+			const steps = nextSignInStep(fields.steps);
 			const email = normalizeEmail(fields.email);
-			if (!email) return emailPage(back, { problem: 'email', status: 400 });
-			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return codePage(email, back, 'busy', 429);
+			if (!email) return emailPage(back, { problem: 'email', status: 400, steps });
+			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return codePage(email, back, 'busy', 429, steps);
 			const code = readCode(fields.code);
-			if (!code) return codePage(email, back, 'wrong-code', 400);
+			if (!code) return codePage(email, back, 'wrong-code', 400, steps);
 			const key = await emailKey(email);
 			const used = await signInObject(env, key).code(await codeHash(key, code));
-			if (!used.ok) return codePage(email, back, (used.reason === 'wrong' ? 'wrong-code' : used.reason) as SignInProblem, 400);
-			return finish(request, env, key, email, used.account, back);
+			if (!used.ok) return codePage(email, back, (used.reason === 'wrong' ? 'wrong-code' : used.reason) as SignInProblem, 400, steps);
+			return finish(request, env, key, email, used.account, back, steps);
 		}
 		case 'GET /signin/link': {
 			const key = url.searchParams.get('e') ?? '';
@@ -179,7 +187,14 @@ export async function accountAnswer(request: Request, env: Env, url: URL, visito
 			return finish(request, env, key, email && (await emailKey(email)) === key ? email : '', used.account, '/');
 		}
 		case 'POST /signout': {
-			const back = safeBack((await form(request)).back);
+			const fields = await form(request);
+			const back = safeBack(fields.back);
+			const steps = nextSignInStep(fields.steps);
+			if (steps > 0) {
+				const headers = new Headers();
+				for (const [name, value] of Object.entries(await endSession(request, env))) headers.append(name, value);
+				return returnPage(back, steps, headers);
+			}
 			return signOut(request, env, { location: back });
 		}
 	}
@@ -235,7 +250,8 @@ function emailHtml(code: string, link: string): string {
  * (src/account-data.ts), and the room it started, if one is open, keeps its library in the account
  * from then on.
  */
-async function finish(request: Request, env: Env, key: string, email: string, account: string | null, back: string): Promise<Response> {
+/** Signs the device in; `steps` (see sign-in-page.ts) takes it back through history to the page that opened sign-in. */
+async function finish(request: Request, env: Env, key: string, email: string, account: string | null, back: string, steps = 0): Promise<Response> {
 	const cookies = request.headers.get('cookie');
 	const deviceId = relayHostIdFromCookie(cookies);
 	const deviceHost = deviceId ? await hashSecret(deviceId) : null;
@@ -243,7 +259,7 @@ async function finish(request: Request, env: Env, key: string, email: string, ac
 	if (before && before.account !== account) await hostObject(env, before.account).endSession(before.session);
 	if (!account) {
 		// A link opened from a new address with no `m` cannot name the account: it was made from a code. Rare; ask again.
-		if (!email) return emailPage(back, { problem: 'link-expired', status: 400 });
+		if (!email) return emailPage(back, { problem: 'link-expired', status: 400, steps });
 		account = deviceHost ?? (await hashSecret(randomSecret()));
 		await hostObject(env, account).startAccount(email, nameFromEmail(email));
 		await signInObject(env, key).setAccount(account);
@@ -256,6 +272,10 @@ async function finish(request: Request, env: Env, key: string, email: string, ac
 	headers.append('set-cookie', sessionCookie({ account, secret }));
 	// The session is now this device's only key to the account's data.
 	if (deviceId) headers.append('set-cookie', relayHostCookie(null));
+	if (steps > 0) {
+		headers.delete('location');
+		return returnPage(back, steps, headers);
+	}
 	return new Response(null, { status: 303, headers });
 }
 
@@ -267,12 +287,18 @@ async function bringIn(env: Env, from: string, to: string, roomCode: string | nu
 	await device.deleteAll();
 }
 
-async function signOut(request: Request, env: Env, extra: Record<string, string> = {}, status = 303): Promise<Response> {
+/** Ends this device's session; the cookie that forgets it. */
+async function endSession(request: Request, env: Env): Promise<{ 'set-cookie': string }> {
 	const who = await signedIn(request, env);
 	if (who) await hostObject(env, who.account).endSession(who.session);
+	return { 'set-cookie': sessionCookie(null) };
+}
+
+async function signOut(request: Request, env: Env, extra: Record<string, string> = {}, status = 303): Promise<Response> {
+	const forget = await endSession(request, env);
 	return new Response(status === 303 ? null : JSON.stringify({ signedIn: false }), {
 		status,
-		headers: { 'set-cookie': sessionCookie(null), 'cache-control': 'no-store', ...(status === 303 ? {} : { 'content-type': 'application/json' }), ...extra }
+		headers: { ...forget, 'cache-control': 'no-store', ...(status === 303 ? {} : { 'content-type': 'application/json' }), ...extra }
 	});
 }
 

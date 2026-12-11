@@ -120,6 +120,44 @@ describe('signing in with an email', () => {
 		expect(((await account(`songbird_session=${first.songbird_session}`)).devices as unknown[]).length).toBe(2);
 	});
 
+	it('steps back through history to the page that opened sign-in, so Back there skips the sign-in pages', async () => {
+		// Opened from the host screen: the email page is the first sign-in page in history.
+		const first = await SELF.fetch(`${ORIGIN}/signin?back=/admin`, { headers: { ...headers(), referer: `${ORIGIN}/admin` } });
+		const html = await first.text();
+		expect(html).toContain('name="steps" value="1"');
+		expect(html).toContain('data-steps="1"');
+		// The code page is the second, and "Change email" carries the count on.
+		const code = await SELF.fetch(`${ORIGIN}/signin`, { method: 'POST', headers: headers(), body: new URLSearchParams({ email: 'steps@example.com', back: '/admin', steps: '1' }) });
+		const codeHtml = await code.text();
+		expect(codeHtml).toContain('name="steps" value="2"');
+		expect(codeHtml).toContain('/signin?back=%2Fadmin&steps=2');
+		// Signing in from the code page goes three entries back, to the host screen.
+		await sent('steps@example.com', '246810');
+		const done = await SELF.fetch(`${ORIGIN}/signin/code`, {
+			method: 'POST',
+			redirect: 'manual',
+			headers: headers(),
+			body: new URLSearchParams({ email: 'steps@example.com', code: '246810', back: '/admin', steps: '2' })
+		});
+		expect(done.status).toBe(200);
+		expect(done.headers.get('location')).toBeNull();
+		expect(cookiesOf(done).songbird_session).toBeTruthy();
+		expect(await done.text()).toContain('history.go(-3)');
+		// Signing out from the signed-in page goes two back.
+		const out = await SELF.fetch(`${ORIGIN}/signout`, { method: 'POST', redirect: 'manual', headers: headers(`songbird_session=${cookiesOf(done).songbird_session}`), body: new URLSearchParams({ back: '/admin', steps: '1' }) });
+		expect(out.status).toBe(200);
+		expect(cookiesOf(out).songbird_session).toBe('');
+		expect(await out.text()).toContain('history.go(-2)');
+	});
+
+	it('opens the page as before when sign-in did not open from it', async () => {
+		const typed = await (await SELF.fetch(`${ORIGIN}/signin?back=/admin`, { headers: headers() })).text();
+		expect(typed).toContain('name="steps" value="0"');
+		expect(typed).not.toContain('data-steps="');
+		const elsewhere = await (await SELF.fetch(`${ORIGIN}/signin?back=/admin`, { headers: { ...headers(), referer: 'https://example.com/admin' } })).text();
+		expect(elsewhere).toContain('name="steps" value="0"');
+	});
+
 	it('stops after five wrong codes until a new email', async () => {
 		await sent('tries@example.com', '654321');
 		for (let i = 0; i < 4; i++) expect(await (await typeCode('tries@example.com', '000000')).text()).toContain('That code isn&#39;t right');

@@ -4,6 +4,9 @@ import {
 	nameFromEmail,
 	safeBack,
 	canSend,
+	firstSignInStep,
+	nextSignInStep,
+	MAX_SIGN_IN_STEPS,
 	emptySignIn,
 	MAX_CODE_TRIES,
 	MAX_SENDS_PER_HOUR,
@@ -137,5 +140,21 @@ describe('after signing in', () => {
 
 	it('names a new account from its email', () => {
 		expect(nameFromEmail('trevor.g@example.com')).toBe('trevor g');
+	});
+
+	it('counts sign-in pages from the page that opened them', () => {
+		const origin = 'https://songbird.example';
+		expect(firstSignInStep(`${origin}/admin`, '/admin', origin)).toBe(1);
+		expect(firstSignInStep(`${origin}/`, '/', origin)).toBe(1);
+		expect(firstSignInStep(`${origin}/stage`, '/admin', origin)).toBe(0);
+		expect(firstSignInStep('https://example.com/admin', '/admin', origin)).toBe(0);
+		expect(firstSignInStep(null, '/admin', origin)).toBe(0);
+		expect(firstSignInStep('not a url', '/admin', origin)).toBe(0);
+		expect(nextSignInStep('1')).toBe(2);
+		expect(nextSignInStep('0')).toBe(0);
+		expect(nextSignInStep(undefined)).toBe(0);
+		expect(nextSignInStep('-3')).toBe(0);
+		expect(nextSignInStep('2.5')).toBe(0);
+		expect(nextSignInStep(String(MAX_SIGN_IN_STEPS))).toBe(0);
 	});
 });

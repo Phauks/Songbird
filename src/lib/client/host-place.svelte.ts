@@ -5,6 +5,7 @@
 import { tick } from 'svelte';
 import { browsing } from '#lib/client/browse.svelte.ts';
 import { parsePlace, placeOf, type CardId, type PlaceId } from '#lib/core/host/places.ts';
+import { hostLevels, type HostLevel } from '#lib/core/navigation/back.ts';
 
 const KEY = 'songbird.hostPlace';
 
@@ -55,6 +56,41 @@ class HostPlace {
 	openLibrary(page: LibraryPage) {
 		this.go('songs');
 		this.library = page;
+	}
+
+	/** The open section of the place in view, for places made of sections. */
+	get section(): CardId | null {
+		if (this.current === 'settings') return this.settingsSection;
+		if (this.current === 'games') return this.gamesSection;
+		if (this.current === 'tv') return this.tvSection;
+		if (this.current === 'mics') return this.micsSection;
+		return null;
+	}
+
+	/**
+	 * The levels Back closes, outermost first (src/lib/core/navigation/back.ts). `narrow`: sections
+	 * show one at a time over their list (kit/SectionsPlace.svelte, under 900px).
+	 */
+	levels(narrow: boolean): HostLevel[] {
+		return hostLevels({
+			away: this.current !== 'queue',
+			section: narrow && this.section !== null,
+			library: this.current === 'songs' && this.library !== null,
+			pages: browsing.stack.length
+		});
+	}
+
+	/** Closes the last level: a page, a section or library page, then the place, back to Queue. */
+	up(narrow: boolean) {
+		const last = this.levels(narrow).at(-1);
+		if (last === 'page') browsing.back();
+		else if (last === 'library') this.library = null;
+		else if (last === 'section') {
+			if (this.current === 'settings') this.settingsSection = null;
+			if (this.current === 'games') this.gamesSection = null;
+			if (this.current === 'tv') this.tvSection = null;
+			if (this.current === 'mics') this.micsSection = null;
+		} else if (last === 'place') this.go('queue');
 	}
 
 	/** Opens the card's place (and its Settings section), then scrolls the card into view and moves focus to it. */

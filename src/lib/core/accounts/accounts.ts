@@ -203,3 +203,30 @@ export function safeBack(text: unknown): string {
 export function nameFromEmail(email: string): string {
 	return accountName(email.split('@')[0]?.replace(/[._+-]+/g, ' ')) ?? email;
 }
+
+/**
+ * The sign-in pages step back through history to the page that opened them, rather than opening it
+ * again on top, so Back on that page never lands on a sign-in page (Trevor, 2026-12-11: going back
+ * "tries to go back to login pages and the like"; core/navigation/back.ts). Each sign-in page
+ * carries how many sign-in pages are in history since that page, counting itself: 1 for the first,
+ * one more for each form sent from it. 0 means the sign-in did not open from `back` (a link in the
+ * email, a typed address), and its pages then open `back` as they did.
+ */
+export const MAX_SIGN_IN_STEPS = 50;
+
+/** The first sign-in page: 1 when it opened from `back` on this site (its Referer), else 0. */
+export function firstSignInStep(referrer: string | null, back: string, origin: string): number {
+	if (!referrer) return 0;
+	try {
+		const from = new URL(referrer);
+		return from.origin === origin && from.pathname === back ? 1 : 0;
+	} catch {
+		return 0;
+	}
+}
+
+/** The steps a page sent from a sign-in page carries: one more, or 0 when the count was lost or never began. */
+export function nextSignInStep(sent: unknown): number {
+	const steps = typeof sent === 'string' && /^\d{1,3}$/.test(sent) ? Number(sent) : 0;
+	return steps > 0 && steps < MAX_SIGN_IN_STEPS ? steps + 1 : 0;
+}

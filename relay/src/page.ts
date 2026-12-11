@@ -171,12 +171,17 @@ document.fonts.ready.then(fit);
 addEventListener('resize',fit);
 `;
 
-/** Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted. The form works without it. */
+/**
+ * Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted.
+ * Joining opens the room in place of this page, so Back in the room never comes back here (Trevor,
+ * 2026-12-11; src/lib/core/navigation/back.ts). The form works without it.
+ */
 const SCRIPT = `
 const box=document.getElementById('code');
 const clean=(text)=>text.replace(/[^a-z]/gi,'').toUpperCase().slice(0,${RELAY_CODE_LENGTH});
 box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.value=v;});
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
+box.form.addEventListener('submit',(event)=>{event.preventDefault();location.replace('/?join='+encodeURIComponent(clean(box.value)));});
 const built=document.querySelector('.build time');
 if(built)built.textContent=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
 ${FIT}

@@ -388,8 +388,8 @@ pub fn track(pcm: &Pcm, cfg: &PitchConfig) -> PitchTrack {
 /// running best; the place is then looked up.
 fn best_of(scores: &[f64], weights: &[f64]) -> (f64, Option<usize>) {
     let mut best = [f64::NEG_INFINITY; 4];
-    let mut fours = scores.chunks_exact(4).zip(weights.chunks_exact(4));
-    for (s, w) in &mut fours {
+    let fours = scores.as_chunks::<4>().0.iter();
+    for (s, w) in fours.zip(weights.as_chunks::<4>().0) {
         for k in 0..4 {
             let sum = s[k] + w[k];
             if sum > best[k] {

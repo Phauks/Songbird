@@ -273,9 +273,9 @@ pub fn read_wav(path: &Path) -> Result<Pcm> {
             file.read_exact(block)
                 .with_context(|| format!("read {}", path.display()))?;
             for (c, channel) in channels.iter_mut().enumerate() {
-                let samples = block.chunks_exact(4).skip(c).step_by(n_ch);
+                let samples = block.as_chunks::<4>().0.iter().skip(c).step_by(n_ch);
                 for (out, s) in channel[at..at + take].iter_mut().zip(samples) {
-                    *out = f32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+                    *out = f32::from_le_bytes(*s);
                 }
             }
             at += take;
@@ -353,7 +353,7 @@ mod tests {
             .samples::<f32>()
             .map(Result::unwrap)
             .collect();
-        for (i, frame) in slow.chunks_exact(3).enumerate() {
+        for (i, frame) in slow.as_chunks::<3>().0.iter().enumerate() {
             for (c, s) in frame.iter().enumerate() {
                 assert_eq!(back.channels[c][i], *s);
             }

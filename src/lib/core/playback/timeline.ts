@@ -9,6 +9,9 @@ export interface TimelinePart extends Span {
 	kind: 'sung' | GapKind;
 }
 
+/** Seconds the player's Back and Forward buttons move the song. */
+export const SEEK_STEP_SECONDS = 15;
+
 /**
  * Shortest gap the timeline shows, in seconds. Shorter pauses between lines stay part of the sung
  * stretch, so the bar does not break into slivers. Our own choice, a little longer than one bar.

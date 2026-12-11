@@ -33,10 +33,11 @@
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import { playlistSave } from '#lib/client/playlists.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { SEEK_STEP_SECONDS } from '#lib/core/playback/timeline.ts';
 
 	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState | null; hostKey: string } = $props();
 
-	const SEEK_STEP = 15;
+	const SEEK_STEP = SEEK_STEP_SECONDS;
 	/** Like and Save to playlist, as on every song row (Trevor, 2026-12-06: "should be able to like and add to playlist from mixer"). */
 	const actions = hostActions(() => room);
 	const entry = $derived(live?.nowPlaying ?? null);

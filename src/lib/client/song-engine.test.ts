@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OPUS_RATE } from '#lib/core/playback/ogg-opus.ts';
+import { SEEK_STEP_SECONDS } from '#lib/core/playback/timeline.ts';
 import { RESTART_FADE, type Voice } from '#lib/core/playback/voices.ts';
 import { CHUNK_SAMPLES } from './stem-decoder.ts';
 import { AHEAD_SECONDS, BEHIND_SECONDS, chunksFor, nearestFirst, PlainVoices, wantedRanges } from './song-engine.ts';
@@ -9,6 +10,10 @@ const LONG = 300 * S;
 const voice = (at: number, offset: number, stop: number | null = null): Voice => ({ at, offset, stop, fadeIn: 0, fadeOut: 0 });
 
 describe('wantedRanges', () => {
+	it('keeps at least one Back step, and never less than 5 s, behind what plays', () => {
+		expect(BEHIND_SECONDS).toBeGreaterThanOrEqual(SEEK_STEP_SECONDS);
+		expect(BEHIND_SECONDS).toBeGreaterThanOrEqual(5);
+	});
 	it('wants what plays next and a little behind it', () => {
 		expect(wantedRanges([voice(10, 30)], 15, null, LONG)).toEqual([[(35 - BEHIND_SECONDS) * S, (35 + AHEAD_SECONDS) * S]]);
 	});

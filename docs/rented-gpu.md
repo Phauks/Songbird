@@ -74,6 +74,38 @@ How much runs at once lives in `worker/profile.json`: `worker.downloadsAtOnce` (
 - **Warm-up.** On a fresh machine the first engine run spent 4 to 14 s warming up Vulkan and later runs about 0.5 to 1 s (same study), so the worker separates one second of silence as soon as it starts, while the first song downloads.
 - **Engine crashes.** audio.cpp crashed (signal 11) after writing all four stems correctly on 3 of 13 machines (same study). A failed run whose stems are all there is now checked like any other; the usual length check refuses stems cut short.
 
+### The steps after separation
+
+Trevor, 2026-12-11: "I want to improve these rendering speeds, why can't we just do them all in parallel?", and then: "All files done is the metric I want to reduce." Everything here is our own measurement of that day on rented machines, one 4 min 23 s song (7 stems) unless noted; the scripts and raw logs are kept outside this repository (`prep-parallel/`, runs 1 to 5). The reasoning is our own.
+
+**Why starting everything at once was not enough.** After separation a song still needs seven Opus encodes, its loudness, word timing (on the GPU), beats, melody and the visuals' envelopes. All but word timing are processor work, and a rental is lent a share of its machine's processor time, not cores of its own: 13.44 cores of a 56-thread Xeon E5-2680 v4, 4.32 of an 18-thread Xeon W-2155, 9.6 of a 20-thread Core i7-12700KF (`cpu.max` on each machine). Beats and melody used to start once the encodes and the loudness had finished. Starting them with the encodes, and changing nothing else, gave (seconds after the stems exist, word timing left out, two runs each):
+
+| Processor share | Order | Song playable | All files done |
+| --- | --- | --- | --- |
+| 13.44 cores | Beats and melody after the encodes | 7.5 | 29.7, 30.1 |
+| 13.44 cores | Everything at once | 8.6, 8.7 | 22.8, 24.1 |
+| 4.32 cores | Beats and melody after the encodes | 9.7 | 34.9, 35.1 |
+| 4.32 cores | Everything at once | 17.2, 19.0 | 34.2, 35.0 |
+
+The steps themselves were the waste:
+
+- **Beats** took 17.2 s on the 13.44-core share and used 160 s of processor time. Its runtime (rten) starts a thread for every physical core of the whole machine, 28 there, and one run of the model gains little from threads: 47.9 s on 1 thread, 30.0 on 2, 22.2 on 4, 18.5 on 8, 16.6 on 16. Beat This! cuts a song into 30-second pieces that do not depend on each other, so the worker now runs the pieces side by side on one thread each (`analyze_pieces_at_once` in `processor/src/beats.rs`). The beats are the same.
+- **Beats waited for the stems for no reason.** The beat model listens to the whole song, which the download already is, so beats are now tracked from the download while the GPU separates (`beats_for_download`) and are usually done before the stems exist. BEATS_COMPARE
+- **Melody** tracked the lead and the backing vocals one after the other on one core (17.6 to 18.1 s on that share). They are tracked side by side now, and the path search that was most of the time does about a third less work (`best_of` in `processor/src/pitch.rs`). The notes are the same.
+- **Every step read the stems again**, a sample at a time: a block reader is about three times as fast (`read_wav` in `processor/src/audio.rs`). The stems are also checked and stored seven at once after the engine ends, not in turn (3.3 s to 0.5 s on the 13.44-core share).
+
+**No more threads than the share.** Two things we tried made it worse, and both for the same reason. Cutting each stem's resampling into threads made one encode quicker (3.75 s to 2.2 s) and seven at once slower on all three machines (3.8 s to 5.1 s on the 9.6-core share, with 39 s of processor time, not 17). And with every step of two songs started at once, the next song's separation took 54.6 s, not the 30.9 s it takes alone on that machine: when the worker's threads use the share up, every one of them is stopped until the next slice of time, the engine that feeds the GPU among them. Thread priorities cannot help, since a low-priority thread spends the share like any other. So the worker counts cores (`processor/src/cores.rs`): no more steps run than the machine lends cores, two cores are set aside for each separation while it runs (at most half of them in all; two is our own estimate), the encodes, the loudness and the word timing are first in line, and beats, melody and the envelopes take what is left.
+
+**What it gives.** Today's steps against the new ones on the same machine and songs, in turn (RESULT_INTRO):
+
+RESULT_TABLE
+
+RESULT_NOTES
+
+**Machines.** Since the steps are processor work, two machines with the same card finish a song at very different times, so among equal cards the stronger processor is rented first (`processorPower` in `src/lib/core/prep/rented-gpu.ts`; Trevor, 2026-12-11: "Order by processor seems smart as well").
+
+**Not done.** Opus on the GPU: NVIDIA's hardware encoder covers video only (H.264, HEVC, AV1; https://developer.nvidia.com/video-codec-sdk), we found no GPU Opus encoder, and the GPU is 62% to 93% busy separating the next song. A resampler that sums its taps in a different order would be several times faster, but its samples would differ from today's in the last bits, so the Opus files would no longer be the same bytes. Splitting off the lead vocal first and timing its words and melody while the other parts separate would move more work off the end; it needs the separation step cut in two.
+
 ### Choosing machines
 
 From the host study (thread "Find what makes Vast hosts fast", 35 rentals on 2026-12-04, `docs/vast-host-study.md`):

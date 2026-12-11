@@ -122,7 +122,8 @@ stems = ["vocals", "drums", "bass", "other"]
 # family htdemucs_6stems (model_specs/htdemucs_6stems.json at that tag); its README notes the piano
 # part has more bleed than the others (https://github.com/adefossez/demucs). Measured 13 s for a
 # 4-minute song on an RTX 3060 against 12 s for the 4-part model (GPU model tests, 2026-12-04).
-# The 4-part model above stays pinned for `separate --model htdemucs`; workers install only this one.
+# The 4-part model above stays pinned for `separate --model htdemucs`. A worker installs this one or
+# BS-RoFormer SW below, whichever the host chose (relay/src/vast.ts start script), and fetches the other if a song asks.
 [models.htdemucs6]
 label = "HT-Demucs (6 parts)"
 family = "htdemucs_6stems"
@@ -130,6 +131,31 @@ file = "htdemucs-6stems-q8_0.gguf"
 url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/HTDemucs-6stems-GGUF/htdemucs-6stems-q8_0.gguf"
 sha256 = "71f3d65681a25c28fbf6278fee579f810312eae47d3b26eb04bcd77c77934c0d"
 license = "MIT"
+stems = ["vocals", "drums", "bass", "other", "guitar", "piano"]
+
+# The other six-part model, chosen per host in Settings > Song parts (Trevor, 2026-12-11: "Offer both
+# in Settings"; src/lib/core/prep/separation-model.ts). BS-RoFormer SW splits the same six parts, under
+# the same names, with far higher scores than HT-Demucs 6-stem on every part (MVSEP,
+# https://mvsep.com/en/algorithms: vocals 11.30, bass 14.62, drums 14.11, guitar 9.05, piano 7.83,
+# other 8.71 dB SDR, against 8.05, 11.22, 10.22, 5.22 and 2.23 for HT-Demucs). audio.cpp ships its
+# GGUF from v0.9.8 (model_specs/bs_roformer.json, package bs_roformer_sw_q8_0).
+#
+# Its weights state no licence: audio.cpp's own table lists them as "Not stated" and commercial use as
+# "Unclear" (docs/model_licenses.md at v0.9.8), and the copy most others point to says it was rehosted
+# "without a stated license" (https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx). Trevor chose
+# to offer it anyway (2026-12-11). Like the karaoke model it is fetched only on the rented machine and
+# never shipped with Songbird (docs/licenses.md).
+#
+# Measured on rented RTX 5090s (2026-12-10 and 12-11, our own tests): 7.0 to 7.8 s per 4-minute song
+# with an EPYC 9555 processor, against 2.8 to 3.1 s for HT-Demucs 6-stem; 15.5 to 20.0 s with an EPYC
+# 7542, where the GPU was only 10 to 25% busy, so the processor sets its speed.
+[models.bs-roformer-sw]
+label = "BS-RoFormer SW (6 parts)"
+family = "bs_roformer"
+file = "bs-roformer-sw-q8_0.gguf"
+url = "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf"
+sha256 = "eaaa4319db0d486f228beb277849055f02fac20c51338b411d9f2aca97618c1c"
+license = "None stated"
 stems = ["vocals", "drums", "bass", "other", "guitar", "piano"]
 
 # Lead vocals (Trevor, 2026-12-04, picked "GPL model, best quality"): anvuew's BS-RoFormer karaoke

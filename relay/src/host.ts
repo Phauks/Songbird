@@ -33,6 +33,7 @@ import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.
 import { parseSongFacts, type SongFacts } from '../../src/lib/core/songs/facts.ts';
 import { parseRecording, type Recording } from '../../src/lib/core/prep/recording.ts';
 import { upgradeLyricsSettings, type LyricsSettings } from '../../src/lib/core/lyrics/word-timing.ts';
+import { upgradeSongPartsSettings, type SongPartsSettings } from '../../src/lib/core/prep/separation-model.ts';
 import { parseScreens, withScreen, withScreenSound, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';
 import { AccountData, type DeviceData } from './account-data.ts';
 import type { AccountInfo, AccountView } from '../../src/lib/core/accounts/accounts.ts';
@@ -128,6 +129,15 @@ export class Host extends DurableObject<Env> {
 
 	async saveLyricsSettings(settings: LyricsSettings): Promise<void> {
 		await this.ctx.storage.put('lyrics:settings', settings);
+	}
+
+	/** The host's song parts settings: the Separation model (src/song-parts-settings.ts). */
+	async songPartsSettings(): Promise<SongPartsSettings> {
+		return upgradeSongPartsSettings(await this.ctx.storage.get('song-parts:settings'));
+	}
+
+	async saveSongPartsSettings(settings: SongPartsSettings): Promise<void> {
+		await this.ctx.storage.put('song-parts:settings', settings);
 	}
 
 	/** A song's kept facts (src/facts.ts), from any of this host's rooms. */

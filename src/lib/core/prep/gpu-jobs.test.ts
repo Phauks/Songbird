@@ -63,6 +63,12 @@ describe('what the worker is asked for', () => {
 		expect(spec.lyrics).toEqual({ title: 'Dancing Queen', artist: 'ABBA', album: 'Arrival' });
 	});
 
+	it('names the host-chosen separation model, and leaves the worker default otherwise', () => {
+		expect(jobSpecFor(song, 'v', 0, { model: 'bs-roformer-sw' }).model).toBe('bs-roformer-sw');
+		expect(jobSpecFor(song, 'v', 0, { model: 'htdemucs6' }).model).toBe('htdemucs6');
+		expect(jobSpecFor(song, 'v', 0).model).toBeUndefined();
+	});
+
 	it('asks for the music video at 720p only in video mode', () => {
 		expect(jobSpecFor(song, 'v', 0, { video: true }).video).toBe(VIDEO_HEIGHT);
 		expect(VIDEO_HEIGHT).toBe(720);

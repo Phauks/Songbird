@@ -18,6 +18,10 @@ use crate::engine::{self, Manifest};
 /// "HT-Demucs is sufficient and really good"; 2026-12-04: "run the 6 stem model change").
 pub const DEFAULT_MODEL: &str = "htdemucs6";
 
+/// BS-RoFormer SW, the other six-part model the host can choose in Settings > Song parts (Trevor,
+/// 2026-12-11: "Offer both in Settings"; engine.toml `[models.bs-roformer-sw]`).
+pub const SW_MODEL: &str = "bs-roformer-sw";
+
 /// Splits the lead singer from the rest first, so the rest's vocals are the backing vocals
 /// (Trevor, 2026-12-04: "GPL model, best quality"; engine.toml `[models.karaoke]`).
 pub const LEAD_MODEL: &str = "karaoke";

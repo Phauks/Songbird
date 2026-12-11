@@ -115,3 +115,4 @@ export { default as Captions } from '@lucide/svelte/icons/captions';
 /** The account: Settings > Account and the side menu's account place. */
 export { default as CircleUserRound } from '@lucide/svelte/icons/circle-user-round';
 export { default as LogOut } from '@lucide/svelte/icons/log-out';
+export { default as AudioLines } from '@lucide/svelte/icons/audio-lines';

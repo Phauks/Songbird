@@ -98,6 +98,13 @@ describe('Vast.ai adapter', () => {
 		expect(script.length).toBeLessThan(4048);
 	});
 
+	test('the start script installs the host-chosen six-part model, or the worker default', () => {
+		const script = startScript({ ...launch, partsModel: 'bs-roformer-sw' });
+		expect(script).toContain("install --models-dir $D/models --model 'bs-roformer-sw' >$D/install.log");
+		expect(script.length).toBeLessThan(4048);
+		expect(startScript(launch)).toContain('install --models-dir $D/models >$D/install.log');
+	});
+
 	test('a machine of a room in the browser says hello and reports its steps to the room', () => {
 		const script = startScript(launch);
 		const lines = script.split('\n');

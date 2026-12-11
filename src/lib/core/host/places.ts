@@ -40,6 +40,7 @@ export const CARDS = [
 	'soundSettings',
 	'queueSettings',
 	'lyricsSettings',
+	'songParts',
 	'trims',
 	'computerMics',
 	'speakers',
@@ -121,7 +122,7 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// 2026-12-10: "help reimplemented into it"). Account and Signed-in devices come first, above a line
 	// (approved accounts mockup, Trevor 2026-12-11: https://claude.ai/artifact/8BcGeQmH2R9U92epbQXPHZ;
 	// devices as a section of their own, "looks good").
-	settings: ['account', 'accountDevices', 'trims', 'queueSettings', 'lyricsSettings', 'scoring', 'languages', 'sideMenu', 'rentedGpu', 'suggestions', 'help', 'about']
+	settings: ['account', 'accountDevices', 'trims', 'queueSettings', 'lyricsSettings', 'songParts', 'scoring', 'languages', 'sideMenu', 'rentedGpu', 'suggestions', 'help', 'about']
 };
 
 /** The place a card lives in. */

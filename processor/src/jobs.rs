@@ -848,6 +848,9 @@ pub struct MachineWork {
     pub beat_models: Arc<Mutex<()>>,
     /// Held while the lead vocal model downloads and converts at start (package::LEAD_MODEL).
     pub lead_model: Arc<Mutex<()>>,
+    /// Held while a six-part model a song asks for is checked and, if missing, downloaded, so two
+    /// songs never fetch the same file at once.
+    pub part_models: Arc<Mutex<()>>,
     /// Turns on the GPU with the text model that picks song facts (text_model.rs).
     pub gpu: Arc<crate::text_model::GpuTurns>,
     /// The machine's processor cores, shared by every song's steps after separation: what a
@@ -979,6 +982,12 @@ impl Work for MachineWork {
         part: &(dyn Fn(u32, u32) + Sync),
     ) -> Result<Separated> {
         let model = self.manifest.model(&spec.model)?;
+        if !self.models_dir.join(&model.file).exists() {
+            // The start script installs the host's chosen six-part model; this fetches the other
+            // when the host changes it while the machine runs. package::separate checks the hash.
+            let _one = self.part_models.lock().unwrap();
+            engine::install_model_with(&self.models_dir, model, self.engine.as_deref(), |_, _| {})?;
+        }
         // Every song gets a backing stem: the lead singer is split off first.
         let lead = package::LEAD_MODEL.to_string();
         {

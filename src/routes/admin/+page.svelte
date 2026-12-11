@@ -40,13 +40,14 @@
 	import SectionsPlace, { type PlaceSection } from '#lib/ui/kit/SectionsPlace.svelte';
 	import type { CardId } from '#lib/core/host/places.ts';
 	import LyricsSettings from '#lib/ui/LyricsSettings.svelte';
+	import SongPartsSettings from '#lib/ui/SongPartsSettings.svelte';
 	import BrowseView from '#lib/ui/BrowseView.svelte';
 	import Discover from '#lib/ui/Discover.svelte';
 	import RoomSuggestions from '#lib/ui/RoomSuggestions.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { Captions, CircleHelp, CircleUserRound, Cpu, MonitorSmartphone, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { AudioLines, Captions, CircleHelp, CircleUserRound, Cpu, MonitorSmartphone, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
 	import Target from '@lucide/svelte/icons/target';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import AccountPanel from '#lib/ui/AccountPanel.svelte';
@@ -134,6 +135,7 @@
 			list.push({ card: 'queueSettings', label: m.admin_queue_title(), note: m.settings_queue_note(), icon: ListMusic, tone: 'var(--blue)', body: queueSection });
 		}
 		if (key) list.push({ card: 'lyricsSettings', rule: !live, label: m.settings_lyrics(), note: m.settings_lyrics_note(), icon: Captions, tone: 'var(--pink)', body: lyricsSection });
+		if (key) list.push({ card: 'songParts', label: m.settings_song_parts(), note: m.settings_song_parts_note(), icon: AudioLines, tone: 'var(--violet)', body: songPartsSection });
 		if (live) list.push({ card: 'scoring', label: m.admin_scoring_title(), note: m.settings_scoring_note(), icon: Target, tone: 'var(--gold)', body: scoringSection });
 		if (live) list.push({ card: 'languages', rule: true, label: m.admin_languages_title(), note: m.settings_languages_note(), icon: Globe, tone: 'var(--blue)', body: languagesSection });
 		if (sideMenuShown.current) list.push({ card: 'sideMenu', rule: !live, label: m.settings_side_menu(), note: m.settings_side_menu_note(), icon: PanelLeft, tone: 'var(--violet)', body: sideMenuSection });
@@ -318,6 +320,9 @@
 {/snippet}
 {#snippet lyricsSection()}
 	<LyricsSettings hostKey={key} />
+{/snippet}
+{#snippet songPartsSection()}
+	<SongPartsSettings hostKey={key} />
 {/snippet}
 {#snippet scoringSection()}
 	{#if live}<ScoringPanel {room} {live} />{/if}

@@ -120,6 +120,8 @@ export interface MachinesOptions {
 	/** Where the room keeps `MachinesStored`; tests pass a map. */
 	storage: { get<T>(key: string): Promise<T | undefined>; put<T>(key: string, value: T): Promise<void> };
 	host: () => Promise<HostGpu>;
+	/** The host's Separation model, which a machine installs at start (src/song-parts-settings.ts). */
+	partsModel?: () => Promise<string>;
 	history: () => Promise<GpuHistory>;
 	saveHistory: (change: (history: GpuHistory) => GpuHistory) => Promise<void>;
 	/** The worker of one machine, over its socket once it has connected. */
@@ -430,12 +432,14 @@ export class RoomMachines {
 
 	async #rent(s: MachinesStored, host: HostGpu, providerId: string, rental: GpuRental, offer: GpuOffer, bundle: WorkerLaunch['bundle']): Promise<MachineRecord> {
 		const { token, hash } = await this.o.newToken();
+		const partsModel = await this.o.partsModel?.().catch(() => undefined);
 		const machine = await rental.start(offer, {
 			label: this.o.label,
 			image: workerImage(this.#profile, this.o.image),
 			bundle,
 			diskGb: WORKER_DISK_GB,
 			workerArgs: workerArgs(host.settings, '/tmp/songbird'),
+			...(partsModel ? { partsModel } : {}),
 			link: { roomUrl: this.o.roomUrl, token },
 			hardStopSeconds: workerTimers(host.settings).hardStopSeconds
 		});

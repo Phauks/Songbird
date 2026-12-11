@@ -24,7 +24,9 @@ use std::sync::{Condvar, Mutex};
 use std::thread;
 
 /// Cores set aside for one separation: the engine prepares and collects the GPU's work on the
-/// processor. Two is our own estimate.
+/// processor. With the word timing tool it used 40 to 102 s of processor time for a song on
+/// three rented machines, 1.3 to 2 cores while it ran (measured 2026-12-11, docs/rented-gpu.md,
+/// "The steps after separation").
 const ENGINE_CORES: usize = 2;
 
 pub struct Cores {

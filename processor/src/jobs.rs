@@ -12,8 +12,10 @@
 //!   in the order the songs were sent.
 //! - `songs_at_once` songs separate on the GPU at the same time. A song leaves its GPU slot as
 //!   soon as its stems exist, so the next song separates while this one finishes.
-//! - Finishing starts every step at once: each stem's Opus encode (libopus-style coding is CPU
-//!   only), the loudness, word timing (on the GPU), beats, melody and the visuals' envelopes.
+//! - Beats are tracked from the download while the GPU separates: the beat model listens to the
+//!   whole song, and the processor has little else to do then.
+//! - Finishing starts every other step at once: each stem's Opus encode (libopus-style coding is
+//!   CPU only), the loudness, word timing (on the GPU), melody and the visuals' envelopes.
 //!   The encodes, the loudness and the word timing, which a song needs before it starts, run
 //!   whatever else is running; the others take a core when one is free (cores.rs). So a machine with many cores does it all
 //!   together and a machine with few still makes the song playable first. Measured on two
@@ -629,6 +631,15 @@ impl<W: Work> Jobs<W> {
                     self.touch(&mut board);
                 }
             };
+            // Beats are tracked from the download, so they are done while the GPU separates.
+            self.update(&spec.id, |job| {
+                job.tasks = vec![Task::Beats];
+                job.pending = BTreeSet::from([Task::Beats]);
+            });
+            {
+                let (jobs, spec, download) = (self.clone(), spec.clone(), download.clone());
+                thread::spawn(move || jobs.run_task(&Task::Beats, &spec, Some(&download), None));
+            }
             let result = self.work.separate(&spec, &download.path, &part);
             let seconds = started.elapsed().as_secs_f64();
             match result {
@@ -636,13 +647,7 @@ impl<W: Work> Jobs<W> {
                     let mut tasks: Vec<Task> =
                         song.stems.keys().map(|n| Task::Stem(n.clone())).collect();
                     // Every step always runs (Trevor, 2026-12-05: "Remove 13, keep 5").
-                    tasks.extend([
-                        Task::Loudness,
-                        Task::Lyrics,
-                        Task::Beats,
-                        Task::Melody,
-                        Task::Envelopes,
-                    ]);
+                    tasks.extend([Task::Loudness, Task::Lyrics, Task::Melody, Task::Envelopes]);
                     if spec.video.is_some() {
                         tasks.push(Task::Video);
                     }
@@ -680,8 +685,9 @@ impl<W: Work> Jobs<W> {
     /// Run a song's finishing tasks on a thread of their own, so its GPU slot is free at once.
     fn finish(self: Arc<Self>, spec: JobSpec, tasks: Vec<Task>) {
         self.update(&spec.id, |job| {
-            job.tasks = tasks.clone();
-            job.pending = tasks.iter().cloned().collect();
+            // Beside the steps started before the stems existed (beats), done or not.
+            job.tasks.extend(tasks.iter().cloned());
+            job.pending.extend(tasks.iter().cloned());
         });
         thread::spawn(move || {
             let (download, song) = {
@@ -715,6 +721,17 @@ impl<W: Work> Jobs<W> {
                     s.spawn(move || jobs.run_task(task, spec, download.as_ref(), song.as_ref()));
                 }
             });
+            // A step started before the stems existed may still be running.
+            {
+                let mut board = self.board.lock().unwrap();
+                while board
+                    .jobs
+                    .get(&spec.id)
+                    .is_some_and(|job| job.phase == Phase::Finishing && !job.pending.is_empty())
+                {
+                    board = self.changed.wait(board).unwrap();
+                }
+            }
             let still_here = self.update(&spec.id, |job| {
                 if job.phase == Phase::Finishing {
                     job.phase = Phase::Done;
@@ -1107,14 +1124,25 @@ impl Work for MachineWork {
                 // Waits for the start-up download of the beat models, no longer.
                 drop(self.beat_models.lock().unwrap());
                 let size = beats::Size::parse(&spec.beats)?;
-                let (_, path) = beats::beats_for_package(
-                    &song_dir()?,
-                    &self.models_dir,
-                    size,
-                    false,
-                    &self.cores,
-                    |_, _| {},
-                )?;
+                let path = match song {
+                    Some(song) => {
+                        beats::beats_for_package(
+                            &song.dir,
+                            &self.models_dir,
+                            size,
+                            false,
+                            &self.cores,
+                            |_, _| {},
+                        )?
+                        .1
+                    }
+                    // Before the stems exist: from the download, which is the same song.
+                    None => {
+                        let input = input.context("no download")?;
+                        beats::beats_for_download(&input.path, &self.models_dir, size, &self.cores)?
+                            .1
+                    }
+                };
                 one("beats.json", path)
             }
             Task::Melody => {
@@ -1200,6 +1228,7 @@ impl Work for MachineWork {
         if let Some(d) = download {
             let _ = fs::remove_file(&d.path);
             let _ = fs::remove_file(d.path.with_extension("loudness.json"));
+            let _ = fs::remove_file(d.path.with_extension("beats.json"));
             let _ = fs::remove_file(d.path.with_extension("video.mp4"));
         }
         if let Some(s) = song {
@@ -1279,7 +1308,7 @@ pub fn run_tool(bin: &Path, args: &[String]) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     /// A fake machine: each step sleeps a little and records what ran at once.
     #[derive(Default)]
@@ -1294,8 +1323,10 @@ mod tests {
         /// Held to stop downloads from finishing, so a test can queue songs first.
         gate: Mutex<()>,
         cleaned: AtomicUsize,
-        /// Log lines ("beats a") that must be there before a stem or the loudness ends.
+        /// Log lines ("melody a") that must be there before a stem or the loudness ends.
         hold_until_started: Mutex<Vec<String>>,
+        /// Separation does not end until the song's beats have started.
+        separate_waits_for_beats: AtomicBool,
     }
 
     fn bump(now: &AtomicUsize, most: &AtomicUsize) {
@@ -1335,6 +1366,16 @@ mod tests {
                 .unwrap()
                 .push(format!("separate {}", spec.id));
             thread::sleep(Duration::from_millis(40));
+            let held = Instant::now();
+            let beats = format!("beats {}", spec.id);
+            while self.separate_waits_for_beats.load(Ordering::SeqCst)
+                && !self.log.lock().unwrap().contains(&beats)
+            {
+                if held.elapsed() > Duration::from_secs(3) {
+                    bail!("beats did not start while the song separated");
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
             self.separating.fetch_sub(1, Ordering::SeqCst);
             Ok(Separated {
                 dir: PathBuf::from(format!("/x/{}", spec.id)),
@@ -1624,12 +1665,36 @@ mod tests {
     }
 
     #[test]
-    fn every_step_after_separation_starts_at_once() {
-        // The stems and the loudness do not end until beats, melody and the envelopes have
-        // started, so the song finishes only if those do not wait for the encodes.
+    fn beats_are_tracked_while_the_song_separates() {
+        // Separation does not end until the beats have started, so the song finishes only if
+        // they do not wait for the stems.
         let fake = Arc::new(Fake::default());
-        *fake.hold_until_started.lock().unwrap() =
-            vec!["beats a".into(), "melody a".into(), "envelopes a".into()];
+        fake.separate_waits_for_beats.store(true, Ordering::SeqCst);
+        let jobs = Jobs::start(
+            fake.clone(),
+            Limits {
+                songs_at_once: 1,
+                downloads_at_once: 1,
+            },
+        );
+        jobs.submit(spec("a", 0)).unwrap();
+        let s = wait_all_done(&jobs);
+        let a = job(&s, "a");
+        assert_eq!(a["phase"], "done", "{s}");
+        // Tracked once, listed among the song's steps, and its file is there.
+        let log = fake.log.lock().unwrap().clone();
+        assert_eq!(log.iter().filter(|l| *l == "beats a").count(), 1, "{log:?}");
+        assert!(a["tasks"].as_array().unwrap().contains(&json!("beats")));
+        assert!(a["files"].get("beats.out").is_some(), "{a}");
+        assert_eq!(a["pending"], json!([]));
+    }
+
+    #[test]
+    fn every_step_after_separation_starts_at_once() {
+        // The stems and the loudness do not end until melody and the envelopes have started,
+        // so the song finishes only if those do not wait for the encodes.
+        let fake = Arc::new(Fake::default());
+        *fake.hold_until_started.lock().unwrap() = vec!["melody a".into(), "envelopes a".into()];
         let jobs = Jobs::start(
             fake.clone(),
             Limits {

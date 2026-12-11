@@ -401,6 +401,30 @@ pub fn beats_of_file(
     Ok(beats)
 }
 
+/// Makes `<download>.beats.json` from a song's download, before it has stems. The job board
+/// tracks beats this way while the GPU separates, since the beat model listens to the whole
+/// song and the processor has little else to do then (src/jobs.rs).
+pub fn beats_for_download(
+    input: &Path,
+    models_dir: &Path,
+    size: Size,
+    cores: &Cores,
+) -> Result<(Beats, PathBuf)> {
+    let started = Instant::now();
+    model_paths(models_dir, size, true)?;
+    let pcm = {
+        let _core = cores.when_free();
+        audio::decode(input)?
+    };
+    let mut beats = beats_of(&pcm, models_dir, size, false, cores)?;
+    beats.seconds_taken = started.elapsed().as_secs_f64();
+    let out = input.with_extension("beats.json");
+    let tmp = input.with_extension("beats.json.tmp");
+    fs::write(&tmp, serde_json::to_vec(&beats)?)?;
+    fs::rename(&tmp, &out)?;
+    Ok((beats, out))
+}
+
 /// Makes (or reads back) `beats.json` for a stem package folder from the sum of its stems.
 /// Cached by its tag, like the melody and loudness.
 pub fn beats_for_package(

@@ -31,9 +31,10 @@ describe('Vast.ai adapter', () => {
 			inet_up: 876,
 			cuda_max_good: 12.4,
 			geolocation: 'Quebec, CA',
-			cpu_cores_effective: 6
+			cpu_cores_effective: 6,
+			cpu_ghz: 3.3
 		});
-		expect(offer).toMatchObject({ id: '60561110', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.0533, cuda: 12.4, place: 'Quebec, CA', cpuCores: 6 });
+		expect(offer).toMatchObject({ id: '60561110', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.0533, cuda: 12.4, place: 'Quebec, CA', cpuCores: 6, cpuGhz: 3.3 });
 		expect(vastOffer({ gpu_name: 'no id' })).toBeNull();
 	});
 

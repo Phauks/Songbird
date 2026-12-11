@@ -34,6 +34,7 @@ import {
 	pastStartDeadline,
 	preferences,
 	raceSize,
+	processorPower,
 	rankOffers,
 	runCost,
 	separationPlace,
@@ -388,6 +389,20 @@ describe('GPU tiers and the start race', () => {
 		expect(offerFits(offer('4090', { gpu: 'RTX 4090', gpuRamGb: 24, dollarsPerHour: 0.5 }), f)).toBe(true);
 		expect(offerFits(offer('3060', { dollarsPerHour: 0.05 }), f)).toBe(false);
 		expect(offerFits(offer('any', { gpu: 'Quadro P4000', gpuRamGb: 8 }), offerFilter(on))).toBe(true);
+	});
+
+	it('tries the stronger processor first among equal cards, whatever the price within the limit', () => {
+		const machine = (id: string, dollarsPerHour: number, cpuCores?: number, cpuGhz?: number) => offer(id, { dollarsPerHour, cpuCores, cpuGhz });
+		expect(processorPower({ cpuCores: 10, cpuGhz: 5 })).toBe(50);
+		// No clock speed listed: a middle value stands in. No cores listed: last.
+		expect(processorPower({ cpuCores: 10 })).toBe(30);
+		expect(processorPower({})).toBe(0);
+		const offers = [machine('unknown', 0.04), machine('few', 0.05, 4.5, 3.3), machine('many-slow', 0.06, 14, 3.3), machine('many-fast', 0.09, 10, 5), machine('many-slow-dear', 0.07, 14, 3.3)];
+		expect(rankOffers(offers, { ...on, maxDollarsPerHour: 0.2 }).map((o) => o.id)).toEqual(['many-fast', 'many-slow', 'many-slow-dear', 'few', 'unknown']);
+		// The card still comes first: a faster card with a weak processor beats a slower card with a strong one.
+		const fast = WORKER_PROFILE.cards.filter((c) => c.speedVs3060 !== null).sort((a, b) => b.speedVs3060! - a.speedVs3060!);
+		const cards = [offer('strong', { gpu: fast.at(-1)!.name, cpuCores: 16, cpuGhz: 5 }), offer('weak', { gpu: fast[0]!.name, cpuCores: 4, cpuGhz: 2 })];
+		expect(rankOffers(cards, { ...on, maxDollarsPerHour: 0.2 }).map((o) => o.id)).toEqual(['weak', 'strong']);
 	});
 
 	it('ranks every fitting offer so the race can rent the next when one fails', () => {

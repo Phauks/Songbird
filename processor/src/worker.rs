@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::audio;
+use crate::cores::Cores;
 use crate::engine::Manifest;
 use crate::http::{read_head, read_json_body, send_file, write_json};
 use crate::jobs::{self, Jobs, Limits, MachineWork};
@@ -195,6 +196,7 @@ pub fn serve(
         lyrics_models: Arc::default(),
         beat_models: Arc::default(),
         gpu: gpu.clone(),
+        cores: Arc::new(Cores::of_this_machine()),
     };
     let heard = |later: bool| -> jobs::Report {
         let (state, emit) = (state.clone(), emit.clone());
@@ -538,6 +540,7 @@ fn test_jobs(opts: &WorkerOptions) -> Arc<Jobs<MachineWork>> {
             lyrics_models: Arc::default(),
             beat_models: Arc::default(),
             gpu: Arc::default(),
+            cores: Arc::new(Cores::of_this_machine()),
         },
         Limits {
             songs_at_once: 1,

@@ -7,6 +7,7 @@
 //! new rate, rounded to the nearest frame.
 
 use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -201,6 +202,11 @@ pub fn resample(pcm: &Pcm, to: u32) -> Pcm {
 
     let in_len = pcm.frames() as i64;
     let out_len = converted_len(pcm.frames(), pcm.rate, to);
+    // One thread, on purpose. Cutting a stem into runs on threads of their own made a lone
+    // encode quicker (3.75 to 2.2 s) but seven encodes at once slower (3.8 to 5.1 s, using 39 s
+    // of processor time, not 17): a rented machine lends a share of its processor, and threads
+    // beyond that share only use it up sooner (measured 2026-12-11, docs/rented-gpu.md, "The
+    // steps after separation").
     let channels = pcm
         .channels
         .iter()
@@ -249,6 +255,36 @@ pub fn read_wav(path: &Path) -> Result<Pcm> {
     let mut r = hound::WavReader::open(path).with_context(|| format!("open {}", path.display()))?;
     let spec = r.spec();
     let n_ch = spec.channels as usize;
+    // 32-bit float, which every stem is: the sample bytes are read in blocks and turned straight
+    // into channels. One sample at a time through hound took 0.27 s for a 4-minute stereo stem
+    // against 0.05 s this way, and every step after separation reads the stems again
+    // (measured 2026-12-11, docs/rented-gpu.md, "The steps after separation").
+    if spec.sample_format == hound::SampleFormat::Float && spec.bits_per_sample == 32 && n_ch > 0 {
+        let frames = r.duration() as usize;
+        // hound stops at the first sample of the data chunk.
+        let mut file = r.into_inner();
+        let mut channels = vec![vec![0f32; frames]; n_ch];
+        const BLOCK: usize = 16_384;
+        let mut bytes = vec![0u8; BLOCK * n_ch * 4];
+        let mut at = 0;
+        while at < frames {
+            let take = (frames - at).min(BLOCK);
+            let block = &mut bytes[..take * n_ch * 4];
+            file.read_exact(block)
+                .with_context(|| format!("read {}", path.display()))?;
+            for (c, channel) in channels.iter_mut().enumerate() {
+                let samples = block.as_chunks::<4>().0.iter().skip(c).step_by(n_ch);
+                for (out, s) in channel[at..at + take].iter_mut().zip(samples) {
+                    *out = f32::from_le_bytes(*s);
+                }
+            }
+            at += take;
+        }
+        return Ok(Pcm {
+            rate: spec.sample_rate,
+            channels,
+        });
+    }
     let samples: Vec<f32> = match spec.sample_format {
         hound::SampleFormat::Float => r.samples::<f32>().collect::<Result<_, _>>()?,
         hound::SampleFormat::Int => {
@@ -291,6 +327,57 @@ mod tests {
             rate,
             channels: vec![ch.clone(), ch],
         }
+    }
+
+    #[test]
+    fn a_float_wav_reads_back_sample_for_sample() {
+        let dir = tempfile::tempdir().unwrap();
+        // Longer than one read block, with a different signal in each channel.
+        let frames = 40_000;
+        let pcm = Pcm {
+            rate: 44_100,
+            channels: vec![
+                (0..frames).map(|i| (i as f32 * 0.01).sin()).collect(),
+                (0..frames).map(|i| 1.5 - i as f32 * 1e-4).collect(),
+                (0..frames).map(|i| -(i as f32)).collect(),
+            ],
+        };
+        let path = dir.path().join("three.wav");
+        write_wav(&path, &pcm).unwrap();
+        let back = read_wav(&path).unwrap();
+        assert_eq!(back.rate, pcm.rate);
+        assert_eq!(back.channels, pcm.channels);
+        // The same file through hound one sample at a time, as it was read before.
+        let slow: Vec<f32> = hound::WavReader::open(&path)
+            .unwrap()
+            .samples::<f32>()
+            .map(Result::unwrap)
+            .collect();
+        for (i, frame) in slow.as_chunks::<3>().0.iter().enumerate() {
+            for (c, s) in frame.iter().enumerate() {
+                assert_eq!(back.channels[c][i], *s);
+            }
+        }
+    }
+
+    #[test]
+    fn a_16_bit_wav_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("int.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 22_050,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).unwrap();
+        for s in [0i16, 16_384, -32_768, 32_767] {
+            w.write_sample(s).unwrap();
+        }
+        w.finalize().unwrap();
+        let back = read_wav(&path).unwrap();
+        assert_eq!(back.channels[0], vec![0.0, -1.0]);
+        assert_eq!(back.channels[1], vec![0.5, 32_767.0 / 32_768.0]);
     }
 
     fn peak(ch: &[f32]) -> usize {

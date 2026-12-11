@@ -12,16 +12,22 @@
 //! stored as `beats.json` beside the stems; the room joins it with the sung lines into
 //! `songmap.json`.
 
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Instant;
 
-use anyhow::{Context, Result, bail};
-use beat_this::{BeatThis, RtenRuntime};
+use anyhow::{Context, Result, anyhow, bail};
+use beat_this::{BeatAnalysis, BeatThis, Model, Tensor};
+use rten_tensor::Layout;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::audio::{self, Pcm};
+use crate::cores::Cores;
 use crate::engine::{self, ModelInfo};
 use crate::package::Package;
 
@@ -166,8 +172,14 @@ pub fn bpm_of(beats: &[f64]) -> Option<f64> {
 }
 
 /// Tracks beats in a block of audio.
-pub fn beats_of(pcm: &Pcm, models_dir: &Path, size: Size, download: bool) -> Result<Beats> {
-    beats_of_mono(mono(pcm), pcm.rate, models_dir, size, download)
+pub fn beats_of(
+    pcm: &Pcm,
+    models_dir: &Path,
+    size: Size,
+    download: bool,
+    cores: &Cores,
+) -> Result<Beats> {
+    beats_of_mono(mono(pcm), pcm.rate, models_dir, size, download, cores)
 }
 
 /// Tracks beats in mono samples at `rate`; the buffer is freed as soon as the tracker has read it.
@@ -177,14 +189,12 @@ pub fn beats_of_mono(
     models_dir: &Path,
     size: Size,
     download: bool,
+    cores: &Cores,
 ) -> Result<Beats> {
     let started = Instant::now();
     let seconds = samples.len() as f64 / f64::from(rate.max(1));
     let (mel, beat) = model_paths(models_dir, size, download)?;
-    let mut tracker = BeatThis::new(&RtenRuntime, &mel, &beat).context("load Beat This!")?;
-    let analysis = tracker
-        .analyze_owned(samples, rate)
-        .context("track beats")?;
+    let analysis = analyze_pieces_at_once(samples, rate, &mel, &beat, cores)?;
     let beats: Vec<f64> = analysis.beats.iter().map(|&t| millis(t)).collect();
     let downbeats: Vec<f64> = analysis.downbeats.iter().map(|&t| millis(t)).collect();
     Ok(Beats {
@@ -198,13 +208,221 @@ pub fn beats_of_mono(
     })
 }
 
+/// What a model answers: its outputs by name.
+type Answer = HashMap<String, Tensor>;
+
+/// Stands in for one of Beat This!'s two models, so the song's 30-second pieces can run through
+/// the beat model at the same time (see [`analyze_pieces_at_once`]).
+enum Stand {
+    /// The real model on one thread, keeping each answer in order.
+    Real(
+        Box<OneModel>,
+        Arc<rten::ThreadPool>,
+        Arc<Mutex<Vec<Answer>>>,
+    ),
+    /// Keeps each piece it is asked about, with the input's name, and answers silence of the
+    /// same length.
+    Ask(Arc<Mutex<Vec<(String, Tensor)>>>),
+    /// Answers from a list, in order.
+    Told(VecDeque<Answer>),
+}
+
+impl Model for Stand {
+    fn run(&mut self, inputs: &[(&str, &Tensor)]) -> Result<Answer> {
+        match self {
+            Stand::Real(model, alone, kept) => {
+                let (name, input) = inputs.first().context("a model run with no input")?;
+                let answer = model.run(name, input, alone)?;
+                kept.lock().unwrap().push(answer.clone());
+                Ok(answer)
+            }
+            Stand::Ask(asked) => {
+                let (name, piece) = inputs.first().context("a model run with no input")?;
+                let frames = piece.shape.get(1).copied().unwrap_or(0);
+                asked
+                    .lock()
+                    .unwrap()
+                    .push((name.to_string(), (*piece).clone()));
+                let quiet = Tensor {
+                    shape: vec![1, frames],
+                    data: vec![0.0; frames],
+                };
+                Ok(HashMap::from([
+                    ("beat".to_string(), quiet.clone()),
+                    ("downbeat".to_string(), quiet),
+                ]))
+            }
+            Stand::Told(answers) => answers
+                .pop_front()
+                .context("a model was run more often than the first time"),
+        }
+    }
+}
+
+/// One of Beat This!'s models on rten itself rather than through the crate, so a run stays on
+/// the thread that asked for it: the crate's model takes turns (`&mut self`) and spreads each run
+/// over one shared pool with a thread for every physical core of the machine, more than a rented
+/// machine lends us. Inputs and outputs are named as the crate names them (beat-this 1.1.0,
+/// src/runtime/rten.rs).
+struct OneModel {
+    model: rten::Model,
+    outputs: Vec<(rten::NodeId, String)>,
+}
+
+impl OneModel {
+    fn load(path: &Path) -> Result<Self> {
+        let model =
+            rten::Model::load_file(path).map_err(|e| anyhow!("load {}: {e}", path.display()))?;
+        let outputs = model
+            .output_ids()
+            .iter()
+            .map(|&id| {
+                let name = model
+                    .node_info(id)
+                    .and_then(|info| info.name().map(String::from));
+                (id, name.unwrap_or_else(|| format!("output_{id:?}")))
+            })
+            .collect();
+        Ok(Self { model, outputs })
+    }
+
+    /// One input through the model, on the calling thread only.
+    fn run(&self, input: &str, piece: &Tensor, alone: &Arc<rten::ThreadPool>) -> Result<Answer> {
+        let id = self
+            .model
+            .find_node(input)
+            .with_context(|| format!("the model has no input {input:?}"))?;
+        let view = rten::ValueView::from_shape(piece.shape.as_slice(), piece.data.as_slice())
+            .map_err(|e| anyhow!("model input: {e}"))?;
+        let ids: Vec<rten::NodeId> = self.outputs.iter().map(|(id, _)| *id).collect();
+        let options = rten::RunOptions::default().with_thread_pool(Some(alone.clone()));
+        let values = self
+            .model
+            .run(vec![(id, view.into())], &ids, Some(options))
+            .map_err(|e| anyhow!("run the model: {e}"))?;
+        let mut answer = HashMap::new();
+        for ((_, name), value) in self.outputs.iter().zip(values) {
+            let tensor = value
+                .into_tensor::<f32>()
+                .with_context(|| format!("model output {name} is not f32"))?;
+            let shape = tensor.shape().to_vec();
+            answer.insert(
+                name.clone(),
+                Tensor {
+                    shape,
+                    data: tensor.into_data(),
+                },
+            );
+        }
+        Ok(answer)
+    }
+}
+
+/// Beat This! on a whole song, with the song's pieces run through the beat model at the same
+/// time instead of one after the other.
+///
+/// Beat This! cuts a song into 30-second pieces and runs its beat model on each in turn; the
+/// model is nearly all of the time, and one run gains little from more threads: a 4-minute song
+/// on a rented machine's 13-core share took 48 s on one thread and 17 s on 16, using 103 s of
+/// processor time (measured 2026-12-11, docs/rented-gpu.md, "The steps after separation"). The
+/// pieces do not depend on each other, so here each runs on one thread, as many at once as
+/// there are free cores. The crate has no entry point for that, so the song goes through it
+/// twice: first with a stand-in beat model that only keeps the pieces it is asked about, then,
+/// once the real model has answered them, with stand-ins that hand the answers back. Every
+/// piece and every answer is what the plain run makes, so the beats are the same.
+fn analyze_pieces_at_once(
+    samples: Vec<f32>,
+    rate: u32,
+    mel: &Path,
+    beat: &Path,
+    cores: &Cores,
+) -> Result<BeatAnalysis> {
+    let mel_said = Arc::new(Mutex::new(Vec::new()));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let pieces = {
+        let _core = cores.when_free();
+        let mel_model = OneModel::load(mel).context("load Beat This!")?;
+        let alone = Arc::new(rten::ThreadPool::with_num_threads(1));
+        BeatThis::from_models(
+            Stand::Real(Box::new(mel_model), alone, mel_said.clone()),
+            Stand::Ask(asked.clone()),
+        )
+        .analyze_audio(&samples, rate)
+        .context("track beats")?;
+        std::mem::take(&mut *asked.lock().unwrap())
+    };
+
+    let model = OneModel::load(beat).context("load Beat This!")?;
+    let next = AtomicUsize::new(0);
+    let answers: Vec<Mutex<Option<Result<Answer>>>> =
+        pieces.iter().map(|_| Mutex::new(None)).collect();
+    thread::scope(|s| {
+        for _ in 0..pieces.len().min(cores.limit()) {
+            s.spawn(|| {
+                let alone = Arc::new(rten::ThreadPool::with_num_threads(1));
+                loop {
+                    // A core for each piece, given back after it, so a song that becomes
+                    // ready meanwhile gets its cores between pieces.
+                    let _core = cores.when_free();
+                    let at = next.fetch_add(1, Ordering::SeqCst);
+                    let Some((input, piece)) = pieces.get(at) else {
+                        break;
+                    };
+                    *answers[at].lock().unwrap() = Some(model.run(input, piece, &alone));
+                }
+            });
+        }
+    });
+    let answers = answers
+        .into_iter()
+        .map(|a| a.into_inner().unwrap().context("a piece was not run")?)
+        .collect::<Result<VecDeque<Answer>>>()
+        .context("track beats")?;
+
+    let _core = cores.when_free();
+    let mel_said = std::mem::take(&mut *mel_said.lock().unwrap());
+    BeatThis::from_models(Stand::Told(mel_said.into()), Stand::Told(answers))
+        .analyze_owned(samples, rate)
+        .context("track beats")
+}
+
 /// Tracks beats in any audio file the processor can decode, without storing anything.
-pub fn beats_of_file(path: &Path, models_dir: &Path, size: Size, download: bool) -> Result<Beats> {
+pub fn beats_of_file(
+    path: &Path,
+    models_dir: &Path,
+    size: Size,
+    download: bool,
+    cores: &Cores,
+) -> Result<Beats> {
     let started = Instant::now();
     let pcm = audio::decode(path)?;
-    let mut beats = beats_of(&pcm, models_dir, size, download)?;
+    let mut beats = beats_of(&pcm, models_dir, size, download, cores)?;
     beats.seconds_taken = started.elapsed().as_secs_f64();
     Ok(beats)
+}
+
+/// Makes `<download>.beats.json` from a song's download, before it has stems. The job board
+/// tracks beats this way while the GPU separates, since the beat model listens to the whole
+/// song and the processor has little else to do then (src/jobs.rs).
+pub fn beats_for_download(
+    input: &Path,
+    models_dir: &Path,
+    size: Size,
+    cores: &Cores,
+) -> Result<(Beats, PathBuf)> {
+    let started = Instant::now();
+    model_paths(models_dir, size, true)?;
+    let pcm = {
+        let _core = cores.when_free();
+        audio::decode(input)?
+    };
+    let mut beats = beats_of(&pcm, models_dir, size, false, cores)?;
+    beats.seconds_taken = started.elapsed().as_secs_f64();
+    let out = input.with_extension("beats.json");
+    let tmp = input.with_extension("beats.json.tmp");
+    fs::write(&tmp, serde_json::to_vec(&beats)?)?;
+    fs::rename(&tmp, &out)?;
+    Ok((beats, out))
 }
 
 /// Makes (or reads back) `beats.json` for a stem package folder from the sum of its stems.
@@ -214,6 +432,7 @@ pub fn beats_for_package(
     models_dir: &Path,
     size: Size,
     force: bool,
+    cores: &Cores,
     mut progress: impl FnMut(&str, Value),
 ) -> Result<(Beats, PathBuf)> {
     let out = dir.join("beats.json");
@@ -237,10 +456,11 @@ pub fn beats_for_package(
     progress("models", json!({ "tag": tag }));
     model_paths(models_dir, size, true)?;
     progress("beats", json!({ "stems": pkg.stems.len() }));
-    // One stem in memory at a time, added straight into a mono sum, so a small Box with 1 GB
-    // is not asked to hold all four (about 85 MB each for a 4-minute song).
+    // One stem in memory at a time, added straight into a mono sum (a stem is about 85 MB for a
+    // 4-minute song).
     let mut sum: Vec<f32> = Vec::new();
     let mut rate = 0;
+    let reading = cores.when_free();
     for file in pkg.stems.values() {
         let stem = audio::read_wav(&dir.join(file))?;
         if sum.is_empty() {
@@ -254,7 +474,8 @@ pub fn beats_for_package(
             *out += add;
         }
     }
-    let mut beats = beats_of_mono(sum, rate, models_dir, size, false)?;
+    drop(reading);
+    let mut beats = beats_of_mono(sum, rate, models_dir, size, false, cores)?;
     beats.seconds_taken = started.elapsed().as_secs_f64();
     let tmp = dir.join("beats.json.tmp");
     fs::write(&tmp, serde_json::to_vec(&beats)?)?;

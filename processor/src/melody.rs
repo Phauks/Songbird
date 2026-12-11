@@ -7,6 +7,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::audio;
+use crate::cores::Cores;
 use crate::package::{BACKING_STEM, Package};
 use crate::pitch::{self, PitchConfig, PitchTrack};
 
@@ -347,6 +349,7 @@ fn track_file(path: &Path) -> Result<PitchTrack> {
 pub fn melody_for_package(
     dir: &Path,
     force: bool,
+    cores: &Cores,
     mut progress: impl FnMut(&str, Value),
 ) -> Result<(Melody, PathBuf)> {
     let out = dir.join("melody.json");
@@ -368,12 +371,34 @@ pub fn melody_for_package(
         bail!("package {} has no vocals stem", dir.display());
     };
     progress("pitch", json!({ "stem": file }));
-    let mut melody = melody_of_file(&dir.join(file))?;
     if let Some(file) = backing {
         progress("pitch", json!({ "stem": file }));
-        let track = track_file(&dir.join(file))?;
+    }
+    // The two stems are tracked at the same time: each is one thread's work, so together they
+    // take as long as the slower one. With the cheaper path search (pitch.rs) the melody of a
+    // 4 min 23 s song went from 7.2 s to 2.6 s (measured 2026-12-11 on a rented machine,
+    // docs/rented-gpu.md, "The steps after separation").
+    let (lead, backing_track) = thread::scope(|s| {
+        let backing = backing.map(|file| {
+            s.spawn(move || {
+                let _core = cores.when_free();
+                track_file(&dir.join(file))
+            })
+        });
+        let lead = {
+            let _core = cores.when_free();
+            melody_of_file(&dir.join(file))
+        };
+        let backing = backing.map(|h| {
+            h.join()
+                .unwrap_or_else(|_| bail!("tracking the backing vocals stopped"))
+        });
+        (lead, backing)
+    });
+    let mut melody = lead?;
+    if let Some(track) = backing_track {
         // In the lead's tuning, so both sets of notes sit on one scale.
-        melody.backing_notes = Some(notes_from_track(&track, melody.tuning_cents / 100.0));
+        melody.backing_notes = Some(notes_from_track(&track?, melody.tuning_cents / 100.0));
     }
     let tmp = dir.join("melody.json.tmp");
     fs::write(&tmp, serde_json::to_vec(&melody)?)?;
@@ -602,7 +627,7 @@ mod tests {
             pkg(&["vocals"]).to_string(),
         )
         .unwrap();
-        let (alone, _) = melody_for_package(dir.path(), false, |_, _| {}).unwrap();
+        let (alone, _) = melody_for_package(dir.path(), false, &Cores::new(2), |_, _| {}).unwrap();
         assert_eq!(alone.backing_notes, None);
         // Once the package has a backing stem, the cached file is made again with its notes.
         fs::write(
@@ -610,7 +635,7 @@ mod tests {
             pkg(&["vocals", "backing"]).to_string(),
         )
         .unwrap();
-        let (m, _) = melody_for_package(dir.path(), false, |_, _| {}).unwrap();
+        let (m, _) = melody_for_package(dir.path(), false, &Cores::new(2), |_, _| {}).unwrap();
         assert_eq!(m.notes.iter().map(|n| n.midi).collect::<Vec<_>>(), [55]);
         let back = m.backing_notes.unwrap();
         assert_eq!(back.iter().map(|n| n.midi).collect::<Vec<_>>(), [64]);

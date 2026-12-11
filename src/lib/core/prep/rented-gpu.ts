@@ -211,6 +211,23 @@ export function fasterFirst(a: string, b: string): number {
 	return gpuSeries(b) - gpuSeries(a);
 }
 
+/** The clock speed taken for a processor whose offer does not list one: our own middle value. */
+const TYPICAL_GHZ = 3;
+
+/**
+ * A rough measure of the processor a rental gets: the cores it is lent times the processor's
+ * clock speed, or 0 when the offer does not say how many cores. Everything after separation is
+ * processor work (Opus, loudness, beats, melody), and a rental is lent a share of its machine's
+ * processor, so machines differ a lot: with the steps as they were, every file of one song was
+ * done 32 s after its stems on 13.4 cores of a Xeon E5-2680 v4, 36 s on 4.3 cores of a Xeon
+ * W-2155 and 10 to 13 s on 9.6 cores of a Core i7-12700KF (measured 2026-12-11,
+ * docs/rented-gpu.md, "The steps after separation"). Clock speed is the only speed an offer
+ * lists; it understates newer processors, so this orders machines and predicts no times.
+ */
+export function processorPower(offer: Pick<GpuOffer, 'cpuCores' | 'cpuGhz'>): number {
+	return (offer.cpuCores ?? 0) * (offer.cpuGhz ?? TYPICAL_GHZ);
+}
+
 /** The price cap used when looking up what each card costs, whatever the host's own cap. */
 export const CARD_PRICE_CAP = 5;
 
@@ -316,9 +333,11 @@ export function offerFits(offer: GpuOffer, filter: GpuOfferFilter): boolean {
  * The offers to rent, best first, each once: the preferred machines in their order (Trevor,
  * 2026-12-04: "attempt with these" before going elsewhere), then other machines of the preferred
  * hosts in theirs, then machines in the host's countries, then the rest; within those two the
- * fastest card first (fasterFirst). Among equal cards the
- * cheapest night comes first, counting a 40-song night's data at each machine's own prices, then
- * the more reliable. Preferred machines and hosts may cost more for data than the cap.
+ * fastest card first (fasterFirst), and among equal cards the stronger processor (processorPower;
+ * Trevor, 2026-12-11: "Order by processor seems smart as well", to get every file of a song done
+ * sooner). Among machines equal in both, the cheapest night comes first, counting a 40-song
+ * night's data at each machine's own prices, then the more reliable. Preferred machines and hosts
+ * may cost more for data than the cap.
  */
 export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSettings, prefs: MachinePreferences = preferences(settings)): GpuOffer[] {
 	const filter = offerFilter(settings);
@@ -335,8 +354,9 @@ export function rankOffers(offers: readonly GpuOffer[], settings: RentedGpuSetti
 	const first = fitting.filter((offer) => machineRank(offer) >= 0).sort((a, b) => machineRank(a) - machineRank(b));
 	const hosts = fitting.filter((offer) => !first.includes(offer) && hostRank(offer) >= 0).sort((a, b) => hostRank(a) - hostRank(b));
 	const rest = fitting.filter((offer) => !first.includes(offer) && !hosts.includes(offer));
-	// Within the price, the fastest card first (a stable sort keeps the cheapest first among equals).
-	rest.sort((a, b) => fasterFirst(a.gpu, b.gpu));
+	// Within the price, the fastest card first, then the stronger processor (a stable sort keeps
+	// the cheapest first among equals).
+	rest.sort((a, b) => fasterFirst(a.gpu, b.gpu) || processorPower(b) - processorPower(a));
 	const home = settings.countries.length ? rest.filter((offer) => inCountries(offer, settings.countries)) : rest;
 	return [...first, ...hosts, ...home, ...rest.filter((offer) => !home.includes(offer))];
 }

@@ -229,6 +229,7 @@ export function vastOffer(raw: unknown): GpuOffer | null {
 		cuda: num(o.cuda_max_good),
 		place: typeof o.geolocation === 'string' ? o.geolocation : '',
 		cpuCores: typeof o.cpu_cores_effective === 'number' ? o.cpu_cores_effective : undefined,
+		cpuGhz: typeof o.cpu_ghz === 'number' && o.cpu_ghz > 0 ? o.cpu_ghz : undefined,
 		machineId: typeof o.machine_id === 'number' || typeof o.machine_id === 'string' ? String(o.machine_id) : undefined,
 		hostId: typeof o.host_id === 'number' || typeof o.host_id === 'string' ? String(o.host_id) : undefined,
 		specs: vastSpecs(o)

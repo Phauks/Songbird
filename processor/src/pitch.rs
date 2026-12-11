@@ -383,9 +383,44 @@ pub fn track(pcm: &Pcm, cfg: &PitchConfig) -> PitchTrack {
     track_mono(&prepare(pcm, cfg.rate), cfg)
 }
 
+/// The largest `score + weight` and the first place it is found, or no place when every sum is
+/// minus infinity. The largest is found four sums at a time, so the processor does not wait on one
+/// running best; the place is then looked up.
+fn best_of(scores: &[f64], weights: &[f64]) -> (f64, Option<usize>) {
+    let mut best = [f64::NEG_INFINITY; 4];
+    let fours = scores.as_chunks::<4>().0.iter();
+    for (s, w) in fours.zip(weights.as_chunks::<4>().0) {
+        for k in 0..4 {
+            let sum = s[k] + w[k];
+            if sum > best[k] {
+                best[k] = sum;
+            }
+        }
+    }
+    let rest = scores.len() / 4 * 4;
+    for (s, w) in scores[rest..].iter().zip(&weights[rest..]) {
+        let sum = s + w;
+        if sum > best[0] {
+            best[0] = sum;
+        }
+    }
+    let top = best.into_iter().fold(f64::NEG_INFINITY, f64::max);
+    if top == f64::NEG_INFINITY {
+        return (top, None);
+    }
+    let at = scores.iter().zip(weights).position(|(s, w)| s + w == top);
+    (top, at)
+}
+
 /// Most likely state path through the pYIN HMM. States 0..n are voiced pitch bins, n..2n the
 /// unvoiced twin of each bin. Pitch may move at most `width` bins per frame, weighted by a
 /// triangle; voicing switches with `switch_prob`. Banded, so it costs frames x 2n x 2 x width.
+///
+/// This was most of the melody step's time: 3.8 of 4.1 s for one four-minute stem. With the voicing
+/// choice made once per bin and frame, not once per pair of bins, a song's two vocal stems took
+/// 6.8 s of processor time, down from 10.6 s (our own measurements, 2026-12-11, a 4-core cloud
+/// container). Sung frames and their notes came out the same; inside a silence the path may sit
+/// on a neighbouring unvoiced bin, which no note shows.
 fn viterbi(
     obs: &[Vec<(usize, f64)>],
     voiced_mass: &[f64],
@@ -444,43 +479,44 @@ fn viterbi(
     let mut back: Vec<Vec<u32>> = Vec::with_capacity(t);
     back.push(vec![0; 2 * n]);
     let mut next = vec![0f64; 2 * n];
+    // The triangle as a strip to lay over the bins either side of a target bin.
+    let strip: Vec<f64> = (0..=2 * half).map(|k| ln_tri[k.abs_diff(half)]).collect();
+    // For each bin a path leaves: its best score on the way to a voiced bin and to an unvoiced
+    // one, and which of its two states that came from. The voicing choice does not depend on the
+    // bin the path goes to, so it is made once per frame here, not once per pair of bins.
+    let mut to_voiced = vec![0f64; n];
+    let mut to_unvoiced = vec![0f64; n];
+    let mut from_voiced = vec![0u32; n];
+    let mut from_unvoiced = vec![0u32; n];
 
     for f in 1..t {
         log_obs(f, &mut lo_buf);
+        for i in 0..n {
+            let (voiced, unvoiced) = (score[i], score[n + i]);
+            let (stay, switch) = (voiced + ln_stay, unvoiced + ln_switch);
+            (to_voiced[i], from_voiced[i]) = if stay >= switch {
+                (stay - row_log_norm[i], i as u32)
+            } else {
+                (switch - row_log_norm[i], (n + i) as u32)
+            };
+            let (stay, switch) = (unvoiced + ln_stay, voiced + ln_switch);
+            (to_unvoiced[i], from_unvoiced[i]) = if stay >= switch {
+                (stay - row_log_norm[i], (n + i) as u32)
+            } else {
+                (switch - row_log_norm[i], i as u32)
+            };
+        }
         let mut ptr = vec![0u32; 2 * n];
         for j in 0..n {
             let lo = j.saturating_sub(half);
             let hi = (j + half).min(n - 1);
-            // Best into voiced j and into unvoiced j.
-            let (mut bv, mut bv_i) = (f64::NEG_INFINITY, 0usize);
-            let (mut bu, mut bu_i) = (f64::NEG_INFINITY, 0usize);
-            for i in lo..=hi {
-                let w = ln_tri[i.abs_diff(j)] - row_log_norm[i];
-                let from_v = score[i] + w;
-                let from_u = score[n + i] + w;
-                let to_v = (from_v + ln_stay).max(from_u + ln_switch);
-                if to_v > bv {
-                    bv = to_v;
-                    bv_i = if from_v + ln_stay >= from_u + ln_switch {
-                        i
-                    } else {
-                        n + i
-                    };
-                }
-                let to_u = (from_v + ln_switch).max(from_u + ln_stay);
-                if to_u > bu {
-                    bu = to_u;
-                    bu_i = if from_u + ln_stay >= from_v + ln_switch {
-                        n + i
-                    } else {
-                        i
-                    };
-                }
-            }
-            next[j] = bv + lo_buf[j];
-            ptr[j] = bv_i as u32;
-            next[n + j] = bu + lo_buf[n + j];
-            ptr[n + j] = bu_i as u32;
+            let weights = &strip[half - (j - lo)..][..=hi - lo];
+            let (best, at) = best_of(&to_voiced[lo..=hi], weights);
+            next[j] = best + lo_buf[j];
+            ptr[j] = at.map_or(0, |k| from_voiced[lo + k]);
+            let (best, at) = best_of(&to_unvoiced[lo..=hi], weights);
+            next[n + j] = best + lo_buf[n + j];
+            ptr[n + j] = at.map_or(0, |k| from_unvoiced[lo + k]);
         }
         std::mem::swap(&mut score, &mut next);
         back.push(ptr);
@@ -500,6 +536,19 @@ fn viterbi(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_best_sum_is_the_first_of_equal_ones() {
+        // Sums: 3, 5, 5, 1, 5.
+        let (best, at) = best_of(&[1.0, 2.0, 4.0, 0.0, 3.0], &[2.0, 3.0, 1.0, 1.0, 2.0]);
+        assert_eq!((best, at), (5.0, Some(1)));
+        // The best one is past the last whole group of four.
+        let scores = [0.0, 0.0, 0.0, 0.0, 0.0, 9.0];
+        assert_eq!(best_of(&scores, &[0.0; 6]), (9.0, Some(5)));
+        // Nothing can be reached.
+        let none = [f64::NEG_INFINITY; 3];
+        assert_eq!(best_of(&none, &[0.0; 3]), (f64::NEG_INFINITY, None));
+    }
 
     fn tone(hz: &[(f64, f64)], rate: u32) -> Vec<f32> {
         // Piecewise tones with a few harmonics, like a sung vowel: (hz, seconds); hz 0 is silence.

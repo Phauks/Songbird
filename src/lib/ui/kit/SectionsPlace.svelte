@@ -85,12 +85,17 @@
 		heading?.focus({ preventScroll: true });
 	}
 
-	async function close() {
-		const narrow = oneAtATime();
+	function close() {
 		onopen(null);
-		await tick();
-		if (narrow) window.scrollTo({ top: listAt });
 	}
+
+	// Back to the list, from its Back button or the back gesture (client/back-steps.svelte.ts):
+	// where the list was. Noted after each change, so it is known whether the section covered the list.
+	let coveredList = false;
+	$effect(() => {
+		if (current === null && coveredList) window.scrollTo({ top: listAt });
+		coveredList = current !== null && oneAtATime();
+	});
 
 	// The open section's row stays in view in the list, also when another part opened the section
 	// (Help, an alert). Nothing moves when the row is already in view.

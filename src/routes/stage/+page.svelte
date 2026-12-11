@@ -5,6 +5,7 @@
 	// canvas, scaled to fit whatever screen the window is on and widened or heightened to fill it.
 	import { m } from '#lib/paraglide/messages.js';
 	import { onDestroy, onMount } from 'svelte';
+	import { backGoesUp } from '#lib/client/back-steps.svelte.ts';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import { formatDuration, hostKey, leaveRoom, outputId, rememberShowPage, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
@@ -71,6 +72,8 @@
 	import { playedMix } from '#lib/core/party/locks.ts';
 
 	let room = $state<RoomConnection | null>(null);
+	// The Soundstage has no levels: Back does nothing once, so a touch on its edge does not leave it (src/lib/core/navigation/back.ts).
+	backGoesUp({ depth: () => 0, up: () => {} });
 	// A new build after a deploy: reload by itself between songs (src/lib/core/updates/reload.ts).
 	onMount(() => followNewBuilds(() => songPlaying(room?.state)));
 	let missingKey = $state(false);

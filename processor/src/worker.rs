@@ -189,6 +189,7 @@ pub fn serve(
         engine_version: opts.engine_version.clone(),
         lead_model: Default::default(),
         part_models: Default::default(),
+        warm: Default::default(),
         tools: youtube::Tools {
             ytdlp: opts.tools.ytdlp.clone(),
             deno: opts.tools.deno.clone(),
@@ -216,6 +217,29 @@ pub fn serve(
     };
     let report = heard(false);
     work.warm_up(report.clone(), heard(true));
+    {
+        // The separation models stay loaded once the machine is ready (engine_lib.rs).
+        let st = state.clone();
+        state
+            .lock()
+            .unwrap()
+            .later
+            .insert("engine-library", "pending".to_string());
+        let tools_dir = opts
+            .tools_dir
+            .clone()
+            .unwrap_or_else(|| opts.work.join("tools"));
+        work.keep_models_loaded(
+            tools_dir,
+            opts.songs_at_once,
+            move || match readiness(st.lock().unwrap().checks.values()) {
+                "ready" => Some(true),
+                "failed" => Some(false),
+                _ => None,
+            },
+            heard(true),
+        );
+    }
     if let Some(id) = opts.youtube_check.clone() {
         let (report, tools) = (
             report.clone(),
@@ -513,6 +537,7 @@ fn warm_up_engine(manifest: &Manifest, opts: &WorkerOptions) -> Result<f64> {
         force: true,
         engine_version: opts.engine_version.clone(),
         lead: None,
+        warm: None,
     };
     let result = package::separate(manifest, &req, |_, _| {});
     fs::remove_dir_all(&dir).ok();
@@ -534,6 +559,7 @@ fn test_jobs(opts: &WorkerOptions) -> Arc<Jobs<MachineWork>> {
             engine_version: opts.engine_version.clone(),
             lead_model: Default::default(),
             part_models: Default::default(),
+            warm: Default::default(),
             tools: youtube::Tools {
                 ytdlp: opts.tools.ytdlp.clone(),
                 deno: None,

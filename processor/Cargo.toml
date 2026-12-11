@@ -42,6 +42,9 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # audio.cpp ships its Linux and Mac programs as .tar.gz (src/tools.rs).
 flate2 = "1"
 tar = "0.4"
+# Loads audio.cpp's C library at run time, so the models stay loaded between songs (src/engine_lib.rs)
+# and building needs no copy of it (ISC, https://github.com/nagisa/rust_libloading).
+libloading = "0.9"
 # TLS for the worker's link to the room (src/tunnel.rs). The ring provider is named in code;
 # ureq uses ring too.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }

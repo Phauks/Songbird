@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
 
@@ -13,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::audio;
 use crate::engine::{self, Manifest};
+use crate::engine_lib::Warm;
 
 /// HT-Demucs with six stems: vocals, drums, bass, guitar, piano and the rest (Trevor, 2026-12-03:
 /// "HT-Demucs is sufficient and really good"; 2026-12-04: "run the 6 stem model change").
@@ -48,6 +50,9 @@ pub struct Request {
     /// Run this model (LEAD_MODEL) on the mix first: its vocals become `vocals` and the main
     /// model runs on its instrumental, whose vocals become `backing`. None for one plain split.
     pub lead: Option<String>,
+    /// audio.cpp's library with the models kept loaded (engine_lib.rs), used instead of
+    /// `audiocpp_cli` once the worker has it. None runs the program, as by hand.
+    pub warm: Option<Arc<Warm>>,
 }
 
 impl Request {
@@ -170,8 +175,7 @@ pub fn separate(
         );
         let out = work.join("lead");
         fs::create_dir_all(&out)?;
-        let args = engine::sep_args(info, path, &mix_path, &out, &req.backend, None);
-        let found = run_and_collect(&cli, &args, &out, &info.stems, &mut progress)?;
+        let found = run_either(req, &cli, info, path, &mix_path, &out, None, &mut progress)?;
         lead_vocals = Some(found["vocals"].clone());
         main_input = found["instrumental"].clone();
     }
@@ -180,15 +184,16 @@ pub fn separate(
         "separate",
         json!({ "model": req.model, "backend": req.backend, "seconds": original.seconds() }),
     );
-    let args = engine::sep_args(
+    let mut found = run_either(
+        req,
+        &cli,
         &model,
         &model_path,
         &main_input,
         &work.join("out"),
-        &req.backend,
         req.overlap,
-    );
-    let mut found = run_and_collect(&cli, &args, &work.join("out"), &model.stems, &mut progress)?;
+        &mut progress,
+    )?;
     if let Some(lead) = lead_vocals {
         let rest = found.remove("vocals").context("no vocals in the rest")?;
         found.insert(BACKING_STEM.to_string(), rest);
@@ -262,6 +267,37 @@ pub fn separate(
 /// audio.cpp sometimes crashes (signal 11) after writing every stem correctly, on 3 of 13 rented
 /// machines at random (docs/vast-host-study.md, section 4, 2026-12-04). So the stems decide: a run that failed but
 /// left every stem is checked like any other, and the length check refuses stems cut short.
+/// One separation: through the kept-loaded library when the worker has it, else (or when the
+/// library fails) through `audiocpp_cli`.
+#[allow(clippy::too_many_arguments)]
+fn run_either(
+    req: &Request,
+    cli: &Path,
+    info: &engine::ModelInfo,
+    model_path: &Path,
+    input: &Path,
+    out: &Path,
+    overlap: Option<u32>,
+    progress: &mut impl FnMut(&str, Value),
+) -> Result<BTreeMap<String, PathBuf>> {
+    if let Some(warm) = &req.warm {
+        let ran = warm.separate(info, model_path, overlap, input, out);
+        progress("check", json!({}));
+        match ran.and_then(|()| engine::collect_stems(out, &info.stems)) {
+            Ok(found) => return Ok(found),
+            Err(e) => {
+                progress("library-failed", json!({ "message": format!("{e:#}") }));
+                if out.exists() {
+                    fs::remove_dir_all(out)?;
+                }
+                fs::create_dir_all(out)?;
+            }
+        }
+    }
+    let args = engine::sep_args(info, model_path, input, out, &req.backend, overlap);
+    run_and_collect(cli, &args, out, &info.stems, progress)
+}
+
 fn run_and_collect(
     cli: &Path,
     args: &[String],
@@ -402,6 +438,7 @@ pub(crate) mod tests {
             force: false,
             engine_version: None,
             lead: None,
+            warm: None,
         };
         (dir, manifest, req, frames)
     }

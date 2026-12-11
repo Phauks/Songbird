@@ -177,7 +177,8 @@ const CHECK_WORDS: Record<string, () => string> = {
 	'lead-model': m.gpu_check_lead_model,
 	'beat-models': m.gpu_check_beat_models,
 	youtube: m.gpu_check_youtube,
-	'lyrics-models': m.gpu_check_lyrics_models
+	'lyrics-models': m.gpu_check_lyrics_models,
+	'engine-library': m.gpu_check_engine_library
 };
 
 const SWAP_WORDS: Record<SwapReason, () => string> = {

@@ -38,6 +38,9 @@ pub struct ToolPins {
     /// llama.cpp's server, for the text model that picks song facts. Not in the bundle: fetched
     /// by [`install_llamacpp`] once a machine is ready.
     pub llamacpp: PinnedTool,
+    /// audio.cpp's C library, which keeps the separation models loaded (engine_lib.rs). Not in
+    /// the bundle either: fetched by [`install_audiocpp_lib`] once a machine is ready.
+    pub audiocpp_lib: PinnedTool,
 }
 
 /// A program fetched at one version, per Rust target.
@@ -82,6 +85,7 @@ pub struct ToolPaths {
     pub deno: PathBuf,
     pub audiocpp: PathBuf,
     pub llamacpp: PathBuf,
+    pub audiocpp_lib: PathBuf,
 }
 
 /// One program's state, reported when `tools install` finishes.
@@ -120,6 +124,7 @@ pub fn paths(dir: &Path, pins: &ToolPins) -> ToolPaths {
         llamacpp: dir
             .join("llama.cpp")
             .join(format!("{}{EXE}", pins.llamacpp.program)),
+        audiocpp_lib: dir.join("audio.cpp-lib").join(&pins.audiocpp_lib.program),
     }
 }
 
@@ -157,6 +162,12 @@ pub fn status(dir: &Path, pins: &ToolPins) -> Vec<ToolState> {
             installed: installed_version(&p.audiocpp),
             wanted: Some(pins.audiocpp.version.clone()),
             path: p.audiocpp,
+        },
+        ToolState {
+            id: "audio.cpp library",
+            installed: installed_version(&p.audiocpp_lib),
+            wanted: Some(pins.audiocpp_lib.version.clone()),
+            path: p.audiocpp_lib,
         },
         ToolState {
             id: "llama.cpp",
@@ -202,6 +213,22 @@ pub fn install_llamacpp(dir: &Path, pins: &ToolPins, progress: Progress) -> Resu
         progress,
     )?;
     Ok(p.llamacpp)
+}
+
+/// Installs audio.cpp's C library if it is missing, for keeping the separation models loaded
+/// (engine_lib.rs). Kept out of [`install`], so the worker bundle and a machine's start-up do not
+/// carry it.
+pub fn install_audiocpp_lib(dir: &Path, pins: &ToolPins, progress: Progress) -> Result<PathBuf> {
+    let p = paths(dir, pins);
+    install_pinned(
+        dir,
+        "audio.cpp library",
+        &pins.audiocpp_lib,
+        host_target(),
+        &p.audiocpp_lib,
+        progress,
+    )?;
+    Ok(p.audiocpp_lib)
 }
 
 fn install_pinned(
@@ -387,6 +414,10 @@ mod tests {
         assert!(
             pins.llamacpp.files.contains_key(target),
             "llama.cpp for {target}"
+        );
+        assert!(
+            pins.audiocpp_lib.files.contains_key(target),
+            "audio.cpp library for {target}"
         );
         for file in pins
             .deno

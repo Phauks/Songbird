@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -39,7 +39,9 @@ use serde_json::{Value, json};
 use crate::cores::Cores;
 use crate::engine::Manifest;
 use crate::gpu_use::{GpuSampler, separation_parts};
-use crate::{beats, engine, envelope, loudness, melody, opus_out, package, roman, youtube};
+use crate::{
+    audio, beats, engine, envelope, loudness, melody, opus_out, package, roman, tools, youtube,
+};
 
 /// Longest a status request may wait for a change.
 pub const MAX_WAIT: Duration = Duration::from_secs(25);
@@ -851,6 +853,9 @@ pub struct MachineWork {
     /// Held while a six-part model a song asks for is checked and, if missing, downloaded, so two
     /// songs never fetch the same file at once.
     pub part_models: Arc<Mutex<()>>,
+    /// audio.cpp's library with the separation models kept loaded, once the worker has fetched
+    /// and warmed it up (engine_lib.rs, worker.rs); until then songs go through audiocpp_cli.
+    pub warm: Arc<OnceLock<Arc<crate::engine_lib::Warm>>>,
     /// Turns on the GPU with the text model that picks song facts (text_model.rs).
     pub gpu: Arc<crate::text_model::GpuTurns>,
     /// The machine's processor cores, shared by every song's steps after separation: what a
@@ -933,6 +938,61 @@ impl MachineWork {
         }
     }
 
+    /// Once the machine is ready for songs (`ready` says Some(true)), fetches audio.cpp's library,
+    /// loads every separation model on the machine and runs each once on a short clip, so the first
+    /// song pays no loading and an RTX 50 card has compiled its GPU code (engine_lib.rs). Songs
+    /// use it from then on; until then, and if anything here fails, they use audiocpp_cli.
+    pub fn keep_models_loaded(
+        &self,
+        tools_dir: PathBuf,
+        songs_at_once: usize,
+        ready: impl Fn() -> Option<bool> + Send + 'static,
+        later: Report,
+    ) {
+        let (manifest, dir, lead, slot, work) = (
+            self.manifest.clone(),
+            self.models_dir.clone(),
+            self.lead_model.clone(),
+            self.warm.clone(),
+            self.work.join("engine-library"),
+        );
+        thread::spawn(move || {
+            loop {
+                match ready() {
+                    Some(true) => break,
+                    Some(false) => return later("engine-library", Err("machine not ready".into())),
+                    None => thread::sleep(Duration::from_millis(500)),
+                }
+            }
+            let result = (|| -> Result<()> {
+                let path =
+                    tools::install_audiocpp_lib(&tools_dir, &manifest.tools, &mut |_, _, _| {})?;
+                let lib = crate::engine_lib::Library::open(&path)?;
+                let threads = thread::available_parallelism().map_or(4, |n| n.get());
+                let warm = crate::engine_lib::Warm::new(lib, songs_at_once, threads);
+                // Waits for the karaoke model, which the worker converts at start.
+                drop(lead.lock().unwrap());
+                fs::create_dir_all(&work)?;
+                let clip = work.join("clip.wav");
+                audio::write_wav(&clip, &warm_up_clip(manifest.engine.sample_rate))?;
+                for id in [
+                    package::LEAD_MODEL,
+                    package::DEFAULT_MODEL,
+                    package::SW_MODEL,
+                ] {
+                    let model = manifest.model(id)?;
+                    if let Some(file) = engine::installed_model(&dir, model)? {
+                        warm.separate(model, &file, None, &clip, &work.join(id))?;
+                    }
+                }
+                let _ = fs::remove_dir_all(&work);
+                slot.set(Arc::new(warm))
+                    .map_err(|_| anyhow!("the library was loaded twice"))
+            })();
+            later("engine-library", result.map_err(|e| format!("{e:#}")));
+        });
+    }
+
     fn served_package(pkg: &package::Package, kbps: u32) -> Value {
         let mut value = serde_json::to_value(pkg).unwrap_or(Value::Null);
         let stems: BTreeMap<&String, String> = pkg
@@ -1011,6 +1071,7 @@ impl Work for MachineWork {
             force: false,
             engine_version: self.engine_version.clone(),
             lead: Some(lead),
+            warm: self.warm.get().cloned(),
         };
         let turn = self.gpu.song();
         // Room on the processor for the engine while it runs, so the GPU is not kept waiting.
@@ -1313,6 +1374,27 @@ pub fn run_tool(bin: &Path, args: &[String]) -> Result<Value> {
                 tail.into_iter().rev().collect::<Vec<_>>().join(" / ")
             )
         }
+    }
+}
+
+/// Eight seconds of quiet noise for warming up the separation models: every model runs the same
+/// GPU code on it as on a song.
+fn warm_up_clip(rate: u32) -> audio::Pcm {
+    let mut seed = 0x2545_f491_u32;
+    let frames = rate as usize * 8;
+    let mut channel = || {
+        (0..frames)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                (seed as f32 / u32::MAX as f32 - 0.5) * 0.05
+            })
+            .collect::<Vec<f32>>()
+    };
+    audio::Pcm {
+        rate,
+        channels: vec![channel(), channel()],
     }
 }
 

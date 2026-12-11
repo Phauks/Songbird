@@ -90,6 +90,23 @@ inside = "llama-b13002/"
 url = "https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-ubuntu-vulkan-x64.tar.gz"
 sha256 = "a29daa218a0d97d88371fbac51d4ec51be214bd6a807f77a3d18e497b825b3d1"
 
+# audio.cpp's C library (include/audiocpp.h, ABI 0.6), so the worker keeps the separation models
+# loaded between songs (src/engine_lib.rs; Trevor, 2026-12-11: "we should keep the models loaded").
+# Built by audio.cpp's own release workflow for Linux with CUDA 12.8 (job linux-cuda-library) from
+# the same v0.9.8 source as the programs above. Its CUDA libraries (cuBLAS, cudart, cuFFT) come from
+# the rented image, as the programs' do. It carries GPU code up to sm_90, so an RTX 50 card compiles
+# it once when the worker warms it up. Apache-2.0, plus the GCC runtime exception for the static
+# libstdc++ inside (GCC-RUNTIME-LICENSE in the archive). Not in the worker bundle: a machine fetches
+# it after it is ready for songs, and uses audiocpp_cli until then.
+[tools.audiocpp_lib]
+version = "v0.9.8-cuda12.8"
+license = "Apache-2.0"
+program = "libaudiocpp.so"
+inside = "libs/"
+[tools.audiocpp_lib.files.x86_64-unknown-linux-gnu]
+url = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/audio-v0.9.8-lib-ubuntu-x64-cuda12.8.tar.gz"
+sha256 = "ee210291844e34b871bc22cb0ee82f2230e7da1c00b3b1aa6dc7334cb5cc7833"
+
 # yt-dlp is not pinned: YouTube changes break older versions, so it follows yt-dlp's nightly
 # channel, "the recommended channel for regular users" (https://github.com/yt-dlp/yt-dlp#update).
 # Each rented machine fetches the newest one when it starts, checked against the release's

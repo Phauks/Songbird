@@ -29,6 +29,8 @@ describe('rental log', () => {
 		expect(newChecks(null, [])).toEqual([]);
 		expect(badEvent({ at: 1, code: 'check', machine: 'm', gpu: 'g', check: 'youtube', seconds: 2, ok: false })).toBe(true);
 		expect(badEvent({ at: 1, code: 'check', machine: 'm', gpu: 'g', check: 'engine', seconds: 2, ok: true })).toBe(false);
+		// Songs still separate without the kept-loaded models, a little slower.
+		expect(badEvent({ at: 1, code: 'check', machine: 'm', gpu: 'g', check: 'engine-library', seconds: 40, ok: false })).toBe(false);
 	});
 
 	it('keeps the newest lines, archives the oldest page, and finds the latest start from its search on', () => {

@@ -10,6 +10,7 @@ use songbird_processor::{
 };
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -55,11 +56,12 @@ enum Cmd {
         #[arg(long)]
         engine: Option<PathBuf>,
     },
-    /// Split a recording into stems and cache them by the recording's hash.
+    /// Split recordings into stems and cache them by each recording's hash.
     Separate {
-        /// The original recording (M4A, MP3, FLAC, WAV or Ogg Vorbis).
-        #[arg(long)]
-        input: PathBuf,
+        /// The original recording (M4A, MP3, FLAC, WAV or Ogg Vorbis); repeat for several, one
+        /// after the other.
+        #[arg(long = "input", required = true)]
+        inputs: Vec<PathBuf>,
         /// Stem cache root; stems go to <cache>/<input sha256>/<model>/.
         #[arg(long)]
         cache: PathBuf,
@@ -83,6 +85,10 @@ enum Cmd {
         /// Separate again even if the cache already has this song and model.
         #[arg(long)]
         force: bool,
+        /// audio.cpp's C library (libaudiocpp.so) to run the models with, kept loaded from one
+        /// recording to the next, instead of audiocpp_cli (src/engine_lib.rs).
+        #[arg(long)]
+        library: Option<PathBuf>,
     },
     /// Run on a GPU machine: prepare the songs a room sends until a time limit. It connects out
     /// to the room in $SONGBIRD_ROOM_URL with the token in $SONGBIRD_ROOM_TOKEN, which are not
@@ -278,6 +284,9 @@ enum ToolsCmd {
     Install {
         #[arg(long)]
         dir: PathBuf,
+        /// Also fetch audio.cpp's C library, which a GPU worker otherwise fetches once it is ready.
+        #[arg(long)]
+        library: bool,
     },
 }
 
@@ -293,8 +302,11 @@ fn run_tools(manifest: &Manifest, action: ToolsCmd) -> Result<()> {
         }
     };
     match action {
-        ToolsCmd::Install { dir } => {
+        ToolsCmd::Install { dir, library } => {
             let paths = tools::install(&dir, pins, &mut progress)?;
+            if library {
+                tools::install_audiocpp_lib(&dir, pins, &mut progress)?;
+            }
             emit(json!({ "event": "done", "paths": paths, "tools": tools::status(&dir, pins) }));
         }
     }
@@ -360,7 +372,7 @@ fn run(cli: Cli) -> Result<()> {
             emit(json!({ "event": "done", "installed": ids }));
         }
         Cmd::Separate {
-            input,
+            inputs,
             cache,
             models_dir,
             model,
@@ -369,28 +381,43 @@ fn run(cli: Cli) -> Result<()> {
             lead,
             engine,
             force,
+            library,
         } => {
-            let req = package::Request {
-                input,
-                cache,
-                models_dir,
-                model,
-                backend,
-                overlap,
-                engine,
-                force,
-                engine_version: None,
-                lead,
-            };
-            let progress = |stage: &str, extra: serde_json::Value| {
-                let mut v = json!({ "event": "progress", "stage": stage });
-                if let (Some(obj), serde_json::Value::Object(more)) = (v.as_object_mut(), extra) {
-                    obj.extend(more);
+            let warm = match library {
+                Some(path) => {
+                    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+                    let lib = songbird_processor::engine_lib::Library::open(&path)?;
+                    Some(Arc::new(songbird_processor::engine_lib::Warm::new(
+                        lib, 1, threads,
+                    )))
                 }
-                emit(v);
+                None => None,
             };
-            let pkg = package::separate(&manifest, &req, progress)?;
-            emit(json!({ "event": "done", "package": pkg }));
+            for input in inputs {
+                let req = package::Request {
+                    input,
+                    cache: cache.clone(),
+                    models_dir: models_dir.clone(),
+                    model: model.clone(),
+                    backend: backend.clone(),
+                    overlap,
+                    engine: engine.clone(),
+                    force,
+                    engine_version: None,
+                    lead: lead.clone(),
+                    warm: warm.clone(),
+                };
+                let progress = |stage: &str, extra: serde_json::Value| {
+                    let mut v = json!({ "event": "progress", "stage": stage });
+                    if let (Some(obj), serde_json::Value::Object(more)) = (v.as_object_mut(), extra)
+                    {
+                        obj.extend(more);
+                    }
+                    emit(v);
+                };
+                let pkg = package::separate(&manifest, &req, progress)?;
+                emit(json!({ "event": "done", "package": pkg }));
+            }
         }
         Cmd::GpuWorker {
             work,

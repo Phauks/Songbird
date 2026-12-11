@@ -1713,6 +1713,7 @@
   "gpu_check_beat_models": "Beat models",
   "gpu_check_youtube": "YouTube",
   "gpu_check_lyrics_models": "Word timing models",
+  "gpu_check_engine_library": "Faster vocal removal",
   "gpu_log_dropped": "Stopped. {why} Cost {cost}.",
   "gpu_log_ready": "Ready after {seconds} s. Songs go to this machine.",
   "gpu_drop_no_hello": "It did not say hello in time.",

@@ -107,13 +107,18 @@ export function newChecks(health: unknown, logged: readonly string[]): CheckDone
 	return done.sort((a, b) => a.seconds - b.seconds);
 }
 
+/** The worker download songs can do without: the kept-loaded separation models. */
+export const OPTIONAL_CHECK = 'engine-library';
+
 /** Lines that say something went wrong; the console opens for them. */
 export function badEvent(event: RentalEvent): boolean {
 	switch (event.code) {
 		case 'dropped':
 			return event.why !== 'lost-race' && event.why !== 'stopped';
 		case 'check':
-			return !event.ok;
+			// Without the kept-loaded models songs still go through the engine program, a second
+			// or so slower (processor/src/engine_lib.rs), so that is no reason to open the console.
+			return !event.ok && event.check !== OPTIONAL_CHECK;
 		case 'rent-failed':
 		case 'none-found':
 		case 'no-answer':

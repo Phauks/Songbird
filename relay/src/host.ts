@@ -12,8 +12,7 @@
  * switches (which prep steps run, src/lib/core/prep/prep.ts), and the parts the host saved for
  * duets and groups, by song id: parts belong to the song, so they stay from room to room. So does
  * the recording the host picked for a song (src/recordings.ts), and so do
- * each song's facts (src/facts.ts), and the host's own pictures and loops for the Soundstage
- * (src/pictures.ts). So are the screens the host added to show the Soundstage (src/screens.ts),
+ * each song's facts (src/facts.ts). So are the screens the host added to show the Soundstage (src/screens.ts),
  * which each later room invites again. And the host's lyrics settings (src/lyrics-settings.ts).
  *
  * A host object is also an account (src/sign-in.ts, src/account-data.ts; Trevor, 2026-12-11): once
@@ -28,7 +27,6 @@ import type { SuggestStored } from './suggestions.ts';
 import { readJson, writeJson } from './stored-json.ts';
 import { GpuAccountDesk } from './gpu.ts';
 import { sealedGpuStorage, sealFor } from './gpu-key-seal.ts';
-import { HostPictures, isPicturesPath } from './pictures.ts';
 import type { GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
 import type { HostGpu } from './machines.ts';
 import { parseSongParts, type SongParts } from '../../src/lib/core/lyrics/parts.ts';
@@ -47,9 +45,8 @@ import type { DeviceLike } from '../../src/lib/core/songs/device-likes.ts';
 const FACT_SONGS_KEPT = 500;
 
 export class Host extends DurableObject<Env> {
-	/** Only the room calls this, for /api/gpu and /api/pictures requests it has checked are from the host. */
+	/** Only the room calls this, for /api/gpu requests it has checked are from the host. */
 	async fetch(request: Request): Promise<Response> {
-		if (isPicturesPath(new URL(request.url).pathname)) return new HostPictures(this.ctx.storage).handle(request);
 		return (await this.gpu()).handle(request);
 	}
 

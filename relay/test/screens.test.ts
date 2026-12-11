@@ -105,13 +105,7 @@ describe('screens added by their code', () => {
 		// The screen key opens the Soundstage, never the host screen.
 		expect((await socket(joined.roomCookie!, 'stage', key)).type).not.toBe('error');
 		expect(await socket(joined.roomCookie!, 'admin', key)).toMatchObject({ type: 'error', reason: 'host-key' });
-		// It reads what the Soundstage shows, and changes nothing.
-		const pictures = await SELF.fetch(`${ORIGIN}/api/pictures`, { headers: { cookie: joined.roomCookie!, 'x-songbird-key': key } });
-		expect(pictures.status).toBe(200);
-		await pictures.body?.cancel();
-		const clear = await SELF.fetch(`${ORIGIN}/api/photos`, { method: 'DELETE', headers: { cookie: joined.roomCookie!, 'x-songbird-key': key } });
-		expect(clear.status).toBe(403);
-		await clear.body?.cancel();
+		// It changes nothing the host controls.
 		const notHost = await SELF.fetch(`${ORIGIN}/api/screens`, { headers: { cookie: joined.roomCookie!, 'x-songbird-key': key } });
 		expect(notHost.status).toBe(403);
 		await notHost.body?.cancel();

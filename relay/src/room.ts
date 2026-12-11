@@ -33,9 +33,6 @@
  * (src/song-data.ts, src/room-songs.ts). The same files feed the room rules: the song map plans skips and trims,
  * the melody scores the singers live, and the host's saved parts say who is scored on which lines.
  *
- * The host's own pictures and loops for the Soundstage live in the host's object (src/pictures.ts);
- * the room passes those requests on after checking the host key.
- *
  * Screens that show the Soundstage by themselves (a TV's browser, a game console) are added by the
  * code they show, at /api/screens (src/screens.ts). Each gets a screen key that opens only the
  * Soundstage, and its Soundstage socket is tagged `scr:<screen id>` too.
@@ -64,8 +61,6 @@ import { gpuProviders } from './gpu-providers.ts';
 import { MachineFactPicker, RoomFacts, type FactShelf } from './facts.ts';
 import { MusicBrainzVideoFinder, PrepVideoFinder, RoomFullSongs, SearchVideoFinder, YouTubeEmbedCheck } from './full-song.ts';
 import { handleHelp, isHelpPath } from './help.ts';
-import { isPhotosPath, RoomPhotos } from './photos.ts';
-import { isPicturesPath } from './pictures.ts';
 import { handleLyricsSettings, LYRICS_SETTINGS_PATH } from './lyrics-settings.ts';
 import { DEFAULT_WORD_TIMING, upgradeLyricsSettings, type WordTiming } from '../../src/lib/core/lyrics/word-timing.ts';
 import { MachineLink } from './machine-link.ts';
@@ -166,8 +161,6 @@ export class Room extends DurableObject<Env> {
 		host: async () => (await this.host()) as unknown as LibraryShelf,
 		prepared: (song) => this.prepared(song),
 		sendByRole: (messageFor) => this.screens.sendByRole(messageFor),
-		// The recap means the session is over: guest photos are deleted (src/lib/core/stage/photos.ts).
-		onRecap: () => this.guestPhotos().clear(),
 		waitUntil: (work) => this.ctx.waitUntil(work)
 	});
 
@@ -295,10 +288,8 @@ export class Room extends DurableObject<Env> {
 			return answer;
 		}
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
-		if (isPhotosPath(url.pathname)) return this.guestPhotos().handle(request, url, () => this.isHost(request, secretHash), () => this.isScreen(request, secretHash));
 		const screensPath = SCREENS_PATH.exec(url.pathname);
 		if (screensPath) return this.screenKeys.handle(request, screensPath[1], () => this.isHost(request, secretHash));
-		if (isPicturesPath(url.pathname)) return this.pictures(request, secretHash);
 		if (url.pathname.startsWith('/api/facts')) return this.songFacts().handle(request, url, await this.load(), () => this.isHost(request, secretHash));
 		if (url.pathname === '/api/full-song') return this.fullSongs().handle(request);
 		const stored = storedPathFor(url.pathname);
@@ -517,20 +508,6 @@ export class Room extends DurableObject<Env> {
 		return !!given && sameHash(await hashSecret(given), secretHash);
 	}
 
-	/** The host, or a screen added by its code: what the Soundstage may read (pictures, photos). */
-	private async isScreen(request: Request, secretHash: string): Promise<boolean> {
-		if (await this.isHost(request, secretHash)) return true;
-		return (await this.screenKeys.screenFor(request.headers.get('x-songbird-key') ?? '')) !== null;
-	}
-
-	/** The host's own pictures and loops (src/pictures.ts). Host only: they are the host's files. */
-	private async pictures(request: Request, secretHash: string): Promise<Response> {
-		// A screen's Soundstage reads them; only the host changes them.
-		const reading = request.method === 'GET' || request.method === 'HEAD';
-		if (!(await (reading ? this.isScreen(request, secretHash) : this.isHost(request, secretHash)))) return Response.json({ error: 'host-only' }, { status: 403 });
-		return (await this.host()).fetch(request);
-	}
-
 	/**
 	 * The host's rented GPU card. The account (key, settings) is kept in the host's own object
 	 * (src/gpu.ts); tonight's machines are the room's (src/machines.ts), so the room adds them to
@@ -614,11 +591,6 @@ export class Room extends DurableObject<Env> {
 				return [key ?? '', room.join.url ?? '', room.join.code ?? '', room.code];
 			}
 		});
-	}
-
-	/** Photos guests send for the Soundstage (src/photos.ts). */
-	private guestPhotos(): RoomPhotos {
-		return new RoomPhotos(this.ctx.storage, async () => (await this.load()).display.guestPhotos, () => this.screens.blocked());
 	}
 
 	/**

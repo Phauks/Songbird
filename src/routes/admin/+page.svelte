@@ -188,7 +188,6 @@
 			{place}
 			onplace={(next) => hostPlace.go(next)}
 			alerts={needsHost(problems).length}
-			onaccount={() => hostPlace.reveal('account')}
 		>
 			{#snippet stage()}
 				<OpenSoundstage stageUrl="/stage#key={key}" />

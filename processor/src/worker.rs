@@ -188,6 +188,7 @@ pub fn serve(
         backend: opts.backend.clone(),
         engine_version: opts.engine_version.clone(),
         lead_model: Default::default(),
+        part_models: Default::default(),
         tools: youtube::Tools {
             ytdlp: opts.tools.ytdlp.clone(),
             deno: opts.tools.deno.clone(),
@@ -532,6 +533,7 @@ fn test_jobs(opts: &WorkerOptions) -> Arc<Jobs<MachineWork>> {
             backend: opts.backend.clone(),
             engine_version: opts.engine_version.clone(),
             lead_model: Default::default(),
+            part_models: Default::default(),
             tools: youtube::Tools {
                 ytdlp: opts.tools.ytdlp.clone(),
                 deno: None,

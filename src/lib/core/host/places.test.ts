@@ -48,6 +48,8 @@ describe('host places', () => {
 		expect(placeOf('trims')).toBe('settings');
 		expect(placeOf('rentedGpu')).toBe('settings');
 		expect(PLACE_CARDS.settings[3]).toBe('lyricsSettings');
+		// The Separation model sits under Lyrics (Song parts mockup, Trevor 2026-12-11: "looks fine").
+		expect(PLACE_CARDS.settings[4]).toBe('songParts');
 	});
 
 	it('keeps Games to a section per game and extra, fairness and standings, with Pitch and scoring in Settings', () => {

@@ -319,6 +319,11 @@ export interface WorkerLaunch {
 	/** Arguments after `songbird-processor gpu-worker`, limits included. */
 	workerArgs: string[];
 	/**
+	 * The six-part model the machine installs at start (processor/engine.toml ids): the host's
+	 * Separation model. The worker's own default when left out.
+	 */
+	partsModel?: string;
+	/**
 	 * The room the worker connects out to, with a one-off token (processor/src/tunnel.rs). Given to
 	 * it as environment variables.
 	 */

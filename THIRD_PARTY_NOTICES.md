@@ -37,7 +37,15 @@ Last audited 2026-12-04 (worker bundle licence texts added the same day).
   `audiocpp_cli` program runs it (processor/src/engine.rs). Our reading: Songbird's own programs only
   start that program and read the audio it writes, so that is not a combined work with Songbird, and
   neither the checkpoint nor the GGUF is ever passed on. processor/engine.toml records the licence.
-- **BS-RoFormer** is off. audio.cpp marks its checkpoint "Unclear" because "the source of the
+- **BS-RoFormer SW**, one of the two six-part models the host can choose in Settings > Song parts
+  (the default), states no licence: audio.cpp's
+  [model licence table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md)
+  lists it as "Not stated", with commercial use "Unclear", and a copy others point to says it was
+  rehosted "without a stated license" ([elicwhite/bs-roformer-sw-6stem-onnx](https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx)).
+  Trevor chose to offer it anyway on 2026-12-11 ("Offer both in Settings"). Songbird does not ship
+  it: the rented GPU machine downloads the GGUF from Hugging Face, and audio.cpp's separate program
+  runs it. HT-Demucs stays as the other choice. processor/engine.toml records it as "None stated".
+- **BS-RoFormer ep368** is off. audio.cpp marks its checkpoint "Unclear" because "the source of the
   ep368 checkpoint is not documented"
   ([model licence table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md)).
   Keep it off until that changes.
@@ -97,8 +105,9 @@ says its licence names "follow audio.cpp's model license reference".
 
 | Model | Used for | Licence | Source |
 | --- | --- | --- | --- |
-| HT-Demucs 6-stem (`htdemucs-6stems-q8_0.gguf`, the default) and 4-stem (`htdemucs-q8_0.gguf`) | Vocal removal and the mixer's parts | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) ("Yes" for commercial use); [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE), "Copyright (c) Meta Platforms, Inc. and affiliates" |
+| HT-Demucs 6-stem (`htdemucs-6stems-q8_0.gguf`, the other Separation model) and 4-stem (`htdemucs-q8_0.gguf`) | Vocal removal and the mixer's parts | MIT | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) ("Yes" for commercial use); [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE), "Copyright (c) Meta Platforms, Inc. and affiliates" |
 | BS-RoFormer karaoke by anvuew (`karaoke_bs_roformer_anvuew.ckpt`, made into `karaoke-bs-roformer-anvuew-q8_0.gguf` on the machine) | Lead vocals, so the rest's vocals become backing vocals | GPL-3.0 | [model card](https://huggingface.co/anvuew/karaoke_bs_roformer); fetched and converted on the rented machine only, never passed on |
+| BS-RoFormer SW (`bs-roformer-sw-q8_0.gguf`, the default Separation model) | The mixer's six parts, chosen in Settings > Song parts | None stated | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) ("Not stated", commercial use "Unclear"); [GGUF](https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/d10b30545a7488e023baf7e34833c26a431734d7/BS-RoFormer-SW-GGUF); fetched on the rented machine only, never passed on |
 | Cohere Transcribe 2.0 Nano (`cohere-transcribe-2.0-nano-q8_0.gguf`) | Word timing, and finding where plain lyrics are sung | Apache-2.0 | [audio.cpp table](https://github.com/0xShug0/audio.cpp/blob/v0.9.8/docs/model_licenses.md) (row `cohere_asr2`); [model card](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (`license: apache-2.0`); [GGUF](https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/60fa79690f0d53f363793ed34559f61ce9c8a2c9/Cohere-Transcribe-2-GGUF) |
 | Beat This! (small and large, mel front end) | Beats and bars | MIT | "The code and the published model weights are released under the MIT license" ([CPJKU/beat_this](https://github.com/CPJKU/beat_this#license)); Rust port [danigb/beat-this-rs](https://github.com/danigb/beat-this-rs) is MIT |
 | Gemma 4 E4B, 4-bit GGUF by Unsloth (`gemma-4-E4B-it-Q4_K_M.gguf`) | Picking story facts from a song's Wikipedia article (docs/facts.md); off by default, fetched only when `worker.textModel` names it | Apache-2.0 | [Google model card](https://huggingface.co/google/gemma-4-E4B-it); [GGUF](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF) (`license: apache-2.0`) |

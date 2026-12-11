@@ -472,10 +472,15 @@ mod tests {
                 assert!(model.url.contains("/resolve/") && model.url.ends_with(".ckpt"));
                 continue;
             }
+            // Pinned to one revision of the GGUF repository, never to a branch.
+            let revision = model
+                .url
+                .split("/resolve/")
+                .nth(1)
+                .and_then(|rest| rest.split('/').next())
+                .unwrap_or_default();
             assert!(
-                model
-                    .url
-                    .contains("/resolve/af8e30c95ed885d889cee2d4963c10204d6730bb/"),
+                revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()),
                 "{} not pinned",
                 model.file
             );
@@ -487,6 +492,12 @@ mod tests {
         assert_eq!(
             karaoke.file_sha256(),
             &karaoke.convert.as_ref().unwrap().sha256
+        );
+        let sw = m.model(crate::package::SW_MODEL).unwrap();
+        assert_eq!(sw.family, "bs_roformer");
+        assert_eq!(
+            sw.stems,
+            ["vocals", "drums", "bass", "other", "guitar", "piano"]
         );
         assert_eq!(
             m.model_tag("htdemucs").unwrap(),

@@ -7,6 +7,7 @@ import { classifyToolFailure, type ProblemCode } from '../errors/problems.ts';
 import type { Song } from '../songs/songs.ts';
 import { PREP_WARNINGS, type PrepWarning, type SongPrep } from './prep.ts';
 import type { PrepDetail } from './prep-track.ts';
+import type { SeparationModel } from './separation-model.ts';
 
 /** One song for the worker (processor/src/jobs.rs JobSpec). */
 export interface JobSpec {
@@ -106,7 +107,7 @@ export function jobSpecFor(
 	song: Song,
 	youtube: string,
 	priority: number,
-	options: { video?: boolean } = {}
+	options: { video?: boolean; model?: SeparationModel } = {}
 ): JobSpec {
 	const spec: JobSpec = {
 		id: jobIdFor(song.id),
@@ -115,6 +116,8 @@ export function jobSpecFor(
 		kbps: STEM_KBPS,
 		beats: 'full'
 	};
+	// The host's Separation model (separation-model.ts); the worker's own default is HT-Demucs.
+	if (options.model) spec.model = options.model;
 	if (options.video) spec.video = VIDEO_HEIGHT;
 	spec.lyrics = { title: song.title, artist: song.artist };
 	if (song.album) spec.lyrics.album = song.album;

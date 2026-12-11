@@ -62,6 +62,8 @@ import { MusicBrainzVideoFinder, PrepVideoFinder, RoomFullSongs, SearchVideoFind
 import { handleHelp, isHelpPath } from './help.ts';
 import { handleLyricsSettings, LYRICS_SETTINGS_PATH } from './lyrics-settings.ts';
 import { DEFAULT_WORD_TIMING, upgradeLyricsSettings, type WordTiming } from '../../src/lib/core/lyrics/word-timing.ts';
+import { handleSongPartsSettings, SONG_PARTS_SETTINGS_PATH } from './song-parts-settings.ts';
+import { DEFAULT_SEPARATION_MODEL, upgradeSongPartsSettings, type SeparationModel } from '../../src/lib/core/prep/separation-model.ts';
 import { MachineLink } from './machine-link.ts';
 import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
@@ -119,6 +121,8 @@ export class Room extends DurableObject<Env> {
 	private filesNow: SongFiles | null = null;
 	/** The host's Word timing choice, read from the host's object with song prep and kept as it changes. */
 	private wordTiming: WordTiming = DEFAULT_WORD_TIMING;
+	/** The host's Separation model, read from the host's object with song prep and kept as it changes. */
+	private separationModel: SeparationModel = DEFAULT_SEPARATION_MODEL;
 	/** The stored folder of a prepared song's stems and data files, or null before it is prepared. */
 	private readonly stemFolder = (songId: string): string | null => {
 		const status = this.prepNow?.status(songId);
@@ -264,6 +268,12 @@ export class Room extends DurableObject<Env> {
 				const saved = upgradeLyricsSettings(await answer.clone().json());
 				this.wordTiming = saved.wordTiming;
 			}
+			return answer;
+		}
+		if (url.pathname === SONG_PARTS_SETTINGS_PATH) {
+			if (!(await this.isHost(request, secretHash))) return Response.json({ error: 'host-only' }, { status: 403 });
+			const answer = await handleSongPartsSettings(request, await this.host());
+			if (request.method === 'POST' && answer.ok) this.separationModel = upgradeSongPartsSettings(await answer.clone().json()).model;
 			return answer;
 		}
 		if (isHelpPath(url.pathname)) return this.help(request, url, secretHash);
@@ -682,6 +692,7 @@ export class Room extends DurableObject<Env> {
 		this.machinesNow = new RoomMachines({
 			storage: this.ctx.storage,
 			host: async () => (await this.host()).gpuForRoom(),
+			partsModel: async () => (await (await this.host()).songPartsSettings()).model,
 			history: async () => (await this.host()).gpuHistory(),
 			saveHistory: async (change) => {
 				const host = await this.host();
@@ -714,6 +725,9 @@ export class Room extends DurableObject<Env> {
 			this.wordTiming = await this.host()
 				.then(async (host) => (await host.lyricsSettings()).wordTiming)
 				.catch(() => DEFAULT_WORD_TIMING);
+			this.separationModel = await this.host()
+				.then(async (host) => (await host.songPartsSettings()).model)
+				.catch(() => DEFAULT_SEPARATION_MODEL);
 			const prep = await RoomPrep.open({
 				storage: this.ctx.storage,
 				files: this.files(),
@@ -721,6 +735,7 @@ export class Room extends DurableObject<Env> {
 				// The host's pick from an earlier room, else the video of a song added from a link.
 				picked: async (song) => (await (await this.host()).recording(song.id).catch(() => null)) ?? (await linkedRecording(song)),
 				videoMode: () => this.room?.display.video ?? false,
+				separationModel: () => this.separationModel,
 				search: this.youtube,
 				onChange: (songs) => {
 					this.screens.broadcast({ type: 'prep', songs });

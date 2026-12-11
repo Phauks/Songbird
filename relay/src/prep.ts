@@ -51,6 +51,7 @@ import { DEFAULT_STORAGE_SETTINGS, songsToClear, type StoredSong } from '../../s
 import { WorkerError, type WorkerApi } from './machine-link.ts';
 import type { WorkerRoute } from './machines.ts';
 import type { SwapReason, WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
+import type { SeparationModel } from '../../src/lib/core/prep/separation-model.ts';
 import { storedPathFor, type SongFiles } from './song-files.ts';
 
 /** What song prep needs from tonight's machines (src/machines.ts), so it never sees a provider. */
@@ -69,6 +70,8 @@ export interface PrepOptions {
 	machines: PrepMachines;
 	/** True when the stage shows music videos (the room's display settings). */
 	videoMode: () => boolean;
+	/** The host's Separation model (src/lib/core/prep/separation-model.ts); the worker's default when left out. */
+	separationModel?: () => SeparationModel;
 	/** The recording the host picked for a song in an earlier room (src/host.ts), or null. */
 	picked?: (song: Song) => Promise<Recording | null>;
 	/**
@@ -460,7 +463,7 @@ export class RoomPrep {
 				this.#update(song.id, { step: 'downloading', progress: 0, source: flight.source });
 			}
 			if (flight.machine === machine && flight.priority === priority) continue;
-			const spec = jobSpecFor(song, flight.candidate.ref, priority, { video: flight.video });
+			const spec = jobSpecFor(song, flight.candidate.ref, priority, { video: flight.video, model: this.o.separationModel?.() });
 			await client.submit(spec);
 			if (flight.machine !== machine) flight.movedAt = this.#now;
 			flight.machine = machine;

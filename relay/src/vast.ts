@@ -358,7 +358,7 @@ export function startScript(launch: WorkerLaunch): string {
 			'while kill -0 $g 2>/dev/null; do sleep 2; say "step bundle $(du -cb $D/bundle.tgz* 2>/dev/null | tail -1 | cut -f1) $(cat $D/bundle.tgz.size 2>/dev/null)"; done; ' +
 			`wait $g && echo ${quoted(`${launch.bundle.sha256}  ${dir}/bundle.tgz`)} | sha256sum -c - >/dev/null && tar xzf $D/bundle.tgz -C ${WORKER_HOME}` +
 			` && say "step tools" && ${worker} tools install --dir ${WORKER_HOME}/tools >$D/tools.log 2>&1` +
-			` && say "step models" && ${worker} install --models-dir $D/models >$D/install.log 2>&1` +
+			` && say "step models" && ${worker} install --models-dir $D/models${launch.partsModel ? ` --model ${quoted(launch.partsModel)}` : ''} >$D/install.log 2>&1` +
 			` && say "step worker" && ${worker} gpu-worker ${launch.workerArgs.map(quoted).join(' ')} >$D/worker.log 2>&1`,
 		'gone'
 	];

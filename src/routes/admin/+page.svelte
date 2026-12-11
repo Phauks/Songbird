@@ -352,7 +352,7 @@
 		padding: 0 var(--page-pad) var(--page-pad);
 	}
 	.wrap {
-		max-width: 1600px;
+		max-width: var(--page-max);
 		margin: var(--page-pad) auto 0;
 		display: flex;
 		flex-direction: column;

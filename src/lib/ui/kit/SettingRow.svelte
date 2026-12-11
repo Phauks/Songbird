@@ -73,6 +73,15 @@
 		justify-content: flex-end;
 		min-width: 0;
 	}
+	/* A joined bar of choices keeps its words on one line where the row has room: the setting's
+	   name wraps first (found 2026-12-10 at 1280px wide: "Show button" broke over two lines). The
+	   name still keeps a share of the row. */
+	@container setting (min-width: 561px) {
+		.control:has(> :global(.segments)) {
+			flex-shrink: 0;
+			max-width: calc(100% - 9rem);
+		}
+	}
 	/* Pick lists and steppers on the right take a steady width, so the rows' controls line up. */
 	.control > :global(select),
 	.control > :global(.stepper) {

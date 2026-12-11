@@ -129,6 +129,11 @@
 	--page-pad: 1rem;
 	--card-gap: 0.75rem;
 	--card-pad: 1rem;
+	/* The widest the host screen's page gets, top bar and cards alike, so both keep the same edges on
+	   every screen. It is a full HD screen's width, so the page fills such a screen with the side
+	   menu whole or collapsed, and sits in the middle of a wider one (Trevor, 2026-12-10: "some
+	   spaces were designed for certain widths"). */
+	--page-max: 1920px;
 
 	/* Buttons (classes.css .btn, Trevor 2026-12-05 "Soft fills": no borders on any button). A second
 	   action has a soft fill and a quiet one a fainter fill, each a little lighter under the pointer; an

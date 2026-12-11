@@ -54,6 +54,16 @@
 		border-bottom: 1px solid var(--border);
 		container: topbar / inline-size;
 	}
+	/* Wide screens: the bar's things keep the page's own edges and its widest width (--page-max),
+	   so the search starts above the first card and the room button ends above the last one, with
+	   the side menu whole or collapsed (Trevor, 2026-12-10). The bar's line still crosses the screen. */
+	@media (min-width: 900px) {
+		.topbar > :global(.brandbar) {
+			max-width: calc(var(--page-max) + 2 * var(--page-pad));
+			margin-inline: auto;
+			padding-inline: var(--page-pad);
+		}
+	}
 	.search {
 		flex: 1;
 		min-width: 0;

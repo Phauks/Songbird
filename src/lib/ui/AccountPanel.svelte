@@ -55,7 +55,7 @@
 				{#snippet children(id)}
 					<input
 						type="text"
-						class="name"
+						class="textbox name"
 						aria-labelledby={id}
 						bind:value={name}
 						onblur={rename}
@@ -83,9 +83,8 @@
 					<MonitorSmartphone size={22} aria-hidden="true" />
 					<span class="words">
 						<strong>{device.device}</strong>
-						<span class="note">
-							{#if device.current}{m.account_this_device()}. {/if}{m.account_signed_in_on({ date: day(device.at) })}{#if !device.current}. {m.account_last_used({ date: day(device.lastAt) })}{/if}
-						</span>
+						<span class="note">{device.current ? m.account_this_device() : m.account_last_used({ date: day(device.lastAt) })}</span>
+						<span class="note">{m.account_signed_in_on({ date: day(device.at) })}</span>
 					</span>
 					{#if !device.current}
 						<button

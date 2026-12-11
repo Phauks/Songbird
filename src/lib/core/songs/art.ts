@@ -77,8 +77,7 @@ const ART_HOSTS = ['dzcdn.net', 'api.deezer.com', 'coverartarchive.org', 'i.ytim
  * Whether a song may carry this art address. A song reaches the room in a message from a screen,
  * guests' included, and its art is then shown on every screen. So only the image servers the
  * catalogues use are taken: a guest cannot put a picture of their own choosing on the
- * Soundstage (guest photos need the host's approval, stage/photos.ts) or make every screen call
- * a server of theirs.
+ * Soundstage or make every screen call a server of theirs.
  */
 export function isSongArtAddress(value: unknown): value is string {
 	if (typeof value !== 'string' || value.length > 500) return false;

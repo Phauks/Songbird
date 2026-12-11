@@ -16,13 +16,8 @@ const INFO_KEY = 'account';
 const SESSIONS_KEY = 'sessions';
 const LIBRARY = 'library';
 const GPU_KEY = 'gpu';
-/**
- * Kept apart when a device's data is brought in: the account's own details and sessions, the
- * library (merged on its own), and the host's pictures and loops, whose bytes are SQLite rows a
- * key listing does not reach (src/pictures.ts). A device's pictures stay behind: copying a
- * picture's bytes between objects is left for when someone needs it (our own choice).
- */
-const NOT_BROUGHT = [INFO_KEY, SESSIONS_KEY, 'pictures'];
+/** Kept apart when a device's data is brought in: the account's own details and sessions (the library is merged on its own). */
+const NOT_BROUGHT = [INFO_KEY, SESSIONS_KEY];
 /** Most keys one storage call reads or writes (https://developers.cloudflare.com/durable-objects/api/storage-api/). */
 const BATCH = 128;
 
@@ -118,7 +113,7 @@ export class AccountData {
 		for (let i = 0; i < toWrite.length; i += BATCH) await this.storage.put(Object.fromEntries(toWrite.slice(i, i + BATCH).map((key) => [key, missing[key]])));
 	}
 
-	/** Deletes everything this object keeps: the account, its library, settings, key and pictures. */
+	/** Deletes everything this object keeps: the account, its library, settings and key. */
 	async deleteAll(): Promise<void> {
 		await this.storage.deleteAll();
 	}

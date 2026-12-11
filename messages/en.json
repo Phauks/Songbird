@@ -892,10 +892,6 @@
   "look_shader_text": "Slow flowing scenes: aurora, nebula, liquid light. Tinted by the cover art.",
   "look_plain": "Plain dark",
   "look_plain_text": "No movement at all. Best for reading and for older devices.",
-  "look_pictures": "My pictures and loops",
-  "look_pictures_text": "Your own pictures and short video loops, one after another.",
-  "look_photos": "Guest photos",
-  "look_photos_text": "Photos guests send from their devices, once you choose to show them. See Guest photos below.",
   "look_cost_light": "Light on the device",
   "look_cost_medium": "Medium",
   "look_cost_gpu": "Needs a graphics chip",
@@ -919,38 +915,6 @@
   "look_video_label": "Music videos",
   "look_video_note": "Songs without a video always use the look below.",
   "look_background": "Background look",
-  "look_pictures_title": "My pictures and loops",
-  "look_pictures_add": "Add pictures or loops",
-  "look_pictures_drop": "or drop files here",
-  "look_pictures_usage": "{count} of {max} files, {used} of {total}",
-  "look_pictures_loop": "Loop",
-  "look_pictures_remove": "Remove {name}",
-  "look_pictures_uploading": "Uploading {name}",
-  "look_pictures_empty": "No pictures or loops yet. Album glow shows until you add some.",
-  "look_pictures_hint": "Pictures (JPEG, PNG, WebP, GIF, AVIF) and video loops (MP4, WebM) show in the order you added them. Loops play without sound. Up to {size} a file.",
-  "look_pictures_kept": "Kept with your host data on the Songbird relay until you remove them, so every room you start from this browser can use them. Only the Soundstage can open them. Guest devices and the join link can't.",
-  "look_pictures_too_big": "{name} is larger than {size}. Choose a smaller file.",
-  "look_pictures_not_picture": "Songbird can't show {name}. Choose a JPEG, PNG, WebP, GIF or AVIF picture, or an MP4 or WebM loop.",
-  "look_pictures_too_many": "You have {max} files, the most Songbird keeps. Remove some to add more.",
-  "look_pictures_full": "There isn't space for {name}. Remove some files to add more.",
-  "look_pictures_failed": "Couldn't upload {name}. Try again.",
-  "look_pictures_unreachable": "Couldn't reach the Songbird relay. Try again in a moment.",
-  "look_picture_stays": "Each picture stays",
-  "look_seconds": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} second",
-        "countPlural=*": "{count} seconds"
-      }
-    }
-  ],
   "look_viz_title": "Visualizer and stems",
   "look_viz_field": "Visualizer",
   "look_shader_field": "Shader scene",
@@ -960,90 +924,6 @@
   "look_quality": "Quality",
   "look_cycle": "Change the look every song",
   "look_flash_note": "Visuals never flash on the beat: brightness stays steady and the music moves them gently. They lift during long instrumental breaks.",
-  "photo_problem_off": "The host has turned off guest photos for now.",
-  "photo_problem_too_big": "That photo is too big to send. Try another one.",
-  "photo_problem_not_photo": "That file isn't a photo Songbird can show. Try a JPEG or PNG.",
-  "photo_problem_too_many": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "You have {count} photo waiting for the host. Send more once they've had a look.",
-        "countPlural=*": "You have {count} photos waiting for the host. Send more once they've had a look."
-      }
-    }
-  ],
-  "photo_problem_too_soon": "Wait a few seconds before sending another photo.",
-  "photo_problem_full": "The room has all the photos it can hold.",
-  "photo_problem_failed": "The photo didn't send. Check that this device is online and try again.",
-  "photo_problem_unreadable": "That photo couldn't be opened. Try another one.",
-  "photo_state_waiting": "Waiting for the host",
-  "photo_state_shown": "On the Soundstage now",
-  "photo_state_declined": "Not shown",
-  "photo_back": "Back",
-  "photo_title": "Send a photo",
-  "photo_intro": "It shows behind the lyrics on the Soundstage once the host says yes.",
-  "photo_preview_alt": "Ready to send",
-  "photo_none_picked": "No photo picked yet",
-  "photo_take": "Take a photo",
-  "photo_choose": "Choose one",
-  "photo_show_name": "Show my name with it ({name})",
-  "photo_sending": "Sending…",
-  "photo_send": "Send to the host",
-  "photo_sent_title": "Sent to this room",
-  "photo_sent_row": "Photo {number}: {state}",
-  "photo_privacy": "Photos stay with the host and are deleted within a day.",
-  "phone_photos_label": "Guest photos",
-  "phone_photos_title": "Send a photo to the Soundstage",
-  "phone_photos_note": "The host sees it first and chooses what goes on the Soundstage.",
-  "phone_photos_send": "Send",
-  "photos_title": "Guest photos",
-  "photos_gate": "Nothing reaches the Soundstage until you choose Show on the Soundstage.",
-  "photos_use_look": "{#button}Use the Guest photos look{/button} to show them behind the lyrics.",
-  "photos_showing": "Showing with the Guest photos look.",
-  "photos_unreachable": "Couldn't reach Songbird on this device. Trying again.",
-  "photos_waiting": "Waiting for you ({count})",
-  "photos_none_new": "No new photos. Guests send them from the Send a photo button on their devices.",
-  "photos_off": "Guests can't send photos right now.",
-  "photos_alt": "Photo from {name}",
-  "photos_alt_guest": "Photo from a guest",
-  "photos_from": "From {#strong}{name}{/strong}, {ago}",
-  "photos_from_guest": "From {#strong}a guest{/strong}, {ago}",
-  "photos_from_plain": "From {name}",
-  "photos_from_guest_plain": "From a guest",
-  "photos_show": "Show on the Soundstage",
-  "photos_decline": "Don't show",
-  "photos_on_stage": "On the Soundstage ({count})",
-  "photos_on_stage_none": "Photos you show appear here.",
-  "photos_take_down": "Remove",
-  "photos_stays": "Each photo stays",
-  "photos_show_names": "Show the sender's name on the photo",
-  "photos_delete_all": "Delete all",
-  "photos_keep": "Keep them",
-  "photos_delete_tonight": "Delete all photos",
-  "photos_note": "Photos stay with the room and are deleted within a day. Each picture time is shared with your own pictures.",
-  "photos_just_now": "just now",
-  "photos_minutes_ago": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} min ago",
-        "countPlural=*": "{count} min ago"
-      }
-    }
-  ],
-  "stagebg_photo_from": "From {name}",
   "problem_youtube_blocked_title": "YouTube wouldn't let Songbird download {subject}",
   "problem_youtube_blocked_fix": "YouTube sometimes refuses a machine for a while. Songbird already tried a fresh rented machine. Wait a few minutes and try again.",
   "problem_ytdlp_outdated_title": "The song downloader needs an update",
@@ -2012,7 +1892,6 @@
   "soundstage_screens_note": "Screens added by their code",
   "soundstage_display_note": "Parts shown, join code and notes lane",
   "soundstage_look_note": "Background, videos and visualizer",
-  "soundstage_photos_note": "Photos from guests on the Soundstage",
   "soundstage_reading_note": "Font, text size and colors",
   "soundstage_facts_note": "Facts shown with each song",
   "mics_sections": "Mics and speakers sections",

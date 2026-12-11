@@ -33,7 +33,6 @@ export const CARDS = [
 	'keyTempo',
 	'mics',
 	'singerDevices',
-	'guestPhotos',
 	'charts',
 	'likedSongs',
 	'history',
@@ -97,7 +96,7 @@ export const PLACE_CARDS: Readonly<Record<PlaceId, readonly CardId[]>> = {
 	// format as settings and games"). Screens first: the screens that show the Soundstage, added by
 	// their code (approved mockup, Trevor 2026-12-06, https://claude.ai/artifact/VLWfT6pyeUxzx12P2t55zp).
 	// SoundstagePlace.svelte.
-	tv: ['screens', 'tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts'],
+	tv: ['screens', 'tvDisplay', 'stageLook', 'reading', 'facts'],
 	// One section at a time, picked from a list, like Settings (Trevor, 2026-12-10: "it becomes
 	// like a setting nav, with picking on the left ... and details on the right"). Every game and
 	// extra is a section with its own switch in the list, and there is no switch for the whole of

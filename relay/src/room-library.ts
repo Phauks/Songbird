@@ -29,8 +29,6 @@ export interface LibraryOptions {
 	prepared: (song: Song) => boolean;
 	/** Sends each screen its own message by its role (null: nothing for that role). */
 	sendByRole: (messageFor: (role: Role) => ServerMessage | null) => void;
-	/** The recap showed: the session is over (guest photos are deleted). */
-	onRecap: () => Promise<void>;
 	waitUntil: (work: Promise<unknown>) => void;
 }
 
@@ -59,7 +57,6 @@ export class RoomLibrary {
 	/** Keeps a changed library in the host's object and tells every screen what changed. */
 	async change(next: Library): Promise<void> {
 		if (next === this.#library) return;
-		if (next.recap && next.recap !== this.#library?.recap) await this.o.onRecap();
 		this.#library = next;
 		await (await this.o.host()).saveLibrary(next);
 		this.#tell(next);

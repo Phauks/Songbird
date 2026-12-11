@@ -10,7 +10,7 @@
  *   relay's own room-code page is shown as it is and never saved (`pageAnswer` in
  *   src/lib/core/joining/install.ts), so after a room closes the icon still reaches the code box;
  * - built files, whose names change with every build: from the cache first;
- * - nothing under /api (songs, searches, stems, photos) is ever stored.
+ * - nothing under /api (songs, searches, stems) is ever stored.
  * Service worker behaviour: https://svelte.dev/docs/kit/service-workers and
  * https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers
  */

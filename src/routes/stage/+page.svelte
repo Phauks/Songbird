@@ -68,7 +68,6 @@
 	import { lineTags, recordingHeads, recordingTags } from '#lib/ui/parts-format.ts';
 	import { twoVoices } from '#lib/core/singing/two-voices.ts';
 	import { breakAt, heldLines, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
-	import { PictureSource } from '#lib/client/pictures.svelte.ts';
 	import { playedMix } from '#lib/core/party/locks.ts';
 
 	let room = $state<RoomConnection | null>(null);
@@ -107,7 +106,6 @@
 			void leaveRoom();
 			return;
 		}
-		stageKey = key;
 		room = new RoomConnection('stage', { hostKey: key, output: outputId('stage') });
 		room.connect();
 		const connection = room;
@@ -259,20 +257,6 @@
 		return () => query.removeEventListener('change', change);
 	});
 	const display = $derived(live?.display ?? null);
-	// The host's pictures and loops, read only while the pictures look is chosen.
-	let stageKey = $state('');
-	let pictures = $state<PictureSource | null>(null);
-	$effect(() => {
-		const kind = display?.look;
-		if (!stageKey || (kind !== 'pictures' && kind !== 'photos')) return;
-		const source = new PictureSource(stageKey, kind);
-		source.start();
-		pictures = source;
-		return () => {
-			source.stop();
-			pictures = null;
-		};
-	});
 	const reduced = $derived(display ? reducedMotion(display.motion, systemReduced) : systemReduced);
 	const colorsNow = $derived(display ? palette(display) : null);
 	const lookNow = $derived(display ? lookForSong(display, live?.history.length ?? 0) : null);
@@ -411,7 +395,7 @@
 			 style={laneVars}>
 			{#if display && lookNow}
 				<StageBackground
-					look={videoWhere === 'full' ? 'plain' : entry ? lookNow.look : display.look === 'plain' || display.look === 'pictures' || display.look === 'photos' ? display.look : 'glow'}
+					look={videoWhere === 'full' ? 'plain' : entry ? lookNow.look : display.look === 'plain' ? 'plain' : 'glow'}
 					visualizer={lookNow.visualizer}
 					shader={lookNow.shader}
 					quality={display.quality}
@@ -423,9 +407,6 @@
 					{reduced}
 					dim={dimNow}
 					songKey={entry?.id ?? ''}
-					{pictures}
-					pictureSeconds={display.pictureSeconds}
-					showNames={display.photoNames}
 				/>
 			{/if}
 			{#if videoSrc && videoWhere === 'full'}<StageVideo src={videoSrc} layout="full" song={videoClock} dim={dimNow} />{/if}

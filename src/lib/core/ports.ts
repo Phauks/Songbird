@@ -526,10 +526,9 @@ export interface MicMonitor {
 export type PlayPlan = import('./playback/trim.ts').PlayPlan;
 
 /**
- * Plays a song's stems together on the stage, sample-locked to one audio clock. The first adapter
- * (`PlainTransport`, src/lib/client/stem-player.ts) starts one Web Audio buffer source per stem;
- * a key and tempo adapter can replace it without the stage changing ("Research key and tempo
- * change" thread). Per-stem volume stays outside the transport, so faders move instantly.
+ * Plays a song's stems together on the stage, sample-locked to one audio clock. The adapter
+ * (`SignalsmithTransport`, src/lib/client/signalsmith-transport.ts) plays every stem from the song
+ * engine's one AudioWorklet (song-engine.ts), as it is or through the key and tempo stretchers. Per-stem volume stays outside the transport, so faders move instantly.
  */
 export interface StemTransport {
 	/** Starts every stem at `contextTime` on the audio clock, `songSeconds` into the song. */

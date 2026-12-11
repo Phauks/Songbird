@@ -61,9 +61,8 @@ export function curve(up: boolean): Float32Array {
 }
 
 /**
- * A voice's gain at audio time `t`, as its fades (stem-player.ts PlainTransport) set it: the
- * setValueCurveAtTime curves are read the way Web Audio reads them, straight lines between their
- * points (https://webaudio.github.io/web-audio-api/#dom-audioparam-setvaluecurveattime).
+ * A voice's gain at audio time `t` (the song engine plays it, stem-window.ts): its fade curves are
+ * read the way Web Audio reads setValueCurveAtTime curves, straight lines between their points (https://webaudio.github.io/web-audio-api/#dom-audioparam-setvaluecurveattime).
  */
 export function gainAt(voice: Voice, t: number): number {
 	const fadedIn = voice.at + voice.fadeIn;

@@ -119,7 +119,7 @@
 				<button class="btn ghost round" aria-label={m.player_back()} onclick={() => room?.send({ type: 'seek', by: -SEEK_STEP })}>
 					<RotateCcw size={32} strokeWidth={1.6} aria-hidden="true" /><small aria-hidden="true">{SEEK_STEP}</small>
 				</button>
-				<button class="btn primary play" aria-label={paused ? m.player_play() : m.player_pause()} onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>
+				<button class="btn primary play" aria-label={paused ? m.player_play() : m.player_pause()} onclick={() => room?.playOrPause(paused ? 'resume' : 'pause')}>
 					{#if paused}<Play size={28} aria-hidden="true" />{:else}<Pause size={28} aria-hidden="true" />{/if}
 				</button>
 				<button class="btn ghost round" aria-label={m.player_forward()} onclick={() => room?.send({ type: 'seek', by: SEEK_STEP })}>

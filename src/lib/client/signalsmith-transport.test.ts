@@ -232,13 +232,12 @@ describe('SignalsmithTransport', () => {
 		expect(t.songTime()).toBeCloseTo(-4);
 	});
 
-	it('plays every stem as it is at the song key and tempo, with both stretchers off', async () => {
+	it('plays every stem as it is at the song key and tempo, at once, with both stretchers off', async () => {
 		const r = rig();
 		const t = await r.create();
 		t.start(10, 30);
-		const when = 10 + AHEAD;
-		const from = 30 + AHEAD;
-		expect(r.direct).toEqual([`stop drums at ${when}`, `start vocals,drums,bass,other at ${when} from ${from}`]);
+		// No wait for the stretcher: a play tap is heard as soon as the plain sources can start.
+		expect(r.direct).toEqual(['stop drums at 10', 'start vocals,drums,bass,other at 10 from 30']);
 		expect(r.changes.map((log) => log.map((c) => c.active))).toEqual([[false], [false]]);
 		expect(t.songTime()).toBeCloseTo(30);
 	});
@@ -275,6 +274,19 @@ describe('SignalsmithTransport', () => {
 			[3, 40.1],
 			[undefined, undefined]
 		]);
+	});
+
+	it('fades out from the time given, so a pause does not click', async () => {
+		const r = rig();
+		const t = await r.create();
+		t.setKey(2);
+		t.start(10, 0);
+		r.fades.length = 0;
+		t.stop(11);
+		expect(r.direct.slice(-2)).toEqual(['stop drums at 11', 'stop vocals,drums,bass,other at 11']);
+		expect(r.fades).toContain(`ramp 0@${11 + RESTART_FADE}`);
+		expect(r.changes[0].at(-1)).toEqual({ output: 11 + RESTART_FADE, active: false });
+		expect(t.songTime()).toBeNull();
 	});
 
 	it('goes quiet on stop and reports no song time', async () => {

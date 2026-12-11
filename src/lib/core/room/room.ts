@@ -40,6 +40,7 @@ import { playedRate } from '../party/locks.ts';
 import { askTwist, dropTwist } from '../party/twists.ts';
 import { castVote, VOTE_SECONDS } from '../party/tally.ts';
 import { battleEntry, battleLead, defaultRules, makeBattle, openChallenges, plainEntry } from '../party/battle.ts';
+import { pausePlayback, resumePlayback, tapTime } from '../playback/pause.ts';
 import { passSpin, spin, volunteer, type SpinInput } from '../party/roulette.ts';
 import { fitTeams, joinTeam, lastTeam, MAX_TEAM_NAME, plainRelay, relayEntry, shuffleTeams, smallestTeam, teamInsert, teamOf, teamTurns } from '../party/teams.ts';
 
@@ -169,15 +170,16 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 						}
 					: state
 			};
-		case 'pause':
-			if (!state.playback || state.playback.pausedAt !== null) return { kind: 'error', reason: 'nothing-playing' };
-			return { kind: 'state', state: { ...state, playback: { ...state.playback, pausedAt: context.now } } };
+		case 'pause': {
+			const playback = pausePlayback(state.playback, tapTime(message.at, context.now));
+			if (!playback) return { kind: 'error', reason: 'nothing-playing' };
+			return { kind: 'state', state: { ...state, playback } };
+		}
 		case 'resume': {
-			const playback = state.playback;
-			if (!playback || playback.pausedAt === null) return { kind: 'error', reason: 'nothing-paused' };
-			// Shift the start forward by the pause, so elapsed time carries on where it stopped.
-			const startedAt = playback.startedAt + (context.now - playback.pausedAt);
-			return { kind: 'state', state: { ...state, playback: { ...playback, startedAt, pausedAt: null } } };
+			// The start moves forward by the pause, so elapsed time carries on where it stopped.
+			const playback = resumePlayback(state.playback, tapTime(message.at, context.now));
+			if (!playback) return { kind: 'error', reason: 'nothing-paused' };
+			return { kind: 'state', state: { ...state, playback } };
 		}
 		case 'restart':
 			if (!state.nowPlaying) return { kind: 'error', reason: 'nothing-playing' };

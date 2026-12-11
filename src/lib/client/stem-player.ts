@@ -38,6 +38,12 @@ export { RESTART_FADE, voicesFor, type Voice };
 export const MAX_DRIFT_SECONDS = 0.08;
 
 /**
+ * How long playback must stay off the room's clock before it is started again, in seconds: every
+ * restart is heard as a small cut. Our own choice, two of the room's clock ticks (250 ms each).
+ */
+export const DRIFT_CONFIRM_SECONDS = 0.5;
+
+/**
  * A transport with no key change: buffer sources per stem, one set per kept piece. It is also the
  * fallback when the stretcher cannot load, so it keeps a tempo the plain way, with `playbackRate`,
  * which moves the pitch along with the speed
@@ -269,6 +275,8 @@ export class StemPlayer {
 	#heard: number | null = null;
 	/** Seconds this Soundstage holds its sound back to be heard with slower ones (queue.ts stageHoldBack). */
 	#holdBack = 0;
+	/** Audio time when playback was first seen off the room's clock, or null. */
+	#driftSince: number | null = null;
 
 	/**
 	 * `serverNow` gives the room's clock in milliseconds (RoomConnection.serverNow).
@@ -475,7 +483,9 @@ export class StemPlayer {
 		this.#position = position;
 		if (!transport) return;
 		if (!position.playing) {
-			if (was.playing || transport.songTime() !== null) transport.stop();
+			// A short fade, so a pause does not click.
+			if (was.playing || transport.songTime() !== null) transport.stop(this.context.currentTime);
+			this.#driftSince = null;
 			return;
 		}
 		// A tempo change moves the room's startedAt too (key-tempo.ts changeRate), but the song point
@@ -490,8 +500,16 @@ export class StemPlayer {
 			const at = transport.songTime();
 			const played = ((serverNow - position.startedAt) / 1000) * position.rate;
 			const expected = position.plan && played >= 0 ? songTimeAt(position.plan, played) : played;
-			if (at !== null && Math.abs(at - expected) <= MAX_DRIFT_SECONDS) return;
+			if (at !== null && Math.abs(at - expected) <= MAX_DRIFT_SECONDS) {
+				this.#driftSince = null;
+				return;
+			}
+			// Only drift that lasts: one odd reading of the clocks is not worth a cut in the song.
+			const now = this.context.currentTime;
+			this.#driftSince ??= now;
+			if (now - this.#driftSince < DRIFT_CONFIRM_SECONDS) return;
 		}
+		this.#driftSince = null;
 		const want = schedule(position.startedAt, serverNow, this.context.currentTime, 0.05, position.rate);
 		// schedule() counts seconds played; the transport takes original song time.
 		const songSeconds = position.plan ? songTimeAt(position.plan, want.songSeconds) : want.songSeconds;

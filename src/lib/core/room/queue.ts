@@ -262,6 +262,25 @@ export function largestStageDelay(delays: readonly number[]): number {
 	return delays.reduce((largest, delay) => Math.max(largest, parseStageDelay(delay) ?? 0), 0);
 }
 
+/** How many of a device's latest output delay readings make its steady delay (`steadyStageDelay`), one a second. */
+export const STAGE_DELAY_READINGS = 5;
+
+/**
+ * A device's output delay from its latest readings: their middle value. The browser's
+ * `outputLatency` is an instantaneous estimate that moves from moment to moment
+ * (https://developer.mozilla.org/docs/Web/API/AudioContext/outputLatency). Every change the room
+ * keeps moves the song on every playing device, heard as a small cut, so a reading that comes and
+ * goes must not count. With readings that wandered over 25 to 50 ms, a lone device moved its own
+ * song 2 to 8 times in 40 s (our own test in Chromium, thread "Fix slow, choppy playback on phone",
+ * 2026-12-11). 0 with no readings.
+ */
+export function steadyStageDelay(readings: readonly number[]): number {
+	const sorted = readings.filter(Number.isFinite).sort((a, b) => a - b);
+	if (sorted.length === 0) return 0;
+	const middle = sorted.length >> 1;
+	return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
 /** Seconds one Soundstage holds its sound back to be heard with the slowest one (`largestStageDelay`). */
 export function stageHoldBack(room: number, own: number): number {
 	return Math.round(Math.max(0, room - own) * 1000) / 1000;

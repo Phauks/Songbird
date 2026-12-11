@@ -10,6 +10,7 @@ import type { DelayCheckMessage } from '#lib/core/singing/mic-protocol.ts';
 import { clockOffset, type ClockSample } from '#lib/core/singing/mic-sync.ts';
 import { elapsedSeconds, playSeconds, songSecondsAt, type RoomState } from '#lib/core/room/queue.ts';
 import type { SongPrep } from '#lib/core/prep/prep.ts';
+import { pausePlayback, resumePlayback, TAP_ANSWER_MS, tapShown } from '#lib/core/playback/pause.ts';
 import { PROTOCOL_VERSION } from '#lib/core/updates/version.ts';
 import { roomErrorWords } from '#lib/client/words.ts';
 import { TALK } from '#lib/core/sound/talk-over.ts';
@@ -170,6 +171,37 @@ export class RoomConnection {
 		else this.#showError(m.phone_reconnecting());
 	}
 
+	/**
+	 * Pause or play from this device: its own song stops or starts now, and the room is told the
+	 * moment of the tap, so both hold the same song point (playback/pause.ts).
+	 */
+	playOrPause(type: 'pause' | 'resume'): void {
+		const state = this.state;
+		const at = this.serverNow();
+		const playback = state && (type === 'pause' ? pausePlayback(state.playback, at) : resumePlayback(state.playback, at));
+		this.send({ type, at });
+		if (!state || !playback || this.#socket?.readyState !== WebSocket.OPEN) return;
+		this.state = { ...state, playback };
+		this.#tap = { entryId: state.nowPlaying?.id ?? null, paused: type === 'pause', until: Date.now() + TAP_ANSWER_MS };
+	}
+
+	/** A pause or play tapped here that the room's state does not show yet. */
+	#tap: { entryId: string | null; paused: boolean; until: number } | null = null;
+	/** The last state as the room sent it, to go back to when the room refuses a tap. */
+	#roomState: RoomState | null = null;
+
+	/** The room's state, keeping this device's tap until the room shows it (playback/pause.ts tapShown). */
+	#withTap(next: RoomState): RoomState {
+		const tap = this.#tap;
+		if (!tap) return next;
+		const waiting = Date.now() < tap.until && (next.nowPlaying?.id ?? null) === tap.entryId && !tapShown(next.playback, tap.paused);
+		if (!waiting || !this.state) {
+			this.#tap = null;
+			return next;
+		}
+		return { ...next, playback: this.state.playback };
+	}
+
 	close(): void {
 		this.#closed = true;
 		if (this.#retryTimer) clearTimeout(this.#retryTimer);
@@ -228,7 +260,8 @@ export class RoomConnection {
 	#receive(message: ServerMessage): void {
 		switch (message.type) {
 			case 'state':
-				this.state = message.state;
+				this.#roomState = message.state;
+				this.state = this.#withTap(message.state);
 				this.listeners = message.listeners;
 				// Until a ping has measured the clock, the state's time is a fair first guess.
 				if (this.roundTrip === null) this.#clockOffset = message.serverTime - Date.now();
@@ -270,6 +303,10 @@ export class RoomConnection {
 				break;
 			case 'error':
 				if (message.reason === 'host-key') this.lost = 'host-key';
+				if (this.#tap) {
+					this.#tap = null;
+					this.state = this.#roomState;
+				}
 				this.#showError(roomErrorWords(message));
 				break;
 			case 'problems':

@@ -57,6 +57,7 @@ the same way as the lead's, for the second note track where two singers sing at 
 
 `beats` finds beats and bar starts with Beat This! (the pure-Rust [`beat-this`](https://crates.io/crates/beat-this)
 crate) on the sum of a package's stems and keeps them as `beats.json`, or prints them for one file.
+The worker tracks them from a song's download while the GPU separates (`beats_for_download`).
 Its two model files (MIT) are downloaded hash-checked into the models folder the first time.
 Speed and accuracy are in [docs/beats.md](../docs/beats.md).
 

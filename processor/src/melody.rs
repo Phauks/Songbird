@@ -375,8 +375,9 @@ pub fn melody_for_package(
         progress("pitch", json!({ "stem": file }));
     }
     // The two stems are tracked at the same time: each is one thread's work, so together they
-    // take as long as the slower one (MELODY_BEFORE s one after the other, MELODY_AFTER s at once for a 4-minute song,
-    // measured 2026-12-11 on a rented machine, docs/rented-gpu.md, "The steps after separation").
+    // take as long as the slower one. With the cheaper path search (pitch.rs) the melody of a
+    // 4 min 23 s song went from 7.2 s to 2.6 s (measured 2026-12-11 on a rented machine,
+    // docs/rented-gpu.md, "The steps after separation").
     let (lead, backing_track) = thread::scope(|s| {
         let backing = backing.map(|file| {
             s.spawn(move || {

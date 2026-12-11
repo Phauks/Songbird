@@ -193,7 +193,7 @@ pub fn separate(
     let tmp_dir = work.join("package");
     fs::create_dir_all(&tmp_dir)?;
     // Each stem is checked and stored on a thread of its own: one after the other, seven stems
-    // took STORE_BEFORE s of a song's separation, and at once STORE_AFTER s (measured 2026-12-11 on a rented
+    // took 1.5 s of a song's separation, and at once 0.2 s (measured 2026-12-11 on a rented
     // machine, docs/rented-gpu.md, "The steps after separation").
     let store = |name: &String, path: &PathBuf| -> Result<(String, i64)> {
         let mut pcm = audio::read_wav(path)?;

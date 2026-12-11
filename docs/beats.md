@@ -41,7 +41,9 @@ The overall figures match what others report for this model on all of GTZAN: 89.
 | One 30 s clip (process start and model load included) | 2.6 s | 1.5 s |
 | Peak memory, 4-minute song | about 590 MB | about 520 MB |
 
-Separating the same song takes about 7.5 minutes on this machine (`processor/README.md`), so beats add about 3% to song prep. With `RAYON_NUM_THREADS=1` it took 11.7 s, so it seems to use about one core (our reading). A laptop with fewer cores should take about as long. The memory is mostly the model at work, not the song.
+Separating the same song takes about 7.5 minutes on this machine (`processor/README.md`), so beats add about 3% to song prep. The memory is mostly the model at work, not the song.
+
+**Processor use, corrected 2026-12-11.** We first read a run with `RAYON_NUM_THREADS=1` (11.7 s) as "about one core". That was wrong: the model runs on rten, which keeps its own threads, one per physical core of the machine, and does not read that setting (`rten::thread_pool`, https://docs.rs/rten/0.24.0/rten/fn.thread_pool.html: "a thread count based on the number of physical rather than logical cores", changed with `RTEN_NUM_THREADS`). On a rented machine that lends 13.44 cores of a 28-core host, the same 4 min 23 s song took 47.9 s on 1 thread, 30.0 s on 2, 22.2 s on 4, 18.5 s on 8, 16.6 s on 16 and 17.2 s on the 28 it starts by default, where it used 160 seconds of processor time for work that needs 48 (our own measurement, 2026-12-11, RTX 3060 machine with a Xeon E5-2680 v4; raw logs kept outside this repository, `prep-parallel/run1/`). More threads inside one model run help little, so the worker now runs the song's 30-second pieces at once with one thread each (`analyze_pieces_at_once` in `processor/src/beats.rs`); the timings are in [rented-gpu.md](rented-gpu.md), "The steps after separation".
 
 ## What the numbers mean for trims
 

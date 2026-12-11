@@ -17,8 +17,9 @@ The licence is from audio.cpp's `docs/model_licenses.md` (row `cohere_asr2`) and
 (`license: apache-2.0`). The GGUF comes from huggingface.co/audio-cpp/audio.cpp-gguf at a pinned
 revision and is hash-checked. It times 14 languages: Arabic, Chinese, Dutch, English, French,
 German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese (audio.cpp
-`docs/models/cohere_asr2.md`). Lyrics in another language get no word timing
-(`src/language.rs`).
+`docs/models/cohere_asr2.md`). Lyrics in another language, such as Russian, keep their line
+times and get no word timing: each line's words share its sung time (`src/language.rs`,
+`time_without_aligner` in `src/pipeline.rs`). Without line times they cannot be timed.
 
 ## Setup
 

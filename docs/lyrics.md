@@ -486,6 +486,131 @@ and `lyrics-lrclib-only.json`, a few kilobytes each. The rented GPU always asks 
 and the room serves the host's (`relay/src/song-data.ts`), so a change reaches every song
 prepared since, from the next song that starts. The setting has no note under it (Trevor, 2026-12-07: "just drop the note"). Timing method 6 (`model.rs`).
 
+## Tenth round: Cohere Transcribe 2.0 Nano as the aligner (2026-12-10)
+
+Trevor (2026-12-08) said word sync "still feels weak" and asked about Cohere Transcribe 2.
+audio.cpp v0.9.8 (released 2026-12-08) added it as family `cohere_asr2`, with forced alignment
+and word times (audio.cpp `docs/models/cohere_asr2.md` at v0.9.8). We compared it with our
+pipeline and with Echora Kara, the one model here built for sung lyrics
+([write-up](https://claude.ai/artifact/5hB3U2GUCESXWvHXZKFnx1)), and Trevor chose it
+(2026-12-10: "begin the process of getting cohere nano inside of our program").
+
+**What changed.** Only the model inside the method above. `lyrics/aligner.toml` pins Cohere
+Transcribe 2.0 Nano (544 MB, Apache-2.0) in place of Qwen3-ForcedAligner (1.1 GB), and the same
+model writes the transcript that places plain lyrics, so Qwen3-ASR (1.2 GB) is gone too. The
+engine moved to audio.cpp v0.9.8 (`processor/engine.toml`). Cohere takes language codes and
+14 languages (`lyrics/src/language.rs`).
+
+**Why the method stayed (our own measurements, 43 MUSDB18 songs, a rented RTX 5080).** Cohere can
+time a whole song in one call from plain lines, with no line placing. That is simpler, but it
+scored lower than Cohere inside our method, and it fails hard when it loses its place. Share of
+word starts within 0.3 s of the hand marks, with each system's steady offset taken away
+(seventh round):
+
+| System | Within 0.3 s | Songs under 80% | Weakest song |
+| --- | --- | --- | --- |
+| Our method with Qwen (exact line times, real vocal track) | 89.6% | 7 | 26.5% |
+| **Our method with Cohere Nano (same inputs)** | **96.4%** | **0** | 81.0% |
+| Cohere Nano alone, whole song, plain lines, full mix | 92.4% | 4 | 25.5% |
+| Cohere Nano alone, whole song, plain lines, vocal track | 87.6% | 9 | 0.0% |
+| Echora Kara 300M, plain lines, full mix | 93.1% | 5 | 52.4% |
+| Echora Kara 700M, plain lines, full mix | 93.4% | 5 | 65.4% |
+
+Echora Kara's weights are CC BY-NC 4.0 and its code AGPL-3.0 (its model cards and repository),
+so it could not be used whatever it scored. On the 8 JamendoLyrics songs, which its cards say it
+was tuned on, Echora Kara 700M reached 96.6% and Cohere Nano alone 95.4% (plain lines, full mix).
+The larger Cohere model (2B, 2.4 GB) scored the same 95.4% there, so the small one is used.
+
+**The built code, old against new (2026-12-10).** Main (Qwen aligner, Qwen3-ASR) and this change,
+both built on a rented RTX 5080 and both running on audio.cpp v0.9.8's CUDA build, laid out as
+the worker bundle is. The 43 MUSDB18 test songs with at least 40 marked words (11,738 words; the
+seventh round counted 42), true vocal stem, `--language en`. Rough line times move each line by
+up to 0.6 s. Plain lyrics have no times, so the transcript places them.
+
+| Lyrics given | Aligner | Within 0.3 s, as marked | Within 0.3 s, offset removed | Within 1 s | Songs under 80% (offset removed) |
+| --- | --- | --- | --- | --- | --- |
+| Exact line times | Qwen | 82.5% | 89.8% | 94.8% | 6 |
+| Exact line times | Cohere Nano | 89.2% | 96.3% | 98.2% | 0 |
+| Rough line times | Qwen | 81.3% | 86.5% | 94.0% | 10 |
+| Rough line times | Cohere Nano | 87.5% | 93.9% | 97.3% | 1 |
+| Plain lyrics | Qwen, with Qwen3-ASR | 77.6% | 84.4% | 90.1% | 15 |
+| Plain lyrics | Cohere Nano | 87.8% | 94.8% | 97.1% | 2 |
+
+Song by song, Cohere was better on 36 songs and worse on 7 with exact line times, 37 and 6 with
+rough ones, and 39 and 4 with plain lyrics. "For I Am The Moon", the seventh round's one
+failure, went from 26.5% to 86.7%. Two songs to know about: "Oh No" (PR) stays the weakest
+(81.0% exact, 71.4% rough) and both aligners lose it with plain lyrics (4.8% and 0.0%), and
+"Borderline" (Secretariat) got worse (96.4% to 84.6% exact). The 43 songs took 225 s with Cohere
+and 228 s with Qwen (exact), 165 s and 184 s (rough), 235 s and 332 s (plain), with the two runs
+sharing the card.
+
+The 8 JamendoLyrics songs, this time through the bundle's own vocal removal (the lead vocal
+model, then HT-Demucs 6-stem), with the hand line starts moved by -7.3 s as line times:
+
+| Lyrics given | Qwen | Cohere Nano |
+| --- | --- | --- |
+| Line times | 85.7% within 0.3 s (92.5% within 1 s) | 94.8% (97.9%) |
+| Plain lyrics | 78.1% (86.4%) | 93.1% (95.9%) |
+
+"Embers", the rock song every round has struggled with, went from 49.7% to 79.9% with line times
+and from 33.9% to 82.5% with plain lyrics. Qwen's 85.7% is lower than the fifth round's 90.4%,
+which was measured before the lead vocal model and on audio.cpp v0.9.7; we did not look for
+which of the two changed it.
+
+**Real songs through the bundle (2026-12-10, a rented RTX 5070 Ti).** The bundle's own YouTube
+search and download, vocal removal, LRCLIB lookup and `align --every-choice`. These songs have
+no hand marks, so this shows that each language runs and gives words in time order, not how
+accurate it is. The last column times the same words again as plain lyrics and counts the word
+starts within 0.3 s of the first result.
+
+| Song | Language | Lines, words | Shift found | Time to align | Plain lyrics agree |
+| --- | --- | --- | --- | --- | --- |
+| Rick Astley, "Never Gonna Give You Up" | English | 60, 369 | -0.28 s | 4 s | 92.1% |
+| Luis Fonsi, "Despacito" | Spanish | 77, 467 | +21.77 s | 5 s | 92.3% |
+| YOASOBI, "アイドル" | Japanese | 32, 114 | -4.48 s | 4 s | 1.8% |
+| PSY, "Gangnam Style" | Korean | 59, 212 | +3.57 s | 4 s | 90.1% |
+| 周杰倫, "告白氣球" | Chinese | 34, 65 | -0.09 s | 4 s | 89.2% |
+
+Word starts came in time order on every song (99.5% of neighbouring words in the English song,
+100% in the others). Vocal removal took 18 to 23 s a song. The worker's start-up checks passed
+on both rented machines: the lead vocal model was downloaded and converted 5.3 and 7.8 s after
+the worker started, and the word-timing model was ready at 10.5 and 10.9 s.
+
+**Limits.**
+
+- *Russian and Cantonese.* Cohere does not take them, and Qwen did. Lyrics in Cyrillic letters
+  used to be timed as Russian. Now lyrics in a language the model does not take keep their line
+  times, moved onto our recording as "LRCLIB only" does, and each line's words share its sung
+  time (`time_without_aligner`). Without line times they cannot be timed and the song gets the
+  "lyrics couldn't be timed" warning. A Russian song (Кино, "Группа крови") went through search,
+  download and vocal removal on the rented machine; the line-times path was then checked here
+  with the built program, not on that machine. Cantonese lyrics are written in Chinese
+  characters, so they are sent as Chinese, as before; how well that times Cantonese singing was
+  not measured.
+- *Japanese plain lyrics.* With no line times the Japanese song was placed wrongly (1.8% above).
+  The transcript check matches whole words, and Japanese lyrics have few spaces. Not compared
+  with Qwen, and LRCLIB had line times for this song.
+- *Chinese and Japanese word times.* audio.cpp says these "return tokenizer-piece timestamps
+  rather than space-delimited words" (`docs/models/cohere_asr2.md`). Our map-back step puts them
+  on the shown words by character, so a line with no spaces lights up as one or two words.
+- *Speech model.* Cohere's card reports word timing on speech only and says the transcript
+  "should cover all of its speech" (huggingface.co/CohereLabs/cohere-transcribe-2.0-nano,
+  "Limitations"). The figures above are the evidence that it holds on singing.
+- *No confidence.* Every word comes back with `confidence: 0`, so nothing in the method may
+  depend on it.
+
+**Two things the engine update changed, both found by the rented test.**
+
+- v0.9.8's `audiocpp_gguf` makes a different GGUF from the same lead vocal checkpoint, so the
+  pinned hash changed.
+- v0.9.8 writes the instrumental only when a one-stem model's stem is named exactly `vocals`
+  (`src/models/roformer/session.cpp` at v0.9.8). The checkpoint's own config says `Vocals`, and
+  with it every song failed with "audio.cpp wrote no file for stem instrumental". The pinned
+  config now says `vocals`.
+
+Scripts, logs and every result file are kept outside this repository, in the project files
+under `lyric-asr-test/spike-2026-12-10/`.
+
 ## Options for later
 
 - Snap word starts to sung note onsets from `melody.json` (the pitch thread's suggestion).
@@ -496,3 +621,5 @@ prepared since, from the next song that starts. The setting has no note under it
 - A host "nudge lyrics" control (needs a mockup first).
 - Listen to a few MUSDB18 lines to learn whether its marks or our starts hold the steady 0.22 s gap.
 - Try the recogniser's transcript as a check on songs with line times too, to catch a wrong shift.
+- Place Japanese and Chinese plain lyrics by characters, not whole words ("Tenth round").
+- Find out why "Oh No" and "Borderline" on MUSDB18 time worse than the rest with Cohere ("Tenth round").

@@ -14,7 +14,8 @@ use songbird_lyrics::align::{ALIGN_RATE, Aligner};
 use songbird_lyrics::anchor;
 use songbird_lyrics::model::AlignModel;
 use songbird_lyrics::pipeline::{
-    Options, Placement, Timed, WordSource, time_every_choice, time_lyrics,
+    Options, Placement, Timed, WORD_SOURCES, WordSource, time_every_choice, time_lyrics,
+    time_without_aligner,
 };
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
 use songbird_lyrics::unison;
@@ -354,12 +355,11 @@ fn run(cli: Cli) -> Result<()> {
                 .map(|l| l.text.as_str())
                 .collect::<Vec<_>>()
                 .join("\n");
-            let language = match lang {
-                Some(l) => language::normalize(&l)
-                    .ok_or_else(|| anyhow!("language {l} is not one the aligner supports"))?,
-                None => language::guess(&all).ok_or_else(|| {
-                    anyhow!("could not tell the lyrics' language; pass --language")
-                })?,
+            // None: a language the aligner does not take, or one we could not tell. Lyrics with
+            // line times are then timed from those alone, below.
+            let language = match &lang {
+                Some(l) => language::normalize(l),
+                None => language::guess(&all),
             };
             emit(json!({ "event": "progress", "stage": "decode" }));
             let pcm = audio::decode(&vocals)?;
@@ -369,7 +369,7 @@ fn run(cli: Cli) -> Result<()> {
             let aligner =
                 Aligner::new(cli, model_path, model.family.clone(), backend, work.clone());
             let opts = Options {
-                language: language.into(),
+                language: language.unwrap_or_default().into(),
                 max_span,
                 placement,
                 refine: !no_refine,
@@ -380,46 +380,75 @@ fn run(cli: Cli) -> Result<()> {
                 words,
             };
             let started = std::time::Instant::now();
-            // Without line times, a transcript is what places lines: on the JamendoLyrics rock
-            // song it moved words within 0.3 s from 19% to 55% (docs/lyrics.md).
-            let wanted = match transcribe {
-                Transcribe::Always => true,
-                Transcribe::Never => false,
-                Transcribe::Auto => {
-                    !src.is_synced() && matches!(placement, Placement::Auto | Placement::Transcript)
-                }
-            };
-            let heard = match (&transcript, wanted) {
-                (Some(p), _) if p.exists() => Some(read_transcript(p)?),
-                (_, true) => {
-                    emit(json!({ "event": "progress", "stage": "transcribe" }));
-                    let h = anchor::transcribe(
-                        &aligner.cli,
-                        &aligner.model,
-                        &aligner.family,
-                        &aligner.backend,
-                        &work,
-                        &mono.channels[0],
-                        language,
-                    )?;
-                    if let Some(p) = &transcript {
-                        write_transcript(p, &h)?;
+            let timed = if let Some(language) = language {
+                // Without line times, a transcript is what places lines: on the JamendoLyrics rock
+                // song it moved words within 0.3 s from 19% to 55% (docs/lyrics.md).
+                let wanted = match transcribe {
+                    Transcribe::Always => true,
+                    Transcribe::Never => false,
+                    Transcribe::Auto => {
+                        !src.is_synced()
+                            && matches!(placement, Placement::Auto | Placement::Transcript)
                     }
-                    Some(h)
+                };
+                let heard = match (&transcript, wanted) {
+                    (Some(p), _) if p.exists() => Some(read_transcript(p)?),
+                    (_, true) => {
+                        emit(json!({ "event": "progress", "stage": "transcribe" }));
+                        let h = anchor::transcribe(
+                            &aligner.cli,
+                            &aligner.model,
+                            &aligner.family,
+                            &aligner.backend,
+                            &work,
+                            &mono.channels[0],
+                            language,
+                        )?;
+                        if let Some(p) = &transcript {
+                            write_transcript(p, &h)?;
+                        }
+                        Some(h)
+                    }
+                    _ => None,
+                };
+                emit(json!({ "event": "progress", "stage": "align", "language": language }));
+                if every_choice {
+                    time_every_choice(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?
+                } else {
+                    let (lines, report) =
+                        time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+                    vec![Timed {
+                        words,
+                        lines,
+                        report,
+                    }]
                 }
-                _ => None,
-            };
-            emit(json!({ "event": "progress", "stage": "align", "language": language }));
-            let timed = if every_choice {
-                time_every_choice(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?
             } else {
-                let (lines, report) =
-                    time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
-                vec![Timed {
-                    words,
-                    lines,
-                    report,
-                }]
+                // The aligner cannot time these words, so every choice is the source's own line
+                // times on our recording. The host's Word timing setting finds a file for each.
+                emit(json!({ "event": "progress", "stage": "line-times-only" }));
+                let t = time_without_aligner(&mono.channels[0], &src, &opts).ok_or_else(|| {
+                    match &lang {
+                        Some(l) => anyhow!(
+                            "language {l} is not one the aligner supports, and the lyrics have no line times"
+                        ),
+                        None => anyhow!(
+                            "could not tell the lyrics' language, and the lyrics have no line times; pass --language"
+                        ),
+                    }
+                })?;
+                let choices = if every_choice {
+                    WORD_SOURCES.to_vec()
+                } else {
+                    vec![words]
+                };
+                choices
+                    .into_iter()
+                    .map(|choice| Timed {
+                        words: choice,
+                        ..t.clone()
+                    })
+                    .collect()
             };
             // Stops the kept-loaded aligner before its folder goes.
             drop(aligner);

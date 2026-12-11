@@ -13,6 +13,7 @@
  *   POST /api/account/name   renames the account
  *   POST /api/account/signout, DELETE /api/account/devices/<id>, DELETE /api/account
  *   GET  /api/account/likes, POST /api/account/likes   a guest device's Liked songs
+ *   GET  /api/account/sung   the account's own sung songs, for a guest device's Sung list
  *
  * One SignIn object per email address, named by a hash of the address, keeps which account the
  * address opens and the codes waiting for it. It never keeps a code or link itself, only hashes.
@@ -302,6 +303,7 @@ async function accountApi(request: Request, env: Env, url: URL, route: string): 
 		await host.deleteAll();
 		return new Response(JSON.stringify({ signedIn: false }), { headers: { 'set-cookie': sessionCookie(null), 'content-type': 'application/json', 'cache-control': 'no-store' } });
 	}
+	if (route === 'GET /api/account/sung') return Response.json({ nights: await host.ownSung() }, { headers: { 'cache-control': 'no-store' } });
 	if (route === 'GET /api/account/likes') return Response.json({ likes: await host.likes() }, { headers: { 'cache-control': 'no-store' } });
 	if (route === 'POST /api/account/likes') {
 		const body = (await request.json().catch(() => ({}))) as { changes?: unknown };

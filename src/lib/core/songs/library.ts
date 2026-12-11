@@ -66,12 +66,16 @@ export interface SungEntry {
 	cheers?: number;
 	/** The score, when scoring was on. */
 	score?: number;
+	/** Sung as a guest in another host's room, and kept here because the singer was signed in (Trevor, 2026-12-11). */
+	away?: true;
 }
 
 /** What else the room knows about a song when it leaves the stage. */
 export interface SungExtras {
 	cheers?: number;
 	score?: number;
+	/** The song goes into a signed-in guest's own History, not the host's. */
+	away?: boolean;
 }
 
 /** One evening of singing. A new night starts after NIGHT_GAP_MS with nothing sung. */
@@ -194,6 +198,7 @@ export function recordSung(library: Library, entry: QueueEntry, now: number, ext
 	if (entry.addedBy) sung.addedBy = entry.addedBy;
 	if (extras.cheers) sung.cheers = extras.cheers;
 	if (typeof extras.score === 'number') sung.score = extras.score;
+	if (extras.away) sung.away = true;
 	const [latest, ...older] = library.nights;
 	const nights =
 		latest && now - latest.lastAt < NIGHT_GAP_MS
@@ -244,6 +249,8 @@ export interface SungView {
 	at: number;
 	cheers?: number;
 	score?: number;
+	/** Sung as a guest in another host's room (SungEntry.away). */
+	away?: true;
 }
 
 export interface NightView {
@@ -313,6 +320,7 @@ export function libraryView(library: Library, isPrepared: (song: Song) => boolea
 				if (entry.addedBy) view.addedBy = entry.addedBy;
 				if (entry.cheers) view.cheers = entry.cheers;
 				if (typeof entry.score === 'number') view.score = entry.score;
+				if (entry.away) view.away = true;
 				return [view];
 			})
 		})),
@@ -395,6 +403,18 @@ export function sungBefore(view: LibraryView, name?: string): { night: NightView
 			.filter((entry) => !name || entry.singers.some((singer) => sameSinger(singer, name)))
 			.map((entry) => ({ night, entry }))
 	);
+}
+
+/**
+ * A signed-in person's own sung songs, from their account's History: the songs they sang as a
+ * guest in other hosts' rooms, and the songs sung under the account's name in rooms they hosted.
+ * Nights with none are left out.
+ */
+export function ownSung(nights: readonly NightView[], name: string): NightView[] {
+	return nights.flatMap((night) => {
+		const sung = night.sung.filter((entry) => entry.away || entry.singers.some((singer) => sameSinger(singer, name)));
+		return sung.length ? [{ ...night, sung }] : [];
+	});
 }
 
 // The end-of-night recap.

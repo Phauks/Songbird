@@ -43,11 +43,12 @@ import { DurableObject } from 'cloudflare:workers';
 import { admit, handleSocketText, type Peer } from '../../src/lib/core/room/hub.ts';
 import { parseClientMessage, type ClientMessage, type ServerMessage } from '../../src/lib/core/room/protocol.ts';
 import type { SongParts } from '../../src/lib/core/lyrics/parts.ts';
-import { emptyRoom, singersOf, upgradeRoom, type RoomState } from '../../src/lib/core/room/queue.ts';
+import { emptyRoom, singersOf, upgradeRoom, type QueueEntry, type RoomState } from '../../src/lib/core/room/queue.ts';
 import { hashSecret, relayJoinUrl, RELAY_ROOM_TTL_MS, roomExpired, sameHash } from '../../src/lib/core/joining/relay.ts';
 import { fairInputFor } from '../../src/lib/core/party/fair-input.ts';
 import { rouletteSongs } from '../../src/lib/core/party/roulette-pool.ts';
-import { applyLibraryMessage, AUTO_RECAP_MS, emptyLibrary, parseLibraryMessage, recordChange, updateRecap } from '../../src/lib/core/songs/library.ts';
+import { applyLibraryMessage, AUTO_RECAP_MS, emptyLibrary, parseLibraryMessage, recordChange, songsThatLeftStage, updateRecap, type SungExtras } from '../../src/lib/core/songs/library.ts';
+import { signedIn } from './sign-in.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { parseSuggestMessage } from '../../src/lib/core/suggest/messages.ts';
 import { finalScore, LiveScoring } from '../../src/lib/core/singing/live-score.ts';
@@ -233,6 +234,26 @@ export class Room extends DurableObject<Env> {
 	 * room keeps its library and settings in the account's object from now on. Nothing changes when
 	 * another host object started the room.
 	 */
+	/**
+	 * Adds the songs that just left the stage to the History of each signed-in guest who sang them,
+	 * so a guest's songs follow their account from room to room (Trevor, 2026-12-11: guests' sung
+	 * songs follow them, approved accounts mockup). The host's own account already has them.
+	 */
+	private async songsSungAway(entries: readonly QueueEntry[], now: number, extrasFor: (entry: QueueEntry) => SungExtras): Promise<void> {
+		if (!entries.length) return;
+		const host = await this.ctx.storage.get<string>('host');
+		for (const entry of entries) {
+			for (const account of this.screens.accountsOf(singersOf(entry))) {
+				if (account === host) continue;
+				try {
+					await this.env.HOSTS.get(this.env.HOSTS.idFromName(account)).recordSungAway(entry, now, extrasFor(entry));
+				} catch (error) {
+					this.note('room', 'a guest account missed a sung song', { error: String(error) });
+				}
+			}
+		}
+	}
+
 	async changeHost(from: string, to: string): Promise<void> {
 		if ((await this.ctx.storage.get<string>('host')) !== from) return;
 		await this.ctx.storage.put('host', to);
@@ -316,7 +337,9 @@ export class Room extends DurableObject<Env> {
 			return new Response(null, { status: 101, webSocket: pair[0] });
 		}
 		const byCode = screen && peer.role === 'stage' ? screen : undefined;
-		this.screens.accept(socket, peer, byCode, await this.outputStart(peer, byCode, request));
+		// A signed-in guest's sung songs go into their own account too (songsSungAway).
+		const account = peer.role === 'guest' ? (await signedIn(request, this.env))?.account : undefined;
+		this.screens.accept(socket, peer, byCode, await this.outputStart(peer, byCode, request), account);
 		// A screen's Soundstage alone does not keep the night going: only a host screen does.
 		if (this.screens.byHost(socket)) await this.seen();
 		const room = await this.load();
@@ -430,6 +453,7 @@ export class Room extends DurableObject<Env> {
 			await this.save(result.state);
 			// History (with cheers and score) and the recap follow the room.
 			const recorded = recordChange(library, room, result.state, now, (entry) => ({ cheers: cheers[entry.id], score: finalScore(result.state!.scores, entry.id) }));
+			this.ctx.waitUntil(this.songsSungAway(songsThatLeftStage(room, result.state, now), now, (entry) => ({ cheers: cheers[entry.id], score: finalScore(result.state!.scores, entry.id) })));
 			await this.library.change(updateRecap(recorded, result.state, now));
 			// Each scored singer's voice learns from the song that just ended; lists may change.
 			const suggestions = await this.suggestions();

@@ -41,13 +41,13 @@ describe('host places', () => {
 
 	it('keeps only live controls on Mixer and set-once settings in Settings', () => {
 		expect(PLACE_CARDS.mixer).toEqual(['nowPlaying', 'whoSings', 'parts', 'mix', 'keyTempo']);
-		// Account comes first (accounts mockup, Trevor 2026-12-11), then what the host sets once.
-		expect(PLACE_CARDS.settings.slice(0, 3)).toEqual(['account', 'trims', 'queueSettings']);
+		// Account and Signed-in devices come first (accounts mockup, Trevor 2026-12-11), then what the host sets once.
+		expect(PLACE_CARDS.settings.slice(0, 4)).toEqual(['account', 'accountDevices', 'trims', 'queueSettings']);
 		expect(placeOf('computerMics')).toBe('mics');
 		expect(placeOf('soundSettings')).toBe('mics');
 		expect(placeOf('trims')).toBe('settings');
 		expect(placeOf('rentedGpu')).toBe('settings');
-		expect(PLACE_CARDS.settings[3]).toBe('lyricsSettings');
+		expect(PLACE_CARDS.settings[4]).toBe('lyricsSettings');
 	});
 
 	it('keeps Games to a section per game and extra, fairness and standings, with Pitch and scoring in Settings', () => {

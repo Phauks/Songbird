@@ -46,10 +46,11 @@
 	import { browsing } from '#lib/client/browse.svelte.ts';
 	import { hostActions } from '#lib/client/song-actions.ts';
 	import SuggestionsPanel from '#lib/ui/SuggestionsPanel.svelte';
-	import { Captions, CircleHelp, CircleUserRound, Cpu, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
+	import { Captions, CircleHelp, CircleUserRound, Cpu, MonitorSmartphone, Globe, ListMusic, PanelLeft, Scissors, Sparkles, Info } from '#lib/ui/icons.ts';
 	import Target from '@lucide/svelte/icons/target';
 	import AboutPanel from '#lib/ui/AboutPanel.svelte';
 	import AccountPanel from '#lib/ui/AccountPanel.svelte';
+	import AccountDevices from '#lib/ui/AccountDevices.svelte';
 	import { account } from '#lib/client/account.svelte.ts';
 	import SideMenuSettings from '#lib/ui/SideMenuSettings.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -125,8 +126,9 @@
 		const list: PlaceSection<CardId>[] = [];
 		// What the host sets once for the sound, mics and queue comes first; the app's own settings
 		// follow under a line (approved "One place for settings" mockup, 2026-12-05).
-		// Account first, above a line (approved accounts mockup, Trevor 2026-12-11).
+		// Account and Signed-in devices first, above a line (approved accounts mockup, Trevor 2026-12-11).
 		list.push({ card: 'account', label: m.account_title(), note: account.view?.email ?? m.account_sign_in(), icon: CircleUserRound, tone: 'var(--pink)', body: accountSection });
+		if (account.view) list.push({ card: 'accountDevices', label: m.account_devices(), note: m.account_devices_count({ count: account.view.devices.length }), icon: MonitorSmartphone, tone: 'var(--blue)', body: devicesSection });
 		if (live) {
 			list.push({ card: 'trims', rule: true, label: m.admin_trim_title(), note: m.settings_trims_note(), icon: Scissors, tone: 'var(--gold)', body: trimsSection });
 			list.push({ card: 'queueSettings', label: m.admin_queue_title(), note: m.settings_queue_note(), icon: ListMusic, tone: 'var(--blue)', body: queueSection });
@@ -188,7 +190,6 @@
 			{place}
 			onplace={(next) => hostPlace.go(next)}
 			alerts={needsHost(problems).length}
-			onaccount={() => hostPlace.reveal('account')}
 		>
 			{#snippet stage()}
 				<OpenSoundstage stageUrl="/stage#key={key}" />
@@ -344,6 +345,9 @@
 {/snippet}
 {#snippet accountSection()}
 	<AccountPanel back="/admin" />
+{/snippet}
+{#snippet devicesSection()}
+	<AccountDevices />
 {/snippet}
 {#snippet aboutSection()}
 	<AboutPanel />

@@ -145,12 +145,6 @@ export function toLocaleOrNull(value: string): Locale | null {
 	return value ? (toLocale(value) ?? null) : null;
 }
 
-/** "48 MB" or "1.5 GB", in the screen's language (decimal units, as file managers show them). */
-export function formatSize(bytes: number): string {
-	const [value, unit] = bytes >= 1e9 ? [bytes / 1e9, 'gigabyte'] : [bytes / 1e6, 'megabyte'];
-	return new Intl.NumberFormat(state.current, { style: 'unit', unit, maximumFractionDigits: value < 10 ? 1 : 0 }).format(value);
-}
-
 /** "$0.06", "0,06 $US": US dollars, the currency GPU rental sites charge in. */
 export function formatDollars(value: number, maxDigits = 2): string {
 	return new Intl.NumberFormat(state.current, {

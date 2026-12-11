@@ -39,8 +39,6 @@
 	import { guestActions } from '#lib/client/song-actions.ts';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
 	import PhoneParts from '#lib/ui/PhoneParts.svelte';
-	import PhonePhoto from '#lib/ui/PhonePhoto.svelte';
-	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import { MicInput } from '#lib/client/mic-input.ts';
 	import { phoneMicId } from '#lib/core/room/room.ts';
@@ -190,7 +188,6 @@
 		running && songMap.map && live?.trim.phoneSkips ? skipOffer(songMap.map, live.trim, songTime) : null
 	);
 	let micOpen = $state(false);
-	let photoOpen = $state(false);
 	/** Phones can be scoring mics only while the host has scoring and phone mics on. */
 	const phonesOn = $derived(!!live && scoringOn(live.scoring) && live.scoring.phoneMics);
 	$effect(() => {
@@ -435,10 +432,6 @@
 
 			<div class="cards narrow">{@render roomCards('narrow')}</div>
 
-			{#if photoOpen && live?.display.guestPhotos}
-				<PhonePhoto {name} {device} onclose={() => (photoOpen = false)} />
-			{/if}
-
 			{#if micOpen && phonesOn && room}
 				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
 			{/if}
@@ -528,7 +521,7 @@
 </div>
 </div>
 
-<!-- Your songs and the mic and photo cards: in the page on narrow screens, in the Room column on wider ones. -->
+<!-- Your songs and the mic card: in the page on narrow screens, in the Room column on wider ones. -->
 {#snippet roomCards(where: 'narrow' | 'wide')}
 	{#if room && live && mine.length}<GuestSongs {room} {live} {mine} id="mine-{where}" />{/if}
 	{#if live && phonesOn}
@@ -543,17 +536,6 @@
 				{/if}
 			</div>
 			{#if micAllowed}<button class="btn primary" onclick={() => (micOpen = true)}>{hasMic ? m.common_open() : m.common_use()}</button>{/if}
-		</section>
-	{/if}
-
-	{#if live?.display.guestPhotos}
-		<section class="micbox" aria-label={m.phone_photos_label()}>
-			<ImagePlus size={22} aria-hidden="true" />
-			<div class="text">
-				<strong>{m.phone_photos_title()}</strong>
-				<span>{m.phone_photos_note()}</span>
-			</div>
-			<button class="btn primary" onclick={() => (photoOpen = true)}>{m.phone_photos_send()}</button>
 		</section>
 	{/if}
 

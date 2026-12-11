@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The Room column on guest devices 600px and wider (guest page mockup, Trevor 2026-12-05:
 	// https://claude.ai/artifact/KjP2LEM2YGUWZ7FzkzVCNK): the song on stage with its cheers, then
-	// what the page puts in (Your songs, the mic and photo cards), then Up next, the whole queue.
+	// what the page puts in (Your songs, the mic card), then Up next, the whole queue.
 	// Narrow screens keep the one-column page, with cheers at the foot.
 	import type { Snippet } from 'svelte';
 	import { hasNoSinger, sameSinger, singersOf, type QueueEntry, type RoomState } from '#lib/core/room/queue.ts';

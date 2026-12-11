@@ -1,20 +1,18 @@
 <script lang="ts">
 	// Admin's "Stage look" card, from the approved mockup (2026-12-03): what the music video does,
-	// the background look, the visualizer and its stems, dimming and quality, and the host's own
-	// pictures and loops for the pictures look (PicturesUploader).
+	// the background look, the visualizer and its stems, dimming and quality.
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Choices from '#lib/ui/kit/Choices.svelte';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import Checkbox from '#lib/ui/kit/Checkbox.svelte';
 	import Field from '#lib/ui/kit/Field.svelte';
-	import PicturesUploader from '#lib/ui/PicturesUploader.svelte';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { PICTURE_SECONDS, VISUAL_STEMS, type PictureSeconds, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/stage/look.ts';
+	import { VISUAL_STEMS, type LookSettings, type Shader, type Visualizer, type VideoMode, type Look, type Quality } from '#lib/core/stage/look.ts';
 	import type { DisplaySettings, RoomState } from '#lib/core/room/queue.ts';
 	import { formatPercent } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState; hostKey: string } = $props();
+	let { room, live }: { room: RoomConnection | null; live: RoomState } = $props();
 	const d = $derived(live.display);
 
 	function set(display: Partial<DisplaySettings> | { reactTo: Partial<LookSettings['reactTo']> }) {
@@ -48,21 +46,7 @@
 			cost: m.look_cost_gpu,
 			swatch: 'linear-gradient(160deg, #0b3d4f, #2b1a6b 50%, #6b1a4f)'
 		},
-		{ id: 'plain', name: m.look_plain, text: m.look_plain_text, cost: m.look_cost_lightest, swatch: '#0f0a1c' },
-		{
-			id: 'pictures',
-			name: m.look_pictures,
-			text: m.look_pictures_text,
-			cost: m.look_cost_light,
-			swatch: 'linear-gradient(135deg, #3a2a1a, #6b4a2a 40%, #1a2a3a)'
-		},
-		{
-			id: 'photos',
-			name: m.look_photos,
-			text: m.look_photos_text,
-			cost: m.look_cost_light,
-			swatch: 'repeating-linear-gradient(90deg, #2a1b45 0 120px, #3b2a5c 120px 124px)'
-		}
+		{ id: 'plain', name: m.look_plain, text: m.look_plain_text, cost: m.look_cost_lightest, swatch: '#0f0a1c' }
 	];
 	const VISUALIZER_NAMES: [Visualizer, () => string][] = [
 		['pulse', m.look_viz_pulse],
@@ -108,18 +92,6 @@
 			{/each}
 		</div>
 	</fieldset>
-
-	{#if d.look === 'pictures'}
-		<fieldset>
-			<legend>{m.look_pictures_title()}</legend>
-			<PicturesUploader {hostKey} />
-			<Field label={m.look_picture_stays()}>
-				<select value={d.pictureSeconds} onchange={(event) => set({ pictureSeconds: Number(event.currentTarget.value) as PictureSeconds })}>
-					{#each PICTURE_SECONDS as seconds (seconds)}<option value={seconds}>{m.look_seconds({ count: seconds })}</option>{/each}
-				</select>
-			</Field>
-		</fieldset>
-	{/if}
 
 	<div class="row">
 		<fieldset>

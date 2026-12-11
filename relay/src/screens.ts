@@ -15,10 +15,9 @@
  * screen open now, with whether each plays the song and its delay.
  *
  * The room makes a screen key for each screen it lets in and keeps only its hash (`screenKeys`),
- * as it does with the host key. That key opens the Soundstage socket and lets that screen read the
- * pictures and photos the Soundstage shows, and nothing else. The host's own object remembers each
- * screen (src/host.ts), so when the host starts another room the screens are invited to it with
- * new keys (`inviteRemembered`).
+ * as it does with the host key. That key opens the Soundstage socket and nothing else. The host's
+ * own object remembers each screen (src/host.ts), so when the host starts another room the
+ * screens are invited to it with new keys (`inviteRemembered`).
  */
 import { hashSecret, sameHash } from '../../src/lib/core/joining/relay.ts';
 import { parseScreenName, readPairCode, screenNameFrom, type ScreenInfo } from '../../src/lib/core/screens/screens.ts';

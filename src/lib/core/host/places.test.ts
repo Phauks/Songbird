@@ -31,8 +31,8 @@ describe('host places', () => {
 		// Mics and speakers is one place of sections (Trevor, 2026-12-10): Mic setup and Speaker tone
 		// came from Settings, and the devices that play the song are listed here.
 		expect(PLACE_CARDS.mics).toEqual(['mics', 'computerMics', 'singerDevices', 'speakers', 'soundSettings']);
-		expect(PLACE_CARDS.tv).toEqual(['screens', 'tvDisplay', 'stageLook', 'guestPhotos', 'reading', 'facts']);
-		expect(placeOf('guestPhotos')).toBe('tv');
+		expect(PLACE_CARDS.tv).toEqual(['screens', 'tvDisplay', 'stageLook', 'reading', 'facts']);
+		expect(placeOf('facts')).toBe('tv');
 		expect(PLACE_CARDS.tv[0]).toBe('screens');
 		expect(placeOf('suggestions')).toBe('settings');
 		expect(placeOf('about')).toBe('settings');

@@ -12,8 +12,12 @@ import { notePitch, noteRange, type Melody, type MelodyNote } from './melody.ts'
 import type { TimedLyrics, TimedWord } from '../ports.ts';
 import { centsOff } from './scoring.ts';
 
-/** Seconds shown behind and ahead of the playhead on the scrolling styles. */
-export const LANE_VIEW = { before: 2.5, after: 5.5 };
+/**
+ * Seconds shown behind and ahead of the playhead on the scrolling styles: 4 s in all. Our own
+ * measurement (docs/notes-lane.md): on a 1,300 px lane, 62% of words fit before the next word at 8 s
+ * and 91% at 4 s, so most words can sit right at their notes. The playhead stays at the same share.
+ */
+export const LANE_VIEW = { before: 1.25, after: 2.75 };
 
 export interface LaneView {
 	before: number;
@@ -373,13 +377,26 @@ export function nextBreak(notes: readonly MelodyNote[], t: number, min = 8, with
 	return null;
 }
 
-/** Seconds shown on a narrow lane (a screen held upright): fewer, so bars stay wide enough to read. */
+/** Seconds shown on a narrow lane (a screen held upright). It has no row for words, so it keeps 5 s of notes. */
 export const LANE_VIEW_NARROW: LaneView = { before: 1.5, after: 3.5 };
-/** Lanes narrower than this many pixels use `LANE_VIEW_NARROW`. Our own pick. */
+/** Lanes narrower than this many pixels use `LANE_VIEW_NARROW` and show no words. Our own pick. */
 export const NARROW_LANE_PX = 720;
 
+function narrowLane(widthPx: number): boolean {
+	return widthPx > 0 && widthPx < NARROW_LANE_PX;
+}
+
 export function laneViewFor(widthPx: number): LaneView {
-	return widthPx > 0 && widthPx < NARROW_LANE_PX ? LANE_VIEW_NARROW : LANE_VIEW;
+	return narrowLane(widthPx) ? LANE_VIEW_NARROW : LANE_VIEW;
+}
+
+/**
+ * Whether a lane this wide has a row for words under its notes. A narrow lane does not: our own
+ * measurement (docs/notes-lane.md) found only 8% of words under their own note on a 360 px lane,
+ * so the lyrics below the lane show the words there (mockup approved by Trevor, 2026-12-11).
+ */
+export function laneHasWords(widthPx: number): boolean {
+	return !narrowLane(widthPx);
 }
 
 /**
@@ -439,14 +456,16 @@ export interface LaneWord {
 	/** The word's place in the song, so a screen keeps the same word in the same element. */
 	key: number;
 	text: string;
-	/** Where the word's text starts, as a share of the lane's width: when it is sung, or a little later when the word before needs the room. */
+	/** Where the word's text starts, as a share of the lane's width: always when it is sung. */
 	x: number;
-	/** Text size, as a share of the usual size: below 1 on a line sung too fast for its words to fit. */
+	/** Text size, as a share of the usual size: below 1 when the next word starts too soon for it. */
 	scale: number;
+	/** The most width the text may take, as a share of the lane's width, when even the smallest size runs into the next word; the screen fades out the rest. Null when the word fits. */
+	room: number | null;
 	state: 'past' | 'now' | 'next';
 }
 
-/** Smallest text size for a fast line, as a share of the usual size. Our own pick: smaller is hard to read across a room. */
+/** Smallest text size for a crowded word, as a share of the usual size. Our own pick: smaller is hard to read across a room. */
 export const LANE_WORD_MIN_SCALE = 0.75;
 
 /** A word placed on the lane's one row. */
@@ -458,35 +477,35 @@ export interface PlacedWord {
 	at: number;
 	until: number;
 	scale: number;
+	/** True when the text is cut where the next word starts. */
+	cut: boolean;
 }
 
 /** Placements already worked out, per lyrics and character width, so each frame only picks the words in view. */
 const placedCache = new WeakMap<object, { perChar: number; words: PlacedWord[] }>();
 
 /**
- * Every word of the song on one row, in song seconds. A word starts when it is sung, or just after
- * the word before when that one still needs the room. A line sung too fast for its words gets
- * smaller text (down to `LANE_WORD_MIN_SCALE`), so its words stay near their notes. Placed once for
- * the whole song, so a word that leaves the lane never moves the ones after it (Trevor,
- * 2026-12-06: words going off the left caused upcoming words to reflow, and words moving between
- * two rows felt strange).
+ * Every word of the song on one row, in song seconds. Each word starts exactly when it is sung, so
+ * one crowded word can never make the words after it late. A word whose text needs more room than
+ * there is before the next word gets smaller (down to `LANE_WORD_MIN_SCALE`), and if it still does
+ * not fit it is cut where the next word starts. Replaces pushing each word after the one before:
+ * that push carried on from line to line, and our own measurement (docs/notes-lane.md) found only
+ * 42% of words under their own note on a 1,920 px screen. Placed once for the whole song, so a word
+ * that leaves the lane never moves the ones after it, and every word stays on one row (Trevor,
+ * 2026-12-06: words moving between two rows felt strange).
  */
 export function placeLaneWords(lyrics: TimedLyrics, perChar: number): PlacedWord[] {
 	const cached = placedCache.get(lyrics);
 	if (cached && cached.perChar === perChar) return cached.words;
-	const words: PlacedWord[] = [];
-	let free = -Infinity;
-	for (const line of lyrics.lines) {
-		if (!line.words.length) continue;
-		const letters = line.words.reduce((n, w) => n + w.text.length + 1, 0);
-		const sung = line.words[line.words.length - 1].end - line.words[0].start;
-		const scale = Math.min(1, Math.max(LANE_WORD_MIN_SCALE, sung / (letters * perChar)));
-		for (const w of line.words) {
-			const at = Math.max(w.start, free);
-			free = at + (w.text.length + 1) * perChar * scale;
-			words.push({ text: w.text, start: w.start, end: w.end, at, until: free, scale });
-		}
-	}
+	const all = lyrics.lines.flatMap((line) => line.words);
+	const words = all.map((w, i): PlacedWord => {
+		const next = all[i + 1];
+		const room = next ? Math.max(0, next.start - w.start) : Infinity;
+		const need = (w.text.length + 1) * perChar;
+		const scale = need > 0 ? Math.min(1, Math.max(LANE_WORD_MIN_SCALE, room / need)) : 1;
+		const cut = need * scale > room;
+		return { text: w.text, start: w.start, end: w.end, at: w.start, until: w.start + (cut ? room : need * scale), scale, cut };
+	});
 	placedCache.set(lyrics, { perChar, words });
 	return words;
 }
@@ -503,7 +522,14 @@ export function laneWords(lyrics: TimedLyrics | null | undefined, t: number, cha
 	const out: LaneWord[] = [];
 	placeLaneWords(lyrics, charShare * span).forEach((w, key) => {
 		if (w.until < from || w.at > from + span) return;
-		out.push({ key, text: w.text, x: (w.at - from) / span, scale: w.scale, state: w.end <= t ? 'past' : w.start <= t ? 'now' : 'next' });
+		out.push({
+			key,
+			text: w.text,
+			x: (w.at - from) / span,
+			scale: w.scale,
+			room: w.cut ? (w.until - w.at) / span : null,
+			state: w.end <= t ? 'past' : w.start <= t ? 'now' : 'next'
+		});
 	});
 	return out;
 }

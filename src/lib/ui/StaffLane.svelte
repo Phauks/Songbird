@@ -7,7 +7,7 @@
 	import '@fontsource/noto-music/music-400.css';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
-	import { barsLayout, foldToward, laneViewFor, laneWords, playheadX, traceLines, type NoteLook, type Polyline } from '#lib/core/singing/lane.ts';
+	import { barsLayout, foldToward, laneHasWords, laneViewFor, laneWords, playheadX, traceLines, type NoteLook, type Polyline } from '#lib/core/singing/lane.ts';
 	import { clefFor, legato, songKey, staffLayout, staffView, stepAt, STAFF_LINES, type StaffNote } from '#lib/core/singing/staff.ts';
 	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
 	import { noteAt } from '#lib/core/singing/scoring.ts';
@@ -64,10 +64,12 @@
 	const key = $derived(songKey(notes));
 	const clef = $derived(clefFor(notes));
 	const range = $derived(staffView(second.length ? [...notes, ...second.map((x) => x.note)] : notes, key, clef));
-	const strip = $derived(lyrics ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
-	const stripH = $derived(Math.min(52, Math.max(40, (height || 320) * 0.14)));
-	/** The row for words is always kept, even while no words show, so the staff never moves up or
-	 * down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). */
+	/** A narrow lane has no row for words: the lyrics below it show them (Trevor approved, 2026-12-11). */
+	const wordsRow = $derived(laneHasWords(width));
+	const strip = $derived(lyrics && wordsRow ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
+	const stripH = $derived(wordsRow ? Math.min(52, Math.max(40, (height || 320) * 0.14)) : 0);
+	/** Where there is a row for words, it is always kept, even while no words show, so the staff never
+	 * moves up or down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). */
 	const fieldH = $derived(Math.max(120, (height || 320) - stripH));
 	/** One step: as big as the height allows, but at most a 36th of the width, so a narrow screen keeps room for notes. */
 	const stepPx = $derived(Math.min(fieldH / (range.high - range.low + 2), Math.max(6, (width || 1200) / 36)));
@@ -196,11 +198,20 @@
 			{#if clef === 'treble8'}<span class="eight" aria-hidden="true" style:font-size="{stepPx * 1.8}px" style:top="{y(-1)}px" style:left="{stepPx * 2.2}px">8</span>{/if}
 		</div>
 	</div>
-	<div class="strip" aria-hidden="true">
-		{#each strip as w (w.key)}
-			<span class="lw {w.state}" style:left="{gutter + w.x * (width - gutter)}px" style:--scale={w.scale} dir="auto">{w.text}</span>
-		{/each}
-	</div>
+	{#if wordsRow}
+		<div class="strip" aria-hidden="true">
+			{#each strip as w (w.key)}
+				<span
+					class="lw {w.state}"
+					class:cut={w.room !== null}
+					style:left="{gutter + w.x * (width - gutter)}px"
+					style:max-width={w.room !== null ? `${w.room * (width - gutter)}px` : undefined}
+					style:--scale={w.scale}
+					dir="auto">{w.text}</span
+				>
+			{/each}
+		</div>
+	{/if}
 </section>
 
 <style>
@@ -364,5 +375,10 @@
 	}
 	.lw.past {
 		color: var(--faint);
+	}
+	/* A word with no room left before the next one fades out where that word starts. */
+	.lw.cut {
+		overflow: hidden;
+		mask-image: linear-gradient(90deg, black 70%, transparent);
 	}
 </style>

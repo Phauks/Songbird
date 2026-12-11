@@ -9,7 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { playBeeps } from '#lib/client/beeps.ts';
 import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
 import type { RoomConnection } from '#lib/client/room.svelte.ts';
-import { STAGE_DELAY_EVERY_MS, stageDelayDue, stageHoldBack } from '#lib/core/room/queue.ts';
+import { parseStageDelay, STAGE_DELAY_EVERY_MS, STAGE_DELAY_READINGS, stageDelayDue, stageHoldBack, steadyStageDelay } from '#lib/core/room/queue.ts';
 import { songLevel } from '#lib/core/sound/sound.ts';
 import { duckGain } from '#lib/core/sound/talk-over.ts';
 import { playedMix } from '#lib/core/party/locks.ts';
@@ -111,6 +111,9 @@ export class SongSound {
 
 		// The delay goes to the room, and the room keeps the slowest playing device's; this one holds
 		// its sound back by the difference, so all are heard together (queue.ts largestStageDelay).
+		// The difference is taken from the delay this device sent, not from each new reading: a lone
+		// device then never holds back from itself, and a reading that wobbles moves no song.
+		// What is sent is the steady value of the latest readings (queue.ts steadyStageDelay).
 		// On a timer, not the frame loop: a Soundstage in a background tab draws no frames but still
 		// plays (https://developer.mozilla.org/docs/Web/API/Window/requestAnimationFrame).
 		$effect(() => {
@@ -120,15 +123,18 @@ export class SongSound {
 			let sentAt = -Infinity;
 			let sent: number | null = null;
 			let wasConnected = false;
+			const readings: number[] = [];
 			const report = setInterval(() => {
 				if (connection.connected !== wasConnected) {
 					wasConnected = connection.connected;
 					sent = null;
 				}
-				const delay = player.outputDelay();
+				readings.push(player.outputDelay());
+				if (readings.length > STAGE_DELAY_READINGS) readings.shift();
+				const delay = steadyStageDelay(readings);
 				const roomDelay = connection.state?.stageDelay;
 				if (roomDelay === undefined) return;
-				player.holdBack(stageHoldBack(roomDelay, delay));
+				player.holdBack(stageHoldBack(roomDelay, parseStageDelay(sent ?? delay) ?? 0));
 				if (!connection.connected || !stageDelayDue(delay, sent, roomDelay, sentAt, performance.now())) return;
 				sentAt = performance.now();
 				sent = delay;

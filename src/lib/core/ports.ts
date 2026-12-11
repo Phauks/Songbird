@@ -534,7 +534,8 @@ export type PlayPlan = import('./playback/trim.ts').PlayPlan;
 export interface StemTransport {
 	/** Starts every stem at `contextTime` on the audio clock, `songSeconds` into the song. */
 	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void;
-	stop(): void;
+	/** Stops at once, or fades out quickly from `when` on the audio clock. */
+	stop(when?: number): void;
 	/** False when this adapter cannot change key or tempo. */
 	setKey(semitones: number): boolean;
 	setRate(rate: number): boolean;

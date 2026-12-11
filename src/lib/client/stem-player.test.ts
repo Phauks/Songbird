@@ -395,3 +395,87 @@ describe('heard delay', () => {
 		expect(delay).toBeGreaterThan(0.199);
 	});
 });
+
+describe('StemPlayer and the room clock', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	/** A context that records each buffer source started and each one stopped, with every gain step. */
+	function stage() {
+		const param = () => ({
+			value: 1,
+			setTargetAtTime() {},
+			setValueAtTime() {},
+			linearRampToValueAtTime() {},
+			setValueCurveAtTime() {},
+			cancelScheduledValues() {},
+			cancelAndHoldAtTime() {}
+		});
+		const node = () => ({ connect() {}, disconnect() {}, gain: param() });
+		const started: number[] = [];
+		const stopped: (number | undefined)[] = [];
+		const context = {
+			currentTime: 0,
+			destination: node(),
+			createGain: node,
+			createDynamicsCompressor: () => ({ ...node(), threshold: {}, knee: {}, ratio: {}, attack: {}, release: {} }),
+			createBufferSource: () => ({
+				...node(),
+				playbackRate: { value: 1 },
+				start(at: number) {
+					started.push(at);
+				},
+				stop(at?: number) {
+					stopped.push(at);
+				}
+			}),
+			decodeAudioData: async () => ({ duration: 100, numberOfChannels: 1, getChannelData: () => new Float32Array(1) })
+		};
+		vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(4)));
+		return { context, started, stopped };
+	}
+	const audio = { stems: { vocals: 'v.wav' } } as never;
+	const noStretcher = async () => {
+		throw new Error('plain');
+	};
+
+	it('lets one odd reading of the clocks go, and starts again only when the drift lasts', async () => {
+		const { StemPlayer, DRIFT_CONFIRM_SECONDS } = await import('./stem-player.ts');
+		const { context, started } = stage();
+		let server = 10_000;
+		const player = new StemPlayer(() => server, context as never, noStretcher as never);
+		await player.load(audio);
+		const playing = { playing: true, startedAt: 10_000, rate: 1 } as const;
+		player.follow(playing);
+		expect(started).toHaveLength(1);
+		// The room's clock reads 0.2 s further on than the audio has played: once is let go.
+		context.currentTime = 1;
+		server = 11_250;
+		player.follow(playing);
+		expect(started).toHaveLength(1);
+		// Back in step: nothing to do.
+		server = 11_000;
+		context.currentTime = 1.25;
+		server = 11_250;
+		player.follow(playing);
+		expect(started).toHaveLength(1);
+		// Off for longer than DRIFT_CONFIRM_SECONDS: started again at the room's point.
+		server = 11_550;
+		context.currentTime = 1.3;
+		player.follow(playing);
+		context.currentTime = 1.3 + DRIFT_CONFIRM_SECONDS;
+		server = 11_550 + DRIFT_CONFIRM_SECONDS * 1000;
+		player.follow(playing);
+		expect(started).toHaveLength(2);
+	});
+
+	it('fades the song out on a pause instead of cutting it', async () => {
+		const { StemPlayer, RESTART_FADE } = await import('./stem-player.ts');
+		const { context, stopped } = stage();
+		const player = new StemPlayer(() => 10_000, context as never, noStretcher as never);
+		await player.load(audio);
+		player.follow({ playing: true, startedAt: 10_000, rate: 1 });
+		context.currentTime = 5;
+		player.follow({ playing: false });
+		expect(stopped.at(-1)).toBeCloseTo(5 + RESTART_FADE);
+		expect(player.songTime()).toBeNull();
+	});
+});

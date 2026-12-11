@@ -186,10 +186,14 @@ export class SignalsmithTransport implements StemTransport {
 	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void {
 		// A countdown (negative song time) is a later start from the top.
 		if (songSeconds < 0) [contextTime, songSeconds] = [contextTime - songSeconds / this.#rate, 0];
-		const when = Math.max(contextTime, this.context.currentTime + AHEAD);
+		const neutral = this.#key === 0 && this.#rate === 1;
+		// The stretcher needs AHEAD to line up with what it replaces; at the song's own key and tempo
+		// only plain sources play, so they start as soon as asked (a play tap was 0.15 s slower, and
+		// a resume skipped 0.15 s of the song, when every start waited AHEAD; thread "Fix slow, choppy
+		// playback on phone", 2026-12-11).
+		const when = Math.max(contextTime, this.context.currentTime + (neutral ? 0 : AHEAD));
 		const from = songSeconds + (when - contextTime) * this.#rate;
 		const voices = voicesFor(plan, when, from, this.#rate);
-		const neutral = this.#key === 0 && this.#rate === 1;
 		// With a key change the kept stems (drums) leave the shared stretcher for their own route.
 		const keyed = this.#key !== 0;
 		const stretchers = neutral ? [] : keyed && this.#rate !== 1 ? [this.shared, this.keeper] : [this.shared];
@@ -269,11 +273,22 @@ export class SignalsmithTransport implements StemTransport {
 		}
 	}
 
-	stop(): void {
-		this.direct?.stop();
-		this.whole.stop();
+	/** Stops now, or fades out over RESTART_FADE from `when` (a pause, so it does not click). */
+	stop(when?: number): void {
+		this.direct?.stop(when);
+		this.whole.stop(when);
 		if (this.#playing) {
-			for (const stretcher of [this.shared, this.keeper]) stretcher?.feed.set([{ active: false }]);
+			for (const stretcher of [this.shared, this.keeper]) {
+				if (!stretcher) continue;
+				if (when === undefined) {
+					stretcher.feed.set([{ active: false }]);
+					continue;
+				}
+				stretcher.fade.gain.cancelScheduledValues(when);
+				stretcher.fade.gain.setValueAtTime(1, when);
+				stretcher.fade.gain.linearRampToValueAtTime(0, when + RESTART_FADE);
+				stretcher.feed.set([{ output: when + RESTART_FADE, active: false }]);
+			}
 		}
 		this.#playing = false;
 	}

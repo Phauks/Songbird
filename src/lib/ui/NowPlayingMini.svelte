@@ -68,7 +68,7 @@
 				<Play size={20} aria-hidden="true" />
 			</button>
 		{:else}
-			<button class="round play" aria-label={paused ? m.admin_resume() : m.admin_pause()} onclick={() => room?.send({ type: paused ? 'resume' : 'pause' })}>
+			<button class="round play" aria-label={paused ? m.admin_resume() : m.admin_pause()} onclick={() => room?.playOrPause(paused ? 'resume' : 'pause')}>
 				{#if paused}<Play size={20} aria-hidden="true" />{:else}<Pause size={20} aria-hidden="true" />{/if}
 			</button>
 			<button class="round next" aria-label={live?.queue.length ? m.admin_next_singer() : m.admin_end_song()} onclick={() => room?.send({ type: 'next' })}>

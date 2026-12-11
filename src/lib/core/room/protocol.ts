@@ -33,8 +33,9 @@ export type ClientMessage =
 	| { type: 'move'; entryId: string; toIndex: number }
 	| { type: 'next' }
 	| { type: 'stop' }
-	| { type: 'pause' }
-	| { type: 'resume' }
+	/** `at`: the moment of the tap on the room's clock, so the room and the tapping device agree (playback/pause.ts). */
+	| { type: 'pause'; at?: number }
+	| { type: 'resume'; at?: number }
 	| { type: 'restart' }
 	/** Go to a point in the song (song time, seconds) or move by some seconds; the host's seek bar. */
 	| { type: 'seek'; to?: number; by?: number }
@@ -354,10 +355,11 @@ export function parseClientMessage(text: string): ClientMessage | null {
 			return isText(message.entryId, 64) && Number.isInteger(message.toIndex)
 				? { type: 'move', entryId: message.entryId as string, toIndex: message.toIndex as number }
 				: null;
-		case 'next':
-		case 'stop':
 		case 'pause':
 		case 'resume':
+			return typeof message.at === 'number' && Number.isFinite(message.at) ? { type: message.type, at: message.at } : { type: message.type };
+		case 'next':
+		case 'stop':
 		case 'restart':
 		case 'waitNext':
 		case 'shuffleQueue':

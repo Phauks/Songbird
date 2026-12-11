@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handleSocketText } from './hub.ts';
-import { emptyRoom, largestStageDelay, MAX_STAGE_DELAY, parseStageDelay, stageDelayDue, STAGE_DELAY_EVERY_MS, stageHoldBack, upgradeRoom } from './queue.ts';
+import { emptyRoom, largestStageDelay, MAX_STAGE_DELAY, parseStageDelay, stageDelayDue, STAGE_DELAY_EVERY_MS, stageHoldBack, steadyStageDelay, upgradeRoom } from './queue.ts';
 
 const context = { now: 0, newId: () => 'x', listeners: 0 };
 const send = (role: 'stage' | 'admin' | 'guest', body: unknown, state = emptyRoom('ABCD')) =>
@@ -66,5 +66,20 @@ describe('Soundstage delay', () => {
 		expect(stageHoldBack(0.25, 0.25)).toBe(0);
 		// A Soundstage slower than the room knows yet holds nothing back.
 		expect(stageHoldBack(0.1, 0.3)).toBe(0);
+	});
+});
+
+describe('steadyStageDelay', () => {
+	it('takes the middle reading, so one that comes and goes does not count', () => {
+		expect(steadyStageDelay([0.04, 0.09, 0.05, 0.041, 0.06])).toBe(0.05);
+		expect(steadyStageDelay([0.04, 0.08])).toBeCloseTo(0.06);
+		expect(steadyStageDelay([])).toBe(0);
+		expect(steadyStageDelay([Number.NaN, 0.03])).toBe(0.03);
+	});
+
+	it('moves no song on a lone device whose readings wobble', () => {
+		// The room keeps the steady value this device sent; holding back from it is 0 however the readings move.
+		const sent = parseStageDelay(steadyStageDelay([0.05, 0.09, 0.06, 0.05, 0.07]))!;
+		expect(stageHoldBack(sent, sent)).toBe(0);
 	});
 });

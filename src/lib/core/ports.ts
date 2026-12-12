@@ -296,6 +296,8 @@ export interface GpuOffer {
 	cpuCores?: number;
 	/** The processor's clock speed in GHz, as the provider lists it; unset when it does not say. */
 	cpuGhz?: number;
+	/** Memory the rental gets in GB; unset when the provider does not say. */
+	ramGb?: number;
 	/** The provider's id for the physical machine, which stays the same across its offers. */
 	machineId?: string;
 	/** The provider's id for whoever runs the machine, who may have several. */

@@ -230,6 +230,9 @@ export function vastOffer(raw: unknown): GpuOffer | null {
 		place: typeof o.geolocation === 'string' ? o.geolocation : '',
 		cpuCores: typeof o.cpu_cores_effective === 'number' ? o.cpu_cores_effective : undefined,
 		cpuGhz: typeof o.cpu_ghz === 'number' && o.cpu_ghz > 0 ? o.cpu_ghz : undefined,
+		// cpu_ram is the offer's own share in MB: the same machine listed at half the GPUs lists half
+		// the memory (64225 at gpu_frac 0.5, 32112 at 0.25; live offer search, 2026-12-12).
+		ramGb: typeof o.cpu_ram === 'number' && o.cpu_ram > 0 ? Math.round(o.cpu_ram / 100) / 10 : undefined,
 		machineId: typeof o.machine_id === 'number' || typeof o.machine_id === 'string' ? String(o.machine_id) : undefined,
 		hostId: typeof o.host_id === 'number' || typeof o.host_id === 'string' ? String(o.host_id) : undefined,
 		specs: vastSpecs(o)

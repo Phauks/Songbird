@@ -545,9 +545,17 @@ export class Room extends DurableObject<Env> {
 			await machines.stop('host');
 			await machines.startNow();
 			await this.schedule();
+		} else if (route === 'POST /api/gpu/replace') {
+			// Replace on one machine's row in the console: {machine} is the provider's id.
+			const { machine } = (await request.json().catch(() => ({}))) as { machine?: unknown };
+			const role = typeof machine === 'string' ? await machines.role(machine) : null;
+			if (!role || typeof machine !== 'string') return Response.json({ error: 'no-such-machine' }, { status: 409 });
+			// The machine at work with songs on it: song prep moves them, then lets it go.
+			if (role !== 'working' || !(await (await this.prep()).swapMachine())) await machines.letGo(machine);
+			await this.schedule();
 		} else if (route === 'POST /api/gpu/stop') await machines.stop('host');
 		else if (route === 'DELETE /api/gpu/key') await machines.stop('signed-out');
-		const forward = route === 'POST /api/gpu/start' || route === 'POST /api/gpu/retry' || route === 'POST /api/gpu/stop' ? new Request(new URL('/api/gpu', url), { headers: request.headers }) : request;
+		const forward = route === 'POST /api/gpu/start' || route === 'POST /api/gpu/retry' || route === 'POST /api/gpu/replace' || route === 'POST /api/gpu/stop' ? new Request(new URL('/api/gpu', url), { headers: request.headers }) : request;
 		const answer = await (await this.host()).fetch(forward);
 		if (!(answer.headers.get('content-type') ?? '').includes('json') || url.pathname === '/api/gpu/offers' || url.pathname === '/api/gpu/cards') return answer;
 		const status = (await answer.json()) as Record<string, unknown>;

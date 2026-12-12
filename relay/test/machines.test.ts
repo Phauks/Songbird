@@ -209,6 +209,54 @@ describe("the night's rented machines", () => {
 		expect(rental.events.filter((e) => e.code === 'step').map((e) => (e as { percent?: number }).percent)).toEqual([10, 60]);
 	});
 
+	it('lets the host replace one starting machine: it goes, its host is skipped, the next offer is rented', async () => {
+		const t = setup();
+		await t.machines.start();
+		expect(await t.machines.role('i2')).toBe('starting');
+		expect(await t.machines.letGo('i2')).toBe('starting');
+		expect(t.gpu.stopped).toEqual(['i2']);
+		expect(t.gpu.launches).toHaveLength(4);
+		expect(t.history().hosts['h2']).toBeDefined();
+		const rental = (await t.machines.status()).rental!;
+		expect(rental.machines.map((m) => m.id)).toEqual(['i1', 'i3', 'i4']);
+		expect(rental.events.find((e) => e.code === 'dropped')).toMatchObject({ machine: 'i2', why: 'host' });
+		expect(await t.machines.letGo('i2')).toBeNull();
+	});
+
+	it('fails the start when the host replaces the last machine and no offer is left', async () => {
+		const t = setup({ settings: { ...DEFAULT_RENTED_GPU_SETTINGS, raceMachines: 1 } });
+		t.gpu.provider.create = () => ({ ...fakeProvider().provider.create('k'), offers: async () => [offer('1')] });
+		await t.machines.start();
+		await t.machines.letGo('i1');
+		expect((await t.machines.status()).phase).toBe('failed');
+	});
+
+	it('lets the host replace the machine at work with a fresh start', async () => {
+		const t = setup();
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'ready');
+		await t.machines.tick();
+		expect(await t.machines.role('i1')).toBe('working');
+		expect(await t.machines.letGo('i1')).toBe('working');
+		const status = await t.machines.status();
+		expect(t.gpu.stopped).toContain('i1');
+		expect(t.history().hosts['h1']).toBeDefined();
+		expect(status.phase).toBe('starting');
+		expect(status.rental!.machines.map((m) => m.id)).not.toContain('i1');
+	});
+
+	it("gives each machine's speeds, cores and memory from its listing", async () => {
+		const t = setup();
+		t.gpu.provider.create = () => ({ ...fakeProvider().provider.create('k'), offers: async () => [{ ...offer('1'), downMbps: 869.4, upMbps: 412.2, cpuCores: 12, ramGb: 64.2 }] });
+		await t.machines.start();
+		const status = await t.machines.status();
+		const hardware = { downMbps: 869, upMbps: 412, cores: 12, ramGb: 64 };
+		expect(status.rental!.machines[0]).toMatchObject({ id: 'i1', hardware });
+		expect(status.machine).toMatchObject({ id: 'i1', hardware });
+		expect(status.rental!.events.find((e) => e.code === 'rented')).toMatchObject({ hardware });
+	});
+
 	it("logs each machine's hardware: the listing's at rent, its own at hello", async () => {
 		const t = setup();
 		t.gpu.provider.create = () => ({ ...fakeProvider().provider.create('k'), offers: async () => [{ ...offer('1'), specs: { cpu_name: 'AMD EPYC 9755', cpu_ram: 110647 } }] });

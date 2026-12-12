@@ -60,7 +60,7 @@ import {
 	addEvent,
 	CONSOLE_LINES,
 	downloadLine,
-	latestStart, newChecks, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus, type WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
+	latestStart, newChecks, offerHardware, startStage, usualReadySeconds, type DropReason, type RentalEvent, type RentalStatus, type WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 
 /** What the room keeps about its machines. */
 export interface MachinesStored {
@@ -242,7 +242,9 @@ export class RoomMachines {
 			phase: s.phase,
 			machine: m
 				? {
+						id: m.id,
 						gpu: m.offer.gpu,
+						hardware: offerHardware(m.offer),
 						place: m.offer.place,
 						dollarsPerHour: s.runs[m.run]?.dollarsPerHour ?? hourlyCost(m.offer),
 						downloadDollarsPerGb: m.offer.downloadDollarsPerGb,
@@ -274,6 +276,7 @@ export class RoomMachines {
 				place: c.offer.place,
 				dollarsPerHour: s.runs[c.run]?.dollarsPerHour ?? hourlyCost(c.offer),
 				startedAt: c.clock.startedAt,
+				hardware: offerHardware(c.offer),
 				...startStage({ hello: c.hello, step: c.step })
 			})),
 			usualSeconds: history ? usualReadySeconds(Object.values(history.machines).map((m) => m.readySeconds)) : null,
@@ -451,7 +454,7 @@ export class RoomMachines {
 		});
 		const now = this.#now;
 		s.runs.push({ startedAt: now, dollarsPerHour: hourlyCost(offer) });
-		this.#log(s, { at: now, code: 'rented', machine: machine.id, gpu: offer.gpu, place: offer.place, price: hourlyCost(offer), ...(offer.specs ? { specs: offer.specs } : {}) });
+		this.#log(s, { at: now, code: 'rented', machine: machine.id, gpu: offer.gpu, place: offer.place, price: hourlyCost(offer), hardware: offerHardware(offer), ...(offer.specs ? { specs: offer.specs } : {}) });
 		this.o.log?.(`rented GPU: renting ${offer.gpu} in ${offer.place}`, { id: machine.id });
 		return { id: machine.id, provider: providerId, offer, clock: { startedAt: now, lastJobAt: now, busy: false }, run: s.runs.length - 1, tokenHash: hash, songs: 0 };
 	}
@@ -583,8 +586,13 @@ export class RoomMachines {
 			this.o.log?.('rented GPU: ready', { id: c.id, seconds: Math.round((this.#now - s.startingSince) / 1000) });
 			return;
 		}
+		await this.#refill(s, host);
+	}
+
+	/** Rent offers until the race is full again; with none left starting, the start has failed. */
+	async #refill(s: MachinesStored, host: HostGpu): Promise<void> {
 		const provider = this.#provider(host.settings);
-		const error = key && provider ? await this.#topUp(s, host, provider.id, provider.create(key)) : undefined;
+		const error = host.key && provider ? await this.#topUp(s, host, provider.id, provider.create(host.key)) : undefined;
 		if (!s.candidates.length) {
 			s.offers = [];
 			s.phase = 'failed';
@@ -717,6 +725,38 @@ export class RoomMachines {
 		await this.stop('failed');
 		s.phase = 'none';
 		await this.#save();
+	}
+
+	/**
+	 * The host let one machine go from the console (Trevor, 2026-12-12: "individually punt a gpu").
+	 * A starting one is deleted and its host skipped a while, and the start rents the next offer
+	 * on the following alarm, as after any other drop. The machine at work is deleted and a fresh
+	 * one started; with songs on it, the room asks song prep to move them first (prep.swapMachine),
+	 * which comes back here through `replace`. Answers which it was, or null for neither.
+	 */
+	async letGo(machine: string): Promise<'starting' | 'working' | null> {
+		await this.#starting;
+		const s = await this.#load();
+		const host = await this.o.host();
+		const candidate = s.candidates.find((c) => c.id === machine);
+		if (candidate) {
+			await this.#drop(s, host.key, candidate, 'host', 'the host let it go', true);
+			await this.#refill(s, host);
+			return 'starting';
+		}
+		const m = s.machine;
+		if (!m || m.id !== machine) return null;
+		await this.o.saveHistory((h) => recordFailure(h, m.offer.hostId, 'the host let it go', this.#now));
+		await this.stop('host');
+		await this.startNow();
+		return 'working';
+	}
+
+	/** Whether a machine is starting, at work, or neither. */
+	async role(machine: string): Promise<'starting' | 'working' | null> {
+		const s = await this.#load();
+		if (s.candidates.some((c) => c.id === machine)) return 'starting';
+		return s.machine?.id === machine ? 'working' : null;
 	}
 
 	/** Deletes this night's machines the room lost track of (they carry its label). */

@@ -29,13 +29,15 @@ export type DropReason =
 	| 'checks-failed'
 	| 'machine-failed'
 	| 'lost-race'
-	| 'stopped';
+	| 'stopped'
+	/** The host let this one machine go from the console. */
+	| 'host';
 
 export type RentalEvent =
 	| { at: number; code: 'search'; price: number; countries: string[] }
 	| { at: number; code: 'found'; count: number }
 	| { at: number; code: 'none-found' }
-	| { at: number; code: 'rented'; machine: string; gpu: string; place: string; price: number; specs?: OfferSpecs }
+	| { at: number; code: 'rented'; machine: string; gpu: string; place: string; price: number; hardware?: MachineHardware; specs?: OfferSpecs }
 	| { at: number; code: 'rent-failed'; gpu: string; place: string }
 	| { at: number; code: 'hello'; machine: string; gpu: string; freeGb?: number; gpus?: HelloGpu[]; system?: MachineSystem }
 	| { at: number; code: 'step'; machine: string; gpu: string; step: StartStep; percent?: number }
@@ -51,6 +53,30 @@ export type RentalEvent =
  * but also cpu, ram, etc."
  */
 export type OfferSpecs = Record<string, string | number | boolean>;
+
+/**
+ * A machine's network and processor as its listing gives them, shown on its row in the console
+ * (Trevor, 2026-12-12: "showcase ... the upload/download speeds of the devices, cpu count, ram
+ * count"). They are what the provider lists, not a test of ours.
+ */
+export interface MachineHardware {
+	downMbps: number;
+	upMbps: number;
+	/** Processor cores the rental gets. */
+	cores?: number;
+	/** Memory the rental gets, in GB. */
+	ramGb?: number;
+}
+
+/** The hardware of an offer, for its row; speeds the provider does not give are left at 0. */
+export function offerHardware(offer: { downMbps: number; upMbps: number; cpuCores?: number; ramGb?: number }): MachineHardware {
+	return {
+		downMbps: Math.round(offer.downMbps),
+		upMbps: Math.round(offer.upMbps),
+		...(offer.cpuCores ? { cores: Math.round(offer.cpuCores * 10) / 10 } : {}),
+		...(offer.ramGb ? { ramGb: Math.round(offer.ramGb) } : {})
+	};
+}
 
 /** Why song prep moved its songs to another machine. */
 export type SwapReason = 'no-answer' | 'youtube' | 'stalled' | 'host';
@@ -111,7 +137,7 @@ export function newChecks(health: unknown, logged: readonly string[]): CheckDone
 export function badEvent(event: RentalEvent): boolean {
 	switch (event.code) {
 		case 'dropped':
-			return event.why !== 'lost-race' && event.why !== 'stopped';
+			return event.why !== 'lost-race' && event.why !== 'stopped' && event.why !== 'host';
 		case 'check':
 			return !event.ok;
 		case 'rent-failed':
@@ -138,6 +164,7 @@ export interface RentalMachine {
 	stage: StartStage;
 	index: number;
 	percent?: number;
+	hardware?: MachineHardware;
 }
 
 /** What the room tells the host about the latest start (part of `GET /api/gpu`). */
@@ -216,6 +243,49 @@ export function leading<T extends { index: number; percent?: number }>(machines:
 	let best: T | null = null;
 	for (const m of machines) if (!best || m.index > best.index || (m.index === best.index && (m.percent ?? 0) > (best.percent ?? 0))) best = m;
 	return best;
+}
+
+/** One row of the console's Machines list (approved mockup, Trevor 2026-12-12: "looks good."). */
+export interface MachineRow {
+	id: string;
+	gpu: string;
+	place: string;
+	dollarsPerHour: number;
+	hardware?: MachineHardware;
+	/** `gone`: let go during this start; kept, faded, so its console lines still have a name. */
+	state: 'starting' | 'working' | 'gone';
+	stage?: StartStage;
+	index?: number;
+	percent?: number;
+}
+
+/**
+ * The Machines list: the machine at work, then while a start runs every machine it rented, in
+ * the order rented, those let go included (https://claude.ai/artifact/TgyPuXHuDHn9c4neemf9KN).
+ * Pass `working` only when a machine is at work: while starting, the status names a candidate.
+ */
+export function machineRows(
+	rental: Pick<RentalStatus, 'machines' | 'events'> | null | undefined,
+	working: { id: string; gpu?: string; place?: string; dollarsPerHour: number; hardware?: MachineHardware } | null | undefined
+): MachineRow[] {
+	const rows: MachineRow[] = [];
+	if (working) rows.push({ id: working.id, gpu: working.gpu ?? '', place: working.place ?? '', dollarsPerHour: working.dollarsPerHour, ...(working.hardware ? { hardware: working.hardware } : {}), state: 'working' });
+	const starting = rental?.machines ?? [];
+	if (!starting.length) return rows;
+	const startRow = (m: RentalMachine): MachineRow => ({ ...m, state: 'starting' });
+	const listed = new Set(rows.map((row) => row.id));
+	for (const event of rental?.events ?? []) {
+		if (event.code !== 'rented' || listed.has(event.machine)) continue;
+		listed.add(event.machine);
+		const now = starting.find((m) => m.id === event.machine);
+		rows.push(
+			now
+				? startRow(now)
+				: { id: event.machine, gpu: event.gpu, place: event.place, dollarsPerHour: event.price, ...(event.hardware ? { hardware: event.hardware } : {}), state: 'gone' }
+		);
+	}
+	for (const m of starting) if (!listed.has(m.id)) rows.push(startRow(m));
+	return rows;
 }
 
 /** The usual time from renting to ready, from what was learned: the median, or null. */

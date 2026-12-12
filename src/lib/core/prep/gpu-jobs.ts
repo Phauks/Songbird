@@ -151,7 +151,7 @@ function finishing(job: WorkerJob): Pick<PrepDetail, 'files' | 'lyrics'> {
 
 /**
  * What a song's status says while the worker has it, with the live detail its bar moves on
- * (prep-track.ts): its place in line, the separation pass, the files made. `jobs` is the whole
+ * (prep-track.ts): its place in line, which vocal step runs, the files made. `jobs` is the whole
  * board, for the place in line.
  */
 export function stepFromJob(job: WorkerJob, jobs: readonly WorkerJob[] = [job]): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'detail' | 'lyricsPending'> {
@@ -166,6 +166,15 @@ export function lyricsPending(job: Pick<WorkerJob, 'phase' | 'pending'>): boolea
 	return job.phase !== 'done' && job.phase !== 'failed' && job.pending.includes('lyrics');
 }
 
+/**
+ * The vocal step a separating song is on. The worker runs the lead vocals model first, then the
+ * six-part model on the rest, and says which pass runs (processor/src/jobs.rs, `separate`): the
+ * last of two is the split into parts. One pass, or none reported yet, is the vocals step.
+ */
+export function separationStep(part: WorkerJob['part']): 'separating' | 'splitting' {
+	return part && part.of > 1 && part.at >= part.of ? 'splitting' : 'separating';
+}
+
 function stepOnly(job: WorkerJob, jobs: readonly WorkerJob[]): Pick<SongPrep, 'step' | 'progress' | 'secondsLeft' | 'detail'> {
 	switch (job.phase) {
 		case 'queued':
@@ -175,7 +184,7 @@ function stepOnly(job: WorkerJob, jobs: readonly WorkerJob[]): Pick<SongPrep, 's
 		case 'downloaded':
 			return { step: 'separating', progress: null, secondsLeft: null, detail: { inLine: placeIn(job, jobs) } };
 		case 'separating':
-			return { step: 'separating', progress: null, secondsLeft: null, detail: job.part ? { part: job.part } : {} };
+			return { step: separationStep(job.part), progress: null, secondsLeft: null, detail: {} };
 		case 'finishing': {
 			const detail = finishing(job);
 			const filesLeft = detail.files ? detail.files.done < detail.files.of : true;

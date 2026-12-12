@@ -1,7 +1,8 @@
 <script lang="ts">
-	// A song's preparation as one bar of five parts (find, download, remove vocals, make files,
-	// lyrics), from the approved mockup (Trevor 2026-12-05, "looks good":
-	// https://claude.ai/artifact/HbVnSZWTA4DweBFKJiyGQD). Each part fills on the rented GPU's own
+	// A song's preparation as one bar of six parts (find, download, remove lead vocals, split into
+	// parts, make files, lyrics), from the approved mockup (Trevor 2026-12-05, "looks good":
+	// https://claude.ai/artifact/HbVnSZWTA4DweBFKJiyGQD; vocal removal as two steps, Trevor
+	// 2026-12-12: https://claude.ai/artifact/3t3KJHyZuM5SGH335aqm5j). Each part fills on the rented GPU's own
 	// reports (src/lib/core/prep/prep-track.ts); the part running now has a slow sheen so it reads
 	// as alive, which stays still for reduced motion. Nothing blinks or pulses.
 	import { prepTrack, trackShare } from '#lib/core/prep/prep-track.ts';

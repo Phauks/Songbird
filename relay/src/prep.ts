@@ -45,6 +45,7 @@ import {
 	stepFromJob,
 	type WorkerJob
 } from '../../src/lib/core/prep/gpu-jobs.ts';
+import { stepStarts } from '../../src/lib/core/prep/prep-track.ts';
 import { songAudioFromPackage, stemPath, syncProblems, type StemPackage } from '../../src/lib/core/prep/separation.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { DEFAULT_STORAGE_SETTINGS, songsToClear, type StoredSong } from '../../src/lib/core/prep/storage.ts';
@@ -665,6 +666,10 @@ export class RoomPrep {
 			next.stepSince = this.#now;
 			if (!('detail' in change)) delete next.detail;
 			if (next.step === 'failed') next.stoppedAt = current.step === 'waiting' ? 'finding' : current.step;
+		} else if (stepStarts(current, next)) {
+			// A song in the machine's line is already on the step it waits for: its seconds start
+			// when the step really starts, not while it waits (Trevor, 2026-12-12, "28 s").
+			next.stepSince = this.#now;
 		}
 		if (next.detail === undefined) delete next.detail;
 		// The console gets a line when a song moves to another step, not for each percent.

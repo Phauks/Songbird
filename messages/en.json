@@ -999,7 +999,8 @@
   "prep_step_waiting": "Waiting",
   "prep_step_finding": "Finding the recording",
   "prep_step_downloading": "Downloading",
-  "prep_step_separating": "Removing the vocals",
+  "prep_step_separating": "Removing the lead vocals",
+  "prep_step_splitting": "Splitting the song into parts",
   "prep_step_lyrics": "Timing the lyrics",
   "prep_step_ready": "Ready",
   "prep_step_failed": "Not ready",
@@ -1007,7 +1008,8 @@
   "prep_track_label": "Progress of {title}",
   "prep_track_find": "Find",
   "prep_track_download": "Download",
-  "prep_track_separate": "Remove vocals",
+  "prep_track_separate": "Remove lead vocals",
+  "prep_track_split": "Split into parts",
   "prep_track_files": "Make files",
   "prep_track_lyrics": "Lyrics",
   "prep_gpu_starting": "Waiting for the GPU to start",
@@ -1028,7 +1030,6 @@
       }
     }
   ],
-  "prep_part": "part {at} of {of}",
   "prep_count": "{done} of {of}",
   "prep_elapsed_seconds": "{seconds} s",
   "prep_stopped_at": "Not ready. Stopped at {step}",

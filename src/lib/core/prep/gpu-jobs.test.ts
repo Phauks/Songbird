@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../songs/songs.ts';
-import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, stepFromJob, STEM_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
+import { jobIdFor, jobMotion, jobProblem, jobSpecFor, jobWarnings, jobWorking, isServedFile, lyricsPending, separationStep, stepFromJob, STEM_KBPS, VIDEO_HEIGHT, type WorkerJob } from './gpu-jobs.ts';
 
 const song: Song = { id: 'deezer:123', title: 'Dancing Queen', artist: 'ABBA', duration: 231.4, album: 'Arrival', colors: ['#000', '#fff'] };
 
@@ -106,7 +106,11 @@ describe('the status card while the worker has a song', () => {
 		expect(stepFromJob(board[2]!, board).detail).toEqual({ inLine: 2 });
 		// Downloaded and waiting for the GPU: in line for vocal removal.
 		expect(stepFromJob(board[3]!, board)).toMatchObject({ step: 'separating', detail: { inLine: 1 } });
-		expect(stepFromJob(job({ phase: 'separating', part: { at: 2, of: 2 } })).detail).toEqual({ part: { at: 2, of: 2 } });
+		// The lead vocals pass, then the split of the rest into parts, each its own step.
+		expect(stepFromJob(job({ phase: 'separating', part: { at: 1, of: 2 } })).step).toBe('separating');
+		expect(stepFromJob(job({ phase: 'separating', part: { at: 2, of: 2 } }))).toMatchObject({ step: 'splitting', detail: {} });
+		expect(separationStep({ at: 1, of: 1 })).toBe('separating');
+		expect(separationStep(null)).toBe('separating');
 		const tasks = ['stem:vocals', 'stem:drums', 'loudness', 'lyrics', 'beats', 'melody', 'envelopes'];
 		const encoding = stepFromJob(job({ phase: 'finishing', playable: false, tasks, pending: ['stem:drums', 'loudness', 'lyrics', 'beats', 'melody', 'envelopes'] }));
 		expect(encoding).toMatchObject({ step: 'files', detail: { files: { done: 1, of: 6 }, lyrics: 'working' } });

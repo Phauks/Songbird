@@ -4,7 +4,7 @@
 	// (approved mockup, Trevor 2026-12-05: https://claude.ai/artifact/HbVnSZWTA4DweBFKJiyGQD#artboard-StagePhone).
 	// Gentle words if it could not be made ready; the host sees why on the host screen.
 	import Check from '@lucide/svelte/icons/check';
-	import { prepTrack, type TrackStep } from '#lib/core/prep/prep-track.ts';
+	import { measuredStep, prepTrack, type TrackStep } from '#lib/core/prep/prep-track.ts';
 	import type { PrepStep, SongPrep } from '#lib/core/prep/prep.ts';
 	import { prepLine, prepStepWords } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -12,7 +12,7 @@
 	let { prep, now }: { prep: SongPrep | undefined; now?: number } = $props();
 
 	/** The long words for each part, as the queue's line says them. */
-	const STEP_OF: Record<TrackStep, PrepStep> = { find: 'finding', download: 'downloading', separate: 'separating', files: 'files', lyrics: 'lyrics' };
+	const STEP_OF: Record<TrackStep, PrepStep> = { find: 'finding', download: 'downloading', separate: 'separating', split: 'splitting', files: 'files', lyrics: 'lyrics' };
 	const segments = $derived(prepTrack(prep).segments.filter((segment) => segment.state !== 'off'));
 	/** The line under the running step, without its name, which the list already shows. */
 	const detail = $derived.by(() => {
@@ -33,7 +33,8 @@
 					<span class="dot">{#if segment.state === 'done'}<Check size={18} strokeWidth={3} aria-hidden="true" />{:else if segment.state === 'live'}<i></i>{/if}</span>
 					<span class="name">{prepStepWords(STEP_OF[segment.step])}</span>
 					{#if segment.state === 'live'}
-						<div class="bar"><div style:width="{segment.fill * 100}%"></div></div>
+						<!-- A step that can't measure itself shows its seconds alone, not a bar that never fills. -->
+						{#if measuredStep(segment.step)}<div class="bar"><div style:width="{segment.fill * 100}%"></div></div>{/if}
 						{#if detail}<span class="detail">{detail}</span>{/if}
 					{/if}
 				</li>

@@ -1,8 +1,8 @@
 <script lang="ts">
-	// A song's prep on the host screen: the five-part bar that moves on the rented GPU's own reports
+	// A song's prep on the host screen: the six-part bar that moves on the rented GPU's own reports
 	// (PrepTrack.svelte; approved mockup, Trevor 2026-12-05, "looks good":
 	// https://claude.ai/artifact/HbVnSZWTA4DweBFKJiyGQD#artboard-Main) and one line of words under it
-	// ("Removing the vocals, part 2 of 2, 6 s", "In line, 2nd", "Ready").
+	// ("Removing the lead vocals, 6 s", "In line, 2nd", "Ready").
 	//
 	// It is the same height in every status (Trevor, 2026-12-10: "the not ready and retry cause
 	// reflow and the size to change. the queued songs should have the same height regardless of

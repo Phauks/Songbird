@@ -236,7 +236,7 @@ describe("song prep in the night's room", () => {
 		expect(new Set(steps).size).toBe(steps.length);
 	});
 
-	it('tells the screens what the GPU reports: waiting for it to start, the pass, the files made, and when each step began', async () => {
+	it('tells the screens what the GPU reports: waiting for it to start, the vocal step, the files made, and when each step began', async () => {
 		const script: Script = (n) =>
 			n < 1
 				? { phase: 'separating', part: { at: 2, of: 2 } }
@@ -255,7 +255,7 @@ describe("song prep in the night's room", () => {
 			return statuses.filter((s) => s.songId === song.id);
 		});
 		expect(seen.some((s) => s.step === 'waiting' && s.detail?.gpuStarting)).toBe(true);
-		expect(seen.find((s) => s.step === 'separating')).toMatchObject({ detail: { part: { at: 2, of: 2 } } });
+		expect(seen.some((s) => s.step === 'splitting')).toBe(true);
 		expect(seen.find((s) => s.step === 'files')).toMatchObject({ detail: { files: { done: 1, of: 3 }, lyrics: 'working' } });
 		// Each step starts its own clock, and its detail does not carry into the next step.
 		const finding = seen.find((s) => s.step === 'finding')!;

@@ -1,6 +1,6 @@
 /**
- * Getting queued songs ready to sing: find the original recording, download it, separate the
- * stems, make the song files, then time the lyrics. The room (relay/src/prep.ts) does the work;
+ * Getting queued songs ready to sing: find the original recording, download it, take out the
+ * lead vocals, split the rest into its parts, make the song files, then time the lyrics. The room (relay/src/prep.ts) does the work;
  * these are the rules, pure and tested, so every screen describes a song's state the same way.
  *
  * A song is ready to sing once its stems exist and its lyrics are timed (Trevor, 2026-12-05: "we
@@ -21,6 +21,7 @@ export const PREP_STEPS = [
 	'finding',
 	'downloading',
 	'separating',
+	'splitting',
 	'files',
 	'lyrics',
 	'ready',

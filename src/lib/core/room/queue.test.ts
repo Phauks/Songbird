@@ -96,9 +96,14 @@ describe('playback', () => {
 		expect(room.join).toEqual({ url: null, code: null, installable: false });
 	});
 
-	it('keeps only the last join address from a saved room', () => {
-		const saved = { code: 'ABCD', join: { url: 'https://songbird.example.com/join/KXPTRM', code: 'KXPTRM', installable: true } };
-		expect(upgradeRoom(saved).join).toEqual({ url: 'https://songbird.example.com/join/KXPTRM', code: null, installable: false });
+	it('keeps the join address, code and install flag of a saved room', () => {
+		const join = { url: 'https://songbird.example.com/join/KXPTRM', code: 'KXPTRM', installable: true };
+		expect(upgradeRoom({ code: 'KXPTRM', join }).join).toEqual(join);
+	});
+
+	it('gives back the code of a room saved without it', () => {
+		const saved = { code: 'ASCEND', join: { url: 'https://songbird.example.com/join/ASCEND', code: null, installable: false } };
+		expect(upgradeRoom(saved).join).toEqual({ url: 'https://songbird.example.com/join/ASCEND', code: 'ASCEND', installable: true });
 	});
 });
 

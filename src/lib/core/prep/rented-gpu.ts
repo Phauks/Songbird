@@ -15,7 +15,7 @@
  * 3. the start script also deletes the machine at a hard limit, whatever the worker does;
  * 4. Songbird deletes its machines when it closes, and any left over when it starts.
  */
-import type { RentalStatus } from './rental-log.ts';
+import type { MachineHardware, RentalStatus } from './rental-log.ts';
 import type { GpuAccount, GpuOffer, GpuOfferFilter } from '../ports.ts';
 import { WORKER_HOME, WORKER_PROFILE, type GpuTier } from './worker-profile.ts';
 
@@ -557,7 +557,10 @@ export interface RentedGpuStatus {
 	phase: MachinePhase;
 	/** `dollarsPerHour` includes the disk; data prices are the machine's own, per GB. */
 	machine?: {
+		/** The provider's id, for Replace on its row. */
+		id: string;
 		gpu?: string;
+		hardware?: MachineHardware;
 		place?: string;
 		dollarsPerHour: number;
 		downloadDollarsPerGb: number;

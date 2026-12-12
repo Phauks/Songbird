@@ -29,13 +29,15 @@ export type DropReason =
 	| 'checks-failed'
 	| 'machine-failed'
 	| 'lost-race'
-	| 'stopped';
+	| 'stopped'
+	/** The host let this one machine go from the console. */
+	| 'host';
 
 export type RentalEvent =
 	| { at: number; code: 'search'; price: number; countries: string[] }
 	| { at: number; code: 'found'; count: number }
 	| { at: number; code: 'none-found' }
-	| { at: number; code: 'rented'; machine: string; gpu: string; place: string; price: number; specs?: OfferSpecs }
+	| { at: number; code: 'rented'; machine: string; gpu: string; place: string; price: number; hardware?: MachineHardware; specs?: OfferSpecs }
 	| { at: number; code: 'rent-failed'; gpu: string; place: string }
 	| { at: number; code: 'hello'; machine: string; gpu: string; freeGb?: number; gpus?: HelloGpu[]; system?: MachineSystem }
 	| { at: number; code: 'step'; machine: string; gpu: string; step: StartStep; percent?: number }
@@ -51,6 +53,30 @@ export type RentalEvent =
  * but also cpu, ram, etc."
  */
 export type OfferSpecs = Record<string, string | number | boolean>;
+
+/**
+ * A machine's network and processor as its listing gives them, shown on its row in the console
+ * (Trevor, 2026-12-12: "showcase ... the upload/download speeds of the devices, cpu count, ram
+ * count"). They are what the provider lists, not a test of ours.
+ */
+export interface MachineHardware {
+	downMbps: number;
+	upMbps: number;
+	/** Processor cores the rental gets. */
+	cores?: number;
+	/** Memory the rental gets, in GB. */
+	ramGb?: number;
+}
+
+/** The hardware of an offer, for its row; speeds the provider does not give are left at 0. */
+export function offerHardware(offer: { downMbps: number; upMbps: number; cpuCores?: number; ramGb?: number }): MachineHardware {
+	return {
+		downMbps: Math.round(offer.downMbps),
+		upMbps: Math.round(offer.upMbps),
+		...(offer.cpuCores ? { cores: Math.round(offer.cpuCores * 10) / 10 } : {}),
+		...(offer.ramGb ? { ramGb: Math.round(offer.ramGb) } : {})
+	};
+}
 
 /** Why song prep moved its songs to another machine. */
 export type SwapReason = 'no-answer' | 'youtube' | 'stalled' | 'host';
@@ -111,7 +137,7 @@ export function newChecks(health: unknown, logged: readonly string[]): CheckDone
 export function badEvent(event: RentalEvent): boolean {
 	switch (event.code) {
 		case 'dropped':
-			return event.why !== 'lost-race' && event.why !== 'stopped';
+			return event.why !== 'lost-race' && event.why !== 'stopped' && event.why !== 'host';
 		case 'check':
 			return !event.ok;
 		case 'rent-failed':
@@ -138,6 +164,7 @@ export interface RentalMachine {
 	stage: StartStage;
 	index: number;
 	percent?: number;
+	hardware?: MachineHardware;
 }
 
 /** What the room tells the host about the latest start (part of `GET /api/gpu`). */

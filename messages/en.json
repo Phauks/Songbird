@@ -1725,6 +1725,7 @@
   "gpu_drop_machine_failed": "The machine reported an error.",
   "gpu_drop_lost_race": "Another machine was ready first.",
   "gpu_drop_stopped": "The start was canceled.",
+  "gpu_drop_host": "The host replaced it.",
   "gpu_log_song": "{title}: {step}",
   "gpu_log_song_failed": "{title}: not ready. {why}",
   "gpu_log_no_answer": "The machine did not answer (try {times} of 3).",

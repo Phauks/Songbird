@@ -8,6 +8,7 @@ import {
 	leading,
 	MAX_EVENTS,
 	newChecks,
+	offerHardware,
 	startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
 
 describe('rental log', () => {
@@ -103,5 +104,11 @@ describe('rental log', () => {
 		expect(badEvent({ at: 1, code: 'stopped', reason: 'failed', cost: 0.1 })).toBe(true);
 		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'lost-race', cost: 0 })).toBe(false);
 		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'no-hello', cost: 0 })).toBe(true);
+		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'host', cost: 0 })).toBe(false);
+	});
+
+	it("gives a machine's speeds, cores and memory, leaving out what the listing does not say", () => {
+		expect(offerHardware({ downMbps: 869.4, upMbps: 412.6, cpuCores: 5.6, ramGb: 31.6 })).toEqual({ downMbps: 869, upMbps: 413, cores: 5.6, ramGb: 32 });
+		expect(offerHardware({ downMbps: 0, upMbps: 0 })).toEqual({ downMbps: 0, upMbps: 0 });
 	});
 });

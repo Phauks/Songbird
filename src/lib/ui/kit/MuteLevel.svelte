@@ -38,10 +38,16 @@
 
 <style>
 	.level {
-		width: min(100%, 5.25rem);
-		min-height: var(--tap);
+		/* One size and shape in every state (Trevor, 2026-12-12: "should always have same consistent
+		   shape"). The width never follows what is inside, so muted, 5% and 150% keep the same pill:
+		   3.25em is wide enough for the longest level ("100%" and "150%" are about 2.6em in
+		   --font-display with tabular figures, measured in Chromium), and on a narrow mixer it is the
+		   fader's column, which is the same for every fader. */
+		flex: none;
+		width: min(100%, 3.25em);
+		height: var(--tap);
 		box-sizing: border-box;
-		padding: 0 0.25rem;
+		padding: 0;
 		border-radius: var(--radius-pill);
 		border: none;
 		background: var(--surface-3);

@@ -51,6 +51,7 @@ const STEP_WORDS: Record<PrepStep, () => string> = {
 	finding: m.prep_step_finding,
 	downloading: m.prep_step_downloading,
 	separating: m.prep_step_separating,
+	splitting: m.prep_step_splitting,
 	files: m.prep_step_files,
 	lyrics: m.prep_step_lyrics,
 	ready: m.prep_step_ready,
@@ -86,6 +87,7 @@ const TRACK_WORDS: Record<TrackStep, () => string> = {
 	find: m.prep_track_find,
 	download: m.prep_track_download,
 	separate: m.prep_track_separate,
+	split: m.prep_track_split,
 	files: m.prep_track_files,
 	lyrics: m.prep_track_lyrics
 };
@@ -102,8 +104,9 @@ function elapsedWords(seconds: number): string {
 
 /**
  * One line for the queue row and the stage, from what the rented GPU reports (approved mockup,
- * Trevor 2026-12-05): "Downloading · 64%", "Removing the vocals · part 2 of 2 · 6 s",
- * "Making the song files · 4 of 7", "In line · 2nd", "Waiting for the GPU to start". The seconds
+ * Trevor 2026-12-05; two vocal steps, Trevor 2026-12-12): "Downloading, 64%",
+ * "Removing the lead vocals, 6 s", "Splitting the song into parts, 11 s",
+ * "Making the song files, 4 of 7", "In line, 2nd", "Waiting for the GPU to start". The seconds
  * count up while a step reports no share of its own; nothing guesses the time left. `now` is the
  * room's clock; without it the seconds are left out.
  */
@@ -116,7 +119,6 @@ export function prepLine(prep: SongPrep | undefined, now?: number): string {
 	if (prep.step === 'waiting' || prep.step === 'ready') return STEP_WORDS[prep.step]();
 	const parts = [STEP_WORDS[prep.step]()];
 	if (prep.step === 'downloading' && prep.progress !== null) parts.push(formatPercent(prep.progress));
-	else if (prep.step === 'separating' && detail?.part && detail.part.of > 1) parts.push(m.prep_part({ at: detail.part.at, of: detail.part.of }));
 	else if (prep.step === 'files' && detail?.files) parts.push(m.prep_count({ done: detail.files.done, of: detail.files.of }));
 	const seconds = now === undefined || prep.step === 'downloading' || prep.step === 'files' ? null : stepSeconds(prep, now);
 	if (seconds !== null && seconds > 0) parts.push(elapsedWords(seconds));

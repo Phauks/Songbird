@@ -118,7 +118,8 @@ const DROP_WORDS: Record<DropReason, () => string> = {
 	'checks-failed': m.gpu_drop_checks_failed,
 	'machine-failed': m.gpu_drop_machine_failed,
 	'lost-race': m.gpu_drop_lost_race,
-	stopped: m.gpu_drop_stopped
+	stopped: m.gpu_drop_stopped,
+	host: m.gpu_drop_host
 };
 
 const countryList = (codes: readonly string[]) => {

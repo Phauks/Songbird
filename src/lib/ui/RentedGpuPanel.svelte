@@ -101,6 +101,11 @@
 		now = Date.now();
 	}
 
+	/** Replace on one machine's row in the console (approved mockup, Trevor 2026-12-12). */
+	function replace(machine: string) {
+		void act('/api/gpu/replace', 'POST', { machine });
+	}
+
 	function set(change: Partial<RentedGpuSettings>) {
 		void act('/api/gpu/settings', 'POST', change);
 	}
@@ -279,7 +284,7 @@
 		{#if status.keySaved}
 			<div class="status" aria-live="polite">
 				{#if view === 'starting' && status.rental}
-					<RentalProgress rental={status.rental} {receivedAt} mode="starting" onlyCountries={s.onlyCountries} {hostKey}>
+					<RentalProgress rental={status.rental} {receivedAt} mode="starting" onlyCountries={s.onlyCountries} {hostKey} {busy} onreplace={replace}>
 						{#snippet actions()}
 							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/retry')}><RefreshCw size={18} aria-hidden="true" />{m.gpu_try_other()}</button>
 							<button class="btn" disabled={busy} onclick={() => act('/api/gpu/stop')}><CircleStop size={18} aria-hidden="true" />{m.common_cancel()}</button>
@@ -311,7 +316,7 @@
 						</button>
 					{/snippet}
 					{#if status.rental}
-						<RentalProgress rental={status.rental} {receivedAt} mode="working" onlyCountries={s.onlyCountries} {hostKey} actions={stopNow} />
+						<RentalProgress rental={status.rental} {receivedAt} mode="working" onlyCountries={s.onlyCountries} {hostKey} working={machine} {busy} onreplace={replace} actions={stopNow} />
 					{:else}
 						<div class="actions">{@render stopNow()}</div>
 					{/if}

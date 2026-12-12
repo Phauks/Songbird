@@ -7,7 +7,9 @@ import {
 	latestStart,
 	leading,
 	MAX_EVENTS,
+	machineRows,
 	newChecks,
+	offerHardware,
 	startClock, startStage, usualReadySeconds, type RentalEvent } from './rental-log.ts';
 
 describe('rental log', () => {
@@ -103,5 +105,37 @@ describe('rental log', () => {
 		expect(badEvent({ at: 1, code: 'stopped', reason: 'failed', cost: 0.1 })).toBe(true);
 		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'lost-race', cost: 0 })).toBe(false);
 		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'no-hello', cost: 0 })).toBe(true);
+		expect(badEvent({ at: 1, code: 'dropped', machine: 'i1', gpu: 'RTX 3060', why: 'host', cost: 0 })).toBe(false);
+	});
+
+	it("gives a machine's speeds, cores and memory, leaving out what the listing does not say", () => {
+		expect(offerHardware({ downMbps: 869.4, upMbps: 412.6, cpuCores: 5.6, ramGb: 31.6 })).toEqual({ downMbps: 869, upMbps: 413, cores: 5.6, ramGb: 32 });
+		expect(offerHardware({ downMbps: 0, upMbps: 0 })).toEqual({ downMbps: 0, upMbps: 0 });
+	});
+
+	it('lists the machine at work, then every machine of the running start in the order rented', () => {
+		const hardware = { downMbps: 800, upMbps: 400, cores: 8, ramGb: 32 };
+		const rented = (machine: string, gpu: string): RentalEvent => ({ at: 1, code: 'rented', machine, gpu, place: 'Texas, US', price: 0.2, hardware });
+		const candidate = (id: string, gpu: string) => ({ id, gpu, place: 'Texas, US', dollarsPerHour: 0.21, startedAt: 1, stage: 'bundle' as const, index: 3, hardware });
+		const events: RentalEvent[] = [
+			{ at: 0, code: 'search', price: 0.5, countries: ['US'] },
+			rented('i1', 'RTX 5090'),
+			rented('i2', 'RTX 4090'),
+			{ at: 2, code: 'dropped', machine: 'i2', gpu: 'RTX 4090', why: 'host', cost: 0 },
+			rented('i3', 'RTX 5080')
+		];
+		const rows = machineRows({ events, machines: [candidate('i1', 'RTX 5090'), candidate('i3', 'RTX 5080')] }, null);
+		expect(rows.map((r) => [r.id, r.state])).toEqual([
+			['i1', 'starting'],
+			['i2', 'gone'],
+			['i3', 'starting']
+		]);
+		expect(rows[1]).toMatchObject({ gpu: 'RTX 4090', dollarsPerHour: 0.2, hardware });
+		expect(rows[0]).toMatchObject({ dollarsPerHour: 0.21, stage: 'bundle', index: 3 });
+
+		// At work, with no start running: that machine alone; nothing at all after a failed start.
+		expect(machineRows({ events, machines: [] }, { id: 'i1', gpu: 'RTX 5090', place: 'Texas, US', dollarsPerHour: 0.2, hardware }).map((r) => [r.id, r.state])).toEqual([['i1', 'working']]);
+		expect(machineRows({ events, machines: [] }, null)).toEqual([]);
+		expect(machineRows(null, null)).toEqual([]);
 	});
 });

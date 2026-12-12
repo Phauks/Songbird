@@ -34,7 +34,10 @@ describe('Vast.ai adapter', () => {
 			cpu_cores_effective: 6,
 			cpu_ghz: 3.3
 		});
-		expect(offer).toMatchObject({ id: '60561110', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.0533, cuda: 12.4, place: 'Quebec, CA', cpuCores: 6, cpuGhz: 3.3 });
+		expect(offer).toMatchObject({ id: '60561110', gpu: 'RTX 3060', gpuRamGb: 12, dollarsPerHour: 0.0533, cuda: 12.4, place: 'Quebec, CA', cpuCores: 6, cpuGhz: 3.3, downMbps: 869, upMbps: 876 });
+		expect(offer?.ramGb).toBeUndefined();
+		// cpu_ram is the offer's share in MB (a live RTX 5090 offer at gpu_frac 0.25, 2026-12-12).
+		expect(vastOffer({ id: 1, gpu_name: 'RTX 5090', cpu_ram: 32112 })?.ramGb).toBe(32.1);
 		expect(vastOffer({ gpu_name: 'no id' })).toBeNull();
 	});
 

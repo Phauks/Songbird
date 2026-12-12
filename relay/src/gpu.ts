@@ -17,7 +17,8 @@
  *
  * Renting and stopping machines is the night's room's work (src/machines.ts): it asks for the
  * key and settings with `forRoom`, adds what its machines are doing to the status, and answers
- * `/api/gpu/start` and `/api/gpu/stop` itself. What the room learns about fast and failing
+ * `/api/gpu/start`, `/api/gpu/retry`, `/api/gpu/replace` {machine} (one machine let go and
+ * replaced) and `/api/gpu/stop` itself. What the room learns about fast and failing
  * machines (gpu-history.ts) is kept here too, so it lasts from night to night.
  */
 import type { GpuAccount, GpuOffer, GpuRental } from '../../src/lib/core/ports.ts';

@@ -116,3 +116,5 @@ export { default as Captions } from '@lucide/svelte/icons/captions';
 export { default as CircleUserRound } from '@lucide/svelte/icons/circle-user-round';
 export { default as LogOut } from '@lucide/svelte/icons/log-out';
 export { default as AudioLines } from '@lucide/svelte/icons/audio-lines';
+/** A rented machine's memory on its row in the GPU console (approved mockup, Trevor 2026-12-12). */
+export { default as MemoryStick } from '@lucide/svelte/icons/memory-stick';

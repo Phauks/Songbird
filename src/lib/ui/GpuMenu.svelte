@@ -17,6 +17,7 @@
 	import { leading } from '#lib/core/prep/rental-log.ts';
 	import { preparing } from '#lib/core/prep/prep-track.ts';
 	import PrepTrack from '#lib/ui/PrepTrack.svelte';
+	import MachineSpecs from '#lib/ui/MachineSpecs.svelte';
 	import { ChevronDown, ChevronUp, CircleAlert, Cpu, ExternalLink, RotateCw, Terminal, CircleStop, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -180,6 +181,8 @@
 					</div>
 					<span class="pill {button.state}">{STATE_WORDS[button.state]()}</span>
 				</div>
+				<!-- The machine's speeds, cores and memory (approved mockup, Trevor 2026-12-12). -->
+				{#if machine?.hardware}<MachineSpecs hardware={machine.hardware} />{/if}
 
 				{#if machine || status.account?.balance !== undefined}
 					<div class="facts">

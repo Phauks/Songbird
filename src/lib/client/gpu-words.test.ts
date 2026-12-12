@@ -4,6 +4,7 @@ import { formatDollars } from './language.svelte.ts';
 import { gpuProblemWords, hoursWords, machineWords, stopWords, uptimeWords } from './gpu-words.ts';
 
 const machine = {
+	id: 'i1',
 	dollarsPerHour: 0.06,
 	downloadDollarsPerGb: 0.01,
 	uploadDollarsPerGb: 0.01,

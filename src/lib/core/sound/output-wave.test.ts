@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WAVE_AHEAD, WAVE_PAST, heardSeconds, micAmplitude, secondMarks, songAt, stemDb, waveColumns, waveMuted, waveWindow } from './output-wave.ts';
+import { WAVE_AHEAD, WAVE_PAST, heardSeconds, micAmplitude, secondMarks, songAt, stemDb, waveColumns, waveMuted, waveRows, waveWindow, parseWaveLook } from './output-wave.ts';
+import { LANE_VIEW } from '../singing/lane.ts';
 import { DEFAULT_MIX } from '../room/queue.ts';
 import { parseRawEnvelopes, type RawEnvelopes } from '../stage/look.ts';
 
@@ -23,9 +24,9 @@ describe('envelope values as decibels', () => {
 });
 
 describe('wave window', () => {
-	it('moves with the song, now in the middle', () => {
+	it('moves with the song, with the notes lane window', () => {
 		expect(waveWindow(20, false)).toEqual({ from: 20 - WAVE_PAST, to: 20 + WAVE_AHEAD, now: 20 });
-		expect(WAVE_PAST).toBe(WAVE_AHEAD);
+		expect({ before: WAVE_PAST, after: WAVE_AHEAD }).toEqual(LANE_VIEW);
 	});
 
 	it('stands still with reduced motion and the line moves across', () => {
@@ -108,6 +109,70 @@ describe('wave columns', () => {
 	it('keeps loud levels from the file, only for its stems', () => {
 		const file = parseRawEnvelopes({ version: 1, fps: 10, stems: { vocals: [1] }, loud: { vocals: -12.5, drums: -3, piano: 'x' } });
 		expect(file?.loud).toEqual({ vocals: -12.5 });
+	});
+});
+
+describe('wave rows', () => {
+	const envelopes: RawEnvelopes = {
+		version: 1,
+		fps: 10,
+		stems: { vocals: [230, 115, 0], drums: [230, 230, 230], instrumental: [230, 0, 0] },
+		loud: { vocals: -10, drums: -30, instrumental: -30 }
+	};
+	const window = { from: 0, to: 0.2, now: 0.1 };
+
+	it('gives a row for each part the song has, in the faders order, a stem with no fader in Other', () => {
+		const rows = waveRows(envelopes, window, full);
+		expect(rows.map((row) => row.layer)).toEqual(['vocals', 'drums', 'other']);
+		expect(rows[0].points.map((point) => point.t)).toEqual([0, 0.1, 0.2]);
+	});
+
+	it('puts each part on its own scale, quiet parts as tall as loud ones', () => {
+		const [vocals, drums] = waveRows(envelopes, { from: 0, to: 0, now: 0 }, full);
+		// Each frame is read at its middle: the first column is half way into frame 0.
+		expect(drums.points[0].own).toBeCloseTo(1);
+		expect(vocals.points[0].own).toBeGreaterThan(0.9);
+		// Half way from 230 to 115 is a quarter of the range below the loud level.
+		const [lower] = waveRows(envelopes, { from: 0.1, to: 0.1, now: 0.1 }, full);
+		expect(lower.points[0].own).toBeCloseTo(0.75);
+	});
+
+	it('shows the part itself and what plays of it after its fader and Master', () => {
+		const at = { from: 0, to: 0, now: 0 };
+		const [vocals] = waveRows(envelopes, at, { ...full, vocals: 20 });
+		expect(vocals.points[0].own).toBeCloseTo(1);
+		// 20 is 14 dB down, of the 48 dB shown.
+		expect(vocals.points[0].plays).toBeCloseTo(1 - 20 * Math.log10(5) / 48, 2);
+		const [muted] = waveRows(envelopes, at, { ...full, muted: ['vocals'] });
+		expect(muted.points[0]).toMatchObject({ own: expect.closeTo(1), plays: 0 });
+		const [master] = waveRows(envelopes, at, { ...full, master: 50 });
+		expect(master.points[0].plays).toBeCloseTo(1 - 20 * Math.log10(2) / 48, 2);
+		const [masterMuted] = waveRows(envelopes, at, { ...full, muted: ['master'] });
+		expect(masterMuted.points[0].plays).toBeCloseTo(1);
+	});
+
+	it('is empty outside the song', () => {
+		const [vocals] = waveRows(envelopes, { from: -0.1, to: -0.1, now: -0.1 }, full);
+		expect(vocals.points[0]).toEqual({ t: -0.1, own: 0, plays: 0 });
+	});
+
+	it('adds the mics last, only up to now', () => {
+		const rows = waveRows(envelopes, window, full, undefined, (column) => (column === 0 ? 10 ** (-10 / 20) : undefined));
+		const mics = rows[rows.length - 1];
+		expect(mics.layer).toBe('mics');
+		expect(mics.points.map((point) => point.t)).toEqual([0, 0.1]);
+		expect(mics.points[0].plays).toBeCloseTo(1);
+		expect(mics.points[1].plays).toBe(0);
+		expect(waveRows(envelopes, window, full).some((row) => row.layer === 'mics')).toBe(false);
+	});
+});
+
+describe('wave look', () => {
+	it('opens with a row for each part and keeps a saved pick', () => {
+		expect(parseWaveLook(null)).toBe('parts');
+		expect(parseWaveLook('together')).toBe('together');
+		expect(parseWaveLook('parts')).toBe('parts');
+		expect(parseWaveLook('mirror')).toBe('parts');
 	});
 });
 

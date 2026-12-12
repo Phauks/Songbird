@@ -73,11 +73,12 @@
 	.keytempo {
 		order: 1;
 	}
+	/* The look switch and room for a row per part (mockup https://claude.ai/artifact/7ixsEjE4E8rJDDY6saLvHG). */
 	.wave {
 		order: 2;
 		display: flex;
 		flex-direction: column;
-		height: 8rem;
+		height: 13.75rem;
 		padding: 0.75rem 1rem 0.25rem;
 	}
 	.lyrics {

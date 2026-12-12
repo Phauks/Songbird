@@ -12,14 +12,46 @@
 	// with reduced motion the wave stands still and the line moves across. It runs on real seconds
 	// as the Soundstage's speakers play them (its delay, the tempo and the trim plan). The rules are
 	// in core/sound/output-wave.ts. It shows what the faders show, so screen readers skip it.
+	// Since 2026-12-12 it shows the notes lane's window (1.25 s before now, 2.75 s after) and has two
+	// looks, switched above it (Trevor: "Design so A and B can be switched between", mockup
+	// https://claude.ai/artifact/7ixsEjE4E8rJDDY6saLvHG): Each part, a row per part on its own scale,
+	// filled with what plays and a thin line for the part itself, names on the left; or Together,
+	// every part stacked in one shape. The card keeps one height in both, so nothing moves.
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import { sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
 	import { songPlaying } from '#lib/core/updates/reload.ts';
 	import { playedMix } from '#lib/core/party/locks.ts';
-	import { WAVE_LAYERS, WAVE_PAST, heardSeconds, micAmplitude, secondMarks, songAt, waveColumns, waveMuted, waveWindow, type WaveColumn, type WaveLayer } from '#lib/core/sound/output-wave.ts';
+	import {
+		WAVE_LAYERS,
+		WAVE_PAST,
+		heardSeconds,
+		micAmplitude,
+		secondMarks,
+		songAt,
+		waveColumns,
+		waveMuted,
+		waveRows,
+		waveWindow,
+		type WaveColumn,
+		type WaveLayer,
+		type WaveLook,
+		type WaveRow
+	} from '#lib/core/sound/output-wave.ts';
+	import { waveLook } from '#lib/client/wave-look.svelte.ts';
+	import { partShortName } from '#lib/ui/mix-names.ts';
+	import Choices from '#lib/ui/kit/Choices.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { onMount } from 'svelte';
 
 	let { room, meters }: { room: RoomConnection | null; meters: PartMeters } = $props();
+
+	onMount(() => waveLook.load());
+
+	const looks: { value: WaveLook; label: string }[] = [
+		{ value: 'parts', label: m.mix_wave_parts() },
+		{ value: 'together', label: m.mix_wave_together() }
+	];
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let marksCanvas = $state<HTMLCanvasElement | null>(null);
@@ -38,6 +70,9 @@
 		const line = color('--border-strong');
 		const now = color('--text');
 		const tick = color('--muted');
+		const rule = color('--border');
+		const nameColor = color('--text-soft');
+		const font = `11px ${style.fontFamily}`;
 		const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
 		// The mics' sound by wave column, as this screen measured it while the song played.
@@ -85,11 +120,16 @@
 			const view = waveWindow(t, motion.matches);
 			// The wave shows what plays: the host's mix with what Games holds (party/locks.ts).
 			const mix = state ? playedMix(state) : null;
-			const columns: WaveColumn[] =
-				state && mix && playback && envelopes ? waveColumns(envelopes, view, mix, (real) => songAt(playback, real), (at) => heard.get(at)) : [];
+			const look = waveLook.current;
+			const ready = state && mix && playback && envelopes;
+			const songSecond = (real: number) => (playback ? songAt(playback, real) : null);
+			// The mics have a row only where this screen plays them.
+			const mics = speakers?.here && speakers.monitor?.levels ? (at: number) => heard.get(at) : undefined;
+			const columns: WaveColumn[] = ready && look === 'together' ? waveColumns(envelopes, view, mix, songSecond, (at) => heard.get(at)) : [];
+			const rows: WaveRow[] = ready && look === 'parts' ? waveRows(envelopes, view, mix, songSecond, mics) : [];
 			const muted = mix ? waveMuted(mix) : false;
 			// Nothing to draw again while nothing changed (paused, or between songs).
-			const key = `${width}x${height}:${view.from.toFixed(3)}:${t.toFixed(3)}:${columns.length}:${muted}:${JSON.stringify(mix)}:${JSON.stringify(playback ?? null)}:${heard.size}`;
+			const key = `${look}:${width}x${height}:${view.from.toFixed(3)}:${t.toFixed(3)}:${columns.length}:${rows.length}:${muted}:${JSON.stringify(mix)}:${JSON.stringify(playback ?? null)}:${heard.size}`;
 			if (key === last) return;
 			last = key;
 
@@ -99,7 +139,11 @@
 			// repeats itself, since the wave knows how loud each part is, not the sound's swing).
 			const base = height - 1;
 			const reach = height - 6;
-			const x = (seconds: number) => ((seconds - view.from) / (view.to - view.from)) * width;
+			// Each part: the names take a column on the left, the wave the rest.
+			context.font = font;
+			const labels = rows.map((row) => (row.layer === 'mics' ? m.mix_mics() : partShortName(row.layer)));
+			const gutter = rows.length ? Math.ceil(Math.max(...labels.map((label) => context.measureText(label).width))) + 22 : 0;
+			const x = (seconds: number) => gutter + ((seconds - view.from) / (view.to - view.from)) * (width - gutter);
 			const nowX = x(view.now);
 
 			const layers = () => {
@@ -133,6 +177,56 @@
 				}
 			}
 
+			if (rows.length) {
+				const gap = 2;
+				const rowHeight = (height - 4 - gap * (rows.length - 1)) / rows.length;
+				rows.forEach((row, index) => {
+					const top = 2 + index * (rowHeight + gap);
+					const bottom = top + rowHeight;
+					const rowReach = rowHeight - 1.5;
+					const fill = muted ? grey : colors[row.layer];
+					context.fillStyle = rule;
+					context.fillRect(gutter, Math.round(bottom), width - gutter, 1);
+					context.fillStyle = fill;
+					context.beginPath();
+					context.arc(7, top + rowHeight / 2, 3, 0, 2 * Math.PI);
+					context.fill();
+					context.fillStyle = nameColor;
+					context.textBaseline = 'middle';
+					context.fillText(labels[index], 15, top + rowHeight / 2);
+					const points = row.points;
+					if (!points.length) return;
+					// The part itself, where its fader takes some away.
+					const thinLine = points.some((point) => point.own - point.plays > 0.01);
+					for (const [from, to, alpha, lineAlpha] of [
+						[gutter, nowX, muted ? 0.5 : 1, 0.75],
+						[nowX, width, muted ? 0.2 : 0.38, 0.45]
+					] as const) {
+						context.save();
+						context.beginPath();
+						context.rect(from, top, to - from, rowHeight + 1);
+						context.clip();
+						context.globalAlpha = alpha;
+						context.fillStyle = fill;
+						context.beginPath();
+						context.moveTo(x(points[0].t), bottom);
+						for (const point of points) context.lineTo(x(point.t), bottom - point.plays * rowReach);
+						context.lineTo(x(points[points.length - 1].t), bottom);
+						context.closePath();
+						context.fill();
+						if (thinLine) {
+							context.globalAlpha = lineAlpha;
+							context.strokeStyle = fill;
+							context.lineWidth = 1;
+							context.beginPath();
+							points.forEach((point, i) => (i ? context.lineTo : context.moveTo).call(context, x(point.t), bottom - point.own * rowReach));
+							context.stroke();
+						}
+						context.restore();
+					}
+				});
+			}
+
 			// A faint line through the wave at each second, over the parts, so the seconds read
 			// against every color.
 			const seconds = secondMarks(view);
@@ -142,8 +236,10 @@
 			for (const second of seconds) context.fillRect(Math.round(x(second)), 0, 1, base);
 			context.restore();
 
-			context.fillStyle = line;
-			context.fillRect(0, base, width, 1);
+			if (!rows.length) {
+				context.fillStyle = line;
+				context.fillRect(0, base, width, 1);
+			}
 			if (song) {
 				context.fillStyle = now;
 				context.fillRect(Math.round(nowX) - 1, 3, 2, height - 6);
@@ -164,10 +260,16 @@
 	});
 </script>
 
+<div class="look"><Choices look="segments" label={m.mix_wave_look()} items={looks} value={waveLook.current} onpick={(value) => waveLook.set(value)} /></div>
 <div class="wave"><canvas bind:this={canvas} aria-hidden="true"></canvas></div>
 <div class="marks" aria-hidden="true"><canvas bind:this={marksCanvas}></canvas></div>
 
 <style>
+	/* The look switch above the wave, as wide as its two words need. */
+	.look {
+		max-width: 16rem;
+		margin-bottom: 0.5rem;
+	}
 	/* As tall as the room beside it allows (Key and Tempo), never less than 6rem; the canvas fills it. */
 	.wave {
 		position: relative;

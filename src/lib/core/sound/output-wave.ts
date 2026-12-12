@@ -2,9 +2,9 @@
  * The output wave under Master in the host mixer (approved "Output sound" mockup, Trevor
  * 2026-12-05, page "Output sound" on https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro): the
  * sound the speakers play, as a wave that moves right to left. The last WAVE_PAST seconds are left
- * of the now line and the next WAVE_AHEAD seconds right of it; the line is in the middle, with a
+ * of the now line and the next WAVE_AHEAD seconds right of it, the notes lane's window, with a
  * mark under the wave for each second (Trevor picked "B: middle, second marks, Now", 2026-12-05,
- * page "Output wave: scale and now"). No loudness scale: the height is against this song at its
+ * page "Output wave: scale and now"; the window since 2026-12-12). No loudness scale: the height is against this song at its
  * loudest, not a fixed level. Each part is a layer of its own
  * color, stacked from the bottom up (WAVE_LAYERS), mics on top.
  *
@@ -27,14 +27,33 @@ import type { RawEnvelopes } from '../stage/look.ts';
 import { STEMS, isMuted, type SongLevel } from './mixer.ts';
 import { MASTER } from './master.ts';
 import { FULL_LEVEL, levelGain } from './levels.ts';
+import { LANE_VIEW } from '../singing/lane.ts';
+
+/**
+ * The wave's two looks, switched on the wave's own card (Trevor, 2026-12-12: "Design so A and B can
+ * be switched between"): a row for each part (waveRows, mockup B), or every part stacked in one
+ * shape (waveColumns, mockup A). Each part opens first, as recommended. This device keeps the pick.
+ */
+export const WAVE_LOOKS = ['parts', 'together'] as const;
+export type WaveLook = (typeof WAVE_LOOKS)[number];
+export const WAVE_LOOK_DEFAULT: WaveLook = 'parts';
+
+/** A saved look, or the default for anything else. */
+export function parseWaveLook(saved: unknown): WaveLook {
+	return (WAVE_LOOKS as readonly unknown[]).includes(saved) ? (saved as WaveLook) : WAVE_LOOK_DEFAULT;
+}
 
 /** The layers from the bottom up. */
 export const WAVE_LAYERS = ['bass', 'drums', 'other', 'piano', 'guitar', 'backing', 'vocals', 'mics'] as const;
 export type WaveLayer = (typeof WAVE_LAYERS)[number];
 
-/** Real seconds shown before and after now. */
-export const WAVE_PAST = 6;
-export const WAVE_AHEAD = 6;
+/**
+ * Real seconds shown before and after now: the notes lane's window, so the now line sits at the
+ * same place (Trevor, 2026-12-12: "less time in front and behind. probably to match size of the
+ * notes lane").
+ */
+export const WAVE_PAST = LANE_VIEW.before;
+export const WAVE_AHEAD = LANE_VIEW.after;
 
 // As processor/src/envelope.rs maps decibels to values: the stem's loud level at TOP, RANGE_DB
 // below it at 0, never lower than LOWEST_DB.
@@ -183,6 +202,87 @@ export function waveColumns(
 		columns.push({ t, layers });
 	}
 	return columns;
+}
+
+/** A point of a part's row: how loud the part is and how loud it plays, each 0 to 1 of the row. */
+export interface WaveRowPoint {
+	/** Real seconds since the song started. */
+	t: number;
+	/** The part itself, before its fader: full at its own loud level, 0 at SHOWN_DB below it. */
+	own: number;
+	/** What the speakers play of it, after its fader and Master, on the same scale. */
+	plays: number;
+}
+
+export interface WaveRow {
+	layer: WaveLayer;
+	points: WaveRowPoint[];
+}
+
+/** The mics' row is full at this RMS level. Our own choice: a voice close to a mic reads about 20 to 10 dB below full scale. */
+const MIC_TOP_DB = -10;
+
+/** A level in dB as a share of a row that is full at `top` and empty SHOWN_DB below it. */
+function rowShare(db: number, top: number): number {
+	return Math.max(0, Math.min(1, (db - top + SHOWN_DB) / SHOWN_DB));
+}
+
+/**
+ * The wave as one row per part (mockup B, https://claude.ai/artifact/7ixsEjE4E8rJDDY6saLvHG,
+ * 2026-12-12), in the faders' order, for the parts this song has. Each row is on the part's own
+ * scale, so a quiet part shows as clearly as a loud one, and gives both the part itself and what
+ * plays of it: a part turned down still shows where it sings. A stem with no fader (such as
+ * "instrumental") goes in Other's row. Master counts by its slider even while muted (see
+ * waveMuted). With `mics` (the screen plays them), the mics' row comes last, for what has been
+ * heard so far: mics have nothing ahead.
+ */
+export function waveRows(
+	envelopes: RawEnvelopes,
+	window: WaveWindow,
+	mix: Pick<MixSettings, SongLevel | 'muted' | 'master'>,
+	song: (real: number) => number | null = (real) => (real < 0 ? null : real),
+	mics?: (column: number) => number | undefined
+): WaveRow[] {
+	const { fps, stems } = envelopes;
+	const loud = envelopes.loud ?? {};
+	const master = levelGain(mix.master ?? FULL_LEVEL);
+	const groups = new Map<WaveLayer, string[]>();
+	for (const name of Object.keys(stems)) groups.set(layerOf(name), [...(groups.get(layerOf(name)) ?? []), name]);
+	// `+ 0` makes -0 plain 0.
+	const first = Math.ceil(window.from * fps - 1e-9) + 0;
+	const last = Math.floor(window.to * fps + 1e-9);
+	const rows: WaveRow[] = [];
+	for (const layer of STEMS) {
+		const names = groups.get(layer);
+		if (!names) continue;
+		// The row is full at the parts' loud levels together.
+		const top = 20 * Math.log10(names.reduce((sum, name) => sum + 10 ** ((loud[name] ?? 0) / 20), 0));
+		const points: WaveRowPoint[] = [];
+		for (let column = first; column <= last; column++) {
+			const t = column / fps;
+			const at = song(t);
+			let own = 0;
+			let plays = 0;
+			for (const name of names) {
+				const db = at === null ? null : stemDb(valueAt(stems[name], fps, at), loud[name]);
+				if (db === null) continue;
+				own += 10 ** (db / 20);
+				plays += 10 ** (db / 20) * stemGain(mix, name) * master;
+			}
+			points.push({ t, own: own > 0 ? rowShare(20 * Math.log10(own), top) : 0, plays: plays > 0 ? rowShare(20 * Math.log10(plays), top) : 0 });
+		}
+		rows.push({ layer, points });
+	}
+	if (mics) {
+		const points: WaveRowPoint[] = [];
+		for (let column = first; column <= last && column / fps <= window.now + 1e-9; column++) {
+			const amp = mics(column) ?? 0;
+			const share = amp > 0 ? rowShare(20 * Math.log10(amp), MIC_TOP_DB) : 0;
+			points.push({ t: column / fps, own: share, plays: share });
+		}
+		rows.push({ layer: 'mics', points });
+	}
+	return rows;
 }
 
 /** A mic level in dB (an RMS reading, as mic-monitor.ts measures it) as an amplitude; 0 below the shown range. */

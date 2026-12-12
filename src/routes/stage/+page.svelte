@@ -29,6 +29,7 @@
 	import { CHEERS } from '#lib/ui/cheers.ts';
 	import StageBetweenSongs from '#lib/ui/StageBetweenSongs.svelte';
 	import { betweenSongs } from '#lib/core/stage/between-songs.ts';
+	import { FrameClock, steadyDelay } from '#lib/core/stage/frame-clock.ts';
 	import StageSongBar from '#lib/ui/StageSongBar.svelte';
 	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
@@ -112,10 +113,17 @@
 		room = new RoomConnection('stage', { hostKey: key, output: outputId('stage') });
 		room.connect();
 		const connection = room;
-		// The song clock for the lane moves every frame, not only on the quarter-second tick.
-		const tick = () => {
-			serverNow = connection.serverNow();
-			heardDelay = sound.heardDelay();
+		// The song clock for the lane moves every frame, not only on the quarter-second tick: each
+		// frame is drawn for when it reaches the screen, from the frame's own time rather than the
+		// moment its callback runs, and with a speaker delay that never jumps about (frame-clock.ts).
+		const clock = new FrameClock();
+		let delay: number | null = null;
+		let last: number | null = null;
+		const tick = (frameTime: number) => {
+			serverNow = connection.toServer(clock.frame(frameTime, performance.now(), Date.now()));
+			delay = steadyDelay(delay, sound.heardDelay(), last === null ? 0 : (frameTime - last) / 1000);
+			heardDelay = delay;
+			last = frameTime;
 			frame = requestAnimationFrame(tick);
 		};
 		let frame = requestAnimationFrame(tick);

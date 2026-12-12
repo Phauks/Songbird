@@ -171,6 +171,10 @@
 
 <style>
 	.strip {
+		/* As wide as the space it is given, never as wide as what is under it: a fader and its level
+		   keep their width whatever the level shows (Trevor, 2026-12-12). */
+		width: 100%;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;

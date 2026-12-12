@@ -227,6 +227,12 @@ export class RoomMachines {
 		return !!s.machine || s.candidates.length > 0 || !!s.undeleted?.length;
 	}
 
+	/** Whether machines are racing to be ready, so the room follows them more often (room.ts). */
+	async starting(): Promise<boolean> {
+		const s = await this.#load();
+		return s.candidates.length > 0;
+	}
+
 	/** The room's part of the Rented GPU card: what the machines are doing tonight. */
 	async status(): Promise<Pick<RentedGpuStatus, 'phase' | 'machine' | 'spentTonight' | 'lastStop' | 'problem' | 'rental'>> {
 		const s = await this.#load();

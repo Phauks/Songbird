@@ -4,6 +4,7 @@ import type { GpuProvider } from '../src/gpu-providers.ts';
 import type { GpuOffer, GpuRental, RentedMachine, WorkerLaunch } from '../../src/lib/core/ports.ts';
 import { DEFAULT_RENTED_GPU_SETTINGS } from '../../src/lib/core/prep/rented-gpu.ts';
 import { emptyHistory, type GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
+import { WORKER_PROFILE } from '../../src/lib/core/prep/worker-profile.ts';
 import type { WorkerApi } from '../src/machine-link.ts';
 
 function memory() {
@@ -315,7 +316,7 @@ describe("the night's rented machines", () => {
 		t.advance(60_000);
 		await t.machines.tick();
 		expect(t.gpu.stopped).toEqual([]);
-		t.advance(31_000);
+		t.advance(WORKER_PROFILE.machine.helloSeconds * 1000 - 60_000 + 1_000);
 		await t.machines.tick();
 		expect(t.gpu.stopped.sort()).toEqual(['i2', 'i3']);
 		// The fourth machine joins at 60 s and two more replace the silent ones.
@@ -332,10 +333,13 @@ describe("the night's rented machines", () => {
 	it('stops an idle machine at the host limit, and everything when the night ends', async () => {
 		const t = setup();
 		await t.machines.start();
+		expect(await t.machines.starting()).toBe(true);
 		t.workers.connected.add('i1');
 		t.workers.ready.set('i1', 'ready');
 		await t.machines.tick();
 		expect(await t.machines.active()).toBe(true);
+		// Ready: no longer racing, so the room goes back to its slower wake.
+		expect(await t.machines.starting()).toBe(false);
 		t.advance(t.hostGpu.settings.idleMinutes * 60_000 + 1);
 		await t.machines.tick();
 		expect((await t.machines.status()).lastStop?.reason).toBe('idle');

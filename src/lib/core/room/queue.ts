@@ -410,6 +410,19 @@ export function emptyRoom(code: string): RoomState {
 	};
 }
 
+/**
+ * The join address, code and install flag of a saved room, kept whole. The relay loads its room
+ * from storage each time the object wakes, so a field left out here is lost from then on: keeping
+ * only the address once showed "…" for the code on every screen and on the QR picture's ribbon
+ * while the join link still had it (Trevor, 2026-12-12). A room saved while that was so has no
+ * code; on the relay `code` is the room code too (relay/src/room.ts `claim`), so it is used then.
+ */
+function upgradeJoin(saved: Partial<RoomState> & { code: string }): JoinAddresses {
+	const url = typeof saved.join?.url === 'string' ? saved.join.url : null;
+	const code = typeof saved.join?.code === 'string' ? saved.join.code : url ? saved.code : null;
+	return { url, code, installable: saved.join?.installable === true || url !== null };
+}
+
 /** Fills in fields a room saved by an older version lacks. */
 export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomState {
 	const fresh = emptyRoom(saved.code);
@@ -418,8 +431,7 @@ export function upgradeRoom(saved: Partial<RoomState> & { code: string }): RoomS
 		...saved,
 		display: { ...fresh.display, ...saved.display, ...upgradeLook(saved.display) },
 		mix: upgradeMix(saved.mix),
-		// Only the last address is kept, so the room can tell guests when it changed.
-		join: { ...fresh.join, url: typeof saved.join?.url === 'string' ? saved.join.url : null },
+		join: upgradeJoin(saved),
 		mics: Array.isArray(saved.mics) && saved.mics.length ? saved.mics : fresh.mics,
 		scoring: { ...fresh.scoring, ...saved.scoring },
 		scores: Array.isArray(saved.scores) ? saved.scores : [],

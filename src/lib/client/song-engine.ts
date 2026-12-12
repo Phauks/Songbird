@@ -2,7 +2,7 @@
  * The song engine's main-thread side: feeds the engine's AudioWorklet (song-engine.worklet.ts) the
  * song a few seconds at a time and tells it what to play. Every stem, played as it is or through
  * the key and tempo stretchers, comes from that one worklet, which holds the decoded part of the
- * song once: about 12 s around where the song is, as 16-bit samples, instead of the whole song
+ * song once: about 25 s around where the song is, as 16-bit samples, instead of the whole song
  * decoded twice (thread
  * "Fix slow, choppy playback on phone", 2026-12-11; Trevor picked "Stream and one engine at once").
  *
@@ -17,6 +17,7 @@ import { playedTimeAt, songTimeAt } from '#lib/core/playback/trim.ts';
 import { OPUS_RATE } from '#lib/core/playback/ogg-opus.ts';
 import { toFrames } from '#lib/core/playback/stem-window.ts';
 import type { GainCall, StretchChange } from '#lib/core/playback/stretch-timeline.ts';
+import { SEEK_STEP_SECONDS } from '#lib/core/playback/timeline.ts';
 import { RESTART_FADE, voicesFor, type Voice } from '#lib/core/playback/voices.ts';
 import type { DirectTransport } from './signalsmith-transport.ts';
 import { CHUNK_SAMPLES, type ChunkSource } from './stem-decoder.ts';
@@ -24,13 +25,15 @@ import type { SongEngineMessage, SongEngineReply, StretcherSpec } from './song-e
 import engineUrl from './song-engine.worklet.ts?worker&url';
 
 /**
- * Seconds decoded ahead of what plays, and kept behind it (so a pause and play needs nothing new).
- * Our own choices: 10 s of all seven stems decoded in 0.22 s in Chromium, so 10 s ahead leaves a
- * wide margin, and 20 s held twice the memory (thread "Fix slow, choppy playback on phone",
- * 2026-12-11).
+ * Seconds decoded ahead of what plays, and kept behind it. Ahead is our own choice: 10 s of all
+ * seven stems decoded in 0.22 s in Chromium, so 10 s leaves a wide margin, and 20 s held twice the
+ * memory (thread "Fix slow, choppy playback on phone", 2026-12-11). Behind is at least one Back step
+ * of the player, so Back plays at once with nothing new to decode (Trevor, 2026-12-11: "decoded
+ * sound should be kept 5 seconds behind at the minimum"); the Back step is 15 s, about 20 MB of
+ * 16-bit samples for seven stereo stems.
  */
 export const AHEAD_SECONDS = 10;
-export const BEHIND_SECONDS = 2;
+export const BEHIND_SECONDS = Math.max(5, SEEK_STEP_SECONDS);
 /** How often the window is topped up, in ms. */
 const FEED_EVERY_MS = 250;
 

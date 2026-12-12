@@ -15,7 +15,9 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Download from '@lucide/svelte/icons/download';
 	import Fold from '#lib/ui/kit/Fold.svelte';
-	import { badEvent, leading, startClock, START_STAGES, type RentalEvent, type RentalStatus } from '#lib/core/prep/rental-log.ts';
+	import GpuMachineRows from '#lib/ui/GpuMachineRows.svelte';
+	import { badEvent, leading, machineRows, startClock, START_STAGES, type RentalEvent, type RentalStatus } from '#lib/core/prep/rental-log.ts';
+	import type { RentedGpuStatus } from '#lib/core/prep/rented-gpu.ts';
 	import { formatDollars } from '#lib/client/language.svelte.ts';
 	import { rentalEventWords, stageWords, uptimeWords } from '#lib/client/gpu-words.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,6 +28,9 @@
 		mode,
 		onlyCountries,
 		hostKey,
+		working = null,
+		busy = false,
+		onreplace,
 		actions
 	}: {
 		rental: RentalStatus;
@@ -37,6 +42,11 @@
 		 * the console is live but folded; `stopped`: the console of the last run, open. */
 		mode: 'starting' | 'working' | 'stopped';
 		onlyCountries: boolean;
+		/** The machine at work, for the Machines list; only while one is. */
+		working?: RentedGpuStatus['machine'] | null;
+		busy?: boolean;
+		/** Replace on one machine's row; without it the list is not shown. */
+		onreplace?: (machine: string) => void;
 		/** The card's buttons for this state; Copy follows them in the same row. */
 		actions?: Snippet;
 	} = $props();
@@ -63,6 +73,8 @@
 		for (const event of rental.events) if ('machine' in event && event.machine && !order.has(event.machine)) order.set(event.machine, COLORS[order.size % COLORS.length]!);
 		return order;
 	});
+
+	const rows = $derived(onreplace ? machineRows(rental, mode === 'working' ? working : null) : []);
 
 	const lines = $derived(
 		rental.events.map((event, i) => ({
@@ -152,6 +164,8 @@
 			</div>
 		</div>
 	{/if}
+
+	{#if onreplace}<GpuMachineRows {rows} {colorOf} {busy} {onreplace} />{/if}
 
 	<Fold title={m.gpu_console()} summary={live ? m.gpu_console_live() : ''} bind:open>
 		<!-- column-reverse keeps the newest line in view as lines arrive. -->

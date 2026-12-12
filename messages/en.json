@@ -1726,6 +1726,32 @@
   "gpu_drop_lost_race": "Another machine was ready first.",
   "gpu_drop_stopped": "The start was canceled.",
   "gpu_drop_host": "The host replaced it.",
+  "gpu_machines": "Machines",
+  "gpu_machine_replace": "Replace",
+  "gpu_machine_replace_label": "Replace {machine}",
+  "gpu_machine_gone": "Let go",
+  "gpu_machine_price": "{price} an hour",
+  "gpu_hw_down": "Download {mbps} Mbps",
+  "gpu_hw_up": "Upload {mbps} Mbps",
+  "gpu_hw_mbps": "{mbps} Mbps",
+  "gpu_hw_cores": [
+    {
+      "declarations": [
+        "input count",
+        "input cores",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{cores} core",
+        "countPlural=*": "{cores} cores"
+      }
+    }
+  ],
+  "gpu_hw_ram": "{gb} GB",
+  "gpu_hw_ram_label": "Memory {gb} GB",
   "gpu_log_song": "{title}: {step}",
   "gpu_log_song_failed": "{title}: not ready. {why}",
   "gpu_log_no_answer": "The machine did not answer (try {times} of 3).",

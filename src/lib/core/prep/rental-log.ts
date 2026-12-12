@@ -245,6 +245,49 @@ export function leading<T extends { index: number; percent?: number }>(machines:
 	return best;
 }
 
+/** One row of the console's Machines list (approved mockup, Trevor 2026-12-12: "looks good."). */
+export interface MachineRow {
+	id: string;
+	gpu: string;
+	place: string;
+	dollarsPerHour: number;
+	hardware?: MachineHardware;
+	/** `gone`: let go during this start; kept, faded, so its console lines still have a name. */
+	state: 'starting' | 'working' | 'gone';
+	stage?: StartStage;
+	index?: number;
+	percent?: number;
+}
+
+/**
+ * The Machines list: the machine at work, then while a start runs every machine it rented, in
+ * the order rented, those let go included (https://claude.ai/artifact/TgyPuXHuDHn9c4neemf9KN).
+ * Pass `working` only when a machine is at work: while starting, the status names a candidate.
+ */
+export function machineRows(
+	rental: Pick<RentalStatus, 'machines' | 'events'> | null | undefined,
+	working: { id: string; gpu?: string; place?: string; dollarsPerHour: number; hardware?: MachineHardware } | null | undefined
+): MachineRow[] {
+	const rows: MachineRow[] = [];
+	if (working) rows.push({ id: working.id, gpu: working.gpu ?? '', place: working.place ?? '', dollarsPerHour: working.dollarsPerHour, ...(working.hardware ? { hardware: working.hardware } : {}), state: 'working' });
+	const starting = rental?.machines ?? [];
+	if (!starting.length) return rows;
+	const startRow = (m: RentalMachine): MachineRow => ({ ...m, state: 'starting' });
+	const listed = new Set(rows.map((row) => row.id));
+	for (const event of rental?.events ?? []) {
+		if (event.code !== 'rented' || listed.has(event.machine)) continue;
+		listed.add(event.machine);
+		const now = starting.find((m) => m.id === event.machine);
+		rows.push(
+			now
+				? startRow(now)
+				: { id: event.machine, gpu: event.gpu, place: event.place, dollarsPerHour: event.price, ...(event.hardware ? { hardware: event.hardware } : {}), state: 'gone' }
+		);
+	}
+	for (const m of starting) if (!listed.has(m.id)) rows.push(startRow(m));
+	return rows;
+}
+
 /** The usual time from renting to ready, from what was learned: the median, or null. */
 export function usualReadySeconds(readySeconds: readonly number[]): number | null {
 	if (!readySeconds.length) return null;

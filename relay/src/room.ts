@@ -100,6 +100,14 @@ interface MachineAttachment {
 
 /** How often the room wakes while a machine is up or songs are being prepared. */
 const MACHINE_TICK_MS = 30_000;
+/**
+ * How often while machines race to be ready. At 30 s, with each wake's own work on top, a starting
+ * machine was looked at only every 45 to 75 s: on 2026-12-12 a worker whose checks ended 12 s after
+ * it started had them read 76 s later, and a machine that missed its 90 s hello was dropped at
+ * 136 s (Trevor's GPU console). Our own choice: 10 s, so the first ready machine is kept within
+ * about 10 s and deadlines are applied close to their time.
+ */
+const STARTING_TICK_MS = 10_000;
 
 export class Room extends DurableObject<Env> {
 	/** The room, read from storage once per wake. */
@@ -1000,15 +1008,17 @@ export class Room extends DurableObject<Env> {
 		// would otherwise replace the 30 s alarm with the room's end while a machine is still up.
 		// When they cannot be read, the alarm stays close.
 		let working = true;
+		let starting = false;
 		let prep: RoomPrep | null = null;
 		try {
 			const machines = await this.machines();
 			prep = await this.prep();
 			working = (await machines.active()) || prep.busy;
+			starting = await machines.starting();
 		} catch (error) {
 			this.note('room', 'machines and prep not read for the next alarm', { error: String(error) });
 		}
-		if (working) at = Math.min(at, Date.now() + MACHINE_TICK_MS);
+		if (working) at = Math.min(at, Date.now() + (starting ? STARTING_TICK_MS : MACHINE_TICK_MS));
 		// The end of the song on stage, so the next one starts by itself (endSongIfOver).
 		const songEnd = room?.nowPlaying ? songEndsAt(room, prep?.status(room.nowPlaying.song.id)) : null;
 		if (songEnd !== null) at = Math.min(at, Math.max(Date.now(), songEnd));

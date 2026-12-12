@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -486,6 +486,22 @@ fn answer<S: Read + Write>(
     }
 }
 
+/// The six-part model the warm-up runs: the one the start script installed, which is the host's
+/// choice in Settings > Song parts (relay/src/vast.ts `install --model`). A machine has only that
+/// one at start, so warming up with any other failed the engine check at once on every machine
+/// (2026-12-12: "Vocal removal engine failed after 0.0 s" with BS-RoFormer SW chosen).
+fn warm_up_model(manifest: &Manifest, models_dir: &Path) -> String {
+    [package::DEFAULT_MODEL, package::SW_MODEL]
+        .into_iter()
+        .find(|id| {
+            manifest
+                .model(id)
+                .is_ok_and(|m| models_dir.join(&m.file).exists())
+        })
+        .unwrap_or(package::DEFAULT_MODEL)
+        .to_string()
+}
+
 /// Separate one second of silence, so the first song does not pay the GPU's start-up: on a fresh
 /// machine the first engine run spent 4 to 14 s warming up Vulkan, and later runs about 0.5 to
 /// 1 s (docs/vast-host-study.md, section 4, 2026-12-04). Returns how long it took.
@@ -506,7 +522,7 @@ fn warm_up_engine(manifest: &Manifest, opts: &WorkerOptions) -> Result<f64> {
         input,
         cache: dir.join("cache"),
         models_dir: opts.models_dir.clone(),
-        model: package::DEFAULT_MODEL.into(),
+        model: warm_up_model(manifest, &opts.models_dir),
         backend: opts.backend.clone(),
         overlap: None,
         engine: opts.engine.clone(),
@@ -580,6 +596,26 @@ mod tests {
         assert_eq!(
             worker_model_tag(&m, "htdemucs", None).unwrap(),
             m.model_tag("htdemucs").unwrap()
+        );
+    }
+
+    #[test]
+    fn the_warm_up_runs_the_six_part_model_the_machine_installed() {
+        let manifest = Manifest::parse(engine::BUILTIN_MANIFEST).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        // Nothing installed yet: the default, which then fails with "not installed" as before.
+        assert_eq!(warm_up_model(&manifest, dir.path()), package::DEFAULT_MODEL);
+        // The start script installed only BS-RoFormer SW, the host's choice.
+        let sw = manifest.model(package::SW_MODEL).unwrap();
+        fs::write(dir.path().join(&sw.file), b"").unwrap();
+        assert_eq!(warm_up_model(&manifest, dir.path()), package::SW_MODEL);
+        // Only HT-Demucs.
+        let other = tempfile::tempdir().unwrap();
+        let h6 = manifest.model(package::DEFAULT_MODEL).unwrap();
+        fs::write(other.path().join(&h6.file), b"").unwrap();
+        assert_eq!(
+            warm_up_model(&manifest, other.path()),
+            package::DEFAULT_MODEL
         );
     }
 

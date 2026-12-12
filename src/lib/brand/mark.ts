@@ -11,7 +11,7 @@
 
 export const BRAND = {
 	name: 'Songbird',
-	/** The name split into neon "tubes": in the flicker animation each part lights on its own. */
+	/** The name split into neon "tubes": when the Soundstage opens each part lights on its own. */
 	nameParts: ['Song', 'bird'],
 	caption: 'Sing Your Heart Out',
 	colors: {
@@ -22,16 +22,26 @@ export const BRAND = {
 		/** The eye, and the app icon's background. Same as `--bg` in app.css. */
 		ink: '#120a1f',
 		/** Top-left of the app icon's background gradient. */
-		tile: '#2a1b45'
+		tile: '#2a1b45',
+		/** The wing that opens from the mic stem while the bird moves. Same as `--pink` in tokens.css. */
+		wing: '#ff8fbf',
+		/** The far wing, behind the stem, while the bird flies. */
+		farWing: '#c23a78'
 	}
 } as const;
 
 export type MarkRole = 'body' | 'trim' | 'ink';
 
+/**
+ * The part of the bird a shape belongs to. Logo.svelte moves the parts on their own: the head
+ * tips, the beak sings, the eye closes. The stem (the mic handle) is the bird's body.
+ */
+export type MarkPart = 'stem' | 'head' | 'ring' | 'beak' | 'eye';
+
 /** One shape of the mark, drawn in a 100 by 100 box. Shapes are listed back to front. */
 export type MarkShape =
-	| { kind: 'path'; role: MarkRole; d: string }
-	| { kind: 'circle'; role: MarkRole; cx: number; cy: number; r: number };
+	| { kind: 'path'; role: MarkRole; part: MarkPart; d: string }
+	| { kind: 'circle'; role: MarkRole; part: MarkPart; cx: number; cy: number; r: number };
 
 export const MARK_VIEWBOX = '0 0 100 100';
 
@@ -40,16 +50,61 @@ export const MARK_CENTER = { x: 58, y: 53 };
 
 export const MARK_SHAPES: readonly MarkShape[] = [
 	// Handle, tilted as if someone is holding it.
-	{ kind: 'path', role: 'body', d: 'M55.7 59.4 L40.5 49.6 L23.5 83.8 A5 5 0 0 0 31.9 89.2 Z' },
+	{ kind: 'path', role: 'body', part: 'stem', d: 'M55.7 59.4 L40.5 49.6 L23.5 83.8 A5 5 0 0 0 31.9 89.2 Z' },
 	// Head, which is also the mic ball.
-	{ kind: 'circle', role: 'body', cx: 60, cy: 36, r: 21 },
+	{ kind: 'circle', role: 'body', part: 'head', cx: 60, cy: 36, r: 21 },
 	// Grille ring between head and handle.
-	{ kind: 'path', role: 'trim', d: 'M59.1 57.9 L40.5 46.1 L37.2 51.1 L55.8 63 Z' },
+	{ kind: 'path', role: 'trim', part: 'ring', d: 'M59.1 57.9 L40.5 46.1 L37.2 51.1 L55.8 63 Z' },
 	// Beak.
-	{ kind: 'path', role: 'trim', d: 'M79 29 L94 36.5 L79 43 Z' },
+	{ kind: 'path', role: 'trim', part: 'beak', d: 'M79 29 L94 36.5 L79 43 Z' },
 	// Eye.
-	{ kind: 'circle', role: 'ink', cx: 66, cy: 31, r: 4 }
+	{ kind: 'circle', role: 'ink', part: 'eye', cx: 66, cy: 31, r: 4 }
 ];
+
+/**
+ * The extra shapes the logo's animations use (Trevor picked them on 2026-12-12 from
+ * https://claude.ai/artifact/SUdGesbowhKUXTfPuqkZKv). None of them shows when the logo is still,
+ * so the icons and every still logo stay as drawn above.
+ *
+ * Points are in the mark's 100 by 100 box. Wings and notes reach outside it while they move.
+ */
+export const MARK_MOTION = {
+	/** The beak as two halves that open to sing. They overlap a little so no seam shows when shut. */
+	beakHalves: ['M79 29 L94 36.5 L79 37 Z', 'M79 36 L94 36.5 L79 43 Z'],
+	/** Where the beak halves turn. */
+	beakHinge: { x: 79, y: 36.5 },
+	/** Where the head turns on the stem. */
+	neck: { x: 50, y: 56 },
+	/** Middle of the eye, where it closes. */
+	eye: { x: 66, y: 31 },
+	/**
+	 * One feathered wing, drawn from its shoulder at 0,0 and reaching to the left, the way it looks
+	 * fully open. The wings grow from the stem, the bird's body, never from the head (Trevor,
+	 * 2026-12-12: "the wings would be on the stem of the microphone, that is the birds body").
+	 */
+	wing: 'M0 0 C-4 -11 -18 -18 -34 -15 C-29 -12 -27 -10 -26 -8 C-30 -7 -32 -5 -33 -3 C-27 -3 -24 -2 -22 0 C-25 1 -27 3 -28 5 C-18 6 -8 5 0 0 Z',
+	/** Shoulder of the near wing, on the stem just under the ring. */
+	nearShoulder: { x: 43, y: 61 },
+	/** Shoulder of the far wing, behind the stem, only seen while the bird flies. */
+	farShoulder: { x: 47, y: 57 },
+	/** Two notes that float up from the beak while the bird sings, each drawn around 0,0. */
+	notes: [
+		{
+			x: 96,
+			y: 20,
+			head: { rx: 4.4, ry: 3.3 },
+			stem: { x: 3, y: -15, width: 1.8, height: 15 },
+			flag: 'M4.8 -15 q6 3 4.5 10 q-1.2 -5 -4.5 -6.5 Z'
+		},
+		{
+			x: 108,
+			y: 30,
+			head: { rx: 3.6, ry: 2.7 },
+			stem: { x: 2.4, y: -12, width: 1.5, height: 12 },
+			flag: 'M3.9 -12 q5 2.5 3.7 8 q-1 -4 -3.7 -5.2 Z'
+		}
+	]
+} as const;
 
 export type MarkColors = Record<MarkRole, string>;
 

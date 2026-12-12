@@ -11,6 +11,7 @@
 - Text people see goes in `messages/en.json` and is used as `m.name()`; name and search boxes use the `typing()` attachment. Read `docs/languages.md` before adding text or a text box (Trevor, 2026-12-03: "multilanguage ... and support for different kinds of keyboards").
 - Touch first: tap targets of at least 44px (`var(--tap)`). Screens fit every width: no page stays a phone column on a wide screen (Trevor, 2026-12-05).
 - Every page a guest can open, the host can open too (Trevor, 2026-12-05: "any page the guest has access to, the host should have access to").
+- Animation: read `docs/motion.md` first. SVG and CSS keyframes only, no animation library; no flashing (`src/lib/brand/motion.test.ts` checks the logo), once then still, reduced motion respected, live previews approved first (Trevor, 2026-12-12).
 - Looks come from `src/lib/ui/kit`: colors, sizes and fonts are tokens in `kit/tokens.css`, and shared parts (`BrandBar`, `CardTitle`, `Switch`, `Checkbox`, `Choices`, `Field`, `SwitchRow`, `Sheet`, `Slider`) are parts there. Use a token, never a typed hex color, and a kit part instead of copying one (Trevor, 2026-12-04: consolidated components so his visual changes are made in one place). See `kit/README.md`.
 - Claims in docs and research cite their source; reasoning of our own says so.
 - Bun is the package manager.

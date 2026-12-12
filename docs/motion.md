@@ -1,0 +1,62 @@
+# Motion
+
+How Songbird animates, starting with the logo. Read this before adding or changing any animation.
+
+## How animations are made
+
+Animations are SVG shapes and CSS keyframes inside Svelte parts, with no animation library and
+no video. Trevor chose this on 2026-12-12 over Rive, Lottie, GSAP and a video model on a rented GPU.
+Our reasons:
+
+- The logo is already SVG, so it stays sharp at every size and follows the colour tokens.
+- Nothing new to install or licence. GSAP's licence is Webflow's own and can change at any time
+  ([GSAP licence](https://gsap.com/community/standard-license/)), so it is not on our allow-list
+  ([licenses.md](licenses.md)).
+- Rive and Lottie animations are drawn by hand in their own editors and played by an added player
+  ([Rive runtimes](https://rive.app/docs/runtimes), [dotLottie](https://github.com/LottieFiles/dotlottie-web)).
+- Video models make pixel video, which blurs at bar size and cannot follow reduced motion.
+- Every frame is text, so it can be checked by a test and reviewed in a pull request.
+
+## Rules
+
+1. **No flashing.** Brightness may fade up or down, but never back and forth more than once in any
+   second, and the Songbird name only ever brightens. Nothing is timed to the beat. This is
+   stricter than WCAG 2.3.1, which allows three flashes a second
+   ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html)),
+   because people stare at the Soundstage (Trevor, 2026-12-04). `src/lib/brand/motion.test.ts`
+   reads the logo's keyframes and fails if one breaks this.
+2. **Calm while people sing.** Nothing moves near the lyrics while a song plays. The logo animates
+   when a screen opens or when the room is out of reach, never during a song.
+3. **Once, then still.** Each look plays once and ends in a still pose. No loops.
+4. **Reduced motion.** When the device asks for reduced motion, or the Soundstage's Motion setting
+   says Reduce, each animation shows its last frame at once (`still` on `Logo`).
+5. **Bars stay still.** The logo in the host and guest bars never moves. Only the Soundstage bar
+   animates, once, when it opens.
+6. **Wings grow from the stem.** The mic stem is the bird's body, so its wings open from the stem
+   just under the gold ring, never from the head (Trevor, 2026-12-12). At rest the logo has no wing.
+7. **Mockup first.** Every new animation is shown to Trevor as live previews on a desktop and a
+   phone screen before it is built.
+
+## The logo's looks
+
+Trevor picked these on 2026-12-12 from the live previews at
+https://claude.ai/artifact/SUdGesbowhKUXTfPuqkZKv. They are the `motion` values of
+`src/lib/brand/Logo.svelte`; the extra shapes (wings, beak halves, notes) are `MARK_MOTION` in
+`src/lib/brand/mark.ts`.
+
+| Look | `motion` | Where | What happens | Length |
+| --- | --- | --- | --- | --- |
+| Fly in | `fly-in` | Soundstage logo bar, when it opens | The bird flies in on a gentle curve with both wings beating, lands and folds its wings, then "Song" and "bird" fade up to a full glow. | About 3.5 s |
+| Hello | `hello` | Join page, above the name box | The head tips back, the beak sings twice, a wing beats twice from the stem and two notes float up and fade. | About 2.6 s |
+| Rest | `rest` | Songbird isn't on right now, and Removed from the room | The head lowers and the eye closes, then the bird stays asleep. | About 1.7 s |
+
+The neon flicker the Soundstage used before is gone: it blinked "bird" off and on twice within
+half a second, every 11 seconds, which the test above now rejects.
+
+## Checking an animation
+
+- `bun run test` runs `motion.test.ts`.
+- To see frames, open the page in the Chromium that Playwright drives, pause every animation with
+  `document.getAnimations()` and set each one's `currentTime`
+  ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Document/getAnimations)), then take a
+  screenshot. That gives exact frames at any time, for mockups and for review.

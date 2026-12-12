@@ -15,6 +15,8 @@
 
 	let {
 		neon = 'off',
+		motion = 'none',
+		still = false,
 		logo = 'always',
 		compact = false,
 		bird = false,
@@ -22,7 +24,11 @@
 		children
 	}: {
 		/** The logo's neon look (Logo.svelte). */
-		neon?: 'off' | 'glow' | 'flicker';
+		neon?: 'off' | 'glow';
+		/** The logo's animation when the bar appears (Logo.svelte, docs/motion.md). */
+		motion?: 'none' | 'fly-in';
+		/** Show the animation's last frame at once, for a screen set to reduce motion. */
+		still?: boolean;
 		/** narrow: only below 900px wide, where the host's side menu (which shows it) is a bottom bar. */
 		logo?: 'always' | 'narrow';
 		/** On the narrowest screens (420px and less), the bird without its name, to leave room. */
@@ -37,8 +43,8 @@
 
 <svelte:element this={tag} class="brandbar">
 	<span class="brand" class:narrow={logo === 'narrow'} class:compact>
-		<span class="full"><Logo {neon} name={!bird} /></span>
-		{#if compact}<span class="bird"><Logo {neon} name={false} /></span>{/if}
+		<span class="full"><Logo {neon} {motion} {still} name={!bird} /></span>
+		{#if compact}<span class="bird"><Logo {neon} {motion} {still} name={false} /></span>{/if}
 	</span>
 	{@render children?.()}
 </svelte:element>

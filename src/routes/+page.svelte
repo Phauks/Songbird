@@ -4,6 +4,7 @@
 	// Phone remote for guests, built from the approved Phone mockup (2026-12-03).
 	import { onDestroy, onMount } from 'svelte';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
+	import Logo from '#lib/brand/Logo.svelte';
 	import { MAX_NAME_LENGTH, normalizeName, sameSinger, singersOf, type QueueEntry } from '#lib/core/room/queue.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { deviceId, RoomConnection, savedName, saveName } from '#lib/client/room.svelte.ts';
@@ -295,6 +296,8 @@
 		<RoomClosed onretry={() => room?.retryNow()} />
 	{:else if !name}
 		<form class="join card" onsubmit={submitName}>
+			<!-- The bird sings a hello with a wing beat, once (docs/motion.md). -->
+			<span class="hello"><Logo size={36} name={false} motion="hello" /></span>
 			<span class="eyebrow">{m.phone_join_eyebrow()}</span>
 			<label for="name">{m.phone_join_question()}</label>
 			<input
@@ -827,6 +830,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+	}
+	.join .hello {
+		align-self: center;
 	}
 	.join input {
 		min-height: 48px;

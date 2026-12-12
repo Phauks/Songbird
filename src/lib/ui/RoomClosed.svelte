@@ -10,7 +10,7 @@
 </script>
 
 <section class="closed" role="status" aria-live="polite">
-	<Logo size={56} name={false} />
+	<Logo size={56} name={false} motion="rest" />
 	<h1>{m.phone_closed_title()}</h1>
 	<p>{m.phone_closed_body()}</p>
 	<button class="btn primary" onclick={onretry}><RotateCw size={18} aria-hidden="true" />{m.common_try_again()}</button>

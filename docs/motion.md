@@ -53,6 +53,31 @@ https://claude.ai/artifact/SUdGesbowhKUXTfPuqkZKv. They are the `motion` values 
 The neon flicker the Soundstage used before is gone: it blinked "bird" off and on twice within
 half a second, every 11 seconds, which the test above now rejects.
 
+## Lyric lines moving up
+
+When the singer reaches the next line, the Soundstage's lyric lines move up one place with
+"Even glide", which Trevor picked on 2026-12-13 from the live previews at
+https://claude.ai/artifact/3J9uTVNk3KQcdSLRJaKRao. Every line moves together over 600 ms on one
+curve that starts and ends gently (`cubic-bezier(0.4, 0, 0.2, 1)`), and the line leaving and the
+line coming in rise the same step as the lines that stay, so the column moves as one. The rule is
+`src/lib/core/stage/glide.ts`; `src/lib/ui/LyricsView.svelte` draws it.
+
+It replaced a 450 ms curve that started fast (`cubic-bezier(0.33, 1, 0.68, 1)`): it moved a line
+about a tenth of the way in the first frame and half the way in the first 90 ms, while the line
+leaving rose 24 px in 270 ms and the new line rose 24 px. Our own analysis is that the parts moving
+different distances at different speeds is what Trevor saw as not smooth ("animation when lyrics
+shift up, it doesn't feel smooth", 2026-12-13).
+
+Every move is a transform and opacity animation, which the browser can run without the page's
+main thread (https://developer.chrome.com/docs/lighthouse/performance/non-composited-animations).
+The line leaving and the line coming in are two-frame animations on the same curve, started in the
+same frame as the others once their step is measured. Our own measurements (headless Chromium,
+software compositing, Chrome's frame reports over five line changes on a demo song): no frame of
+the glide dropped at normal speed or with the processor slowed 4 times, and 0.3 a second slowed 6
+times (the 450 ms glide dropped 0.9 and 2.1). On a slowed processor some frames still show the
+glide with the word colours a frame late; about half of those come from the colour fade of each
+word as a line becomes current or is sung.
+
 ## Checking an animation
 
 - `bun run test` runs `motion.test.ts`.

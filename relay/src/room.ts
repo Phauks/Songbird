@@ -51,6 +51,7 @@ import { applyLibraryMessage, AUTO_RECAP_MS, emptyLibrary, parseLibraryMessage, 
 import { signedIn } from './sign-in.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { parseSuggestMessage } from '../../src/lib/core/suggest/messages.ts';
+import { parseSoundReport, reportAllowed } from '../../src/lib/core/sound/sound-report.ts';
 import { finalScore, LiveScoring } from '../../src/lib/core/singing/live-score.ts';
 import { isGpuProblem } from '../../src/lib/core/prep/rented-gpu.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLengths } from '../../src/lib/core/prep/prep.ts';
@@ -123,6 +124,8 @@ export class Room extends DurableObject<Env> {
 	private suggesting: Promise<Suggestions> | null = null;
 	/** Each rented machine's end of its socket, by machine id (made when first used in a wake). */
 	private readonly links = new Map<string, MachineLink>();
+	/** When each socket's last sound reports were kept (core/sound/sound-report.ts reportAllowed). */
+	private readonly soundReports = new WeakMap<WebSocket, number[]>();
 	private machinesNow: RoomMachines | null = null;
 	/** Song prep, read from storage once per wake; `prepNow` once it is read. */
 	private preparing: Promise<RoomPrep> | null = null;
@@ -380,6 +383,15 @@ export class Room extends DurableObject<Env> {
 		if (!peer) return ws.close(1011, 'unknown screen');
 		const room = await this.load();
 		const library = await this.library.load();
+		// A Soundstage's or host screen's own sound, for the log (core/sound/sound-report.ts).
+		const soundReport = parseSoundReport(message);
+		if (soundReport) {
+			if (peer.role === 'guest') return;
+			let times = this.soundReports.get(ws);
+			if (!times) this.soundReports.set(ws, (times = []));
+			if (reportAllowed(times, Date.now())) this.note('sound', peer.role === 'admin' ? 'host screen' : 'Soundstage', soundReport);
+			return;
+		}
 		const suggestRequest = parseSuggestMessage(message);
 		if (suggestRequest) return (await this.suggestions()).handle(ws, suggestRequest, peer);
 		const now = Date.now();

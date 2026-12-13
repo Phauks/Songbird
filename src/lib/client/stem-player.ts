@@ -53,7 +53,8 @@ export type EngineFactory = (
 	context: BaseAudioContext,
 	source: ChunkSource,
 	outputs: ReadonlyMap<string, AudioNode>,
-	stretchers: StretcherSpec[]
+	stretchers: StretcherSpec[],
+	onTrouble?: (message: string) => void
 ) => Promise<Pick<SongEngine, 'voices'> & StretchEngine>;
 
 /**
@@ -127,6 +128,10 @@ export class StemPlayer {
 	 * -1 dB, ratio 20, attack 1 ms, release 100 ms.
 	 */
 	readonly #limiter: DynamicsCompressorNode;
+	/** After the limiter, for takePeak. */
+	readonly #meter: AnalyserNode;
+	readonly #peakData: Float32Array<ArrayBuffer>;
+	#peak = 0;
 	/** Even volume's gain and Lower music for speech's gain; songLevel plays both together. */
 	#level = 1;
 	#duck = 1;
@@ -166,6 +171,9 @@ export class StemPlayer {
 		limiter.attack.value = 0.001;
 		limiter.release.value = 0.1;
 		this.#limiter = limiter;
+		this.#meter = context.createAnalyser();
+		this.#meter.fftSize = 2048;
+		this.#peakData = new Float32Array(this.#meter.fftSize);
 		this.#wire();
 	}
 
@@ -224,6 +232,7 @@ export class StemPlayer {
 			last = node;
 		}
 		last.connect(this.context.destination);
+		this.#limiter.connect(this.#meter);
 	}
 
 	/** The browser may keep sound off until someone clicks; true while it does. */
@@ -312,6 +321,29 @@ export class StemPlayer {
 	/** Whether the last song loaded is decoded a piece at a time, or was decoded whole first. */
 	streamed = false;
 
+	/** Hears the song engine stop with an error after the song loaded (song-sound.svelte.ts reports it). */
+	onTrouble: ((message: string) => void) | null = null;
+
+	/**
+	 * The loudest sample sent to the speakers since the last call, 0 to 1: whether the song really
+	 * plays, for the sound report (core/sound/sound-report.ts). Read from an analyser on the last node
+	 * before the speakers; browsers run an analyser with nothing after it.
+	 */
+	takePeak(): number {
+		this.notePeak();
+		const out = this.#peak;
+		this.#peak = 0;
+		return out;
+	}
+
+	/** Looks at the last few ms of sound now; call it often so takePeak covers the time between. */
+	notePeak(): void {
+		this.#meter.getFloatTimeDomainData(this.#peakData);
+		let peak = this.#peak;
+		for (const value of this.#peakData) peak = Math.max(peak, Math.abs(value));
+		this.#peak = peak;
+	}
+
 	/**
 	 * The song engine for a song's files, and the transport on it. Opus stems are decoded a piece at
 	 * a time where the browser can (WebCodecs); elsewhere they are decoded whole first and handed to
@@ -322,7 +354,7 @@ export class StemPlayer {
 		const streams = this.streaming && this.context.sampleRate === OPUS_RATE && [...files.values()].every(isOggOpus) && (await canStream());
 		const source: ChunkSource = streams ? new OpusSource(files) : await WholeSource.decode(this.context, files);
 		this.streamed = streams;
-		const engine = await this.makeEngine(this.context, source, this.#gains, stretcherSpecs(source.stems));
+		const engine = await this.makeEngine(this.context, source, this.#gains, stretcherSpecs(source.stems), (message) => this.onTrouble?.(message));
 		const all = source.stems.length;
 		const voices = (stems: string[]) => (stems.length === all ? engine.voices('whole', null, 0) : engine.voices('direct', stems, null));
 		try {

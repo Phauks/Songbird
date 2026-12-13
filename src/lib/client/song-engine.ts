@@ -142,6 +142,8 @@ export class SongEngine {
 	stretchFailure: string | null = null;
 	/** Hears the stretchers fail to load. */
 	onStretchFailure: (() => void) | null = null;
+	/** Hears the engine stop decoding or playing with an error (for the sound report, sound-report.ts). */
+	onTrouble: ((message: string) => void) | null = null;
 
 	/**
 	 * Loads the worklet, joins one output per stem to `outputs`, and decodes the song's first
@@ -152,7 +154,8 @@ export class SongEngine {
 		context: BaseAudioContext,
 		source: ChunkSource,
 		outputs: ReadonlyMap<string, AudioNode>,
-		stretchers: StretcherSpec[]
+		stretchers: StretcherSpec[],
+		onTrouble?: (message: string) => void
 	): Promise<SongEngine> {
 		await context.audioWorklet.addModule(engineUrl);
 		const stems = source.stems;
@@ -164,7 +167,11 @@ export class SongEngine {
 		});
 		stems.forEach((stem, i) => node.connect(outputs.get(stem)!, i));
 		const engine = new SongEngine(context, node, source);
-		node.onprocessorerror = () => console.error('The song engine stopped with an error');
+		engine.onTrouble = onTrouble ?? null;
+		node.onprocessorerror = () => {
+			console.error('The song engine stopped with an error');
+			engine.onTrouble?.('engine stopped with an error');
+		};
 		await engine.load(0);
 		return engine;
 	}
@@ -243,7 +250,10 @@ export class SongEngine {
 				this.post({ type: 'keep', ranges: [...keep].map((k) => [k * CHUNK_SAMPLES, (k + 1) * CHUNK_SAMPLES]) });
 			} while (this.#again && !this.#disposed);
 		} catch (error) {
-			if (!this.#disposed) console.error('Song decoding stopped:', error);
+			if (!this.#disposed) {
+				console.error('Song decoding stopped:', error);
+				this.onTrouble?.(`decoding stopped: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+			}
 		} finally {
 			this.#busy = false;
 		}

@@ -680,8 +680,22 @@
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr) auto;
 	}
+	/* Under the stage the panel and the join code sit side by side, and the row is as tall as the
+	   join code, so neither is squeezed or cut off (Trevor, 2026-12-13: on an upright phone Up next
+	   was a thin bar and the join code ran off the bottom of the screen in a 300px high column). */
 	.upright aside {
-		height: 300px;
+		flex-flow: row wrap;
+		align-items: stretch;
+		min-height: 300px;
+	}
+	/* The panel takes the row's height and never sets it, so a long fact or queue cannot push the
+	   stage up; it clips inside its card as it does beside the stage. */
+	.upright aside > :global(.side) {
+		contain: size;
+	}
+	/* A video in the corner takes a row of its own above them, at its 16 by 9 shape. */
+	.upright aside > :global(.corner) {
+		flex: 0 0 100%;
 	}
 	.scores {
 		display: flex;

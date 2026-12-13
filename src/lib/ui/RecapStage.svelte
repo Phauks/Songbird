@@ -88,6 +88,7 @@
 <style>
 	.recap {
 		flex: 1;
+		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
 		gap: 26px;
@@ -218,5 +219,14 @@
 	}
 	.more .what {
 		color: var(--muted);
+	}
+	/* An upright screen: one column, so song names are not cut short (container queries:
+	   https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries). */
+	@container (max-width: 960px) {
+		ol {
+			grid-template-columns: minmax(0, 1fr);
+			grid-auto-flow: row;
+			grid-template-rows: none;
+		}
 	}
 </style>

@@ -78,7 +78,7 @@ describe('StemPlayer level and limiter', () => {
 	function graph() {
 		const edges = new Set<string>();
 		let next = 0;
-		const node = (name: string, extra: object = {}) => {
+		const node = <T extends object>(name: string, extra: T = {} as T) => {
 			const self = {
 				name,
 				connect(to: { name: string }) {

@@ -14,6 +14,7 @@
 	import Swords from '@lucide/svelte/icons/swords';
 	import Flame from '@lucide/svelte/icons/flame';
 	import { m } from '#lib/paraglide/messages.js';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 
 	let {
 		entry,
@@ -79,8 +80,8 @@
 	</div>
 	{#if scored && tug !== null}
 		<div class="tug" role="presentation">
-			<div style:width="{tug * 100}%" style:background={columns[0].color}></div>
-			<div style:width="{(1 - tug) * 100}%" style:background={columns[1].color}></div>
+			<span><Fill share={tug} seconds={0.4} easing="ease" color={columns[0].color} /></span>
+			<span><Fill share={1 - tug} seconds={0.4} easing="ease" color={columns[1].color} from="right" /></span>
 		</div>
 	{/if}
 	{#if fair}<p class="fair">{fair}</p>{/if}
@@ -168,8 +169,13 @@
 		overflow: hidden;
 		background: var(--surface);
 	}
-	.tug div {
-		transition: width 0.4s ease;
+	/* Each side fills the whole bar from its own end, so the two always meet. */
+	.tug {
+		position: relative;
+	}
+	.tug span {
+		position: absolute;
+		inset: 0;
 	}
 	.fair {
 		margin: 0;

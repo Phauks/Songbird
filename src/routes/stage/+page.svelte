@@ -72,6 +72,7 @@
 	import { twoVoices } from '#lib/core/singing/two-voices.ts';
 	import { breakAt, heldLines, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { playedMix } from '#lib/core/party/locks.ts';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 
 	let room = $state<RoomConnection | null>(null);
 	// The Soundstage has no levels: Back does nothing once, so a touch on its edge does not leave it (src/lib/core/navigation/back.ts).
@@ -511,7 +512,7 @@
 
 						<div class="progress">
 							<span>{formatDuration(elapsed)}</span>
-							<div class="bar"><div style:width="{progress}%"></div></div>
+							<div class="bar"><Fill share={progress / 100} round={3} /></div>
 							<span>{formatDuration(songEnd)}</span>
 						</div>
 					{:else if room?.library?.recap}
@@ -939,11 +940,8 @@
 		border-radius: 3px;
 		background: var(--surface-3);
 	}
-	.bar div {
-		height: 6px;
-		border-radius: 3px;
-		background: linear-gradient(90deg, var(--accent), var(--violet));
-		transition: width 0.25s linear;
+	.bar {
+		--fill: linear-gradient(90deg, var(--accent), var(--violet));
 	}
 	aside {
 		display: flex;

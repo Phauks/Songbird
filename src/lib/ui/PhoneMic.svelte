@@ -217,7 +217,7 @@
 						<div class="note" class:hit={n.look === 'hit'} class:miss={n.look === 'miss' || n.look === 'past'} style="left:{n.x * 100}%;width:{n.w * 100}%;top:{n.y * 100}%"></div>
 					{/each}
 					<div class="playhead" style:left="{(view.before / (view.before + view.after)) * 100}%"></div>
-					{#if dotY !== null}<div class="dot" style:left="{(view.before / (view.before + view.after)) * 100}%" style:top="{dotY * 100}%"></div>{/if}
+					{#if dotY !== null}<div class="dot-y" style:left="{(view.before / (view.before + view.after)) * 100}%" style:transform="translateY({dotY * 100}%)"><div class="dot"></div></div>{/if}
 					<div class="foot">
 						<span class:good={reading?.inTune}>{reading ? meterWords(reading.word) : (!entry ? m.phonemic_notes_when_song() : melody ? m.phonemic_sing_along() : m.phonemic_notes_when_prepared())}</span>
 						{#if myScore}<span class="muted">{m.phonemic_score({ score: formatDecimal(myScore.total, 1) })}</span>{/if}
@@ -420,7 +420,15 @@
 		border-radius: 50%;
 		background: var(--blue);
 		box-shadow: 0 0 20px var(--blue);
-		transition: top 0.06s linear;
+	}
+	/* The sung pitch's dot moves up and down by a transform, which needs no new layout
+	   (kit/Fill.svelte). Its box is the lane's height, so a share of it is a share of the lane. */
+	.dot-y {
+		position: absolute;
+		top: 0;
+		width: 0;
+		height: 100%;
+		transition: transform 0.06s linear;
 	}
 	.foot {
 		position: absolute;

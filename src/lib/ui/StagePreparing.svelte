@@ -8,6 +8,7 @@
 	import type { PrepStep, SongPrep } from '#lib/core/prep/prep.ts';
 	import { prepLine, prepStepWords } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 
 	let { prep, now }: { prep: SongPrep | undefined; now?: number } = $props();
 
@@ -34,7 +35,7 @@
 					<span class="name">{prepStepWords(STEP_OF[segment.step])}</span>
 					{#if segment.state === 'live'}
 						<!-- A step that can't measure itself shows its seconds alone, not a bar that never fills. -->
-						{#if measuredStep(segment.step)}<div class="bar"><div style:width="{segment.fill * 100}%"></div></div>{/if}
+						{#if measuredStep(segment.step)}<div class="bar"><Fill share={segment.fill} /></div>{/if}
 						{#if detail}<span class="detail">{detail}</span>{/if}
 					{/if}
 				</li>
@@ -109,11 +110,7 @@
 		border-radius: 6px;
 		background: var(--surface-3);
 		overflow: hidden;
-	}
-	.bar div {
-		height: 12px;
-		background: var(--blue);
-		transition: width 0.25s linear;
+		--fill: var(--blue);
 	}
 	.detail {
 		font-size: 22px;

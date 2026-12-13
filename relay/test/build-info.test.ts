@@ -34,6 +34,11 @@ describe('the build on the room-code page', () => {
 		// The build stays at the bottom edge of the screen, and the page measures itself to fit.
 		expect(plain).toMatch(/\.build\{position:sticky;bottom:0;/);
 		expect(plain).toContain("addEventListener('resize',fit)");
+		// It measures its own content, without the body's 100dvh, which is taller than the page's box
+		// while a phone browser's address bar is hidden (Trevor, 2026-12-13: smaller after a reload).
+		expect(plain).toContain('html.fitting body{min-height:0}');
+		expect(plain).toContain("root.classList.add('fitting')");
+		expect(plain).toContain("root.classList.remove('fitting')");
 	});
 
 	it('is on the page the relay serves', async () => {

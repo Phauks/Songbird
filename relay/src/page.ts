@@ -102,6 +102,7 @@ ${scrollbars}
 html{--full:${FULL_HEIGHT};background:var(--bg);font-size:clamp(${MIN_SCALE * 16}px,calc((100dvh - ${UNSCALED}px) * 16 / var(--full)),16px)}
 html.noted{--full:${FULL_HEIGHT_NOTED}}
 body{margin:0;min-height:100dvh;color:var(--text);font:${s(18)}/1.45 var(--font-body);background:radial-gradient(120% 60% at 50% -10%,var(--accent-soft) 0%,transparent 70%),var(--bg);display:flex;justify-content:center}
+html.fitting body{min-height:0}
 main{width:100%;max-width:${s(440)};padding:max(${s(40)},env(safe-area-inset-top)) ${s(20)} 0;display:flex;flex-direction:column;gap:${s(28)}}
 .brand{display:flex;flex-direction:column;align-items:center;gap:${s(10)};text-align:center}
 .logo{display:inline-flex;align-items:center;gap:.3em;font-size:${s(44)};line-height:1}
@@ -154,17 +155,26 @@ button:active{transform:translateY(1px)}
  * size the styles chose, and each round takes the size down by as much as the page is too tall;
  * the parts that do not get smaller (UNSCALED, the least heights for a tap) need another round.
  * It runs when the page opens, when its fonts arrive and when the screen changes size.
+ *
+ * It measures the page's own content with the body's least height (100dvh) taken off: in a phone
+ * browser 100dvh is taller than the page's box while the address bar is hidden, as it can be on a
+ * reload. Chrome on Android sizes that box as if the address bar shows
+ * (https://codereview.chromium.org/1573283002), while dvh follows the bar. Measured with it, the
+ * page was always one bar too tall, however small it got, so every round shrank it and it ended at
+ * MIN_SCALE (Trevor, 2026-12-13: the Join a room page looked smaller after a reload).
  */
 const FIT = `
 const root=document.documentElement;
 const fit=()=>{
 root.style.fontSize='';
+root.classList.add('fitting');
 for(let round=0;round<6&&root.scrollHeight>root.clientHeight;round++){
 const size=parseFloat(getComputedStyle(root).fontSize);
 const next=Math.max(${MIN_SCALE * 16},Math.floor(size*root.clientHeight/root.scrollHeight*20)/20);
 if(next>=size)break;
 root.style.fontSize=next+'px';
 }
+root.classList.remove('fitting');
 };
 fit();
 document.fonts.ready.then(fit);

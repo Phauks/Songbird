@@ -52,6 +52,7 @@ import { signedIn } from './sign-in.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { parseSuggestMessage } from '../../src/lib/core/suggest/messages.ts';
 import { parseSoundReport, reportAllowed } from '../../src/lib/core/sound/sound-report.ts';
+import { FRAME_REPORTS_PER_MINUTE, parseFrameReport } from '../../src/lib/core/stage/frame-health.ts';
 import { finalScore, LiveScoring } from '../../src/lib/core/singing/live-score.ts';
 import { isGpuProblem } from '../../src/lib/core/prep/rented-gpu.ts';
 import { applyPrepToPlayback, slowSongOnStage, songsToPrepare, withRecordingLengths } from '../../src/lib/core/prep/prep.ts';
@@ -126,6 +127,7 @@ export class Room extends DurableObject<Env> {
 	private readonly links = new Map<string, MachineLink>();
 	/** When each socket's last sound reports were kept (core/sound/sound-report.ts reportAllowed). */
 	private readonly soundReports = new WeakMap<WebSocket, number[]>();
+	private readonly frameReports = new WeakMap<WebSocket, number[]>();
 	private machinesNow: RoomMachines | null = null;
 	/** Song prep, read from storage once per wake; `prepNow` once it is read. */
 	private preparing: Promise<RoomPrep> | null = null;
@@ -390,6 +392,15 @@ export class Room extends DurableObject<Env> {
 			let times = this.soundReports.get(ws);
 			if (!times) this.soundReports.set(ws, (times = []));
 			if (reportAllowed(times, Date.now())) this.note('sound', peer.role === 'admin' ? 'host screen' : 'Soundstage', soundReport);
+			return;
+		}
+		// A screen's frame report: how smoothly it drew the last minute (core/stage/frame-health.ts).
+		const frameReport = parseFrameReport(message);
+		if (frameReport) {
+			let times = this.frameReports.get(ws);
+			if (!times) this.frameReports.set(ws, (times = []));
+			const screen = peer.role === 'admin' ? 'host screen' : peer.role === 'stage' ? 'Soundstage' : 'guest screen';
+			if (reportAllowed(times, Date.now(), FRAME_REPORTS_PER_MINUTE)) this.note('frames', screen, frameReport);
 			return;
 		}
 		const suggestRequest = parseSuggestMessage(message);

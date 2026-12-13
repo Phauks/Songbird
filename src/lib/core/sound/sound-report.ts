@@ -25,13 +25,21 @@ export const SOUND_REPORTS_PER_MINUTE = 12;
 
 /** The report in a socket message `{ type: 'soundReport', report }`, checked, or null. */
 export function parseSoundReport(text: string): SoundReport | null {
+	return parseFlatReport(text, 'soundReport');
+}
+
+/**
+ * The flat report in a socket message `{ type, report }` of the given type, checked, or null. Also
+ * reads frame reports (core/stage/frame-health.ts).
+ */
+export function parseFlatReport(text: string, type: string): SoundReport | null {
 	let message: unknown;
 	try {
 		message = JSON.parse(text);
 	} catch {
 		return null;
 	}
-	if (!message || typeof message !== 'object' || (message as { type?: unknown }).type !== 'soundReport') return null;
+	if (!message || typeof message !== 'object' || (message as { type?: unknown }).type !== type) return null;
 	const report = (message as { report?: unknown }).report;
 	if (!report || typeof report !== 'object' || Array.isArray(report)) return null;
 	const entries = Object.entries(report as Record<string, unknown>);

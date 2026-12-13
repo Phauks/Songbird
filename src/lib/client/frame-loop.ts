@@ -13,6 +13,7 @@
  * wait while frames run behind (`FrameBudget` in core/stage/frame-budget.ts).
  */
 import { FrameBudget, jobDue, type JobTiming } from '#lib/core/stage/frame-budget.ts';
+import { FrameTally } from '#lib/core/stage/frame-health.ts';
 
 /** What a job is given each frame. */
 export interface Frame {
@@ -41,7 +42,11 @@ interface Job extends JobTiming {
 
 const jobs = new Set<Job>();
 const budget = new FrameBudget();
+/** Every frame of the loop, for the frame report (src/lib/client/frame-report.ts). */
+export const frameTally = new FrameTally();
 let handle = 0;
+/** The loop has just started again, so its first gap is a pause, not dropped frames. */
+let fresh = true;
 /** Ms the last frame's jobs took, with the page update they caused. */
 let work = 0;
 
@@ -50,6 +55,8 @@ function run(time: number) {
 	const started = performance.now();
 	const { gap, behind } = budget.frame(time, work);
 	const frame: Frame = { time, gap, behind };
+	frameTally.frame(fresh ? 0 : gap, budget.refresh);
+	fresh = false;
 	const due = [...jobs].filter((job) => jobDue(job, time, behind, budget.refresh));
 	for (const job of due) attempt(job.read, frame);
 	for (const job of due) {
@@ -76,7 +83,10 @@ export function everyFrame(work: FrameWork, options: FrameOptions = {}): () => v
 	const steps = typeof work === 'function' ? { write: work } : work;
 	const job: Job = { ...steps, extra: options.extra ?? false, every: options.every ?? 0, last: null };
 	jobs.add(job);
-	if (!handle) handle = requestAnimationFrame(run);
+	if (!handle) {
+		fresh = true;
+		handle = requestAnimationFrame(run);
+	}
 	return () => {
 		jobs.delete(job);
 		if (jobs.size === 0 && handle) {

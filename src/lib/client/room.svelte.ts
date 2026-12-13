@@ -1,5 +1,6 @@
 import type { PhoneInfo } from '#lib/core/room/phones.ts';
 import type { SoundReportMessage } from '#lib/core/sound/sound-report.ts';
+import { reportFrames } from '#lib/client/frame-report.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { applyLibraryUpdate, type LibraryMessage, type LibraryView } from '#lib/core/songs/library.ts';
 import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
@@ -104,6 +105,7 @@ export class RoomConnection {
 	#errorTimer: ReturnType<typeof setTimeout> | null = null;
 	#pings: ClockSample[] = [];
 	#delayChecks = new Set<(check: DelayCheckMessage) => void>();
+	#stopFrameReports: (() => void) | null = null;
 
 	constructor(
 		readonly role: Role,
@@ -125,6 +127,10 @@ export class RoomConnection {
 			this.everConnected = true;
 			this.#retry = 0;
 			this.syncClock();
+			// This screen's frame report, for the room's log (client/frame-report.ts).
+			this.#stopFrameReports ??= reportFrames((message) => {
+				if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
+			});
 		};
 		socket.onmessage = (event) => this.#receive(JSON.parse(event.data) as ServerMessage);
 		socket.onclose = (event) => {
@@ -210,6 +216,8 @@ export class RoomConnection {
 		this.#socket?.close();
 		if (this.#ticker) clearInterval(this.#ticker);
 		this.#ticker = null;
+		this.#stopFrameReports?.();
+		this.#stopFrameReports = null;
 	}
 
 	/** The server's clock now, in ms. */

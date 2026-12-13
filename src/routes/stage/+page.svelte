@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { everyFrame } from '#lib/client/frame-loop.ts';
 	import { followNewBuilds } from '#lib/client/new-builds.svelte.ts';
 	import { songPlaying } from '#lib/core/updates/reload.ts';
 	// The Soundstage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
@@ -119,15 +120,12 @@
 		const clock = new FrameClock();
 		let delay: number | null = null;
 		let last: number | null = null;
-		const tick = (frameTime: number) => {
+		return everyFrame(({ time: frameTime }) => {
 			serverNow = connection.toServer(clock.frame(frameTime, performance.now(), Date.now()));
 			delay = steadyDelay(delay, sound.heardDelay(), last === null ? 0 : (frameTime - last) / 1000);
 			heardDelay = delay;
 			last = frameTime;
-			frame = requestAnimationFrame(tick);
-		};
-		let frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
+		});
 	});
 	onDestroy(() => room?.close());
 

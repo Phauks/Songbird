@@ -17,6 +17,7 @@
 	// https://claude.ai/artifact/7ixsEjE4E8rJDDY6saLvHG): Each part, a row per part on its own scale,
 	// filled with what plays and a thin line for the part itself, names on the left; or Together,
 	// every part stacked in one shape. The card keeps one height in both, so nothing moves.
+	import { everyFrame } from '#lib/client/frame-loop.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { PartMeters } from '#lib/client/part-meters.svelte.ts';
 	import { sharedSpeakers } from '#lib/client/mic-speakers.svelte.ts';
@@ -79,14 +80,15 @@
 		const heard = new Map<number, number>();
 		let heardSong: string | null = null;
 		let last = '';
-		let frame = 0;
+		// Sizes are read with every other frame job's reads, before anything is drawn (frame-loop.ts).
+		let size = { width: 0, height: 0, marksHeight: 0 };
+		const measure = () => {
+			size = { width: element.clientWidth, height: element.clientHeight, marksHeight: marksElement.clientHeight };
+		};
 
 		const draw = () => {
-			frame = requestAnimationFrame(draw);
 			if (document.visibilityState !== 'visible') return;
-			const width = element.clientWidth;
-			const height = element.clientHeight;
-			const marksHeight = marksElement.clientHeight;
+			const { width, height, marksHeight } = size;
 			const ratio = devicePixelRatio || 1;
 			if (element.width !== Math.round(width * ratio) || element.height !== Math.round(height * ratio)) {
 				element.width = Math.round(width * ratio);
@@ -255,8 +257,7 @@
 				marksContext.fillRect(Math.round(nowX) - 1, 0, 2, marksHeight);
 			}
 		};
-		frame = requestAnimationFrame(draw);
-		return () => cancelAnimationFrame(frame);
+		return everyFrame({ read: measure, write: draw }, { extra: true });
 	});
 </script>
 

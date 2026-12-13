@@ -2,6 +2,7 @@
 	// A guest's phone as their scoring mic, from the approved PhoneMic and PhoneCalibrate boards
 	// (2026-12-03): turn it on, a quick delay check against beeps from the TV (or tapping along),
 	// then the singer's own pitch against the tune. Pitch is worked out here; only numbers are sent.
+	import { everyFrame } from '#lib/client/frame-loop.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { checkDelay, MicInput, streamPitch } from '#lib/client/mic-input.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
@@ -36,7 +37,6 @@
 	let stopStream: (() => void) | null = null;
 	let wakeLock: { release(): Promise<void> } | null = null;
 	let serverNow = $state(Date.now());
-	let frame = 0;
 
 	const live = $derived(room.state);
 	const mic = $derived(live?.mics.find((x) => room.options.deviceId && x.id === phoneMicId(room.options.deviceId)) ?? null);
@@ -134,12 +134,7 @@
 	$effect(() => melodyLoad.follow(entry?.song, entry ? room.prep[entry.song.id]?.step : undefined));
 	$effect(() => {
 		if (step !== 'singing') return;
-		const tick = () => {
-			serverNow = room.serverNow();
-			frame = requestAnimationFrame(tick);
-		};
-		frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
+		return everyFrame(() => (serverNow = room.serverNow()));
 	});
 
 	/**

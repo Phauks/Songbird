@@ -3,6 +3,7 @@
  * from the room and reads it at the song's playing time on every animation frame while the
  * page is shown, so nothing extra goes through the relay. No meters while the song has none.
  */
+import { everyFrame } from '#lib/client/frame-loop.ts';
 import type { RoomConnection } from '#lib/client/room.svelte.ts';
 import { meterLevels } from '#lib/core/sound/meters.ts';
 import type { SongLevel } from '#lib/core/sound/mixer.ts';
@@ -40,7 +41,6 @@ export class PartMeters {
 			}
 		});
 		$effect(() => {
-			let frame = 0;
 			const tick = () => {
 				const connection = room();
 				const state = connection?.state;
@@ -48,10 +48,8 @@ export class PartMeters {
 					const next = meterLevels(this.envelopes, songSecondsAt(state, connection.serverNow() - state.stageDelay * 1000), playedMix(state), songPlaying(state));
 					if (!same(next, this.levels)) this.levels = next;
 				}
-				frame = requestAnimationFrame(tick);
 			};
-			frame = requestAnimationFrame(tick);
-			return () => cancelAnimationFrame(frame);
+			return everyFrame(tick, { extra: true });
 		});
 	}
 

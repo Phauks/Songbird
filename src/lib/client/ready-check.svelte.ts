@@ -2,6 +2,7 @@
  * The page's side of "Ready to host?" (rules in src/lib/core/checks/ready.ts): plays the test
  * tune, listens to a mic, times the room's answers and reads the rented GPU account from the relay.
  */
+import { everyFrame } from '#lib/client/frame-loop.ts';
 import { makeTestClip } from '#lib/core/checks/test-clip.ts';
 import { CONNECTION_TRIES, gpuResult, micLevel, type GpuResult } from '#lib/core/checks/ready.ts';
 import type { RentedGpuStatus } from '#lib/core/prep/rented-gpu.ts';
@@ -42,7 +43,7 @@ export class MicListener {
 	input = $state<{ id: string; label: string } | null>(null);
 	private stream: MediaStream | null = null;
 	private context: AudioContext | null = null;
-	private frame = 0;
+	private stopMeter: (() => void) | null = null;
 
 	/** Asks for the mic (the browser asks the host the first time) and starts the level bar. */
 	async start(deviceId?: string): Promise<MicProblem | null> {
@@ -71,14 +72,15 @@ export class MicListener {
 			analyser.getFloatTimeDomainData(samples);
 			// Rises at once, falls slowly, so short sounds stay visible.
 			this.level = Math.max(micLevel(samples), this.level * 0.9);
-			this.frame = requestAnimationFrame(tick);
 		};
 		tick();
+		this.stopMeter = everyFrame(tick, { extra: true });
 		return null;
 	}
 
 	stop() {
-		cancelAnimationFrame(this.frame);
+		this.stopMeter?.();
+		this.stopMeter = null;
 		this.stream?.getTracks().forEach((track) => track.stop());
 		void this.context?.close();
 		this.stream = null;

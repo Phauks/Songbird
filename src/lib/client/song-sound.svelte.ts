@@ -13,6 +13,12 @@ import { parseStageDelay, STAGE_DELAY_EVERY_MS, STAGE_DELAY_READINGS, stageDelay
 import { songLevel } from '#lib/core/sound/sound.ts';
 import { duckGain } from '#lib/core/sound/talk-over.ts';
 import { playedMix } from '#lib/core/party/locks.ts';
+import { peakDb, type SoundReport } from '#lib/core/sound/sound-report.ts';
+
+/** How often a device that plays the song reports its sound while it is on, in ms: our own choice. */
+const REPORT_EVERY_MS = 10_000;
+/** How often the sound's level is looked at between reports, in ms. */
+const PEAK_EVERY_MS = 250;
 
 export interface SongSoundOptions {
 	/** The audio context the song plays in; a Soundstage shares its own with the beeps (beeps.ts stageAudio). */
@@ -28,6 +34,10 @@ export class SongSound {
 	/** The browser keeps sound off until someone taps the page. */
 	blocked = $state(false);
 	error = $state<string | null>(null);
+	/** Where the song's loading is, for the sound report: none, fetching, ready or failed. */
+	#load = 'none';
+	/** The last trouble the song engine had after the song loaded, for the sound report. */
+	#trouble: string | null = null;
 
 	constructor(
 		private readonly room: () => RoomConnection | null,
@@ -48,7 +58,25 @@ export class SongSound {
 			document.addEventListener('pointerdown', wake);
 			document.addEventListener('keydown', wake);
 			this.player = player;
+			// The sound report (core/sound/sound-report.ts): on each change of the sound and every
+			// REPORT_EVERY_MS while it is on, so a screen with no way to show trouble can be checked.
+			const report = (why: string) => this.#report(connection, player, why);
+			const changed = () => report(`state ${player.context.state}`);
+			player.context.addEventListener('statechange', changed);
+			player.onTrouble = (message) => {
+				this.#trouble = message;
+				report('trouble');
+			};
+			const peeks = setInterval(() => player.notePeak(), PEAK_EVERY_MS);
+			const reports = setInterval(() => report('every 10 s'), REPORT_EVERY_MS);
+			report('sound on');
 			return () => {
+				clearInterval(peeks);
+				clearInterval(reports);
+				player.context.removeEventListener('statechange', changed);
+				player.onTrouble = null;
+				this.#load = 'none';
+				this.#trouble = null;
 				document.removeEventListener('pointerdown', wake);
 				document.removeEventListener('keydown', wake);
 				player.context.removeEventListener('statechange', blocked);
@@ -69,8 +97,26 @@ export class SongSound {
 			const prep = entry ? connection.prep[entry.song.id] : undefined;
 			const audio = prep?.playable ? prep.audio : undefined;
 			this.error = null;
-			if (!audio) return player.unload();
-			player.load(audio).catch((error) => (this.error = m.stage_song_failed_play({ error: error instanceof Error ? error.message : String(error) })));
+			if (!audio) {
+				this.#load = 'none';
+				return player.unload();
+			}
+			if (player.loaded === JSON.stringify(audio.stems)) return;
+			this.#load = 'fetching';
+			this.#trouble = null;
+			player.load(audio).then(
+				() => {
+					if (!player.loaded) return;
+					this.#load = 'ready';
+					this.#report(connection, player, 'song loaded');
+				},
+				(error) => {
+					const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+					this.#load = 'failed';
+					this.error = m.stage_song_failed_play({ error: error instanceof Error ? error.message : String(error) });
+					this.#report(connection, player, `song failed: ${text}`);
+				}
+			);
 		});
 		$effect(() => {
 			const connection = this.room();
@@ -159,6 +205,39 @@ export class SongSound {
 
 	resume(): void {
 		void this.player?.resume();
+	}
+
+	/**
+	 * Sends what this device knows about its sound to the room's log (core/sound/sound-report.ts):
+	 * the audio context, how the song is decoded and played, where it is against the room's clock,
+	 * and the loudest sound sent to the speakers since the last report.
+	 */
+	#report(connection: RoomConnection, player: StemPlayer, why: string): void {
+		const context = player.context as AudioContext & { outputLatency?: number; baseLatency?: number };
+		const playback = connection.state?.playback ?? null;
+		const position = positionOf(playback);
+		const expected = position.playing ? ((connection.serverNow() - position.startedAt) / 1000) * position.rate : null;
+		const report: SoundReport = {
+			why,
+			state: context.state,
+			rate: context.sampleRate,
+			base: context.baseLatency ?? null,
+			output: context.outputLatency ?? null,
+			worklet: typeof AudioWorkletNode !== 'undefined',
+			decoder: typeof AudioDecoder !== 'undefined',
+			load: this.#load,
+			streamed: player.loaded ? player.streamed : null,
+			engine: player.loaded ? player.engine : null,
+			keyTempo: player.fallback,
+			songTime: player.songTime(),
+			expected,
+			heldBack: player.heldBack,
+			peakDb: peakDb(player.takePeak()),
+			trouble: this.#trouble,
+			error: this.error,
+			agent: navigator.userAgent
+		};
+		connection.send({ type: 'soundReport', report });
 	}
 }
 

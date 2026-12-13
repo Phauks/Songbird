@@ -1,4 +1,5 @@
 import type { PhoneInfo } from '#lib/core/room/phones.ts';
+import type { SoundReportMessage } from '#lib/core/sound/sound-report.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { applyLibraryUpdate, type LibraryMessage, type LibraryView } from '#lib/core/songs/library.ts';
 import type { SuggestAdminView, SuggestMessage, SuggestionsView } from '#lib/core/suggest/messages.ts';
@@ -166,7 +167,7 @@ export class RoomConnection {
 		this.connect();
 	}
 
-	send(message: ClientMessage | LibraryMessage | SuggestMessage): void {
+	send(message: ClientMessage | LibraryMessage | SuggestMessage | SoundReportMessage): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
 		else this.#showError(m.phone_reconnecting());
 	}

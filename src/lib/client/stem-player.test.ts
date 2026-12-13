@@ -98,7 +98,16 @@ describe('StemPlayer level and limiter', () => {
 			createGain: () => node(`gain${next++}`, { gain: param() }),
 			createDynamicsCompressor: () =>
 				node('limiter', { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }),
-			createBiquadFilter: () => node(`shelf${next++}`, { type: '', frequency: param(), gain: param() })
+			createBiquadFilter: () => node(`shelf${next++}`, { type: '', frequency: param(), gain: param() }),
+			createAnalyser: () =>
+				node('meter', {
+					fftSize: 0,
+					samples: [] as number[],
+					getFloatTimeDomainData(into: Float32Array) {
+						into.fill(0);
+						into.set(this.samples.slice(0, into.length));
+					}
+				})
 		};
 		return { context, edges };
 	}
@@ -109,7 +118,7 @@ describe('StemPlayer level and limiter', () => {
 		const player = new StemPlayer(() => 0, context as never);
 		player.setSongLevel(0.5);
 		expect((player.songLevel.gain as unknown as { target: number }).target).toBe(0.5);
-		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
+		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers', 'limiter>meter']));
 	});
 
 	it('puts Speaker tone in only while it is not flat, before the limiter', async () => {
@@ -117,11 +126,26 @@ describe('StemPlayer level and limiter', () => {
 		const { context, edges } = graph();
 		const player = new StemPlayer(() => 0, context as never);
 		player.setTone({ bass: 0, treble: 0 });
-		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
+		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers', 'limiter>meter']));
 		player.setTone({ bass: 3, treble: 0 });
-		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>limiter', 'limiter>speakers']));
+		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>limiter', 'limiter>speakers', 'limiter>meter']));
 		player.setTone({ bass: 0, treble: 0 });
-		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers']));
+		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers', 'limiter>meter']));
+	});
+
+	it('reports the loudest sound sent to the speakers since it was last asked', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const { context } = graph();
+		const made = context.createAnalyser;
+		let meter: ReturnType<typeof made> | null = null;
+		context.createAnalyser = () => (meter = made());
+		const player = new StemPlayer(() => 0, context as never);
+		expect(player.takePeak()).toBe(0);
+		meter!.samples = [0.1, -0.5, 0.2];
+		player.notePeak();
+		meter!.samples = [0.05];
+		expect(player.takePeak()).toBe(0.5);
+		expect(player.takePeak()).toBeCloseTo(0.05);
 	});
 
 	it('lowers the song for speech on top of its level', async () => {
@@ -148,6 +172,7 @@ function stage() {
 		destination: node(),
 		createGain: node,
 		createDynamicsCompressor: () => ({ ...node(), threshold: {}, knee: {}, ratio: {}, attack: {}, release: {} }),
+		createAnalyser: () => ({ ...node(), fftSize: 0, getFloatTimeDomainData() {} }),
 		decodeAudioData: async () => ({ length: 4800, duration: 0.1, numberOfChannels: 1, getChannelData: () => new Float32Array(4800) })
 	};
 	vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(4)));

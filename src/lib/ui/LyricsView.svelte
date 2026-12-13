@@ -6,7 +6,8 @@
 	import type { DisplaySettings } from '#lib/core/room/queue.ts';
 	import { untrack, type Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { GLIDE_EASING, GLIDE_MS, glideStep } from '#lib/core/stage/glide.ts';
+	import { glideStep } from '#lib/core/stage/glide.ts';
+	import { GLIDE_MS, glideFrom, rise as riseBy } from '#lib/ui/kit/motion.ts';
 	import type { LineTag } from './parts-format.ts';
 
 	let {
@@ -208,20 +209,9 @@
 		staying.forEach((el, i) => {
 			const was = before.get(el);
 			if (!was) return;
-			const from = was.seen;
-			const to = places[i];
-			const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-			const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+			const { animation, dy } = glideFrom(el, { box: was.seen, scale: was.scale }, places[i], scaleOf(el));
 			moves.push(dy);
-			const scale = was.scale / scaleOf(el);
-			if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.005) return;
-			gliding.set(
-				el,
-				el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: 'none' }], {
-					duration: GLIDE_MS,
-					easing: GLIDE_EASING
-				})
-			);
+			if (animation) gliding.set(el, animation);
 		});
 		step = glideStep(moves, px * NEAR_STEP);
 	});
@@ -270,9 +260,7 @@
 	function rise(node: HTMLElement, leaving: boolean, from = '') {
 		return () => {
 			rising.get(node)?.cancel();
-			const away = { transform: `${from} translateY(${leaving ? -step : step}px)`, opacity: 0 };
-			const here = { transform: from || 'none', opacity: 1 };
-			rising.set(node, node.animate(leaving ? [here, away] : [away, here], { duration: GLIDE_MS, easing: GLIDE_EASING, fill: leaving ? 'forwards' : 'none' }));
+			rising.set(node, riseBy(node, leaving, step, from));
 			return { duration: GLIDE_MS };
 		};
 	}

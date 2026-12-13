@@ -25,6 +25,8 @@
 		type CanvasVisualizer,
 		type ShaderScene
 	} from '#lib/client/visuals.ts';
+	import { canvasCanBlur, GlowPainter, GLOW_MARGIN, glowCanvasSize } from '#lib/client/glow-canvas.ts';
+	import { GLOW_REDRAW_MS } from '#lib/core/stage/glow.ts';
 
 	let {
 		look,
@@ -72,6 +74,62 @@
 
 	onMount(() => {
 		webgl2 = hasWebGL2();
+		glowOnCanvas = canvasCanBlur();
+	});
+
+	// The album glow, on one small canvas where the browser can blur on a canvas (glow.ts says why);
+	// otherwise the three CSS blobs below.
+	let glowOnCanvas = $state(false);
+	let box = $state<HTMLDivElement | null>(null);
+	let glowCanvas = $state<HTMLCanvasElement | null>(null);
+	let stageWidth = $state(0);
+	let stageHeight = $state(0);
+	let artImage = $state<HTMLImageElement | null>(null);
+	/** When the blobs started drifting, so a new song's colours or art carry on from where they were. */
+	const glowStarted = performance.now();
+	const glowPainter = new GlowPainter();
+	$effect(() => {
+		const src = art;
+		if (!src || !glowOnCanvas) {
+			artImage = null;
+			return;
+		}
+		const image = new Image();
+		image.decoding = 'async';
+		image.onload = () => (artImage = image);
+		image.src = src;
+		return () => {
+			image.onload = null;
+		};
+	});
+	const glowSize = $derived(glowCanvasSize(stageWidth, stageHeight));
+	$effect(() => {
+		const target = glowCanvas;
+		const still = renderer === 'still';
+		if (!target || !box || (renderer !== 'glow' && !still) || stageWidth <= 0) return;
+		const ctx = target.getContext('2d', { alpha: false });
+		if (!ctx) return;
+		const scene = {
+			width: stageWidth,
+			height: stageHeight,
+			still,
+			colors,
+			background: getComputedStyle(box).backgroundColor,
+			art: artImage
+		};
+		void glowSize;
+		const paint = (now: number) => glowPainter.draw(ctx, { ...scene, seconds: (now - glowStarted) / 1000 });
+		let drawn = performance.now();
+		paint(drawn);
+		if (still) return;
+		let frame = requestAnimationFrame(function step(now) {
+			if (now - drawn >= GLOW_REDRAW_MS) {
+				drawn = now;
+				paint(now);
+			}
+			frame = requestAnimationFrame(step);
+		});
+		return () => cancelAnimationFrame(frame);
 	});
 
 	// One drawing loop for whichever canvas look is showing.
@@ -117,8 +175,18 @@
 	});
 </script>
 
-<div class="background" aria-hidden="true">
-	{#if renderer === 'glow' || renderer === 'still'}
+<div class="background" aria-hidden="true" bind:this={box} bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
+	{#if (renderer === 'glow' || renderer === 'still') && glowOnCanvas}
+		<canvas
+			class="glow-canvas"
+			bind:this={glowCanvas}
+			width={glowSize.width}
+			height={glowSize.height}
+			style:inset="-{GLOW_MARGIN}px"
+			style:width="calc(100% + {2 * GLOW_MARGIN}px)"
+			style:height="calc(100% + {2 * GLOW_MARGIN}px)"
+		></canvas>
+	{:else if renderer === 'glow' || renderer === 'still'}
 		<div class="glow" class:still={renderer === 'still'}>
 			{#if art}<img src={art} alt="" />{/if}
 			<span class="blob a" style:background={colors[0]}></span>

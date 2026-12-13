@@ -356,6 +356,7 @@
 		}
 		.scroll {
 			overflow: visible;
+			overscroll-behavior: auto;
 			scrollbar-gutter: auto;
 			padding-inline-end: 0;
 		}
@@ -365,7 +366,11 @@
 			border: 1px solid var(--border);
 			border-radius: var(--radius-card);
 			background: var(--surface);
-			overflow: hidden;
+			/* Clip, not hidden: a hidden box is still a scroll box, and with the wide screens' overscroll
+			   rule it kept a finger's swipe from reaching the page, so the list could not be scrolled
+			   on a phone (Trevor, 2026-12-13: "Unable to scroll on setting page on mobile"). */
+			overflow: clip;
+			overscroll-behavior: auto;
 		}
 		.item {
 			min-height: 68px;

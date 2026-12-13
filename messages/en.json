@@ -2905,6 +2905,7 @@
   "show_qr_label": "QR code that opens the host screen with this code",
   "show_new_code": "New code in {time}",
   "show_offline": "Songbird can't be reached. Trying again.",
+  "show_sound_on": "Sound is on",
   "screens_title": "Screens",
   "screens_code_label": "Code on the screen",
   "screens_add": "Add",

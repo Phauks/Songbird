@@ -4,6 +4,9 @@
 	// its code; once a host types that code, the answer is a key and the screen opens the Soundstage.
 	// Rules: src/lib/core/screens/screens.ts; the relay's side: relay/src/screen.ts.
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { stageAudio } from '#lib/client/beeps.ts';
+	import { Check, Volume2 } from '#lib/ui/icons.ts';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
 	import Qr from '#lib/ui/Qr.svelte';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
@@ -16,6 +19,22 @@
 	let now = $state(Date.now());
 	/** The relay's clock less this screen's, from the Date header: screens' own clocks can be wrong. */
 	let clockSkew = 0;
+	/** Whether the browser lets this page play sound: it waits for a press on the page first. */
+	let soundOn = $state(false);
+	let soundButton = $state<HTMLButtonElement | null>(null);
+
+	/**
+	 * Browsers keep sound off until someone presses on the page, and a screen opened from far away
+	 * may get no press once the Soundstage shows (https://developer.chrome.com/blog/autoplay). One
+	 * press here makes the Soundstage's audio context and lets it play (beeps.ts stageAudio); the
+	 * Soundstage opens in this same page (goto), so it keeps that context with its sound on.
+	 */
+	function turnOnSound() {
+		if (soundOn) return;
+		const context = stageAudio();
+		const check = () => (soundOn = context.state === 'running');
+		void context.resume().then(check, check);
+	}
 
 	// The Date header counts whole seconds, so the time left is kept within a code's life.
 	const left = $derived(Math.min(PAIR_CODE_TTL_MS / 1000, Math.max(0, Math.ceil((expiresAt - now - clockSkew) / 1000))));
@@ -30,7 +49,8 @@
 			const answer = (await response.json()) as ShowAnswer;
 			offline = false;
 			if (answer.kind === 'room') {
-				location.replace(`/stage#key=${answer.key}&screen=1`);
+				// In this same page, so the sound turned on here stays on (turnOnSound).
+				void goto(`/stage#key=${answer.key}&screen=1`, { replaceState: true });
 				return false;
 			}
 			code = answer.code;
@@ -49,6 +69,8 @@
 			if (await ask()) timer = setTimeout(() => void next(), SHOW_POLL_MS);
 		};
 		void next();
+		// The remote's OK key or a tap is the press the browser waits for.
+		soundButton?.focus();
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => {
 			stopped = true;
@@ -57,6 +79,9 @@
 		};
 	});
 </script>
+
+<!-- Any press on the page counts: the browser lets sound play after it. -->
+<svelte:window onpointerdown={turnOnSound} onkeydown={turnOnSound} />
 
 <div class="show">
 	<BrandBar tag="div" />
@@ -68,6 +93,11 @@
 					{#each code.split('') as digit, index (index)}<span aria-hidden="true">{digit}</span>{/each}
 				</p>
 				<p class="note">{m.show_code_note()}</p>
+			{/if}
+			{#if soundOn}
+				<p class="sound on" role="status"><Check size={28} aria-hidden="true" />{m.show_sound_on()}</p>
+			{:else}
+				<button class="sound" bind:this={soundButton} onclick={turnOnSound}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
 			{/if}
 			{#if offline}<p class="note" role="status">{m.show_offline()}</p>{/if}
 		</div>
@@ -134,6 +164,30 @@
 		font-size: clamp(1.1rem, 2.2vw, 1.75rem);
 		color: var(--text-soft);
 	}
+	.sound {
+		align-self: flex-start;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: max(var(--tap), 3.5rem);
+		margin: 0;
+		padding: 0 1.75rem;
+		border-radius: var(--radius-card);
+		font-size: clamp(1.1rem, 2vw, 1.6rem);
+	}
+	button.sound {
+		border: none;
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+	button.sound:focus-visible {
+		outline: 3px solid var(--text);
+		outline-offset: 4px;
+	}
+	.sound.on {
+		padding: 0;
+		color: var(--text-soft);
+	}
 	.scan {
 		display: flex;
 		flex-direction: column;
@@ -158,6 +212,9 @@
 		}
 		.words {
 			align-items: center;
+		}
+		.sound {
+			align-self: center;
 		}
 		.time {
 			text-align: center;

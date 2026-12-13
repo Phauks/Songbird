@@ -385,8 +385,8 @@
 </script>
 
 <svelte:head><title>{m.stage_page_title()}</title></svelte:head>
-<!-- Browsers only play sound after a tap. -->
-<svelte:window onresize={fit} onpointerdown={() => stageAudio()} />
+<!-- Browsers only play sound after a press on the page: a tap, a click or a key. -->
+<svelte:window onresize={fit} onpointerdown={() => stageAudio()} onkeydown={() => stageAudio()} />
 
 {#if missingKey}
 	<main class="locked">
@@ -542,8 +542,10 @@
 			</div>
 
 			<StageNotice connected={room?.connected ?? false} everConnected={room?.everConnected ?? false} {live} />
-			{#if sound.blocked && entry}
-				<button class="sound" onclick={() => sound.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
+			<!-- Shown as soon as this Soundstage plays the song and the browser holds its sound, before a
+			     song starts too, and focused, so the remote's OK key or a tap turns it on. -->
+			{#if sound.blocked}
+				<button class="sound" style:top="{barHeight / scale + 16}px" {@attach (button) => button.focus()} onclick={() => sound.resume()}><Volume2 size={28} aria-hidden="true" />{m.stage_turn_on_sound()}</button>
 			{/if}
 			{#if sound.error}<p class="audio-error" role="alert">{sound.error}</p>{/if}
 
@@ -895,19 +897,28 @@
 		max-width: 900px;
 		padding: 24px 0;
 	}
+	/* Top middle, under the logo bar (top set from its height), clear of the join code and Up next in
+	   every layout; shown only until sound is on. */
 	.sound {
 		position: absolute;
-		right: 40px;
-		bottom: 36px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 5;
 		display: inline-flex;
 		align-items: center;
 		gap: 12px;
 		min-height: 64px;
 		padding: 0 28px;
 		border-radius: 16px;
-		border: 2px solid var(--accent);
+		border: none;
 		background: var(--accent-soft);
+		color: var(--text);
 		font-size: 24px;
+		white-space: nowrap;
+	}
+	.sound:focus-visible {
+		outline: 3px solid var(--text);
+		outline-offset: 4px;
 	}
 	.audio-error {
 		position: absolute;

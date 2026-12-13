@@ -87,6 +87,15 @@ in the pages the relay serves.
 | yt-dlp (standalone builds) | nightly | GPL-3.0-or-later as built; source Unlicense | [README, Licensing](https://github.com/yt-dlp/yt-dlp#licensing) |
 | llama.cpp (`llama-server`, Ubuntu Vulkan build), for story facts with a text model, off by default (`worker.textModel` empty); fetched on the rented machine once it is ready, never in the bundle | b13002 | MIT | [LICENSE](https://github.com/ggml-org/llama.cpp/blob/b13002/LICENSE), "Copyright (c) 2023-2026 The ggml authors" |
 
+### Only on the test machine
+
+CI downloads a browser to check the Soundstage's frames (`bun run frames`, docs/motion.md). It never
+reaches the relay or anyone's device.
+
+| Program | Version | Licence | Source |
+| --- | --- | --- | --- |
+| Chrome Headless Shell (Chromium), through `playwright-core install --only-shell chromium` | 153.0.8010.12, the one playwright-core 1.63.0 pins (`browsers.json`) | BSD-3-Clause, with the licences of its third-party parts | [LICENSE](https://chromium.googlesource.com/chromium/src/+/main/LICENSE), "Copyright 2015 The Chromium Authors" |
+
 ### On a rented GPU machine
 
 The optional rented GPU (docs/rented-gpu.md) runs an image that is not Songbird's and fetches the

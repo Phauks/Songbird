@@ -63,6 +63,15 @@ jobs:
         working-directory: relay
         run: bun install --frozen-lockfile && bun run check && bun run test
 
+      # Plays the demo song on the Soundstage with the processor slowed 4x and fails when it drops
+      # too many frames (docs/motion.md, "Checking frames"). Chromium comes from Playwright's own
+      # download, the version playwright-core pins.
+      - name: Install Chromium
+        run: bunx playwright-core install --with-deps --only-shell chromium
+
+      - name: Soundstage frames
+        run: bun run frames
+
       # Licence allow-list for every npm package in the app and relay/ (docs/licenses.md).
       - name: npm licences
         run: bun run licenses

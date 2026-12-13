@@ -78,6 +78,25 @@ times (the 450 ms glide dropped 0.9 and 2.1). On a slowed processor some frames 
 glide with the word colours a frame late; about half of those come from the colour fade of each
 word as a line becomes current or is sung.
 
+## Smooth frames everywhere
+
+Trevor asked for one framework so frame drop fixes reach every part of the app (2026-12-13: "Is
+there some centralized framework we can use so frame drop improvements occur in all parts of the
+app?"). The pieces:
+
+- **One frame loop.** Anything that moves or redraws each frame is a job in
+  `src/lib/client/frame-loop.ts` (`everyFrame`, `nextFrame`), never its own
+  `requestAnimationFrame`; `bun run lint` refuses a new one. Each frame runs every job's layout reads,
+  then every job's writes, and Svelte updates the page once after them. Jobs marked `extra`
+  (meters, waves, background looks) wait while frames run behind, at most 100 ms
+  (`src/lib/core/stage/frame-budget.ts`).
+- **Transforms and opacity only.** A move that changes width, height, top or left lays the page out
+  again on every frame of the move, on the main thread; transforms and opacity can run without it
+  (https://developer.chrome.com/docs/lighthouse/performance/non-composited-animations). Progress
+  bars use the kit's `Fill` part, and other moves use `src/lib/ui/kit/motion.ts`. The one move
+  left that changes a size is the side menu collapsing, since its contents really change width.
+- **A frame test.** See "Checking frames" below.
+
 ## Checking an animation
 
 - `bun run test` runs `motion.test.ts`.
@@ -85,3 +104,40 @@ word as a line becomes current or is sung.
   `document.getAnimations()` and set each one's `currentTime`
   ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Document/getAnimations)), then take a
   screenshot. That gives exact frames at any time, for mockups and for review.
+
+## Checking frames
+
+`bun run frames` (scripts/frame-check.ts) plays the demo song on the Soundstage in headless
+Chromium with the processor slowed 4x by Chrome's own throttling
+([Emulation.setCPUThrottlingRate](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/#method-setCPUThrottlingRate)),
+records a Chrome trace for 30 seconds and counts every frame Chrome meant to show
+(scripts/frame-report.ts reads its `PipelineReporter` events). It fails when more than 1 frame a
+second is dropped while the lyric lines glide, or more than 4 a second at other times. CI runs it
+on every pull request, after the pages are built.
+
+Run it yourself after `bun run build` (it starts the relay with `wrangler dev` on port 8787), once
+Chromium is installed with `bunx playwright-core install --only-shell chromium`. Settings:
+`FRAMES_SLOW` (default 4), `FRAMES_SECONDS` (default 30), `FRAMES_BASE` to use a relay that is
+already running, `CHROMIUM_PATH` for another Chromium, and `FRAMES_TRACE=file.json` to keep the
+trace for the Performance panel in Chrome's developer tools.
+
+Own measurements, three runs at 4x slower (2026-12-13): 0 dropped frames during the glide and 0.3
+to 0.6 a second at other times. At 12x slower it read 1.7 and 15.8 a second and failed. A test
+machine draws in software, not on a graphics chip, so these numbers only compare one version of
+Songbird with another; a real device can do better or worse.
+
+## Frame reports from real devices
+
+The test machine draws in software, so only a real device shows how Songbird runs on it. Every
+screen that joins a room (Soundstage, host screen, guest screen) counts its frames in the shared
+frame loop and, in Chromium browsers, watches Long Animation Frames, which name the script behind
+each frame longer than 50 ms
+([Chrome docs](https://developer.chrome.com/docs/web-platform/long-animation-frames)). Once a minute,
+if at least 1% of frames dropped or one frame took 100 ms or more, it sends a short report to the
+room's log (`src/lib/core/stage/frame-health.ts`, `src/lib/client/frame-report.ts`). The host gets
+it in the diagnostics file (Settings, Help, Export diagnostics), as `frames` lines such as:
+
+    {"area":"frames","msg":"Soundstage","detail":"{\"seconds\":60,\"frames\":1332,\"dropped\":2205,\"refreshMs\":16.6,\"worstGapMs\":883,\"longFrames\":88,\"longestMs\":823,\"slowScript\":\"DOMWebSocket.onmessage (EB-oUEGd.js) 732 ms\"}"}
+
+That line is from the test machine at 12x slower (own measurement, 2026-12-13). Nothing leaves the
+room: the log is the room's own and is deleted with it (relay/src/room-log.ts).

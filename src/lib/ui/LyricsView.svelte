@@ -5,8 +5,8 @@
 	import { lyricLineScale, lyricLineSize, LYRIC_SIZES, type Backdrop, type Palette, type Romanization, type ShownLine } from '#lib/core/stage/look.ts';
 	import type { DisplaySettings } from '#lib/core/room/queue.ts';
 	import { untrack, type Snippet } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
+	import { GLIDE_EASING, GLIDE_MS, glideStep } from '#lib/core/stage/glide.ts';
 	import type { LineTag } from './parts-format.ts';
 
 	let {
@@ -90,11 +90,10 @@
 
 	const fontStack = $derived(`'${font}', system-ui, sans-serif`);
 
-	/** How long a line takes to move to its new place when the singer reaches the next line
-	 * (approved mockup G, "Lines glide up", 2026-12-06). Calm motion only: no flashing rule. */
-	const GLIDE_MS = 450;
-	/** Svelte's `cubicOut` as a CSS easing (easeOutCubic). */
-	const CUBIC_OUT = 'cubic-bezier(0.33, 1, 0.68, 1)';
+	/** How far the line leaving and the line coming in move at the latest change (glideStep): as far
+	 * as the lines that stay, so the column moves as one ("Even glide", Trevor, 2026-12-13, in
+	 * core/stage/glide.ts). Set before their transitions start (see `leave`). */
+	let step = 24;
 
 	/** Lines sung at the same time (approved mockup "Two singers at once", 2026-12-06) are shown as one group. */
 	const groups = $derived(
@@ -149,11 +148,15 @@
 	function scaleOf(row: HTMLElement): number {
 		return Number(row.dataset.scale) || 1;
 	}
-	/** A row takes the room its lines are drawn in: their layout height times the row's scale. */
-	function fit(row: HTMLElement) {
+	/** The height a row takes: its lines' layout height times the row's scale ('' for its own height). */
+	function fitHeight(row: HTMLElement): string {
 		const scale = scaleOf(row);
 		const lines = row.firstElementChild;
-		row.style.height = scale < 1 && lines instanceof HTMLElement ? `${lines.offsetHeight * scale}px` : '';
+		return scale < 1 && lines instanceof HTMLElement ? `${lines.offsetHeight * scale}px` : '';
+	}
+	/** A row takes the room its lines are drawn in: their layout height times the row's scale. */
+	function fit(row: HTMLElement) {
+		row.style.height = fitHeight(row);
 	}
 	/** Fits a row again when its lines change height by themselves (a font arriving). */
 	function fitted(lines: HTMLElement) {
@@ -180,41 +183,55 @@
 
 	/**
 	 * After the rows change: each row takes the room of its new size, then each row that stays glides
-	 * from where it was seen to its new place and size (approved mockup G, "Lines glide up",
+	 * from where it was seen to its new place and size on the "Even glide" curve (Trevor, 2026-12-13;
+	 * first approved as mockup G, "Lines glide up",
 	 * 2026-12-06). It is scaled by how its drawn size changes, so the letters start the size they
 	 * were seen at and grow or shrink to their new size. With reduced motion, lines take their new
 	 * place at once. Done here rather than with Svelte's `animate`, which only knows the row's box
 	 * before and after (not its drawn size) and places a leaving row from where the new row pushed it.
+	 *
+	 * Every row is read, then every row is written, then read again: reading a row's size after
+	 * writing another's makes the browser lay the page out again for each row, all in the frame where
+	 * the singer reaches the next line, and on a slow device that frame was late.
 	 */
 	$effect(() => {
 		void rows;
 		const staying = untrack(inColumn);
-		for (const el of staying) fit(el);
+		const heights = staying.map(fitHeight);
+		staying.forEach((el, i) => {
+			el.style.height = heights[i];
+			if (!reduced) gliding.get(el)?.cancel();
+		});
 		if (reduced) return;
-		for (const el of staying) {
+		const places = staying.map((el) => el.getBoundingClientRect());
+		const moves: number[] = [];
+		staying.forEach((el, i) => {
 			const was = before.get(el);
-			if (!was) continue;
+			if (!was) return;
 			const from = was.seen;
-			gliding.get(el)?.cancel();
-			const to = el.getBoundingClientRect();
+			const to = places[i];
 			const dx = from.left + from.width / 2 - (to.left + to.width / 2);
 			const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+			moves.push(dy);
 			const scale = was.scale / scaleOf(el);
-			if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.005) continue;
+			if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.005) return;
 			gliding.set(
 				el,
 				el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: 'none' }], {
 					duration: GLIDE_MS,
-					easing: CUBIC_OUT
+					easing: GLIDE_EASING
 				})
 			);
-		}
+		});
+		step = glideStep(moves, px * NEAR_STEP);
 	});
+	/** How far a line leaving or coming in moves when no line stays to measure, as a share of the text size. */
+	const NEAR_STEP = 0.6;
 
 	/**
-	 * A line leaving: it is taken out of the column at once, where it was, and fades as it rises a
-	 * little, away from the line gliding into its place, so the
-	 * lines that stay glide to their new places and nothing moves again when it is gone. Left in the
+	 * A line leaving: it is taken out of the column at once, where it was, and fades as it rises one
+	 * step with the lines that stay, on the same curve, so the column moves as one ("Even glide",
+	 * Trevor, 2026-12-13) and nothing moves again when it is gone. Left in the
 	 * column it pushed the box open to four rows for a moment, then the rows jumped back when it went
 	 * (Trevor, 2026-12-07: "there is a moment when there is four lines, then the top disappears, and
 	 * the lines bounce down").
@@ -228,12 +245,36 @@
 			node.style.width = place.width;
 			node.style.margin = '0';
 		}
-		return reduced ? fade(node, { duration: 300 }) : fly(node, { y: -24, duration: GLIDE_MS * 0.6, easing: cubicOut });
+		if (reduced) return fade(node, { duration: 300 });
+		// A line still gliding from the change before rises on from where it is seen.
+		const glide = gliding.get(node);
+		const seen = glide?.playState === 'running' ? getComputedStyle(node).transform : 'none';
+		glide?.cancel();
+		return rise(node, true, seen === 'none' ? '' : seen);
 	}
-	/** A line coming in, or coming back before it had gone: back in the column, rising into place. */
+	/** A line coming in, or coming back before it had gone: back in the column, rising one step into place with the others. */
 	function arrive(node: HTMLElement) {
 		for (const key of ['position', 'top', 'left', 'width', 'margin'] as const) node.style[key] = '';
-		return fly(node, { y: reduced ? 0 : 24, duration: reduced ? 300 : GLIDE_MS, easing: cubicOut });
+		if (reduced) return fade(node, { duration: 300 });
+		return rise(node, false);
+	}
+	/** The rise of each line leaving or coming in. */
+	const rising = new WeakMap<Element, Animation>();
+	/**
+	 * A line leaving fades as it rises one `step` from where it is seen (`from`, a transform); a line
+	 * coming in rises one step into place as it shows. Both on the glide's own curve. Given to Svelte
+	 * as a function, which it calls once the page is updated and `step` is measured, so the rise
+	 * starts in the same frame the other lines start to glide. The browser draws the rise from its
+	 * two ends; Svelte only keeps a leaving line in the page until it ends.
+	 */
+	function rise(node: HTMLElement, leaving: boolean, from = '') {
+		return () => {
+			rising.get(node)?.cancel();
+			const away = { transform: `${from} translateY(${leaving ? -step : step}px)`, opacity: 0 };
+			const here = { transform: from || 'none', opacity: 1 };
+			rising.set(node, node.animate(leaving ? [here, away] : [away, here], { duration: GLIDE_MS, easing: GLIDE_EASING, fill: leaving ? 'forwards' : 'none' }));
+			return { duration: GLIDE_MS };
+		};
 	}
 </script>
 

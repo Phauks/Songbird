@@ -557,7 +557,8 @@
 		<!-- Outside the scaled canvas, so the logo has the same place and size as on the host and guest
 		     screens (BrandBar). -->
 		<div class="stagebar" bind:clientHeight={barHeight}>
-			<BrandBar neon="flicker" compact>
+			<!-- The bird flies in and the sign lights up once when the Soundstage opens (docs/motion.md). -->
+			<BrandBar neon="glow" motion="fly-in" still={reduced} compact>
 				{#if entry && !between && countdown <= 0 && !(entry.battle && live && partyOn(live.party))}
 					<StageSongBar
 						{entry}

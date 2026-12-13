@@ -10,7 +10,7 @@
 </script>
 
 <section class="removed" role="status" aria-live="polite">
-	<Logo size={56} name={false} />
+	<Logo size={56} name={false} motion="rest" />
 	<h1>{m.phone_removed_title()}</h1>
 	<p>{blocked ? m.phone_removed_blocked() : m.phone_removed_body()}</p>
 	{#if !blocked}<button class="btn primary" onclick={onjoin}><RotateCw size={18} aria-hidden="true" />{m.phone_join_again()}</button>{/if}

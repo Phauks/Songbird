@@ -10,7 +10,7 @@ The logo is the only custom drawing in the app. Buttons and other symbols come f
 | --- | --- |
 | `src/lib/brand/mark.ts` | The one source: name, caption, colours and the mark's shapes, plus the functions that write the icon SVGs. |
 | `src/lib/brand/join-qr.ts` | The join QR code with the mark in the middle and the room code under it (level H error correction; `join-qr.test.ts` decodes it). The stage, the host screen and the shared image (`src/lib/client/qr-image.ts`) all draw it. |
-| `src/lib/brand/Logo.svelte` | The logo in the app: mark, name, optional caption, optional neon glow or flicker. |
+| `src/lib/brand/Logo.svelte` | The logo in the app: mark, name, optional caption, optional neon glow and an optional animation ([motion.md](motion.md)). |
 | `scripts/make-icons.ts` | `bun run icons`: writes the files below from `mark.ts`. |
 | `static/favicon.svg` | The browser tab icon for the phone and host pages. |
 | `static/icons/*.png` | Phone home screen icons (192 and 512 px, a 512 px maskable one with the mark inside the middle 80% circle, and a 180 px iPhone icon), made from `PHONE_ICONS` in `mark.ts` with the Tauri command line's `icon --png`, which `bunx` fetches only when the script runs (https://v2.tauri.app/reference/cli/#icon). |
@@ -27,12 +27,12 @@ If the drawing's size changes, update `MARK_CENTER` so the app icon stays centre
 ## Using it
 
 ```svelte
-<Logo size={30} neon="flicker" />      <!-- stage header -->
-<Logo size={26} />                     <!-- host and phone headers -->
-<Logo size={64} caption neon="glow" /> <!-- a splash or about screen -->
+<Logo size={30} neon="glow" motion="fly-in" />  <!-- Soundstage bar -->
+<Logo size={26} />                              <!-- host and guest bars -->
+<Logo size={56} name={false} motion="rest" />   <!-- room out of reach -->
 ```
 
-`neon` is `off` (plain name in the surrounding text colour), `glow` (lit sign) or `flicker`. In `flicker` the two tubes, "Song" and "bird" (`BRAND.nameParts`), stutter on when the logo appears, and "bird" buzzes briefly every 11 seconds. Each tube flashes at most twice in a second; WCAG 2.3.1 allows three ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html)). Flicker stops when the system asks for reduced motion. The timings are the `ignite` and `buzz` keyframes in `Logo.svelte`.
+`neon` is `off` (plain name in the surrounding text colour) or `glow` (lit sign). `motion` is `none`, `fly-in`, `hello` or `rest`; what each does, where it is used and the rules it follows are in [motion.md](motion.md). `still` shows an animation's last frame at once, for a screen set to reduce motion. The wings, beak halves and notes the animations use are `MARK_MOTION` in `mark.ts`; the still logo and the icons never show them.
 
 Colours can be overridden where the logo is used with `--logo-body`, `--logo-trim`, `--logo-ink` and `--logo-name`.
 

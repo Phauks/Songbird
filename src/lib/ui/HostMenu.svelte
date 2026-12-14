@@ -14,7 +14,6 @@
 	import { BAR_PLACES, FOOT_PLACES, PLACE_GROUPS, PLACES, type PlaceId } from '#lib/core/host/places.ts';
 	import { placeName } from '#lib/ui/host-settings.ts';
 	import { sideMenu } from '#lib/client/side-menu.svelte.ts';
-	import { onMount } from 'svelte';
 	import { Compass, Ellipsis, Gamepad, ListMusic, ListOrdered, Mic, Settings, SlidersVertical, Tv } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -43,7 +42,10 @@
 		settings: Settings
 	};
 
-	onMount(() => sideMenu.load());
+	// Read before the first frame (the app runs only in the browser, +layout.ts), so a collapsed menu
+	// starts collapsed: read after it, the menu shrank on every load and moved the whole page with it,
+	// a layout shift of 0.35 on a 1600x900 screen (own measurement, 2026-12-14).
+	sideMenu.load();
 
 	/** The phone's More panel. */
 	let moreOpen = $state(false);

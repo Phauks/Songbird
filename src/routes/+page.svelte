@@ -282,6 +282,9 @@
 				{m.phone_header_room({ code: shownRoomCode(live.join) })}
 				<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
 			</span>
+		{:else if name}
+			<!-- Holds the room line's place, unseen, until the room answers, so the bar does not grow under the page (layout shift). -->
+			<span class="who held" aria-hidden="true">{m.phone_header_room({ code: 'MMMMMM' })} <span class="link"><strong dir="auto">{name}</strong></span></span>
 		{/if}
 		<GuestAccount />
 		<LanguagePicker />
@@ -372,6 +375,9 @@
 				<BrowseView target={browsing.current} {actions}>
 					{#snippet suggested()}{#if room}<PhoneForYou {room} {name} {micAllowed} queued={actions.queued} onremove={(song) => (actions.removable(song) ? () => actions.remove(song) : undefined)} />{/if}{/snippet}
 				</BrowseView>
+			{:else if !live}
+				<!-- Nothing under the search bar until the room answers: cards that come with the room would push down whatever showed first (layout shift). -->
+				<p class="status" role="status">{room?.everConnected ? m.phone_reconnecting() : m.phone_connecting()}</p>
 			{:else}
 
 			{#if offer !== 'none'}
@@ -803,6 +809,12 @@
 		line-height: 1.3;
 		color: var(--muted);
 		text-align: end;
+	}
+	.held {
+		visibility: hidden;
+	}
+	.held .link {
+		display: inline-block;
 	}
 	.link {
 		background: none;

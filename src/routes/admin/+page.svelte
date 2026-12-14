@@ -77,8 +77,9 @@
 	/** A code from a waiting screen's QR (`/admin?screen=NNNN`), filled in on the Screens card. */
 	let screenCode = $state('');
 
+	// The place open before a reload, read before the first frame so Queue does not show first.
+	hostPlace.load();
 	onMount(() => {
-		hostPlace.load();
 		const url = new URL(location.href);
 		const typed = url.searchParams.get('screen');
 		if (typed) {

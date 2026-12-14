@@ -213,6 +213,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
+		/* The tools' height before the room answers, so the title does not move down when they come. */
+		min-height: var(--tap);
 	}
 	.tools {
 		display: flex;

@@ -70,6 +70,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
+		/* Show more's height before the list comes, so the title does not move down when it does. */
+		min-height: var(--tap);
 	}
 	h2 {
 		margin: 0;

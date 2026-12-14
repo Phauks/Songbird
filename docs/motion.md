@@ -103,6 +103,28 @@ app?"). The pieces:
   at their places in song seconds, and the track moves by one transform a frame (StaffLane.svelte).
 - **A frame test.** See "Checking frames" below.
 
+## Nothing jumps while a page loads
+
+Trevor saw a Cumulative Layout Shift of 0.12 in Chrome's DevTools (2026-12-14); web.dev counts 0.1
+or less as good (https://web.dev/articles/cls). A layout shift is a part of the page that was
+already drawn moving because something before it changed size. Our own measurements (headless
+Chromium, the Layout Instability API, 2026-12-14) found these causes, now fixed:
+
+- **A saved device choice read after the first frame.** The collapsed side menu was read in
+  `onMount`, so the menu drew whole, then shrank and moved the whole page left: 0.35 on a 1600x900
+  screen. The app runs only in the browser (`src/routes/+layout.ts`), so read such choices while the
+  component is made, before the first frame (`HostMenu.svelte`, `hostPlace.load()`).
+- **Parts that come with the room pushing down what drew first.** The guest page showed Discover
+  while the room connected, then put the mic card and For you above it (0.15 on a 412x771 screen);
+  now nothing shows under the search bar until the room answers. The screen pairing page (`/show`)
+  drew its title in the middle, then the code pushed it up (0.16); now the code, its note and the QR
+  are drawn unseen with a stand-in code until the real one comes.
+- **Buttons that come later in a title row.** A row whose buttons come with the room keeps their
+  height from the start (`min-height: var(--tap)`), as on the Queue and For you titles.
+
+When something comes later, keep its place from the start (`visibility: hidden` with stand-in
+content of the same size), or wait and draw it together with what it would push.
+
 ## Checking an animation
 
 - `bun run test` runs `motion.test.ts`.

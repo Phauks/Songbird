@@ -440,6 +440,13 @@ export function windowRange(
 }
 
 /**
+ * How close, in semitones, the lane's range must come to where it is going to stop easing: a
+ * hundredth of a semitone, about a third of a pixel on the tallest lane (380 px over at least 12
+ * semitones, `FIT.minSpan`). Our own bound.
+ */
+export const RANGE_SNAP = 0.01;
+
+/**
  * Moves the lane's range toward `target` over about `seconds`, so a new phrase slides into
  * place instead of the notes jumping (no sudden changes on the stage).
  */
@@ -447,6 +454,11 @@ export function easeRange(from: PitchRange, target: PitchRange, dt: number, seco
 	if (dt === 0) return from;
 	// A jump in song time (a seek, or the first frame after a pause) goes straight there.
 	if (!(dt > 0) || dt > 2) return target;
+	// Close enough: the same range, so nothing drawn from it changes. Easing alone never quite
+	// arrives, and every note was placed again every frame (thread "Cut Soundstage CPU use per frame").
+	if (Math.abs(target.low - from.low) < RANGE_SNAP && Math.abs(target.high - from.high) < RANGE_SNAP) {
+		return from.low === target.low && from.high === target.high ? from : target;
+	}
 	const k = 1 - Math.exp(-dt / seconds);
 	return { low: from.low + (target.low - from.low) * k, high: from.high + (target.high - from.high) * k };
 }

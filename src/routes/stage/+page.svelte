@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { everyFrame } from '#lib/client/frame-loop.ts';
 	import { followNewBuilds } from '#lib/client/new-builds.svelte.ts';
 	import { songPlaying } from '#lib/core/updates/reload.ts';
 	// The Soundstage, built from the approved Stage mockup (2026-12-03). The design is a 1600 by 900
@@ -71,6 +72,7 @@
 	import { twoVoices } from '#lib/core/singing/two-voices.ts';
 	import { breakAt, heldLines, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { playedMix } from '#lib/core/party/locks.ts';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 
 	let room = $state<RoomConnection | null>(null);
 	// The Soundstage has no levels: Back does nothing once, so a touch on its edge does not leave it (src/lib/core/navigation/back.ts).
@@ -119,15 +121,12 @@
 		const clock = new FrameClock();
 		let delay: number | null = null;
 		let last: number | null = null;
-		const tick = (frameTime: number) => {
+		return everyFrame(({ time: frameTime }) => {
 			serverNow = connection.toServer(clock.frame(frameTime, performance.now(), Date.now()));
 			delay = steadyDelay(delay, sound.heardDelay(), last === null ? 0 : (frameTime - last) / 1000);
 			heardDelay = delay;
 			last = frameTime;
-			frame = requestAnimationFrame(tick);
-		};
-		let frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
+		});
 	});
 	onDestroy(() => room?.close());
 
@@ -513,7 +512,7 @@
 
 						<div class="progress">
 							<span>{formatDuration(elapsed)}</span>
-							<div class="bar"><div style:width="{progress}%"></div></div>
+							<div class="bar"><Fill share={progress / 100} round={3} /></div>
 							<span>{formatDuration(songEnd)}</span>
 						</div>
 					{:else if room?.library?.recap}
@@ -941,11 +940,8 @@
 		border-radius: 3px;
 		background: var(--surface-3);
 	}
-	.bar div {
-		height: 6px;
-		border-radius: 3px;
-		background: linear-gradient(90deg, var(--accent), var(--violet));
-		transition: width 0.25s linear;
+	.bar {
+		--fill: linear-gradient(90deg, var(--accent), var(--violet));
 	}
 	aside {
 		display: flex;

@@ -9,6 +9,7 @@
 	import type { SongPrep } from '#lib/core/prep/prep.ts';
 	import { trackStepWords } from '#lib/client/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 
 	let { prep, title, size = 'small' }: { prep: SongPrep | undefined; title: string; size?: 'small' | 'large' } = $props();
 
@@ -28,7 +29,7 @@
 	aria-valuetext={track.current ? trackStepWords(track.current) : undefined}
 >
 	{#each shown as segment (segment.step)}
-		<span class="segment {segment.state}" title={trackStepWords(segment.step)}><i style:width="{segment.fill * 100}%"></i></span>
+		<span class="segment {segment.state}" title={trackStepWords(segment.step)}><Fill share={segment.fill} seconds={0.5} /></span>
 	{/each}
 </div>
 
@@ -50,14 +51,11 @@
 		height: 10px;
 		border-radius: 5px;
 	}
-	.segment i {
-		display: block;
-		height: 100%;
-		background: var(--blue);
-		transition: width 0.5s linear;
+	.segment {
+		--fill: var(--blue);
 	}
-	.done i {
-		background: var(--violet);
+	.done {
+		--fill: var(--violet);
 	}
 	.failed {
 		background: var(--bad-border);
@@ -83,9 +81,6 @@
 		.live::after {
 			animation: none;
 			background: none;
-		}
-		.segment i {
-			transition: none;
 		}
 	}
 </style>

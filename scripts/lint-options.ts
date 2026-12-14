@@ -96,6 +96,13 @@ export const LINT: UserConfig['lint'] = {
 		'use-isnan': 'error',
 		'valid-typeof': 'error',
 		'no-array-constructor': 'error',
+		// Everything that moves each frame shares one loop, so its reads and writes are batched and
+		// extra work waits when frames run behind (src/lib/client/frame-loop.ts; Trevor, 2026-12-13).
+		'no-restricted-globals': [
+			'error',
+			{ name: 'requestAnimationFrame', message: 'Use everyFrame or nextFrame from src/lib/client/frame-loop.ts.' },
+			{ name: 'cancelAnimationFrame', message: 'Use the stop function everyFrame or nextFrame returns.' }
+		],
 		'no-unused-expressions': 'error',
 		'typescript/ban-ts-comment': 'error',
 		'typescript/no-duplicate-enum-values': 'error',
@@ -141,6 +148,10 @@ export const LINT: UserConfig['lint'] = {
 				'prefer-rest-params': 'error',
 				'prefer-spread': 'error'
 			}
+		},
+		{
+			files: ['src/lib/client/frame-loop.ts', '**/*.test.ts', 'scripts/**'],
+			rules: { 'no-restricted-globals': 'off' }
 		},
 		{
 			files: ['*.svelte', '**/*.svelte'],

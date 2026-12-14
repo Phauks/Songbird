@@ -13,6 +13,7 @@
 	// The "..." menu keeps what such a menu usually holds (Trevor, 2026-12-10: "save to playlist
 	// should not be outside the ..."), and there is no End now: the next button ends the song.
 	import type { RoomState } from '#lib/core/room/queue.ts';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 	import { planEnd, skipOffer } from '#lib/core/playback/trim.ts';
 	import { timelineParts } from '#lib/core/playback/timeline.ts';
 	import { songEndSeconds } from '#lib/core/prep/prep.ts';
@@ -69,7 +70,7 @@
 			<span class="eyebrow">{m.next_starts_in({ seconds: Math.ceil(countdown) })}</span>
 			<strong dir="auto">{entry.song.title}</strong>
 			<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
-			<div class="bar" aria-hidden="true"><span style:width="{countDone * 100}%"></span></div>
+			<div class="bar" aria-hidden="true"><Fill share={countDone} seconds={0.3} /></div>
 		</div>
 		<div class="actions">
 			<button class="btn" onclick={() => room?.send({ type: 'waitNext' })}>{m.next_wait()}</button>
@@ -199,12 +200,6 @@
 		border-radius: 3px;
 		background: var(--border);
 		overflow: hidden;
-	}
-	.bar span {
-		display: block;
-		height: 100%;
-		background: var(--accent);
-		transition: width 0.3s linear;
 	}
 	/* One column on narrow screens; where there is room, the song and the buttons share a row with
 	   the timeline under them, so the mixer starts higher (approved Mixer mockup, 2026-12-06). */

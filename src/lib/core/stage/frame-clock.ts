@@ -28,12 +28,34 @@ export const CLOCK_JUMP_MS = 50;
 /** Share of each new reading of the gap taken in, a frame. Our own choice: about a second at 60 frames a second. */
 export const CLOCK_EASE = 0.02;
 
-export class FrameClock {
-	/** `Date.now()` minus `performance.now()`, eased. */
-	#gap: number | null = null;
+/** The display's refresh interval, measured from frame timestamps: the shortest gap among the latest `REFRESH_FRAMES`. */
+export class RefreshMeter {
 	#last: number | null = null;
 	#gaps: number[] = [];
 	#refresh = 1000 / 60;
+
+	/** Takes in the frame that began at `frameTime` (ms) and returns the gap since the last one (0 for the first). */
+	frame(frameTime: number): number {
+		const step = this.#last === null ? 0 : frameTime - this.#last;
+		if (this.#last !== null && step >= REFRESH_RANGE.min && step <= REFRESH_RANGE.max) {
+			this.#gaps.push(step);
+			if (this.#gaps.length > REFRESH_FRAMES) this.#gaps.shift();
+			this.#refresh = Math.min(...this.#gaps);
+		}
+		this.#last = frameTime;
+		return step;
+	}
+
+	/** The refresh interval in ms, as measured so far (60 Hz until measured). */
+	get refresh(): number {
+		return this.#refresh;
+	}
+}
+
+export class FrameClock {
+	/** `Date.now()` minus `performance.now()`, eased. */
+	#gap: number | null = null;
+	#meter = new RefreshMeter();
 
 	/**
 	 * The wall-clock time (as `Date.now()`, ms) at which the frame that began at `frameTime` (the
@@ -43,21 +65,13 @@ export class FrameClock {
 	frame(frameTime: number, perfNow: number, dateNow: number): number {
 		const reading = dateNow - perfNow;
 		this.#gap = this.#gap === null || Math.abs(reading - this.#gap) > CLOCK_JUMP_MS ? reading : this.#gap + (reading - this.#gap) * CLOCK_EASE;
-		if (this.#last !== null) {
-			const step = frameTime - this.#last;
-			if (step >= REFRESH_RANGE.min && step <= REFRESH_RANGE.max) {
-				this.#gaps.push(step);
-				if (this.#gaps.length > REFRESH_FRAMES) this.#gaps.shift();
-				this.#refresh = Math.min(...this.#gaps);
-			}
-		}
-		this.#last = frameTime;
-		return frameTime + this.#gap + this.#refresh;
+		this.#meter.frame(frameTime);
+		return frameTime + this.#gap + this.#meter.refresh;
 	}
 
 	/** The display's refresh interval in ms, as measured so far. */
 	get refresh(): number {
-		return this.#refresh;
+		return this.#meter.refresh;
 	}
 }
 

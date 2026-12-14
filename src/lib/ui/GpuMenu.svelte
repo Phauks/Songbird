@@ -18,6 +18,7 @@
 	import { preparing } from '#lib/core/prep/prep-track.ts';
 	import PrepTrack from '#lib/ui/PrepTrack.svelte';
 	import MachineSpecs from '#lib/ui/MachineSpecs.svelte';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 	import { ChevronDown, ChevronUp, CircleAlert, Cpu, ExternalLink, RotateCw, Terminal, CircleStop, X } from '#lib/ui/icons.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -159,7 +160,7 @@
 			{#if words.narrow}<span class="narrow" aria-hidden="true">{words.narrow}</span>{/if}
 			{#if button.lowCredit !== null}<span class="credit" aria-hidden="true">{formatDollars(button.lowCredit)}</span>{/if}
 			{#if button.state === 'starting' || button.state === 'switching'}
-				<span class="fill" style:width="{button.startShare * 100}%" aria-hidden="true"></span>
+				<span class="fill" aria-hidden="true"><Fill share={button.startShare} seconds={0.5} color="var(--gold)" /></span>
 			{/if}
 			{#if button.state !== 'sign-in'}
 				{#if open}<ChevronUp size={16} aria-hidden="true" />{:else}<ChevronDown size={16} aria-hidden="true" />{/if}
@@ -313,9 +314,8 @@
 		position: absolute;
 		left: 0;
 		bottom: 0;
+		width: 100%;
 		height: 3px;
-		background: var(--gold);
-		transition: width 0.5s linear;
 	}
 	.sr {
 		position: absolute;
@@ -476,11 +476,6 @@
 	}
 	.actions .swap {
 		background: var(--accent-soft);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.fill {
-			transition: none;
-		}
 	}
 	@media (max-width: 899px) {
 		.chip {

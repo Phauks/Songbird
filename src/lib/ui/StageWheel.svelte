@@ -2,6 +2,7 @@
 	// Roulette on the TV before a spun song (approved party modes mockup, board "Stage · Roulette
 	// wheel", 2026-12-04): a reel of names (or titles) spins and lands under the pointer, then the
 	// reveal. With the room's motion set to Reduce it fades straight to the result.
+	import { nextFrame } from '#lib/client/frame-loop.ts';
 	import type { QueueEntry } from '#lib/core/room/queue.ts';
 	import { READY_SECONDS } from '#lib/core/room/queue.ts';
 	import { hiddenTitle } from '#lib/core/party/roulette.ts';
@@ -25,8 +26,7 @@
 	let moved = $state(false);
 	$effect(() => {
 		// One frame at the top, then the long ease down to the winner.
-		const frame = requestAnimationFrame(() => (moved = true));
-		return () => cancelAnimationFrame(frame);
+		return nextFrame(() => (moved = true));
 	});
 	const offset = $derived(moved || reduced ? target * ROW : 0);
 	/** A twist spin's wheel holds twist kinds; the screen shows their names. */

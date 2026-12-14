@@ -2,6 +2,7 @@
 	// What fills the stage behind everything else (approved Stage look mockups, 2026-12-03):
 	// album glow, a stem visualizer, a shader scene or plain dark. It
 	// steps down by itself when the laptop cannot keep up, and holds still for reduced motion.
+	import { everyFrame } from '#lib/client/frame-loop.ts';
 	import { onMount } from 'svelte';
 	import {
 		CalmReaction,
@@ -119,17 +120,9 @@
 		};
 		void glowSize;
 		const paint = (now: number) => glowPainter.draw(ctx, { ...scene, seconds: (now - glowStarted) / 1000 });
-		let drawn = performance.now();
-		paint(drawn);
+		paint(performance.now());
 		if (still) return;
-		let frame = requestAnimationFrame(function step(now) {
-			if (now - drawn >= GLOW_REDRAW_MS) {
-				drawn = now;
-				paint(now);
-			}
-			frame = requestAnimationFrame(step);
-		});
-		return () => cancelAnimationFrame(frame);
+		return everyFrame(({ time }) => paint(time), { extra: true, every: GLOW_REDRAW_MS });
 	});
 
 	// One drawing loop for whichever canvas look is showing.
@@ -155,7 +148,7 @@
 		const calm = new CalmReaction();
 		const guard = new FlashGuard();
 		let last = performance.now();
-		let frame = requestAnimationFrame(function draw(now) {
+		const draw = (now: number) => {
 			const dt = (now - last) / 1000;
 			last = now;
 			const next = governor.frame(dt * 1000);
@@ -166,10 +159,10 @@
 			const input = { t, dt: Math.min(dt, 0.1), levels, brightness, colors };
 			if (scene) scene.draw(input);
 			else if (ctx && painter) painter.draw(ctx, input);
-			frame = requestAnimationFrame(draw);
-		});
+		};
+		const stop = everyFrame(({ time }) => draw(time), { extra: true });
 		return () => {
-			cancelAnimationFrame(frame);
+			stop();
 			scene?.dispose();
 		};
 	});

@@ -8,6 +8,7 @@
 	// (Trevor, 2026-12-09: these back buttons match the other back buttons next to search).
 	// History is one long list split by date, a playlist can carry a description, and songs are
 	// suggested for a playlist from what it holds (Trevor, 2026-12-09).
+	import { nextFrame } from '#lib/client/frame-loop.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { SongActions } from '#lib/client/song-actions.ts';
 	import { hostPlace, type LibraryPage } from '#lib/client/host-place.svelte.ts';
@@ -81,11 +82,10 @@
 	 * later, since a sheet opening first moves focus to its close button.
 	 */
 	function focusName(node: HTMLInputElement | HTMLTextAreaElement) {
-		const frame = requestAnimationFrame(() => {
+		return nextFrame(() => {
 			node.focus();
 			node.select();
 		});
-		return () => cancelAnimationFrame(frame);
 	}
 
 	function queue(pick: 'all' | 'random', playlistId?: string) {

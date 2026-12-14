@@ -254,10 +254,13 @@
 		position: absolute;
 		inset-inline: 0;
 		bottom: 0;
-		height: calc(100% * var(--meter) / 100);
+		/* The whole lane's height, moved down out of the lane by what is not playing: a move needs
+		   no new layout, so the browser can animate it off the main thread (kit/Fill.svelte). */
+		height: 100%;
+		transform: translateY(calc((100 - var(--meter)) * 1%));
 		border-radius: 3px;
 		background: var(--good);
-		transition: height 0.12s linear;
+		transition: transform 0.12s linear;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.meter {

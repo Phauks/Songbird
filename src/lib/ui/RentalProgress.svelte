@@ -15,6 +15,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Download from '@lucide/svelte/icons/download';
 	import Fold from '#lib/ui/kit/Fold.svelte';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 	import GpuMachineRows from '#lib/ui/GpuMachineRows.svelte';
 	import { badEvent, leading, machineRows, startClock, START_STAGES, type RentalEvent, type RentalStatus } from '#lib/core/prep/rental-log.ts';
 	import type { RentedGpuStatus } from '#lib/core/prep/rented-gpu.ts';
@@ -154,7 +155,7 @@
 				<p class="lead">{m.gpu_rental_closest({ machine: m.gpu_machine({ gpu: lead.gpu, place: lead.place }) })}</p>
 			{/if}
 			<div class="bar" role="progressbar" aria-label={m.gpu_rental_progress()} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-				<i style:width="{progress}%"></i>
+				<Fill share={progress / 100} seconds={0.4} easing="ease" />
 			</div>
 			<div class="facts">
 				{#if lead}<span>{m.gpu_rental_step({ index: lead.index, step: stageWords(lead.stage, lead.percent) })}</span>{/if}
@@ -231,17 +232,6 @@
 		border-radius: var(--radius-pill);
 		background: var(--surface-3);
 		overflow: hidden;
-	}
-	.bar i {
-		display: block;
-		height: 100%;
-		background: var(--accent);
-		transition: width 0.4s;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.bar i {
-			transition: none;
-		}
 	}
 	.facts {
 		display: flex;

@@ -190,7 +190,7 @@
 		<div class="playhead" style:left="{gutter + head * (width - gutter)}px"></div>
 		{#each singers as s}
 			{@const dy = dotY(s)}
-			{#if dy !== null}<div class="dot" style:left="{gutter + head * (width - gutter)}px" style:top="{dy}px" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+			{#if dy !== null}<div class="dot-y" style:left="{gutter + head * (width - gutter)}px" style:transform="translateY({dy}px)"><div class="dot" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div></div>{/if}
 		{/each}
 		<div class="gutter" style:width="{gutter}px">
 			{#each STAFF_LINES as s}<div class="line" style:top="{y(s)}px"></div>{/each}
@@ -325,7 +325,14 @@
 		height: var(--dot);
 		margin: calc(var(--dot) / -2) 0 0 calc(var(--dot) / -2);
 		border-radius: 50%;
-		transition: top 0.08s linear;
+	}
+	/* The sung pitch's dot moves up and down by a transform, which needs no new layout (kit/Fill.svelte). */
+	.dot-y {
+		position: absolute;
+		top: 0;
+		width: 0;
+		height: 0;
+		transition: transform 0.08s linear;
 	}
 	.gutter {
 		position: absolute;

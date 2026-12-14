@@ -215,7 +215,7 @@
 		<div class="tube">
 			<div class="zone" style:height="{(tolerance / 300) * 50}%"></div>
 			{#if meter}
-				<div class="ball" style:top="{50 - meter.position * 50}%" style:background={leadColor} style:box-shadow="0 0 18px {leadColor}"></div>
+				<div class="ball-y" style:transform="translateY({50 - meter.position * 50}%)"><div class="ball" style:background={leadColor} style:box-shadow="0 0 18px {leadColor}"></div></div>
 			{/if}
 		</div>
 		<span>{m.lane_lower()}</span>
@@ -264,7 +264,7 @@
 			<div class="playhead" style:left="{head * 100}%"></div>
 			{#each singers as s}
 				{@const y = dotY(s)}
-				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+				{#if y !== null}<div class="dot-y" style:left="{head * 100}%" style:transform="translateY({y * 100}%)"><div class="dot" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div></div>{/if}
 			{/each}
 			</div>
 			<!-- Where there is a row for words, it is always kept, even while no words show, so the notes never
@@ -307,7 +307,7 @@
 				<div class="playhead" style:left="{phrase.playhead * 100}%"></div>
 				{#each singers as s}
 					{@const y = dotY(s)}
-					{#if y !== null}<div class="dot" style:left="{phrase.playhead * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+					{#if y !== null}<div class="dot-y" style:left="{phrase.playhead * 100}%" style:transform="translateY({y * 100}%)"><div class="dot" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div></div>{/if}
 				{/each}
 				<span class="chip plain"
 					>{phrase.startsIn > 0
@@ -332,7 +332,7 @@
 			<div class="playhead" style:left="{head * 100}%"></div>
 			{#each singers as s}
 				{@const y = dotY(s)}
-				{#if y !== null}<div class="dot" style:left="{head * 100}%" style:top="{y * 100}%" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div>{/if}
+				{#if y !== null}<div class="dot-y" style:left="{head * 100}%" style:transform="translateY({y * 100}%)"><div class="dot" style:background={s.color} style:box-shadow="0 0 22px {s.color}"></div></div>{/if}
 			{/each}
 			<span class="tag low right">{m.lane_ribbon_key()}</span>
 			{#if pause}<span class="chip">{pause.startsIn > 0
@@ -464,7 +464,15 @@
 		height: 28px;
 		margin: -14px 0 0 -13px;
 		border-radius: 50%;
-		transition: top 0.08s linear;
+	}
+	/* The sung pitch's dot moves up and down by a transform, which needs no new layout
+	   (kit/Fill.svelte). Its box is the lane's height, so a share of it is a share of the lane. */
+	.dot-y {
+		position: absolute;
+		top: 0;
+		width: 0;
+		height: 100%;
+		transition: transform 0.08s linear;
 	}
 	.tag {
 		position: absolute;
@@ -592,14 +600,21 @@
 		background: rgba(123, 255, 176, 0.18);
 		border: 1px solid var(--good);
 	}
-	.ball {
+	/* As .dot-y: the ball moves up and down the tube by a transform. */
+	.ball-y {
 		position: absolute;
 		left: 50%;
+		top: 0;
+		width: 0;
+		height: 100%;
+		transition: transform 0.08s linear;
+	}
+	.ball {
+		position: absolute;
 		width: 36px;
 		height: 36px;
 		margin: -18px 0 0 -18px;
 		border-radius: 50%;
-		transition: top 0.08s linear;
 	}
 	.meter strong {
 		font-size: 18px;

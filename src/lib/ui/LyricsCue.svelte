@@ -7,6 +7,7 @@
 	// keep only the line). Nothing pulses (no flashing rule).
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
+	import Fill from '#lib/ui/kit/Fill.svelte';
 
 	let {
 		pause = null,
@@ -21,7 +22,7 @@
 {#if pause}
 	<div class="cue pause" role="timer" aria-label={m.stage_break_label({ seconds: Math.ceil(pause.remaining) })}>
 		<span class="label">{pause.kind === 'intro' ? m.stage_intro() : m.stage_instrumental()}</span>
-		<span class="bar"><span style:width="{pause.progress * 100}%" style:transition={reduced ? 'none' : null}></span></span>
+		<span class="bar"><Fill share={pause.progress} still={reduced} /></span>
 		<span class="left">{formatDuration(Math.ceil(pause.remaining))}</span>
 	</div>
 {/if}
@@ -49,12 +50,6 @@
 		border-radius: var(--radius-pill);
 		background: var(--border);
 		overflow: hidden;
-	}
-	.bar span {
-		display: block;
-		height: 100%;
-		background: var(--accent);
-		transition: width 0.25s linear;
 	}
 	.left {
 		font-variant-numeric: tabular-nums;

@@ -458,6 +458,8 @@ export interface LaneWord {
 	text: string;
 	/** Where the word's text starts, as a share of the lane's width: always when it is sung. */
 	x: number;
+	/** The same place in song seconds, for a screen that moves the whole row (StaffLane's track). */
+	at: number;
 	/** Text size, as a share of the usual size: below 1 when the next word starts too soon for it. */
 	scale: number;
 	/** The most width the text may take, as a share of the lane's width, when even the smallest size runs into the next word; the screen fades out the rest. Null when the word fits. */
@@ -526,6 +528,7 @@ export function laneWords(lyrics: TimedLyrics | null | undefined, t: number, cha
 			key,
 			text: w.text,
 			x: (w.at - from) / span,
+			at: w.at,
 			scale: w.scale,
 			room: w.cut ? (w.until - w.at) / span : null,
 			state: w.end <= t ? 'past' : w.start <= t ? 'now' : 'next'

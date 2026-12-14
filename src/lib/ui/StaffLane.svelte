@@ -7,7 +7,8 @@
 	import '@fontsource/noto-music/music-400.css';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
-	import { barsLayout, foldToward, laneHasWords, laneViewFor, laneWords, playheadX, traceLines, type NoteLook, type Polyline } from '#lib/core/singing/lane.ts';
+	import { barsLayout, foldToward, laneHasWords, laneViewFor, laneWords, playheadX, traceLines, type LaneWord, type NoteLook, type Polyline } from '#lib/core/singing/lane.ts';
+	import { keeper } from '#lib/core/stage/steady.ts';
 	import { clefFor, legato, songKey, staffLayout, staffView, stepAt, STAFF_LINES, type StaffNote } from '#lib/core/singing/staff.ts';
 	import { notePitch, type Melody } from '#lib/core/singing/melody.ts';
 	import { noteAt } from '#lib/core/singing/scoring.ts';
@@ -66,7 +67,10 @@
 	const range = $derived(staffView(second.length ? [...notes, ...second.map((x) => x.note)] : notes, key, clef));
 	/** A narrow lane has no row for words: the lyrics below it show them (Trevor approved, 2026-12-11). */
 	const wordsRow = $derived(laneHasWords(width));
-	const strip = $derived(lyrics && wordsRow ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []);
+	// Worked out every frame: kept as the same object while nothing in it changes (core/stage/steady.ts).
+	const keepStrip = keeper<ReturnType<typeof laneWords>>();
+	const keepLooks = keeper<Map<number, { look: NoteLook; share: number }>>();
+	const strip = $derived(keepStrip(lyrics && wordsRow ? laneWords(lyrics, t, width > 0 ? 13 / width : 0.012, view) : []));
 	const stripH = $derived(wordsRow ? Math.min(52, Math.max(40, (height || 320) * 0.14)) : 0);
 	/** Where there is a row for words, it is always kept, even while no words show, so the staff never
 	 * moves up or down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). */
@@ -77,7 +81,9 @@
 	const top = $derived(Math.max(0, (fieldH - stepPx * (range.high - range.low + 2)) / 2));
 	const y = (step: number) => top + (range.high + 1 - step) * stepPx;
 	const gutter = $derived(Math.max(40, stepPx * 6.6));
-	const layout = $derived(staffLayout(legato(notes), t, t - view.before, t + view.after, key, clef, downbeats, range));
+	/** Short gaps closed for drawing, worked out once per song rather than every frame. */
+	const drawn = $derived(legato(notes));
+	const layout = $derived(staffLayout(drawn, t, t - view.before, t + view.after, key, clef, downbeats, range));
 	const head = $derived(playheadX(view));
 	const secondLayout = $derived(
 		second.length ? staffLayout(second.map((x) => x.note), t, t - view.before, t + view.after, key, clef, [], range).notes : []
@@ -88,7 +94,7 @@
 	const leadColor = $derived(lead?.color ?? 'var(--blue)');
 	/** How each note looks (sung, missed), by index, from the bars lane's rules. */
 	const looks = $derived(
-		new Map(barsLayout(melody, t, { low: 0, high: 1 }, lead?.live?.shares ?? new Map(), keyShift, view).map((n) => [n.index, n] as const))
+		keepLooks(new Map(barsLayout(melody, t, { low: 0, high: 1 }, lead?.live?.shares ?? new Map(), keyShift, view).map((n) => [n.index, { look: n.look, share: n.share }] as const)))
 	);
 
 	/** Height of a sung pitch (A = 440 Hz) on the staff, as a share of the field. */
@@ -109,21 +115,51 @@
 		return lines.map((line) => 'M' + line.map(([x, v]) => `${(gutter + x * w).toFixed(1)} ${(v * fieldH).toFixed(1)}`).join(' L')).join(' ');
 	}
 
-	function px(n: StaffNote): number {
-		return gutter + n.x * (width - gutter);
+	/**
+	 * The notes, bar lines and words sit on a track, each at its own place in song seconds, and the
+	 * track moves left as the song plays: one transform a frame, which the browser moves without
+	 * laying out or painting the notes again. Placed one by one every frame, each note was a new
+	 * style and a new paint, about 15% of a 4x slowed processor's main thread (thread "Cut Soundstage
+	 * CPU use per frame", 2026-12-14). The places are the same as before: song second `s` shows at
+	 * `gutter + (s - (t - view.before)) * pps`.
+	 */
+	const pps = $derived((width - gutter) / (view.before + view.after));
+	/** Where song second `s` sits on the track. */
+	function at(s: number): number {
+		return gutter + (s + view.before) * pps;
 	}
-	function pw(n: StaffNote): number {
-		return n.w * (width - gutter);
+	/** The notes in view without their places on screen, which change every frame; kept while the same (core/stage/steady.ts). */
+	const keepNotes = keeper<Omit<StaffNote, 'x' | 'w'>[]>();
+	const keepSecond = keeper<Omit<StaffNote, 'x' | 'w'>[]>();
+	const keepBars = keeper<number[]>();
+	const keepWords = keeper<Omit<LaneWord, 'x'>[]>();
+	const unplaced = (list: readonly StaffNote[]) =>
+		list.map((n) => ({ index: n.index, step: n.step, accidental: n.accidental, offKey: n.offKey, ledgers: n.ledgers, slide: n.slide, state: n.state }));
+	const shownNotes = $derived(keepNotes(unplaced(layout.notes)));
+	const shownSecond = $derived(keepSecond(unplaced(secondLayout)));
+	const shownBars = $derived(keepBars(downbeats.filter((d) => d >= t - view.before && d <= t + view.after)));
+	const shownWords = $derived(keepWords(strip.map((w) => ({ key: w.key, text: w.text, at: w.at, scale: w.scale, room: w.room, state: w.state }))));
+	function px(n: { index: number }): number {
+		return at(drawn[n.index].start);
+	}
+	function pw(n: { index: number }): number {
+		return (drawn[n.index].end - drawn[n.index].start) * pps;
+	}
+	function px2(n: { index: number }): number {
+		return at(second[n.index].note.start);
+	}
+	function pw2(n: { index: number }): number {
+		return (second[n.index].note.end - second[n.index].note.start) * pps;
 	}
 	/** Raised (up) or lowered (down) from the song's key; notes in the key stay plain (Trevor, 2026-12-06). */
-	function tint(n: StaffNote): string {
+	function tint(n: Pick<StaffNote, 'offKey'>): string {
 		return n.offKey > 0 ? 'up' : n.offKey < 0 ? 'down' : '';
 	}
-	function look(n: StaffNote): NoteLook {
+	function look(n: Pick<StaffNote, 'index' | 'state'>): NoteLook {
 		return looks.get(n.index)?.look ?? n.state;
 	}
 	/** The sung share of a note, filled in the singer's colour from the left. */
-	function fill(n: StaffNote): string | undefined {
+	function fill(n: Pick<StaffNote, 'index'>): string | undefined {
 		const l = looks.get(n.index);
 		if (!l || (l.look !== 'now' && l.look !== 'part')) return undefined;
 		const p = Math.round(Math.min(1, l.share) * 100);
@@ -137,7 +173,7 @@
 		if (!color) return undefined;
 		return `3px solid ${state === 'past' ? `color-mix(in srgb, ${color} 45%, transparent)` : color}`;
 	}
-	function leadRing(n: StaffNote): string | undefined {
+	function leadRing(n: Pick<StaffNote, 'index' | 'slide' | 'state'>): string | undefined {
 		return n.slide ? undefined : ring(voiceAt((notes[n.index].start + notes[n.index].end) / 2)?.lead, n.state);
 	}
 </script>
@@ -153,8 +189,9 @@
 >
 	<div class="field" style:height="{fieldH}px">
 		{#each STAFF_LINES as s}<div class="line" style:top="{y(s)}px"></div>{/each}
-		{#each layout.bars as b}<div class="bar-line" style:left="{gutter + b * (width - gutter)}px" style:top="{y(10)}px" style:height="{y(2) - y(10)}px"></div>{/each}
-		{#each layout.notes as n (n.index)}
+		<div class="track" style:transform="translateX({-t * pps}px)">
+		{#each shownBars as d (d)}<div class="bar-line" style:left="{at(d)}px" style:top="{y(10)}px" style:height="{y(2) - y(10)}px"></div>{/each}
+		{#each shownNotes as n (n.index)}
 			{#each n.ledgers as l}<div class="ledger" style:left="{px(n) - 8}px" style:width="{Math.max(pw(n), stepPx * 2) + 16}px" style:top="{y(l)}px"></div>{/each}
 			<div
 				class="note {look(n)} {tint(n)}"
@@ -168,18 +205,19 @@
 				style:outline={leadRing(n)}
 			></div>
 		{/each}
-		{#each secondLayout as n (n.index)}
-			{#each n.ledgers as l}<div class="ledger" style:left="{px(n) - 8}px" style:width="{Math.max(pw(n), stepPx * 2) + 16}px" style:top="{y(l)}px"></div>{/each}
+		{#each shownSecond as n (n.index)}
+			{#each n.ledgers as l}<div class="ledger" style:left="{px2(n) - 8}px" style:width="{Math.max(pw2(n), stepPx * 2) + 16}px" style:top="{y(l)}px"></div>{/each}
 			<div
 				class="note second {n.state} {tint(n)}"
 				class:slide={n.slide}
-				style:left="{px(n) + 1}px"
-				style:width="{Math.max(n.slide ? 4 : stepPx * 1.6, pw(n) - 3)}px"
+				style:left="{px2(n) + 1}px"
+				style:width="{Math.max(n.slide ? 4 : stepPx * 1.6, pw2(n) - 3)}px"
 				style:top="{y(n.step) - (n.slide ? 2 : stepPx * 0.85)}px"
 				style:height="{n.slide ? 4 : stepPx * 1.7}px"
 				style:outline={n.slide ? undefined : ring(second[n.index].color, n.state)}
 			></div>
 		{/each}
+		</div>
 		<svg aria-hidden="true">
 			{#each singers as s}
 				{#if s.live}
@@ -200,16 +238,18 @@
 	</div>
 	{#if wordsRow}
 		<div class="strip" aria-hidden="true">
-			{#each strip as w (w.key)}
+			<div class="track" style:transform="translateX({-t * pps}px)">
+			{#each shownWords as w (w.key)}
 				<span
 					class="lw {w.state}"
 					class:cut={w.room !== null}
-					style:left="{gutter + w.x * (width - gutter)}px"
+					style:left="{at(w.at)}px"
 					style:max-width={w.room !== null ? `${w.room * (width - gutter)}px` : undefined}
 					style:--scale={w.scale}
 					dir="auto">{w.text}</span
 				>
 			{/each}
+			</div>
 		</div>
 	{/if}
 </section>
@@ -245,6 +285,12 @@
 		height: 2px;
 		margin-top: -1px;
 		background: var(--staff-line);
+	}
+	/* Moved as one by its transform (see `at`); its own layer, so a move needs no new paint. */
+	.track {
+		position: absolute;
+		inset: 0;
+		will-change: transform;
 	}
 	.bar-line {
 		position: absolute;

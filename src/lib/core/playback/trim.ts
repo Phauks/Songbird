@@ -155,8 +155,25 @@ function medianStep(times: readonly number[]): number | null {
 	return steps[Math.floor(steps.length / 2)];
 }
 
+/**
+ * The gaps already found for each song map and minimum. The Soundstage asks for the gap it is in
+ * every frame (`breakAt`); a song's map does not change while it plays, so its gaps are found once.
+ * Callers must not change what they are given.
+ */
+const foundGaps = new WeakMap<SongMap, Map<number, Gap[]>>();
+
 /** Every stretch with nothing to sing that is at least `minimum` seconds long. */
-export function gapsOf(map: SongMap, minimum: number): Gap[] {
+export function gapsOf(map: SongMap, minimum: number): readonly Gap[] {
+	let byMinimum = foundGaps.get(map);
+	if (!byMinimum) foundGaps.set(map, (byMinimum = new Map()));
+	const known = byMinimum.get(minimum);
+	if (known) return known;
+	const gaps = findGaps(map, minimum);
+	byMinimum.set(minimum, gaps);
+	return gaps;
+}
+
+function findGaps(map: SongMap, minimum: number): Gap[] {
 	const gaps: Gap[] = [];
 	const { lines, duration } = map;
 	if (lines.length === 0) return gaps;

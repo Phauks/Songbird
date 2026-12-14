@@ -102,7 +102,7 @@ app?"). The pieces:
 - **Move a whole row, not each item.** The notes lane's notes, bar lines and words sit on one track
   at their places in song seconds, and the track moves by one transform a frame (StaffLane.svelte,
   and the bars style in NotesLane.svelte). The bars style's height range stops easing once it is
-  within a hundredth of a semitone (), so its notes stop moving up and down.
+  within a hundredth of a semitone (`RANGE_SNAP` in lane.ts), so its notes stop moving up and down.
 - **A frame test.** See "Checking frames" below.
 
 ## Nothing jumps while a page loads

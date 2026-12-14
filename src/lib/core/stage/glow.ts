@@ -103,8 +103,15 @@ export function glowAt(seconds: number, still = false): PlacedBlob[] {
 /**
  * How often the glow is drawn again, in ms. A blob's edge moves at most about 4 stage pixels a
  * second (blob b: 54 px across and 67 px wider over 47 s, at most 1.5 times the average speed), so
- * ten times a second moves it under half a pixel each time, under 140 px of blur. Our own choice.
+ * four times a second moves it about a pixel each time, under 140 px of blur. Each redraw sends the
+ * whole canvas to the screen again: at ten times a second (100 ms) and a quarter of the stage's
+ * size, that took 17% of a 4x slowed processor's main thread, and at this rate and an eighth, 5%
+ * (thread "Cut Soundstage CPU use per frame", 2026-12-14). Our own choice and measurement.
  */
-export const GLOW_REDRAW_MS = 100;
-/** The glow canvas is this many times smaller than the stage in each direction; under 140 px of blur nothing finer shows. Our own choice. */
-export const GLOW_SHRINK = 4;
+export const GLOW_REDRAW_MS = 250;
+/**
+ * The glow canvas is this many times smaller than the stage in each direction; under 140 px of blur
+ * nothing finer shows: the still look matched the quarter-size canvas within 3 of 255 colour levels
+ * in our screenshot (2026-12-14). Our own choice.
+ */
+export const GLOW_SHRINK = 8;

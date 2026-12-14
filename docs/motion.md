@@ -95,6 +95,12 @@ app?"). The pieces:
   (https://developer.chrome.com/docs/lighthouse/performance/non-composited-animations). Progress
   bars use the kit's `Fill` part, and other moves use `src/lib/ui/kit/motion.ts`. The one move
   left that changes a size is the side menu collapsing, since its contents really change width.
+- **Steady values.** A value worked out from the song clock every frame is a new object each
+  time, and Svelte runs again everything that reads it. `keeper()` in `src/lib/core/stage/steady.ts`
+  hands back the old object, or its old parts, wherever nothing changed, so only real changes
+  update the page. Work that only changes with the song (its gaps, its note runs) is worked out once.
+- **Move a whole row, not each item.** The staff lane's notes, bar lines and words sit on one track
+  at their places in song seconds, and the track moves by one transform a frame (StaffLane.svelte).
 - **A frame test.** See "Checking frames" below.
 
 ## Checking an animation
@@ -125,6 +131,23 @@ Own measurements, three runs at 4x slower (2026-12-13): 0 dropped frames during 
 to 0.6 a second at other times. At 12x slower it read 1.7 and 15.8 a second and failed. A test
 machine draws in software, not on a graphics chip, so these numbers only compare one version of
 Songbird with another; a real device can do better or worse.
+
+## Where the Soundstage's time goes
+
+Own measurements, headless Chromium, CPU 4x slower, demo song, share of the main thread while a
+song plays (2026-12-14). Each part was measured by hiding it.
+
+| Change | Main thread busy |
+| --- | --- |
+| Before | 67 to 70% |
+| Album glow drawn on an eighth-size canvas 4 times a second, not a quarter-size one 10 times | 54 to 56% |
+| Steady values and per-song work done once | 52 to 55% |
+| Staff lane moved as one track | 42 to 45% |
+
+What is left: the lyrics take about 8 points, of which the word wipe is about 3 (the plain word
+highlight costs that much less), and the page's own work from the song clock about 12. Messages
+from the room are not a cost while a song plays: a few small ones, each handled in under 5 ms
+even at 12x slower.
 
 ## Frame reports from real devices
 

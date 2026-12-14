@@ -36,7 +36,8 @@
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
 	import StageChannel from '#lib/ui/StageChannel.svelte';
 	import StageJoin from '#lib/ui/StageJoin.svelte';
-	import { stageParts } from '#lib/core/stage/stage-parts.ts';
+	import { stageParts, type StageParts } from '#lib/core/stage/stage-parts.ts';
+	import { keeper } from '#lib/core/stage/steady.ts';
 	import StageNotice from '#lib/ui/StageNotice.svelte';
 	import RecapStage from '#lib/ui/RecapStage.svelte';
 	import StageSidePanel from '#lib/ui/StageSidePanel.svelte';
@@ -58,6 +59,7 @@
 		lookForSong,
 		videoLayout,
 		lyricWindow,
+		type ShownLine,
 		lyricsBoxHeight,
 		lyricSizeFor,
 		lyricTextWidth,
@@ -179,9 +181,15 @@
 	const songTime = $derived(live ? songSecondsAt(live, serverNow - heardDelay * 1000) : 0);
 	const countdown = $derived(entry && songTime < 0 ? -songTime : 0);
 	// Parts of the TV the host shows or hides (TV display card, mockup approved 2026-12-04).
-	const parts = $derived(live ? stageParts(live.display, !!entry && countdown <= 0, live.joinShownUntil, serverNow) : null);
+	// Worked out again every frame from the clock: `steady` keeps the same object while nothing in it
+	// changes, so what reads them runs again only on a real change (core/stage/steady.ts).
+	const keepParts = keeper<StageParts | null>();
+	const keepBetween = keeper<ReturnType<typeof betweenSongs> | null>();
+	const keepSide = keeper<ReturnType<typeof sidePanel>>();
+	const keepLines = keeper<ShownLine[]>();
+	const parts = $derived(keepParts(live ? stageParts(live.display, !!entry && countdown <= 0, live.joinShownUntil, serverNow) : null));
 	/** The battle winner, score or leaderboard card before the countdown (between-songs.ts). */
-	const between = $derived(live ? betweenSongs(live, entry, countdown, serverNow) : null);
+	const between = $derived(keepBetween(live ? betweenSongs(live, entry, countdown, serverNow) : null));
 	/** King of the stage: whether someone singing now holds the crown. */
 	const crowned = $derived.by(() => {
 		if (!live || !entry || !kingOn(live.party)) return false;
@@ -253,7 +261,7 @@
 		return nextEntry && !hiddenTitle(nextEntry, false) ? betweenFacts : [];
 	});
 	/** One fact at a time (Trevor, 2026-12-04), from the song's own clock while one is on stage. */
-	const side = $derived(sidePanel(entry ? elapsed : serverNow / 1000, parts?.upNext !== false, sideFacts.length));
+	const side = $derived(keepSide(sidePanel(entry ? elapsed : serverNow / 1000, parts?.upNext !== false, sideFacts.length)));
 
 	// When a song ends the room itself moves on (src/lib/core/room/song-end.ts), so it works with
 	// no Soundstage open; the host chooses whether the next song starts by itself.
@@ -280,7 +288,7 @@
 	});
 	// While a cue shows (cueWaiting, below), it takes the current line's place. A line that is done
 	// stays current until the next one starts, except in a break with its timer (breakNow).
-	const shownLines = $derived.by(() => (display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman, cueWaiting, !breakNow) : []));
+	const shownLines = $derived.by(() => keepLines(display && entry ? lyricWindow(lyrics, songTime, display.lines, reduced, roman, cueWaiting, !breakNow) : []));
 	// Duets and groups (approved duet mockups, 2026-12-03): each line tagged with who sings it, in
 	// their colour, or (two singers) placed on their side. Parts come from the room. Every
 	// song asks, so with one guest the recording's own singers name the lines (approved mockup

@@ -99,8 +99,10 @@ app?"). The pieces:
   time, and Svelte runs again everything that reads it. `keeper()` in `src/lib/core/stage/steady.ts`
   hands back the old object, or its old parts, wherever nothing changed, so only real changes
   update the page. Work that only changes with the song (its gaps, its note runs) is worked out once.
-- **Move a whole row, not each item.** The staff lane's notes, bar lines and words sit on one track
-  at their places in song seconds, and the track moves by one transform a frame (StaffLane.svelte).
+- **Move a whole row, not each item.** The notes lane's notes, bar lines and words sit on one track
+  at their places in song seconds, and the track moves by one transform a frame (StaffLane.svelte,
+  and the bars style in NotesLane.svelte). The bars style's height range stops easing once it is
+  within a hundredth of a semitone (`RANGE_SNAP` in lane.ts), so its notes stop moving up and down.
 - **A frame test.** See "Checking frames" below.
 
 ## Nothing jumps while a page loads
@@ -165,6 +167,10 @@ song plays (2026-12-14). Each part was measured by hiding it.
 | Album glow drawn on an eighth-size canvas 4 times a second, not a quarter-size one 10 times | 54 to 56% |
 | Steady values and per-song work done once | 52 to 55% |
 | Staff lane moved as one track | 42 to 45% |
+
+The bars lane style went from 73 to 76% to 55 to 65% (the track, and its height range settling).
+It still costs more than the staff while its range eases after each new phrase, since every note
+moves up or down then.
 
 What is left: the lyrics take about 8 points, of which the word wipe is about 3 (the plain word
 highlight costs that much less), and the page's own work from the song clock about 12. Messages

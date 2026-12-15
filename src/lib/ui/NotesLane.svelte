@@ -26,6 +26,7 @@
 		windowRange,
 		wordPitches,
 		type LaneNote,
+		type LaneWord,
 		type PitchRange,
 		type Polyline
 	} from '#lib/core/singing/lane.ts';
@@ -36,6 +37,7 @@
 	import { noteAt } from '#lib/core/singing/scoring.ts';
 	import type { TwoVoices } from '#lib/core/singing/two-voices.ts';
 	import StaffLane from './StaffLane.svelte';
+	import { keeper } from '#lib/core/stage/steady.ts';
 
 	interface Singer {
 		name: string;
@@ -146,7 +148,7 @@
 		return out;
 	});
 
-	function look(n: LaneNote, own?: string): string {
+	function look(n: Pick<LaneNote, 'note' | 'look' | 'share'>, own?: string): string {
 		const target = own ?? leadTint(n.note.start, n.note.end);
 		if (target && (n.look === 'next' || n.look === 'past')) return `background:${target};opacity:${n.look === 'past' ? 0.45 : 1}`;
 		if (target && n.look === 'now') return `background:linear-gradient(90deg, ${leadColor} 0 ${Math.round(Math.min(1, n.share) * 100)}%, ${target} ${Math.round(Math.min(1, n.share) * 100)}%)`;
@@ -189,6 +191,24 @@
 	const secondBars = $derived(
 		style === 'bars' && secondNotes.length ? barsLayout(secondMelody, t, secondRange ?? range, new Map(), keyShift, view).map((n) => ({ ...n, y: inHalf(n.y, false) })) : []
 	);
+	/**
+	 * The bars style's notes and words sit on a track, each at its place in song seconds, and the
+	 * track moves left as the song plays: one transform a frame, as on the music staff
+	 * (StaffLane.svelte, thread "Cut Soundstage CPU use per frame", 2026-12-14). Song second `s` shows
+	 * at `(s - (t - view.before)) / span` of the lane, the same place as before.
+	 */
+	const span = $derived(view.before + view.after);
+	/** Where song second `s` sits on the track, in % of the lane. */
+	const at = (s: number) => ((s + view.before) / span) * 100;
+	type Placed = Omit<LaneNote, 'x' | 'w'>;
+	const unplaced = (list: readonly LaneNote[]): Placed[] => list.map((n) => ({ index: n.index, note: n.note, y: n.y, look: n.look, share: n.share }));
+	// Kept as the same objects while nothing in them changes (core/stage/steady.ts).
+	const keepBars = keeper<Placed[]>();
+	const keepSecond = keeper<Placed[]>();
+	const keepWords = keeper<Omit<LaneWord, 'x'>[]>();
+	const shownBars = $derived(keepBars(unplaced(bars)));
+	const shownSecond = $derived(keepSecond(unplaced(secondBars)));
+	const shownWords = $derived(keepWords(strip.map((w) => ({ key: w.key, text: w.text, at: w.at, scale: w.scale, room: w.room, state: w.state }))));
 	const phrase = $derived(
 		(style === 'phrase' || style === 'words') && current >= 0 ? phraseLayout(melody, list[current], t, range, shares, keyShift) : null
 	);
@@ -228,21 +248,23 @@
 		{#if style === 'bars'}
 			<div class="field">
 			{#if halves}<div class="divide"></div>{:else}{#each rows as row}<div class="row" class:strong={row.strong} style:top="{row.y * 100}%"></div>{/each}{/if}
-			{#each bars as n (n.index)}
+			<div class="track" style:transform="translateX({(-t / span) * 100}%)">
+			{#each shownBars as n (n.index)}
 				<div
 					class="note"
 					class:soon={n.index === soon}
-					style="left:{n.x * 100}%;width:max({barHeight}px, calc({n.w * 100}% - 4px));height:{barHeight}px;top:calc({n.y * 100}% - {barHeight / 2}px);border-radius:{barHeight /
+					style="left:{at(n.note.start)}%;width:max({barHeight}px, calc({((n.note.end - n.note.start) / span) * 100}% - 4px));height:{barHeight}px;top:calc({n.y * 100}% - {barHeight / 2}px);border-radius:{barHeight /
 						2}px;{look(n)}"
 				></div>
 			{/each}
-			{#each secondBars as n (n.index)}
+			{#each shownSecond as n (n.index)}
 				<div
 					class="note second"
-					style="left:{n.x * 100}%;width:max({barHeight}px, calc({n.w * 100}% - 4px));height:{barHeight}px;top:calc({n.y * 100}% - {barHeight / 2}px);border-radius:{barHeight /
+					style="left:{at(n.note.start)}%;width:max({barHeight}px, calc({((n.note.end - n.note.start) / span) * 100}% - 4px));height:{barHeight}px;top:calc({n.y * 100}% - {barHeight / 2}px);border-radius:{barHeight /
 						2}px;{look(n, secondColor.get(n.note))}"
 				></div>
 			{/each}
+			</div>
 			<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
 				{#each singers as s}
 					{#if s.live}
@@ -271,16 +293,18 @@
 			     move up or down (Trevor, 2026-12-07: "always reserve space beneath the notes bar for the words"). -->
 			{#if wordsRow}
 				<div class="strip" aria-hidden="true">
-					{#each strip as w (w.key)}
+					<div class="track" style:transform="translateX({(-t / span) * 100}%)">
+					{#each shownWords as w (w.key)}
 						<span
 							class="lw {w.state}"
 							class:cut={w.room !== null}
-							style:left="{w.x * 100}%"
+							style:left="{at(w.at)}%"
 							style:max-width={w.room !== null ? `${w.room * 100}%` : undefined}
 							style:--scale={w.scale}
 							dir="auto">{w.text}</span
 						>
 					{/each}
+					</div>
 				</div>
 			{/if}
 			<span class="tag high">{m.lane_higher()}</span>
@@ -386,6 +410,12 @@
 	}
 	.note {
 		position: absolute;
+	}
+	/* Moved as one by its transform (see `at`); its own layer, so a move needs no new paint. */
+	.track {
+		position: absolute;
+		inset: 0;
+		will-change: transform;
 	}
 	/* The split lane's middle, while two singers each have half. */
 	.divide {

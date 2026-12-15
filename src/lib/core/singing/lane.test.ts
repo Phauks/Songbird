@@ -226,6 +226,17 @@ describe('lane fitted to the notes near the playhead', () => {
 		expect(easeRange(a, b, 5)).toEqual(b);
 	});
 
+	it('stops easing once the range is close enough, and then stays the same object', () => {
+		const target = { low: 50, high: 70 };
+		const near = { low: 50.005, high: 69.996 };
+		expect(easeRange(near, target, 1 / 60)).toBe(target);
+		const settled = { low: 50, high: 70 };
+		expect(easeRange(settled, { low: 50, high: 70 }, 1 / 60)).toBe(settled);
+		let range = { low: 40, high: 60 };
+		for (let i = 0; i < 600; i++) range = easeRange(range, target, 1 / 60);
+		expect(range).toBe(target);
+	});
+
 	it('shows fewer seconds on a narrow lane', () => {
 		expect(laneViewFor(390)).toEqual(LANE_VIEW_NARROW);
 		expect(laneViewFor(1800)).toEqual(LANE_VIEW);

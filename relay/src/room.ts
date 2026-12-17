@@ -72,6 +72,7 @@ import { RoomLog } from './room-log.ts';
 import { RoomMachines, roomMachineLabel } from './machines.ts';
 import { MAX_REPORT_BYTES } from '../../src/lib/core/prep/machine-report.ts';
 import { runAlarmSteps } from './alarm-steps.ts';
+import { alarmFinished, alarmStarted, emptyAlarmPace, hourUsedUp, pacedAlarmAt, type AlarmPace } from '../../src/lib/core/room/alarm-pace.ts';
 import { textUpTo } from './body.ts';
 import { RoomPrep, songFolders } from './prep.ts';
 import { handleRecording } from './recordings.ts';
@@ -116,6 +117,10 @@ export class Room extends DurableObject<Env> {
 	private room: RoomState | null = null;
 	/** The screens' sockets (src/room-screens.ts). */
 	private readonly screens = new RoomScreens(this.ctx);
+	/** How often the alarm has run, read from storage once per wake (src/lib/core/room/alarm-pace.ts). */
+	private pace: AlarmPace | null = null;
+	/** The hour whose used-up runs the log has already noted. */
+	private pacedHour: number | null = null;
 	/**
 	 * Scoring of the song on stage. It lives in memory: the object stays awake while phones send
 	 * pitch readings, and a song's score starts over if it ever sleeps in the middle of one.
@@ -221,6 +226,7 @@ export class Room extends DurableObject<Env> {
 		const room: RoomState = { ...emptyRoom(code), join: { url: relayJoinUrl(origin, code), code, installable: true } };
 		await this.ctx.storage.put({ secretHash: await hashSecret(secret), hostSeenAt: Date.now(), room, host, origin, code });
 		this.room = room;
+		this.pace = null;
 		this.library.forget();
 		this.suggesting = null;
 		this.songs.forget();
@@ -936,15 +942,50 @@ export class Room extends DurableObject<Env> {
 	 * free again.
 	 */
 	async alarm(): Promise<void> {
-		if (!(await this.isOpen())) return;
 		const now = Date.now();
+		let clean = false;
+		try {
+			// A closed room keeps nothing, not even its pace.
+			if (!(await this.isOpen())) return;
+			// Counted before the work, so a run that fails still counts (src/lib/core/room/alarm-pace.ts).
+			await this.savePace(alarmStarted(await this.alarmPace(), now));
+			const ended = await this.alarmSteps(now);
+			if (ended === 'ended') return;
+			clean = ended === 'clean';
+		} catch (error) {
+			// The alarm never throws: Cloudflare would run it again by itself
+			// (https://developers.cloudflare.com/durable-objects/api/alarms/), outside the pace.
+			this.note('room', 'alarm failed', { error: String(error) });
+		}
+		try {
+			if (!(await this.isOpen())) return;
+			await this.savePace(alarmFinished(await this.alarmPace(), clean));
+			// After a failure the next alarm may be missing or far away (schedule only ticks every 30 s
+			// while it can see a machine or a song in prep), so try again soon; the pace then moves
+			// whatever the steps set to no earlier than it allows.
+			const set = await this.ctx.storage.getAlarm();
+			const soon = Date.now() + MACHINE_TICK_MS;
+			await this.setAlarm(clean || (set !== null && set <= soon) ? (set ?? soon) : soon);
+		} catch (error) {
+			this.note('room', 'next alarm not set', { error: String(error) });
+		}
+	}
+
+	/** The work of one alarm run. 'ended' when the run ended the room. */
+	private async alarmSteps(now: number): Promise<'clean' | 'failed' | 'ended'> {
 		// A room made before rooms named their host's object has no host to ask for settings or
 		// the GPU key, so nothing in it can work: end it. Such a room's alarm failed every few
 		// seconds and never ended it (relay logs, 2026-12-05 18:08 UTC: "The room has no host").
-		if (!(await this.ctx.storage.get<string>('host'))) return this.end();
+		if (!(await this.ctx.storage.get<string>('host'))) {
+			await this.end();
+			return 'ended';
+		}
 		// Over first: ending needs nothing else to work.
 		const seenAt = (await this.ctx.storage.get<number>('hostSeenAt')) ?? 0;
-		if (!this.screens.hostScreens() && roomExpired(seenAt, now)) return this.end();
+		if (!this.screens.hostScreens() && roomExpired(seenAt, now)) {
+			await this.end();
+			return 'ended';
+		}
 		// Each step by itself (src/alarm-steps.ts): one that throws is noted, and the rest still run.
 		const clean = await runAlarmSteps(
 			[
@@ -957,13 +998,34 @@ export class Room extends DurableObject<Env> {
 			],
 			(name, error) => this.note('room', `alarm step failed: ${name}`, { error: String(error) })
 		);
-		// After a failure the next alarm may be missing or far away (schedule only ticks every 30 s
-		// while it can see a machine or a song in prep), so try again soon.
-		if (!clean) {
-			const set = await this.ctx.storage.getAlarm();
-			const soon = Date.now() + MACHINE_TICK_MS;
-			if (set === null || set > soon) await this.ctx.storage.setAlarm(soon);
+		return clean ? 'clean' : 'failed';
+	}
+
+	/** How often the alarm has run (src/lib/core/room/alarm-pace.ts). Deleted with the room. */
+	private async alarmPace(): Promise<AlarmPace> {
+		this.pace ??= (await this.ctx.storage.get<AlarmPace>('alarmPace')) ?? emptyAlarmPace();
+		return this.pace;
+	}
+
+	private async savePace(pace: AlarmPace): Promise<void> {
+		this.pace = pace;
+		await this.ctx.storage.put('alarmPace', pace);
+	}
+
+	/**
+	 * Every alarm the room sets goes through here, so no step, request or failure can set one
+	 * sooner than the pace allows (src/lib/core/room/alarm-pace.ts).
+	 */
+	private async setAlarm(wanted: number): Promise<void> {
+		const pace = await this.alarmPace();
+		const now = Date.now();
+		const at = pacedAlarmAt(pace, wanted, now, this.screens.hostScreens() > 0);
+		if (hourUsedUp(pace, now) && this.pacedHour !== pace.hourStart) {
+			// Once an hour at most: a room that gets here has gone wrong, and its log says so.
+			this.pacedHour = pace.hourStart;
+			this.note('room', 'alarm ran too often this hour; waiting for the hour to end', { runs: pace.runsThisHour, until: new Date(at).toISOString() });
 		}
+		await this.ctx.storage.setAlarm(at);
 	}
 
 	/**
@@ -989,6 +1051,7 @@ export class Room extends DurableObject<Env> {
 		}
 		await this.ctx.storage.deleteAll();
 		this.room = null;
+		this.pace = null;
 		this.library.forget();
 		this.suggesting = null;
 		this.forgetSongPrep();
@@ -1053,7 +1116,7 @@ export class Room extends DurableObject<Env> {
 		// The end of the song on stage, so the next one starts by itself (endSongIfOver).
 		const songEnd = room?.nowPlaying ? songEndsAt(room, prep?.status(room.nowPlaying.song.id)) : null;
 		if (songEnd !== null) at = Math.min(at, Math.max(Date.now(), songEnd));
-		await this.ctx.storage.setAlarm(at);
+		await this.setAlarm(at);
 	}
 }
 

@@ -474,6 +474,65 @@ describe('a night in the relay', () => {
 	});
 });
 
+describe("a room's alarm", () => {
+	/** The room's next alarm, in ms from now. */
+	async function nextAlarmIn(stub: DurableObjectStub): Promise<number> {
+		const at = await runInDurableObject(stub, (_room, state) => state.storage.getAlarm());
+		expect(at).not.toBeNull();
+		return at! - Date.now();
+	}
+
+	it('waits longer after each run that fails, even when a step asks for now (2026-12-05 loop)', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, (room) => {
+			// A song whose end is past and cannot be moved on from: the step throws, and the next
+			// alarm the room asks for is now. Before the pace, that alarm ran again at once, forever.
+			const broken = room as unknown as { endSongIfOver(): Promise<void>; schedule(): Promise<void>; setAlarm(at: number): Promise<void> };
+			broken.endSongIfOver = () => Promise.reject(new Error('song cannot end'));
+			broken.schedule = () => broken.setAlarm(Date.now());
+		});
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await nextAlarmIn(stub)).toBeGreaterThan(25_000);
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await nextAlarmIn(stub)).toBeGreaterThan(55_000);
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await nextAlarmIn(stub)).toBeGreaterThan(115_000);
+		const pace = await runInDurableObject(stub, (_room, state) => state.storage.get<{ failures: number; runsThisHour: number }>('alarmPace'));
+		expect(pace).toMatchObject({ failures: 3, runsThisHour: 3 });
+	});
+
+	it('never runs sooner than 5 s after the last run, even when every run is clean', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, (room) => {
+			const looping = room as unknown as { schedule(): Promise<void>; setAlarm(at: number): Promise<void> };
+			looping.schedule = () => looping.setAlarm(Date.now() - 1_000);
+		});
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await nextAlarmIn(stub)).toBeGreaterThan(4_000);
+	});
+
+	it('does not throw when a run fails before its steps, so Cloudflare does not run it again outside the pace', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, (room) => {
+			(room as unknown as { alarmSteps(): Promise<never> }).alarmSteps = () => Promise.reject(new Error('storage gone'));
+		});
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await nextAlarmIn(stub)).toBeGreaterThan(25_000);
+	});
+
+	it('keeps nothing in a room that is over', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, (_room, state) => state.storage.put('hostSeenAt', Date.now() - RELAY_ROOM_TTL_MS - 1));
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		const left = await runInDurableObject(stub, async (_room, state) => [...(await state.storage.list()).keys()]);
+		expect(left).toEqual([]);
+	});
+});
+
 describe("a host's own data", () => {
 	it("keeps the host's liked songs from night to night in the same browser, tells screens only what changed, and keeps them from guest devices", async () => {
 		const first = await startNight();

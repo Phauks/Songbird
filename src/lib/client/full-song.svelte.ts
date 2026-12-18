@@ -12,6 +12,8 @@ class FullSongs {
 	open = $state<string | null>(null);
 	/** Where the open player is, in seconds, as YouTube's player tells it; null before it says. */
 	time = $state<number | null>(null);
+	/** True once the open player says it is paused, ended or cued (full-song.ts playerStopped). */
+	stopped = $state(false);
 	readonly #asking = new Map<string, Promise<void>>();
 
 	/** The song's video once the room has answered: a video id, or null for none. */
@@ -47,9 +49,15 @@ class FullSongs {
 		return asking;
 	}
 
+	/** True while a Full song plays on this device: open, and its player has not said it stopped. */
+	get listening(): boolean {
+		return this.open !== null && !this.stopped;
+	}
+
 	toggle(song: Pick<Song, 'id'>) {
 		this.open = this.open === song.id ? null : song.id;
 		this.time = null;
+		this.stopped = false;
 	}
 
 	/** YouTube can't play the song's video here: back to the art, and no button for the rest of the visit. */
@@ -66,6 +74,7 @@ class FullSongs {
 	close() {
 		this.open = null;
 		this.time = null;
+		this.stopped = false;
 	}
 }
 

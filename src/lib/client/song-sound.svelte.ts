@@ -12,6 +12,9 @@ import type { RoomConnection } from '#lib/client/room.svelte.ts';
 import { parseStageDelay, STAGE_DELAY_EVERY_MS, STAGE_DELAY_READINGS, stageDelayDue, stageHoldBack, steadyStageDelay } from '#lib/core/room/queue.ts';
 import { songLevel } from '#lib/core/sound/sound.ts';
 import { duckGain } from '#lib/core/sound/talk-over.ts';
+import { listenDuck } from '#lib/core/songs/preview.ts';
+import { preview } from '#lib/client/preview.svelte.ts';
+import { fullSongs } from '#lib/client/full-song.svelte.ts';
 import { playedMix } from '#lib/core/party/locks.ts';
 import { peakDb, type SoundReport } from '#lib/core/sound/sound-report.ts';
 
@@ -158,12 +161,14 @@ export class SongSound {
 			if (!connection || !this.player) return;
 			this.player.setSongLevel(songLevel((entry && connection.prep[entry.song.id]?.loudness) ?? null).gain);
 		});
-		// Lower music for speech (talk-over.ts): a host screen says when someone talks.
+		// Lower music for speech (talk-over.ts): a host screen says when someone talks. A preview or
+		// Full song playing on this device lowers the song here too (preview.ts listenDuck); the lower wins.
 		$effect(() => {
 			const connection = this.room();
 			const live = connection?.state;
 			if (!connection || !live) return;
-			this.player?.setDuck(duckGain(live.sound.mics.duck, connection.talkUntil, connection.now));
+			const listening = preview.playing !== null || fullSongs.listening;
+			this.player?.setDuck(Math.min(duckGain(live.sound.mics.duck, connection.talkUntil, connection.now), listenDuck(listening)));
 		});
 		// The speaker the host screen's mics play through, so the song and the mics come out together.
 		$effect(() => {

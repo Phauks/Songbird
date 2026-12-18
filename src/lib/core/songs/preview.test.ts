@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deezerTrackPath, hasPreview, previewAddress, previewFromDeezer, previewProgress, previewRequest } from './preview.ts';
+import { deezerTrackPath, hasPreview, LISTEN_DUCK, listenDuck, previewAddress, previewFromDeezer, previewProgress, previewRequest } from './preview.ts';
 
 describe('song previews', () => {
 	it('looks a Deezer song up by its id', () => {
@@ -44,5 +44,11 @@ describe('song previews', () => {
 		expect(previewProgress(45)).toBe(1);
 		expect(previewProgress(Number.NaN)).toBe(0);
 		expect(previewProgress(5, 0)).toBe(0);
+	});
+
+	it('lowers the room\'s song to a fifth while something plays on this screen', () => {
+		expect(LISTEN_DUCK).toBe(0.2);
+		expect(listenDuck(true)).toBe(0.2);
+		expect(listenDuck(false)).toBe(1);
 	});
 });

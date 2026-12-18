@@ -15,6 +15,18 @@ import type { Song } from './songs.ts';
 /** How long a Deezer preview plays, in seconds (Deezer FAQ above). */
 export const PREVIEW_SECONDS = 30;
 
+/**
+ * The room's song level on a screen while a preview or a Full song plays there: a fifth (about
+ * -14 dB), so the host hears the preview and can still follow the singer (Trevor picked "Lower the
+ * song" on 2026-12-18; the fifth is from that card). Only that screen's sound changes.
+ */
+export const LISTEN_DUCK = 0.2;
+
+/** The room's song gain on this screen: `LISTEN_DUCK` while a preview or Full song plays here, else 1. */
+export function listenDuck(listening: boolean): number {
+	return listening ? LISTEN_DUCK : 1;
+}
+
 /** Where the relay finds a song's preview. */
 export const PREVIEW_PATH = '/api/preview';
 

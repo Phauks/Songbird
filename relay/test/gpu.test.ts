@@ -93,6 +93,40 @@ describe('the rented GPU account in the relay', () => {
 		expect(calls).toHaveLength(2);
 	});
 
+	it('keeps a sign-out and a settings change made while the account was being checked', async () => {
+		const calls: string[] = [];
+		let now = 1_000;
+		const storage = memory();
+		const base = fakeProvider(calls);
+		let answer: () => void = () => undefined;
+		let slow = false;
+		const provider: GpuProvider = {
+			...base,
+			create: (key) => {
+				const rental = base.create(key);
+				return {
+					...rental,
+					account: async () => {
+						if (slow) await new Promise<void>((resolve) => (answer = resolve));
+						return rental.account();
+					}
+				};
+			}
+		};
+		const desk = new GpuAccountDesk(storage, [provider], () => now);
+		await call(desk, 'POST', '/api/gpu/key', { key: 'good-key-123' });
+		now += 60 * 60_000;
+		slow = true;
+		const checking = call(desk, 'GET', '/api/gpu');
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		slow = false;
+		await call(desk, 'POST', '/api/gpu/settings', { maxDollarsPerHour: 0.25 });
+		await call(desk, 'DELETE', '/api/gpu/key');
+		answer();
+		expect(await (await checking).json()).toMatchObject({ keySaved: false, settings: { maxDollarsPerHour: 0.25 } });
+		expect(await (await call(desk, 'GET', '/api/gpu')).json()).toMatchObject({ keySaved: false, settings: { maxDollarsPerHour: 0.25 } });
+	});
+
 	it('reads the credit again each minute, and on a fresh look after 10 seconds', async () => {
 		const calls: string[] = [];
 		let now = 1_000;

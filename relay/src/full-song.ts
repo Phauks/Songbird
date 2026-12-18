@@ -30,6 +30,14 @@ import { APP_VERSION } from '../../src/lib/core/updates/version.ts';
 const USER_AGENT = `Songbird/${APP_VERSION} ( https://github.com/Phauks/Songbird )`;
 const ISRC = /^[A-Z0-9]{12}$/i;
 const STORE_PREFIX = 'fullSong:';
+/**
+ * New lookups one room makes a minute; kept answers are not counted. Each lookup can ask
+ * MusicBrainz, YouTube and the running machine, so a guest opening song page after song page must
+ * not send unpaced searches (second app review, finding 15). Our own number: a person reads a song
+ * page for a few seconds, so ten a minute covers a few people browsing at once. Over it the room
+ * answers 429 and stores nothing, and the song page asks again on its next visit.
+ */
+export const FULL_SONG_LOOKUPS_PER_MINUTE = 10;
 
 /** The upload song prep already matched for this song in this room. */
 export class PrepVideoFinder implements SongVideoFinder {
@@ -87,6 +95,8 @@ export interface FullSongOptions {
 /** One room's Full song lookups. */
 export class RoomFullSongs {
 	readonly #pending = new Map<string, Promise<string | null>>();
+	/** When each new lookup in the last minute began (FULL_SONG_LOOKUPS_PER_MINUTE). */
+	#lookups: number[] = [];
 
 	constructor(private readonly o: FullSongOptions) {}
 
@@ -101,7 +111,9 @@ export class RoomFullSongs {
 		}
 		const song = parseSong((body as { song?: unknown } | null)?.song);
 		if (!song) return new Response('Send the song as JSON.', { status: 400, headers });
-		return Response.json({ video: await this.video(song) } satisfies FullSongAnswer, { headers });
+		const video = await this.video(song);
+		if (video === undefined) return new Response('Too many full song lookups. Try again in a minute.', { status: 429, headers: { ...headers, 'retry-after': '60' } });
+		return Response.json({ video } satisfies FullSongAnswer, { headers });
 	}
 
 	/** Forgets a song's kept answer: the host changed its recording. */
@@ -109,14 +121,17 @@ export class RoomFullSongs {
 		await this.o.storage.delete(STORE_PREFIX + songId);
 	}
 
-	/** The song's video: the kept answer, else one lookup at a time per song. */
-	async video(song: Song): Promise<string | null> {
+	/** The song's video: the kept answer, else one lookup at a time per song; undefined when the room has looked up enough for now. */
+	async video(song: Song): Promise<string | null | undefined> {
 		const now = this.o.now?.() ?? Date.now();
 		const key = STORE_PREFIX + song.id;
 		const kept = await this.o.storage.get<FullSongEntry>(key);
 		if (fullSongEntryFresh(kept, now)) return kept.video;
 		let pending = this.#pending.get(song.id);
 		if (!pending) {
+			this.#lookups = this.#lookups.filter((at) => now - at < 60_000);
+			if (this.#lookups.length >= FULL_SONG_LOOKUPS_PER_MINUTE) return undefined;
+			this.#lookups.push(now);
 			pending = (async () => {
 				const found = await findFullSongVideo(song, this.o.finders, this.o.embed);
 				this.o.log?.(found ? `Full song for "${song.title}" from ${found.from}` : `No full song for "${song.title}"`);

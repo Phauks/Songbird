@@ -91,6 +91,8 @@ describe('Vast.ai adapter', () => {
 		expect(script.trim().endsWith('gone')).toBe(true);
 		expect(script).toContain('$CONTAINER_API_KEY');
 		expect(script).toContain('instances/$CONTAINER_ID/');
+		// A delete that fails is asked again until Vast.ai takes it.
+		expect(script).toMatch(/gone\(\) \{ while ! curl -fsS -m 30 -X DELETE .*; do sleep 30; done; \}/);
 		expect(script).toContain(`get '${launch.bundle.url}' $D/bundle.tgz`);
 		expect(script).toContain('-r $((i*p))-$((i*p+p-1))');
 		expect(script).toContain(`'${'a'.repeat(64)}  /tmp/songbird/bundle.tgz' | sha256sum -c -`);

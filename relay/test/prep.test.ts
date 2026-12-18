@@ -9,7 +9,7 @@ import type { SongPrep } from '../../src/lib/core/prep/prep.ts';
 import { jobIdFor, type JobSpec, type WorkerBoard, type WorkerJob } from '../../src/lib/core/prep/gpu-jobs.ts';
 import type { StemPackage } from '../../src/lib/core/prep/separation.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
-import type { WorkerAnswer, WorkerApi } from '../src/machine-link.ts';
+import { WorkerError, type WorkerAnswer, type WorkerApi } from '../src/machine-link.ts';
 import type { WorkerRoute } from '../src/machines.ts';
 import { RoomPrep, type PrepMachines, type PrepOptions } from '../src/prep.ts';
 import type { WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
@@ -329,6 +329,114 @@ describe("song prep in the night's room", () => {
 		});
 		expect(replaced.replaced).toEqual(['m1']);
 		expect(replaced.lines).toContainEqual({ code: 'swap', why: 'youtube' });
+	});
+
+	it('reads the board after a few searches, so the first songs show progress while the rest are found', async () => {
+		const songs: Song[] = [1, 2, 3, 4, 5].map((n) => ({ ...song, id: `deezer:${n}`, title: `Song ${n}` }));
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const events: string[] = [];
+			const worker = machines.current;
+			const search = worker.search.bind(worker);
+			const jobs = worker.jobs.bind(worker);
+			worker.search = async (...args) => (events.push('search'), search(...args));
+			worker.jobs = async (...args) => (events.push('board'), jobs(...args));
+			const prep = await RoomPrep.open(options(storage, machines).o);
+			prep.want(songs);
+			await until(() => songs.every((s) => prep.status(s.id)?.step === 'ready'), 'every song to be ready', 6000);
+			return events;
+		});
+		expect(result.slice(0, 3)).toEqual(['search', 'search', 'board']);
+		expect(result.filter((event) => event === 'search')).toHaveLength(5);
+	});
+
+	it('swaps the machine for YouTube refusals at most twice in half an hour for the whole room', async () => {
+		const refused: Script = () => ({ phase: 'failed', error: 'Download failed: HTTP Error 429: Too Many Requests' });
+		const songs: Song[] = [1, 2, 3].map((n) => ({ ...song, id: `deezer:${n}`, title: `Song ${n}` }));
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([refused]);
+			const prep = await RoomPrep.open(options(storage, machines).o);
+			prep.want(songs);
+			await until(() => songs.every((s) => prep.status(s.id)?.step === 'failed'), 'every song to fail', 6000);
+			return { replaced: machines.replaced, problems: songs.map((s) => prep.status(s.id)?.problem) };
+		});
+		expect(result.replaced).toHaveLength(2);
+		expect(result.problems).toEqual(['youtube-blocked', 'youtube-blocked', 'youtube-blocked']);
+	});
+
+	it('swaps the machine once for a song that makes no progress, then fails it', async () => {
+		let now = 0;
+		const stuck: Script = () => ({ phase: 'separating', progress: 0.2 });
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([stuck]);
+			const { o, failed } = options(storage, machines);
+			o.now = () => (now += 60_000);
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => prep.status(song.id)?.step === 'failed', 'the song to fail', 6000);
+			return { replaced: machines.replaced, failed };
+		});
+		expect(result.replaced).toEqual(['m1']);
+		expect(result.failed).toEqual(['separation-failed']);
+	});
+
+	it('swaps a machine that does not answer its search, rather than fail the song as not found', async () => {
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const { o, failed } = options(storage, machines);
+			machines.current.search = async () => {
+				throw new WorkerError('no answer', null);
+			};
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready', 6000);
+			return { replaced: machines.replaced, failed };
+		});
+		expect(result.replaced).toEqual(['m1']);
+		expect(result.failed).toEqual([]);
+	});
+
+	it('keeps the machine when a fault in the room, not the machine, stops song prep', async () => {
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([finishes]);
+			const { o } = options(storage, machines);
+			let faults = 4;
+			const jobs = machines.current.jobs.bind(machines.current);
+			machines.current.jobs = async () => {
+				if (faults-- > 0) throw new TypeError('the room broke');
+				return jobs();
+			};
+			const prep = await RoomPrep.open(o);
+			prep.want([song]);
+			await until(() => prep.status(song.id)?.step === 'ready', 'the song to be ready', 6000);
+			return machines.replaced;
+		});
+		expect(result).toEqual([]);
+	});
+
+	it("frees the old recording's files that arrive after the host changed the recording", async () => {
+		let changed = false;
+		const script: Script = (n) => (changed ? { phase: 'downloading', progress: 0.1 } : finishes(n));
+		const result = await inRoom(async (storage) => {
+			const machines = new FakeMachines([script]);
+			const { o } = options(storage, machines);
+			const prep = await RoomPrep.open(o);
+			const file = machines.current.file.bind(machines.current);
+			machines.current.file = async (id, name) => {
+				const answer = await file(id, name);
+				if (name === 'vocals.opus' && !changed) {
+					changed = true;
+					prep.useRecording(song, { ref: 'zyxwvutsrqp', title: song.title, channel: song.artist, duration: 231, kind: 'official-audio' });
+				}
+				return answer;
+			};
+			prep.want([song]);
+			await until(() => changed && machines.current.submitted.some((spec) => spec.youtube === 'zyxwvutsrqp'), 'the new recording to be sent');
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			return { kept: o.files.bytesUnder('stems/'), status: prep.status(song.id) };
+		});
+		expect(result.kept).toBe(0);
+		expect(result.status?.playable).toBeFalsy();
 	});
 
 	it("prepares the song again from the host's pick: the old job and files go, and the pick is kept", async () => {

@@ -352,6 +352,31 @@ describe("the night's rented machines", () => {
 		expect((await t.machines.status()).spentTonight).toBeGreaterThan(0);
 	});
 
+	it('starts no machine for waiting songs after the host stops it, until a new song or Start', async () => {
+		const t = setup();
+		await t.machines.start();
+		t.workers.connected.add('i1');
+		t.workers.ready.set('i1', 'ready');
+		await t.machines.tick();
+		await t.machines.stop('host');
+		const launched = t.gpu.launches.length;
+		// Song prep asks again for the songs still waiting: no machine is rented for them.
+		expect(await t.machines.worker()).toEqual({ place: 'none', why: 'held' });
+		expect(t.gpu.launches).toHaveLength(launched);
+		// The next song lets a machine start again.
+		await t.machines.release();
+		const route = t.machines.worker();
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(t.gpu.launches.length).toBeGreaterThan(launched);
+		await t.machines.stop('closing');
+		await route;
+		// The hour limit holds the same way; the host's Start lets it go.
+		await t.machines.stop('max-hours');
+		expect(await t.machines.worker()).toEqual({ place: 'none', why: 'held' });
+		await t.machines.startNow();
+		expect((await t.machines.status()).phase).toBe('starting');
+	});
+
 	it('deletes machines with the room label it lost track of', async () => {
 		const t = setup();
 		t.gpu.machines.set('stray', { id: 'stray', label: 'songbird-0123456789ab-ABCDEF', state: 'running' });

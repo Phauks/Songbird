@@ -425,6 +425,9 @@ export function spentTonight(runs: readonly MachineRun[], now: number): number {
 	return runs.filter((run) => (run.endedAt ?? now) > now - NIGHT_MS).reduce((sum, run) => sum + runCost(run, now), 0);
 }
 
+/** Why no machine works while a stop holds (relay/src/machines.ts MachinesStored.held): song prep leaves its songs waiting instead of failing them. */
+export const HELD_ROUTE = 'held';
+
 export type StopReason =
 	| 'max-hours'
 	| 'idle'

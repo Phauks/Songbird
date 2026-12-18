@@ -931,7 +931,7 @@
   "problem_no_recording_title": "No original recording found for {subject}",
   "problem_no_recording_fix": "Songbird only plays official uploads, and none matched this song. Try another version of it in search, or remove it from the queue.",
   "problem_download_failed_title": "The download of {subject} stopped",
-  "problem_download_failed_fix": "Usually the internet connection dropped. Songbird tries again automatically.",
+  "problem_download_failed_fix": "Usually the internet connection dropped. Tap Try again.",
   "problem_separator_missing_title": "Songbird can't rent a GPU machine",
   "problem_separator_missing_fix": "Songs are prepared on a rented GPU machine, and none could start. Check the Rented GPU card in Settings, then try again.",
   "problem_separation_failed_title": "Removing the vocals from {subject} failed",
@@ -2143,7 +2143,7 @@
     }
   ],
   "roulette_not_ready": "Allow songs that aren't ready",
-  "roulette_not_ready_note": "The stage shows the wait",
+  "roulette_not_ready_note": "The Soundstage shows the wait",
   "roulette_singers": "Singers come from",
   "roulette_singers_everyone": "Everyone here",
   "roulette_singers_volunteers": "Volunteers",

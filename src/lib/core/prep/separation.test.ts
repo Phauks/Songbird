@@ -18,7 +18,7 @@ const pkg: StemPackage = {
 	frames: 10_696_764,
 	seconds: 242.557,
 	start_offset_seconds: 0,
-	stems: { vocals: 'vocals.wav', drums: 'drums.wav', bass: 'bass.wav', other: 'other.wav' },
+	stems: { vocals: 'vocals.opus', drums: 'drums.opus', bass: 'bass.opus', other: 'other.opus' },
 	length_fix_frames: { vocals: 0, drums: 0, bass: 0, other: 0 },
 	backend: 'cpu',
 	seconds_taken: 480
@@ -46,13 +46,15 @@ describe('stem URLs', () => {
 	it('gives every stem a URL and the stem rate', () => {
 		const audio = songAudioFromPackage(pkg, stemPath);
 		expect(Object.keys(audio.stems).sort()).toEqual(['bass', 'drums', 'other', 'vocals']);
-		expect(audio.stems.vocals).toBe(`/api/stems/${'a'.repeat(64)}/htdemucs/vocals.wav`);
+		expect(audio.stems.vocals).toBe(`/api/stems/${'a'.repeat(64)}/htdemucs/vocals.opus`);
 		expect(audio.sampleRate).toBe(44_100);
 	});
 
 	it('never builds a path that could leave the stem cache', () => {
 		expect(() => stemPath(pkg, '../rooms.json')).toThrow();
-		expect(() => stemPath({ ...pkg, input_sha256: '../x' }, 'vocals.wav')).toThrow();
-		expect(() => stemPath({ ...pkg, model: 'a/b' }, 'vocals.wav')).toThrow();
+		expect(() => stemPath({ ...pkg, input_sha256: '../x' }, 'vocals.opus')).toThrow();
+		expect(() => stemPath({ ...pkg, model: 'a/b' }, 'vocals.opus')).toThrow();
+		// Only the GPU worker's Opus stems are served.
+		expect(() => stemPath(pkg, 'vocals.wav')).toThrow();
 	});
 });

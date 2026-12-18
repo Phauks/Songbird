@@ -46,8 +46,6 @@ export interface RouletteState {
 	sinceSpin: number;
 }
 
-export const EMPTY_ROULETTE: RouletteState = { volunteers: [], passesUsed: {}, sinceSpin: 0 };
-
 /** A spin's mark on the queue entry it made or picked, for the wheel, the reveal and passes. */
 export interface Spun {
 	id: string;

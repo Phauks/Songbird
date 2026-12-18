@@ -85,13 +85,16 @@ fn be_u64(b: &[u8], at: usize) -> Option<u64> {
         .map(|s| u64::from_be_bytes(s.try_into().unwrap()))
 }
 
-/// Timescale from an mvhd or mdhd payload (version 0: offset 12, version 1: offset 20).
+/// Timescale from an mvhd or mdhd payload (version 0: offset 12, version 1: offset 20). A zero
+/// timescale is malformed and would divide by zero when an edit is scaled, so it reads as none
+/// (second app review, finding 67).
 fn timescale(b: &[u8]) -> Option<u64> {
-    if *b.first()? == 1 {
+    let scale = if *b.first()? == 1 {
         be_u32(b, 20)
     } else {
         be_u32(b, 12)
-    }
+    }?;
+    (scale > 0).then_some(scale)
 }
 
 /// The audio track's edit, scaled to `rate` (the decoded sample rate). None when the file is
@@ -204,6 +207,10 @@ mod tests {
     }
 
     fn m4a(handler: &[u8; 4], edits: &[(u32, i32)]) -> Vec<u8> {
+        m4a_scaled(handler, edits, 1000, 48_000)
+    }
+
+    fn m4a_scaled(handler: &[u8; 4], edits: &[(u32, i32)], movie: u32, media: u32) -> Vec<u8> {
         let mut elst: Vec<u8> = vec![0, 0, 0, 0];
         elst.extend((edits.len() as u32).to_be_bytes());
         for (dur, media_time) in edits {
@@ -216,12 +223,12 @@ mod tests {
         hdlr.extend([0u8; 12]);
         let mdia = bx(
             b"mdia",
-            &[bx(b"mdhd", &hd(48_000)), bx(b"hdlr", &hdlr)].concat(),
+            &[bx(b"mdhd", &hd(media)), bx(b"hdlr", &hdlr)].concat(),
         );
         let trak = bx(b"trak", &[bx(b"edts", &bx(b"elst", &elst)), mdia].concat());
         [
             bx(b"ftyp", b"M4A \0\0\0\0"),
-            bx(b"moov", &[bx(b"mvhd", &hd(1000)), trak].concat()),
+            bx(b"moov", &[bx(b"mvhd", &hd(movie)), trak].concat()),
             bx(b"mdat", &[0u8; 32]),
         ]
         .concat()
@@ -251,6 +258,18 @@ mod tests {
                 .unwrap()
                 .skip_frames,
             512
+        );
+    }
+
+    #[test]
+    fn reads_no_edit_from_a_zero_timescale_rather_than_divide_by_zero() {
+        assert_eq!(
+            edit_of(&m4a_scaled(b"soun", &[(2000, 1024)], 1000, 0), 48_000),
+            None
+        );
+        assert_eq!(
+            edit_of(&m4a_scaled(b"soun", &[(2000, 1024)], 0, 48_000), 48_000),
+            None
         );
     }
 

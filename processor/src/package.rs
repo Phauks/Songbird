@@ -156,6 +156,9 @@ pub fn separate(
         fs::remove_dir_all(&work)?;
     }
     fs::create_dir_all(work.join("out"))?;
+    // Gone on every way out, a failure too: a failed song left about 700 MB here (second app
+    // review, finding 71).
+    let _cleanup = RemoveOnDrop(work.clone());
     let mix_path = work.join("mix.wav");
     audio::write_wav(&mix_path, &mix)?;
     drop(mix);
@@ -255,6 +258,15 @@ pub fn separate(
     fs::remove_dir_all(&work)?;
     progress("stored", json!({ "dir": dir }));
     Ok(pkg)
+}
+
+/// A folder removed when this goes out of scope, however the work ends.
+pub struct RemoveOnDrop(pub PathBuf);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 /// Runs one separation and finds its stems.

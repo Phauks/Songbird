@@ -46,6 +46,10 @@ pub const MAX_PAUSE: Duration = Duration::from_secs(30);
 const PING_EVERY: Duration = Duration::from_secs(30);
 /// How long the socket thread waits for a message before it sends what is queued.
 const POLL: Duration = Duration::from_millis(50);
+/// With nothing heard from the room this long, the connection is taken for dead and made again.
+/// The room answers each ping at once with "pong" (setWebSocketAutoResponse in relay/src/room.ts),
+/// so three pings unanswered means a half-open connection (second app review, finding 70). Our own number.
+const SILENCE_LIMIT: Duration = Duration::from_secs(90);
 
 /// Where the room is and the token that opens it.
 #[derive(Clone)]
@@ -347,13 +351,15 @@ fn connect(link: &RoomLink) -> Result<WebSocket<Conn>> {
 fn session(mut ws: WebSocket<Conn>, handler: &Handler) -> Result<()> {
     let (tx, rx): (SyncSender<Message>, Receiver<Message>) = sync_channel(QUEUE);
     let mut pinged = Instant::now();
+    let mut heard = Instant::now();
     loop {
         match ws.read() {
             Ok(Message::Text(text)) if text.as_str() != "pong" => {
+                heard = Instant::now();
                 answer_one(text.as_str(), &tx, handler)
             }
             Ok(Message::Close(_)) => return Ok(()),
-            Ok(_) => {}
+            Ok(_) => heard = Instant::now(),
             Err(tungstenite::Error::Io(e))
                 if matches!(
                     e.kind(),
@@ -364,6 +370,12 @@ fn session(mut ws: WebSocket<Conn>, handler: &Handler) -> Result<()> {
         }
         while let Ok(message) = rx.try_recv() {
             ws.send(message)?;
+        }
+        if silent_too_long(heard.elapsed()) {
+            bail!(
+                "nothing heard from the room for {} s",
+                SILENCE_LIMIT.as_secs()
+            );
         }
         if pinged.elapsed() >= PING_EVERY {
             ws.send(Message::text("ping"))?;
@@ -381,6 +393,11 @@ fn session(mut ws: WebSocket<Conn>, handler: &Handler) -> Result<()> {
             e => Err(e),
         })?;
     }
+}
+
+/// Whether a connection silent this long is dead (SILENCE_LIMIT).
+fn silent_too_long(silence: Duration) -> bool {
+    silence >= SILENCE_LIMIT
 }
 
 /// The pause before the next try, after `failures` tries in a row failed.
@@ -427,6 +444,12 @@ mod tests {
             (false, "127.0.0.1".into(), 8787)
         );
         assert!(place("https://songbird.example/").is_err());
+    }
+
+    #[test]
+    fn a_connection_silent_past_three_pings_is_dead() {
+        assert!(!silent_too_long(PING_EVERY * 2));
+        assert!(silent_too_long(PING_EVERY * 3));
     }
 
     #[test]

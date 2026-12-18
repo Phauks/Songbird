@@ -532,3 +532,32 @@ fn write_transcript(path: &std::path::Path, words: &[AlignedWord]) -> Result<()>
     std::fs::write(path, serde_json::to_string(&v)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_title_that_starts_with_a_dash_when_given_as_one_argument() {
+        // How processor/src/jobs.rs find_lyrics passes them (second app review, finding 68).
+        let cli = Cli::try_parse_from([
+            "songbird-lyrics",
+            "fetch",
+            "--title=-Intro-",
+            "--artist=--Artist",
+            "--album=-",
+        ])
+        .unwrap();
+        let Cmd::Fetch {
+            title,
+            artist,
+            album,
+            ..
+        } = cli.command
+        else {
+            panic!("expected fetch");
+        };
+        assert_eq!((title.as_str(), artist.as_str()), ("-Intro-", "--Artist"));
+        assert_eq!(album.as_deref(), Some("-"));
+    }
+}

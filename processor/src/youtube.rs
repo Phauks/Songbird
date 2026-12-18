@@ -458,6 +458,34 @@ fn download(
     Ok(())
 }
 
+/// The longest upload the worker downloads, in seconds. Our own number: a long song or medley runs
+/// to about 20 minutes, while an hour-long upload would fill the machine's disk and run past the
+/// room's stall limit (second app review, finding 4).
+pub const MAX_SECONDS: f64 = 30.0 * 60.0;
+
+/// Refuses a live stream, an upload with no length and one longer than `MAX_SECONDS`, before any
+/// download. yt-dlp's `is_live`, `live_status` and `duration` fields
+/// (https://github.com/yt-dlp/yt-dlp#output-template).
+pub fn check_length(info: &Value) -> Result<()> {
+    let live = info.get("is_live").and_then(Value::as_bool) == Some(true)
+        || matches!(
+            info.get("live_status").and_then(Value::as_str),
+            Some("is_live" | "is_upcoming" | "post_live")
+        );
+    if live {
+        bail!("the upload is a live stream, not a song");
+    }
+    match info.get("duration").and_then(Value::as_f64) {
+        None => bail!("YouTube gives no length for the upload"),
+        Some(seconds) if seconds > MAX_SECONDS => bail!(
+            "the upload is {} minutes long, more than the {} a song may be",
+            (seconds / 60.0).round(),
+            (MAX_SECONDS / 60.0).round()
+        ),
+        Some(_) => Ok(()),
+    }
+}
+
 /// Download one upload's audio (and its video, at most `video` lines tall, when asked) into
 /// `out_dir`, named by its id. A file already there is kept: downloads are cached like stems.
 pub fn fetch(
@@ -473,6 +501,7 @@ pub fn fetch(
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
     let url = format!("https://www.youtube.com/watch?v={id}");
     let info = read_info(tools, &url)?;
+    check_length(&info)?;
 
     let audio = pick_audio(&info).ok_or_else(|| {
         anyhow!(
@@ -559,6 +588,22 @@ pub fn throttle(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn refuses_live_streams_and_uploads_too_long_or_of_no_length() {
+        use serde_json::json;
+        assert!(
+            super::check_length(&json!({ "duration": 213.0, "live_status": "not_live" })).is_ok()
+        );
+        assert!(super::check_length(&json!({ "duration": 213.0, "is_live": true })).is_err());
+        assert!(
+            super::check_length(&json!({ "duration": 213.0, "live_status": "is_upcoming" }))
+                .is_err()
+        );
+        assert!(super::check_length(&json!({ "title": "no length" })).is_err());
+        assert!(super::check_length(&json!({ "duration": 3.0 * 3600.0 })).is_err());
+        assert!(super::check_length(&json!({ "duration": super::MAX_SECONDS })).is_ok());
+    }
+
     use super::*;
     use std::sync::Arc;
 

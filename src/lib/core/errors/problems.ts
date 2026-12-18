@@ -239,7 +239,8 @@ export function classifyToolFailure(tool: Tool, exitCode: number | null, output:
 			)
 		)
 			return 'ytdlp-outdated';
-		if (/Video unavailable|This video is (?:private|not available)|No video formats found|no matching recording|no candidates/i.test(text))
+		// The worker also refuses a live stream and an upload too long or of no length (processor/src/youtube.rs check_length).
+		if (/Video unavailable|This video is (?:private|not available)|No video formats found|no matching recording|no candidates|is a live stream|gives no length|minutes long, more than/i.test(text))
 			return 'no-recording';
 		if (/timed out|Connection reset|Temporary failure in name resolution|Network is unreachable|getaddrinfo|ECONNRESET|ETIMEDOUT|EAI_AGAIN/i.test(text))
 			return 'download-failed';

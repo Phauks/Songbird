@@ -592,7 +592,7 @@ impl<W: Work> Jobs<W> {
                     }
                 }
             };
-            let result = self.work.download(&spec, &progress);
+            let result = contained("the download", || self.work.download(&spec, &progress));
             let seconds = started.elapsed().as_secs_f64();
             match result {
                 Ok(download) => {
@@ -640,7 +640,9 @@ impl<W: Work> Jobs<W> {
                 let (jobs, spec, download) = (self.clone(), spec.clone(), download.clone());
                 thread::spawn(move || jobs.run_task(&Task::Beats, &spec, Some(&download), None));
             }
-            let result = self.work.separate(&spec, &download.path, &part);
+            let result = contained("the separation", || {
+                self.work.separate(&spec, &download.path, &part)
+            });
             let seconds = started.elapsed().as_secs_f64();
             match result {
                 Ok(song) => {
@@ -766,9 +768,10 @@ impl<W: Work> Jobs<W> {
             None
         };
         let started = Instant::now();
-        let result = self
-            .work
-            .finish(task, spec, download, song, lyrics.as_ref());
+        let result = contained("a finishing step", || {
+            self.work
+                .finish(task, spec, download, song, lyrics.as_ref())
+        });
         self.settle(spec, task, result, started.elapsed().as_secs_f64());
     }
 
@@ -1067,15 +1070,15 @@ impl Work for MachineWork {
         else {
             bail!("no lookup asked for");
         };
+        // `--name=value` in one argument: a title, artist or album that starts with a dash would
+        // otherwise be read as an option (second app review, finding 68).
         let mut args = vec![
             "fetch".to_string(),
-            "--title".into(),
-            title.clone(),
-            "--artist".into(),
-            artist.clone(),
+            format!("--title={title}"),
+            format!("--artist={artist}"),
         ];
         if let Some(album) = album {
-            args.extend(["--album".into(), album.clone()]);
+            args.push(format!("--album={album}"));
         }
         if let Some(seconds) = seconds.filter(|s| *s > 0.0) {
             args.extend(["--duration".into(), format!("{}", seconds.round())]);
@@ -1248,6 +1251,21 @@ impl Work for MachineWork {
     }
 }
 
+/// Runs one step of a job and turns a panic in it into an error, so the job fails as usual and
+/// the thread that runs these steps carries on with the next song (second app review, finding 67).
+pub fn contained<T>(what: &str, step: impl FnOnce() -> Result<T>) -> Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(step)).unwrap_or_else(|panic| {
+        let message = panic
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "no message".into());
+        Err(anyhow!(
+            "{what} stopped on a fault in the worker: {message}"
+        ))
+    })
+}
+
 /// The lines to time, as `songbird-lyrics align --lyrics` reads them, from `fetch`'s `done`
 /// line or the lines the room sent. None when there are no words to time (not found,
 /// instrumental, or only empty lines).
@@ -1318,6 +1336,19 @@ pub fn run_tool(bin: &Path, args: &[String]) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_panic_in_a_step_becomes_its_error() {
+        let failed: anyhow::Result<()> =
+            super::contained("the separation", || panic!("index out of bounds"));
+        let message = format!("{:#}", failed.unwrap_err());
+        assert!(
+            message
+                .contains("the separation stopped on a fault in the worker: index out of bounds"),
+            "{message}"
+        );
+        assert_eq!(super::contained("a step", || Ok(4)).unwrap(), 4);
+    }
+
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 

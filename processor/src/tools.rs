@@ -259,7 +259,25 @@ fn install_ytdlp(pin: &YtdlpPin, target: &str, program: &Path, progress: Progres
         .files
         .get(target)
         .ok_or_else(|| anyhow!("yt-dlp has no download for {target}"))?;
-    let sums_url = format!("{}{}", pin.release, pin.sums);
+    // "latest" moves when a nightly lands, so it is read once: GitHub answers it with a redirect to
+    // the release itself (`releases/download/<tag>/`, checked 2026-12-18), and the checksums and the
+    // program both come from that one release (second app review, finding 72).
+    let latest = format!("{}{}", pin.release, pin.sums);
+    let no_redirects: ureq::Agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let release = no_redirects
+        .head(&latest)
+        .call()
+        .ok()
+        .and_then(|answer| {
+            let location = answer.headers().get("location")?.to_str().ok()?.to_string();
+            release_of(&location, &pin.sums)
+        })
+        .unwrap_or_else(|| pin.release.clone());
+    let sums_url = format!("{release}{}", pin.sums);
     let mut sums = String::new();
     ureq::get(&sums_url)
         .call()
@@ -270,7 +288,7 @@ fn install_ytdlp(pin: &YtdlpPin, target: &str, program: &Path, progress: Progres
     let sha256 =
         checksum_for(&sums, asset).ok_or_else(|| anyhow!("{} does not list {asset}", pin.sums))?;
     download_checked(
-        &format!("{}{asset}", pin.release),
+        &format!("{release}{asset}"),
         &sha256,
         program,
         |done, total| progress("yt-dlp", done, total),
@@ -279,6 +297,15 @@ fn install_ytdlp(pin: &YtdlpPin, target: &str, program: &Path, progress: Progres
     let version = program_version(program)?;
     fs::write(version_file(program), version)?;
     Ok(())
+}
+
+/// The fixed release folder of a file, from the address GitHub's `releases/latest/download/<name>`
+/// redirects to (`releases/download/<tag>/<name>`); None when the address is not such a release file.
+pub fn release_of(served: &str, name: &str) -> Option<String> {
+    let folder = served.strip_suffix(name)?;
+    folder
+        .contains("/releases/download/")
+        .then(|| folder.to_string())
 }
 
 /// The hash for `name` in a `sha256sum`-style file ("<hash>  <name>" per line).
@@ -412,6 +439,21 @@ mod tests {
         );
         assert!(checksum_for(sums, "yt-dlp_macos").is_none());
         assert!(checksum_for("short  yt-dlp", "yt-dlp").is_none());
+    }
+
+    #[test]
+    fn takes_the_program_from_the_release_the_checksums_came_from() {
+        // The redirect GitHub gave for releases/latest/download/SHA2-256SUMS on 2026-12-18.
+        let served = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/download/2026.12.17.232812/SHA2-256SUMS";
+        assert_eq!(
+            release_of(served, "SHA2-256SUMS").as_deref(),
+            Some(
+                "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/download/2026.12.17.232812/"
+            )
+        );
+        // Still "latest": no fixed release to name.
+        assert!(release_of("https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/SHA2-256SUMS", "SHA2-256SUMS").is_none());
+        assert!(release_of("https://example.com/other", "SHA2-256SUMS").is_none());
     }
 
     #[test]

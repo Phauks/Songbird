@@ -138,6 +138,8 @@ describe('why a job failed', () => {
 	it('reads download failures as YouTube problems and the rest as separation problems', () => {
 		expect(jobProblem({ error: 'Download failed: Sign in to confirm you’re not a bot' })).toBe('youtube-blocked');
 		expect(jobProblem({ error: 'Download failed: Video unavailable' })).toBe('no-recording');
+		expect(jobProblem({ error: 'Download failed: the upload is 180 minutes long, more than the 30 a song may be' })).toBe('no-recording');
+		expect(jobProblem({ error: 'Download failed: the upload is a live stream, not a song' })).toBe('no-recording');
 		expect(jobProblem({ error: 'Separation failed: out of memory' })).toBe('separation-failed');
 		expect(jobProblem({ error: null })).toBe('separation-failed');
 		expect(jobProblem({ error: 'No space left on device' })).toBe('disk-full');

@@ -33,7 +33,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 symphonia = { version = "0.6", features = ["all-codecs", "all-formats"] }
 toml = "1"
-ureq = "3"
+ureq = "3.6"
 lindera = { version = "7.3", default-features = false }
 wana_kana = "5"
 pinyin = "0.11"
@@ -42,9 +42,10 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # audio.cpp ships its Linux and Mac programs as .tar.gz (src/tools.rs).
 flate2 = "1"
 tar = "0.4"
-# TLS for the worker's link to the room (src/tunnel.rs). The ring provider is named in code;
-# ureq uses ring too.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# TLS for the worker's link to the room (src/tunnel.rs), on AWS-LC (aws-lc-rs) like ureq. rustls
+# 0.23.48 deprecated its ring provider (no post-quantum key exchange) and ureq 3.6 moved to
+# aws-lc-rs, so one TLS library serves both. The AWS-LC provider is named in code.
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 # Stems as Ogg Opus for the rented GPU worker (src/opus_out.rs): opus-rs is a pure-Rust libopus
 # port (BSD-3-Clause, https://github.com/restsend/opus-rs), ogg the container (BSD-3-Clause).
 opus-rs = "0.1.42"

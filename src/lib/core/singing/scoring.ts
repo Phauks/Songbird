@@ -32,7 +32,10 @@ export interface ScoringOptions {
 	octaveFree: boolean;
 	/** Semitones the backing track was moved (key change); the notes move with it. */
 	keyShift: number;
-	/** Seconds between the singer's frames. */
+	/**
+	 * Song seconds between the singer's frames: the mic's hop times the tempo (Playback.rate), so a
+	 * note's frame budget is right at any tempo (second app review, finding 38).
+	 */
 	hop: number;
 	/**
 	 * Which parts beside pitch count. A part left out drops from the total and the others share
@@ -235,6 +238,11 @@ export class ScoreSession {
 		this.counted = countedNotes(this.notes, ranges);
 		this.targets = melody.notes.map((n) => notePitch(melody, n, this.options.keyShift));
 		this.tolerance = STRICTNESS[this.options.strictness];
+	}
+
+	/** The tempo changed mid-song: frames now come this many song seconds apart (ScoringOptions.hop). */
+	setHop(hop: number): void {
+		(this.options as ScoringOptions).hop = hop;
 	}
 
 	/**

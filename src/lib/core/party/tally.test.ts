@@ -3,7 +3,7 @@ import type { QueueEntry } from '../room/queue.ts';
 import type { SongScore } from '../singing/live-score.ts';
 import { DEMO_SONGS } from '../songs/songs.ts';
 import { DEFAULT_PARTY } from './settings.ts';
-import { castVote, crowdResult, recordSong, voterKey, VOTE_SECONDS, votingOpen, type SongTally } from './tally.ts';
+import { castVote, crowdResult, MAX_VOTES_PER_SONG, recordSong, voterKey, VOTE_SECONDS, votingOpen, type SongTally } from './tally.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
 const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
@@ -70,6 +70,14 @@ describe('party tally', () => {
 			expect(castVote(tally, on, { entryId: 'nope', value: 5 }, voter, 0)).toBe('voting-closed');
 			expect(castVote(tally, on, { entryId: 'e1', value: 5 }, { name: 'Cara' }, 0)).toBe('no-device-id');
 			expect(castVote(tally, { ...on, vote: false }, { entryId: 'e1', value: 5 }, voter, 0)).toBe('votes-off');
+		});
+
+		it('keeps no more than MAX_VOTES_PER_SONG votes on a song, while those already in can change theirs', () => {
+			const votes = Object.fromEntries(Array.from({ length: MAX_VOTES_PER_SONG }, (_, i) => [voterKey(`phone-${i}-device`), 3]));
+			const full: SongTally[] = [{ ...tally[0], votes }];
+			expect(castVote(full, on, { entryId: 'e1', value: 5 }, voter, 1000)).toBe('voting-closed');
+			const changed = castVote(full, on, { entryId: 'e1', value: 5 }, { deviceId: 'phone-7-device' }, 1000) as SongTally[];
+			expect(changed[0].votes[voterKey('phone-7-device')]).toBe(5);
 		});
 
 		it('counts thumbs up instead of averaging', () => {

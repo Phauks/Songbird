@@ -13,6 +13,7 @@ import { artistStrip, deezerArtistNamed, genreName, GENRE_SHOWN, mostListened, S
 import { listenBrainzSimilar } from '../../src/lib/core/suggest/sources.ts';
 import { artistMbid, openData } from './about.ts';
 import type { PoliteFetch } from './suggest-sources.ts';
+import { deezerGet } from './deezer.ts';
 
 /** The similarity data ListenBrainz's own LB Radio uses, as in suggest-sources.ts. */
 const SIMILAR_ALGORITHM = 'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30';
@@ -21,8 +22,7 @@ const TAGGED_ASKED = 100;
 
 export async function deezerArtist(name: string): Promise<ArtistRef | null> {
 	try {
-		const response = await fetch(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`, { signal: AbortSignal.timeout(6000) });
-		return response.ok ? deezerArtistNamed(await response.json(), name) : null;
+		return deezerArtistNamed(await deezerGet(`/search/artist?q=${encodeURIComponent(name)}&limit=5`), name);
 	} catch {
 		return null;
 	}

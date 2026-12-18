@@ -120,6 +120,9 @@ async function answer(request: Request, env: Env): Promise<Response> {
 		// A plain visit shows the code page with its "Start a new room" button, also to a browser
 		// that is still in a room, so a host can always start another night here.
 		if (request.method !== 'POST') return codePageFor(request, env, null, 200);
+		// A form on another site posts here without this site's cookies, and a new night would give
+		// the browser a new host id, losing the one that names its saves (second app review, finding 21).
+		if (!fromThisSite(request, url)) return text('Start a room from this site.', 403);
 		if (!(await env.CREATE_LIMIT.limit({ key: visitor })).success) return codePageFor(request, env, 'busy', 429);
 		return startNight(env, url.origin, await hostNameFor(request, env));
 	}
@@ -179,6 +182,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	if (request.method === 'GET' && HOST_PAGES.has(url.pathname.replace(/\/$/, ''))) {
 		const open = code ? await room(env, code).isOpen() : false;
 		if (!open) {
+			if (code && !(await env.CODE_LIMIT.limit({ key: visitor })).success) return codePageFor(request, env, 'busy', 429, { 'set-cookie': relayCookie(null) });
 			const headers: Record<string, string> = { location: '/', 'cache-control': 'no-store' };
 			if (code) headers['set-cookie'] = relayCookie(null);
 			return new Response(null, { status: 302, headers });
@@ -211,6 +215,19 @@ async function answer(request: Request, env: Env): Promise<Response> {
 async function codePageFor(request: Request, env: Env, note: PageNote, status: number, headers?: Record<string, string>): Promise<Response> {
 	const [build, name] = await Promise.all([runningBuild(env.ASSETS), signedInName(request, env)]);
 	return codePage(note, status, build, headers, name);
+}
+
+/**
+ * Whether a request came from this site's own pages. Browsers send `Origin` on every POST and
+ * `Sec-Fetch-Site` on every request (https://fetch.spec.whatwg.org/#origin-header,
+ * https://www.w3.org/TR/fetch-metadata/#sec-fetch-site-header); a request with neither is not
+ * from a browser page, so no other site can have sent it.
+ */
+export function fromThisSite(request: Request, url: URL): boolean {
+	const origin = request.headers.get('origin');
+	if (origin !== null && origin !== url.origin) return false;
+	const site = request.headers.get('sec-fetch-site');
+	return site === null || site === 'same-origin' || site === 'none';
 }
 
 function room(env: Env, code: string): DurableObjectStub<Room> {
@@ -280,9 +297,15 @@ async function join(code: string, visitor: string, env: Env, request: Request): 
 	return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': relayCookie(code), 'cache-control': 'no-store' } });
 }
 
-/** The room's night is over: forget it on this device. */
-function gone(request: Request, env: Env, page: boolean): Response | Promise<Response> {
+/**
+ * The room's night is over: forget it on this device. A cookie that names a room that is not open
+ * counts against the same per-address limit as a wrong code at /join, so setting the cookie by
+ * hand is no faster way to guess codes (second app review, finding 28).
+ */
+async function gone(request: Request, env: Env, page: boolean): Promise<Response> {
 	const forget = { 'set-cookie': relayCookie(null) };
+	if (!(await env.CODE_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' })).success)
+		return page ? codePageFor(request, env, 'busy', 429, forget) : text('Too many requests. Try again in a minute.', 429);
 	if (page) return codePageFor(request, env, 'closed', 404, forget);
 	return new Response('This room has closed.', { status: 404, headers: { ...forget, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 }

@@ -128,6 +128,14 @@ export function voterKey(deviceId: string): string {
 
 export type VoteRefusal = 'votes-off' | 'voting-closed' | 'no-device-id' | 'own-song' | 'pick-a-singer';
 
+/**
+ * Most votes kept for one song. Votes are keyed by device and each new device adds one, and the
+ * room is one stored value of at most 2 MB (https://developers.cloudflare.com/durable-objects/platform/limits/),
+ * so a script with made-up device ids cannot grow it for ever (second app review, finding 34). Our
+ * own number: 200 people voting on each of 5 battle singers.
+ */
+export const MAX_VOTES_PER_SONG = 1000;
+
 /** Whether a song's votes go to each singer apart: a battle song with everyone singing at once or trading lines. */
 export function votesPerSinger(song: Pick<SongTally, 'battle' | 'singers'>): boolean {
 	return !!song.battle && song.battle.format !== 'turns' && song.singers.length > 1;
@@ -155,6 +163,7 @@ export function castVote(
 	if (apart !== (vote.singer !== undefined) || (apart && vote.singer! >= song.singers.length)) return 'pick-a-singer';
 	const value = song.voteStyle === 'thumbs' ? 5 : Math.round(vote.value);
 	const key = apart ? `${voterKey(voter.deviceId)}.${vote.singer}` : voterKey(voter.deviceId);
+	if (!(key in song.votes) && Object.keys(song.votes).length >= MAX_VOTES_PER_SONG) return 'voting-closed';
 	const votes = { ...song.votes, [key]: value };
 	return tally.map((s) => (s === song ? { ...s, votes } : s));
 }

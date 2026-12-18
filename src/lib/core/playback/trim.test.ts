@@ -65,6 +65,15 @@ describe('finding gaps', () => {
 		expect(gapsOf({ ...song, lines: [] }, 4)).toEqual([]);
 	});
 
+	it('finds no break under a long line that short lines in a duet sing over', () => {
+		const duet: SongMap = { ...song, lines: [{ from: 24, to: 70 }, { from: 25, to: 27 }, { from: 50, to: 52 }, { from: 80, to: 84 }] };
+		expect(gapsOf(duet, 8)).toEqual([
+			{ kind: 'intro', from: 0, to: 24, next: 0 },
+			{ kind: 'break', from: 70, to: 80, next: 3 },
+			{ kind: 'outro', from: 84, to: 100, next: null }
+		]);
+	});
+
 	it('says how long is left in a gap', () => {
 		expect(gapAt(song, 50, 4)).toMatchObject({ kind: 'break', remaining: 10, next: 2 });
 		expect(gapAt(song, 26, 4)).toBeNull();

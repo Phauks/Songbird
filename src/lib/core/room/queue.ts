@@ -110,6 +110,8 @@ export interface Playback {
 	 * holdForPrep). The room releases it once they are.
 	 */
 	held?: boolean;
+	/** The mix before this song's start changed it (its key or a twist), so Wait can put it back. */
+	mixBefore?: MixSettings;
 }
 
 export const JOIN_CODE_SHOWS = ['always', 'between', 'hidden'] as const;
@@ -568,16 +570,22 @@ export function advance(state: RoomState, now = 0, lead = 0): RoomState {
 	const history = sungTonight(state);
 	const [queued, ...queue] = state.queue;
 	if (!queued) return { ...state, nowPlaying: null, playback: null, history };
-	// A song added at a key sets the room's key; the song after it goes back to as written.
-	const key = queued.key !== undefined ? allowedKey(queued.key) : state.nowPlaying?.key !== undefined ? 0 : state.mix.key;
+	// The song before this one: on stage, or the last one sung when the host stopped it.
+	const previous = state.nowPlaying ?? state.history[0] ?? null;
+	// A song added at a key sets the room's key; the song after it goes back to as written, also
+	// after a Stop, unless the host has changed the key since (second app review, finding 30).
+	const fromPrevious = state.nowPlaying ? state.nowPlaying.key !== undefined : previous?.key !== undefined && state.mix.key === allowedKey(previous.key);
+	const key = queued.key !== undefined ? allowedKey(queued.key) : fromPrevious ? 0 : state.mix.key;
 	// A twist can change the tempo and the vocals fader for its song (party/twist-mix.ts).
-	const twisted = twistMix(key === state.mix.key ? state.mix : { ...state.mix, key }, queued, state.nowPlaying ?? state.history[0] ?? null);
+	const twisted = twistMix(key === state.mix.key ? state.mix : { ...state.mix, key }, queued, previous);
 	const mix = twisted.mix;
+	const playback = startPlayback({ ...state, mix }, now + lead);
 	return {
 		...state,
 		mix,
 		nowPlaying: twisted.next,
-		playback: startPlayback({ ...state, mix }, now + lead),
+		// What the start changed in the mix, so Wait can put it back (finding 30).
+		playback: mix === state.mix ? playback : { ...playback, mixBefore: state.mix },
 		queue,
 		history,
 		mics: micsFor(state.mics, twisted.next)

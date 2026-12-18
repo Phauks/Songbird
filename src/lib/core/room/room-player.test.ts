@@ -87,6 +87,20 @@ describe('waiting for the next song', () => {
 		expect(reason(state, { type: 'waitNext' }, 11_000)).toBe('song-started');
 	});
 
+	it("puts back the key a song's start set when the host waits, and after a Stop the next song goes back to as written", () => {
+		let state = run(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana', key: -2 });
+		state = run(state, { type: 'enqueue', song: DEMO_SONGS[1], singer: 'Ben' });
+		state = run(state, { type: 'next' }, 0);
+		expect(state.mix.key).toBe(-2);
+		const waited = run(state, { type: 'waitNext' }, 3000);
+		expect(waited.mix.key).toBe(0);
+		// Ana sings at -2, the host stops, then starts Ben's song: Ben sings as written.
+		let stopped = run(state, { type: 'stop' }, 20_000);
+		expect(stopped.mix.key).toBe(-2);
+		stopped = run(stopped, { type: 'next' }, 21_000);
+		expect(stopped.mix.key).toBe(0);
+	});
+
 	it('starts the song at once with Start now (restart)', () => {
 		let state = run(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana' });
 		state = run(state, { type: 'next' }, 0);

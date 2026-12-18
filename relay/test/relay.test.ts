@@ -41,8 +41,12 @@ interface Screen {
 	closed: Promise<{ code: number; reason: string }>;
 }
 
+let devices = 0;
+
 async function connect(cookie: string, params: Record<string, string>): Promise<Screen> {
-	const query = new URLSearchParams({ v: String(PROTOCOL_VERSION), ...params });
+	// A guest page always sends its device id (deviceId in src/lib/client/room.svelte.ts).
+	const device: Record<string, string> = params.role === 'guest' && !params.device ? { device: `test-device-${++devices}` } : {};
+	const query = new URLSearchParams({ v: String(PROTOCOL_VERSION), ...device, ...params });
 	const response = await SELF.fetch(`${ORIGIN}/api/socket?${query}`, { headers: { upgrade: 'websocket', cookie } });
 	expect(response.status).toBe(101);
 	const socket = response.webSocket!;
@@ -467,6 +471,14 @@ describe('a night in the relay', () => {
 		host.socket.close();
 	});
 
+	it('starts a room only from a page on this site, so another site cannot replace the host id', async () => {
+		const post = (headers: Record<string, string>) =>
+			SELF.fetch(`${ORIGIN}/host`, { method: 'POST', redirect: 'manual', headers: { 'cf-connecting-ip': `10.8.0.${++hosts}`, ...headers } });
+		expect((await post({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+		expect((await post({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+		expect((await post({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' })).status).toBe(303);
+	});
+
 	it('limits how many rooms one address can make in a minute', async () => {
 		const statuses: number[] = [];
 		for (let i = 0; i < 7; i++) statuses.push((await SELF.fetch(`${ORIGIN}/host`, { method: 'POST', redirect: 'manual', headers: { 'cf-connecting-ip': '10.9.9.9' } })).status);
@@ -521,6 +533,20 @@ describe("a room's alarm", () => {
 		});
 		expect(await runDurableObjectAlarm(stub)).toBe(true);
 		expect(await nextAlarmIn(stub)).toBeGreaterThan(25_000);
+	});
+
+	it('wakes at the end of the countdown for a song not ready to sing, so it is held then', async () => {
+		const { code } = await startNight();
+		const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+		await runInDurableObject(stub, async (room) => {
+			const inside = room as unknown as { room: RoomState; schedule(): Promise<void> };
+			const entry = { id: 'e1', song: DEMO_SONGS[0], singer: 'Ana', addedAt: Date.now() } as unknown as RoomState['queue'][number];
+			inside.room = { ...inside.room, nowPlaying: entry, playback: { startedAt: Date.now() + 12_000, pausedAt: null } };
+			await inside.schedule();
+		});
+		const wait = await nextAlarmIn(stub);
+		expect(wait).toBeGreaterThan(10_000);
+		expect(wait).toBeLessThanOrEqual(12_000);
 	});
 
 	it('keeps nothing in a room that is over', async () => {

@@ -235,6 +235,8 @@ export class LiveScoring {
 		const mic = state.mics.find((m) => m.id === message.micId);
 		if (!mic?.singer) return;
 		const key = `${mic.id}\u0000${mic.singer}`;
+		// Frames come `hop` real seconds apart, which is `hop * rate` seconds of song.
+		const hop = (message.hop / 1000) * (state.playback.rate ?? 1);
 		let track = this.tracks.get(key);
 		if (!track) {
 			const melody = this.melodies(mic.singer) ?? song.melody;
@@ -246,7 +248,7 @@ export class LiveScoring {
 					strictness: settings.strictness,
 					octaveFree: settings.octaveFree,
 					keyShift: state.mix.key,
-					hop: message.hop / 1000,
+					hop,
 					parts: { timing: settings.timing, steadiness: settings.steadiness, bonus: settings.bonus },
 					ranges: this.ranges(mic.singer)
 				}),
@@ -258,6 +260,7 @@ export class LiveScoring {
 			};
 			this.tracks.set(key, track);
 		}
+		if (track.session.options.hop !== hop) track.session.setHop(hop);
 		// A key change mid-song: the session judges against the key it started in, so sung pitch is
 		// moved back by the difference (key-tempo.ts; the notes lane shifts by mix.key).
 		const moved = state.mix.key - track.session.options.keyShift;

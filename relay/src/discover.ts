@@ -23,14 +23,10 @@ import {
 } from '../../src/lib/core/songs/discover.ts';
 
 import { withPlayableTracks } from './playable.ts';
+import { deezerGet } from './deezer.ts';
 
-const API = 'https://api.deezer.com';
 
-async function get(path: string): Promise<unknown> {
-	const response = await fetch(API + path, { signal: AbortSignal.timeout(6000) });
-	if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
-	return response.json();
-}
+const get = deezerGet;
 
 /** Tiles kept in this worker for six hours: editors change them about weekly (our own choice). */
 const KEEP_MS = 6 * 60 * 60 * 1000;

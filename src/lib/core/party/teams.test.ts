@@ -5,7 +5,7 @@ import { applyMessage } from '../room/room.ts';
 import { DEMO_SONGS } from '../songs/songs.ts';
 import { DEFAULT_PARTY, standingsBetweenSongs } from './settings.ts';
 import type { SongTally } from './tally.ts';
-import { entryTeam, fitTeams, joinTeam, plainRelay, relayEntry, shuffleTeams, smallestTeam, teamStandings, teamTurns, type Team } from './teams.ts';
+import { entryTeam, fitTeams, joinTeam, MAX_TEAM_MEMBERS, plainRelay, relayEntry, shuffleTeams, smallestTeam, teamStandings, teamTurns, type Team } from './teams.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
 const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
@@ -55,6 +55,9 @@ describe('teams', () => {
 		expect(joinTeam(teams, 'Ben', null)).toMatchObject([{ members: ['Chris'] }, { members: ['ana'] }]);
 		expect(joinTeam(teams, 'Ben', 'violet')).toBe('no-such-team');
 		expect(smallestTeam(two(['Ana', 'Chris'], ['Ben']))).toBe('gold');
+		const full = two(Array.from({ length: MAX_TEAM_MEMBERS }, (_, i) => `Guest ${i}`), []);
+		expect(joinTeam(full, 'Zed', 'blue')).toBe('not-allowed');
+		expect(joinTeam(full, 'Guest 4', 'blue')).not.toBe('not-allowed');
 	});
 
 	it('shuffle evenly, so sizes differ by at most one', () => {

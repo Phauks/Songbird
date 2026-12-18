@@ -1,8 +1,8 @@
 import { dedupeSongs, rankDeezerSearch, songFromDeezer } from '../../src/lib/core/songs/catalog.ts';
 import type { CatalogProvider } from '../../src/lib/core/ports.ts';
 import type { Song } from '../../src/lib/core/songs/songs.ts';
+import { deezerGet } from './deezer.ts';
 
-const API = 'https://api.deezer.com';
 
 /**
  * CatalogProvider using Deezer's public API, which needs no key or sign-in
@@ -39,13 +39,7 @@ export class DeezerCatalog implements CatalogProvider {
 	}
 }
 
-async function get(path: string): Promise<unknown> {
-	const response = await fetch(API + path, { signal: AbortSignal.timeout(6000) });
-	if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
-	const data = (await response.json()) as { error?: { message?: string } };
-	if (data && typeof data === 'object' && 'error' in data) throw new Error(`Deezer: ${data.error?.message ?? 'error'}`);
-	return data;
-}
+const get = deezerGet;
 
 function songs(data: unknown): Song[] {
 	const list = (data as { data?: unknown[] })?.data;

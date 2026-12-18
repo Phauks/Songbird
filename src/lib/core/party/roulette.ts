@@ -229,9 +229,19 @@ export function passSpin(state: RoomState, name: string, input: SpinInput, conte
 	return { ...next, queue: state.queue.map((item) => (item === entry ? swapped : item)) };
 }
 
-/** "I'm in": a person puts themselves in (or takes themselves out of) the volunteers. */
-export function volunteer(state: RoomState, name: string, on: boolean): RoomState {
+/**
+ * Most volunteers kept. Each new name makes the list longer and the room is kept as one stored
+ * value of at most 2 MB (https://developers.cloudflare.com/durable-objects/platform/limits/), so a
+ * script sending names must not grow it for ever (second app review, finding 34). Our own number,
+ * far above the people in any room.
+ */
+export const MAX_VOLUNTEERS = 200;
+
+/** "I'm in": a person puts themselves in (or takes themselves out of) the volunteers; refused while Roulette is off or the list is full. */
+export function volunteer(state: RoomState, name: string, on: boolean): RoomState | 'roulette-off' | 'not-allowed' {
 	const others = state.roulette.volunteers.filter((n) => !sameSinger(n, name));
+	if (on && !rouletteOn(state.party)) return 'roulette-off';
+	if (on && others.length >= MAX_VOLUNTEERS) return 'not-allowed';
 	return { ...state, roulette: { ...state.roulette, volunteers: on ? [...others, normalizeName(name)] : others } };
 }
 

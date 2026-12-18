@@ -13,6 +13,11 @@ describe('who may join', () => {
 		});
 	});
 
+	it('refuses a guest without a device id, whom the host could not see or remove', () => {
+		expect(admit(url('role=guest&name=Ana'), KEY)).toEqual({ reject: 'device' });
+		expect(admit(url('role=guest&name=Ana&device=short'), KEY)).toEqual({ reject: 'device' });
+	});
+
 	it('needs the host key for the stage and admin screens', () => {
 		expect(admit(url('role=admin'), KEY)).toEqual({ reject: 'host-key' });
 		expect(admit(url('role=stage&key=wrong-key-xyz12'), KEY)).toEqual({ reject: 'host-key' });
@@ -37,7 +42,7 @@ describe('who may join', () => {
 		expect(admit(url(`role=stage&key=${KEY}&out=tab-12345678`), KEY)).toEqual({ peer: { role: 'stage', name: undefined, deviceId: undefined, output: 'tab-12345678' } });
 		expect(admit(url(`role=admin&key=${KEY}&out=tab-12345678`), KEY)).toMatchObject({ peer: { output: 'tab-12345678' } });
 		expect(admit(url(`role=admin&key=${KEY}&out=bad id`), KEY)).toEqual({ peer: { role: 'admin', name: undefined, deviceId: undefined } });
-		expect(admit(url('role=guest&out=tab-12345678'), KEY)).toEqual({ peer: { role: 'guest', name: undefined, deviceId: undefined } });
+		expect(admit(url('role=guest&device=abcdefgh12&out=tab-12345678'), KEY)).toEqual({ peer: { role: 'guest', name: undefined, deviceId: 'abcdefgh12' } });
 	});
 
 	it('never accepts an empty host key', () => {
@@ -49,9 +54,8 @@ describe('who may join', () => {
 		expect(admit(new URL('http://localhost/api/socket?role=guest'), KEY)).toEqual({ reject: 'reload' });
 	});
 
-	it('drops a device id with odd characters', () => {
-		const result = admit(url('role=guest&device=<script>'), KEY);
-		expect('peer' in result && result.peer.deviceId).toBeUndefined();
+	it('refuses a device id with odd characters', () => {
+		expect(admit(url('role=guest&device=<script>'), KEY)).toEqual({ reject: 'device' });
 	});
 });
 

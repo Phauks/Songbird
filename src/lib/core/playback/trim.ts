@@ -178,12 +178,15 @@ function findGaps(map: SongMap, minimum: number): Gap[] {
 	const { lines, duration } = map;
 	if (lines.length === 0) return gaps;
 	if (lines[0].from >= minimum) gaps.push({ kind: 'intro', from: 0, to: lines[0].from, next: 0 });
+	// The latest end so far, not the line before's: in a duet a long line can run under short ones,
+	// and its singing is no break (second app review, finding 41).
+	let sungTo = lines[0].to;
 	for (let i = 1; i < lines.length; i++) {
-		const from = lines[i - 1].to;
 		const to = lines[i].from;
-		if (to - from >= minimum) gaps.push({ kind: 'break', from, to, next: i });
+		if (to - sungTo >= minimum) gaps.push({ kind: 'break', from: sungTo, to, next: i });
+		sungTo = Math.max(sungTo, lines[i].to);
 	}
-	const last = lines[lines.length - 1].to;
+	const last = sungTo;
 	if (duration - last >= minimum) gaps.push({ kind: 'outro', from: last, to: duration, next: null });
 	return gaps;
 }
@@ -197,12 +200,19 @@ export function gapAt(map: SongMap, t: number, minimum: number): (Gap & { remain
 /** Where a jump into the gap before line `index` lands: a bar line 2 bars before it is sung. */
 export function landingBefore(map: SongMap, index: number, leadInBars = LEAD_IN_BARS): number {
 	const line = map.lines[index];
-	const floor = index > 0 ? map.lines[index - 1].to : 0;
+	const floor = sungUntil(map.lines, index);
 	let landing: number;
 	const bar = lastAtOrBefore(map.downbeats, line.from + EPSILON);
 	if (bar === -1) landing = line.from - (leadInBars * LEAD_IN_SECONDS) / LEAD_IN_BARS;
 	else landing = map.downbeats[Math.max(0, bar - leadInBars)];
 	return Math.max(floor, 0, Math.min(landing, line.from));
+}
+
+/** The latest end of the lines before line `index` (overlapping lines in a duet), or 0. */
+function sungUntil(lines: SongMap['lines'], index: number): number {
+	let to = 0;
+	for (let i = 0; i < index; i++) to = Math.max(to, lines[i].to);
+	return to;
 }
 
 /** Where a jump may leave from: the first bar line at or after `t`, or `t` itself without bars. */
@@ -569,7 +579,7 @@ export function repeatCuts(map: SongMap, leadInBars = LEAD_IN_BARS): Span[] {
 	for (const r of repeatsToDrop(map.lines)) {
 		const next = r.last + 1;
 		if (next >= map.lines.length) continue;
-		const floorA = r.first > 0 ? map.lines[r.first - 1].to : 0;
+		const floorA = sungUntil(map.lines, r.first);
 		const floorB = map.lines[r.last].to;
 		let span: Span | null = null;
 		if (map.downbeats.length >= 2) {

@@ -23,7 +23,7 @@ function popular(total: number, page = 100) {
 	return { source, asked };
 }
 
-function setUp(popularity: PopularityProvider, queued: Song[] = []) {
+function setUp(popularity: PopularityProvider, queued: Song[] = [], search: (query: string) => Promise<Song[]> = async (query) => [song(Number(query.split(' ').pop()))]) {
 	const views: SuggestionsView[] = [];
 	const ws = {
 		send(text: string) {
@@ -43,7 +43,7 @@ function setUp(popularity: PopularityProvider, queued: Song[] = []) {
 			id: 'fake',
 			name: 'Fake',
 			// Every popular song is in the catalogue under its own number.
-			search: async (query) => [song(Number(query.split(' ').pop()))],
+			search,
 			get: async () => undefined
 		},
 		isPrepared: () => false,
@@ -104,6 +104,24 @@ describe('suggestions that load more', () => {
 			queued.push(song(3));
 			await ask(30);
 			expect(last().shelves.like.find((s) => s.song.id === 'deezer:3')?.reason).toEqual({ kind: 'popular' });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves out a popular song the catalogue does not have, rather than show another song by its artist', async () => {
+		vi.useFakeTimers();
+		try {
+			const { source } = popular(4);
+			// Song 2 is missing: the catalogue answers another song by Artist 2.
+			const search = async (query: string) => {
+				const n = Number(query.split(' ').pop());
+				return [n === 2 ? { ...song(2), id: 'deezer:99', title: 'Another song' } : song(n)];
+			};
+			const { ask, last } = setUp(source, [], search);
+			await ask(30);
+			await vi.runAllTimersAsync();
+			expect(last().shelves.like.map((s) => s.song.id)).toEqual(['deezer:0', 'deezer:1', 'deezer:3']);
 		} finally {
 			vi.useRealTimers();
 		}

@@ -37,14 +37,10 @@ import {
 	songPage,
 	type BrowseResults
 } from '../../src/lib/core/songs/browse.ts';
+import { deezerGet } from './deezer.ts';
 
-const API = 'https://api.deezer.com';
 
-async function get(path: string): Promise<unknown> {
-	const response = await fetch(API + path, { signal: AbortSignal.timeout(6000) });
-	if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
-	return response.json();
-}
+const get = deezerGet;
 
 export class DeezerBrowser implements CatalogBrowser {
 	async find(query: string): Promise<BrowseResults> {

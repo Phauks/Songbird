@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRoom, upgradeRoom, type RoomState } from './queue.ts';
 import { parseClientMessage, type ClientMessage } from './protocol.ts';
-import { applyMessage } from './room.ts';
+import { applyMessage, MAX_PHONE_MICS } from './room.ts';
 import { playedSecondsAt } from '../playback/key-tempo.ts';
 import { DEFAULT_SCORING_SETTINGS } from '../singing/live-score.ts';
 import { DEMO_SONGS } from '../songs/songs.ts';
@@ -101,6 +101,15 @@ describe('room messages', () => {
 		if (restarted.kind !== 'state') throw new Error('expected state');
 		expect(restarted.state.playback).toEqual({ startedAt: 30_000, pausedAt: null });
 		expect(applyMessage(resumed.state, { type: 'resume' }, 'admin', context()).kind).toBe('error');
+	});
+
+	it('keeps a song held for its stems paused when the host presses play', () => {
+		const queued = applyMessage(emptyRoom('ABCD'), { type: 'enqueue', song, singer: 'Ana' }, 'admin', context());
+		if (queued.kind !== 'state') throw new Error('expected state');
+		const started = applyMessage(queued.state, { type: 'next' }, 'admin', context(undefined, undefined, 1_000));
+		if (started.kind !== 'state') throw new Error('expected state');
+		const held: RoomState = { ...started.state, playback: { startedAt: 2_000, pausedAt: 2_000, held: true } };
+		expect(applyMessage(held, { type: 'resume' }, 'admin', context(undefined, undefined, 5_000))).toEqual({ kind: 'error', reason: 'nothing-paused' });
 	});
 
 	it('lets only the host change the mix and the TV display', () => {
@@ -318,6 +327,26 @@ describe('scoring and phone mics', () => {
 	it('fills new scoring settings into a room saved before they existed', () => {
 		const saved = { ...emptyRoom('ABCD'), scoring: { enabled: false, strictness: 'strict', octaveFree: true } };
 		expect(upgradeRoom(saved as unknown as Parameters<typeof upgradeRoom>[0]).scoring).toEqual({ ...DEFAULT_SCORING_SETTINGS, enabled: false, strictness: 'strict' });
+	});
+
+	it("drops a removed guest's phone mic, and lets absent guests' mics make way at the cap", () => {
+		let state = emptyRoom('ABCD');
+		const names = Array.from({ length: MAX_PHONE_MICS }, (_, i) => `Guest ${i}`);
+		names.forEach((name, i) => {
+			const on = applyMessage(state, { type: 'micOn' }, 'guest', context(name, `device${String(i).padStart(6, '0')}`));
+			if (on.kind !== 'state') throw new Error('expected state');
+			state = on.state;
+		});
+		const phones = (room: RoomState) => room.mics.filter((m) => m.kind === 'phone').map((m) => m.singer);
+		// Everyone is still here: no room for one more.
+		const full = applyMessage(state, { type: 'micOn' }, 'guest', { ...context('Zed', 'devicezzzzzz'), present: () => [...names, 'Zed'] });
+		expect(full).toMatchObject({ kind: 'error', reason: 'enough-phone-mics' });
+		// Guest 0 left: their mic makes way.
+		const room = applyMessage(state, { type: 'micOn' }, 'guest', { ...context('Zed', 'devicezzzzzz'), present: () => [...names.slice(1), 'Zed'] });
+		expect(room.kind === 'state' && phones(room.state)).toEqual([...names.slice(1), 'Zed']);
+		// The host removes Guest 1: their mic goes with them.
+		const removed = applyMessage(state, { type: 'removeGuest', deviceId: 'device000001', block: false, dropSongs: false }, 'admin', context());
+		expect(removed.kind === 'state' && phones(removed.state)).toEqual(names.filter((name) => name !== 'Guest 1'));
 	});
 
 	it('turns a guest phone into their mic and back, keeping its delay', () => {

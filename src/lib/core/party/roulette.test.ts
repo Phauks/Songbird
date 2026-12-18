@@ -6,7 +6,7 @@ import { emptyLibrary, setFavorite, type Library } from '../songs/library.ts';
 import { DEMO_SONGS } from '../songs/songs.ts';
 import { DEFAULT_PARTY } from './settings.ts';
 import { rouletteSongs } from './roulette-pool.ts';
-import { autoSpin, hiddenTitle, passable, passesLeft, passSpin, spin, spinPool, volunteer, type PoolSong, type SpinInput } from './roulette.ts';
+import { autoSpin, hiddenTitle, MAX_VOLUNTEERS, passable, passesLeft, passSpin, spin, spinPool, volunteer, type PoolSong, type SpinInput } from './roulette.ts';
 
 /** The extras that used to start on: leaderboard, crowd vote and awards. */
 const ALL_ON = { ...DEFAULT_PARTY, leaderboard: true, vote: true, awards: true };
@@ -73,13 +73,21 @@ describe('roulette spins', () => {
 
 	it('picks from volunteers, or the three who waited longest', () => {
 		let state = { ...room({ spinSingers: 'volunteers' }) };
-		state = volunteer(state, 'Dee', true);
-		state = volunteer(state, 'Eve', true);
-		state = volunteer(state, 'dee', false);
+		state = volunteer(state, 'Dee', true) as RoomState;
+		state = volunteer(state, 'Eve', true) as RoomState;
+		state = volunteer(state, 'dee', false) as RoomState;
 		expect(spinPool(state, ['Ana'])).toEqual(['Eve']);
 		const history = [entry('h1', 'Ana'), entry('h2', 'Ben'), entry('h3', 'Cy')];
 		const longest = { ...room({ spinSingers: 'longest' }), history };
 		expect(spinPool(longest, ['Ana', 'Dee'])).toEqual(['Dee', 'Cy', 'Ben']);
+	});
+
+	it('takes no volunteers while Roulette is off, and no more than MAX_VOLUNTEERS', () => {
+		const off = room({ spinSingers: 'volunteers' });
+		expect(volunteer({ ...off, party: { ...off.party, roulette: false } }, 'Dee', true)).toBe('roulette-off');
+		const full = { ...off, roulette: { ...off.roulette, volunteers: Array.from({ length: MAX_VOLUNTEERS }, (_, i) => `Guest ${i}`) } };
+		expect(volunteer(full, 'Dee', true)).toBe('not-allowed');
+		expect((volunteer(full, 'Guest 3', false) as RoomState).roulette.volunteers).toHaveLength(MAX_VOLUNTEERS - 1);
 	});
 
 	it('lets the spun singer pass while passes last, and starts the countdown again on stage', () => {

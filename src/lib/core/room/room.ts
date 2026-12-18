@@ -176,6 +176,8 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			return { kind: 'state', state: { ...state, playback } };
 		}
 		case 'resume': {
+			// A song held for its stems stays paused until it is ready (prep.ts releaseHeld; second app review, finding 33).
+			if (state.playback?.held) return { kind: 'error', reason: 'nothing-paused' };
 			// The start moves forward by the pause, so elapsed time carries on where it stopped.
 			const playback = resumePlayback(state.playback, tapTime(message.at, context.now));
 			if (!playback) return { kind: 'error', reason: 'nothing-paused' };
@@ -190,8 +192,11 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			const entry = state.nowPlaying;
 			if (!entry || !state.playback) return { kind: 'error', reason: 'nothing-playing' };
 			if (playedSecondsAt(state.playback, context.now) >= 0) return { kind: 'error', reason: 'song-started' };
-			// The song that was counting down goes back to the front, and nothing starts until the host says.
-			return { kind: 'state', state: { ...state, nowPlaying: null, playback: null, queue: [entry, ...state.queue] } };
+			// The song that was counting down goes back to the front, and nothing starts until the host
+			// says; the mix goes back to how it was before the start changed it (Playback.mixBefore).
+			const before = state.playback.mixBefore;
+			const mix = before ? { ...state.mix, key: before.key, tempo: before.tempo, vocals: before.vocals } : state.mix;
+			return { kind: 'state', state: { ...state, mix, nowPlaying: null, playback: null, queue: [entry, ...state.queue] } };
 		}
 		case 'shuffleQueue':
 			return { kind: 'state', state: { ...state, queue: shuffled(state.queue, context.random ?? Math.random) } };
@@ -290,12 +295,18 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 			const singer = normalizeName(context.sender ?? '');
 			if (!singer) return { kind: 'error', reason: 'name-first' };
 			const id = phoneMicId(context.deviceId);
-			const existing = state.mics.find((mic) => mic.id === id);
-			if (!existing && state.mics.filter((mic) => mic.kind === 'phone').length >= MAX_PHONE_MICS)
+			let current = state.mics;
+			const existing = current.find((mic) => mic.id === id);
+			// At the cap, phone mics of guests no longer in the room make way (second app review, finding 24).
+			if (!existing && current.filter((mic) => mic.kind === 'phone').length >= MAX_PHONE_MICS && context.present) {
+				const here = context.present();
+				current = current.filter((mic) => mic.kind !== 'phone' || (mic.singer !== null && here.some((name) => sameSinger(name, mic.singer!))));
+			}
+			if (!existing && current.filter((mic) => mic.kind === 'phone').length >= MAX_PHONE_MICS)
 				return { kind: 'error', reason: 'enough-phone-mics' };
 			const mic = { id, label: '', kind: 'phone' as const, singer, deviceId: context.deviceId, delay: existing?.delay ?? null };
 			// One mic per singer: their phone takes over from any other mic they had.
-			const others = state.mics.map((m) => (m.id !== id && m.singer !== null && sameSinger(m.singer, singer) ? { ...m, singer: null } : m));
+			const others = current.map((m) => (m.id !== id && m.singer !== null && sameSinger(m.singer, singer) ? { ...m, singer: null } : m));
 			const mics = existing ? others.map((m) => (m.id === id ? mic : m)) : [...others, mic];
 			return { kind: 'state', state: { ...state, mics } };
 		}
@@ -319,9 +330,13 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'closeRoom':
 			// Closing every socket and deleting the room are the room's part (relay/src/room.ts).
 			return { kind: 'broadcast-only' };
-		case 'removeGuest':
+		case 'removeGuest': {
 			// Closing the phone's sockets and the block list are the room's part (relay/src/room.ts).
-			return { kind: 'state', state: message.dropSongs ? dropPhoneSongs(state, message.deviceId) : state };
+			// The guest's phone mic goes too, so it neither keeps a slot nor the singer's name (finding 24).
+			const kept = message.dropSongs ? dropPhoneSongs(state, message.deviceId) : state;
+			const micId = phoneMicId(message.deviceId);
+			return { kind: 'state', state: kept.mics.some((mic) => mic.id === micId) ? { ...kept, mics: kept.mics.filter((mic) => mic.id !== micId) } : kept };
+		}
 		case 'factSettings':
 			return { kind: 'state', state: { ...state, facts: changeFactSettings(state.facts, message.facts) } };
 		case 'hideFact':
@@ -397,7 +412,8 @@ function applyRule(state: RoomState, message: ClientMessage, role: Role, context
 		case 'volunteer': {
 			const me = normalizeName(context.sender ?? '');
 			if (!me) return { kind: 'error', reason: 'name-first' };
-			return { kind: 'state', state: volunteer(state, me, message.on) };
+			const out = volunteer(state, me, message.on);
+			return typeof out === 'string' ? { kind: 'error', reason: out } : { kind: 'state', state: out };
 		}
 		case 'askTwist':
 		case 'dropTwist': {

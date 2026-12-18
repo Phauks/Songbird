@@ -42,10 +42,19 @@ export function entryTeam(teams: readonly Team[], entry: Pick<QueueEntry, 'singe
 	return teamOf(teams, entry.singer)?.id ?? null;
 }
 
+/**
+ * Most people on one team: each name makes the room's one stored value larger (2 MB at most,
+ * https://developers.cloudflare.com/durable-objects/platform/limits/), so a script cannot grow it
+ * for ever (second app review, finding 34). Our own number, far above the people in any room.
+ */
+export const MAX_TEAM_MEMBERS = 200;
+
 /** Puts a person on a team (or, with null, on none), taking them off any other. */
-export function joinTeam(teams: readonly Team[], name: string, id: TeamColor | null): Team[] | 'no-such-team' {
+export function joinTeam(teams: readonly Team[], name: string, id: TeamColor | null): Team[] | 'no-such-team' | 'not-allowed' {
 	const person = normalizeName(name);
 	if (id !== null && !teams.some((team) => team.id === id)) return 'no-such-team';
+	const into = teams.find((team) => team.id === id);
+	if (into && into.members.length >= MAX_TEAM_MEMBERS && !into.members.some((member) => sameSinger(member, person))) return 'not-allowed';
 	return teams.map((team) => {
 		const members = team.members.filter((member) => !sameSinger(member, person));
 		return team.id === id ? { ...team, members: [...members, person] } : { ...team, members };

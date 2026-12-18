@@ -5,17 +5,13 @@
  * visit.
  */
 import { isUnplayable, pickReplacement, replacementSearches } from '../../src/lib/core/songs/playable.ts';
+import { deezerGet } from './deezer.ts';
 
-const API = 'https://api.deezer.com';
 const KEEP_MS = 6 * 60 * 60 * 1000;
 
 type Fetcher = (path: string) => Promise<unknown>;
 
-async function deezer(path: string): Promise<unknown> {
-	const response = await fetch(API + path, { signal: AbortSignal.timeout(6000) });
-	if (!response.ok) throw new Error(`Deezer answered ${response.status}`);
-	return response.json();
-}
+const deezer = deezerGet;
 
 const kept = new Map<string, { at: number; track: unknown }>();
 

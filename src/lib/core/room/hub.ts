@@ -155,7 +155,7 @@ function micMessage(
 	}
 }
 
-export type Admission = { peer: Peer } | { reject: 'reload' | 'role' | 'host-key' };
+export type Admission = { peer: Peer } | { reject: 'reload' | 'role' | 'host-key' | 'device' };
 
 /**
  * Decides who a new socket is, from its URL: `?v=1&role=guest&name=Ana&device=…`.
@@ -176,6 +176,9 @@ export function admit(url: URL, hostKey: string | ((given: string) => boolean), 
 	const name = url.searchParams.get('name')?.slice(0, 48) || undefined;
 	const device = url.searchParams.get('device');
 	const deviceId = device && /^[A-Za-z0-9_-]{8,64}$/.test(device) ? device : undefined;
+	// A guest without an id could queue and cheer but never be seen, removed or blocked by the host
+	// (second app review, finding 25); the guest page always sends one (deviceId in room.svelte.ts).
+	if (role === 'guest' && !deviceId) return { reject: 'device' };
 	const output = role === 'guest' ? null : readOutputId(url.searchParams.get('out'));
 	return { peer: { role, name, deviceId, ...(output ? { output } : {}) } };
 }

@@ -103,6 +103,32 @@ describe('LiveScoring', () => {
 		expect(score!.singers[0].total).toBeGreaterThan(95);
 	});
 
+	it('gives a note sung all the way through full marks at any tempo, and a half-sung one half', () => {
+		/** Frames every 10 ms of real time while the song plays at `rate`, singing each note exactly up to `upTo` of it. */
+		const atRate = (rate: number, upTo: number): PitchFramesMessage[] => {
+			const cents: number[] = [];
+			for (let real = 0; real * rate < 3; real += 0.01) {
+				const t = real * rate;
+				const n = melody.notes.find((x) => x.start <= t && t < x.start + (x.end - x.start) * upTo);
+				cents.push(n ? n.midi * 100 : 0);
+			}
+			return [{ type: 'pitchFrames', micId: 'mic1', t0: 10_000 + 100, hop: 10, cents }];
+		};
+		for (const rate of [0.5, 1.5]) {
+			const room = { ...playing(), playback: { startedAt: 10_000, pausedAt: null, rate } };
+			const whole = new LiveScoring();
+			whole.setSong('e1', melody);
+			for (const m of atRate(rate, 1)) whole.frames(room, m);
+			expect(whole.flush()!.scores[0].notes.find(([i]) => i === 0)?.[1]).toBeGreaterThan(0.95);
+			const half = new LiveScoring();
+			half.setSong('e1', melody);
+			for (const m of atRate(rate, 0.5)) half.frames(room, m);
+			const share = half.flush()!.scores[0].notes.find(([i]) => i === 0)?.[1] ?? 0;
+			expect(share).toBeGreaterThan(0.4);
+			expect(share).toBeLessThan(0.6);
+		}
+	});
+
 	it('follows a key change mid-song: the singer is judged in the new key', () => {
 		const scoring = new LiveScoring();
 		const room = playing();

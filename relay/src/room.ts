@@ -389,6 +389,9 @@ export class Room extends DurableObject<Env> {
 		if (typeof message !== 'string') return;
 		const peer = this.screens.peer(ws);
 		if (!peer) return ws.close(1011, 'unknown screen');
+		// A guest's largest message (a song to queue, a batch of mic frames) is a few KB; a far larger
+		// one is refused before it is read, so it cannot load the room (second app review, finding 26).
+		if (peer.role === 'guest' && message.length > GUEST_MESSAGE_MAX) return ws.close(1009, 'message too big');
 		const room = await this.load();
 		const library = await this.library.load();
 		// A Soundstage's or host screen's own sound, for the log (core/sound/sound-report.ts).
@@ -1118,10 +1121,22 @@ export class Room extends DurableObject<Env> {
 		// The end of the song on stage, so the next one starts by itself (endSongIfOver).
 		const songEnd = room?.nowPlaying ? songEndsAt(room, prep?.status(room.nowPlaying.song.id)) : null;
 		if (songEnd !== null) at = Math.min(at, Math.max(Date.now(), songEnd));
+		// The end of the countdown for a song not ready to sing, so it is held then (holdForPrep), not
+		// left to run its whole length with no sound (second app review, finding 22).
+		const playback = room?.playback;
+		if (room?.nowPlaying && playback && !playback.held && playback.pausedAt === null && playback.startedAt > Date.now() && !prep?.isReadyToSing(room.nowPlaying.song.id))
+			at = Math.min(at, playback.startedAt);
 		await this.setAlarm(at);
 	}
 }
 
+
+/**
+ * Characters in one message from a guest device. Our own number: a queued song with its colours and
+ * every field is under 2 KB, and a mic sends at most 100 pitch frames at a time (MAX_FRAMES_PER_MESSAGE), under 2 KB;
+ * Cloudflare itself takes up to 32 MiB (https://developers.cloudflare.com/durable-objects/platform/limits/).
+ */
+const GUEST_MESSAGE_MAX = 64 * 1024;
 
 function randomToken(): string {
 	const bytes = crypto.getRandomValues(new Uint8Array(32));

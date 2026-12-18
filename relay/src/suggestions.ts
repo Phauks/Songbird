@@ -489,12 +489,17 @@ export class Suggestions {
 			const songs = await this.deps.catalog.search(`${ref.artist} ${ref.title}`);
 			const artist = foldForSearch(ref.artist);
 			const title = foldForSearch(ref.title);
+			// Only the song asked for: any other song by the artist would show with this one's reason
+			// and listener count (second app review, finding 43).
 			found =
-				songs.find((s) => foldForSearch(s.artist).includes(artist) && foldForSearch(s.title).startsWith(title)) ??
-				songs.find((s) => foldForSearch(s.artist).includes(artist)) ??
-				null;
+				songs.find((s) => {
+					if (!foldForSearch(s.artist).includes(artist)) return false;
+					const name = foldForSearch(s.title);
+					return name.startsWith(title) || (name.length > 0 && title.startsWith(name));
+				}) ?? null;
 		} catch {
-			found = null;
+			// No answer (the catalog was busy, say): not kept, so the next look asks again.
+			return null;
 		}
 		this.#resolved.set(key, found);
 		return found;

@@ -310,6 +310,8 @@ export class RoomConnection {
 	#receive(message: ServerMessage): void {
 		switch (message.type) {
 			case 'state':
+				// The room took the host key: now it is this browser's to keep (keepHostKey).
+				if (this.options.hostKey && this.#roomState === null) keepHostKey(this.options.hostKey);
 				this.#roomState = message.state;
 				this.state = this.#withTap(message.state);
 				this.listeners = message.listeners;
@@ -498,18 +500,23 @@ export function deviceId(): string {
 }
 
 /**
- * The host key from the address (`#key=…`), where the relay puts it when a night starts. It is
- * kept in this browser, so the host page and stage can be closed and opened again during the
- * night, and taken out of the address bar so it is not shown or shared.
+ * The host key from the address (`#key=…`), where the relay puts it when a night starts, taken out
+ * of the address bar so it is not shown or shared; else the one this browser kept. A key from the
+ * address is kept only once the room takes it (keepHostKey), so a link with a wrong key cannot
+ * replace a good one (second app review, finding 29).
  */
 export function hostKey(): string {
 	const match = /(?:^#|&)key=([A-Za-z0-9_-]+)/.exec(location.hash);
 	if (match) {
-		write(() => localStorage, 'songbird:key', match[1]);
 		history.replaceState(null, '', location.pathname + location.search);
 		return match[1];
 	}
 	return read(() => localStorage, 'songbird:key');
+}
+
+/** Keeps a host key the room took, so the host page and stage can be closed and opened again during the room. */
+export function keepHostKey(key: string): void {
+	write(() => localStorage, 'songbird:key', key);
 }
 
 export function formatDuration(seconds: number): string {

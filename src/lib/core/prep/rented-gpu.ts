@@ -30,8 +30,6 @@ export interface RentedGpuSettings {
 	maxHours: number;
 	/** Stop a machine after this many minutes without a song. */
 	idleMinutes: number;
-	/** Kept for saved settings; songs wait for the machine as long as its start deadline allows. */
-	startWaitMinutes: number;
 	minGpuRamGb: number;
 	/** 0 to 1. */
 	minReliability: number;
@@ -69,7 +67,6 @@ export const DEFAULT_RENTED_GPU_SETTINGS: RentedGpuSettings = {
 	nightBudget: 2,
 	maxHours: 4,
 	idleMinutes: 20,
-	startWaitMinutes: 8,
 	// HT-Demucs needs far less (the GPU models thread measured under 2 GB); a tier may ask for more.
 	minGpuRamGb: 8,
 	minReliability: 0.97,
@@ -86,7 +83,6 @@ const LIMITS = {
 	nightBudget: [0.1, 100],
 	maxHours: [0.25, 24],
 	idleMinutes: [5, 240],
-	startWaitMinutes: [1, 30],
 	minGpuRamGb: [4, 96],
 	minReliability: [0, 1],
 	raceMachines: [1, 3]

@@ -13,14 +13,14 @@ The code decides everything people see, through `describe(code)`:
 | `title` | One line, what happened, in plain words. |
 | `fix` | What to do about it. |
 | `severity` | `error` (will not happen until someone acts), `warning` (works, but worse), `info` (Songbird fixed it by itself). |
-| `retry` | `auto` (Songbird tries again at 5 s, 15 s, 45 s, then every 2 min, six tries), `button` (host presses Try again) or `none`. |
+| `retry` | `button` (host taps Try again) or `none`. Nothing tries again by itself; an `auto` kind once promised that and had no caller (second app review, finding 76). |
 | `audiences` | Which screens show it: admin always; the stage and phones only when it concerns them. |
 | `help` | The help page that explains it (`src/lib/core/errors/help.ts`). |
-| `publicTitle` | Gentler words for the TV and phones. |
+| `publicTitle` | Gentler words for the Soundstage and guest devices. |
 
-So the admin screen, the TV and phones word a problem the same way, and the wording lives in one tested file. The style follows Nielsen Norman Group's error-message guidelines: plain words, precise, constructive, no blame (https://www.nngroup.com/articles/error-message-guidelines/).
+So the host screen, the Soundstage and guest devices word a problem the same way, and the wording lives in one tested file. The style follows Nielsen Norman Group's error-message guidelines: plain words, precise, constructive, no blame (https://www.nngroup.com/articles/error-message-guidelines/).
 
-Tool output never leaves the host: `forAudience` strips `detail` before anything goes to the stage or phones.
+Tool output never leaves the host: `forAudience` strips `detail` before anything goes to the Soundstage or guest devices.
 
 `classifyToolFailure(tool, exitCode, output)` turns yt-dlp, processor and lyrics failures into codes, using the tools' own messages (tests in `problems.test.ts`). The YouTube bot check ("Sign in to confirm you're not a bot") is `youtube-blocked`; HTTP 403, "Requested format is not available" and a missing JavaScript runtime mean yt-dlp needs updating (https://github.com/yt-dlp/yt-dlp/wiki/FAQ, https://github.com/yt-dlp/yt-dlp/releases).
 
@@ -56,7 +56,7 @@ Trevor, 2026-12-04: "add ability to add crash reports/feature requests from with
 ## On screen (approved mockups, 2026-12-03)
 
 - The server sends each screen a `problems` message: admin gets every problem, the stage and phones only those meant for them, without `detail` (`forAudience`). Screens subscribe on connect and get updates when the list changes.
-- Admin: an alerts button in the top bar (`AlertsMenu`, approved queue row mockup, Trevor 2026-12-04: errors go to the top bar, not inline) lists one alert per problem; a cause shared by every song (`shared` in `problems.ts`, such as no rented GPU machine) is one alert naming how many songs wait (`src/lib/core/errors/alerts.ts`). For `separator-missing` the alert words the rented GPU's own reason (`cause`, a `GpuProblem`) and offers Open Rented GPU. The "needs you" banner (`ProblemsBanner`) and Problems card (`ProblemsPanel`) still show too, until they move onto the alerts. Help is a section of Settings (`HelpView`; Trevor, 2026-12-10: "settings should get pinned to the bottom part of the left side bar, and help reimplemented into it") with the topics, Report a problem and diagnostics export; Get help on an alert opens it at that problem's topic.
+- Admin: an alerts button in the top bar (`AlertsMenu`, approved queue row mockup, Trevor 2026-12-04: errors go to the top bar, not inline) lists one alert per problem; a cause shared by every song (`shared` in `problems.ts`, such as no rented GPU machine) is one alert naming how many songs wait (`src/lib/core/errors/alerts.ts`). For `separator-missing` the alert words the rented GPU's own reason (`cause`, a `GpuProblem`) and offers Open Rented GPU. Help is a section of Settings (`HelpView`; Trevor, 2026-12-10: "settings should get pinned to the bottom part of the left side bar, and help reimplemented into it") with the topics, Report a problem and diagnostics export; Get help on an alert opens it at that problem's topic.
 - Soundstage (`StageNotice`): no error words. "Back in a moment" while the room is unreachable; a song paused at its start waits with "Starts when the host presses play".
 - Phone: "Reconnecting to the room" after a drop, and the shared search-down wording with Try again.
 - Host-only endpoints: `POST /api/problems` (`retry`, `dismiss`, `retry-failed`; in the relay, `retry` on a shared cause retries every song it holds back). `GET /api/diagnostics` and `/api/report` are in `relay/src/help.ts`.

@@ -194,6 +194,26 @@ export function playerError(data: unknown): number | null {
 	}
 }
 
+/**
+ * Whether YouTube's player says it is not playing: true for ended (0), paused (2) or cued (5),
+ * false for playing (1) or buffering (3), null when the message does not say. The states are
+ * YouTube's (https://developers.google.com/youtube/iframe_api_reference#Playback_status). The player
+ * sends the state as `info.playerState` in the same `infoDelivery` messages that `playerTime` reads;
+ * that message form is the IFrame API's own and YouTube does not document it.
+ */
+export function playerStopped(data: unknown): boolean | null {
+	if (typeof data !== 'string' || data.length > 20_000) return null;
+	try {
+		const message = JSON.parse(data) as { event?: unknown; info?: { playerState?: unknown } | null };
+		const state = message?.event === 'infoDelivery' ? message.info?.playerState : undefined;
+		if (state === 0 || state === 2 || state === 5) return true;
+		if (state === 1 || state === 3) return false;
+		return null;
+	} catch {
+		return null;
+	}
+}
+
 /** The player's time in seconds from one of its messages (a JSON string); null for any other message. */
 export function playerTime(data: unknown): number | null {
 	if (typeof data !== 'string' || data.length > 20_000) return null;

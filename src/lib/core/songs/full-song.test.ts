@@ -10,6 +10,7 @@ import {
 	youtubeIdFromUrl,
 	youtubeIdsFromMusicBrainz,
 	playerError,
+	playerStopped,
 	playerTime,
 	youtubePlayerAddress
 } from './full-song.ts';
@@ -150,6 +151,18 @@ describe('following the player', () => {
 		expect(playerTime(JSON.stringify({ event: 'onReady' }))).toBeNull();
 		expect(playerTime('not json')).toBeNull();
 		expect(playerTime({ event: 'infoDelivery' })).toBeNull();
+	});
+
+	it('hears when the player stops or plays', () => {
+		const state = (playerState: number) => JSON.stringify({ event: 'infoDelivery', info: { playerState } });
+		expect(playerStopped(state(2))).toBe(true);
+		expect(playerStopped(state(0))).toBe(true);
+		expect(playerStopped(state(5))).toBe(true);
+		expect(playerStopped(state(1))).toBe(false);
+		expect(playerStopped(state(3))).toBe(false);
+		expect(playerStopped(state(-1))).toBeNull();
+		expect(playerStopped(JSON.stringify({ event: 'infoDelivery', info: { currentTime: 4 } }))).toBeNull();
+		expect(playerStopped('not json')).toBeNull();
 	});
 
 	it('hears when the player cannot play the video', () => {

@@ -20,11 +20,13 @@ export type Severity = 'error' | 'warning' | 'info';
 
 /**
  * How it can be retried:
- * - auto: Songbird tries again by itself, with growing waits (see `retryDelay`).
  * - button: the host can press Try again.
- * - none: retrying the same thing will not help; the fix is somewhere else.
+ * - none: retrying the same thing will not help, or the screen has its own way (song search's
+ *   Try again); the fix is somewhere else.
+ * Nothing tries again by itself: the "auto" kind had no caller, and its text promised a retry that
+ * never came (second app review, finding 76).
  */
-export type RetryKind = 'auto' | 'button' | 'none';
+export type RetryKind = 'button' | 'none';
 
 export const PROBLEM_CODES = [
 	// Getting a song ready (the prep pipeline)
@@ -111,7 +113,7 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 	},
 	'download-failed': {
 		severity: 'error',
-		retry: 'auto',
+		retry: 'button',
 		audiences: ['admin'],
 		help: 'youtube'
 	},
@@ -152,13 +154,13 @@ const PROBLEMS: Record<ProblemCode, ProblemInfo> = {
 	},
 	'tool-crashed': {
 		severity: 'error',
-		retry: 'auto',
+		retry: 'button',
 		audiences: ['admin'],
 		help: 'crash-recovery'
 	},
 	'search-down': {
 		severity: 'warning',
-		retry: 'auto',
+		retry: 'none',
 		audiences: ['admin', 'guest'],
 	},
 	'mic-silent': {
@@ -201,17 +203,6 @@ export function forAudience(problems: readonly Problem[], audience: Audience): P
 function withoutDetail(problem: Problem): Problem {
 	const { detail: _detail, ...rest } = problem;
 	return rest;
-}
-
-/** Auto retries: 5 s, 15 s, 45 s, then every 2 minutes, up to MAX_AUTO_ATTEMPTS. Our own choice. */
-export const MAX_AUTO_ATTEMPTS = 6;
-
-/** How long to wait before the next automatic try, or null to stop and leave it to the host. */
-export function retryDelay(problem: Pick<Problem, 'code' | 'attempts'>): number | null {
-	if (describe(problem.code).retry !== 'auto') return null;
-	const attempts = problem.attempts ?? 1;
-	if (attempts >= MAX_AUTO_ATTEMPTS) return null;
-	return Math.min(5_000 * 3 ** (attempts - 1), 120_000);
 }
 
 /** The helpers Songbird runs as separate programs. */

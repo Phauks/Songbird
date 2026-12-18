@@ -6,7 +6,7 @@
 	// thing plays at a time: it stops a preview when it opens and closes when a preview starts.
 	import { fullSongs } from '#lib/client/full-song.svelte.ts';
 	import { preview } from '#lib/client/preview.svelte.ts';
-	import { LISTEN_PLAYER_MESSAGE, PAUSE_PLAYER_MESSAGE, playerError, playerTime, youtubePlayerAddress } from '#lib/core/songs/full-song.ts';
+	import { LISTEN_PLAYER_MESSAGE, PAUSE_PLAYER_MESSAGE, playerError, playerStopped, playerTime, youtubePlayerAddress } from '#lib/core/songs/full-song.ts';
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
@@ -42,6 +42,8 @@
 		if (playerError(event.data) !== null) return fullSongs.refused(song);
 		const time = playerTime(event.data);
 		if (time !== null && fullSongs.open === song.id) fullSongs.time = time;
+		const stopped = playerStopped(event.data);
+		if (stopped !== null && fullSongs.open === song.id) fullSongs.stopped = stopped;
 	}
 
 	function pauseWhenHidden() {

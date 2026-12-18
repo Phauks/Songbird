@@ -24,8 +24,6 @@ export interface Team {
 
 export const MAX_TEAM_NAME = 24;
 
-export type TeamRefusal = 'teams-off' | 'no-such-team' | 'host-picks-teams' | 'no-team';
-
 /** The night's teams for a team count: teams kept by color, new ones empty, extra ones dropped. */
 export function fitTeams(teams: readonly Team[], count: TeamCount): Team[] {
 	return TEAM_COLORS.slice(0, count).map((id) => teams.find((team) => team.id === id) ?? { id, name: '', members: [] });

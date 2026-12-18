@@ -58,7 +58,7 @@ export function songAudioFromPackage(
 export function stemPath(pkg: Pick<StemPackage, 'input_sha256' | 'model'>, file: string): string {
 	if (!/^[0-9a-f]{64}$/.test(pkg.input_sha256)) throw new Error('bad package hash');
 	if (!/^[a-z0-9-]+$/.test(pkg.model)) throw new Error('bad model id');
-	// WAV from songs prepared on this computer before total rental, Opus from the GPU worker.
-	if (!/^[a-z0-9_-]+\.(wav|opus)$/.test(file)) throw new Error('bad stem file name');
+	// Opus from the GPU worker; WAV from songs prepared before total rental is gone (no legacy, Trevor 2026-12-04).
+	if (!/^[a-z0-9_-]+\.opus$/.test(file)) throw new Error('bad stem file name');
 	return `/api/stems/${pkg.input_sha256}/${pkg.model}/${file}`;
 }

@@ -7,6 +7,7 @@ Every song page can play the whole original recording, with no song prep, in You
 - A **Full song** button sits last in the song page's row of buttons, so its arrival moves nothing else. On narrow screens it is an icon the size of the heart. It shows only once the room has found a video (`FullSongButton.svelte`).
 - Pressing it turns the song art into YouTube's player, in the same place (`FullSongPlayer.svelte`): 480 px wide on wide screens, the full width on narrow ones, always 16:9 and never under 200 px. Pressing it again brings the art back.
 - Only one thing plays at a time: opening the player stops a preview, and starting a preview closes the player (`src/lib/client/full-song.svelte.ts`).
+- While a preview or the Full song plays on a screen that also plays the room's song, the room's song drops to a fifth of its level on that screen and comes back when it stops (Trevor's pick, 2026-12-18; `listenDuck` in `src/lib/core/songs/preview.ts`). A Full song counts as stopped once YouTube's player says it is paused or ended.
 - It plays on this device only. YouTube streams the video straight to the device; nothing passes through the room, the relay or the rented GPU, so it costs nothing.
 
 ## Finding the video, with no API key

@@ -6,11 +6,9 @@ import {
 	describe,
 	forAudience,
 	HELP_TOPICS,
-	MAX_AUTO_ATTEMPTS,
 	MAX_PROBLEMS,
 	PROBLEM_CODES,
 	needsHost,
-	retryDelay,
 	type Problem
 } from './problems.ts';
 import { HELP, HELP_ERRORS, isHelpError } from './help.ts';
@@ -46,16 +44,11 @@ group('who sees what', () => {
 	});
 });
 
-group('automatic retries', () => {
-	it('wait longer each time and stop after a few tries', () => {
-		const waits = [1, 2, 3, 4, 5, 6].map((attempts) => retryDelay({ code: 'download-failed', attempts }));
-		expect(waits).toEqual([5_000, 15_000, 45_000, 120_000, 120_000, null]);
-		expect(MAX_AUTO_ATTEMPTS).toBe(6);
-	});
-
-	it('never happen for problems a retry cannot fix', () => {
-		expect(retryDelay({ code: 'no-recording', attempts: 1 })).toBeNull();
-		expect(retryDelay({ code: 'separation-failed', attempts: 1 })).toBeNull();
+group('retries', () => {
+	it('offer Try again for a failed download or a crashed helper, since nothing tries again by itself', () => {
+		expect(describe('download-failed').retry).toBe('button');
+		expect(describe('tool-crashed').retry).toBe('button');
+		expect(describe('no-recording').retry).toBe('none');
 	});
 });
 

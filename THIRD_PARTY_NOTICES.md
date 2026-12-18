@@ -94,7 +94,7 @@ reaches the relay or anyone's device.
 
 | Program | Version | Licence | Source |
 | --- | --- | --- | --- |
-| Chrome Headless Shell (Chromium), through `playwright-core install --only-shell chromium` | 153.0.8010.12, the one playwright-core 1.63.0 pins (`browsers.json`) | BSD-3-Clause, with the licences of its third-party parts | [LICENSE](https://chromium.googlesource.com/chromium/src/+/main/LICENSE), "Copyright 2015 The Chromium Authors" |
+| Chrome Headless Shell (Chromium), through `playwright-core install --only-shell chromium` | 161.0.8219.4, the one playwright-core 1.66.1 pins (`browsers.json`) | BSD-3-Clause, with the licences of its third-party parts | [LICENSE](https://chromium.googlesource.com/chromium/src/+/main/LICENSE), "Copyright 2015 The Chromium Authors" |
 
 ### On a rented GPU machine
 
@@ -152,7 +152,7 @@ Every crate in Cargo.lock, for all platforms, grouped by licence. Regenerate wit
 `bun run licenses --notice`.
 
 <!-- cargo:start -->
-- **MIT OR Apache-2.0** (149): annotate-snippets, anstream, anstyle, anstyle-parse, anstyle-query, anstyle-wincon, anyhow, audio-core, audioadapter, audioadapter-buffers, audioadapter-sample, base64, bitflags, block-buffer, bumpalo, cc, cfg-if, chacha20, clap, clap_builder, clap_derive, clap_lex, colorchoice, cookie, cookie_store, cpufeatures, crawdad, crc32fast, crossbeam-deque, crossbeam-epoch, crossbeam-utils, crypto-common, daachorse, dasp_frame, dasp_sample, deranged, digest, displaydoc, document-features, either, encoding_rs_io, errno, find-msvc-tools, flate2, form_urlencoded, futures-core, futures-task, futures-util, getrandom, glob, granit-parser, hashbrown, heck, hermit-abi, hex, http, httparse, hybrid-array, idna, is_terminal_polyfill, itoa, js-sys, lazy_static, libc, litrs, log, num-complex, num-conv, num-integer, num-traits, num_cpus, once_cell, once_cell_polyfill, percent-encoding, powerfmt, primal-check, proc-macro2, quote, rand, rand_core, rayon, rayon-core, regex-lite, rten, rten-base, rten-gemm, rten-model-file, rten-onnx, rten-shape-inference, rten-simd, rten-tensor, rten-vecmath, rustc_version, rustfft, rustls-pki-types, rustversion, scopeguard, semver, serde, serde-saphyr, serde_core, serde_derive, serde_json, serde_spanned, sha1, sha2, shlex, simdutf8, smallvec, stable_deref_trait, strength_reduce, syn, tar, tempfile, thiserror, thiserror-impl, time, time-core, time-macros, toml, toml_datetime, toml_parser, toml_writer, transpose, tungstenite, typed-path, typeid, typenum, unicode-width, ureq, ureq-proto, url, utf8-zero, wasm-bindgen, wasm-bindgen-macro, wasm-bindgen-macro-support, wasm-bindgen-shared, windows-link, windows-sys, windows-targets, windows_aarch64_gnullvm, windows_aarch64_msvc, windows_i686_gnu, windows_i686_gnullvm, windows_i686_msvc, windows_x86_64_gnu, windows_x86_64_gnullvm, windows_x86_64_msvc, xattr
+- **MIT OR Apache-2.0** (152): annotate-snippets, anstream, anstyle, anstyle-parse, anstyle-query, anstyle-wincon, anyhow, audio-core, audioadapter, audioadapter-buffers, audioadapter-sample, base64, bitflags, block-buffer, bumpalo, cc, cfg-if, chacha20, clap, clap_builder, clap_derive, clap_lex, cmake, colorchoice, cookie, cookie_store, cpufeatures, crawdad, crc32fast, crossbeam-deque, crossbeam-epoch, crossbeam-utils, crypto-common, daachorse, dasp_frame, dasp_sample, deranged, digest, displaydoc, document-features, either, encoding_rs_io, errno, find-msvc-tools, flate2, form_urlencoded, futures-core, futures-task, futures-util, getrandom, glob, granit-parser, hashbrown, heck, hermit-abi, hex, http, httparse, hybrid-array, idna, is_terminal_polyfill, itoa, jobserver, js-sys, lazy_static, libc, litrs, log, num-complex, num-conv, num-integer, num-traits, num_cpus, once_cell, once_cell_polyfill, percent-encoding, pkg-config, powerfmt, primal-check, proc-macro2, quote, rand, rand_core, rayon, rayon-core, regex-lite, rten, rten-base, rten-gemm, rten-model-file, rten-onnx, rten-shape-inference, rten-simd, rten-tensor, rten-vecmath, rustc_version, rustfft, rustls-pki-types, rustversion, scopeguard, semver, serde, serde-saphyr, serde_core, serde_derive, serde_json, serde_spanned, sha1, sha2, shlex, simdutf8, smallvec, stable_deref_trait, strength_reduce, syn, tar, tempfile, thiserror, thiserror-impl, time, time-core, time-macros, toml, toml_datetime, toml_parser, toml_writer, transpose, tungstenite, typed-path, typeid, typenum, unicode-width, ureq, ureq-proto, url, utf8-zero, wasm-bindgen, wasm-bindgen-macro, wasm-bindgen-macro-support, wasm-bindgen-shared, windows-link, windows-sys, windows-targets, windows_aarch64_gnullvm, windows_aarch64_msvc, windows_i686_gnu, windows_i686_gnullvm, windows_i686_msvc, windows_x86_64_gnu, windows_x86_64_gnullvm, windows_x86_64_msvc, xattr
 - **MIT** (34): beat-this, bytecheck, bytecheck_derive, bytes, cfg_aliases, data-encoding, ebur128, extended, lindera, lindera-dictionary, lindera-segmenter, munge, munge_macro, nix, pinyin, ptr_meta, ptr_meta_derive, rancor, realfft, rend, rkyv, rkyv_derive, rubato, simd-adler32, slab, strsim, strum, strum_macros, synstructure, wana_kana, windowfunctions, winnow, zip, zmij
 - **Unicode-3.0** (18): icu_collections, icu_locale_core, icu_normalizer, icu_normalizer_data, icu_properties, icu_properties_data, icu_provider, litemap, potential_utf, tinystr, writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie, zerovec, zerovec-derive
 - **Apache-2.0 OR MIT** (16): autocfg, const-oid, equivalent, fastrand, idna_adapter, indexmap, multiversion_no_op, nohash-hasher, pin-project-lite, rustc-hash, utf8_iter, utf8parse, utf_types, uuid, zeroize, zeroize_derive
@@ -162,6 +162,7 @@ Every crate in Cargo.lock, for all platforms, grouped by licence. Regenerate wit
 - **Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT** (3): linux-raw-sys, rustix, wasi
 - **BSD-3-Clause** (3): ogg, opus-rs, subtle
 - **ISC** (3): any_ascii, rustls-webpki, untrusted
+- **CC0-1.0 OR MIT-0 OR Apache-2.0** (2): constant_time_eq, dunce
 - **Unlicense OR MIT** (2): byteorder, memchr
 - **Unlicense/MIT** (2): csv, csv-core
 - **Zlib OR Apache-2.0 OR MIT** (2): bytemuck, tinyvec
@@ -172,8 +173,9 @@ Every crate in Cargo.lock, for all platforms, grouped by licence. Regenerate wit
 - **Apache-2.0 AND ISC** (1): ring
 - **Apache-2.0 OR BSL-1.0** (1): ryu
 - **Apache-2.0 OR ISC OR MIT** (1): rustls
-- **CC0-1.0 OR MIT-0 OR Apache-2.0** (1): constant_time_eq
 - **CDLA-Permissive-2.0** (1): webpki-roots
+- **ISC AND (Apache-2.0 OR ISC)** (1): aws-lc-rs
+- **ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)** (1): aws-lc-sys
 - **MIT OR Apache-2.0 OR LGPL-2.1-or-later** (1): r-efi
 - **MIT OR Zlib OR Apache-2.0** (1): miniz_oxide
 - **Zlib** (1): zlib-rs

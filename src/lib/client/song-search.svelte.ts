@@ -38,6 +38,8 @@ export class SongSearch {
 	searching = $state(false);
 	/** `down`: the search answered with an error; `failed`: no answer at all. */
 	problem = $state<'down' | 'failed' | null>(null);
+	/** True until the artists, albums and playlists for the words have come, so "none" is not said too early. */
+	browsing = $state(false);
 	/** For a pasted YouTube link: whether it gave a song, or why not; null for words. */
 	link = $state<LinkAnswer | null>(null);
 	/** The box holds a YouTube link, so there are no artists, albums or playlists to show. */
@@ -96,10 +98,16 @@ export class SongSearch {
 		$effect(() => {
 			const text = current();
 			this.found = { artists: [], albums: [], playlists: [] };
-			if (!text || readYouTubeLink(text)) return;
+			if (!text || readYouTubeLink(text)) {
+				this.browsing = false;
+				return;
+			}
+			this.browsing = true;
 			const timer = setTimeout(async () => {
 				const answer = await findBrowse(text);
-				if (answer && text === current()) this.found = answer;
+				if (text !== current()) return;
+				if (answer) this.found = answer;
+				this.browsing = false;
 			}, SETTLE_MS);
 			return () => clearTimeout(timer);
 		});

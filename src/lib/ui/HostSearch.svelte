@@ -129,13 +129,13 @@
 	{:else if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length || mine.length)}
 		<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} {mine} onmine={openMine} row onopen={close} />
 	{:else if typed && show === 'artists'}
-		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
+		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else if !search.browsing}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 	{:else if typed && show === 'albums'}
-		{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} onopen={close} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
+		{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} onopen={close} />{:else if !search.browsing}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
 	{:else if typed && show === 'playlists'}
 		{#if found.playlists.length || mine.length}
 			<BrowseCards artists={[]} albums={[]} playlists={found.playlists} {mine} onmine={openMine} onopen={close} />
-		{:else}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
+		{:else if !search.browsing}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
 	{/if}
 
 	{#if typed && (show === 'all' || show === 'songs' || search.pasted)}

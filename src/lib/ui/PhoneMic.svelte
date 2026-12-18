@@ -51,21 +51,34 @@
 		void open(micId);
 	});
 
+	/** The panel has closed: a mic that opens after this (a late permission answer) is closed at once. */
+	let closed = false;
+
 	async function open(id: string) {
-		input = new MicInput({ micId: id, onLevel: (level) => (levels = [...levels.slice(1), level]) });
+		const opening = new MicInput({ micId: id, onLevel: (level) => (levels = [...levels.slice(1), level]) });
+		input = opening;
 		try {
-			stopStream = await streamPitch(input, room, (frames: LivePitchFrame[]) => {
+			const stopping = await streamPitch(opening, room, (frames: LivePitchFrame[]) => {
 				const last = frames[frames.length - 1];
 				sung = last && last.midi !== null && last.clarity >= 0.5 ? last.midi : null;
 			});
+			if (closed || input !== opening) {
+				stopping();
+				opening.stop();
+				return;
+			}
+			stopStream = stopping;
 			room.syncClock();
 			step = mic?.delay != null ? 'singing' : 'check';
 			try {
-				wakeLock = await (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen') ?? null;
+				const lock = (await (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen')) ?? null;
+				if (closed) void lock?.release().catch(() => {});
+				else wakeLock = lock;
 			} catch {
 				// Keeping the screen awake is a nicety; the mic still works without it.
 			}
 		} catch (cause) {
+			if (closed) return;
 			error =
 				cause instanceof DOMException && cause.name === 'NotAllowedError'
 					? m.phonemic_blocked()
@@ -129,9 +142,12 @@
 		room.send({ type: 'micOff' });
 		onclose();
 	}
-	onDestroy(stop);
+	onDestroy(() => {
+		closed = true;
+		stop();
+	});
 
-	$effect(() => melodyLoad.follow(entry?.song, entry ? room.prep[entry.song.id]?.step : undefined));
+	$effect(() => melodyLoad.follow(entry?.song, entry ? room.prep[entry.song.id]?.step : undefined, entry ? room.prep[entry.song.id]?.source?.ref : undefined));
 	$effect(() => {
 		if (step !== 'singing') return;
 		return everyFrame(() => (serverNow = room.serverNow()));
@@ -159,6 +175,8 @@
 		return peak > 0.85 ? m.phonemic_too_loud() : peak > 0.08 ? m.phonemic_good() : m.phonemic_quiet();
 	});
 </script>
+
+<svelte:window onkeydown={(event) => event.key === 'Escape' && onclose()} />
 
 <div class="cover">
 	<div class="sheet" role="dialog" aria-label={m.phonemic_dialog()}>

@@ -24,6 +24,8 @@
 	{#if art && art !== broken}<img
 			src={art}
 			alt=""
+			loading="lazy"
+			decoding="async"
 			width={size}
 			height={size}
 			style:border-radius="{radius}px"

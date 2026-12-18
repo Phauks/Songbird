@@ -30,18 +30,23 @@ export class SongFile<T> {
 		this.#start = start;
 	}
 
-	/** Follows `song`, or clears the file for null. `step` is the song's prep step. */
-	follow(song: SongRef | null | undefined, step: string | undefined): void {
+	/**
+	 * Follows `song`, or clears the file for null. `step` is the song's prep step, and `recording`
+	 * the upload it is made from (PrepStatus.source.ref): after Change recording the song keeps its
+	 * id, so its files are new only by their recording.
+	 */
+	follow(song: SongRef | null | undefined, step: string | undefined, recording = ''): void {
 		if (!song) {
 			this.#for = this.#asked = '';
 			this.value = null;
 			return;
 		}
-		if (song.id !== this.#for) {
-			this.#for = song.id;
+		const which = `${song.id}\u0000${recording}`;
+		if (which !== this.#for) {
+			this.#for = which;
 			this.value = this.#start(song);
 		}
-		const asked = `${song.id}:${step ?? ''}`;
+		const asked = `${which}:${step ?? ''}`;
 		if (this.value !== null || asked === this.#asked) return;
 		this.#asked = asked;
 		const id = song.id;
@@ -49,7 +54,7 @@ export class SongFile<T> {
 			.then((response) => (response.ok ? response.json() : null))
 			.then((found: unknown) => {
 				const value = found === null ? null : this.#parse(found);
-				if (this.#for === id && value !== null) this.value = value;
+				if (this.#for === which && value !== null) this.value = value;
 			})
 			.catch(() => {});
 	}

@@ -40,6 +40,14 @@ export interface SingerLive {
 
 /** Seconds of the singer's line kept for drawing. */
 const TRACE_SECONDS = 12;
+/**
+ * How often a screen checks its connection, and how long it waits for the answer, in ms: our own
+ * choice. The room answers 'ping' with 'pong' without waking and with no billed duration
+ * (setWebSocketAutoResponse, https://developers.cloudflare.com/durable-objects/platform/pricing/);
+ * as an incoming message it counts at most 1/20 of a request, so 6 an hour for each screen.
+ */
+const KEEP_ALIVE_MS = 30_000;
+const KEEP_ALIVE_ANSWER_MS = 10_000;
 
 export interface ConnectionOptions {
 	name?: string;
@@ -102,6 +110,9 @@ export class RoomConnection {
 	#reactionId = 0;
 	#clockOffset = 0;
 	#ticker: ReturnType<typeof setInterval> | null = null;
+	#keepAlive: ReturnType<typeof setInterval> | null = null;
+	/** When this screen last heard from the room, in device ms. */
+	#heardAt = 0;
 	#errorTimer: ReturnType<typeof setTimeout> | null = null;
 	#pings: ClockSample[] = [];
 	#delayChecks = new Set<(check: DelayCheckMessage) => void>();
@@ -132,19 +143,47 @@ export class RoomConnection {
 				if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
 			});
 		};
-		socket.onmessage = (event) => this.#receive(JSON.parse(event.data) as ServerMessage);
-		socket.onclose = (event) => {
-			this.connected = false;
-			if (this.#closed || event.code === 4001) return;
-			void this.#checkRoom();
-			// Back off up to 10 seconds, so a phone that slept or a restarted app rejoins by itself.
-			const delay = Math.min(10_000, 500 * 2 ** this.#retry++);
-			this.#retryTimer = setTimeout(() => {
-				this.#retryTimer = null;
-				if (!this.#closed) this.connect();
-			}, delay);
+		socket.onmessage = (event) => {
+			this.#heardAt = Date.now();
+			// The room answers a keep-alive itself, without waking (relay/src/room.ts).
+			if (event.data === 'pong') return;
+			this.#receive(JSON.parse(event.data) as ServerMessage);
 		};
+		this.#heardAt = Date.now();
+		this.#keepAlive ??= setInterval(() => this.#checkAlive(), KEEP_ALIVE_MS);
+		socket.onclose = (event) => this.#dropped(socket, event.code);
 		this.#ticker ??= setInterval(() => (this.now = Date.now() + this.#clockOffset), 250);
+	}
+
+	/**
+	 * A connection that died without a word (a phone that slept, a network that changed) still
+	 * looks open: every KEEP_ALIVE_MS the screen says something, and a socket that heard nothing
+	 * back since the last time is let go and opened again.
+	 */
+	#checkAlive(): void {
+		const socket = this.#socket;
+		if (this.#closed || !socket || socket.readyState !== WebSocket.OPEN) return;
+		if (Date.now() - this.#heardAt > KEEP_ALIVE_MS + KEEP_ALIVE_ANSWER_MS) {
+			socket.onclose = null;
+			socket.onmessage = null;
+			socket.close();
+			this.#dropped(socket, 1006);
+			return;
+		}
+		socket.send('ping');
+	}
+
+	#dropped(socket: WebSocket, code: number): void {
+		if (this.#socket !== socket) return;
+		this.connected = false;
+		if (this.#closed || code === 4001) return;
+		void this.#checkRoom();
+		// Back off up to 10 seconds, so a phone that slept or a restarted app rejoins by itself.
+		const delay = Math.min(10_000, 500 * 2 ** this.#retry++);
+		this.#retryTimer = setTimeout(() => {
+			this.#retryTimer = null;
+			if (!this.#closed) this.connect();
+		}, delay);
 	}
 
 	/**
@@ -216,6 +255,8 @@ export class RoomConnection {
 		this.#socket?.close();
 		if (this.#ticker) clearInterval(this.#ticker);
 		this.#ticker = null;
+		if (this.#keepAlive) clearInterval(this.#keepAlive);
+		this.#keepAlive = null;
 		this.#stopFrameReports?.();
 		this.#stopFrameReports = null;
 	}

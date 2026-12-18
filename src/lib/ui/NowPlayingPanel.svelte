@@ -52,7 +52,7 @@
 	const endsAt = $derived(live?.playback?.endsEarly && live.playback.plan ? planEnd(live.playback.plan) : null);
 
 	const songMap = new SongMapFetch();
-	$effect(() => songMap.follow(entry?.song.id));
+	$effect(() => songMap.follow(entry?.song.id, prep?.step, prep?.source?.ref));
 	const parts = $derived(timelineParts(songMap.map, duration));
 	const offer = $derived(live && songMap.map && !paused && countdown === 0 ? skipOffer(songMap.map, live.trim, time) : null);
 

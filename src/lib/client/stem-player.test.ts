@@ -232,6 +232,23 @@ describe('StemPlayer key and tempo', () => {
 		expect(player.fallback).toBeNull();
 	});
 
+	it('tries a song again after its download failed once, and ends a cancelled download quietly', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const player = new StemPlayer(() => 0, stage() as never, fakeEngine().factory);
+		vi.stubGlobal('fetch', async () => new Response('gone', { status: 503 }));
+		await expect(player.load(audio)).rejects.toThrow(/HTTP 503/);
+		expect(player.loaded).toBeNull();
+		vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(4)));
+		await player.load(audio);
+		expect(player.loaded).toBe(JSON.stringify((audio as { stems: object }).stems));
+		// A skip cancels a download in flight: no error comes out of it.
+		player.unload();
+		vi.stubGlobal('fetch', (_url: string, init: { signal: AbortSignal }) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+		const loading = player.load(audio);
+		player.unload();
+		await expect(loading).resolves.toBeUndefined();
+	});
+
 	it('plays the song as it is when the stretchers will not load', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
 		const player = new StemPlayer(() => 0, stage() as never, fakeEngine('no WebAssembly').factory);

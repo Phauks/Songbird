@@ -19,6 +19,8 @@ import { peakDb, type SoundReport } from '#lib/core/sound/sound-report.ts';
 const REPORT_EVERY_MS = 10_000;
 /** How often the sound's level is looked at between reports, in ms. */
 const PEAK_EVERY_MS = 250;
+/** How long after a failed stem download the song is tried again, in ms: our own choice, long enough not to flood the room. */
+const RETRY_LOAD_MS = 5_000;
 
 export interface SongSoundOptions {
 	/** The audio context the song plays in; a Soundstage shares its own with the beeps (beeps.ts stageAudio). */
@@ -38,6 +40,10 @@ export class SongSound {
 	#load = 'none';
 	/** The last trouble the song engine had after the song loaded, for the sound report. */
 	#trouble: string | null = null;
+	/** The song whose stems last failed to load, by its stem addresses, and when. */
+	#failed: { key: string; at: number; error: string } | null = null;
+	/** Counts up after a failed load's pause, so the stems are asked for again. */
+	#retries = $state(0);
 
 	constructor(
 		private readonly room: () => RoomConnection | null,
@@ -101,12 +107,22 @@ export class SongSound {
 				this.#load = 'none';
 				return player.unload();
 			}
-			if (player.loaded === JSON.stringify(audio.stems)) return;
+			const key = JSON.stringify(audio.stems);
+			if (player.loaded === key) return;
+			// After a failed load the error stays up, and the same song is tried again after a pause.
+			void this.#retries;
+			const failed = this.#failed;
+			if (failed?.key === key) {
+				this.error = failed.error;
+				if (Date.now() < failed.at + RETRY_LOAD_MS) return;
+			}
 			this.#load = 'fetching';
 			this.#trouble = null;
 			player.load(audio).then(
 				() => {
 					if (!player.loaded) return;
+					this.#failed = null;
+					this.error = null;
 					this.#load = 'ready';
 					this.#report(connection, player, 'song loaded');
 				},
@@ -114,6 +130,8 @@ export class SongSound {
 					const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 					this.#load = 'failed';
 					this.error = m.stage_song_failed_play({ error: error instanceof Error ? error.message : String(error) });
+					this.#failed = { key, at: Date.now(), error: this.error };
+					setTimeout(() => this.#retries++, RETRY_LOAD_MS);
 					this.#report(connection, player, `song failed: ${text}`);
 				}
 			);

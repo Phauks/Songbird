@@ -249,7 +249,10 @@ export class StemPlayer {
 		return this.#transport ? this.#songKey : null;
 	}
 
-	/** Downloads and decodes a song's stems, replacing the current song. */
+	/**
+	 * Downloads and decodes a song's stems, replacing the current song. A load that fails forgets
+	 * the song, so the next call tries again; one cancelled by `unload` or another song ends quietly.
+	 */
 	async load(audio: SongAudio): Promise<void> {
 		const key = JSON.stringify(audio.stems);
 		if (key === this.#songKey) return;
@@ -257,6 +260,16 @@ export class StemPlayer {
 		this.#songKey = key;
 		const abort = new AbortController();
 		this.#loading = abort;
+		try {
+			await this.#loadFiles(audio, key, abort);
+		} catch (error) {
+			if (abort.signal.aborted || this.#songKey !== key) return;
+			this.unload();
+			throw error;
+		}
+	}
+
+	async #loadFiles(audio: SongAudio, key: string, abort: AbortController): Promise<void> {
 		const entries = await Promise.all(
 			Object.entries(audio.stems).map(async ([stem, url]) => {
 				const response = await fetch(url, { signal: abort.signal });

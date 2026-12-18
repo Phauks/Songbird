@@ -30,7 +30,7 @@
 	} = $props();
 
 	const parts = new SongPartsFetch();
-	$effect(() => parts.follow(entry.song.id, partsRev));
+	$effect(() => parts.follow(entry.song.id, partsRev, room?.prep[entry.song.id]?.step));
 
 	const singers = $derived(singersOf(entry));
 	const me = $derived(singers.findIndex((other) => sameSinger(other, name)));

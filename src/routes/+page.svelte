@@ -183,7 +183,7 @@
 	$effect(() => {
 		if (room?.lost === 'no-room') location.reload();
 	});
-	$effect(() => songMap.follow(onStage ? singing?.song.id : null));
+	$effect(() => songMap.follow(onStage ? singing?.song.id : null, singing ? room?.prep[singing.song.id]?.step : undefined, singing ? room?.prep[singing.song.id]?.source?.ref : undefined));
 	const songTime = $derived(room?.songTime ?? 0);
 	const running = $derived(onStage && !!live?.playback && live.playback.pausedAt === null && songTime >= 0);
 	const myBreak = $derived(running && songMap.map ? breakAt(songMap.map, songTime) : null);
@@ -495,11 +495,11 @@
 			{:else if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length)}
 				<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} row />
 			{:else if typed && show === 'artists'}
-				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
+				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else if !search.browsing}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 			{:else if typed && show === 'albums'}
-				{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} />{:else}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
+				{#if found.albums.length}<BrowseCards artists={[]} albums={found.albums} />{:else if !search.browsing}<p class="empty">{m.browse_no_albums({ query: typed })}</p>{/if}
 			{:else if typed && show === 'playlists'}
-				{#if found.playlists.length}<BrowseCards artists={[]} albums={[]} playlists={found.playlists} />{:else}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
+				{#if found.playlists.length}<BrowseCards artists={[]} albums={[]} playlists={found.playlists} />{:else if !search.browsing}<p class="empty">{m.browse_no_playlists({ query: typed })}</p>{/if}
 			{/if}
 
 			{#if !typed}

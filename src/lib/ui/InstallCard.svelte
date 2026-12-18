@@ -18,6 +18,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={(event) => event.key === 'Escape' && steps && (steps = false)} />
+
 <section class="install" aria-labelledby="install-title">
 	<div class="top">
 		<span class="tile" aria-hidden="true">

@@ -162,10 +162,10 @@
 	const lyricsLoad = lyricsFile();
 	const envelopesLoad = envelopesFile();
 	const romanLoad = romanFile();
-	$effect(() => melodyLoad.follow(live?.scoring.tune ? entry?.song : null, prep?.step));
-	$effect(() => lyricsLoad.follow(entry?.song, prep?.step));
-	$effect(() => envelopesLoad.follow(entry?.song, prep?.step));
-	$effect(() => romanLoad.follow(display && display.romanization !== 'off' ? entry?.song : null, prep?.step));
+	$effect(() => melodyLoad.follow(live?.scoring.tune ? entry?.song : null, prep?.step, prep?.source?.ref));
+	$effect(() => lyricsLoad.follow(entry?.song, prep?.step, prep?.source?.ref));
+	$effect(() => envelopesLoad.follow(entry?.song, prep?.step, prep?.source?.ref));
+	$effect(() => romanLoad.follow(display && display.romanization !== 'off' ? entry?.song : null, prep?.step, prep?.source?.ref));
 	const melody = $derived(melodyLoad.value);
 	const lyrics = $derived(lyricsLoad.value);
 	const envelopes = $derived(envelopesLoad.value);
@@ -294,7 +294,7 @@
 	// song asks, so with one guest the recording's own singers name the lines (approved mockup
 	// "Singers on every line", 2026-12-05; Trevor: "We should always denote who sings what").
 	const songParts = new SongPartsFetch();
-	$effect(() => songParts.follow(entry?.song.id, live?.partsRev ?? 0));
+	$effect(() => songParts.follow(entry?.song.id, live?.partsRev ?? 0, prep?.step));
 	const duet = $derived.by(() => {
 		// A side by side battle has no parts: everyone sings every line.
 		if (!entry || singers.length < 2 || !songParts.lines.length || entry.battle?.format === 'side') return null;
@@ -358,7 +358,7 @@
 	const dimNow = $derived(display ? (entry && inLongBreak(lyrics, songTime) ? Math.min(display.dim, 15) : display.dim) : 55);
 	// Breaks and skip notices (trim mockups approved 2026-12-03, src/lib/core/playback/trim.ts).
 	const songMap = new SongMapFetch();
-	$effect(() => songMap.follow(entry?.song.id));
+	$effect(() => songMap.follow(entry?.song.id, prep?.step, prep?.source?.ref));
 	/** The server's song map, or sung lines from the timed lyrics until one exists, run on while the vocals do. */
 	const mapNow = $derived(
 		songMap.map ??

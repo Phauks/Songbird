@@ -72,6 +72,10 @@ export class MicInput implements PitchInput {
 	#listeners = new Set<(block: Block) => void>();
 	/** Device ms of the detector's time zero. */
 	#zero = 0;
+	/** True while the browser is asked for the mic. */
+	#opening = false;
+	/** Counts each stop, so an open that a stop overtook can tell. */
+	#opened = 0;
 	/**
 	 * Whether pitch is worked out. Off while the room is not scoring, so the meter and delay
 	 * check still work but no pitch detection runs (Trevor, 2026-12-03: every step can be off).
@@ -104,10 +108,31 @@ export class MicInput implements PitchInput {
 		return typeof settings?.latency === 'number' ? settings.latency : undefined;
 	}
 
-	/** Opens the mic. Frames carry device seconds (Date.now() / 1000) in `time`. */
+	/**
+	 * Opens the mic. Frames carry device seconds (Date.now() / 1000) in `time`. A `stop` while the
+	 * browser still asks for the mic closes it as soon as it opens, and this throws an AbortError.
+	 */
 	async start(onFrames: (frames: LivePitchFrame[]) => void): Promise<void> {
 		this.#onFrames = onFrames;
-		if (this.#context) return;
+		if (this.#context || this.#opening) return;
+		this.#opening = true;
+		const opening = this.#opened;
+		try {
+			await this.#open();
+		} catch (error) {
+			// A mic that opened before a later step failed is not left on.
+			this.#close();
+			throw error;
+		} finally {
+			this.#opening = false;
+		}
+		if (opening !== this.#opened) {
+			this.#close();
+			throw new DOMException('The mic was closed while it opened.', 'AbortError');
+		}
+	}
+
+	async #open(): Promise<void> {
 		const { inputId, channel } = this.#options;
 		// Processing meant for calls (echo cancelling, noise removal, automatic gain) bends pitch and level.
 		this.#stream = await navigator.mediaDevices.getUserMedia({
@@ -141,6 +166,11 @@ export class MicInput implements PitchInput {
 	}
 
 	stop(): void {
+		this.#opened++;
+		this.#close();
+	}
+
+	#close(): void {
 		this.#node?.disconnect();
 		this.#stream?.getTracks().forEach((track) => track.stop());
 		void this.#context?.close();
@@ -239,6 +269,9 @@ export async function streamPitch(input: MicInput, room: MicLink, onFrames?: (fr
 	};
 }
 
+/** How long a delay check waits for the room's beep plan, in ms: our own choice, well past a slow round trip. */
+const DELAY_CHECK_ANSWER_MS = 10_000;
+
 /**
  * Runs a delay check for one mic: asks the room for beeps, listens, reports what was heard.
  * Resolves with how many beeps were heard; the room stores the delay on the mic.
@@ -249,9 +282,15 @@ export function checkDelay(
 	onHeard?: (count: number) => void
 ): Promise<number> {
 	return new Promise((resolve) => {
+		// A room that never sends the beeps ends the check with none heard, so it can be tried again.
+		const timer = setTimeout(() => {
+			stop();
+			resolve(0);
+		}, DELAY_CHECK_ANSWER_MS);
 		const stop = room.onDelayCheck(async (check) => {
 			if (check.micId !== input.micId) return;
 			stop();
+			clearTimeout(timer);
 			const offset = room.toServer(0);
 			const heard = await input.listenForBeeps(check.plan, (serverSeconds) => (serverSeconds * 1000 - offset) / 1000);
 			onHeard?.(heard.length);

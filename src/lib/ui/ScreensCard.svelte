@@ -62,8 +62,11 @@
 		outputs = answer.outputs;
 	}
 
+	/** The card itself: Screens sits in two places, and a place not shown asks the room nothing. */
+	let card = $state<HTMLElement | null>(null);
+
 	async function refresh(): Promise<void> {
-		if (!hostKey || document.hidden) return;
+		if (!hostKey || document.hidden || !card || card.getClientRects().length === 0) return;
 		try {
 			await take(await call('/api/screens'));
 		} catch {
@@ -75,7 +78,17 @@
 		void hostKey;
 		void refresh();
 		const timer = setInterval(() => void refresh(), REFRESH_MS);
-		return () => clearInterval(timer);
+		// Asked at once when its place opens, not at the next refresh.
+		const seen = card
+			? new IntersectionObserver((entries) => {
+					if (entries.some((entry) => entry.isIntersecting)) void refresh();
+				})
+			: null;
+		if (card) seen?.observe(card);
+		return () => {
+			clearInterval(timer);
+			seen?.disconnect();
+		};
 	});
 
 	async function add(event: SubmitEvent): Promise<void> {
@@ -142,7 +155,7 @@
 	}
 </script>
 
-<section class="card screens" aria-labelledby="screens-title">
+<section class="card screens" aria-labelledby="screens-title" bind:this={card}>
 	<CardTitle id="screens-title" icon={Monitor}>{m.screens_title()}</CardTitle>
 	<div class="body">
 		{#if !only}

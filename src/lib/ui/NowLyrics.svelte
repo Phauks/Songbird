@@ -21,10 +21,10 @@
 	const prep = $derived(entry ? room?.prep[entry.song.id] : undefined);
 
 	const lyrics = lyricsFile();
-	$effect(() => lyrics.follow(entry?.song, prep?.step));
+	$effect(() => lyrics.follow(entry?.song, prep?.step, prep?.source?.ref));
 	// Who sings each line, beside the lyrics (approved mockup "Singers on every line", 2026-12-05).
 	const songParts = new SongPartsFetch();
-	$effect(() => songParts.follow(entry?.song.id, live?.partsRev ?? 0));
+	$effect(() => songParts.follow(entry?.song.id, live?.partsRev ?? 0, prep?.step));
 	const lineTagsOf = $derived.by(() => {
 		if (!entry || !songParts.lines.length || entry.battle?.format === 'side') return undefined;
 		const names = singersOf(entry);

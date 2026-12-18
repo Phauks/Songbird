@@ -19,6 +19,8 @@
 	};
 </script>
 
+<svelte:window onkeydown={(event) => event.key === 'Escape' && speakers.tipOpen && (speakers.tipOpen = false)} />
+
 {#if speakers.tipOpen}
 	<div class="tip" role="dialog" aria-labelledby="tip-title">
 		<strong id="tip-title">{m.monitor_tip_title()}</strong>

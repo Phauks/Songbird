@@ -165,7 +165,7 @@
 	// menu in Who's singing and the parts editor.
 	const songParts = new SongPartsFetch();
 	const duetEntry = $derived(live?.nowPlaying && singersOf(live.nowPlaying).length > 1 ? live.nowPlaying : null);
-	$effect(() => songParts.follow(duetEntry?.song.id, live?.partsRev ?? 0));
+	$effect(() => songParts.follow(duetEntry?.song.id, live?.partsRev ?? 0, duetEntry ? room?.prep[duetEntry.song.id]?.step : undefined));
 	const duet = $derived.by(() => {
 		if (!duetEntry || !songParts.lines.length) return null;
 		const count = singersOf(duetEntry).length;

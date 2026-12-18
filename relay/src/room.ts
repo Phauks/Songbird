@@ -568,11 +568,13 @@ export class Room extends DurableObject<Env> {
 		if (route === 'GET /api/gpu/console') return Response.json({ events: await machines.consoleLog() });
 		if (route === 'POST /api/gpu/start') {
 			await machines.startNow();
+			(await this.prep()).resume();
 			await this.schedule();
 		} else if (route === 'POST /api/gpu/retry') {
 			// "Try other machines" while starting: let these go and search again.
 			await machines.stop('host');
 			await machines.startNow();
+			(await this.prep()).resume();
 			await this.schedule();
 		} else if (route === 'POST /api/gpu/replace') {
 			// Replace on one machine's row in the console: {machine} is the provider's id.

@@ -51,6 +51,7 @@ import type { Song } from '../../src/lib/core/songs/songs.ts';
 import { DEFAULT_STORAGE_SETTINGS, songsToClear, type StoredSong } from '../../src/lib/core/prep/storage.ts';
 import { WorkerError, type WorkerApi } from './machine-link.ts';
 import type { WorkerRoute } from './machines.ts';
+import { HELD_ROUTE } from '../../src/lib/core/prep/rented-gpu.ts';
 import type { SwapReason, WorkActivity } from '../../src/lib/core/prep/rental-log.ts';
 import type { SeparationModel } from '../../src/lib/core/prep/separation-model.ts';
 import { storedPathFor, type SongFiles } from './song-files.ts';
@@ -61,6 +62,8 @@ export interface PrepMachines {
 	busy(active: boolean): Promise<void>;
 	songDone(seconds: number): Promise<void>;
 	replace(machine: string, why: string): Promise<void>;
+	/** A new song came: a machine the host stopped may start again (machines.ts MachinesStored.held). */
+	release?(): Promise<void>;
 	/** A line for the host's console: what the machine does with the songs. */
 	activity?(event: WorkActivity): Promise<void>;
 }
@@ -115,6 +118,8 @@ interface Flight {
 	movedAt: number;
 	/** Machines swapped because YouTube refused this song; one swap, then it fails. */
 	refusals: number;
+	/** Machines swapped because this song made no progress; one swap, then it fails. */
+	stalls?: number;
 	/** The music video is asked for (video mode, and the match is a music video). */
 	video?: boolean;
 	/** The music video is being kept, on the side so other songs keep moving; then how it ended. */
@@ -133,6 +138,20 @@ const STORE_KEY = 'prep';
 const VIDEO_TIMEOUT_MS = 10 * 60_000;
 /** Link failures in a row before the machine is swapped (our own choice). */
 const LINK_FAILURES_TO_SWAP = 3;
+/**
+ * New songs searched in one pass before the board is read (second app review, finding 46). Our
+ * own number: the worker prepares three songs at once (WorkerBoard.songsAtOnce), so two new ones a
+ * pass keep it fed while the first songs' progress shows after seconds, not after every search.
+ */
+const SEARCHES_PER_PASS = 2;
+/**
+ * Machines swapped for YouTube refusals in one room, and over how long: each refused song may move
+ * once, but ten refused songs must not stop and start ten machines (second app review, finding
+ * 13). Our own numbers: a refusal is about the machine's address, so two fresh machines in half an
+ * hour is enough to tell YouTube's refusal of a song from its refusal of a machine.
+ */
+const YOUTUBE_SWAPS = 2;
+const YOUTUBE_SWAP_WINDOW_MS = 30 * 60_000;
 /**
  * A machine that is not ready this soon is starting: songs waiting for it say so. Our own choice,
  * long enough that a ready machine never makes the words flash by.
@@ -162,6 +181,8 @@ class UploadSource implements AudioSource {
 	readonly id: string;
 	/** What the last search found, for the Change recording sheet. */
 	found: AudioCandidate[] = [];
+	/** What the last search threw, so a machine that did not answer is not taken for "not found". */
+	error: unknown = null;
 	constructor(
 		private readonly uploads: UploadSearch,
 		private readonly video: boolean
@@ -169,7 +190,13 @@ class UploadSource implements AudioSource {
 		this.id = uploads.id;
 	}
 	async find(song: Song): Promise<AudioCandidate[]> {
-		this.found = youtubeCandidates(await this.uploads.search(song.title, song.artist, this.video), song);
+		this.error = null;
+		try {
+			this.found = youtubeCandidates(await this.uploads.search(song.title, song.artist, this.video), song);
+		} catch (error) {
+			this.error = error;
+			throw error;
+		}
 		return this.found;
 	}
 }
@@ -190,6 +217,10 @@ export class RoomPrep {
 	#tonight: Song[] = [];
 	#background: Song[] = [];
 	#running = false;
+	/** The host stopped the machine: waiting songs start none until a new song or Start. */
+	#held = false;
+	/** When YouTube refusals last swapped the machine (YOUTUBE_SWAPS). */
+	#youtubeSwaps: number[] = [];
 	#version: number | undefined;
 	#machine: string | null = null;
 	#linkFailures = 0;
@@ -227,13 +258,23 @@ export class RoomPrep {
 
 	/** Whether songs are wanted or on the machine, so the room keeps its alarm coming. */
 	get busy(): boolean {
-		return this.#running || this.#wanted().length > 0;
+		return this.#running || (!this.#held && this.#wanted().length > 0);
 	}
 
 	/** Tonight's songs, in order. Call after every room change; cheap when nothing is new. */
 	want(tonight: Song[]): void {
 		this.#tonight = tonight;
-		for (const song of tonight) this.#adopt(song);
+		let added = false;
+		for (const song of tonight) added = this.#adopt(song) || added;
+		// A song added after the host stopped the machine starts one again ("It starts again with the next song").
+		if (added && this.o.machines.release) {
+			this.#held = false;
+			void this.o.machines.release().then(
+				() => this.#pump(),
+				(error) => this.o.log?.('a stopped machine was not released', { error: String(error) })
+			);
+			return;
+		}
 		this.#pump();
 	}
 
@@ -241,6 +282,12 @@ export class RoomPrep {
 	prepareInBackground(songs: Song[]): void {
 		this.#background = songs;
 		for (const song of songs) this.#adopt(song);
+		this.#pump();
+	}
+
+	/** The host pressed Start: songs held by a stop go on (machines.ts MachinesStored.held). */
+	resume(): void {
+		this.#held = false;
 		this.#pump();
 	}
 
@@ -312,10 +359,12 @@ export class RoomPrep {
 		return this.#flights.get(flight.jobId) === flight;
 	}
 
-	#adopt(song: Song): void {
-		if (this.#statuses.has(song.id)) return;
+	/** True when the song is new to the room's song prep. */
+	#adopt(song: Song): boolean {
+		if (this.#statuses.has(song.id)) return false;
 		this.#statuses.set(song.id, waiting(song.id, this.#now));
 		this.#changed();
+		return true;
 	}
 
 	/** Songs to send or follow, best first. */
@@ -342,14 +391,14 @@ export class RoomPrep {
 	}
 
 	#pump(): void {
-		if (this.#running || !this.#wanted().length) return;
+		if (this.#running || this.#held || !this.#wanted().length) return;
 		this.#running = true;
 		void this.#run()
 			.catch((error) => this.o.log?.('song prep stopped', { error: String(error) }))
 			.finally(async () => {
 				this.#running = false;
 				await this.o.machines.busy(false).catch(() => undefined);
-				if (this.#wanted().length) setTimeout(() => this.#pump(), this.o.retryMs ?? 5000);
+				if (this.#wanted().length && !this.#held) setTimeout(() => this.#pump(), this.o.retryMs ?? 5000);
 			});
 	}
 
@@ -359,6 +408,11 @@ export class RoomPrep {
 			const wanted = this.#wanted();
 			if (!wanted.length) return;
 			const route = await this.#route(wanted);
+			// The host stopped the machine: the songs wait for the next song or the host's Start.
+			if (route.place === 'none' && route.why === HELD_ROUTE) {
+				this.#held = true;
+				return;
+			}
 			if (route.place === 'none') {
 				for (const { song } of wanted)
 					this.#fail(song, 'separator-missing', `No rented GPU machine can be had (${route.why}); songs are only prepared on one.`, route.why);
@@ -372,15 +426,17 @@ export class RoomPrep {
 			}
 			await this.o.machines.busy(true);
 			try {
-				await this.#send(route.client, route.machine, wanted);
-				const board = await route.client.jobs(this.#version, this.o.pollSeconds ?? 20);
+				const more = await this.#send(route.client, route.machine, wanted);
+				// Songs still to search: read the board now rather than wait on it, then send the next ones.
+				const board = await route.client.jobs(this.#version, more ? 0 : (this.o.pollSeconds ?? 20));
 				this.#version = board.version;
 				await this.#follow(route.client, route.machine, board.jobs);
 				this.#linkFailures = 0;
 			} catch (error) {
-				// An answer from the worker is the song's problem; no answer is the machine's.
-				if (error instanceof WorkerError && error.status !== null) {
-					this.o.log?.('the worker refused a request', { error: error.message });
+				// An answer from the worker is the song's problem; no answer is the machine's. Anything
+				// else (the room's own storage, a fault here) is neither, and swaps no healthy machine.
+				if (!(error instanceof WorkerError) || error.status !== null) {
+					this.o.log?.(error instanceof WorkerError ? 'the worker refused a request' : 'song prep hit a fault in the room', { error: String(error) });
 					await sleep(this.o.retryMs ?? 5000);
 					continue;
 				}
@@ -407,8 +463,14 @@ export class RoomPrep {
 		return routing;
 	}
 
-	/** Find and send every wanted song the worker does not have yet; update priorities. */
-	async #send(client: WorkerApi, machine: string, wanted: { song: Song; priority: number }[]): Promise<void> {
+	/**
+	 * Find and send the wanted songs the worker does not have yet, a few searches a pass so the
+	 * first songs are followed while the rest are found (SEARCHES_PER_PASS); update priorities.
+	 * True when songs are left to search.
+	 */
+	async #send(client: WorkerApi, machine: string, wanted: { song: Song; priority: number }[]): Promise<boolean> {
+		let searches = 0;
+		let more = false;
 		for (const jobId of [...this.#dropping]) {
 			await client.remove(jobId).catch(() => undefined);
 			this.#dropping.delete(jobId);
@@ -422,6 +484,11 @@ export class RoomPrep {
 				this.#flights.set(jobId, flight);
 			}
 			if (!flight.candidate) {
+				if (searches >= SEARCHES_PER_PASS) {
+					more = true;
+					continue;
+				}
+				searches++;
 				this.#update(song.id, { step: 'finding', progress: null, secondsLeft: null });
 				const videoMode = this.o.videoMode();
 				const mode = videoMode ? 'video' : 'audio';
@@ -435,6 +502,10 @@ export class RoomPrep {
 					const all = searches.flatMap((search) => search.found);
 					this.#others.set(song.id, otherRecordings(song, all, mode, undefined, MAX_OTHER_UPLOADS + 1));
 					if (!found.source) {
+						// The machine did not answer: that is the machine's fault, for the prep loop to count
+						// and swap, not a song that cannot be found (second app review, finding 12).
+						const silent = searches.map((search) => search.error).find((error) => error instanceof WorkerError && error.status === null);
+						if (silent) throw silent;
 						this.#flights.delete(jobId);
 						this.#fail(song, noMatchProblem(found.rejected, found.errors), noMatchReason(found.rejected, found.errors));
 						continue;
@@ -471,6 +542,7 @@ export class RoomPrep {
 			flight.priority = priority;
 			this.#changed();
 		}
+		return more;
 	}
 
 	/** Read the worker's board: update each song, keep its files, finish or fail it. */
@@ -490,14 +562,29 @@ export class RoomPrep {
 				flight.motion = motion;
 				flight.movedAt = this.#now;
 			} else if (jobWorking(job) && this.#now - flight.movedAt > STALL_MS) {
-				return this.#swap(machine, 'stalled', `a song made no progress for ${Math.round(STALL_MS / 60_000)} min`);
+				const minutes = Math.round(STALL_MS / 60_000);
+				// A song that can be sung already only waits for extras (the music video): keep the
+				// machine and let the extras go, rather than rent another for them.
+				if (readyToSing(this.#statuses.get(flight.song.id))) {
+					await this.#drop(client, flight, 'unknown', `stopped waiting for its extras: no progress for ${minutes} min`);
+					continue;
+				}
+				// One swap for a song that stalls; on the second machine it fails, so one song that
+				// always stalls cannot rent machine after machine.
+				if ((flight.stalls ?? 0) >= 1) {
+					await this.#drop(client, flight, 'separation-failed', `made no progress for ${minutes} min on two machines`);
+					continue;
+				}
+				flight.stalls = (flight.stalls ?? 0) + 1;
+				return this.#swap(machine, 'stalled', `a song made no progress for ${minutes} min`);
 			}
 			if (job.phase === 'failed') {
 				await client.remove(job.id).catch(() => undefined);
 				const problem = jobProblem(job);
-				if (problem === 'youtube-blocked' && flight.refusals === 0) {
+				if (problem === 'youtube-blocked' && flight.refusals === 0 && this.#youtubeSwapAllowed()) {
 					// YouTube refuses some machines' addresses; another machine usually gets the song.
 					flight.refusals++;
+					this.#youtubeSwaps.push(this.#now);
 					return this.#swap(machine, 'youtube', 'YouTube refused a song');
 				}
 				this.#flights.delete(job.id);
@@ -555,7 +642,7 @@ export class RoomPrep {
 		flight.dir = dir;
 		const loudness = job.files['loudness.json'] !== undefined ? await this.#loudness(client, job, `${dir}/loudness.json`) : undefined;
 		flight.saved.push('loudness.json');
-		if (!this.#current(flight)) return;
+		if (!this.#current(flight)) return this.#freeStale(`${dir}/`);
 		this.#update(id, { loudness, playable: true, lyricsPending: lyricsPending(job), audio: songAudioFromPackage(pkg, stemPath), seconds: pkg.seconds });
 		this.o.onPlayable?.(id, pkg.seconds);
 	}
@@ -588,6 +675,7 @@ export class RoomPrep {
 	async #saveExtras(client: WorkerApi, flight: Flight, job: WorkerJob): Promise<void> {
 		for (const name of Object.keys(job.files)) {
 			if (flight.saved.includes(name) || !isServedFile(name) || name === 'package.json' || name === 'video.mp4') continue;
+			if (!this.#current(flight)) return this.#freeStale(`${flight.dir}/`);
 			await this.#keep(client, job, name, `${flight.dir}/${name}`);
 			flight.saved.push(name);
 			this.#changed();
@@ -601,8 +689,20 @@ export class RoomPrep {
 		await this.#keep(client, job, 'video.mp4', path, VIDEO_TIMEOUT_MS);
 		flight.saved.push('video.mp4');
 		const id = flight.song.id;
+		if (!this.#current(flight)) return this.#freeStale(`downloads/${job.youtube}.`);
 		const audio = this.#statuses.get(id)?.audio;
-		if (audio && this.#current(flight)) this.#update(id, { audio: { ...audio, video: `/api/${path}` } });
+		if (audio) this.#update(id, { audio: { ...audio, video: `/api/${path}` } });
+	}
+
+	/**
+	 * Files kept for a recording the host replaced while they arrived: free them unless a song in
+	 * the room uses them, so they neither stay for good nor escape the room's size limit (second
+	 * app review, finding 18).
+	 */
+	#freeStale(folder: string): void {
+		const used = new Set([...this.#statuses.values()].flatMap(songFolders));
+		for (const flight of this.#flights.values()) if (flight.dir) used.add(`${flight.dir}/`);
+		if (!used.has(folder)) this.o.files.removeUnder(folder);
 	}
 
 	async #finish(client: WorkerApi, flight: Flight, job: WorkerJob): Promise<void> {
@@ -615,6 +715,12 @@ export class RoomPrep {
 		this.#update(id, { step: 'ready', progress: null, secondsLeft: null, lyricsPending: false, warnings: warnings.length ? warnings : undefined }, { timings: job.timings, seconds: job.seconds });
 		for (const [task, why] of Object.entries(job.failed)) this.o.log?.(`${task} failed on the worker`, { song: id, why });
 		await this.o.machines.songDone(job.seconds ?? flight.song.duration);
+	}
+
+	/** Whether a YouTube refusal may still swap the machine, counted for the whole room (YOUTUBE_SWAPS). */
+	#youtubeSwapAllowed(): boolean {
+		this.#youtubeSwaps = this.#youtubeSwaps.filter((at) => this.#now - at < YOUTUBE_SWAP_WINDOW_MS);
+		return this.#youtubeSwaps.length < YOUTUBE_SWAPS;
 	}
 
 	/** Swap the machine; every song it had is sent to the next one. */

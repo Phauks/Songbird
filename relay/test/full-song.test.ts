@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SongVideoFinder, VideoEmbedCheck } from '../../src/lib/core/ports.ts';
 import { NO_VIDEO_RETRY_MS } from '../../src/lib/core/songs/full-song.ts';
 import { DEMO_SONGS } from '../../src/lib/core/songs/songs.ts';
-import { PrepVideoFinder, RoomFullSongs, SearchVideoFinder } from '../src/full-song.ts';
+import { FULL_SONG_LOOKUPS_PER_MINUTE, PrepVideoFinder, RoomFullSongs, SearchVideoFinder } from '../src/full-song.ts';
 import { MachineSearch } from '../src/youtube-search.ts';
 import type { WorkerApi } from '../src/machine-link.ts';
 
@@ -56,6 +56,22 @@ describe('full songs in the room', () => {
 		const rooms = new RoomFullSongs({ storage: memory(), finders: [finder], embed: allOk });
 		await Promise.all([ask(rooms, { song }), ask(rooms, { song })]);
 		expect(finder.asked).toBe(1);
+	});
+
+	it('looks up a few new songs a minute for the room, keeps nothing past that, and answers kept songs all the same', async () => {
+		let now = 0;
+		const finder = counted(['aaaaaaaaaaa']);
+		const storage = memory();
+		const rooms = new RoomFullSongs({ storage, finders: [finder], embed: allOk, now: () => now });
+		const songs = Array.from({ length: FULL_SONG_LOOKUPS_PER_MINUTE + 1 }, (_, n) => ({ ...song, id: `deezer:${n}` }));
+		const answers = [];
+		for (const each of songs) answers.push((await ask(rooms, { song: each })).status);
+		expect(answers.filter((status) => status === 200)).toHaveLength(FULL_SONG_LOOKUPS_PER_MINUTE);
+		expect(answers.at(-1)).toBe(429);
+		expect(storage.kept.size).toBe(FULL_SONG_LOOKUPS_PER_MINUTE);
+		expect((await ask(rooms, { song: songs[0] })).status).toBe(200);
+		now = 60_000;
+		expect((await ask(rooms, { song: songs.at(-1) })).status).toBe(200);
 	});
 
 	it('turns away anything but a song sent with POST', async () => {

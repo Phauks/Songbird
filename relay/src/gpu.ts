@@ -149,30 +149,38 @@ export class GpuAccountDesk {
 		const key = provider ? stored.keys[provider.id] : undefined;
 		const oldAfter = recheck === 'fresh' ? ACCOUNT_FRESH_MS : ACCOUNT_CHECK_MS;
 		if (recheck && provider && key && (!stored.account || this.now() - stored.account.checkedAt > oldAfter)) {
-			stored = await this.checkAccount(stored, provider.create(key));
+			stored = await this.checkAccount(stored, provider.create(key), provider.id, key);
 		}
+		const keySaved = !!(provider && stored.keys[provider.id]);
 		return {
 			settings: stored.settings,
 			providers: this.providers.map(({ id, name, keyPage, creditPage }) => ({ id, name, keyPage, creditPage })),
-			keySaved: !!key,
-			account: key ? stored.account : undefined,
+			keySaved,
+			account: keySaved ? stored.account : undefined,
 			phase: 'none',
 			spentTonight: 0,
 			problem: stored.problem
 		};
 	}
 
-	/** Asks whose account the key opens. Offline or a provider fault keeps what was known. */
-	private async checkAccount(stored: GpuStored, rental: GpuRental): Promise<GpuStored> {
-		let next: GpuStored;
+	/**
+	 * Asks whose account the key opens. Offline or a provider fault keeps what was known. The record
+	 * is read again after the answer and only the account is written, so a sign-out or a settings
+	 * change made while the provider answered stays (second app review, finding 14).
+	 */
+	private async checkAccount(stored: GpuStored, rental: GpuRental, provider: string, key: string): Promise<GpuStored> {
+		let account: GpuAccount | null;
 		try {
-			const account = await rental.account();
-			next = account
-				? { ...stored, account: { ...account, checkedAt: this.now() }, problem: stored.problem?.code === 'key-refused' ? undefined : stored.problem }
-				: { ...stored, account: undefined, problem: { code: 'key-refused', at: this.now() } };
+			account = await rental.account();
 		} catch {
 			return stored;
 		}
+		const now = await this.load();
+		// The key was removed or changed meanwhile: this answer is about a key no longer in use.
+		if (now.keys[provider] !== key) return now;
+		const next: GpuStored = account
+			? { ...now, account: { ...account, checkedAt: this.now() }, problem: now.problem?.code === 'key-refused' ? undefined : now.problem }
+			: { ...now, account: undefined, problem: { code: 'key-refused', at: this.now() } };
 		await this.storage.put(STORE_KEY, next);
 		return next;
 	}

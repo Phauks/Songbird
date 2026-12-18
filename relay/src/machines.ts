@@ -47,6 +47,7 @@ import {
 	type MachineRun,
 	type RentedGpuSettings,
 	type RentedGpuStatus,
+	HELD_ROUTE,
 	type StopReason
 } from '../../src/lib/core/prep/rented-gpu.ts';
 import { hostsToAvoid, quickMachines, recordFailure, recordReady, type GpuHistory } from '../../src/lib/core/prep/gpu-history.ts';
@@ -82,6 +83,12 @@ export interface MachinesStored {
 	 */
 	undeleted?: (Pick<MachineRecord, 'id' | 'provider'> & { since: number })[];
 	lastStop?: RentedGpuStatus['lastStop'];
+	/**
+	 * Set by the stops in HOLDING_STOPS, such as the host's Stop now: no machine starts for the
+	 * songs already waiting, only for the next song or when the host presses Start ("It starts
+	 * again with the next song", gpu_next_song). Without it song prep started one within seconds.
+	 */
+	held?: boolean;
 	problem?: RentedGpuStatus['problem'];
 	/** What happened while starting and since, for the host's console (src/lib/core/prep/rental-log.ts). */
 	events?: RentalEvent[];
@@ -152,6 +159,8 @@ const logPageKey = (page: number) => `machines-log-${page}`;
 /** After a machine fails to start, songs wait this long before another try. */
 const RETRY_AFTER_MS = 10 * 60_000;
 
+/** Stops after which no machine starts for the songs already waiting (MachinesStored.held): the host's Stop now, the hour limit, the room closing and a sign-out. */
+const HOLDING_STOPS: ReadonlySet<StopReason> = new Set(['host', 'max-hours', 'closing', 'signed-out']);
 export const emptyMachines = (): MachinesStored => ({ phase: 'none', machine: null, candidates: [], offers: [], bundle: null, startingSince: 0, runs: [] });
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -347,7 +356,16 @@ export class RoomMachines {
 	async startNow(): Promise<void> {
 		const s = await this.#load();
 		if (s.phase === 'failed') s.phase = 'none';
+		delete s.held;
 		return this.start();
+	}
+
+	/** A new song came: a machine the host stopped may start again for it (MachinesStored.held). */
+	async release(): Promise<void> {
+		const s = await this.#load();
+		if (!s.held) return;
+		delete s.held;
+		await this.#save();
 	}
 
 	async #start(): Promise<void> {
@@ -612,6 +630,7 @@ export class RoomMachines {
 		s.offers = [];
 		for (const c of [...s.candidates]) await this.#drop(s, key, c, 'stopped', reason);
 		s.phase = reason === 'failed' || reason === 'start-timeout' ? 'failed' : 'none';
+		if (HOLDING_STOPS.has(reason)) s.held = true;
 		if (m) {
 			this.#endRun(s, m);
 			const run = s.runs[m.run];
@@ -663,6 +682,7 @@ export class RoomMachines {
 		// A failed start is tried again after a while rather than never.
 		if (s.phase === 'failed' && (!s.problem || this.#now - s.problem.at > RETRY_AFTER_MS)) s.phase = 'none';
 		for (;;) {
+			if (s.held && !s.machine && !s.candidates.length) return { place: 'none', why: HELD_ROUTE };
 			const reason = !s.machine && !s.candidates.length && !this.#starting ? cannotStart(host.settings, this.#spent(s), !!host.key && !host.refused) : null;
 			if ((reason === 'no-key' || reason === 'budget') && s.problem?.code !== reason) {
 				this.#fail(s, host.refused && reason === 'no-key' ? 'key-refused' : reason);

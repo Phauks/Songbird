@@ -335,10 +335,12 @@ export function startScript(launch: WorkerLaunch): string {
 	const dir = '/tmp/songbird';
 	const worker = `${WORKER_HOME}/songbird-processor`;
 	const destroy =
-		'curl -fsS -X DELETE -H "Authorization: Bearer $CONTAINER_API_KEY" "https://console.vast.ai/api/v0/instances/$CONTAINER_ID/" -d {}';
+		'curl -fsS -m 30 -X DELETE -H "Authorization: Bearer $CONTAINER_API_KEY" "https://console.vast.ai/api/v0/instances/$CONTAINER_ID/" -d {}';
 	const lines = [
 		`D=${dir}; mkdir -p $D ${WORKER_HOME}`,
-		`gone() { ${destroy}; }`,
+		// The delete is asked again every 30 s until Vast.ai takes it: one lost request would
+		// otherwise leave the machine billed until the room's own retries reach it.
+		`gone() { while ! ${destroy}; do sleep 30; done; }`,
 		`(sleep ${Math.round(launch.hardStopSeconds)}; gone) >/dev/null 2>&1 &`,
 		// GitHub caps each download connection, so the bundle comes in 8 byte ranges at once: 87.5 MB
 		// took 46 s instead of 125 s, and 1.0 s instead of 11.2 s (docs/vast-host-study.md). On a

@@ -10,6 +10,7 @@
  * saves whatever language it first detects, so "Device default" could not be told apart from
  * a real pick.
  */
+import { LANGUAGE_COOKIE, regionalTag } from '#lib/core/languages/languages.ts';
 import { baseLocale, extractLocaleFromNavigator, getLocale, getTextDirection, locales, overwriteGetLocale, toLocale, type Locale } from '#lib/paraglide/runtime.js';
 
 /** This device's pick: a language code, or "device" once someone chose "Device default". */
@@ -32,16 +33,32 @@ function store(value: string): void {
 	}
 }
 
+/**
+ * Tells the relay the language picked here, for the pages it makes itself (LANGUAGE_COOKIE), or
+ * clears it (null). Written again on every visit, because Safari keeps a cookie written by a
+ * script for 7 days (https://webkit.org/tracking-prevention/).
+ */
+function tellRelay(locale: Locale | null): void {
+	if (typeof document === 'undefined') return;
+	document.cookie = `${LANGUAGE_COOKIE}=${locale ?? ''}; Path=/; SameSite=Lax; Max-Age=${locale ? 400 * 24 * 60 * 60 : 0}`;
+}
+
 const saved = stored();
 const savedLocale = saved && saved !== DEVICE ? (toLocale(saved) ?? null) : null;
 const state = $state({ current: savedLocale ?? getLocale(), chosen: savedLocale });
 overwriteGetLocale(() => state.current);
+tellRelay(savedLocale);
 
 export { locales, type Locale };
 
 /** The screen's language, reactive. */
 export function language(): Locale {
 	return state.current;
+}
+
+/** The tag for `Intl`: the screen's language as the device's own region writes numbers, dates and prices. */
+export function regionalLanguage(): string {
+	return regionalTag(state.current, globalThis.navigator?.languages ?? []);
 }
 
 /** Sets `<html lang dir>` so screen readers, fonts and right-to-left layout follow the language. */
@@ -53,6 +70,7 @@ export function applyLanguage(doc: Document = document): void {
 /** Switches this screen's language and remembers it on this device. */
 export function changeLanguage(locale: Locale): void {
 	store(locale);
+	tellRelay(locale);
 	state.current = locale;
 	state.chosen = locale;
 	if (typeof document !== 'undefined') applyLanguage();
@@ -75,6 +93,7 @@ export function deviceLanguage(): Locale {
 /** Forgets this device's pick, so the screen follows the device's own language again. */
 export function followDevice(): void {
 	store(DEVICE);
+	tellRelay(null);
 	state.chosen = null;
 	state.current = deviceLanguage();
 }
@@ -88,10 +107,20 @@ export function showRoomLanguage(tag: string | null): void {
 	state.current = (tag ? toLocale(tag) : undefined) ?? deviceLanguage();
 }
 
-/** A language's name in that language itself: "English", "日本語", "العربية". */
+/**
+ * A name or date from `Intl` that starts a line, with a capital first letter. `Intl` writes them
+ * for the middle of a sentence, and Spanish and many others use small letters there: "español",
+ * "viernes, 28 de noviembre".
+ */
+export function startsLine(text: string, code: string = state.current): string {
+	const [first = '', ...rest] = text;
+	return first.toLocaleUpperCase(code) + rest.join('');
+}
+
+/** A language's name in that language itself, as it starts a line: "English", "Español", "日本語", "العربية". */
 export function nativeName(code: string): string {
 	try {
-		return new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
+		return startsLine(new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code, code);
 	} catch {
 		return code;
 	}
@@ -99,17 +128,17 @@ export function nativeName(code: string): string {
 
 /** "45%" in English, "45 %" in French. */
 export function formatPercent(share: number): string {
-	return new Intl.NumberFormat(state.current, { style: 'percent', maximumFractionDigits: 0 }).format(share);
+	return new Intl.NumberFormat(regionalLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
 }
 
 /** A whole number with its sign shown unless it is zero (+2, 0, -3), in the language's digits. */
 export function formatSigned(value: number): string {
-	return new Intl.NumberFormat(state.current, { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format(value);
+	return new Intl.NumberFormat(regionalLanguage(), { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format(value);
 }
 
 /** A score with a fixed number of decimals, with the language's decimal mark. */
 export function formatDecimal(value: number, digits: number): string {
-	return new Intl.NumberFormat(state.current, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+	return new Intl.NumberFormat(regionalLanguage(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
 
 /** Names joined as a list in the screen's language: "Guitar and Piano", "Gitarre und Klavier". */
@@ -147,7 +176,7 @@ export function toLocaleOrNull(value: string): Locale | null {
 
 /** "$0.06", "0,06 $US": US dollars, the currency GPU rental sites charge in. */
 export function formatDollars(value: number, maxDigits = 2): string {
-	return new Intl.NumberFormat(state.current, {
+	return new Intl.NumberFormat(regionalLanguage(), {
 		style: 'currency',
 		currency: 'USD',
 		minimumFractionDigits: 2,

@@ -8,6 +8,7 @@
 	// parked (Trevor, 2026-12-06: "defer song timing reports for later").
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { formatDuration } from '#lib/client/room.svelte.ts';
+	import { formatDecimal } from '#lib/client/language.svelte.ts';
 	import { lyricsDetailsOpen } from '#lib/client/lyrics-details.svelte.ts';
 	import { sameSong } from '#lib/client/song-actions.ts';
 	import { prepFailure } from '#lib/client/words.ts';
@@ -69,12 +70,12 @@
 	const shownSync = (sync: LrclibSync | null): Sync | null => (sync === 'words' || sync === 'lines' || sync === 'plain' ? sync : null);
 	const ESTIMATE = { good: m.lyrics_details_good, fair: m.lyrics_details_fair, rough: m.lyrics_details_rough };
 	/** The estimate's limits, as the note beside it states them (details.ts `ESTIMATE_LIMITS`). */
-	const estimateNote = m.lyrics_details_estimate_note({
+	const estimateNote = $derived(m.lyrics_details_estimate_note({
 		fairSqueezed: String(percent(ESTIMATE_LIMITS.fairSqueezed)),
 		fairFilled: String(percent(ESTIMATE_LIMITS.fairFilled)),
 		roughSqueezed: String(percent(ESTIMATE_LIMITS.roughSqueezed)),
 		roughFilled: String(percent(ESTIMATE_LIMITS.roughFilled))
-	});
+	}));
 
 	/** The LRCLIB entry's number and how its length compares with the catalogue's, for the copied details only: on
 	 * the screen the open in new tab button leads to the entry (Trevor, 2026-12-10: "you don't need to state the
@@ -91,8 +92,9 @@
 	function lineTimes(d: LyricsDetails): string {
 		if (d.placement === 'spread') return m.lyrics_details_lines_spread();
 		if (d.placement === 'transcript') return m.lyrics_details_lines_heard();
-		const seconds = (Math.round(Math.abs(d.lineShift ?? 0) * 10) / 10).toFixed(1);
-		if (!d.lineShift || seconds === '0.0') return m.lyrics_details_lines_kept();
+		const shift = Math.round(Math.abs(d.lineShift ?? 0) * 10) / 10;
+		const seconds = formatDecimal(shift, 1);
+		if (!d.lineShift || !shift) return m.lyrics_details_lines_kept();
 		return d.lineShift > 0 ? m.lyrics_details_lines_later({ seconds }) : m.lyrics_details_lines_earlier({ seconds });
 	}
 

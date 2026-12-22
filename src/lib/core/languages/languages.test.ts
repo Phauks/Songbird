@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseClientMessage } from '../room/protocol.ts';
 import { emptyRoom, upgradeRoom } from '../room/queue.ts';
 import { applyMessage } from '../room/room.ts';
-import { DEFAULT_LANGUAGES, isLanguageTag, parseLanguageSettings, stageLanguage, upgradeLanguages } from './languages.ts';
+import { DEFAULT_LANGUAGES, isLanguageTag, parseLanguageSettings, regionalTag, requestLanguage, stageLanguage, upgradeLanguages } from './languages.ts';
 
 describe('language settings', () => {
 	it('accepts language tags and refuses anything else', () => {
@@ -47,5 +47,40 @@ describe('language settings in the room', () => {
 		expect(emptyRoom('ABCD').languages).toEqual(DEFAULT_LANGUAGES);
 		const { languages: _languages, ...old } = emptyRoom('ABCD');
 		expect(upgradeRoom(old).languages).toEqual(DEFAULT_LANGUAGES);
+	});
+});
+
+describe('the language of a page the relay makes', () => {
+	const have = ['en', 'es'];
+
+	it('is the one picked on the device, else the first of its own languages Songbird has', () => {
+		expect(requestLanguage('es', 'en-US,en;q=0.9', have)).toBe('es');
+		expect(requestLanguage(null, 'es-MX,es;q=0.9,en;q=0.8', have)).toBe('es');
+		expect(requestLanguage(null, 'fr-FR,fr;q=0.9,es;q=0.8,en;q=0.7', have)).toBe('es');
+		expect(requestLanguage('ko', 'es', have)).toBe('es');
+	});
+
+	it('follows the weights, not the order, and leaves out a language with weight 0', () => {
+		expect(requestLanguage(null, 'en;q=0.5, es;q=0.9', have)).toBe('es');
+		expect(requestLanguage(null, 'es;q=0, en;q=0.1', have)).toBe('en');
+	});
+
+	it('is English when nothing fits', () => {
+		for (const accept of [null, '', '*', 'ko-KR', ';;q=,=']) expect(requestLanguage(null, accept, have), String(accept)).toBe('en');
+	});
+});
+
+describe('the tag numbers and dates are written for', () => {
+	it('is the language as the device\'s region writes it', () => {
+		expect(regionalTag('es', ['es-MX', 'es', 'en'])).toBe('es-MX');
+		expect(regionalTag('es', ['en-US', 'es-ES'])).toBe('es-ES');
+		expect(regionalTag('es', ['en-US', 'en'])).toBe('es-US');
+		expect(new Intl.NumberFormat(regionalTag('es', ['en-US']), { style: 'currency', currency: 'USD' }).format(0.3)).toBe('$0.30');
+	});
+
+	it('is the language alone when the device names no region', () => {
+		expect(regionalTag('es', ['es', 'en'])).toBe('es');
+		expect(regionalTag('es', [])).toBe('es');
+		expect(regionalTag('es', ['not a tag'])).toBe('es');
 	});
 });

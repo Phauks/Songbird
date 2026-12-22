@@ -3,7 +3,7 @@
 	import type { Recap } from '#lib/core/songs/library.ts';
 	import { Flame, ListMusic, Trophy } from '#lib/ui/icons.ts';
 	import { formatScore, joinNames } from '#lib/ui/library-format.ts';
-	import { language } from '#lib/client/language.svelte.ts';
+	import { regionalLanguage } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { recap }: { recap: Recap } = $props();
@@ -12,7 +12,7 @@
 	const SHOWN = 12;
 	const list = $derived(recap.sung.length > SHOWN ? recap.sung.slice(0, SHOWN - 1) : recap.sung);
 	const hidden = $derived(recap.sung.length - list.length);
-	const day = $derived(new Date(recap.startedAt).toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long' }));
+	const day = $derived(new Date(recap.startedAt).toLocaleDateString(regionalLanguage(), { weekday: 'long', day: 'numeric', month: 'long' }));
 
 	const awards = $derived(
 		[

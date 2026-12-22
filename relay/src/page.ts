@@ -17,12 +17,11 @@
  * The page fits the screen with no scrolling, with the build at its foot (Trevor, 2026-12-11; see
  * FULL_HEIGHT below).
  *
- * Its words come from messages/en.json like every other screen (docs/languages.md). English only
- * for now; other languages can be picked from Accept-Language once messages/<code>.json exist.
+ * Its words come from messages/<code>.json like every other screen (docs/languages.md), in the
+ * language picked on this device, else the device's own (src/page-words.ts).
  * The logo is drawn from src/lib/brand/mark.ts, the same source as the app's.
  */
 import { CircleUserRound, PartyPopper, type IconNode } from 'lucide';
-import messages from '../../messages/en.json';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
 import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
 import { builtDate, builtTextUtc, commitLink, shortCommit, type BuildInfo } from '../../src/lib/core/updates/build.ts';
@@ -30,15 +29,16 @@ import scrollbars from '../../src/lib/ui/kit/scrollbars.css';
 import tokens from '../../src/lib/ui/kit/tokens.css';
 import { FONT_PATH } from './fonts.ts';
 import { APPLE_TOUCH_ICON_PATH, MANIFEST_PATH } from './home-screen.ts';
+import type { PageWords } from './page-words.ts';
 
 /** Why the phone is on this page. */
 export type PageNote = 'wrong' | 'closed' | 'busy' | null;
 
-const NOTES: Record<Exclude<PageNote, null>, string> = {
-	wrong: messages.relay_wrong_code,
-	closed: messages.relay_room_closed,
-	busy: messages.relay_too_many_tries
-};
+const NOTES = {
+	wrong: 'relay_wrong_code',
+	closed: 'relay_room_closed',
+	busy: 'relay_too_many_tries'
+} as const satisfies Record<Exclude<PageNote, null>, string>;
 
 const MARK = `<svg class="mark" viewBox="${MARK_VIEWBOX}" aria-hidden="true">${markShapesSvg()}</svg>`;
 /** A Lucide icon (the app's icon pack, @lucide/svelte) drawn as plain SVG, since this page has no Svelte. */
@@ -193,18 +193,16 @@ box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
 box.form.addEventListener('submit',(event)=>{event.preventDefault();location.replace('/?join='+encodeURIComponent(clean(box.value)));});
 const built=document.querySelector('.build time');
-if(built)built.textContent=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
+var lang=document.documentElement.lang,region=(navigator.languages||[]).find(function(l){return l.split('-')[0]===lang});
+if(built)built.textContent=new Intl.DateTimeFormat(region||lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
 ${FIT}
 `;
 
-/** The page's language, until other languages are picked from Accept-Language. */
-const LANG = 'en';
-
 /** The build as a short list of labels and values, with the words of Settings > About. */
-function buildLines(build: BuildInfo): string {
+function buildLines({ lang, messages }: PageWords, build: BuildInfo): string {
 	const rows = [`<div><dt>${escape(messages.about_version)}</dt><dd>${escape(build.version)}</dd></div>`];
 	const built = builtDate(build);
-	if (built) rows.push(`<div><dt>${escape(messages.about_built)}</dt><dd><time datetime="${escape(built.toISOString())}">${escape(builtTextUtc(built, LANG))}</time></dd></div>`);
+	if (built) rows.push(`<div><dt>${escape(messages.about_built)}</dt><dd><time datetime="${escape(built.toISOString())}">${escape(builtTextUtc(built, lang))}</time></dd></div>`);
 	const commit = shortCommit(build.commit);
 	const link = commitLink(build.commit);
 	if (commit && link) rows.push(`<div><dt>${escape(messages.about_commit)}</dt><dd><a href="${escape(link)}" target="_blank" rel="noreferrer"><code>${escape(commit)}</code></a></dd></div>`);
@@ -215,9 +213,9 @@ function buildLines(build: BuildInfo): string {
  * The relay's own page around `main`: the head, fonts, tokens and style every relay page shares
  * (this room-code page and the sign-in pages, src/sign-in-page.ts).
  */
-export function relayDocument(title: string, main: string, options: { noted?: boolean; script?: string } = {}): string {
+export function relayDocument(lang: string, title: string, main: string, options: { noted?: boolean; script?: string } = {}): string {
 	return `<!doctype html>
-<html lang="${LANG}"${options.noted ? ' class="noted"' : ''}>
+<html lang="${lang}"${options.noted ? ' class="noted"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -241,10 +239,12 @@ ${options.script ? `<script>${options.script}</script>` : ''}
 }
 
 /** The logo and caption at the top of every relay page. */
-export const BRAND_BLOCK = `<div class="brand" role="img" aria-label="${escape(`${BRAND.name}: ${BRAND.caption}`)}">
+export function brandBlock({ messages }: PageWords): string {
+	return `<div class="brand" role="img" aria-label="${escape(`${BRAND.name}: ${BRAND.caption}`)}">
 <span class="logo" aria-hidden="true">${MARK}<span class="name">${escape(BRAND.name)}</span></span>
 <span class="caption" aria-hidden="true">${escape(messages.relay_tagline)}</span>
 </div>`;
+}
 
 /**
  * The account button in the page's top corner (Trevor approved the mockup 2026-12-11,
@@ -252,18 +252,20 @@ export const BRAND_BLOCK = `<div class="brand" role="img" aria-label="${escape(`
  * Both open the sign-in page, which shows Sign out once signed in. It sits over the corner, so the
  * page's measured height (FULL_HEIGHT) does not change.
  */
-function accountCorner(name: string | null): string {
+function accountCorner({ messages }: PageWords, name: string | null): string {
 	const label = name ?? messages.account_sign_in;
 	return `<a class="account" href="/signin">${name ? `<span class="initial" aria-hidden="true">${escape([...name][0]?.toUpperCase() ?? '')}</span>` : icon(CircleUserRound, 'who')}<span>${escape(label)}</span></a>`;
 }
 
 /** `account` is the signed-in person's name, or null when this device is not signed in. */
-export function codePage(note: PageNote, status: number, build: BuildInfo, headers: Record<string, string> = {}, account: string | null = null): Response {
-	const problem = note ? NOTES[note] : null;
+export function codePage(words: PageWords, note: PageNote, status: number, build: BuildInfo, headers: Record<string, string> = {}, account: string | null = null): Response {
+	const { lang, messages } = words;
+	const problem = note ? messages[NOTES[note]] : null;
 	const html = relayDocument(
+		lang,
 		messages.relay_page_title,
-		`${accountCorner(account)}
-${BRAND_BLOCK}
+		`${accountCorner(words, account)}
+${brandBlock(words)}
 <form class="card" method="get" action="/">
 <h1>${escape(messages.relay_join_title)}</h1>
 <p>${escape(messages.relay_join_note)}</p>
@@ -276,7 +278,7 @@ ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : 
 <form class="host" method="post" action="/host">
 <button type="submit">${icon(PartyPopper, 'party')}${escape(messages.relay_start_room)}</button>
 </form>
-${buildLines(build)}`,
+${buildLines(words, build)}`,
 		{ noted: !!note, script: SCRIPT }
 	);
 	// Marked as the relay's own page, so a home screen icon shows it rather than the saved room page (src/service-worker/index.ts).

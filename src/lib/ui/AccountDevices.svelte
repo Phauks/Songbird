@@ -5,7 +5,7 @@
 	// and when it was last used, each on its own line. This device is marked; every other one has
 	// Sign out.
 	import { account } from '#lib/client/account.svelte.ts';
-	import { language } from '#lib/client/language.svelte.ts';
+	import { regionalLanguage } from '#lib/client/language.svelte.ts';
 	import { LogOut, MonitorSmartphone } from '#lib/ui/icons.ts';
 	import CardTitle from '#lib/ui/kit/CardTitle.svelte';
 	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
@@ -20,7 +20,7 @@
 	let busy = $state(false);
 
 	function day(at: number): string {
-		return new Date(at).toLocaleDateString(language(), { month: 'short', day: 'numeric', year: 'numeric' });
+		return new Date(at).toLocaleDateString(regionalLanguage(), { month: 'short', day: 'numeric', year: 'numeric' });
 	}
 
 	async function signOut(id: string) {

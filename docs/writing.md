@@ -2,13 +2,13 @@
 
 How Songbird words what people read on its screens. It follows the [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/welcome/), the closest fit for an app with buttons, settings and notes, with plain-words advice from the [GOV.UK guide to writing for user interfaces](https://www.gov.uk/service-manual/design/writing-for-user-interfaces). Trevor asked for one guide to follow and for sentence case (2026-12-04, thread "Review all user-facing text"). Where the two guides disagree, Microsoft wins. Songbird's own rules are marked as Trevor's or as ours.
 
-How text is stored and translated is in [languages.md](languages.md). Every piece of text lives in `messages/en.json`.
+How text is stored and translated is in [languages.md](languages.md). Every piece of text lives in `messages/en.json`, with its Spanish in `messages/es.json`.
 
 ## Capitals and punctuation
 
 - **Sentence case everywhere.** Capitalize the first word only, plus proper nouns: Songbird, YouTube, GitHub, Steam Deck, Wi-Fi. Microsoft: "Use sentence-style capitalization in most titles and headings" and for "UI label (such as the name of a button or checkbox)" ([capitalization](https://learn.microsoft.com/en-us/style-guide/capitalization)). Feature names are not proper nouns, so it's "rented GPU", not "Rented GPU", in the middle of a sentence. When a sentence names a card or button, write the name as it appears on screen: "Open Rented GPU".
 - **No end punctuation on titles, labels, buttons, choices, switches or box hints.** Full sentences in notes, problems and help take a period. Microsoft: "Don't end text for buttons, radio buttons, labels, or checkboxes with a period" ([writing style](https://learn.microsoft.com/en-us/windows/apps/design/style/writing-style)) and "Don't use a period or a colon at the end of titles, headings, subheadings, and UI titles" ([top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice)). No colon after a label.
-- **No em dash, no pipe and no middle dot** (Trevor, CLAUDE.md; the middle dot went on 2026-12-10, after his ask to audit every one). Which mark takes its place is our own choice: a comma between two short facts ("Queen, about 4 min"), "by" between a title and its artist, a colon between a label and its value ("Step 1: low"), brackets for a count after a heading ("Guests (3)"), and two sentences for two thoughts. Where two parts already look different (a bold title beside a quiet name, an icon before a word), a space is enough. `src/lib/core/languages/messages.test.ts` fails if one of the three marks is in `messages/en.json`.
+- **No em dash, no pipe and no middle dot** (Trevor, CLAUDE.md; the middle dot went on 2026-12-10, after his ask to audit every one). Which mark takes its place is our own choice: a comma between two short facts ("Queen, about 4 min"), "by" between a title and its artist, a colon between a label and its value ("Step 1: low"), brackets for a count after a heading ("Guests (3)"), and two sentences for two thoughts. Where two parts already look different (a bold title beside a quiet name, an icon before a word), a space is enough. `src/lib/core/languages/messages.test.ts` fails if one of the three marks is in any language's messages.
 - **Straight apostrophe** `'`, not the curly one, so every string is typed the same way (our choice). The ellipsis `…` is for something in progress: "Connecting…".
 - **US spelling:** color, favorite (our choice; most of the app already used it).
 
@@ -81,7 +81,7 @@ How text is stored and translated is in [languages.md](languages.md). Every piec
 
 ## Writing for translation
 
-Songbird will be translated, starting with Spanish (Trevor, 2026-12-04: "simple language so translation into spanish will be easy"). Plain English is easier for people and machine translation alike. These rules come from Microsoft's [global communications writing tips](https://learn.microsoft.com/en-us/style-guide/global-communications/writing-tips) unless marked otherwise.
+Songbird is translated into Spanish (Trevor, 2026-12-04: "simple language so translation into spanish will be easy"). Plain English is easier for people and machine translation alike. These rules come from Microsoft's [global communications writing tips](https://learn.microsoft.com/en-us/style-guide/global-communications/writing-tips) unless marked otherwise.
 
 - **Short, simple sentences** in the usual order: subject, verb, object. Microsoft: "Write short, simple sentences" and use "standard word order (that is, subject + verb + object)." Link two clauses at most.
 - **No idioms, slang or culture-specific references.** Microsoft: "Avoid idioms, colloquial expressions, and culture-specific references." Write "Session recap", not "That's a wrap"; "comfortable", not "comfy"; "feedback", not "squeal".

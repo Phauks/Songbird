@@ -42,6 +42,65 @@ export function upgradeLanguages(saved: unknown): LanguageSettings {
 }
 
 /**
+ * The cookie that carries the language picked on this device to the relay, whose own pages (the
+ * room-code page, the sign-in pages and the sign-in email) are made before any script runs. The
+ * pick itself stays in the browser's storage (src/lib/client/language.svelte.ts).
+ */
+export const LANGUAGE_COOKIE = 'songbird_language';
+
+/** The language Songbird has for a tag: the tag itself, else its base language ("es" for "es-MX"). */
+function supported(tag: string, available: readonly string[]): string | undefined {
+	const wanted = tag.trim().toLowerCase();
+	const find = (name: string) => available.find((language) => language.toLowerCase() === name);
+	return find(wanted) ?? find(wanted.split('-')[0]);
+}
+
+/**
+ * The language for a page the relay makes: the one picked on the device, else the first of the
+ * device's own languages Songbird has, else the first available. `accept` is the Accept-Language
+ * header, whose languages carry a weight from 0 to 1, 1 when left out; 0 means "not this one"
+ * (https://www.rfc-editor.org/rfc/rfc9110#name-accept-language).
+ */
+export function requestLanguage(picked: string | null, accept: string | null, available: readonly string[]): string {
+	const pick = picked ? supported(picked, available) : undefined;
+	if (pick) return pick;
+	const wanted = (accept ?? '')
+		.split(',')
+		.map((entry) => {
+			const [tag, ...parameters] = entry.split(';');
+			const weight = parameters.map((p) => /^\s*q\s*=\s*([\d.]+)\s*$/i.exec(p)?.[1]).find((q) => q !== undefined);
+			return { tag, weight: weight === undefined ? 1 : Number(weight) };
+		})
+		.filter(({ weight }) => weight > 0)
+		.sort((a, b) => b.weight - a.weight);
+	for (const { tag } of wanted) {
+		const language = supported(tag, available);
+		if (language) return language;
+	}
+	return available[0];
+}
+
+/**
+ * The tag numbers, dates, times and prices are written for: the screen's language as it is
+ * written where the device is. Spanish differs by country: $0.30 is "$0.30" in the United States
+ * and "0,30 US$" in Spain (Unicode CLDR, through `Intl`). A device's tag in the same language
+ * gives the region first, then any tag with a region (Spanish picked on a device set to en-US).
+ */
+export function regionalTag(language: string, deviceTags: readonly string[]): string {
+	const regions = deviceTags.flatMap((tag) => {
+		try {
+			const locale = new Intl.Locale(tag);
+			return locale.region ? [{ language: locale.language, region: locale.region }] : [];
+		} catch {
+			return [];
+		}
+	});
+	const base = new Intl.Locale(language);
+	const region = base.region ?? (regions.find((r) => r.language === base.language) ?? regions[0])?.region;
+	return region ? new Intl.Locale(language, { region }).toString() : language;
+}
+
+/**
  * The Soundstage's language, or null for its own device's language (Trevor, 2026-12-05: "for
  * soundstage, also just have device default"), the same as the Host Screen picker.
  */

@@ -2,7 +2,7 @@
  * The host screen's calls for problems and help (docs/errors.md, relay/src/help.ts). Every call
  * carries the host key; the relay refuses them without it.
  */
-import { language } from '#lib/client/language.svelte.ts';
+import { regionalLanguage } from '#lib/client/language.svelte.ts';
 import { refusalWords } from '#lib/client/problem-words.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -45,5 +45,5 @@ export async function exportDiagnostics(key: string, includeNames: boolean): Pro
 
 /** "8:41 PM" in the host's own time. */
 export function timeOfDay(ms: number): string {
-	return new Date(ms).toLocaleTimeString(language(), { hour: 'numeric', minute: '2-digit' });
+	return new Date(ms).toLocaleTimeString(regionalLanguage(), { hour: 'numeric', minute: '2-digit' });
 }

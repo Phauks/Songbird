@@ -8,11 +8,11 @@
 	import SettingGroup from '#lib/ui/kit/SettingGroup.svelte';
 	import { BUILD } from '#lib/client/build-info.ts';
 	import { builtDate, commitLink, shortCommit } from '#lib/core/updates/build.ts';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { regionalLanguage } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const built = builtDate(BUILD);
-	const builtText = built ? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(built) : '';
+	const builtText = $derived(built ? new Intl.DateTimeFormat(regionalLanguage(), { dateStyle: 'medium', timeStyle: 'short' }).format(built) : '');
 	const commit = shortCommit(BUILD.commit);
 	const link = commitLink(BUILD.commit);
 </script>

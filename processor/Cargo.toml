@@ -22,7 +22,7 @@ beat-this = { version = "1.1.0", default-features = false }
 # 30-second pieces at the same time (src/beats.rs). Keep on the version beat-this uses
 # (MIT OR Apache-2.0, https://github.com/robertknight/rten).
 rten = "0.24"
-rten-tensor = "0.24"
+rten-tensor = "0.28"
 clap = { version = "4", features = ["derive"] }
 ebur128 = "0.1.11"
 hex = "0.4"

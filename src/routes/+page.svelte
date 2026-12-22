@@ -866,9 +866,6 @@
 	}
 	.text strong {
 		font-size: 16px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.text span {
 		font-size: 14px;

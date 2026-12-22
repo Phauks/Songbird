@@ -7,7 +7,7 @@
 	import type { Song } from '#lib/core/songs/songs.ts';
 	import { chartName, chartPick, loadChart, loadListens } from '#lib/client/charts.svelte.ts';
 	import Flag from '#lib/ui/Flag.svelte';
-	import { language } from '#lib/client/language.svelte.ts';
+	import { regionalLanguage } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ParaglideMessage } from '@inlang/paraglide-js-svelte';
 	import { Globe, Headphones, Users } from '#lib/ui/icons.ts';
@@ -46,7 +46,7 @@
 
 	/** Full numbers on wide screens; 2.3M and 298K on narrow ones, as in the phone mockup. */
 	let width = $state(1024);
-	const count = $derived(new Intl.NumberFormat(language(), width <= 640 ? { notation: 'compact', maximumFractionDigits: 1 } : {}));
+	const count = $derived(new Intl.NumberFormat(regionalLanguage(), width <= 640 ? { notation: 'compact', maximumFractionDigits: 1 } : {}));
 	const loading = $derived(listens === undefined || place === undefined);
 </script>
 

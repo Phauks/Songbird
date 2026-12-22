@@ -53,6 +53,7 @@ import { SONG_INFO_PATH } from '../../src/lib/core/songs/song-info.ts';
 import { browseResponse } from './browse.ts';
 import { runningBuild } from './build-info.ts';
 import { codePage, type PageNote } from './page.ts';
+import { wordsFor } from './page-words.ts';
 import { withPageHeaders } from './page-headers.ts';
 import { screenObject, type Screen } from './screen.ts';
 import { SHOW_PATH, screenCookie, screenIdFromCookie, screenNameFrom } from '../../src/lib/core/screens/screens.ts';
@@ -214,7 +215,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
 /** The room-code page, with the build this relay runs under its buttons and the signed-in person in its corner. */
 async function codePageFor(request: Request, env: Env, note: PageNote, status: number, headers?: Record<string, string>): Promise<Response> {
 	const [build, name] = await Promise.all([runningBuild(env.ASSETS), signedInName(request, env)]);
-	return codePage(note, status, build, headers, name);
+	return codePage(wordsFor(request), note, status, build, headers, name);
 }
 
 /**

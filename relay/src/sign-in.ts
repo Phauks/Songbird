@@ -19,7 +19,6 @@
  * address opens and the codes waiting for it. It never keeps a code or link itself, only hashes.
  */
 import { DurableObject } from 'cloudflare:workers';
-import messages from '../../messages/en.json';
 import {
 	accountName,
 	CODE_DIGITS,
@@ -44,6 +43,7 @@ import { hashSecret, relayCodeFromCookie, relayHostCookie, relayHostIdFromCookie
 import { readDeviceLikes, type DeviceLike } from '../../src/lib/core/songs/device-likes.ts';
 import { screenNameFrom } from '../../src/lib/core/screens/screens.ts';
 import type { Env } from './index.ts';
+import { wordsFor, type PageWords } from './page-words.ts';
 import { codePage, emailPage, returnPage, signedInPage, type SignInProblem } from './sign-in-page.ts';
 
 const STATE_KEY = 'state';
@@ -139,6 +139,7 @@ async function form(request: Request): Promise<Record<string, string>> {
 /** The relay's answer for a sign-in page or account request, or null when the path is not one of them. */
 export async function accountAnswer(request: Request, env: Env, url: URL, visitor: string): Promise<Response | null> {
 	const route = `${request.method} ${url.pathname.replace(/\/$/, '') || '/'}`;
+	const words = wordsFor(request);
 	switch (route) {
 		case 'GET /signin': {
 			const back = safeBack(url.searchParams.get('back'));
@@ -148,40 +149,40 @@ export async function accountAnswer(request: Request, env: Env, url: URL, visito
 				: firstSignInStep(request.headers.get('referer'), back, url.origin);
 			const who = await signedIn(request, env);
 			const info = who ? await hostObject(env, who.account).accountInfo() : null;
-			return info ? signedInPage(info.name, info.email, back, steps) : emailPage(back, { steps });
+			return info ? signedInPage(words, info.name, info.email, back, steps) : emailPage(words, back, { steps });
 		}
 		case 'POST /signin': {
 			const fields = await form(request);
 			const back = safeBack(fields.back);
 			const steps = nextSignInStep(fields.steps);
 			const email = normalizeEmail(fields.email);
-			if (!email) return emailPage(back, { problem: 'email', email: fields.email ?? '', status: 400, steps });
-			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return emailPage(back, { problem: 'busy', email, status: 429, steps });
-			const sent = await sendSignIn(env, email, url.origin);
-			if (sent !== 'sent') return emailPage(back, { problem: sent, email, status: sent === 'too-many-emails' ? 429 : 502, steps });
-			return codePage(email, back, null, 200, steps);
+			if (!email) return emailPage(words, back, { problem: 'email', email: fields.email ?? '', status: 400, steps });
+			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return emailPage(words, back, { problem: 'busy', email, status: 429, steps });
+			const sent = await sendSignIn(env, email, url.origin, words);
+			if (sent !== 'sent') return emailPage(words, back, { problem: sent, email, status: sent === 'too-many-emails' ? 429 : 502, steps });
+			return codePage(words, email, back, null, 200, steps);
 		}
 		case 'POST /signin/code': {
 			const fields = await form(request);
 			const back = safeBack(fields.back);
 			const steps = nextSignInStep(fields.steps);
 			const email = normalizeEmail(fields.email);
-			if (!email) return emailPage(back, { problem: 'email', status: 400, steps });
-			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return codePage(email, back, 'busy', 429, steps);
+			if (!email) return emailPage(words, back, { problem: 'email', status: 400, steps });
+			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return codePage(words, email, back, 'busy', 429, steps);
 			const code = readCode(fields.code);
-			if (!code) return codePage(email, back, 'wrong-code', 400, steps);
+			if (!code) return codePage(words, email, back, 'wrong-code', 400, steps);
 			const key = await emailKey(email);
 			const used = await signInObject(env, key).code(await codeHash(key, code));
-			if (!used.ok) return codePage(email, back, (used.reason === 'wrong' ? 'wrong-code' : used.reason) as SignInProblem, 400, steps);
+			if (!used.ok) return codePage(words, email, back, (used.reason === 'wrong' ? 'wrong-code' : used.reason) as SignInProblem, 400, steps);
 			return finish(request, env, key, email, used.account, back, steps);
 		}
 		case 'GET /signin/link': {
 			const key = url.searchParams.get('e') ?? '';
 			const token = url.searchParams.get('t') ?? '';
-			if (!/^[0-9a-f]{64}$/.test(key) || !/^[A-Za-z0-9_-]{43}$/.test(token)) return emailPage('/', { problem: 'link-expired', status: 400 });
-			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return emailPage('/', { problem: 'busy', status: 429 });
+			if (!/^[0-9a-f]{64}$/.test(key) || !/^[A-Za-z0-9_-]{43}$/.test(token)) return emailPage(words, '/', { problem: 'link-expired', status: 400 });
+			if (!(await env.SIGN_IN_LIMIT.limit({ key: visitor })).success) return emailPage(words, '/', { problem: 'busy', status: 429 });
 			const used = await signInObject(env, key).link(await hashSecret(token));
-			if (!used.ok) return emailPage('/', { problem: 'link-expired', status: 400 });
+			if (!used.ok) return emailPage(words, '/', { problem: 'link-expired', status: 400 });
 			// The address in the link must be the one the code was sent to; the token alone already proved the mailbox.
 			const email = normalizeEmail(url.searchParams.get('m'));
 			return finish(request, env, key, email && (await emailKey(email)) === key ? email : '', used.account, '/');
@@ -193,7 +194,7 @@ export async function accountAnswer(request: Request, env: Env, url: URL, visito
 			if (steps > 0) {
 				const headers = new Headers();
 				for (const [name, value] of Object.entries(await endSession(request, env))) headers.append(name, value);
-				return returnPage(back, steps, headers);
+				return returnPage(words, back, steps, headers);
 			}
 			return signOut(request, env, { location: back });
 		}
@@ -206,8 +207,8 @@ async function codeHash(key: string, code: string): Promise<string> {
 	return hashSecret(`${key}:${code}`);
 }
 
-/** Sends the email with a fresh code and link. */
-async function sendSignIn(env: Env, email: string, origin: string): Promise<'sent' | 'too-many-emails' | 'send-failed'> {
+/** Sends the email with a fresh code and link, in the language of the page that asked for it. */
+async function sendSignIn(env: Env, email: string, origin: string, words: PageWords): Promise<'sent' | 'too-many-emails' | 'send-failed'> {
 	const key = await emailKey(email);
 	const code = randomCode();
 	const token = randomSecret();
@@ -218,9 +219,7 @@ async function sendSignIn(env: Env, email: string, origin: string): Promise<'sen
 		await env.EMAIL.send({
 			from: { email: env.EMAIL_FROM, name: 'Songbird' },
 			to: email,
-			subject: messages.account_email_subject,
-			text: `${messages.account_email_body}\n\n${code}\n\n${messages.account_email_button}: ${link}\n\n${messages.account_email_ignore}`,
-			html: emailHtml(code, link)
+			...signInEmail(words, code, link)
 		});
 		return 'sent';
 	} catch (error) {
@@ -229,11 +228,20 @@ async function sendSignIn(env: Env, email: string, origin: string): Promise<'sen
 	}
 }
 
-function emailHtml(code: string, link: string): string {
+export function signInEmail(words: PageWords, code: string, link: string): { subject: string; text: string; html: string } {
+	const { messages } = words;
+	return {
+		subject: messages.account_email_subject,
+		text: `${messages.account_email_body}\n\n${code}\n\n${messages.account_email_button}: ${link}\n\n${messages.account_email_ignore}`,
+		html: emailHtml(words, code, link)
+	};
+}
+
+function emailHtml({ lang, messages }: PageWords, code: string, link: string): string {
 	const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 	// Mail apps ignore style sheets and custom properties, so the colours are written out here. They are
 	// the app's tokens (src/lib/ui/kit/tokens.css: --bg, --text, --pink, --gold, --accent, --accent-ink, --muted).
-	return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#120a1f;font-family:Arial,sans-serif;color:#f6f0ff">
+	return `<!doctype html><html lang="${lang}"><body style="margin:0;padding:24px;background:#120a1f;font-family:Arial,sans-serif;color:#f6f0ff">
 <div style="max-width:520px;margin:0 auto">
 <p style="font-size:30px;color:#ff8fbf;margin:0 0 16px">Songbird</p>
 <p style="font-size:18px;line-height:1.5;margin:0 0 16px">${esc(messages.account_email_body)}</p>
@@ -252,6 +260,7 @@ function emailHtml(code: string, link: string): string {
  */
 /** Signs the device in; `steps` (see sign-in-page.ts) takes it back through history to the page that opened sign-in. */
 async function finish(request: Request, env: Env, key: string, email: string, account: string | null, back: string, steps = 0): Promise<Response> {
+	const words = wordsFor(request);
 	const cookies = request.headers.get('cookie');
 	const deviceId = relayHostIdFromCookie(cookies);
 	const deviceHost = deviceId ? await hashSecret(deviceId) : null;
@@ -259,7 +268,7 @@ async function finish(request: Request, env: Env, key: string, email: string, ac
 	if (before && before.account !== account) await hostObject(env, before.account).endSession(before.session);
 	if (!account) {
 		// A link opened from a new address with no `m` cannot name the account: it was made from a code. Rare; ask again.
-		if (!email) return emailPage(back, { problem: 'link-expired', status: 400, steps });
+		if (!email) return emailPage(words, back, { problem: 'link-expired', status: 400, steps });
 		account = deviceHost ?? (await hashSecret(randomSecret()));
 		await hostObject(env, account).startAccount(email, nameFromEmail(email));
 		await signInObject(env, key).setAccount(account);
@@ -274,7 +283,7 @@ async function finish(request: Request, env: Env, key: string, email: string, ac
 	if (deviceId) headers.append('set-cookie', relayHostCookie(null));
 	if (steps > 0) {
 		headers.delete('location');
-		return returnPage(back, steps, headers);
+		return returnPage(words, back, steps, headers);
 	}
 	return new Response(null, { status: 303, headers });
 }

@@ -15,7 +15,7 @@ import { wordsFor } from '#lib/client/problem-words.ts';
 import type { RoomError, RoomErrorReason } from '#lib/core/room/room-errors.ts';
 import type { Fact, FactKind } from '#lib/core/ports.ts';
 import { showRelayCode } from '#lib/core/joining/relay.ts';
-import { formatPercent, language } from '#lib/client/language.svelte.ts';
+import { formatPercent, language, regionalLanguage } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 const TIMING = { none: m.timing_none, early: m.timing_early, late: m.timing_late, 'on-beat': m.timing_on_beat };
@@ -242,7 +242,7 @@ function factDate(date: string): string {
 	if (!month) return String(year);
 	const at = new Date(Date.UTC(year, month - 1, day || 1));
 	const options: Intl.DateTimeFormatOptions = day ? { dateStyle: 'long', timeZone: 'UTC' } : { year: 'numeric', month: 'long', timeZone: 'UTC' };
-	return new Intl.DateTimeFormat(language(), options).format(at);
+	return new Intl.DateTimeFormat(regionalLanguage(), options).format(at);
 }
 
 /** A fact's sentence in the screen's language when Songbird wrote it; otherwise the source's own text. */

@@ -1,6 +1,6 @@
 /** Wording for favorites, past nights and the recap, shared by the phone, admin and stage screens. */
 import { NIGHT_GAP_MS } from '#lib/core/songs/library.ts';
-import { language } from '#lib/client/language.svelte.ts';
+import { language, regionalLanguage, startsLine } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** True while the night is still going (no song for less than NIGHT_GAP_MS). */
@@ -11,7 +11,7 @@ export function isTonight(night: { startedAt: number; lastAt?: number }, now: nu
 /** "This session" while the session is still going, else "Friday, November 28" in the screen's language. */
 export function nightLabel(night: { startedAt: number; lastAt?: number }, now: number): string {
 	if (isTonight(night, now)) return m.library_tonight();
-	return new Date(night.startedAt).toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long' });
+	return startsLine(new Date(night.startedAt).toLocaleDateString(regionalLanguage(), { weekday: 'long', day: 'numeric', month: 'long' }));
 }
 
 /** The local calendar day a time falls on, as a key ("2026-12-10") for grouping History by day. */
@@ -24,7 +24,7 @@ export function dayKey(at: number): string {
 export function dayLabel(at: number, now: number): string {
 	const date = new Date(at);
 	const sameYear = date.getFullYear() === new Date(now).getFullYear();
-	return date.toLocaleDateString(language(), { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
+	return startsLine(date.toLocaleDateString(regionalLanguage(), { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) }));
 }
 
 /** The start of the local day a time falls on, and of the day after, for queueing a day of History again. */
@@ -37,11 +37,11 @@ export function dayRange(at: number): { from: number; to: number } {
 
 /** "Wed, Dec 3". */
 export function shortDate(at: number): string {
-	return new Date(at).toLocaleDateString(language(), { weekday: 'short', day: 'numeric', month: 'short' });
+	return new Date(at).toLocaleDateString(regionalLanguage(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 export function timeOfDay(at: number): string {
-	return new Date(at).toLocaleTimeString(language(), { hour: 'numeric', minute: '2-digit' });
+	return new Date(at).toLocaleTimeString(regionalLanguage(), { hour: 'numeric', minute: '2-digit' });
 }
 
 /**
@@ -53,5 +53,5 @@ export function joinNames(names: readonly string[]): string {
 }
 
 export function formatScore(score: number): string {
-	return Math.round(score).toLocaleString(language());
+	return Math.round(score).toLocaleString(regionalLanguage());
 }

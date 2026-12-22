@@ -49,10 +49,10 @@
 
 	onMount(() => waveLook.load());
 
-	const looks: { value: WaveLook; label: string }[] = [
+	const looks: { value: WaveLook; label: string }[] = $derived([
 		{ value: 'parts', label: m.mix_wave_parts() },
 		{ value: 'together', label: m.mix_wave_together() }
-	];
+	]);
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let marksCanvas = $state<HTMLCanvasElement | null>(null);

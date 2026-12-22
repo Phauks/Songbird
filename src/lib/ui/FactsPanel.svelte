@@ -13,7 +13,7 @@
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import { SongFacts } from '#lib/client/facts.svelte.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
-	import { language } from '#lib/client/language.svelte.ts';
+	import { regionalLanguage } from '#lib/client/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { room, live, hostKey }: { room: RoomConnection | null; live: RoomState; hostKey: string } = $props();
@@ -42,7 +42,7 @@
 
 	function fetchedText(at: number | null): string {
 		if (!at) return m.facts_not_saved();
-		return m.facts_saved_on({ date: new Date(at).toLocaleDateString(language(), { month: 'short', day: 'numeric' }) });
+		return m.facts_saved_on({ date: new Date(at).toLocaleDateString(regionalLanguage(), { month: 'short', day: 'numeric' }) });
 	}
 </script>
 

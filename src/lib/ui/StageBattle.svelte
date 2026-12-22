@@ -9,7 +9,7 @@
 	import { battleSongs } from '#lib/core/party/battle.ts';
 	import type { SongTally } from '#lib/core/party/tally.ts';
 	import type { SingerLive } from '#lib/client/room.svelte.ts';
-	import { formatPercent } from '#lib/client/language.svelte.ts';
+	import { formatDecimal, formatPercent } from '#lib/client/language.svelte.ts';
 	import { battleStep } from '#lib/client/party-words.ts';
 	import Swords from '@lucide/svelte/icons/swords';
 	import Flame from '@lucide/svelte/icons/flame';
@@ -71,7 +71,7 @@
 			<div class="column" class:resting={!column.singing}>
 				<span class="name"><span class="dot" style:background={column.color}></span><span dir="auto">{column.name}</span></span>
 				{#if scored}
-					<span class="big">{column.total === null ? '…' : column.total.toFixed(1)}</span>
+					<span class="big">{column.total === null ? '…' : formatDecimal(column.total, 1)}</span>
 					{#if column.pitch !== null}<span class="detail">{m.battle_in_tune({ percent: formatPercent(column.pitch) })}</span>{/if}
 					{#if column.streak}<span class="streak"><Flame size={20} aria-hidden="true" />{m.score_streak_notes({ count: column.streak })}</span>{/if}
 				{/if}

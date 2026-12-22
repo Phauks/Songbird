@@ -8,12 +8,12 @@ import type { GpuProblem, RentedGpuSettings, RentedGpuStatus, StopReason } from 
 import type { DropReason, RentalEvent, StartStage, SwapReason } from '#lib/core/prep/rental-log.ts';
 import { prepStepWords } from '#lib/client/words.ts';
 import { wordsFor } from '#lib/client/problem-words.ts';
-import { formatDecimal, formatDollars, language } from '#lib/client/language.svelte.ts';
+import { formatDecimal, formatDollars, language, regionalLanguage } from '#lib/client/language.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** "11:42 PM" in the screen's language. */
 export function clockTime(ms: number): string {
-	return new Intl.DateTimeFormat(language(), { timeStyle: 'short' }).format(new Date(ms));
+	return new Intl.DateTimeFormat(regionalLanguage(), { timeStyle: 'short' }).format(new Date(ms));
 }
 
 /** "4 h", "1.5 h". */

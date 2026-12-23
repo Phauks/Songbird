@@ -21,15 +21,16 @@
  * language picked on this device, else the device's own (src/page-words.ts).
  * The logo is drawn from src/lib/brand/mark.ts, the same source as the app's.
  */
-import { CircleUserRound, PartyPopper, type IconNode } from 'lucide';
+import { ChevronDown, CircleUserRound, Globe, PartyPopper, type IconNode } from 'lucide';
 import { BRAND, markShapesSvg, MARK_VIEWBOX } from '../../src/lib/brand/mark.ts';
 import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining/relay.ts';
+import { DEVICE_LANGUAGE, LANGUAGE_STORAGE_KEY, languageCookie, nativeName } from '../../src/lib/core/languages/languages.ts';
 import { builtDate, builtTextUtc, commitLink, shortCommit, type BuildInfo } from '../../src/lib/core/updates/build.ts';
 import scrollbars from '../../src/lib/ui/kit/scrollbars.css';
 import tokens from '../../src/lib/ui/kit/tokens.css';
 import { FONT_PATH } from './fonts.ts';
 import { APPLE_TOUCH_ICON_PATH, MANIFEST_PATH } from './home-screen.ts';
-import type { PageWords } from './page-words.ts';
+import { MESSAGES, type PageWords } from './page-words.ts';
 
 /** Why the phone is on this page. */
 export type PageNote = 'wrong' | 'closed' | 'busy' | null;
@@ -77,6 +78,11 @@ const s = (px: number) => `${px / 16}rem`;
  */
 const FULL_HEIGHT = 786;
 const FULL_HEIGHT_NOTED = 900;
+/**
+ * On narrow screens the logo sits under the language list and Sign in (12px and a 44px button)
+ * rather than between them: this far down, the same on every narrow screen.
+ */
+const CORNERS = 60;
 /** Borders, the smallest build text and whole-pixel rounding do not get smaller with the rest: room for them. */
 const UNSCALED = 8;
 /**
@@ -101,10 +107,12 @@ ${scrollbars}
 *{box-sizing:border-box}
 html{--full:${FULL_HEIGHT};background:var(--bg);font-size:clamp(${MIN_SCALE * 16}px,calc((100dvh - ${UNSCALED}px) * 16 / var(--full)),16px)}
 html.noted{--full:${FULL_HEIGHT_NOTED}}
+@media(max-width:640px){html:has(.account){--full:${FULL_HEIGHT + CORNERS - 40}}html.noted:has(.account){--full:${FULL_HEIGHT_NOTED + CORNERS - 40}}}
 body{margin:0;min-height:100dvh;color:var(--text);font:${s(18)}/1.45 var(--font-body);background:radial-gradient(120% 60% at 50% -10%,var(--accent-soft) 0%,transparent 70%),var(--bg);display:flex;justify-content:center}
 html.fitting body{min-height:0}
 main{width:100%;max-width:${s(440)};padding:max(${s(40)},env(safe-area-inset-top)) ${s(20)} 0;display:flex;flex-direction:column;gap:${s(28)}}
 .brand{display:flex;flex-direction:column;align-items:center;gap:${s(10)};text-align:center}
+@media(max-width:640px){.account+.brand{margin-top:calc(max(${CORNERS}px,env(safe-area-inset-top) + ${CORNERS - 12}px) - max(${s(40)},env(safe-area-inset-top)))}}
 .logo{display:inline-flex;align-items:center;gap:.3em;font-size:${s(44)};line-height:1}
 .mark{width:1.9em;height:1.9em;flex:none;filter:drop-shadow(0 0 .12em ${glow(50)})}
 .name{font-family:'Pacifico','Brush Script MT',cursive;line-height:1.15;padding-bottom:.1em;color:var(--pink-soft);text-shadow:0 0 .1em var(--accent),0 0 .3em var(--accent),0 0 .6em ${glow(60)}}
@@ -144,10 +152,20 @@ button:active{transform:translateY(1px)}
 .row button{width:100%}
 .who-line svg{width:1.1em;height:1.1em;vertical-align:-.15em;color:var(--pink)}
 .who-line{color:var(--text);font-weight:700;overflow-wrap:anywhere}
-.account{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:var(--tap);display:flex;align-items:center;gap:8px;padding:0 16px 0 10px;border-radius:var(--radius-pill);background:var(--btn-fill);color:var(--text);font-weight:700;font-size:16px;text-decoration:none}
+.account{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:var(--tap);display:flex;align-items:center;gap:8px;padding:0 16px 0 10px;border-radius:var(--radius-pill);background:var(--btn-fill);color:var(--text);font-weight:700;font-size:16px;text-decoration:none;max-width:calc(100% - 96px)}
+.account span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account>:first-child{flex:none}
 @media(hover:hover){.account:hover{background:var(--btn-fill-hover)}}
 .account .who{width:22px;height:22px;color:var(--pink)}
 .account .initial{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accent);color:var(--accent-ink);font-size:15px}
+.language{position:absolute;top:max(12px,env(safe-area-inset-top));inset-inline-start:max(12px,env(safe-area-inset-left));min-width:var(--tap);min-height:var(--tap);padding:0 12px;display:flex;align-items:center;gap:8px;border-radius:var(--radius-pill);background:var(--btn-fill);color:var(--text);font-weight:700;font-size:16px;overflow:hidden}
+@media(hover:hover){.language:hover{background:var(--btn-fill-hover)}}
+.language:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.language svg{flex:none;width:16px;height:16px}
+.language .globe{width:22px;height:22px;color:var(--pink)}
+.language select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+@media(max-width:640px){.language{gap:2px}.language .current{display:none}}
+@media(scripting:none){.language{display:none}}
 `;
 
 /**
@@ -155,6 +173,8 @@ button:active{transform:translateY(1px)}
  * size the styles chose, and each round takes the size down by as much as the page is too tall;
  * the parts that do not get smaller (UNSCALED, the least heights for a tap) need another round.
  * It runs when the page opens, when its fonts arrive and when the screen changes size.
+ *
+ * A page still too tall at its smallest gives up the logo's room under the corner buttons (CORNERS).
  *
  * It measures the page's own content with the body's least height (100dvh) taken off: in a phone
  * browser 100dvh is taller than the page's box while the address bar is hidden, as it can be on a
@@ -165,15 +185,19 @@ button:active{transform:translateY(1px)}
  */
 const FIT = `
 const root=document.documentElement;
+const brand=document.querySelector('.brand');
 const fit=()=>{
 root.style.fontSize='';
+brand.style.marginTop='';
 root.classList.add('fitting');
-for(let round=0;round<6&&root.scrollHeight>root.clientHeight;round++){
+for(let round=0;round<12&&root.scrollHeight>root.clientHeight;round++){
 const size=parseFloat(getComputedStyle(root).fontSize);
 const next=Math.max(${MIN_SCALE * 16},Math.floor(size*root.clientHeight/root.scrollHeight*20)/20);
 if(next>=size)break;
 root.style.fontSize=next+'px';
 }
+const over=root.scrollHeight-root.clientHeight;
+if(over>0)brand.style.marginTop=Math.max(0,parseFloat(getComputedStyle(brand).marginTop)-over)+'px';
 root.classList.remove('fitting');
 };
 fit();
@@ -185,6 +209,9 @@ addEventListener('resize',fit);
  * Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted.
  * Joining opens the room in place of this page, so Back in the room never comes back here (Trevor,
  * 2026-12-11; src/lib/core/navigation/back.ts). The form works without it.
+ *
+ * The build's time is written as the device's region writes it, by the rule of `regionalTag`
+ * (src/lib/core/languages/languages.ts).
  */
 const SCRIPT = `
 const box=document.getElementById('code');
@@ -193,9 +220,36 @@ box.addEventListener('input',()=>{const v=clean(box.value);if(v!==box.value)box.
 box.addEventListener('paste',(event)=>{event.preventDefault();box.value=clean(event.clipboardData.getData('text'));});
 box.form.addEventListener('submit',(event)=>{event.preventDefault();location.replace('/?join='+encodeURIComponent(clean(box.value)));});
 const built=document.querySelector('.build time');
-var lang=document.documentElement.lang,region=(navigator.languages||[]).find(function(l){return l.split('-')[0]===lang});
-if(built)built.textContent=new Intl.DateTimeFormat(region||lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
+const tags=(navigator.languages||[]).map((tag)=>{try{return new Intl.Locale(tag);}catch{return {};}}).filter((tag)=>tag.region);
+const lang=document.documentElement.lang;
+const region=(tags.find((tag)=>tag.language===lang)||tags[0]||{}).region;
+if(built)built.textContent=new Intl.DateTimeFormat(region?lang+'-'+region:lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
 ${FIT}
+`;
+
+/**
+ * Picking a language: saved where the app keeps it (src/lib/client/language.svelte.ts) and in the
+ * cookie this page is made from, then the page opens again in that language, in place of itself so
+ * Back does not return to the old one. Opening the address again, not reloading, also keeps a page
+ * that answered a form (POST /host) from being sent twice. A pick whose cookie has run out (Safari
+ * keeps it 7 days) is written again the same way; only once, and not where cookies are blocked.
+ */
+const LANGUAGE_SCRIPT = `
+const cookies=${JSON.stringify(Object.fromEntries(['', ...Object.keys(MESSAGES)].map((code) => [code, languageCookie(code || null)])))};
+const language=document.querySelector('.language select');
+const picked=language.value;
+const speak=(code)=>{document.cookie=cookies[code];location.replace(location.href);};
+language.addEventListener('change',()=>{
+try{localStorage.setItem('${LANGUAGE_STORAGE_KEY}',language.value||'${DEVICE_LANGUAGE}');}catch{}
+speak(language.value);
+});
+try{
+const saved=localStorage.getItem('${LANGUAGE_STORAGE_KEY}');
+if(saved&&saved!==picked&&saved!=='${DEVICE_LANGUAGE}'&&Object.hasOwn(cookies,saved)){
+document.cookie=cookies[saved];
+if(document.cookie.includes(cookies[saved].split(';')[0]))location.replace(location.href);
+}
+}catch{}
 `;
 
 /** The build as a short list of labels and values, with the words of Settings > About. */
@@ -257,6 +311,19 @@ function accountCorner({ messages }: PageWords, name: string | null): string {
 	return `<a class="account" href="/signin">${name ? `<span class="initial" aria-hidden="true">${escape([...name][0]?.toUpperCase() ?? '')}</span>` : icon(CircleUserRound, 'who')}<span>${escape(label)}</span></a>`;
 }
 
+/**
+ * The language list in the page's other top corner (Trevor, 2026-12-22: "Allow changing language
+ * from the start screen"), the same list as a guest's (src/lib/ui/LanguagePicker.svelte): "Device
+ * default" first, then each language once in its own name. The real select covers the globe, so a
+ * tap opens the device's own list. Wide screens also name the page's language. It needs script, so
+ * it is hidden without.
+ */
+function languageCorner({ lang, picked, messages }: PageWords): string {
+	const options = Object.keys(MESSAGES).map((code) => `<option value="${code}" lang="${code}"${code === picked ? ' selected' : ''}>${escape(nativeName(code))}</option>`);
+	return `<div class="language">${icon(Globe, 'globe')}<span class="current" aria-hidden="true">${escape(nativeName(lang))}</span>${icon(ChevronDown, 'open')}
+<select aria-label="${escape(messages.phone_language_button)}" autocomplete="off"><option value="">${escape(messages.language_device_default)}</option>${options.join('')}</select></div>`;
+}
+
 /** `account` is the signed-in person's name, or null when this device is not signed in. */
 export function codePage(words: PageWords, note: PageNote, status: number, build: BuildInfo, headers: Record<string, string> = {}, account: string | null = null): Response {
 	const { lang, messages } = words;
@@ -264,7 +331,8 @@ export function codePage(words: PageWords, note: PageNote, status: number, build
 	const html = relayDocument(
 		lang,
 		messages.relay_page_title,
-		`${accountCorner(words, account)}
+		`${languageCorner(words)}
+${accountCorner(words, account)}
 ${brandBlock(words)}
 <form class="card" method="get" action="/">
 <h1>${escape(messages.relay_join_title)}</h1>
@@ -279,7 +347,7 @@ ${problem ? `<p id="why" class="problem" role="alert">${escape(problem)}</p>` : 
 <button type="submit">${icon(PartyPopper, 'party')}${escape(messages.relay_start_room)}</button>
 </form>
 ${buildLines(words, build)}`,
-		{ noted: !!note, script: SCRIPT }
+		{ noted: !!note, script: SCRIPT + LANGUAGE_SCRIPT }
 	);
 	// Marked as the relay's own page, so a home screen icon shows it rather than the saved room page (src/service-worker/index.ts).
 	return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', [RELAY_PAGE_HEADER]: note ?? 'code', ...headers } });

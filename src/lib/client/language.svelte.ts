@@ -10,16 +10,12 @@
  * saves whatever language it first detects, so "Device default" could not be told apart from
  * a real pick.
  */
-import { LANGUAGE_COOKIE, regionalTag } from '#lib/core/languages/languages.ts';
+import { DEVICE_LANGUAGE, LANGUAGE_STORAGE_KEY, languageCookie, nativeName, regionalTag, startsLine as capitalized } from '#lib/core/languages/languages.ts';
 import { baseLocale, extractLocaleFromNavigator, getLocale, getTextDirection, locales, overwriteGetLocale, toLocale, type Locale } from '#lib/paraglide/runtime.js';
-
-/** This device's pick: a language code, or "device" once someone chose "Device default". */
-const STORAGE_KEY = 'SONGBIRD_LANGUAGE';
-const DEVICE = 'device';
 
 function stored(): string | null {
 	try {
-		return globalThis.localStorage?.getItem(STORAGE_KEY) ?? null;
+		return globalThis.localStorage?.getItem(LANGUAGE_STORAGE_KEY) ?? null;
 	} catch {
 		return null;
 	}
@@ -27,29 +23,24 @@ function stored(): string | null {
 
 function store(value: string): void {
 	try {
-		globalThis.localStorage?.setItem(STORAGE_KEY, value);
+		globalThis.localStorage?.setItem(LANGUAGE_STORAGE_KEY, value);
 	} catch {
 		// Storage blocked (a private window, say): the pick lasts until the page closes.
 	}
 }
 
-/**
- * Tells the relay the language picked here, for the pages it makes itself (LANGUAGE_COOKIE), or
- * clears it (null). Written again on every visit, because Safari keeps a cookie written by a
- * script for 7 days (https://webkit.org/tracking-prevention/).
- */
+/** Tells the relay the language picked here, for the pages it makes itself, or clears it (null). */
 function tellRelay(locale: Locale | null): void {
-	if (typeof document === 'undefined') return;
-	document.cookie = `${LANGUAGE_COOKIE}=${locale ?? ''}; Path=/; SameSite=Lax; Max-Age=${locale ? 400 * 24 * 60 * 60 : 0}`;
+	if (typeof document !== 'undefined') document.cookie = languageCookie(locale);
 }
 
 const saved = stored();
-const savedLocale = saved && saved !== DEVICE ? (toLocale(saved) ?? null) : null;
+const savedLocale = saved && saved !== DEVICE_LANGUAGE ? (toLocale(saved) ?? null) : null;
 const state = $state({ current: savedLocale ?? getLocale(), chosen: savedLocale });
 overwriteGetLocale(() => state.current);
 tellRelay(savedLocale);
 
-export { locales, type Locale };
+export { locales, nativeName, type Locale };
 
 /** The screen's language, reactive. */
 export function language(): Locale {
@@ -92,7 +83,7 @@ export function deviceLanguage(): Locale {
 
 /** Forgets this device's pick, so the screen follows the device's own language again. */
 export function followDevice(): void {
-	store(DEVICE);
+	store(DEVICE_LANGUAGE);
 	tellRelay(null);
 	state.chosen = null;
 	state.current = deviceLanguage();
@@ -107,23 +98,9 @@ export function showRoomLanguage(tag: string | null): void {
 	state.current = (tag ? toLocale(tag) : undefined) ?? deviceLanguage();
 }
 
-/**
- * A name or date from `Intl` that starts a line, with a capital first letter. `Intl` writes them
- * for the middle of a sentence, and Spanish and many others use small letters there: "español",
- * "viernes, 28 de noviembre".
- */
+/** `startsLine` of core in the screen's language: a date from `Intl` with a capital first letter. */
 export function startsLine(text: string, code: string = state.current): string {
-	const [first = '', ...rest] = text;
-	return first.toLocaleUpperCase(code) + rest.join('');
-}
-
-/** A language's name in that language itself, as it starts a line: "English", "Español", "日本語", "العربية". */
-export function nativeName(code: string): string {
-	try {
-		return startsLine(new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code, code);
-	} catch {
-		return code;
-	}
+	return capitalized(text, code);
 }
 
 /** "45%" in English, "45 %" in French. */

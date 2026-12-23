@@ -20,6 +20,7 @@ Songbird speaks English and Spanish (`messages/en.json`, `messages/es.json`). En
 - `src/lib/client/language.svelte.ts` holds the screen's language as Svelte state, so changing it updates every message in place: the stage never reloads mid-song. It also sets `<html lang dir>` and formats numbers (`formatPercent`, `formatDecimal`) for the language.
 - `regionalLanguage()` in the same file is the screen's language with the device's region when the two match (a device set to `es-US` gives `es-US`, not `es`). `Intl` writes dates, times and prices by region: 30 US cents is "0,30 US$" in `es` and "$0.30" in `es-US`, and 17:25 is "5:25 p.m." there (own check in Node 22, 2026-12-22).
 - The relay makes the room-code page, the sign-in pages and the sign-in email before any app code runs. `relay/src/page-words.ts` picks their language from the `songbird_language` cookie, which the app writes when someone picks a language, else from the browser's `Accept-Language` header, else English.
+- The room-code page has the same list in its top corner (Trevor, 2026-12-22: "Allow changing language from the start screen"). A pick there is saved where the app keeps its own, so the host screen and guest page opened next use it, and a pick in the app changes that page too.
 - `src/lib/core` returns codes (a problem code, `timing()`, a meter word, a prep step); `src/lib/client/words.ts` and `problem-words.ts` turn them into words. Put new wording for a core code there.
 
 ## Rules for new text

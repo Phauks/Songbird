@@ -48,6 +48,41 @@ export function upgradeLanguages(saved: unknown): LanguageSettings {
  */
 export const LANGUAGE_COOKIE = 'songbird_language';
 
+/**
+ * The `document.cookie` text that saves a pick, or clears it (null, "Device default"). Written
+ * again on every visit, because Safari keeps a cookie written by a script for 7 days
+ * (https://webkit.org/tracking-prevention/).
+ */
+export function languageCookie(picked: string | null): string {
+	return `${LANGUAGE_COOKIE}=${picked ?? ''}; Path=/; SameSite=Lax; Max-Age=${picked ? 400 * 24 * 60 * 60 : 0}`;
+}
+
+/**
+ * Where the browser's storage keeps this device's pick: a language code, or DEVICE_LANGUAGE once
+ * someone chose "Device default". The app and the relay's room-code page both write it.
+ */
+export const LANGUAGE_STORAGE_KEY = 'SONGBIRD_LANGUAGE';
+export const DEVICE_LANGUAGE = 'device';
+
+/**
+ * A name or date from `Intl` that starts a line, with a capital first letter. `Intl` writes them
+ * for the middle of a sentence, and Spanish and many others use small letters there: "español",
+ * "viernes, 28 de noviembre".
+ */
+export function startsLine(text: string, code: string): string {
+	const [first = '', ...rest] = text;
+	return first.toLocaleUpperCase(code) + rest.join('');
+}
+
+/** A language's name in that language itself, as it starts a line: "English", "Español", "日本語", "العربية". */
+export function nativeName(code: string): string {
+	try {
+		return startsLine(new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code, code);
+	} catch {
+		return code;
+	}
+}
+
 /** The language Songbird has for a tag: the tag itself, else its base language ("es" for "es-MX"). */
 function supported(tag: string, available: readonly string[]): string | undefined {
 	const wanted = tag.trim().toLowerCase();

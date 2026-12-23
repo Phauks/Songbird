@@ -40,6 +40,15 @@ describe('the language of the relay\'s own pages', () => {
 		for (const headers of [{}, { 'accept-language': 'ko-KR,ko' }] as Record<string, string>[]) expect(await (await get('/host', headers)).text()).toContain('<html lang="en">');
 	});
 
+	it('lists every language on the room-code page, with the picked one chosen', async () => {
+		const options = async (headers: Record<string, string>) =>
+			[...(await (await get('/host', headers)).text()).matchAll(/<option value="([^"]*)"[^>]*?( selected)?>([^<]*)</g)].map(([, value, selected, name]) => `${value}:${name}${selected ? ' (picked)' : ''}`);
+		expect(await options({ 'accept-language': 'es' })).toEqual([`:${es.language_device_default}`, 'en:English', 'es:Español']);
+		expect(await options({ cookie: 'songbird_language=es', 'accept-language': 'en' })).toEqual([`:${es.language_device_default}`, 'en:English', 'es:Español (picked)']);
+		// A pick Songbird has no words for is no pick.
+		expect(await options({ cookie: 'songbird_language=ko', 'accept-language': 'en' })).toEqual([':Device default', 'en:English', 'es:Español']);
+	});
+
 	it('words the sign-in email too', () => {
 		const email = signInEmail(wordsIn('es'), '123456', 'https://songbird.test/signin/link?e=1');
 		expect(email.subject).toBe(es.account_email_subject);

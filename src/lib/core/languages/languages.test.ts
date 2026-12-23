@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseClientMessage } from '../room/protocol.ts';
 import { emptyRoom, upgradeRoom } from '../room/queue.ts';
 import { applyMessage } from '../room/room.ts';
-import { DEFAULT_LANGUAGES, isLanguageTag, parseLanguageSettings, regionalTag, requestLanguage, stageLanguage, upgradeLanguages } from './languages.ts';
+import { DEFAULT_LANGUAGES, isLanguageTag, languageCookie, nativeName, parseLanguageSettings, regionalTag, requestLanguage, stageLanguage, upgradeLanguages } from './languages.ts';
 
 describe('language settings', () => {
 	it('accepts language tags and refuses anything else', () => {
@@ -82,5 +82,19 @@ describe('the tag numbers and dates are written for', () => {
 		expect(regionalTag('es', ['es', 'en'])).toBe('es');
 		expect(regionalTag('es', [])).toBe('es');
 		expect(regionalTag('es', ['not a tag'])).toBe('es');
+	});
+});
+
+describe('the pick told to the relay', () => {
+	it('is a cookie for every page, cleared by "Device default"', () => {
+		expect(languageCookie('es')).toBe('songbird_language=es; Path=/; SameSite=Lax; Max-Age=34560000');
+		expect(languageCookie(null)).toBe('songbird_language=; Path=/; SameSite=Lax; Max-Age=0');
+	});
+});
+
+describe('a language\'s own name', () => {
+	it('starts with a capital, as it starts a line', () => {
+		expect(nativeName('en')).toBe('English');
+		expect(nativeName('es')).toBe('Español');
 	});
 });

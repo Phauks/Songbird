@@ -17,14 +17,18 @@ export const MESSAGES: Record<string, Messages> = { en, es };
 export interface PageWords {
 	/** The page's language, for `<html lang>` and dates. */
 	lang: string;
+	/** The language picked on the device, or null when it follows the device ("Device default"). */
+	picked: string | null;
 	messages: Messages;
 }
 
-export function wordsIn(lang: string): PageWords {
-	return { lang, messages: MESSAGES[lang] ?? en };
+export function wordsIn(lang: string, picked: string | null = null): PageWords {
+	return { lang, picked, messages: MESSAGES[lang] ?? en };
 }
 
 /** The words for a request: the language picked on its device, else the device's own, else English. */
 export function wordsFor(request: Request): PageWords {
-	return wordsIn(requestLanguage(readCookie(request.headers.get('cookie'), LANGUAGE_COOKIE), request.headers.get('accept-language'), Object.keys(MESSAGES)));
+	const cookie = readCookie(request.headers.get('cookie'), LANGUAGE_COOKIE);
+	const lang = requestLanguage(cookie, request.headers.get('accept-language'), Object.keys(MESSAGES));
+	return wordsIn(lang, cookie === lang ? lang : null);
 }

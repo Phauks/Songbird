@@ -10,15 +10,15 @@
 		"check": "tsc --noEmit"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-plugin": "1.13.0",
-		"@cloudflare/workers-types": "5.20261216.1",
+		"@cloudflare/vitest-plugin": "1.13.2",
+		"@cloudflare/workers-types": "5.20261223.1",
 		"typescript": "^7.1.2",
 		"vitest": "^5.1.2",
-		"wrangler": "4.176.0"
+		"wrangler": "4.177.0"
 	},
 	"dependencies": {
 		"@fontsource/atkinson-hyperlegible": "5.3.1",
 		"@fontsource/pacifico": "5.3.1",
-		"lucide": "1.94.0"
+		"lucide": "1.96.0"
 	}
 }

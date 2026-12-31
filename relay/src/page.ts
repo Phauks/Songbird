@@ -114,7 +114,7 @@ h1{margin:0;font-size:${s(26)};font-weight:700}
 p{margin:0;color:var(--muted)}
 label{font-weight:700;margin-top:${s(4)}}
 input{width:100%;min-height:max(var(--tap),${s(68)});border-radius:${s(16)};border:2px solid var(--border-strong);background:var(--bg);color:var(--text);font:700 ${s(34)}/1 var(--font-body);letter-spacing:.02em;text-align:center;text-transform:uppercase;padding:0 ${s(20)};caret-color:var(--accent)}
-input::placeholder{color:var(--border-strong);font-weight:400;font-size:${s(24)};text-transform:none}
+input::placeholder{color:var(--faint);opacity:1;font-weight:400;font-size:${s(24)};text-transform:none}
 input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px ${glow(25)}}
 input[aria-invalid=true]{border-color:var(--bad-border)}
 .problem{padding:${s(10)} ${s(14)};border-radius:${s(12)};background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad-text);font-weight:700}
@@ -146,6 +146,8 @@ button:active{transform:translateY(1px)}
 .who-line{color:var(--text);font-weight:700;overflow-wrap:anywhere}
 .account{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:var(--tap);display:flex;align-items:center;gap:8px;padding:0 16px 0 10px;border-radius:var(--radius-pill);background:var(--btn-fill);color:var(--text);font-weight:700;font-size:16px;text-decoration:none}
 @media(hover:hover){.account:hover{background:var(--btn-fill-hover)}}
+/* Where the words would reach the logo, only the icon or the initial shows (Impeccable review, Trevor 2026-12-31). */
+@media(max-width:620px){.account{min-width:var(--tap);justify-content:center;padding:0}.account span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 .account .who{width:22px;height:22px;color:var(--pink)}
 .account .initial{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accent);color:var(--accent-ink);font-size:15px}
 `;

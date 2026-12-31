@@ -34,7 +34,7 @@
 		gap: 12px;
 		width: 100%;
 		box-sizing: border-box;
-		min-height: 48px;
+		min-height: var(--place-h, 48px);
 		padding: 0 14px;
 		border-radius: var(--radius);
 		color: var(--muted);

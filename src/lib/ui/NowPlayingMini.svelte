@@ -132,8 +132,8 @@
 	}
 	.round {
 		flex: none;
-		width: 40px;
-		height: 40px;
+		width: var(--tap);
+		height: var(--tap);
 		border-radius: var(--radius-pill);
 		border: 0;
 		background: transparent;
@@ -171,6 +171,8 @@
 		}
 		.song {
 			flex: none;
+			min-width: var(--tap);
+			justify-content: center;
 		}
 		.next {
 			display: none;

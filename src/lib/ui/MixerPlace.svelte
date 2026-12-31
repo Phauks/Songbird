@@ -115,6 +115,10 @@
 			flex: 1;
 			height: auto;
 		}
+		/* A short screen takes a little from the wave, for the lyrics above it. */
+		.wave {
+			height: clamp(10rem, 100dvh - 29rem, 13.75rem);
+		}
 		/* The faders take the height left on the screen once the top bar, the player, the names and
 		   the levels are counted, so all of Mixer fits one screen. */
 		.mix :global(.mix) {

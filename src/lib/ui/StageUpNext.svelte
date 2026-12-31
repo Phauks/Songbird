@@ -66,7 +66,7 @@
 	h2 {
 		margin: 0 0 4px;
 		font-family: var(--font-display);
-		font-size: 24px;
+		font-size: max(24px, var(--read, 0px) * 1.1);
 	}
 	.item {
 		display: flex;
@@ -85,14 +85,14 @@
 		flex-direction: column;
 	}
 	.item strong {
-		font-size: 20px;
+		font-size: max(20px, var(--read, 0px) * 1.05);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.item span,
 	.empty {
-		font-size: 17px;
+		font-size: max(17px, var(--read, 0px));
 		color: var(--muted);
 	}
 	.item .mark {
@@ -118,7 +118,7 @@
 		mask: radial-gradient(circle, transparent 9px, currentColor 10px);
 	}
 	.more {
-		font-size: 17px;
+		font-size: max(17px, var(--read, 0px));
 		color: var(--faint);
 		padding-left: 12px;
 	}

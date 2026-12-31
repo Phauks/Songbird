@@ -17,6 +17,8 @@
 	import { Search, X } from '#lib/ui/icons.ts';
 	import { preview } from '#lib/client/preview.svelte.ts';
 	import BrowseCards from './BrowseCards.svelte';
+	import type { Song } from '#lib/core/songs/songs.ts';
+	import { songsFirst } from '#lib/core/songs/browse.ts';
 	import SongRow from './SongRow.svelte';
 	import LinkProblem from './LinkProblem.svelte';
 
@@ -102,7 +104,7 @@
 			}}
 			oninput={() => (showing = true)}
 			enterkeyhint="search"
-			placeholder={m.host_search_label()}
+			placeholder={m.phone_search_label()}
 			aria-controls={panelId}
 		/>
 		{#if query}
@@ -126,8 +128,6 @@
 
 	{#if search.pasted}
 		<!-- Only the link's song, below. -->
-	{:else if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length || mine.length)}
-		<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} {mine} onmine={openMine} row onopen={close} />
 	{:else if typed && show === 'artists'}
 		{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} onopen={close} />{:else if !search.browsing}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 	{:else if typed && show === 'albums'}
@@ -139,6 +139,9 @@
 	{/if}
 
 	{#if typed && (show === 'all' || show === 'songs' || search.pasted)}
+		<!-- Songs first, then artists, albums and playlists, then the other songs (Trevor, 2026-12-31: "Fix all, songs first in search"). -->
+		{@const cards = !search.pasted && show === 'all' && !!(found.artists.length || found.albums.length || found.playlists.length || mine.length)}
+		{@const order = songsFirst(results, cards)}
 		{#if !search.pasted}<span class="label panelhead">{m.host_search_songs()}</span>{/if}
 		{#if search.pasted && !search.searching && (search.link === 'missing' || search.link === 'not-video')}
 			<LinkProblem link={search.link} />
@@ -147,19 +150,28 @@
 				<span>{m.host_search_failed()}</span>
 				<button class="btn" onclick={() => search.retry()}>{m.common_try_again()}</button>
 			</div>
+		{:else if order.first.length}
+			{@render songList(order.first)}
 		{:else}
-			<ul class="results">
-				{#each results as song (song.id)}
-					<li><SongRow {song} {actions} line={song.album ? m.song_line_album({ artist: song.artist, album: song.album }) : song.artist} onopen={close} /></li>
-				{:else}
-					<li class="empty">{search.searching ? m.host_search_searching() : m.host_search_none({ query })}</li>
-				{/each}
-			</ul>
+			<p class="empty">{search.searching ? m.host_search_searching() : m.host_search_none({ query })}</p>
+		{/if}
+		{#if cards}<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} {mine} onmine={openMine} row onopen={close} />{/if}
+		{#if !search.problem && order.rest.length}
+			<span class="label panelhead">{m.browse_more_songs()}</span>
+			{@render songList(order.rest)}
 		{/if}
 	{/if}
 	</div>
 	{/if}
 </div>
+
+{#snippet songList(songs: readonly Song[])}
+	<ul class="results">
+		{#each songs as song (song.id)}
+			<li><SongRow {song} {actions} line={song.album ? m.song_line_album({ artist: song.artist, album: song.album }) : song.artist} onopen={close} /></li>
+		{/each}
+	</ul>
+{/snippet}
 
 <style>
 	.topsearch {

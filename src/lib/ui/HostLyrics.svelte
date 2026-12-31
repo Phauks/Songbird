@@ -122,7 +122,8 @@
 	}
 	.scroll {
 		flex: 1;
-		min-height: 12rem;
+		/* Never taller than its card, so the line being sung stays in view on a short screen. */
+		min-height: 0;
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column;

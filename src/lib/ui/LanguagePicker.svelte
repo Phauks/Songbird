@@ -40,7 +40,8 @@
 		min-height: var(--tap);
 		padding: 0 8px;
 		border-radius: var(--radius);
-		border: 1px solid var(--border);
+		/* A line drawn inside, not a border, so the pick list under it is a full tap size. */
+		box-shadow: inset 0 0 0 1px var(--border);
 		color: var(--text);
 		/* The select's own words are wider than the globe; unclipped, they made the page wider than a small screen. */
 		overflow: hidden;
@@ -53,7 +54,7 @@
 		box-sizing: border-box;
 		min-height: 48px;
 		padding: 0 14px;
-		border: none;
+		box-shadow: none;
 		color: var(--muted);
 	}
 	.picker.row:hover {

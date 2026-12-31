@@ -7,7 +7,7 @@ The scrolling notes lane (the Music staff and Bars styles) shows a row of lyric 
 - Each word starts exactly when it is sung. Nothing pushes a word to make room for the one before it.
 - A word whose text needs more room than there is before the next word gets smaller, down to three quarters of the usual size (`LANE_WORD_MIN_SCALE`). If it still does not fit, its text is cut where the next word starts and fades out there. The full line is always in the lyrics below the lane.
 - Every word stays on one row (Trevor, 2026-12-06: words moving between two rows felt strange).
-- A wide lane shows 4 seconds (1.25 s before the playhead, 2.75 s after). A lane narrower than 720 px shows 5 seconds and has no row for words: the lyrics below it show them.
+- A wide lane shows 4 seconds (1.25 s before the playhead, 2.75 s after). A lane narrower than 720 px (on an upright Soundstage, 720 px as drawn on the screen) shows 5 seconds and has no row for words: the lyrics below it show them.
 
 Trevor picked this design on 2026-12-11 and approved its mockup ([desktop and upright, today and new](https://claude.ai/artifact/RUhPfBSSWsvmVm3JTG9yPW)).
 

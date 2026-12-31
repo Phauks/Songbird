@@ -254,6 +254,9 @@
 		font-size: var(--text-small);
 		color: var(--faint);
 	}
+	.item.current .note {
+		color: var(--muted);
+	}
 	.go {
 		display: none;
 		color: var(--faint);

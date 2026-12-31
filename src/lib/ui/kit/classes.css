@@ -3,6 +3,13 @@
  * `danger`, `danger-soft`, `selected`), chips, cards, the pink eyebrow line and pick lists (select). Sizes and colors come from tokens.css.
  */
 
+/* The hint in an empty text box: the browser's own grey is too dark on these surfaces (3.6 to 3.9:1,
+   our own measurement, 2026-12-31; WCAG 2.2 asks for 4.5:1, https://www.w3.org/TR/WCAG22/#contrast-minimum). */
+::placeholder {
+	color: var(--faint);
+	opacity: 1;
+}
+
 .btn {
 	display: inline-flex;
 	align-items: center;

@@ -1,16 +1,14 @@
 <script lang="ts">
 	// The Mics section of Mics and speakers (it began as the Mics part of the Mix card, approved
 	// "Sound with the mixer" mockup, 2026-12-04, https://claude.ai/artifact/PnWSyhadNkXF3Eh83ddSro):
-	// the Play through speakers switch on the heading, its tip and warnings, and a card for each
-	// wired mic. Mic setup is the next section. The speakers are made by MicsPlace.svelte for the
+	// the Play through speakers switch, its tip and warnings, and a card for each wired mic. The
+	// place names the section above it, so it has no heading of its own (Trevor, 2026-12-31). Mic setup is the next section. The speakers are made by MicsPlace.svelte for the
 	// whole host screen, so opening another section never restarts the mics.
-	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { MixSettings, RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import type { MicSpeakers } from '#lib/client/mic-speakers.svelte.ts';
 	import { hostPlace } from '#lib/client/host-place.svelte.ts';
-	import SectionTitle from '#lib/ui/kit/SectionTitle.svelte';
-	import Switch from '#lib/ui/kit/Switch.svelte';
+	import SwitchRow from '#lib/ui/kit/SwitchRow.svelte';
 	import MicCard from '#lib/ui/MicCard.svelte';
 	import MicSpeakerNotes from '#lib/ui/MicSpeakerNotes.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,14 +24,8 @@
 	const settings = $derived(live.sound.mics);
 </script>
 
-<div class="group" role="group" aria-labelledby="mix-mics">
-	<SectionTitle id="mix-mics" icon={MicIcon}>
-		{m.mix_mics()}
-		{#snippet end()}
-			<span id="mix-speakers" class="switch-label">{m.monitor_title()}</span>
-			<Switch checked={settings.on} labelledby="mix-speakers" onclick={() => speakers.toggle()} />
-		{/snippet}
-	</SectionTitle>
+<div class="group" role="group" aria-label={m.mix_mics()}>
+	<SwitchRow title={m.monitor_title()} checked={settings.on} onclick={() => speakers.toggle()} />
 
 	<MicSpeakerNotes {speakers} {live} onchange={() => hostPlace.reveal('computerMics')} />
 
@@ -52,11 +44,6 @@
 		flex-direction: column;
 		gap: 0.75rem;
 		min-width: 0;
-	}
-	.switch-label {
-		font-size: var(--text-note);
-		font-weight: 700;
-		color: var(--text-soft);
 	}
 	.mics {
 		display: grid;

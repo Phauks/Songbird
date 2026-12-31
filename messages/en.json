@@ -121,7 +121,7 @@
       }
     }
   ],
-  "phone_header_room": "Room {code}, singing as",
+  "phone_header_room": "Room {code}. Change your name, now {name}",
   "phone_change_name": "Change your name, now {name}",
   "phone_join_eyebrow": "Join the room",
   "phone_join_question": "Name",
@@ -2724,6 +2724,7 @@
   "browse_show": "Show",
   "browse_all": "All",
   "browse_songs": "Songs",
+  "browse_more_songs": "More songs",
   "browse_artists": "Artists",
   "browse_albums": "Albums",
   "browse_playlists": "Playlists",

@@ -226,6 +226,12 @@
 		}
 		.songrow {
 			gap: 0.4rem;
+			padding-inline: 0.35rem 0;
+		}
+		/* The heart, + and "..." sit edge to edge: each is still a full tap wide, and the room between
+		   them goes to the song's name. */
+		.songrow > :global(:is(.like, .save) ~ *) {
+			margin-inline-start: -0.4rem;
 		}
 	}
 </style>

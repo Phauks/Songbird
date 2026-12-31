@@ -27,6 +27,7 @@ import { RELAY_CODE_LENGTH, RELAY_PAGE_HEADER } from '../../src/lib/core/joining
 import { builtDate, builtTextUtc, commitLink, shortCommit, type BuildInfo } from '../../src/lib/core/updates/build.ts';
 import scrollbars from '../../src/lib/ui/kit/scrollbars.css';
 import tokens from '../../src/lib/ui/kit/tokens.css';
+import { fitScript } from './fit.ts';
 import { FONT_PATH } from './fonts.ts';
 import { APPLE_TOUCH_ICON_PATH, MANIFEST_PATH } from './home-screen.ts';
 import type { PageWords } from './page-words.ts';
@@ -64,7 +65,7 @@ const glow = (percent: number) => `color-mix(in srgb,var(--accent) ${percent}%,t
  *    FULL_HEIGHT and taller the page has its designed sizes, and on a shorter screen everything
  *    gets smaller together, down to MIN_SCALE. `s(28)` is the designed 28px.
  * 2. The script then measures the page as this device really draws it and makes it smaller
- *    until it fits (FIT below). The device's text size, zoom and screen edges all change the
+ *    until it fits (src/fit.ts). The device's text size, zoom and screen edges all change the
  *    height, and the styles cannot know them.
  * 3. The build stays at the bottom edge of the screen (`position:sticky`) on a screen too short
  *    for even the smallest page, where the rest scrolls under it.
@@ -153,37 +154,6 @@ button:active{transform:translateY(1px)}
 `;
 
 /**
- * Makes the page smaller until it fits the screen, as this device draws it. It starts from the
- * size the styles chose, and each round takes the size down by as much as the page is too tall;
- * the parts that do not get smaller (UNSCALED, the least heights for a tap) need another round.
- * It runs when the page opens, when its fonts arrive and when the screen changes size.
- *
- * It measures the page's own content with the body's least height (100dvh) taken off: in a phone
- * browser 100dvh is taller than the page's box while the address bar is hidden, as it can be on a
- * reload. Chrome on Android sizes that box as if the address bar shows
- * (https://codereview.chromium.org/1573283002), while dvh follows the bar. Measured with it, the
- * page was always one bar too tall, however small it got, so every round shrank it and it ended at
- * MIN_SCALE (Trevor, 2026-12-13: the Join a room page looked smaller after a reload).
- */
-const FIT = `
-const root=document.documentElement;
-const fit=()=>{
-root.style.fontSize='';
-root.classList.add('fitting');
-for(let round=0;round<6&&root.scrollHeight>root.clientHeight;round++){
-const size=parseFloat(getComputedStyle(root).fontSize);
-const next=Math.max(${MIN_SCALE * 16},Math.floor(size*root.clientHeight/root.scrollHeight*20)/20);
-if(next>=size)break;
-root.style.fontSize=next+'px';
-}
-root.classList.remove('fitting');
-};
-fit();
-document.fonts.ready.then(fit);
-addEventListener('resize',fit);
-`;
-
-/**
  * Keeps the box to letters, in capitals, at most six, also when a code like "gar den" is pasted.
  * Joining opens the room in place of this page, so Back in the room never comes back here (Trevor,
  * 2026-12-11; src/lib/core/navigation/back.ts). The form works without it.
@@ -197,7 +167,7 @@ box.form.addEventListener('submit',(event)=>{event.preventDefault();location.rep
 const built=document.querySelector('.build time');
 var lang=document.documentElement.lang,region=(navigator.languages||[]).find(function(l){return l.split('-')[0]===lang});
 if(built)built.textContent=new Intl.DateTimeFormat(region||lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(built.dateTime));
-${FIT}
+${fitScript(MIN_SCALE * 16)}
 `;
 
 /** The build as a short list of labels and values, with the words of Settings > About. */

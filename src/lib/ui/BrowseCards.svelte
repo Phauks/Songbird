@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Artist and album cards in search (approved "Add menu and browsing" mockup, Trevor 2026-12-04:
 	// https://claude.ai/artifact/GkSrLLAhuxa8JzYsJ4Bbfy#page-browse). "All" shows artists and albums
-	// each in a row above the songs that scrolls sideways; "Artists" and "Albums" show every match
+	// each in a row that scrolls sideways, under the first songs (Trevor, 2026-12-31); "Artists" and "Albums" show every match
 	// in a grid. A tap opens the page. Playlists follow (Trevor, 2026-12-05: "are there playlists we
 	// can make searchable as well?"): the host's own first, then Deezer's, which open like Discover's.
 	import type { AlbumRef, ArtistRef } from '#lib/core/songs/browse.ts';

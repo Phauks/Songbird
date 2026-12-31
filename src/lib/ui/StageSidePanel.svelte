@@ -131,14 +131,14 @@
 		align-items: center;
 		gap: 12px;
 		text-transform: uppercase;
-		font-size: 16px;
+		font-size: max(16px, var(--read, 0px));
 		letter-spacing: 0.16em;
 		color: var(--gold);
 		font-weight: 700;
 	}
 	.fact {
 		margin: 0;
-		font-size: 25px;
+		font-size: max(25px, var(--read, 0px) * 1.1);
 		line-height: 1.35;
 	}
 	.source {
@@ -146,7 +146,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		font-size: 17px;
+		font-size: max(17px, var(--read, 0px));
 		color: var(--muted);
 	}
 	.dots {
@@ -171,7 +171,7 @@
 		padding: 10px 12px;
 		border-radius: 14px;
 		background: var(--surface-3);
-		font-size: 17px;
+		font-size: max(17px, var(--read, 0px));
 		color: var(--muted);
 		min-width: 0;
 	}

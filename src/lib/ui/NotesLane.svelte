@@ -56,7 +56,8 @@
 		lyrics = null,
 		downbeats = [],
 		voices = [],
-		split = false
+		split = false,
+		scale = 1
 	}: {
 		melody: Melody;
 		style: LaneStyle;
@@ -76,6 +77,8 @@
 		voices?: readonly TwoVoices[];
 		/** Bars style: give each singer half the lane while two sing at once. */
 		split?: boolean;
+		/** How much smaller than its own pixels the lane is drawn, on an upright Soundstage: it is narrow by what people see. */
+		scale?: number;
 	} = $props();
 
 	/** The second track's notes, in song order, and the colour of each. */
@@ -107,7 +110,7 @@
 
 	let width = $state(0);
 	let height = $state(0);
-	const view = $derived(laneViewFor(width));
+	const view = $derived(laneViewFor(width * scale));
 	/** The height range fitted to the notes near the playhead, eased so a new phrase slides in. */
 	const fit = $derived(windowRange(halves ? melody : both, t, keyShift, view));
 	const secondRange = $derived(halves ? windowRange(secondMelody, t, keyShift, view) : null);
@@ -124,7 +127,7 @@
 	/** One character's rough width as a share of the lane, for placing the word strip's words. */
 	const charShare = $derived(width > 0 ? 13 / width : 0.012);
 	/** A narrow lane has no row for words: the lyrics below it show them (Trevor approved, 2026-12-11). */
-	const wordsRow = $derived(style === 'bars' && laneHasWords(width));
+	const wordsRow = $derived(style === 'bars' && laneHasWords(width * scale));
 	const strip = $derived(wordsRow ? laneWords(lyrics, t, charShare, view) : []);
 	/** The next note to start, drawn brighter so the eye knows where to go. */
 	const soon = $derived.by(() => {
@@ -242,7 +245,7 @@
 		<strong class:good={meter?.inTune}>{meter ? meterWords(meter.word) : (target === null ? m.lane_wait() : m.lane_sing_along())}</strong>
 	</section>
 {:else if style === 'staff'}
-	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} {voices} />
+	<StaffLane {melody} {t} {singers} {keyShift} {octaveFree} {lyrics} {downbeats} {soon} {voices} {scale} />
 {:else}
 	<section class="lane" class:words={wordsRow} aria-label={m.lane_label()} bind:clientWidth={width} bind:clientHeight={height}>
 		{#if style === 'bars'}

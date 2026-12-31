@@ -39,7 +39,7 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		min-height: 48px;
+		min-height: var(--place-h, 48px);
 		width: 100%;
 		padding: 0 14px;
 		border: none;

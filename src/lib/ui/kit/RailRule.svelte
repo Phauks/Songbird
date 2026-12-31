@@ -10,7 +10,7 @@
 	.rule {
 		flex: none;
 		height: 1px;
-		margin: 6px 8px;
+		margin: var(--rule-gap, 6px) 8px;
 		border: none;
 		background: var(--border);
 	}

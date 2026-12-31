@@ -462,6 +462,7 @@
 								tolerance={STRICTNESS[live.scoring.strictness]}
 								{voices}
 								split={live.display.togetherLane === 'each'}
+								scale={upright ? scale : 1}
 							/>
 						{:else if live?.display.notesLane && live.scoring.tune && !laneOn}
 							<section class="lane" aria-label={m.stage_upcoming_notes()}>
@@ -685,6 +686,11 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 	/* A screen held upright: Up next and the join code go under the stage, not beside it. */
+	/* On a small screen the scaled canvas made its small words 7 to 9px tall. --read is 12px as seen on
+	   the screen, in stage pixels: the small words are never smaller than that. */
+	.upright {
+		--read: min(12px / var(--stage-scale, 1), 32px);
+	}
 	.upright .grid {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr) auto;
@@ -695,7 +701,7 @@
 	.upright aside {
 		flex-flow: row wrap;
 		align-items: stretch;
-		min-height: 300px;
+		min-height: max(340px, var(--read) * 14.5);
 	}
 	/* The panel takes the row's height and never sets it, so a long fact or queue cannot push the
 	   stage up; it clips inside its card as it does beside the stage. */
@@ -914,13 +920,13 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 12px;
-		min-height: 64px;
+		min-height: max(64px, var(--tap) / var(--stage-scale, 1));
 		padding: 0 28px;
 		border-radius: 16px;
 		border: none;
 		background: var(--accent-soft);
 		color: var(--text);
-		font-size: 24px;
+		font-size: max(24px, var(--read, 0px) * 1.1);
 		white-space: nowrap;
 	}
 	.sound:focus-visible {
@@ -939,7 +945,7 @@
 		display: flex;
 		align-items: center;
 		gap: 16px;
-		font-size: 18px;
+		font-size: max(18px, var(--read, 0px));
 		color: var(--muted);
 	}
 	.bar {

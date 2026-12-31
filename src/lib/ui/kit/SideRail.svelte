@@ -213,7 +213,7 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		min-height: 48px;
+		min-height: var(--place-h, 48px);
 		width: 100%;
 		padding: 0 14px;
 		border: none;
@@ -244,6 +244,26 @@
 		font-size: var(--text-small);
 		white-space: nowrap;
 		pointer-events: none;
+	}
+	/* A short screen (a small laptop): places keep their full tap height and give up only the space
+	   around them, so the whole menu fits 650px and nothing at its foot is cut off. */
+	@media (max-height: 719px) {
+		.rail {
+			--place-h: var(--tap);
+			--rule-gap: 3px;
+			padding-bottom: 10px;
+			gap: 4px;
+		}
+		.places,
+		.foot {
+			gap: 2px;
+		}
+		.places {
+			margin-top: 0;
+		}
+		.foot {
+			padding-top: 4px;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.railroom,

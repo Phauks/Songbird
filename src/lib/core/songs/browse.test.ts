@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumFromDeezer, albumPage, artistFromDeezer, artistPage, browseResults, deezerAlbumNumber, deezerAlbumOfTrack, deezerArtistNumber, deezerPageUrl, deezerSongNumber, songPage } from './browse.ts';
+import { albumFromDeezer, albumPage, artistFromDeezer, artistPage, browseResults, deezerAlbumNumber, deezerAlbumOfTrack, deezerArtistNumber, deezerPageUrl, deezerSongNumber, songPage, FIRST_SONGS, songsFirst } from './browse.ts';
 
 // Trimmed from Deezer's answers for ABBA on 2026-12-04.
 const abba = { id: 180, name: 'ABBA', picture_medium: 'https://cdn-images.dzcdn.net/images/artist/1cd9/250x250.jpg', nb_album: 37 };
@@ -72,5 +72,20 @@ describe('browsing by artist and album', () => {
 		expect(songPage(track(884025, 'X'), null, { ...album, id: 9 })!.albumSongs).toBeUndefined();
 		expect(deezerAlbumOfTrack(track(1, 'A'))).toBe('100323');
 		expect(deezerAlbumOfTrack({})).toBeNull();
+	});
+});
+
+describe('the order of a search for everything', () => {
+	const songs = Array.from({ length: 25 }, (_, i) => i);
+
+	it('puts the first songs above the artists, albums and playlists, and the rest under them', () => {
+		const { first, rest } = songsFirst(songs, true);
+		expect(first).toEqual(songs.slice(0, FIRST_SONGS));
+		expect([...first, ...rest]).toEqual(songs);
+		expect(songsFirst([1, 2], true)).toEqual({ first: [1, 2], rest: [] });
+	});
+
+	it('keeps the songs in one list when there is nothing to put between them', () => {
+		expect(songsFirst(songs, false)).toEqual({ first: songs, rest: [] });
 	});
 });

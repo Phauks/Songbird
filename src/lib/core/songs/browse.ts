@@ -224,3 +224,15 @@ export function songPage(track: unknown, top: unknown, album: unknown = null): S
 export function deezerAlbumOfTrack(track: unknown): string | null {
 	return idOf(record(record(track)?.album)?.id);
 }
+
+/** Songs shown above the artists, albums and playlists: about what fits on a guest's screen, and full rows in one, two or three columns (our own pick). */
+export const FIRST_SONGS = 6;
+
+/**
+ * The order of a search that shows everything: the best songs first, since most searches are for a
+ * song, then the artists, albums and playlists (`cards`), then the rest of the songs (Trevor,
+ * 2026-12-31). With no cards to show, all the songs are one list.
+ */
+export function songsFirst<T>(songs: readonly T[], cards: boolean): { first: readonly T[]; rest: readonly T[] } {
+	return cards ? { first: songs.slice(0, FIRST_SONGS), rest: songs.slice(FIRST_SONGS) } : { first: songs, rest: [] };
+}

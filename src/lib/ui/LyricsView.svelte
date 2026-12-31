@@ -397,6 +397,12 @@
 		gap: 4px;
 		line-height: 1.12;
 	}
+	/* A line on two rows fills both about evenly, so no word is left alone on the second row. It takes
+	   no more rows than before (https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap-style). */
+	.text,
+	.roman {
+		text-wrap: balance;
+	}
 	/* The line just sung and the one coming up change colour over the glide, not at once. */
 	.text,
 	.word {

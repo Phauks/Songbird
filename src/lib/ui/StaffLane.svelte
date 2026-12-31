@@ -30,7 +30,8 @@
 		lyrics = null,
 		downbeats = [],
 		soon = -1,
-		voices = []
+		voices = [],
+		scale = 1
 	}: {
 		melody: Melody;
 		/** Song time in seconds. */
@@ -45,6 +46,8 @@
 		soon?: number;
 		/** Where two singers sing at once: the second note track and each track's colour (singing/two-voices.ts). */
 		voices?: readonly TwoVoices[];
+		/** How much smaller than its own pixels the lane is drawn (NotesLane.svelte). */
+		scale?: number;
 	} = $props();
 
 	/** The second track in the key being played, with each note's colour, in song order. */
@@ -59,14 +62,14 @@
 
 	let width = $state(0);
 	let height = $state(0);
-	const view = $derived(laneViewFor(width));
+	const view = $derived(laneViewFor(width * scale));
 	/** The song's notes in the key being played. */
 	const notes = $derived(keyShift ? melody.notes.map((n) => ({ ...n, midi: n.midi + keyShift })) : melody.notes);
 	const key = $derived(songKey(notes));
 	const clef = $derived(clefFor(notes));
 	const range = $derived(staffView(second.length ? [...notes, ...second.map((x) => x.note)] : notes, key, clef));
 	/** A narrow lane has no row for words: the lyrics below it show them (Trevor approved, 2026-12-11). */
-	const wordsRow = $derived(laneHasWords(width));
+	const wordsRow = $derived(laneHasWords(width * scale));
 	// Worked out every frame: kept as the same object while nothing in it changes (core/stage/steady.ts).
 	const keepStrip = keeper<ReturnType<typeof laneWords>>();
 	const keepLooks = keeper<Map<number, { look: NoteLook; share: number }>>();

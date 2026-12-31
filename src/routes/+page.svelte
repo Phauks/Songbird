@@ -36,6 +36,7 @@
 	import Discover from '#lib/ui/Discover.svelte';
 	import GuestForYou from '#lib/ui/GuestForYou.svelte';
 	import { browsing } from '#lib/client/browse.svelte.ts';
+	import { songsFirst } from '#lib/core/songs/browse.ts';
 	import { SEARCH_SHOWS, SongSearch, type SearchShow } from '#lib/client/song-search.svelte.ts';
 	import { guestActions } from '#lib/client/song-actions.ts';
 	import PhoneMic from '#lib/ui/PhoneMic.svelte';
@@ -87,6 +88,8 @@
 	let settledQuery = $state('');
 	/** With words typed: songs, artists and albums, or one of them (approved "Add menu and browsing" mockup, 2026-12-04). */
 	let show = $state<SearchShow>('all');
+	/** Results are showing, so the cards about the room make way for them. */
+	const searching = $derived(tab === 'search' && !!settledQuery.trim() && !browsing.current);
 	let pinned = $state<HTMLElement | null>(null);
 	let resultsStart = $state<HTMLElement | null>(null);
 	/** Scrolls back up to the first result when the page is scrolled past it, keeping it under the pinned search box. */
@@ -278,13 +281,13 @@
 <BrandBar>
 	<span class="end">
 		{#if name && live}
-			<span class="who">
-				{m.phone_header_room({ code: shownRoomCode(live.join) })}
-				<button class="link" onclick={() => (name = '')} aria-label={m.phone_change_name({ name })}><strong dir="auto">{name}</strong></button>
-			</span>
+			<button class="who" onclick={() => (name = '')} aria-label={m.phone_header_room({ code: shownRoomCode(live.join), name })}>
+				<span class="code">{shownRoomCode(live.join)}</span>
+				<strong dir="auto">{name}</strong>
+			</button>
 		{:else if name}
-			<!-- Holds the room line's place, unseen, until the room answers, so the bar does not grow under the page (layout shift). -->
-			<span class="who held" aria-hidden="true">{m.phone_header_room({ code: 'MMMMMM' })} <span class="link"><strong dir="auto">{name}</strong></span></span>
+			<!-- Holds the room and name's place, unseen, until the room answers, so nothing in the bar moves (layout shift). -->
+			<span class="who held" aria-hidden="true"><span class="code">MMMMMM</span><strong dir="auto">{name}</strong></span>
 		{/if}
 		<GuestAccount />
 		<LanguagePicker />
@@ -408,7 +411,7 @@
 				<PhoneChallenge {room} {live} {name} next={myNext} />
 			{/if}
 
-			{#if aboutOn && singing && !hiddenTitle(singing, songTime >= 0)}
+			{#if !searching && aboutOn && singing && !hiddenTitle(singing, songTime >= 0)}
 				<button class="playing narrow" onclick={() => (showAbout = true)}>
 					<SongArt song={singing.song} />
 					<span class="text">
@@ -456,7 +459,8 @@
 				<p class="status" role="status">{room?.everConnected ? m.phone_reconnecting() : m.phone_connecting()}</p>
 			{/if}
 
-			<div class="cards narrow">{@render roomCards('narrow')}</div>
+			<!-- Out of the way of the results while someone searches. -->
+			{#if !searching}<div class="cards narrow">{@render roomCards('narrow')}</div>{/if}
 
 			{#if micOpen && phonesOn && room}
 				<PhoneMic {room} {name} onclose={() => (micOpen = false)} />
@@ -492,8 +496,6 @@
 
 			{#if search.pasted}
 				<!-- Only the link's song, below. -->
-			{:else if typed && show === 'all' && (found.artists.length || found.albums.length || found.playlists.length)}
-				<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} row />
 			{:else if typed && show === 'artists'}
 				{#if found.artists.length}<BrowseCards artists={found.artists} albums={[]} />{:else if !search.browsing}<p class="empty">{m.browse_no_artists({ query: typed })}</p>{/if}
 			{:else if typed && show === 'albums'}
@@ -508,20 +510,26 @@
 				<LinkProblem link={search.link} />
 			{:else if !search.pasted && (show === 'artists' || show === 'albums' || show === 'playlists')}
 				<!-- Artists, albums or playlists only. -->
-			{:else if search.problem}
-				<div class="problem" role="status">
-					<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
-					<span>{searchDown?.fix}</span>
-					<button class="btn" onclick={() => search.retry()}>{m.common_try_again()}</button>
-				</div>
 			{:else}
-				<ul class="songs">
-					{#each results as song (song.id)}
-						<li><SongRow {song} {actions} /></li>
-					{:else}
-						<li class="empty">{search.searching ? m.phone_searching() : m.phone_no_match({ query })}</li>
-					{/each}
-				</ul>
+				<!-- Songs first, then artists, albums and playlists, then the other songs (Trevor, 2026-12-31: "Fix all, songs first in search"). -->
+				{@const cards = !search.pasted && show === 'all' && !!(found.artists.length || found.albums.length || found.playlists.length)}
+				{@const order = songsFirst(results, cards)}
+				{#if search.problem}
+					<div class="problem" role="status">
+						<strong><TriangleAlert size={18} color="var(--gold)" aria-hidden="true" />{searchDown?.title}</strong>
+						<span>{searchDown?.fix}</span>
+						<button class="btn" onclick={() => search.retry()}>{m.common_try_again()}</button>
+					</div>
+				{:else if order.first.length}
+					{@render songList(order.first)}
+				{:else}
+					<p class="empty">{search.searching ? m.phone_searching() : m.phone_no_match({ query })}</p>
+				{/if}
+				{#if cards}<BrowseCards artists={found.artists} albums={found.albums} playlists={found.playlists} row />{/if}
+				{#if !search.problem && order.rest.length}
+					<h3 class="more">{m.browse_more_songs()}</h3>
+					{@render songList(order.rest)}
+				{/if}
 			{/if}
 			{/if}
 			{/if}
@@ -546,6 +554,14 @@
 </div>
 </div>
 </div>
+
+{#snippet songList(songs: readonly Song[])}
+	<ul class="songs">
+		{#each songs as song (song.id)}
+			<li><SongRow {song} {actions} /></li>
+		{/each}
+	</ul>
+{/snippet}
 
 <!-- Your songs and the mic card: in the page on narrow screens, in the Room column on wider ones. -->
 {#snippet roomCards(where: 'narrow' | 'wide')}
@@ -804,25 +820,43 @@
 		justify-content: flex-end;
 		gap: 8px;
 	}
+	/* The room code over the name, one line each, so the bar never grows: a long name is cut short
+	   with dots instead (Impeccable review, Trevor 2026-12-31). A tap anywhere on it changes the name. */
 	.who {
+		min-width: 0;
+		min-height: var(--tap);
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: flex-end;
+		padding: 0;
+		border: none;
+		background: none;
+		font: inherit;
 		font-size: 14px;
 		line-height: 1.3;
 		color: var(--muted);
-		text-align: end;
+	}
+	.who .code {
+		white-space: nowrap;
+	}
+	.who strong {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text);
+		text-decoration: underline dotted;
 	}
 	.held {
 		visibility: hidden;
 	}
-	.held .link {
-		display: inline-block;
-	}
-	.link {
-		background: none;
-		border: none;
-		padding: 0;
-		min-height: var(--tap);
-		color: var(--text);
-		text-decoration: underline dotted;
+	/* The narrowest screens: a smaller logo, so the room code keeps its line. */
+	@media (max-width: 340px) {
+		.topbar {
+			--bar-pad: 10px;
+			--brand-size: 17px;
+		}
 	}
 	main {
 		flex: 1;
@@ -957,6 +991,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+	}
+	.more {
+		margin: 0;
+		color: var(--muted);
+		font-size: var(--text-small);
 	}
 	.empty {
 		color: var(--muted);

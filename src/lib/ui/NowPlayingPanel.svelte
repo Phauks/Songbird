@@ -371,7 +371,7 @@
 			min-width: 3.5rem;
 		}
 		.transport {
-			gap: 0.6rem;
+			gap: 0.4rem;
 		}
 		.round {
 			width: 46px;
@@ -380,6 +380,23 @@
 		.play {
 			width: 56px;
 			height: 56px;
+		}
+	}
+	/* Not enough room beside the artist for the singers: they join the End button, and the song's
+	   parts sit closer, so the title and the artist stay readable on a small laptop. */
+	@container (min-width: 34rem) and (max-width: 46rem) {
+		.song {
+			gap: 0.6rem;
+		}
+		.text {
+			margin-inline-end: -0.4rem;
+		}
+		.who.beside {
+			display: none;
+		}
+		.who.row {
+			display: inline-flex;
+			max-width: 9rem;
 		}
 	}
 	/* Beside the buttons, the song keeps to one line each, so the player stays short. */

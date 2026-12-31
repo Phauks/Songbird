@@ -231,6 +231,15 @@
 		background: var(--surface);
 		box-shadow: 0 18px 48px var(--scrim);
 	}
+	/* A narrow screen: the results take its whole width, so song names have room beside the buttons. */
+	@media (max-width: 30rem) {
+		.panel {
+			inset-inline: calc(-1 * var(--bar-pad));
+			padding-inline: 0.5rem;
+			border-inline: 0;
+			border-radius: 0 0 var(--radius-card) var(--radius-card);
+		}
+	}
 	.panelhead {
 		padding: 0.2rem 0.3rem 0;
 	}

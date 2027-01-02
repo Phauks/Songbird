@@ -8,7 +8,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { backGoesUp } from '#lib/client/back-steps.svelte.ts';
 	import BrandBar from '#lib/ui/kit/BrandBar.svelte';
-	import { formatDuration, hostKey, leaveRoom, outputId, rememberShowPage, RoomConnection } from '#lib/client/room.svelte.ts';
+	import { hostKey, leaveRoom, outputId, rememberShowPage, RoomConnection } from '#lib/client/room.svelte.ts';
 	import { showRoomLanguage } from '#lib/client/language.svelte.ts';
 	import { stageLanguage } from '#lib/core/languages/languages.ts';
 	import { artFor } from '#lib/core/songs/art.ts';
@@ -31,6 +31,7 @@
 	import StageBetweenSongs from '#lib/ui/StageBetweenSongs.svelte';
 	import { betweenSongs } from '#lib/core/stage/between-songs.ts';
 	import { FrameClock, steadyDelay } from '#lib/core/stage/frame-clock.ts';
+	import StageControls from '#lib/ui/StageControls.svelte';
 	import StageSongBar from '#lib/ui/StageSongBar.svelte';
 	import LiveScore from '#lib/ui/LiveScore.svelte';
 	import StagePreparing from '#lib/ui/StagePreparing.svelte';
@@ -74,7 +75,6 @@
 	import { twoVoices } from '#lib/core/singing/two-voices.ts';
 	import { breakAt, heldLines, linesFromLyrics, plainMap, SKIP_NOTICE_SECONDS } from '#lib/core/playback/trim.ts';
 	import { playedMix } from '#lib/core/party/locks.ts';
-	import Fill from '#lib/ui/kit/Fill.svelte';
 
 	let room = $state<RoomConnection | null>(null);
 	// The Soundstage has no levels: Back does nothing once, so a touch on its edge does not leave it (src/lib/core/navigation/back.ts).
@@ -154,7 +154,6 @@
 	const prep = $derived(entry ? room?.prep[entry.song.id] : undefined);
 	const held = $derived(!!live?.playback?.held);
 	const songEnd = $derived(entry ? (live?.playback?.plan ? playLength : songEndSeconds(entry, prep)) : 0);
-	const progress = $derived(entry ? Math.min(100, (elapsed / songEnd) * 100) : 0);
 	// The song's files from the room, each asked for again as its prep moves on (song-file.svelte.ts).
 	// Nothing is fetched while finding the tune is off (Admin, Pitch and scoring), or romanized
 	// lyrics while romanization is off.
@@ -519,11 +518,7 @@
 							{/if}
 						</div>
 
-						<div class="progress">
-							<span>{formatDuration(elapsed)}</span>
-							<div class="bar"><Fill share={progress / 100} round={3} /></div>
-							<span>{formatDuration(songEnd)}</span>
-						</div>
+						{#if live}<StageControls {room} {live} position={elapsed} length={songEnd} {reduced} />{/if}
 					{:else if room?.library?.recap}
 						<RecapStage recap={room.library.recap} />
 					{:else if idleItem}
@@ -940,22 +935,6 @@
 		margin: 0;
 		font-size: 22px;
 		color: var(--danger);
-	}
-	.progress {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		font-size: max(18px, var(--read, 0px));
-		color: var(--muted);
-	}
-	.bar {
-		flex: 1;
-		height: 6px;
-		border-radius: 3px;
-		background: var(--surface-3);
-	}
-	.bar {
-		--fill: linear-gradient(90deg, var(--accent), var(--violet));
 	}
 	aside {
 		display: flex;

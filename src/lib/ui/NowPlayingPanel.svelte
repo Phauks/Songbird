@@ -5,8 +5,11 @@
 	// pause, next singer, Skip intro or Skip break while there is one (trim.ts), the rest in a
 	// "..." menu. It leads Mixer in one short row where there is room, so every song control fits
 	// one laptop screen (approved Mixer mockup, Trevor 2026-12-06); the lyrics are beside it
-	// (NowLyrics.svelte). During the countdown before a song it is the Up next card, with Wait and
-	// Start now. With nothing on stage, Start next song.
+	// (NowLyrics.svelte). During the countdown before a song it is the same card saying Up next, with
+	// Wait and Start now in place of the player's buttons and the countdown in place of the timeline.
+	// What they stand in for stays laid out but hidden (`held`), so the card is exactly as large as
+	// the player it turns into and nothing under it moves (Trevor, 2027-01-02: the song controls box
+	// and the countdown box "should be the same size"). With nothing on stage, Start next song.
 	// Since the approved Mixer mockup of 2026-12-10 (https://claude.ai/artifact/HGto3rErAPFHJ9WyyR2xe4):
 	// the song's art shows at every width, the singers are a chip that opens Singers, the first
 	// button restarts the song, and End is a button at the end of the timeline (EndControl.svelte).
@@ -46,6 +49,7 @@
 	const time = $derived(room?.songTime ?? 0);
 	/** Seconds until the song starts, while the stage counts down to it. */
 	const countdown = $derived(entry && time < 0 ? -time / (live?.playback?.rate ?? 1) : 0);
+	const counting = $derived(countdown > 0);
 	const prep = $derived(entry ? room?.prep[entry.song.id] : undefined);
 	const duration = $derived(entry ? songEndSeconds(entry, prep) : 0);
 	/** Song seconds where the host's early ending is set (room.ts endEarly), or null. */
@@ -54,7 +58,8 @@
 	const songMap = new SongMapFetch();
 	$effect(() => songMap.follow(entry?.song.id, prep?.step, prep?.source?.ref));
 	const parts = $derived(timelineParts(songMap.map, duration));
-	const offer = $derived(live && songMap.map && !paused && countdown === 0 ? skipOffer(songMap.map, live.trim, time) : null);
+	/** Skip intro or Skip break. During the countdown it is the intro's, whose button only holds its place. */
+	const offer = $derived(live && songMap.map && !paused ? skipOffer(songMap.map, live.trim, time) : null);
 
 	/** The longest countdown seen for this song, so the Up next bar fills from empty. */
 	let countFrom = $state({ id: '', seconds: 0 });
@@ -64,21 +69,8 @@
 	const countDone = $derived(countFrom.seconds > 0 ? Math.min(1, 1 - countdown / countFrom.seconds) : 0);
 </script>
 
-{#if entry && countdown > 0}
-	<section class="card upnext" aria-live="polite">
-		<div class="text">
-			<span class="eyebrow">{m.next_starts_in({ seconds: Math.ceil(countdown) })}</span>
-			<strong dir="auto">{entry.song.title}</strong>
-			<span class="sub" dir="auto">{m.admin_song_line({ artist: entry.song.artist, singers: singerNames(entry) })}</span>
-			<div class="bar" aria-hidden="true"><Fill share={countDone} seconds={0.3} /></div>
-		</div>
-		<div class="actions">
-			<button class="btn" onclick={() => room?.send({ type: 'waitNext' })}>{m.next_wait()}</button>
-			<button class="btn primary" onclick={() => room?.send({ type: 'restart' })}>{m.next_start_now()}</button>
-		</div>
-	</section>
-{:else if entry}
-	<section class="card player" aria-label={m.player_now_singing()}>
+{#if entry}
+	<section class="card player" aria-label={counting ? m.next_title() : m.player_now_singing()}>
 		<!-- The singers, as a chip that opens Singers: beside the artist where there is room, on the End button's row on a narrow screen. -->
 		{#snippet who(place: 'beside' | 'row')}
 			<button class="who {place}" title={entry.singer ? m.queue_change_singers() : m.queue_pick_singer()} onclick={() => void hostPlace.reveal('whoSings')}>
@@ -89,7 +81,7 @@
 			<div class="song">
 				<SongArt song={entry.song} size={56} radius={12} />
 				<div class="text">
-					<span class="eyebrow">{paused ? m.player_paused() : m.player_now_singing()}</span>
+					<span class="eyebrow">{counting ? m.next_title() : paused ? m.player_paused() : m.player_now_singing()}</span>
 					<strong dir="auto">{entry.song.title}</strong>
 					<span class="sub"><span class="artist" dir="auto">{entry.song.artist}</span>{@render who('beside')}</span>
 					<!-- Only while the rest of the song is still on its way, or a part of it went wrong: a song
@@ -110,29 +102,46 @@
 				</Menu>
 			</div>
 			<div class="line">
-				<div class="timeline"><SongTimeline {parts} {duration} position={time} endAt={endsAt} onseek={(to) => room?.send({ type: 'seek', to })} inline /></div>
-				<div class="ender">{@render who('row')}<EndControl {room} {endsAt} /></div>
+				<div class="timeline swap">
+					<div class:held={counting}><SongTimeline {parts} {duration} position={time} endAt={endsAt} onseek={(to) => room?.send({ type: 'seek', to })} inline /></div>
+					{#if counting}<div class="count" aria-hidden="true"><div class="bar"><Fill share={countDone} seconds={0.3} /></div></div>{/if}
+				</div>
+				<div class="ender">
+					{@render who('row')}
+					<div class="swap">
+						<div class:held={counting}><EndControl {room} {endsAt} /></div>
+						{#if counting}<span class="starts" aria-live="polite">{m.next_starts_in({ seconds: Math.ceil(countdown) })}</span>{/if}
+					</div>
+				</div>
 			</div>
-			<div class="transport">
-				<!-- The song from its start again (Trevor, 2026-12-06: "add back to beginning of song button"); since the 2026-12-10 mockup it is the only restart, so it starts the song over as Restart in the menu did. -->
-				<button class="btn ghost round" aria-label={m.player_restart()} title={m.player_restart()} onclick={() => room?.send({ type: 'restart' })}>
-					<SkipBack size={26} aria-hidden="true" />
-				</button>
-				<button class="btn ghost round" aria-label={m.player_back()} onclick={() => room?.send({ type: 'seek', by: -SEEK_STEP })}>
-					<RotateCcw size={32} strokeWidth={1.6} aria-hidden="true" /><small aria-hidden="true">{SEEK_STEP}</small>
-				</button>
-				<button class="btn primary play" aria-label={paused ? m.player_play() : m.player_pause()} onclick={() => room?.playOrPause(paused ? 'resume' : 'pause')}>
-					{#if paused}<Play size={28} aria-hidden="true" />{:else}<Pause size={28} aria-hidden="true" />{/if}
-				</button>
-				<button class="btn ghost round" aria-label={m.player_forward()} onclick={() => room?.send({ type: 'seek', by: SEEK_STEP })}>
-					<RotateCw size={32} strokeWidth={1.6} aria-hidden="true" /><small aria-hidden="true">{SEEK_STEP}</small>
-				</button>
-				<button class="btn ghost round" aria-label={live?.queue.length ? m.admin_next_singer() : m.admin_end_song()} title={live?.queue.length ? m.admin_next_singer() : m.admin_end_song()} onclick={() => room?.send({ type: 'next' })}>
-					<SkipForward size={28} aria-hidden="true" />
-				</button>
+			<div class="transport swap">
+				{#if counting}
+					<div class="actions">
+						<button class="btn" onclick={() => room?.send({ type: 'waitNext' })}>{m.next_wait()}</button>
+						<button class="btn primary" onclick={() => room?.send({ type: 'restart' })}>{m.next_start_now()}</button>
+					</div>
+				{/if}
+				<div class="buttons" class:held={counting}>
+					<!-- The song from its start again (Trevor, 2026-12-06: "add back to beginning of song button"); since the 2026-12-10 mockup it is the only restart, so it starts the song over as Restart in the menu did. -->
+					<button class="btn ghost round" aria-label={m.player_restart()} title={m.player_restart()} onclick={() => room?.send({ type: 'restart' })}>
+						<SkipBack size={26} aria-hidden="true" />
+					</button>
+					<button class="btn ghost round" aria-label={m.player_back()} onclick={() => room?.send({ type: 'seek', by: -SEEK_STEP })}>
+						<RotateCcw size={32} strokeWidth={1.6} aria-hidden="true" /><small aria-hidden="true">{SEEK_STEP}</small>
+					</button>
+					<button class="btn primary play" aria-label={paused ? m.player_play() : m.player_pause()} onclick={() => room?.playOrPause(paused ? 'resume' : 'pause')}>
+						{#if paused}<Play size={28} aria-hidden="true" />{:else}<Pause size={28} aria-hidden="true" />{/if}
+					</button>
+					<button class="btn ghost round" aria-label={m.player_forward()} onclick={() => room?.send({ type: 'seek', by: SEEK_STEP })}>
+						<RotateCw size={32} strokeWidth={1.6} aria-hidden="true" /><small aria-hidden="true">{SEEK_STEP}</small>
+					</button>
+					<button class="btn ghost round" aria-label={live?.queue.length ? m.admin_next_singer() : m.admin_end_song()} title={live?.queue.length ? m.admin_next_singer() : m.admin_end_song()} onclick={() => room?.send({ type: 'next' })}>
+						<SkipForward size={28} aria-hidden="true" />
+					</button>
+				</div>
 			</div>
 			{#if offer}
-				<button class="btn skip" onclick={() => room?.send({ type: 'skip' })}>
+				<button class="btn skip" class:held={counting} onclick={() => room?.send({ type: 'skip' })}>
 					{#if offer.kind === 'break'}<FastForward size={18} aria-hidden="true" />{:else}<SkipForward size={18} aria-hidden="true" />{/if}
 					{(offer.kind === 'break' ? m.admin_skip_break_seconds : m.admin_skip_intro_seconds)({ seconds: Math.round(offer.seconds) })}
 				</button>
@@ -182,21 +191,42 @@
 	.sub {
 		color: var(--muted);
 	}
-	.upnext,
 	.idle {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 1rem;
 	}
+	/* The countdown's parts lie over the player's own, which keep their room. */
+	.swap {
+		display: grid;
+		align-items: center;
+	}
+	.swap > * {
+		grid-area: 1 / 1;
+		min-width: 0;
+	}
+	.held {
+		visibility: hidden;
+	}
 	.actions {
 		display: flex;
+		justify-content: center;
 		gap: 0.5rem;
+	}
+	/* Where Skip intro will show, the lowest part of the countdown moves down half that button's
+	   height, so the room kept for it is not all at the bottom. */
+	.controls:has(.skip.held) .actions {
+		translate: 0 calc(var(--tap) / 2);
+	}
+	.starts {
+		justify-self: end;
+		font-weight: 700;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
 	}
 	.bar {
 		height: 6px;
-		max-width: 26rem;
-		margin-top: 0.5rem;
 		border-radius: 3px;
 		background: var(--border);
 		overflow: hidden;
@@ -310,7 +340,11 @@
 		gap: 1rem;
 		min-width: 0;
 	}
-	.transport {
+	/* One line, so Up next, Now singing and Paused are all one height. */
+	.song .eyebrow {
+		white-space: nowrap;
+	}
+	.buttons {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -370,8 +404,17 @@
 			flex: 0 1000 auto;
 			min-width: 3.5rem;
 		}
-		.transport {
+		.buttons {
 			gap: 0.4rem;
+		}
+		.actions {
+			justify-content: end;
+		}
+		.controls:has(.skip.held) .actions {
+			translate: none;
+		}
+		.controls:has(.skip.held) :is(.count, .starts) {
+			translate: 0 calc(var(--tap) / 2);
 		}
 		.round {
 			width: 46px;

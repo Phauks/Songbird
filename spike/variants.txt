@@ -1,0 +1,19 @@
+today-exact|exact|vocals|
+today-rough|rough|vocals|
+both-exact|exact|both|
+both-rough|rough|both|
+lead-exact|exact|vocals|--backing-from lead
+backing-exact|exact|vocals|--backing-from backing
+backing-rough|rough|vocals|--backing-from backing
+sum-exact|exact|vocals|--backing-from both
+sum-rough|rough|vocals|--backing-from both
+louder-exact|exact|vocals|--backing-from louder
+louder-rough|rough|vocals|--backing-from louder
+louder1-exact|exact|vocals|--backing-from louder --backing-late 1
+backing1-exact|exact|vocals|--backing-from backing --backing-late 1
+bothsum-exact|exact|both|--backing-from both
+bothsum-rough|rough|both|--backing-from both
+today-plain|plain|vocals|
+both-plain|plain|both|
+louder-plain|plain|vocals|--backing-from louder
+sum-plain|plain|vocals|--backing-from both

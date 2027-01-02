@@ -15,7 +15,7 @@ use serde::Serialize;
 
 use crate::align::{ALIGN_RATE, AlignedWord, Aligner, fill_gaps, map_to_display};
 use crate::anchor;
-use crate::text::{SourceLine, SourceLyrics, display_words, matching_key};
+use crate::text::{SourceLine, SourceLyrics, backing_words, display_words, matching_key};
 use crate::voice;
 
 /// How line positions are estimated before word alignment.
@@ -61,6 +61,27 @@ pub struct Options {
     /// Where word starts come from: our aligner, the source's own word starts (LRCLIB word sync),
     /// or both (see [`WordSource`]).
     pub words: WordSource,
+    /// Time the words in parentheses apart from the rest, on this stem (see [`BackingFrom`]).
+    pub backing_from: BackingFrom,
+    /// Seconds a background phrase may run past the next line's start.
+    pub backing_late: f64,
+}
+
+/// Which stem the words in parentheses are timed on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackingFrom {
+    /// With the line's other words, on the lead vocal.
+    #[default]
+    Together,
+    /// On their own, on the lead vocal.
+    Lead,
+    /// On their own, on the backing vocals.
+    Backing,
+    /// On their own, on both stems added up.
+    Both,
+    /// On their own, on whichever stem is louder there.
+    Louder,
 }
 
 /// Where each word's start comes from, the host's "Word timing" setting (Trevor, 2026-12-07:
@@ -99,6 +120,8 @@ impl Default for Options {
             local_lines: 3,
             local_min: 1.0,
             words: WordSource::default(),
+            backing_from: BackingFrom::default(),
+            backing_late: 0.25,
         }
     }
 }
@@ -173,6 +196,7 @@ pub const WORD_SOURCES: [WordSource; 4] = [
 pub fn time_lyrics(
     aligner: &Aligner,
     vocals: &[f32],
+    backing: Option<&[f32]>,
     lyrics: &SourceLyrics,
     heard: Option<&[AlignedWord]>,
     opts: &Options,
@@ -182,7 +206,7 @@ pub fn time_lyrics(
         let t = start.source_only(lyrics);
         return Ok((t.lines, t.report));
     }
-    let aligned = start.align(aligner, vocals, lyrics, heard, opts)?;
+    let aligned = start.align(aligner, vocals, backing, lyrics, heard, opts)?;
     let t = aligned.finish(lyrics, opts.words);
     Ok((t.lines, t.report))
 }
@@ -195,12 +219,13 @@ pub fn time_lyrics(
 pub fn time_every_choice(
     aligner: &Aligner,
     vocals: &[f32],
+    backing: Option<&[f32]>,
     lyrics: &SourceLyrics,
     heard: Option<&[AlignedWord]>,
     opts: &Options,
 ) -> Result<Vec<Timed>> {
     let start = Start::new(vocals, lyrics, opts);
-    let aligned = start.align(aligner, vocals, lyrics, heard, opts)?;
+    let aligned = start.align(aligner, vocals, backing, lyrics, heard, opts)?;
     Ok(WORD_SOURCES
         .iter()
         .map(|&choice| {
@@ -280,17 +305,42 @@ impl Start {
         self,
         aligner: &Aligner,
         vocals: &[f32],
+        backing: Option<&[f32]>,
         lyrics: &SourceLyrics,
         heard: Option<&[AlignedWord]>,
         opts: &Options,
     ) -> Result<Aligned> {
         let Start {
             duration,
-            ref words,
+            words: ref all_words,
             ref together,
             ref act,
             use_times,
         } = self;
+        // Words in parentheses are left out of every pass below and timed after them.
+        let apart = opts.backing_from != BackingFrom::Together;
+        let in_backing: Vec<Vec<bool>> = lyrics
+            .lines
+            .iter()
+            .map(|l| {
+                let mut b = backing_words(&l.text);
+                if !apart {
+                    b.fill(false);
+                }
+                b
+            })
+            .collect();
+        let words: &Vec<Vec<String>> = &all_words
+            .iter()
+            .zip(&in_backing)
+            .map(|(w, b)| {
+                w.iter()
+                    .zip(b)
+                    .filter(|(_, b)| !**b)
+                    .map(|(w, _)| w.clone())
+                    .collect()
+            })
+            .collect();
         let mut report = Report {
             lines: words.len(),
             ..Report::default()
@@ -407,6 +457,20 @@ impl Start {
             )?;
             let _ = first;
         }
+        if apart {
+            time_backing(
+                aligner,
+                vocals,
+                backing,
+                duration,
+                all_words,
+                &in_backing,
+                &placed,
+                opts,
+                &mut lines,
+                &mut report,
+            )?;
+        }
         report.word_timed_lines = lyrics.lines.iter().filter(|l| l.words.is_some()).count();
         Ok(Aligned {
             start: self,
@@ -466,6 +530,7 @@ fn activity_shift(act: &[bool], lyrics: &SourceLyrics, words: &[Vec<String>]) ->
         .lines
         .iter()
         .zip(words)
+        .filter(|(_, w)| !w.is_empty())
         .map(|(l, w)| (l.start.unwrap_or(0.0), l.end, chars(w)))
         .collect();
     // A music video may start up to 90 s before the album track's first note (the matcher's
@@ -809,6 +874,107 @@ fn align_pass(
     Ok((out, first))
 }
 
+/// Times each phrase in parentheses in a window of its own and puts its words back in their lines.
+/// A phrase after the line's own words may start once the last of them has started, one before them
+/// ends where they start, and one on a line of its own gets that line's window.
+#[allow(clippy::too_many_arguments)]
+fn time_backing(
+    aligner: &Aligner,
+    lead: &[f32],
+    backing: Option<&[f32]>,
+    duration: f64,
+    words: &[Vec<String>],
+    in_backing: &[Vec<bool>],
+    placed: &[f64],
+    opts: &Options,
+    lines: &mut [TimedLine],
+    report: &mut Report,
+) -> Result<()> {
+    let silent = vec![0.0f32; lead.len()];
+    let backing = backing.unwrap_or(&silent);
+    let both: Vec<f32> = lead
+        .iter()
+        .zip(backing.iter().chain(std::iter::repeat(&0.0)))
+        .map(|(a, b)| a + b)
+        .collect();
+    for i in 0..lines.len() {
+        if !in_backing[i].contains(&true) {
+            continue;
+        }
+        let main = std::mem::take(&mut lines[i].words);
+        let mut merged: Vec<TimedWord> = Vec::with_capacity(words[i].len());
+        let mut used = 0;
+        let mut k = 0;
+        while k < words[i].len() {
+            if !in_backing[i][k] {
+                merged.push(main[used].clone());
+                used += 1;
+                k += 1;
+                continue;
+            }
+            let run_end = (k..words[i].len())
+                .find(|&j| !in_backing[i][j])
+                .unwrap_or(words[i].len());
+            let run = &words[i][k..run_end];
+            let before = merged.last().map(|w| w.start);
+            let after = main.get(used).map(|w| w.start);
+            let natural = 1.0 + chars(run) as f64 * 0.2;
+            let from = before
+                .unwrap_or(placed[i] - opts.line_pad)
+                .clamp(0.0, duration);
+            let next = after.map_or_else(
+                || {
+                    placed
+                        .iter()
+                        .skip(i + 1)
+                        .copied()
+                        .find(|t| *t > placed[i])
+                        .unwrap_or(from + natural)
+                        + opts.backing_late
+                },
+                |a| a + 0.05,
+            );
+            let to = next.max(from + 0.5).min(duration);
+            let from = from.min(to - 0.3).max(0.0);
+            let level = |s: &[f32]| {
+                let r = ALIGN_RATE as f64;
+                // Past the line's own words, where the stem holds only this phrase.
+                let a = ((merged
+                    .last()
+                    .map_or(from, |w| w.end.min(to - 0.3))
+                    .max(from)
+                    * r) as usize)
+                    .min(s.len());
+                let b = ((to * r) as usize).min(s.len());
+                s[a..b].iter().map(|x| x * x).sum::<f32>()
+            };
+            let stem: &[f32] = match opts.backing_from {
+                BackingFrom::Together | BackingFrom::Lead => lead,
+                BackingFrom::Backing => backing,
+                BackingFrom::Both => &both,
+                BackingFrom::Louder => {
+                    if level(backing) >= level(lead) {
+                        backing
+                    } else {
+                        lead
+                    }
+                }
+            };
+            let aligned = aligner.align_span(stem, from, to, run, &opts.language)?;
+            report.spans += 1;
+            let times = fill_gaps(run, &map_to_display(run, &aligned), (from, to));
+            merged.extend(run.iter().zip(times).map(|(w, (s, e))| TimedWord {
+                text: w.clone(),
+                start: round_ms(s),
+                end: round_ms(e),
+            }));
+            k = run_end;
+        }
+        lines[i].words = merged;
+    }
+    Ok(())
+}
+
 /// Spans cut at quiet gaps, each line given to the span its estimated start falls in.
 fn cut_spans(
     act: &[bool],
@@ -845,7 +1011,7 @@ fn line_spans(
         .map(|i| {
             let natural = est[i] + 1.0 + chars(&words[i]) as f64 * 0.2;
             let next = (i + 1..est.len())
-                .find(|&k| !together.get(k).copied().unwrap_or(false))
+                .find(|&k| !together.get(k).copied().unwrap_or(false) && !words[k].is_empty())
                 .unwrap_or(est.len());
             let end = est.get(next).map_or(natural, |n| n.max(est[i] + 1.0));
             let mut from = (est[i] - pad).clamp(0.0, duration);

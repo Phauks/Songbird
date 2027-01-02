@@ -14,8 +14,8 @@ use songbird_lyrics::align::{ALIGN_RATE, Aligner};
 use songbird_lyrics::anchor;
 use songbird_lyrics::model::AlignModel;
 use songbird_lyrics::pipeline::{
-    Options, Placement, Timed, WORD_SOURCES, WordSource, time_every_choice, time_lyrics,
-    time_without_aligner,
+    BackingFrom, Options, Placement, Timed, WORD_SOURCES, WordSource, time_every_choice,
+    time_lyrics, time_without_aligner,
 };
 use songbird_lyrics::text::{SourceLine, SourceLyrics, parse_lrc, parse_plain};
 use songbird_lyrics::unison;
@@ -83,6 +83,15 @@ enum Cmd {
         /// The separated vocal stem (any rate; WAV from songbird-processor).
         #[arg(long)]
         vocals: PathBuf,
+        /// The backing vocal stem, for words in parentheses.
+        #[arg(long)]
+        backing: Option<PathBuf>,
+        /// Which stem words in parentheses are timed on.
+        #[arg(long, value_enum, default_value = "together")]
+        backing_from: BackingFrom,
+        /// Seconds a phrase in parentheses may run past the next line's start.
+        #[arg(long, default_value_t = 0.25)]
+        backing_late: f64,
         /// Lyrics: `fetch`'s JSON lines, an .lrc file (line-synced), an LRCLIB Lyricsfile (.yaml,
         /// word starts included), or plain text, one line per line.
         #[arg(long)]
@@ -322,6 +331,9 @@ fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Align {
             vocals,
+            backing,
+            backing_from,
+            backing_late,
             lyrics,
             language: lang,
             models_dir,
@@ -365,6 +377,14 @@ fn run(cli: Cli) -> Result<()> {
             let pcm = audio::decode(&vocals)?;
             let mono = downmix(&pcm);
             let mono = audio::resample(&mono, ALIGN_RATE);
+            let backing = match &backing {
+                Some(p) => Some(
+                    audio::resample(&downmix(&audio::decode(p)?), ALIGN_RATE)
+                        .channels
+                        .remove(0),
+                ),
+                None => None,
+            };
             let work = tempdir_near(&out)?;
             let aligner =
                 Aligner::new(cli, model_path, model.family.clone(), backend, work.clone());
@@ -378,6 +398,8 @@ fn run(cli: Cli) -> Result<()> {
                 local_lines,
                 local_min,
                 words,
+                backing_from,
+                backing_late,
             };
             let started = std::time::Instant::now();
             let timed = if let Some(language) = language {
@@ -413,10 +435,23 @@ fn run(cli: Cli) -> Result<()> {
                 };
                 emit(json!({ "event": "progress", "stage": "align", "language": language }));
                 if every_choice {
-                    time_every_choice(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?
+                    time_every_choice(
+                        &aligner,
+                        &mono.channels[0],
+                        backing.as_deref(),
+                        &src,
+                        heard.as_deref(),
+                        &opts,
+                    )?
                 } else {
-                    let (lines, report) =
-                        time_lyrics(&aligner, &mono.channels[0], &src, heard.as_deref(), &opts)?;
+                    let (lines, report) = time_lyrics(
+                        &aligner,
+                        &mono.channels[0],
+                        backing.as_deref(),
+                        &src,
+                        heard.as_deref(),
+                        &opts,
+                    )?;
                     vec![Timed {
                         words,
                         lines,

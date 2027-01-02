@@ -158,6 +158,27 @@ pub fn display_words(line: &str) -> Vec<String> {
         .collect()
 }
 
+/// Which of a line's words ([`display_words`]) are background vocals: the ones in parentheses, as
+/// lyric style guides write them (docs/lyrics.md, "Eleventh round"). A bracket left open runs to
+/// the end of the line, and a closing one on its own changes nothing.
+pub fn backing_words(line: &str) -> Vec<bool> {
+    let mut open = false;
+    line.split_whitespace()
+        .filter_map(|w| {
+            let mut inside = open;
+            for c in w.chars() {
+                match c {
+                    '(' | '（' => open = true,
+                    ')' | '）' => open = false,
+                    c if c.is_alphanumeric() => inside = open,
+                    _ => {}
+                }
+            }
+            (!matching_key(w).is_empty()).then_some(inside)
+        })
+        .collect()
+}
+
 /// Characters that matter for matching a word to the aligner's output: letters and digits,
 /// lower-cased. Apostrophes, hyphens and other punctuation are dropped, so "don't" and "dont"
 /// match.
@@ -237,6 +258,23 @@ mod tests {
             ]
         );
         assert!(!l.is_synced());
+    }
+
+    #[test]
+    fn words_in_parentheses_are_backing_words() {
+        let b = |line: &str| {
+            let flags = backing_words(line);
+            assert_eq!(flags.len(), display_words(line).len(), "{line}");
+            flags
+        };
+        assert_eq!(b("Hold on (hold on)"), [false, false, true, true]);
+        assert_eq!(b("(Ooh) Hold on"), [true, false, false]);
+        assert_eq!(b("(I know, I know)"), [true; 4]);
+        assert_eq!(b("Hey ( ooh ) you"), [false, true, false]);
+        assert_eq!(b("Stay (oh"), [false, true]);
+        assert_eq!(b("Stay) oh"), [false, false]);
+        assert_eq!(b("愛してる （ずっと）"), [false, true]);
+        assert_eq!(b("No brackets here"), [false; 3]);
     }
 
     #[test]

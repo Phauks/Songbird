@@ -1,8 +1,10 @@
 <script lang="ts">
 	// The lyrics of the song on stage, beside the player and the mixer in Mixer (approved Mixer
 	// mockup, Trevor 2026-12-06: "I like the design"): the whole song scrolls and follows the line
-	// being sung (HostLyrics.svelte), with who sings each line for duets and groups. Shown only
-	// while a song plays, not during the countdown before it.
+	// being sung (HostLyrics.svelte), with who sings each line for duets and groups. Always
+	// there, also during the countdown and with nothing on stage, so nothing moves when a song's
+	// lyrics come (Trevor, 2027-01-02: "lyrics box should also appear in mixer, so we don't get
+	// reflow when it appears").
 	import type { RoomState } from '#lib/core/room/queue.ts';
 	import type { RoomConnection } from '#lib/client/room.svelte.ts';
 	import { lyricsFile } from '#lib/client/song-file.svelte.ts';
@@ -35,6 +37,7 @@
 	});
 </script>
 
-{#if entry && time >= 0}
+<!-- A new card for each song, so it follows the song again after the host scrolled the last one. -->
+{#key entry?.id}
 	<HostLyrics lyrics={lyrics.value} {time} onseek={(to) => room?.send({ type: 'seek', to })} tagsOf={lineTagsOf} />
-{/if}
+{/key}

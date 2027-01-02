@@ -4,7 +4,8 @@
 	// the line being sung, with its sung words lit; tap a line to go to it (Trevor, 2026-12-05:
 	// "allow scrolling through full lyrics ... you can make it stick to where song is, but should be
 	// able to navigate through the lyrics, and click a lyric to go to that part of the song").
-	// Scrolling by hand stops the following until Follow the song. Always shown (Trevor, 2026-12-05:
+	// Scrolling by hand stops the following until Follow the song, which sits in the card's header so
+	// it never covers a line (Trevor, 2027-01-02). Always shown (Trevor, 2026-12-05:
 	// "remove hide lyrics option"). Lines before and after the current one share one look, like the
 	// Soundstage's (Trevor's pick, 2026-12-05).
 	import type { SingersCredit as Credit, TimedLyrics } from '#lib/core/ports.ts';
@@ -70,7 +71,12 @@
 </script>
 
 <section class="lyrics" aria-label={m.player_lyrics()}>
-	<span class="eyebrow">{m.player_lyrics()}</span>
+	<div class="head">
+		<span class="eyebrow">{m.player_lyrics()}</span>
+		{#if all.lines.length && !follow}
+			<button class="btn" onclick={() => ((follow = true), center(true))}>{m.player_follow_song()}</button>
+		{/if}
+	</div>
 	{#if all.lines.length}
 		<div class="scroll" bind:this={box}>
 			{#snippet row(line: HostLyricLine)}
@@ -93,9 +99,6 @@
 			{/each}
 			{#if credit}<SingersCredit {credit} />{/if}
 		</div>
-		{#if !follow}
-			<button class="btn follow" onclick={() => ((follow = true), center(true))}>{m.player_follow_song()}</button>
-		{/if}
 	{:else}
 		<p class="none">{m.player_no_lyrics()}</p>
 	{/if}
@@ -108,14 +111,23 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-		padding: 14px 18px;
+		gap: 4px;
+		padding: 6px 18px 14px;
 		border-radius: var(--radius-card);
 		background: var(--surface);
 		border: 1px solid var(--border);
 		overflow: hidden;
 		height: 100%;
 		box-sizing: border-box;
+	}
+	/* Always as tall as its button, so the lines stay put when Follow the song comes and goes. */
+	.head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		min-height: var(--tap);
 	}
 	.eyebrow {
 		color: var(--muted);
@@ -180,14 +192,6 @@
 		color: var(--faint);
 		font-size: 1rem;
 		font-weight: 400;
-	}
-	.follow {
-		position: absolute;
-		bottom: 14px;
-		left: 50%;
-		translate: -50% 0;
-		border-radius: var(--radius-pill);
-		box-shadow: 0 8px 24px var(--scrim);
 	}
 	.none {
 		margin: 0;

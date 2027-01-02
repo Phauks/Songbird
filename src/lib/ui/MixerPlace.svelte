@@ -66,9 +66,6 @@
 		scroll-margin-top: 6rem;
 		min-width: 0;
 	}
-	.lyrics:empty {
-		display: none;
-	}
 	/* One column: Key and tempo, the wave, then the lyrics. */
 	.keytempo {
 		order: 1;

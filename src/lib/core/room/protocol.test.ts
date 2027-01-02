@@ -58,9 +58,9 @@ describe('client messages', () => {
 		expect(parse({ type: 'removeGuest', deviceId: 'abcdefgh12' })).toBeNull();
 	});
 
-	it('lets the Soundstage measure its delay only, and guests use no host controls', () => {
-		expect([...ALLOWED.stage].sort()).toEqual(['ping', 'stageDelay']);
-		for (const type of ['next', 'stop', 'closeRoom', 'removeGuest', 'mix', 'seek'] as const) expect(ALLOWED.guest).not.toContain(type);
+	it('gives the Soundstage its delay and the song controls only, and guests no host controls', () => {
+		expect([...ALLOWED.stage].sort()).toEqual(['next', 'pause', 'ping', 'resume', 'seek', 'stageDelay']);
+		for (const type of ['next', 'stop', 'closeRoom', 'removeGuest', 'mix', 'seek', 'pause', 'resume'] as const) expect(ALLOWED.guest).not.toContain(type);
 	});
 });
 

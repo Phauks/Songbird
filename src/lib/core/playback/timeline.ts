@@ -1,4 +1,4 @@
-import { gapsOf, type GapKind, type SongMap, type Span } from './trim.ts';
+import { gapsOf, songTimeAt, type PlayPlan, type GapKind, type SongMap, type Span } from './trim.ts';
 
 /**
  * The host's song timeline (approved player mockup, 2026-12-04; Trevor: "show more info in the
@@ -11,6 +11,17 @@ export interface TimelinePart extends Span {
 
 /** Seconds the player's Back and Forward buttons move the song. */
 export const SEEK_STEP_SECONDS = 15;
+
+/**
+ * Where the Soundstage's bar sends the song when it is let go at `played` seconds: that bar counts
+ * the seconds the song plays for (`length`), without what a trim skips, and the room's `seek` takes
+ * song time. It stops a second before the end, as the room does for an untrimmed song, so a drag to
+ * the end never ends the song.
+ */
+export function songTimeOnBar(plan: PlayPlan | undefined, played: number, length: number): number {
+	const at = Math.max(0, Math.min(length - 1, played));
+	return plan ? songTimeAt(plan, at) : at;
+}
 
 /**
  * Shortest gap the timeline shows, in seconds. Shorter pauses between lines stay part of the sung

@@ -37,7 +37,7 @@ export type ClientMessage =
 	| { type: 'pause'; at?: number }
 	| { type: 'resume'; at?: number }
 	| { type: 'restart' }
-	/** Go to a point in the song (song time, seconds) or move by some seconds; the host's seek bar. */
+	/** Go to a point in the song (song time, seconds) or move by some seconds; the host's seek bar and the Soundstage's. */
 	| { type: 'seek'; to?: number; by?: number }
 	/** Stops the countdown to the next song; the song goes back to the front of the queue. */
 	| { type: 'waitNext' }
@@ -162,11 +162,13 @@ export type ServerMessage =
 
 /**
  * Which messages each role may send. Guests can queue, remove their own songs and cheer. The
- * Soundstage only measures its delay: the room ends each song itself (room.ts endSongIfOver), so a
- * screen added by a code cannot skip or stop a song.
+ * Soundstage has the song controls under its lyrics (Trevor, 2027-01-02: its bar "could be used to
+ * navigate the song", and "add a start/pause and skip/next song button"), on a screen added by a
+ * code too. Everything else stays with the host, and the room still ends each song itself
+ * (relay/src/room.ts endSongIfOver).
  */
 export const ALLOWED: Record<Role, readonly ClientMessage['type'][]> = {
-	stage: ['ping', 'stageDelay'],
+	stage: ['ping', 'stageDelay', 'seek', 'pause', 'resume', 'next'],
 	admin: [
 		'enqueue',
 		'remove',

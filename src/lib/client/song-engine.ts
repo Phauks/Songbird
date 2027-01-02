@@ -310,14 +310,14 @@ export class PlainVoices implements DirectTransport {
 		private readonly stems: string[] | null
 	) {}
 
-	start(contextTime: number, songSeconds: number, plan?: PlayPlan): void {
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan, joining = false): void {
 		if (songSeconds < 0) [contextTime, songSeconds] = [contextTime - songSeconds, 0];
 		const context = this.engine.context;
 		const when = Math.max(contextTime, context.currentTime);
 		const offset = Math.max(0, songSeconds + (when - contextTime));
 		const voices = voicesFor(plan, when, offset, 1);
 		// The old voices fade out as the new ones fade in at the same point, so a resync is not heard.
-		if (this.#playing && voices[0] && voices[0].fadeIn === 0) voices[0] = { ...voices[0], fadeIn: RESTART_FADE, smooth: true };
+		if ((this.#playing || joining) && voices[0] && voices[0].fadeIn === 0) voices[0] = { ...voices[0], fadeIn: RESTART_FADE, smooth: true };
 		const rate = context.sampleRate;
 		this.engine.post({
 			type: 'voices',

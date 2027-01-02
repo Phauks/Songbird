@@ -43,8 +43,12 @@ describe('gainAt', () => {
 		expect(gainAt({ ...voice, fadeIn: 0, stop: null }, 9)).toBe(1);
 		expect(gainAt({ ...voice, smooth: true }, 10.25)).toBeCloseTo(0.25);
 	});
-	it('takes a fade out that begins inside the fade in straight down from its end', () => {
-		expect(gainAt({ at: 0, offset: 0, stop: 3, fadeIn: 1, fadeOut: 2.5 }, 2)).toBeCloseTo(0.5);
+	it('carries on at the level of a fade out it is started again inside', () => {
+		// The same ending heard from its start, and started again 2 s before it ends.
+		const whole = { at: 0, offset: 0, stop: 10, fadeIn: 0, fadeOut: 4 };
+		const again = { at: 8, offset: 8, stop: 10, fadeIn: 0.03, fadeOut: 4, smooth: true };
+		for (const t of [8.03, 8.5, 9, 9.9]) expect(gainAt(again, t)).toBeCloseTo(gainAt(whole, t), 5);
+		expect(gainAt(again, 8.015)).toBeCloseTo(gainAt(whole, 8.015) / 2, 5);
 	});
 });
 
@@ -121,7 +125,7 @@ describe('StemPlayer level and limiter', () => {
 		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers', 'limiter>meter']));
 	});
 
-	it('puts Speaker tone in only while it is not flat, before the limiter', async () => {
+	it('puts Speaker tone in the first time it is not flat, before the limiter, and keeps it there', async () => {
 		const { StemPlayer } = await import('./stem-player.ts');
 		const { context, edges } = graph();
 		const player = new StemPlayer(() => 0, context as never);
@@ -129,8 +133,9 @@ describe('StemPlayer level and limiter', () => {
 		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers', 'limiter>meter']));
 		player.setTone({ bass: 3, treble: 0 });
 		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>limiter', 'limiter>speakers', 'limiter>meter']));
+		// Flat again, the shelves pass the sound on as it is: nothing is unplugged mid-song.
 		player.setTone({ bass: 0, treble: 0 });
-		expect(new Set(edges)).toEqual(new Set(['gain0>limiter', 'limiter>speakers', 'limiter>meter']));
+		expect(new Set(edges)).toEqual(new Set(['gain0>shelf1', 'shelf1>shelf2', 'shelf2>limiter', 'limiter>speakers', 'limiter>meter']));
 	});
 
 	it('reports the loudest sound sent to the speakers since it was last asked', async () => {
@@ -339,6 +344,30 @@ describe('StemPlayer and the room clock', () => {
 		player.follow({ playing: true, startedAt: 10_000 - 150_000, rate: 1 });
 		expect(started).toHaveLength(2);
 		expect(player.songTime()).toBeCloseTo(150, 0);
+	});
+
+	it('carries on from its own place when an ending is set, and moves to the next piece on a skip', async () => {
+		const { StemPlayer } = await import('./stem-player.ts');
+		const context = stage();
+		const { factory, started } = fakeEngine();
+		let server = 10_000;
+		const player = new StemPlayer(() => server, context as never, factory);
+		await player.load(audio);
+		const playing = { playing: true, startedAt: 10_000, rate: 1 } as const;
+		player.follow(playing);
+		// 30 s on, the two clocks read 20 ms apart: let go as drift, so an ending must not jump by it.
+		context.currentTime = 30;
+		server = 40_020;
+		const before = player.songTime()!;
+		player.follow({ ...playing, plan: { segments: [{ from: 0, to: 40 }], fade: 0.5, fadeOut: 2 } });
+		expect(started).toHaveLength(2);
+		context.currentTime = 31;
+		expect(player.songTime()).toBeCloseTo(before + 1, 6);
+		// A plan that puts the song somewhere else takes the room's place.
+		server = 41_000;
+		player.follow({ ...playing, plan: { segments: [{ from: 0, to: 20 }, { from: 60, to: 100 }], fade: 0 } });
+		context.currentTime = 32;
+		expect(player.songTime()).toBeCloseTo(72, 1);
 	});
 
 	it('fades the song out on a pause instead of cutting it', async () => {

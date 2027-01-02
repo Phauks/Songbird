@@ -5,8 +5,9 @@
  *
  *   song engine (one AudioWorklet output per stem) -> stem gain -> songLevel -> [speaker tone] -> [limiter] -> speakers
  *
- * songLevel also carries Lower music for speech (talk-over.ts). Speaker tone (two shelves) is in the
- * chain only while it is not flat, so at 0 it changes nothing.
+ * songLevel also carries Lower music for speech (talk-over.ts). Speaker tone (two shelves) joins the
+ * chain the first time it is not flat and then stays: back at 0 dB the shelves pass the sound on as
+ * it is, and taking them out mid-song could be heard.
  *
  * Every stem plays from one AudioWorklet, the song engine (song-engine.ts), on the AudioContext
  * clock, so they stay sample-locked. The engine holds only the part of the song about to play,
@@ -199,32 +200,32 @@ export class StemPlayer {
 		this.songLevel.gain.setTargetAtTime(this.#level * safe, this.context.currentTime, down ? 0.03 : 0.3);
 	}
 
-	/** Speaker tone: Bass and Treble shelves after the song level (talk-over.ts); flat takes them out. */
+	/** Speaker tone: Bass and Treble shelves after the song level (talk-over.ts), added the first time it is not flat. */
 	setTone(tone: SpeakerTone): void {
 		const flat = (t: SpeakerTone) => t.bass === 0 && t.treble === 0;
-		const wasFlat = flat(this.#tone);
+		if (tone.bass === this.#tone.bass && tone.treble === this.#tone.treble) return;
 		this.#tone = { bass: tone.bass, treble: tone.treble };
-		if (!flat(this.#tone)) {
-			if (!this.#shelves) {
-				const bass = this.context.createBiquadFilter();
-				bass.type = 'lowshelf';
-				bass.frequency.value = SPEAKER_TONE_HZ.bass;
-				const treble = this.context.createBiquadFilter();
-				treble.type = 'highshelf';
-				treble.frequency.value = SPEAKER_TONE_HZ.treble;
-				this.#shelves = { bass, treble };
-			}
-			this.#shelves.bass.gain.setTargetAtTime(this.#tone.bass, this.context.currentTime, 0.05);
-			this.#shelves.treble.gain.setTargetAtTime(this.#tone.treble, this.context.currentTime, 0.05);
+		if (!this.#shelves && flat(this.#tone)) return;
+		const added = !this.#shelves;
+		if (!this.#shelves) {
+			const bass = this.context.createBiquadFilter();
+			bass.type = 'lowshelf';
+			bass.frequency.value = SPEAKER_TONE_HZ.bass;
+			const treble = this.context.createBiquadFilter();
+			treble.type = 'highshelf';
+			treble.frequency.value = SPEAKER_TONE_HZ.treble;
+			this.#shelves = { bass, treble };
 		}
-		if (wasFlat !== flat(this.#tone)) this.#wire();
+		this.#shelves.bass.gain.setTargetAtTime(this.#tone.bass, this.context.currentTime, 0.05);
+		this.#shelves.treble.gain.setTargetAtTime(this.#tone.treble, this.context.currentTime, 0.05);
+		if (added) this.#wire();
 	}
 
-	/** Joins songLevel, the tone shelves (when not flat) and the limiter to the speakers. */
+	/** Joins songLevel, the tone shelves (once used) and the limiter to the speakers. */
 	#wire(): void {
 		this.songLevel.disconnect();
 		for (const node of this.#chain) node.disconnect();
-		const tone = this.#shelves && (this.#tone.bass !== 0 || this.#tone.treble !== 0) ? [this.#shelves.bass, this.#shelves.treble] : [];
+		const tone = this.#shelves ? [this.#shelves.bass, this.#shelves.treble] : [];
 		this.#chain = [...tone, this.#limiter];
 		let last: AudioNode = this.songLevel;
 		for (const node of this.#chain) {
@@ -434,7 +435,15 @@ export class StemPlayer {
 		this.#driftSince = null;
 		const want = schedule(position.startedAt, serverNow, this.context.currentTime, 0.05, position.rate);
 		// schedule() counts seconds played; the transport takes original song time.
-		const songSeconds = position.plan ? songTimeAt(position.plan, want.songSeconds) : want.songSeconds;
+		let songSeconds = position.plan ? songTimeAt(position.plan, want.songSeconds) : want.songSeconds;
+		// A new plan (an ending set or taken back, a skip ahead) changes what comes later, not where the
+		// song is now: it carries on from its own place. The clocks differ a little within what is let
+		// go as drift, and moving to the room's place was heard as a small cut on each press.
+		const at = was.playing ? transport.songTime() : null;
+		if (at !== null) {
+			const own = at + (want.contextTime - this.context.currentTime) * position.rate;
+			if (Math.abs(own - songSeconds) <= MAX_DRIFT_SECONDS) songSeconds = own;
+		}
 		transport.start(want.contextTime, songSeconds, position.plan);
 	}
 

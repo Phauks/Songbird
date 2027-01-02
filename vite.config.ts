@@ -57,6 +57,22 @@ export default defineConfig({
 		// `bunx wrangler dev --port 8787` in relay/ runs the relay and its rooms; the dev server forwards to it.
 		proxy: { '/api': { target: 'http://localhost:8787', ws: true } }
 	},
-	test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
+	test: {
+		projects: [
+			{ extends: true, test: { name: 'rules', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.svelte.test.ts'] } },
+			// Tests of `.svelte.ts` files whose `$effect`s must run: Svelte's browser build, not the server's
+			// (https://svelte.dev/docs/svelte/testing; scripts/browser-environment.ts).
+			{
+				extends: true,
+				resolve: { conditions: ['browser'] },
+				test: {
+					name: 'effects',
+					include: ['src/**/*.svelte.test.ts'],
+					environment: './scripts/browser-environment.ts',
+					server: { deps: { inline: ['svelte'] } }
+				}
+			}
+		]
+	},
 	lint: LINT
 });

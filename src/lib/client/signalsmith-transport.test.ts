@@ -53,8 +53,8 @@ function rig(now = 10, stretchFailure: string | null = null) {
 		}
 	};
 	const makeDirect = (kept: string[]) => ({
-		start(when: number, from: number, plan?: PlayPlan) {
-			direct.push(`start ${kept} at ${when} from ${from}${plan ? ' with plan' : ''}`);
+		start(when: number, from: number, plan?: PlayPlan, joining?: boolean) {
+			direct.push(`start ${kept} at ${when} from ${from}${plan ? ' with plan' : ''}${joining ? ' joining' : ''}`);
 		},
 		stop(when?: number) {
 			direct.push(when === undefined ? `stop ${kept}` : `stop ${kept} at ${when}`);
@@ -242,9 +242,49 @@ describe('SignalsmithTransport', () => {
 		t.setKey(0);
 		const when = 10 + AHEAD;
 		const at = 30 + AHEAD;
-		expect(r.direct).toEqual([`stop drums at ${when}`, `start vocals,drums,bass,other at ${when} from ${at}`]);
+		expect(r.direct).toEqual([`stop drums at ${when}`, `start vocals,drums,bass,other at ${when} from ${at} joining`]);
 		expect(r.changes[0]).toEqual([sent({ output: when + RESTART_FADE, active: false })]);
 		expect(r.fades).toContain(`ramp 0@${when + RESTART_FADE}`);
+	});
+
+	it('fades in what takes over while the song plays, so the two are never both at full level', async () => {
+		const r = rig();
+		const t = await r.create();
+		t.start(10, 30);
+		r.direct.length = 0;
+		r.fades.length = 0;
+		t.setKey(2);
+		const when = 10 + AHEAD;
+		expect(r.fades).toContain(`0@${when}`);
+		expect(r.fades).toContain(`ramp 1@${when + RESTART_FADE}`);
+		expect(r.direct.at(-1)).toBe(`start drums at ${when} from ${30 + AHEAD} joining`);
+		// Key and tempo changed together: still one fade in, not a jump to full.
+		r.fades.length = 0;
+		t.setRate(0.9);
+		expect(r.fades).not.toContain(`1@${when}`);
+		// Once it is in, another key change keeps it at full level.
+		r.context.currentTime = 12;
+		r.fades.length = 0;
+		t.setKey(3);
+		expect(r.fades[0]).toBe(`1@${12 + AHEAD}`);
+		// Back at the song's own key and tempo, the plain stems fade in.
+		t.setRate(1);
+		t.setKey(0);
+		expect(r.direct.at(-1)).toMatch(/^start vocals,drums,bass,other .* joining$/);
+	});
+
+	it('carries on at the level of a faded ending when started again inside it', async () => {
+		const r = rig();
+		const t = await r.create();
+		const plan: PlayPlan = { segments: [{ from: 0, to: 20 }], fade: 0.5, fadeOut: 4 };
+		t.setKey(2);
+		t.start(10, 10, plan);
+		// Half way through the fade (it ends at 20 s, at audio time 20).
+		r.context.currentTime = 18 - AHEAD;
+		r.fades.length = 0;
+		t.start(18, 18, plan);
+		expect(r.fades[0]).toMatch(/^0\.(5|49999|50000)\d*@18$/);
+		expect(r.fades).toContain('ramp 0@20');
 	});
 
 	it('drops the changes still waiting when the song is started again', async () => {

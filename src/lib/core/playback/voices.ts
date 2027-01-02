@@ -63,22 +63,17 @@ export function curve(up: boolean): Float32Array {
 /**
  * A voice's gain at audio time `t` (the song engine plays it, stem-window.ts): its fade curves are
  * read the way Web Audio reads setValueCurveAtTime curves, straight lines between their points (https://webaudio.github.io/web-audio-api/#dom-audioparam-setvaluecurveattime).
+ * The two fades multiply, so a voice started again inside its fade out carries on at that fade's
+ * level instead of jumping back to full.
  */
 export function gainAt(voice: Voice, t: number): number {
-	const fadedIn = voice.at + voice.fadeIn;
 	if (t < voice.at) return voice.fadeIn > 0 ? 0 : 1;
 	if (voice.stop !== null && t >= voice.stop) return voice.fadeOut > 0 ? 0 : 1;
-	if (voice.stop !== null && voice.fadeOut > 0) {
-		const from = voice.stop - voice.fadeOut;
-		// A fade out that begins inside the fade in is one straight line down from where the fade in ends.
-		if (from < fadedIn) {
-			const start = voice.fadeIn > 0 ? fadedIn : voice.at;
-			if (t >= start) return 1 - (t - start) / (voice.stop - start);
-		} else if (t >= from) return along(curve(false), (t - from) / voice.fadeOut);
-	}
-	if (t >= fadedIn) return 1;
+	const from = voice.stop === null ? Infinity : voice.stop - voice.fadeOut;
+	const out = t >= from && voice.fadeOut > 0 ? along(curve(false), (t - from) / voice.fadeOut) : 1;
+	if (t >= voice.at + voice.fadeIn) return out;
 	const x = (t - voice.at) / voice.fadeIn;
-	return voice.smooth ? x : along(curve(true), x);
+	return out * (voice.smooth ? x : along(curve(true), x));
 }
 
 /** A point `x` (0 to 1) of the way along a value curve. */

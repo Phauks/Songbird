@@ -56,6 +56,8 @@ export const LIVE_CONFIG = { blockMs: 120, intervalMs: 30, splitComputation: tru
 
 /** Plays stems as they are; `stop(when)` fades out from that time so a stretcher can take over. */
 export interface DirectTransport extends StemTransport {
+	/** `joining` fades it in, as it takes over from a stretcher that fades out from the same moment. */
+	start(contextTime: number, songSeconds: number, plan?: PlayPlan, joining?: boolean): void;
 	stop(when?: number): void;
 }
 
@@ -98,6 +100,8 @@ export class SignalsmithTransport implements StemTransport {
 	#stoppedAt: number | null = 0;
 	#key = 0;
 	#rate = 1;
+	/** The stretchers playing since the last start, each with the audio time it is at full level from. */
+	#active = new Map<Stretcher, number>();
 	/** Whether the shared stretcher's drums are heard (its gate open), as last scheduled. */
 	#gateOpen = true;
 
@@ -174,6 +178,10 @@ export class SignalsmithTransport implements StemTransport {
 		const keyed = this.#key !== 0;
 		const stretchers = neutral ? [] : keyed && this.#rate !== 1 ? [this.shared, this.keeper] : [this.shared];
 		if (!neutral) this.#gate(!keyed, when);
+		// What comes in while the song plays fades in as what it replaces fades out: both at full
+		// level for that moment was heard as a knock, up to 6 dB louder.
+		const joining = this.#playing;
+		const active = new Map<Stretcher, number>();
 		for (const stretcher of [this.shared, this.keeper]) {
 			if (!stretcher) continue;
 			const { fade } = stretcher;
@@ -185,9 +193,19 @@ export class SignalsmithTransport implements StemTransport {
 				stretcher.schedule([{ output: when + RESTART_FADE, active: false }]);
 				continue;
 			}
+			const last = voices.at(-1);
+			// Started again inside a faded ending, it carries on at that fade's level.
+			const ending = last && last.stop !== null && last.fadeOut > 0 ? { from: last.stop - last.fadeOut, to: last.stop, seconds: last.fadeOut } : null;
+			const levelAt = (t: number) => (ending && t > ending.from ? Math.max(0, (ending.to - t) / ending.seconds) : 1);
 			fade.cancelScheduledValues(when);
-			fade.setValueAtTime(1, when);
-			if (voices.length === 0) {
+			// One still fading in (key and tempo changed together) starts its fade again.
+			const full = this.#active.get(stretcher) ?? (joining ? Infinity : when);
+			active.set(stretcher, full > when ? when + RESTART_FADE : when);
+			if (full > when) {
+				fade.setValueAtTime(0, when);
+				fade.linearRampToValueAtTime(levelAt(when + RESTART_FADE), when + RESTART_FADE);
+			} else fade.setValueAtTime(levelAt(when), when);
+			if (!last) {
 				stretcher.schedule([{ output: when, active: false }]);
 				continue;
 			}
@@ -202,11 +220,10 @@ export class SignalsmithTransport implements StemTransport {
 					active: true
 				};
 			});
-			const last = voices[voices.length - 1];
 			if (last.stop !== null) {
-				if (last.fadeOut > 0) {
-					fade.setValueAtTime(1, last.stop - last.fadeOut);
-					fade.linearRampToValueAtTime(0, last.stop);
+				if (ending) {
+					if (ending.from > when + RESTART_FADE) fade.setValueAtTime(1, ending.from);
+					fade.linearRampToValueAtTime(0, ending.to);
 				}
 				changes.push({ output: last.stop, active: false });
 			}
@@ -214,10 +231,10 @@ export class SignalsmithTransport implements StemTransport {
 		}
 		if (neutral) {
 			this.direct?.stop(when);
-			this.whole.start(when, from, plan);
+			this.whole.start(when, from, plan, joining);
 		} else if (keyed && this.#rate === 1) {
 			this.whole.stop(when);
-			this.direct?.start(when, from, plan);
+			this.direct?.start(when, from, plan, joining);
 		} else {
 			this.whole.stop(when);
 			this.direct?.stop(when);
@@ -227,6 +244,7 @@ export class SignalsmithTransport implements StemTransport {
 		this.#plan = plan;
 		this.#playedAtStart = plan ? (playedTimeAt(plan, this.#offset) ?? 0) : 0;
 		this.#voices = neutral ? [] : voices;
+		this.#active = active;
 		this.#playing = voices.length > 0;
 		this.#stoppedAt = null;
 	}
@@ -269,6 +287,7 @@ export class SignalsmithTransport implements StemTransport {
 			}
 		}
 		this.#voices = [];
+		this.#active = new Map();
 		this.#playing = false;
 	}
 

@@ -5,6 +5,7 @@
 // speech, tells the room its speaker delay and holds its sound back to be heard with the slowest
 // device (queue.ts largestStageDelay), and plays the delay check's beeps. While it is off it loads
 // nothing, so a screen that only shows the words needs no memory for the song.
+import { untrack } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
 import { playBeeps } from '#lib/client/beeps.ts';
 import { positionOf, StemPlayer } from '#lib/client/stem-player.ts';
@@ -56,45 +57,10 @@ export class SongSound {
 		$effect(() => {
 			const connection = this.room();
 			if (!connection || connection.sound !== true) return;
-			const player = new StemPlayer(() => connection.serverNow(), this.options.context());
-			const blocked = () => (this.blocked = player.blocked);
-			blocked();
-			player.context.addEventListener('statechange', blocked);
-			// A tap anywhere on the page lets the sound start (browser autoplay rules).
-			const wake = () => {
-				if (player.blocked) void player.resume();
-			};
-			document.addEventListener('pointerdown', wake);
-			document.addEventListener('keydown', wake);
-			this.player = player;
-			// The sound report (core/sound/sound-report.ts): on each change of the sound and every
-			// REPORT_EVERY_MS while it is on, so a screen with no way to show trouble can be checked.
-			const report = (why: string) => this.#report(connection, player, why);
-			const changed = () => report(`state ${player.context.state}`);
-			player.context.addEventListener('statechange', changed);
-			player.onTrouble = (message) => {
-				this.#trouble = message;
-				report('trouble');
-			};
-			const peeks = setInterval(() => player.notePeak(), PEAK_EVERY_MS);
-			const reports = setInterval(() => report('every 10 s'), REPORT_EVERY_MS);
-			report('sound on');
-			return () => {
-				clearInterval(peeks);
-				clearInterval(reports);
-				player.context.removeEventListener('statechange', changed);
-				player.onTrouble = null;
-				this.#load = 'none';
-				this.#trouble = null;
-				document.removeEventListener('pointerdown', wake);
-				document.removeEventListener('keydown', wake);
-				player.context.removeEventListener('statechange', blocked);
-				player.close();
-				if (this.options.ownContext) void player.context.close();
-				this.player = null;
-				this.blocked = false;
-				this.error = null;
-			};
+			// Only the two above turn the sound on and off. What the set-up reads (the report reads the
+			// room's state) must not: each change in the room would load the whole song again, heard as
+			// about half a second of silence.
+			return untrack(() => this.#turnOn(connection));
 		});
 
 		// The stems of the song on stage.
@@ -171,11 +137,11 @@ export class SongSound {
 			this.player?.setDuck(Math.min(duckGain(live.sound.mics.duck, connection.talkUntil, connection.now), listenDuck(listening)));
 		});
 		// The speaker the host screen's mics play through, so the song and the mics come out together.
+		// Derived, so the speaker is set when its name changes, not on every change in the room.
+		const speaker = $derived(this.options.speaker?.());
 		$effect(() => {
-			const player = this.player;
-			if (!player || !this.options.speaker) return;
-			const label = this.options.speaker();
-			void playThrough(player.context, label);
+			if (!this.player || speaker === undefined) return;
+			void playThrough(this.player.context, speaker);
 		});
 
 		// The delay goes to the room, and the room keeps the slowest playing device's; this one holds
@@ -216,6 +182,49 @@ export class SongSound {
 				stopBeeps();
 			};
 		});
+	}
+
+	/** Makes the player and follows its context; returns what turns the sound off again. */
+	#turnOn(connection: RoomConnection): () => void {
+		const player = new StemPlayer(() => connection.serverNow(), this.options.context());
+		const blocked = () => (this.blocked = player.blocked);
+		blocked();
+		player.context.addEventListener('statechange', blocked);
+		// A tap anywhere on the page lets the sound start (browser autoplay rules).
+		const wake = () => {
+			if (player.blocked) void player.resume();
+		};
+		document.addEventListener('pointerdown', wake);
+		document.addEventListener('keydown', wake);
+		this.player = player;
+		// The sound report (core/sound/sound-report.ts): on each change of the sound and every
+		// REPORT_EVERY_MS while it is on, so a screen with no way to show trouble can be checked.
+		const report = (why: string) => this.#report(connection, player, why);
+		const changed = () => report(`state ${player.context.state}`);
+		player.context.addEventListener('statechange', changed);
+		player.onTrouble = (message) => {
+			this.#trouble = message;
+			report('trouble');
+		};
+		const peeks = setInterval(() => player.notePeak(), PEAK_EVERY_MS);
+		const reports = setInterval(() => report('every 10 s'), REPORT_EVERY_MS);
+		report('sound on');
+		return () => {
+			clearInterval(peeks);
+			clearInterval(reports);
+			player.context.removeEventListener('statechange', changed);
+			player.onTrouble = null;
+			this.#load = 'none';
+			this.#trouble = null;
+			document.removeEventListener('pointerdown', wake);
+			document.removeEventListener('keydown', wake);
+			player.context.removeEventListener('statechange', blocked);
+			player.close();
+			if (this.options.ownContext) void player.context.close();
+			this.player = null;
+			this.blocked = false;
+			this.error = null;
+		};
 	}
 
 	/**
